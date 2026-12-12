@@ -342,6 +342,14 @@ The brief asked for the simplest option, recorded here.
   opens the diagram a selected block opens, moved to Shift+O for the same reason.
 - **Shift and 1 fits what is selected, on every keyboard.** The key was looked for as "1", but on a
   US keyboard Shift and 1 give "!", so the shortcut did nothing there.
+- **An arrow key belongs to a control that moves with it.** The canvas moves what is chosen with
+  the arrow keys wherever the focus is, and sees each key before anything else does. A tab, a menu
+  item, a radio or an option moves with them too, and there the key is left to the control. Until
+  12 December the canvas took it from the tabs of the right panel as well: with a block chosen, as
+  it is after one is added, the right-arrow key moved the block instead of going to the next tab,
+  and since only the open tab is a stop for Tab, Review, Layers and Flows could not be reached by
+  keyboard at all. The question of whose key it is, `arrowsAreFor` in `canvas/toolKeys.ts`, has
+  tests; the one place that asks it runs only in a page, and is seen by pressing the keys.
 - **The zoom controls are drawn like the tool dock**: the same panel, with the same buttons. They
   were the canvas library's own, a second style of control on the same edge of the canvas.
 - **A block with notes carries a small mark on its bottom corner**, so that a decision or an owner

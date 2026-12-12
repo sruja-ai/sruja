@@ -10,7 +10,7 @@ import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { openContextMenuAtSelection } from './openMenu.ts'
 import { requestRemoval } from './remove.ts'
-import { TYPING_GAP, TOOL_KEYS, keyWhileHeld } from './toolKeys.ts'
+import { TYPING_GAP, TOOL_KEYS, arrowsAreFor, keyWhileHeld } from './toolKeys.ts'
 import type { HeldTool } from './toolKeys.ts'
 import type { Tool } from '../state/ui.ts'
 
@@ -106,7 +106,8 @@ export function useShortcuts(): void {
       }
       const direction = ARROWS[key]
       if (direction) {
-        nudge(event, direction)
+        // On a tab, a menu item, a radio or an option the key moves that instead, and is left to it.
+        if (!arrowsAreFor(event.target instanceof Element ? event.target : null)) nudge(event, direction)
         return
       }
       if (key === 'Escape') {
