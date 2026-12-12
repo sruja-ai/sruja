@@ -140,7 +140,9 @@ The brief asked for the simplest option, recorded here.
   preference and not per export. The key has each kind of block with its icon and its colour, the
   two kinds of line and what they mean, the kinds of group, and the mark of another diagram when
   there is one; only what is in the diagram, and no line style, since the styles carry no meaning.
-  Its height is counted in the picture's.
+  Its height is counted in the picture's, and the background runs under it too. Until 12 December
+  that stopped where the drawing ends, and the key stood on a clear band: its words, drawn for the
+  picture's colour, took the colour of whatever the picture was laid on.
 - **A note is drawn in the picture and left out of Mermaid**, as layers are: Mermaid has nothing
   that is not a block or a connection. Any connection drawn to one in a file is left out with it.
 - **Every tag of an exported picture is checked to be well formed.** One that is not does not open
