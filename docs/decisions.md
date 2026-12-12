@@ -302,6 +302,14 @@ The brief asked for the simplest option, recorded here.
   block's dot, used to land out of sight when that block was near the edge of the view. Now the view
   moves, without zooming, by as much as brings the new block in with the room a fit leaves, and
   clear of what stands at the foot of the canvas. Nothing moves while it is already on show.
+- **A block too wide for the canvas is shown from its left edge.** The view moved to show a block
+  just added with the room a fit leaves on one side, and left whatever was left of the canvas on the
+  other; where that was not the room too, the other side of the block went off the canvas. In a
+  window 1017 wide, where the canvas is 477 across, a group added by click stood with 83 pixels of
+  its left side, its name among them, off the canvas, and 80 pixels of empty canvas to its right; a
+  service at 250 per cent, with 103. A block that fits now goes to the middle of what there is, and
+  one as wide as the canvas is shown from its left edge, where its name stands, with as much of it
+  as the canvas holds. The zoom is still not changed.
 - **A selected zone, network or plain group has no resize line.** These kinds have a dotted or
   dashed edge of their own, and the solid line drawn round a selected group beside it read as a
   second, darker border: on the frame of a diagram begun from a block, and on the lake sample's
