@@ -28,12 +28,13 @@ describe('the diagram store', () => {
     now().addBlock('service', { x: 0, y: 0 })
     expect(now().findings).toEqual([])
 
+    // A new database says it has one replica and no backups, and is asked about both.
     now().addBlock('database', { x: 320, y: 0 })
-    expect(now().findings.map((f) => f.ruleId)).toEqual(['core-db-no-replica'])
+    expect(now().findings.map((f) => f.ruleId)).toEqual(['core-db-no-replica', 'core-db-no-backup'])
 
     now().addConnection('svc1', 'db1')
     // A new connection has no timeout chosen yet. That is asked about gently, so it comes after the firm questions.
-    expect(now().findings.map((f) => f.ruleId)).toEqual(['core-db-no-replica', 'core-no-timeout', 'core-db-no-cache'])
+    expect(now().findings.map((f) => f.ruleId)).toEqual(['core-db-no-replica', 'core-no-timeout', 'core-single-instance-service', 'core-db-no-backup', 'core-db-no-cache'])
     expect(now().findings.find((f) => f.ruleId === 'core-no-timeout')?.severity).toBe('warn')
 
     // Saying there is no timeout on purpose makes the same question firm.
@@ -41,14 +42,16 @@ describe('the diagram store', () => {
     expect(now().findings.map((f) => [f.ruleId, f.severity])).toEqual([
       ['core-no-timeout', 'high'],
       ['core-db-no-replica', 'high'],
+      ['core-single-instance-service', 'warn'],
+      ['core-db-no-backup', 'warn'],
       ['core-db-no-cache', 'warn'],
     ])
 
     now().updateConnection('e1', { timeoutMs: 2000 })
-    expect(now().findings.map((f) => f.ruleId)).toEqual(['core-db-no-replica', 'core-db-no-cache'])
+    expect(now().findings.map((f) => f.ruleId)).toEqual(['core-db-no-replica', 'core-single-instance-service', 'core-db-no-backup', 'core-db-no-cache'])
 
     now().updateBlock('db1', { props: { replicas: 3 } })
-    expect(now().findings.map((f) => f.ruleId)).toEqual(['core-db-no-cache'])
+    expect(now().findings.map((f) => f.ruleId)).toEqual(['core-single-instance-service', 'core-db-no-backup', 'core-db-no-cache'])
   })
 
   it('says which block it added, so the canvas can select it', () => {
@@ -72,11 +75,12 @@ describe('the diagram store', () => {
 
     now().undo()
     expect(now().model.nodes[0]?.props.replicas).toBe(1)
-    expect(now().findings.map((f) => f.ruleId)).toEqual(['core-db-no-replica'])
+    expect(now().findings.map((f) => f.ruleId)).toEqual(['core-db-no-replica', 'core-db-no-backup'])
 
     now().redo()
     expect(now().model.nodes[0]?.props.replicas).toBe(3)
-    expect(now().findings).toEqual([])
+    // The question about backups is not about replicas, so it stays.
+    expect(now().findings.map((f) => f.ruleId)).toEqual(['core-db-no-backup'])
   })
 
   it('sets a property on several blocks and connections at once, as one undo step', () => {
@@ -135,11 +139,11 @@ describe('the diagram store', () => {
 
     now().undo()
     expect(now().model.edges).toEqual([])
-    expect(now().findings.map((f) => f.ruleId)).toEqual(['core-db-no-replica'])
+    expect(now().findings.map((f) => f.ruleId)).toEqual(['core-db-no-replica', 'core-db-no-backup'])
 
     now().redo()
     expect(now().model.edges.map((e) => e.id)).toEqual(['e1'])
-    expect(now().findings.map((f) => f.ruleId)).toEqual(['core-db-no-replica', 'core-no-timeout', 'core-db-no-cache'])
+    expect(now().findings.map((f) => f.ruleId)).toEqual(['core-db-no-replica', 'core-no-timeout', 'core-single-instance-service', 'core-db-no-backup', 'core-db-no-cache'])
   })
 
   it('undoes and redoes deleting a block, together with the connections that touched it', () => {
@@ -159,11 +163,12 @@ describe('the diagram store', () => {
   it('undoes and redoes putting a question aside', () => {
     now().addBlock('database', { x: 0, y: 0 })
     now().setDismissed('core-db-no-replica:db1', true)
-    expect(now().findings).toEqual([])
+    // The question about backups is another one, and stays.
+    expect(now().findings.map((f) => f.ruleId)).toEqual(['core-db-no-backup'])
 
     now().undo()
     expect(now().model.dismissed).toEqual([])
-    expect(now().findings.map((f) => f.ruleId)).toEqual(['core-db-no-replica'])
+    expect(now().findings.map((f) => f.ruleId)).toEqual(['core-db-no-replica', 'core-db-no-backup'])
   })
 
   it('puts a whole question aside in one step, and one undo brings it back', () => {
@@ -257,7 +262,7 @@ describe('the diagram store', () => {
     now().addBlock('service', { x: 0, y: 0 })
     const before = now().model
 
-    await now().replace(model([node('db9', 'database', { replicas: 5 })]))
+    await now().replace(model([node('db9', 'database', { replicas: 5, backups: true })]))
     expect(now().model.nodes.map((n) => n.id)).toEqual(['db9'])
     expect(now().findings).toEqual([])
 
@@ -268,7 +273,7 @@ describe('the diagram store', () => {
   it('opens a diagram as if it had always been there, with nothing to undo', async () => {
     now().addBlock('service', { x: 0, y: 0 })
 
-    await now().open(model([node('db9', 'database', { replicas: 5 })]))
+    await now().open(model([node('db9', 'database', { replicas: 5, backups: true })]))
 
     expect(now().model.nodes.map((n) => n.id)).toEqual(['db9'])
     expect(now().findings).toEqual([])
@@ -348,8 +353,8 @@ describe('copying, pasting and duplicating', () => {
     expect(id).toBe('db1')
     expect(now().model.edges.map((e) => [e.from, e.to])).toEqual([['svc1', 'db1']])
     expect(now().history.past).toHaveLength(2)
-    // The service is asked nothing here: a single instance only matters once something calls it.
-    expect(now().findings.map((f) => f.ruleId)).toEqual(['core-db-no-replica', 'core-no-timeout', 'core-db-no-cache'])
+    // The service runs as one instance and nothing calls it: asked about too, gently, in the same step.
+    expect(now().findings.map((f) => f.ruleId)).toEqual(['core-db-no-replica', 'core-no-timeout', 'core-single-instance-service', 'core-db-no-backup', 'core-db-no-cache'])
   })
 
   it('duplicates the selection as one undo step, and asks the rules about the copies', () => {
@@ -609,12 +614,12 @@ describe('switching a pack on or off', () => {
     expect(await now().setPackActive('privacy', true)).toEqual({ ok: true })
     expect(now().model).toEqual({ ...before, packs: [{ id: 'core', version: '1.0.0' }, { id: 'privacy', version: '1.0.0' }] })
     expect(now().packs.map((pack) => pack.id)).toEqual(['core', 'privacy'])
-    expect(now().findings.map((finding) => finding.ruleId)).toEqual(['core-db-no-replica', 'asks'])
+    expect(now().findings.map((finding) => finding.ruleId)).toEqual(['core-db-no-replica', 'core-db-no-backup', 'asks'])
 
     now().undo()
     expect(now().model).toBe(before)
     expect(now().packs.map((pack) => pack.id)).toEqual(['core'])
-    expect(now().findings.map((finding) => finding.ruleId)).toEqual(['core-db-no-replica'])
+    expect(now().findings.map((finding) => finding.ruleId)).toEqual(['core-db-no-replica', 'core-db-no-backup'])
 
     now().redo()
     expect(now().packs.map((pack) => pack.id)).toEqual(['core', 'privacy'])
@@ -629,7 +634,7 @@ describe('switching a pack on or off', () => {
     expect(await now().setPackActive('privacy', false)).toEqual({ ok: true })
     expect(now().model).toEqual({ ...drawn, packs: [{ id: 'core', version: '1.0.0' }] })
     expect(now().packs.map((pack) => pack.id)).toEqual(['core'])
-    expect(now().findings.map((finding) => finding.ruleId)).toEqual(['core-db-no-replica'])
+    expect(now().findings.map((finding) => finding.ruleId)).toEqual(['core-db-no-replica', 'core-db-no-backup'])
   })
 
   it('changes nothing when the pack cannot be switched on', async () => {
@@ -670,7 +675,7 @@ describe('switching a pack on or off', () => {
     await now().open(model([node('db1', 'database')], [], [], [{ id: 'privacy', version: '1.0.0' }, { id: 'gone', version: '1.0.0' }]))
 
     expect(now().packs.map((pack) => pack.id)).toEqual(['core', 'privacy'])
-    expect(now().findings.map((finding) => finding.ruleId)).toEqual(['core-db-no-replica', 'asks'])
+    expect(now().findings.map((finding) => finding.ruleId)).toEqual(['core-db-no-replica', 'core-db-no-backup', 'asks'])
   })
 })
 

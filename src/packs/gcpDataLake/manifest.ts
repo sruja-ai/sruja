@@ -6,7 +6,7 @@ import { layers, starters, suggestions } from './starters.ts'
 
 /**
  * A data lake on Google Cloud, as building blocks: the services to draw one with, the stages it is
- * drawn in, what tends to come after what, a piece to drop in whole, a sample, and seven questions
+ * drawn in, what tends to come after what, a piece to drop in whole, a sample, and six questions
  * for its review. The questions are prompts for a conversation, and every reference in them is for
  * orientation only.
  */

@@ -3,7 +3,7 @@ import type { ModelNode } from '../../model/types.ts'
 import type { Rule, RuleContext } from '../../rules/types.ts'
 
 /*
- * Seven questions for the design review of a data lake. They are prompts for a conversation, not
+ * Six questions for the design review of a data lake. They are prompts for a conversation, not
  * requirements: each says what it noticed and what would make it stop asking.
  *
  * The questions about zones go by the zone's name, because a zone is a group whose kind is "zone"
@@ -131,18 +131,8 @@ export const rules: readonly Rule[] = [
       return context.raise([lake ?? ours[0]!])
     },
   },
-  {
-    id: 'dl-streaming-without-dead-letter',
-    severity: 'warn',
-    question: 'Where do events go when processing breaks?',
-    why: 'Events leave this Pub/Sub topic for a pipeline, and nothing catches the ones that cannot be processed. They are delivered again and again until their retention runs out, and then they are gone.',
-    suggestion: 'Switch on a dead-letter topic, and say who watches it.',
-    ref: 'Pub/Sub: dead-letter topics and message retention (confirm before a talk)',
-    evaluate: (context) =>
-      context.raise(
-        context.nodes.filter(
-          (node) => isAnyOf(context, node, ['pubsub']) && context.propsOf(node).deadLetter !== true && joinedTo(context, node.id, PIPELINES),
-        ),
-      ),
-  },
+  /*
+   * A topic that catches nothing is asked about by core: a topic is a queue to the rules, since it extends that block, and the
+   * question about a message that keeps failing is asked of every queue something takes from.
+   */
 ]

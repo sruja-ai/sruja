@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { Props } from '../../../model/types.ts'
 import { runRules } from '../../../rules/engine.ts'
 import { askedBy, edge, model, node } from '../../../testing/fixtures.ts'
 import { core } from '../manifest.ts'
@@ -68,6 +69,29 @@ describe(rule, () => {
     expect(askedBy(rule, model([node('lb', 'loadBalancer'), node('svc', 'service')], [edge('lb', 'svc')]))).toEqual([])
     // What the service calls is asked about as before.
     expect(askedBy(rule, model([node('lb', 'loadBalancer'), node('svc', 'service'), node('db', 'database')], [edge('lb', 'svc'), edge('svc', 'db')])).map((f) => f.targetId)).toEqual(['svc->db'])
+  })
+
+  it('is quiet for a line that starts outside the system: a person\'s app, or a system run by someone else', () => {
+    // Nothing of the system waits behind what is outside it, so what a call into the system there waits for is not asked here.
+    const starts = (type: string, props: Props = {}) =>
+      askedBy(rule, model([node('outside', type, props), node('svc', 'service')], [edge('outside', 'svc', { timeoutMs: 0 })])).map((f) => f.targetId)
+
+    expect(starts('client')).toEqual([])
+    expect(starts('externalSystem')).toEqual([])
+    expect(starts('externalSystem', { owned: false })).toEqual([])
+    expect(askedBy(rule, model([node('phone', 'client'), node('svc', 'service')], [edge('phone', 'svc')]))).toEqual([])
+  })
+
+  it('asks it of what a job calls, and of what a system we run calls', () => {
+    const job = model([node('nightly', 'job'), node('svc', 'service')], [edge('nightly', 'svc', { timeoutMs: 0 })])
+    const ours = model([node('billing', 'externalSystem', { owned: true }), node('svc', 'service')], [edge('billing', 'svc', { timeoutMs: 0 })])
+
+    expect(askedBy(rule, job).map((f) => f.targetId)).toEqual(['nightly->svc'])
+    expect(askedBy(rule, ours).map((f) => f.targetId)).toEqual(['billing->svc'])
+  })
+
+  it('asks it still of what the system calls in a system run by someone else', () => {
+    expect(askedBy(rule, model([node('svc', 'service'), node('bank', 'externalSystem')], [edge('svc', 'bank', { timeoutMs: 0 })])).map((f) => f.targetId)).toEqual(['svc->bank'])
   })
 
   it('is quiet for a special kind of load balancer too', () => {

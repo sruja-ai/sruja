@@ -230,19 +230,23 @@ describe('the sample diagram', () => {
     }
   })
 
-  it('has a review worth showing: six of this pack\u2019s questions, and none of core\u2019s', async () => {
+  it('has a review worth showing: five of this pack\u2019s questions, and two of core\u2019s about the blocks it knows the kind of', async () => {
     const opened = await read
     expect(opened.ok).toBe(true)
     const sample = opened.ok ? opened.model : model()
 
-    expect(runRules(sample, [core])).toEqual([])
+    // Core knows a pipeline as a service and a topic as a queue, so it asks its own questions of them: the one about an
+    // orchestrator that runs as one instance, and the one about a message that keeps failing.
+    expect(runRules(sample, packs).filter((finding) => finding.packId === core.id).map((f) => `${f.ruleId}:${f.targetId}`)).toEqual([
+      'core-single-instance-service:composer',
+      'core-queue-no-dead-letter:pubsub',
+    ])
     expect(asked(sample)).toEqual([
       'dl-storage-keys-with-platform:cs-raw',
       'dl-storage-keys-with-platform:cs-curated',
       'dl-pipeline-without-orchestrator:sql',
       'dl-raw-zone-without-retention:zone-raw',
       'dl-source-without-owner:src-erp',
-      'dl-streaming-without-dead-letter:pubsub',
     ])
   })
 
@@ -482,20 +486,28 @@ describe('dl-no-governance', () => {
   })
 })
 
-describe('dl-streaming-without-dead-letter', () => {
-  const asks = asking('dl-streaming-without-dead-letter')
+describe('a topic and the questions of core', () => {
+  const coreAsks = (ruleId: string, m = model()) => runRules(m, packs).filter((f) => f.packId === core.id && f.ruleId === ruleId).map((f) => f.targetId)
 
-  it('asks about a topic that feeds a pipeline and catches nothing', () => {
-    expect(asks(model([node('ps', 'pubsub'), node('df', 'dataflow')], [edge('ps', 'df', {}, 'e1')]))).toEqual(['dl-streaming-without-dead-letter:ps'])
+  // The pack used to ask this itself. A topic is a queue to the rules, so the question of core about a message that keeps
+  // failing is asked of a topic a pipeline takes from, and stops with a dead-letter topic.
+  it('is asked what happens to a message that keeps failing by the question every queue gets', () => {
+    const fed = [node('ps', 'pubsub'), node('df', 'dataflow')]
+    expect(coreAsks('core-queue-no-dead-letter', model(fed, [edge('ps', 'df', {}, 'e1')]))).toEqual(['ps'])
+    expect(coreAsks('core-queue-no-dead-letter', model([node('ps', 'pubsub', { deadLetter: true }), node('df', 'dataflow')], [edge('ps', 'df', {}, 'e1')]))).toEqual([])
+    expect(coreAsks('core-queue-no-dead-letter', model([node('ps', 'pubsub')]))).toEqual([])
+    // The pack itself asks nothing about the topic.
+    expect(asked(model(fed, [edge('ps', 'df', {}, 'e1')])).filter((finding) => finding.endsWith(':ps'))).toEqual([])
   })
 
-  it('stops asking with a dead-letter topic, and leaves a topic that feeds no pipeline alone', () => {
-    expect(asks(model([node('ps', 'pubsub', { deadLetter: true }), node('df', 'dataflow')], [edge('ps', 'df', {}, 'e1')]))).toEqual([])
-    expect(asks(model([node('ps', 'pubsub')]))).toEqual([])
-    expect(asks(model([node('ps', 'pubsub'), node('cs', 'cloudStorage')], [edge('ps', 'cs', {}, 'e1')]))).toEqual([])
+  it('is not asked about one consumer, because a topic starts with two', () => {
+    expect(coreAsks('core-queue-single-consumer', model([node('ps', 'pubsub'), node('df', 'dataflow')], [edge('ps', 'df', {}, 'e1')]))).toEqual([])
+    expect(coreAsks('core-queue-single-consumer', model([node('ps', 'pubsub', { consumers: 1 }), node('df', 'dataflow')], [edge('ps', 'df', {}, 'e1')]))).toEqual(['ps'])
   })
 
-  it('leaves a plain queue alone', () => {
-    expect(asks(model([node('q', 'queue'), node('df', 'dataflow')], [edge('q', 'df', {}, 'e1')]))).toEqual([])
+  it('is left alone by the questions about taking when it only hands its changes to a store', () => {
+    const toStore = [node('ds', 'datastream'), node('cs', 'cloudStorage')]
+    expect(coreAsks('core-queue-single-consumer', model(toStore, [edge('ds', 'cs', {}, 'e1')]))).toEqual([])
+    expect(coreAsks('core-queue-no-dead-letter', model(toStore, [edge('ds', 'cs', {}, 'e1')]))).toEqual([])
   })
 })

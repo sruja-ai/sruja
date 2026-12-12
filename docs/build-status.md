@@ -12,7 +12,7 @@ Against the stories in [the delivery plan](spec/01-overview-and-delivery-plan.md
 | 2.8: review comments | Not built. |
 | 3.1 to 3.5: flows, presentation mode, failure variants, export and sharing | Built: the Flows tab, recording by clicking blocks, variants, presenting in full screen, and the diagram export (SVG, PNG, Mermaid). Not built: a share link and a standalone HTML file of a flow. |
 | G.1: groups and layers | Built. Groups: drag in and out, wrap a selection, kinds, the group inspector, and a question before the contents of a group are deleted. Layers: bands, the Layers tab, a highlight, the inspector field. Not done: bands in exported pictures, and a link that crosses between layers marked for the rules. |
-| G.2: the GCP data lake palette | Built: 24 blocks, a starter with three zones, six layers, suggestions, seven questions and a sample diagram. |
+| G.2: the GCP data lake palette | Built: 24 blocks, a starter with three zones, six layers, suggestions, six questions and a sample diagram. |
 | G.3: the data lake sample diagram and flows | Built. The sample opens in one click and carries five scenarios, one for when the pipeline stops. |
 | G.4: the UX baseline | Mostly built. What is left is in the list below. |
 | G.5: collapse, expand and drill-down | Drill-down is built, by another way than the specification's collapse and expand: a block or a group opens another diagram, laid out by a person (see L.2 to L.5 below). Collapse and expand in place are not built, and are not planned: nothing in the canvas moves its neighbours. |

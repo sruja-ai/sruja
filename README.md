@@ -115,7 +115,7 @@ Blocks, properties and rules all come from packs. Three ship with the app.
 | --- | --- |
 | **Core cloud backend** | Always on. User, service, database, cache, queue, load balancer and external system, their properties, and five rules. |
 | **Healthcare and DPDP compliance** | Two blocks (patient record store, model or analytics), properties about personal data on every block and connection, and ten rules. Switch it on under **Packs**. |
-| **GCP data lake** | 24 blocks in seven categories, six layers, a starter with three zones, likely-next suggestions, seven questions and a sample diagram with five scenarios. Design prompts only: switch it on under **Packs**. |
+| **GCP data lake** | 24 blocks in seven categories, six layers, a starter with three zones, likely-next suggestions, six questions and a sample diagram with five scenarios. Design prompts only: switch it on under **Packs**. |
 
 Switching a pack on or off is a change to the diagram like any other: it is saved with the diagram
 and it can be undone. Switching one off never removes a block. A block of a type the pack defined

@@ -24,8 +24,18 @@ describe('exampleModel', () => {
     ])
     expect(example.edges).toHaveLength(6)
 
+    // Eight of core's questions. Not asked: what has an answer in this design, such as the cache that expires and the queue with two consumers.
     const asked = new Set(coreFindings(example).map((f) => f.ruleId))
-    expect([...asked].sort()).toEqual(['core-db-no-replica', 'core-no-timeout', 'core-retry-without-breaker', 'core-single-instance-service'])
+    expect([...asked].sort()).toEqual([
+      'core-cache-one-instance',
+      'core-db-no-backup',
+      'core-db-no-replica',
+      'core-no-timeout',
+      'core-queue-no-dead-letter',
+      'core-retry-not-idempotent',
+      'core-retry-without-breaker',
+      'core-single-instance-service',
+    ])
   })
 
   it('shows both strengths of the timeout question: firm for a call with no timeout on purpose, and gentle for one with none chosen yet', () => {

@@ -1,10 +1,20 @@
 import { INTERACTIONS, PROTOCOLS } from '../../model/connections.ts'
 import type { PackManifest } from '../types.ts'
+import { cacheNoExpiry } from './rules/cacheNoExpiry.ts'
+import { cacheOneInstance } from './rules/cacheOneInstance.ts'
+import { dbNoBackup } from './rules/dbNoBackup.ts'
 import { dbNoCache } from './rules/dbNoCache.ts'
 import { dbNoReplica } from './rules/dbNoReplica.ts'
+import { fileStoreOneCopy } from './rules/fileStoreOneCopy.ts'
+import { jobNotRestartable } from './rules/jobNotRestartable.ts'
+import { jobUnwatched } from './rules/jobUnwatched.ts'
 import { noTimeout } from './rules/noTimeout.ts'
+import { queueNoDeadLetter } from './rules/queueNoDeadLetter.ts'
+import { queueSingleConsumer } from './rules/queueSingleConsumer.ts'
+import { retryNotIdempotent } from './rules/retryNotIdempotent.ts'
 import { retryWithoutBreaker } from './rules/retryWithoutBreaker.ts'
 import { singleInstanceService } from './rules/singleInstanceService.ts'
+import { statefulService } from './rules/statefulService.ts'
 
 /**
  * The built-in pack: ten blocks for a cloud backend system, the group that holds them, the note
@@ -17,7 +27,7 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
   name: 'Core cloud backend',
   version: '1.0.0',
   author: 'Sruja',
-  description: 'User, client app, service, job, database, file store, cache, queue, load balancer, external system and a note, with rules about timeouts, single points of failure, replicas, caches and retries.',
+  description: 'User, client app, service, job, database, file store, cache, queue, load balancer, external system and a note, with rules about timeouts, single points of failure, replicas, backups, caches, queues, jobs and retries.',
   licence: 'MIT',
   palette: [
     {
@@ -202,7 +212,27 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
       { key: 'idempotent', label: 'Safe to repeat', type: 'boolean', hint: 'Arriving twice does the same as once: the one at the other end recognises a repeated request.' },
     ],
   },
-  rules: [noTimeout, singleInstanceService, dbNoReplica, dbNoCache, retryWithoutBreaker],
+  /*
+   * One question for each thing a block or a connection can say that a review should hear about. Blocks come before lines:
+   * what runs, what is kept, what passes between, and then what is asked of a connection itself.
+   */
+  rules: [
+    noTimeout,
+    singleInstanceService,
+    statefulService,
+    dbNoReplica,
+    dbNoBackup,
+    fileStoreOneCopy,
+    dbNoCache,
+    cacheNoExpiry,
+    cacheOneInstance,
+    queueSingleConsumer,
+    queueNoDeadLetter,
+    jobNotRestartable,
+    jobUnwatched,
+    retryWithoutBreaker,
+    retryNotIdempotent,
+  ],
   /*
    * What usually comes after a block, from the person at the edge to the store at the end of a line. `interaction` is what the
    * new connection then does, so a line to a queue says it sends from the first moment.
