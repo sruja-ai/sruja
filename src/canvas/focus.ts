@@ -162,17 +162,32 @@ export function fullyOnScreen(flow: ReactFlowInstance, nodeIds: readonly string[
 }
 
 /**
+ * How far a thing `wide` must move along one side to be on show, `room` in from the edge of a canvas
+ * `across` wide that it stands `at` pixels into: by as much as brings it in from the edge it is past,
+ * and nothing while both its edges are that far in. Where there is not the room on both sides, it
+ * goes to the middle of what there is. Where it is as wide as the canvas, it is shown from its left
+ * edge, or from its top, since that is where its name stands.
+ */
+function bringIn(at: number, wide: number, across: number, room: number): number {
+  if (wide > across) return -at
+  const side = Math.min(room, (across - wide) / 2)
+  return at + wide > across - side ? across - side - (at + wide) : at < side ? side - at : 0
+}
+
+/**
  * How far the view must move, in pixels, for a thing drawn on the canvas to be on show: `room` in
  * from every edge of a canvas `size` across, and clear of what stands at the foot of it. Nothing
- * to move when it already is. The thing is given where it is on the canvas now, in pixels.
+ * to move when it already is. The thing is given where it is on the canvas now, in pixels. Where
+ * the canvas has not the room for it, it is shown whole from the middle of what there is, and as
+ * much of it as the canvas holds where it is as big as the canvas.
  */
 export function shiftToShow(shown: Rect, size: { w: number; h: number }, room: number, atFoot: readonly Rect[] = []): Point {
   const right = shown.x + shown.w
   const bottom = shown.y + shown.h
-  const x = right > size.w - room ? size.w - room - right : shown.x < room ? room - shown.x : 0
+  const x = bringIn(shown.x, shown.w, size.w, room)
   // What stands at the foot of the canvas takes the place of its bottom edge, under the thing once it has moved sideways.
   const under = atFoot.filter((thing) => shown.x + x < thing.x + thing.w + FOOT_GAP && thing.x < right + x + FOOT_GAP && bottom > thing.y - FOOT_GAP)
-  const fromEdge = bottom > size.h - room ? size.h - room - bottom : shown.y < room ? room - shown.y : 0
+  const fromEdge = bringIn(shown.y, shown.h, size.h, room)
   return { x, y: Math.min(fromEdge, ...under.map((thing) => thing.y - FOOT_GAP - bottom)) }
 }
 
