@@ -138,7 +138,7 @@ Blocks, properties and rules all come from packs. Three ship with the app.
 
 | Pack | What it adds |
 | --- | --- |
-| **Core cloud backend** | Always on. User, client app, service, job, database, file store, cache, queue, load balancer and external system, their properties, and twenty-one rules. |
+| **Core cloud backend** | Always on. User, client app, service, job, database, file store, cache, queue, load balancer and external system, their properties, and twenty-two rules. |
 | **Healthcare and DPDP compliance** | Two blocks (patient record store, model or analytics), properties about personal data on every block and connection, and ten rules. Switch it on under **Packs**. |
 | **GCP data lake** | 24 blocks in seven categories, six layers, a starter with three zones, likely-next suggestions, six questions and a sample diagram with five scenarios. Design prompts only: switch it on under **Packs**. |
 
@@ -152,7 +152,7 @@ How to write a pack is in [docs/packs.md](docs/packs.md), with the guidance-only
 
 ### What the core pack asks
 
-Twenty-nine questions, from twenty-one rules: eight of the rules are each asked at two strengths. Each is
+Thirty questions, from twenty-two rules: eight of the rules are each asked at two strengths. Each is
 asked only where its condition holds, and each stops when the design says otherwise.
 A cache, a queue or a job that nothing is joined to is asked nothing.
 
@@ -173,6 +173,7 @@ A cache, a queue or a job that nothing is joined to is asked nothing.
 | Info | What happens if this store is lost? | A file store with one copy, whose files can all be made again. |
 | Consider | What happens at ten times read traffic? | A database or a file store that a service reads with no cache beside that service. |
 | Info | What happens at ten times read traffic? | The same, where every service that reads it has a cache beside it: nothing in the diagram says which of its reads that cache takes. |
+| Info | Which service owns this database? | A database that more than one service or job writes to. One writer with any number of readers is not. |
 | Consider | What happens when the data behind this cache changes? | A cache in use with no time to live. |
 | Info | What happens when this cache is lost? | A cache in use with one instance. |
 | Consider | What happens when this consumer stops? | A queue with one consumer, which a service or a job takes from. |
@@ -216,7 +217,7 @@ src/
   model/     The diagram as plain JSON: its types, defaults, schema, validation, and the operations that change a diagram.
   rules/     The rule engine: what a rule and a finding are, and how a condition is evaluated. No rule lives here.
   packs/     Everything that can differ between domains.
-    core/             The built-in pack: ten blocks, the group, the note, their properties, and its twenty-one rules, one file each.
+    core/             The built-in pack: ten blocks, the group, the note, their properties, and its twenty-two rules, one file each.
     healthcareIndia/  The healthcare pack, and its tests.
     gcpDataLake/      The GCP data lake pack: its blocks, starter, suggestions, rules and sample diagram.
   state/     The diagram store (model, questions, undo history), the UI store (selection, tab, messages) and the diagrams kept in the browser.

@@ -14,8 +14,12 @@ describe('the questions as the README lists them', () => {
   const [readme] = Object.values(import.meta.glob<string>('../../../README.md', { eager: true, query: '?raw', import: 'default' }))
   const rows = (readme ?? '').split('\n').filter((line) => /^\| (High|Consider|Info) \|/.test(line))
   const strength = { high: 'High', warn: 'Consider', info: 'Info' } as const
-  // A count from one to twenty-nine, in words: "Sixteen", "Twenty-two".
-  const inWords = (count: number) => ONES[count - 1] ?? (count === 20 ? 'Twenty' : `Twenty-${(ONES[count - 21] ?? String(count)).toLowerCase()}`)
+  // A count from one to forty-nine, in words: "Sixteen", "Twenty-two", "Thirty".
+  const inWords = (count: number) => {
+    if (count < 20) return ONES[count - 1]
+    const ten = ['Twenty', 'Thirty', 'Forty'][(Math.floor(count / 10) as 2 | 3 | 4) - 2]
+    return count % 10 === 0 ? ten : `${ten}-${ONES[(count % 10) - 1]!.toLowerCase()}`
+  }
 
   it('are every question a rule asks, in its own words and at its own strength', () => {
     expect(rows.length).toBeGreaterThan(0)
