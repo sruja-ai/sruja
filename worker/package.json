@@ -1,0 +1,15 @@
+{
+  "name": "sruja-share",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "The share service of Sruja: one Cloudflare Worker in front of one R2 bucket.",
+  "license": "MIT OR Apache-2.0",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.173.1"
+  }
+}

@@ -1,0 +1,23 @@
+/*
+ * The share service: one Worker in front of one R2 bucket. What it does is in src/service.ts, and how to run it from
+ * here and how to put it out are in the README beside this file.
+ */
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sruja-share",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+
+  "vars": {
+    // The pages that may use the service from a browser.
+    "ALLOWED_ORIGINS": "https://sruja.ai",
+    // How long a link works, in days, from the last time its share was made.
+    "SHARE_DAYS": "365"
+  },
+
+  // Sealed diagrams. The bucket is private: nothing reads it except through the Worker.
+  "r2_buckets": [{ "binding": "SHARES", "bucket_name": "sruja-shares" }],
+
+  // How often one address may make a share. Counted separately in each of Cloudflare's locations.
+  "ratelimits": [{ "name": "UPLOADS", "namespace_id": "1001", "simple": { "limit": 20, "period": 60 } }]
+}

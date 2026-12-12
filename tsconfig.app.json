@@ -28,5 +28,6 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src"]
+  // The share service is checked with the app: it is plain TypeScript on the same platform interfaces.
+  "include": ["src", "worker/src"]
 }

@@ -1,0 +1,10 @@
+# Copy this file to .dev.vars to run the share service from here. That copy is left out of the repository.
+# Each value is the same one the Worker has when it is put out, as written in wrangler.jsonc or set as a secret.
+
+# The app, run from here. A local address is not one a browser keeps a secret from, so nothing sealed is sent to it.
+ALLOWED_ORIGINS="http://localhost:5173,http://127.0.0.1:5173"
+
+# With both of these, every share is checked as asked for by a person. With neither, none is. A widget made for
+# localhost gives them: https://dash.cloudflare.com/?to=/:account/turnstile
+# TURNSTILE_SITE_KEY="0x…"
+# TURNSTILE_SECRET_KEY="0x…"

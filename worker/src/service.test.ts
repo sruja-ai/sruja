@@ -1,0 +1,339 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fakeShareService } from '../../src/testing/shareService.ts'
+import { answer } from './service.ts'
+import type { Env } from './service.ts'
+
+/*
+ * The service is tried out on a bucket that is a map (testing/shareService.ts), the way a browser tries it: with
+ * requests and responses, and nothing else of Cloudflare's.
+ */
+
+const WORD = 's'.repeat(43)
+const OTHER_WORD = 'o'.repeat(43)
+const ID = 'abcdefghijklmnop'
+const BYTES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+const MOST = 512 * 1024
+
+const DAY = 24 * 60 * 60 * 1000
+const MADE = Date.UTC(2026, 11, 12, 9, 30)
+
+/** What the bucket holds, so a test can look into it. */
+let store: ReturnType<typeof fakeShareService>['objects']
+const env: Env = { SHARES: undefined!, ALLOWED_ORIGINS: 'https://sruja.ai', SHARE_DAYS: '365' }
+
+async function call(method: string, path = `/s/${ID}`, init: { body?: ArrayBuffer; headers?: Record<string, string> } = {}, settings: Env = env): Promise<Response> {
+  return answer(new Request(`https://share.example${path}`, { method, ...init }), settings, () => MADE)
+}
+
+/** A put of the bytes above, with the word unless the headers give another. */
+const put = (init: { body?: ArrayBuffer; headers?: Record<string, string> } = {}, settings: Env = env, path = `/s/${ID}`) =>
+  call('PUT', path, { body: new Uint8Array(BYTES).buffer, ...init, headers: { 'X-Sruja-Edit': WORD, ...init.headers } }, settings)
+
+const read = async (settings: Env = env) => [...new Uint8Array(await (await call('GET', `/s/${ID}`, {}, settings)).arrayBuffer())]
+
+beforeEach(() => {
+  const service = fakeShareService()
+  store = service.objects
+  env.SHARES = service.env.SHARES
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('keeping a share', () => {
+  it('keeps what is put, and gives the same bytes back', async () => {
+    expect((await put()).status).toBe(201)
+
+    const back = await call('GET')
+    expect(back.status).toBe(200)
+    expect(back.headers.get('content-type')).toBe('application/octet-stream')
+    expect([...new Uint8Array(await back.arrayBuffer())]).toEqual(BYTES)
+  })
+
+  it('gives nothing that was kept to a later reader', async () => {
+    await put()
+
+    expect((await call('GET')).headers.get('cache-control')).toBe('no-store')
+  })
+
+  it('says when the link stops working: a year from the day the share was made', async () => {
+    const made = await put()
+
+    expect(await made.json()).toEqual({ id: ID, expiresAt: new Date(MADE + 365 * DAY).toISOString() })
+  })
+
+  it('keeps as long as was asked, where that is not a year', async () => {
+    const settings = { ...env, SHARE_DAYS: '30' }
+
+    expect(await (await put({}, settings)).json()).toMatchObject({ expiresAt: new Date(MADE + 30 * DAY).toISOString() })
+    expect(await (await call('GET', '/config', {}, settings)).json()).toMatchObject({ days: 30 })
+  })
+
+  it('lets the same word replace a share, and starts its year again', async () => {
+    await put()
+
+    const again = await put({ body: new Uint8Array([9, 9, 9]).buffer })
+
+    expect(again.status).toBe(200)
+    expect(await read()).toEqual([9, 9, 9])
+  })
+
+  it('will not keep more than one share may hold, and keeps nothing of it', async () => {
+    const made = await put({ body: new ArrayBuffer(MOST + 1) })
+
+    expect(made.status).toBe(413)
+    expect(await made.json()).toEqual({ error: 'size' })
+    expect(store.size).toBe(0)
+  })
+
+  it('keeps a share right up to that size', async () => {
+    expect((await put({ body: new ArrayBuffer(MOST) })).status).toBe(201)
+  })
+
+  it('will not keep nothing', async () => {
+    const made = await put({ body: new ArrayBuffer(0) })
+
+    expect(made.status).toBe(400)
+    expect(store.size).toBe(0)
+  })
+})
+
+describe('the word that lets a share be changed', () => {
+  it('is asked for, and nothing is kept without it', async () => {
+    const made = await call('PUT', `/s/${ID}`, { body: new Uint8Array(BYTES).buffer })
+
+    expect(made.status).toBe(400)
+    expect(await made.json()).toEqual({ error: 'word' })
+    expect(store.size).toBe(0)
+  })
+
+  it('is not kept where anyone could read it', async () => {
+    await put()
+
+    expect(JSON.stringify([...store.values()])).not.toContain(WORD)
+    expect(store.get(ID)?.customMetadata.edit).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  it('will not let another word replace a share', async () => {
+    await put()
+
+    const made = await put({ body: new ArrayBuffer(3), headers: { 'X-Sruja-Edit': OTHER_WORD } })
+
+    expect(made.status).toBe(403)
+    expect(await made.json()).toEqual({ error: 'word' })
+    expect(await read()).toEqual(BYTES)
+  })
+
+  it('takes a share away, and only with it', async () => {
+    await put()
+
+    expect((await call('DELETE', `/s/${ID}`, { headers: { 'X-Sruja-Edit': OTHER_WORD } })).status).toBe(403)
+    expect((await call('DELETE', `/s/${ID}`, { headers: { 'X-Sruja-Edit': WORD } })).status).toBe(204)
+    expect((await call('GET')).status).toBe(404)
+    // Gone is gone: there is nothing left to take away.
+    expect((await call('DELETE', `/s/${ID}`, { headers: { 'X-Sruja-Edit': WORD } })).status).toBe(404)
+  })
+})
+
+describe('a share that is not there', () => {
+  it('is said of a name nothing was kept under', async () => {
+    const back = await call('GET')
+
+    expect(back.status).toBe(404)
+    expect(await back.json()).toEqual({ error: 'none' })
+  })
+
+  it('is said of one whose time ran out, which is then taken away', async () => {
+    await put()
+
+    const late = await answer(new Request(`https://share.example/s/${ID}`), env, () => MADE + 365 * DAY + 1)
+
+    expect(late.status).toBe(404)
+    expect(store.size).toBe(0)
+  })
+
+  it('is not said one moment before its time is up', async () => {
+    await put()
+
+    expect((await answer(new Request(`https://share.example/s/${ID}`), env, () => MADE + 365 * DAY)).status).toBe(200)
+  })
+})
+
+describe('the name of a share', () => {
+  it('is sixteen characters a link can carry, and nothing else', async () => {
+    for (const name of ['short', 'abcdefghijklmnopq', 'abcd+efghijklmnop', 'abcd.efghijklmnop', 'abcdefghijklmnop=']) {
+      const made = await put({}, env, `/s/${name}`)
+      expect(made.status, JSON.stringify(name)).toBe(400)
+    }
+    expect(store.size).toBe(0)
+  })
+
+  it('takes either case, and the underline and the dash', async () => {
+    for (const name of ['ABCDEFGHIJKLMNOP', 'abcd_efgh-ijklmn']) {
+      expect((await put({}, env, `/s/${name}`)).status, name).toBe(201)
+    }
+  })
+})
+
+describe('who may use the service', () => {
+  it('lets the pages that were named read and write, and tells their browser so', async () => {
+    const origin = { Origin: 'https://sruja.ai' }
+    expect((await call('GET', `/s/${ID}`, { headers: origin })).headers.get('access-control-allow-origin')).toBe('https://sruja.ai')
+
+    expect((await put({ headers: origin })).status).toBe(201)
+  })
+
+  it('has several pages that can be named', async () => {
+    const settings = { ...env, ALLOWED_ORIGINS: 'https://sruja.ai, https://sruja-ai.github.io' }
+
+    expect((await put({ headers: { Origin: 'https://sruja-ai.github.io' } }, settings)).status).toBe(201)
+    expect((await call('GET', `/s/${ID}`, { headers: { Origin: 'https://sruja-ai.github.io' } }, settings)).headers.get('access-control-allow-origin')).toBe(
+      'https://sruja-ai.github.io',
+    )
+  })
+
+  it('will not be written to from a page that was not named', async () => {
+    const made = await put({ headers: { Origin: 'https://somewhere-else.example' } })
+
+    expect(made.status).toBe(403)
+    expect(await made.json()).toEqual({ error: 'origin' })
+    expect(store.size).toBe(0)
+  })
+
+  it('answers a page that was not named without saying its browser may read it', async () => {
+    const back = await call('GET', `/s/${ID}`, { headers: { Origin: 'https://somewhere-else.example' } })
+
+    expect(back.status).toBe(404)
+    expect(back.headers.get('access-control-allow-origin')).toBeNull()
+  })
+
+  it('takes a share away only from a page that was named', async () => {
+    await put()
+
+    expect((await call('DELETE', `/s/${ID}`, { headers: { 'X-Sruja-Edit': WORD, Origin: 'https://somewhere-else.example' } })).status).toBe(403)
+  })
+
+  it('answers what a browser asks before it sends a put or a take-away', async () => {
+    const asked = await call('OPTIONS', `/s/${ID}`, {
+      headers: { Origin: 'https://sruja.ai', 'Access-Control-Request-Method': 'PUT', 'Access-Control-Request-Headers': 'content-type, x-sruja-edit, x-sruja-proof' },
+    })
+
+    expect(asked.status).toBe(204)
+    expect(Object.fromEntries([...asked.headers].filter(([name]) => name.startsWith('access-control-')))).toEqual({
+      'access-control-allow-origin': 'https://sruja.ai',
+      'access-control-allow-methods': 'GET, PUT, DELETE, OPTIONS',
+      'access-control-allow-headers': 'Content-Type, X-Sruja-Edit, X-Sruja-Proof',
+      'access-control-max-age': '86400',
+    })
+  })
+
+  it('takes from nowhere in particular, as someone at a terminal does', async () => {
+    expect((await put()).status).toBe(201)
+    expect((await call('GET')).status).toBe(200)
+  })
+})
+
+describe('checking that a person asked', () => {
+  const checked = (): Env => ({ ...env, TURNSTILE_SITE_KEY: '0x4AAA', TURNSTILE_SECRET_KEY: '0x4BBB' })
+
+  it('asks for proof where a check is set up, and keeps nothing without it', async () => {
+    const made = await put({ headers: { 'CF-Connecting-IP': '203.0.113.7' } }, checked())
+
+    expect(made.status).toBe(403)
+    expect(await made.json()).toEqual({ error: 'proof' })
+    expect(store.size).toBe(0)
+  })
+
+  it('hands the proof and the address it came from to the check, and keeps the share when it holds', async () => {
+    const asked = vi.fn(async () => new Response(JSON.stringify({ success: true })))
+    vi.stubGlobal('fetch', asked)
+
+    const made = await put({ headers: { 'X-Sruja-Proof': 'a-proof', 'CF-Connecting-IP': '203.0.113.7' } }, checked())
+
+    expect(made.status).toBe(201)
+    expect(asked).toHaveBeenCalledOnce()
+    const [address, sent] = asked.mock.calls[0] as unknown as [string, RequestInit]
+    expect(address).toBe('https://challenges.cloudflare.com/turnstile/v0/siteverify')
+    expect(sent.method).toBe('POST')
+    expect((sent.body as FormData).get('secret')).toBe('0x4BBB')
+    expect((sent.body as FormData).get('response')).toBe('a-proof')
+    expect((sent.body as FormData).get('remoteip')).toBe('203.0.113.7')
+  })
+
+  it('keeps nothing when the check does not hold', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: false, 'error-codes': ['invalid-input-response'] }))))
+
+    const made = await put({ headers: { 'X-Sruja-Proof': 'a-proof' } }, checked())
+
+    expect(made.status).toBe(403)
+    expect(store.size).toBe(0)
+  })
+
+  it('keeps nothing when the check itself cannot be asked', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('no line') }))
+
+    const made = await put({ headers: { 'X-Sruja-Proof': 'a-proof' } }, checked())
+
+    expect(made.status).not.toBe(201)
+    expect(store.size).toBe(0)
+  })
+
+  it('takes a share away on the word alone, where a check is set up', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true }))))
+    await put({ headers: { 'X-Sruja-Proof': 'a-proof' } }, checked())
+
+    expect((await call('DELETE', `/s/${ID}`, { headers: { 'X-Sruja-Edit': WORD } })).status).toBe(204)
+  })
+
+  it('says it is not whole when only half a check is set up, rather than keep with none', async () => {
+    const made = await put({}, { ...env, TURNSTILE_SITE_KEY: '0x4AAA' })
+
+    expect(made.status).toBe(503)
+    expect(await made.json()).toEqual({ error: 'setup' })
+    expect(store.size).toBe(0)
+  })
+})
+
+describe('how often a share may be made', () => {
+  it('is limited from one address', async () => {
+    const limit = vi.fn(async () => ({ success: false }))
+
+    const made = await put({ headers: { 'CF-Connecting-IP': '203.0.113.7' } }, { ...env, UPLOADS: { limit } })
+
+    expect(made.status).toBe(429)
+    expect(await made.json()).toEqual({ error: 'often' })
+    expect(limit).toHaveBeenCalledWith({ key: '203.0.113.7' })
+    expect(store.size).toBe(0)
+  })
+
+  it('does not limit reading and taking away', async () => {
+    const limit = vi.fn(async () => ({ success: false }))
+    const settings = { ...env, UPLOADS: { limit } }
+    await put()
+    limit.mockClear()
+
+    expect((await call('GET', `/s/${ID}`, {}, settings)).status).toBe(200)
+    expect((await call('DELETE', `/s/${ID}`, { headers: { 'X-Sruja-Edit': WORD } }, settings)).status).toBe(204)
+    expect(limit).not.toHaveBeenCalled()
+  })
+})
+
+describe('what the service says of itself', () => {
+  it('tells a page whether it asks for proof, and what it allows', async () => {
+    const back = await call('GET', '/config', { headers: { Origin: 'https://sruja.ai' } }, { ...env, TURNSTILE_SITE_KEY: '0x4AAA', TURNSTILE_SECRET_KEY: '0x4BBB' })
+
+    expect(await back.json()).toEqual({ turnstile: '0x4AAA', maxBytes: MOST, days: 365 })
+    expect(back.headers.get('access-control-allow-origin')).toBe('https://sruja.ai')
+  })
+
+  it('says no proof is asked where no check is set up', async () => {
+    expect(await (await call('GET', '/config')).json()).toEqual({ turnstile: null, maxBytes: MOST, days: 365 })
+  })
+
+  it('answers nothing at an address it does not know', async () => {
+    for (const path of ['/', '/s', '/s/', `/s/${ID}/more`, '/config/']) {
+      expect((await call('GET', path)).status, path).toBe(404)
+    }
+  })
+})

@@ -1,0 +1,166 @@
+import { EDIT_HEADER, PROOF_HEADER, SHARE_DAYS, SHARE_ID, SHARE_MAX_BYTES, SHARE_WORD } from '../../src/io/shareProtocol.ts'
+
+/*
+ * The share service: one Worker in front of one bucket, and nothing else. It keeps sealed bytes under a name the
+ * app chose, gives them to anyone who asks for that name, and lets them be replaced or taken away only on the word
+ * the app made for them. It has no users and no list of what it holds, and it cannot read any of it.
+ */
+
+/** The part of a bucket that the service uses. */
+export type ObjectStore = {
+  put(key: string, value: ArrayBuffer, options?: { customMetadata?: Record<string, string>; httpMetadata?: { contentType?: string } }): Promise<unknown>
+  head(key: string): Promise<{ customMetadata: Record<string, string> } | null>
+  get(key: string): Promise<{ arrayBuffer(): Promise<ArrayBuffer>; customMetadata: Record<string, string> } | null>
+  delete(key: string): Promise<unknown>
+}
+
+export type Env = {
+  SHARES: ObjectStore
+  /** Counts the shares made from one address, where one is bound. */
+  UPLOADS?: { limit(options: { key: string }): Promise<{ success: boolean }> }
+  /** The pages that may use this service from a browser, one origin each, separated by commas. */
+  ALLOWED_ORIGINS?: string
+  SHARE_DAYS?: string
+  /** The two halves of the check that a person asked. With both, every put is checked. With neither, none is. With one, nothing is kept. */
+  TURNSTILE_SITE_KEY?: string
+  TURNSTILE_SECRET_KEY?: string
+}
+
+const CHECK = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
+const METHODS = 'GET, PUT, DELETE, OPTIONS'
+const HEADERS = `Content-Type, ${EDIT_HEADER}, ${PROOF_HEADER}`
+const DAY = 24 * 60 * 60 * 1000
+
+/** The page that asked, if it is one that was named. Nothing when it is not, or when nothing asked from a page. */
+type Allowed = { origin: string } | null
+
+export async function answer(request: Request, env: Env, now: () => number = Date.now): Promise<Response> {
+  const allowed = allowedFrom(request, env)
+
+  if (request.method === 'OPTIONS') {
+    return allowed
+      ? reply(204, allowed, undefined, { 'Access-Control-Allow-Methods': METHODS, 'Access-Control-Allow-Headers': HEADERS, 'Access-Control-Max-Age': '86400' })
+      : reply(204, null)
+  }
+
+  const { pathname } = new URL(request.url)
+  if (pathname === '/config') {
+    return request.method === 'GET'
+      ? reply(200, allowed, { turnstile: checked(env) ? env.TURNSTILE_SITE_KEY : null, maxBytes: SHARE_MAX_BYTES, days: daysIn(env) })
+      : reply(404, allowed, { error: 'unknown' })
+  }
+
+  const name = /^\/s\/([^/]+)$/.exec(pathname)?.[1]
+  if (!name) return reply(404, allowed, { error: 'unknown' })
+  if (!SHARE_ID.test(name)) return reply(400, allowed, { error: 'name' })
+  // A browser is written through only from a page that was named. A request from nowhere in particular is not one.
+  if (request.method !== 'GET' && request.headers.has('Origin') && !allowed) return reply(403, null, { error: 'origin' })
+
+  if (request.method === 'GET') {
+    const object = await env.SHARES.get(name)
+    // One whose time ran out is taken away as it is asked for.
+    if (!object || Date.parse(object.customMetadata.expires ?? '') < now()) {
+      if (object) await env.SHARES.delete(name)
+      return reply(404, allowed, { error: 'none' })
+    }
+    return new Response(await object.arrayBuffer(), {
+      headers: { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store', ...corsOf(allowed) },
+    })
+  }
+
+  // From here a share is replaced or taken away, which only its own word can do.
+  const word = request.headers.get(EDIT_HEADER)
+  if (!word || !SHARE_WORD.test(word)) return reply(400, allowed, { error: 'word' })
+  const fingerprint = await digest(word)
+
+  if (request.method === 'DELETE') {
+    const kept = await env.SHARES.head(name)
+    if (!kept) return reply(404, allowed, { error: 'none' })
+    if (!same(kept.customMetadata.edit ?? '', fingerprint)) return reply(403, allowed, { error: 'word' })
+    await env.SHARES.delete(name)
+    return reply(204, allowed)
+  }
+  if (request.method !== 'PUT') return reply(404, allowed, { error: 'unknown' })
+
+  // More than a share may hold is refused before it is read, on what the sender says is coming.
+  if (Number(request.headers.get('Content-Length')) > SHARE_MAX_BYTES) return reply(413, allowed, { error: 'size' })
+  const from = request.headers.get('CF-Connecting-IP') ?? ''
+  if (env.UPLOADS && !(await env.UPLOADS.limit({ key: from })).success) return reply(429, allowed, { error: 'often' })
+
+  const site = env.TURNSTILE_SITE_KEY ?? ''
+  const secret = env.TURNSTILE_SECRET_KEY ?? ''
+  if (site === '' || secret === '') {
+    if (site !== secret) return reply(503, allowed, { error: 'setup' })
+  } else if (!(await proves(request.headers.get(PROOF_HEADER), from, secret))) {
+    return reply(403, allowed, { error: 'proof' })
+  }
+
+  const kept = await env.SHARES.head(name)
+  if (kept && !same(kept.customMetadata.edit ?? '', fingerprint)) return reply(403, allowed, { error: 'word' })
+
+  const bytes = await request.arrayBuffer()
+  if (bytes.byteLength > SHARE_MAX_BYTES) return reply(413, allowed, { error: 'size' })
+  if (bytes.byteLength === 0) return reply(400, allowed, { error: 'empty' })
+
+  const made = now()
+  const expiresAt = new Date(made + daysIn(env) * DAY).toISOString()
+  await env.SHARES.put(name, bytes, {
+    customMetadata: { edit: fingerprint, made: new Date(made).toISOString(), expires: expiresAt },
+    httpMetadata: { contentType: 'application/octet-stream' },
+  })
+  return reply(kept ? 200 : 201, allowed, { id: name, expiresAt })
+}
+
+function allowedFrom(request: Request, env: Env): Allowed {
+  const origin = request.headers.get('Origin')
+  return origin && (env.ALLOWED_ORIGINS ?? '').split(',').some((named) => named.trim() === origin) ? { origin } : null
+}
+
+function checked(env: Env): boolean {
+  return (env.TURNSTILE_SITE_KEY ?? '') !== '' && (env.TURNSTILE_SECRET_KEY ?? '') !== ''
+}
+
+/** How long a link works. A number of days that is not one is the usual year. */
+function daysIn(env: Env): number {
+  return Math.max(1, Math.floor(Number(env.SHARE_DAYS) || SHARE_DAYS))
+}
+
+const corsOf = (allowed: Allowed): Record<string, string> => ({ Vary: 'Origin', ...(allowed ? { 'Access-Control-Allow-Origin': allowed.origin } : {}) })
+
+/** An answer in the two shapes the service gives: a few words as JSON, or nothing. */
+function reply(status: number, allowed: Allowed, body?: Record<string, unknown>, headers: Record<string, string> = {}): Response {
+  return body === undefined
+    ? new Response(null, { status, headers: { ...corsOf(allowed), ...headers } })
+    : new Response(JSON.stringify(body), { status, headers: { ...corsOf(allowed), 'Content-Type': 'application/json', ...headers } })
+}
+
+/** The word as it is kept: its digest, which cannot be read back into the word. */
+async function digest(word: string): Promise<string> {
+  const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(word)))
+  return [...sum].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+/** Whether two lines of text are the same, in the same time whatever in them is the same. */
+function same(one: string, another: string): boolean {
+  let different = one.length ^ another.length
+  for (let at = 0; at < Math.max(one.length, another.length); at++) different |= one.charCodeAt(at) ^ another.charCodeAt(at)
+  return different === 0
+}
+
+/**
+ * Asks Cloudflare's Turnstile whether the proof was made by a person in a browser. No proof, no answer, or an answer
+ * that will not read, is no proof.
+ */
+async function proves(proof: string | null, from: string, secret: string): Promise<boolean> {
+  if (!proof) return false
+  const asked = new FormData()
+  asked.set('secret', secret)
+  asked.set('response', proof)
+  asked.set('remoteip', from)
+  try {
+    const response = await fetch(CHECK, { method: 'POST', body: asked })
+    return ((await response.json()) as { success?: unknown }).success === true
+  } catch {
+    return false
+  }
+}
