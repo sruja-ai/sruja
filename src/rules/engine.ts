@@ -1,6 +1,6 @@
 import { isNote } from '../model/notes.ts'
 import type { Model, ModelEdge, Props } from '../model/types.ts'
-import { appliesToBlock, isKindOf } from '../packs/resolve.ts'
+import { appliesToBlock, hasTag, isKindOf } from '../packs/resolve.ts'
 import { defaultsOfEdge, defaultsOfNode } from '../packs/properties.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { test } from './conditions.ts'
@@ -127,6 +127,7 @@ function sharedContext(model: Model, packs: readonly PackManifest[]): Omit<RuleC
     edges,
     propsOf: propsWithDefaults(packs),
     isA: (node, type) => isKindOf(packs, node.type, type),
+    isTagged: (node, tag) => hasTag(packs, node, tag),
     incomingTo: (nodeId) => incoming.get(nodeId) ?? [],
     outgoingFrom: (nodeId) => outgoing.get(nodeId) ?? [],
   }

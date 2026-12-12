@@ -40,13 +40,16 @@ that matches `when`. `appliesTo` lists block types, `node`, `edge`, or a tag wri
 A condition compares properties (`eq`, `ne`, `in`, `gt`, `gte`, `lt`, `lte`, `isSet`, `isEmpty`,
 `includesAny`), asks about connections (`hasIncoming`, `hasOutgoing`, `from`, `to`) and combines with
 `all`, `any` and `not`. A rule that needs more than that is a TypeScript function with an
-`evaluate(context)` in the pack's folder. The seventeen in `src/packs/core/rules/` are the examples.
+`evaluate(context)` in the pack's folder. The eighteen in `src/packs/core/rules/` are the examples.
 
 Inside `evaluate`, `raise(targets)` turns the blocks or connections a rule is worried about into its
 questions. A rule can ask about some of them with another strength, or with other words to explain
 and advise, than its own: `raise(targets, { severity: 'warn', why: '…', suggestion: '…' })`. The
 question stays the rule's, so a question put aside stays put aside. `no-timeout` asks gently while no
 timeout has been chosen, and firmly when there is none on purpose.
+
+Inside `evaluate`, `isA(node, 'service')` says whether a block is of a type or a special kind of it, and
+`isTagged(node, 'stores-data')` whether it does what a tag says.
 
 A note is never asked about. `node` in `appliesTo` names every block that is neither a group nor a
 note, and inside `evaluate` the `nodes` and `edges` of the context hold neither a note nor a
