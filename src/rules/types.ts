@@ -31,6 +31,8 @@ export type RuleContext = {
   propsOf: (target: Target) => Props
   /** True when the block is of that type, or a special kind of it: a pack block that extends it. */
   isA: (node: ModelNode, type: string) => boolean
+  /** True when the block does what a tag says, such as "stores-data": its own tag, or one of the block it extends. */
+  isTagged: (node: ModelNode, tag: string) => boolean
   /** The connections arriving at a block. */
   incomingTo: (nodeId: string) => ModelEdge[]
   /** The connections leaving a block. */

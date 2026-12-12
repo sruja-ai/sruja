@@ -36,6 +36,11 @@ function tagsOf(packs: readonly PackManifest[], type: string): ReadonlySet<strin
   return new Set(lineage(packs, type).flatMap((entry) => entry.tags ?? []))
 }
 
+/** Whether a block does what a tag says, such as "stores-data": its own tag, or one of the block it extends. */
+export function hasTag(packs: readonly PackManifest[], node: ModelNode, tag: string): boolean {
+  return tagsOf(packs, node.type).has(tag)
+}
+
 /**
  * Whether a rule that names these applies to a block. A name is a block type, a tag written
  * "#stores-data", "node" for every block that is neither a group nor a note, or "group" for every
