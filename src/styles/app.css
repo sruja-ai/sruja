@@ -7,7 +7,9 @@
   background: var(--canvas);
 }
 
-.app--loading {
+/* The app is named with both states below, so that each says more than the rule for a narrow window further down. That one gives
+   three rows, for a top bar that wraps, and would leave the one thing on show with no height. */
+.app.app--loading {
   grid-template-rows: minmax(0, 1fr);
   place-items: center;
 }
@@ -1519,7 +1521,7 @@ kbd {
 }
 
 /* Presenting: no top bar and no status line, so the canvas has the whole window. */
-.app--presenting {
+.app.app--presenting {
   grid-template-rows: minmax(0, 1fr);
 }
 

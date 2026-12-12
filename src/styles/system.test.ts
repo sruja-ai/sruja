@@ -108,6 +108,22 @@ function otherWidths(css: string, sheet: string): string[] {
   return found
 }
 
+/** How much a selector insists: the classes it names, here and inside what it asks of what is around it, and its states. */
+const weight = (selector: string): number => (selector.match(/\.[\w-]+|:(?!not\()[\w-]+/g) ?? []).length
+
+/**
+ * The states of the app that give it rows of their own without that being one row, or say less than the plain rule for the app does.
+ * In a narrow window that rule gives three rows, for a top bar that wraps; a talk, or the moment of loading, has no bars and one row.
+ * A rule of the same strength written later wins, and the canvas is left with no height at all.
+ */
+function weakRows(css: string, sheet: string): string[] {
+  const rows = declarations(css, sheet).filter((rule) => rule.property === 'grid-template-rows' && /^\.app(?!\w)/.test(rule.selector))
+  const plain = Math.max(0, ...rows.filter((rule) => rule.selector === '.app').map((rule) => weight(rule.selector)))
+  return rows
+    .filter((rule) => rule.selector !== '.app' && (weight(rule.selector) <= plain || rule.value !== 'minmax(0, 1fr)'))
+    .map((rule) => `${sheet}: ${rule.selector} { grid-template-rows: ${rule.value} }`)
+}
+
 /** The sizes an icon is drawn at: beside small words, beside the usual words or in a compact control, in the usual button, and on show. */
 const ICON_SIZES = [12, 14, 16, 18]
 /** The marks drawn on a block on the canvas are part of the drawing, and are measured with it. */
@@ -142,6 +158,19 @@ describe('the look as a system', () => {
       'x.css: @media (max-width: 1100px)',
       'x.css: @media (width < 1000px)',
     ])
+  })
+
+  it('lets a talk, and the moment of loading, give the app one row in a narrow window too', () => {
+    // Until 12 December the rule for a window under 980 won there, and a talk showed no diagram at all.
+    const found = Object.entries(sheets).flatMap(([path, css]) => weakRows(css ?? '', path.split('/').pop() ?? path))
+    expect(found).toEqual([])
+    // A talk named once, as it was; a talk named twice but given three rows; and loading as it should be, which is not listed.
+    expect(
+      weakRows(
+        '@media (width < 980px) { .app { grid-template-rows: auto minmax(0, 1fr) auto } } .app--presenting { grid-template-rows: minmax(0, 1fr) } .app.app--presenting { grid-template-rows: auto auto auto } .app.app--loading { grid-template-rows: minmax(0, 1fr) }',
+        'x.css',
+      ),
+    ).toEqual(['x.css: .app--presenting { grid-template-rows: minmax(0, 1fr) }', 'x.css: .app.app--presenting { grid-template-rows: auto auto auto }'])
   })
 
   it('draws an icon at one of four sizes', () => {
