@@ -146,7 +146,9 @@ export function svgOf(model: Model, packs: readonly PackManifest[], options: Exp
     }</defs>`,
   ]
   if (options.look !== 'transparent') {
-    parts.push(`<rect class="background" x="${n(left)}" y="${n(top)}" width="${n(width)}" height="${n(height)}" fill="${colours.canvas}"/>`)
+    // Under the key as well as under the drawing: the key's words are drawn for this colour, and would be hard to read on whatever
+    // a picture with a clear band under it is laid, such as a slide.
+    parts.push(`<rect class="background" x="${n(left)}" y="${n(top)}" width="${n(width)}" height="${n(total)}" fill="${colours.canvas}"/>`)
   }
   // Groups first, so what is inside them is drawn over them.
   for (const group of model.nodes.filter(isGroup)) parts.push(groupSvg(model, group, colours))
