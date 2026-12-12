@@ -9,6 +9,7 @@ import { fileStoreOneCopy } from './rules/fileStoreOneCopy.ts'
 import { jobNotRestartable } from './rules/jobNotRestartable.ts'
 import { jobUnwatched } from './rules/jobUnwatched.ts'
 import { noTimeout } from './rules/noTimeout.ts'
+import { streamStalls } from './rules/streamStalls.ts'
 import { queueNoDeadLetter } from './rules/queueNoDeadLetter.ts'
 import { queueSingleConsumer } from './rules/queueSingleConsumer.ts'
 import { retryNotIdempotent } from './rules/retryNotIdempotent.ts'
@@ -206,7 +207,7 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
         hint: 'How it is carried. Shown on the line unless a label says otherwise. For something else, write it in the label.',
       },
       // Empty is not a decision to wait for good: the question about hanging is gentle until a timeout is chosen, and firm at 0.
-      { key: 'timeoutMs', label: 'Timeout (ms)', type: 'number', min: 0, step: 100, nullable: true, hint: 'How long the caller waits before giving up. Leave it empty until you have decided. 0 means no timeout at all.' },
+      { key: 'timeoutMs', label: 'Timeout (ms)', type: 'number', min: 0, step: 100, nullable: true, hint: 'How long the caller waits before giving up; on a stream, how long it may send nothing. Leave it empty until you have decided. 0 means no timeout at all.' },
       { key: 'retries', label: 'Retries', type: 'number', min: 0, step: 1, hint: 'How many times a failed call is tried again.' },
       { key: 'circuitBreaker', label: 'Circuit breaker', type: 'boolean', hint: 'Calls stop early when the dependency is failing.' },
       // Unset until it is said. Nothing is stored for a connection until someone says it is safe to repeat.
@@ -219,6 +220,7 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
    */
   rules: [
     noTimeout,
+    streamStalls,
     singleInstanceService,
     statefulService,
     dbNoReplica,

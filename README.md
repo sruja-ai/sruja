@@ -60,7 +60,7 @@ Every package is here for one reason:
 | Change a connection's ends or look | Click it. Under Joins pick another block or swap the two ends; under Appearance choose how the line runs and give it a label. |
 | Say what a connection does | Click it. Under What it does, choose whether it calls and waits for an answer, sends a message or an event, takes them, reads, writes, reads and writes, streams, or is a use. A sentence under Joins says what the arrow means, and the same is written on the line unless you give the connection a label. Protocol says how it is carried. A line that sends, takes or streams is drawn dashed. |
 | Say a connection is safe to repeat | Click it and switch on Safe to repeat where arriving twice does the same as once. A connection that retries is asked what happens if it goes through twice until you do, unless it only reads or takes. |
-| Say how long a call waits | Click the connection. Under Timeout (ms), leave it empty until you have decided: the question about the call hanging is then a gentle one. Enter `0` if the call has no timeout at all, and the question is a firm one. |
+| Say how long a call waits | Click the connection. Under Timeout (ms), leave it empty until you have decided: the question about the call hanging is then a gentle one. Enter `0` if the call has no timeout at all, and the question is a firm one. On a stream, the timeout says how long it may send nothing, and the question is about the stream stalling. |
 | Change a block | Click it. Its properties open on the right. |
 | Draw who uses the system, work that starts from a clock, or a store of files | **User** is a person and **Client app** the program on their device, joined by a line that says the person uses it. Nothing is asked about the two blocks themselves: they are outside the system. A line of theirs that retries is asked about like any other. **Job** is work that starts from a clock or a trigger and ends. **File store** keeps files, not rows. |
 | Rename a block | Double-click it, or press Enter with it selected. |
@@ -115,7 +115,7 @@ Blocks, properties and rules all come from packs. Three ship with the app.
 
 | Pack | What it adds |
 | --- | --- |
-| **Core cloud backend** | Always on. User, client app, service, job, database, file store, cache, queue, load balancer and external system, their properties, and fifteen rules. |
+| **Core cloud backend** | Always on. User, client app, service, job, database, file store, cache, queue, load balancer and external system, their properties, and sixteen rules. |
 | **Healthcare and DPDP compliance** | Two blocks (patient record store, model or analytics), properties about personal data on every block and connection, and ten rules. Switch it on under **Packs**. |
 | **GCP data lake** | 24 blocks in seven categories, six layers, a starter with three zones, likely-next suggestions, six questions and a sample diagram with five scenarios. Design prompts only: switch it on under **Packs**. |
 
@@ -129,7 +129,7 @@ How to write a pack is in [docs/packs.md](docs/packs.md), with the guidance-only
 
 ### What the core pack asks
 
-Twenty questions, from fifteen rules: five of the rules are each asked at two strengths. Each is
+Twenty-two questions, from sixteen rules: six of the rules are each asked at two strengths. Each is
 asked only where its condition holds, and each stops when the design says otherwise.
 A cache, a queue or a job that nothing is joined to is asked nothing.
 
@@ -137,6 +137,8 @@ A cache, a queue or a job that nothing is joined to is asked nothing.
 | --- | --- | --- |
 | High | What happens when the downstream hangs? | A call, a read, a write or a use whose timeout is 0. |
 | Consider | What happens when the downstream hangs? | The same, while no timeout has been chosen. |
+| High | What happens when this stream stalls? | A stream with a service or a job at one end, whose timeout is 0. |
+| Consider | What happens when this stream stalls? | The same, while no timeout has been chosen. |
 | High | What happens when this instance dies? | A service with one instance that something calls. |
 | Consider | What happens when this instance dies? | A service with one instance that nothing calls, though a queue hands to it or something waits on it. |
 | Consider | What happens to its state when an instance dies? | A service that keeps state, in more than one instance. |
@@ -157,7 +159,8 @@ A cache, a queue or a job that nothing is joined to is asked nothing.
 | Consider | What happens if this goes through twice? | A connection that retries, is not said to be safe to repeat, and is not a read or a take. |
 
 The question about hanging is not asked of a line that starts at a person, a client app, a load
-balancer or a system run by someone else: nothing of the system waits behind them.
+balancer or a system run by someone else: nothing of the system waits behind them. The one about a
+stalled stream is asked only where a service or a job is at one end of the stream, for the same reason.
 
 ## The diagram file
 
@@ -173,7 +176,7 @@ src/
   model/     The diagram as plain JSON: its types, defaults, schema, validation, and the operations that change a diagram.
   rules/     The rule engine: what a rule and a finding are, and how a condition is evaluated. No rule lives here.
   packs/     Everything that can differ between domains.
-    core/             The built-in pack: ten blocks, the group, the note, their properties, and its fifteen rules, one file each.
+    core/             The built-in pack: ten blocks, the group, the note, their properties, and its sixteen rules, one file each.
     healthcareIndia/  The healthcare pack, and its tests.
     gcpDataLake/      The GCP data lake pack: its blocks, starter, suggestions, rules and sample diagram.
   state/     The diagram store (model, questions, undo history), the UI store (selection, tab, messages) and the diagrams kept in the browser.

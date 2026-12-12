@@ -65,8 +65,8 @@ The brief asked for the simplest option, recorded here.
 - **A connection can `stream`, and can say that a person `uses` something.** Both came from drawing
   real systems. `stream` is sound, picture, telemetry or tokens: a flow that goes on while the
   connection is open. Nothing waits for it to finish, so it is drawn dashed with the lines that do
-  not wait, and it is not asked about hanging. `uses` is what a person does with an app on their own
-  device. It is drawn solid, since a dashed line to a person's own app would read as messages, and
+  not wait, and it is not asked about hanging: it is asked about stalling (see Rules). `uses` is what
+  a person does with an app on their own device. It is drawn solid, since a dashed line to a person's own app would read as messages, and
   it does not say they call it: the line used to read "User 1 calls Load balancer 1 and waits".
 - **A connection can be said to be safe to repeat, as `idempotent`.** It is left out until someone
   says so, as `interaction` is: a file from before still equals the defaults. One question reads it,
@@ -655,6 +655,13 @@ where it differs from the spec.
   questions marked as noise were about another company's server calling in. Nor is it asked of one a
   load balancer makes, which waits on its own settings that the connection does not carry. A system
   we run ourselves, drawn as external, is asked about, and so is what a service or a job calls.
+- **A stream is asked about stalling.** `stream` says that nothing waits for an answer, so the
+  question about hanging passes it by, and nothing at all was asked of a stream. Three drawers named
+  one that stops sending without closing as the failure they most wanted asked about: a page that
+  spins with no answer, a tab that quietly stops updating, a model's tokens that stop between
+  chunks. `stream-stalls` asks "What happens when this stream stalls?" of a stream with a service
+  or a job at one end, gently while no timeout has been chosen and firmly at 0, as with a call. On a
+  stream the timeout says how long it may send nothing.
 - **The rules ask about the interactions that wait, and read neither a note nor a connection drawn
   to one.** `no-timeout` asks about `call`, `reads`, `writes`, `read-write` and `uses`. For
   `db-no-cache`, a connection that says `reads` or `read-write` is the plain question; one that says
