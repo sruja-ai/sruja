@@ -15,17 +15,26 @@ type DialogProps = {
  * A card over a dimmed page, for a choice with a few options. It takes the focus until it is
  * closed, so keys pressed in it are not taken as shortcuts for the canvas: Tab goes round its
  * controls and no further, and Escape, or a press outside it, closes it. The control marked
- * `data-first` is focused to begin with; with none, the card itself is.
+ * `data-first` is focused to begin with; with none, the card itself is. When the keys close it and
+ * nothing else has the focus, the focus goes back to where it was before the card took it; when a
+ * press closes it, the focus stays where the press put it.
  */
 export function Dialog({ title, onClose, children, wide = false }: DialogProps) {
   const card = useRef<HTMLDivElement>(null)
   // The effect that uses it is set up once, so it reads the latest through here.
   const close = useRef(onClose)
+  // Where the focus was before the card took it. Read in the effect, the first time it runs: by then a sheet that opened
+  // the card has handed the focus on, and the card itself does not have it yet, as it does when the effect is tried a
+  // second time in development.
+  const before = useRef<HTMLElement | null | undefined>(undefined)
   useEffect(() => {
     close.current = onClose
   })
 
   useEffect(() => {
+    if (before.current === undefined) before.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    // Read here: by the time the card is gone, the ref of it has been cleared.
+    const element = card.current
     const first = card.current?.querySelector<HTMLElement>('[data-first]')
     if (first) first.focus()
     else card.current?.focus()
@@ -34,8 +43,28 @@ export function Dialog({ title, onClose, children, wide = false }: DialogProps) 
     const onPointerDown = (event: PointerEvent) => {
       if (event.target instanceof Node && !card.current?.contains(event.target)) close.current()
     }
+    // Which of the two closes the card, since only the keys give the focus back: a press has put it where it was pressed.
+    let closedWithTheKeys = true
+    const onAnyPointerDown = () => {
+      closedWithTheKeys = false
+    }
+    const onAnyKeyDown = () => {
+      closedWithTheKeys = true
+    }
     document.addEventListener('pointerdown', onPointerDown)
-    return () => document.removeEventListener('pointerdown', onPointerDown)
+    document.addEventListener('pointerdown', onAnyPointerDown, true)
+    document.addEventListener('keydown', onAnyKeyDown, true)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('pointerdown', onAnyPointerDown, true)
+      document.removeEventListener('keydown', onAnyKeyDown, true)
+      // Given back only where nothing else has the focus: a press outside the card put it where it was pressed, and
+      // what had it may be gone with the choice the card was about.
+      const focused = document.activeElement
+      const nowhere = focused === document.body || (focused instanceof HTMLElement && !focused.isConnected)
+      const back = before.current
+      if (closedWithTheKeys && back?.isConnected && (nowhere || element?.contains(focused))) back.focus()
+    }
   }, [])
 
   const onKeyDown = (event: ReactKeyboardEvent) => {

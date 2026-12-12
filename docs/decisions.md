@@ -773,6 +773,15 @@ where it differs from the spec.
   the status bar already says "Saved" for the browser's own keeping: a Save button beside it would
   say that the work was not saved until it was pressed. The menu keeps both, as the complete list of
   what can be done with a diagram.
+- **When the keys close a sheet or a dialog, the focus goes back.** A sheet gives it to the button
+  that owns it, and a dialog to where it was before the card took it. Until 13 December both let it
+  fall to the page as soon as the focus was on one of their rows: the rows were gone with them, and
+  the next Tab began again at the top of the document. When a press of the pointer closes one, the
+  focus stays where the press put it. A row taken out of the page still counts as focused for a
+  moment, and so does the card, and both are read as nowhere. Where the focus was is read by the
+  dialog only the first time its effect runs, since in development the effect is tried again with
+  the card itself focused. Both run only in a page: they are seen by pressing the keys, and no test
+  holds them.
 
 ### Rules
 
