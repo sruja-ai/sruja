@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { LINE_MEANING, OPENS_MEANING } from '../model/legend.ts'
+import { textWidth } from '../model/text.ts'
 import type { ExportColours } from './exports.ts'
 import { mermaidOf, svgOf } from './exports.ts'
 
@@ -319,6 +320,19 @@ describe('svgOf', () => {
     expect(picture.replace(/"[^"]*"/g, '').replace(/<[^>]*>/g, '')).not.toMatch(/[<>]/)
     // The check notices a tag that is not well formed, as this one is not.
     expect(illFormedTags('<path d="M1 2" stroke-linecap="round""/>')).toHaveLength(1)
+  })
+
+  it('sets the key out so that no entry is written over the one beside it', () => {
+    const both = model([node('a', 'service'), node('b', 'database'), node('c', 'mainframe')], [edge('a', 'b', {}, 'waits'), edge('a', 'c', { call: 'async' }, 'sends')])
+    const picture = svgOf(both, packs, { look: 'light', scale: 1, legend: true }, colours)
+
+    // Where the meaning of each kind of line starts, and how wide its words are.
+    const entries = [...picture.matchAll(/<text x="([\d.]+)" y="[\d.]+" dominant-baseline="central" font-size="12"[^>]*>(Waits for an answer[^<]*|Does not wait[^<]*)<\/text>/g)].map(([, x, words]) => ({
+      x: Number(x),
+      width: textWidth(words!, 12),
+    }))
+    expect(entries).toHaveLength(2)
+    expect(entries[1]!.x).toBeGreaterThanOrEqual(entries[0]!.x + entries[0]!.width)
   })
 
   it('draws no key for a diagram with nothing to draw', () => {

@@ -185,8 +185,8 @@ export function svgOf(model: Model, packs: readonly PackManifest[], options: Exp
 /* The key to the picture                                                                           */
 /* ---------------------------------------------------------------------------------------------- */
 
-/** How the key is set out: in columns of this width, a row this high, with a title above each part. */
-const KEY = { size: 12, row: 22, title: 16, column: 200, part: 14, text: 11 }
+/** How the key is set out: in columns of this width, a row this high, with a title above each part. A line's sample and the air after an entry are here too. */
+const KEY = { size: 12, row: 22, title: 16, column: 200, part: 14, text: 11, line: 44, gap: 24 }
 
 /**
  * The key to the picture under the diagram: each kind of block with its colour and icon, what the
@@ -203,9 +203,10 @@ function legendSvg(legend: Legend, x: number, y: number, room: number, colours: 
   const title = (words: string) =>
     parts.push(`<text class="legend-title" x="${n(x)}" y="${n(down + KEY.title - 4)}" font-size="${KEY.text}" font-weight="700" letter-spacing="0.04em" fill="${colours.inkSoft}">${words}</text>`)
   // Each thing in a part goes across the columns first, then down. What is drawn sits in the middle of its row.
-  const place = <T,>(items: readonly T[], draw: (item: T, at: { x: number; y: number }) => string) => {
-    items.forEach((item, index) => parts.push(draw(item, { x: x + (index % columns) * KEY.column, y: down + Math.floor(index / columns) * KEY.row + KEY.row / 2 })))
-    down += Math.ceil(items.length / columns) * KEY.row + KEY.part
+  const place = <T,>(items: readonly T[], draw: (item: T, at: { x: number; y: number }) => string, column = KEY.column) => {
+    const across = Math.max(1, Math.min(columns, Math.floor(room / column)))
+    items.forEach((item, index) => parts.push(draw(item, { x: x + (index % across) * column, y: down + Math.floor(index / across) * KEY.row + KEY.row / 2 })))
+    down += Math.ceil(items.length / across) * KEY.row + KEY.part
   }
   const words = (at: { x: number; y: number }, text: string, from = 26) =>
     `<text x="${n(at.x + from)}" y="${n(at.y)}" dominant-baseline="central" font-size="${KEY.size}" fill="${colours.ink}">${escape(text)}</text>`
@@ -225,10 +226,17 @@ function legendSvg(legend: Legend, x: number, y: number, room: number, colours: 
   const lines = (['waits', 'sends'] as const).filter((kind) => legend[kind])
   if (lines.length > 0) {
     title('LINES')
-    place(lines, (kind, at) => {
-      // The ring of a mark is not drawn over nothing.
-      return `<g class="legend-line"><path d="M${n(at.x)} ${n(at.y)}h34" stroke="${colours.link}" stroke-width="1.5" stroke-linecap="round"${kind === 'waits' ? '' : ' stroke-dasharray="5 5"'}/>${words(at, LINE_MEANING[kind], 44)}</g>`
-    })
+    // What a kind of line means is a sentence, wider than a column. So that one is not written over the next, the columns of
+    // this part are as wide as the longer sentence, and the second goes under the first where the room has not two of them.
+    const column = Math.max(KEY.column, ...lines.map((kind) => KEY.line + textWidth(LINE_MEANING[kind], KEY.size) + KEY.gap))
+    place(
+      lines,
+      (kind, at) => {
+        // The ring of a mark is not drawn over nothing.
+        return `<g class="legend-line"><path d="M${n(at.x)} ${n(at.y)}h34" stroke="${colours.link}" stroke-width="1.5" stroke-linecap="round"${kind === 'waits' ? '' : ' stroke-dasharray="5 5"'}/>${words(at, LINE_MEANING[kind], KEY.line)}</g>`
+      },
+      column,
+    )
   }
 
   if (legend.groups.length > 0) {
