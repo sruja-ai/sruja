@@ -7,8 +7,9 @@ A browser-only canvas for drawing a cloud backend system from building blocks. C
 set a few properties, and a rule engine raises the design-review questions worth answering before
 the design meeting: what happens at ten times traffic, when the cache dies, when this call hangs.
 
-There is no backend and no sign-up, and nothing leaves the browser. A diagram is one JSON file:
-kept in the browser as you work, downloadable, and uploadable again unchanged.
+There is no backend and no sign-up, and nothing leaves the browser. It is at [sruja.ai](https://sruja.ai),
+with nothing to install. A diagram is one JSON file: kept in the browser as you work, downloadable, and
+uploadable again unchanged.
 
 The specification this is built against is in [`docs/spec/`](docs/spec/README.md),
 [where the build stands](docs/build-status.md) says which of its stories are done, and
@@ -18,6 +19,8 @@ else is in [the docs index](docs/README.md).
 ![The canvas, with the questions it raises](docs/images/review-tab.png)
 
 ## Run it
+
+The site at [sruja.ai](https://sruja.ai) is the latest commit on `main`. To run a copy of it from here:
 
 ```sh
 npm install

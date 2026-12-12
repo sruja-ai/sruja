@@ -42,6 +42,10 @@ Blocks, properties and rules all come from packs. A new pack is a new folder und
 
 Keep each pull request to one change, and give it a title that says what that change does. Say what you saw in the browser. If a change alters what a diagram file can hold, update [docs/diagram-file.md](docs/diagram-file.md); if it alters the core pack, run `npm run schema` so the schema is written again.
 
+## The site
+
+[sruja.ai](https://sruja.ai) is the latest commit on `main`. The workflow that checks every push and pull request, `.github/workflows/ci.yml`, builds the app after a push to `main` and publishes what it checked, if everything passed. There is one site and no staging site, so a change is live a few minutes after it is merged. It is static files served by GitHub Pages from this repository: nothing runs on a server.
+
 ## Licence
 
 By contributing, you agree that your contributions are licensed under the MIT Licence or the Apache Licence 2.0, the same as the project.

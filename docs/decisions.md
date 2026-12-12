@@ -733,6 +733,28 @@ The rule of the pass made on 12 December: the look comes from `tokens.css` and f
 - **What the canvas measures stays a number.** The blocks, groups, notes, connections and bands are measured in the model before they are drawn, and a test holds the sizes together. A length there is not put on a step.
 - **Found while looking at the result: the key of an exported picture wrote one meaning of a line over the other.** The key set its entries in columns 200 wide, and the two meanings are about 260 and 250 wide, so a diagram with both kinds of connection had one written over the other in every picture exported from it. A part whose entries are sentences now has columns as wide as the longest, and a second entry goes under the first where there is not room for two. A test measures the distance between the two, and failed first.
 
+### The site
+
+- **The site is published from this repository, by the check itself.** `.github/workflows/ci.yml`
+  checks every push and pull request, and after a push to `main` publishes what it checked. So
+  sruja.ai is always a build that passed, and nothing is needed outside the repository: no second
+  one to hold what was built, and no step that is not in the workflow.
+- **One site, and no staging site.** The owner's call, on 12 December: an app this size does not
+  carry two environments. `main` is what is live, and a pull request is where a change is looked
+  at before it gets there.
+- **The page finds its files by a path relative to itself** (`base: './'` in `vite.config.ts`). One
+  build is then served from sruja.ai, from the repository's own address, which leads there, and
+  from any folder a copy of it is put in.
+- **The domain is set in the Pages settings of the repository, not written into a file in it.**
+  With it set, GitHub answers for `https://sruja.ai`, brings `www.sruja.ai` and `http://` there,
+  and makes `sruja-ai.github.io/sruja` lead there too.
+- **An address with nothing at it gets a page of its own.** The app has one page, at the root, and
+  no addresses of its own: everything is done there. GitHub Pages shows `public/404.html` for any
+  other address, which says so and leads back to the start.
+- **A site built by a workflow reaches a domain attached later with its next deployment.** The
+  domain was attached after the first one, and answered "site not found" until the workflow was
+  sent again. So a change of domain ends with a deployment, not with the setting.
+
 ### Tooling
 
 - **TypeScript 7.0.2, the native compiler, worked without the fallback to 6.x.**
