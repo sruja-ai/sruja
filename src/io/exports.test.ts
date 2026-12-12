@@ -202,6 +202,37 @@ describe('svgOf', () => {
     expect(withKey).toContain(`<rect class="background" x="-48" y="-48" width="776" height="${tall}" fill="#f5f6f8"/>`)
   })
 
+  it('makes a picture narrower than the words of its key as wide as them, with the drawing kept in the middle, so that its edge cuts none of them', () => {
+    const n = (value: number) => String(Math.round(value * 100) / 100)
+    // The start of the picture's frame: how far left it begins and how wide it is. Its height is left out.
+    const frame = (left: number, width: number) => `viewBox="${n(left)} -48 ${n(width)} `
+    // The frame of a picture 296 wide, grown for a key that needs `need` units across: by whole units, an even number of them, half on each side.
+    const grown = (need: number) => {
+      const spare = Math.max(0, Math.ceil(need) - 200)
+      const added = spare + (spare % 2)
+      return frame(-48 - added / 2, 296 + added)
+    }
+
+    // Two blocks one under the other: the picture is 296 wide, and what a line means is a sentence wider than the 200 between its margins.
+    const tower = model([node('svc', 'service'), node('db', 'database')], [edge('svc', 'db', {}, 'to-db')])
+    tower.layout.svc = { x: 0, y: 0, w: 200, h: 64 }
+    tower.layout.db = { x: 0, y: 140, w: 200, h: 64 }
+
+    expect(svgOf(tower, packs, { look: 'light', scale: 1 }, colours)).toContain(frame(-48, 296))
+    // The sentence after the sample of a line.
+    expect(svgOf(tower, packs, { look: 'light', scale: 1, legend: true }, colours)).toContain(grown(44 + textWidth(LINE_MEANING.waits, 12)))
+
+    // The name of a kind of block is in the key too. One that no pack defines is named from its id, which can be long.
+    const strange = model([node('x', 'patientRecordStoreRunByAnotherHospital')])
+    strange.layout.x = { x: 0, y: 0, w: 200, h: 64 }
+
+    expect(svgOf(strange, packs, { look: 'light', scale: 1, legend: true }, colours)).toContain(grown(26 + textWidth('Patient Record Store Run By Another Hospital', 12)))
+
+
+    // A drawing with the room already is framed as it was.
+    expect(svgOf(shop, packs, { look: 'light', scale: 1, legend: true }, colours)).toContain(frame(-48, 776))
+  })
+
   it('draws a group behind the blocks inside it', () => {
     const grouped = model([node('lake', 'group'), node('svc1', 'service')])
     grouped.nodes[1] = { ...grouped.nodes[1]!, parent: 'lake' }

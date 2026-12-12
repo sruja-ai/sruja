@@ -143,6 +143,11 @@ The brief asked for the simplest option, recorded here.
   Its height is counted in the picture's, and the background runs under it too. Until 12 December
   that stopped where the drawing ends, and the key stood on a clear band: its words, drawn for the
   picture's colour, took the colour of whatever the picture was laid on.
+- **A picture is never narrower than its key.** What a line means is a sentence, wider with its
+  sample than the room a single column of blocks leaves, and the edge of a picture cuts whatever
+  runs past it. Where the drawing has not the room, the picture is made as wide as the key's words,
+  by a whole number of units, and the drawing stays in the middle. Until 12 December a picture of
+  one column ended its sentences early ("Waits for an answer: a call, a read or").
 - **A note is drawn in the picture and left out of Mermaid**, as layers are: Mermaid has nothing
   that is not a block or a connection. Any connection drawn to one in a file is left out with it.
 - **Every tag of an exported picture is checked to be well formed.** One that is not does not open

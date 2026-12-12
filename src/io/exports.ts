@@ -125,16 +125,23 @@ function mermaidText(text: string): string {
 /** The diagram as an SVG picture, drawn the way the canvas shows it. */
 export function svgOf(model: Model, packs: readonly PackManifest[], options: ExportOptions, colours: ExportColours): string {
   const drawn = boundsOf(model.nodes.map((node) => rectOf(model, node.id)))
+  // The key to the picture, when it is asked for, goes under the diagram. It is counted in the picture's height, and in its width.
+  const legend = options.legend && drawn ? legendOf(model, packs) : null
   // Nothing to draw leaves a plain, empty picture of the usual size.
-  const left = (drawn?.x ?? 0) - (drawn ? MARGIN : 0)
+  const across = (drawn?.w ?? EMPTY.w) + (drawn ? 2 * MARGIN : 0)
+  // The edge of a picture cuts whatever runs past it. Where the drawing has not the room the key's words need, the picture is made as
+  // wide as them, and the drawing stays in the middle of it. What is added is a whole, even number of units, so that the drawing
+  // goes back to where it was on a whole one.
+  const spare = Math.max(0, Math.ceil((legend ? keyRoom(legend) : 0) - (across - 2 * MARGIN)))
+  const added = spare + (spare % 2)
+  const width = across + added
+  const left = drawn ? drawn.x - MARGIN - added / 2 : 0
   const top = (drawn?.y ?? 0) - (drawn ? MARGIN : 0)
-  const width = (drawn?.w ?? EMPTY.w) + (drawn ? 2 * MARGIN : 0)
   const height = (drawn?.h ?? EMPTY.h) + (drawn ? 2 * MARGIN : 0)
   // The ring of a mark is the colour of what is behind it, where anything is.
   const ring = options.look === 'transparent' ? 'none' : colours.canvas
-  // The key to the picture, when it is asked for, goes under the diagram, and is counted in the picture's height.
-  const legend = options.legend && drawn ? legendSvg(legendOf(model, packs), left + MARGIN, top + height, width - 2 * MARGIN, colours, ring) : null
-  const total = height + (legend?.height ?? 0)
+  const key = legend ? legendSvg(legend, left + MARGIN, top + height, width - 2 * MARGIN, colours, ring) : null
+  const total = height + (key?.height ?? 0)
   // The lines of the connections, and the boxes their words take up, are worked out as they are for the canvas.
   const routes = routesOf(model)
   const words = model.edges.flatMap((edge) => routes.get(edge.id)?.label ?? [])
@@ -178,7 +185,7 @@ export function svgOf(model: Model, packs: readonly PackManifest[], options: Exp
       parts.push(opensMark(x + w - 1, y + 1, colours, ring))
     }
   }
-  if (legend) parts.push(legend.svg)
+  if (key) parts.push(key.svg)
   parts.push('</svg>')
   return `${parts.join('\n')}\n`
 }
@@ -187,8 +194,23 @@ export function svgOf(model: Model, packs: readonly PackManifest[], options: Exp
 /* The key to the picture                                                                           */
 /* ---------------------------------------------------------------------------------------------- */
 
-/** How the key is set out: in columns of this width, a row this high, with a title above each part. A line's sample and the air after an entry are here too. */
-const KEY = { size: 12, row: 22, title: 16, column: 200, part: 14, text: 11, line: 44, gap: 24 }
+/** How the key is set out: in columns of this width, a row this high, with a title above each part. A line's sample, the air after an entry, and where the words of a block start after its tile, are here too. */
+const KEY = { size: 12, row: 22, title: 16, column: 200, part: 14, text: 11, line: 44, tile: 26, gap: 24 }
+
+/**
+ * The room the key needs across: the longest of what a line means, which is a sentence and not a
+ * name, and of the names of the kinds of block after their tiles.
+ */
+function keyRoom(legend: Legend): number {
+  const widest = (words: readonly string[], from: number) => Math.max(0, ...words.map((text) => from + textWidth(text, KEY.size)))
+  return Math.max(
+    widest(legend.blocks.map((block) => block.label), KEY.tile),
+    widest(
+      (['waits', 'sends'] as const).filter((kind) => legend[kind]).map((kind) => LINE_MEANING[kind]),
+      KEY.line,
+    ),
+  )
+}
 
 /**
  * The key to the picture under the diagram: each kind of block with its colour and icon, what the
@@ -213,7 +235,7 @@ function legendSvg(legend: Legend, x: number, y: number, room: number, colours: 
     items.forEach((item, index) => parts.push(draw(item, { x: x + (index % across) * column, y: down + Math.floor(index / across) * KEY.row + KEY.row / 2 })))
     down += Math.ceil(items.length / across) * KEY.row + KEY.part
   }
-  const words = (at: { x: number; y: number }, text: string, from = 26) =>
+  const words = (at: { x: number; y: number }, text: string, from = KEY.tile) =>
     `<text x="${n(at.x + from)}" y="${n(at.y)}" dominant-baseline="central" font-size="${KEY.size}" fill="${colours.ink}">${escape(text)}</text>`
 
   if (legend.blocks.length > 0) {
