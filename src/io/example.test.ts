@@ -24,14 +24,16 @@ describe('exampleModel', () => {
     ])
     expect(example.edges).toHaveLength(6)
 
-    // Eight questions from seven of core's rules. Not asked: what has an answer in this design. The cache expires and runs in
+    // Nine questions from eight of core's rules. Not asked: what has an answer in this design. The cache expires and runs in
     // three copies, backups are taken, and the notification service runs in two. The read-traffic question is asked gently,
-    // as something to check, because the cache is beside the service that reads the database.
+    // as something to check, because the cache is beside the service that reads the database. So is the one about the write
+    // and the event disagreeing, at Info, because the Orders API writes the database and then sends to the queue.
     const asked = coreFindings(example)
-    expect(asked).toHaveLength(8)
+    expect(asked).toHaveLength(9)
     expect([...new Set(asked.map((f) => f.ruleId))].sort()).toEqual([
       'core-db-no-cache',
       'core-db-no-replica',
+      'core-dual-write',
       'core-no-timeout',
       'core-queue-no-dead-letter',
       'core-retry-not-idempotent',
