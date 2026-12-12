@@ -97,8 +97,10 @@ export function centreOfView(flow: ReactFlowInstance): { x: number; y: number } 
 }
 
 /**
- * Selects a block or a connection the way a click on the canvas does, so its properties open. If
- * the target is not fully on screen, the view moves so that it is, without zooming in.
+ * Selects a block or a connection the way a click on the canvas does, so that it is picked out,
+ * and leaves open the tab that is open: a question shows what it is about without taking away the
+ * review it was read in, which then offers the properties. If the target is not fully on screen,
+ * the view moves so that it is, without zooming in.
  */
 export function revealTarget(targetId: string, flow: ReactFlowInstance, model: Model): void {
   const node = model.nodes.find((candidate) => candidate.id === targetId)
@@ -106,7 +108,7 @@ export function revealTarget(targetId: string, flow: ReactFlowInstance, model: M
   const blocks = node ? [node.id] : edge ? [edge.from, edge.to] : undefined
   if (!blocks) return
 
-  useUi.getState().select(node ? { nodes: [node.id] } : { edges: [targetId] })
+  useUi.getState().select(node ? { nodes: [node.id] } : { edges: [targetId] }, { keepTab: true })
 
   if (!fullyOnScreen(flow, blocks, 48)) {
     void flow.fitView({ nodes: blocks.map((id) => ({ id })), padding: withFootRoom(FIT_ROOM), maxZoom: flow.getZoom(), duration: 350 })

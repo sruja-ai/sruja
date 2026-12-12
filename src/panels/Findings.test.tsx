@@ -103,6 +103,21 @@ describe('the review', () => {
     expect(words(html)).not.toContain('raw curated')
   })
 
+  // Found by hand: pressing a question picked its block on the canvas and swapped the review for that block's properties, so
+  // the list being read through was gone. The review now stays, and offers the properties from the card.
+  it('offers the properties of a block it is about once that block is picked, and nothing until then', async () => {
+    expect(words(renderToStaticMarkup(<Findings />))).not.toContain('Open the properties of')
+
+    // One of the four stores that a single card is about.
+    useUi.setState({ selected: { nodes: ['curated'], edges: [] } })
+    expect(words(renderToStaticMarkup(<Findings />))).toContain('Open the properties of curated')
+
+    // A card about one block: the database with one copy, which the core rules ask about.
+    await useDiagram.getState().open(model([node('svc', 'service'), node('db', 'database')], [edge('svc', 'db')]))
+    useUi.setState({ selected: { nodes: ['db'], edges: [] } })
+    expect(words(renderToStaticMarkup(<Findings />))).toContain('Open the properties of db')
+  })
+
   it('lists the blocks a question is about, each named and each with its own way to be put aside', () => {
     const html = renderToStaticMarkup(<QuestionTargets asked={retentionAsked()} nameOf={(id) => id.toUpperCase()} putAside={false} />)
 
