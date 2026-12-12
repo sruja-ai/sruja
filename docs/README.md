@@ -8,6 +8,7 @@
 | [design-system.md](design-system.md) | The look as a system: the tokens, the scales, and how to add to it without the look drifting |
 | [decisions.md](decisions.md) | Every choice made where the specification was silent, by area |
 | [build-status.md](build-status.md) | Which of the specification's stories are done, and what is not built |
+| [evaluation/](evaluation/SUMMARY.md) | What came of drawing real systems with the app: a report for each, and a summary across them |
 | [images/](images/) | Pictures used by the README and the docs |
 
 ## Reading order
@@ -17,3 +18,4 @@
 3. Why it is as it is: `decisions.md`
 4. Where the build stands: `build-status.md`
 5. Before changing how it looks: `design-system.md`
+6. What the app can and cannot say yet, found by drawing with it: `evaluation/SUMMARY.md`

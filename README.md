@@ -169,6 +169,10 @@ sits, `packs` which packs it was drawn with, `flows` its scenarios. Every key is
 [docs/diagram-file.md](docs/diagram-file.md), and `src/model/schema.json` is the schema of the core
 pack alone, for editors and assistants.
 
+Twenty real systems, each drawn to find what the app could not say, are in [`examples/`](examples/),
+each as the file the app keeps. [The evaluation](docs/evaluation/SUMMARY.md) says what drawing them
+showed, what was changed because of it, and what the app still cannot say.
+
 ## How the code is arranged
 
 ```
@@ -184,6 +188,7 @@ src/
   panels/    The blocks panel, the properties and questions panel, the toolbar, messages.
   io/        Saving to the browser, download, upload, the example diagram, start-up and recovery.
   styles/    The tokens, the style sheets, and the tests that hold the sheets to the tokens.
+examples/   Twenty real systems drawn with the app, each as the file it keeps. A test opens every one.
 ```
 
 - The store holds the model, and the canvas is a view of it. Flow nodes and connections are derived

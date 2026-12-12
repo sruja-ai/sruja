@@ -638,7 +638,7 @@ where it differs from the spec.
   a request going through twice, or counters, or a live position index. So a cache beside a reader
   no longer settles it. Where every service that reads a store has a cache beside it, the question
   is Info and says that nothing shows which of its reads the cache takes; otherwise it is Consider.
-  Five drawers had moved a store of files to the file store block, as the tool now asks, and found
+  Six drawers had moved a store of files to the file store block, as the tool now asks, and found
   that its question about read traffic had gone with it, so the rule asks of both kinds of store.
 - **The core rules treat a pack block as the block it extends.** A patient record store is asked
   about replicas.
@@ -835,6 +835,7 @@ The rule of the pass made on 12 December: the look comes from `tokens.css` and f
 - **The width of a window is asked about in one way.** Four widths, each written as the width the window is below: `(width < 980px)`. Two of them had been written as the pixel below (899 and 979), and 980 had been written both ways, so at exactly 980 the panels were slim and the bar did not wrap.
 - **What the canvas measures stays a number.** The blocks, groups, notes, connections and bands are measured in the model before they are drawn, and a test holds the sizes together. A length there is not put on a step.
 - **Found while looking at the result: the key of an exported picture wrote one meaning of a line over the other.** The key set its entries in columns 200 wide, and the two meanings are about 260 and 250 wide, so a diagram with both kinds of connection had one written over the other in every picture exported from it. A part whose entries are sentences now has columns as wide as the longest, and a second entry goes under the first where there is not room for two. A test measures the distance between the two, and failed first.
+- **Found the same way, in the pictures made for the evaluation: a title of the key was written over the first row under it.** "BLOCKS" over the first kind of block, "LINES" over what a line means, in every picture exported with the key since the key was made. A title drew its line and the rows started on the same one. A title has a line of its own now, and a test holds the first thing under it a row below.
 
 ### The site
 

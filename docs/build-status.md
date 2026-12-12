@@ -22,7 +22,8 @@ Against the stories in [the delivery plan](spec/01-overview-and-delivery-plan.md
 | L.1 to L.7: modal expand of a section, linked diagrams, fold into a sub-diagram, presenting across diagrams, presenting aids, bundles ([spec 07](spec/07-linked-diagrams.md)) | Partly built, on 6 December, and differently from the spec in places: see [Another diagram](decisions.md#another-diagram). Built: L.2 a block or a group opens a saved diagram, from its marker or with `O`, with the way back in the header, the way back kept across a reload, and a missing target shown; L.3 the way back, which is a whole page and not a modal; L.4 moving a selection to a new diagram, which leaves one group that opens it and gives each outside block a stand-in there, not ports; L.5 a step that goes into another diagram, recorded by clicking the marker, and the presenter's return from it; L.7 a file of several diagrams. Not built: L.1 the section modal; a talk going deeper than one diagram; Tier 2. |
 | On request, 7 December: a review of visual quality, code quality, ease of use, what a diagram can say and what it is like to draw one, agreed with a second reviewer | Built, ten changes: type around the canvas one step larger, with the type on the canvas held as it was; heavier connections in the projector theme; the count of open questions on a connection that has them; a mark on a block that has notes; layer bands that lie side by side, with names that are not written over each other; the reason under "Likely next" in two lines; zoom controls drawn like the tool dock; another icon for Cloud Composer; a user block in core, with no timeout question on a call a person makes; and a copy of the project under `.claude/` left out of the tests. Then three more, agreed the same way: an empty timeout is asked about gently, and only `0`, which says there is none on purpose, firmly; Download and Export are named buttons in the top bar; and a letter on its own always searches, the tools having moved to Shift and a letter. The reasons are in [the decisions](decisions.md). |
 | The expression pass, agreed the same way on 7 December | Built: a connection says what it does and how it is carried, with a sentence in the inspector and the words on the line; a free note beside the blocks; and a legend, in an exported picture by default and on the canvas when asked for, leaving room in every fit. [The decisions](decisions.md) say why, including the three faults found only on screen: a key that was not a well-formed picture, a writing box that did not grow, and a note whose height lagged behind its width. |
-| E.1 to E.3: draw real systems, fix, someone else draws ([spec 08](spec/08-evaluation.md)) | E.1 done once, by one agent, on 7 December: a checkout with a payment provider, change-capture ingestion, and a mobile app with live updates. What they showed is under "What a diagram can say" below. Nothing has been fixed from it, and nobody else has drawn. |
+| On request, 12 December: draw real systems with the app and fix what it cannot say | Built, in commits of one change each. From the first drawings: a client app, a file store and a job; a connection can stream, be a use, and be said to be safe to repeat; "Likely next" after every block; ten new questions. From the second: read traffic asked of every store a service reads; a store that can be made again; a stalled stream; a job's line. Also a key of an exported picture that wrote its titles over its rows, found while making the evaluation's pictures. [The evaluation](evaluation/SUMMARY.md) has a report for each system, and the drawings are in `examples/`. |
+| E.1 to E.3: draw real systems, fix, someone else draws ([spec 08](spec/08-evaluation.md)) | E.1 and E.2 done on 12 December, with twenty systems drawn from the command line: drawn once, the tool changed, drawn again, changed again, and judged a third time on what was new. Of the questions the drawings were asked, the share marked noise by whoever drew them fell from 43 per cent to 24 between the first and the second drawings, and stayed at 23 in the third pass. E.3 is not done: everyone who drew works with the builder, and no person has drawn any of the twenty. |
 | On request, 7 December: a second review of the interface, by an agent that walked through it in a browser and was checked against the code by another | Built, fifteen changes: the best match of a search comes first; the view moves to show a block just added; messages stand above the bar for aligning; fits leave room for the small map; a selected dashed group has no second border; the Flows tab says what to do while recording; the blocks panel's search does not outlive its diagram or work unseen; a group's kind is written in an exported picture; the quick-add list ends on a row's edge; no question is counted while presenting; the mark of the end looks apart from the steps; the severity of a question sits level with the first line of its target; every form field has an id; and two icons. The reasons are in [the decisions](decisions.md). Four points from the same review are left for a design pass: see the list below. |
 | On request, 7 December: a quieter interface, with nothing removed | Built, one commit for each change and `npm run check` green after each: the top bar keeps six buttons and everything else is under More with its key beside it; no dock of tools on the canvas, the keys said in the status line; the small map off until it is switched on under More and remembered; one card for a question asked of several blocks, which opens to list them; messages go with their diagram, are never shown twice over, and are not on show while presenting; every diagram opens on the Review tab. The rule and each choice are in [the decisions](decisions.md#panels). Not done from the same brief, by its own leave: the simpler editor for a scenario step. |
 | On request, 12 December: the look as a system | Built. Colour, radius, shadow and duration were already tokens. Space, weight, the space between lines, the height of a control, the size of an icon, what lies over what and the width of a window are scales now too, and `src/styles/system.test.ts` finds a value written by hand. The look is as it was, a pixel here and there. Found while looking at the result, and fixed: the key of an exported picture wrote one meaning of a line over the other. [The design system](design-system.md) says what each scale holds, and [the decisions](decisions.md#the-look-as-a-system) why. |
@@ -53,22 +54,47 @@ guidelines unless another section is named.
   inspector; touch targets are not reviewed.
 - **The file:** the `comments` array. The `flows` array is built.
 - **Not measured:** first load under two seconds; 300 blocks and 500 connections.
-- **What a diagram can say**, from drawing three real systems. Each needs a decision with the
-  second reviewer before it is built:
-  - **No block for a client app.** A mobile or web app had to be a service, so the rules asked what
-    happens when "this instance dies" about an app on someone's phone, and about a timeout on the
-    store on the device.
-  - **No way to say a connection is a long-lived stream rather than a request.** Subscribing over a
-    WebSocket is a call with no timeout on purpose, which the rules raise as firmly as they can.
-  - **Managed stores.** A warehouse run by the provider is a database with one replica, which the
-    rules ask about. Core has no way to say someone else replicates it.
+- **What a diagram can say.** The first list came from drawing three systems on 7 December. Twenty
+  more were drawn twice, on 12 December, and each item says where it stands. What is still open
+  needs a decision with the second reviewer before it is built, and
+  [the evaluation](evaluation/SUMMARY.md) says which drawings met each.
+  - **No block for a client app.** Built: a client app is a block outside the system, like a person,
+    and nothing is asked about it. Twelve of the twenty first drawings had needed it.
+  - **No way to say a connection is a stream.** Built: a connection can stream, carried by UDP
+    where it is, and it is asked about stalling rather than about hanging.
+  - **A cache beside a service silenced the question about read traffic.** Built: every store a
+    service reads is asked, at Info where each reader has a cache beside it.
+  - **Managed stores.** Still open. A warehouse run by the provider is a database with one replica,
+    which is asked about. None of the twenty drawings could say someone else replicates it.
   - **Timeout, retries and the breaker are offered on every connection**, including those that send
-    or take, where they are the broker's or the receiver's and mean little here.
+    or take. Still open; two of the twenty met it.
   - **The words on a line** can land nearer the other line when two connections join the same pair,
-    and can be hidden when a line passes behind a block: the router does not route around anything.
-  - **`db-no-cache` asks about a read that is a change capture**, where a cache is beside the point.
-  - **"takes" names the head of its arrow**, the one that takes, where "sends" names the tail.
+    and can be hidden when a line passes behind a block. Still open, and seen again in the pictures
+    made for the evaluation.
+  - **A store that only a job reads is not asked about read traffic**, and one whose reads do not
+    grow with user traffic is: the rule decides by whether a cache is beside the reader.
+  - **"takes" names the head of its arrow.** Still open.
   - **Delivery guarantees** (at least once, in order, exactly once) have nowhere to go but the label.
+  - **A decided value ends the conversation.** Nine of the questions added from the first drawings
+    are asked only while a value is left undecided, so a drawing with plausible production values is
+    asked nothing firmly. What follows the decision is asked by nothing: what makes a line safe to
+    repeat, what a restart must undo, who looks at the dead letters, what happens after a stalled
+    stream is given up.
+  - **A store that can be made again** is no longer asked how it is restored, but nothing asks what
+    making it again costs, or how long the system goes without it.
+  - **A job cannot say how many runs go at once**, and a standing worker that takes from a queue and
+    runs to the end for each message is neither a service nor a job to the rules: it is asked
+    nothing per run.
+  - **A number has nowhere to go**: a rate, a size, a count, a deadline. "Ten times read traffic"
+    is asked without anything saying ten times what.
+  - **Access, tenancy, privacy and residency** are facts a rule cannot read, outside the one domain
+    the healthcare pack covers; and that pack asks storage questions of caches, queues and stateless
+    blocks, which were five of thirteen noise marks in a hospital drawing.
+  - **A client app has no properties**, so what works offline and how stale it may be cannot be said.
+  - **One thing in many parts**: an index in thousands of shards, one active holder per document,
+    copies that may lag.
+  - **A queue** cannot say its depth, its lag, its retention or its replay, and a cache cannot say
+    which reads it takes.
 
 Also not built, from the specification's open questions: an export of answered questions as design
 notes, labelled as notes and never as a record of an audit; and clause-level references in the
