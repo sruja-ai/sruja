@@ -2,6 +2,7 @@ import { INTERACTIONS, PROTOCOLS } from '../../model/connections.ts'
 import type { PackManifest } from '../types.ts'
 import { cacheNoExpiry } from './rules/cacheNoExpiry.ts'
 import { cacheOneInstance } from './rules/cacheOneInstance.ts'
+import { callLoop } from './rules/callLoop.ts'
 import { clientReachesStore } from './rules/clientReachesStore.ts'
 import { dbNoBackup } from './rules/dbNoBackup.ts'
 import { dbNoCache } from './rules/dbNoCache.ts'
@@ -239,6 +240,7 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
     retryWithoutBreaker,
     retryNotIdempotent,
     clientReachesStore,
+    callLoop,
   ],
   /*
    * What usually comes after a block, from the person at the edge to the store at the end of a line. `interaction` is what the
