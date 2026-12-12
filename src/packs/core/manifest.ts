@@ -19,6 +19,7 @@ import { retryNotIdempotent } from './rules/retryNotIdempotent.ts'
 import { retryWithoutBreaker } from './rules/retryWithoutBreaker.ts'
 import { singleInstanceService } from './rules/singleInstanceService.ts'
 import { statefulService } from './rules/statefulService.ts'
+import { timeoutBudget } from './rules/timeoutBudget.ts'
 
 /**
  * The built-in pack: ten blocks for a cloud backend system, the group that holds them, the note
@@ -241,6 +242,7 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
     retryNotIdempotent,
     clientReachesStore,
     callLoop,
+    timeoutBudget,
   ],
   /*
    * What usually comes after a block, from the person at the edge to the store at the end of a line. `interaction` is what the
