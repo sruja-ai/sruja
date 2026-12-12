@@ -10,11 +10,11 @@ The picture is the app's own export of the drawing, with its key. Open it to rea
 | --- | --- | --- | --- | --- | --- |
 | First, with the app as it was | 38 | 43 | 5 | 2 | 0 |
 | Second, with the app after its first changes | 38 | 45 | 10 | 6 | 0 |
-| Second, as the app asks now | 38 | 45 | 10 (High 0, Consider 10, Info 0) | 6 | 0 |
+| Second, at the third pass | 38 | 45 | 10 (High 0, Consider 10, Info 0) | 6 | 0 |
 
 ## What was drawn
 
-The same system as the first drawing, redrawn with the tool as it is now: two people; the four
+The same system as the first drawing, redrawn with the tool at the third pass: two people; the four
 programs they use on their own devices (desktop and mobile app, web page, room device, account
 portal page) as client blocks with `uses` lines; a nearest cloud site holding the signalling load
 balancer, TURN and STUN servers and a TCP tunnel; one meeting server per meeting holding it in

@@ -10,7 +10,7 @@ The picture is the app's own export of the drawing, with its key. Open it to rea
 | --- | --- | --- | --- | --- | --- |
 | First, with the app as it was | 31 | 42 | 9 | 3 | 4 |
 | Second, with the app after its first changes | 31 | 44 | 12 | 5 | 2 |
-| Second, as the app asks now | 31 | 44 | 12 (High 1, Consider 11, Info 0) | 5 | 2 |
+| Second, at the third pass | 31 | 44 | 12 (High 1, Consider 11, Info 0) | 5 | 2 |
 
 ## What was drawn
 

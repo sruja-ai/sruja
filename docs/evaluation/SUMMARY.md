@@ -40,7 +40,11 @@ Each is linked to its page. The numbers are what the review asked of each drawin
 questions, and how many of those the drawer marked as noise. The last two columns are the second
 drawing, judged twice. Blocks is its size.
 
-| System | Blocks | First drawing | Second drawing | As the app asks now |
+The third pass is the last time the drawers judged these drawings. What has been added to the app
+since, from a hands-on test, is [counted apart at the end of this page](#what-a-hands-on-test-added),
+and the numbers on each system's own page are of that pass.
+
+| System | Blocks | First drawing | Second drawing | Third pass |
 | --- | --- | --- | --- | --- |
 | [Assistant over company documents](assistant-over-documents.md) | 33 | 9, 3 noise | 13, 4 noise | 12, 2 noise |
 | [Bank nightly batch](bank-nightly-batch.md) | 29 | 10, 10 noise | 11, 7 noise | 8, 4 noise |
@@ -68,7 +72,7 @@ drawing, judged twice. Blocks is its size.
 | --- | --- | --- | --- | --- | --- | --- |
 | First drawings, app as it was | 254 | 72 | 182 | 0 | 74 | 110 (43%) |
 | Second drawings, app after the first changes | 308 | 45 | 253 | 10 | 116 | 74 (24%) |
-| The same drawings, app as it is now | 329 | 39 | 262 | 28 | 120 | 75 (23%) |
+| The same drawings, third pass | 329 | 39 | 262 | 28 | 120 | 75 (23%) |
 
 The first drawing of video meetings was the builder's own, and was not marked.
 
@@ -120,7 +124,7 @@ so since the key was made. It is fixed.
 
 ## The questions added after the first drawings
 
-Asked in the second drawings, as the app is now. "Noise" is how many the drawers marked.
+Asked in the second drawings, at the third pass. "Noise" is how many the drawers marked.
 
 | Question | Asked | In drawings | Noise |
 | --- | --- | --- | --- |
@@ -166,7 +170,7 @@ by whether a cache is beside the reader, not by what is read.
 
 Eleven stores in eight drawings were said to be made again, now that the app can say it.
 
-## The questions as the app asks them now
+## The questions at the third pass
 
 Across the twenty drawings. The healthcare pack's questions are asked of one drawing, the hospital.
 
@@ -193,6 +197,43 @@ shape of the drawing, a service that reads a store with or without a cache besid
 what is read. The question about retries without a breaker was marked noise eleven times where a
 retry cannot pile up: one file retried at a time, a schedule polled once a minute, a batch that
 backs off.
+
+## What a hands-on test added
+
+After the third pass, a short hands-on test in one browser window found a drawing of eight blocks
+and ten connections that asked nothing, though it had one load balancer on one instance, a client
+app writing straight to a database, and three services calling in a circle. Seven rules were written
+for what it showed, each in a pull request of its own, and the same twenty drawings were asked
+again. That drawing is kept beside the tests, as `src/testing/trap.json`, and is asked all seven.
+
+| Rule | Question | Asked | In drawings |
+| --- | --- | --- | --- |
+| Load balancer on one instance | What happens when this load balancer goes down? | 0 | 0 |
+| Client reaches a store | What checks what this connection reads and writes here? | 0 | 0 |
+| Calls in a circle | What happens when these calls go round in a circle? | 0 | 0 |
+| Timeout budget | What happens if this call takes longer than its caller waits? | 44 | 14 |
+| Retries stacked on retries | What happens when retries stack on retries? | 11 | 7 |
+| Shared database | Which service owns this database? | 25 | 16 |
+| Dual write | What happens if the write and the event disagree? | 19 | 13 |
+
+The twenty drawings went from 329 questions to 428. None of the 99 new ones is High: 51 are Consider
+and 48 Info. Three of the seven rules ask nothing of them, as they should: every load balancer there
+has two or more instances, no client app or person reaches a database, and every circle goes
+through a queue or a stream.
+
+Two of the rules are not as the fix plan first worded them, because of what the drawings showed. A
+client app is asked about a cache only where it writes to one: worded as any line to a store, the
+rule asked six questions, and each was an app fetching pictures, tiles or packages from a cache
+that is a CDN. A call that outlasts only the least patient of several callers is asked gently,
+since a drawing does not say whose requests reach it.
+
+No drawer has marked these, and the third pass has not been redone with them. The one who wrote the
+rules read each new question, and doubts 20 of the 99. Eight it would call noise, seven of them in
+two drawings whose own nature is at fault: the coding agent, which is one program on one machine,
+and the ML platform, whose model servers load a model before they take traffic. Twelve are of low
+value or doubtful: the second writer is a job keeping the same data in order, or a webhook is
+retried on purpose. Whether to narrow those rules is left open; each rule's pull request says which
+condition would come out.
 
 ## What remains
 

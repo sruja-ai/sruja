@@ -10,7 +10,7 @@ The picture is the app's own export of the drawing, with its key. Open it to rea
 | --- | --- | --- | --- | --- | --- |
 | First, with the app as it was | 30 | 38 | 5 | 3 | 1 |
 | Second, with the app after its first changes | 31 | 39 | 9 | 6 | 1 |
-| Second, as the app asks now | 31 | 39 | 11 (High 0, Consider 10, Info 1) | 7 | 2 |
+| Second, at the third pass | 31 | 39 | 11 (High 0, Consider 10, Info 1) | 7 | 2 |
 
 ## What was drawn
 
@@ -92,7 +92,7 @@ Of the first report's nine missing questions, none is asked now. The most unreac
 
 ## Before and after
 
-First drawing as made: 5 questions, 3 cards, 1 marked noise. The same first drawing under the tool as it is now: 13 questions, 6 cards, 1 noise. This second drawing: 9 questions, 6 cards, 1 noise.
+First drawing as made: 5 questions, 3 cards, 1 marked noise. The same first drawing under the tool at the third pass: 13 questions, 6 cards, 1 noise. This second drawing: 9 questions, 6 cards, 1 noise.
 
 Gone, for the right cause: the first drawing's strangest question — "what happens when this instance dies?" about a block standing for a million cars — is gone because cars are clients now. The goes-through-twice questions on the agents' poll and download are gone because they are genuinely safe to repeat and the new `safe` word says so. The read-traffic noise about Update packages is gone because a signed-package store is a file store now, which is the honest type.
 

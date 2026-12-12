@@ -10,7 +10,7 @@ The picture is the app's own export of the drawing, with its key. Open it to rea
 | --- | --- | --- | --- | --- | --- |
 | First, with the app as it was | 26 | 39 | 7 | 3 | 2 |
 | Second, with the app after its first changes | 30 | 46 | 12 | 6 | 0 |
-| Second, as the app asks now | 30 | 46 | 13 (High 0, Consider 12, Info 1) | 6 | 0 |
+| Second, at the third pass | 30 | 46 | 13 (High 0, Consider 12, Info 1) | 6 | 0 |
 
 ## What was drawn
 
@@ -161,7 +161,7 @@ how they behave where the conditions hold.
 ## Before and after
 
 First drawing as reviewed then: **7 questions, 3 cards, 2 noise**. The same first drawing reviewed by
-the app as it is now: **18 questions (High 2, Consider 15, Info 1), 7 cards, 2 noise** — the new rules
+the app at the third pass: **18 questions (High 2, Consider 15, Info 1), 7 cards, 2 noise** — the new rules
 added eleven findings to the old drawing, two of them the same handset fleet questions the first
 report marked noise, six of them "goes through twice?" on lines the old drawing could not say were
 safe. This second drawing, as the tool asks it after changing again: **13 questions (High 0,

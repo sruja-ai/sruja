@@ -10,7 +10,7 @@ The picture is the app's own export of the drawing, with its key. Open it to rea
 | --- | --- | --- | --- | --- | --- |
 | First, with the app as it was | 32 | 43 | 32 | 5 | 26 |
 | Second, with the app after its first changes | 32 | 43 | 30 | 7 | 21 |
-| Second, as the app asks now | 32 | 43 | 33 (High 22, Consider 11, Info 0) | 8 | 25 |
+| Second, at the third pass | 32 | 43 | 33 (High 22, Consider 11, Info 0) | 8 | 25 |
 
 ## What was drawn
 
@@ -184,7 +184,7 @@ stateless-with-state service became a job this round. One line each:
 ## Before and after
 
 Numbers. First drawing as the tool was then: 32 questions, 5 cards, 26 marked noise, 6 kept. The
-same first drawing under the tool as it is now: 40 questions (High 24, Consider 16), 9 cards, 26
+same first drawing under the tool at the third pass: 40 questions (High 24, Consider 16), 9 cards, 26
 noise. This second drawing: as the tool asks it after the third pass, 33 questions (High 22, Consider 11,
 Info 0), 8 cards, 25 noise, 8 kept — noise 76% of questions, and one fewer kept than at the second
 round, because the sub-agents' wait on the model client is no longer asked. (At the second round it
