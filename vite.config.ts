@@ -3,6 +3,9 @@ import { configDefaults, defineConfig } from 'vitest/config'
 import type { Plugin } from 'vite'
 
 export default defineConfig({
+  // The page finds its files by a path relative to itself, so one build is served from sruja.ai, from the repository's own
+  // address, and from any folder it is put in.
+  base: './',
   plugins: [react(), reloadWhenStateChanges()],
   build: {
     rolldownOptions: {

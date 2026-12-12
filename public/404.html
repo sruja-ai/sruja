@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Nothing at this address · Sruja</title>
+    <!-- The one page the build does not make, so it carries a copy of the tokens it uses. -->
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #15181e;
+        --ink-soft: #667085;
+        --canvas: #f5f6f8;
+        --link: #3d5ad8;
+        --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          color-scheme: dark;
+          --ink: #eceef3;
+          --ink-soft: #9098a7;
+          --canvas: #14161b;
+          --link: #9aabf7;
+        }
+      }
+      body {
+        display: grid;
+        place-items: center;
+        min-height: 100vh;
+        margin: 0;
+        background: var(--canvas);
+        color: var(--ink);
+        font: 15px/1.45 var(--font);
+      }
+      main {
+        max-width: 24rem;
+        padding: 2rem;
+        text-align: center;
+      }
+      img {
+        width: 44px;
+        height: 44px;
+      }
+      h1 {
+        margin: 1rem 0 0.5rem;
+        font-size: 21px;
+        font-weight: 600;
+      }
+      p {
+        margin: 0 0 1.5rem;
+        color: var(--ink-soft);
+      }
+      a {
+        color: var(--link);
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- The paths are from the root of the site, because this page is shown at whatever address was asked for. -->
+    <main>
+      <img src="/favicon.svg" alt="" />
+      <h1>There is nothing at this address.</h1>
+      <p>The page may have moved, or the address may be mistyped.</p>
+      <a href="/">Go to sruja.ai</a>
+    </main>
+  </body>
+</html>

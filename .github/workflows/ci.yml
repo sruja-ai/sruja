@@ -1,11 +1,12 @@
-# Runs the linter, the type-check, the tests and the build on every push and pull request.
+# Runs the linter, the type-check, the tests and the build on every push and pull request. After a push to main, what was
+# built is published as the site.
 name: Check
 
 on:
   push:
   pull_request:
 
-# The job only reads the repository.
+# Both jobs read the repository. The one that publishes also writes the site, which it says for itself.
 permissions:
   contents: read
 
@@ -26,3 +27,34 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      # What the build made is handed on, so that the site put out is the one that was checked. The file that keeps Jekyll
+      # from running has a name that starts with a dot, and is left out unless asked for.
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: site
+          path: dist
+          include-hidden-files: true
+          retention-days: 1
+
+  publish:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v6
+      - uses: actions/download-artifact@v8
+        with:
+          name: site
+          path: dist
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+      - id: deployment
+        uses: actions/deploy-pages@v5
