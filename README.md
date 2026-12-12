@@ -142,11 +142,14 @@ src/
   canvas/    React Flow: the surface, the block, the connection, the menu, and the translation to and from the model.
   panels/    The blocks panel, the properties and questions panel, the toolbar, messages.
   io/        Saving to the browser, download, upload, the example diagram, start-up and recovery.
-  styles/    Design tokens and base styles.
+  styles/    The tokens, the style sheets, and the tests that hold the sheets to the tokens.
 ```
 
 - The store holds the model, and the canvas is a view of it. Flow nodes and connections are derived
   from the model on every change.
+- The look comes from one file, `src/styles/tokens.css`: every colour, space, weight and size in a
+  style sheet is a token from it, and a test finds one written by hand.
+  [docs/design-system.md](docs/design-system.md) says what goes where.
 - Every lasting change goes through one `commit`, which keeps the previous model for undo and asks
   the rules again. So the questions are always about what is on screen.
 - A drag or a resize is one undo step. It is recorded when the gesture ends, and not at all if

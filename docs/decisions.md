@@ -718,6 +718,21 @@ where it differs from the spec.
   to each block would be the busiest thing on the canvas. The warehouse is 120 tall, so that five
   connections attach to it a link's width apart.
 
+### The look as a system
+
+The rule of the pass made on 12 December: the look comes from `tokens.css` and from a few scales, and a test holds the sheets to them. What each scale holds is in [the design system](design-system.md).
+
+- **The look is a system, held by a test.** Colour, radius, shadow and duration were already tokens, and the sheets took them from there. Space, weight, the space between lines, the height of a control, what lies over what and the width of a window were chosen rule by rule: 632 spaces in 40 sizes, none of them a token. `src/styles/system.test.ts` now reads the sheets as text and finds a value written by hand. One that must stay a number is listed in the test with its reason: ten today, which are the lines the model measures on the canvas, the white of a switch's knob, and three offsets with nothing behind them to take a token from.
+- **Space is on steps of two pixels, then of four.** Nine lengths in ten were already on an even number of pixels, and six in ten on a multiple of four, so a grid of four would have moved most of the interface by two pixels to no purpose. The odd lengths went to the even one that is a multiple of four, or were written as what they are made of: the indent under a step is its number and the gap after it, and the height a message stands at is the status bar, the bar for a selection and the air above it. What changed on screen is a pixel here and there.
+- **Four weights, and nothing between two of them.** The sheets asked for 550 and 650 in fourteen places. A font that lacks a weight draws the nearest it has, so on Windows those were already 600 and 700, and what was designed as one look was two. Each went to one or the other: titles to bold, names to semibold, and the way back through diagrams, which is read second, to medium. A picture an export draws follows the canvas.
+- **Three ways of spacing lines.** There were seven proportions and five heights in pixels. Now a badge or a key has none, a title or a question has them close, and everything else has the body's own. The heights in pixels on the canvas stay, because the model measures them.
+- **A control is 24, 28 or 32 tall.** Controls came in five heights between 24 and 32, two pixels apart, which read as accidents rather than as a choice. The strip of tabs is as tall as before, with tabs of 28 and more air around them. Chips, options and the choices of a list went from 26 to 28, and so did a name written in place and a row of the block's menu, from 30. The name of the diagram went from 30 to 32, as tall as the buttons beside it.
+- **An icon is 12, 14 or 16, and 18 on show.** Fifteen was the most used size, in 36 of 101 places, beside 13 and 14. An icon in the usual button is 16, in a small one 14, beside the small words of a hint 12. The marks on a block on the canvas stay at 10: they are part of the drawing.
+- **What lies over what is named.** There were fourteen numbers for it, nine of them used once. Now each sort of thing has a layer of its own, counted in tens.
+- **The width of a window is asked about in one way.** Four widths, each written as the width the window is below: `(width < 980px)`. Two of them had been written as the pixel below (899 and 979), and 980 had been written both ways, so at exactly 980 the panels were slim and the bar did not wrap.
+- **What the canvas measures stays a number.** The blocks, groups, notes, connections and bands are measured in the model before they are drawn, and a test holds the sizes together. A length there is not put on a step.
+- **Found while looking at the result: the key of an exported picture wrote one meaning of a line over the other.** The key set its entries in columns 200 wide, and the two meanings are about 260 and 250 wide, so a diagram with both kinds of connection had one written over the other in every picture exported from it. A part whose entries are sentences now has columns as wide as the longest, and a second entry goes under the first where there is not room for two. A test measures the distance between the two, and failed first.
+
 ### Tooling
 
 - **TypeScript 7.0.2, the native compiler, worked without the fallback to 6.x.**

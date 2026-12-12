@@ -27,7 +27,7 @@ A few things every change is held to:
 
 - **One undo step per change.** Every lasting change goes through one `commit` in `src/state/store.ts`.
 - **No verdict words.** Nothing on screen or in an export may call a design compliant, or say it passes or fails. A test reads the sources for these words.
-- **Colours and sizes from the theme tokens.** Every colour and font size comes from `src/styles/tokens.css`, and a test fails on one that does not.
+- **The look comes from the tokens.** Every colour, space, weight, line spacing and size in a style sheet is a token from `src/styles/tokens.css`, and a test fails on one written by hand. [docs/design-system.md](docs/design-system.md) says what goes where, and where to write down a reason for a number.
 - **A new dependency earns its place.** Say in the README why it is there.
 
 ## Where things are
