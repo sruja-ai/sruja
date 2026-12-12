@@ -1,0 +1,273 @@
+import { GROUP_PREFIX, GROUP_SIZE, nextId, startSize, uniqueName } from './defaults.ts'
+import { isNote } from './notes.ts'
+import type { Point } from './ops.ts'
+import type { Layout, Model, ModelNode } from './types.ts'
+
+/*
+ * Groups: where they and their contents sit, and how a block moves into or out of one. A block
+ * inside a group is stored relative to that group, so its place on the canvas is its own position
+ * plus the positions of every group it is inside. Nothing here needs the canvas, so the rules and
+ * the file can ask too.
+ */
+
+export type Rect = { x: number; y: number; w: number; h: number }
+
+/** What a group stands for. Each kind has its own colour, and its own name for a new group. */
+export const GROUP_KINDS = ['zone', 'project', 'network', 'team', 'generic'] as const
+export type GroupKind = (typeof GROUP_KINDS)[number]
+
+/** What each kind is called, which is also the name a new group of that kind starts with. */
+export const GROUP_KIND_LABEL: Record<GroupKind, string> = { zone: 'Zone', project: 'Project', network: 'Network', team: 'Team', generic: 'Group' }
+
+/** The size a group's name is drawn at. The name is measured at it to fit the group's top edge, so the canvas and an exported picture break it the same way. */
+export const GROUP_NAME_SIZE = 12
+
+/** Space left between the edge of a group drawn round blocks and the blocks themselves. */
+const PADDING = 40
+
+/** What a thing on the canvas is: a block of the system, a group that holds blocks, or a note beside them. */
+export type Kind = 'block' | 'group' | 'note'
+
+/** True for a block that is a container for other blocks. */
+export function isGroup(node: Pick<ModelNode, 'type'>): boolean {
+  return node.type === 'group'
+}
+
+/**
+ * Which of the three kinds a thing is. Code that treats the kinds differently asks here, in this
+ * one place, so that a note is never taken for a block by oversight.
+ */
+export function kindOf(node: Pick<ModelNode, 'type'>): Kind {
+  return isGroup(node) ? 'group' : isNote(node) ? 'note' : 'block'
+}
+
+/**
+ * True for something a connection can be drawn to or from, as to a block. A group is a frame for
+ * other blocks and is not joined itself; one that opens another diagram stands for blocks drawn in
+ * full there, such as blocks moved out to a diagram of their own, and is joined in their place.
+ * A note is words beside the diagram, and is never joined.
+ */
+export function joinsLikeBlock(node: ModelNode): boolean {
+  return !isNote(node) && (!isGroup(node) || node.opens !== undefined)
+}
+
+/**
+ * Whether a connection can be drawn from one thing to another: both are in the diagram, they are
+ * two different things, and each can be joined. This is the last word on it: the drag from a dot,
+ * the connect tool, the inspector and quick add each ask here before a connection is made.
+ */
+export function canJoin(model: Pick<Model, 'nodes'>, from: string, to: string): boolean {
+  const a = model.nodes.find((node) => node.id === from)
+  const b = model.nodes.find((node) => node.id === to)
+  return a !== undefined && b !== undefined && a.id !== b.id && joinsLikeBlock(a) && joinsLikeBlock(b)
+}
+
+/** The kind of a group. One that names no kind, or one this version does not know, is a plain group. */
+export function groupKind(node: ModelNode): GroupKind {
+  const { kind } = node.props
+  return GROUP_KINDS.find((known) => known === kind) ?? 'generic'
+}
+
+/** Where a block sits on the canvas, counting in the groups it is inside. */
+export function absoluteOf(model: Model, id: string): Point {
+  let x = 0
+  let y = 0
+  // A parent that is missing, or part of a loop, is ignored rather than followed forever.
+  const seen = new Set<string>()
+  let current: string | undefined = id
+  while (current !== undefined && !seen.has(current)) {
+    seen.add(current)
+    x += model.layout[current]?.x ?? 0
+    y += model.layout[current]?.y ?? 0
+    current = model.nodes.find((node) => node.id === current)?.parent
+  }
+  return { x, y }
+}
+
+/** Where and how large a block is stored to be. One with nothing saved is taken to be at its group's corner, at the size a new one starts at. */
+export function storedOf(model: Model, id: string): Layout {
+  const size = startSize(model.nodes.find((node) => node.id === id)?.type ?? '')
+  return model.layout[id] ?? { x: 0, y: 0, ...size }
+}
+
+/** The rectangle a block covers on the canvas. */
+export function rectOf(model: Model, id: string): Rect {
+  const at = absoluteOf(model, id)
+  const { w, h } = storedOf(model, id)
+  return { x: at.x, y: at.y, w, h }
+}
+
+/** Every block inside a group, including the blocks in groups within it. */
+export function descendants(model: Model, id: string): string[] {
+  const found: string[] = []
+  const seen = new Set([id])
+  for (const node of model.nodes) {
+    if (node.parent !== id || seen.has(node.id)) continue
+    seen.add(node.id)
+    found.push(node.id, ...descendants(model, node.id))
+  }
+  return found
+}
+
+/** How many blocks are inside a group, at any depth. Groups and notes within it are not counted: the question is how much of the system it holds. */
+export function blocksInside(model: Model, id: string): number {
+  const held = new Set(model.nodes.filter((node) => isGroup(node) || isNote(node)).map((node) => node.id))
+  return descendants(model, id).filter((child) => !held.has(child)).length
+}
+
+/** The smallest rectangle that holds all the rectangles given. Nothing, when there are none. */
+export function boundsOf(rects: readonly Rect[]): Rect | undefined {
+  const [first, ...rest] = rects
+  if (!first) return undefined
+  return rest.reduce(
+    (bounds, rect) => ({
+      x: Math.min(bounds.x, rect.x),
+      y: Math.min(bounds.y, rect.y),
+      w: Math.max(bounds.x + bounds.w, rect.x + rect.w) - Math.min(bounds.x, rect.x),
+      h: Math.max(bounds.y + bounds.h, rect.y + rect.h) - Math.min(bounds.y, rect.y),
+    }),
+    first,
+  )
+}
+
+/** How many groups a block is inside. A parent that is missing, or part of a loop, is not counted. */
+export function depthOf(model: Model, id: string): number {
+  const seen = new Set([id])
+  let depth = 0
+  let parent = model.nodes.find((node) => node.id === id)?.parent
+  while (parent !== undefined && !seen.has(parent)) {
+    seen.add(parent)
+    depth++
+    parent = model.nodes.find((node) => node.id === parent)?.parent
+  }
+  return depth
+}
+
+/**
+ * The blocks in the order of the file, except that a block whose group comes later in the file
+ * waits until its group has been placed. The canvas draws in this order, so a group always comes
+ * before what is inside it.
+ */
+export function parentsFirst(nodes: readonly ModelNode[]): ModelNode[] {
+  const placed = new Set<string>()
+  const result: ModelNode[] = []
+  let waiting = [...nodes]
+  for (;;) {
+    const ready = waiting.filter((node) => node.parent === undefined || placed.has(node.parent))
+    if (ready.length === 0) return [...result, ...waiting]
+    for (const node of ready) {
+      result.push(node)
+      placed.add(node.id)
+    }
+    waiting = waiting.filter((node) => !placed.has(node.id))
+  }
+}
+
+/**
+ * The group a block lands in when its middle is at a point on the canvas: the innermost group
+ * there. The block named, and everything inside it, are left out, so a group cannot land inside
+ * itself or inside one of its own groups.
+ */
+export function groupAt(model: Model, point: Point, except?: string): ModelNode | undefined {
+  const leftOut = new Set(except === undefined ? [] : [except, ...descendants(model, except)])
+  let found: ModelNode | undefined
+  let foundDepth = -1
+
+  for (const node of model.nodes) {
+    if (!isGroup(node) || leftOut.has(node.id)) continue
+    const rect = rectOf(model, node.id)
+    if (point.x < rect.x || point.y < rect.y || point.x > rect.x + rect.w || point.y > rect.y + rect.h) continue
+    // Groups can overlap, so the one that is deepest inside others wins, not the smallest.
+    const depth = depthOf(model, node.id)
+    if (depth > foundDepth) {
+      found = node
+      foundDepth = depth
+    }
+  }
+  return found
+}
+
+/**
+ * Puts a block with its top-left corner at a point on the canvas. When the middle of the block is
+ * inside a group, the block becomes part of that group; anywhere else it goes to the top level.
+ * Its position is then stored relative to wherever it landed.
+ */
+export function dropNode(model: Model, id: string, at: Point): Model {
+  const node = model.nodes.find((candidate) => candidate.id === id)
+  if (!node) return model
+
+  const { w, h } = storedOf(model, id)
+  const group = groupAt(model, { x: at.x + w / 2, y: at.y + h / 2 }, id)
+  const parent = group?.id
+  const origin = group ? absoluteOf(model, group.id) : { x: 0, y: 0 }
+  const layout = { x: at.x - origin.x, y: at.y - origin.y, w, h }
+  // Already there, in the group it would land in anyway: nothing changed.
+  const saved = model.layout[id]
+  if (node.parent === parent && saved?.x === layout.x && saved.y === layout.y && saved.w === layout.w && saved.h === layout.h) return model
+
+  const moved: ModelNode = { ...node }
+  if (parent === undefined) delete moved.parent
+  else moved.parent = parent
+  const nodes = model.nodes.map((candidate) => (candidate.id === id ? moved : candidate))
+
+  // A block that changed group may now be listed before its group, so the order is set right.
+  return { ...model, nodes: node.parent === parent ? nodes : parentsFirst(nodes), layout: { ...model.layout, [id]: layout } }
+}
+
+/** What a new group starts with. Both are optional: a plain group called "Group 1". */
+export type GroupOptions = { kind?: GroupKind; name?: string }
+
+/** A new, empty group with its top-left corner at a point, inside the group that point is in. */
+export function addGroup(model: Model, at: Point, options: GroupOptions = {}): Model {
+  const group = newGroup(model, options)
+  return dropNode({ ...model, nodes: [...model.nodes, group], layout: { ...model.layout, [group.id]: { x: 0, y: 0, ...GROUP_SIZE } } }, group.id, at)
+}
+
+/**
+ * A new group drawn round the blocks named. Only the outermost of them move into it: a block that
+ * is inside a selected group stays where it is. The group goes inside the group the blocks all
+ * share, when they share one, and otherwise at the top level.
+ */
+export function groupSelection(model: Model, ids: readonly string[], options: GroupOptions = {}): Model {
+  const chosen = new Set(ids)
+  const outermost = model.nodes.filter((node) => chosen.has(node.id) && (node.parent === undefined || !chosen.has(node.parent)))
+  const bounds = boundsOf(outermost.map((node) => rectOf(model, node.id)))
+  const [first] = outermost
+  if (!bounds || !first) return model
+
+  const parent = outermost.every((node) => node.parent === first.parent) ? first.parent : undefined
+  const origin = parent === undefined ? { x: 0, y: 0 } : absoluteOf(model, parent)
+  const group: ModelNode = { ...newGroup(model, options), ...(parent === undefined ? {} : { parent }) }
+
+  const inside = new Set(outermost.map((node) => node.id))
+  const groupAt = { x: bounds.x - PADDING - origin.x, y: bounds.y - PADDING - origin.y }
+  const layout = { ...model.layout, [group.id]: { ...groupAt, w: bounds.w + 2 * PADDING, h: bounds.h + 2 * PADDING } }
+  const onCanvas = { x: bounds.x - PADDING, y: bounds.y - PADDING }
+
+  const nodes: ModelNode[] = []
+  let added = false
+  for (const node of model.nodes) {
+    // The group takes the place of the first block that goes into it, so it comes before all of them.
+    if (inside.has(node.id) && !added) {
+      nodes.push(group)
+      added = true
+    }
+    if (!inside.has(node.id)) {
+      nodes.push(node)
+      continue
+    }
+    // Each block keeps its place on the canvas, now written relative to the new group.
+    const saved = storedOf(model, node.id)
+    const at = node.parent === undefined ? { x: 0, y: 0 } : absoluteOf(model, node.parent)
+    layout[node.id] = { x: at.x + saved.x - onCanvas.x, y: at.y + saved.y - onCanvas.y, w: saved.w, h: saved.h }
+    nodes.push({ ...node, parent: group.id })
+  }
+  if (!added) nodes.push(group)
+
+  return { ...model, nodes, layout }
+}
+
+function newGroup(model: Model, options: GroupOptions): ModelNode {
+  const kind = options.kind ?? 'generic'
+  return { id: nextId(model, GROUP_PREFIX), type: 'group', name: options.name ?? uniqueName(model, GROUP_KIND_LABEL[kind]), props: { kind } }
+}

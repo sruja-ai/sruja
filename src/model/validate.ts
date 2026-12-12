@@ -1,0 +1,252 @@
+import type { ErrorObject, ValidateFunction } from 'ajv/dist/2020.js'
+import { core } from '../packs/core/manifest.ts'
+import type { PackManifest } from '../packs/types.ts'
+import { startSize } from './defaults.ts'
+import { readFlows } from './flows.ts'
+import { LAYER_ORIENTATIONS, sortedLayers } from './layers.ts'
+import { parentsFirst } from './groups.ts'
+import { buildModelSchema } from './schema.ts'
+import type { Layer, Layout, LineStyle, Model, ModelEdge, ModelNode, PackRef, Props } from './types.ts'
+
+/** `warnings` say what was left out or moved for the diagram to hold together; the diagram itself is fine to use. */
+export type ParseResult = { ok: true; model: Model; warnings: string[] } | { ok: false; errors: string[] }
+
+/**
+ * Checks that something is a well-formed diagram, then completes it. On success the result is a
+ * model with nothing missing. When it is not, it lists the problems in plain words and the
+ * diagram that was on screen is never touched.
+ *
+ * A reference to something that is not there, such as a connection to a block that is not in the
+ * file or a `parent` that is not a group, is not a reason to refuse the file: that one reference
+ * is left out, the rest is loaded, and each one is said in a warning.
+ */
+export async function parseModel(input: unknown, packs: readonly PackManifest[]): Promise<ParseResult> {
+  const validate = await validatorFor(packs)
+
+  // An "if" error only says that a "then" branch did not hold; the error inside that branch is already listed.
+  if (!validate(input)) {
+    const problems = (validate.errors ?? []).filter((error) => error.keyword !== 'if')
+    return { ok: false, errors: problems.map(describe) }
+  }
+
+  // The schema has checked every shape by now; these types describe what it guaranteed.
+  const diagram = input as LooseDiagram
+  const { errors, warnings } = crossCheck(diagram)
+  if (errors.length > 0) return { ok: false, errors }
+
+  return { ok: true, model: complete(diagram, packs, warnings), warnings }
+}
+
+/** Compiling a schema is expensive, so it is done once per set of packs. */
+const validators = new Map<string, ValidateFunction>()
+
+async function validatorFor(packs: readonly PackManifest[]): Promise<ValidateFunction> {
+  const key = packs.map((pack) => `${pack.id}@${pack.version}`).join(',')
+  const cached = validators.get(key)
+  if (cached) return cached
+
+  // Loaded on demand: validation only runs when a diagram is loaded, so it is not in the first load of the app.
+  const { Ajv2020 } = await import('ajv/dist/2020.js')
+  const validate = new Ajv2020({ allErrors: true }).compile(buildModelSchema(packs))
+  validators.set(key, validate)
+  return validate
+}
+
+type LooseNode = { id: string; type: string; name: string; props?: Props; notes?: string; parent?: string; layer?: string; locked?: boolean; opens?: string; standIn?: boolean }
+type LooseEdge = { id: string; from: string; to: string; props?: Props; line?: LineStyle; label?: string }
+type LooseLayer = { id: string; name: string; order?: number; orientation?: unknown }
+type LooseDiagram = {
+  version?: unknown
+  nodes: LooseNode[]
+  edges: LooseEdge[]
+  layers?: LooseLayer[]
+  flows?: unknown
+  layout?: Record<string, Layout>
+  dismissed?: string[]
+  packs?: (PackRef & Record<string, unknown>)[]
+  [key: string]: unknown
+}
+
+/**
+ * Things a schema cannot express: that ids are unique, and that connections, groups and layers go
+ * somewhere real. Ids that clash refuse the file. A connection, a group or a layer that is not
+ * there does not: it is only warned about, and `complete` leaves it out.
+ */
+function crossCheck(diagram: LooseDiagram): { errors: string[]; warnings: string[] } {
+  const errors: string[] = []
+  const warnings: string[] = []
+  const blockIds = new Set(diagram.nodes.map((node) => node.id))
+  const layerIds = new Set((diagram.layers ?? []).map((layer) => layer.id))
+  const seen = new Set<string>()
+
+  for (const element of [...diagram.nodes, ...diagram.edges]) {
+    if (seen.has(element.id)) errors.push(`two elements share the id "${element.id}"`)
+    seen.add(element.id)
+  }
+  const seenLayers = new Set<string>()
+  for (const layer of diagram.layers ?? []) {
+    if (seenLayers.has(layer.id)) errors.push(`two layers share the id "${layer.id}"`)
+    seenLayers.add(layer.id)
+  }
+
+  diagram.nodes.forEach((node, index) => {
+    const problem = parentProblem(diagram, node)
+    if (problem) warnings.push(`nodes[${index}]: ${problem}, so the block is left at the top level`)
+  })
+  diagram.nodes.forEach((node, index) => {
+    // The name is kept in the file, in case the layer comes from a pack that is not here, but nothing is done with it.
+    if (node.layer !== undefined && !layerIds.has(node.layer)) warnings.push(`nodes[${index}]: "layer" names "${node.layer}", which is not one of the diagram's layers, so it is ignored`)
+  })
+  diagram.edges.forEach((edge, index) => {
+    const end = edge.from !== undefined && !blockIds.has(edge.from) ? `from "${edge.from}"` : !blockIds.has(edge.to) ? `to "${edge.to}"` : null
+    if (end) warnings.push(`edges[${index}]: connects ${end}, which is not a block, so the connection is left out`)
+  })
+
+  return { errors, warnings }
+}
+
+/** Why a block cannot sit inside the group its `parent` names, or null when it can. */
+function parentProblem(diagram: LooseDiagram, node: LooseNode): string | null {
+  const { parent } = node
+  if (parent === undefined) return null
+  if (parent === node.id) return `"parent" names the block itself`
+
+  let above = diagram.nodes.find((candidate) => candidate.id === parent)
+  if (!above) return `"parent" names "${parent}", which is not in the diagram`
+  if (above.type !== 'group') return `"parent" names "${parent}", which is not a group`
+
+  // Following the groups upwards must never come back to a group already been through.
+  const seen = new Set<string>([node.id, above.id])
+  let group: LooseNode | undefined = above
+  while (group?.parent !== undefined) {
+    group = diagram.nodes.find((candidate) => candidate.id === group?.parent)
+    // A group missing further up is reported for the group that names it; this block's own parent is fine.
+    if (!group) return null
+    if (seen.has(group.id)) return `following "parent" from "${node.id}" comes back to a group it was already in`
+    seen.add(group.id)
+  }
+  return null
+}
+
+const MARGIN = 40
+const COLUMN_GAP = 120
+const ROW_GAP = 40
+
+/** Fills in what a hand-written file leaves out: properties, positions, the dismissed list, core. */
+function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warnings: string[]): Model {
+  const blockIds = new Set(diagram.nodes.map((node) => node.id))
+  const saved = Object.fromEntries(Object.entries(diagram.layout ?? {}).filter(([id]) => blockIds.has(id)))
+
+  // Blocks with no saved position go in a column beside everything that has one, or, inside a
+  // group, in a column from the group's corner. Each one goes below the last in its column.
+  const placed = Object.values(saved)
+  const columnX = placed.length === 0 ? MARGIN : Math.max(...placed.map((layout) => layout.x + layout.w)) + COLUMN_GAP
+  const bottoms = new Map<string, number>()
+  const layout: Record<string, Layout> = {}
+
+  const nodes = diagram.nodes.map((node) => {
+    const inside = keptParent(node)
+    let placed = saved[node.id]
+    if (placed === undefined) {
+      const column = inside ?? ''
+      const y = bottoms.get(column) ?? MARGIN
+      const size = startSize(node.type)
+      bottoms.set(column, y + size.h + ROW_GAP)
+      placed = { x: inside === undefined ? columnX : MARGIN, y, ...size }
+    }
+    layout[node.id] = placed
+
+    const { id, type, name, props = {}, notes, layer, locked, opens, standIn } = node
+    const block: ModelNode = { id, type, name, props }
+    if (notes !== undefined) block.notes = notes
+    // A group that is not there, is not a group, or loops, is left out: the block stays at the top level.
+    if (inside !== undefined) block.parent = inside
+    if (layer !== undefined) block.layer = layer
+    if (locked !== undefined) block.locked = locked
+    // Which diagram it opens cannot be checked here: that diagram is a file of its own.
+    if (opens !== undefined) block.opens = opens
+    // A block that is not a stand-in says nothing about it in the file.
+    if (standIn === true) block.standIn = true
+    return block
+  })
+
+  /** The group a block is inside once the file is loaded: the one it names, when that one can hold it. */
+  function keptParent(node: LooseNode): string | undefined {
+    return node.parent !== undefined && parentProblem(diagram, node) === null ? node.parent : undefined
+  }
+
+  const listed = (diagram.packs ?? []).map(({ id, version }) => (version === undefined ? { id } : { id, version }))
+  const installed = packs.find((pack) => pack.id === core.id)?.version
+  const coreEntry = listed.find((ref) => ref.id === core.id) ?? { id: core.id, version: installed }
+
+  const model: Model = {
+    version: 1,
+    nodes,
+    // A connection to a block that is not there cannot be drawn, so it is not kept.
+    edges: diagram.edges
+      .filter((edge) => blockIds.has(edge.from) && blockIds.has(edge.to))
+      .map(({ id, from, to, props = {}, line, label }) => {
+        const connection: ModelEdge = { id, from, to, props }
+        if (line !== undefined) connection.line = line
+        if (label !== undefined) connection.label = label
+        return connection
+      }),
+    layout,
+    dismissed: diagram.dismissed ?? [],
+    packs: [coreEntry, ...listed.filter((ref) => ref.id !== core.id)],
+  }
+  // Each layer gets its place and its direction if the file leaves them out, and they are put in order.
+  if (diagram.layers !== undefined) model.layers = sortedLayers(diagram.layers.map((layer, index) => completeLayer(layer, index)))
+  // A step that names a block or a connection that is not there loses that name, and each one is said.
+  const flows = readFlows(diagram.flows, { nodes, edges: model.edges }, warnings)
+  if (flows) model.flows = flows
+  // The canvas needs every group to come before the blocks inside it.
+  model.nodes = parentsFirst(nodes)
+
+  // Keys this version does not know are kept, so a file from a newer one loses nothing here.
+  const newer = Object.fromEntries(Object.entries(diagram).filter(([key]) => !KNOWN_KEYS.has(key)))
+  return { ...model, ...newer }
+}
+
+const KNOWN_KEYS = new Set(['version', 'nodes', 'edges', 'layout', 'dismissed', 'packs', 'layers', 'flows'])
+
+/** A layer with everything filled in: its place in the list when it says none, and drawn as a column when it says nothing. Keys this version does not know are kept. */
+function completeLayer({ order, orientation, ...rest }: LooseLayer, index: number): Layer {
+  const known = LAYER_ORIENTATIONS.find((choice) => choice === orientation)
+  return { ...rest, order: order ?? index, orientation: known === undefined ? 'column' : known }
+}
+
+function describe(error: ErrorObject): string {
+  const where = location(error.instancePath)
+  const { keyword, message, params } = error
+
+  switch (keyword) {
+    case 'required':
+      return `${where}: is missing "${params.missingProperty}"`
+    case 'type': {
+      // A property that may be one of several kinds, such as a number or null, lists them with "or".
+      const kinds: string[] = Array.isArray(params.type) ? params.type : [String(params.type)]
+      return `${where}: must be ${kinds.join(' or ')}`
+    }
+    case 'enum':
+      return `${where}: must be one of ${(params.allowedValues as string[]).map((value) => JSON.stringify(value)).join(', ')}`
+    case 'const':
+      return `${where}: must be ${JSON.stringify(params.allowedValue)}`
+    case 'minimum':
+      return `${where}: must be at least ${params.limit}`
+    case 'maximum':
+      return `${where}: must be at most ${params.limit}`
+    default:
+      return `${where}: ${message}`
+  }
+}
+
+/** Turns Ajv's "/nodes/0/props" into "nodes[0].props". */
+function location(pointer: string): string {
+  if (pointer === '') return 'the diagram'
+  return pointer
+    .split('/')
+    .slice(1)
+    .map((part) => (/^\d+$/.test(part) ? `[${part}]` : part.replace(/~1/g, '/').replace(/~0/g, '~')))
+    .reduce((path, part) => (part.startsWith('[') || path === '' ? path + part : `${path}.${part}`), '')
+}

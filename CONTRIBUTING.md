@@ -1,0 +1,47 @@
+# Contributing
+
+Thanks for helping. This page covers what you need to make a change and see it merged.
+
+## Set up
+
+```sh
+git clone https://github.com/sruja-ai/sruja.git
+cd sruja
+npm install
+npm run dev        # http://localhost:5173
+```
+
+You need Node 24 or newer. There is no backend and no sign-in: everything runs in the browser.
+
+## Before a change is called done
+
+Run the whole check. It is what CI runs on every push and pull request:
+
+```sh
+npm run check      # lint, type-check, tests and build
+```
+
+Then look at the result in the browser, at a laptop window and at a projector size. The tests cover the model and the rules well and the canvas far less, so a change to what is drawn is not checked until someone has seen it.
+
+A few things every change is held to:
+
+- **One undo step per change.** Every lasting change goes through one `commit` in `src/state/store.ts`.
+- **No verdict words.** Nothing on screen or in an export may call a design compliant, or say it passes or fails. A test reads the sources for these words.
+- **Colours and sizes from the theme tokens.** Every colour and font size comes from `src/styles/tokens.css`, and a test fails on one that does not.
+- **A new dependency earns its place.** Say in the README why it is there.
+
+## Where things are
+
+[The README](README.md#how-the-code-is-arranged) describes the layout. In short: `src/model`, `src/rules` and `src/packs` are plain TypeScript with no React in them, `src/state` holds the stores, and `src/canvas` and `src/panels` are the interface. The choices behind the code are in [docs/decisions.md](docs/decisions.md), and what is not built yet is in [docs/build-status.md](docs/build-status.md).
+
+## Adding a pack
+
+Blocks, properties and rules all come from packs. A new pack is a new folder under `src/packs/`, with no change to the rest of the code. [docs/packs.md](docs/packs.md) is the guide.
+
+## Pull requests
+
+Keep each pull request to one change, and give it a title that says what that change does. Say what you saw in the browser. If a change alters what a diagram file can hold, update [docs/diagram-file.md](docs/diagram-file.md); if it alters the core pack, run `npm run schema` so the schema is written again.
+
+## Licence
+
+By contributing, you agree that your contributions are licensed under the MIT Licence or the Apache Licence 2.0, the same as the project.

@@ -1,0 +1,135 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { core } from '../packs/core/manifest.ts'
+import { manifest as healthcare } from '../packs/healthcareIndia/manifest.ts'
+import { askedKey, groupFindings, mergeFindings, runRules } from '../rules/engine.ts'
+import { findingKey } from '../rules/types.ts'
+import { createInitialState, useDiagram } from '../state/store.ts'
+import { useUi } from '../state/ui.ts'
+import { edge, model, node } from '../testing/fixtures.ts'
+
+// The review moves the view to what a card is about. Nothing here has a view to move.
+vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import('@xyflow/react')>()), useReactFlow: () => ({}) }))
+
+// The review is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
+vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
+
+import { Findings, QuestionTargets } from './Findings.tsx'
+
+/** Four data stores that hold personal data, with no retention period on any. The healthcare pack asks of each. */
+const fourStores = () =>
+  model(
+    ['raw', 'curated', 'analytics', 'registry'].map((id) => node(id, 'database', { dataClass: 'personal' })),
+    [],
+    [],
+    [
+      { id: core.id, version: core.version },
+      { id: healthcare.id, version: healthcare.version },
+    ],
+  )
+const RETENTION = 'When is this data deleted, and who decides?'
+
+/** The question about the retention period, as the review groups it: one question about the stores still asked about. */
+const retentionAsked = () => {
+  const asked = groupFindings(runRules(useDiagram.getState().model, [core, healthcare]), [core, healthcare])
+    .flatMap(([, own]) => own)
+    .find((question) => question.question === RETENTION)
+  if (!asked) throw new Error('The pack asks nothing about the retention period.')
+  return asked
+}
+
+/** What is drawn, without its markup. */
+const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+
+/** The name of every button drawn, in order. */
+const buttonNames = (html: string) => [...html.matchAll(/<button\b[^>]*\baria-label="([^"]*)"/g)].map((match) => match[1])
+
+describe('the review', () => {
+  beforeEach(async () => {
+    useDiagram.setState(createInitialState(), true)
+    await useDiagram.getState().open(fourStores())
+    useUi.setState({ toasts: [], reviewOpen: [] })
+  })
+
+  it('draws one card for a question asked of four blocks, and says how many there are', () => {
+    const html = renderToStaticMarkup(<Findings />)
+
+    // Asked once, and not once for each store.
+    expect(html.split(RETENTION).length - 1).toBe(1)
+    expect(words(html)).toContain('4 blocks')
+    // The other questions the pack asks of each store are drawn once each as well.
+    expect(html.split('<li class="finding').length - 1).toBeLessThan(10)
+  })
+
+  it("counts a pack's questions as the tab does, one for each block asked about, however few cards they fill", () => {
+    const asked = runRules(useDiagram.getState().model, [core, healthcare]).filter((finding) => finding.packId === healthcare.id).length
+    const said = words(renderToStaticMarkup(<Findings />))
+
+    expect(said).toContain(`${asked} questions`)
+    expect(asked).toBeGreaterThan(4)
+  })
+
+  it('counts connections as connections', async () => {
+    // Two calls with no timeout chosen: core asks the same gentle question about each.
+    await useDiagram.getState().open(model([node('svc1', 'service'), node('db1', 'database'), node('c1', 'cache')], [edge('svc1', 'db1'), edge('svc1', 'c1')]))
+    const html = renderToStaticMarkup(<Findings />)
+
+    // Asked once, about both.
+    expect(html.split('What happens when the downstream hangs?').length - 1).toBe(1)
+    expect(words(html)).toContain('2 connections')
+  })
+
+  it("keeps a card's list open while one of its blocks is looked at, so the review can be come back to", () => {
+    const closed = renderToStaticMarkup(<Findings />)
+    useUi.getState().setReviewOpen([askedKey(retentionAsked())])
+    const opened = renderToStaticMarkup(<Findings />)
+
+    expect(closed).not.toContain('What the question is about')
+    expect(opened).toContain('What the question is about')
+    expect(words(opened)).toContain('raw curated analytics registry')
+  })
+
+  it("stays open, and goes on listing what is left, when one of its blocks is put aside from the list", () => {
+    const asked = retentionAsked()
+    useUi.getState().setReviewOpen([askedKey(asked)])
+
+    useDiagram.getState().setDismissed([findingKey(asked.findings[0]!)], true)
+    const html = renderToStaticMarkup(<Findings />)
+
+    // The question is known by its words and not by the first block it asks about, so the list does not fold up.
+    expect(html).toContain('What the question is about')
+    expect(words(html)).toContain('3 blocks')
+    expect(words(html)).toContain('curated analytics registry')
+    expect(words(html)).not.toContain('raw curated')
+  })
+
+  it('lists the blocks a question is about, each named and each with its own way to be put aside', () => {
+    const html = renderToStaticMarkup(<QuestionTargets asked={retentionAsked()} nameOf={(id) => id.toUpperCase()} putAside={false} />)
+
+    expect(words(html)).toContain('RAW CURATED ANALYTICS REGISTRY')
+    expect(buttonNames(html)).toEqual([
+      'Show RAW on the canvas',
+      'Put the question about RAW aside',
+      'Show CURATED on the canvas',
+      'Put the question about CURATED aside',
+      'Show ANALYTICS on the canvas',
+      'Put the question about ANALYTICS aside',
+      'Show REGISTRY on the canvas',
+      'Put the question about REGISTRY aside',
+    ])
+  })
+
+  it('gives each one of a question that was put aside its own way back', () => {
+    const keys = useDiagram.getState().findings.filter((finding) => finding.question === RETENTION).map(findingKey)
+    useDiagram.getState().setDismissed(keys, true)
+    const aside = runRules(useDiagram.getState().model, [core, healthcare], { includeDismissed: true }).filter((finding) => keys.includes(findingKey(finding)))
+    const html = renderToStaticMarkup(<QuestionTargets asked={{ ...mergeFindings(aside)[0]!, findings: aside }} nameOf={(id) => id} putAside />)
+
+    expect(buttonNames(html).filter((name) => name?.startsWith('Bring'))).toEqual([
+      'Bring the question about raw back',
+      'Bring the question about curated back',
+      'Bring the question about analytics back',
+      'Bring the question about registry back',
+    ])
+  })
+})

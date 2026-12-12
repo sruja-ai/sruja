@@ -1,0 +1,1711 @@
+/* The right-hand panel: the properties form and the review list. */
+
+.inspector {
+  width: var(--panel-w);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+}
+
+.inspector__body {
+  overflow-y: auto;
+  /* A tooltip that reaches past the edge must not make the panel scroll sideways. */
+  overflow-x: hidden;
+  padding: 14px 16px 24px;
+}
+
+/* ---------- Tabs ---------- */
+
+.tabs {
+  display: flex;
+  gap: 2px;
+  margin: 10px 12px 0;
+  padding: 3px;
+  border-radius: var(--radius-m);
+  background: var(--panel-quiet);
+  border: 1px solid var(--line);
+}
+
+.tab {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  font-size: var(--text-m);
+  font-weight: 600;
+  color: var(--ink-500);
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.tab:hover {
+  color: var(--ink-900);
+}
+
+.tab.is-active {
+  background: var(--panel);
+  color: var(--ink-900);
+  box-shadow: var(--shadow-s);
+}
+
+.tab__badge {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--high);
+  color: var(--on-high);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* ---------- Empty states ---------- */
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 28px 6px 6px;
+  color: var(--ink-500);
+}
+
+.empty-state__icon {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 6px;
+  border-radius: var(--radius-m);
+  background: var(--panel-quiet);
+  border: 1px solid var(--line);
+  color: var(--ink-400);
+}
+
+.empty-state__title {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: 650;
+  color: var(--ink-900);
+}
+
+.empty-state__text {
+  margin: 0;
+  font-size: var(--text-l);
+  line-height: 1.5;
+}
+
+/* ---------- Properties form ---------- */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.form__header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 0 6px;
+}
+
+.form__icon {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-s);
+  background: color-mix(in srgb, var(--block) 13%, transparent);
+  color: var(--block);
+}
+
+.form__heading {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.form__kind {
+  font-size: var(--text-l);
+  font-weight: 650;
+  color: var(--ink-900);
+}
+
+.form__id {
+  font-size: var(--text-s);
+  color: var(--ink-500);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.form__id--button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.form__id--button:hover {
+  color: var(--ink-900);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.form-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.form-section__title {
+  margin: 0 0 -2px;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-500);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.field__label {
+  font-size: var(--text-m);
+  font-weight: 600;
+  color: var(--ink-700);
+}
+
+.field__hint {
+  font-size: var(--text-s);
+  line-height: 1.4;
+  color: var(--ink-500);
+}
+
+/* A switch sits on the right of its label and hint. */
+.field--switch {
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.field--switch .field__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 2px;
+}
+
+.text-input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-s);
+  background: var(--panel);
+  font-size: var(--text-l);
+  color: var(--ink-900);
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease);
+}
+
+.text-input::placeholder {
+  color: var(--ink-500);
+}
+
+.text-input:hover {
+  border-color: var(--ink-300);
+}
+
+.text-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.text-area {
+  height: auto;
+  min-height: 74px;
+  padding: 7px 10px;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+select.text-input {
+  appearance: none;
+  padding-right: 30px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--ink-500) 50%),
+    linear-gradient(135deg, var(--ink-500) 50%, transparent 50%);
+  background-position:
+    calc(100% - 15px) calc(50% - 1px),
+    calc(100% - 10px) calc(50% - 1px);
+  background-size:
+    5px 5px,
+    5px 5px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+
+.number-input {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.number-input .text-input {
+  font-variant-numeric: tabular-nums;
+}
+
+.number-input__clear {
+  flex: none;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  font-size: var(--text-s);
+  font-weight: 600;
+  color: var(--ink-500);
+}
+
+.number-input__clear:hover {
+  color: var(--ink-900);
+  background: var(--panel-quiet);
+}
+
+.switch {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--ink-300);
+  transition: background-color var(--dur-fast) var(--ease);
+}
+
+.switch.is-on {
+  background: var(--accent);
+}
+
+.switch__knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  /* A physical knob stays light so it reads on both the off track and the accent track, in every theme. */
+  background: #fff;
+  box-shadow: var(--shadow-s);
+  transition: translate var(--dur-fast) var(--ease);
+}
+
+.switch.is-on .switch__knob {
+  translate: 14px 0;
+}
+
+.segmented {
+  display: flex;
+  padding: 2px;
+  border-radius: var(--radius-s);
+  background: var(--panel-quiet);
+  border: 1px solid var(--line);
+}
+
+.segmented__option {
+  flex: 1;
+  height: 26px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  font-size: var(--text-m);
+  font-weight: 600;
+  color: var(--ink-500);
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.segmented__option:hover {
+  color: var(--ink-900);
+}
+
+.segmented__option.is-active {
+  background: var(--panel);
+  color: var(--ink-900);
+  box-shadow: var(--shadow-s);
+}
+
+/* A property that is a list of choices. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+  font-size: var(--text-m);
+  font-weight: 600;
+  color: var(--ink-500);
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.chip:hover {
+  border-color: var(--ink-300);
+  color: var(--ink-900);
+}
+
+.chip.is-on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+/* A line a pack wants read next to its properties: a guidance notice, or why a block is only a plain one. */
+.form__notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 2px 0 0;
+  padding: 7px 9px;
+  border-radius: var(--radius-xs);
+  background: var(--info-soft);
+  font-size: var(--text-m);
+  line-height: 1.45;
+  color: var(--ink-700);
+}
+
+.form__notice svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--info);
+}
+
+.form__notice.is-warning {
+  background: var(--warn-soft);
+}
+
+.form__notice.is-warning svg {
+  color: var(--warn);
+}
+
+.delete-button {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  margin-top: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel);
+  font-size: var(--text-m);
+  font-weight: 600;
+  color: var(--ink-500);
+}
+
+.delete-button:hover {
+  border-color: color-mix(in srgb, var(--high) 45%, var(--line));
+  background: var(--high-soft);
+  color: var(--high);
+}
+
+/* ---------- Review ---------- */
+
+.review {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.review__header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px 0 0;
+}
+
+.review__summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: var(--text-m);
+  font-weight: 600;
+}
+
+.review__count.is-high {
+  color: var(--high);
+}
+
+.review__count.is-warn {
+  color: var(--warn);
+}
+
+.review__count.is-info {
+  color: var(--info);
+}
+
+/* The questions of one pack, under the pack's name. */
+.review__group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.review__pack {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.review__pack-name {
+  margin: 0;
+  font-size: var(--text-m);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-500);
+}
+
+.review__pack-count {
+  font-size: var(--text-s);
+  font-weight: 600;
+  color: var(--ink-500);
+}
+
+/* The fixed notice of a pack, such as that its questions are guidance only. */
+.review__notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-s);
+  background: var(--warn-soft);
+  font-size: var(--text-m);
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--ink-700);
+}
+
+.review__notice svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warn);
+}
+
+/* Blocks on top of each other: not a question about the design, but it hides the diagram. */
+.review__layout {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 4px;
+  padding: 10px 12px;
+  border-radius: var(--radius-m);
+  background: var(--warn-soft);
+  border: 1px solid color-mix(in srgb, var(--warn) 30%, transparent);
+  font-size: var(--text-l);
+  line-height: 1.5;
+  color: var(--ink-700);
+}
+
+.review__layout p {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+}
+
+.review__layout svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warn);
+}
+
+.review__layout strong {
+  color: var(--ink-900);
+}
+
+.review__layout-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.review__layout-actions .button {
+  min-height: 28px;
+  padding: 0 12px;
+  font-size: var(--text-m);
+}
+
+.review__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.review__aside {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+/* One question. The coloured bar on the left says how serious it is. */
+/* The card's words, and under them the list of what it is about when there are several. */
+.finding {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-m);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease);
+}
+
+.finding::before {
+  content: '';
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--ink-300);
+}
+
+.finding.is-high::before {
+  background: var(--high);
+}
+
+.finding.is-warn::before {
+  background: var(--warn);
+}
+
+.finding.is-info::before {
+  background: var(--info);
+}
+
+.finding:hover {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-s);
+}
+
+.finding.is-aside {
+  opacity: 0.72;
+}
+
+.finding__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 11px 34px 11px 14px;
+  border: 0;
+  background: none;
+  text-align: left;
+  color: inherit;
+}
+
+.finding__top {
+  display: flex;
+  /* By their tops, not their baselines: a target that wraps onto three lines has its baseline on its second, which left the
+     severity beside the second line and the button to put the question beside the first. */
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.finding__severity {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.finding.is-high .finding__severity {
+  color: var(--high);
+}
+
+.finding.is-warn .finding__severity {
+  color: var(--warn);
+}
+
+.finding.is-info .finding__severity {
+  color: var(--info);
+}
+
+.finding__target {
+  min-width: 0;
+  font-size: var(--text-s);
+  font-weight: 500;
+  color: var(--ink-500);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* With several packs active the target also says which pack raised the question. That takes more
+   room than one line, so it wraps rather than losing the end of the pack's name. */
+.finding__target--named {
+  white-space: normal;
+  line-height: 1.35;
+  text-align: right;
+}
+
+/* The block's name and the pack's name each stay whole: the pack's name moves to its own line, rather than a word of the block's. */
+.finding__block,
+.finding__pack {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.finding__pack {
+  white-space: nowrap;
+}
+
+.finding__question {
+  font-size: var(--text-l);
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ink-900);
+}
+
+.finding__why {
+  font-size: var(--text-m);
+  line-height: 1.5;
+  color: var(--ink-500);
+}
+
+.finding__suggestion {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+  padding: 6px 8px;
+  border-radius: var(--radius-xs);
+  background: var(--panel-quiet);
+  font-size: var(--text-m);
+  line-height: 1.4;
+  color: var(--ink-700);
+}
+
+.finding__suggestion svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--warn);
+}
+
+/* Where a question comes from, for orientation. */
+.finding__ref {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: var(--text-s);
+  line-height: 1.4;
+  color: var(--ink-500);
+}
+
+.finding__ref svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.finding__action {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--ink-500);
+  opacity: 0;
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.finding:hover .finding__action,
+.finding__action:focus-visible,
+.finding.is-aside .finding__action {
+  opacity: 1;
+}
+
+.finding__action:hover {
+  background: var(--panel-quiet);
+  color: var(--ink-900);
+}
+
+/* A card that opens to show what it is about says so with a chevron beside the count. */
+.finding__chevron {
+  flex: none;
+  margin-top: 1px;
+  color: var(--ink-500);
+}
+
+/* What a question is about when there are several: one row each, under the card's words. */
+.finding__targets {
+  list-style: none;
+  margin: 0;
+  padding: 0 14px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.finding__target-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.finding__target-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: var(--panel-quiet);
+  font-size: var(--text-m);
+  color: var(--ink-900);
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A block or connection is drawn as a small dot of its own on the canvas; here one stands for it. */
+.finding__target-name::before {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--accent);
+  border-radius: 2px;
+}
+
+.finding__target-name:hover,
+.finding__target-name:focus-visible {
+  background: var(--accent-soft);
+}
+
+.finding__row-action {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--ink-500);
+}
+
+.finding__row-action:hover,
+.finding__row-action:focus-visible {
+  background: var(--panel-quiet);
+  color: var(--ink-900);
+}
+
+/* ---------- What is known about a value: default, mixed, or wrong ---------- */
+
+.field__heading {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.field__tag {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--ink-500);
+}
+
+/* Puts a property back to its default. */
+.field__reset {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: var(--text-s);
+  font-weight: 600;
+  color: var(--ink-500);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.field__reset:hover {
+  color: var(--ink-900);
+}
+
+/* Nothing is stored for this value: it is only the default, so it is shown quietly. */
+.text-input--automatic {
+  color: var(--ink-500);
+}
+
+.field__problem {
+  font-size: var(--text-s);
+  line-height: 1.4;
+  color: var(--warn);
+}
+
+.text-input[aria-invalid='true'] {
+  border-color: var(--warn);
+}
+
+/* The items edited together hold both on and off. */
+.switch.is-mixed {
+  background: linear-gradient(90deg, var(--ink-300) 50%, var(--accent) 50%);
+}
+
+.switch.is-mixed .switch__knob {
+  translate: 7px 0;
+}
+
+/* The heading over several things selected. */
+.form__kind--title {
+  margin: 0;
+  font-size: var(--text-xl);
+  color: var(--ink-900);
+}
+
+/* The lock sits at the end of the block's heading. */
+.form__lock {
+  margin-left: auto;
+}
+
+/* The two ends of a connection, each chosen from the blocks in the diagram, with a swap between them. */
+.link-ends {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto auto;
+  column-gap: 6px;
+  row-gap: 8px;
+  align-items: center;
+}
+
+.link-ends__swap {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+/* ---------- Layers tab: the bands behind the diagram ---------- */
+
+.layers {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.layers__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.layers__row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--panel);
+  transition:
+    border-color var(--dur) var(--ease),
+    background-color var(--dur) var(--ease);
+}
+
+.layers__row.is-highlighted {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.layers__line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.layers__line--details {
+  justify-content: space-between;
+}
+
+.layers__name {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  font-weight: 600;
+}
+
+.layers__detail {
+  padding-left: 4px;
+  font-size: var(--text-s);
+  color: var(--ink-500);
+}
+
+.layers__tools {
+  display: flex;
+}
+
+/* Tooltips in the list open to the left of their button, so they stay inside the panel. */
+.layers .icon-button::after {
+  left: auto;
+  right: 0;
+  translate: 0 0;
+}
+
+.layers__add {
+  align-self: flex-start;
+}
+
+/* ---------- Flows: the scenarios of the diagram, and the steps of the one open ---------- */
+
+.flows {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.flows__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.flows__pick {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  width: 100%;
+  padding: 7px 10px;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--ink-700);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
+}
+
+.flows__pick:hover {
+  background: var(--panel-quiet);
+}
+
+.flows__pick.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink-900);
+}
+
+.flows__pick-name {
+  font-size: var(--text-l);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.flows__pick-detail {
+  font-size: var(--text-s);
+  color: var(--ink-500);
+}
+
+.flows__add {
+  align-self: flex-start;
+}
+
+.flows__editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.flows__line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* A long name is cut short with an ellipsis while it is not being written. */
+.flows__name {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.flows__tools {
+  display: flex;
+  margin-left: auto;
+}
+
+/* Tooltips in the tab open to the left of their button, so they stay inside the panel. */
+.flows .icon-button::after,
+.present .icon-button::after {
+  left: auto;
+  right: 0;
+  translate: 0 0;
+}
+
+.flows__steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.flows__step {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--panel);
+  cursor: pointer;
+  transition:
+    border-color var(--dur) var(--ease),
+    background-color var(--dur) var(--ease);
+}
+
+.flows__step:hover {
+  border-color: var(--line-strong);
+}
+
+.flows__step.is-chosen {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.flows__number {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--panel-quiet);
+  color: var(--ink-500);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.flows__step.is-chosen .flows__number {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.flows__kind {
+  flex: none;
+  padding: 0 6px;
+  font-size: var(--text-s);
+  font-weight: 600;
+  line-height: 28px;
+  color: var(--ink-500);
+}
+
+.flows__kind-select {
+  flex: none;
+  width: 106px;
+  height: 28px;
+  padding: 0 6px;
+  font-size: var(--text-m);
+}
+
+.flows__caption {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-l);
+  color: var(--ink-900);
+  overflow-wrap: anywhere;
+}
+
+.flows__caption--empty {
+  color: var(--ink-500);
+  font-style: italic;
+}
+
+/* A caption is a sentence: the field wraps, is as tall as what is written in it, and is not resized by hand. */
+.flows__caption-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  padding: 6px 8px;
+  line-height: 18px;
+  font-size: var(--text-l);
+  overflow: hidden;
+  resize: none;
+}
+
+.flows__from {
+  flex: none;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--ink-500);
+}
+
+.flows__step .flows__tools {
+  flex: none;
+}
+
+/* The caption and what the step marks sit in from the number, under the kind of step. */
+.flows__line--target,
+.flows__branch {
+  margin-left: 26px;
+}
+
+/* The way into a diagram comes after what the step lights, or under it when the two do not fit on one line. */
+.flows__line--target:has(> .flows__into) {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.flows__target {
+  font-size: var(--text-s);
+  color: var(--ink-500);
+  overflow-wrap: anywhere;
+}
+
+/* Whether a step goes into the diagram a block it lights opens. A long name is cut short with an ellipsis. */
+.flows__into {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+  color: var(--ink-500);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.flows__into svg {
+  flex: none;
+}
+
+.flows__into-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.flows__into:hover {
+  border-color: var(--line-strong);
+  color: var(--ink-900);
+}
+
+.flows__into.is-on {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* What a chosen step can have changed. It sits on the panel's own surface, apart from the chosen step around it. */
+.flows__details {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-left: 26px;
+  padding: 10px;
+  border-radius: var(--radius-s);
+  background: var(--panel);
+  cursor: default;
+}
+
+.flows__group {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-radius: var(--radius-s);
+  background: var(--panel-quiet);
+}
+
+.flows__line--grouped {
+  flex-wrap: wrap;
+}
+
+.flows__branch {
+  align-self: flex-start;
+}
+
+/* A scenario with nothing of its own yet: a short line and the ways to go on, side by side. */
+.flows__empty {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0 0;
+}
+
+.flows__empty .empty-state__text {
+  flex-basis: 100%;
+}
+
+/* A block a step marks: its name, and the way to take it out of the list. */
+.chip__remove {
+  width: 18px;
+  height: 18px;
+  margin: 0 -6px 0 4px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.chip__remove:hover {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  color: var(--ink-900);
+}
+
+/* ---------- Presenting: the caption bar that floats over the canvas ---------- */
+
+.present {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  translate: -50% 0;
+  z-index: 20;
+  width: min(880px, calc(100vw - 48px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--panel);
+  box-shadow: var(--shadow-l);
+}
+
+/* With the legend at the foot of a presentation, the caption bar stands to the right of it: its whole width where there is room for it, and narrower where there is not. */
+.app--presenting:has(.canvas > .legend) .present {
+  left: auto;
+  right: 20px;
+  translate: 0;
+  width: min(880px, calc(100vw - min(300px, 40vw) - 60px));
+}
+
+.present__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.present__flow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.present__label {
+  font-size: var(--text-s);
+  font-weight: 600;
+  color: var(--ink-500);
+}
+
+.present__flow .text-input {
+  width: auto;
+  max-width: 300px;
+  height: 30px;
+  font-weight: 600;
+}
+
+/* While the scenario is in the diagram a block opens: which scenario, and where it has gone. */
+.present__name {
+  font-size: var(--text-l);
+  font-weight: 600;
+  color: var(--ink-900);
+}
+
+.present__where {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--text-s);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.present__keys {
+  margin-left: auto;
+  font-size: var(--text-s);
+  color: var(--ink-500);
+  white-space: nowrap;
+}
+
+.present__tools {
+  display: flex;
+  flex: none;
+}
+
+.present__caption {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 78px;
+  padding: 10px 14px;
+  border-radius: var(--radius-m);
+  background: var(--panel-quiet);
+}
+
+.present__actor {
+  align-self: flex-start;
+  padding: 1px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: var(--text-s);
+  font-weight: 600;
+}
+
+.present__text {
+  margin: 0;
+  font-size: var(--text-3xl);
+  line-height: 1.3;
+  color: var(--ink-900);
+  overflow-wrap: anywhere;
+}
+
+.present__line {
+  display: block;
+}
+
+/* One mark for each step, and one for the end. The mark for the step on screen is longer and in the accent colour. */
+.present__ticks {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 2px;
+  overflow-x: auto;
+}
+
+.present__tick {
+  flex: none;
+  width: 22px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-s);
+  background: linear-gradient(var(--ink-500), var(--ink-500)) center / 100% 6px no-repeat;
+  cursor: pointer;
+  transition: width var(--dur-fast) var(--ease);
+}
+
+.present__tick:hover {
+  background-image: linear-gradient(var(--ink-700), var(--ink-700));
+}
+
+.present__tick.is-here {
+  width: 34px;
+  background: var(--accent);
+}
+
+/* The mark of the end is not a step: an upright bar, set a little apart from the marks of the steps, so the row does not
+   read as one step more than the count beside it says. */
+.present__tick--end {
+  width: 12px;
+  margin-left: 6px;
+  background: linear-gradient(var(--ink-500), var(--ink-500)) center / 4px 14px no-repeat;
+}
+
+.present__tick--end.is-here {
+  width: 24px;
+  background: linear-gradient(var(--accent), var(--accent)) center / 4px 14px no-repeat;
+}
+
+.present__count {
+  font-size: var(--text-m);
+  color: var(--ink-500);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .present__keys {
+    display: none;
+  }
+}
+
+/* ---------- Examples, wherever a diagram is started from ---------- */
+
+.samples {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sample__open {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 10px 12px;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--panel);
+  color: var(--ink-900);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease);
+}
+
+.sample__open:hover,
+.sample__open:focus-visible {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.sample__name {
+  font-size: var(--text-l);
+  font-weight: 600;
+}
+
+.sample__detail {
+  font-size: var(--text-s);
+  color: var(--ink-500);
+}
+
+.sample__description {
+  margin-top: 3px;
+  font-size: var(--text-m);
+  line-height: 1.45;
+  color: var(--ink-700);
+}
+
+.diagrams__heading {
+  margin: 4px 0 0;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-500);
+}
+
+/* A pack's sample diagram, offered where the pack is. */
+.pack__sample {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 3px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+  font-size: var(--text-m);
+  font-weight: 600;
+  color: var(--accent-strong);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease);
+}
+
+.pack__sample:hover,
+.pack__sample:focus-visible {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* ---------- Export: the choices, and a look at what comes out ---------- */
+
+.export {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 16px 18px;
+  align-items: start;
+}
+
+.export__options {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.export__preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 240px;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--panel-quiet);
+}
+
+/* Nothing is painted behind a transparent picture, so it stands on checks: clear space can be told from white. */
+.export__preview--transparent {
+  background-color: var(--panel);
+  background-image:
+    linear-gradient(45deg, var(--line) 25%, transparent 25%, transparent 75%, var(--line) 75%),
+    linear-gradient(45deg, var(--line) 25%, transparent 25%, transparent 75%, var(--line) 75%);
+  background-size: 16px 16px;
+  background-position:
+    0 0,
+    8px 8px;
+}
+
+.export__picture {
+  display: grid;
+  place-items: center;
+  min-height: 190px;
+}
+
+.export__picture img {
+  display: block;
+  max-width: 100%;
+  max-height: 360px;
+}
+
+.export__caption {
+  font-size: var(--text-s);
+  line-height: 1.45;
+  color: var(--ink-500);
+}
+
+.export__code {
+  margin: 0;
+  max-height: 400px;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--panel);
+  color: var(--ink-900);
+  font-family: var(--font-mono);
+  font-size: var(--text-m);
+  line-height: 1.55;
+  white-space: pre;
+  user-select: text;
+}
+
+.export__note {
+  min-width: 0;
+  font-size: var(--text-m);
+  line-height: 1.4;
+  color: var(--ink-500);
+}
+
+.export__note.is-warning {
+  color: var(--warn);
+}
+
+.export .dialog__actions {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 720px) {
+  .export {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* In the slimmer panel of a smaller window, four tabs only fit with a little less around each. */
+@media (max-width: 980px) {
+  .tabs {
+    margin: 10px 8px 0;
+  }
+
+  .tab {
+    gap: 4px;
+    font-size: var(--text-m);
+  }
+
+  .tab__badge {
+    min-width: 16px;
+    padding: 0 4px;
+  }
+}

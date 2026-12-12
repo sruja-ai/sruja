@@ -1,0 +1,11 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "ignorePatterns": ["dist", "docs", ".claude"],
+  "plugins": ["react", "typescript", "oxc", "import"],
+  "overrides": [{ "files": ["vite.config.ts"], "rules": { "import/no-default-export": "off" } }],
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/only-export-components": ["warn", { "allowConstantExport": true }],
+    "import/no-default-export": "error"
+  }
+}

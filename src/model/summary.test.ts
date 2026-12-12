@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest'
+import { core } from '../packs/core/manifest.ts'
+import type { PackManifest } from '../packs/types.ts'
+import { defaultProps } from './defaults.ts'
+import { blockSummary } from './summary.ts'
+
+const props = (type: string, overrides = {}) => ({ ...defaultProps([core], type), ...overrides })
+
+describe('blockSummary', () => {
+  it('sums up a service', () => {
+    expect(blockSummary([core], 'service', props('service', { instances: 3 }))).toBe('3 instances · stateless')
+    expect(blockSummary([core], 'service', props('service', { stateless: false, autoscaling: true }))).toBe('1 instance · stateful · autoscaling')
+  })
+
+  it('sums up a database', () => {
+    expect(blockSummary([core], 'database', props('database'))).toBe('1 replica · no backups')
+    expect(blockSummary([core], 'database', props('database', { replicas: 2, backups: true }))).toBe('2 replicas · backups')
+  })
+
+  it('sums up a cache', () => {
+    expect(blockSummary([core], 'cache', props('cache', { ttlSeconds: 300 }))).toBe('1 instance · TTL 300s')
+    expect(blockSummary([core], 'cache', props('cache'))).toBe('1 instance · no TTL')
+  })
+
+  it('sums up a queue', () => {
+    expect(blockSummary([core], 'queue', props('queue'))).toBe('1 consumer · no DLQ')
+    expect(blockSummary([core], 'queue', props('queue', { consumers: 4, deadLetter: true }))).toBe('4 consumers · DLQ')
+  })
+
+  it('sums up the remaining types', () => {
+    expect(blockSummary([core], 'loadBalancer', props('loadBalancer'))).toBe('2 instances')
+    expect(blockSummary([core], 'externalSystem', props('externalSystem'))).toBe('run by others')
+    expect(blockSummary([core], 'externalSystem', props('externalSystem', { owned: true }))).toBe('run by us')
+  })
+
+  it('says nothing about a type it does not know', () => {
+    expect(blockSummary([core], 'mainframe', { cores: 3 })).toBe('')
+  })
+
+  it('sums up a pack block as the core block it extends', () => {
+    const records: PackManifest = {
+      id: 'records',
+      name: 'Records',
+      version: '1.0.0',
+      description: '',
+      palette: [{ type: 'records', label: 'Records', icon: 'records', colour: '#333333', category: 'Data', extends: 'database', defaults: {}, props: [] }],
+    }
+
+    expect(blockSummary([core, records], 'records', { replicas: 2 })).toBe('2 replicas · no backups')
+  })
+
+  it('fills in what a block does not store', () => {
+    expect(blockSummary([core], 'database', {})).toBe('1 replica · no backups')
+  })
+})

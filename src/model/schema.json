@@ -1,0 +1,650 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Architecture review diagram",
+  "description": "A system drawn as blocks and connections, reviewed by rules. Semantics (nodes, edges) and layout are kept apart so the diagram reloads identically.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "version",
+    "nodes",
+    "edges"
+  ],
+  "properties": {
+    "version": {
+      "const": 1,
+      "description": "The format version. Only 1 exists."
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/block"
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/connection"
+      }
+    },
+    "layout": {
+      "type": "object",
+      "description": "Where each block sits, by block id. A block without an entry is given a position when the file loads. A block inside a group is placed relative to that group.",
+      "additionalProperties": {
+        "$ref": "#/$defs/position"
+      }
+    },
+    "dismissed": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Review questions the user put aside, each written \"ruleId:targetId\"."
+    },
+    "layers": {
+      "type": "array",
+      "description": "The stages or concerns of the diagram, such as ingestion, storage and processing, each drawn as a band behind the blocks. A block belongs to one through its \"layer\".",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Unique across layers."
+          },
+          "name": {
+            "type": "string"
+          },
+          "order": {
+            "type": "number",
+            "description": "Where the band comes, smallest first. Left out: its place in this list."
+          },
+          "orientation": {
+            "type": "string",
+            "enum": [
+              "column",
+              "row"
+            ],
+            "description": "\"column\" is a band that runs down the canvas, as for stages side by side; \"row\" runs across it. Left out: \"column\"."
+          }
+        }
+      }
+    },
+    "flows": {
+      "type": "array",
+      "description": "Scenarios that walk an audience through the diagram, step by step. A step that names a block or a connection that is not in the diagram loses that name when the file is read, and it is said in a warning.",
+      "items": {
+        "$ref": "#/$defs/flow"
+      }
+    },
+    "packs": {
+      "type": "array",
+      "description": "The packs the diagram was drawn with. Core is always active and comes first. A listed pack that is not installed shows its blocks as generic blocks.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "flow": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "steps"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Unique across flows."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What the presenter calls the scenario."
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          }
+        },
+        "base": {
+          "type": "string",
+          "minLength": 1,
+          "description": "For a variant: the id of the flow it varies. The steps of that flow up to branchAfter play first."
+        },
+        "branchAfter": {
+          "type": "string",
+          "minLength": 1,
+          "description": "For a variant: the id of the step of the base flow that this one branches after."
+        }
+      }
+    },
+    "step": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "caption"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Unique across every step of every flow."
+        },
+        "type": {
+          "type": "string",
+          "description": "What kind of beat it is, which decides how it is shown. Known kinds: intro, message, response, process, timeout, retry, fallback, note, conclusion. Another kind loads as a note."
+        },
+        "caption": {
+          "type": "string",
+          "description": "What the audience reads for this step, in plain words."
+        },
+        "actor": {
+          "type": "string",
+          "description": "Who is acting."
+        },
+        "edge": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The id of the connection the step travels along."
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "The ids of the blocks lit up during the step."
+        },
+        "failedNodes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "The ids of the blocks shown as out of action."
+        },
+        "parallel": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          },
+          "description": "Steps that play at the same time as this one."
+        },
+        "into": {
+          "type": "boolean",
+          "description": "The step goes into the diagram opened by a block it lights. The step after it is back in this diagram."
+        }
+      }
+    },
+    "block": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Unique across blocks and connections."
+        },
+        "type": {
+          "type": "string",
+          "description": "What kind of block this is. Known types: service, database, cache, queue, loadBalancer, user, externalSystem, group, note. \"group\" is a container for other blocks. Any other type loads as a generic block."
+        },
+        "name": {
+          "type": "string"
+        },
+        "props": true,
+        "notes": {
+          "type": "string"
+        },
+        "parent": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The id of the group this block sits inside. Its position is then relative to that group."
+        },
+        "layer": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The id of a layer in the diagram's \"layers\" that this block belongs to."
+        },
+        "locked": {
+          "type": "boolean",
+          "description": "A locked block stays where it is when it is dragged."
+        },
+        "opens": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The id of another diagram that says more about this block: what is inside it, or where it sits among its neighbours. The block carries a marker that opens that diagram."
+        },
+        "standIn": {
+          "type": "boolean",
+          "description": "This block only stands for one drawn in full in another diagram, which it opens. The rules ask nothing about it here: they ask where it is drawn in full."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "service"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "$ref": "#/$defs/props-service"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "database"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "$ref": "#/$defs/props-database"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "cache"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "$ref": "#/$defs/props-cache"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "queue"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "$ref": "#/$defs/props-queue"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "loadBalancer"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "$ref": "#/$defs/props-loadBalancer"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "user"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "$ref": "#/$defs/props-user"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "externalSystem"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "$ref": "#/$defs/props-externalSystem"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "group"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "$ref": "#/$defs/props-group"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "note"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "$ref": "#/$defs/props-note"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "connection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "from",
+        "to"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "from": {
+          "type": "string",
+          "description": "The id of the block at the tail of the arrow."
+        },
+        "to": {
+          "type": "string",
+          "description": "The id of the block the arrow points to."
+        },
+        "props": {
+          "$ref": "#/$defs/props-connection"
+        },
+        "line": {
+          "type": "string",
+          "enum": [
+            "smooth",
+            "straight",
+            "curved",
+            "angled"
+          ],
+          "description": "How the connection is drawn. One left out is \"smooth\"."
+        },
+        "label": {
+          "type": "string",
+          "description": "A few words shown on the connection, such as what it carries. With none, what the connection does and how it is carried are shown instead."
+        }
+      }
+    },
+    "position": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "w": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMinimum": 0
+        },
+        "h": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "props-connection": {
+      "type": "object",
+      "description": "Properties of this block or connection. A missing property takes the default for its type.",
+      "additionalProperties": true,
+      "properties": {
+        "call": {
+          "type": "string",
+          "enum": [
+            "sync",
+            "async"
+          ],
+          "description": "Whether the one at the tail of the arrow waits for an answer. Follows from \"interaction\", and is kept beside it for older versions. A file from before \"interaction\" was recorded has only this: one that did not wait was sending a message."
+        },
+        "interaction": {
+          "type": "string",
+          "enum": [
+            "call",
+            "sends",
+            "takes",
+            "reads",
+            "writes",
+            "read-write"
+          ]
+        },
+        "protocol": {
+          "type": "string",
+          "enum": [
+            "",
+            "http",
+            "grpc",
+            "websocket",
+            "sql",
+            "file",
+            "other"
+          ]
+        },
+        "timeoutMs": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "retries": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "circuitBreaker": {
+          "type": "boolean"
+        }
+      }
+    },
+    "props-service": {
+      "type": "object",
+      "description": "Properties of this block or connection. A missing property takes the default for its type.",
+      "additionalProperties": true,
+      "properties": {
+        "instances": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "stateless": {
+          "type": "boolean"
+        },
+        "autoscaling": {
+          "type": "boolean"
+        }
+      }
+    },
+    "props-database": {
+      "type": "object",
+      "description": "Properties of this block or connection. A missing property takes the default for its type.",
+      "additionalProperties": true,
+      "properties": {
+        "replicas": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "backups": {
+          "type": "boolean"
+        },
+        "stateful": {
+          "type": "boolean"
+        }
+      }
+    },
+    "props-cache": {
+      "type": "object",
+      "description": "Properties of this block or connection. A missing property takes the default for its type.",
+      "additionalProperties": true,
+      "properties": {
+        "instances": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "ttlSeconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        }
+      }
+    },
+    "props-queue": {
+      "type": "object",
+      "description": "Properties of this block or connection. A missing property takes the default for its type.",
+      "additionalProperties": true,
+      "properties": {
+        "consumers": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "deadLetter": {
+          "type": "boolean"
+        }
+      }
+    },
+    "props-loadBalancer": {
+      "type": "object",
+      "description": "Properties of this block or connection. A missing property takes the default for its type.",
+      "additionalProperties": true,
+      "properties": {
+        "instances": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "props-user": {
+      "type": "object",
+      "description": "Properties of this block or connection. A missing property takes the default for its type.",
+      "additionalProperties": true,
+      "properties": {}
+    },
+    "props-externalSystem": {
+      "type": "object",
+      "description": "Properties of this block or connection. A missing property takes the default for its type.",
+      "additionalProperties": true,
+      "properties": {
+        "owned": {
+          "type": "boolean"
+        }
+      }
+    },
+    "props-group": {
+      "type": "object",
+      "description": "Properties of this block or connection. A missing property takes the default for its type.",
+      "additionalProperties": true,
+      "properties": {}
+    },
+    "props-note": {
+      "type": "object",
+      "description": "Properties of this block or connection. A missing property takes the default for its type.",
+      "additionalProperties": true,
+      "properties": {}
+    }
+  }
+}

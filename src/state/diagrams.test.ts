@@ -1,0 +1,656 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { loadSaved } from '../io/storage.ts'
+import type { Saved, StorageLike } from '../io/storage.ts'
+import { emptyModel } from '../model/defaults.ts'
+import { DEFAULT_VIEWPORT, saveSaved } from '../io/storage.ts'
+import type { StoredDiagram } from '../io/storage.ts'
+import { summariesOf } from '../io/diagrams.ts'
+import { edge, model, node } from '../testing/fixtures.ts'
+import { useUi } from './ui.ts'
+import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
+import { createInitialState, useDiagram } from './store.ts'
+import { keepUndo, useUndoStorage } from './undoKeeper.ts'
+
+function fakeStorage(): StorageLike {
+  const entries = new Map<string, string>()
+  return {
+    getItem: (key) => entries.get(key) ?? null,
+    setItem: (key, value) => void entries.set(key, value),
+    removeItem: (key) => void entries.delete(key),
+  }
+}
+
+const now = () => useDiagrams.getState()
+
+/** The stand-in for the browser's storage, which the tests look into directly. */
+let storage: StorageLike
+const savedNow = () => loadSaved(storage).saved as Saved
+
+beforeEach(() => {
+  useDiagram.setState(createInitialState(), true)
+  storage = fakeStorage()
+  useDiagramStorage(storage)
+  useUndoStorage(fakeStorage())
+  useDiagrams.setState(createDiagramsState(), true)
+})
+
+describe('the diagrams kept in this browser', () => {
+  it('adopts the diagram the app started with', () => {
+    now().adopt({ id: 'd1', name: 'Orders', viewport: { x: 1, y: 2, zoom: 3 }, listing: [{ id: 'd1', name: 'Orders', savedAt: 5 }] })
+
+    expect({ id: now().id, name: now().name, viewport: now().viewport, listing: now().listing }).toEqual({
+      id: 'd1',
+      name: 'Orders',
+      viewport: { x: 1, y: 2, zoom: 3 },
+      listing: [{ id: 'd1', name: 'Orders', savedAt: 5 }],
+    })
+  })
+
+  it('starts a new diagram with core alone, empty, and with a name of its own', async () => {
+    now().adopt({ id: 'd1', name: 'Orders', viewport: null, listing: [{ id: 'd1', name: 'Orders', savedAt: 1 }] })
+    const pack = { id: 'privacy', version: '1.0.0' }
+    await useDiagram.getState().open({ ...emptyModel(), packs: [{ id: 'core', version: '1.0.0' }, pack], nodes: [node('svc1', 'service')] })
+
+    // A pack belongs to the diagram it was switched on for: a new one does not quietly carry it over.
+    await now().create()
+
+    expect(now().id).not.toBe('d1')
+    expect(now().name).toBe('Untitled diagram')
+    expect(useDiagram.getState().model.nodes).toEqual([])
+    expect(useDiagram.getState().model.packs.map((ref) => ref.id)).toEqual(['core'])
+    expect(now().listing.map((diagram) => diagram.name)).toEqual(['Orders', 'Untitled diagram'])
+    expect(now().viewport).toBeNull()
+  })
+
+  it('carries the packs of the one open to a new diagram when that is asked for', async () => {
+    const pack = { id: 'privacy', version: '1.0.0' }
+    await useDiagram.getState().open({ ...emptyModel(), packs: [{ id: 'core', version: '1.0.0' }, pack], nodes: [node('svc1', 'service')] })
+
+    await now().create('Orders, second draft', true)
+
+    expect(now().name).toBe('Orders, second draft')
+    expect(useDiagram.getState().model.packs.map((ref) => ref.id)).toEqual(['core', 'privacy'])
+    expect(useDiagram.getState().model.nodes).toEqual([])
+  })
+
+  it('gives two new diagrams in a row different names', async () => {
+    await now().create()
+    await now().create()
+
+    expect(now().listing.map((diagram) => diagram.name)).toEqual(['Untitled diagram', 'Untitled diagram (2)'])
+  })
+
+  it('opens another diagram with its view where it was left, and saves the open one first', async () => {
+    const flush = vi.fn()
+    useDiagrams.setState({ flush })
+    await now().importModel(model([node('svc1', 'service')]), 'Orders')
+    now().setViewport({ x: 100, y: 50, zoom: 0.8 })
+    await now().importModel(model([node('db1', 'database')]), 'Lake')
+    now().setViewport({ x: -20, y: 60, zoom: 1.5 })
+    flush.mockClear()
+
+    await now().open(now().listing[0]!.id)
+
+    expect(flush).toHaveBeenCalled()
+    expect(useDiagram.getState().model.nodes.map((n) => n.id)).toEqual(['svc1'])
+    expect(now().name).toBe('Orders')
+    expect(now().viewport).toEqual({ x: 100, y: 50, zoom: 0.8 })
+    expect(savedNow().open).toBe(now().id)
+  })
+
+  it('renames the open diagram, here and in what is saved', async () => {
+    await now().importModel(model([]), 'Orders')
+
+    now().rename('Orders, second draft')
+
+    expect(now().name).toBe('Orders, second draft')
+    expect(savedNow().diagrams[0]?.name).toBe('Orders, second draft')
+    expect(now().listing[0]?.name).toBe('Orders, second draft')
+  })
+
+  it('adds a copy of the open diagram and opens the copy', async () => {
+    await now().importModel(model([node('svc1', 'service', { instances: 3 })]), 'Orders')
+    now().setViewport({ x: 5, y: 6, zoom: 0.7 })
+
+    await now().duplicate()
+
+    expect(now().name).toBe('Orders (2)')
+    expect(now().viewport).toEqual({ x: 5, y: 6, zoom: 0.7 })
+    expect(useDiagram.getState().model.nodes[0]?.props.instances).toBe(3)
+    expect(now().listing.map((diagram) => diagram.name)).toEqual(['Orders', 'Orders (2)'])
+    expect(new Set(now().listing.map((diagram) => diagram.id)).size).toBe(2)
+  })
+
+  it('removes the diagram asked for, opening the next one, and keeps the rest', async () => {
+    await now().importModel(model([node('svc1', 'service')]), 'Orders')
+    await now().importModel(model([node('db1', 'database')]), 'Lake')
+    await now().importModel(model([node('cache1', 'cache')]), 'Cache')
+    const first = now().listing[0]!
+
+    await now().remove(first.id)
+
+    expect(now().listing.map((diagram) => diagram.name)).toEqual(['Lake', 'Cache'])
+    expect(savedNow().diagrams.map((diagram) => diagram.name)).toEqual(['Lake', 'Cache'])
+  })
+
+  it('removing the one that is open opens its neighbour, with its content', async () => {
+    await now().importModel(model([node('svc1', 'service')]), 'Orders')
+    await now().importModel(model([node('db1', 'database')]), 'Lake')
+
+    await now().remove()
+
+    expect(now().name).toBe('Orders')
+    expect(useDiagram.getState().model.nodes.map((n) => n.id)).toEqual(['svc1'])
+    expect(now().listing.map((diagram) => diagram.name)).toEqual(['Orders'])
+  })
+
+  it('leaves a fresh empty diagram when the last one goes', async () => {
+    await now().importModel(model([node('svc1', 'service')]), 'Orders')
+
+    await now().remove()
+
+    expect(useDiagram.getState().model.nodes).toEqual([])
+    expect(now().listing).toHaveLength(1)
+    expect(savedNow().open).toBe(now().id)
+  })
+
+  it('reads a diagram from a file as a new diagram named after the file', async () => {
+    const file = { name: 'payments.json', text: async () => JSON.stringify(model([node('svc1', 'service')])) } as unknown as File
+
+    expect(await now().importFile(file)).toBe(true)
+
+    expect(now().name).toBe('payments')
+    expect(useDiagram.getState().model.nodes.map((n) => n.id)).toEqual(['svc1'])
+    expect(now().listing.map((diagram) => diagram.name)).toEqual(['payments'])
+  })
+
+  it('says no when the file is not a diagram, and changes nothing', async () => {
+    await now().importModel(model([node('svc1', 'service')]), 'Orders')
+    const file = { name: 'notes.json', text: async () => '{ "shopping": ["milk"] }' } as unknown as File
+
+    expect(await now().importFile(file)).toBe(false)
+
+    expect(now().name).toBe('Orders')
+    expect(now().listing).toHaveLength(1)
+  })
+})
+
+describe('a block that opens another diagram', () => {
+  /* A lake whose collector opens a detail diagram. In the detail, one block opens the lake back and another opens a deeper diagram. */
+  const linked = async () => {
+    const lake: StoredDiagram = { id: 'lake', name: 'Lake', model: model([{ ...node('svc1', 'service'), opens: 'detail' }]), viewport: { x: 100, y: 50, zoom: 0.8 }, savedAt: 1 }
+    const detail: StoredDiagram = { id: 'detail', name: 'Detail', model: model([{ ...node('svc2', 'service'), opens: 'lake' }, { ...node('svc3', 'service'), opens: 'deeper' }]), viewport: { x: 7, y: 8, zoom: 0.9 }, savedAt: 2 }
+    const deeper: StoredDiagram = { id: 'deeper', name: 'Deeper', model: model([node('cache1', 'cache')]), viewport: DEFAULT_VIEWPORT, savedAt: 3 }
+    const saved: Saved = { version: 2, open: 'lake', prefs: {}, diagrams: [lake, detail, deeper] }
+    saveSaved(saved, storage)
+    now().adopt({ id: 'lake', name: 'Lake', viewport: lake.viewport, listing: summariesOf(saved) })
+    await useDiagram.getState().open(lake.model)
+    return { lake: 'lake', detail: 'detail', deeper: 'deeper' }
+  }
+
+  it('opens the diagram a block opens, fitted whole, and remembers the way back', async () => {
+    const { detail, lake } = await linked()
+
+    expect(await now().openFrom('svc1')).toBe(true)
+
+    expect(now().id).toBe(detail)
+    expect(now().name).toBe('Detail')
+    // Arrived at through a block, a diagram is shown whole, and not where its view was left.
+    expect(now().viewport).toBeNull()
+    expect(now().trail).toEqual([{ diagram: lake, name: 'Lake', block: 'svc1' }])
+    expect(savedNow().open).toBe(detail)
+  })
+
+  it('goes back to the diagram above with its view where it was left, and the block that opened the other one selected', async () => {
+    const { lake } = await linked()
+    await now().openFrom('svc1')
+    now().setViewport({ x: 0, y: 0, zoom: 0.5 })
+
+    await now().back()
+
+    expect(now().id).toBe(lake)
+    expect(now().viewport).toEqual({ x: 100, y: 50, zoom: 0.8 })
+    expect(now().trail).toEqual([])
+    expect(useUi.getState().selected).toEqual({ nodes: ['svc1'], edges: [] })
+  })
+
+  it('goes back over several diagrams at once to the one named', async () => {
+    const { lake } = await linked()
+    await now().openFrom('svc1')
+    await now().openFrom('svc3')
+    expect(now().trail.map((stop) => stop.name)).toEqual(['Lake', 'Detail'])
+
+    await now().back(lake)
+
+    expect(now().name).toBe('Lake')
+    expect(now().trail).toEqual([])
+    expect(useUi.getState().selected.nodes).toEqual(['svc1'])
+  })
+
+  it('says no, and stays, when the diagram a block opens is not kept in this browser', async () => {
+    await now().importModel(model([{ ...node('svc1', 'service'), opens: 'elsewhere' }]), 'Lake')
+
+    expect(await now().openFrom('svc1')).toBe(false)
+
+    expect(now().name).toBe('Lake')
+    expect(now().trail).toEqual([])
+  })
+
+  it('goes back rather than round in a circle, when a block opens a diagram above', async () => {
+    const { lake } = await linked()
+    await now().openFrom('svc1')
+    // In the detail, a block opens the lake, which is the diagram above.
+
+    expect(await now().openFrom('svc2')).toBe(true)
+
+    expect(now().id).toBe(lake)
+    expect(now().trail).toEqual([])
+    expect(useUi.getState().selected.nodes).toEqual(['svc1'])
+  })
+
+  it('opens a diagram from the list with no diagram above it', async () => {
+    const { lake, detail } = await linked()
+    await now().openFrom('svc1')
+
+    await now().open(lake)
+    await now().open(detail)
+
+    expect(now().trail).toEqual([])
+  })
+
+  it('takes a diagram out of the trail when it is removed, there and in what is kept', async () => {
+    const { detail } = await linked()
+    await now().openFrom('svc1')
+    await now().openFrom('svc3')
+    expect(now().trail.map((stop) => stop.name)).toEqual(['Lake', 'Detail'])
+
+    await now().remove(detail)
+
+    expect(now().trail.map((stop) => stop.name)).toEqual(['Lake'])
+    expect(savedNow().trail?.map((stop) => stop.name)).toEqual(['Lake'])
+  })
+
+  it('keeps the way back with the open diagram, so a reload finds it', async () => {
+    await linked()
+    await now().openFrom('svc1')
+
+    expect(savedNow().trail).toEqual([{ diagram: 'lake', name: 'Lake', block: 'svc1' }])
+    // What a reload starts from: the way back as it was kept, with the open diagram.
+    const saved = savedNow()
+    useDiagrams.setState(createDiagramsState(), true)
+    now().adopt({ id: saved.open!, name: 'Detail', viewport: null, listing: summariesOf(saved), trail: saved.trail })
+
+    expect(now().trail).toEqual([{ diagram: 'lake', name: 'Lake', block: 'svc1' }])
+    await now().back()
+    expect(now().id).toBe('lake')
+    expect(savedNow().trail).toEqual([])
+  })
+
+  it('keeps no way back for a diagram opened from the list', async () => {
+    const { deeper } = await linked()
+    await now().openFrom('svc1')
+
+    await now().open(deeper)
+
+    expect(now().trail).toEqual([])
+    expect(savedNow().trail).toEqual([])
+  })
+
+  it('says so when a diagram on the way back is no longer kept here', async () => {
+    const { lake } = await linked()
+    await now().openFrom('svc1')
+    // It was removed from another tab while this one is in the detail.
+    const saved = savedNow()
+    saveSaved({ ...saved, open: 'detail', diagrams: saved.diagrams.filter((diagram) => diagram.id !== lake) }, storage)
+
+    await now().back()
+
+    expect(now().name).toBe('Detail')
+    expect(now().trail).toEqual([])
+    expect(useUi.getState().toasts.at(-1)?.message).toBe('The diagram "Lake" is no longer kept in this browser.')
+    // The list says what is kept now, so nothing on screen goes on opening what is gone.
+    expect(now().listing.map((diagram) => diagram.name)).toEqual(['Detail', 'Deeper'])
+  })
+
+  it('does not open a diagram a second time while the first opening is still being read', async () => {
+    const { detail } = await linked()
+    // Two clicks on a marker in quick succession, the second before the first has finished.
+    const first = now().openFrom('svc1')
+    const second = await now().openFrom('svc1')
+    await first
+
+    expect(second).toBe(false)
+    expect(now().id).toBe(detail)
+    expect(now().trail).toHaveLength(1)
+  })
+
+  it('takes the link away from every block that opened a diagram that is removed, in what is kept and on screen', async () => {
+    const { detail, lake } = await linked()
+    // The lake is open, and its block opens the diagram about to be removed.
+    expect(useDiagram.getState().model.nodes[0]?.opens).toBe(detail)
+
+    await now().remove(detail)
+
+    expect(savedNow().diagrams.find((diagram) => diagram.id === lake)?.model.nodes[0]?.opens).toBeUndefined()
+    // What is on screen follows, so that the next save does not write the link back. The lake stays open.
+    expect(useDiagram.getState().model.nodes[0]?.opens).toBeUndefined()
+    expect(now().id).toBe(lake)
+  })
+
+  it('opens the diagram next to one that is removed without the link that was taken away', async () => {
+    const { lake, detail } = await linked()
+    // The lake is open, and a block of the diagram after it opens the lake.
+
+    await now().remove(lake)
+
+    expect(now().id).toBe(detail)
+    // What is on screen is that diagram as it is now, so that the next save does not write the link back.
+    expect(useDiagram.getState().model.nodes[0]?.opens).toBeUndefined()
+    now().rename('Detail, again')
+    expect(savedNow().diagrams.find((diagram) => diagram.id === detail)?.model.nodes[0]?.opens).toBeUndefined()
+  })
+
+  it('does not make the link going an undo step of its own', async () => {
+    const { detail } = await linked()
+    useDiagram.getState().updateBlock('svc1', { name: 'Collector' })
+
+    await now().remove(detail)
+    useDiagram.getState().undo()
+
+    // Undo goes back to the change made before: the renaming.
+    expect(useDiagram.getState().model.nodes[0]?.name).toBe('svc1')
+  })
+})
+
+describe('starting a diagram from a block', () => {
+  /* A collector fed by a CRM, feeding a store. */
+  const lake = async () => {
+    await now().importModel(
+      model([node('crm', 'externalSystem'), node('svc1', 'service'), node('db1', 'database')], [edge('crm', 'svc1', {}, 'e1'), edge('svc1', 'db1', {}, 'e2')]),
+      'Lake',
+    )
+    return now().id
+  }
+
+  it('names the new diagram after the block, begins it with what is around the block, and has the block open it', async () => {
+    const from = await lake()
+
+    await now().startDetail('svc1', '', true)
+
+    expect(now().name).toBe('svc1')
+    expect(now().trail).toEqual([{ diagram: from, name: 'Lake', block: 'svc1' }])
+    // A frame named after the block, then what feeds it, then what it feeds. Each of those opens the lake.
+    const { nodes } = useDiagram.getState().model
+    expect(nodes.map((block) => block.name)).toEqual(['svc1', 'crm', 'db1'])
+    expect(nodes.slice(1).map((block) => block.opens)).toEqual([from, from])
+    // The block opens the new diagram, and that is kept with the lake.
+    expect(savedNow().diagrams.find((diagram) => diagram.id === from)?.model.nodes.find((block) => block.id === 'svc1')?.opens).toBe(now().id)
+  })
+
+  it('begins with only the frame when the blocks around are not wanted, under the name given', async () => {
+    const from = await lake()
+
+    await now().startDetail('svc1', 'Collector', false)
+
+    expect(now().name).toBe('Collector')
+    expect(useDiagram.getState().model.nodes.map((block) => block.name)).toEqual(['svc1'])
+    expect(now().trail).toEqual([{ diagram: from, name: 'Lake', block: 'svc1' }])
+  })
+
+  it('gives a second diagram started for the same block a name of its own', async () => {
+    await lake()
+    await now().startDetail('svc1', '', false)
+    await now().back()
+    await now().startDetail('svc1', '', false)
+
+    expect(now().name).toBe('svc1 (2)')
+  })
+
+  it('does nothing for a block that is not in the diagram', async () => {
+    await lake()
+
+    await now().startDetail('nope', '', true)
+
+    expect(now().name).toBe('Lake')
+    expect(now().listing).toHaveLength(1)
+  })
+})
+
+describe('moving blocks to a diagram of their own', () => {
+  const lake = async () => {
+    await now().importModel(
+      model(
+        [node('crm', 'externalSystem'), node('svc1', 'service'), node('db1', 'database'), node('api', 'service')],
+        [edge('crm', 'svc1', {}, 'e1'), edge('svc1', 'db1', {}, 'e2'), edge('db1', 'api', {}, 'e3'), edge('api', 'svc1', {}, 'e4')],
+      ),
+      'Lake',
+    )
+    return now().id
+  }
+
+  it('leaves a group that opens the new diagram where the blocks were, joined as they were, and opens the new diagram', async () => {
+    const from = await lake()
+
+    await now().move(['svc1', 'db1'], 'Ingestion')
+
+    expect(now().name).toBe('Ingestion')
+    expect(now().trail).toEqual([{ diagram: from, name: 'Lake', block: expect.any(String) }])
+    // The blocks, then a stand-in for the CRM and one for the API, each joined as it was.
+    const { nodes, edges } = useDiagram.getState().model
+    expect(nodes.slice(0, 2).map((block) => block.id)).toEqual(['svc1', 'db1'])
+    expect(nodes.slice(2).map((block) => block.name)).toEqual(['crm', 'api'])
+    expect(edges).toHaveLength(4)
+
+    const left = savedNow().diagrams.find((diagram) => diagram.id === from)?.model
+    const group = left?.nodes.find((block) => block.name === 'Ingestion')
+    expect(group?.opens).toBe(now().id)
+    expect(left?.nodes.map((block) => block.id)).toEqual(['crm', group?.id, 'api'])
+    // The API is called by the collector and calls it back: both connections now reach the group, each its own way.
+    expect(left?.edges.map((link) => `${link.from}->${link.to}`)).toEqual([`crm->${group?.id}`, `${group?.id}->api`, `api->${group?.id}`])
+    expect(now().trail[0]?.block).toBe(group?.id)
+  })
+
+  it('names the group left behind and the new diagram after the first block when no name is given', async () => {
+    await lake()
+
+    await now().move(['svc1', 'db1'], '   ')
+
+    expect(now().name).toBe('svc1')
+    const left = savedNow().diagrams.find((diagram) => diagram.id !== now().id)?.model
+    expect(left?.nodes.find((block) => block.opens === now().id)?.name).toBe('svc1')
+  })
+
+  it('changes nothing when none of the blocks named is in the diagram', async () => {
+    await lake()
+
+    await now().move(['nope'], 'Nothing')
+
+    expect(now().name).toBe('Lake')
+    expect(now().listing).toHaveLength(1)
+  })
+})
+
+describe('a file that holds several diagrams', () => {
+  it('opens as diagrams that keep opening one another, under the names they were saved with', async () => {
+    const text = JSON.stringify({
+      diagrams: [
+        { id: 'f1', name: 'Lake', model: model([{ ...node('svc1', 'service'), opens: 'f2' }]) },
+        { id: 'f2', name: 'Detail', model: model([{ ...node('db1', 'database'), opens: 'f1' }]) },
+      ],
+    })
+    const file = { name: 'lake.json', text: async () => text } as unknown as File
+
+    expect(await now().importFile(file)).toBe(true)
+
+    expect(now().listing.map((diagram) => diagram.name)).toEqual(['Lake', 'Detail'])
+    const [imported, detail] = now().listing
+    expect(now().id).toBe(imported?.id)
+    // No id from the file is used again: what one diagram opens is the other as it is now.
+    expect(useDiagram.getState().model.nodes[0]?.opens).toBe(detail?.id)
+
+    expect(await now().openFrom('svc1')).toBe(true)
+    expect(now().name).toBe('Detail')
+    expect(useDiagram.getState().model.nodes[0]?.opens).toBe(imported?.id)
+  })
+
+  it('opens none of them when one does not hold together', async () => {
+    await now().importModel(model([node('svc1', 'service')]), 'Orders')
+    const text = JSON.stringify({ diagrams: [{ id: 'f1', name: 'Lake', model: model([node('svc1', 'service')]) }, { id: 'f2', name: 'Broken', model: { version: 1, nodes: [] } }] })
+    const file = { name: 'lake.json', text: async () => text } as unknown as File
+
+    expect(await now().importFile(file)).toBe(false)
+
+    expect(now().name).toBe('Orders')
+    expect(now().listing).toHaveLength(1)
+  })
+})
+
+describe('the steps kept with the tab', () => {
+  it('come back with a diagram that is opened again in the same tab, and not with a new one', async () => {
+    now().adopt({ id: 'd1', name: 'Orders', viewport: null, listing: [{ id: 'd1', name: 'Orders', savedAt: 1 }] })
+    await useDiagram.getState().open(model([node('svc1', 'service')]))
+    await now().create()
+    expect(useDiagram.getState().history.past).toEqual([])
+
+    // What was kept for the first one, as the saving does before the tab goes away.
+    keepUndo('d1', { past: [model()], future: [] })
+    await now().open('d1')
+
+    expect(useDiagram.getState().history.past).toHaveLength(1)
+  })
+})
+
+describe('the messages of a diagram', () => {
+  const messages = () => useUi.getState().toasts.map((toast) => toast.message)
+
+  beforeEach(async () => {
+    useUi.setState({ toasts: [] })
+    await now().create('First')
+    await now().create('Second')
+  })
+
+  it('go when another diagram is opened', async () => {
+    useUi.getState().toast('error', 'Something in "Second" went wrong.')
+    const first = now().listing.find((diagram) => diagram.name === 'First')
+    if (!first) throw new Error('The first diagram was not kept.')
+
+    await now().open(first.id)
+
+    expect(now().name).toBe('First')
+    expect(messages()).toEqual([])
+  })
+
+  it('go when a new diagram is started', async () => {
+    useUi.getState().toast('error', 'Something in "Second" went wrong.')
+
+    await now().create('Third')
+
+    expect(messages()).toEqual([])
+  })
+
+  it('stay when what was said is about the browser and not about a diagram', async () => {
+    // From now on the browser keeps nothing.
+    const full: StorageLike = { ...storage, setItem: () => { throw new Error('The storage is full.') } }
+    useDiagramStorage(full)
+    now().rename('Renamed')
+    expect(messages()).toEqual(['This browser could not keep the diagrams. It may be full, or in a private mode that keeps nothing.'])
+    useDiagramStorage(storage)
+
+    await now().create('Third')
+
+    expect(messages()).toEqual(['This browser could not keep the diagrams. It may be full, or in a private mode that keeps nothing.'])
+  })
+
+  it('still say which blocks no longer open a diagram after the one opened in its place is on screen', async () => {
+    const ids = Object.fromEntries(now().listing.map((diagram) => [diagram.name, diagram.id])) as Record<string, string>
+    // In "First", a block opens "Second". "Second" is open, and it is the one removed.
+    await now().open(ids['First']!)
+    useDiagram.getState().addBlock('service', { x: 0, y: 0 })
+    useDiagram.getState().updateBlock('svc1', { opens: ids['Second'] })
+    await now().open(ids['Second']!)
+    useUi.getState().toast('error', 'Something in "Second" went wrong.')
+
+    await now().remove()
+
+    expect(now().name).toBe('First')
+    expect(useDiagram.getState().model.nodes.find((node) => node.id === 'svc1')?.opens).toBeUndefined()
+    // The message is about the diagram now on screen, so it is said once that diagram is there, and not before.
+    expect(messages()).toEqual(['"Second" was removed. 1 block that opened it no longer do.'])
+  })
+
+  it('take the review\'s open lists with them', async () => {
+    useUi.getState().setReviewOpen(['core:core-db-no-replica:warn:why:'])
+    const first = now().listing.find((diagram) => diagram.name === 'First')
+    if (!first) throw new Error('The first diagram was not kept.')
+
+    await now().open(first.id)
+
+    expect(useUi.getState().reviewOpen).toEqual([])
+  })
+
+  it('about a file that was opened stay after it is opened', async () => {
+    const kept = model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1')])
+    const file = new File([JSON.stringify(kept)], 'orders.json', { type: 'application/json' })
+    useUi.getState().toast('error', 'Something in "Second" went wrong.')
+
+    await now().importFile(file)
+
+    expect(messages()).toEqual(['Opened "orders.json": 2 blocks, 1 connection.'])
+  })
+})
+
+describe('the tab that is open after another diagram goes on screen', () => {
+  const openTab = () => useUi.getState().tab
+  const firstId = () => {
+    const first = now().listing.find((diagram) => diagram.name === 'First')
+    if (!first) throw new Error('The first diagram was not kept.')
+    return first.id
+  }
+
+  beforeEach(async () => {
+    useUi.setState({ toasts: [] })
+    await now().create('First')
+    await now().create('Second')
+    useUi.getState().setTab('flows')
+  })
+
+  it('is the review after a new diagram is started', async () => {
+    await now().create('Third')
+
+    expect(openTab()).toBe('review')
+  })
+
+  it('is the review after another diagram is opened', async () => {
+    await now().open(firstId())
+
+    expect(openTab()).toBe('review')
+  })
+
+  it('is the review after a file is opened', async () => {
+    const file = new File([JSON.stringify(model([node('svc1', 'service')]))], 'orders.json', { type: 'application/json' })
+
+    await now().importFile(file)
+
+    expect(openTab()).toBe('review')
+  })
+
+  it('is the review after a block opens another diagram, and the properties of that block on the way back', async () => {
+    useDiagram.getState().addBlock('service', { x: 0, y: 0 })
+    useDiagram.getState().updateBlock('svc1', { opens: firstId() })
+
+    await now().openFrom('svc1')
+    expect([now().name, openTab()]).toEqual(['First', 'review'])
+
+    await now().back()
+    // Going back lands on the block, and a block that is landed on is one chosen: its properties open.
+    expect([now().name, openTab(), useUi.getState().selected.nodes]).toEqual(['Second', 'properties', ['svc1']])
+  })
+
+  it('is the properties when a block is chosen, wherever the tab was', () => {
+    useUi.getState().setTab('review')
+
+    useUi.getState().select({ nodes: ['svc1'] })
+
+    expect(openTab()).toBe('properties')
+  })
+})

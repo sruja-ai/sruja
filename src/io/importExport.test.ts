@@ -1,0 +1,155 @@
+import { describe, expect, it } from 'vitest'
+import { createRegistry } from '../packs/registry.ts'
+import type { PackManifest } from '../packs/types.ts'
+import { node } from '../testing/fixtures.ts'
+import { bundleText, diagramFilename, importDiagram } from './importExport.ts'
+import type { StoredDiagram } from './storage.ts'
+
+const privacy: PackManifest = {
+  id: 'privacy',
+  name: 'Privacy',
+  version: '1.0.0',
+  description: '',
+  propertyExtensions: [{ targets: ['node'], props: [{ key: 'sealed', label: 'Sealed', type: 'boolean', default: false }] }],
+}
+const installed = (...packs: PackManifest[]) => createRegistry(packs.map((pack) => ({ folder: pack.id, load: () => Promise.resolve(pack) })))
+const coreOnly = installed()
+
+describe('importDiagram', () => {
+  it('accepts the text of a diagram file', async () => {
+    const text = JSON.stringify({ version: 1, nodes: [node('svc1', 'service')], edges: [] })
+
+    const result = await importDiagram(text, coreOnly)
+
+    expect(result.ok && result.model.nodes.map((n) => n.id)).toEqual(['svc1'])
+    expect(result).not.toHaveProperty('errors')
+  })
+
+  it('says plainly when the file is not JSON at all', async () => {
+    expect(await importDiagram('this is not json', coreOnly)).toEqual({ ok: false, errors: ['This file is not valid JSON.'] })
+    expect(await importDiagram('', coreOnly)).toEqual({ ok: false, errors: ['This file is empty.'] })
+  })
+
+  it('passes on what is wrong with a diagram that does not hold together', async () => {
+    const result = await importDiagram(JSON.stringify({ version: 1 }), coreOnly)
+
+    expect(result).toEqual({ ok: false, errors: ['the diagram: is missing "nodes"', 'the diagram: is missing "edges"'] })
+  })
+
+  it('checks a diagram against the packs its file lists', async () => {
+    const text = JSON.stringify({ version: 1, nodes: [node('db1', 'database', { sealed: 'yes' })], edges: [], packs: [{ id: 'privacy', version: '1.0.0' }] })
+
+    expect(await importDiagram(text, installed(privacy))).toEqual({ ok: false, errors: ['nodes[0].props.sealed: must be boolean'] })
+  })
+
+  it('keeps the list of packs, and says which of them cannot be used here', async () => {
+    const packs = [{ id: 'privacy', version: '1.0.0' }, { id: 'away' }]
+    const text = JSON.stringify({ version: 1, nodes: [node('db1', 'database')], edges: [], packs })
+    const result = await importDiagram(text, installed(privacy))
+
+    expect(result.ok && result.model.packs).toEqual([{ id: 'core', version: '1.0.0' }, ...packs])
+    expect(result.ok && result.leftOut).toEqual([
+      { id: 'away', reason: 'is not installed in this copy of the app. Its blocks are shown as generic blocks and its questions are not asked.' },
+    ])
+  })
+
+  it('takes a file that lists core, as the file format does, with nothing left out and nothing extra to load', async () => {
+    let loads = 0
+    const registry = createRegistry([{ folder: 'privacy', load: () => (loads++, Promise.resolve(privacy)) }])
+    const text = JSON.stringify({ version: 1, nodes: [node('db1', 'database')], edges: [], packs: [{ id: 'core', version: '0.1.0' }] })
+
+    const result = await importDiagram(text, registry)
+
+    expect(result).toEqual({ ok: true, id: '', name: '', leftOut: [], warnings: [], model: expect.any(Object), others: [] })
+    expect(result.ok && result.model.packs).toEqual([{ id: 'core', version: '0.1.0' }])
+    expect(loads).toBe(0)
+  })
+
+  it('opens a file that names a block or a group it does not have, and says what was left out', async () => {
+    const text = JSON.stringify({
+      version: 1,
+      nodes: [{ ...node('svc1', 'service'), parent: 'nowhere' }, node('db1', 'database')],
+      edges: [{ id: 'svc1->db9', from: 'svc1', to: 'db9', props: {} }],
+    })
+
+    const result = await importDiagram(text, coreOnly)
+
+    expect(result.ok && result.warnings).toEqual([
+      'nodes[0]: "parent" names "nowhere", which is not in the diagram, so the block is left at the top level',
+      'edges[0]: connects to "db9", which is not a block, so the connection is left out',
+    ])
+    expect(result.ok && result.model.edges).toEqual([])
+    expect(result.ok && result.model.nodes[0]?.parent).toBeUndefined()
+  })
+
+  it('refuses a list of packs that is not a list, like any other mistake', async () => {
+    const text = JSON.stringify({ version: 1, nodes: [], edges: [], packs: 'privacy' })
+
+    expect(await importDiagram(text, installed(privacy))).toEqual({ ok: false, errors: ['packs: must be array'] })
+  })
+})
+
+describe('a file that holds several diagrams', () => {
+  const lake = { id: 'd1', name: 'Lake', model: { version: 1, nodes: [{ ...node('svc1', 'service'), opens: 'd2' }], edges: [], layout: {} } }
+  const detail = { id: 'd2', name: 'Ingestion detail', model: { version: 1, nodes: [node('db1', 'database')], edges: [], layout: {} } }
+  const saved = (diagrams: unknown[]) => JSON.stringify({ diagrams })
+
+  it('is read as the diagram the file is about, with the ones its blocks open saved beside it', async () => {
+    const result = await importDiagram(saved([lake, detail]), coreOnly)
+
+    expect(result.ok && result.model.nodes[0]?.opens).toBe('d2')
+    expect(result.ok && result.id).toBe('d1')
+    expect(result.ok && result.name).toBe('Lake')
+    expect(result.ok && result.others).toEqual([{ id: 'd2', name: 'Ingestion detail', model: expect.any(Object) }])
+    expect(result.ok && result.others[0]?.model.nodes[0]?.id).toBe('db1')
+  })
+
+  it('is refused whole when one of the diagrams does not hold together, and says which one', async () => {
+    const broken = { id: 'd2', name: 'Ingestion detail', model: { version: 1, nodes: [node('db1', 'database')] } }
+
+    expect(await importDiagram(saved([lake, broken]), coreOnly)).toEqual({ ok: false, errors: ['Ingestion detail: the diagram: is missing "edges"'] })
+  })
+
+  it('is refused when an entry has no diagram in it, or no name', async () => {
+    expect(await importDiagram(saved([lake, { id: 'd2', name: 'No model' }]), coreOnly)).toEqual({
+      ok: false,
+      errors: ['diagrams[1]: has no diagram in it, so nothing was opened'],
+    })
+    expect(await importDiagram(saved([lake, { id: 'd2', model: detail.model }]), coreOnly)).toEqual({ ok: false, errors: ['diagrams[1]: needs an id and a name of its own, so nothing was opened'] })
+    expect(await importDiagram(JSON.stringify({ diagrams: 'nope' }), coreOnly)).toEqual({ ok: false, errors: ['diagrams: must be array'] })
+    expect(await importDiagram(saved([]), coreOnly)).toEqual({ ok: false, errors: ['This file holds no diagram.'] })
+    // Two with the same id could not be told apart by the blocks that open them.
+    expect(await importDiagram(saved([lake, detail, { ...detail, name: 'Twice' }]), coreOnly)).toEqual({ ok: false, errors: ['diagrams[2]: repeats the id "d2"'] })
+  })
+
+  it('says what was left out of any of the diagrams, naming the one beside the main one', async () => {
+    const ghost = { id: 'd2', name: 'Ingestion detail', model: { version: 1, nodes: [node('db1', 'database')], edges: [{ id: 'e9', from: 'db1', to: 'ghost', props: {} }] } }
+    const main = { ...lake, model: { ...lake.model, edges: [{ id: 'e1', from: 'svc1', to: 'ghost', props: {} }] } }
+
+    const result = await importDiagram(saved([main, ghost]), coreOnly)
+
+    expect(result.ok && result.warnings).toEqual(['edges[0]: connects to "ghost", which is not a block, so the connection is left out', 'Ingestion detail: edges[0]: connects to "ghost", which is not a block, so the connection is left out'])
+  })
+})
+
+describe('diagramFilename', () => {
+  it('writes one diagram on its own, as it always was, and several together with their names', () => {
+    const one: StoredDiagram[] = [{ id: 'd1', name: 'Orders', model: { version: 1, nodes: [node('svc1', 'service')], edges: [], layout: {}, dismissed: [], packs: [] }, viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 1 }]
+    expect(bundleText(one)).toBe(`${JSON.stringify(one[0]!.model, null, 2)}\n`)
+
+    const two = [...one, { ...one[0]!, id: 'd2', name: 'Orders detail' }]
+    expect(JSON.parse(bundleText(two))).toEqual({ diagrams: two.map(({ id, name, model }) => ({ id, name, model })) })
+    // Where each view was left is this browser's business, and is not written.
+    expect(bundleText(two)).not.toContain('viewport')
+  })
+
+  it('names a download after the diagram', () => {
+    expect(diagramFilename('Orders system')).toBe('orders-system.json')
+    expect(diagramFilename('  Data lake: v2 (draft) ')).toBe('data-lake-v2-draft.json')
+  })
+
+  it('falls back to the moment it was made when the diagram has no usable name', () => {
+    expect(diagramFilename(undefined, new Date(2026, 11, 4, 9, 5))).toBe('diagram-2026-12-04-0905.json')
+    expect(diagramFilename('***', new Date(2026, 11, 4, 9, 5))).toBe('diagram-2026-12-04-0905.json')
+  })
+})

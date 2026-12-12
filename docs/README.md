@@ -1,0 +1,17 @@
+# Docs index
+
+| Document | What it is |
+| --- | --- |
+| [spec/](spec/README.md) | Product specification: overview, canvas UX, flows, rule packs, palettes, animation, linked diagrams, evaluation |
+| [diagram-file.md](diagram-file.md) | The shape of a diagram file, key by key |
+| [packs.md](packs.md) | How to write a pack, and the guidance-only note |
+| [decisions.md](decisions.md) | Every choice made where the specification was silent, by area |
+| [build-status.md](build-status.md) | Which of the specification's stories are done, and what is not built |
+| [images/](images/) | Pictures used by the README and the docs |
+
+## Reading order
+
+1. Product intent: `spec/README.md`
+2. What it is and how to use it: the [README](../README.md)
+3. Why it is as it is: `decisions.md`
+4. Where the build stands: `build-status.md`

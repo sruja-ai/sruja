@@ -1,0 +1,136 @@
+import { describe, expect, it } from 'vitest'
+import { model, node } from '../testing/fixtures.ts'
+import { DEFAULT_VIEWPORT } from './storage.ts'
+import type { Saved, StoredDiagram } from './storage.ts'
+import { duplicated, linkedDiagrams, openOf, reidentified, renamed, storedDiagram, summariesOf, unlinked, uniqueDiagramName, upsert, viewToShow, without } from './diagrams.ts'
+
+const orders: StoredDiagram = { id: 'd1', name: 'Orders', model: model([node('svc1', 'service')]), viewport: { x: 120, y: -40, zoom: 0.75 }, savedAt: 10 }
+const lake: StoredDiagram = { id: 'd2', name: 'Data lake', model: model([node('db1', 'database')]), viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 20 }
+const empty: Saved = { version: 2, open: null, prefs: {}, diagrams: [] }
+const saved: Saved = { version: 2, open: 'd2', prefs: {}, diagrams: [orders, lake] }
+
+describe('the diagrams kept in this browser', () => {
+  it('sums up what is there for a list', () => {
+    expect(summariesOf(saved)).toEqual([
+      { id: 'd1', name: 'Orders', savedAt: 10 },
+      { id: 'd2', name: 'Data lake', savedAt: 20 },
+    ])
+    expect(summariesOf(empty)).toEqual([])
+  })
+
+  it('finds the one to open, or the first when none is marked', () => {
+    expect(openOf(saved)?.id).toBe('d2')
+    expect(openOf({ ...saved, open: null })?.id).toBe('d1')
+    expect(openOf(empty)).toBeUndefined()
+  })
+
+  it('adds a diagram at the end, or replaces the one with the same id where it is, and marks it open', () => {
+    const withOrders = upsert(empty, orders)
+    expect(withOrders.diagrams.map((diagram) => diagram.id)).toEqual(['d1'])
+    expect(withOrders.open).toBe('d1')
+
+    const withLake = upsert(withOrders, lake)
+    expect(withLake.diagrams.map((diagram) => diagram.id)).toEqual(['d1', 'd2'])
+    expect(withLake.open).toBe('d2')
+
+    // Saving the first one again does not move it to the end of the list.
+    const moved = upsert(withLake, { ...orders, viewport: { x: 9, y: 9, zoom: 2 } })
+    expect(moved.diagrams.map((diagram) => diagram.id)).toEqual(['d1', 'd2'])
+    expect(moved.diagrams[0]?.viewport).toEqual({ x: 9, y: 9, zoom: 2 })
+    expect(moved.open).toBe('d1')
+  })
+
+  it('renames one diagram and no other', () => {
+    const next = renamed(saved, 'd1', 'Orders, v2')
+    expect(next.diagrams.map((diagram) => diagram.name)).toEqual(['Orders, v2', 'Data lake'])
+    expect(renamed(saved, 'd1', '  Orders  ').diagrams[0]?.name).toBe('Orders')
+  })
+
+  it('gives a copy its own id, the next free name, and the same content', () => {
+    const { saved: next, copy } = duplicated(saved, 'd1', 'd3')
+
+    expect(copy).toMatchObject({ id: 'd3', name: 'Orders (2)', model: orders.model, viewport: orders.viewport })
+    expect(next.diagrams).toHaveLength(3)
+    expect(next.open).toBe('d3')
+    expect(duplicated(duplicated(saved, 'd1', 'd3').saved, 'd1', 'd4').copy.name).toBe('Orders (3)')
+    expect(duplicated(saved, 'd1', 'd3').saved.diagrams[0]).toBe(orders)
+  })
+
+  it('says which one to open when one goes: the next in the list, or the one before', () => {
+    const goneFirst = without(saved, 'd1')
+    expect(goneFirst.saved.diagrams.map((diagram) => diagram.id)).toEqual(['d2'])
+    expect(goneFirst.saved.open).toBe('d2')
+
+    const goneOpen = without(saved, 'd2')
+    expect(goneOpen.openNext?.id).toBe('d1')
+
+    // Removing one that is not open changes nothing about what is open.
+    const untouched = without({ ...saved, open: 'd1' }, 'd2')
+    expect(untouched.saved.open).toBe('d1')
+    expect(untouched.openNext).toBeUndefined()
+    expect(without(without(saved, 'd1').saved, 'd2').openNext).toBeUndefined()
+  })
+
+  it('makes a stored diagram of what is on screen', () => {
+    const diagram = storedDiagram(orders.model, null, { id: 'd9', name: 'New' }, 5)
+    expect(diagram).toEqual({ id: 'd9', name: 'New', model: orders.model, viewport: DEFAULT_VIEWPORT, savedAt: 5 })
+  })
+
+  it('has no view to reopen a diagram with until its view has been moved', () => {
+    expect(viewToShow(orders)).toEqual({ x: 120, y: -40, zoom: 0.75 })
+    expect(viewToShow(lake)).toBeNull()
+  })
+
+  it('finds a name that no other diagram has, whatever the casing', () => {
+    expect(uniqueDiagramName(saved, 'Payments')).toBe('Payments')
+    expect(uniqueDiagramName(saved, 'orders')).toBe('orders (2)')
+    expect(uniqueDiagramName(saved, 'Data lake')).toBe('Data lake (2)')
+    expect(uniqueDiagramName(saved, 'Orders', 'd1')).toBe('Orders')
+    expect(uniqueDiagramName(saved, '   ')).toBe('Untitled diagram')
+  })
+})
+
+describe('diagrams that open one another', () => {
+  // The lake has a block that opens the detail; the detail has a stand-in that opens the lake.
+  const withLinks: Saved = {
+    ...saved,
+    diagrams: [
+      { ...orders, model: model([{ ...node('svc1', 'service'), opens: 'd2' }]) },
+      { ...lake, model: model([{ ...node('ext1', 'externalSystem'), opens: 'd1' }, node('svc9', 'service')]) },
+      { id: 'd3', name: 'Unrelated', model: model([node('svc3', 'service')]), viewport: DEFAULT_VIEWPORT, savedAt: 30 },
+    ],
+  }
+
+  it('list a diagram with every diagram its blocks open, and what those open, starting with it', () => {
+    expect(linkedDiagrams(withLinks, 'd1').map((diagram) => diagram.id)).toEqual(['d1', 'd2'])
+    expect(linkedDiagrams(withLinks, 'd3').map((diagram) => diagram.id)).toEqual(['d3'])
+    // A diagram that is named but not here is not listed, and does not stop the rest.
+    expect(linkedDiagrams({ ...saved, diagrams: [{ ...orders, model: model([{ ...node('svc1', 'service'), opens: 'nowhere' }]) }] }, 'd1').map((d) => d.id)).toEqual(['d1'])
+    expect(linkedDiagrams(empty, 'd1')).toEqual([])
+  })
+
+  it('take away, from every other diagram, that a block opens the one removed', () => {
+    const after = unlinked(withLinks, 'd1')
+
+    expect(after.lost).toBe(1)
+    expect(after.saved.diagrams[1]?.model.nodes[0]?.opens).toBeUndefined()
+    // Nothing else about a diagram changes.
+    expect(after.saved.diagrams[0]).toEqual(withLinks.diagrams[0])
+    expect(after.saved.diagrams[2]).toEqual(withLinks.diagrams[2])
+  })
+
+  it('are left as they were when no block opens the diagram removed', () => {
+    expect(unlinked(withLinks, 'd3')).toEqual({ saved: withLinks, lost: 0 })
+  })
+
+  it('give the same diagrams new ids, and have every block that opens one of them open its new id', () => {
+    const [lake, detail] = reidentified([withLinks.diagrams[0]!, withLinks.diagrams[1]!], new Map([['d1', 'n1'], ['d2', 'n2']]))
+
+    expect(lake?.id).toBe('n1')
+    expect(lake?.model.nodes[0]?.opens).toBe('n2')
+    expect(detail?.id).toBe('n2')
+    expect(detail?.model.nodes[0]?.opens).toBe('n1')
+    // One that opens a diagram that is not among them goes on naming it.
+    expect(reidentified([withLinks.diagrams[0]!], new Map())[0]?.model.nodes[0]?.opens).toBe('d2')
+  })
+})

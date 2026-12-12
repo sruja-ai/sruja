@@ -1,0 +1,453 @@
+import { Position } from '@xyflow/react'
+import { wordsOf } from '../model/connections.ts'
+import { isGroup, rectOf } from '../model/groups.ts'
+import type { Rect } from '../model/groups.ts'
+import { lineOf } from '../model/lines.ts'
+import type { Point } from '../model/ops.ts'
+import { textWidth } from '../model/text.ts'
+import type { LineStyle, Model } from '../model/types.ts'
+
+/*
+ * How connections are drawn. Every connection is worked out here together with all the others,
+ * from where the blocks sit: where it leaves its block and where it arrives, the corners of its
+ * line, and the box its words take up. Nothing of this is stored, and no rule reads any of it.
+ */
+
+/** A rectangle on the canvas, such as a block's position and size. */
+export type Box = { x: number; y: number; w: number; h: number }
+
+/** A block or a group as the connections see it: where it sits on the canvas. */
+export type Shape = Box & { id: string; group?: boolean }
+
+/** A connection as it is drawn. It carries a badge when there are open questions about it. */
+export type Link = { id: string; from: string; to: string; line: LineStyle; label: string; badge?: boolean }
+
+/** A connection's line, ready to draw: its path, the points it runs through, the box its words take up, and the box of its badge. */
+export type Route = { d: string; points: Point[]; label: Rect | null; badge: Rect | null }
+
+/** A point on the edge of a block, and the side of the block it is on. */
+type Anchor = Point & { side: Position }
+
+/** The least room kept between two connections: where they leave a block, and where they run side by side. */
+export const LINK_GAP = 24
+
+/** How close to the corner of a block a connection may attach. */
+const CORNER = 12
+
+/** How far a connection runs straight out of a block before it turns. */
+const STUB = 28
+
+/** How round the corner of a connection is. */
+const RADIUS = 14
+
+/** How far a block joined to itself loops out of its edge. */
+const LOOP = 36
+
+/** The words on a connection: how they are sized, and how they keep clear of what is around them. Their size is repeated in tokens.css, and a test holds the two together. */
+export const WORDS = { size: 11.5, height: 18, padding: 8, fromStart: 6, fromArrow: 20, beside: 4 }
+
+/** The badge that says how many open questions there are about a connection: how wide it is, and how far from the words on the same connection. */
+export const BADGE = { size: 18, gap: 4 }
+
+/** How far the line is cut away beyond the words it is cut away under. */
+export const WORDS_MARGIN = 3
+
+/** The name of the mask that cuts the lines of connections under the words on them, so that the words read wherever they land. */
+export const LINK_WORDS = 'link-words'
+
+const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value))
+
+/** The point where an attachment is, without the side of the block it is on. */
+const bare = (at: Point): Point => ({ x: at.x, y: at.y })
+
+/** A number for a path: rounded, and without a trailing ".0". */
+const n = (value: number): string => String(Math.round(value * 100) / 100)
+
+const distance = (from: Point, to: Point): number => Math.hypot(to.x - from.x, to.y - from.y)
+
+const sideways = (side: Position): boolean => side === Position.Left || side === Position.Right
+
+/**
+ * Every connection's line, worked out together. Each attaches to the side of its block that faces
+ * the other block, at a point of its own; turns with a straight stretch in the middle that gets a
+ * lane to itself where other connections would share it; and has its words put on its line, with
+ * the badge of its questions beside them. A connection whose block is missing, or has no size
+ * yet, is left out.
+ */
+export function routeLinks(shapes: readonly Shape[], links: readonly Link[]): Map<string, Route> {
+  const byId = new Map(shapes.map((shape) => [shape.id, shape] as const))
+  const routes = new Map<string, Route>()
+  const live: { link: Link; from: Shape; to: Shape; a: Anchor; b: Anchor }[] = []
+
+  for (const link of links) {
+    const from = byId.get(link.from)
+    const to = byId.get(link.to)
+    // A block that is not there, or that has no size yet, has nothing for a connection to attach to.
+    if (!from || !to || from.w <= 0 || from.h <= 0 || to.w <= 0 || to.h <= 0) continue
+    if (from === to) {
+      routes.set(link.id, looped(from))
+      continue
+    }
+    live.push({ link, from, to, a: port(from, to), b: port(to, from) })
+  }
+
+  giveRoom(live)
+
+  // The connections that turn are drawn once they have all been measured, so that those which
+  // would run along the same stretch can be given a lane each.
+  const bending: { link: Link; turn: Turn }[] = []
+  for (const { link, a, b } of live) {
+    const turn = link.line === 'straight' || link.line === 'curved' ? undefined : turnOut(a, b)
+    if (turn) bending.push({ link, turn })
+    else {
+      const points = [a, b].map(bare)
+      routes.set(link.id, { d: link.line === 'curved' ? curve(a, b) : trace(points, 0), points, label: null, badge: null })
+    }
+  }
+  intoLanes(bending.map(({ turn }) => turn.stretch))
+  for (const { link, turn } of bending) {
+    const points = turn.corners(clamp(turn.stretch.at, turn.stretch.room[0], turn.stretch.room[1])).map(bare)
+    routes.set(link.id, { d: trace(points, link.line === 'angled' ? 0 : RADIUS), points, label: null, badge: null })
+  }
+
+  // The words go on last, each keeping clear of the blocks, of the lines and of the words already placed. The badge of a
+  // connection's questions goes with its words, as one box, so the two keep clear of everything together.
+  const blocks = shapes.filter((shape) => !shape.group).map(({ x, y, w, h }) => ({ x, y, w, h }))
+  const lines = [...routes].flatMap(([id, route]) => pieces(route.points).map(([from, to]) => ({ id, rect: thin(from, to) })))
+  const placed: Rect[] = []
+  for (const { link } of live) {
+    const route = routes.get(link.id)!
+    const words = link.label === '' ? 0 : textWidth(link.label, WORDS.size) + WORDS.padding
+    // The badge keeps a little from the words; with none, it is the whole box.
+    const withBadge = link.badge ? BADGE.size + (words > 0 ? BADGE.gap : 0) : 0
+    if (words + withBadge === 0) continue
+    const box = placeBox(words + withBadge, route, blocks, placed, lines.filter((line) => line.id !== link.id).map((line) => line.rect))
+    route.label = words === 0 ? null : { ...box, w: box.w - withBadge }
+    route.badge = link.badge ? { x: box.x + box.w - BADGE.size, y: box.y, w: BADGE.size, h: BADGE.size } : null
+    placed.push(box)
+  }
+  return routes
+}
+
+/**
+ * Every connection's line in a diagram, with its blocks and groups as the connections see them.
+ * The connections in `asked` carry the badge of their open questions.
+ */
+export function routesOf(model: Model, asked: ReadonlySet<string> = new Set()): Map<string, Route> {
+  return routeLinks(
+    model.nodes.map((node) => ({ id: node.id, ...rectOf(model, node.id), group: isGroup(node) })),
+    model.edges.map((edge) => ({ id: edge.id, from: edge.from, to: edge.to, line: lineOf(edge), label: wordsOf(edge), badge: asked.has(edge.id) })),
+  )
+}
+
+/**
+ * The line that follows the pointer while a connection is being drawn. It leaves its block the
+ * way a finished connection does, so that what is drawn is what will be got.
+ */
+export function linkInProgress(shape: Box, towards: Point): string {
+  const a = port(shape, { x: towards.x, y: towards.y, w: 0, h: 0 })
+  const b: Anchor = { ...towards, side: opposite(a.side) }
+  const turn = turnOut(a, b)
+  if (!turn) return trace([a, b], 0)
+  return trace(turn.corners(clamp(turn.stretch.at, turn.stretch.room[0], turn.stretch.room[1])), RADIUS)
+}
+
+/**
+ * Moves places on an edge apart, each as near where it was as the others leave it. Places closer
+ * than a link's width are spread about their middle; a group that then reaches past the corners of
+ * the edge is brought back inside them; and where there are too many for each to have a link's
+ * width, they are spread evenly from corner to corner.
+ */
+export function spreadOut(places: readonly number[], from: number, to: number): number[] {
+  const room = to - from
+  if (room <= 0) return places.map(() => (from + to) / 2)
+
+  const sorted = places.map((at, index) => ({ at, index })).toSorted((a, b) => a.at - b.at || a.index - b.index)
+  // Places too close together are taken together, each group about where its members were.
+  const groups: { at: number; index: number }[][] = []
+  for (const place of sorted) {
+    const group = groups.at(-1)
+    if (group && place.at - group.at(-1)!.at < LINK_GAP) group.push(place)
+    else groups.push([place])
+  }
+
+  const out = [...places]
+  for (const group of groups) {
+    const middle = group.reduce((sum, place) => sum + place.at, 0) / group.length
+    const width = (group.length - 1) * LINK_GAP
+    // The whole group moves by as much as it takes to bring it inside the corners, when it can.
+    const shift = width > room ? 0 : Math.min(0, to - (middle + width / 2)) + Math.max(0, from - (middle - width / 2))
+    group.forEach((place, at) => {
+      out[place.index] = width > room ? from + (at * room) / (group.length - 1) : middle + (at - (group.length - 1) / 2) * LINK_GAP + shift
+    })
+  }
+  return out
+}
+
+/**
+ * Where a connection leaves one block on its way to another: the side of the block that faces the
+ * other along the longer of the two ways there, and the point on it where the two blocks meet.
+ */
+function port(shape: Box, other: Box): Anchor {
+  const across = Math.abs(other.x + other.w / 2 - (shape.x + shape.w / 2)) >= Math.abs(other.y + other.h / 2 - (shape.y + shape.h / 2))
+  if (across) {
+    const side = other.x + other.w / 2 < shape.x + shape.w / 2 ? Position.Left : Position.Right
+    return { x: side === Position.Left ? shape.x : shape.x + shape.w, y: meeting(shape.y, shape.h, other.y, other.h), side }
+  }
+  const side = other.y + other.h / 2 < shape.y + shape.h / 2 ? Position.Top : Position.Bottom
+  return { x: meeting(shape.x, shape.w, other.x, other.w), y: side === Position.Top ? shape.y : shape.y + shape.h, side }
+}
+
+/**
+ * Where along their facing edges two blocks meet. When the edges lie across each other, it is one
+ * point for both, a little in from where they overlap, so that the line between them is straight.
+ * Otherwise it is the point of this edge nearest the middle of the other.
+ */
+function meeting(from: number, length: number, otherFrom: number, otherLength: number): number {
+  const low = Math.max(from, otherFrom) + CORNER
+  const high = Math.min(from + length, otherFrom + otherLength) - CORNER
+  if (low <= high) return clamp((from + otherFrom + (length + otherLength) / 2) / 2, low, high)
+  return clamp(otherFrom + otherLength / 2, from + CORNER, from + length - CORNER)
+}
+
+type Attached = { from: Shape; to: Shape; a: Anchor; b: Anchor }
+
+/**
+ * Gives the connections that leave or arrive at the same edge of a block a point each, by moving
+ * the points apart where they are closer than a link's width.
+ */
+function giveRoom(live: readonly Attached[]): void {
+  const edges = new Map<string, { shape: Shape; anchors: Anchor[] }>()
+  for (const { from, to, a, b } of live) {
+    for (const [shape, anchor] of [
+      [from, a],
+      [to, b],
+    ] as const) {
+      const key = `${shape.id}:${anchor.side}`
+      const edge = edges.get(key) ?? { shape, anchors: [] }
+      edge.anchors.push(anchor)
+      edges.set(key, edge)
+    }
+  }
+
+  for (const { shape, anchors } of edges.values()) {
+    if (anchors.length < 2) continue
+    const across = sideways(anchors[0]!.side)
+    const start = (across ? shape.y : shape.x) + CORNER
+    const places = spreadOut(anchors.map((anchor) => (across ? anchor.y : anchor.x)), start, start + (across ? shape.h : shape.w) - 2 * CORNER)
+    anchors.forEach((anchor, index) => {
+      if (across) anchor.y = places[index]!
+      else anchor.x = places[index]!
+    })
+  }
+}
+
+/** The straight stretch in the middle of a connection that turns, which can be moved sideways into a lane of its own. */
+type Stretch = { axis: 'x' | 'y'; at: number; from: number; to: number; room: [number, number] }
+
+/** A connection that turns: the corners of its line for a given lane, and the stretch that runs in it. */
+type Turn = { stretch: Stretch; corners: (lane: number) => Point[] }
+
+/**
+ * How a connection turns between the two points it attaches at. It runs straight out of each
+ * block a little way, then across to the row of the other, and so into it. Nothing is returned
+ * when the two points are within a link's width of each other, or when there is no room between
+ * the blocks to turn in: the connection is then one straight line.
+ */
+function turnOut(a: Anchor, b: Anchor): Turn | undefined {
+  // A connection leaves a block either sideways or end-on, and arrives at the other the same way.
+  const across = sideways(a.side)
+  const along: 'x' | 'y' = across ? 'x' : 'y'
+  const over: 'x' | 'y' = across ? 'y' : 'x'
+  const ahead = a.side === Position.Right || a.side === Position.Bottom ? 1 : -1
+  const reach = (b[along] - a[along]) * ahead
+  if (Math.abs(a[over] - b[over]) <= LINK_GAP || reach <= 0) return undefined
+
+  const keep = Math.min(STUB, reach / 2)
+  return {
+    stretch: {
+      axis: across ? 'x' : 'y',
+      at: (a[along] + b[along]) / 2,
+      from: Math.min(a[over], b[over]),
+      to: Math.max(a[over], b[over]),
+      room: ahead > 0 ? [a[along] + keep, b[along] - keep] : [b[along] + keep, a[along] - keep],
+    },
+    corners: (lane: number) => [a, spot(along, lane, a[over]), spot(along, lane, b[over]), b],
+  }
+}
+
+/** A point on a line that runs the `along` way: `first` of the way along it, and `second` of the way across. */
+function spot(along: 'x' | 'y', first: number, second: number): Point {
+  return along === 'x' ? { x: first, y: second } : { x: second, y: first }
+}
+
+/**
+ * Moves the middle stretches of connections that would run along the same line into lanes of their
+ * own. Two stretches are in each other's way when they run the same way, this close side by side,
+ * and over some of the same ground; those are spread evenly about where their middles were.
+ */
+function intoLanes(stretches: Stretch[]): void {
+  // Which stretches run together, found by joining each to the next it is in the way of.
+  const together = stretches.map((_stretch, index) => index)
+  const root = (at: number): number => {
+    while (together[at] !== at) {
+      together[at] = together[together[at]!]!
+      at = together[at]!
+    }
+    return at
+  }
+  stretches.forEach((a, first) => {
+    stretches.forEach((b, second) => {
+      if (second > first && a.axis === b.axis && Math.abs(a.at - b.at) < LINK_GAP && a.from < b.to + LINK_GAP && b.from < a.to + LINK_GAP) {
+        together[root(first)] = root(second)
+      }
+    })
+  })
+
+  const groups = new Map<number, Stretch[]>()
+  stretches.forEach((stretch, index) => {
+    const group = groups.get(root(index)) ?? []
+    group.push(stretch)
+    groups.set(root(index), group)
+  })
+  for (const group of groups.values()) {
+    if (group.length < 2) continue
+    const sorted = group.toSorted((a, b) => a.at - b.at)
+    const middle = sorted.reduce((sum, stretch) => sum + stretch.at, 0) / sorted.length
+    sorted.forEach((stretch, index) => {
+      stretch.at = middle + (index - (sorted.length - 1) / 2) * LINK_GAP
+    })
+  }
+}
+
+/** A block joined to itself: a loop out of its right edge. */
+function looped(shape: Shape): Route {
+  const right = shape.x + shape.w
+  const from = { x: right, y: shape.y + shape.h * 0.3 }
+  const to = { x: right, y: shape.y + shape.h * 0.7 }
+  const points = [from, { x: right + LOOP, y: from.y }, { x: right + LOOP, y: to.y }, to]
+  return { d: trace(points, RADIUS), points, label: null, badge: null }
+}
+
+/** The path of a line through these points, with corners as round as there is room for. */
+function trace(points: readonly Point[], radius: number): string {
+  // Where the line is already standing is not a corner.
+  const [start, ...rest] = points.filter((point, index) => index === 0 || point.x !== points[index - 1]!.x || point.y !== points[index - 1]!.y)
+  if (!start) return ''
+
+  let at = start
+  let d = `M${n(start.x)} ${n(start.y)}`
+  for (const [index, corner] of rest.entries()) {
+    const after = rest[index + 1]
+    // The last point is where the line ends.
+    if (!after) return `${d}L${n(corner.x)} ${n(corner.y)}`
+    // Each corner is rounded by what the pieces on either side of it allow, so that two corners
+    // sharing a short piece meet in its middle.
+    const round = Math.min(radius, distance(rest[index - 1] ?? start, corner) / 2, distance(corner, after) / 2)
+    if (round < 0.5) {
+      d += `L${n(corner.x)} ${n(corner.y)}`
+      at = corner
+      continue
+    }
+    const into = shortOf(corner, at, round)
+    const outOf = shortOf(corner, after, round)
+    if (into.x !== at.x || into.y !== at.y) d += `L${n(into.x)} ${n(into.y)}`
+    d += `Q${n(corner.x)} ${n(corner.y)} ${n(outOf.x)} ${n(outOf.y)}`
+    at = outOf
+  }
+  return d
+}
+
+/** The point this distance from `from` along the way to `to`. */
+function shortOf(from: Point, to: Point, by: number): Point {
+  const length = distance(from, to) || 1
+  return { x: from.x + ((to.x - from.x) / length) * by, y: from.y + ((to.y - from.y) / length) * by }
+}
+
+/** A line that bends gradually from the way it leaves one block into the way it arrives at the other. */
+function curve(a: Anchor, b: Anchor): string {
+  const across = sideways(a.side)
+  const reach = Math.abs(across ? b.x - a.x : b.y - a.y) || Math.abs(across ? b.y - a.y : b.x - a.x)
+  const out = outward(a.side)
+  const back = outward(b.side)
+  return `M${n(a.x)} ${n(a.y)}C${n(a.x + (out.x * reach) / 2)} ${n(a.y + (out.y * reach) / 2)} ${n(b.x + (back.x * reach) / 2)} ${n(b.y + (back.y * reach) / 2)} ${n(b.x)} ${n(b.y)}`
+}
+
+/** The way out of a block through each of its sides. */
+function outward(side: Position): Point {
+  switch (side) {
+    case Position.Left:
+      return { x: -1, y: 0 }
+    case Position.Right:
+      return { x: 1, y: 0 }
+    case Position.Top:
+      return { x: 0, y: -1 }
+    case Position.Bottom:
+      return { x: 0, y: 1 }
+  }
+}
+
+function opposite(side: Position): Position {
+  switch (side) {
+    case Position.Left:
+      return Position.Right
+    case Position.Right:
+      return Position.Left
+    case Position.Top:
+      return Position.Bottom
+    case Position.Bottom:
+      return Position.Top
+  }
+}
+
+/** The straight pieces of a line, from its start to its end. */
+function pieces(points: readonly Point[]): [from: Point, to: Point][] {
+  return points.slice(1).map((to, index) => [points[index]!, to])
+}
+
+/** A straight piece of a line as a rectangle with no width or no height, so that words can keep clear of it. */
+function thin(from: Point, to: Point): Rect {
+  return { x: Math.min(from.x, to.x), y: Math.min(from.y, to.y), w: Math.abs(to.x - from.x), h: Math.abs(to.y - from.y) }
+}
+
+/** True when a box comes within `by` of any of the rectangles. */
+function touching(box: Rect, others: readonly Rect[], by: number): boolean {
+  return others.some((other) => box.x < other.x + other.w + by && other.x < box.x + box.w + by && box.y < other.y + other.h + by && other.y < box.y + box.h + by)
+}
+
+/**
+ * Finds a place on a connection's line for a box as wide as the words on it: in the middle of the
+ * longest stretch of it, kept clear of the block it leaves and of the arrow it arrives at. Where a
+ * block, another line or words already placed cover that place, the box steps along the line, and
+ * then stands beside it.
+ */
+function placeBox(w: number, route: Route, blocks: readonly Rect[], placed: readonly Rect[], lines: readonly Rect[]): Rect {
+  const longest = [...pieces(route.points)].toSorted((a, b) => distance(...b) - distance(...a))
+  const candidates = longest.flatMap(([from, to]) => {
+    const middle = onStretch(from, to, 1 / 2, w)
+    return [middle, onStretch(from, to, 1 / 4, w), onStretch(from, to, 3 / 4, w), stoodBeside(middle, from, to, -1), stoodBeside(middle, from, to, 1)]
+  })
+  // Where nothing is clear, the middle of the line is as good as anywhere.
+  return candidates.find((box) => !touching(box, blocks, 4) && !touching(box, placed, 4) && !touching(box, lines, 3)) ?? candidates[0]!
+}
+
+/** A box of words with its middle at a given point of a straight piece of a line, kept clear of both ends of the piece: the arrow counts for more than a corner. */
+function onStretch(from: Point, to: Point, part: number, w: number): Rect {
+  const along: 'x' | 'y' = Math.abs(to.x - from.x) >= Math.abs(to.y - from.y) ? 'x' : 'y'
+  const half = (along === 'x' ? w : WORDS.height) / 2
+  const start = from[along]
+  const end = to[along]
+  // The room left at the low end of the piece and at its high end, each towards its own end of the line.
+  const [low, high] = start <= end ? [WORDS.fromStart, WORDS.fromArrow] : [WORDS.fromArrow, WORDS.fromStart]
+  const room: [number, number] = [Math.min(start, end) + low + half, Math.max(start, end) - high - half]
+  const middle = { x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part }
+  // A piece too short for the words to clear both ends has them in the middle of it all the same.
+  middle[along] = room[0] <= room[1] ? clamp(middle[along], room[0], room[1]) : (start + end) / 2
+  return { x: middle.x - w / 2, y: middle.y - WORDS.height / 2, w, h: WORDS.height }
+}
+
+/** The same box, stood just off the piece: above or below one that runs sideways, and to one side of one that runs end-on. */
+function stoodBeside(box: Rect, from: Point, to: Point, way: -1 | 1): Rect {
+  const runsSideways = Math.abs(to.x - from.x) >= Math.abs(to.y - from.y)
+  return runsSideways ? { ...box, y: box.y + way * (WORDS.height / 2 + WORDS.beside) } : { ...box, x: box.x + way * (box.w / 2 + WORDS.beside) }
+}

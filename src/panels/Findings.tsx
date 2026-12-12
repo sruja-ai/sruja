@@ -1,0 +1,373 @@
+import { BookOpen, ChevronDown, ChevronRight, Info, Lightbulb, MessageCircleQuestionMark, RotateCcw, TriangleAlert, X } from 'lucide-react'
+import { useReactFlow } from '@xyflow/react'
+import { useMemo, useState } from 'react'
+import { revealTarget } from '../canvas/focus.ts'
+import type { Model } from '../model/types.ts'
+import { overlappingIds, separateOverlaps } from '../model/overlaps.ts'
+import { askedKey, groupFindings, mergeFindings, runRules } from '../rules/engine.ts'
+import type { Asked } from '../rules/engine.ts'
+import { findingKey } from '../rules/types.ts'
+import type { Finding, Severity } from '../rules/types.ts'
+import { useDiagram } from '../state/store.ts'
+import { moveApart, useOverlaps } from '../state/overlaps.ts'
+import { useUi } from '../state/ui.ts'
+
+function severityLabel(severity: Severity): string {
+  switch (severity) {
+    case 'high':
+      return 'High'
+    case 'warn':
+      return 'Consider'
+    case 'info':
+      return 'Info'
+  }
+}
+
+/**
+ * The review: the questions the rules raise about the diagram, grouped by the pack that raised
+ * them and most serious first within each group. A rule that asks the same thing of several blocks
+ * gives one card, which opens to list them: the question is read once, and each block is still
+ * found and put aside on its own.
+ */
+export function Findings() {
+  const model = useDiagram((state) => state.model)
+  const reviewOpen = useUi((state) => state.reviewOpen)
+  const packs = useDiagram((state) => state.packs)
+  const open = useDiagram((state) => state.findings)
+  const overlaps = useOverlaps()
+  const [showAside, setShowAside] = useState(false)
+
+  // The store keeps the open questions. The ones put aside are worked out here, only to offer them back.
+  const putAside = useMemo(() => {
+    const dismissed = new Set(model.dismissed)
+    return runRules(model, packs, { includeDismissed: true }).filter((finding) => dismissed.has(findingKey(finding)))
+  }, [model, packs])
+  const groups = useMemo(() => groupFindings(open, packs), [open, packs])
+  // Blocks on top of each other are not a question about the design, but they hide it. Those that stay put cannot be moved.
+  const overlapped = useMemo(() => [...overlappingIds(overlaps)], [overlaps])
+  const fixable = useMemo(() => separateOverlaps(model) !== model, [model])
+
+  const nameOf = (id: string) => model.nodes.find((node) => node.id === id)?.name ?? id
+  const packOf = (finding: Finding) => packs.find((pack) => pack.id === finding.packId)?.name ?? finding.packId
+  const describe = (finding: Finding) => {
+    const edge = model.edges.find((candidate) => candidate.id === finding.targetId)
+    return edge ? `${nameOf(edge.from)} → ${nameOf(edge.to)}` : nameOf(finding.targetId)
+  }
+  // What a card says it is about: the one block or connection, or how many there are.
+  const aboutOf = (asked: Asked) => (asked.findings.length === 1 ? describe(asked.findings[0]!) : severalOf(asked.findings, model))
+  // A card is known among the others by what it asks, and not by the first block it asks about: that one can be put aside
+  // while the card is open.
+  const keyOf = askedKey
+  // With one pack active its name is already on the group; with more, each question says which one raised it.
+  const severalPacks = packs.length > 1
+
+  const counts = countBySeverity(open)
+
+  return (
+    <div className="review">
+      <header className="review__header">
+        <h2 className="panel-title">Questions to consider</h2>
+        {open.length > 0 && (
+          <p className="review__summary">
+            <SeverityCount severity="high" count={counts.high} />
+            <SeverityCount severity="warn" count={counts.warn} />
+            <SeverityCount severity="info" count={counts.info} />
+          </p>
+        )}
+      </header>
+
+      {overlapped.length > 0 && <OverlapNote count={overlapped.length} ids={overlapped} fixable={fixable} />}
+
+      {open.length === 0 && model.nodes.length === 0 && (
+        <EmptyReview text="Add a few blocks and connect them. The questions a design review should raise appear here." />
+      )}
+      {open.length === 0 && model.nodes.length > 0 && <EmptyReview text="Nothing to ask about yet. Connect the blocks so the rules have something to read." />}
+
+      {groups.map(([pack, own]) => (
+        <section key={pack.id} className="review__group" aria-label={pack.name}>
+          <div className="review__pack">
+            <h3 className="review__pack-name">{pack.name}</h3>
+            {/* Counted as the tab and the line above count: one for each block or connection asked about. */}
+            <span className="review__pack-count">
+              {countOf(own)} {countOf(own) === 1 ? 'question' : 'questions'}
+            </span>
+          </div>
+          {pack.notice && (
+            <p className="review__notice">
+              <Info size={14} aria-hidden="true" />
+              <span>{pack.notice}</span>
+            </p>
+          )}
+          <ul className="review__list">
+            {own.map((asked) => (
+              <FindingCard
+                key={keyOf(asked)}
+                open={reviewOpen.includes(keyOf(asked))}
+                onToggle={() => useUi.getState().setReviewOpen(toggled(reviewOpen, keyOf(asked)))}
+                asked={asked}
+                about={aboutOf(asked)}
+                pack={severalPacks ? pack.name : undefined}
+                nameOf={nameOf}
+              />
+            ))}
+          </ul>
+        </section>
+      ))}
+
+      {putAside.length > 0 && (
+        <section className="review__aside">
+          <button type="button" className="link-button" aria-expanded={showAside} onClick={() => setShowAside(!showAside)}>
+            {showAside ? 'Hide' : 'Show'} {putAside.length} put aside
+          </button>
+          {showAside && (
+            <ul className="review__list">
+              {mergeFindings(putAside).map((asked) => (
+                <FindingCard
+                  key={keyOf(asked)}
+                  open={reviewOpen.includes(keyOf(asked))}
+                  onToggle={() => useUi.getState().setReviewOpen(toggled(reviewOpen, keyOf(asked)))}
+                  asked={asked}
+                  about={aboutOf(asked)}
+                  pack={packs.length > 1 ? packOf(asked.findings[0]!) : undefined}
+                  putAside
+                  nameOf={nameOf}
+                />
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+    </div>
+  )
+}
+
+/** Blocks that sit on top of each other, so part of them is hidden, with a way to find them and to move them apart. */
+function OverlapNote({ count, ids, fixable }: { count: number; ids: readonly string[]; fixable: boolean }) {
+  const show = () => useUi.getState().select({ nodes: [...ids] }, { keepTab: true })
+  const separate = () => moveApart(ids)
+
+  return (
+    <section className="review__layout" aria-label="Blocks that overlap">
+      <p>
+        <TriangleAlert size={15} aria-hidden="true" />
+        <span>
+          <strong>{count} blocks sit on top of each other,</strong> so part of them is hidden.
+          {fixable && ' Moving them apart takes each one down below what it covers. Locked blocks stay where they are.'}
+        </span>
+      </p>
+      <div className="review__layout-actions">
+        <button type="button" className="button" onClick={show}>
+          Show them
+        </button>
+        {fixable && (
+          <button type="button" className="button button--primary" onClick={separate}>
+            Move apart
+          </button>
+        )}
+      </div>
+    </section>
+  )
+}
+
+function SeverityCount({ severity, count }: { severity: Severity; count: number }) {
+  if (count === 0) return null
+  return (
+    <span className={`review__count is-${severity}`}>
+      {count} {severityLabel(severity).toLowerCase()}
+    </span>
+  )
+}
+
+function countBySeverity(findings: readonly Finding[]) {
+  const counts = { high: 0, warn: 0, info: 0 }
+  for (const finding of findings) {
+    if (finding.severity === 'high') counts.high += 1
+    else if (finding.severity === 'warn') counts.warn += 1
+    else counts.info += 1
+  }
+  return counts
+}
+
+function EmptyReview({ text }: { text: string }) {
+  return (
+    <div className="empty-state">
+      <span className="empty-state__icon">
+        <MessageCircleQuestionMark size={18} />
+      </span>
+      <p className="empty-state__text">{text}</p>
+    </div>
+  )
+}
+
+function FindingCard({
+  open,
+  onToggle,
+  asked,
+  about,
+  pack,
+  putAside = false,
+  nameOf,
+}: {
+  /** Whether the list of what it is about is open. */
+  open: boolean
+  onToggle: () => void
+  asked: Asked
+  /** What it says it is about: the one block or connection, or how many. */
+  about: string
+  pack?: string
+  putAside?: boolean
+  nameOf: (id: string) => string
+}) {
+  const flow = useReactFlow()
+  const model = useDiagram((state) => state.model)
+  // A question asked of several things opens to list them. One put aside starts open, so each can be brought back.
+  const several = asked.findings.length > 1
+  const shown = putAside || open
+  const { setDismissed } = useDiagram.getState()
+  const { toast } = useUi.getState()
+  const keys = asked.findings.map(findingKey)
+
+  // Putting the whole question aside is one step, so one undo brings the whole of it back.
+  const putAsideAll = () => {
+    setDismissed(keys, true)
+    toast('info', several ? `${asked.findings.length} questions put aside.` : 'Question put aside.', {
+      action: { label: 'Undo', run: () => setDismissed(keys, false) },
+    })
+  }
+
+  return (
+    <li className={`finding is-${asked.severity}${putAside ? ' is-aside' : ''}`}>
+      <button
+        type="button"
+        className="finding__main"
+        onClick={() => (several ? onToggle() : revealTarget(asked.findings[0]!.targetId, flow, model))}
+        title={several ? 'Show the blocks it is about' : 'Select it on the canvas'}
+        aria-expanded={several ? shown : undefined}
+      >
+        <span className="finding__top">
+          <span className="finding__severity">{severityLabel(asked.severity)}</span>
+          <span className={pack ? 'finding__target finding__target--named' : 'finding__target'}>
+            {pack ? <span className="finding__block">{about}</span> : about}
+            {pack && <span className="finding__pack"> · {pack}</span>}
+          </span>
+          {several && (shown ? <ChevronDown size={14} className="finding__chevron" aria-hidden="true" /> : <ChevronRight size={14} className="finding__chevron" aria-hidden="true" />)}
+        </span>
+        <span className="finding__question">{asked.question}</span>
+        <span className="finding__why">{asked.why}</span>
+        {asked.suggestion && (
+          <span className="finding__suggestion">
+            <Lightbulb size={13} aria-hidden="true" />
+            {asked.suggestion}
+          </span>
+        )}
+        {asked.ref && (
+          <span className="finding__ref">
+            <BookOpen size={12} aria-hidden="true" />
+            {asked.ref}
+          </span>
+        )}
+        {/* The card says what it is about, and then what pressing it does. Nothing is covered over with a name of its own. */}
+        {several ? (
+          <span className="visually-hidden">{shown ? 'Hide the blocks it is about.' : 'Show the blocks it is about.'}</span>
+        ) : (
+          <span className="visually-hidden">Show it on the canvas.</span>
+        )}
+      </button>
+      {several && shown && <QuestionTargets asked={asked} nameOf={nameOf} putAside={putAside} />}
+      {putAside ? (
+        <button
+          type="button"
+          className="finding__action"
+          aria-label={several ? `Bring these ${asked.findings.length} questions back` : 'Bring this question back'}
+          title="Bring back"
+          onClick={() => setDismissed(keys, false)}
+        >
+          <RotateCcw size={14} />
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="finding__action"
+          aria-label={several ? `Put these ${asked.findings.length} questions aside` : 'Put this question aside'}
+          title={several ? 'Put aside, for every block' : 'Put aside'}
+          onClick={putAsideAll}
+        >
+          <X size={14} />
+        </button>
+      )}
+    </li>
+  )
+}
+
+/**
+ * The things a question is about when there are several: each by name, to be chosen on the canvas,
+ * and each with its own way to be put aside, or brought back.
+ */
+export function QuestionTargets({ asked, nameOf, putAside }: { asked: Asked; nameOf: (id: string) => string; putAside: boolean }) {
+  const flow = useReactFlow()
+  const model = useDiagram((state) => state.model)
+  const { setDismissed } = useDiagram.getState()
+  const { toast } = useUi.getState()
+
+  return (
+    <ul className="finding__targets" aria-label="What the question is about">
+      {asked.findings.map((finding) => {
+        const name = nameOf(finding.targetId)
+        const key = findingKey(finding)
+        return (
+          <li key={finding.targetId} className="finding__target-row">
+            <button type="button" className="finding__target-name" aria-label={`Show ${name} on the canvas`} onClick={() => revealTarget(finding.targetId, flow, model)}>
+              {name}
+            </button>
+            {putAside ? (
+              <button
+                type="button"
+                className="finding__row-action"
+                aria-label={`Bring the question about ${name} back`}
+                title="Bring back"
+                onClick={() => setDismissed(key, false)}
+              >
+                <RotateCcw size={13} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="finding__row-action"
+                aria-label={`Put the question about ${name} aside`}
+                title="Put aside"
+                onClick={() => {
+                  setDismissed(key, true)
+                  toast('info', 'Question put aside.', { action: { label: 'Undo', run: () => setDismissed(key, false) } })
+                }}
+              >
+                <X size={13} />
+              </button>
+            )}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/** The keys with the one named in or out: a card's list is open or closed. */
+function toggled(keys: readonly string[], key: string): string[] {
+  return keys.includes(key) ? keys.filter((one) => one !== key) : [...keys, key]
+}
+
+/** How many questions a pack asks: one for each block or connection they are about, as the tab's count has it. */
+function countOf(questions: readonly Asked[]): number {
+  return questions.reduce((count, asked) => count + asked.findings.length, 0)
+}
+
+/** What a question is about when it is several things: "4 blocks", "2 connections", or both. */
+function severalOf(findings: readonly Finding[], model: Model): string {
+  let blocks = 0
+  let connections = 0
+  for (const finding of findings) {
+    if (model.edges.some((edge) => edge.id === finding.targetId)) connections += 1
+    else blocks += 1
+  }
+  const count = (n: number, word: string) => (n === 0 ? '' : `${n} ${word}${n === 1 ? '' : 's'}`)
+  return [count(blocks, 'block'), count(connections, 'connection')].filter((part) => part !== '').join(' · ')
+}

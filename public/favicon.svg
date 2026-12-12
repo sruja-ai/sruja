@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="sruja" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#EE4D93"/>
+      <stop offset=".5" stop-color="#6C47EE"/>
+      <stop offset="1" stop-color="#3B62F0"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#sruja)"/>
+  <g fill="#fff">
+    <rect x="24.75" y="16.25" width="14.5" height="14.5" rx="4.5"/>
+    <rect x="41.75" y="16.25" width="14.5" height="14.5" rx="4.5"/>
+    <rect x="7.75" y="33.25" width="14.5" height="14.5" rx="4.5"/>
+    <rect x="24.75" y="33.25" width="14.5" height="14.5" rx="4.5"/>
+  </g>
+</svg>

@@ -1,0 +1,268 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { emptyModel } from '../model/defaults.ts'
+import { createRegistry } from '../packs/registry.ts'
+import type { PackManifest } from '../packs/types.ts'
+import { model, node } from '../testing/fixtures.ts'
+import { createInitialState, useDiagram } from '../state/store.ts'
+import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
+import { keepUndo, useUndoStorage } from '../state/undoKeeper.ts'
+import { useUi } from '../state/ui.ts'
+import { storedDiagram, upsert } from './diagrams.ts'
+import { DEFAULT_VIEWPORT, PREVIOUS_KEY, STORAGE_KEY, UNREADABLE_KEY, parseSaved, serializeSaved } from './storage.ts'
+import type { Prefs, Saved, StorageLike, StoredDiagram } from './storage.ts'
+import { restore } from './startup.ts'
+
+/** A stand-in for the browser's local storage. */
+function fakeStorage(): StorageLike {
+  const entries = new Map<string, string>()
+  return {
+    getItem: (key: string) => entries.get(key) ?? null,
+    setItem: (key: string, value: string) => void entries.set(key, value),
+    removeItem: (key: string) => void entries.delete(key),
+  }
+}
+
+const prefs: Prefs = { theme: 'dark', paletteOpen: false }
+
+/** A saved session with one diagram: a block with a property set, and the view where it was left. */
+const orders = (): StoredDiagram => ({
+  id: 'd1',
+  name: 'Orders',
+  model: { ...model([node('svc1', 'service', { instances: 3 })]), layout: { svc1: { x: 10, y: 20, w: 200, h: 64 } } },
+  viewport: { x: -30, y: 12, zoom: 1.25 },
+  savedAt: 1,
+})
+const valid = (): Saved => ({ version: 2, open: 'd1', prefs, diagrams: [orders()] })
+
+/** Starting with nothing: a new, empty, untitled diagram. */
+const freshStart = (prefs: Prefs = {}) => ({ id: expect.any(String), name: 'Untitled diagram', viewport: null, listing: [], prefs })
+
+/** The stand-in for the browser's storage, shared by the test, the start-up and the diagrams. */
+let storage: StorageLike = fakeStorage()
+/** The same for the tab's storage, where the steps back are kept. */
+let tab: StorageLike = fakeStorage()
+
+beforeEach(() => {
+  // A stand-in put on the store by an earlier test must not carry over.
+  vi.restoreAllMocks()
+  useDiagram.setState({ model: emptyModel(), findings: [], history: { past: [], future: [] } })
+  useUi.setState({ toasts: [] })
+  useDiagrams.setState(createDiagramsState(), true)
+  useDiagramStorage(storage)
+  useUndoStorage(tab)
+})
+
+describe('restore', () => {
+  it('starts with an empty canvas and the default view when nothing was saved', async () => {
+
+    expect(await restore(storage)).toEqual(freshStart())
+    expect(useDiagram.getState().model.nodes).toEqual([])
+    expect(useUi.getState().toasts).toEqual([])
+  })
+
+  it('brings back the way back to the open diagram, named as its diagrams are now and without one that is gone', async () => {
+    const detail: StoredDiagram = { id: 'd2', name: 'Inside the service', model: model([node('db1', 'database')]), viewport: DEFAULT_VIEWPORT, savedAt: 2 }
+    storage.setItem(
+      STORAGE_KEY,
+      serializeSaved({
+        ...valid(),
+        open: 'd2',
+        diagrams: [orders(), detail],
+        trail: [
+          { diagram: 'gone', name: 'Gone', block: null },
+          { diagram: 'd1', name: 'Orders, an old name', block: 'svc1' },
+        ],
+      }),
+    )
+
+    const start = await restore(storage)
+
+    expect(start.trail).toEqual([{ diagram: 'd1', name: 'Orders', block: 'svc1' }])
+    // None kept: none to start with.
+    storage.setItem(STORAGE_KEY, serializeSaved(valid()))
+    expect((await restore(storage)).trail).toBeUndefined()
+  })
+
+  it('puts back the open diagram, with its view and preferences', async () => {
+    storage.setItem(STORAGE_KEY, serializeSaved(valid()))
+
+    expect(await restore(storage)).toEqual({
+      id: 'd1',
+      name: 'Orders',
+      viewport: { x: -30, y: 12, zoom: 1.25 },
+      listing: [{ id: 'd1', name: 'Orders', savedAt: 1 }],
+      prefs,
+    })
+
+    const model = useDiagram.getState().model
+    expect(model.nodes.map((n) => [n.id, n.name, n.props])).toEqual([['svc1', 'svc1', { instances: 3 }]])
+    expect(model.layout.svc1).toEqual({ x: 10, y: 20, w: 200, h: 64 })
+    expect(useDiagram.getState().history.past).toEqual([])
+  })
+
+  it('opens what an earlier release kept under its own name, and keeps it under this release\u2019s from then on', async () => {
+    // A storage of its own: the shared one already holds what earlier tests put there.
+    const earlier = fakeStorage()
+    const text = serializeSaved(valid())
+    earlier.setItem('architecture-review-companion', text)
+
+    const start = await restore(earlier)
+
+    expect(start.name).toBe('Orders')
+    expect(useDiagram.getState().model.nodes.map((n) => n.id)).toEqual(['svc1'])
+    expect(earlier.getItem('architecture-review-companion')).toBeNull()
+    expect(earlier.getItem(STORAGE_KEY)).toBe(text)
+  })
+
+  it('lists the other diagrams too, and lets the canvas fit one whose view was never moved', async () => {
+    const lake = storedDiagram(model([node('db1', 'database')]), DEFAULT_VIEWPORT, { id: 'd2', name: 'Lake' }, 2)
+    storage.setItem(STORAGE_KEY, serializeSaved(upsert(valid(), lake)))
+
+    const result = await restore(storage)
+
+    expect(result.viewport).toBeNull()
+    expect(result.listing).toEqual([
+      { id: 'd1', name: 'Orders', savedAt: 1 },
+      { id: 'd2', name: 'Lake', savedAt: 2 },
+    ])
+  })
+
+  it('opens a save from before diagrams were kept several at a time as one untitled diagram', async () => {
+    storage.setItem(STORAGE_KEY, JSON.stringify({ model: orders().model, viewport: orders().viewport, prefs }))
+
+    const result = await restore(storage)
+
+    expect(result.name).toBe('Untitled diagram')
+    expect(result.viewport).toEqual({ x: -30, y: 12, zoom: 1.25 })
+    expect(result.prefs).toEqual(prefs)
+    expect(useDiagram.getState().model.nodes.map((n) => n.id)).toEqual(['svc1'])
+  })
+
+  it('puts back a diagram with the packs it lists, and says when one of them is not installed', async () => {
+    const privacy: PackManifest = { id: 'privacy', name: 'Privacy', version: '1.0.0', description: '' }
+    const registry = createRegistry([{ folder: 'privacy', load: () => Promise.resolve(privacy) }])
+    useDiagram.setState(createInitialState(registry), true)
+    storage.setItem(STORAGE_KEY, serializeSaved({ ...valid(), diagrams: [{ ...orders(), model: model([node('svc1', 'service')], [], [], [{ id: 'privacy', version: '1.0.0' }, { id: 'away' }]) }] }))
+
+    await restore(storage, registry)
+
+    expect(useDiagram.getState().packs.map((pack) => pack.id)).toEqual(['core', 'privacy'])
+    expect(useUi.getState().toasts.map((toast) => toast.message)).toEqual([
+      'The pack "away" is not installed in this copy of the app. Its blocks are shown as generic blocks and its questions are not asked.',
+    ])
+  })
+
+  it('opens a diagram saved before core was listed, and lists it from then on', async () => {
+    const beforeCoreWasListed = JSON.parse(JSON.stringify(orders().model)) as StoredDiagram['model']
+    delete (beforeCoreWasListed as Partial<StoredDiagram['model']>).packs
+    storage.setItem(STORAGE_KEY, serializeSaved({ ...valid(), diagrams: [{ ...orders(), model: beforeCoreWasListed }] }))
+
+    await restore(storage)
+
+    expect(useDiagram.getState().model.packs).toEqual([{ id: 'core', version: '1.0.0' }])
+    expect(useUi.getState().toasts).toEqual([])
+  })
+
+  it('keeps the saved copy and starts fresh when putting it back goes wrong in a way nobody expected', async () => {
+    const privacy: PackManifest = { id: 'privacy', name: 'Privacy', version: '1.0.0', description: '' }
+    const registry = createRegistry([{ folder: 'privacy', load: () => Promise.resolve(privacy) }])
+    useDiagram.setState(createInitialState(registry), true)
+    const text = serializeSaved({ ...valid(), diagrams: [{ ...orders(), model: model([node('svc1', 'service')], [], [], [{ id: 'privacy' }]) }] })
+    storage.setItem(STORAGE_KEY, text)
+    vi.spyOn(useDiagram.getState(), 'open').mockRejectedValue(new Error('out of memory'))
+
+    const result = await restore(storage, registry)
+
+    expect(result).toEqual(freshStart(prefs))
+    expect(storage.getItem(STORAGE_KEY)).toBe(text)
+    expect(storage.getItem(UNREADABLE_KEY)).toBe(text)
+    expect(useUi.getState().toasts.map((toast) => toast.message)).toContain('The saved diagram could not be opened, so you are starting fresh.')
+  })
+
+  it('keeps text it cannot read, says so, and starts fresh', async () => {
+    storage.setItem(STORAGE_KEY, '{not json')
+
+    const result = await restore(storage)
+
+    expect(result).toEqual(freshStart())
+    expect(storage.getItem(UNREADABLE_KEY)).toBe('{not json')
+    expect(useUi.getState().toasts.map((toast) => toast.tone)).toEqual(['error'])
+    expect(useUi.getState().toasts[0]?.message).toContain('could not be read')
+  })
+
+  it('sets aside the only diagram when it no longer holds together, keeping a copy and saying why', async () => {
+    storage.setItem(STORAGE_KEY, JSON.stringify({ model: { version: 1, nodes: [{ id: 'a', type: 'service', name: 5 }], edges: [] } }))
+
+    const result = await restore(storage)
+
+    expect(result).toEqual(freshStart())
+    expect(useDiagram.getState().model.nodes).toEqual([])
+    expect(storage.getItem(UNREADABLE_KEY)).not.toBeNull()
+    expect(parseSaved(storage.getItem(STORAGE_KEY))?.saved?.diagrams).toEqual([])
+    expect(useUi.getState().toasts[0]?.message).toContain('set aside')
+    expect(useUi.getState().toasts[0]?.detail).toContain('nodes[0].name')
+  })
+
+  it('opens the next diagram when the one marked open no longer holds together', async () => {
+    const lake = storedDiagram(model([node('db1', 'database')]), { x: 40, y: 40, zoom: 1 }, { id: 'd2', name: 'Lake' }, 2)
+    const broken = { ...orders(), model: model([{ id: 'svc1', type: 'service', name: 7 } as never]) }
+    storage.setItem(STORAGE_KEY, serializeSaved({ ...upsert(valid(), lake), open: 'd1', diagrams: [broken, lake] }))
+
+    const result = await restore(storage)
+
+    expect(result.id).toBe('d2')
+    expect(result.name).toBe('Lake')
+    expect(useDiagram.getState().model.nodes.map((n) => n.id)).toEqual(['db1'])
+    expect(result.listing.map((diagram) => diagram.id)).toEqual(['d2'])
+    expect(storage.getItem(UNREADABLE_KEY)).toContain('"Orders"')
+  })
+
+  it('offers the save kept one step back when nothing saved holds any blocks, and opens it when asked', async () => {
+    const emptied: StoredDiagram = { ...orders(), model: model() }
+    storage.setItem(STORAGE_KEY, serializeSaved({ ...valid(), diagrams: [emptied] }))
+    storage.setItem(PREVIOUS_KEY, serializeSaved(valid()))
+
+    const result = await restore(storage)
+
+    expect(result.id).toBe('d1')
+    const offer = useUi.getState().toasts.find((toast) => toast.action?.label === 'Open it')
+    expect(offer?.message).toContain('an earlier save of "Orders" is kept, with 1 block in it')
+
+    offer?.action?.run()
+    await vi.waitFor(() => expect(useDiagrams.getState().listing).toHaveLength(2))
+    expect(useDiagrams.getState().name).toBe('Orders (recovered)')
+    expect(useDiagram.getState().model.nodes.map((n) => n.id)).toEqual(['svc1'])
+  })
+
+  it('says nothing about a kept save while what is saved holds blocks', async () => {
+    storage.setItem(STORAGE_KEY, serializeSaved(valid()))
+    storage.setItem(PREVIOUS_KEY, serializeSaved(valid()))
+
+    await restore(storage)
+
+    expect(useUi.getState().toasts).toEqual([])
+  })
+})
+
+describe('the steps kept with the tab', () => {
+  it('come back with the diagram that was open, so a reload takes nothing back', async () => {
+    storage.setItem(STORAGE_KEY, serializeSaved(valid()))
+    const before = model([node('svc1', 'service', { instances: 2 })])
+    keepUndo('d1', { past: [before], future: [model()] })
+
+    await restore(storage)
+
+    expect(useDiagram.getState().history).toEqual({ past: [before], future: [] })
+  })
+
+  it('are not brought to another diagram, and there are none when the tab kept none', async () => {
+    storage.setItem(STORAGE_KEY, serializeSaved(valid()))
+    keepUndo('d2', { past: [model()], future: [] })
+    await restore(storage)
+    expect(useDiagram.getState().history.past).toEqual([])
+
+    keepUndo('d1', { past: [], future: [] })
+    await restore(storage)
+    expect(useDiagram.getState().history.past).toEqual([])
+  })
+})

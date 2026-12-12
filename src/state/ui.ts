@@ -1,0 +1,280 @@
+import { create } from 'zustand'
+import type { Point } from '../model/ops.ts'
+import type { Step } from '../model/types.ts'
+
+type Tab = 'properties' | 'review' | 'layers' | 'flows'
+/** How the app looks. "system" follows the setting of the computer. */
+export type Theme = 'system' | 'light' | 'dark' | 'projector'
+export type ResolvedTheme = Exclude<Theme, 'system'>
+type Tone = 'info' | 'success' | 'error'
+
+/** What the pointer does on the canvas. */
+export type Tool = 'select' | 'hand' | 'connect' | 'box'
+
+/** A page of the sheet under the top bar's More button: its rows, the examples, or every shortcut. */
+export type MorePage = 'main' | 'examples' | 'shortcuts'
+
+/** A menu opened with a right click: where on the screen, and on what. */
+export type ContextMenu = { x: number; y: number; target: 'node' | 'edge' | 'pane' }
+
+/** How the last save went, for the status line. */
+export type SavedState = 'idle' | 'saving' | 'saved' | 'unsaved'
+
+/** The quick-add box on the canvas: where it sits on screen, what is typed, and where the block goes. */
+export type QuickAdd = {
+  x: number
+  y: number
+  query: string
+  /** Where the block should land, in canvas units. Its centre goes there. */
+  placeAt?: Point
+  /** A block to join the new one to, from that one to this. With no point to land on, the new block lands beside it. */
+  connectFrom?: string
+}
+
+/** Where a presentation has gone from its own diagram: into one that a block opens. */
+export type Away = {
+  /** The steps of the flow, which belong to a diagram that is not on screen. */
+  steps: Step[]
+  /** What the flow is called, for the audience. */
+  flow: string
+  /** Whether a step of the flow went into the other diagram, or the presenter opened it. */
+  by: 'step' | 'presenter'
+}
+
+/**
+ * A flow being presented: which one, and which step is on screen, from 0. `stayed` is a step marked to go into another
+ * diagram by itself, from which the presenter has brought the talk back: it does not go in again while the presentation
+ * stays on it.
+ */
+export type Presentation = { flowId: string; index: number; away: Away | null; stayed?: number }
+
+/** A diagram being started from a block, or blocks being moved to one, waiting for a name. */
+export type DetailRequest = { kind: 'start'; block: string } | { kind: 'move'; blocks: string[] }
+
+export type Toast = {
+  id: number
+  tone: Tone
+  message: string
+  /** A second line, for example the first things wrong with a file. */
+  detail?: string
+  action?: { label: string; run: () => void }
+  /** Kept when another diagram goes on screen: for what is about the browser itself, and not about a diagram. */
+  stays?: boolean
+}
+
+/** How many blocks are remembered as used lately. */
+const RECENT_LIMIT = 6
+
+/**
+ * What is on screen but not in the diagram: the selection, which tab is open, messages.
+ * None of this belongs in the saved file or in undo history, so it lives apart from the diagram.
+ */
+export type UiState = {
+  selected: { nodes: string[]; edges: string[] }
+  tab: Tab
+  paletteOpen: boolean
+  panelOpen: boolean
+  /** What was open before both side panels were hidden, so the same ones come back. */
+  panelsBeforeHide: { paletteOpen: boolean; panelOpen: boolean } | null
+  theme: Theme
+  /** The page the More sheet is on, under the top bar, or null when it is closed. The ? key opens it on the shortcuts. */
+  morePage: MorePage | null
+  /** The block whose name is being typed on the canvas, if any. */
+  renaming: string | null
+  tool: Tool
+  contextMenu: ContextMenu | null
+  /** With the connect tool, the block a link is being drawn from after it was clicked. */
+  linkFrom: string | null
+  saved: SavedState
+  /** The blocks panel shows only its icons. */
+  paletteCompact: boolean
+  /** Block types used lately, most recent first. */
+  recent: string[]
+  quickAdd: QuickAdd | null
+  /** Whether the sheet for exporting the diagram is open. */
+  exporting: boolean
+  /** The block type being dragged from the palette, if any. */
+  dragging: string | null
+  /** The group a dragged block will land in, if any, so that group can be lit up. */
+  groupOver: string | null
+  /** The blocks being dragged on the canvas just now. */
+  dragged: string[]
+  /** Whether the bands of the diagram's layers are drawn. */
+  layersShown: boolean
+  /** The layer being highlighted: everything else on the canvas is dimmed while one is named. */
+  layerFocus: string | null
+  /** Groups about to be removed that have blocks inside them. They wait here until the person says whether those blocks go too. */
+  removing: { nodes: string[]; edges: string[] } | null
+  /** Blocks a change has just moved. The canvas brings them into view when any of them is off screen. */
+  showRequest: readonly string[] | null
+  /** The flow open in the Flows tab, and the step chosen there, if any. The canvas shows that step. */
+  flowId: string | null
+  stepId: string | null
+  /** Whether clicks on the canvas add steps to the open flow. */
+  recording: boolean
+  /** A diagram about to be started from a block, or blocks about to be moved to one, while it is asked what to call it. */
+  detail: DetailRequest | null
+  /** The flow being presented. Nothing about it is saved or undone. */
+  presenting: Presentation | null
+  /** Whether the view moves to each step while presenting. */
+  followCamera: boolean
+  /** Whether the key to the diagram is shown on the canvas. Off until asked for: it takes room from the diagram. */
+  legendShown: boolean
+  /** Whether a picture that is exported carries the key to the diagram under it. */
+  legendInExport: boolean
+  /** Whether the small map of the diagram is drawn in the corner of the canvas. Off until asked for. */
+  miniMapShown: boolean
+  /** The questions in the review whose list of blocks is open, by their key. Choosing a block opens its properties, so the list is kept for when the review is come back to. */
+  reviewOpen: readonly string[]
+  toasts: Toast[]
+
+  /** Replaces the selection. Picking something opens its properties unless `keepTab` is set. */
+  select: (selection: { nodes?: string[]; edges?: string[] }, options?: { keepTab?: boolean }) => void
+  /** Puts one thing in or out of the selection. Putting one in opens its properties. */
+  setSelected: (kind: 'nodes' | 'edges', id: string, selected: boolean) => void
+  setTab: (tab: Tab) => void
+  togglePalette: () => void
+  togglePanel: () => void
+  /** Hides both side panels for a clean canvas. Pressed again, it brings back the ones that were open. */
+  toggleAllPanels: () => void
+  setTheme: (theme: Theme) => void
+  setMorePage: (page: MorePage | null) => void
+  setRenaming: (id: string | null) => void
+  setTool: (tool: Tool) => void
+  setLinkFrom: (id: string | null) => void
+  setContextMenu: (menu: ContextMenu | null) => void
+  setSaved: (saved: SavedState) => void
+  togglePaletteCompact: () => void
+  /** Notes that a block type was used, so it is offered first next time. */
+  noteUsed: (type: string) => void
+  setQuickAdd: (request: QuickAdd | null) => void
+  setExporting: (open: boolean) => void
+  setDragging: (type: string | null) => void
+  setGroupOver: (id: string | null) => void
+  setDragged: (ids: readonly string[]) => void
+  setLayersShown: (shown: boolean) => void
+  setLayerFocus: (id: string | null) => void
+  setRemoving: (request: { nodes: string[]; edges: string[] } | null) => void
+  setShowRequest: (ids: readonly string[] | null) => void
+  setFlow: (id: string | null) => void
+  setStep: (id: string | null) => void
+  setRecording: (on: boolean) => void
+  setDetail: (request: DetailRequest | null) => void
+  setPresenting: (presenting: Presentation | null) => void
+  setFollowCamera: (on: boolean) => void
+  setLegendShown: (shown: boolean) => void
+  setLegendInExport: (on: boolean) => void
+  setMiniMapShown: (shown: boolean) => void
+  setReviewOpen: (keys: readonly string[]) => void
+  /** A message that is already on show is not put on show again: the one that came later takes its place. */
+  toast: (tone: Tone, message: string, options?: { detail?: string; action?: Toast['action']; stays?: boolean }) => void
+  dismissToast: (id: number) => void
+  /** Takes away every message but those about the browser itself. Another diagram is going on screen: what was said about this one goes with it. */
+  clearToasts: () => void
+}
+
+let nextToastId = 1
+
+export const useUi = create<UiState>()((set) => ({
+  selected: { nodes: [], edges: [] },
+  tab: 'review',
+  paletteOpen: true,
+  panelOpen: true,
+  panelsBeforeHide: null,
+  theme: 'system',
+  morePage: null,
+  renaming: null,
+  tool: 'select',
+  contextMenu: null,
+  linkFrom: null,
+  saved: 'idle',
+  paletteCompact: false,
+  recent: [],
+  quickAdd: null,
+  exporting: false,
+  dragging: null,
+  groupOver: null,
+  dragged: [],
+  layersShown: true,
+  layerFocus: null,
+  removing: null,
+  showRequest: null,
+  flowId: null,
+  stepId: null,
+  recording: false,
+  detail: null,
+  presenting: null,
+  followCamera: true,
+  legendShown: false,
+  legendInExport: true,
+  miniMapShown: false,
+  reviewOpen: [],
+  toasts: [],
+
+  select: (selection, options) =>
+    set((state) => {
+      const picked = { nodes: selection.nodes ?? [], edges: selection.edges ?? [] }
+      // Clearing the selection is not picking something, so it leaves the tab alone.
+      const keepTab = options?.keepTab || (picked.nodes.length === 0 && picked.edges.length === 0)
+      // A block that is no longer selected is no longer being renamed.
+      const renaming = picked.nodes.includes(state.renaming ?? '') ? state.renaming : null
+      return { selected: picked, tab: keepTab ? state.tab : 'properties', renaming }
+    }),
+  setSelected: (kind, id, selected) =>
+    set((state) => {
+      const others = state.selected[kind].filter((selectedId) => selectedId !== id)
+      return { selected: { ...state.selected, [kind]: selected ? [...others, id] : others }, tab: selected ? 'properties' : state.tab }
+    }),
+  setTab: (tab) => set({ tab }),
+  togglePalette: () => set((state) => ({ paletteOpen: !state.paletteOpen })),
+  togglePanel: () => set((state) => ({ panelOpen: !state.panelOpen })),
+  toggleAllPanels: () =>
+    set((state) => {
+      if (state.paletteOpen || state.panelOpen) {
+        return { paletteOpen: false, panelOpen: false, panelsBeforeHide: { paletteOpen: state.paletteOpen, panelOpen: state.panelOpen } }
+      }
+      const before = state.panelsBeforeHide ?? { paletteOpen: true, panelOpen: true }
+      return { ...before, panelsBeforeHide: null }
+    }),
+  setTheme: (theme) => set({ theme }),
+  setMorePage: (morePage) => set({ morePage }),
+  setRenaming: (renaming) => set({ renaming }),
+  // Changing the tool gives up a link that was being drawn.
+  setTool: (tool) => set((state) => ({ tool, linkFrom: tool === 'connect' ? state.linkFrom : null })),
+  setLinkFrom: (linkFrom) => set({ linkFrom }),
+  setContextMenu: (contextMenu) => set({ contextMenu }),
+  setSaved: (saved) => set({ saved }),
+  togglePaletteCompact: () => set((state) => ({ paletteCompact: !state.paletteCompact })),
+  noteUsed: (type) => set((state) => ({ recent: [type, ...state.recent.filter((used) => used !== type)].slice(0, RECENT_LIMIT) })),
+  setQuickAdd: (quickAdd) => set({ quickAdd }),
+  setExporting: (exporting) => set({ exporting }),
+  setDragging: (type) => set({ dragging: type }),
+  setGroupOver: (groupOver) => set({ groupOver }),
+  setDragged: (dragged) => set({ dragged: [...dragged] }),
+  setLayersShown: (layersShown) => set({ layersShown }),
+  setLayerFocus: (layerFocus) => set({ layerFocus }),
+  setRemoving: (removing) => set({ removing }),
+  setShowRequest: (showRequest) => set({ showRequest }),
+  // Another flow open means no step of the old one is chosen, and nothing is being recorded into it.
+  setFlow: (id) => set({ flowId: id, stepId: null, recording: false }),
+  setStep: (id) => set({ stepId: id }),
+  setRecording: (on) => set({ recording: on }),
+  setDetail: (detail) => set({ detail }),
+  setPresenting: (presenting) => set({ presenting }),
+  setFollowCamera: (on) => set({ followCamera: on }),
+  setLegendShown: (legendShown) => set({ legendShown }),
+  setLegendInExport: (legendInExport) => set({ legendInExport }),
+  setMiniMapShown: (miniMapShown) => set({ miniMapShown }),
+  setReviewOpen: (reviewOpen) => set({ reviewOpen: [...reviewOpen] }),
+  toast: (tone, message, options) =>
+    set((state) => {
+      const next: Toast = { id: nextToastId++, tone, message, ...options }
+      // The same message, come again, stands in for the one before it: it keeps the earlier one's place and its time on screen
+      // start again, and its action is the later one's.
+      const earlier = state.toasts.findIndex((toast) => toast.tone === tone && toast.message === message && toast.detail === next.detail)
+      if (earlier === -1) return { toasts: [...state.toasts, next] }
+      return { toasts: state.toasts.map((toast, at) => (at === earlier ? { ...next, id: toast.id } : toast)) }
+    }),
+  dismissToast: (id) => set((state) => ({ toasts: state.toasts.filter((toast) => toast.id !== id) })),
+  clearToasts: () => set((state) => ({ toasts: state.toasts.filter((toast) => toast.stays === true) })),
+}))

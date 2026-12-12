@@ -1,0 +1,207 @@
+import { Check, ChevronDown, Copy, FileOutput, FolderOpen, ImageDown, Layers, Pencil, Plus, Trash } from 'lucide-react'
+import { useReactFlow } from '@xyflow/react'
+import { useEffect, useRef, useState } from 'react'
+import { openSample } from '../canvas/focus.ts'
+import { bundledExamples } from '../state/examples.ts'
+import type { Sample } from '../state/examples.ts'
+import type { DiagramSummary } from '../io/storage.ts'
+import { useDiagrams } from '../state/diagrams.ts'
+import { useUi } from '../state/ui.ts'
+import { SampleList } from './SampleList.tsx'
+import { IconButton } from './IconButton.tsx'
+import { usePopover } from './popover.ts'
+
+/** The name of the open diagram, and under it the diagrams kept in this browser. */
+export function DiagramsMenu() {
+  const popover = usePopover()
+  const name = useDiagrams((state) => state.name)
+  const listing = useDiagrams((state) => state.listing)
+  const openId = useDiagrams((state) => state.id)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const flow = useReactFlow()
+  const { create, duplicate, importFile, saveAs } = useDiagrams.getState()
+  // The examples, listed once the bundled packs have been read.
+  const [samples, setSamples] = useState<Sample[] | null>(null)
+  useEffect(() => {
+    if (!popover.open) return
+    void bundledExamples().then(setSamples)
+  }, [popover.open])
+
+  // Every action here is the last thing the menu does.
+  const then = (action: () => void | Promise<unknown>) => {
+    void action()
+    popover.close()
+  }
+
+  return (
+    <div className={popover.open ? 'popover-anchor is-open' : 'popover-anchor'} ref={popover.root}>
+      <button type="button" className="topbar__diagram" aria-haspopup="dialog" aria-expanded={popover.open} aria-label="Diagrams" onClick={popover.toggle}>
+        <span className="topbar__diagram-name">{name}</span>
+        <ChevronDown size={14} aria-hidden="true" />
+      </button>
+
+      {popover.open && (
+        <div className="popover popover--left popover--diagrams" role="dialog" aria-label="Diagrams">
+          <h2 className="popover__title">Diagrams</h2>
+          <p className="popover__text">Kept in this browser only. Save one as a file to keep it somewhere else.</p>
+
+          <ul className="diagrams">
+            {listing.map((diagram) => (
+              <DiagramRow key={diagram.id} diagram={diagram} current={diagram.id === openId} onDone={popover.close} />
+            ))}
+          </ul>
+
+          {samples && samples.length > 0 && (
+            <>
+              <h3 className="diagrams__heading">Examples</h3>
+              <SampleList
+                samples={samples}
+                onOpen={(sample) => {
+                  openSample(sample, flow)
+                  popover.close()
+                }}
+              />
+            </>
+          )}
+
+          <div className="diagrams__actions">
+            <button type="button" className="diagrams__action" title="A new diagram starts with core alone" onClick={() => then(() => create())}>
+              <Plus size={15} aria-hidden="true" />
+              New diagram
+            </button>
+            <button type="button" className="diagrams__action" onClick={() => then(duplicate)}>
+              <Copy size={15} aria-hidden="true" />
+              Duplicate
+            </button>
+            {/* Its name is too long for half the width, so it takes a row of its own. */}
+            <button type="button" className="diagrams__action diagrams__action--wide" title="For the new diagram, switches on the packs this one has" onClick={() => then(() => create(undefined, true))}>
+              <Layers size={15} aria-hidden="true" />
+              New with the same packs
+            </button>
+            <button type="button" className="diagrams__action" onClick={() => fileInput.current?.click()}>
+              <FolderOpen size={15} aria-hidden="true" />
+              Open a file…
+            </button>
+            <button type="button" className="diagrams__action" onClick={() => then(saveAs)}>
+              <FileOutput size={15} aria-hidden="true" />
+              Download
+            </button>
+            <button type="button" className="diagrams__action" onClick={() => then(() => useUi.getState().setExporting(true))}>
+              <ImageDown size={15} aria-hidden="true" />
+              Export…
+            </button>
+          </div>
+
+          <p className="popover__foot">A diagram file dropped anywhere on the page opens as a new diagram.</p>
+          <input
+            id="diagram-file"
+            ref={fileInput}
+            type="file"
+            accept=".json,application/json"
+            className="visually-hidden"
+            aria-hidden="true"
+            tabIndex={-1}
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              if (file) then(() => importFile(file))
+              event.target.value = ''
+            }}
+          />
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** One diagram in the list: open it, or rename or delete it. Deleting asks first, because it cannot be undone. */
+function DiagramRow({ diagram, current, onDone }: { diagram: DiagramSummary; current: boolean; onDone: () => void }) {
+  const [renaming, setRenaming] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const cancelled = useRef(false)
+  const { open, rename, remove } = useDiagrams.getState()
+
+  if (renaming) {
+    return (
+      <li className="diagrams__row">
+        <input
+          id={`diagram-rename-${diagram.id}`}
+          className="text-input diagrams__rename"
+          autoFocus
+          defaultValue={diagram.name}
+          aria-label={`New name for ${diagram.name}`}
+          // The whole name is selected, so typing replaces it.
+          onFocus={(event) => event.currentTarget.select()}
+          onBlur={(event) => {
+            const name = event.target.value.trim()
+            if (!cancelled.current && name !== '' && name !== diagram.name) rename(name)
+            onDone()
+          }}
+          onKeyDown={(event) => {
+            // Escape puts the old name back, and is for this box alone: the menu stays open.
+            event.stopPropagation()
+            if (event.key === 'Enter') event.currentTarget.blur()
+            if (event.key === 'Escape') {
+              cancelled.current = true
+              event.currentTarget.blur()
+            }
+          }}
+        />
+      </li>
+    )
+  }
+
+  if (confirming) {
+    return (
+      <li className="diagrams__row is-confirming">
+        <span className="diagrams__ask">
+          Delete “{diagram.name}”? There is no way to undo that.
+        </span>
+        <button
+          type="button"
+          className="diagrams__choice is-danger"
+          onClick={() => {
+            void remove(diagram.id)
+            onDone()
+          }}
+        >
+          <Trash size={13} aria-hidden="true" />
+          Delete
+        </button>
+        <button type="button" className="diagrams__choice" onClick={() => setConfirming(false)}>
+          <Check size={13} aria-hidden="true" />
+          Keep
+        </button>
+      </li>
+    )
+  }
+
+  return (
+    <li className={current ? 'diagrams__row is-current' : 'diagrams__row'}>
+      <button
+        type="button"
+        className="diagrams__open"
+        disabled={current}
+        aria-current={current ? 'true' : undefined}
+        title={current ? 'This is the open diagram' : `Open ${diagram.name}`}
+        onClick={() => {
+          void open(diagram.id)
+          onDone()
+        }}
+      >
+        <span className="diagrams__name">{diagram.name}</span>
+        <span className="diagrams__when">{current ? 'Open now' : `Saved ${when(diagram.savedAt)}`}</span>
+      </button>
+      <IconButton label={`Rename ${diagram.name}`} onClick={() => setRenaming(true)}>
+        <Pencil size={14} />
+      </IconButton>
+      <IconButton label={`Delete ${diagram.name}`} onClick={() => setConfirming(true)}>
+        <Trash size={14} />
+      </IconButton>
+    </li>
+  )
+}
+
+/** When a diagram was saved, shortly: "Dec 5, 14:03". */
+function when(stamp: number): string {
+  return new Date(stamp).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+}

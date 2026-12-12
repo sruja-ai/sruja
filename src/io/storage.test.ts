@@ -1,0 +1,181 @@
+import { describe, expect, it } from 'vitest'
+import { model, node } from '../testing/fixtures.ts'
+import {
+  DEFAULT_VIEWPORT,
+  PREVIOUS_KEY,
+  STORAGE_KEY,
+  UNREADABLE_KEY,
+  UNTITLED_DIAGRAM,
+  adoptEarlierSave,
+  loadSaved,
+  parseSaved,
+  previousSaved,
+  saveSaved,
+  serializeSaved,
+} from './storage.ts'
+import type { Saved, StorageLike, StoredDiagram } from './storage.ts'
+
+/** A stand-in for the browser's local storage. */
+function memory(): StorageLike {
+  const entries = new Map<string, string>()
+  return {
+    getItem: (key) => entries.get(key) ?? null,
+    setItem: (key, value) => void entries.set(key, value),
+    removeItem: (key) => void entries.delete(key),
+  }
+}
+
+const orders: StoredDiagram = { id: 'd1', name: 'Orders', model: model([node('svc1', 'service')]), viewport: { x: 120, y: -40, zoom: 0.75 }, savedAt: 10 }
+const lake: StoredDiagram = { id: 'd2', name: 'Data lake', model: model([node('db1', 'database')]), viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 20 }
+const saved: Saved = { version: 2, open: 'd2', prefs: { theme: 'light', paletteOpen: false }, diagrams: [orders, lake] }
+
+/** What an earlier release kept everything under, before the app was called Sruja. */
+const EARLIER = 'architecture-review-companion'
+
+/** The same diagrams with nothing in them, as a page that went wrong once wrote. */
+const emptied: Saved = { ...saved, diagrams: saved.diagrams.map((diagram) => ({ ...diagram, model: model() })) }
+
+describe('saved diagrams', () => {
+  it('round-trips every diagram with its view, which one is open, and the preferences', () => {
+    expect(parseSaved(serializeSaved(saved))).toEqual({ saved })
+  })
+
+  it('treats nothing stored as a fresh start', () => {
+    expect(parseSaved(null)).toEqual({})
+  })
+
+  it('hands back text it cannot read instead of throwing, so nothing is lost silently', () => {
+    expect(parseSaved('{oops')).toEqual({ unreadable: '{oops' })
+    expect(parseSaved('null')).toEqual({ unreadable: 'null' })
+    expect(parseSaved('{"diagrams": "none"}')).toEqual({ unreadable: '{"diagrams": "none"}' })
+  })
+
+  it('reads what was saved before diagrams were kept several at a time as one untitled diagram', () => {
+    const older = JSON.stringify({ model: orders.model, viewport: orders.viewport, prefs: { theme: 'dark' } })
+
+    const { saved: read } = parseSaved(older)
+
+    expect(read?.prefs).toEqual({ theme: 'dark' })
+    expect(read?.diagrams).toHaveLength(1)
+    const [only] = read?.diagrams ?? []
+    expect(only).toMatchObject({ name: UNTITLED_DIAGRAM, model: orders.model, viewport: orders.viewport })
+    expect(typeof only?.id).toBe('string')
+    expect(read?.open).toBe(only?.id)
+  })
+
+  it('keeps the way back to the open diagram as it was saved, leaving out a stop that names no diagram', () => {
+    const trail = [{ diagram: 'd1', name: 'Orders', block: 'svc1' }, { name: 'no diagram' }, 'junk', { diagram: 'd9', name: 7, block: 4 }]
+    const { saved: read } = parseSaved(JSON.stringify({ ...saved, trail }))
+
+    expect(read?.trail).toEqual([{ diagram: 'd1', name: 'Orders', block: 'svc1' }, { diagram: 'd9', name: '', block: null }])
+    // Nothing kept is nothing to find.
+    expect(parseSaved(serializeSaved(saved)).saved?.trail).toBeUndefined()
+    expect(parseSaved(JSON.stringify({ ...saved, trail: 'nope' })).saved?.trail).toBeUndefined()
+  })
+
+  it('opens the first diagram when the one marked open is gone', () => {
+    expect(parseSaved(serializeSaved({ ...saved, open: 'nope' })).saved?.open).toBe('d1')
+    expect(parseSaved(serializeSaved({ ...saved, open: null })).saved?.open).toBe('d1')
+  })
+
+  it('leaves out an entry that is not a diagram, and keeps the rest', () => {
+    const text = JSON.stringify({ version: 2, open: 'd1', prefs: {}, diagrams: [orders, { id: 7 }, 'junk', lake] })
+
+    const { saved: read } = parseSaved(text)
+
+    expect(read?.diagrams.map((diagram) => diagram.id)).toEqual(['d1', 'd2'])
+    expect(read?.open).toBe('d1')
+  })
+
+  it('gives a diagram with no view the default one', () => {
+    const { saved: read } = parseSaved(JSON.stringify({ diagrams: [{ id: 'd1', name: 'Orders', model: orders.model }] }))
+
+    expect(read?.diagrams[0]?.viewport).toEqual(DEFAULT_VIEWPORT)
+    expect(read?.diagrams[0]?.name).toBe('Orders')
+  })
+
+  it('leaves out an entry with no id of its own, and so never opens one', () => {
+    const { saved: read } = parseSaved(JSON.stringify({ diagrams: [{ ...orders, id: '' }, lake] }))
+
+    expect(read?.diagrams.map((diagram) => diagram.id)).toEqual(['d2'])
+    expect(read?.open).toBe('d2')
+  })
+
+  it('keeps what it writes compact, since the browser holds only so much', () => {
+    const text = serializeSaved(saved)
+    expect(text).toContain('"version":2')
+    expect(text).toContain('"name":"Orders"')
+  })
+})
+
+describe('what an earlier release kept', () => {
+  it('is brought across the first time this release starts, each key to the name this release uses', () => {
+    const storage = memory()
+    storage.setItem(EARLIER, serializeSaved(saved))
+    storage.setItem(`${EARLIER}:previous`, 'the one before')
+    storage.setItem(`${EARLIER}:unreadable`, '{damaged')
+
+    adoptEarlierSave(storage)
+
+    expect(loadSaved(storage).saved).toEqual(saved)
+    expect(storage.getItem(PREVIOUS_KEY)).toBe('the one before')
+    expect(storage.getItem(UNREADABLE_KEY)).toBe('{damaged')
+    expect([EARLIER, `${EARLIER}:previous`, `${EARLIER}:unreadable`].map((key) => storage.getItem(key))).toEqual([null, null, null])
+  })
+
+  it('never writes over what this release already keeps, key by key', () => {
+    const storage = memory()
+    saveSaved(saved, storage)
+    saveSaved({ ...saved, prefs: {} }, storage)
+    storage.setItem(EARLIER, serializeSaved(emptied))
+    storage.setItem(`${EARLIER}:unreadable`, '{damaged')
+
+    adoptEarlierSave(storage)
+
+    expect(loadSaved(storage).saved?.prefs).toEqual({})
+    // Nothing of this release's own is there, so that one is brought across.
+    expect(storage.getItem(UNREADABLE_KEY)).toBe('{damaged')
+  })
+
+  it('stays where it is when it cannot be written, so that it is there to be brought across next time', () => {
+    const storage = memory()
+    const text = serializeSaved(saved)
+    storage.setItem(EARLIER, text)
+
+    adoptEarlierSave({ ...storage, setItem: () => { throw new Error('The storage is full.') } })
+
+    expect(storage.getItem(EARLIER)).toBe(text)
+    expect(storage.getItem(STORAGE_KEY)).toBeNull()
+  })
+})
+
+describe('the save kept one step back', () => {
+  it('is the save that went before the last one', () => {
+    const storage = memory()
+    saveSaved(saved, storage)
+    saveSaved({ ...saved, prefs: {} }, storage)
+
+    expect(previousSaved(storage).saved).toEqual(saved)
+    expect(loadSaved(storage).saved?.prefs).toEqual({})
+  })
+
+  it('stays the last one that held anything when the new save is empty everywhere', () => {
+    const storage = memory()
+    saveSaved(saved, storage)
+    saveSaved({ ...saved, prefs: { theme: 'dark' } }, storage)
+    saveSaved(emptied, storage)
+    saveSaved({ ...saved, diagrams: [] }, storage)
+
+    // The last save that held blocks, not the one that emptied everything.
+    expect(previousSaved(storage).saved).toEqual({ ...saved, prefs: { theme: 'dark' } })
+    expect(loadSaved(storage).saved?.diagrams).toEqual([])
+  })
+
+  it('is not made when nothing was there', () => {
+    const storage = memory()
+    saveSaved(saved, storage)
+
+    expect(storage.getItem(PREVIOUS_KEY)).toBeNull()
+    expect(previousSaved(storage)).toEqual({})
+  })
+})

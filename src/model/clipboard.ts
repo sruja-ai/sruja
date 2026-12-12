@@ -1,0 +1,133 @@
+import { DEFAULT_SIZE, freshId, idPrefix, takenIds } from './defaults.ts'
+import { absoluteOf, boundsOf, descendants } from './groups.ts'
+import type { Layout, Model, ModelEdge, ModelNode } from './types.ts'
+import type { PackManifest } from '../packs/types.ts'
+import type { Point } from './ops.ts'
+
+/*
+ * Copying and pasting, as pure functions over the diagram. What was copied is a plain object,
+ * so it can be written to the system clipboard as text and read back in another tab.
+ */
+
+/** How far a pasted set is moved from where it was copied, so the two can be told apart. */
+const OFFSET = 20
+
+export type Clipboard = { nodes: ModelNode[]; edges: ModelEdge[]; layout: Record<string, Layout> }
+
+export type Pasted = { model: Model; nodeIds: string[]; edgeIds: string[] }
+
+/**
+ * What was copied: the blocks named, with every connection between them and where each one sits.
+ * A group brings everything inside it. A block inside a group that is copied without it goes to
+ * the top level, where it already was on the canvas.
+ */
+export function copyOf(model: Model, nodeIds: readonly string[]): Clipboard {
+  const wanted = new Set(nodeIds)
+  for (const id of nodeIds) for (const child of descendants(model, id)) wanted.add(child)
+
+  const nodes = model.nodes
+    .filter((node) => wanted.has(node.id))
+    .map((node) => {
+      const copy = structuredClone(node)
+      if (copy.parent !== undefined && !wanted.has(copy.parent)) delete copy.parent
+      return copy
+    })
+  const ids = new Set(nodes.map((node) => node.id))
+  const edges = model.edges.filter((edge) => ids.has(edge.from) && ids.has(edge.to)).map((edge) => structuredClone(edge))
+
+  const layout: Record<string, Layout> = {}
+  for (const copy of nodes) {
+    const original = model.nodes.find((node) => node.id === copy.id)
+    const saved = model.layout[copy.id] ?? { x: 0, y: 0, ...DEFAULT_SIZE }
+    // A block leaving its group keeps its place on the canvas: its own position plus the group's.
+    const group = original?.parent !== undefined && !wanted.has(original.parent) ? absoluteOf(model, original.parent) : undefined
+    layout[copy.id] = group ? { ...saved, x: saved.x + group.x, y: saved.y + group.y } : saved
+  }
+
+  return { nodes, edges, layout }
+}
+
+/**
+ * Puts what was copied back into the diagram with new ids. The set moves a little from where it
+ * was, or its top-left corner goes to `at` when a point is given. The model given is left as it was.
+ */
+export function pasted(clipboard: Clipboard, model: Model, packs: readonly PackManifest[], at?: Point): Pasted {
+  if (clipboard.nodes.length === 0) return { model, nodeIds: [], edgeIds: [] }
+
+  // Top-level blocks move as one set. Blocks inside a copied group keep their place relative to it.
+  const inside = new Set(clipboard.nodes.map((node) => node.id))
+  const atTop = (node: ModelNode) => node.parent === undefined || !inside.has(node.parent)
+  const origin = clipboard.nodes.filter(atTop).reduce(
+    (corner, node) => {
+      const { x, y } = clipboard.layout[node.id] ?? { x: 0, y: 0 }
+      return { x: Math.min(corner.x, x), y: Math.min(corner.y, y) }
+    },
+    { x: Number.POSITIVE_INFINITY, y: Number.POSITIVE_INFINITY },
+  )
+  const shift = at ? { x: at.x - origin.x, y: at.y - origin.y } : { x: OFFSET, y: OFFSET }
+
+  const id = freshId(takenIds(model))
+  const ids = new Map<string, string>()
+  const placed = ordered(clipboard.nodes).map((copy) => {
+    const next = { ...structuredClone(copy), id: id(idPrefix(packs, copy.type)) }
+    // A group that came along is known by now, because groups come first in the list.
+    if (next.parent !== undefined) {
+      const group = ids.get(next.parent)
+      if (group) next.parent = group
+      else delete next.parent
+    }
+    ids.set(copy.id, next.id)
+    return { copy, next }
+  })
+
+  const edges = clipboard.edges.flatMap((edge) => {
+    const from = ids.get(edge.from)
+    const to = ids.get(edge.to)
+    // A connection whose end did not come along has nothing to join.
+    return from && to ? [{ ...structuredClone(edge), id: id('e'), from, to }] : []
+  })
+
+  const layout = { ...model.layout }
+  for (const { copy, next } of placed) {
+    const saved = clipboard.layout[copy.id] ?? { x: 0, y: 0, ...DEFAULT_SIZE }
+    layout[next.id] = atTop(copy) ? { ...saved, x: saved.x + shift.x, y: saved.y + shift.y } : saved
+  }
+
+  const nodes = placed.map(({ next }) => next)
+  return {
+    model: { ...model, nodes: [...model.nodes, ...nodes], edges: [...model.edges, ...edges], layout },
+    nodeIds: nodes.map((node) => node.id),
+    edgeIds: edges.map((edge) => edge.id),
+  }
+}
+
+/** Groups first, then what is inside them, so the canvas list can be read from the top down. */
+function ordered(nodes: readonly ModelNode[]): ModelNode[] {
+  const known = new Set(nodes.map((node) => node.id))
+  const depth = (node: ModelNode, seen = new Set<string>()): number => {
+    if (node.parent === undefined || !known.has(node.parent) || seen.has(node.parent)) return 0
+    const parent = nodes.find((candidate) => candidate.id === node.parent)
+    return parent ? 1 + depth(parent, seen.add(node.parent)) : 0
+  }
+  return nodes.map((node, index) => ({ node, index, depth: depth(node) })).toSorted((a, b) => a.depth - b.depth || a.index - b.index).map(({ node }) => node)
+}
+
+/**
+ * The corner to give `pasted` so that what was copied lands with its middle at a point, such as
+ * the middle of the view.
+ */
+export function centredOn(clipboard: Clipboard, centre: Point): Point {
+  const size = extentOf(clipboard)
+  return { x: centre.x - size.w / 2, y: centre.y - size.h / 2 }
+}
+
+/** How much of the canvas the copied set covers, measured from the corner `pasted` puts at its top left. */
+export function extentOf(clipboard: Clipboard): { w: number; h: number } {
+  const inside = new Set(clipboard.nodes.map((node) => node.id))
+  const box = boundsOf(
+    clipboard.nodes
+      .filter((node) => node.parent === undefined || !inside.has(node.parent))
+      .map((node) => clipboard.layout[node.id] ?? { x: 0, y: 0, ...DEFAULT_SIZE }),
+  )
+  return box ? { w: box.w, h: box.h } : { w: 0, h: 0 }
+}

@@ -1,0 +1,130 @@
+import { DEFAULT_VIEWPORT, UNTITLED_DIAGRAM, newDiagramId } from './storage.ts'
+import type { DiagramSummary, Saved, StoredDiagram } from './storage.ts'
+import type { Model } from '../model/types.ts'
+import type { Viewport } from '@xyflow/react'
+
+/*
+ * The diagrams kept in this browser, as plain changes to what is saved. Nothing here touches the
+ * storage itself, so each one can be tried out on a value.
+ */
+
+export function summariesOf(saved: Saved): DiagramSummary[] {
+  return saved.diagrams.map(({ id, name, savedAt }) => ({ id, name, savedAt }))
+}
+
+/** The diagram to open: the one marked, or else the first. */
+export function openOf(saved: Saved): StoredDiagram | undefined {
+  return saved.diagrams.find((diagram) => diagram.id === saved.open) ?? saved.diagrams[0]
+}
+
+/**
+ * Puts a diagram among the saved ones and marks it open. One that is already there takes its own
+ * place, so the list keeps the order the diagrams were made in.
+ */
+export function upsert(saved: Saved, diagram: StoredDiagram): Saved {
+  const known = saved.diagrams.some((entry) => entry.id === diagram.id)
+  const diagrams = known ? saved.diagrams.map((entry) => (entry.id === diagram.id ? diagram : entry)) : [...saved.diagrams, diagram]
+  return { ...saved, diagrams, open: diagram.id }
+}
+
+export function renamed(saved: Saved, id: string, name: string): Saved {
+  return { ...saved, diagrams: saved.diagrams.map((diagram) => (diagram.id === id ? { ...diagram, name: name.trim() || UNTITLED_DIAGRAM } : diagram)) }
+}
+
+/** A copy of a diagram with its own id and the next free name of the form "Orders (2)". */
+export function duplicated(saved: Saved, id: string, newId = newDiagramId()): { saved: Saved; copy: StoredDiagram } {
+  const original = saved.diagrams.find((diagram) => diagram.id === id)
+  const copy: StoredDiagram = {
+    id: newId,
+    name: uniqueDiagramName(saved, baseNameOf(original?.name ?? UNTITLED_DIAGRAM)),
+    model: original?.model ?? { version: 1, nodes: [], edges: [], layout: {}, dismissed: [], packs: [] },
+    viewport: original?.viewport ?? DEFAULT_VIEWPORT,
+    savedAt: Date.now(),
+  }
+  return { saved: upsert(saved, copy), copy }
+}
+
+/** Takes a diagram away. `openNext` is the one to open instead, when the one that went was open. */
+export function without(saved: Saved, id: string): { saved: Saved; openNext: StoredDiagram | undefined } {
+  const index = saved.diagrams.findIndex((diagram) => diagram.id === id)
+  const diagrams = saved.diagrams.filter((diagram) => diagram.id !== id)
+  // The next in the list takes its place, or the one before if it was the last.
+  const openNext = saved.open === id && index !== -1 ? (diagrams[index] ?? diagrams[index - 1]) : undefined
+  return { saved: { ...saved, diagrams, open: openNext?.id ?? saved.open }, openNext }
+}
+
+/** The view to reopen a diagram with. One that was never moved is left out, so the canvas fits the diagram instead. */
+export function viewToShow(diagram: StoredDiagram): Viewport | null {
+  const { x, y, zoom } = diagram.viewport
+  return x === DEFAULT_VIEWPORT.x && y === DEFAULT_VIEWPORT.y && zoom === DEFAULT_VIEWPORT.zoom ? null : diagram.viewport
+}
+
+/** What is on screen, ready to be kept. A view that was never set is the default one. */
+export function storedDiagram(model: Model, viewport: Viewport | null, identity: { id: string; name: string }, savedAt = Date.now()): StoredDiagram {
+  return { id: identity.id, name: identity.name, model, viewport: viewport ?? DEFAULT_VIEWPORT, savedAt }
+}
+
+/** The name asked for, with " (2)", " (3)" and so on added until no other diagram has it. */
+export function uniqueDiagramName(saved: Saved, wanted: string, exceptId?: string): string {
+  const name = wanted.trim() || UNTITLED_DIAGRAM
+  const taken = new Set(saved.diagrams.filter((diagram) => diagram.id !== exceptId).map((diagram) => diagram.name.toLowerCase()))
+  if (!taken.has(name.toLowerCase())) return name
+
+  const base = baseNameOf(name)
+  for (let n = 2; ; n++) {
+    const candidate = `${base} (${n})`
+    if (!taken.has(candidate.toLowerCase())) return candidate
+  }
+}
+
+/** The name without a " (2)" that was added to tell copies apart. */
+function baseNameOf(name: string): string {
+  return name.replace(/ \(\d+\)$/, '')
+}
+
+/** The diagram named and every diagram a block in any of them opens, and so on, each once. The one named comes first. */
+export function linkedDiagrams(saved: Saved, id: string): StoredDiagram[] {
+  const found: StoredDiagram[] = []
+  const seen = new Set<string>()
+  const queue = [id]
+  for (const next of queue) {
+    if (seen.has(next)) continue
+    seen.add(next)
+    const diagram = saved.diagrams.find((own) => own.id === next)
+    // One that is named but not kept here is not listed, and does not stop the rest being.
+    if (!diagram) continue
+    found.push(diagram)
+    queue.push(...diagram.model.nodes.flatMap((node) => (node.opens === undefined ? [] : [node.opens])))
+  }
+  return found
+}
+
+/** Takes away, from every other diagram, that a block opens the one named. `lost` is how many blocks did. */
+export function unlinked(saved: Saved, id: string): { saved: Saved; lost: number } {
+  let lost = 0
+  const diagrams = saved.diagrams.map((diagram) => {
+    if (diagram.id === id || !diagram.model.nodes.some((node) => node.opens === id)) return diagram
+    lost += diagram.model.nodes.filter((node) => node.opens === id).length
+    return {
+      ...diagram,
+      model: {
+        ...diagram.model,
+        nodes: diagram.model.nodes.map((node) => {
+          if (node.opens !== id) return node
+          const { opens: _gone, ...rest } = node
+          return rest
+        }),
+      },
+    }
+  })
+  return lost === 0 ? { saved, lost } : { saved: { ...saved, diagrams }, lost }
+}
+
+/** The same diagrams under new ids, with every block that opens one of them opening its new id. */
+export function reidentified(diagrams: readonly StoredDiagram[], ids: ReadonlyMap<string, string>): StoredDiagram[] {
+  return diagrams.map((diagram) => ({
+    ...diagram,
+    id: ids.get(diagram.id) ?? diagram.id,
+    model: { ...diagram.model, nodes: diagram.model.nodes.map((node) => (node.opens === undefined ? node : { ...node, opens: ids.get(node.opens) ?? node.opens })) },
+  }))
+}

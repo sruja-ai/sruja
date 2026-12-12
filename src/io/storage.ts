@@ -1,0 +1,202 @@
+import type { Viewport } from '@xyflow/react'
+import { isBag as isRecord } from '../model/guards.ts'
+import type { Model } from '../model/types.ts'
+import type { Theme } from '../state/ui.ts'
+
+/**
+ * Everything kept in this browser between visits, under one key: the diagrams, which one is open,
+ * where each view was left, the way back to it, and a few preferences. The diagram alone is what
+ * gets downloaded and uploaded.
+ */
+export const STORAGE_KEY = 'sruja'
+
+/** Where an earlier release kept everything, under the name it was known by then. */
+const EARLIER_KEY = 'architecture-review-companion'
+
+/** Where text is kept if it cannot be read, so a damaged save is never simply erased. */
+export const UNREADABLE_KEY = `${STORAGE_KEY}:unreadable`
+
+/** Where the save that went before is kept, so an accidental wipe can be undone. */
+export const PREVIOUS_KEY = `${STORAGE_KEY}:previous`
+
+export type Prefs = {
+  theme?: Theme
+  paletteOpen?: boolean
+  panelOpen?: boolean
+  paletteCompact?: boolean
+  recent?: string[]
+  legendShown?: boolean
+  legendInExport?: boolean
+  miniMapShown?: boolean
+}
+
+/** One diagram as it is kept between visits, with its name and where its view was left. */
+export type StoredDiagram = { id: string; name: string; model: Model; viewport: Viewport; savedAt: number }
+
+/** What a list of diagrams needs to know about each one. */
+export type DiagramSummary = Pick<StoredDiagram, 'id' | 'name' | 'savedAt'>
+
+/** A diagram above the open one on the way back: the one that was left, and the block in it that opened the next. */
+export type Stop = { diagram: string; name: string; block: string | null }
+
+export type Saved = { version: 2; open: string | null; prefs: Prefs; diagrams: StoredDiagram[]; trail?: Stop[] }
+
+export const DEFAULT_VIEWPORT: Viewport = { x: 0, y: 0, zoom: 1 }
+
+export const UNTITLED_DIAGRAM = 'Untitled diagram'
+
+export type Unpacked = { saved?: Saved; unreadable?: string }
+
+/** Just the part of the browser's storage that is used, so it can be swapped for a stand-in. */
+export type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+
+/**
+ * Brings across what an earlier release kept, under the names this one uses. Each key is moved
+ * once, and only where this release has nothing of its own, so nothing kept here is ever written
+ * over. A key that cannot be written stays where it is, to be brought across the next time.
+ */
+export function adoptEarlierSave(storage: StorageLike = localStorage): void {
+  const keys: readonly (readonly [earlier: string, now: string])[] = [
+    [EARLIER_KEY, STORAGE_KEY],
+    [`${EARLIER_KEY}:previous`, PREVIOUS_KEY],
+    [`${EARLIER_KEY}:unreadable`, UNREADABLE_KEY],
+  ]
+  for (const [earlier, now] of keys) {
+    safely(() => {
+      const kept = storage.getItem(earlier)
+      if (kept === null || storage.getItem(now) !== null) return
+      storage.setItem(now, kept)
+      storage.removeItem(earlier)
+    })
+  }
+}
+
+/** An id for a new diagram that no other one made before or after it will have. */
+export function newDiagramId(): string {
+  return `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`
+}
+
+/** Reads the stored text. Anything it cannot make sense of is handed back as `unreadable`. */
+export function parseSaved(raw: string | null): Unpacked {
+  if (raw === null || raw.trim() === '') return {}
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return { unreadable: raw }
+  }
+  if (!isRecord(parsed)) return { unreadable: raw }
+
+  // Saved before diagrams were kept several at a time: one diagram at the top level.
+  if (isRecord(parsed.model) && Array.isArray(parsed.model.nodes)) {
+    const id = newDiagramId()
+    return {
+      saved: {
+        version: 2,
+        open: id,
+        prefs: prefsOf(parsed.prefs),
+        diagrams: [{ id, name: UNTITLED_DIAGRAM, model: parsed.model as Model, viewport: viewportOf(parsed.viewport), savedAt: Date.now() }],
+      },
+    }
+  }
+
+  if (!Array.isArray(parsed.diagrams)) return { unreadable: raw }
+  const diagrams = parsed.diagrams.flatMap(asStored)
+  // Nothing in the list was a diagram, so the text says nothing that can be shown.
+  if (parsed.diagrams.length > 0 && diagrams.length === 0) return { unreadable: raw }
+
+  const marked = typeof parsed.open === 'string' && diagrams.some((diagram) => diagram.id === parsed.open) ? parsed.open : null
+  // A stop that names no diagram is left out; the rest of the way back is kept as it was.
+  const trail = trailOf(parsed.trail)
+  return {
+    saved: {
+      version: 2,
+      // The one marked open, or else the first.
+      open: marked ?? diagrams[0]?.id ?? null,
+      prefs: prefsOf(parsed.prefs),
+      diagrams,
+      ...(trail === undefined ? {} : { trail }),
+    },
+  }
+}
+
+/** The way back as it was kept. Nothing when none was; a stop that names no diagram is left out. */
+function trailOf(value: unknown): Stop[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  return value.flatMap((stop) =>
+    isRecord(stop) && typeof stop.diagram === 'string' && stop.diagram !== ''
+      ? [{ diagram: stop.diagram, name: typeof stop.name === 'string' ? stop.name : '', block: typeof stop.block === 'string' ? stop.block : null }]
+      : [],
+  )
+}
+
+export function serializeSaved(saved: Saved): string {
+  // Compact, because the browser keeps only so much: the file that is downloaded is the readable one.
+  return JSON.stringify(saved)
+}
+
+export function loadSaved(storage: StorageLike = localStorage): Unpacked {
+  return parseSaved(safely(() => storage.getItem(STORAGE_KEY)))
+}
+
+export function saveSaved(saved: Saved, storage: StorageLike = localStorage): boolean {
+  return (
+    safely(() => {
+      const before = storage.getItem(STORAGE_KEY)
+      const next = serializeSaved(saved)
+      // The last save that held anything is kept one step back, so a page that goes wrong cannot
+      // quietly erase a diagram: a save with no blocks anywhere never takes that place.
+      if (before !== null && blockCount(parseSaved(before)) > 0) storage.setItem(PREVIOUS_KEY, before)
+      storage.setItem(STORAGE_KEY, next)
+      return true
+    }) ?? false
+  )
+}
+
+/** The save that went before the last one, if there was one worth keeping. */
+export function previousSaved(storage: StorageLike = localStorage): Unpacked {
+  return parseSaved(safely(() => storage.getItem(PREVIOUS_KEY)))
+}
+
+/** How many blocks a saved state holds, over every diagram. */
+export function blockCount(unpacked: Unpacked): number {
+  return unpacked.saved?.diagrams.reduce((total, diagram) => total + diagram.model.nodes.length, 0) ?? 0
+}
+
+export function stashUnreadable(raw: string, storage: StorageLike = localStorage): void {
+  safely(() => storage.setItem(UNREADABLE_KEY, raw))
+}
+
+/** Storage can be unavailable, in private modes or when it is full. The app still works; it just does not remember. */
+function safely<T>(attempt: () => T): T | null {
+  try {
+    return attempt()
+  } catch {
+    return null
+  }
+}
+
+function asStored(value: unknown): StoredDiagram[] {
+  // An entry needs an id of its own, or it could never be opened, renamed or removed by.
+  if (!isRecord(value) || typeof value.id !== 'string' || value.id === '' || !isRecord(value.model) || !Array.isArray(value.model.nodes)) return []
+  return [
+    {
+      id: value.id,
+      name: typeof value.name === 'string' && value.name.trim() !== '' ? value.name : UNTITLED_DIAGRAM,
+      model: value.model as Model,
+      viewport: viewportOf(value.viewport),
+      savedAt: typeof value.savedAt === 'number' ? value.savedAt : 0,
+    },
+  ]
+}
+
+function viewportOf(value: unknown): Viewport {
+  if (!isRecord(value)) return DEFAULT_VIEWPORT
+  const zoom = Number(value.zoom)
+  return { x: Number(value.x) || 0, y: Number(value.y) || 0, zoom: zoom > 0 ? zoom : DEFAULT_VIEWPORT.zoom }
+}
+
+function prefsOf(value: unknown): Prefs {
+  return isRecord(value) ? (value as Prefs) : {}
+}

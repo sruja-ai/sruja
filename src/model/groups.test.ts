@@ -1,0 +1,250 @@
+import { describe, expect, it } from 'vitest'
+import { edge, model, node } from '../testing/fixtures.ts'
+import { absoluteOf, addGroup, blocksInside, descendants, dropNode, groupAt, groupKind, groupSelection, joinsLikeBlock, parentsFirst, rectOf, storedOf } from './groups.ts'
+import type { Model, ModelNode } from './types.ts'
+
+/* A zone holding a database and, deeper in, its own small group; a service outside it. */
+const zoned = () => {
+  const zone: ModelNode = { ...node('zone-raw', 'group', { kind: 'zone' }), name: 'Raw zone' }
+  const inner: ModelNode = { ...node('backup', 'group', { kind: 'network' }), parent: 'zone-raw' }
+  const db: ModelNode = { ...node('db1', 'database'), parent: 'zone-raw' }
+  const saved: ModelNode = { ...node('archive1', 'database'), parent: 'backup' }
+  const m = model([zone, inner, db, saved, node('svc1', 'service')], [edge('svc1', 'db1', {}, 'e1')])
+  return {
+    ...m,
+    layout: {
+      'zone-raw': { x: 200, y: 100, w: 400, h: 240 },
+      db1: { x: 40, y: 60, w: 200, h: 64 },
+      backup: { x: 260, y: 40, w: 120, h: 80 },
+      archive1: { x: 20, y: 8, w: 80, h: 48 },
+      svc1: { x: 0, y: 0, w: 200, h: 64 },
+    },
+  }
+}
+
+const ids = (m: Model) => m.nodes.map((block) => block.id)
+
+describe('groupKind', () => {
+  it('reads the kind of a group, and takes anything else as a plain group', () => {
+    expect(groupKind(node('a', 'group', { kind: 'network' }))).toBe('network')
+    expect(groupKind(node('b', 'group'))).toBe('generic')
+    // A kind from a pack that is not here must not be a problem.
+    expect(groupKind(node('c', 'group', { kind: 'vpc' }))).toBe('generic')
+  })
+})
+
+describe('where a block sits', () => {
+  it('counts in every group a block is inside', () => {
+    const m = zoned()
+
+    expect(absoluteOf(m, 'db1')).toEqual({ x: 240, y: 160 })
+    expect(absoluteOf(m, 'archive1')).toEqual({ x: 200 + 260 + 20, y: 100 + 40 + 8 })
+    expect(rectOf(m, 'archive1')).toEqual({ x: 480, y: 148, w: 80, h: 48 })
+  })
+
+  it('counts the blocks inside a group, however deep, leaving out the groups within it', () => {
+    // The database and the archive store; the small group between them is not counted.
+    expect(blocksInside(zoned(), 'zone-raw')).toBe(2)
+    expect(blocksInside(zoned(), 'backup')).toBe(1)
+    expect(blocksInside(zoned(), 'svc1')).toBe(0)
+  })
+
+  it('lists everything inside a group, down through the groups within it', () => {
+    // Each group is followed at once by what is inside it.
+    expect(descendants(zoned(), 'zone-raw')).toEqual(['backup', 'archive1', 'db1'])
+    expect(descendants(zoned(), 'backup')).toEqual(['archive1'])
+  })
+
+  it('takes a block with nothing saved to sit at its corner, a group at the larger size', () => {
+    const m = zoned()
+
+    expect(storedOf(m, 'nowhere')).toEqual({ x: 0, y: 0, w: 200, h: 64 })
+    expect(storedOf({ ...m, layout: {} }, 'backup')).toEqual({ x: 0, y: 0, w: 480, h: 320 })
+  })
+})
+
+describe('parentsFirst', () => {
+  it('moves a group ahead of the blocks inside it that the file listed first, and no further', () => {
+    const first = node('first', 'service')
+    const zone = node('zone', 'group')
+    const db = { ...node('db', 'database'), parent: 'zone' }
+
+    expect(parentsFirst([first, db, zone]).map((block) => block.id)).toEqual(['first', 'zone', 'db'])
+    expect(parentsFirst([db, zone]).map((block) => block.id)).toEqual(['zone', 'db'])
+  })
+
+  it('leaves blocks whose groups are not there, or loop, where they are', () => {
+    const a = { ...node('a', 'group'), parent: 'b' }
+    const b = { ...node('b', 'group'), parent: 'a' }
+    const orphan = { ...node('svc', 'service'), parent: 'gone' }
+
+    expect(parentsFirst([a, b, orphan]).map((block) => block.id)).toEqual(['a', 'b', 'svc'])
+  })
+})
+
+describe('groupAt', () => {
+  it('finds the innermost group at a point', () => {
+    const m = zoned()
+
+    expect(groupAt(m, { x: 250, y: 150 })?.id).toBe('zone-raw')
+    expect(groupAt(m, { x: 470, y: 150 })?.id).toBe('backup')
+    expect(groupAt(m, { x: 100, y: 100 })).toBeUndefined()
+    expect(groupAt(m, { x: 601, y: 101 })).toBeUndefined()
+  })
+
+  it('prefers the group that is deeper inside the others, even when it is the larger one', () => {
+    const outer = node('outer', 'group')
+    const wide = { ...node('wide', 'group'), parent: 'outer' }
+    const m = model([outer, wide])
+    m.layout = { outer: { x: 0, y: 0, w: 1000, h: 1000 }, wide: { x: 100, y: 100, w: 1500, h: 1500 } }
+
+    expect(groupAt(m, { x: 500, y: 500 })?.id).toBe('wide')
+  })
+
+  it('leaves out the block named and everything inside it, so a group cannot land in its own contents', () => {
+    const m = zoned()
+
+    expect(groupAt(m, { x: 470, y: 150 }, 'zone-raw')).toBeUndefined()
+    // The small group can still go back into the zone around it.
+    expect(groupAt(m, { x: 470, y: 150 }, 'backup')?.id).toBe('zone-raw')
+    expect(groupAt(m, { x: 470, y: 150 }, 'db1')?.id).toBe('backup')
+  })
+})
+
+describe('dropNode', () => {
+  it('puts a block inside the group its middle lands in, with its position stored relative to it', () => {
+    const next = dropNode(zoned(), 'svc1', { x: 300, y: 180 })
+
+    expect(next.nodes.find((block) => block.id === 'svc1')?.parent).toBe('zone-raw')
+    expect(next.layout.svc1).toEqual({ x: 100, y: 80, w: 200, h: 64 })
+  })
+
+  it('leaves a block at the top level when only its corner overlaps a group', () => {
+    const next = dropNode(zoned(), 'svc1', { x: 520, y: 300 })
+
+    expect(next.nodes[4]).toEqual(node('svc1', 'service'))
+    expect(next.layout.svc1).toEqual({ x: 520, y: 300, w: 200, h: 64 })
+  })
+
+  it('takes a block out of its group when it is dropped outside', () => {
+    const next = dropNode(zoned(), 'db1', { x: 800, y: 100 })
+
+    expect(next.nodes.find((block) => block.id === 'db1')).toEqual(node('db1', 'database'))
+    expect(next.layout.db1).toEqual({ x: 800, y: 100, w: 200, h: 64 })
+  })
+
+  it('lists a block after the group it went into, wherever it was before', () => {
+    const m = zoned()
+    const listedFirst = { ...m, nodes: [...m.nodes.slice(-1), ...m.nodes.slice(0, -1)] }
+    const next = dropNode(listedFirst, 'svc1', { x: 300, y: 180 })
+
+    expect(ids(listedFirst)).toEqual(['svc1', 'zone-raw', 'backup', 'db1', 'archive1'])
+    // It goes right after the group, ahead of what was already inside it and was listed later.
+    expect(ids(next)).toEqual(['zone-raw', 'svc1', 'backup', 'db1', 'archive1'])
+  })
+
+  it('is not a change when the block is already in the group it would land in, at that spot', () => {
+    const m = zoned()
+
+    expect(dropNode(m, 'db1', { x: 240, y: 160 })).toBe(m)
+    expect(dropNode(m, 'svc1', { x: 0, y: 0 })).toBe(m)
+    expect(dropNode(m, 'nowhere', { x: 0, y: 0 })).toBe(m)
+  })
+
+  it('moves a group without touching what is inside it', () => {
+    const before = zoned()
+    const next = dropNode(before, 'backup', { x: 480, y: 140 })
+
+    expect(next.layout.backup).toEqual({ x: 280, y: 40, w: 120, h: 80 })
+    expect(next.layout.archive1).toEqual(before.layout.archive1)
+    expect(absoluteOf(next, 'archive1')).toEqual({ x: 500, y: 148 })
+  })
+})
+
+describe('addGroup', () => {
+  it('adds an empty group at a point, called after the first free number', () => {
+    const next = addGroup(zoned(), { x: 0, y: 600 })
+
+    expect(next.nodes.at(-1)).toEqual({ id: 'grp1', type: 'group', name: 'Group 1', props: { kind: 'generic' } })
+    expect(next.layout.grp1).toEqual({ x: 0, y: 600, w: 480, h: 320 })
+  })
+
+  it('names a group after its kind', () => {
+    const next = addGroup(addGroup(zoned(), { x: 0, y: 0 }, { kind: 'zone' }), { x: 0, y: 0 }, { kind: 'zone' })
+
+    expect(next.nodes.filter((group) => group.type === 'group' && group.id.startsWith('grp')).map((group) => [group.id, group.name, group.props])).toEqual([
+      ['grp1', 'Zone 1', { kind: 'zone' }],
+      ['grp2', 'Zone 2', { kind: 'zone' }],
+    ])
+  })
+
+  it('puts the new group inside the group the point is in', () => {
+    const next = addGroup(zoned(), { x: 260, y: 160 })
+
+    expect(next.nodes.find((group) => group.id === 'grp1')?.parent).toBe('zone-raw')
+    expect(next.layout.grp1).toEqual({ x: 60, y: 60, w: 480, h: 320 })
+  })
+})
+
+describe('groupSelection', () => {
+  it('draws a group round the blocks named, a little outside them, and leaves the model as it was', () => {
+    const m = model([node('svc1', 'service'), node('db1', 'database')])
+    m.layout = { svc1: { x: 100, y: 100, w: 200, h: 64 }, db1: { x: 400, y: 300, w: 160, h: 80 } }
+
+    const next = groupSelection(m, ['svc1', 'db1'])
+
+    expect(next.nodes.map((block) => [block.id, block.parent])).toEqual([
+      ['grp1', undefined],
+      ['svc1', 'grp1'],
+      ['db1', 'grp1'],
+    ])
+    expect(next.layout).toEqual({
+      grp1: { x: 60, y: 60, w: 540, h: 360 },
+      svc1: { x: 40, y: 40, w: 200, h: 64 },
+      db1: { x: 340, y: 240, w: 160, h: 80 },
+    })
+    expect(m.nodes.map((block) => block.parent)).toEqual([undefined, undefined])
+  })
+
+  it('wraps only the outermost blocks: a selected group brings its contents, and nothing moves twice', () => {
+    const m = zoned()
+    const next = groupSelection(m, ['zone-raw', 'svc1', 'db1', 'backup'])
+
+    expect(ids(next)).toEqual(['grp1', 'zone-raw', 'backup', 'db1', 'archive1', 'svc1'])
+    expect(next.nodes.find((block) => block.id === 'zone-raw')?.parent).toBe('grp1')
+    expect(next.nodes.find((block) => block.id === 'db1')?.parent).toBe('zone-raw')
+    expect(next.layout.db1).toEqual(m.layout.db1)
+    // The group was drawn round the zone, at (200, 100), and the service, at (0, 0).
+    expect(next.layout.grp1).toEqual({ x: -40, y: -40, w: 680, h: 420 })
+    expect(next.layout['zone-raw']).toEqual({ x: 240, y: 140, w: 400, h: 240 })
+    expect(absoluteOf(next, 'db1')).toEqual(absoluteOf(m, 'db1'))
+  })
+
+  it('puts the group inside the group the blocks all share, and otherwise at the top level', () => {
+    const m = zoned()
+    const inside = groupSelection(m, ['db1'])
+    const across = groupSelection(m, ['db1', 'svc1'])
+
+    expect(inside.nodes.find((block) => block.id === 'grp1')?.parent).toBe('zone-raw')
+    expect(inside.nodes.find((block) => block.id === 'grp1')).toBe(inside.nodes[2])
+    expect(inside.layout.grp1).toEqual({ x: 0, y: 20, w: 280, h: 144 })
+    expect(inside.layout.db1).toEqual({ x: 40, y: 40, w: 200, h: 64 })
+    expect('parent' in (across.nodes.find((block) => block.id === 'grp1') ?? {})).toBe(false)
+  })
+
+  it('changes nothing when no block is named', () => {
+    const m = zoned()
+
+    expect(groupSelection(m, [])).toBe(m)
+  })
+})
+
+describe('joinsLikeBlock', () => {
+  it('takes a block, and a group that opens another diagram, as something a connection can be drawn to, and no other group', () => {
+    expect(joinsLikeBlock(node('svc1', 'service'))).toBe(true)
+    // Such a group stands for blocks drawn in full elsewhere: the connections that reached them reach it.
+    expect(joinsLikeBlock({ ...node('sources', 'group', { kind: 'generic' }), opens: 'the-other' })).toBe(true)
+    // A frame for other blocks is not joined itself.
+    expect(joinsLikeBlock(node('zone-raw', 'group', { kind: 'zone' }))).toBe(false)
+  })
+})

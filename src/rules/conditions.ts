@@ -1,0 +1,99 @@
+import type { JsonValue } from '../model/types.ts'
+import type { RuleContext, Target } from './types.ts'
+
+/**
+ * A test on a block or a connection, written as data. Packs use it for simple rules; a rule that
+ * needs more is written as a TypeScript function.
+ *
+ * - A comparison looks at one property: `{ prop: 'encryptedAtRest', eq: false }`. Several
+ *   comparisons in the same object all have to hold.
+ * - `all`, `any` and `not` combine conditions.
+ * - On a block, `hasIncoming` and `hasOutgoing` ask about its connections: `true` for any of
+ *   them, or a condition that the connection has to match.
+ * - On a connection, `from` and `to` test the block at that end.
+ */
+export type Condition = Comparison | { all: readonly Condition[] } | { any: readonly Condition[] } | { not: Condition }
+
+type Comparison = {
+  /** The property the comparisons look at. Left out when the condition only asks about connections. */
+  prop?: string
+  eq?: JsonValue
+  ne?: JsonValue
+  in?: readonly JsonValue[]
+  gt?: number
+  gte?: number
+  lt?: number
+  lte?: number
+  /** Holds when the property is set: present, and neither null nor an empty text. */
+  isSet?: boolean
+  /** Holds when the property is an empty list or text, or is not there at all. */
+  isEmpty?: boolean
+  /** Holds when the property is a list containing at least one of these. */
+  includesAny?: readonly JsonValue[]
+  hasIncoming?: true | Condition
+  hasOutgoing?: true | Condition
+  from?: Condition
+  to?: Condition
+}
+
+const COMPARISONS = ['eq', 'ne', 'in', 'gt', 'gte', 'lt', 'lte', 'isSet', 'isEmpty', 'includesAny', 'hasIncoming', 'hasOutgoing', 'from', 'to'] as const
+
+/** Every key a comparison may have, so a pack's manifest can be checked against it. */
+export const CONDITION_KEYS: readonly string[] = ['prop', ...COMPARISONS]
+
+/** True when the block or connection matches the condition. Reads nothing outside `context`. */
+export function test(condition: Condition, target: Target, context: RuleContext): boolean {
+  if ('all' in condition) return condition.all.every((part) => test(part, target, context))
+  if ('any' in condition) return condition.any.some((part) => test(part, target, context))
+  if ('not' in condition) return !test(condition.not, target, context)
+
+  const value = condition.prop === undefined ? undefined : context.propsOf(target)[condition.prop]
+  return [
+    given(condition.eq, (expected) => equal(value, expected)),
+    given(condition.ne, (expected) => !equal(value, expected)),
+    given(condition.in, (allowed) => allowed.some((item) => equal(value, item))),
+    given(condition.gt, (bound) => typeof value === 'number' && value > bound),
+    given(condition.gte, (bound) => typeof value === 'number' && value >= bound),
+    given(condition.lt, (bound) => typeof value === 'number' && value < bound),
+    given(condition.lte, (bound) => typeof value === 'number' && value <= bound),
+    given(condition.isSet, (wanted) => wanted === isSet(value)),
+    given(condition.isEmpty, (wanted) => wanted === isEmpty(value)),
+    given(condition.includesAny, (items) => includesAny(value, items)),
+    given(condition.hasIncoming, (filter) => matchesLink(context.incomingTo(target.id), filter, context)),
+    given(condition.hasOutgoing, (filter) => matchesLink(context.outgoingFrom(target.id), filter, context)),
+    given(condition.from, (wanted) => matchesEnd('from', target, wanted, context)),
+    given(condition.to, (wanted) => matchesEnd('to', target, wanted, context)),
+  ].every(Boolean)
+}
+
+/** A comparison that was left out holds. One that is given is put to the test. */
+function given<T>(expected: T | undefined, holds: (expected: T) => boolean): boolean {
+  return expected === undefined || holds(expected)
+}
+
+function equal(value: JsonValue | undefined, expected: JsonValue | undefined): boolean {
+  return value === expected
+}
+
+function isSet(value: JsonValue | undefined): boolean {
+  return value !== undefined && value !== null && value !== ''
+}
+
+function isEmpty(value: JsonValue | undefined): boolean {
+  return !isSet(value) || (Array.isArray(value) && value.length === 0)
+}
+
+function includesAny(value: JsonValue | undefined, expected: readonly JsonValue[]): boolean {
+  return Array.isArray(value) && expected.some((item) => value.includes(item))
+}
+
+function matchesLink(links: readonly Target[], filter: true | Condition, context: RuleContext): boolean {
+  return links.some((link) => filter === true || test(filter, link, context))
+}
+
+/** `from` and `to` on a connection: the block at that end has to match. */
+function matchesEnd(end: 'from' | 'to', link: Target, condition: Condition, context: RuleContext): boolean {
+  if (!('from' in link)) return false
+  const block = context.nodes.find((node) => node.id === link[end])
+  return block !== undefined && test(condition, block, context)
+}

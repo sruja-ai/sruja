@@ -1,0 +1,135 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { useUi } from './ui.ts'
+
+beforeEach(() => {
+  useUi.setState({ selected: { nodes: [], edges: [] }, tab: 'review', toasts: [] })
+})
+
+const now = () => useUi.getState()
+
+describe('a diagram being started', () => {
+  it('is remembered from the block or blocks it is started for, until it has a name', () => {
+    now().setDetail({ kind: 'start', block: 'svc1' })
+    expect(now().detail).toEqual({ kind: 'start', block: 'svc1' })
+
+    now().setDetail({ kind: 'move', blocks: ['svc1', 'db1'] })
+    expect(now().detail).toEqual({ kind: 'move', blocks: ['svc1', 'db1'] })
+
+    now().setDetail(null)
+    expect(now().detail).toBeNull()
+  })
+})
+
+describe('the panel state', () => {
+  it('opens the properties of what is picked on the canvas, as it starts on the questions', () => {
+    expect(now().tab).toBe('review')
+
+    now().setSelected('nodes', 'svc1', true)
+    expect(now().selected).toEqual({ nodes: ['svc1'], edges: [] })
+    expect(now().tab).toBe('properties')
+
+    useUi.setState({ selected: { nodes: [], edges: [] } })
+    now().setSelected('edges', 'e1', true)
+    expect(now().selected).toEqual({ nodes: [], edges: ['e1'] })
+    expect(now().tab).toBe('properties')
+  })
+
+  it('leaves the tab alone when something is put out of selection', () => {
+    now().setSelected('nodes', 'svc1', true)
+    useUi.setState({ tab: 'review' })
+
+    now().setSelected('nodes', 'svc1', false)
+    expect(now().selected).toEqual({ nodes: [], edges: [] })
+    expect(now().tab).toBe('review')
+  })
+
+  it('opens the properties of a block that was just added from the palette', () => {
+    now().select({ nodes: ['svc1'] })
+    expect(now().tab).toBe('properties')
+  })
+
+  it('keeps the tab that is open when asked to, and when the selection is only cleared', () => {
+    now().select({ edges: ['e1'] }, { keepTab: true })
+    expect(now().selected).toEqual({ nodes: [], edges: ['e1'] })
+    expect(now().tab).toBe('review')
+
+    useUi.setState({ tab: 'properties' })
+    now().select({})
+    expect(now().selected).toEqual({ nodes: [], edges: [] })
+    expect(now().tab).toBe('properties')
+  })
+
+  it('hides both side panels for a clean canvas, and brings back the ones that were open', () => {
+    useUi.setState({ paletteOpen: true, panelOpen: true })
+
+    now().toggleAllPanels()
+    expect([now().paletteOpen, now().panelOpen]).toEqual([false, false])
+    now().toggleAllPanels()
+    expect([now().paletteOpen, now().panelOpen]).toEqual([true, true])
+
+    useUi.setState({ paletteOpen: false, panelOpen: true })
+    now().toggleAllPanels()
+    now().toggleAllPanels()
+    expect([now().paletteOpen, now().panelOpen]).toEqual([false, true])
+  })
+
+  it('remembers the blocks used lately, most recent first, and only a handful of them', () => {
+    for (const type of ['queue', 'database', 'service', 'cache', 'queue', 'externalSystem', 'loadBalancer', 'database', 'cache']) now().noteUsed(type)
+
+    expect(now().recent).toEqual(['cache', 'database', 'loadBalancer', 'externalSystem', 'queue', 'service'])
+  })
+
+  it('follows the computer\'s own setting until another theme is chosen', () => {
+    expect(now().theme).toBe('system')
+
+    now().setTheme('projector')
+    expect(now().theme).toBe('projector')
+  })
+})
+
+describe('messages', () => {
+  const messages = () => now().toasts.map((toast) => toast.message)
+
+  it('show the same message once, however many times it comes', () => {
+    now().toast('error', 'The picture could not be made.')
+    now().toast('error', 'The picture could not be made.')
+    now().toast('error', 'The picture could not be made.')
+
+    expect(messages()).toEqual(['The picture could not be made.'])
+  })
+
+  it('keep apart two messages whose second line differs', () => {
+    now().toast('error', 'This file could not be opened.', { detail: 'The first problem' })
+    now().toast('error', 'This file could not be opened.', { detail: 'The second problem' })
+
+    expect(now().toasts.map((toast) => toast.detail)).toEqual(['The first problem', 'The second problem'])
+  })
+
+  it('keep the same words at two strengths apart', () => {
+    now().toast('info', 'It is done.')
+    now().toast('success', 'It is done.')
+
+    expect(now().toasts.map((toast) => toast.tone)).toEqual(['info', 'success'])
+  })
+
+  it('give a message that comes again the action that came with it the second time', () => {
+    const ran: number[] = []
+    now().toast('info', 'Question put aside.', { action: { label: 'Undo', run: () => void ran.push(1) } })
+    now().toast('info', 'Question put aside.', { action: { label: 'Undo', run: () => void ran.push(2) } })
+
+    now().toasts[0]?.action?.run()
+
+    expect(ran).toEqual([2])
+    expect(now().toasts).toHaveLength(1)
+  })
+
+  it('go when another diagram goes on screen, all but what is about the browser itself', () => {
+    now().toast('error', 'This diagram could not be read.')
+    now().toast('info', 'Question put aside.')
+    now().toast('error', 'This browser could not keep the diagrams.', { stays: true })
+
+    now().clearToasts()
+
+    expect(messages()).toEqual(['This browser could not keep the diagrams.'])
+  })
+})

@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest'
+import { core } from './core/manifest.ts'
+import { manifest as healthcare } from './healthcareIndia/manifest.ts'
+import { groupPalette, searchPalette } from './resolve.ts'
+
+const packs = [core, healthcare]
+
+describe('finding a block', () => {
+  it('lists every block when nothing is typed', () => {
+    expect(searchPalette(packs, '')).toHaveLength(11)
+  })
+
+  it('finds the note by what it is, so that it can be added by typing on the canvas', () => {
+    expect(searchPalette(packs, 'note').map((entry) => entry.type)).toEqual(['note'])
+  })
+
+  it('finds a block by part of its name, in any casing', () => {
+    expect(searchPalette(packs, 'DATAB').map((entry) => entry.type)).toEqual(['database', 'patientRecordStore'])
+  })
+
+  it('finds a block by what it is for, and needs every word somewhere', () => {
+    expect(searchPalette(packs, 'messages').map((entry) => entry.type)).toEqual(['queue'])
+    expect(searchPalette(packs, 'data patient').map((entry) => entry.type)).toEqual(['patientRecordStore'])
+    expect(searchPalette(packs, 'data queue')).toEqual([])
+    // A person who uses the system is found by who they are to it.
+    expect(searchPalette(packs, 'customer').map((entry) => entry.type)).toEqual(['user'])
+  })
+
+  it('puts a block whose name begins with what was typed before ones that only hold it further in', () => {
+    // Queue begins with q. Service, Load balancer and Note hold it in what they are for, in the palette's order.
+    expect(searchPalette([core], 'q').map((entry) => entry.type)).toEqual(['queue', 'service', 'loadBalancer', 'note'])
+    // A word of "Load balancer" begins with ba; "Database" only holds it.
+    expect(searchPalette([core], 'ba').map((entry) => entry.type)).toEqual(['loadBalancer', 'database'])
+  })
+})
+
+describe('the palette groups', () => {
+  it('puts the blocks used lately first, most recent first, and keeps them in their categories', () => {
+    const groups = groupPalette(packs, ['queue', 'database'])
+
+    expect(groups[0]).toEqual(['Recently used', [expect.objectContaining({ type: 'queue' }), expect.objectContaining({ type: 'database' })]])
+    expect(groups.slice(1).map(([category]) => category)).toEqual(['Compute', 'Data', 'Messaging', 'Traffic', 'People', 'External', 'Containers', 'Annotations'])
+  })
+
+  it('leaves the group out when nothing was used lately, or when what was used is no longer in a pack', () => {
+    expect(groupPalette(packs, []).map(([category]) => category)).toEqual(['Compute', 'Data', 'Messaging', 'Traffic', 'People', 'External', 'Containers', 'Annotations'])
+    expect(groupPalette(packs, ['gone-away']).map(([category]) => category)).toEqual(['Compute', 'Data', 'Messaging', 'Traffic', 'People', 'External', 'Containers', 'Annotations'])
+  })
+})

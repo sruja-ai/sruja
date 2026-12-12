@@ -1,0 +1,211 @@
+/*
+ * Design tokens. Every colour, radius, shadow and duration the interface uses is defined here
+ * and nowhere else, so the whole look can be changed in one place.
+ */
+:root {
+  color-scheme: light;
+
+  /* Text */
+  --ink-900: #15181e;
+  --ink-700: #3b4250;
+  --ink-500: #667085;
+  --ink-400: #98a2b3;
+  --ink-300: #c4cad4;
+
+  /* Surfaces */
+  --canvas: #f5f6f8;
+  --panel: #ffffff;
+  --panel-quiet: #f7f8fa;
+  --raised: #ffffff;
+
+  /* Lines and grid */
+  --line: #e6e9ef;
+  --line-strong: #d2d7e0;
+  --grid-dot: #d8dce4;
+
+  /* Accent: selection and primary actions */
+  --accent: #4f6bed;
+  --accent-strong: #3d5ad8;
+  --accent-soft: #edf1fe;
+  --accent-ring: rgba(79, 107, 237, 0.2);
+  --on-accent: #ffffff;
+
+  /* How serious a question is */
+  --high: #c8324a;
+  --high-soft: #fdecef;
+  --on-high: #ffffff;
+  --warn: #9a5700;
+  --warn-soft: #fcf2e0;
+  --on-warn: #ffffff;
+  --info: #2561c9;
+  --info-soft: #e9f1fd;
+
+  /* Links between blocks */
+  --link: #848d9c;
+  --link-strong: #5f6878;
+  --link-arrow: #848d9c;
+  /* How wide a link is drawn, and how an asynchronous one is dashed. */
+  --link-width: 1.5px;
+  --link-dash: 5 5;
+
+  /* Groups: one colour for each thing a group can stand for */
+  --group-zone: #2f9e6e;
+  --group-project: #4f6bed;
+  --group-network: #7a5af8;
+  --group-team: #d98e04;
+  --group-generic: #64748b;
+
+  /* Toasts */
+  --toast-bg: #1c2029;
+  --toast-text: #f2f4f8;
+
+  /* Shape */
+  --radius-xs: 5px;
+  --radius-s: 8px;
+  --radius-m: 10px;
+  --radius-l: 14px;
+  --radius-pill: 999px;
+
+  /* Depth */
+  --shadow-s: 0 1px 2px rgba(21, 24, 30, 0.06), 0 0 0 1px rgba(21, 24, 30, 0.03);
+  --shadow-m: 0 2px 6px rgba(21, 24, 30, 0.07), 0 10px 24px rgba(21, 24, 30, 0.08);
+  --shadow-l: 0 14px 36px rgba(21, 24, 30, 0.18), 0 0 0 1px rgba(21, 24, 30, 0.05);
+
+  /* Type: seven sizes, from the smallest label to a caption read out on stage. These are for the interface around the canvas. */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --text-xs: 11px;
+  --text-s: 12px;
+  --text-m: 13px;
+  --text-l: 14px;
+  --text-xl: 15px;
+  --text-2xl: 16px;
+  --text-3xl: 21px;
+
+  /*
+   * Type on the canvas. It is in canvas units, and it is measured to lay a block and a connection
+   * out, in the model and in the router. So each stays what it was measured at: a test holds this
+   * sheet to those numbers. They are the same in every theme.
+   */
+  --text-block: 13px;
+  --text-block-summary: 11.5px;
+  --text-link-words: 11.5px;
+  --text-group: 12px;
+
+  /* Motion */
+  --dur-fast: 110ms;
+  --dur: 180ms;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  /* Chrome */
+  --topbar-h: 52px;
+  --palette-w: 220px;
+  --panel-w: 320px;
+}
+
+/* React Flow reads the theme from data-theme on <html>. These tokens follow it. */
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --ink-900: #eceef3;
+  --ink-700: #c3c8d3;
+  --ink-500: #9098a7;
+  --ink-400: #6a7282;
+  --ink-300: #474e5c;
+
+  --canvas: #14161b;
+  --panel: #1c1f26;
+  --panel-quiet: #22262e;
+  --raised: #252a33;
+
+  --line: #2a2f39;
+  --line-strong: #39404d;
+  --grid-dot: #272c35;
+
+  --accent: #7d95f4;
+  --accent-strong: #9aabf7;
+  --accent-soft: rgba(125, 149, 244, 0.16);
+  --accent-ring: rgba(125, 149, 244, 0.28);
+  --on-accent: #0f1218;
+
+  --high: #f78a9b;
+  --high-soft: rgba(242, 112, 133, 0.16);
+  --on-high: #0f1218;
+  --warn: #e3a548;
+  --warn-soft: rgba(227, 165, 72, 0.16);
+  --on-warn: #0f1218;
+  --info: #82b2f8;
+  --info-soft: rgba(116, 168, 245, 0.16);
+
+  --link: #6a7383;
+  --link-strong: #9098a7;
+  --link-arrow: #6a7383;
+
+  --group-zone: #4cc08c;
+  --group-project: #8fa4f6;
+  --group-network: #a48ffb;
+  --group-team: #ecb24a;
+  --group-generic: #8792a6;
+
+  --toast-bg: #eceef3;
+  --toast-text: #15181e;
+
+  --shadow-s: 0 1px 2px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  --shadow-m: 0 2px 8px rgba(0, 0, 0, 0.45), 0 12px 28px rgba(0, 0, 0, 0.4);
+  --shadow-l: 0 16px 40px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+/* For a projector in a bright room: pure white, near-black text, and lines dark enough to read from the back. */
+[data-theme='projector'] {
+  color-scheme: light;
+
+  --ink-900: #000000;
+  --ink-700: #14171d;
+  --ink-500: #3b4250;
+  --ink-400: #667085;
+  --ink-300: #98a2b3;
+
+  --canvas: #ffffff;
+  --panel: #ffffff;
+  --panel-quiet: #f2f3f5;
+  --raised: #ffffff;
+
+  --line: #c4cad4;
+  --line-strong: #98a2b3;
+  --grid-dot: #c4cad4;
+
+  --accent: #2445c9;
+  --accent-strong: #1a35a3;
+  --accent-soft: #dfe6fd;
+  --accent-ring: rgba(36, 69, 201, 0.25);
+  --on-accent: #ffffff;
+
+  --high: #b3122c;
+  --high-soft: #fbe3e7;
+  --on-high: #ffffff;
+  --warn: #8a4f00;
+  --warn-soft: #fbeccf;
+  --on-warn: #ffffff;
+  --info: #134fb0;
+  --info-soft: #dbe6fb;
+
+  --link: #4b5262;
+  --link-strong: #14171d;
+  --link-arrow: #3b4250;
+  /* From the back of a room a hairline is hard to follow, and a short dash reads as a solid line. */
+  --link-width: 2px;
+  --link-dash: 9 7;
+
+  --group-zone: #1f7a52;
+  --group-project: #2445c9;
+  --group-network: #5b3fd1;
+  --group-team: #a86a00;
+  --group-generic: #4b5563;
+
+  --toast-bg: #000000;
+  --toast-text: #ffffff;
+
+  --shadow-s: 0 1px 2px rgba(0, 0, 0, 0.12), 0 0 0 1px rgba(0, 0, 0, 0.06);
+  --shadow-m: 0 2px 8px rgba(0, 0, 0, 0.14), 0 12px 28px rgba(0, 0, 0, 0.14);
+  --shadow-l: 0 16px 40px rgba(0, 0, 0, 0.24), 0 0 0 1px rgba(0, 0, 0, 0.08);
+}

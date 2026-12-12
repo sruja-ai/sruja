@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest'
+import type { Band } from '../model/layers.ts'
+import type { Layer } from '../model/types.ts'
+import { BAND_NAME, bandLabels, bandNameWidth } from './bandLabels.ts'
+
+const band = (name: string, x: number, y: number, w: number, h: number): Band => ({ layer: { id: name, name, order: 0, orientation: 'column' } satisfies Layer, x, y, w, h, blocks: 1 })
+
+/** A name at the top left of its band. */
+const atTop = (of: Band) => ({ x: of.x + BAND_NAME.inset, y: of.y + BAND_NAME.baseline - BAND_NAME.height, w: bandNameWidth(of.layer.name), h: BAND_NAME.height, atEnd: false })
+
+describe('the names of the layer bands', () => {
+  it('each go at the top left of their own band when nothing is in the way', () => {
+    const left = band('Sources', 0, 0, 200, 600)
+    const right = band('Serving', 400, 0, 200, 600)
+
+    expect(bandLabels([left, right])).toEqual([atTop(left), atTop(right)])
+  })
+
+  it('go under a name already written there, as when two bands begin at one corner', () => {
+    const sources = band('Sources', 0, 0, 200, 600)
+    const governance = band('Governance', 0, 0, 1000, 120)
+    const [first, second] = bandLabels([governance, sources])
+
+    expect(first).toEqual(atTop(governance))
+    // Under the first name, with a gap, and still inside its band.
+    expect(second).toEqual({ ...atTop(sources), y: atTop(governance).y + BAND_NAME.height + BAND_NAME.gap })
+  })
+
+  it('go to the top right of the band when it is too short to take the name under another', () => {
+    const wide = band('Ingestion', 0, 0, 1000, 120)
+    const short = band('Storage', 0, 0, 600, 24)
+    const [, second] = bandLabels([wide, short])
+    const top = atTop(short)
+
+    expect(second).toEqual({ ...top, x: short.x + short.w - BAND_NAME.inset - top.w, atEnd: true })
+  })
+})

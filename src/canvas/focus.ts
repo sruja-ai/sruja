@@ -1,0 +1,236 @@
+import { getViewportForBounds } from '@xyflow/react'
+import type { FitViewOptions, ReactFlowInstance, Viewport } from '@xyflow/react'
+import { rectOf } from '../model/groups.ts'
+import type { Rect } from '../model/groups.ts'
+import type { Point } from '../model/ops.ts'
+import type { Model } from '../model/types.ts'
+import { openExample } from '../state/examples.ts'
+import type { Sample } from '../state/examples.ts'
+import { useDiagram } from '../state/store.ts'
+import { useUi } from '../state/ui.ts'
+
+/** The one React Flow container on the page. */
+function flowElement(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('.react-flow')
+}
+
+/** The canvas around it: what stands at the foot of the canvas stands in this, and not in the container. */
+function canvasElement(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('.canvas')
+}
+
+/** The room a fit leaves on every side of what it shows. */
+export const FIT_ROOM = 80
+
+/** Between what stands at the foot of the canvas and what is brought into view above it. */
+const FOOT_GAP = 12
+
+/** Where something on the canvas is, in pixels from the canvas's top-left corner. Nothing when it is not on the canvas. */
+function boxOnCanvas(canvas: HTMLElement, of: Element | null): Rect | null {
+  if (!of) return null
+  const box = of.getBoundingClientRect()
+  const room = canvas.getBoundingClientRect()
+  return { x: box.left - room.left, y: box.top - room.top, w: box.width, h: box.height }
+}
+
+/** The legend, where it stands at the foot of the canvas. Nothing while it is off. */
+function legendBox(): Rect | null {
+  const canvas = canvasElement()
+  return canvas ? boxOnCanvas(canvas, canvas.querySelector(':scope > .legend')) : null
+}
+
+/** What stands at the foot of the canvas over what is drawn there: the legend while it is on, and the small map while it is showing. */
+function feet(): Rect[] {
+  const canvas = canvasElement()
+  if (!canvas) return []
+  return [legendBox(), boxOnCanvas(canvas, canvas.querySelector('.react-flow__minimap'))].filter((box): box is Rect => box !== null)
+}
+
+/**
+ * How far a thing standing at the foot of a canvas `height` tall reaches up from the foot, with a
+ * gap above it. Nothing when there is no such thing, or when it takes no room, as one hidden does.
+ */
+export function standOf(height: number, thing: Rect | null): number {
+  return thing && thing.w > 0 && thing.h > 0 ? height - thing.y + FOOT_GAP : 0
+}
+
+/** How far what stands at the foot of the canvas reaches up from the foot. Nothing while nothing stands there. */
+function footStand(): number {
+  const canvas = canvasElement()
+  return canvas ? Math.max(0, ...feet().map((thing) => standOf(canvas.clientHeight, thing))) : 0
+}
+
+/**
+ * The padding of a fit, with at least `stand` left along the bottom, when that is more than is
+ * left already. Every other side is as given.
+ */
+export function roomAtTheFoot(padding: FitViewOptions['padding'], stand: number): FitViewOptions['padding'] {
+  if (padding === undefined || stand === 0) return padding
+  if (typeof padding !== 'object') return stand > Number(padding) ? { top: padding, right: padding, bottom: stand, left: padding } : padding
+  const bottom = Number(padding.bottom ?? 0) || 0
+  return stand > bottom ? { ...padding, bottom: stand } : padding
+}
+
+/**
+ * The padding of a fit, with room left along the bottom for what stands at the foot of the canvas
+ * while any of it is showing, so nothing a fit brings into view ends behind it. While nothing
+ * stands there, or where more room is already left, the padding is as given.
+ */
+export function withFootRoom(padding: FitViewOptions['padding']): FitViewOptions['padding'] {
+  return roomAtTheFoot(padding, footStand())
+}
+
+/** The blocks named that are behind the legend at the foot of the canvas. Nothing while it is off. */
+export function behindLegend(flow: ReactFlowInstance, nodeIds: readonly string[]): string[] {
+  return legendBox() ? nodeIds.filter((id) => !fullyOnScreen(flow, [id], 0)) : []
+}
+
+/** The options of a fit, with room left for what stands at the foot of the canvas. */
+export function roomFor(options: FitViewOptions): FitViewOptions {
+  return options.padding === undefined ? options : { ...options, padding: withFootRoom(options.padding) }
+}
+
+/** The middle of what is on screen, in canvas units. */
+export function centreOfView(flow: ReactFlowInstance): { x: number; y: number } {
+  const bounds = flowElement()?.getBoundingClientRect() ?? { left: 0, top: 0, width: 0, height: 0 }
+  return flow.screenToFlowPosition({ x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 })
+}
+
+/**
+ * Selects a block or a connection the way a click on the canvas does, so its properties open. If
+ * the target is not fully on screen, the view moves so that it is, without zooming in.
+ */
+export function revealTarget(targetId: string, flow: ReactFlowInstance, model: Model): void {
+  const node = model.nodes.find((candidate) => candidate.id === targetId)
+  const edge = node ? undefined : model.edges.find((candidate) => candidate.id === targetId)
+  const blocks = node ? [node.id] : edge ? [edge.from, edge.to] : undefined
+  if (!blocks) return
+
+  useUi.getState().select(node ? { nodes: [node.id] } : { edges: [targetId] })
+
+  if (!fullyOnScreen(flow, blocks, 48)) {
+    void flow.fitView({ nodes: blocks.map((id) => ({ id })), padding: withFootRoom(FIT_ROOM), maxZoom: flow.getZoom(), duration: 350 })
+  }
+}
+
+/**
+ * Shows the blocks named when a change has moved any of them off screen: the view then fits the
+ * whole diagram, without zooming in. Nothing happens while they are all in view.
+ */
+export function showMoved(flow: ReactFlowInstance, nodeIds: readonly string[]): void {
+  if (fullyOnScreen(flow, nodeIds, 24)) return
+  void flow.fitView({ padding: withFootRoom(FIT_ROOM), maxZoom: flow.getZoom(), duration: 350 })
+}
+
+/** True when every block named is within the canvas, give or take a margin in pixels, whatever else is drawn over it. */
+export function whollyInView(flow: ReactFlowInstance, nodeIds: readonly string[], margin: number): boolean {
+  const element = flowElement()
+  if (!element) return true
+
+  const bounds = flow.getNodesBounds([...nodeIds])
+  const { x, y, zoom } = flow.getViewport()
+  const visible = {
+    left: (-x + margin) / zoom,
+    top: (-y + margin) / zoom,
+    right: (-x + element.clientWidth - margin) / zoom,
+    bottom: (-y + element.clientHeight - margin) / zoom,
+  }
+
+  return (
+    bounds.x >= visible.left && bounds.y >= visible.top && bounds.x + bounds.width <= visible.right && bounds.y + bounds.height <= visible.bottom
+  )
+}
+
+/**
+ * True when every block named is fully on screen, give or take a margin in pixels. What stands at
+ * the foot of the canvas, the legend or the small map, is not on show, though it is in view.
+ */
+export function fullyOnScreen(flow: ReactFlowInstance, nodeIds: readonly string[], margin: number): boolean {
+  if (!whollyInView(flow, nodeIds, margin)) return false
+  const standing = feet()
+  if (standing.length === 0) return true
+  const bounds = flow.getNodesBounds([...nodeIds])
+  const { x, y, zoom } = flow.getViewport()
+  // Each thing standing there, in canvas units.
+  return standing.every((thing) => {
+    const left = (-x + thing.x) / zoom
+    const top = (-y + thing.y) / zoom
+    const right = (-x + thing.x + thing.w) / zoom
+    const bottom = (-y + thing.y + thing.h) / zoom
+    return bounds.x + bounds.width <= left || bounds.x >= right || bounds.y + bounds.height <= top || bounds.y >= bottom
+  })
+}
+
+/**
+ * How far the view must move, in pixels, for a thing drawn on the canvas to be on show: `room` in
+ * from every edge of a canvas `size` across, and clear of what stands at the foot of it. Nothing
+ * to move when it already is. The thing is given where it is on the canvas now, in pixels.
+ */
+export function shiftToShow(shown: Rect, size: { w: number; h: number }, room: number, atFoot: readonly Rect[] = []): Point {
+  const right = shown.x + shown.w
+  const bottom = shown.y + shown.h
+  const x = right > size.w - room ? size.w - room - right : shown.x < room ? room - shown.x : 0
+  // What stands at the foot of the canvas takes the place of its bottom edge, under the thing once it has moved sideways.
+  const under = atFoot.filter((thing) => shown.x + x < thing.x + thing.w + FOOT_GAP && thing.x < right + x + FOOT_GAP && bottom > thing.y - FOOT_GAP)
+  const fromEdge = bottom > size.h - room ? size.h - room - bottom : shown.y < room ? room - shown.y : 0
+  return { x, y: Math.min(fromEdge, ...under.map((thing) => thing.y - FOOT_GAP - bottom)) }
+}
+
+/**
+ * Moves the view, without zooming, when a block just added is not fully on show: by as much as
+ * brings it in, with the room a fit leaves and clear of what stands at the foot of the canvas.
+ * Nothing happens while it is already on show.
+ */
+export function showAdded(flow: ReactFlowInstance, id: string): void {
+  const element = flowElement()
+  const canvas = canvasElement()
+  if (!element || !canvas) return
+  const box = rectOf(useDiagram.getState().model, id)
+  const { x, y, zoom } = flow.getViewport()
+  const shift = shiftToShow({ x: box.x * zoom + x, y: box.y * zoom + y, w: box.w * zoom, h: box.h * zoom }, { w: element.clientWidth, h: element.clientHeight }, FIT_ROOM, feet())
+  if (shift.x === 0 && shift.y === 0) return
+  void flow.setViewport({ x: x + shift.x, y: y + shift.y, zoom }, { duration: 250 })
+}
+
+/**
+ * The view of the whole diagram while presenting: all of it, with room along the bottom for the
+ * caption bar, so nothing it shows is behind it.
+ */
+export const WHOLE_VIEW: FitViewOptions = { padding: { top: 64, right: 80, bottom: 260, left: 80 }, maxZoom: 1 }
+
+/** The view of one step while presenting: the blocks it lights, large, with air around them and the same room for the caption bar. */
+export const STEP_VIEW: FitViewOptions = { padding: { top: 80, right: 160, bottom: 260, left: 160 }, maxZoom: 1.25 }
+
+/**
+ * Fits the blocks named, or else the whole diagram, in the view as the canvas is sized right now. React Flow's
+ * own fit works from the size it noticed last, which is a frame behind whenever the canvas has just changed size,
+ * as it does when a presentation begins and the panels go away.
+ */
+export function fitViewNow(flow: ReactFlowInstance, options: FitViewOptions): void {
+  const element = flowElement()
+  const ids = (options.nodes ?? flow.getNodes()).map((node) => node.id)
+  if (!element || ids.length === 0) return
+
+  const bounds = flow.getNodesBounds(ids)
+  const viewport = getViewportForBounds(bounds, element.clientWidth, element.clientHeight, options.minZoom ?? ZOOM_LIMITS.min, options.maxZoom ?? ZOOM_LIMITS.max, options.padding ?? '5%')
+  void flow.setViewport(viewport, { duration: options.duration })
+}
+
+/** Fits the whole diagram in the view. */
+export function fitWhole(flow: ReactFlowInstance): void {
+  void flow.fitView({ padding: withFootRoom(FIT_ROOM), duration: 400, maxZoom: 1 })
+}
+
+/** Opens an example. When it takes the place of the empty diagram on screen, the view then fits it. */
+export function openSample(sample: Sample, flow: ReactFlowInstance): void {
+  void openExample(sample).then((where) => {
+    // The canvas is already there, so it is given a moment to measure the new blocks before the view moves.
+    if (where === 'in place') requestAnimationFrame(() => fitWhole(flow))
+  })
+}
+
+/** The view to start from when nothing was saved: everything a little inset from the top-left. */
+export const START_VIEW: Viewport = { x: 48, y: 40, zoom: 1 }
+
+/** How far in or out the view can go. The canvas and the keys that change the zoom both use it. */
+export const ZOOM_LIMITS = { min: 0.2, max: 2.5 } as const

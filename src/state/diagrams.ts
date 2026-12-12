@@ -1,0 +1,386 @@
+import { create } from 'zustand'
+import type { Viewport } from '@xyflow/react'
+import { downloadDiagrams, importDiagram, tellLeftOut } from '../io/importExport.ts'
+import type { ImportResult } from '../io/importExport.ts'
+import {
+  duplicated,
+  linkedDiagrams,
+  renamed,
+  reidentified,
+  storedDiagram,
+  summariesOf,
+  uniqueDiagramName,
+  unlinked,
+  upsert,
+  viewToShow,
+  without,
+} from '../io/diagrams.ts'
+import { DEFAULT_VIEWPORT, UNTITLED_DIAGRAM, loadSaved, newDiagramId, saveSaved } from '../io/storage.ts'
+import type { DiagramSummary, Saved, StorageLike, StoredDiagram } from '../io/storage.ts'
+import type { Stop } from '../io/storage.ts'
+import { describeLeftOut } from '../packs/registry.ts'
+import { detailStart, extract } from '../model/detail.ts'
+import { emptyModel } from '../model/defaults.ts'
+import type { Model } from '../model/types.ts'
+import { useDiagram } from './store.ts'
+import { tellOverlapping } from './overlaps.ts'
+import { keptUndo } from './undoKeeper.ts'
+import { useUi } from './ui.ts'
+
+/*
+ * The diagrams kept in this browser, which one is open, and how it was reached. The open one's
+ * content lives in the diagram store; the others are only in the browser's storage, and are read and
+ * written whole each time one is added, renamed, copied or removed.
+ *
+ * A block can open another diagram. The diagrams gone through to reach the open one are the trail,
+ * with the block that opened each next one, so going back lands where the presenter left off.
+ */
+
+/**
+ * What the app starts with, once the saved diagrams have been read. With `trail`, the diagrams above the open one, as
+ * they were kept: a reload, or a new tab, finds the way back where it was.
+ */
+export type Start = { id: string; name: string; viewport: Viewport | null; listing: DiagramSummary[]; trail?: Stop[] }
+
+export type { Stop }
+
+/** How a diagram is put on screen when it is opened or gone back to. */
+type Arrival = {
+  /** The diagrams above it. None when it was opened from the list of diagrams. */
+  trail?: Stop[]
+  /** Shown whole, as one arrived at through a block is, rather than where its view was left. */
+  whole?: boolean
+  /** A block to pick, so going back lands on the one that opened the other diagram. */
+  pick?: string | null
+}
+
+export type DiagramsState = Start & {
+  /** The diagrams above the open one, the outermost first. */
+  trail: Stop[]
+  /** Saves what is on screen now. The saving hook puts the real one in place. */
+  flush: () => void
+  adopt: (start: Start) => void
+  setViewport: (viewport: Viewport) => void
+  /** Names the open diagram. An empty name goes back to "Untitled diagram". */
+  rename: (name: string) => void
+  open: (id: string) => Promise<void>
+  /** Opens the diagram a block opens, and remembers the way back. Says whether it did: the diagram may not be kept here. */
+  openFrom: (blockId: string) => Promise<boolean>
+  /** Goes back to a diagram above: the nearest one, or one named. The block that opened the next diagram is picked. */
+  back: (diagram?: string) => Promise<void>
+  /** Starts a new, empty diagram with core alone, or, when asked, with the packs of the one open. */
+  create: (name?: string, samePacks?: boolean) => Promise<void>
+  /**
+   * Starts the diagram a block opens: named as asked or after the block, begun with what is around
+   * the block when that is wanted, and opened. The block is linked to it, as a change that can be taken back.
+   */
+  startDetail: (blockId: string, name: string, withAround: boolean) => Promise<void>
+  /** Moves blocks to a diagram of their own. A group that opens it takes their place, and the new diagram is opened. */
+  move: (nodeIds: readonly string[], name: string) => Promise<void>
+  duplicate: () => Promise<void>
+  /** Takes a diagram away, and with it every block's link to it. Removing the open one opens its neighbour, or a fresh one if it was the last. */
+  remove: (id?: string) => Promise<void>
+  /** Opens a diagram as a new one among the saved ones. */
+  importModel: (model: Model, name: string) => Promise<void>
+  /** Reads a .json file as a diagram, or as several when blocks in one open another. Says whether they could be opened. */
+  importFile: (file: File) => Promise<boolean>
+  /** Offers the open diagram as a file to download, with every diagram its blocks open. */
+  saveAs: () => void
+}
+
+/** The storage the diagrams are kept in. Swapped for a stand-in by tests. */
+let backing: StorageLike | null = null
+const storage = () => backing ?? localStorage
+export function useDiagramStorage(where: StorageLike): void {
+  backing = where
+}
+
+const NOTHING_SAVED: Saved = { version: 2, open: null, prefs: {}, diagrams: [] }
+
+const read = (): Saved => loadSaved(storage()).saved ?? NOTHING_SAVED
+
+function write(saved: Saved): void {
+  if (!saveSaved(saved, storage())) {
+    // About the browser and not about a diagram, so it is not taken away with the messages of the diagram on screen.
+    useUi.getState().toast('error', 'This browser could not keep the diagrams. It may be full, or in a private mode that keeps nothing.', { stays: true })
+  }
+}
+
+export function createDiagramsState(): DiagramsState {
+  const current = () => useDiagrams.getState()
+  // Whether a diagram is being put on screen now, by a marker or by going back. The storage is read in that time, and
+  // a second click on the same marker would otherwise be taken as opening it once more.
+  let switching = false
+
+  // Every lasting change saves what is on screen first, so the diagram being left is kept whole.
+  // Should that save not have reached the storage yet (it can only start once the app is up),
+  // the diagram is written here, so one is never lost by switching away from it.
+  const settled = (): Saved => {
+    const { flush, id, name, viewport } = current()
+    flush()
+    if (id === '') return read()
+    // Written here as well, not only by that save, so what is kept is what is on screen right now.
+    const kept = upsert(read(), storedDiagram(useDiagram.getState().model, viewport, { id, name }))
+    write(kept)
+    return kept
+  }
+
+  // Puts a diagram on screen. One arrived at through a block is shown whole; one opened from the list is where its view was left.
+  const show = async (model: Model, diagram: StoredDiagram, saved: Saved, arrival: Arrival = {}) => {
+    // Another diagram goes on screen: what was said about the one leaving goes with it, and so are the review lists left open
+    // in it, since its blocks are not this one's. What is said from here on is about the new one.
+    useUi.getState().clearToasts()
+    useUi.getState().setReviewOpen([])
+    await useDiagram.getState().open(model, keptUndo(diagram.id))
+    const ui = useUi.getState()
+    // Going back to the block that opened another diagram lands on it, chosen, so its properties open as they do for any block chosen.
+    // Otherwise nothing is picked, and the review is what a diagram opens on: its questions are why it is looked at.
+    if (arrival.pick && model.nodes.some((node) => node.id === arrival.pick)) ui.select({ nodes: [arrival.pick] })
+    else {
+      ui.select({})
+      ui.setTab('review')
+    }
+    ui.setTool('select')
+    ui.setQuickAdd(null)
+    // One arrived at through a block keeps the diagrams above it, so the way back is still there after a reload.
+    const trail = arrival.trail ?? []
+    useDiagrams.setState({
+      id: diagram.id,
+      name: diagram.name,
+      viewport: arrival.whole ? null : viewToShow(diagram),
+      listing: summariesOf(saved),
+      trail,
+    })
+    write({ ...saved, open: diagram.id, trail })
+  }
+
+  // Goes back to a diagram above the open one: the one at `at`, keeping the diagrams above that.
+  const goBack = async (saved: Saved, at: number): Promise<void> => {
+    const trail = current().trail
+    const stop = trail[at]
+    if (!stop) return
+    const target = saved.diagrams.find((diagram) => diagram.id === stop.diagram)
+    // It was removed from somewhere else. Its stop goes, and those above it with it, and the person is told why nothing opened.
+    if (!target) {
+      useDiagrams.setState({ trail: trail.slice(0, at), listing: summariesOf(saved) })
+      write({ ...saved, trail: trail.slice(0, at) })
+      useUi.getState().toast('info', `The diagram "${stop.name}" is no longer kept in this browser.`)
+      return
+    }
+    await show(target.model, target, saved, { trail: trail.slice(0, at), pick: stop.block })
+  }
+
+  const freshDiagram = (saved: Saved, packs: Model['packs'], name?: string): { saved: Saved; diagram: StoredDiagram } => {
+    const diagram = storedDiagram({ ...emptyModel(), packs }, DEFAULT_VIEWPORT, { id: newDiagramId(), name: uniqueDiagramName(saved, name?.trim() || UNTITLED_DIAGRAM) })
+    return { saved: upsert(saved, diagram), diagram }
+  }
+
+  // A file of one diagram: it is named after the file, without the file's ending.
+  async function importOne(model: Model, file: File): Promise<string> {
+    await current().importModel(model, file.name.replace(/\.[^.]+$/, ''))
+    return `Opened "${file.name}": ${count(model.nodes.length, 'block')}, ${count(model.edges.length, 'connection')}.`
+  }
+
+  // A file that holds several diagrams has blocks in one opening another. Every diagram is given a
+  // new id, and every link is made to point at the diagram as it is now, so nothing collides with
+  // what is kept here and the links still hold. The diagrams keep the names they were saved with.
+  async function importMany(result: Extract<ImportResult, { ok: true }>, filename: string): Promise<string> {
+    const entries = [{ id: result.id, name: result.name, model: result.model }, ...result.others]
+    const asSaved = entries.map((entry) => storedDiagram(entry.model, DEFAULT_VIEWPORT, { id: entry.id, name: entry.name }))
+    const fresh = reidentified(asSaved, new Map(entries.map((entry) => [entry.id, newDiagramId()])))
+    let saved = settled()
+    const made: StoredDiagram[] = []
+    for (const diagram of fresh) {
+      const named = { ...diagram, name: uniqueDiagramName(saved, diagram.name) }
+      saved = upsert(saved, named)
+      made.push(named)
+    }
+    const [main] = made
+    if (!main) return ''
+    await show(main.model, main, saved)
+    const blocks = made.reduce((sum, diagram) => sum + diagram.model.nodes.length, 0)
+    const connections = made.reduce((sum, diagram) => sum + diagram.model.edges.length, 0)
+    return `Opened "${filename}": ${count(made.length, 'diagram')}, ${count(blocks, 'block')}, ${count(connections, 'connection')}.`
+  }
+
+  return {
+    id: '',
+    name: UNTITLED_DIAGRAM,
+    viewport: null,
+    listing: [],
+    trail: [],
+    flush: () => undefined,
+
+    adopt: (start) => useDiagrams.setState({ ...start, trail: start.trail ?? [] }),
+    setViewport: (viewport) => useDiagrams.setState({ viewport }),
+
+    rename: (name) => {
+      const next = renamed(settled(), current().id, name)
+      write(next)
+      useDiagrams.setState({ name: next.diagrams.find((diagram) => diagram.id === current().id)?.name ?? UNTITLED_DIAGRAM, listing: summariesOf(next) })
+    },
+
+    open: async (id) => {
+      const saved = settled()
+      const target = saved.diagrams.find((diagram) => diagram.id === id)
+      if (!target || target.id === current().id) return
+      await show(target.model, target, saved)
+    },
+
+    openFrom: async (blockId) => {
+      // Opened once, however many clicks arrive while it is being read.
+      if (switching) return false
+      switching = true
+      try {
+        const { id, name, trail } = current()
+        const block = useDiagram.getState().model.nodes.find((node) => node.id === blockId)
+        const saved = settled()
+        const target = block?.opens === undefined ? undefined : saved.diagrams.find((diagram) => diagram.id === block.opens)
+        // The diagram was removed, or was never in this browser: the block opens nothing.
+        if (!block?.opens || !target || target.id === id) return false
+
+        // One that is already above this diagram is gone back to, not opened again, so the way back never runs in a circle.
+        const above = trail.findIndex((stop) => stop.diagram === target.id)
+        if (above !== -1) {
+          await goBack(saved, above)
+          return true
+        }
+        await show(target.model, target, saved, { trail: [...trail, { diagram: id, name, block: blockId }], whole: true })
+        return true
+      } finally {
+        switching = false
+      }
+    },
+
+    back: async (diagram) => {
+      if (switching) return
+      switching = true
+      try {
+        const trail = current().trail
+        const at = diagram === undefined ? trail.length - 1 : trail.findIndex((stop) => stop.diagram === diagram)
+        if (at >= 0) await goBack(settled(), at)
+      } finally {
+        switching = false
+      }
+    },
+
+    create: async (name, samePacks = false) => {
+      const { saved, diagram } = freshDiagram(settled(), samePacks ? useDiagram.getState().model.packs : emptyModel().packs, name)
+      await show(diagram.model, diagram, saved)
+    },
+
+    startDetail: async (blockId, name, withAround) => {
+      const diagram = useDiagram.getState()
+      const block = diagram.model.nodes.find((node) => node.id === blockId)
+      if (!block) return
+      const from = current()
+      const id = newDiagramId()
+      // The link is a change to this diagram like any other, so it can be taken back.
+      diagram.updateBlock(blockId, { opens: id })
+      const saved = settled()
+      const started = detailStart(useDiagram.getState().model, blockId, from.id, diagram.packs, { around: withAround })
+      const made = storedDiagram(started, DEFAULT_VIEWPORT, { id, name: uniqueDiagramName(saved, name.trim() || block.name) })
+      await show(started, made, upsert(saved, made), { trail: [...from.trail, { diagram: from.id, name: from.name, block: blockId }], whole: true })
+    },
+
+    move: async (nodeIds, name) => {
+      const diagram = useDiagram.getState()
+      const from = current()
+      // With no name given, the group left behind and the new diagram take the name of the first block, as the dialog suggested.
+      const wanted = name.trim() || diagram.model.nodes.find((node) => nodeIds.includes(node.id))?.name || UNTITLED_DIAGRAM
+      const id = newDiagramId()
+      const moved = extract(diagram.model, nodeIds, { id, name: wanted }, { id: from.id }, diagram.packs)
+      if (!moved) return
+      // What is left behind is put on screen as one change to this diagram, so it can be taken back.
+      await diagram.replace(moved.parent)
+      const saved = settled()
+      const made = storedDiagram(moved.detail, DEFAULT_VIEWPORT, { id, name: uniqueDiagramName(saved, wanted) })
+      // Going back from the new diagram lands on the group that opens it.
+      const leftBehind = useDiagram.getState().model.nodes.find((node) => node.opens === id)?.id ?? null
+      await show(moved.detail, made, upsert(saved, made), { trail: [...from.trail, { diagram: from.id, name: from.name, block: leftBehind }], whole: true })
+    },
+
+    duplicate: async () => {
+      const { saved, copy } = duplicated(settled(), current().id)
+      await show(copy.model, copy, saved)
+    },
+
+    remove: async (id = current().id) => {
+      const before = settled()
+      const name = before.diagrams.find((diagram) => diagram.id === id)?.name
+      const { saved: withoutIt, openNext } = without(before, id)
+      // No block anywhere goes on opening a diagram that is gone.
+      const { saved, lost } = unlinked(withoutIt, id)
+      // A diagram that was on the way to this one is no longer a way back, and neither is anything that was opened from it.
+      const at = current().trail.findIndex((stop) => stop.diagram === id)
+      const trail = at >= 0 ? current().trail.slice(0, at) : current().trail
+      write({ ...saved, trail })
+      if (at >= 0) useDiagrams.setState({ trail })
+      // Said once the diagram opened in its place is on screen: it is about the blocks of that one, and a diagram going on
+      // screen takes the messages of the one before it.
+      const tellOfLost = () => {
+        if (lost > 0) useUi.getState().toast('info', `"${name ?? UNTITLED_DIAGRAM}" was removed. ${count(lost, 'block')} that opened it no longer do.`)
+      }
+
+      // Another one is still open, so the list changes. If a block of that one opened the diagram that is gone, what is on screen
+      // follows what was kept, so that the next save does not write the link back. Its undo steps stay as they were.
+      if (!openNext && saved.diagrams.length > 0) {
+        useDiagrams.setState({ listing: summariesOf(saved) })
+        const openId = current().id
+        const kept = saved.diagrams.find((diagram) => diagram.id === openId)
+        if (kept && kept !== before.diagrams.find((diagram) => diagram.id === openId)) await useDiagram.getState().open(kept.model, useDiagram.getState().history)
+        tellOfLost()
+        return
+      }
+      // The last one went: start again with an empty diagram.
+      if (!openNext) {
+        const { saved: withFresh, diagram } = freshDiagram(saved, emptyModel().packs)
+        await show(diagram.model, diagram, withFresh)
+        tellOfLost()
+        return
+      }
+      // The diagram opened in its place is the one as it is now, without the links that were taken away. Otherwise the next
+      // save would write such a link back.
+      const next = saved.diagrams.find((diagram) => diagram.id === openNext.id) ?? openNext
+      await show(next.model, next, saved)
+      tellOfLost()
+    },
+
+    importModel: async (model, name) => {
+      const diagram = storedDiagram(model, DEFAULT_VIEWPORT, { id: newDiagramId(), name: uniqueDiagramName(settled(), name) })
+      await show(model, diagram, upsert(read(), diagram))
+    },
+
+    importFile: async (file) => {
+      let text: string
+      try {
+        text = await file.text()
+      } catch {
+        useUi.getState().toast('error', `"${file.name}" could not be read.`, { detail: 'The file could not be opened in this browser.' })
+        return false
+      }
+      const result = await importDiagram(text)
+      if (!result.ok) {
+        useUi.getState().toast('error', `"${file.name}" is not a diagram this app can open. Nothing was changed.`, { detail: result.errors.slice(0, 4).join('\n') })
+        return false
+      }
+
+      const opened = result.others.length === 0 ? await importOne(result.model, file) : await importMany(result, file.name)
+      useUi.getState().toast('success', opened)
+      // A pack the file lists that this copy of the app cannot run is named, so its blocks are not a surprise.
+      for (const leftOut of result.leftOut) useUi.getState().toast('info', describeLeftOut(leftOut))
+      tellLeftOut(file.name, result.warnings)
+      tellOverlapping(useDiagram.getState().model)
+      return true
+    },
+
+    saveAs: () => {
+      const saved = settled()
+      downloadDiagrams(linkedDiagrams(saved, current().id), current().name)
+    },
+  }
+}
+
+export const useDiagrams = create<DiagramsState>(createDiagramsState)
+
+const count = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`

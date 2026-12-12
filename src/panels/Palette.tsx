@@ -1,0 +1,206 @@
+import { GripVertical, Layers, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react'
+import { useReactFlow } from '@xyflow/react'
+import { useMemo, useState } from 'react'
+import type { CSSProperties, DragEvent } from 'react'
+import { BlockIcon } from '../canvas/icons.tsx'
+import { centreOfView, showAdded } from '../canvas/focus.ts'
+import { startSizeOf } from '../model/blockText.ts'
+import { isGroup } from '../model/groups.ts'
+import { besideBlock, clearAt } from '../model/overlaps.ts'
+import { groupPalette, paletteEntry, searchPalette, startersOf, suggestionsFor } from '../packs/resolve.ts'
+import type { Offered } from '../packs/resolve.ts'
+import type { PaletteEntry, Starter } from '../packs/types.ts'
+import { useNarrowWindow } from '../state/layout.ts'
+import { useDiagram } from '../state/store.ts'
+import { dropIn } from '../state/starters.ts'
+import { useUi } from '../state/ui.ts'
+import { IconButton } from './IconButton.tsx'
+
+/**
+ * The block types of the active packs. Drag one onto the canvas, or click to add it in the middle
+ * of the view. With one block selected, what usually comes after it comes first. Blocks used lately
+ * come before the rest, and typing in the box finds one by name.
+ */
+export function Palette() {
+  const packs = useDiagram((state) => state.packs)
+  const model = useDiagram((state) => state.model)
+  const open = useUi((state) => state.paletteOpen)
+  const compact = useUi((state) => state.paletteCompact)
+  // A narrow window has no room for names, whatever is set.
+  const narrow = useNarrowWindow()
+  const iconsOnly = compact || narrow
+  const recent = useUi((state) => state.recent)
+  const selected = useUi((state) => state.selected.nodes)
+  const flow = useReactFlow()
+  const [query, setQuery] = useState('')
+  const groups = useMemo(() => groupPalette(packs, recent), [packs, recent])
+  const matches = useMemo(() => searchPalette(packs, query), [packs, query])
+  const starters = useMemo(() => startersOf(packs), [packs])
+
+  // With one block selected, the palette leads with what usually comes after it, and why.
+  const next = useMemo(() => {
+    const node = selected.length === 1 ? model.nodes.find((candidate) => candidate.id === selected[0]) : undefined
+    if (!node || isGroup(node)) return []
+    return suggestionsFor(packs, node.type).flatMap((suggestion) => {
+      const entry = paletteEntry(packs, suggestion.type)
+      return entry ? [{ entry, reasons: suggestion.reasons }] : []
+    })
+  }, [model, selected, packs])
+
+  if (!open) return null
+
+  const add = (type: string) => {
+    const middle = centreOfView(flow)
+    const size = startSizeOf(model, packs, type)
+    // In the middle of the view, or at the first clear place near it: blocks added one after another do not land on top of each other.
+    const at = clearAt(model, { x: middle.x - size.w / 2, y: middle.y - size.h / 2 }, size)
+    const id = useDiagram.getState().addBlock(type, at)
+    // The view follows when the clear place was off screen, so the new block is never added out of sight.
+    showAdded(flow, id)
+    useUi.getState().select({ nodes: [id] })
+    useUi.getState().noteUsed(type)
+  }
+
+  // A block that comes after the selected one lands beside it and joined to it.
+  const addBeside = (type: string) => {
+    const at = besideBlock(model, selected[0] ?? '', type, packs)
+    if (!at) return add(type)
+    const id = useDiagram.getState().addBlock(type, at, selected[0])
+    // Beside a block near the edge of the view, it lands out of sight: the view moves to show it.
+    showAdded(flow, id)
+    useUi.getState().select({ nodes: [id] })
+    useUi.getState().noteUsed(type)
+  }
+
+  // With the panel down to icons there is no room for the search, so nothing typed in it counts until there is.
+  const searching = query.trim() !== '' && !iconsOnly
+
+  return (
+    <aside className={iconsOnly ? 'palette palette--compact' : 'palette'} aria-label="Blocks">
+      <header className="palette__header">
+        <div className="palette__bar">
+          <h2 className="panel-title">Blocks</h2>
+          <IconButton
+            label={narrow ? 'Hide the blocks panel' : compact ? 'Show block names' : 'Show only icons'}
+            onClick={() => (narrow ? useUi.getState().togglePalette() : useUi.getState().togglePaletteCompact())}
+          >
+            {narrow || !compact ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}
+          </IconButton>
+        </div>
+
+        {!iconsOnly && (
+          <>
+            <p className="panel-hint palette__hint">Drag onto the canvas, or click to add.</p>
+            <label className="palette__search">
+              <Search size={14} aria-hidden="true" />
+              <input id="palette-search" type="search" placeholder="Find a block" aria-label="Find a block" value={query} onChange={(event) => setQuery(event.target.value)} />
+            </label>
+          </>
+        )}
+      </header>
+
+      {searching ? (
+        matches.length === 0 ? (
+          <p className="palette__empty" role="status">
+            No block matches "{query.trim()}".
+          </p>
+        ) : (
+          <ul className="palette__items">
+            {matches.map((entry) => (
+              <PaletteItem key={entry.type} entry={entry} onAdd={add} detail={entry.category} />
+            ))}
+          </ul>
+        )
+      ) : (
+        <>
+          {next.length > 0 && (
+            <section className="palette__group palette__group--next" aria-label="Likely next">
+              <h3 className="palette__category">Likely next</h3>
+              <ul className="palette__items">
+                {next.map(({ entry, reasons }) => (
+                  <PaletteItem key={`next:${entry.type}`} entry={entry} onAdd={addBeside} detail={reasons[0]} tip={reasons.join(' ')} />
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {starters.length > 0 && (
+            <section className="palette__group" aria-label="Start from a piece">
+              <h3 className="palette__category">Start from a piece</h3>
+              <ul className="palette__items">
+                {starters.map((starter) => (
+                  <StarterItem key={`${starter.packId}:${starter.id}`} starter={starter} />
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {groups.map(([category, entries]) => (
+            <section key={category} className="palette__group">
+              <h3 className="palette__category">{category}</h3>
+              <ul className="palette__items">
+                {entries.map((entry) => (
+                  <PaletteItem key={`${category}:${entry.type}`} entry={entry} onAdd={add} />
+                ))}
+              </ul>
+            </section>
+          ))}
+        </>
+      )}
+    </aside>
+  )
+}
+
+/** One block type: its icon, its name, and what it is for on hover. Drag it onto the canvas, or click to add. */
+function PaletteItem({ entry, onAdd, detail, tip }: { entry: PaletteEntry; onAdd: (type: string) => void; detail?: string; tip?: string }) {
+  const hover = tip ?? (entry.description ? `${entry.label}: ${entry.description}` : `Add a ${entry.label.toLowerCase()}`)
+  return (
+    <li
+      className="palette__item"
+      draggable
+      onDragStart={(event: DragEvent) => {
+        event.dataTransfer.setData('application/reactflow', entry.type)
+        event.dataTransfer.effectAllowed = 'move'
+        useUi.getState().setDragging(entry.type)
+      }}
+      onDragEnd={() => useUi.getState().setDragging(null)}
+    >
+      <button type="button" className="palette__button" onClick={() => onAdd(entry.type)} title={hover} aria-label={`Add ${entry.label}`}>
+        <span className="palette__icon" style={{ '--block': entry.colour } as CSSProperties}>
+          <BlockIcon icon={entry.icon} size={16} />
+        </span>
+        <span className="palette__text">
+          <span className="palette__label">{entry.label}</span>
+          {detail && <span className="palette__detail">{detail}</span>}
+        </span>
+      </button>
+      <GripVertical className="palette__grip" size={14} aria-hidden="true" />
+    </li>
+  )
+}
+
+/** A piece of a diagram to drop in whole. Click to add it in the middle of the view. */
+function StarterItem({ starter }: { starter: Offered<Starter> }) {
+  const flow = useReactFlow()
+  return (
+    <li className="palette__item">
+      <button
+        type="button"
+        className="palette__button"
+        onClick={() => dropIn(starter, centreOfView(flow))}
+        title={`${starter.name}: ${starter.description ?? ''}`}
+        aria-label={`Add ${starter.name}`}
+      >
+        <span className="palette__icon palette__icon--piece">
+          <Layers size={16} aria-hidden="true" />
+        </span>
+        <span className="palette__text">
+          <span className="palette__label">{starter.name}</span>
+          <span className="palette__detail">
+            {starter.diagram.nodes.length} {starter.diagram.nodes.length === 1 ? 'block' : 'blocks'}
+          </span>
+        </span>
+      </button>
+    </li>
+  )
+}

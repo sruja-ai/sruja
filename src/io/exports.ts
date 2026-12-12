@@ -1,0 +1,380 @@
+import { OPENS_MARK, iconMarkup, markupOf } from '../canvas/iconSet.ts'
+import { LINK_WORDS, routesOf, WORDS_MARGIN } from '../canvas/routing.ts'
+import type { Route } from '../canvas/routing.ts'
+import { blockHeight, blockLines, wordsHeight } from '../model/blockText.ts'
+import { callOf, wordsOf } from '../model/connections.ts'
+import type { BlockLines } from '../model/blockText.ts'
+import { boundsOf, GROUP_KIND_LABEL, GROUP_NAME_SIZE, groupKind, isGroup, kindOf, rectOf } from '../model/groups.ts'
+import { NOTE_PADDING, NOTE_TEXT, isNote, noteHeight, noteLines } from '../model/notes.ts'
+import { LINE_MEANING, OPENS_MEANING, legendOf } from '../model/legend.ts'
+import type { Legend } from '../model/legend.ts'
+import type { GroupKind, Rect } from '../model/groups.ts'
+import { blockSummary } from '../model/summary.ts'
+import { textWidth, wrapText } from '../model/text.ts'
+import type { Model, ModelEdge, ModelNode } from '../model/types.ts'
+import { iconOf, isKindOf, paletteEntry } from '../packs/resolve.ts'
+import type { PackManifest } from '../packs/types.ts'
+
+/*
+ * The diagram as text: a Mermaid flowchart for wikis and chat tools, and an SVG picture for
+ * anywhere an image goes. Both are plain functions of the model, so they are tested here and need
+ * nothing from the screen. A PNG is made from the SVG in the browser, where a canvas can draw it.
+ */
+
+/** How the exported picture is coloured, and how many pixels a canvas unit takes up. */
+/** `legend` asks for the key to the picture under the diagram. Left out, there is none: nothing of the diagram itself is lost without it. */
+export type ExportOptions = { look: 'light' | 'dark' | 'transparent'; scale: number; legend?: boolean }
+
+/** The colours and the lettering of the picture, read from the theme it is drawn in. */
+export type ExportColours = {
+  canvas: string
+  panel: string
+  ink: string
+  inkSoft: string
+  /** The colour of the words on a connection. */
+  linkWords: string
+  line: string
+  link: string
+  /** The mark of a block that opens another diagram, and the tint behind it. */
+  accent: string
+  accentSoft: string
+  font: string
+  /** The colour of each kind of group, as on the canvas. */
+  groups: Record<GroupKind, string>
+}
+
+/** How much of the background is left free around the outermost blocks. */
+const MARGIN = 48
+
+/** The size of a picture with nothing in it. */
+const EMPTY = { w: 640, h: 400 }
+
+/** Ids Mermaid reads as something else, so a block or a group cannot be named with one. */
+const MERMAID_WORDS = new Set(['end', 'subgraph', 'graph', 'flowchart', 'direction', 'style', 'class', 'classDef', 'click', 'linkStyle', 'default'])
+
+/* ---------------------------------------------------------------------------------------------- */
+/* Mermaid                                                                                         */
+/* ---------------------------------------------------------------------------------------------- */
+
+/** The diagram as a Mermaid flowchart. Layers are not part of Mermaid, and neither are notes, so both are left out. */
+export function mermaidOf(model: Model, packs: readonly PackManifest[]): string {
+  // A note has no id here, so a connection drawn to one in a file is left out too, as one to a block that is not in the diagram.
+  const ids = mermaidIds(model.nodes.filter((node) => !isNote(node)))
+  const lines = ['flowchart LR']
+  const write = (node: ModelNode, depth: number) => {
+    const indent = '  '.repeat(depth)
+    const id = ids.get(node.id)
+    if (id === undefined) return
+    if (isGroup(node)) {
+      lines.push(`${indent}subgraph ${id}["${mermaidText(node.name)}"]`)
+      for (const child of childrenOf(model, node.id)) write(child, depth + 1)
+      lines.push(`${indent}end`)
+      return
+    }
+    const [open, close] = mermaidShape(packs, node.type)
+    lines.push(`${indent}${id}${open}"${mermaidText(node.name)}"${close}`)
+  }
+  for (const node of childrenOf(model)) write(node, 1)
+  // A connection to a block that is not in the diagram cannot be drawn, so it is left out.
+  for (const edge of model.edges) {
+    if (!ids.has(edge.from) || !ids.has(edge.to)) continue
+    const arrow = callOf(edge) === 'async' ? '-.->' : '-->'
+    const words = wordsOf(edge)
+    const label = words ? `|"${mermaidText(words)}"|` : ''
+    lines.push(`  ${ids.get(edge.from)} ${arrow}${label} ${ids.get(edge.to)}`)
+  }
+  return `${lines.join('\n')}\n`
+}
+
+/**
+ * The name each block goes by in Mermaid. Its own id when Mermaid can read it, and otherwise its
+ * place in the list, which is the same wherever it is used.
+ */
+function mermaidIds(nodes: readonly ModelNode[]): Map<string, string> {
+  return new Map(
+    nodes.map((node, index) => [
+      node.id,
+      /^[A-Za-z_][A-Za-z0-9_-]*$/.test(node.id) && !MERMAID_WORDS.has(node.id) ? node.id : `n${index}`,
+    ]),
+  )
+}
+
+/** The brackets that draw a block as what it is: a store, a queue, a system of someone else's, or a plain box. */
+function mermaidShape(packs: readonly PackManifest[], type: string): [open: string, close: string] {
+  if (isKindOf(packs, type, 'database')) return ['[(', ')]']
+  if (isKindOf(packs, type, 'queue')) return ['[[', ']]']
+  if (isKindOf(packs, type, 'externalSystem')) return ['([', '])']
+  return ['[', ']']
+}
+
+/** Text for Mermaid, with the characters it would read as its own written another way. */
+function mermaidText(text: string): string {
+  return text
+    .replaceAll('&', '#amp;')
+    .replaceAll('"', '#quot;')
+    .replaceAll('|', '#124;')
+    .replaceAll('<', '#lt;')
+    .replaceAll('>', '#gt;')
+    .replace(/\s+/g, ' ')
+}
+
+/* ---------------------------------------------------------------------------------------------- */
+/* SVG                                                                                             */
+/* ---------------------------------------------------------------------------------------------- */
+
+/** The diagram as an SVG picture, drawn the way the canvas shows it. */
+export function svgOf(model: Model, packs: readonly PackManifest[], options: ExportOptions, colours: ExportColours): string {
+  const drawn = boundsOf(model.nodes.map((node) => rectOf(model, node.id)))
+  // Nothing to draw leaves a plain, empty picture of the usual size.
+  const left = (drawn?.x ?? 0) - (drawn ? MARGIN : 0)
+  const top = (drawn?.y ?? 0) - (drawn ? MARGIN : 0)
+  const width = (drawn?.w ?? EMPTY.w) + (drawn ? 2 * MARGIN : 0)
+  const height = (drawn?.h ?? EMPTY.h) + (drawn ? 2 * MARGIN : 0)
+  // The ring of a mark is the colour of what is behind it, where anything is.
+  const ring = options.look === 'transparent' ? 'none' : colours.canvas
+  // The key to the picture, when it is asked for, goes under the diagram, and is counted in the picture's height.
+  const legend = options.legend && drawn ? legendSvg(legendOf(model, packs), left + MARGIN, top + height, width - 2 * MARGIN, colours, ring) : null
+  const total = height + (legend?.height ?? 0)
+  // The lines of the connections, and the boxes their words take up, are worked out as they are for the canvas.
+  const routes = routesOf(model)
+  const words = model.edges.flatMap((edge) => routes.get(edge.id)?.label ?? [])
+
+  const parts: string[] = [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${n(left)} ${n(top)} ${n(width)} ${n(total)}" width="${n(width * options.scale)}" height="${n(total * options.scale)}" font-family="${attribute(colours.font)}">`,
+    `<defs><marker id="arrow" viewBox="-10 -10 20 20" refX="0" refY="0" markerWidth="16" markerHeight="16" markerUnits="strokeWidth" orient="auto-start-reverse"><path d="M-9 -5L0 0L-9 5Z" fill="${colours.link}" stroke="${colours.link}" stroke-width="1" stroke-linejoin="round"/></marker>${
+      words.length === 0 ? '' : cutUnder(words, { x: left, y: top, w: width, h: height })
+    }</defs>`,
+  ]
+  if (options.look !== 'transparent') {
+    parts.push(`<rect class="background" x="${n(left)}" y="${n(top)}" width="${n(width)}" height="${n(height)}" fill="${colours.canvas}"/>`)
+  }
+  // Groups first, so what is inside them is drawn over them.
+  for (const group of model.nodes.filter(isGroup)) parts.push(groupSvg(model, group, colours))
+  // Then the lines, cut under the words; then the words, so that no line is drawn over them.
+  parts.push(words.length === 0 ? '<g>' : `<g mask="url(#${LINK_WORDS})">`)
+  for (const edge of model.edges) parts.push(edgeSvg(edge, routes.get(edge.id), colours))
+  parts.push('</g>')
+  for (const edge of model.edges) {
+    const label = routes.get(edge.id)?.label
+    if (label && edge.label?.trim()) parts.push(wordsSvg(edge.label, label, colours, false))
+    // Words that come from what a connection says it does are drawn lighter than a label someone wrote, so the two can be told apart.
+    else if (label) {
+      const words = wordsOf(edge)
+      if (words) parts.push(wordsSvg(words, label, colours, true))
+    }
+  }
+  for (const thing of model.nodes) {
+    const kind = kindOf(thing)
+    if (kind === 'block') parts.push(blockSvg(model, packs, thing, colours, ring))
+    // A note is drawn over what it may sit on, as a note about it, so it comes after the blocks.
+    else if (kind === 'note') parts.push(noteSvg(model, thing, paletteEntry(packs, thing.type)?.colour ?? colours.link, colours))
+  }
+  // Last of all, the marks of the groups that open another diagram, so that a block near the corner cannot hide them.
+  for (const group of model.nodes.filter(isGroup)) {
+    if (group.opens !== undefined) {
+      const { x, y, w } = rectOf(model, group.id)
+      parts.push(opensMark(x + w - 1, y + 1, colours, ring))
+    }
+  }
+  if (legend) parts.push(legend.svg)
+  parts.push('</svg>')
+  return `${parts.join('\n')}\n`
+}
+
+/* ---------------------------------------------------------------------------------------------- */
+/* The key to the picture                                                                           */
+/* ---------------------------------------------------------------------------------------------- */
+
+/** How the key is set out: in columns of this width, a row this high, with a title above each part. */
+const KEY = { size: 12, row: 22, title: 16, column: 200, part: 14, text: 11 }
+
+/**
+ * The key to the picture under the diagram: each kind of block with its colour and icon, what the
+ * two kinds of line mean, the kinds of group, and the mark of another diagram. Only what is in the
+ * diagram is in the key. Its height is handed back with it, to be counted in the picture's.
+ */
+function legendSvg(legend: Legend, x: number, y: number, room: number, colours: ExportColours, ring: string): { svg: string; height: number } | null {
+  if (legend.blocks.length === 0 && !legend.waits && !legend.sends && legend.groups.length === 0 && !legend.opens) return null
+
+  const columns = Math.max(1, Math.min(4, Math.floor(room / KEY.column)))
+  const parts: string[] = []
+  let down = y + KEY.part
+
+  const title = (words: string) =>
+    parts.push(`<text class="legend-title" x="${n(x)}" y="${n(down + KEY.title - 4)}" font-size="${KEY.text}" font-weight="650" letter-spacing="0.04em" fill="${colours.inkSoft}">${words}</text>`)
+  // Each thing in a part goes across the columns first, then down. What is drawn sits in the middle of its row.
+  const place = <T,>(items: readonly T[], draw: (item: T, at: { x: number; y: number }) => string) => {
+    items.forEach((item, index) => parts.push(draw(item, { x: x + (index % columns) * KEY.column, y: down + Math.floor(index / columns) * KEY.row + KEY.row / 2 })))
+    down += Math.ceil(items.length / columns) * KEY.row + KEY.part
+  }
+  const words = (at: { x: number; y: number }, text: string, from = 26) =>
+    `<text x="${n(at.x + from)}" y="${n(at.y)}" dominant-baseline="central" font-size="${KEY.size}" fill="${colours.ink}">${escape(text)}</text>`
+
+  if (legend.blocks.length > 0) {
+    title('BLOCKS')
+    place(legend.blocks, (block, at) => {
+      // As on the canvas: a tile in the colour of the type, with its icon on it. A type no pack defines is grey.
+      const colour = block.colour ?? colours.link
+      const icon = iconMarkup(block.icon, 14)?.replaceAll('currentColor', colour)
+      return `<g class="legend-block"><rect x="${n(at.x)}" y="${n(at.y - 9)}" width="18" height="18" rx="4" fill="${colour}" fill-opacity="0.13"/>${
+        icon ? `<g transform="translate(${n(at.x + 2)} ${n(at.y - 7)})">${icon}</g>` : ''
+      }${words(at, block.label)}</g>`
+    })
+  }
+
+  const lines = (['waits', 'sends'] as const).filter((kind) => legend[kind])
+  if (lines.length > 0) {
+    title('LINES')
+    place(lines, (kind, at) => {
+      // The ring of a mark is not drawn over nothing.
+      return `<g class="legend-line"><path d="M${n(at.x)} ${n(at.y)}h34" stroke="${colours.link}" stroke-width="1.5" stroke-linecap="round"${kind === 'waits' ? '' : ' stroke-dasharray="5 5"'}/>${words(at, LINE_MEANING[kind], 44)}</g>`
+    })
+  }
+
+  if (legend.groups.length > 0) {
+    title('GROUPS')
+    place(legend.groups, (kind, at) => {
+      const colour = colours.groups[kind]
+      return `<g class="legend-group"><rect x="${n(at.x)}" y="${n(at.y - 8)}" width="26" height="16" rx="4" fill="${colour}" fill-opacity="0.08" stroke="${colour}" stroke-opacity="0.7" stroke-width="1.5"${GROUP_LINE[kind]}/>${words(at, GROUP_KIND_LABEL[kind], 34)}</g>`
+    })
+  }
+
+  if (legend.opens) {
+    title('MARKS')
+    place([OPENS_MEANING], (meaning, at) => `${opensMark(at.x + 10, at.y, colours, ring)}${words(at, meaning)}`)
+  }
+
+  return { svg: `<g class="legend">${parts.join('')}</g>`, height: down - y }
+}
+
+/**
+ * The mark that says a block or a group opens another diagram, as on the canvas: a small disc
+ * with its centre on the corner. A ring in the canvas colour keeps it apart from what it sits on;
+ * in a picture with nothing painted behind it, there is no ring.
+ */
+function opensMark(x: number, y: number, colours: ExportColours, ring: string): string {
+  const squares = markupOf(OPENS_MARK.icon, OPENS_MARK.size, OPENS_MARK.strokeWidth)?.replaceAll('currentColor', colours.accent)
+  return `<g class="opens" transform="translate(${n(x)} ${n(y)})"><circle r="10" fill="${colours.accentSoft}" stroke="${ring}" stroke-width="2"/>${
+    squares ? `<g transform="translate(${n(-OPENS_MARK.size / 2)} ${n(-OPENS_MARK.size / 2)})">${squares}</g>` : ''
+  }</g>`
+}
+
+/** A mask that is white everywhere but over the words on connections, so that lines are cut away under them. */
+function cutUnder(words: readonly Rect[], over: Rect): string {
+  return `<mask id="${LINK_WORDS}" maskUnits="userSpaceOnUse" x="${n(over.x)}" y="${n(over.y)}" width="${n(over.w)}" height="${n(over.h)}"><rect x="${n(over.x)}" y="${n(over.y)}" width="${n(over.w)}" height="${n(over.h)}" fill="white"/>${words
+    .map((word) => `<rect x="${n(word.x - WORDS_MARGIN)}" y="${n(word.y - WORDS_MARGIN)}" width="${n(word.w + 2 * WORDS_MARGIN)}" height="${n(word.h + 2 * WORDS_MARGIN)}" fill="black"/>`)
+    .join('')}</mask>`
+}
+
+/** The blocks inside a group, in the order of the list. With no group, the ones at the top level. */
+function childrenOf(model: Model, parentId?: string): ModelNode[] {
+  return model.nodes.filter((node) => {
+    if (parentId !== undefined) return node.parent === parentId
+    // A block whose parent is missing, or is not a group, is at the top level.
+    const parent = node.parent !== undefined ? model.nodes.find((candidate) => candidate.id === node.parent) : undefined
+    return parent === undefined || !isGroup(parent)
+  })
+}
+
+/** How the edge of a group is drawn for its kind: a network is dashed and a zone dotted, as on the canvas. */
+const GROUP_LINE: Record<GroupKind, string> = { zone: ' stroke-dasharray="2 6" stroke-linecap="round"', network: ' stroke-dasharray="7 5"', team: '', project: '', generic: ' stroke-dasharray="7 5"' }
+
+/** The size of the word that says what kind of group it is, as on the canvas. */
+const GROUP_KIND_SIZE = 11
+
+function groupSvg(model: Model, group: ModelNode, colours: ExportColours): string {
+  const { x, y, w, h } = rectOf(model, group.id)
+  const kind = groupKind(group)
+  const colour = colours.groups[kind]
+  // The name takes at most two lines, in the room left of the count and of the word that says what the group is.
+  const lines = wrapText(group.name, GROUP_NAME_SIZE, Math.max(60, w - 124), 2)
+  return [
+    `<rect class="group" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" rx="12" fill="${colour}" fill-opacity="0.08" stroke="${colour}" stroke-opacity="0.7" stroke-width="1.5"${GROUP_LINE[kind]}/>`,
+    ...lines.map((line, at) => `<text x="${n(x + 14)}" y="${n(y + 21 + at * 16)}" font-size="${GROUP_NAME_SIZE}" font-weight="650" letter-spacing="0.02em" fill="${colour}">${escape(line)}</text>`),
+    // What kind of group it is stands after the name, as it does on the canvas, and level with the name's middle when the name takes two lines.
+    `<text x="${n(x + 14 + Math.max(...lines.map((line) => textWidth(line, GROUP_NAME_SIZE))) + 13)}" y="${n(y + 21 + (lines.length - 1) * 8)}" font-size="${GROUP_KIND_SIZE}" font-weight="600" letter-spacing="0.03em" fill="${colour}" fill-opacity="0.85">${GROUP_KIND_LABEL[kind].toUpperCase()}</text>`,
+  ].join('')
+}
+
+function edgeSvg(edge: ModelEdge, route: Route | undefined, colours: ExportColours): string {
+  // A connection to a block that is not in the diagram has no line to draw.
+  if (!route) return ''
+  const asynchronous = callOf(edge) === 'async'
+  return `<path class="link" d="${route.d}" fill="none" stroke="${colours.link}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"${asynchronous ? ' stroke-dasharray="5 5"' : ''} marker-end="url(#arrow)"/>`
+}
+
+/** The words on a connection, in the middle of the box the router gave them. Those that come from what the connection does are lighter than a label. */
+function wordsSvg(words: string, at: Rect, colours: ExportColours, derived: boolean): string {
+  const x = n(at.x + at.w / 2)
+  const y = n(at.y + at.h / 2)
+  return `<text class="link-words" x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="11.5" font-weight="${derived ? 400 : 500}" fill="${derived ? colours.inkSoft : colours.linkWords}">${escape(words)}</text>`
+}
+
+function blockSvg(model: Model, packs: readonly PackManifest[], block: ModelNode, colours: ExportColours, ring: string): string {
+  const { x, y, w, h } = rectOf(model, block.id)
+  const entry = paletteEntry(packs, block.type)
+  // A type no active pack defines is drawn plain and grey, as it is on the canvas.
+  const colour = entry?.colour ?? colours.link
+  const outlined = isKindOf(packs, block.type, 'externalSystem') || !entry
+  const lines = blockLines(block.name, blockSummary(packs, block.type, block.props), w)
+  const icon = iconMarkup(iconOf(packs, block.type), 18)?.replaceAll('currentColor', colour)
+  // A block is never drawn shorter than its words, since it is never shown shorter on the canvas.
+  const tall = Math.max(h, blockHeight(lines))
+  const middle = y + tall / 2
+
+  return [
+    '<g>',
+    `<rect class="block" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(tall)}" rx="10" fill="${colours.panel}" stroke="${colours.line}" stroke-width="1"${outlined ? ' stroke-dasharray="5 4"' : ''}/>`,
+    `<rect x="${n(x + 12)}" y="${n(middle - 16)}" width="32" height="32" rx="8" fill="${colour}" fill-opacity="0.13"/>`,
+    icon ? `<g transform="translate(${n(x + 19)} ${n(middle - 9)})">${icon}</g>` : '',
+    // The words are centred in the block, each line where the canvas puts it.
+    columned(lines, y + (tall - wordsHeight(lines)) / 2, x + 54, colours),
+    // The mark of another diagram sits on the bottom corner, half outside the block, so it takes no room from the words.
+    block.opens !== undefined ? opensMark(x + w - 1, y + tall - 1, colours, ring) : '',
+    '</g>',
+  ]
+    .filter(Boolean)
+    .join('')
+}
+
+/**
+ * A note, as on the canvas: a card in the colour of its type with its words on it, in the room left round them. It is
+ * never drawn shorter than its words, since it is never shown shorter on the canvas.
+ *
+ * On the canvas the browser wraps the words, as it wraps them in the box they are written in. Here there is no browser to
+ * measure with, so the estimate in `noteLines` wraps them: a long paragraph may break one line earlier here than there.
+ * Nothing is lost either way, since nothing is cut short.
+ */
+function noteSvg(model: Model, note: ModelNode, colour: string, colours: ExportColours): string {
+  const { x, y, w, h } = rectOf(model, note.id)
+  const lines = noteLines(note.name, w)
+  const tall = Math.max(h, noteHeight(lines))
+  return [
+    '<g>',
+    `<rect class="note" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(tall)}" rx="8" fill="${colour}" fill-opacity="0.16" stroke="${colour}" stroke-opacity="0.6" stroke-width="1"/>`,
+    // Each line sits in the middle of its own height, where the canvas puts it. A line with nothing in it keeps its place.
+    `<text font-size="${NOTE_TEXT.size}" font-weight="500" fill="${colours.ink}">${lines
+      .map((line, index) => `<tspan x="${n(x + NOTE_PADDING.x)}" y="${n(y + NOTE_PADDING.y + NOTE_TEXT.line * (index + 0.5))}" dominant-baseline="central">${escape(line)}</tspan>`)
+      .join('')}</text>`,
+    '</g>',
+  ].join('')
+}
+
+/** The lines of a block's name from `from` down, then those of the line under it a little lower: each in the middle of its own height. */
+function columned(lines: BlockLines, from: number, x: number, colours: ExportColours): string {
+  const column = (words: readonly string[], at: number, size: number, height: number, fill: string): string =>
+    words.length === 0
+      ? ''
+      : `<text x="${n(x)}" font-size="${size}" font-weight="${size === 13 ? 600 : 500}" fill="${fill}">${words
+          .map((word, index) => `<tspan x="${n(x)}" y="${n(at + height * index + height / 2)}">${escape(word)}</tspan>`)
+          .join('')}</text>`
+  return column(lines.name, from, 13, 17, colours.ink) + column(lines.summary, from + lines.name.length * 17 + 1, 11.5, 15, colours.inkSoft)
+}
+
+const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+
+/** Text for inside an attribute, where a quote would end the attribute. A font's name can hold one. */
+const attribute = (text: string) => escape(text).replaceAll('"', '&quot;')
+
+/** A number for the picture: rounded, and without a trailing ".0". */
+const n = (value: number) => String(Math.round(value * 100) / 100)

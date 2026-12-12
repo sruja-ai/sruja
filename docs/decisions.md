@@ -1,0 +1,758 @@
+# Choices made where the brief was silent
+
+The brief asked for the simplest option, recorded here.
+
+### The name
+
+- **The product is called Sruja.** It was called Architecture Review Companion until it was made
+  open source. The name goes wherever the product is named: the package (`sruja`), the page title,
+  the top bar, the author of each pack, and the keys the browser keeps things under (`sruja`, with
+  `:previous`, `:unreadable` and `:undo` beside it). The one place the earlier name stays is the
+  key an earlier release kept under, which is read once to bring what it held across: see
+  [Saving](#saving).
+- **The mark is four blocks in the shape of an S, on a tile.** It says the name and what the app
+  draws at once. `public/favicon.svg` is the one drawing: the icon of the browser's tab, the icon
+  a phone shows and the mark in the top bar are all that file or made from it by `npm run icons`
+  (`scripts/write-icons.mjs`). At 16 pixels the gaps between the blocks would be under a pixel
+  wide, so the icon of that size places them 3 pixels wide with a gap of a whole pixel. A phone
+  rounds the corners of an icon itself and shows black under anything transparent, so its icon
+  fills the whole square. The colours are the brand's, from pink through violet to blue.
+
+### Scope
+
+- **Core first, then packs, in one run.** The core was built and checked against its acceptance
+  criteria, then the packs phase was added. The brief calls packs "phase two" and its stop rule names
+  only the core criteria, so which to build was asked and not answered. This is the builder's call.
+  The core was shaped as a pack from the start, so nothing was rebuilt for phase two.
+- **The expanded specification in `docs/spec/` is being built in its one-week order, without the
+  design review it asks for first.** The request was to build as much as possible, so the order,
+  where each story stops, and every choice below were the builder's call.
+- **What brings people in: animated scenarios, reached through a one-click sample.** On 5 December
+  the owner listed the planned directions and asked which would bring in the most users. The call:
+  the scenarios, because they are the one thing someone who has not heard of the tool will watch,
+  share and click, and the sample is what makes a first visit end in a story that played. The other
+  directions then either turn that interest into use (a gentle first run, questions that can be
+  trusted), fit more people (AWS and Azure palettes), or keep a team using it (a check that runs in
+  CI, diagram changes shown in pull requests). So flows and presentation come next after the GCP
+  pack, and the sample with them. `docs/spec/06-animation-and-scenarios.md`, which extends file 03,
+  was added to the specification the same day. Both are built, and the fixes the owner asked for
+  after testing across the four personas are recorded in the plan under Task C.
+
+### Model and file
+
+- **The five core rules live in `src/packs/core/rules/`, not in `src/rules/`** as the brief's
+  suggested layout has it. The brief also asks for the core to be a pack in the same format as any
+  other, and a pack's rules belong with the pack. `src/rules/` holds the engine.
+- **Every finding carries `packId` from the start.** The packs section adds it later. Adding it now
+  means no migration.
+- **`props` is open.** A property a pack defines is checked against its type. Any other key is kept
+  as it is. Switching a pack off leaves its values on the blocks, and a file must never stop loading
+  because of them.
+- **Optional fields are filled in when a diagram is read.** A block with no saved position gets one
+  beside the others, and a missing `dismissed` list becomes `[]`.
+- **A diagram has a name, kept in the browser beside its model and not in the file.** A file is
+  named after its diagram (`orders-system.json`), and one opened from a file takes the file's name.
+- **A connection's `label` and `line` are the app's, not a pack's**, so they sit beside `props`, as a
+  block's `locked` does. The usual line and no label are left out of the file.
+- **What a connection does is one property, `interaction`, with `protocol` beside it.** It `calls`
+  and waits for an answer, `sends` a message or an event, `takes` them, `reads`, `writes`, or
+  `read-write`. Whether the caller waits used to be the only thing a connection could say. It is
+  still written beside `interaction`, as `call`, for a version that reads only that; a file that has
+  only it opens as `sends` where it said `async`, and as `call` where it said `sync`. Neither new
+  property is in the pack's defaults, so a file from before still equals the defaults, and nothing
+  shows on it that was not stored. `protocol` is HTTP, gRPC, WebSocket, SQL, file or something else,
+  which is said in the label.
+- **A note is a block of type `note` whose `name` is its text**, over as many lines as it takes. It
+  has no other property. A connection drawn to one in a file is kept and shown; the app never draws
+  one.
+- **A pack's `requires` and the version in a diagram's `packs` list are recorded, not enforced.**
+  Core is the only pack another depends on, and it is always on. A diagram runs with the version
+  installed in the app.
+
+### Undo and redo
+
+- **Redo is Ctrl/Cmd+Shift+Z, as the brief says, and also Ctrl/Cmd+Y.**
+- **A change that leaves the diagram as it was is not an undo step.** Setting a property to the
+  value it already had does nothing.
+- **Switching a pack, and opening a file or the example, are undo steps** like any other change.
+- **Undo while typing finishes the edit first**, so undo always takes back the last change to the
+  diagram.
+- **Enter saves what is being typed and Escape puts it back.** Neither leaves the field. Typing a
+  value is one undo step, not one per character.
+- **The last 40 undo steps are kept with the tab**, in the browser's session storage, one list for
+  the open diagram. A reload used to empty them; now only opening another diagram, or starting a
+  new one, starts a new history. Closing the tab clears them. The way back to a diagram reached
+  through a block is kept another way, with what the browser saves and for every tab: see [Another
+  diagram](#another-diagram).
+
+### Saving
+
+- **One storage key, `sruja`, holds every diagram**:
+  `{ version: 2, open, trail, prefs, diagrams: [{ id, name, model, viewport, savedAt }] }`. The diagram
+  alone is what gets downloaded. Its view rides along, so a reload restores exactly what was on
+  screen, and so does the way back to it when a block led there (see [Another
+  diagram](#another-diagram)). A save from before this, `{ model, viewport, prefs }`, opens as one
+  diagram called "Untitled diagram".
+- **What an earlier release kept is brought across when this one first starts.** Before the app
+  was called Sruja it kept everything under `architecture-review-companion`, with the same two keys
+  beside it. Each is moved to its new name once, and only where nothing is kept under the new name,
+  so nothing saved by this release is ever written over. One that cannot be written stays where it
+  is, to be brought across the next time. The steps kept with a tab are not: they belong to a tab,
+  and a tab does not outlive a release.
+- **It is saved 400 ms after a change**, and again when the page is closed.
+- **Nothing is saved before a diagram is open**, so a start that goes wrong cannot write an empty
+  diagram over what was saved.
+- **The last save that held any blocks is kept one step back**, under `sruja:previous`. When
+  everything saved is empty, start-up offers to open it. A saved diagram that does not hold together
+  is set aside under `sruja:unreadable`, with a message, and never wiped.
+- **Text that cannot be read is kept, not erased**, under the same `:unreadable` key. The app
+  starts fresh and says so.
+
+### Exporting
+
+- **A picture is drawn from the model again, not taken from the screen.** So it shows the blocks,
+  their icons and summaries, and the connections with their labels and styles, but no selection, no
+  question markers and no small map. The lines are the canvas's own, worked out by the same router,
+  and the words on them cut the line away under themselves as they do on the canvas. Groups are drawn behind what is inside them, in the colour of
+  their kind, with what kind they are written after the name as on the canvas. Layer bands are not drawn.
+- **The colours come from the theme's design tokens**, read at the moment of exporting. Light and
+  dark use those themes; transparent keeps the theme in use and paints nothing behind.
+- **A PNG is the SVG drawn on a canvas**, at 1×, 2× or 3×, and never larger than 8192 pixels a side.
+- **In Mermaid, a block keeps its id when Mermaid can read it** and is called `n0`, `n1` and so on
+  otherwise. Stores are cylinders, queues are double-edged boxes and outside systems are rounded.
+  A group becomes a subgraph, an asynchronous call is a dotted link, and layers are left out, since
+  Mermaid has none.
+- **The export sheet shows what comes out**: the Mermaid text itself, or the drawing an SVG or a PNG
+  is made from, on checks when nothing is painted behind it. Copy says "Copied" beside the button,
+  and says so too when the browser will not let the text be copied.
+- **A picture can carry its key under it**, on by default, with the choice remembered as a
+  preference and not per export. The key has each kind of block with its icon and its colour, the
+  two kinds of line and what they mean, the kinds of group, and the mark of another diagram when
+  there is one; only what is in the diagram, and no line style, since the styles carry no meaning.
+  Its height is counted in the picture's.
+- **A note is drawn in the picture and left out of Mermaid**, as layers are: Mermaid has nothing
+  that is not a block or a connection. Any connection drawn to one in a file is left out with it.
+- **Every tag of an exported picture is checked to be well formed.** One that is not does not open
+  in a viewer, and the other tests look for words in the picture, which does not notice. A doubled
+  quote in the key's first line was found on screen, and would have been in every SVG and PNG saved
+  with the key.
+
+### Canvas
+
+- **One handle per block.** A connection attaches to the side of each block that faces the other, so
+  no handle id is stored and a reload is identical.
+- **Positions snap to whole canvas units.**
+- **A block starts at 200 × 64, wider when its name or its summary needs it and never wider than 320,
+  and shrinks no further than 140 × 52. Zoom runs from 20 % to 250 %.**
+- **A block with open questions shows how many**, coloured by the most severe one, so the gaps are
+  visible on the canvas itself.
+- **A connection with open questions shows how many too**, in a badge on its line where the router
+  finds room beside its words, so that it covers no block, no other line and no other words. Only
+  blocks carried a count at first, and the three timeout questions of the order example could not
+  be seen without the Review tab. As with a block, clicking it selects the connection.
+- **An empty canvas offers "Load an example"**, a small order-processing system drawn with the packs
+  that are on, then the sample diagram of each pack that has one, and starters.
+- **Examples open as a new diagram**, unless the one open is empty and was never named, in which case
+  the example takes its place and its name.
+- **A selected connection is drawn in the accent colour with a halo.** A thin grey line was hard to
+  pick out from the others.
+- **Nothing moves along a connection at rest.** The pulse that travelled along every synchronous
+  call was a moving speck on each line, and more to watch than to read. The dot that shows a step of
+  a scenario stays.
+- **A line is 1.5 wide and its arrow 16**, where 1.75 and 18 were heavier than the blocks around
+  them.
+- **A fan of lines into or out of one block is drawn straight** where the sample diagrams have one,
+  with `line: 'straight'`: a line that turns for each of them is busier than a fan.
+- **A link let go on empty canvas adds a block right there, joined to the one it was dragged from.**
+  Clicking the dot does the same.
+- **While a link is being drawn, every other block shows that it can take it.** The only block it
+  cannot go to is the one it starts from, which is marked as the start rather than dimmed.
+- **A connection can be drawn four ways**: smooth (right angles with rounded corners, the usual
+  way), straight, curved and angled. Connections between the same pair of blocks run side by side,
+  so they do not lie on top of each other.
+- **Every connection is drawn with all the others in mind** (`src/canvas/routing.ts`), not one by
+  one. Each attaches where the two blocks meet along the side that faces the other: one point for
+  both when their edges overlap, so that the line between them is straight. Where several
+  connections share an edge of a block, their points are 24 apart, each as near where it was as the
+  others leave it. A line that has to turn does so once, running 28 straight out of each block, with
+  corners rounded by 14; where two would run along the same stretch, each is given a lane. The
+  router does not look for blocks in the way: a diagram is laid out so that no line meets one.
+- **The words on a connection sit on its line, with the line cut away under them.** One mask, shared
+  by every connection, does the cutting, so the words read over anything behind them, the tint of a
+  group included, and no line is ever drawn over words. They keep 6 from the start of the line and 20
+  from its arrow, step along the line where a block, another line or words already placed are in the
+  way, and stand beside it only as a last resort.
+- **The words on a connection are as dark as a block's name.** In the lighter grey they were the
+  faintest thing on the canvas.
+- **The words on a connection are its label, or else what it says it does.** With no label, the
+  protocol and the interaction are written on the line: "HTTP", "SQL · reads", "sends", "takes",
+  "reads and writes". They are drawn in the lighter grey, so that words someone wrote and words
+  worked out from the properties can be told apart. Only what is stored is read, so nothing new
+  shows on a file from before.
+- **The inspector says what the arrow means, as a sentence**: "Orders API reads from and writes to
+  Orders DB over SQL", "Payment provider sends messages to Payment webhooks over HTTP". There is no
+  one rule for which way an arrow points, so each connection says what it means.
+- **A note is a third kind of thing, beside blocks and groups.** `kindOf` says which of the three a
+  thing is, and every place that used to ask only whether something was a group asks it. So a note
+  is left out of the legend, of the layer bands, of the overlap warnings, of the counts of blocks
+  (the status line counts it apart), of what a group holds, of flow recording, of "start a diagram
+  for this block" and of Mermaid; it is still in the way of a new block and of the words on a
+  connection, since a line is not routed around anything. It can sit inside a group and moves with
+  it. A note laid over a block is usually a note about that block, so nothing warns of it.
+- **A note is never joined.** One guard, `canJoin`, is the last word for every way of joining: the
+  drag from a dot, the connect tool, the inspector's pickers, quick add from a dot, and the store.
+  A note has no dot and nothing to drop a link on. With the connect tool, the link is given up and
+  a message says why. A note that points at blocks, by a dotted line with no arrowhead, was
+  preferred by the second reviewer and is left for later: the guard is written so that this one
+  case can be allowed in one place.
+- **A note is written in a box on the canvas.** Enter starts a new line; Ctrl/Cmd+Enter, or a click
+  anywhere else, keeps what was written; Escape puts it back. What is written goes into the diagram
+  once, at the end, as one undo step. A new note arrives with nothing in it and opens for writing
+  at once; it opens with the caret at the end, and not with its words selected, since writing goes
+  on from them. Ctrl/Cmd+Enter is also the Present shortcut: while a note or a name is being
+  written, the key belongs to the box.
+- **A note is wrapped by the browser, and a block by the table of letter widths.** In the box, the
+  words wrap as the browser wraps them. A finished note that wrapped them the way the table does,
+  which is wider than any font, would have every line move when the note was finished, and move
+  back when it was opened again. So a finished note is wrapped by the browser too, and is as tall
+  as it measures its words to be. An exported picture has no browser, and wraps a note by the
+  table, so a long line can break one line earlier there. Nothing is cut short either way. This is
+  the one place where the canvas and an exported picture can lay the same words out differently.
+- **A thing is measured whenever its words change size.** The canvas gives a thing its new width
+  one step after its own words change, and while it is resized by hand its words are re-wrapped
+  before the drag ends. So a thing's height is settled when the browser reports that its words
+  changed size, and again when the stored size changes, and never in the middle of a drag.
+  Measured only at the end of rendering, a note's height lagged one step behind its width.
+- **The legend is off until it is asked for, from the status line**, and remembered as a preference.
+  It is worked out from what is in the diagram, from the same `legendOf` the exported picture's key
+  is drawn from, so the two cannot disagree. It sits at the foot of the canvas beside the zoom
+  controls, and stays on in a presentation, where the caption bar stands to the right of it.
+- **Every fit leaves room for the legend while it is showing.** Nothing a fit brings into view ends
+  behind it, as nothing is shown behind the caption bar. When it is switched on over a diagram that
+  was wholly on show, and any of it is now behind it, the view fits the whole diagram again without
+  zooming in. A view that was already looking at part of the diagram is left where it is.
+- **The small map is off until it is switched on**, under More, and that is kept with the other
+  preferences. It was drawn from three blocks on, in the corner a diagram often reaches. Once it is
+  on it is drawn whenever the diagram has a block, since someone who asked for it should not have to
+  guess why it is missing.
+- **The small map is left the same room.** It stands 126 pixels up from the foot of the canvas, and
+  a fit left 80, so on a short window the block at the bottom right of the diagram ended behind it:
+  on a 1366 by 768 laptop, the lake sample's Data API. What stands at the foot of the canvas is now
+  measured, legend and small map alike, and every fit leaves at least that along the bottom
+  (`withFootRoom`, which was `withLegend`). On a short window a fit is a little smaller for it.
+- **The view moves to show a block just added.** One added beside a selected block, or from a
+  block's dot, used to land out of sight when that block was near the edge of the view. Now the view
+  moves, without zooming, by as much as brings the new block in with the room a fit leaves, and
+  clear of what stands at the foot of the canvas. Nothing moves while it is already on show.
+- **A selected zone, network or plain group has no resize line.** These kinds have a dotted or
+  dashed edge of their own, and the solid line drawn round a selected group beside it read as a
+  second, darker border: on the frame of a diagram begun from a block, and on the lake sample's
+  zones. The edges still resize, and the corner handles and the ring still say it is selected.
+- **A block is never cut short.** Its name and the line under it wrap, and the block is as tall as
+  they need; when there is no room for more lines, the last ends with an ellipsis. A new block
+  starts wide enough for each of them on one line. The words are measured from a table of letter
+  widths (`src/model/text.ts`), not by the browser, so the exported picture lays them out the same
+  way; should the font on screen prove wider, the block is made taller for what the browser wrapped.
+- **Where a summary breaks at the dot between two of its parts, the dot is left out**, so that no
+  line ends or starts with a bare one.
+- **A new block leaves room for its connections.** It goes 100 from the block it is placed beside,
+  and 48 below or above what it clears, where 16 was too little for a line to turn in.
+- **A connection's ends are changed in the inspector**, by picking another block or swapping the
+  two. Dragging an end to another block is in the specification and is not built.
+- **Tools: select (Shift+V), hand (Shift+H), connect (Shift+L) and box (Shift+B).** They are chosen
+  with their keys and have no buttons. They sat in a dock on the top left of the canvas, because the
+  toolbar had no room for them, until 7 December. The connect tool is our own two clicks, one block
+  then another, because React Flow's click-to-connect insists on a handle order. With the box tool, a drag on empty canvas draws a box round blocks instead of moving the
+  view. Escape clears the selection and goes back to the select tool.
+- **The tools have no dock.** The dock took the corner a diagram's first block usually lands in,
+  and three of the four tools had a way that never needed it: Space-drag pans, Shift-drag draws a
+  box, and a drag from a block's dot joins. Someone who does not use the keyboard never leaves the
+  select tool, so nothing is lost to them; everyone else has the keys, which the status line now
+  says while nothing else is being done ("Shift+drag selects several · Space-drag pans · Shift+L to
+  connect") and the help sheet lists as before. Escape still returns to selecting. A test holds the
+  canvas's source to drawing no dock, and the two clicks to join have a module and tests of their own.
+- **A letter on its own always searches for a block, and a tool is chosen with Shift and a letter.**
+  The tools were on the plain letters, and `l`, `b`, `v` and `h` are the first letters of "Load
+  balancer", "BigQuery", "Vertex AI" and more, so typing a name chose a tool instead. Someone typing
+  a capital pressed Shift for the first letter, and a letter with Shift did nothing at all. Now a
+  letter searches with a capital or without. That leaves one clash: Shift and a tool letter is also
+  how a capitalised name begins. So a tool key is held for 500 ms. If a letter follows at once, as
+  the "i" of "BigQuery", the tool stays as it was and the search opens with both letters. Anything
+  else, a later letter, another key, the pointer or the time running out, commits the tool. The tool
+  is not changed until it is committed, so nothing flickers while a word is typed. The keys are
+  written once, in `canvas/toolKeys.ts`, for the dock, the help sheet and the keyboard. `O`, which
+  opens the diagram a selected block opens, moved to Shift+O for the same reason.
+- **Shift and 1 fits what is selected, on every keyboard.** The key was looked for as "1", but on a
+  US keyboard Shift and 1 give "!", so the shortcut did nothing there.
+- **The zoom controls are drawn like the tool dock**: the same panel, with the same buttons. They
+  were the canvas library's own, a second style of control on the same edge of the canvas.
+- **A block with notes carries a small mark on its bottom corner**, so that a decision or an owner
+  written on a block can be found on the canvas. The notes are read by resting on the mark. While
+  the block is selected the mark steps aside, since its resize handle is at that corner and its
+  notes are open in the panel.
+- **A connection that repeats one already there is not added.** Drawing a link between two blocks
+  that are already joined, the same way round, when neither carries a label or a line of its own,
+  selects the connection that is there and says so. To have a second connection between two blocks,
+  give the first something of its own.
+- **A connection is picked up to 14 pixels from its line, at any zoom.** React Flow's own picking
+  area is 20 canvas units, which is 4 pixels when zoomed out to 20 %.
+- **Blocks added by a click, or dropped onto something, go to the nearest clear place**: below what
+  is in the way, or above it when that is nearer, each a row's room from it.
+- **Under 900 pixels wide the blocks panel is an icon rail and the review panel floats over the
+  canvas.** Under 980 the toolbar wraps onto a second line. The play button and the small map move
+  out from under the floating panel.
+- **A block brings its size as measured every time the canvas is drawn.** React Flow forgets what it
+  measured of a block, and leaves its connections off, whenever a block is drawn again without a
+  size, until a frame is drawn and it is measured anew. The size is the model's, so there is nothing
+  to wait for.
+- **Right-click opens a menu with what fits the click**: rename, copy, cut, duplicate, delete, six
+  ways to align, two to spread out, bring forward or send back, and lock. Shift+F10 opens it from
+  the keyboard, and its keys work without a mouse.
+- **Copy and paste is JSON text**, marked so that only our own is pasted, and read through the
+  browser's paste event so no clipboard permission is asked. The menu's Paste reads the system
+  clipboard only when it is chosen. A copied group brings its children; a child copied alone lands
+  at the top level, where it already was.
+- **Locked blocks stay put when dragged**, with a small lock on the block.
+- **An id is never given to a new block while anything in the diagram still refers to it**, such as
+  a question put aside for a block that is gone.
+
+### Groups
+
+- **The group a dragged block lands in is decided by the middle of the block, not the pointer.** The
+  rule is then the same for every size of block, and the group lights up exactly when the block
+  would land in it.
+- **Only the outermost selected blocks go into a new group.** A selected group brings what is
+  inside it, and a block inside it stays where it is. The new group goes inside the group the
+  blocks all share, if they share one, and otherwise at the top level.
+- **The new group is selected after Ctrl/Cmd+G**, as it is in other design tools, so its kind can
+  be set at once.
+- **Groups are behind links as well as behind blocks**, so a link always reads over a group.
+- **The core pack lists `group` as a seventh block type.** Ids read `grp1` and names `Group 1`, or
+  `Zone 1` for a zone. `kind` is not checked when a file loads, so a kind from a pack that is not
+  installed here opens as a plain group.
+- **A rule that applies to `node` asks about every block that is not a group.** A rule names groups
+  with `group`.
+- **Deleting a group that holds blocks asks first**: keep them, and they move up one level each
+  where it is, or delete them too. A group is never removed with its contents because a path forgot
+  to ask: removing one without asking always keeps what is inside.
+- **A block with no saved position is placed inside its group**, from the group's corner, when the
+  file gives it one.
+
+### Layers
+
+- **A band is not stored.** It is drawn round the blocks of its layer along the way the band runs,
+  and across the whole diagram the other way, so the bands of a diagram cover it edge to edge. A
+  layer with no blocks has no band.
+- **Bands that run different ways do not lie on top of each other.** One that runs down stops short
+  of one that runs across when its own blocks are clear of it, and the other way round at the side.
+  So a band across the top, such as governance, has the top of the diagram to itself and the stage
+  bands under it start beneath it. A band is never split: where one that runs the other way lies
+  among its blocks, the two overlap as they always did. Each band's name is at its top left. Where
+  that place is taken by another band's name it goes under that one, and where the band is too short
+  for that, at its top right. Before, the names of the governance band and of the first column were
+  written over each other in the lake sample.
+- **A layer left out of the file gets its place in the list as its `order` and is drawn as a
+  column.** Layers with the same order keep their places.
+- **A `layer` the diagram does not define is ignored but kept in the file**, since it may come from
+  a pack that is not installed here. The inspector says it is not a layer in this diagram.
+- **While blocks are being dragged they are left out of the bands.** So a block is seen leaving its
+  layer, and the band it would land in lights up. Without that, a block alone in a layer dragged
+  its own band along and could never leave it.
+- **A drop puts a block in a layer only while the bands are showing.** Where bands overlap, the
+  smallest one takes the block.
+- **Highlighting a layer is kept until it is switched off**, across tabs, since it is for showing
+  the diagram to other people. Escape switches it off.
+
+### Overlapping blocks
+
+- **Worked out from the layout, never stored, and not a question from a rule.** A block inside its
+  group, and a group inside another, share space on purpose and are left out. Anything else that
+  covers part of another block or group counts: a block over a group it is not in, two groups that
+  overlap, a block of one zone that sticks into another. Blocks that only touch, or share less than
+  half a unit, do not count.
+- **Moving them apart is one rule and one undo step.** What comes later in the file goes down below
+  what it landed on, with a gap of 40. Locked things stay put and the others move around them; what
+  covers a locked thing and cannot move is left alone. A group takes its contents with it, so only
+  the group's own position changes. The view follows when a moved block would be off screen.
+- **It shows in three places, for three moments:** the outline while drawing, the count in the status
+  line while working, and a toast when a file that has overlaps is opened.
+
+### Scenarios
+
+- **One step shape.** `type` (intro, message, response, process, timeout, retry, fallback, note,
+  conclusion), `caption`, and what the step marks: `actor`, one `edge`, `nodes`, `failedNodes`, and
+  `parallel` steps that play with it. File 06 asks for one shape to be picked.
+- **A click records a hop.** The first block clicked is a process step named after it; the next is a
+  message along the connection from the last block to it, drafted as "A calls B", or a response back,
+  as "B answers A". The line is there to be edited. A connection is not clicked to be recorded: the
+  hop between two blocks is the connection.
+- **Shift+click records a step that happens at the same time as the last**, and starts where that
+  step started.
+- **While recording, a scenario with nothing recorded yet says what to do next**, and not that
+  nothing was recorded, with a button to start: a new scenario starts recording at once, so that
+  was said while the banner already said "Recording".
+- **No question is counted on a block or a connection while presenting.** The counts are for the
+  people drawing; a talk shows the diagram and nothing else, as a picture does. They come back when
+  the talk is over.
+- **The mark of the end in the presenter's bar is an upright bar, set a little apart from the marks
+  of the steps.** It was drawn like a step, so a three-step scenario showed four marks beside a
+  count of 3 / 3 and read as a slip. It still jumps to the end.
+- **A variant names its base flow and the step it branches after** (`base`, `branchAfter`). It plays
+  the base's steps up to that one, then its own. The shared steps are read-only in the variant and
+  edited in the base, so a change there is picked up by every variant.
+- **"What if" drafts say what went wrong, not what happens next.** "The call from A to B times
+  out." or "B is down.", the second marking B as out of action. What happens after is the author's.
+- **A block out of action is greyed, with a red ✕ on its corner.** The specification says it shows
+  in red; this way the block still reads as itself, and the mark says what happened to it.
+- **A group stays clear while something inside it is lit or out of action.**
+- **Steps are reordered with buttons, not by dragging**, and each edit to a scenario is one undo
+  step.
+- **Nothing of a recording or a presentation is saved or undone.** Which step is on show, and that a
+  presentation is running, are screen state.
+- **Presenting steps by hand.** Click, Space, Enter or → goes on; ← goes back; Home and End go to the
+  first and the last step; Esc leaves. There is no auto-play and no loop. The page asks to fill the
+  screen and, when the browser will not allow it, presents in the window.
+- **The camera follows each step**, fitting the blocks it lights, large, with room for the caption
+  bar; a frame that shows the whole diagram fits all of it. F turns following off. The first view is
+  worked out from the canvas element as it is sized at that moment, because React Flow's own fit
+  works from the size it noticed a frame before.
+- **A step with no line says so.** While presenting it reads "No caption written yet for this step."
+  An unknown step kind in a file loads as a note, with a warning.
+- **Both examples carry scenarios.** The order example has two, "Place an order" and "The database
+  is down". The data lake sample has five; "When the pipeline stops" branches after the third step,
+  with the streaming job out of action.
+- **Not built:** auto-play with a speed setting; a loop; a transcript, or notes only the presenter
+  sees; a link to a single step; steps dragged to reorder; the view put back as it was on exit.
+
+### Another diagram
+
+[Spec 07](spec/07-linked-diagrams.md) proposed linked diagrams, a fold into a sub-diagram, presenting
+across diagrams and bundles. On 6 December the owner asked for a block to open another diagram in
+place of the canvas expanding, so that the layout is left to people. This is what was built, and
+where it differs from the spec.
+
+- **Going deeper opens another diagram, drawn and laid out by a person.** A block or a group carries
+  `opens`, the id of another saved diagram. A small mark sits on a block's bottom corner, or in a
+  group's title row, and a click opens that diagram, shown whole. The header then shows the way back
+  (`GCP data lake › Ingestion detail`), and a crumb returns to that diagram and lands on the block.
+  Double-click and Enter rename a block, as they do everywhere. `O` opens the diagram when one block
+  with a marker is selected; with anything else selected, it starts a quick add, as any letter does.
+  The spec proposed a modal
+  over the parent instead. The full page was chosen because editing, undo and the review panel
+  already work there, and a diagram at depth is a whole diagram, not a peek. Going back restores the
+  view as it was, which is what the modal kept.
+- **A diagram already on the way back is gone back to, not opened again**, so the way back never
+  runs in a circle. A stop whose diagram was removed from another tab is dropped from the way back,
+  and a message says why nothing opened.
+- **A diagram can be begun from a block**: under Another diagram in the inspector, or from its
+  right-click menu. It begins with what is needed to read it: what feeds the block on the left and
+  what it feeds on the right, each a stand-in that opens the diagram it came from, and an empty
+  frame for its parts. The blocks around it can be left out.
+- **A stand-in is not asked about.** It carries `standIn: true`, and the rule engine skips it: the
+  block it stands for is asked about where it is drawn in full. The inspector says so, and offers to
+  ask about it there too.
+- **A busy area can be moved out in one step**: select blocks, then "Move to a new diagram" in the
+  bar under the selection or in the right-click menu. One group takes their place and opens the new
+  diagram. Every connection that reached them from outside reaches that group, which is joined like
+  a block and has the same link dot. In the new diagram the blocks keep their places in relation to
+  each other, and each outside block joined to one of them has a stand-in, joined as it was. It is
+  one undo step on the parent. Undo takes the group away, and the new diagram stays in the list, as
+  the spec says. A block inside a group that moved keeps its place in that group. A step that lit
+  one of the blocks, or marked it down, now does so to the group in its place, so the scenario still
+  plays here; since the group opens the new diagram, such a step can be switched to go into it. A
+  question put aside for a block or a connection that moved is put aside in the new diagram, and
+  one put aside for a connection that crossed the edge is put aside for the connection made in its
+  place there. With no name given, the group and the diagram take the name of the first block.
+- **A step can go into another diagram.** A step that lights a block with `opens` can be marked
+  `into: true` in the Flows tab, or by clicking the marker while recording. It goes in through the
+  first block it lights that opens a diagram kept here: the canvas and the Flows tab go by the same
+  rule, so they never disagree. When it plays, the view closes in on the block and rests there, then
+  that diagram is shown with the step's line read over it. The next step, or Back, returns. A step
+  marked to go in whose diagram is gone plays as an ordinary step. The Flows tab keeps its mark on
+  show, saying the diagram was removed, so that it can be taken off.
+- **A talk goes one diagram deep.** The presenter can also click a marker during a talk, and the
+  bar then offers the way back. Once the presenter brings the talk back from a step that goes in by
+  itself, by that button or by a marker, the step does not go in again until the presentation
+  leaves it. Inside a diagram the talk has gone into, a marker that opens a diagram on the way back,
+  such as a stand-in's, brings the talk back there. Any other is drawn quiet, and says on a click
+  to use Next or Back to leave the diagram. If the diagram the talk belongs to is removed from another
+  tab while the talk is elsewhere, trying to come back ends the talk, and a message says why.
+- **An intro or a conclusion shows the whole diagram, unless it goes into another one.** The view
+  then closes in on the block it goes in through, so the jump has a start.
+- **A block's marker is never drawn smaller than it can be made out.** Below 75% zoom it is drawn
+  larger than the canvas would draw it, and keeps 15 pixels on screen. A group's marker sits in its
+  title row, between the kind and the lock, so it is drawn at the canvas's zoom.
+- **A file of several diagrams is a bundle.** One diagram saved alone is the same file as before.
+  When its blocks open other saved diagrams, Download writes `{ "diagrams": [{ "id", "name",
+  "model" }, …] }`: the diagram and every diagram its blocks open, down the line. A bundle opens
+  whole or not at all. Each diagram in it gets a new id and every `opens` is repointed, so nothing
+  kept in this browser is overwritten. A link that points nowhere shows a hollow marker, and the
+  inspector says so, with the field to choose another diagram or begin one. In this browser such a
+  link cannot be made: removing a diagram clears every link to it. It comes from a file made by
+  hand, alone or in a bundle, or from a diagram removed in another tab. The spec's "repaired by
+  name" is not built: a link holds the id alone.
+- **Removing a diagram clears every link to it**, there and on screen, and says how many blocks no
+  longer open it. A diagram opened in its place is shown as it is now, so the next save does not
+  write a link back.
+- **The way back is kept with the open diagram**, as `trail` in what the browser saves. A reload, or
+  a new tab, opens where the last one stood, with the diagrams above it. Each is named as it is now,
+  not as it was when the way back was written, and one that is gone is no way back. It is kept for
+  the browser, not for the tab as the steps back are, so of two tabs the last to save says where the
+  next one opens, as it already does for which diagram is open.
+- **Pictures carry the marker.** An exported SVG or PNG draws it on the corner of each block and
+  group that opens another diagram. Mermaid has no place for it.
+- **Not built:** the section modal of the spec (L.1), a group opened on its own with ports for what
+  crosses its border; going deeper than one diagram in a talk; and Tier 2: callouts, a peek on
+  hover, the count of questions inside a linked diagram, a presenter window and an auto tour.
+
+### Panels
+
+- **The Review tab is open when the app starts, and whenever another diagram goes on screen.**
+  The first thirty seconds are about seeing questions. Opening, creating or loading a diagram used to
+  keep whatever tab was open, so one opened from the Flows tab arrived on an empty Flows tab. Going
+  back the way diagrams were opened is the one arrival that lands on a block, and that block's
+  properties open, as they do for any block chosen.
+- **A control is on show when it is relevant, and under More when it is not.** The rule for the pass
+  made on 7 December: what is wanted all the time, or every few seconds while drawing, stays on the
+  bar or the canvas; what is wanted once per diagram, or once per visit, goes under More with the
+  key that does the same beside it. Nothing is removed as long as another way to it remains, and
+  every keyboard shortcut kept working. So Present is on the bar only when there is something to
+  play, the row for the layer bands only when the diagram has layers, the small map only when it has
+  been switched on, and Fit is on the canvas's own buttons and the 1 key. Two tests hold it: the bar
+  is drawn with at most six buttons, and its sheet lists what it keeps out of sight, each row doing
+  what it says.
+- **The top bar keeps six buttons: the diagram's name, Undo, Redo, Packs, Present and More.** It had
+  fifteen. Under More, with its key beside it: Examples, Download, Export, Select everything,
+  Keyboard shortcuts, the four themes side by side, and show or hide for the blocks panel, the review
+  panel, the layer bands and the mini-map. The sheet has three pages, and the ? key opens it on the
+  shortcuts as it always opened that sheet. A row that does one thing closes the sheet, so the
+  diagram is in view to see what was done; the themes and the show-or-hide rows leave it open, to try
+  another.
+- **Download and Export moved under More on 7 December.** They are the one thing the pass took off
+  the bar that the bar had been given on purpose (the entry below). With them the bar could not come
+  down to six, and the list under the diagram's name has both, as it always had. Ctrl/Cmd+S still
+  downloads. If they turn out to be missed, they are one change away from the bar again.
+- **A question asked of several blocks is one card.** A rule that asks the same thing of four stores
+  gave four cards with the same words, and the review was four times as long as what there was to
+  read. The card says how many things it is about ("2 blocks") and opens to list them: each block is
+  chosen on the canvas, with its properties, as a card always did, and the list stays open while that
+  happens, since choosing a block opens the Properties tab. The card's own button puts the whole
+  question aside in one step, with one undo, and each block in the list has its own. Findings of one
+  rule are kept together when they read the same: a rule that asks at two strengths, as the one about
+  a timeout does, still gives two cards, the firmer first. The counts on the tab, the status line and
+  the pack's heading still count one question for each block or connection asked about, so they agree
+  with the numbers on the blocks.
+- **Messages belong to the diagram they are about.** An error stays until it is read, and goes when
+  another diagram is opened or a new one is started: after that it described something not on screen.
+  What is about the browser itself, such as its storage being full, stays, because it is true of
+  every diagram. A message that is already on screen is not shown again: the one that came later
+  takes its place, with the later action.
+- **While presenting, no message is on show and no question is counted on a block.** A talk is the
+  diagram and its caption. Nothing is taken away: what was unread is there again when the talk is
+  over. One message used to be raised during a talk, when a marker that opens a diagram further on
+  was clicked; it is gone, and the caption bar's "← back · Esc to leave" says what it said.
+- **Clicking a block, a connection or a question opens its properties.** A question selects its
+  target on the canvas, brings it into view and shows its properties, since the question is about
+  them.
+- **A review card is read as its own text.** Nothing on it overrides the question with a shorter
+  name, and a hidden "Show it on the canvas." follows the question for its button.
+- **Each question shows its severity as a word**: High, Consider or Info. Severity always means the
+  same thing. `high`: the likely outcome is an outage, lost data or exposed personal data. `warn`:
+  a gap that hurts under load or repeated failure, or that needs a decision. `info`: worth knowing,
+  low blast radius.
+- **Light, dark and projector themes, following the system setting by default**, switched under
+  More.
+- **The type around the canvas is one step larger than it was**: 12 to 15 px for most of it, from
+  11.5 to 14. The type on the canvas is not changed, because it is measured to lay a block and a
+  connection out. It has tokens of its own in `tokens.css`, and a test holds them to the sizes the
+  model and the router measure with.
+- **The projector theme draws connections heavier**: 2 wide, with a longer dash on an asynchronous
+  one. From the back of a room a hairline is hard to follow, and a short dash reads as a solid line.
+- **A property left at its default is marked "default" and shown quietly**; one that was changed
+  offers Reset. Several things selected show only the properties they share, mixed values are
+  marked, and a change goes to all of them in one undo step.
+- **The blocks panel can shrink to icons only**, and its title, search and toggle stay in view while
+  the list scrolls.
+- **A search in the blocks panel does not outlive its diagram**, and counts for nothing while the
+  panel is down to icons. Both used to leave a filter at work with no box in sight to clear it: the
+  panel is started afresh for each diagram, as the canvas is, and with icons only the search is
+  ignored until its box is back.
+- **The best match of a search comes first.** A name that begins with what was typed, then one with
+  a word that begins with it, then one that holds it, then the type, the category, and lastly what
+  the block is for. Typing `q` used to offer Service before Queue, because a service answers
+  requests. Of matches as good as each other, the palette's order stands.
+- **Messages stand above the bar for aligning a selection.** With several blocks selected the bar
+  sat 46 to 88 pixels up from the foot of the window, where a message lands, and the message covered
+  its middle buttons.
+- **The severity of a question sits level with the first line of its target**, however many lines
+  the target takes. They were aligned by their baselines, and a browser takes the baseline of a
+  block's name that wraps from its last line, so with two packs on, a long target put `High` beside
+  its second line and the button to put the question aside beside its first.
+- **Every form field has an id.** A browser lists a field with neither an id nor a name as a fault
+  of the page, and all 29 had neither. A test reads the sources and holds them to it.
+- **Packs has a package for its icon and the shortcuts a keyboard.** Packs shared the layers icon
+  with the button for the layer bands, a few buttons away.
+- **Typing on the canvas, or pressing `/`, opens quick add at the pointer**, with a capital first
+  letter or without.
+- **Download and Export were named buttons in the top bar, until 7 December** (see above). They had
+  been only in the menu under the diagram's name, and getting a picture into a document is the most
+  common thing to want after drawing one. The row under More says "Download" and not "Save", because
+  the status bar already says "Saved" for the browser's own keeping: a Save button beside it would
+  say that the work was not saved until it was pressed. The menu keeps both, as the complete list of
+  what can be done with a diagram.
+
+### Rules
+
+- **`db-no-cache` reads "no cache connected to those services" as "at least one of those services
+  has no connection to a cache".** One uncovered service still hits the database at ten times the
+  traffic.
+- **The core rules treat a pack block as the block it extends.** A patient record store is asked
+  about replicas.
+- **An empty timeout is not a decision to wait for good.** A new connection has none chosen, and
+  `no-timeout` used to raise a high question about it, so a first diagram came out covered in
+  alarms. Now the same question is gentle while no timeout has been chosen, with a word on what to
+  do, and firm only at 0, which says there is none on purpose. For that, `raise` takes a strength
+  and words of its own for some of what a rule is worried about. The question stays the rule's own,
+  so a question put aside stays put aside. A diagram saved with a timeout of 0, which was quiet
+  before, is asked about firmly now.
+- **`no-timeout` asks nothing of a call a person makes into the system**, nor of one a load balancer
+  makes. The question is about what piles up behind the caller, and nothing of the system waits
+  behind a person. A load balancer waits on its own settings, which the connection does not carry.
+  What a service calls is asked about as before.
+- **The rules ask about the four interactions that wait, and read neither a note nor a connection
+  drawn to one.** `no-timeout` asks about `call`, `reads`, `writes` and `read-write`. For
+  `db-no-cache`, a connection that says `reads` or `read-write` is the plain question; one that says
+  only `call` is asked gently, since it may read; one that only writes is left out. `node` in a
+  rule's `appliesTo` names every block that is neither a group nor a note, and inside `evaluate`
+  the `nodes` and `edges` of the context hold neither a note nor a connection drawn to one.
+
+### Packs
+
+- **A pack is a TypeScript file that exports `manifest`, not a JSON file.** Rules can be TypeScript
+  functions, and the manifest is type-checked.
+- **"A third-party pack added as a file works without any change to the core code" means a new
+  folder under `src/packs/`.** The same section of the brief rules out loading packs from files or
+  URLs, so this is the only reading that satisfies both.
+- **A pack loads the first time it is needed, not only when it is switched on.** The menu has to
+  list the packs before anyone can switch one on. Each is a small file of its own in the build.
+- **Switching a pack on does not edit existing blocks.** Every property reads as "what is stored,
+  or else its default".
+- **A property appears once on a form, where it is first defined**, so a pack cannot put a second
+  control for a core property there.
+- **`author` and `licence` are part of the manifest and are not shown in the app.**
+- **A new diagram starts with the core pack alone.** "New with the same packs" in the diagrams list
+  starts one with the packs that are on. An example is opened with the packs it was drawn with.
+- **Core has a seventh block, a user**: a person who uses the system, outside it and with nothing
+  of its own to be asked about. Every system has someone who uses it, and without a block for them
+  the first connection of a diagram had nowhere to start. With a user selected, the blocks panel
+  suggests a load balancer and then a service, so a first diagram draws itself from the person inwards.
+- **A pack's sample diagram is listed wherever a diagram is started from**: the Examples button, the
+  diagrams list, the Packs menu and an empty canvas. Packs that are switched off are listed too.
+
+### The healthcare pack
+
+- **A second block, "Model or analytics"**, besides the patient record store the brief names. Its
+  tenth rule needs a model block to point at.
+- **How a rule knows data is personal.** A block holds personal data when its `dataClass` is
+  `personal` or `sensitiveHealth`. A connection carries personal data when its `dataCarried` lists a
+  personal class, or when that list is empty and the block it comes from holds personal data. An
+  empty list means "not decided yet". Listing "No personal data" or "Anonymised" says plainly that
+  nothing personal crosses.
+- **A block holds health data if its own `dataClass` says so, or if a connection carrying health
+  data feeds it.** The last two rules ask about such blocks.
+- **The rule about access control and audit logging asks when either is off.**
+- **Defaults are the careful ones.** Every yes/no property starts switched off, the data class is
+  "No personal data", the consent basis is "Not decided" and no retention period is set. The pack is
+  quiet until a block or a connection is marked as holding personal data.
+- **References are for orientation.** They name the DPDP Act 2023 and a topic, and no clause, because
+  clause numbers should come from legal. Each says to confirm with legal. The tenth rule has no
+  standard reference yet, and says so.
+
+### The GCP data lake pack
+
+- **Its parts are TypeScript files, one per part, not JSON.** `palette.ts`, `rules.ts`, `starters.ts` (the
+  layers, the suggestions and the pieces), `example.ts` and `manifest.ts`. They are type-checked, and the
+  same checks look at them again when the pack loads. The specification left this open and showed JSON.
+- **Three service names are not what the specification lists.** Checked on 5 December 2026: Google's
+  governance product is now Knowledge Catalog (Dataplex was renamed Dataplex Universal Catalog and then
+  this), so the block is called that and says what it was. Composer's documentation is now titled
+  Managed Service for Apache Airflow; the block keeps the name Cloud Composer and mentions the other.
+  Data Catalog was discontinued on 30 January 2026 and is left out. BigLake was renamed Lakehouse for
+  Apache Iceberg and is left out too, as the specification marks it optional. Every other name and
+  behaviour is as the documentation had it in December 2026 and should be confirmed before a talk. The
+  pack's notice in the review panel says so.
+- **The icons are neutral ones from the open icon library, not Google Cloud's.** Whether official icons
+  may be used is an open question in the specification. Cloud Composer's is a path through points, for
+  the workflows it orchestrates: a music note stood there at first, read as a joke about its name. The
+  load balancer's, in core, is a hub with the copies it spreads what arrives over.
+- **Each block stands in for the core block it behaves like.** The five sources extend the external
+  system; Pub/Sub extends the queue; Dataflow, Dataproc, Cloud Composer and the API or application extend
+  the service; Cloud Storage, BigQuery and Bigtable extend the database. So core asks its questions about
+  them too. Bigtable is left as a single cluster, which makes the question about the primary a fair one;
+  BigQuery is replicated by design.
+- **A block can state the line under its name** (`summary` on its palette entry, such as
+  `"{location} · {storageClass}"`). A part naming a property that is not set goes as a whole. Without it a
+  pack block showed the line of the block it extends, which for Cloud Storage read "3 replicas · backups".
+- **A zone is a group, so Cloud Storage has no "zone" property**, as the specification's table lists one.
+  Instead the pack adds Owner, Data classification, Retention and Quality expectation to every group.
+- **Two questions go by a zone's name**, because a zone is only a group of kind "zone": raw, landing,
+  bronze and staging on the way in; consumption, serving, production and gold on the way out.
+- **The governance layer is a band across the top**, so it spans all five stage columns.
+- **`dataClass` is not defined again.** It belongs to the healthcare pack, and two definitions with
+  different options would confuse its rules.
+- **Connections get a Pattern** (Batch or Streaming) from the pack.
+- **Suggestions that start from what a block does also reach plain core blocks.** With the pack on, a core
+  database is offered IAM and Cloud KMS, as any store is.
+- **The sample leaves a few things undecided on purpose** (an owner, a retention period, a dead-letter
+  topic, who starts one transform, where two buckets' keys are held), so that its review has six questions
+  to show and core has none.
+- **The sample is laid out to be read at a glance, and tests hold it to that.** Each layer is a column
+  of blocks one width, 120 from the next. The steps of the main path each have a row of their own, so
+  that the line between two of them is straight, and a line that turns does so once, in the gap between
+  two columns. No line crosses another or passes over a block, and every block has room for all its
+  words. To get there the sample has four connections and one block fewer than at first. The lines from
+  Cloud KMS, IAM and Knowledge Catalog to the warehouse could only be drawn across the lake, so they are
+  gone, and the steps of two scenarios that travelled IAM's line light the two blocks instead. Cloud
+  Scheduler and its line back to Storage Transfer Service went the same way, since that line would have
+  crossed the lake too. Governance is a band with nothing joined to it: it covers everything, and a line
+  to each block would be the busiest thing on the canvas. The warehouse is 120 tall, so that five
+  connections attach to it a link's width apart.
+
+### Tooling
+
+- **TypeScript 7.0.2, the native compiler, worked without the fallback to 6.x.**
+- **oxlint instead of ESLint.** `typescript-eslint` declares support for TypeScript `>=4.8.4
+  <6.1.0`, which leaves out 7.
+- **Named exports only, and `.ts` and `.tsx` written out in relative imports.** Both are enforced.
+- **`src/model/schema.json` is generated** from the core pack. A test fails when it is out of date.
+- **In development only, saving a file under `state/`, `model/`, `rules/` or `packs/` reloads the
+  page.** Hot reload otherwise kept an old copy of the store alive, and undo stopped working until
+  the page was reloaded.
+- **The schema validator and each optional pack are files of their own**, fetched only when needed,
+  so neither is in the first load.
+- **In a production build, each library is a file of its own**: React, the canvas library and the
+  icon library (`codeSplitting.groups` in `vite.config.ts`). They change only when their versions
+  do, so a browser keeps the one it already has when the app itself is put out again. All of it used
+  to be one file of 709 kB, which the build warned about; the largest is now 249 kB.
+- **The build leaves out the bundler's note about an instruction at the top of a library's file.**
+  The canvas library and the icon library start their files with "use client", and the canvas
+  library brings along a runtime that starts with "use no memo". Both are read only by tools this
+  project does not run: a server that separates its components from the rest, and the React
+  Compiler. The same note about a file of this project is still printed.
+- **While developing, the three stores can be read in the browser console at `window.sruja`**
+  (`diagram`, `diagrams`, `ui`), and `window.sruja.overlaps()` lists the blocks that sit on top of each
+  other, so an agent that writes a diagram file can check its own layout. A production build leaves
+  it out.
+- **The theme is held together by a test.** `src/styles/tokens.test.ts` reads `tokens.css` and the
+  style sheets: every theme defines the same colours; whatever carries words reads at 4.5:1 or
+  better on what is behind it, on each of the four surfaces; a connection's line is 3:1 or better;
+  and the two lightest greys (`--ink-400`, `--ink-300`) appear only on lines, icons and controls that
+  cannot be used. Measured in the browser on 5 December 2026: 45 views across the three themes,
+  none below those thresholds.
+- **The test runner is told not to blank style sheets imported as raw text** (`test.css.include` in
+  `vite.config.ts`). It handed them back empty, so the wording guard had been checking only the
+  scripts. Both guards now also make sure no file was read as nothing.
+- **The test runner and the linter leave `.claude/` alone.** Another copy of the project can sit
+  under `.claude/worktrees`, and its tests ran with the project's own: the suite read as 111 files
+  and 1355 tests where there were 58 and 741.
+- **No formatter is configured.** Linting is oxlint; formatting is left to the editor.

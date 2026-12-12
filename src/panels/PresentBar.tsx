@@ -1,0 +1,131 @@
+import { ChevronLeft, ChevronRight, CornerUpLeft, Crosshair, Maximize, X } from 'lucide-react'
+import { useMemo } from 'react'
+import { useReactFlow } from '@xyflow/react'
+import { flowsOf, stepsOf } from '../model/flows.ts'
+import { cameraTime, goToStep, leaveDiagram, presentFlow, stageWhileAway, stepPresentation, stopPresenting, useStage } from '../state/playback.ts'
+import { useDiagrams } from '../state/diagrams.ts'
+import { roomFor, WHOLE_VIEW } from '../canvas/focus.ts'
+import { useDiagram } from '../state/store.ts'
+import { useUi } from '../state/ui.ts'
+import { IconButton } from './IconButton.tsx'
+
+/**
+ * What the presenter and the audience see while a scenario plays: which scenario, the line to
+ * read for the step on screen, and the way along it. It floats over the canvas, and while it is
+ * there nothing else is on show.
+ *
+ * The scenario can go into the diagram a block opens. The bar then says which diagram is on
+ * screen, and offers the presenter the way back to the step.
+ */
+export function PresentBar() {
+  const model = useDiagram((state) => state.model)
+  const follow = useUi((state) => state.followCamera)
+  const presenting = useUi((state) => state.presenting)
+  // Where the presentation is, and the diagram its scenario belongs to.
+  const diagramName = useDiagrams((state) => state.name)
+  const home = useDiagrams((state) => state.trail.at(-1)?.name ?? '')
+  const flow = useReactFlow()
+  // In a diagram the presentation went into, the step is read without the diagram the scenario belongs to.
+  const stage = useStage() ?? (presenting ? stageWhileAway(presenting) : null)
+  const flows = useMemo(() => flowsOf(model), [model])
+  // The presenter went into this diagram by hand, so the step itself did not ask for it: the way back is offered.
+  const wandered = presenting?.away?.by === 'presenter'
+  const count = stage ? stepsOf(model, stage.flow).length : 0
+  const index = stage?.index ?? 0
+  const frame = stage?.frame
+  // After the last step the whole diagram is shown, and the scenario is over.
+  const ended = frame?.step === undefined && index >= count
+
+  // What is read when the step says nothing: it is past the end, or its caption is still to be written.
+  const caption = frame?.caption || (ended ? `The end of "${stage?.flow.name ?? ''}".` : 'No caption written yet for this step.')
+
+  return (
+    <section className="present" aria-label="Presenting">
+      <div className="present__row">
+        {presenting?.away ? (
+          // The scenario belongs to a diagram that is not on screen, so its other scenarios are not on offer here.
+          <span className="present__flow">
+            <span className="present__label">Scenario</span>
+            <span className="present__name">{stage?.flow.name}</span>
+            <span className="present__where">in {diagramName}</span>
+          </span>
+        ) : (
+          <label className="present__flow">
+            <span className="present__label">Scenario</span>
+            <select id="present-scenario" className="text-input" value={stage?.flow.id ?? ''} disabled={flows.length < 2} onChange={(event) => presentFlow(event.target.value)}>
+              {flows
+                .filter((own) => stepsOf(model, own).length > 0)
+                .map((own) => (
+                  <option key={own.id} value={own.id}>
+                    {own.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+        )}
+        <span className="present__keys">Click or Space: next · ← back · Esc to leave</span>
+        <span className="present__tools">
+          <IconButton
+            label={follow ? 'The view follows each step. Click to keep it still.' : 'The view stays still. Click to have it follow each step.'}
+            pressed={follow}
+            onClick={() => useUi.getState().setFollowCamera(!follow)}
+          >
+            <Crosshair size={15} />
+          </IconButton>
+          <IconButton label="Show the whole diagram" onClick={() => void flow.fitView({ ...roomFor(WHOLE_VIEW), duration: cameraTime(300) })}>
+            <Maximize size={15} />
+          </IconButton>
+          <IconButton label="Stop presenting" shortcut="Esc" onClick={stopPresenting}>
+            <X size={15} />
+          </IconButton>
+        </span>
+      </div>
+
+      {/* Read out by screen readers as each step comes up. */}
+      <div className="present__caption" aria-live="polite">
+        {frame?.actor && <span className="present__actor">{frame.actor}</span>}
+        <p className="present__text">
+          {caption.split('\n').map((line, at) => (
+            <span key={at} className="present__line">
+              {line}
+            </span>
+          ))}
+        </p>
+      </div>
+
+      <div className="present__row">
+        {wandered && (
+          <button type="button" className="button" onClick={() => void leaveDiagram()}>
+            <CornerUpLeft size={15} aria-hidden="true" />
+            Back to “{home}”
+          </button>
+        )}
+        <button type="button" className="button" disabled={index <= 0} onClick={() => void stepPresentation('back')}>
+          <ChevronLeft size={15} aria-hidden="true" />
+          Back
+        </button>
+        {/* One mark for each step, and one for the end: a way to jump straight to any of them. The mark of the end is drawn apart from the others, since the count never reaches it as a step. */}
+        <div className="present__ticks" role="group" aria-label="Go to a step">
+          {Array.from({ length: count + 1 }, (_, at) => (
+            <button
+              key={at}
+              type="button"
+              className={['present__tick', at === count && 'present__tick--end', at === index && 'is-here'].filter(Boolean).join(' ')}
+              aria-label={at === count ? 'The end' : `Step ${at + 1}`}
+              aria-current={at === index ? 'step' : undefined}
+              title={at === count ? 'The end' : `Step ${at + 1}`}
+              onClick={() => goToStep(at)}
+            />
+          ))}
+        </div>
+        <span className="present__count">
+          {index >= count ? count : index + 1} / {count}
+        </span>
+        <button type="button" className="button button--primary" disabled={ended} onClick={() => void stepPresentation('next')}>
+          Next
+          <ChevronRight size={15} aria-hidden="true" />
+        </button>
+      </div>
+    </section>
+  )
+}

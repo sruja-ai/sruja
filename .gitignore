@@ -1,0 +1,18 @@
+# What npm installs, and what a build makes.
+node_modules
+dist
+
+# Logs, and what a browser tool leaves behind after a session.
+*.log
+.playwright-cli/
+
+# Another copy of the project, checked out into a worktree by a coding assistant.
+.claude/worktrees/
+
+# Local settings: they may hold what is not to be shared.
+*.local
+
+# Editor and system files.
+.DS_Store
+.idea
+.vscode

@@ -1,0 +1,73 @@
+import type { Condition } from './conditions.ts'
+import type { Model, ModelEdge, ModelNode, Props } from '../model/types.ts'
+
+export type Severity = 'info' | 'warn' | 'high'
+
+/** A review question raised by a rule, about one block or one connection. */
+export type Finding = {
+  ruleId: string
+  packId: string
+  severity: Severity
+  /** The id of the node or edge the question is about. */
+  targetId: string
+  /** The question to ask at the design review. */
+  question: string
+  /** One or two sentences on why it matters. */
+  why: string
+  /** A change that would make the rule stop asking. */
+  suggestion?: string
+  /** Where the rule comes from, for orientation only. */
+  ref?: string
+}
+
+export type Target = ModelNode | ModelEdge
+
+/** Everything a rule is allowed to read: the model, and a few conveniences over it. */
+export type RuleContext = {
+  model: Model
+  nodes: ModelNode[]
+  edges: ModelEdge[]
+  /** The properties of a block or connection, with anything missing filled in from its defaults. */
+  propsOf: (target: Target) => Props
+  /** True when the block is of that type, or a special kind of it: a pack block that extends it. */
+  isA: (node: ModelNode, type: string) => boolean
+  /** The connections arriving at a block. */
+  incomingTo: (nodeId: string) => ModelEdge[]
+  /** The connections leaving a block. */
+  outgoingFrom: (nodeId: string) => ModelEdge[]
+  /**
+   * Turn the blocks or connections a rule is worried about into its findings. A rule written as
+   * code can ask some of them with another strength, or with other words to explain and advise,
+   * than its own: the same question, asked gently while a decision is still open. The question
+   * itself stays, so a question put aside stays put aside.
+   */
+  raise: (targets: readonly Target[], as?: Partial<Pick<Finding, 'severity' | 'why' | 'suggestion'>>) => Finding[]
+}
+
+type RuleBase = {
+  /** Unique across every active pack. */
+  id: string
+  severity: Severity
+  question: string
+  why: string
+  suggestion?: string
+  /** Where the rule comes from, for orientation only. A rule is complete without one. */
+  ref?: string
+}
+
+/** A rule written as code, for logic a condition cannot express. It lives in the pack's folder. */
+type FunctionRule = RuleBase & { evaluate: (context: RuleContext) => Finding[] }
+
+/**
+ * A rule written as data. It asks its question about every block or connection that `appliesTo`
+ * names and that matches `when`. `appliesTo` lists block types, tags written "#stores-data",
+ * "node" for every block, or "edge" for every connection.
+ */
+export type ConditionRule = RuleBase & { appliesTo: readonly string[]; when?: Condition }
+
+export type Rule = FunctionRule | ConditionRule
+
+/** The key a finding is dismissed under. */
+export function findingKey(finding: Pick<Finding, 'ruleId' | 'targetId'>): string {
+  return `${finding.ruleId}:${finding.targetId}`
+}

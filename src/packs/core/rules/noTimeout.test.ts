@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest'
+import { runRules } from '../../../rules/engine.ts'
+import { askedBy, edge, model, node } from '../../../testing/fixtures.ts'
+import { core } from '../manifest.ts'
+import type { PackManifest } from '../../types.ts'
+import { noTimeout } from './noTimeout.ts'
+
+const rule = 'core-no-timeout'
+const question = 'What happens when the downstream hangs?'
+
+describe(rule, () => {
+  it('asks firmly what happens when the downstream hangs, of a call with no timeout on purpose', () => {
+    const findings = askedBy(rule, model([node('svc', 'service'), node('db', 'database')], [edge('svc', 'db', { call: 'sync', timeoutMs: 0 })]))
+
+    expect(findings).toEqual([{ ruleId: 'core-no-timeout', packId: 'core', severity: 'high', targetId: 'svc->db', question, why: noTimeout.why, suggestion: noTimeout.suggestion }])
+  })
+
+  it('asks the same question gently, and says what to do, while no timeout has been chosen', () => {
+    // A new connection starts with nothing chosen. That is not a decision to wait for good, so it is not an alarm.
+    const findings = askedBy(rule, model([node('svc', 'service'), node('db', 'database')], [edge('svc', 'db', { call: 'sync', timeoutMs: null })]))
+
+    expect(findings).toEqual([
+      {
+        ruleId: 'core-no-timeout',
+        packId: 'core',
+        severity: 'warn',
+        targetId: 'svc->db',
+        question,
+        why: 'No timeout has been chosen for this call yet. Until one is, it waits as long as the downstream takes.',
+        suggestion: 'Pick a timeout shorter than your own caller waits, or enter 0 if this call really has none.',
+      },
+    ])
+  })
+
+  it('asks it of a call, a read and a write, which all wait, and not of one that sends or takes', () => {
+    const asks = (interaction: string) => askedBy(rule, model([], [edge('svc', 'db', { interaction, timeoutMs: 0 })])).map((f) => f.targetId)
+
+    expect(asks('call')).toEqual(['svc->db'])
+    expect(asks('reads')).toEqual(['svc->db'])
+    expect(asks('writes')).toEqual(['svc->db'])
+    expect(asks('read-write')).toEqual(['svc->db'])
+    expect(asks('sends')).toEqual([])
+    expect(asks('takes')).toEqual([])
+  })
+
+  it('is quiet when the connection has a timeout', () => {
+    expect(askedBy(rule, model([], [edge('svc', 'db', { call: 'sync', timeoutMs: 2000 })]))).toEqual([])
+  })
+
+  it('is quiet for an asynchronous connection', () => {
+    expect(askedBy(rule, model([], [edge('svc', 'db', { call: 'async', timeoutMs: null })]))).toEqual([])
+    expect(askedBy(rule, model([], [edge('svc', 'db', { call: 'async', timeoutMs: 0 })]))).toEqual([])
+  })
+
+  it('treats a connection with nothing set as a synchronous call whose timeout has not been chosen', () => {
+    expect(askedBy(rule, model([], [edge('svc', 'db', {})])).map((f) => [f.targetId, f.severity])).toEqual([['svc->db', 'warn']])
+  })
+
+  it('is quiet for a call a person makes into the system: nothing of the system waits behind them', () => {
+    expect(askedBy(rule, model([node('patient', 'user'), node('svc', 'service')], [edge('patient', 'svc')]))).toEqual([])
+    expect(askedBy(rule, model([node('patient', 'user'), node('svc', 'service')], [edge('patient', 'svc', { timeoutMs: 0 })]))).toEqual([])
+  })
+
+  it('is quiet for a call a load balancer makes: it waits on its own settings, which the connection does not carry', () => {
+    const balanced = model([node('lb', 'loadBalancer'), node('svc', 'service')], [edge('lb', 'svc', { timeoutMs: 0 })])
+
+    expect(askedBy(rule, balanced)).toEqual([])
+    expect(askedBy(rule, model([node('lb', 'loadBalancer'), node('svc', 'service')], [edge('lb', 'svc')]))).toEqual([])
+    // What the service calls is asked about as before.
+    expect(askedBy(rule, model([node('lb', 'loadBalancer'), node('svc', 'service'), node('db', 'database')], [edge('lb', 'svc'), edge('svc', 'db')])).map((f) => f.targetId)).toEqual(['svc->db'])
+  })
+
+  it('is quiet for a special kind of load balancer too', () => {
+    const gate: PackManifest = {
+      ...core,
+      id: 'gate',
+      palette: [{ ...core.palette.find((entry) => entry.type === 'loadBalancer')!, type: 'gateway', label: 'Gateway', extends: 'loadBalancer' }],
+      rules: [],
+    }
+    const asked = runRules(model([node('gw', 'gateway'), node('svc', 'service')], [edge('gw', 'svc', { timeoutMs: 0 })]), [core, gate])
+
+    expect(asked.map((finding) => finding.ruleId)).not.toContain(rule)
+  })
+
+  it('asks it still of what a service calls, with a person in the diagram', () => {
+    const person = model([node('patient', 'user'), node('svc', 'service'), node('db', 'database')], [edge('patient', 'svc'), edge('svc', 'db')])
+
+    expect(askedBy(rule, person).map((f) => f.targetId)).toEqual(['svc->db'])
+  })
+})

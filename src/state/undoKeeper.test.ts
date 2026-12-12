@@ -1,0 +1,84 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { edge, model, node } from '../testing/fixtures.ts'
+import { emptyHistory } from './history.ts'
+import { keepUndo, KEPT_STEPS, keptUndo, UNDO_KEY, useUndoStorage } from './undoKeeper.ts'
+
+/* A stand-in for the tab's storage, with the same two calls the app makes on it. */
+const tab = () => {
+  const items = new Map<string, string>()
+  return {
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => void items.set(key, value),
+  }
+}
+
+const first = model([node('svc', 'service')])
+const second = model([node('svc', 'service'), node('db', 'database')], [edge('svc', 'db')])
+
+describe('the steps back that are kept with the tab', () => {
+  let where: ReturnType<typeof tab>
+
+  beforeEach(() => {
+    where = tab()
+    useUndoStorage(where)
+  })
+
+  it('are kept for a diagram, and come back to it and to no other', () => {
+    keepUndo('lake', { past: [first, second], future: [] })
+
+    expect(keptUndo('lake')).toEqual({ past: [first, second], future: [] })
+    expect(keptUndo('orders')).toEqual(emptyHistory())
+  })
+
+  it('are not the steps forward', () => {
+    keepUndo('lake', { past: [first], future: [second, first] })
+
+    expect(keptUndo('lake')).toEqual({ past: [first], future: [] })
+  })
+
+  it('go when the diagram has none left', () => {
+    keepUndo('lake', { past: [first], future: [] })
+    keepUndo('lake', emptyHistory())
+
+    expect(keptUndo('lake')).toEqual(emptyHistory())
+  })
+
+  it('keep only the newest ones', () => {
+    const steps = Array.from({ length: KEPT_STEPS + 5 }, (_, at) => model([node(`n${at}`, 'service')]))
+    keepUndo('lake', { past: steps, future: [] })
+
+    expect(keptUndo('lake').past.map((step) => step.nodes[0]?.id)).toEqual(steps.slice(-KEPT_STEPS).map((step) => step.nodes[0]?.id))
+  })
+
+  it('leave the oldest out when there is too much to keep, and all of them when even one is too much', () => {
+    // Each of these is more than half the room, so two of them never fit together.
+    const large = model([node('n', 'service', { note: 'x'.repeat(1_100_000) })])
+    keepUndo('lake', { past: [first, large, large], future: [] })
+    expect(keptUndo('lake').past).toEqual([large])
+
+    // One that is too big on its own leaves nothing to keep.
+    const tooBig = model([node('n', 'service', { note: 'x'.repeat(2_100_000) })])
+    keepUndo('lake', { past: [large, tooBig], future: [] })
+    expect(keptUndo('lake')).toEqual(emptyHistory())
+  })
+
+  it('are none when nothing was kept, when the text does not read back, or when it is not a list of diagrams', () => {
+    expect(keptUndo('lake')).toEqual(emptyHistory())
+
+    where.setItem(UNDO_KEY, '{not json')
+    expect(keptUndo('lake')).toEqual(emptyHistory())
+
+    where.setItem(UNDO_KEY, JSON.stringify({ diagramId: 'lake', past: [{ id: 's1' }] }))
+    expect(keptUndo('lake')).toEqual(emptyHistory())
+
+    where.setItem(UNDO_KEY, 'null')
+    expect(keptUndo('lake')).toEqual(emptyHistory())
+  })
+
+  it('are kept nowhere when there is no storage for the tab, which is no reason to stop', () => {
+    useUndoStorage(null)
+
+    expect(() => keepUndo('lake', { past: [first], future: [] })).not.toThrow()
+    expect(keptUndo('lake')).toEqual(emptyHistory())
+  })
+})

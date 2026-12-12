@@ -1,0 +1,67 @@
+import type { Clipboard } from '../model/clipboard.ts'
+import { asProps, isBag, isNumber, isText, type Bag } from '../model/guards.ts'
+import type { Layout, ModelEdge, ModelNode } from '../model/types.ts'
+
+/*
+ * What goes on the system clipboard is text with a mark on it, so it survives a reload and travels
+ * to another tab. Text comes back from outside, so it is read without being trusted.
+ */
+
+const MARKER = 'sruja:blocks'
+
+/** The text to put on the system clipboard for what was copied. */
+export function clipboardText(clipboard: Clipboard): string {
+  return JSON.stringify({ app: MARKER, version: 1, nodes: clipboard.nodes, edges: clipboard.edges, layout: clipboard.layout })
+}
+
+/** What was copied, read back from clipboard text. Null when the text is not ours or is not whole. */
+export function readClipboard(text: string): Clipboard | null {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    return null
+  }
+  if (!isBag(parsed) || parsed.app !== MARKER || parsed.version !== 1) return null
+
+  return {
+    nodes: Array.isArray(parsed.nodes) ? parsed.nodes.flatMap(asNode) : [],
+    edges: Array.isArray(parsed.edges) ? parsed.edges.flatMap(asEdge) : [],
+    layout: isBag(parsed.layout) ? asLayout(parsed.layout) : {},
+  }
+}
+
+/**
+ * What to paste. The system clipboard comes first when it holds blocks copied from this app.
+ * Otherwise what was copied in the tab, unless that is known to have reached the system clipboard,
+ * which means something else was copied afterwards.
+ */
+export function clipboardToPaste(onSystem: string | null, copiedInTab: { text: string; reachedSystem: boolean } | null): Clipboard | null {
+  const fromSystem = onSystem === null ? null : readClipboard(onSystem)
+  if (fromSystem) return fromSystem
+  return copiedInTab && !copiedInTab.reachedSystem ? readClipboard(copiedInTab.text) : null
+}
+
+function asNode(value: unknown): ModelNode[] {
+  if (!isBag(value) || !isText(value.id) || !isText(value.type)) return []
+  const node: ModelNode = { id: value.id, type: value.type, name: isText(value.name) ? value.name : value.id, props: asProps(value.props) }
+  for (const key of ['parent', 'layer', 'notes', 'opens'] as const) {
+    if (isText(value[key])) node[key] = value[key]
+  }
+  if (typeof value.locked === 'boolean') node.locked = value.locked
+  if (typeof value.standIn === 'boolean') node.standIn = value.standIn
+  return [node]
+}
+
+function asEdge(value: unknown): ModelEdge[] {
+  if (!isBag(value) || !isText(value.id) || !isText(value.from) || !isText(value.to)) return []
+  return [{ id: value.id, from: value.from, to: value.to, props: asProps(value.props) }]
+}
+
+function asLayout(value: Bag): Record<string, Layout> {
+  const layout: Record<string, Layout> = {}
+  for (const [id, box] of Object.entries(value)) {
+    if (isBag(box) && isNumber(box.x) && isNumber(box.y) && isNumber(box.w) && isNumber(box.h)) layout[id] = { x: box.x, y: box.y, w: box.w, h: box.h }
+  }
+  return layout
+}

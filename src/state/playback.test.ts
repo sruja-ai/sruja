@@ -1,0 +1,324 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_VIEWPORT, loadSaved, saveSaved } from '../io/storage.ts'
+import type { Saved, StorageLike, StoredDiagram } from '../io/storage.ts'
+import { edge, model, node } from '../testing/fixtures.ts'
+import type { Step } from '../model/types.ts'
+import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
+import { enterDiagram, goToStep, leaveDiagram, openFromMarker, openSelected, stageOf, stageWhileAway, stepPresentation } from './playback.ts'
+import { createInitialState, useDiagram } from './store.ts'
+import { useUi } from './ui.ts'
+
+function fakeStorage(): StorageLike {
+  const entries = new Map<string, string>()
+  return {
+    getItem: (key) => entries.get(key) ?? null,
+    setItem: (key, value) => void entries.set(key, value),
+    removeItem: (key) => void entries.delete(key),
+  }
+}
+
+/* A lake whose collector opens a detail diagram, with a scenario of three steps: the collector, the store, and the end. */
+const steps: Step[] = [
+  { id: 's1', type: 'process', caption: 'The collector gathers the files.', nodes: ['svc1'] },
+  { id: 's2', type: 'process', caption: 'The store keeps them.', nodes: ['db1'] },
+  { id: 's3', type: 'conclusion', caption: 'That is the night.' },
+]
+const lakeModel = () => model([{ ...node('svc1', 'service'), opens: 'detail' }, node('db1', 'database')], [edge('svc1', 'db1', {}, 'e1')], [], [{ id: 'core', version: '1.0.0' }])
+const withFlow = (): ReturnType<typeof lakeModel> => ({ ...lakeModel(), flows: [{ id: 'flow', name: 'Nightly load', steps }] })
+
+/** The stand-in for the browser's storage, which the saved diagrams are written to before each test. */
+let storage: StorageLike
+
+beforeEach(() => {
+  useDiagram.setState(createInitialState(), true)
+  storage = fakeStorage()
+  useDiagramStorage(storage)
+  useUi.setState({ presenting: null, flowId: null, stepId: null, recording: false, toasts: [] })
+  const lake: StoredDiagram = { id: 'lake', name: 'Lake', model: withFlow(), viewport: { x: 100, y: 50, zoom: 0.8 }, savedAt: 1 }
+  const detail: StoredDiagram = { id: 'detail', name: 'Ingestion detail', model: model([node('cache1', 'cache')]), viewport: DEFAULT_VIEWPORT, savedAt: 2 }
+  const saved: Saved = { version: 2, open: 'lake', prefs: {}, diagrams: [lake, detail] }
+  saveSaved(saved, storage)
+  useDiagrams.setState(createDiagramsState(), true)
+  useDiagrams.setState({ id: 'lake', name: 'Lake', viewport: lake.viewport, listing: saved.diagrams.map(({ id, name, savedAt }) => ({ id, name, savedAt })) })
+})
+// Ending a talk leaves the full screen, which needs the page's document.
+afterEach(() => vi.unstubAllGlobals())
+const inThePage = () => vi.stubGlobal('document', { fullscreenElement: undefined })
+
+/** The lake is removed from another tab while this one is in the detail: nothing saved holds it any more. */
+const lakeRemovedElsewhere = () => {
+  const saved = loadSaved(storage).saved
+  if (!saved) throw new Error('Nothing was saved.')
+  saveSaved({ ...saved, open: 'detail', diagrams: saved.diagrams.filter((diagram) => diagram.id !== 'lake'), trail: [] }, storage)
+}
+
+const setUp = async () => {
+  await useDiagram.getState().open(withFlow())
+  useUi.getState().setPresenting({ flowId: 'flow', index: 0, away: null })
+}
+const presenting = () => useUi.getState().presenting
+const diagrams = () => useDiagrams.getState()
+
+describe('a presentation that goes into another diagram', () => {
+  it('keeps its step and remembers the way back when the diagram a block opens is shown', async () => {
+    await setUp()
+
+    expect(await enterDiagram('svc1', 'presenter')).toBe(true)
+
+    expect(diagrams().name).toBe('Ingestion detail')
+    expect(diagrams().trail.map((stop) => stop.name)).toEqual(['Lake'])
+    expect(presenting()).toMatchObject({ flowId: 'flow', index: 0, away: { flow: 'Nightly load', by: 'presenter' } })
+  })
+
+  it('comes back to its own diagram before it moves on to the next step', async () => {
+    await setUp()
+    useUi.getState().setPresenting({ flowId: 'flow', index: 1, away: null })
+    await enterDiagram('svc1', 'presenter')
+
+    await stepPresentation('next')
+
+    expect(diagrams().name).toBe('Lake')
+    expect(diagrams().trail).toEqual([])
+    expect(presenting()).toEqual({ flowId: 'flow', index: 2, away: null })
+  })
+
+  it('comes back before it goes to the step before', async () => {
+    await setUp()
+    useUi.getState().setPresenting({ flowId: 'flow', index: 1, away: null })
+    await enterDiagram('svc1', 'presenter')
+
+    await stepPresentation('back')
+
+    expect(diagrams().name).toBe('Lake')
+    expect(presenting()).toEqual({ flowId: 'flow', index: 0, away: null })
+  })
+
+  it('stays where it is when asked for the step it is already on', async () => {
+    await setUp()
+    await enterDiagram('svc1', 'presenter')
+
+    await goToStep(0)
+
+    expect(diagrams().name).toBe('Ingestion detail')
+    expect(presenting()?.away?.by).toBe('presenter')
+  })
+
+  it('leaves the other diagram for the step it is on when the presenter asks', async () => {
+    await setUp()
+    await enterDiagram('svc1', 'presenter')
+
+    await leaveDiagram()
+
+    expect(diagrams().name).toBe('Lake')
+    expect(presenting()).toEqual({ flowId: 'flow', index: 0, away: null })
+  })
+
+  it('does not go into a diagram again by itself once the presenter has brought the talk back from it', async () => {
+    await setUp()
+    // The step on show is marked to go in by itself, and the presenter is in the diagram its block opens.
+    useDiagram.getState().updateStep('flow', 's1', { into: true })
+    await enterDiagram('svc1', 'presenter')
+
+    await leaveDiagram()
+
+    expect(diagrams().name).toBe('Lake')
+    // The step is still marked to go in, but it does not while the presentation stays on it.
+    expect(useDiagram.getState().model.flows?.[0]?.steps[0]?.into).toBe(true)
+    expect(presenting()).toEqual({ flowId: 'flow', index: 0, away: null, stayed: 0 })
+    // Leaving the step and coming back to it lifts that.
+    await stepPresentation('next')
+    await stepPresentation('back')
+    expect(presenting()).toEqual({ flowId: 'flow', index: 0, away: null })
+  })
+
+  it('ends the talk, rather than claiming a diagram that is gone, when the presenter asks to come back and its own diagram was removed elsewhere', async () => {
+    await setUp()
+    await enterDiagram('svc1', 'presenter')
+    lakeRemovedElsewhere()
+    inThePage()
+
+    await leaveDiagram()
+
+    expect(diagrams().name).toBe('Ingestion detail')
+    expect(presenting()).toBeNull()
+    expect(useUi.getState().toasts.at(-1)?.message).toBe('The diagram "Lake" is no longer kept in this browser.')
+  })
+
+  it('ends the talk the same way when the presenter moves on from there', async () => {
+    await setUp()
+    await enterDiagram('svc1', 'presenter')
+    lakeRemovedElsewhere()
+    inThePage()
+
+    await stepPresentation('next')
+
+    expect(diagrams().name).toBe('Ingestion detail')
+    expect(presenting()).toBeNull()
+  })
+
+  it('goes nowhere when the block opens no diagram that is kept here', async () => {
+    await setUp()
+
+    expect(await enterDiagram('db1', 'presenter')).toBe(false)
+
+    expect(diagrams().name).toBe('Lake')
+    expect(presenting()).toEqual({ flowId: 'flow', index: 0, away: null })
+  })
+
+  it('does nothing when nothing is being presented', async () => {
+    await useDiagram.getState().open(withFlow())
+
+    expect(await enterDiagram('svc1', 'presenter')).toBe(false)
+
+    expect(diagrams().name).toBe('Lake')
+  })
+})
+
+describe('the marker of a block that opens another diagram', () => {
+  it('opens the diagram when clicked', async () => {
+    await useDiagram.getState().open(withFlow())
+
+    openFromMarker('svc1')
+    await settled()
+
+    expect(diagrams().name).toBe('Ingestion detail')
+    expect(presenting()).toBeNull()
+  })
+
+  it('takes the presentation into the diagram while one is given', async () => {
+    await setUp()
+
+    openFromMarker('svc1')
+    await settled()
+
+    expect(diagrams().name).toBe('Ingestion detail')
+    expect(presenting()?.away?.by).toBe('presenter')
+  })
+
+  it('writes a step that goes into the diagram while a scenario is recorded, and stays in this diagram', async () => {
+    await useDiagram.getState().open(withFlow())
+    useUi.setState({ flowId: 'flow', recording: true })
+
+    openFromMarker('svc1')
+    await settled()
+
+    expect(diagrams().name).toBe('Lake')
+    expect(useDiagram.getState().model.flows?.[0]?.steps.at(-1)).toEqual({ id: 's4', type: 'process', caption: 'Inside svc1.', nodes: ['svc1'], into: true })
+    expect(useUi.getState().stepId).toBe('s4')
+  })
+
+  it('brings the talk back when, in a diagram it has gone into, the marker opens a diagram on the way back', async () => {
+    await detailOpeningOthers()
+    await setUp()
+    useDiagram.getState().updateStep('flow', 's1', { into: true })
+    await enterDiagram('svc1', 'step')
+    expect(diagrams().name).toBe('Ingestion detail')
+
+    openFromMarker('cache1')
+    await settled()
+
+    expect(diagrams().name).toBe('Lake')
+    expect(diagrams().trail).toEqual([])
+    // The presenter brought the talk back from a step that goes in by itself, so it does not go in again.
+    expect(presenting()).toEqual({ flowId: 'flow', index: 0, away: null, stayed: 0 })
+  })
+
+  it('ends the talk, rather than staying in it, when the marker on the way back opens a diagram that was removed elsewhere', async () => {
+    await detailOpeningOthers()
+    await setUp()
+    await enterDiagram('svc1', 'step')
+    lakeRemovedElsewhere()
+    inThePage()
+
+    openFromMarker('cache1')
+    await settled()
+
+    expect(diagrams().name).toBe('Ingestion detail')
+    expect(presenting()).toBeNull()
+    expect(useUi.getState().toasts.at(-1)?.message).toBe('The diagram "Lake" is no longer kept in this browser.')
+  })
+
+  it('goes nowhere when that marker opens a diagram further on, and says nothing: no message is on show during a talk', async () => {
+    await detailOpeningOthers()
+    await setUp()
+    await enterDiagram('svc1', 'step')
+
+    openFromMarker('spare')
+    await settled()
+
+    expect(diagrams().name).toBe('Ingestion detail')
+    expect(presenting()?.away?.by).toBe('step')
+    // The caption bar already says how a diagram is left: "← back · Esc to leave".
+    expect(useUi.getState().toasts).toEqual([])
+  })
+})
+
+/** In the detail, a stand-in opens the lake it came from, and another block a diagram that is kept but further on. */
+async function detailOpeningOthers(): Promise<void> {
+  const saved = loadSaved(storage).saved
+  if (!saved) throw new Error('Nothing was saved.')
+  const modelWithLinks = model([{ ...node('cache1', 'cache'), opens: 'lake' }, { ...node('spare', 'cache'), opens: 'elsewhere' }])
+  saveSaved({ ...saved, diagrams: [...saved.diagrams.map((diagram) => (diagram.id === 'detail' ? { ...diagram, model: modelWithLinks } : diagram)), { id: 'elsewhere', name: 'Elsewhere', model: model([]), viewport: DEFAULT_VIEWPORT, savedAt: 3 }] }, storage)
+}
+
+describe('the O key', () => {
+  it('opens the diagram the one selected block opens, and says so only when it did', async () => {
+    await useDiagram.getState().open(withFlow())
+    useUi.getState().select({ nodes: ['svc1'] })
+
+    expect(openSelected()).toBe(true)
+    await settled()
+    expect(diagrams().name).toBe('Ingestion detail')
+
+    // Nothing selected, a block with no marker, or several: nothing is opened, and the key is left to do what it otherwise would.
+    expect(openSelected()).toBe(false)
+    useUi.getState().select({ nodes: ['cache1'] })
+    expect(openSelected()).toBe(false)
+    await diagrams().back()
+    useUi.getState().select({ nodes: ['svc1', 'db1'] })
+    expect(openSelected()).toBe(false)
+  })
+})
+
+describe('what the audience reads while another diagram is on screen', () => {
+  it('is the caption of the step, with the whole diagram shown and nothing picked out', async () => {
+    await setUp()
+    await enterDiagram('svc1', 'presenter')
+
+    const stage = stageWhileAway(presenting()!)
+
+    expect(stage?.flow.name).toBe('Nightly load')
+    expect(stage?.frame).toMatchObject({ index: 0, whole: true, caption: 'The collector gathers the files.', into: null })
+    expect(stage?.frame.lit.size).toBe(0)
+    // A place past either end is that end.
+    expect(stageWhileAway({ flowId: 'flow', index: 99, away: presenting()!.away! })?.index).toBe(3)
+    expect(stageWhileAway({ flowId: 'flow', index: -5, away: presenting()!.away! })?.index).toBe(0)
+  })
+
+  it('is nothing when the presentation is in its own diagram', () => {
+    expect(stageWhileAway({ flowId: 'flow', index: 0, away: null })).toBeNull()
+  })
+})
+
+describe('the step on show', () => {
+  it('goes into another diagram only through a block that opens one kept here', async () => {
+    // The collector opens a diagram that is kept; the store one that is not.
+    const base = withFlow()
+    const linked = {
+      ...base,
+      nodes: base.nodes.map((block) => (block.id === 'db1' ? { ...block, opens: 'gone' } : block)),
+      flows: [{ id: 'flow', name: 'Nightly load', steps: [{ ...steps[0]!, into: true }, { ...steps[1]!, into: true }] }],
+    }
+    await useDiagram.getState().open(linked)
+    const view = { flowId: 'flow', stepId: null, presenting: { flowId: 'flow', index: 0, away: null } }
+    const kept = new Set(['lake', 'detail'])
+
+    expect(stageOf(linked, view, kept)?.frame.into).toBe('svc1')
+    expect(stageOf(linked, { ...view, presenting: { flowId: 'flow', index: 1, away: null } }, kept)?.frame.into).toBeNull()
+    // The diagram the collector opens is removed meanwhile: that step stays too.
+    expect(stageOf(linked, view, new Set(['lake']))?.frame.into).toBeNull()
+  })
+})
+
+/** Lets what was asked for finish before the next line. */
+const settled = () => new Promise<void>((done) => setTimeout(done, 0))

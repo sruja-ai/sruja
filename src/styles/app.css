@@ -1,0 +1,1537 @@
+/* The shell around the canvas: the top bar, the panels, the status line, messages, and the help sheet. */
+
+.app {
+  height: 100%;
+  display: grid;
+  grid-template-rows: var(--topbar-h) minmax(0, 1fr) auto;
+  background: var(--canvas);
+}
+
+.app--loading {
+  grid-template-rows: minmax(0, 1fr);
+  place-items: center;
+}
+
+.app__loading {
+  font-size: var(--text-l);
+  color: var(--ink-500);
+}
+
+/* One row, pinned to the height that is left, so the panels scroll inside themselves. */
+.app__body {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+}
+
+.app__canvas {
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Each part has a track of its own. A side panel that is closed leaves the canvas its room, instead
+   of the canvas moving into the empty track, which has nothing to give it a width. */
+.palette {
+  grid-column: 1;
+}
+
+.app__canvas {
+  grid-column: 2;
+}
+
+.inspector {
+  grid-column: 3;
+}
+
+/* ---------- Status line ---------- */
+
+.statusbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 26px;
+  padding: 0 14px;
+  font-size: var(--text-s);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-500);
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.statusbar__side {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.statusbar__side--right {
+  justify-content: flex-end;
+}
+
+.statusbar__saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 58px;
+  color: var(--ink-500);
+}
+
+.statusbar__saved.is-unsaved {
+  color: var(--high);
+  font-weight: 600;
+}
+
+.statusbar__questions {
+  font-weight: 700;
+  color: var(--high);
+}
+
+/* A count that is also a button: it shows the blocks it counts. */
+.statusbar__overlaps {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-variant-numeric: inherit;
+  font-weight: 700;
+  color: var(--warn);
+}
+
+.statusbar__overlaps:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.statusbar__packs {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 260px;
+}
+
+.statusbar__selection {
+  font-weight: 600;
+  color: var(--accent-strong);
+}
+
+/* A word in the status bar that is also a switch: what it names is shown while it is on. */
+.statusbar__toggle {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--ink-500);
+  cursor: pointer;
+}
+
+.statusbar__toggle:hover,
+.statusbar__toggle:focus-visible {
+  color: var(--ink-900);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.statusbar__toggle.is-on {
+  color: var(--accent-strong);
+  font-weight: 700;
+}
+
+.statusbar__zoom {
+  min-width: 44px;
+  text-align: right;
+}
+
+@media (max-width: 720px) {
+  .statusbar__packs {
+    display: none;
+  }
+}
+
+/* ---------- Top bar ---------- */
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 12px 0 16px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.topbar__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.topbar__logo {
+  display: block;
+  flex: none;
+}
+
+.topbar__name {
+  font-size: var(--text-l);
+  font-weight: 650;
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topbar__actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.topbar__divider {
+  width: 1px;
+  height: 18px;
+  margin: 0 8px;
+  background: var(--line);
+}
+
+/* An icon button that explains itself on hover. */
+.icon-button {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--ink-700);
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.icon-button:hover:not(:disabled) {
+  background: var(--panel-quiet);
+  color: var(--ink-900);
+}
+
+.icon-button:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+.icon-button:disabled {
+  color: var(--ink-300);
+  cursor: not-allowed;
+}
+
+/* The tooltip. */
+.icon-button::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  translate: -50% 0;
+  padding: 5px 8px;
+  border-radius: var(--radius-xs);
+  background: var(--toast-bg);
+  color: var(--toast-text);
+  font-size: var(--text-s);
+  font-weight: 500;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    translate var(--dur-fast) var(--ease);
+  z-index: 30;
+}
+
+/* The first and last buttons would spill off the edge of the window. */
+.icon-button:first-child::after {
+  left: 0;
+  translate: 0 0;
+}
+
+/* The sheets' buttons each sit in an anchor of their own, so the last of them is found one level in. */
+.topbar__actions > .popover-anchor:last-child > .icon-button::after {
+  left: auto;
+  right: 0;
+  translate: 0 0;
+}
+
+.icon-button:hover::after,
+.icon-button:focus-visible::after {
+  opacity: 1;
+}
+
+/* ---------- Buttons and small shared pieces ---------- */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  font-size: var(--text-l);
+  font-weight: 600;
+  color: var(--ink-900);
+  box-shadow: var(--shadow-s);
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
+}
+
+.button:hover {
+  background: var(--panel-quiet);
+}
+
+.button--primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.button--primary:hover {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+}
+
+/* An action that cannot be taken back, offered beside a safer one. */
+.button--danger {
+  border-color: color-mix(in srgb, var(--high) 45%, var(--line));
+  background: var(--high-soft);
+  color: var(--high);
+}
+
+.button--danger:hover {
+  border-color: var(--high);
+  background: color-mix(in srgb, var(--high) 20%, var(--panel));
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: var(--text-m);
+  font-weight: 600;
+  color: var(--ink-500);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.link-button:hover {
+  color: var(--ink-900);
+}
+
+.panel-title {
+  margin: 0;
+  font-size: var(--text-m);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-500);
+}
+
+.panel-hint {
+  font-size: var(--text-s);
+  color: var(--ink-500);
+}
+
+/* ---------- Palette (left) ---------- */
+
+.palette {
+  width: var(--palette-w);
+  overflow-y: auto;
+  overflow-x: hidden;
+  /* No padding at the top, so the header below can stick to the very top while the list scrolls. */
+  padding: 0 10px 20px;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+}
+
+/* The title, the search box and the buttons stay in view while the list scrolls. */
+.palette__header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  /* It reaches over the panel's own padding, so nothing scrolls past its edges. */
+  margin: 0 -10px 12px;
+  padding: 14px 20px 0;
+  background: var(--panel);
+}
+
+.palette__bar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 8px;
+  padding: 0 8px;
+}
+
+/* A tooltip wider than its place in the panel would let the list scroll sideways. */
+.palette__bar .icon-button::after {
+  left: auto;
+  right: 0;
+  translate: 0 0;
+}
+
+.palette__group + .palette__group {
+  margin-top: 14px;
+}
+
+.palette__category {
+  margin: 0;
+  padding: 0 8px 4px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--ink-500);
+}
+
+.palette__items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.palette__item {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-s);
+  border: 1px solid transparent;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
+}
+
+.palette__item:hover {
+  background: var(--panel-quiet);
+  border-color: var(--line);
+}
+
+.palette__item:active {
+  cursor: grabbing;
+}
+
+.palette__button {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  /* As tall as one line of a name with its icon; a name that wraps makes it taller. */
+  min-height: 38px;
+  padding: 5px 4px 5px 6px;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: grab;
+}
+
+.palette__icon {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-s);
+  background: color-mix(in srgb, var(--block) 13%, transparent);
+  color: var(--block);
+}
+
+/* A piece to drop in whole is drawn in the accent, since it is not one block type. */
+.palette__icon--piece {
+  --block: var(--accent);
+}
+
+/* What usually comes after the selected block leads the palette, and its heading says so in the accent. */
+.palette__group--next .palette__category {
+  color: var(--accent-strong);
+}
+
+.palette__label {
+  font-size: var(--text-l);
+  font-weight: 550;
+  line-height: 17px;
+  color: var(--ink-900);
+  /* A name too long for the panel goes onto a second line, rather than ending in an ellipsis. */
+  overflow-wrap: anywhere;
+}
+
+.palette__grip {
+  flex: none;
+  margin-right: 8px;
+  color: var(--ink-300);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+.palette__item:hover .palette__grip {
+  opacity: 1;
+}
+
+/* ---------- Messages ---------- */
+
+.toasts {
+  position: fixed;
+  left: 50%;
+  bottom: 52px;
+  translate: -50% 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(520px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+/* With several things selected, their bar for aligning and spreading stands at the foot of the canvas, 46 to 88 pixels up
+   from the foot of the window, where a message would land over its middle buttons. The messages stand above the bar. */
+.app:has(.selection-bar) .toasts {
+  bottom: 96px;
+}
+
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 100%;
+  padding: 10px 10px 10px 12px;
+  border-radius: var(--radius-m);
+  background: var(--toast-bg);
+  color: var(--toast-text);
+  box-shadow: var(--shadow-l);
+  font-size: var(--text-l);
+  line-height: 1.45;
+  animation: toast-in var(--dur) var(--ease);
+}
+
+.toast.is-error {
+  --toast-bg: var(--panel);
+  --toast-text: var(--ink-900);
+  border: 1px solid color-mix(in srgb, var(--high) 45%, var(--line));
+}
+
+.toast__icon {
+  flex: none;
+  margin-top: 1px;
+}
+
+.toast.is-error .toast__icon {
+  color: var(--high);
+}
+
+.toast.is-success .toast__icon {
+  color: var(--accent);
+}
+
+.toast__body {
+  min-width: 0;
+  flex: 1;
+}
+
+.toast__message {
+  margin: 0;
+  font-weight: 600;
+}
+
+.toast__detail {
+  margin: 4px 0 0;
+  color: color-mix(in srgb, var(--toast-text) 72%, transparent);
+  font-weight: 400;
+  white-space: pre-line;
+  max-height: 7.5em;
+  overflow: auto;
+}
+
+.toast__action {
+  margin-top: 6px;
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--toast-text) 32%, transparent);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  font-size: var(--text-m);
+  font-weight: 650;
+  color: var(--toast-text);
+}
+
+.toast__action:hover {
+  background: color-mix(in srgb, var(--toast-text) 12%, transparent);
+}
+
+.toast__close {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: inherit;
+  opacity: 0.6;
+}
+
+.toast__close:hover {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+/* ---------- Popovers: the help sheet and the packs menu ---------- */
+
+.popover-anchor {
+  position: relative;
+}
+
+/* While a sheet is open its button says everything the tooltip would, and the tooltip would stick out from behind it. */
+.popover-anchor.is-open .icon-button::after {
+  display: none;
+}
+
+.popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 340px;
+  max-height: calc(100vh - 70px);
+  overflow-y: auto;
+  padding: 16px 18px;
+  border-radius: var(--radius-l);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-l);
+  z-index: 40;
+  animation: popover-in var(--dur-fast) var(--ease);
+}
+
+.popover--wide {
+  width: 400px;
+}
+
+@keyframes popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.popover__title {
+  margin: 0 0 10px;
+  font-size: var(--text-xl);
+  font-weight: 650;
+}
+
+.popover__text {
+  margin: 0 0 12px;
+  font-size: var(--text-l);
+  line-height: 1.5;
+  color: var(--ink-500);
+}
+
+.help__search {
+  margin-bottom: 4px;
+}
+
+.help__shortcuts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.help__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.help__row:last-child {
+  border-bottom: 0;
+}
+
+.help__action {
+  color: var(--ink-700);
+}
+
+.help__keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  text-align: right;
+}
+
+.help__or {
+  margin: 0 6px 0 4px;
+  font-size: var(--text-xs);
+  color: var(--ink-500);
+}
+
+/* A short list of choices, as in the theme menu. */
+.menu {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.menu__option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  text-align: left;
+}
+
+.menu__option:hover,
+.menu__option:focus-visible {
+  background: var(--panel-quiet);
+}
+
+.menu__option.is-chosen {
+  background: var(--accent-soft);
+}
+
+.menu__label {
+  font-size: var(--text-l);
+  font-weight: 600;
+  color: var(--ink-900);
+}
+
+.menu__option.is-chosen .menu__label {
+  color: var(--accent-strong);
+}
+
+.menu__hint {
+  font-size: var(--text-m);
+  color: var(--ink-500);
+}
+
+/* The rows of the More sheet: what a row does, and at its end the keys that do the same. */
+.more {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.more__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  text-align: left;
+}
+
+.more__row:hover,
+.more__row:focus-visible {
+  background: var(--panel-quiet);
+}
+
+/* The words of a row, one under the other when there are more: the name, then a few words on what it does. */
+.more__text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.more__keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  font-size: var(--text-xs);
+  color: var(--ink-500);
+}
+
+/* The way back from a page of the sheet to its rows. */
+.more__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 0 8px;
+  padding: 4px 8px 4px 5px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  font-size: var(--text-m);
+  font-weight: 600;
+  color: var(--ink-500);
+}
+
+.more__back:hover,
+.more__back:focus-visible {
+  background: var(--panel-quiet);
+  color: var(--ink-900);
+}
+
+.help__heading {
+  margin: 16px 0 8px;
+  font-size: var(--text-m);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-500);
+}
+
+.help__legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--ink-700);
+}
+
+.legend-line {
+  display: inline-block;
+  vertical-align: middle;
+  width: 34px;
+  height: 0;
+  margin-right: 8px;
+  border-top: 2px solid var(--link);
+}
+
+.legend-line--sync {
+  border-top-style: solid;
+}
+
+.legend-line--async {
+  border-top-style: dashed;
+}
+
+/* The mark of another diagram, as it sits on a block, in the legend beside the lines. */
+.legend-mark {
+  display: inline-flex;
+  justify-content: center;
+  width: 34px;
+  margin-right: 8px;
+  vertical-align: middle;
+}
+
+.legend-mark .opens-marker {
+  cursor: default;
+}
+
+.popover__foot {
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: var(--text-m);
+  color: var(--ink-500);
+}
+
+/* ---------- Packs menu ---------- */
+
+.packs {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pack {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-m);
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+
+.pack--unavailable {
+  background: var(--panel-quiet);
+  border-style: dashed;
+}
+
+.pack__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.pack__name {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: var(--text-l);
+  font-weight: 650;
+  color: var(--ink-900);
+}
+
+.pack__version {
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--ink-500);
+  font-variant-numeric: tabular-nums;
+}
+
+.pack__description {
+  font-size: var(--text-m);
+  line-height: 1.45;
+  color: var(--ink-500);
+}
+
+.pack__problem {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  margin-top: 3px;
+  font-size: var(--text-m);
+  line-height: 1.4;
+  color: var(--high);
+}
+
+.pack__problem svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.pack .switch {
+  margin-top: 3px;
+}
+
+.pack .switch:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.pack__off {
+  margin-top: 4px;
+  font-size: var(--text-m);
+  font-weight: 600;
+  color: var(--ink-500);
+}
+
+.pack__legend {
+  font-weight: 600;
+  color: var(--ink-700);
+}
+
+kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-xs);
+  background: var(--panel-quiet);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--ink-700);
+}
+
+/* ---------- Narrow windows ---------- */
+
+@media (max-width: 1180px) {
+  .topbar__name {
+    display: none;
+  }
+}
+
+/* Both panels still fit on a small window, a little slimmer, so the canvas keeps some room. */
+@media (max-width: 980px) {
+  :root {
+    --palette-w: 204px;
+    --panel-w: 288px;
+  }
+}
+
+/* ---------- Finding a block in the palette ---------- */
+
+.palette__hint {
+  margin: -6px 0 10px;
+  padding: 0 4px;
+}
+
+.palette__search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  margin: 0 0 10px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel-quiet);
+  color: var(--ink-500);
+}
+
+.palette__search:focus-within {
+  border-color: var(--accent);
+  background: var(--panel);
+  color: var(--ink-500);
+}
+
+.palette__search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  outline: none;
+  font-size: var(--text-l);
+  color: var(--ink-900);
+}
+
+.palette__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.palette__detail {
+  font-size: var(--text-xs);
+  color: var(--ink-500);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Why a block is suggested is the point of suggesting it, so it is not cut off after one line: it takes up to two. */
+.palette__group--next .palette__detail {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.palette__empty {
+  margin: 0;
+  padding: 0 8px;
+  font-size: var(--text-l);
+  color: var(--ink-500);
+}
+
+/* Collapsed to its icons: the canvas gets the room. */
+.palette--compact {
+  width: 60px;
+  padding: 0 6px 20px;
+}
+
+.palette--compact .palette__header {
+  margin: 0 -6px 10px;
+  padding: 12px 6px 0;
+}
+
+.palette--compact .palette__bar {
+  justify-content: center;
+  padding: 0;
+}
+
+.palette--compact .panel-title,
+.palette--compact .palette__text,
+/* No tooltip fits in a column this narrow. */
+.palette--compact .icon-button::after {
+  display: none;
+}
+
+/* The category names would not fit, so the groups are marked with a line instead. */
+.palette--compact .palette__category {
+  display: none;
+}
+
+.palette--compact .palette__group + .palette__group {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.palette--compact .palette__button {
+  justify-content: center;
+  padding: 0;
+}
+
+.palette--compact .palette__grip {
+  display: none;
+}
+
+.palette--compact .palette__button {
+  height: 44px;
+}
+
+.palette--compact .palette__icon {
+  width: 36px;
+  height: 36px;
+}
+
+/* A tool button for the tool in use. */
+.icon-button.is-active {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+/* What the next click does with the connect tool. */
+.statusbar__hint {
+  flex: none;
+  color: var(--accent-strong);
+}
+
+/*
+ * The keys of the tools, said while nothing else is being done. They are there to be picked up over time and not to be
+ * looked at, so they are as quiet as the rest of the line. The tools have no buttons on the canvas: Shift-drag, Space-drag
+ * and Shift+L are the ways to them.
+ */
+.statusbar__hint--quiet {
+  color: var(--ink-500);
+}
+
+/* A short line has room for the counts and the zoom. The keys are in the help sheet, under ? . */
+@media (max-width: 1180px) {
+  .statusbar__hint--quiet {
+    display: none;
+  }
+}
+
+/* ---------- The name of the open diagram, and the list of diagrams ---------- */
+
+.topbar__diagram {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 280px;
+  height: 30px;
+  margin-left: 6px;
+  padding: 0 8px 0 10px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--ink-900);
+  font-size: var(--text-l);
+  font-weight: 650;
+}
+
+.topbar__diagram:hover,
+.popover-anchor.is-open .topbar__diagram {
+  background: var(--panel-quiet);
+}
+
+.topbar__diagram-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topbar__diagram svg {
+  flex: none;
+  color: var(--ink-400);
+}
+
+/* The diagrams above the open one, each a way back to it. The open diagram's name follows, so the line reads as a path. */
+.topbar__trail {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.topbar__stop {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.topbar__crumb {
+  max-width: 180px;
+  height: 26px;
+  padding: 0 6px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--ink-500);
+  font-size: var(--text-m);
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topbar__crumb:hover,
+.topbar__crumb:focus-visible {
+  background: var(--panel-quiet);
+  color: var(--ink-900);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  outline: none;
+}
+
+.topbar__crumb-arrow {
+  color: var(--ink-500);
+  font-size: var(--text-m);
+}
+
+/* A sheet that opens from something on the left grows to the right. */
+.popover--left {
+  left: 0;
+  right: auto;
+}
+
+.popover--diagrams {
+  width: 380px;
+}
+
+.diagrams {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.diagrams__row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: var(--radius-s);
+}
+
+.diagrams__row:hover {
+  background: var(--panel-quiet);
+}
+
+.diagrams__open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 7px 8px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.diagrams__open:disabled {
+  cursor: default;
+}
+
+.diagrams__name {
+  max-width: 100%;
+  font-size: var(--text-l);
+  font-weight: 600;
+  color: var(--ink-900);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.diagrams__row.is-current .diagrams__name {
+  color: var(--accent-strong);
+}
+
+.diagrams__when {
+  font-size: var(--text-xs);
+  color: var(--ink-500);
+}
+
+/* Changing and deleting wait for the pointer, so the names stay calm. */
+.diagrams__row > .icon-button {
+  opacity: 0;
+  margin-right: 4px;
+}
+
+.diagrams__row:hover > .icon-button,
+.diagrams__row:focus-within > .icon-button {
+  opacity: 1;
+}
+
+.diagrams__rename {
+  flex: 1;
+  margin: 4px 0 4px 6px;
+}
+
+.diagrams__row.is-confirming {
+  padding: 6px 6px 6px 10px;
+}
+
+.diagrams__ask {
+  flex: 1;
+  font-size: var(--text-m);
+  line-height: 1.4;
+  color: var(--ink-700);
+}
+
+.diagrams__choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: var(--panel);
+  font-size: var(--text-m);
+  font-weight: 600;
+  color: var(--ink-700);
+}
+
+.diagrams__choice:hover {
+  color: var(--ink-900);
+}
+
+.diagrams__choice.is-danger {
+  color: var(--high);
+}
+
+.diagrams__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.diagrams__action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  font-size: var(--text-l);
+  font-weight: 500;
+  color: var(--ink-900);
+  text-align: left;
+  white-space: nowrap;
+}
+
+/* An action whose name is too long for half the width. */
+.diagrams__action--wide {
+  grid-column: 1 / -1;
+}
+
+.diagrams__action:hover {
+  background: var(--panel-quiet);
+}
+
+.diagrams__action svg {
+  color: var(--ink-500);
+}
+
+/* ---------- A file dragged over the page ---------- */
+
+.drop-hint {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--accent);
+  background: color-mix(in srgb, var(--canvas) 82%, transparent);
+  pointer-events: none;
+}
+
+.drop-hint p {
+  padding: 14px 22px;
+  border-radius: var(--radius-l);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-l);
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  color: var(--ink-900);
+}
+
+/* ---------- A sheet over everything, for a choice with a few options ---------- */
+
+.dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: color-mix(in srgb, var(--ink-900) 30%, transparent);
+  animation: fade-in var(--dur-fast) var(--ease);
+}
+
+.dialog__card {
+  width: 440px;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--raised);
+  box-shadow: var(--shadow-l);
+  animation: popover-in var(--dur-fast) var(--ease);
+  outline: none;
+}
+
+.dialog__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.dialog__title {
+  margin: 0;
+  font-size: var(--text-2xl);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.dialog__text {
+  margin: 0;
+  font-size: var(--text-xl);
+  line-height: 1.5;
+  color: var(--ink-700);
+}
+
+.dialog__form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* A yes-or-no choice in a dialog, in a sentence. */
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: var(--text-m);
+  line-height: 1.5;
+  color: var(--ink-700);
+  cursor: pointer;
+}
+
+.choice input {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 1px 0 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.dialog__spacer {
+  flex: 1;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog,
+  .dialog__card {
+    animation: none;
+  }
+}
+
+/* Presenting: no top bar and no status line, so the canvas has the whole window. */
+.app--presenting {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+/* A wider card, for a choice with a preview beside it. */
+.dialog__card--wide {
+  width: min(860px, 100%);
+}
+
+/* ---------- A narrow window ---------- */
+
+/* Under 900px there is not room for two panels beside the canvas. The blocks panel shrinks to a rail of
+   icons (the app adds the class for it), and the review panel floats over the canvas, which keeps its width. */
+@media (max-width: 899px) {
+  .app__body {
+    position: relative;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .app__canvas {
+    grid-column: 2;
+  }
+
+  .inspector {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 12;
+    box-shadow: var(--shadow-l);
+  }
+
+  /* The panel floats over the right of the canvas here, so what sits in the middle of the canvas, or in its
+     corner, is moved into the part of the canvas that is left on show. */
+  .app__body:has(> .inspector) .canvas-play {
+    left: calc(50% - var(--panel-w) / 2);
+  }
+
+  .app__body:has(> .inspector) .canvas__minimap {
+    margin-right: calc(var(--panel-w) + 15px);
+  }
+}
+
+/* The bar holds more than a window this narrow has room for on one line: its actions go on to a second. */
+@media (max-width: 979px) {
+  .app {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+
+  .topbar {
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    padding: 6px 12px 6px 16px;
+  }
+}

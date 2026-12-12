@@ -1,0 +1,468 @@
+import { describe, expect, it } from 'vitest'
+import { core } from '../packs/core/manifest.ts'
+import type { PackManifest } from '../packs/types.ts'
+import { edge, model, node } from '../testing/fixtures.ts'
+import type { Model, ModelNode } from './types.ts'
+import { emptyModel, nextId } from './defaults.ts'
+import { addGroup } from './groups.ts'
+import {
+  addBlock,
+  addConnection,
+  moveBlocks,
+  removeElements,
+  removeGroup,
+  resizeBlock,
+  setDismissed,
+  setPackActive,
+  ungroup,
+  updateBlock,
+  updateBlocks,
+  updateConnection,
+  updateConnections,
+  updateEdge,
+} from './ops.ts'
+
+const packs = [core]
+
+describe('addBlock', () => {
+  it('adds a block with the default properties, a readable id and name, and a place on the canvas', () => {
+    const next = addBlock(emptyModel(), 'database', { x: 100, y: 50 }, packs)
+
+    expect(next.nodes).toEqual([{ id: 'db1', type: 'database', name: 'Database 1', props: { replicas: 1, backups: false, stateful: true } }])
+    expect(next.layout).toEqual({ db1: { x: 100, y: 50, w: 200, h: 64 } })
+  })
+
+  it('numbers the next block of a type after the ones already there', () => {
+    const first = addBlock(emptyModel(), 'service', { x: 0, y: 0 }, packs)
+    const second = addBlock(first, 'service', { x: 300, y: 0 }, packs)
+
+    expect(second.nodes.map((n) => [n.id, n.name])).toEqual([
+      ['svc1', 'Service 1'],
+      ['svc2', 'Service 2'],
+    ])
+  })
+
+  it('reuses the number of a block that was removed', () => {
+    const two = addBlock(addBlock(emptyModel(), 'service', { x: 0, y: 0 }, packs), 'service', { x: 300, y: 0 }, packs)
+    const withoutFirst = removeElements(two, ['svc1'], [])
+
+    expect(addBlock(withoutFirst, 'service', { x: 600, y: 0 }, packs).nodes.map((n) => n.id)).toEqual(['svc2', 'svc1'])
+  })
+
+  it('nudges a block off the one it was dropped exactly on top of', () => {
+    const first = addBlock(emptyModel(), 'service', { x: 100, y: 50 }, packs)
+
+    expect(addBlock(first, 'service', { x: 100, y: 50 }, packs).layout.svc2).toEqual({ x: 128, y: 78, w: 200, h: 64 })
+  })
+
+  it('gives a block from no known pack empty properties and an id from its type', () => {
+    const next = addBlock(emptyModel(), 'mainframe', { x: 0, y: 0 }, packs)
+
+    expect(next.nodes).toEqual([{ id: 'mainframe1', type: 'mainframe', name: 'Mainframe 1', props: {} }])
+  })
+
+  it('leaves the model it was given untouched', () => {
+    const before = emptyModel()
+
+    addBlock(before, 'service', { x: 0, y: 0 }, packs)
+
+    expect(before).toEqual(emptyModel())
+  })
+})
+
+describe('addConnection', () => {
+  it('adds a connection with the default properties and the next free id', () => {
+    const withBlocks = addBlock(addBlock(emptyModel(), 'service', { x: 0, y: 0 }, packs), 'database', { x: 300, y: 0 }, packs)
+
+    const next = addConnection(withBlocks, 'svc1', 'db1', packs)
+
+    expect(next.edges).toEqual([{ id: 'e1', from: 'svc1', to: 'db1', props: { call: 'sync', timeoutMs: null, retries: 0, circuitBreaker: false } }])
+    expect(addConnection(next, 'db1', 'svc1', packs).edges.map((e) => e.id)).toEqual(['e1', 'e2'])
+  })
+
+  it('adds nothing when the two blocks are already joined just so, and a second one once the first is changed', () => {
+    const withBlocks = addBlock(addBlock(emptyModel(), 'service', { x: 0, y: 0 }, packs), 'database', { x: 300, y: 0 }, packs)
+    const joined = addConnection(withBlocks, 'svc1', 'db1', packs)
+
+    // Joined the same way round, with nothing set: the diagram is handed back as it was.
+    expect(addConnection(joined, 'svc1', 'db1', packs)).toBe(joined)
+
+    // The other way round is another connection.
+    expect(addConnection(joined, 'db1', 'svc1', packs).edges).toHaveLength(2)
+
+    // Once the first one carries something else, joining again adds one with the defaults.
+    const asyncCall = updateConnection(joined, 'e1', { call: 'async' })
+    expect(addConnection(asyncCall, 'svc1', 'db1', packs).edges.map((e) => [e.id, e.props.call])).toEqual([
+      ['e1', 'async'],
+      ['e2', 'sync'],
+    ])
+    // A label or another line makes a connection its own as well.
+    expect(addConnection(updateEdge(joined, 'e1', { label: 'orders' }), 'svc1', 'db1', packs).edges).toHaveLength(2)
+  })
+})
+
+describe('updateBlock', () => {
+  it('changes a property and leaves the rest alone', () => {
+    const next = updateBlock(model([node('svc', 'service', { instances: 1, stateless: true })]), 'svc', { props: { instances: 3 } })
+
+    expect(next.nodes[0]?.props).toEqual({ instances: 3, stateless: true })
+  })
+
+  it('can set a property to nothing', () => {
+    const next = updateBlock(model([node('cache', 'cache', { ttlSeconds: 60 })]), 'cache', { props: { ttlSeconds: null } })
+
+    expect(next.nodes[0]?.props.ttlSeconds).toBeNull()
+  })
+
+  it('can remove a property at the same time as it changes another', () => {
+    const next = updateBlock(model([node('db1', 'database', { replicas: 1, region: 'eu-west' })]), 'db1', { props: { replicas: 3 }, removeProps: ['region'] })
+
+    expect(next.nodes[0]?.props).toEqual({ replicas: 3 })
+  })
+
+  it('renames and annotates', () => {
+    const next = updateBlock(model([node('svc', 'service')]), 'svc', { name: 'Orders API', notes: 'Owned by checkout.' })
+
+    expect(next.nodes[0]).toMatchObject({ name: 'Orders API', notes: 'Owned by checkout.' })
+  })
+
+  it('locks and unlocks, and leaves unlocked out of the file', () => {
+    const locked = updateBlock(model([node('svc', 'service')]), 'svc', { locked: true })
+    expect(locked.nodes[0]?.locked).toBe(true)
+
+    const unlocked = updateBlock(locked, 'svc', { locked: false })
+    expect(unlocked.nodes[0]).toEqual(node('svc', 'service'))
+  })
+
+  it('makes a block a stand-in for one in another diagram, and a block of this diagram again', () => {
+    const standIn = updateBlock(model([node('svc', 'service')]), 'svc', { standIn: true })
+    expect(standIn.nodes[0]?.standIn).toBe(true)
+
+    expect(updateBlock(standIn, 'svc', { standIn: false }).nodes[0]).toEqual(node('svc', 'service'))
+  })
+
+  it('has a block open another diagram, and stops it doing so, leaving nothing in the file', () => {
+    const linked = updateBlock(model([node('svc', 'service')]), 'svc', { opens: 'dk2j4' })
+    expect(linked.nodes[0]?.opens).toBe('dk2j4')
+
+    expect(updateBlock(linked, 'svc', { opens: null }).nodes[0]).toEqual(node('svc', 'service'))
+  })
+})
+
+describe('taking a property away', () => {
+  const stored = model([node('db1', 'database', { replicas: 2, region: 'eu-west' })], [edge('db1', 'db1', { call: 'async', purpose: 'reports' })])
+
+  it('removes it from a block, as if it had never been stored', () => {
+    expect(updateBlock(stored, 'db1', { removeProps: ['region'] }).nodes[0]?.props).toEqual({ replicas: 2 })
+  })
+
+  it('removes it from a connection', () => {
+    expect(updateConnection(stored, 'db1->db1', {}, ['purpose']).edges[0]?.props).toEqual({ call: 'async' })
+  })
+})
+
+describe('updateConnection', () => {
+  it('changes the properties of one connection', () => {
+    const next = updateConnection(model([], [edge('svc', 'db', { call: 'sync', retries: 0 })]), 'svc->db', { retries: 2 })
+
+    expect(next.edges[0]?.props).toEqual({ call: 'sync', retries: 2 })
+  })
+})
+
+describe('updateBlocks', () => {
+  it('changes the blocks named, and only those', () => {
+    const next = updateBlocks(model([node('svc1', 'service'), node('svc2', 'service'), node('db1', 'database')]), ['svc1', 'svc2'], { props: { instances: 4 } })
+
+    expect(next.nodes.map((n) => n.props.instances)).toEqual([4, 4, undefined])
+  })
+
+  it('takes a property away from every block named', () => {
+    const next = updateBlocks(model([node('svc1', 'service', { instances: 4 }), node('svc2', 'service', { instances: 4 })]), ['svc1', 'svc2'], { removeProps: ['instances'] })
+
+    expect(next.nodes.map((n) => n.props)).toEqual([{}, {}])
+  })
+
+  it('leaves the model it was given untouched', () => {
+    const before = model([node('svc1', 'service')])
+    updateBlocks(before, ['svc1'], { props: { instances: 4 } })
+    expect(before).toEqual(model([node('svc1', 'service')]))
+  })
+})
+
+describe('updateConnections', () => {
+  it('changes the connections named, and only those', () => {
+    const before = model([node('a', 'service'), node('b', 'service'), node('c', 'service')], [edge('a', 'b'), edge('b', 'c')])
+
+    const next = updateConnections(before, ['a->b'], { timeoutMs: 2000 })
+
+    expect(next.edges.map((e) => e.props.timeoutMs)).toEqual([2000, undefined])
+  })
+})
+
+describe('nextId', () => {
+  it('gives an id that nothing in the diagram refers to, not even a dismissed question', () => {
+    const before = model([node('svc1', 'service')], [], ['core-no-timeout:svc3'])
+
+    expect(nextId(before, 'svc')).toBe('svc2')
+    expect(nextId(model([], [], ['core-no-timeout:svc1']), 'svc')).toBe('svc2')
+  })
+})
+
+describe('moveBlocks', () => {
+  it('moves the listed blocks to new positions and nothing else', () => {
+    const next = moveBlocks(model([node('a', 'service'), node('b', 'service')]), [{ id: 'a', x: 10, y: 20 }])
+
+    expect(next.layout).toEqual({ a: { x: 10, y: 20, w: 200, h: 64 }, b: { x: 240, y: 0, w: 200, h: 64 } })
+    expect(next.nodes).toEqual(model([node('a', 'service'), node('b', 'service')]).nodes)
+  })
+})
+
+describe('resizeBlock', () => {
+  it('changes the size of a block and keeps its position', () => {
+    expect(resizeBlock(model([node('db', 'database')]), 'db', { w: 320, h: 120 }).layout.db).toEqual({ x: 0, y: 0, w: 320, h: 120 })
+  })
+})
+
+describe('removeElements', () => {
+  it('removes blocks, their positions and every connection touching them', () => {
+    const next = removeElements(model([node('a', 'service'), node('b', 'service'), node('c', 'cache')], [edge('a', 'b'), edge('c', 'a'), edge('b', 'c')]), ['a'], [])
+
+    expect(next.nodes.map((n) => n.id)).toEqual(['b', 'c'])
+    expect(next.edges.map((e) => e.id)).toEqual(['b->c'])
+    expect(Object.keys(next.layout)).toEqual(['b', 'c'])
+  })
+
+  it('removes only the connections it is asked to remove', () => {
+    const next = removeElements(model([node('a', 'service'), node('b', 'service'), node('c', 'cache')], [edge('a', 'b'), edge('b', 'c')]), [], ['a->b'])
+
+    expect(next.edges.map((e) => e.id)).toEqual(['b->c'])
+    expect(next.nodes).toHaveLength(3)
+  })
+
+  it('drops the questions that were dismissed for what it removes', () => {
+    const next = removeElements(model([node('a', 'service'), node('b', 'service')], [edge('a', 'b')], ['core-no-timeout:a->b', 'core-db-no-replica:b']), ['a'], [])
+
+    expect(next.dismissed).toEqual(['core-db-no-replica:b'])
+  })
+})
+
+/* A zone holding a database and a smaller group, itself holding an archive store; a service outside. */
+const nested = () => {
+  const zone: ModelNode = node('zone', 'group', { kind: 'zone' })
+  const vault: ModelNode = { ...node('vault', 'group'), parent: 'zone' }
+  const db: ModelNode = { ...node('db', 'database'), parent: 'zone' }
+  const archive: ModelNode = { ...node('archive', 'database'), parent: 'vault' }
+  const m = model([zone, vault, db, archive, node('svc', 'service')], [edge('svc', 'db'), edge('db', 'archive')], ['core-db-no-replica:archive'])
+  return {
+    ...m,
+    layout: {
+      zone: { x: 200, y: 100, w: 400, h: 240 },
+      vault: { x: 240, y: 40, w: 120, h: 120 },
+      db: { x: 40, y: 60, w: 200, h: 64 },
+      archive: { x: 20, y: 30, w: 80, h: 48 },
+      svc: { x: 0, y: 0, w: 200, h: 64 },
+    },
+  }
+}
+const where = (m: Model) => m.nodes.map((block) => [block.id, block.parent ?? 'top level', m.layout[block.id] && [m.layout[block.id]!.x, m.layout[block.id]!.y]])
+
+describe('removing a group', () => {
+  it('never takes what is inside a group with it unless that is named too: it goes up to the nearest group that stays', () => {
+    const next = removeElements(nested(), ['zone'], [])
+
+    expect(where(next)).toEqual([
+      ['vault', 'top level', [440, 140]],
+      ['db', 'top level', [240, 160]],
+      // Still inside the group that stayed, so still where it was relative to it.
+      ['archive', 'vault', [20, 30]],
+      ['svc', 'top level', [0, 0]],
+    ])
+    expect(next.edges.map((e) => e.id)).toEqual(['svc->db', 'db->archive'])
+  })
+
+  it('keeps going up past every group that is removed', () => {
+    expect(where(removeElements(nested(), ['zone', 'vault'], []))).toEqual([
+      ['db', 'top level', [240, 160]],
+      ['archive', 'top level', [460, 170]],
+      ['svc', 'top level', [0, 0]],
+    ])
+  })
+
+  it('removes a group with everything in it when asked, and the connections and dismissed questions too', () => {
+    const next = removeGroup(nested(), 'zone', false)
+
+    expect(next.nodes.map((block) => block.id)).toEqual(['svc'])
+    expect(next.edges).toEqual([])
+    expect(next.layout).toEqual({ svc: { x: 0, y: 0, w: 200, h: 64 } })
+    expect(next.dismissed).toEqual([])
+  })
+
+  it('opens a group: what is inside goes up one level and keeps its place on the canvas', () => {
+    const next = removeGroup(nested(), 'zone', true)
+
+    expect(where(next)).toEqual(where(removeElements(nested(), ['zone'], [])))
+    expect(removeGroup(next, 'vault', true).nodes.map((block) => block.id)).toEqual(['db', 'archive', 'svc'])
+  })
+
+  it('opens several groups at once, from the outside in', () => {
+    const next = ungroup(nested(), ['zone', 'vault'])
+
+    expect(where(next)).toEqual([
+      ['db', 'top level', [240, 160]],
+      ['archive', 'top level', [460, 170]],
+      ['svc', 'top level', [0, 0]],
+    ])
+  })
+
+  it('moves what was inside up into the group around the one opened', () => {
+    const next = ungroup(nested(), ['vault'])
+
+    expect(where(next)).toEqual([
+      ['zone', 'top level', [200, 100]],
+      ['db', 'zone', [40, 60]],
+      ['archive', 'zone', [260, 70]],
+      ['svc', 'top level', [0, 0]],
+    ])
+  })
+
+  it('changes nothing for a block that is not there', () => {
+    const m = nested()
+
+    expect(removeGroup(m, 'nowhere', true)).toBe(m)
+    expect(ungroup(m, ['svc'])).toBe(m)
+  })
+})
+
+describe('adding into a group', () => {
+  it('puts a new block inside the group its middle is dropped in', () => {
+    const zoned = addGroup(emptyModel(), { x: 200, y: 100 })
+    const next = addBlock(zoned, 'service', { x: 300, y: 180 }, packs)
+
+    expect(next.nodes.at(-1)).toMatchObject({ id: 'svc1', parent: 'grp1' })
+    expect(next.layout.svc1).toEqual({ x: 100, y: 80, w: 200, h: 64 })
+  })
+
+  it('adds an empty group in place of a block, at the larger size', () => {
+    const next = addBlock(emptyModel(), 'group', { x: 0, y: 600 }, packs)
+
+    expect(next.nodes).toEqual([{ id: 'grp1', type: 'group', name: 'Group 1', props: { kind: 'generic' } }])
+    expect(next.layout).toEqual({ grp1: { x: 0, y: 600, w: 480, h: 320 } })
+  })
+})
+
+describe('setDismissed', () => {
+  const dismissedOnce = model([node('a', 'service')], [], ['core-no-timeout:a'])
+
+  it('adds the key of a finding', () => {
+    expect(setDismissed(model([node('a', 'service')]), 'core-no-timeout:a', true).dismissed).toEqual(['core-no-timeout:a'])
+  })
+
+  it('does not add the same key twice', () => {
+    expect(setDismissed(dismissedOnce, 'core-no-timeout:a', true).dismissed).toEqual(['core-no-timeout:a'])
+  })
+
+  it('takes the key away again', () => {
+    expect(setDismissed(dismissedOnce, 'core-no-timeout:a', false).dismissed).toEqual([])
+  })
+})
+
+describe('a block from a pack that extends a core block', () => {
+  const records: PackManifest = {
+    id: 'records',
+    name: 'Records',
+    version: '1.0.0',
+    description: '',
+    palette: [{ type: 'records', label: 'Patient records', icon: 'records', colour: '#333333', category: 'Data', extends: 'database', defaults: { sealed: true }, props: [] }],
+  }
+
+  it('starts with the defaults of the core block and its own, and borrows the core block short id', () => {
+    const next = addBlock(emptyModel(), 'records', { x: 0, y: 0 }, [core, records])
+
+    expect(next.nodes).toEqual([{ id: 'db1', type: 'records', name: 'Patient records 1', props: { replicas: 1, backups: false, stateful: true, sealed: true } }])
+  })
+})
+
+describe('setPackActive', () => {
+  const privacy = { id: 'privacy', version: '1.0.0' }
+  const coreOnly = { id: 'core', version: '1.0.0' }
+
+  it('lists a pack that is switched on after core, with its version', () => {
+    expect(setPackActive(emptyModel(), privacy, true).packs).toEqual([coreOnly, privacy])
+  })
+
+  it('changes nothing for core, which is always on', () => {
+    const drawn = addBlock(emptyModel(), 'service', { x: 0, y: 0 }, [core])
+
+    expect(setPackActive(drawn, 'core', false)).toBe(drawn)
+    expect(setPackActive(drawn, 'core', true)).toBe(drawn)
+  })
+
+  it('takes the version that is installed when a pack is switched on again', () => {
+    const older = setPackActive(emptyModel(), { ...privacy, version: '0.9.0' }, true)
+
+    expect(setPackActive(older, privacy, true).packs).toEqual([coreOnly, privacy])
+  })
+
+  it('keeps the other packs and core, and keeps core when the last other one is switched off', () => {
+    const both = setPackActive(setPackActive(emptyModel(), privacy, true), { id: 'other', version: '2.0.0' }, true)
+
+    expect(both.packs).toEqual([coreOnly, privacy, { id: 'other', version: '2.0.0' }])
+    const privacyOff = setPackActive(both, privacy, false)
+    expect(privacyOff.packs).toEqual([coreOnly, { id: 'other', version: '2.0.0' }])
+
+    const allOff = setPackActive(setPackActive(both, 'privacy', false), 'other', false)
+    expect(allOff).toEqual(emptyModel())
+    expect(allOff.packs).toEqual([coreOnly])
+  })
+
+  it('leaves the blocks, their properties and the view alone', () => {
+    const drawn = addBlock(addBlock(emptyModel(), 'records', { x: 0, y: 0 }, [core]), 'service', { x: 300, y: 0 }, [core])
+
+    expect(setPackActive(drawn, privacy, true)).toEqual({ ...drawn, packs: [coreOnly, privacy] })
+  })
+
+  it('keeps the version a file gave core', () => {
+    const fromFile = { ...emptyModel(), packs: [{ id: 'core', version: '0.1.0' }] }
+
+    expect(setPackActive(fromFile, privacy, true).packs).toEqual([{ id: 'core', version: '0.1.0' }, privacy])
+  })
+})
+
+describe('updateEdge', () => {
+  const linked = model([node('svc', 'service'), node('db', 'database'), node('cache', 'cache')], [edge('svc', 'db', { call: 'async' })])
+
+  it('moves an end of a connection to another block', () => {
+    expect(updateEdge(linked, 'svc->db', { to: 'cache' })).toMatchObject({ edges: [{ id: 'svc->db', from: 'svc', to: 'cache', props: { call: 'async' } }] })
+    expect(updateEdge(linked, 'svc->db', { from: 'cache' })).toMatchObject({ edges: [{ from: 'cache', to: 'db' }] })
+    expect(updateEdge(linked, 'svc->db', { from: 'db', to: 'svc' })).toMatchObject({ edges: [{ from: 'db', to: 'svc' }] })
+  })
+
+  it('leaves the ends alone when one would be a block that is not there, or the block at the other end', () => {
+    expect(updateEdge(linked, 'svc->db', { to: 'nowhere' })).toBe(linked)
+    expect(updateEdge(linked, 'svc->db', { to: 'svc' })).toBe(linked)
+    expect(updateEdge(linked, 'svc->db', { from: 'db' })).toBe(linked)
+    expect(updateEdge(linked, 'gone', { to: 'cache' })).toBe(linked)
+  })
+
+  it('sets how the connection is drawn, and leaves that out again when it goes back to the usual way', () => {
+    const curved = updateEdge(linked, 'svc->db', { line: 'curved' })
+    expect(curved.edges[0]?.line).toBe('curved')
+    expect(updateEdge(curved, 'svc->db', { line: null }).edges[0]).toEqual(linked.edges[0])
+  })
+
+  it('keeps a label trimmed, and leaves it out when nothing is left of it', () => {
+    const labelled = updateEdge(linked, 'svc->db', { label: '  order events ' })
+    expect(labelled.edges[0]?.label).toBe('order events')
+    expect(updateEdge(labelled, 'svc->db', { label: '   ' }).edges[0]).toEqual(linked.edges[0])
+  })
+
+  it('changes properties at the same time when asked', () => {
+    expect(updateEdge(linked, 'svc->db', { props: { retries: 2 }, label: 'orders' }).edges[0]).toMatchObject({ label: 'orders', props: { call: 'async', retries: 2 } })
+  })
+})
+
+describe('emptyModel', () => {
+  it('is a valid diagram with nothing in it but the pack that is always on', () => {
+    expect(emptyModel()).toEqual({ version: 1, nodes: [], edges: [], layout: {}, dismissed: [], packs: [{ id: 'core', version: '1.0.0' }] })
+  })
+})

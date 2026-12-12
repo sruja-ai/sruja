@@ -1,0 +1,167 @@
+# Sruja
+
+[![Check](https://github.com/sruja-ai/sruja/actions/workflows/ci.yml/badge.svg)](https://github.com/sruja-ai/sruja/actions/workflows/ci.yml)
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#licence)
+
+A browser-only canvas for drawing a cloud backend system from building blocks. Connect the blocks,
+set a few properties, and a rule engine raises the design-review questions worth answering before
+the design meeting: what happens at ten times traffic, when the cache dies, when this call hangs.
+
+There is no backend and no sign-up, and nothing leaves the browser. A diagram is one JSON file:
+kept in the browser as you work, downloadable, and uploadable again unchanged.
+
+The specification this is built against is in [`docs/spec/`](docs/spec/README.md),
+[where the build stands](docs/build-status.md) says which of its stories are done, and
+[the choices made along the way](docs/decisions.md) say why things are as they are. Everything
+else is in [the docs index](docs/README.md).
+
+![The canvas, with the questions it raises](docs/images/review-tab.png)
+
+## Run it
+
+```sh
+npm install
+npm run dev        # opens http://localhost:5173
+```
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | The app, with hot reload. |
+| `npm test` | The unit tests, once. `npm run test:watch` keeps them running. |
+| `npm run build` | Type-check, then build into `dist/`. `npm run preview` serves that build. |
+| `npm run check` | Lint, type-check, tests and build. What a change should satisfy before it is called done. |
+| `npm run schema` | Write `src/model/schema.json` again after a change to the core pack. |
+| `npm run icons` | Write `public/favicon.ico` and the phone's icon again, from the one drawing of the mark, `public/favicon.svg`. |
+
+Sruja needs Node 24 or newer.
+
+Every package is here for one reason:
+
+| Package | Why |
+| --- | --- |
+| `react`, `react-dom` | The interface. |
+| `@xyflow/react` (React Flow) | The canvas: pan, zoom, dragging, selection. Used as it is, not forked. |
+| `zustand` | The model as one plain object in a store, which makes undo a matter of keeping earlier copies. |
+| `ajv` | Checks an opened file against the schema built from the packs. Fetched only when a file is opened. |
+| `lucide-react` | One set of icons (ISC licence) for the toolbar, the blocks and the questions. |
+| `vite`, `vitest`, `@vitejs/plugin-react` | Build, tests and hot reload. |
+| `typescript` | The native compiler, 7.0.2. |
+| `oxlint` | Linting. [Tooling](docs/decisions.md#tooling) says why. |
+
+## Use it
+
+| To | Do this |
+| --- | --- |
+| Add a block | Drag it from the left panel, click it, or start typing anywhere on the canvas to search for it. With one block selected, the new one lands beside it, joined to it. |
+| Connect two blocks | Drag from the dot on a block's right edge and drop anywhere on the other block. Let go on empty canvas to add a block right there, joined to the first. Or press `Shift+L` and click one block, then another. |
+| Change a connection's ends or look | Click it. Under Joins pick another block or swap the two ends; under Appearance choose how the line runs and give it a label. |
+| Say what a connection does | Click it. Under What it does, choose whether it calls and waits for an answer, sends a message or an event, takes them, reads, writes, or reads and writes. A sentence under Joins says what the arrow means, and the same is written on the line unless you give the connection a label. Protocol says how it is carried. A line that sends or takes is drawn dashed. |
+| Say how long a call waits | Click the connection. Under Timeout (ms), leave it empty until you have decided: the question about the call hanging is then a gentle one. Enter `0` if the call has no timeout at all, and the question is a firm one. |
+| Change a block | Click it. Its properties open on the right. |
+| Rename a block | Double-click it, or press Enter with it selected. |
+| Add a note | "Note" in the left panel, under Annotations, or type "note" on the canvas. It opens for writing at once: Enter starts a new line, Ctrl/Cmd+Enter or a click elsewhere finishes, and Escape puts back what was there. A note is drawn in the picture and left out of Mermaid. Nothing joins to it, and the rules ask nothing about it. |
+| Resize a block | Select it, then drag a corner or an edge. |
+| Select several | Hold Shift and drag on the canvas, Shift-click, or press `Shift+B` and drag a box on empty canvas. Ctrl/Cmd+A, or Select everything under **More** (top right), selects everything. |
+| Line blocks up | With several selected, use the bar under them to align or spread them out. Right-click for more: order, lock, copy. |
+| Put blocks in a group | Select them and press Ctrl/Cmd+G, or choose Group in the right-click menu. Or drag "Group" from the left panel onto the canvas. |
+| Move a block into or out of a group | Drag the block until its middle is inside the group, or outside it, and let go. The group lights up while the block is over it. |
+| Say what a group stands for | Click it and pick a Kind: Zone, Project, Network, Team or Group. Each has its own colour and line. |
+| Show stages as bands behind the diagram | The Layers tab on the right: add a layer, name it, choose whether its band runs down or across. Drag a block onto a band to put it in that layer, or pick the layer in the block's properties. Under **More** (top right), "Hide the layer bands" shows or hides them. |
+| Highlight one layer | Its eye button in the Layers tab. Everything else is dimmed until the eye is pressed again, or Escape. |
+| Take a group away | Select it and press Ctrl/Cmd+Shift+G. What is inside stays where it is. Deleting it asks whether the blocks inside go too. |
+| Find blocks that sit on top of each other | They get a dashed amber outline, and the status line says how many ("3 blocks overlap"). Click it to see them. The Review tab offers Move apart: each one goes down below what it covers, in one step that can be undone. |
+| Move around | Hold Space and drag, press `Shift+H` for the hand tool, or drag with the middle button. Press `1` to fit the diagram, or use the buttons at the foot of the canvas. |
+| Find a key | Press `?`, or choose Keyboard shortcuts under **More** (top right). A letter on its own always searches for a block; a tool is chosen with Shift and a letter. The tools have no buttons: the status line says their keys while nothing else is being done. |
+| Read the review | Every diagram opens on the Review tab. Each question is one card, with the most serious first. A question asked of several blocks says how many, and opens to list them: click a block to see it on the canvas, with its properties. The list is still open when you come back to the Review tab. |
+| Delete | Select, then press Delete or Backspace. |
+| Undo, redo | Ctrl/Cmd+Z; Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y. |
+| Put a question aside | The card's × button, which puts the whole question aside in one step; or the × beside one block in its list, which puts that one alone aside. "Show N put aside" at the end of the list brings them back. |
+| Keep several diagrams | The diagram's name at the top opens a list: new, open, rename, duplicate, delete. Each keeps its own view. A new diagram starts with the core blocks alone; "New with the same packs" starts one with the packs that are on. |
+| Open another diagram from a block | Click the marker on a block's corner, or select the block and press `Shift+O`. That diagram opens, and the header shows the way back: click a name there to return, landing on the block. |
+| Begin a diagram for a block | Click the block and, under Another diagram, choose "Start a new diagram for this block…", or right-click it. The new diagram opens with what feeds the block on the left, what it feeds on the right, and an empty frame for its parts. Lay it out by hand. |
+| Move a busy area to a diagram of its own | Select the blocks, then the last button in the bar under them, or "Move to a new diagram…" in the right-click menu. One group takes their place and opens the new diagram, and every connection to the rest is kept. Scenarios go on playing here: their steps light the group in place of the blocks. |
+| Keep a file, open a file | Download under **More** (top right), or in that list beside Open a file…. A file dropped anywhere on the page opens as a new diagram, and Ctrl/Cmd+S saves the open one as a file. When blocks open other diagrams, the file holds them all, and opens whole. |
+| Keep a picture, or Mermaid text | Export under **More** (top right), or in that list. SVG, PNG or Mermaid, with a choice of background and scale for the pictures, and of whether a picture carries a legend under it. The sheet shows what comes out before it is saved, and the Mermaid text can be copied from it. |
+| Show what the colours mean | "Legend" in the status line. It is off until you ask for it, and it stays on in a presentation. It is worked out from what is in the diagram, so it never disagrees with the drawing. |
+| Add blocks and questions for a domain | The Packs button in the top bar. |
+| Show or hide the panels, the layer bands or the mini-map | **More** (top right), under Show and hide. The mini-map is off until you switch it on, and the app remembers that. |
+| Change the theme | **More** (top right), under Theme: match the computer, light, dark or projector. |
+| Find what the top bar keeps | Six buttons stay on it: the diagram's name, Undo, Redo, Packs, Present and **More**. Everything else is under More, with its key beside it. Present is there only when the diagram has a scenario to play. |
+| See what comes after a block | Select it. The blocks panel leads with **Likely next**, each with its reason. Click one to add it beside the selected block, joined to it, in a clear spot. The box that opens from a block's dot puts them first too. |
+| Start from a piece | Under "Start from a piece" in the blocks panel, or on an empty canvas. The piece lands in the middle of the view. |
+| Start from an example | Examples under **More** (top right), the diagrams list, or an empty canvas: the order example, and the sample diagram of each pack that has one. It opens as a new diagram, or takes the place of an empty, unnamed one. |
+| Walk an audience through the diagram | The Flows tab on the right: Record a scenario, then click blocks on the canvas in the order things happen. Each click becomes a step with a line to edit. Hold Shift for a step that happens at the same time as the last. |
+| Show what happens when a step goes wrong | Choose a step and press "What if something goes wrong from here?". The new scenario plays the same steps up to there, then its own: record them, or start from "The call times out" or "The block it reaches is down". |
+| Present | The play button in the top bar, the one on the canvas, or Ctrl/Cmd+Enter. The screen fills with the diagram and a caption bar: click, Space or → goes on, ← goes back, the marks along the bottom jump to a step, and Esc leaves. F stops the view following each step. While presenting, no message and no question count is on show; what was unread is there again afterwards. |
+| Go into another diagram while presenting | In the Flows tab, a step that lights a block with a marker has "Go into “…”" under it: the talk closes in on the block, shows that diagram, and comes back on the next step. Or click a marker while recording, or during the talk. To come back sooner, use Next or Back, the bar's button, or the marker of a block that opens the diagram you came from. |
+| Use the layers a pack brings | The Layers tab offers them in one click while that pack is on and the diagram lacks them, such as "Add 6 layers from GCP data lake". |
+
+Everything is saved in the browser as you work. A reload brings back the open diagram, its view, the
+theme, whether the mini-map is on, its undo steps, and the way back to it when a block led there.
+
+Messages belong to the diagram they are about. One that says something went wrong stays until it is
+read, and goes when another diagram is opened or a new one is started. The same message is never
+shown twice over: the one that came later takes the first one's place.
+
+## Packs
+
+Blocks, properties and rules all come from packs. Three ship with the app.
+
+| Pack | What it adds |
+| --- | --- |
+| **Core cloud backend** | Always on. User, service, database, cache, queue, load balancer and external system, their properties, and five rules. |
+| **Healthcare and DPDP compliance** | Two blocks (patient record store, model or analytics), properties about personal data on every block and connection, and ten rules. Switch it on under **Packs**. |
+| **GCP data lake** | 24 blocks in seven categories, six layers, a starter with three zones, likely-next suggestions, seven questions and a sample diagram with five scenarios. Design prompts only: switch it on under **Packs**. |
+
+Switching a pack on or off is a change to the diagram like any other: it is saved with the diagram
+and it can be undone. Switching one off never removes a block. A block of a type the pack defined
+stays, drawn as a plain block with a warning.
+
+![A block's properties, with the section the healthcare pack adds](docs/images/pack-properties.png)
+
+How to write a pack is in [docs/packs.md](docs/packs.md), with the guidance-only note.
+
+## The diagram file
+
+A diagram is one JSON file: `nodes` and `edges` say what the system is, `layout` where each block
+sits, `packs` which packs it was drawn with, `flows` its scenarios. Every key is described in
+[docs/diagram-file.md](docs/diagram-file.md), and `src/model/schema.json` is the schema of the core
+pack alone, for editors and assistants.
+
+## How the code is arranged
+
+```
+src/
+  model/     The diagram as plain JSON: its types, defaults, schema, validation, and the operations that change a diagram.
+  rules/     The rule engine: what a rule and a finding are, and how a condition is evaluated. No rule lives here.
+  packs/     Everything that can differ between domains.
+    core/             The built-in pack: seven blocks, the group, the note, their properties, and its five rules, one file each.
+    healthcareIndia/  The healthcare pack, and its tests.
+    gcpDataLake/      The GCP data lake pack: its blocks, starter, suggestions, rules and sample diagram.
+  state/     The diagram store (model, questions, undo history), the UI store (selection, tab, messages) and the diagrams kept in the browser.
+  canvas/    React Flow: the surface, the block, the connection, the menu, and the translation to and from the model.
+  panels/    The blocks panel, the properties and questions panel, the toolbar, messages.
+  io/        Saving to the browser, download, upload, the example diagram, start-up and recovery.
+  styles/    Design tokens and base styles.
+```
+
+- The store holds the model, and the canvas is a view of it. Flow nodes and connections are derived
+  from the model on every change.
+- Every lasting change goes through one `commit`, which keeps the previous model for undo and asks
+  the rules again. So the questions are always about what is on screen.
+- A drag or a resize is one undo step. It is recorded when the gesture ends, and not at all if
+  nothing moved.
+- What is on screen but not in the diagram (the selection, the open tab, the theme, messages) lives
+  in a second store. It is never saved in the file and never in the history.
+- `model/`, `rules/` and `packs/` import nothing from React. They are plain TypeScript and pure
+  functions, tested in a node environment, and ready for an export format or an assistant later.
+
+## Contributing
+
+Changes are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says how to set up, what a change should
+satisfy before it is called done, and where to add a pack.
+
+## Licence
+
+Sruja is available under either the MIT Licence or the Apache Licence 2.0, at your choice. The text
+of each is here: [LICENSE-MIT](LICENSE-MIT) and [LICENSE-APACHE](LICENSE-APACHE).

@@ -1,0 +1,63 @@
+import { CircleCheck, CircleExclamationPoint, Info, X } from 'lucide-react'
+import { useEffect } from 'react'
+import { useUi } from '../state/ui.ts'
+import type { Toast } from '../state/ui.ts'
+
+/**
+ * Messages at the bottom of the screen. They go away on their own unless something went wrong. While an audience is
+ * watching, none is on show: a talk is the diagram and its caption. What was unread is there again when the talk is over.
+ */
+export function Toasts() {
+  const toasts = useUi((state) => state.toasts)
+  const presenting = useUi((state) => state.presenting !== null)
+  if (presenting) return null
+  return (
+    <div className="toasts" role="region" aria-label="Messages" aria-live="polite">
+      {toasts.map((toast) => (
+        <ToastItem key={toast.id} toast={toast} />
+      ))}
+    </div>
+  )
+}
+
+function ToastItem({ toast }: { toast: Toast }) {
+  const dismiss = () => useUi.getState().dismissToast(toast.id)
+
+  // A message about a problem stays until it is read; the rest go away after a few seconds.
+  useEffect(() => {
+    if (toast.tone === 'error') return
+    const timer = setTimeout(() => useUi.getState().dismissToast(toast.id), 6000)
+    return () => clearTimeout(timer)
+  }, [toast])
+
+  return (
+    <div className={`toast is-${toast.tone}`}>
+      {toast.tone === 'error' ? (
+        <CircleExclamationPoint size={16} className="toast__icon" aria-hidden="true" />
+      ) : toast.tone === 'success' ? (
+        <CircleCheck size={16} className="toast__icon" aria-hidden="true" />
+      ) : (
+        <Info size={16} className="toast__icon" aria-hidden="true" />
+      )}
+      <div className="toast__body">
+        <p className="toast__message">{toast.message}</p>
+        {toast.detail && <p className="toast__detail">{toast.detail}</p>}
+        {toast.action && (
+          <button
+            type="button"
+            className="toast__action"
+            onClick={() => {
+              toast.action?.run()
+              dismiss()
+            }}
+          >
+            {toast.action.label}
+          </button>
+        )}
+      </div>
+      <button type="button" className="toast__close" aria-label="Dismiss this message" onClick={dismiss}>
+        <X size={14} />
+      </button>
+    </div>
+  )
+}

@@ -1,0 +1,58 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createDiagramsState, useDiagrams } from '../state/diagrams.ts'
+import { createInitialState, useDiagram } from '../state/store.ts'
+import { useUi } from '../state/ui.ts'
+import { edge, model, node } from '../testing/fixtures.ts'
+
+// The top bar asks the canvas for its view only to move it. Nothing here has a canvas to move.
+vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import('@xyflow/react')>()), useReactFlow: () => ({}) }))
+
+// The bar is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
+vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
+
+import { moreItems } from './more.ts'
+import { Toolbar } from './Toolbar.tsx'
+
+/** A diagram with layers and a scenario to play: everything the top bar can react to is there. */
+const full = () => ({
+  ...model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1')]),
+  layers: [{ id: 'ingest', name: 'Ingestion', order: 0, orientation: 'column' as const }],
+  flows: [{ id: 'nightly', name: 'Nightly load', steps: [{ id: 's1', type: 'process' as const, caption: 'The service calls the store.', nodes: ['svc1'] }] }],
+})
+
+/** The name of every button on the bar itself: what is drawn before any sheet it can open. */
+const barButtons = (html: string) => [...html.slice(0, html.indexOf('role="dialog"') === -1 ? undefined : html.indexOf('role="dialog"')).matchAll(/<button\b[^>]*\baria-label="([^"]*)"/g)].map((match) => match[1])
+
+/** What each row of the open More sheet is called, in order. */
+const rowLabels = (html: string) => [...html.slice(html.indexOf('role="dialog"')).matchAll(/<span class="menu__label">([^<]*)<\/span>/g)].map((match) => match[1])
+
+describe('the top bar', () => {
+  beforeEach(async () => {
+    useDiagram.setState(createInitialState(), true)
+    await useDiagram.getState().open(full())
+    useDiagrams.setState(createDiagramsState(), true)
+    useUi.setState({ morePage: null, paletteOpen: true, panelOpen: true, layersShown: true, theme: 'system' })
+  })
+
+  it('has at most six buttons, with everything a diagram can have on show', () => {
+    const bar = barButtons(renderToStaticMarkup(<Toolbar />))
+
+    expect(bar.length).toBeLessThanOrEqual(6)
+    expect(bar).toEqual(['Diagrams', 'Undo', 'Redo', 'Packs', 'Present a scenario', 'More'])
+  })
+
+  it('has no Present button when there is nothing to play', async () => {
+    await useDiagram.getState().open(model())
+
+    expect(barButtons(renderToStaticMarkup(<Toolbar />))).toEqual(['Diagrams', 'Undo', 'Redo', 'Packs', 'More'])
+  })
+
+  it('lists in its More sheet every action it keeps out of sight', () => {
+    useUi.getState().setMorePage('main')
+    const html = renderToStaticMarkup(<Toolbar />)
+    const offered = moreItems({ hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: false })
+
+    expect(rowLabels(html)).toEqual(offered.flatMap((section) => section.items.map((item) => item.label)))
+  })
+})

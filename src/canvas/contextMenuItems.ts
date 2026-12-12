@@ -1,0 +1,116 @@
+import type { Align, Order, Spread } from '../model/arrange.ts'
+
+/*
+ * What the menu offers when the canvas is right-clicked, worked out from what was clicked and
+ * what is selected. It is plain data, so the menu only has to draw it and carry out the actions.
+ */
+
+export type MenuAction =
+  | 'copy'
+  | 'cut'
+  | 'duplicate'
+  | 'delete'
+  | 'rename'
+  | 'lock'
+  | 'unlock'
+  | 'add'
+  | 'group'
+  | 'ungroup'
+  | 'paste-here'
+  | 'select-all'
+  | 'fit'
+  | `align:${Align}`
+  | `spread:${Spread}`
+  | `order:${Order}`
+  | 'open-diagram'
+  | 'start-diagram'
+  | 'move-diagram'
+
+type MenuItem = { label: string; action: MenuAction; shortcut?: string }
+export type MenuSection = { title?: string; items: readonly MenuItem[] }
+export type MenuTarget = 'node' | 'edge' | 'pane'
+
+const CMD = 'Ctrl/Cmd'
+
+const ACTIONS: MenuItem[] = [
+  { label: 'Copy', action: 'copy', shortcut: `${CMD}+C` },
+  { label: 'Cut', action: 'cut', shortcut: `${CMD}+X` },
+  { label: 'Duplicate', action: 'duplicate', shortcut: `${CMD}+D` },
+  { label: 'Delete', action: 'delete', shortcut: 'Del' },
+]
+
+const ALIGN: MenuItem[] = [
+  { label: 'Align left', action: 'align:left' },
+  { label: 'Align horizontal centres', action: 'align:centre' },
+  { label: 'Align right', action: 'align:right' },
+  { label: 'Align top', action: 'align:top' },
+  { label: 'Align vertical centres', action: 'align:middle' },
+  { label: 'Align bottom', action: 'align:bottom' },
+]
+
+const SPREAD: MenuItem[] = [
+  { label: 'Distribute horizontally', action: 'spread:horizontal' },
+  { label: 'Distribute vertically', action: 'spread:vertical' },
+]
+
+/** Renaming a block is naming it; for a note it is writing in it. */
+const RENAME: MenuItem = { label: 'Rename', action: 'rename', shortcut: 'Enter' }
+const WRITE: MenuItem = { label: 'Edit', action: 'rename', shortcut: 'Enter' }
+
+const ORDER: MenuItem[] = [
+  { label: 'Bring forward', action: 'order:forward' },
+  { label: 'Bring to front', action: 'order:front' },
+  { label: 'Send backward', action: 'order:backward' },
+  { label: 'Send to back', action: 'order:back' },
+]
+
+/**
+ * The menu for what was clicked. `locked` is how many of the selected blocks are locked, `groups` how many of them are
+ * groups, `notes` how many are notes (left out when none), and `opened` the diagram the one selected block opens, when it does.
+ * A note has no diagram of its own, and is not one of the blocks moved out to a diagram.
+ */
+export function contextMenuItems(
+  target: MenuTarget,
+  selection: { blocks: number; connections: number; locked: number; groups: number; notes?: number; opened?: string },
+): MenuSection[] {
+  if (target === 'pane') {
+    return [
+      {
+        items: [
+          { label: 'Add a block', action: 'add', shortcut: '/' },
+          { label: 'Paste here', action: 'paste-here', shortcut: `${CMD}+V` },
+          { label: 'Select everything', action: 'select-all', shortcut: `${CMD}+A` },
+          { label: 'Fit the diagram in the view', action: 'fit', shortcut: '1' },
+        ],
+      },
+    ]
+  }
+
+  // A connection on its own can only be removed: connections are copied along with their blocks.
+  if (target === 'edge') return [{ items: [{ label: 'Delete', action: 'delete', shortcut: 'Del' }] }]
+
+  const notes = selection.notes ?? 0
+  const sections: MenuSection[] = [{ items: [...(selection.blocks === 1 ? [notes === 1 ? WRITE : RENAME] : []), ...ACTIONS] }]
+  // A block can open another diagram, and several can be moved to one of their own. A note does neither.
+  const diagrams: MenuItem[] = []
+  const onlyBlock = selection.blocks === 1 && notes === 0
+  if (onlyBlock && selection.opened) diagrams.push({ label: `Open “${selection.opened}”`, action: 'open-diagram' })
+  if (onlyBlock && !selection.opened) diagrams.push({ label: 'Start a diagram for it…', action: 'start-diagram' })
+  if (selection.blocks - notes >= 2) diagrams.push({ label: 'Move to a new diagram…', action: 'move-diagram' })
+  if (diagrams.length > 0) sections.push({ items: diagrams })
+  // Any block can go into a new group. Only a group can be taken away, leaving what is inside it.
+  const grouping: MenuItem[] = [{ label: 'Group', action: 'group', shortcut: `${CMD}+G` }]
+  if (selection.groups > 0) grouping.push({ label: 'Ungroup', action: 'ungroup', shortcut: `${CMD}+Shift+G` })
+  sections.push({ items: grouping })
+  if (selection.blocks >= 2) {
+    sections.push({ title: 'Align', items: ALIGN })
+    if (selection.blocks >= 3) sections.push({ title: 'Distribute', items: SPREAD })
+  }
+  sections.push({ title: 'Order', items: ORDER })
+
+  // Both are offered when only some of the blocks are locked.
+  const locking: MenuItem[] = []
+  if (selection.locked < selection.blocks) locking.push({ label: 'Lock', action: 'lock' })
+  if (selection.locked > 0) locking.push({ label: 'Unlock', action: 'unlock' })
+  return [...sections, { items: locking }]
+}

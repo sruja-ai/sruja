@@ -1,0 +1,172 @@
+import { isNote } from '../model/notes.ts'
+import type { Model, ModelEdge, Props } from '../model/types.ts'
+import { appliesToBlock, isKindOf } from '../packs/resolve.ts'
+import { defaultsOfEdge, defaultsOfNode } from '../packs/properties.ts'
+import type { PackManifest } from '../packs/types.ts'
+import { test } from './conditions.ts'
+import type { ConditionRule } from './types.ts'
+import { findingKey } from './types.ts'
+import type { Finding, Rule, RuleContext, Severity, Target } from './types.ts'
+
+const SEVERITY_ORDER: readonly Severity[] = ['high', 'warn', 'info']
+
+/** Most severe first. Findings of the same severity keep the order their rules raised them. */
+function sortFindings(findings: readonly Finding[]): Finding[] {
+  return findings.toSorted((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity))
+}
+
+/**
+ * One question as the review draws it: what a rule asked with the same words, about each thing it asked of.
+ * A rule that asks the same thing of four stores gives one question with four findings, not four questions.
+ */
+export type Asked = Omit<Finding, 'targetId'> & { findings: Finding[] }
+
+/**
+ * What a question is known by, apart from what it is asked about: its rule, its pack, its strength and its words.
+ * It is the same before and after one of the blocks it asks about is put aside, and two questions of one rule asked at
+ * two strengths, or with two reasons, are known apart.
+ */
+export function askedKey(asked: Asked): string {
+  return `${asked.packId}:${asked.ruleId}:${asked.severity}:${asked.why}:${asked.suggestion ?? ''}`
+}
+
+/**
+ * Findings of one rule that read the same, kept together as one question: the same words at the same strength,
+ * with the same advice. A rule may ask at two strengths, as the one about a timeout does, gently while the
+ * answer is open and firmly once it is "none": those stay two questions. The order of the findings is kept.
+ */
+export function mergeFindings(findings: readonly Finding[]): Asked[] {
+  const asked: Asked[] = []
+  for (const finding of findings) {
+    const same = asked.find(
+      (question) =>
+        question.ruleId === finding.ruleId &&
+        question.packId === finding.packId &&
+        question.severity === finding.severity &&
+        question.why === finding.why &&
+        question.suggestion === finding.suggestion,
+    )
+    if (same) {
+      same.findings.push(finding)
+      continue
+    }
+    const { targetId: _target, ...words } = finding
+    asked.push({ ...words, findings: [finding] })
+  }
+  return asked
+}
+
+/** Each pack's questions, in the order the packs are active, each about everything it is asked of. A pack with nothing to ask is left out. */
+export function groupFindings(findings: readonly Finding[], packs: readonly PackManifest[]): [pack: PackManifest, questions: Asked[]][] {
+  return packs
+    .map((pack): [PackManifest, Asked[]] => [pack, mergeFindings(findings.filter((finding) => finding.packId === pack.id))])
+    .filter(([, own]) => own.length > 0)
+}
+
+/**
+ * Asks every rule of every pack about the model, leaving out findings that were dismissed
+ * unless asked otherwise, and anything about a block that only stands for one drawn in full in
+ * another diagram. Pure: it reads the model and returns findings, and touches nothing else.
+ */
+export function runRules(
+  model: Model,
+  packs: readonly PackManifest[],
+  { includeDismissed = false }: { includeDismissed?: boolean } = {},
+): Finding[] {
+  const dismissed = new Set(includeDismissed ? [] : model.dismissed)
+  // A block that only stands for one drawn in full in another diagram is asked about there, not here.
+  const standIns = new Set(model.nodes.filter((node) => node.standIn === true).map((node) => node.id))
+  const shared = sharedContext(model, packs)
+  const findings: Finding[] = []
+
+  for (const pack of packs) {
+    for (const rule of pack.rules ?? []) {
+      const raise: RuleContext['raise'] = (targets, as = {}) =>
+        targets.map((target) => {
+          const finding = toFinding(rule, pack.id, target)
+          // What a rule asks with is its own, unless it says otherwise for these: gentle, while a decision is still open.
+          if (as.severity !== undefined) finding.severity = as.severity
+          if (as.why !== undefined) finding.why = as.why
+          if (as.suggestion !== undefined) finding.suggestion = as.suggestion
+          return finding
+        })
+      const context: RuleContext = { ...shared, raise }
+      // A rule written as code decides what it is worried about; one written as data is asked about
+      // everything it applies to.
+      const worried: Finding[] =
+        'evaluate' in rule
+          ? rule.evaluate(context)
+          : raise(ruleTargets(rule, packs, context).filter((target) => rule.when === undefined || test(rule.when, target, context)))
+      for (const finding of worried) {
+        if (!dismissed.has(findingKey(finding)) && !standIns.has(finding.targetId)) findings.push(finding)
+      }
+    }
+  }
+
+  return sortFindings(findings)
+}
+
+/**
+ * Everything that is the same for every rule: the model, and how its properties are read. A note
+ * is words beside the diagram, so the rules read neither it nor a connection drawn to it.
+ */
+function sharedContext(model: Model, packs: readonly PackManifest[]): Omit<RuleContext, 'raise'> {
+  const nodes = model.nodes.filter((node) => !isNote(node))
+  const noted = new Set(model.nodes.filter(isNote).map((node) => node.id))
+  const edges = model.edges.filter((edge) => !noted.has(edge.from) && !noted.has(edge.to))
+  const incoming = new Map<string, ModelEdge[]>()
+  const outgoing = new Map<string, ModelEdge[]>()
+  for (const edge of edges) {
+    incoming.set(edge.to, [...(incoming.get(edge.to) ?? []), edge])
+    outgoing.set(edge.from, [...(outgoing.get(edge.from) ?? []), edge])
+  }
+
+  return {
+    model,
+    nodes,
+    edges,
+    propsOf: propsWithDefaults(packs),
+    isA: (node, type) => isKindOf(packs, node.type, type),
+    incomingTo: (nodeId) => incoming.get(nodeId) ?? [],
+    outgoingFrom: (nodeId) => outgoing.get(nodeId) ?? [],
+  }
+}
+
+/** The blocks and connections a data-written rule names. Blocks come first, then connections. */
+function ruleTargets(rule: ConditionRule, packs: readonly PackManifest[], context: RuleContext): Target[] {
+  const blocks = rule.appliesTo.some((name) => name !== 'edge') ? context.nodes.filter((node) => appliesToBlock(packs, rule.appliesTo, node)) : []
+  return rule.appliesTo.includes('edge') ? [...blocks, ...context.edges] : blocks
+}
+
+/**
+ * How rules see properties: what is stored on the block or connection, with anything missing
+ * filled in from its defaults. Where two packs give a default for the same thing, the later pack wins.
+ */
+function propsWithDefaults(packs: readonly PackManifest[]): (target: Target) => Props {
+  const nodeDefaults = new Map<string, Props>()
+  const edgeDefaults = defaultsOfEdge(packs)
+
+  return (target) => {
+    if ('from' in target) return { ...edgeDefaults, ...target.props }
+    let defaults = nodeDefaults.get(target.type)
+    if (!defaults) {
+      defaults = defaultsOfNode(packs, target.type)
+      nodeDefaults.set(target.type, defaults)
+    }
+    return { ...defaults, ...target.props }
+  }
+}
+
+function toFinding(rule: Rule, packId: string, target: Target): Finding {
+  const finding: Finding = {
+    ruleId: rule.id,
+    packId,
+    severity: rule.severity,
+    targetId: target.id,
+    question: rule.question,
+    why: rule.why,
+  }
+  if (rule.suggestion) finding.suggestion = rule.suggestion
+  if (rule.ref) finding.ref = rule.ref
+  return finding
+}

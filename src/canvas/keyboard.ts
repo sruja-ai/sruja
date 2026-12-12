@@ -1,0 +1,428 @@
+import { useReactFlow } from '@xyflow/react'
+import type { ReactFlowInstance } from '@xyflow/react'
+import { useEffect } from 'react'
+import { clipboardText, clipboardToPaste } from '../io/systemClipboard.ts'
+import { fullyOnScreen, withFootRoom, FIT_ROOM, ZOOM_LIMITS } from './focus.ts'
+import { copiedInTab } from '../state/copied.ts'
+import { openSelected, present, stepPresentation, stopPresenting } from '../state/playback.ts'
+import { useDiagrams } from '../state/diagrams.ts'
+import { useDiagram } from '../state/store.ts'
+import { useUi } from '../state/ui.ts'
+import { openContextMenuAtSelection } from './openMenu.ts'
+import { requestRemoval } from './remove.ts'
+import { TYPING_GAP, TOOL_KEYS, keyWhileHeld } from './toolKeys.ts'
+import type { HeldTool } from './toolKeys.ts'
+import type { Tool } from '../state/ui.ts'
+
+/** Where the pointer last was on the screen, so the quick-add box opens there. */
+let pointer: { x: number; y: number } | null = null
+
+/**
+ * A tool key pressed with Shift, held for a moment to see whether a word is being typed with a
+ * capital, such as the B of "BigQuery". Until it is committed the tool is not changed, so nothing
+ * flickers while a word is typed. It is committed by a letter that follows too late, by any other
+ * key, by the pointer, or by the time running out.
+ */
+let heldTool: (HeldTool & { timer: ReturnType<typeof setTimeout> }) | null = null
+
+function holdTool(tool: Tool, letter: string, at: number): void {
+  commitHeldTool()
+  heldTool = { tool, letter, at, timer: setTimeout(commitHeldTool, TYPING_GAP) }
+}
+
+/** The tool key that was held was a tool key after all. */
+function commitHeldTool(): void {
+  if (!heldTool) return
+  clearTimeout(heldTool.timer)
+  useUi.getState().setTool(heldTool.tool)
+  heldTool = null
+}
+
+/**
+ * True when the key is a letter that follows a held tool key at once: the rest of a word being
+ * typed with a capital. The tool stays as it was, and the search opens with both letters.
+ */
+function typedAfterTool(event: KeyboardEvent): boolean {
+  if (!heldTool || event.isComposing || isTyping(event.target)) return false
+  return keyWhileHeld(event.key, event.shiftKey, event.timeStamp, heldTool, event.metaKey || event.ctrlKey || event.altKey) === 'word'
+}
+
+const ARROWS: Readonly<Record<string, { dx: number; dy: number }>> = {
+  ArrowLeft: { dx: -1, dy: 0 },
+  ArrowRight: { dx: 1, dy: 0 },
+  ArrowUp: { dx: 0, dy: -1 },
+  ArrowDown: { dx: 0, dy: 1 },
+}
+
+/**
+ * The keys that work anywhere on the page. They are caught on the way down, before a block or the
+ * canvas sees them, so one key never does two things. A letter on its own always searches for a
+ * block, with a capital or without, and a tool is chosen with Shift and a letter. Keys pressed
+ * while typing in a field are left to the field, except undo and redo, which finish the edit first.
+ */
+export function useShortcuts(): void {
+  const flow = useReactFlow()
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      // While presenting no key changes the diagram: the keys belong to the presentation.
+      if (useUi.getState().presenting) {
+        if (!event.metaKey && !event.ctrlKey) onPresentKey(event)
+        return
+      }
+
+      const key = event.key
+      // A letter that follows a tool key at once is the rest of a word typed with a capital, such as the "i" of "BigQuery".
+      if (typedAfterTool(event)) {
+        event.preventDefault()
+        const letter = heldTool?.letter ?? key
+        clearTimeout(heldTool?.timer)
+        heldTool = null
+        openQuickAdd(flow, letter + key)
+        return
+      }
+      // Any other key means the tool key was one.
+      commitHeldTool()
+
+      if (event.metaKey || event.ctrlKey) {
+        onCommandKey(event, event.key.toLowerCase(), flow)
+        return
+      }
+      // While a name is being typed on the canvas, every other key is for that name, wherever the focus has gone.
+      if (useUi.getState().renaming !== null) return
+      if (event.altKey || event.isComposing || isTyping(event.target)) return
+
+      const ui = useUi.getState()
+      // A menu or a dialog that is open handles the keys itself.
+      if (ui.contextMenu || ui.exporting || ui.removing || ui.detail) return
+      if (key === 'Enter' || key === 'F2') {
+        // Enter on a button, a menu item or a tab is for that control.
+        const { nodes, edges } = ui.selected
+        const [only] = nodes
+        if (only === undefined || nodes.length !== 1 || edges.length !== 0 || event.repeat || isControl(event.target)) return
+        event.preventDefault()
+        ui.setRenaming(only)
+        return
+      }
+      const direction = ARROWS[key]
+      if (direction) {
+        nudge(event, direction)
+        return
+      }
+      if (key === 'Escape') {
+        // A sheet or menu that is open closes first. Only when none is does Escape clear the selection.
+        if (ui.morePage !== null || document.querySelector('.popover, [role="dialog"]')) return
+        event.preventDefault()
+        ui.select({})
+        ui.setLinkFrom(null)
+        ui.setLayerFocus(null)
+        ui.setTool('select')
+        // A step chosen in the Flows tab is no longer previewed, and recording stops.
+        ui.setStep(null)
+        ui.setRecording(false)
+        return
+      }
+      if (key === '?') {
+        event.preventDefault()
+        ui.setMorePage(ui.morePage === 'shortcuts' ? null : 'shortcuts')
+        return
+      }
+      if (key === '\\') {
+        event.preventDefault()
+        ui.toggleAllPanels()
+        return
+      }
+      if (event.shiftKey) {
+        // Shift and the 1 key, whatever character the keyboard layout makes of the two together.
+        if (key === '1' || event.code === 'Digit1') {
+          event.preventDefault()
+          fitSelection(flow)
+          return
+        }
+        if (key === 'F10') {
+          event.preventDefault()
+          openContextMenuAtSelection(flow)
+          return
+        }
+        // A tool is chosen with Shift and a letter, so that a letter on its own can always search for a block.
+        const tool = TOOL_KEYS[key.toLowerCase()]
+        if (tool) {
+          event.preventDefault()
+          if (!event.repeat) holdTool(tool, key, event.timeStamp)
+          return
+        }
+        if (key.toLowerCase() === 'o' && !event.repeat && openSelected()) {
+          event.preventDefault()
+          return
+        }
+        // Any other character with Shift starts a quick add, seeded with it: a name typed with a capital first letter. A slash
+        // starts it empty; on some keyboards it takes Shift to type one.
+        if (key.length === 1 && key !== ' ') {
+          event.preventDefault()
+          openQuickAdd(flow, key === '/' ? '' : key)
+        }
+        return
+      }
+      if (key === 'ContextMenu') {
+        event.preventDefault()
+        openContextMenuAtSelection(flow)
+        return
+      }
+
+      switch (key) {
+        case '+':
+        case '=':
+          event.preventDefault()
+          zoomBy(flow, 1.25)
+          break
+        case '-':
+        case '_':
+          event.preventDefault()
+          zoomBy(flow, 1 / 1.25)
+          break
+        case '0':
+          event.preventDefault()
+          void flow.zoomTo(1, { duration: 200 })
+          break
+        case '1':
+          event.preventDefault()
+          void flow.fitView({ padding: withFootRoom(FIT_ROOM), duration: 400, maxZoom: 1 })
+          break
+        default:
+          // Any other character starts a quick add, seeded with that character. A slash starts it empty. That is every letter,
+          // the ones that choose a tool with Shift among them.
+          if (key.length === 1 && key !== ' ') {
+            event.preventDefault()
+            openQuickAdd(flow, key === '/' ? '' : key)
+          }
+      }
+    }
+
+    // Pasting goes through the browser's own paste event, so no permission is asked for.
+    const onPaste = (event: ClipboardEvent) => {
+      if (isTyping(event.target)) return
+      const clipboard = clipboardToPaste(event.clipboardData?.getData('text/plain') ?? '', copiedInTab.current())
+      if (!clipboard) return
+
+      event.preventDefault()
+      const result = useDiagram.getState().paste(clipboard)
+      showPasted(flow, result.nodeIds, result.edgeIds)
+    }
+
+    // Leaving the page means the system clipboard may hold something else since.
+    const onLeave = () => {
+      copiedInTab.forget()
+      commitHeldTool()
+    }
+
+    // The quick-add box opens where the pointer last was on the page.
+    const onPointerMove = (event: PointerEvent) => {
+      pointer = { x: event.clientX, y: event.clientY }
+    }
+    // A press with the pointer, or a turn of its wheel, means a held tool key was a tool key: nobody types a capital and clicks in the same breath.
+    const onPointer = () => commitHeldTool()
+
+    document.addEventListener('keydown', onKeyDown, true)
+    window.addEventListener('paste', onPaste)
+    window.addEventListener('blur', onLeave)
+    document.addEventListener('pointermove', onPointerMove, { passive: true })
+    document.addEventListener('pointerdown', onPointer, true)
+    document.addEventListener('wheel', onPointer, { capture: true, passive: true })
+    return () => {
+      document.removeEventListener('keydown', onKeyDown, true)
+      window.removeEventListener('paste', onPaste)
+      window.removeEventListener('blur', onLeave)
+      document.removeEventListener('pointermove', onPointerMove)
+      document.removeEventListener('pointerdown', onPointer, true)
+      document.removeEventListener('wheel', onPointer, true)
+    }
+  }, [flow])
+}
+
+/**
+ * The keys of a presentation. Right, Space and Enter go on, as does a click on the canvas (in
+ * `Canvas`); Left goes back; Home and End go to the first and the last step; Escape leaves. The
+ * scenario picker keeps its own arrow keys, and a button that has the focus, such as Next,
+ * handles Space and Enter itself.
+ */
+function onPresentKey(event: KeyboardEvent): void {
+  const key = event.key
+  if (key === 'Escape') {
+    event.preventDefault()
+    stopPresenting()
+    return
+  }
+  if (isTyping(event.target)) return
+  if ((key === ' ' || key === 'Enter') && isControl(event.target)) return
+
+  switch (key) {
+    case 'ArrowRight':
+    case 'PageDown':
+      event.preventDefault()
+      void stepPresentation('next')
+      break
+    case 'ArrowLeft':
+    case 'PageUp':
+      event.preventDefault()
+      void stepPresentation('back')
+      break
+    case ' ':
+    case 'Enter':
+      event.preventDefault()
+      void stepPresentation('next')
+      break
+    case 'Home':
+      event.preventDefault()
+      void stepPresentation('first')
+      break
+    case 'End':
+      event.preventDefault()
+      void stepPresentation('last')
+      break
+    case 'f':
+    case 'F':
+      useUi.getState().setFollowCamera(!useUi.getState().followCamera)
+      break
+  }
+}
+
+/** The keys held with Ctrl or Cmd. */
+function onCommandKey(event: KeyboardEvent, key: string, flow: ReactFlowInstance): void {
+  if (key === 'z' || key === 'y') {
+    event.preventDefault()
+    // Undo always means "the last change to the diagram", never "the last letter I typed".
+    finishEditing()
+    if (key === 'y' || event.shiftKey) useDiagram.getState().redo()
+    else useDiagram.getState().undo()
+    return
+  }
+
+  // Saving as a file works while typing too, and stops the browser saving the page instead.
+  if (key === 's') {
+    event.preventDefault()
+    useDiagrams.getState().saveAs()
+    return
+  }
+
+  if (isTyping(event.target) || useUi.getState().renaming !== null) return
+  const { selected } = useUi.getState()
+  if (key === 'enter') {
+    event.preventDefault()
+    present()
+  } else if (key === 'c') copySelection()
+  else if (key === 'x') {
+    copySelection()
+    requestRemoval(selected.nodes, selected.edges)
+  } else if (key === 'd') {
+    event.preventDefault()
+    const result = useDiagram.getState().duplicate(selected.nodes)
+    showPasted(flow, result.nodeIds, result.edgeIds)
+  } else if (key === 'g') {
+    event.preventDefault()
+    if (event.shiftKey) useDiagram.getState().ungroup(selected.nodes)
+    else useDiagram.getState().group(selected.nodes)
+  } else if (key === 'a') {
+    event.preventDefault()
+    const { nodes, edges } = useDiagram.getState().model
+    useUi.getState().select({ nodes: nodes.map((node) => node.id), edges: edges.map((edge) => edge.id) }, { keepTab: true })
+  }
+}
+
+/** Copies the selected blocks, and the connections between them, to the system clipboard. */
+export function copySelection(): void {
+  const clipboard = useDiagram.getState().copy(useUi.getState().selected.nodes)
+  if (clipboard.nodes.length === 0) return
+
+  const text = clipboardText(clipboard)
+  copiedInTab.keep(text)
+  void navigator.clipboard?.writeText(text).then(
+    () => copiedInTab.reachedSystem(text),
+    // Without permission the copy still works inside this tab.
+    () => undefined,
+  )
+}
+
+/** Selects what was just pasted without leaving the open tab, and brings it into view when it is off screen. */
+export function showPasted(flow: ReactFlowInstance, nodeIds: readonly string[], edgeIds: readonly string[]): void {
+  useUi.getState().select({ nodes: [...nodeIds], edges: [...edgeIds] }, { keepTab: true })
+  if (nodeIds.length === 0 || fullyOnScreen(flow, nodeIds, 24)) return
+  void flow.fitView({ nodes: nodeIds.map((id) => ({ id })), padding: withFootRoom(FIT_ROOM), maxZoom: flow.getZoom(), duration: 300 })
+}
+
+/** The moves of one held-down key are one step, closed a moment after the last repeat. */
+let nudging: { selection: string; timer: ReturnType<typeof setTimeout> } | null = null
+
+function nudge(event: KeyboardEvent, direction: { dx: number; dy: number }): void {
+  const diagram = useDiagram.getState()
+  const selected = new Set(useUi.getState().selected.nodes)
+  const chosen = diagram.model.nodes.filter((node) => selected.has(node.id))
+  if (chosen.length === 0) return
+
+  // Caught here, before the canvas moves the block as well. Locked blocks stay where they are.
+  event.preventDefault()
+  event.stopPropagation()
+  const movable = chosen.filter((node) => !node.locked)
+  if (movable.length === 0) return
+
+  const step = event.shiftKey ? 10 : 1
+  const selection = movable.map((node) => node.id).join(',')
+  if (nudging?.selection !== selection) {
+    diagram.endGesture()
+    diagram.beginGesture()
+    nudging = { selection, timer: setTimeout(() => undefined, 0) }
+  }
+  diagram.gestureMove(
+    movable.map((node) => ({
+      id: node.id,
+      x: (diagram.model.layout[node.id]?.x ?? 0) + direction.dx * step,
+      y: (diagram.model.layout[node.id]?.y ?? 0) + direction.dy * step,
+    })),
+  )
+  clearTimeout(nudging.timer)
+  nudging.timer = setTimeout(() => {
+    useDiagram.getState().endGesture()
+    nudging = null
+  }, 700)
+}
+
+/** Opens the quick-add box at the pointer, or in the middle of the canvas when the pointer is elsewhere. */
+function openQuickAdd(flow: ReactFlowInstance, seed: string): void {
+  const canvas = document.querySelector('.react-flow')?.getBoundingClientRect()
+  const spot = pointer ?? (canvas ? { x: canvas.left + canvas.width / 2, y: canvas.top + canvas.height / 2 } : { x: 0, y: 0 })
+  // With one block selected, the new one is joined to it. Otherwise it goes where the pointer is.
+  const chosen = useUi.getState().selected.nodes
+  const connectFrom = chosen.length === 1 ? chosen[0] : undefined
+  useUi.getState().setQuickAdd({ x: spot.x, y: spot.y, query: seed, placeAt: connectFrom ? undefined : flow.screenToFlowPosition(spot), connectFrom })
+}
+
+function zoomBy(flow: ReactFlowInstance, factor: number): void {
+  const next = Math.min(ZOOM_LIMITS.max, Math.max(ZOOM_LIMITS.min, flow.getZoom() * factor))
+  void flow.zoomTo(next, { duration: 160 })
+}
+
+function fitSelection(flow: ReactFlowInstance): void {
+  const { nodes, edges } = useUi.getState().selected
+  const blocks = new Set(nodes)
+  for (const id of edges) {
+    const edge = useDiagram.getState().model.edges.find((candidate) => candidate.id === id)
+    if (edge) {
+      blocks.add(edge.from)
+      blocks.add(edge.to)
+    }
+  }
+  if (blocks.size === 0) return
+  void flow.fitView({ nodes: [...blocks].map((id) => ({ id })), padding: withFootRoom(FIT_ROOM), duration: 400, maxZoom: 1 })
+}
+
+function finishEditing(): void {
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+}
+
+function isTyping(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') !== null
+}
+
+/** Whether the key was pressed on a button-like control, which handles Enter and Space itself. */
+function isControl(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('button, a, summary, [role="button"], [role="menuitem"], [role="tab"], [role="radio"], [role="switch"], [role="checkbox"], [role="option"]') !== null
+}

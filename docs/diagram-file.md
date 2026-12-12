@@ -1,0 +1,86 @@
+# The diagram file
+
+A diagram is one JSON file. It is kept in the browser as you work, downloadable, and uploadable
+again unchanged. This is its shape, key by key.
+
+```json
+{
+  "version": 1,
+  "nodes": [
+    { "id": "svc1", "type": "service", "name": "Orders API", "props": { "instances": 1, "stateless": true, "autoscaling": false } },
+    { "id": "db1", "type": "database", "name": "Orders DB", "props": { "replicas": 1, "backups": false, "stateful": true } },
+    { "id": "note1", "type": "note", "name": "Who owns the replays?\nAsk on Tuesday.", "props": {} }
+  ],
+  "edges": [
+    { "id": "e1", "from": "svc1", "to": "db1", "props": { "call": "sync", "interaction": "read-write", "protocol": "sql", "timeoutMs": null, "retries": 0, "circuitBreaker": false } }
+  ],
+  "layout": { "svc1": { "x": 320, "y": 180, "w": 200, "h": 64 }, "db1": { "x": 600, "y": 180, "w": 200, "h": 64 }, "note1": { "x": 320, "y": 320, "w": 200, "h": 64 } },
+  "dismissed": ["core-no-timeout:e1"],
+  "packs": [{ "id": "core", "version": "1.0.0" }, { "id": "healthcare-india", "version": "0.1.0" }]
+}
+```
+
+- `nodes` and `edges` say what the system is. `layout` says where each block sits, so a reload puts
+  everything back where it was.
+- `props` is open. Which properties a block or a connection has, their types and their defaults come
+  from the pack that defines them. `src/model/schema.json` is the schema for the core pack alone,
+  for editors and assistants. In the core pack a connection's `timeoutMs` is a number of
+  milliseconds, `null` while none has been chosen yet, or `0` to say there is none on purpose: the
+  review asks about a hanging call gently in the first case and firmly in the second.
+- What a connection does is its `interaction`: `call` (asks and waits for an answer), `sends` (a
+  message or an event), `takes` (messages or events as they come), `reads`, `writes` or
+  `read-write`. `protocol` says how it is carried: `http`, `grpc`, `websocket`, `sql`, `file` or
+  `other`. `call`, `sync` or `async`, says whether the one at the tail of the arrow waits. It is
+  written by the app beside `interaction`, for a version that reads only it; a file that has only
+  `call` opens as `sends` where it said `async`, and as `call` where it said `sync`. A line that
+  sends or takes is drawn dashed.
+- A block of type `note` is words beside the diagram, and its `name` is its text. Line breaks in it
+  (`\n`) are kept. A note is drawn in the picture, left out of Mermaid, joined to nothing, and asked
+  about by no rule. It can have a `parent` group and a place in `layout`, like any block.
+- `packs` lists core first, then every other pack the diagram was drawn with. A listed pack that is
+  not installed shows its blocks as plain ones.
+- A connection can also carry `label`, a few words shown on it, and `line`, how it is drawn:
+  `straight`, `curved` or `angled`. The usual way, `smooth`, is left out. With no `label`, what the
+  connection says it does and how it is carried are shown instead.
+- Keys this version does not know are kept as they are, so a file from a newer one loses nothing
+  here.
+- A file is checked before anything changes. If it is not a diagram, nothing is touched and the
+  message says what is wrong, for example `…props.retentionDays: must be integer or null`.
+- A reference to something the file does not have is not a reason to refuse it. A connection to a
+  block that is not there is left out, and so is a `parent` that is missing, is not a group, names
+  the block itself or loops; the block then sits at the top level. The rest opens, and a message
+  says what was left out.
+- `layers` lists the stages or concerns of the diagram, such as ingestion and storage, in the order
+  their bands are drawn: `{ "id": "storage", "name": "Storage", "order": 2, "orientation": "column" }`.
+  A block belongs to one through `"layer": "storage"`. A `layer` that is not in the list opens with a
+  warning and is ignored.
+- A group is a block of type `group`. Its `props.kind` says what it stands for: `zone`, `project`,
+  `network`, `team` or `generic`. A block sits inside a group when it names it in `parent`, and its
+  position is then relative to that group, for example
+  `{ "id": "zone-raw", "type": "group", "name": "Raw zone", "props": { "kind": "zone" } }` followed
+  by `{ "id": "svc1", …, "parent": "zone-raw" }`. Groups come before the blocks inside them.
+- A block type that no active pack defines is drawn as a plain block with a warning, so a file never
+  stops loading.
+- A block or a group can open another diagram with `"opens": "d_3f9a"`, the id of a saved diagram.
+  A marker on it opens that diagram, and the header there shows the way back. A block with
+  `"standIn": true` only stands for a block drawn in full in the diagram it opens, as one does that
+  comes from beginning a diagram from a block or from moving blocks out to one. The rules do not ask
+  about a stand-in.
+- A file can hold several diagrams, when blocks in one open others. One saved alone is the file
+  above, unchanged. Otherwise it is `{ "diagrams": [{ "id": "d1", "name": "Ingestion", "model": { … } }, …] }`:
+  the diagram saved, then every diagram its blocks open, down the line. A file of several opens
+  whole or not at all. Each diagram in it is given a new id in this browser, and every `opens` is
+  pointed at the new one, so nothing already kept is overwritten. An `opens` that names a diagram
+  that is not there, from a diagram saved alone or from one removed, is kept: the marker is drawn
+  hollow and the inspector says so.
+- `flows` lists the scenarios of the diagram. Each has an `id`, a `name` and its `steps`. A step is
+  `{ "id": "s1", "type": "message", "caption": "The app sends the event to Pub/Sub.", "edge": "e1" }`:
+  its kind, a line to read, and what it marks on the canvas, by id. `edge` sends a dot along one
+  connection and lights both of its blocks; `nodes` lights other blocks; `failedNodes` shows blocks
+  as out of action; `actor` is who acts, shown with the line; `parallel` holds steps that play at
+  the same time. A step with `"into": true` goes into the diagram that a block it lights opens: that
+  diagram is shown with the step's line over it, and the next step is back in this one. A step that
+  names a block or a connection the file does not have keeps its line
+  and loses that name, with a warning, and a kind this version does not know opens as a `note`.
+  A variant is a flow with `base`, the flow it varies, and `branchAfter`, the last step it shares.
+  It plays the base's steps up to that one, then its own.

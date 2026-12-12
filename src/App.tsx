@@ -1,0 +1,162 @@
+import { ReactFlowProvider } from '@xyflow/react'
+import { useEffect, useState } from 'react'
+import { Canvas } from './canvas/Canvas.tsx'
+import { useShortcuts } from './canvas/keyboard.ts'
+import { restore } from './io/startup.ts'
+import { DetailDialog } from './panels/DetailDialog.tsx'
+import { ExportDialog } from './panels/ExportDialog.tsx'
+import { Inspector } from './panels/Inspector.tsx'
+import { Palette } from './panels/Palette.tsx'
+import { PresentBar } from './panels/PresentBar.tsx'
+import { StatusBar } from './panels/StatusBar.tsx'
+import { Toasts } from './panels/Toasts.tsx'
+import { Toolbar } from './panels/Toolbar.tsx'
+import { useDiagrams } from './state/diagrams.ts'
+import { useSaving } from './state/saving.ts'
+import { prefsOf, uiPrefsOf } from './state/prefs.ts'
+import { useDiagram } from './state/store.ts'
+import { resolvedTheme, systemPrefersDark } from './state/theme.ts'
+import { useUi } from './state/ui.ts'
+import type { Theme } from './state/ui.ts'
+import { useShallow } from 'zustand/react/shallow'
+import './styles/tokens.css'
+import './styles/base.css'
+import './styles/app.css'
+import './panels/panels.css'
+
+// Read once, so React's development double-invocation of effects cannot restore twice.
+const startup = restore()
+
+export function App() {
+  const [ready, setReady] = useState(false)
+  const model = useDiagram((state) => state.model)
+  const viewport = useDiagrams((state) => state.viewport)
+  const openId = useDiagrams((state) => state.id)
+  const theme = useUi((state) => state.theme)
+  // While presenting, only the canvas and the caption bar are on show.
+  const presenting = useUi((state) => state.presenting !== null)
+  // A selector must return the same value until the state really changes, so several settings are selected through a
+  // comparison of their values: what is kept of the interface between visits changes only when one of them does.
+  const prefs = useUi(useShallow(prefsOf))
+
+  useEffect(() => {
+    let live = true
+    void startup.then((result) => {
+      if (!live) return
+      useUi.setState(uiPrefsOf(result.prefs))
+      const { prefs: _preferences, ...open } = result
+      useDiagrams.getState().adopt(open)
+      setReady(true)
+    })
+    return () => {
+      live = false
+    }
+  }, [])
+
+  useTheme(theme)
+  useSaving(ready, model, viewport, prefs)
+  const fileOver = useFileDrop()
+
+  if (!ready) {
+    return (
+      <div className="app app--loading">
+        <div className="app__loading">Restoring your diagram…</div>
+        <Toasts />
+      </div>
+    )
+  }
+
+  return (
+    <ReactFlowProvider>
+      <div className={presenting ? 'app app--presenting' : 'app'}>
+        {!presenting && <Toolbar />}
+        <div className="app__body">
+          {/* Started afresh for each diagram, like the canvas: a search begun in one diagram does not carry into the next. */}
+          {!presenting && <Palette key={openId} />}
+          <main className="app__canvas">
+            {/* Started afresh for each diagram, so each one gets its own saved view, or a fit when it has none. */}
+            <Canvas key={openId} viewport={viewport} onViewportChange={(next) => useDiagrams.getState().setViewport(next)} />
+          </main>
+          {!presenting && <Inspector />}
+        </div>
+        {!presenting && <StatusBar />}
+        {presenting && <PresentBar />}
+        <Shortcuts />
+        {!presenting && <ExportDialog />}
+        {!presenting && <DetailDialog />}
+        <Toasts />
+      </div>
+      {fileOver && (
+        <div className="drop-hint" aria-hidden="true">
+          <p>Drop the file to open it as a new diagram</p>
+        </div>
+      )}
+    </ReactFlowProvider>
+  )
+}
+
+/**
+ * A diagram file dropped anywhere on the page opens as a new diagram. It watches for files only,
+ * so dragging a block from the palette is left alone.
+ */
+function useFileDrop(): boolean {
+  const [over, setOver] = useState(false)
+
+  useEffect(() => {
+    const carriesFiles = (event: DragEvent) => Array.from(event.dataTransfer?.types ?? []).includes('Files')
+
+    const onDragOver = (event: DragEvent) => {
+      if (!carriesFiles(event)) return
+      // Saying it is allowed is what lets the drop happen at all.
+      event.preventDefault()
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
+      setOver(true)
+    }
+    const onDragLeave = (event: DragEvent) => {
+      // Leaving for something else on the page is only crossing a boundary, not leaving the page.
+      if (event.relatedTarget === null) setOver(false)
+    }
+    const onDrop = (event: DragEvent) => {
+      if (!carriesFiles(event)) return
+      event.preventDefault()
+      setOver(false)
+      const file = event.dataTransfer?.files[0]
+      if (file) void useDiagrams.getState().importFile(file)
+    }
+
+    window.addEventListener('dragover', onDragOver)
+    window.addEventListener('dragleave', onDragLeave)
+    window.addEventListener('drop', onDrop)
+    return () => {
+      window.removeEventListener('dragover', onDragOver)
+      window.removeEventListener('dragleave', onDragLeave)
+      window.removeEventListener('drop', onDrop)
+    }
+  }, [])
+
+  return over
+}
+
+/** The theme is a data attribute on <html>, which is also how React Flow picks up its dark styles. */
+function useTheme(theme: Theme): void {
+  // "system" follows the computer, so it has to be asked again when the computer's setting changes.
+  const [systemDark, setSystemDark] = useState(systemPrefersDark)
+  useEffect(() => {
+    if (theme !== 'system' || typeof window.matchMedia !== 'function') return
+    const query = window.matchMedia('(prefers-color-scheme: dark)')
+    const onChange = () => setSystemDark(query.matches)
+    query.addEventListener('change', onChange)
+    return () => query.removeEventListener('change', onChange)
+  }, [theme])
+
+  const resolved = resolvedTheme(theme, systemDark)
+  useEffect(() => {
+    document.documentElement.dataset.theme = resolved
+  }, [resolved])
+}
+
+/** The keys that work anywhere on the page. It needs the canvas, so it sits inside the provider. */
+function Shortcuts() {
+  useShortcuts()
+  return null
+}

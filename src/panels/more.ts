@@ -1,0 +1,132 @@
+import { useDiagrams } from '../state/diagrams.ts'
+import { useDiagram } from '../state/store.ts'
+import type { Theme } from '../state/ui.ts'
+import { useUi } from '../state/ui.ts'
+
+/*
+ * What the More sheet offers, worked out from what is on screen. It is plain data, like the menu of a right click on
+ * the canvas (canvas/contextMenuItems.ts): the sheet only has to draw it, and `carryOut` does what a row says.
+ */
+
+export type MoreAction =
+  | 'examples'
+  | 'download'
+  | 'export'
+  | 'select-all'
+  | 'help'
+  | 'toggle-bands'
+  | 'toggle-blocks-panel'
+  | 'toggle-review-panel'
+  | 'toggle-mini-map'
+  | `theme:${Theme}`
+
+export type MoreItem = {
+  label: string
+  action: MoreAction
+  /** The keys that do the same thing. */
+  shortcut?: string
+  /** A few words more, under the label. */
+  hint?: string
+  /** For one of several choices, such as the themes: whether this one is in use. */
+  chosen?: boolean
+}
+
+/** A group of rows. One with a title stands apart from the actions above it. */
+export type MoreSection = {
+  title?: string
+  items: readonly MoreItem[]
+  /** The rows are one choice among several, to be marked, and not things done one at a time. */
+  choices?: boolean
+}
+
+/** What the rows depend on, so they can be worked out without drawing anything. */
+export type MoreView = {
+  /** Whether the diagram has layers, whose bands can be hidden. */
+  hasLayers: boolean
+  layersShown: boolean
+  paletteOpen: boolean
+  panelOpen: boolean
+  theme: Theme
+  miniMapShown: boolean
+}
+
+const CMD = 'Ctrl/Cmd'
+
+/** How the app looks. It follows the computer until something else is chosen. */
+const THEMES: readonly { value: Theme; label: string; hint?: string }[] = [
+  { value: 'system', label: 'Match the computer', hint: 'Light or dark, as the computer is set.' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+  { value: 'projector', label: 'Projector', hint: 'Strong contrast, for a bright room.' },
+]
+
+export function moreItems(view: MoreView): MoreSection[] {
+  // A diagram without layers has no bands to hide.
+  const showing: MoreItem[] = []
+  if (view.hasLayers) showing.push({ label: view.layersShown ? 'Hide the layer bands' : 'Show the layer bands', action: 'toggle-bands' })
+  showing.push({ label: view.paletteOpen ? 'Hide the blocks panel' : 'Show the blocks panel', action: 'toggle-blocks-panel' })
+  showing.push({ label: view.panelOpen ? 'Hide the review panel' : 'Show the review panel', action: 'toggle-review-panel' })
+  showing.push({ label: view.miniMapShown ? 'Hide the mini-map' : 'Show the mini-map', action: 'toggle-mini-map' })
+
+  return [
+    {
+      items: [
+        { label: 'Examples', action: 'examples' },
+        { label: 'Download', action: 'download', shortcut: `${CMD}+S`, hint: 'The diagram as a file' },
+        { label: 'Export', action: 'export', hint: 'A picture, or Mermaid text' },
+        { label: 'Select everything', action: 'select-all', shortcut: `${CMD}+A` },
+        { label: 'Keyboard shortcuts', action: 'help', shortcut: '?' },
+      ],
+    },
+    {
+      title: 'Theme',
+      choices: true,
+      items: THEMES.map((theme) => ({ label: theme.label, action: `theme:${theme.value}`, hint: theme.hint, chosen: theme.value === view.theme })),
+    },
+    { title: 'Show and hide', items: showing },
+  ]
+}
+
+/**
+ * Does what a row says. A row that does one thing closes the sheet, so the diagram is in view to see what was done.
+ * The themes and the show-and-hide rows leave it open: each is there to be tried, and then another.
+ */
+export function carryOut(action: MoreAction): void {
+  const ui = useUi.getState()
+  if (action === 'examples') {
+    ui.setMorePage('examples')
+    return
+  }
+  if (action === 'help') {
+    ui.setMorePage('shortcuts')
+    return
+  }
+  if (action.startsWith('theme:')) {
+    ui.setTheme(action.slice('theme:'.length) as Theme)
+    return
+  }
+  if (action === 'toggle-bands') {
+    ui.setLayersShown(!ui.layersShown)
+    return
+  }
+  if (action === 'toggle-blocks-panel') {
+    ui.togglePalette()
+    return
+  }
+  if (action === 'toggle-review-panel') {
+    ui.togglePanel()
+    return
+  }
+  if (action === 'toggle-mini-map') {
+    ui.setMiniMapShown(!ui.miniMapShown)
+    return
+  }
+
+  ui.setMorePage(null)
+  if (action === 'download') useDiagrams.getState().saveAs()
+  // Everything on the canvas, chosen at once: a way to it for someone without the keyboard. The tab stays as it is.
+  else if (action === 'select-all') {
+    const { nodes, edges } = useDiagram.getState().model
+    ui.select({ nodes: nodes.map((node) => node.id), edges: edges.map((edge) => edge.id) }, { keepTab: true })
+  } else ui.setExporting(true)
+}

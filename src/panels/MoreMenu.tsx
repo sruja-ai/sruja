@@ -1,0 +1,123 @@
+import { ArrowLeft, Ellipsis } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { useReactFlow } from '@xyflow/react'
+import { openSample } from '../canvas/focus.ts'
+import { bundledExamples } from '../state/examples.ts'
+import type { Sample } from '../state/examples.ts'
+import { useDiagram } from '../state/store.ts'
+import { useUi } from '../state/ui.ts'
+import type { MorePage } from '../state/ui.ts'
+import { HelpSheet } from './HelpSheet.tsx'
+import { Popover } from './Popover.tsx'
+import { SampleList } from './SampleList.tsx'
+import { carryOut, moreItems } from './more.ts'
+import { usePopover } from './popover.ts'
+
+/** What each page is called for someone who cannot see it. The rows are the sheet itself; the other two are what they hold. */
+const PAGE_NAMES = { main: 'More', examples: 'Examples', shortcuts: 'Keyboard shortcuts' } satisfies Record<MorePage, string>
+
+/**
+ * The sheet under the top bar's More button: everything that was taken off the bar so that the bar stays quiet.
+ * It has three pages: the rows, the examples, and the shortcuts, which the ? key opens as well.
+ */
+export function MoreMenu() {
+  const page = useUi((state) => state.morePage)
+  const flow = useReactFlow()
+  const setPage = useUi((state) => state.setMorePage)
+  const open = page !== null
+  const popover = usePopover(useMemo(() => ({ open, setOpen: (on: boolean) => setPage(on ? 'main' : null) }), [open, setPage]))
+  const [samples, setSamples] = useState<Sample[] | null>(null)
+
+  // The examples are read from the packs the first time the page is opened.
+  useEffect(() => {
+    if (page !== 'examples') return
+    void bundledExamples().then(setSamples)
+  }, [page])
+
+  return (
+    <Popover popover={popover} label="More" sheetName={page ? PAGE_NAMES[page] : 'More'} icon={<Ellipsis size={16} />} wide={page !== 'main'}>
+      {page === 'main' && <MoreRows />}
+      {page === 'examples' && (
+        <>
+          <button type="button" className="more__back" onClick={() => setPage('main')}>
+            <ArrowLeft size={14} aria-hidden="true" />
+            Back to more
+          </button>
+          <h2 className="popover__title">Examples</h2>
+          <p className="popover__text">
+            Something to look through and play with. Each opens as a new diagram beside the ones kept here, and in place of an empty, unnamed one.
+          </p>
+          {!samples && <p className="popover__text">Loading examples…</p>}
+          {/* Opening one is the last thing the sheet does. */}
+          {samples && (
+            <SampleList
+              samples={samples}
+              onOpen={(sample) => {
+                openSample(sample, flow)
+                setPage(null)
+              }}
+            />
+          )}
+        </>
+      )}
+      {page === 'shortcuts' && <HelpSheet />}
+    </Popover>
+  )
+}
+
+/** The rows of the sheet, worked out from what is on screen. */
+function MoreRows() {
+  const hasLayers = useDiagram((state) => (state.model.layers?.length ?? 0) > 0)
+  const sections = moreItems({
+    hasLayers,
+    layersShown: useUi((state) => state.layersShown),
+    paletteOpen: useUi((state) => state.paletteOpen),
+    panelOpen: useUi((state) => state.panelOpen),
+    theme: useUi((state) => state.theme),
+    miniMapShown: useUi((state) => state.miniMapShown),
+  })
+
+  return (
+    <>
+      <h2 className="popover__title">More</h2>
+      {sections.map((section) => (
+        <section key={section.title ?? 'actions'} aria-label={section.title}>
+          {section.title && <h3 className="help__heading">{section.title}</h3>}
+          <ul className={section.choices ? 'menu' : 'more'} role={section.choices ? 'radiogroup' : undefined} aria-label={section.title}>
+            {section.items.map((item) => (
+              <li key={item.action}>
+                <button
+                  type="button"
+                  role={section.choices ? 'radio' : undefined}
+                  aria-checked={section.choices ? item.chosen === true : undefined}
+                  className={section.choices ? `menu__option${item.chosen ? ' is-chosen' : ''}` : 'more__row'}
+                  onClick={() => carryOut(item.action)}
+                >
+                  <span className="more__text">
+                    <span className="menu__label">{item.label}</span>
+                    {item.hint && <span className="menu__hint">{item.hint}</span>}
+                  </span>
+                  {item.shortcut && <Keys shortcut={item.shortcut} />}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </>
+  )
+}
+
+/** The keys of one shortcut, as chips: "Ctrl/Cmd+S" is two chips with the sign between them. */
+function Keys({ shortcut }: { shortcut: string }) {
+  return (
+    <span className="more__keys">
+      {shortcut.split('+').map((key, index) => (
+        <span key={key}>
+          {index > 0 && '+'}
+          <kbd>{key}</kbd>
+        </span>
+      ))}
+    </span>
+  )
+}

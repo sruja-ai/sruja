@@ -1,0 +1,294 @@
+import { describe, expect, it } from 'vitest'
+import type { Model, Props } from '../model/types.ts'
+import { core } from '../packs/core/manifest.ts'
+import { manifest as healthcare } from '../packs/healthcareIndia/manifest.ts'
+import type { PackManifest } from '../packs/types.ts'
+import { askedKey, groupFindings, runRules } from './engine.ts'
+import { findingKey } from './types.ts'
+import type { Rule } from './types.ts'
+import { edge, model, node } from '../testing/fixtures.ts'
+
+const asksAboutEdges: Rule = {
+  id: 'asks-about-edges',
+  severity: 'info',
+  question: 'Why?',
+  why: 'Because.',
+  evaluate: ({ raise, edges }) => raise(edges),
+}
+
+const warnsAboutNodes: Rule = {
+  id: 'warns-about-nodes',
+  severity: 'warn',
+  question: 'Why?',
+  why: 'Because.',
+  evaluate: ({ raise, nodes }) => raise(nodes),
+}
+
+const alarmsAboutNodes: Rule = {
+  id: 'alarms-about-nodes',
+  severity: 'high',
+  question: 'Why?',
+  why: 'Because.',
+  evaluate: ({ raise, nodes }) => raise(nodes),
+}
+
+function pack(id: string, rules: Rule[], edgeDefaults: Props = {}): PackManifest {
+  return { id, name: id, version: '1.0.0', description: '', palette: [], edges: { defaults: edgeDefaults, props: [] }, rules }
+}
+
+describe('runRules', () => {
+  it('asks nothing about a block that only stands for one drawn in full in another diagram', () => {
+    const detail = model([{ ...node('a', 'thing'), standIn: true }, node('b', 'thing')], [edge('a', 'b')])
+
+    expect(runRules(detail, [pack('one', [warnsAboutNodes])]).map((finding) => finding.targetId)).toEqual(['b'])
+  })
+
+  it('names the pack and the rule on every finding', () => {
+    const findings = runRules(model([node('a', 'thing')], [edge('a', 'b')]), [
+      pack('one', [asksAboutEdges]),
+      pack('two', [warnsAboutNodes]),
+    ])
+
+    // Least severe last: the node warning comes before the edge question.
+    expect(findings).toEqual([
+      {
+        ruleId: 'warns-about-nodes',
+        packId: 'two',
+        severity: 'warn',
+        targetId: 'a',
+        question: 'Why?',
+        why: 'Because.',
+      },
+      {
+        ruleId: 'asks-about-edges',
+        packId: 'one',
+        severity: 'info',
+        targetId: 'a->b',
+        question: 'Why?',
+        why: 'Because.',
+      },
+    ])
+  })
+
+  it('puts the most severe findings first and keeps order within a severity', () => {
+    const findings = runRules(model([node('a', 'thing'), node('b', 'thing')], [edge('a', 'b')]), [
+      pack('one', [asksAboutEdges, warnsAboutNodes]),
+      pack('two', [alarmsAboutNodes]),
+    ])
+
+    expect(findings.map((f) => `${f.severity} ${f.ruleId} ${f.targetId}`)).toEqual([
+      'high alarms-about-nodes a',
+      'high alarms-about-nodes b',
+      'warn warns-about-nodes a',
+      'warn warns-about-nodes b',
+      'info asks-about-edges a->b',
+    ])
+  })
+
+  it('leaves out a finding that was dismissed for its target', () => {
+    const findings = runRules(model([node('a', 'thing'), node('b', 'thing')], [], ['alarms-about-nodes:a']), [
+      pack('one', [alarmsAboutNodes]),
+    ])
+
+    expect(findings.map((f) => f.targetId)).toEqual(['b'])
+  })
+
+  it('can include what was dismissed, for a panel that lets a question be restored', () => {
+    const findings = runRules(model([node('a', 'thing')], [], ['alarms-about-nodes:a']), [pack('one', [alarmsAboutNodes])], {
+      includeDismissed: true,
+    })
+
+    expect(findings.map((f) => f.targetId)).toEqual(['a'])
+  })
+
+  it('keeps a dismissal for one target from hiding the same rule on another target', () => {
+    const findings = runRules(model([node('a', 'thing'), node('b', 'thing')], [], ['alarms-about-nodes:a']), [
+      pack('one', [alarmsAboutNodes]),
+    ])
+
+    expect(findings.map((f) => f.targetId)).toEqual(['b'])
+  })
+
+  it('fills in a property the model left out with the default for its type', () => {
+    const seen: string[] = []
+    const readsCall: Rule = {
+      id: 'reads-call',
+      severity: 'info',
+      question: 'Why?',
+      why: 'Because.',
+      evaluate: ({ raise, propsOf, edges }) => {
+        for (const edge of edges) seen.push(String(propsOf(edge).call))
+        return raise([])
+      },
+    }
+
+    // The connection stores nothing, so what the rule reads can only have come from the default.
+    runRules(model([node('a', 'thing')], [edge('a', 'a')]), [pack('one', [readsCall], { call: 'async' })])
+
+    expect(seen).toEqual(['async'])
+  })
+
+  it('lets a rule written as code ask with another strength and other words than its own, about some of what worries it', () => {
+    const decides: Rule = {
+      id: 'decides',
+      severity: 'high',
+      question: 'Why?',
+      why: 'Because.',
+      suggestion: 'Do this.',
+      evaluate: ({ raise, nodes }) => [...raise(nodes.slice(0, 1)), ...raise(nodes.slice(1), { severity: 'warn', why: 'Not yet.', suggestion: 'Decide.' })],
+    }
+
+    expect(runRules(model([node('a', 'thing'), node('b', 'thing')], []), [pack('one', [decides])])).toEqual([
+      // The question stays the rule's own, so a question put aside stays put aside; the gentle one comes after the firm one.
+      { ruleId: 'decides', packId: 'one', severity: 'high', targetId: 'a', question: 'Why?', why: 'Because.', suggestion: 'Do this.' },
+      { ruleId: 'decides', packId: 'one', severity: 'warn', targetId: 'b', question: 'Why?', why: 'Not yet.', suggestion: 'Decide.' },
+    ])
+  })
+
+  it('lets a stored property win over the default', () => {
+    const seen: string[] = []
+    const readsCall: Rule = {
+      id: 'reads-call',
+      severity: 'info',
+      question: 'Why?',
+      why: 'Because.',
+      evaluate: ({ raise, propsOf, edges }) => {
+        for (const edge of edges) seen.push(String(propsOf(edge).call))
+        return raise([])
+      },
+    }
+
+    runRules(model([node('a', 'thing')], [edge('a', 'a', { call: 'sync' })]), [pack('one', [readsCall], { call: 'async' })])
+
+    expect(seen).toEqual(['sync'])
+  })
+})
+
+describe('core rules and pack blocks', () => {
+  it('ask about a pack block that is a special kind of a core block', () => {
+    const models: PackManifest = {
+      id: 'models',
+      name: 'Models',
+      version: '1.0.0',
+      description: '',
+      palette: [{ type: 'model', label: 'Model', icon: 'model', colour: '#333333', category: 'Compute', extends: 'service', defaults: {}, props: [] }],
+      rules: [],
+    }
+    const stores: PackManifest = {
+      ...models,
+      id: 'stores',
+      palette: [{ type: 'records', label: 'Records', icon: 'records', colour: '#333333', category: 'Data', extends: 'database', defaults: {}, props: [] }],
+    }
+
+    const system = model([node('svc1', 'service', { instances: 2 }), node('model1', 'model', { instances: 1 }), node('records1', 'records')], [
+      edge('svc1', 'model1'),
+      edge('svc1', 'records1'),
+    ])
+
+    const asked = runRules(system, [core, models, stores]).map((finding) => `${finding.ruleId}:${finding.targetId}`)
+
+    expect(asked).toEqual(expect.arrayContaining(['core-single-instance-service:model1', 'core-db-no-replica:records1', 'core-db-no-cache:records1']))
+  })
+})
+
+describe('groupFindings', () => {
+  it('puts each question with the pack that raised it, in the order the packs are active', () => {
+    const findings = runRules(model([node('a', 'thing')], [edge('a', 'b')]), [pack('one', [asksAboutEdges]), pack('two', [warnsAboutNodes])])
+
+    expect(groupFindings(findings, [pack('one', []), pack('two', [])]).map(([pack, own]) => [pack.id, own.map((asked) => asked.ruleId)])).toEqual([
+      ['one', ['asks-about-edges']],
+      ['two', ['warns-about-nodes']],
+    ])
+  })
+
+  it('leaves out a pack with nothing to ask', () => {
+    expect(groupFindings([], [pack('one', [])])).toEqual([])
+  })
+
+  it('keeps what one rule asks with the same words as one question, about each thing it is asked of', () => {
+    const findings = runRules(model([node('a', 'thing'), node('b', 'thing'), node('c', 'thing')]), [pack('one', [warnsAboutNodes])])
+
+    expect(groupFindings(findings, [pack('one', [])]).map(([, own]) => own.map((asked) => asked.findings.map((finding) => finding.targetId)))).toEqual([[['a', 'b', 'c']]])
+  })
+
+  it('asks apart what one rule asks at two strengths, the firmer first', () => {
+    // Firmly about the first block, and gently about the rest: the way the timeout is asked about.
+    const asksTwoWays: Rule = {
+      id: 'asks-two-ways',
+      severity: 'warn',
+      question: 'Why?',
+      why: 'Because.',
+      evaluate: ({ raise, nodes }) => [...raise([nodes[0]!], { severity: 'high' }), ...raise(nodes.slice(1))],
+    }
+    const findings = runRules(model([node('a', 'thing'), node('b', 'thing'), node('c', 'thing')]), [pack('one', [asksTwoWays])])
+
+    expect(groupFindings(findings, [pack('one', [])]).map(([, own]) => own.map((asked) => [asked.severity, asked.findings.map((finding) => finding.targetId)]))).toEqual([
+      [
+        ['high', ['a']],
+        ['warn', ['b', 'c']],
+      ],
+    ])
+  })
+})
+
+describe('what a question is known by', () => {
+  const keyOf = (rule: Rule, dismissed: string[] = []) =>
+    groupFindings(runRules(model([node('a', 'thing'), node('b', 'thing'), node('c', 'thing')], [], dismissed), [pack('one', [rule])]), [pack('one', [])])[0]?.[1].map(askedKey)
+
+  it('stays the same when one of the blocks it asks about is put aside', () => {
+    const asksTwoWays: Rule = {
+      id: 'asks-two-ways',
+      severity: 'warn',
+      question: 'Why?',
+      why: 'Because.',
+      evaluate: ({ raise, nodes }) => [...raise([nodes[0]!], { severity: 'high' }), ...raise(nodes.slice(1))],
+    }
+    const before = keyOf(asksTwoWays)
+
+    expect(keyOf(asksTwoWays, ['asks-two-ways:b'])).toEqual(before)
+    // The two strengths are two questions, known apart.
+    expect(new Set(before).size).toBe(2)
+  })
+
+  it('tells apart two questions of one rule asked with different words', () => {
+    const asksTwoWays: Rule = {
+      id: 'asks-with-two-reasons',
+      severity: 'warn',
+      question: 'Why?',
+      why: 'Because.',
+      evaluate: ({ raise, nodes }) => [...raise([nodes[0]!], { why: 'For another reason.' }), ...raise(nodes.slice(1))],
+    }
+
+    expect(new Set(keyOf(asksTwoWays)).size).toBe(2)
+  })
+})
+
+describe('a question the healthcare pack asks of several stores', () => {
+  /** Four data stores that hold personal data, with no retention period on any. The pack asks of each. */
+  const fourStores = (dismissed: string[] = []) =>
+    model(
+      ['raw', 'curated', 'analytics', 'registry'].map((id) => node(id, 'database', { dataClass: 'personal' })),
+      [],
+      dismissed,
+      [
+        { id: core.id, version: core.version },
+        { id: healthcare.id, version: healthcare.version },
+      ],
+    )
+
+  /** The question about the retention period, as the review draws it: one card, or none. */
+  const retentionAsked = (m: Model) =>
+    groupFindings(runRules(m, [core, healthcare]), [core, healthcare])
+      .find(([pack]) => pack.id === healthcare.id)?.[1]
+      .find((asked) => asked.ruleId === 'hc-no-retention-period')
+
+  it('is one card naming the four blocks', () => {
+    expect(retentionAsked(fourStores())?.findings.map((finding) => finding.targetId)).toEqual(['raw', 'curated', 'analytics', 'registry'])
+  })
+
+  it('names three once one of the blocks is put aside', () => {
+    const one = findingKey({ ruleId: 'hc-no-retention-period', targetId: 'curated' })
+
+    expect(retentionAsked(fourStores([one]))?.findings.map((finding) => finding.targetId)).toEqual(['raw', 'analytics', 'registry'])
+  })
+})

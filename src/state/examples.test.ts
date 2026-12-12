@@ -1,0 +1,102 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { UNTITLED_DIAGRAM } from '../io/storage.ts'
+import type { StorageLike } from '../io/storage.ts'
+import { core } from '../packs/core/manifest.ts'
+import { manifest as gcpDataLake } from '../packs/gcpDataLake/manifest.ts'
+import { model, node } from '../testing/fixtures.ts'
+import { bundledExamples, examplesFor, openExample } from './examples.ts'
+import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
+import { createInitialState, useDiagram } from './store.ts'
+import { useUi } from './ui.ts'
+import { useUndoStorage } from './undoKeeper.ts'
+
+function standIn(): StorageLike {
+  const entries = new Map<string, string>()
+  return {
+    getItem: (key) => entries.get(key) ?? null,
+    setItem: (key, value) => void entries.set(key, value),
+    removeItem: (key) => void entries.delete(key),
+  }
+}
+
+beforeEach(() => {
+  useDiagram.setState(createInitialState(), true)
+  useDiagrams.setState(createDiagramsState(), true)
+  useDiagramStorage(standIn())
+  useUndoStorage(standIn())
+  useUi.setState({ toasts: [] })
+})
+
+describe('the examples', () => {
+  it('start with the core one, drawn with the packs that are on', () => {
+    const [orders] = examplesFor([core])
+
+    expect(orders?.packName).toBe('Core building blocks')
+    expect(orders?.model.nodes.length).toBe(7)
+  })
+
+  it('go on with the sample of each pack that has one, named after its pack', () => {
+    const samples = examplesFor([core, gcpDataLake])
+
+    expect(samples.map((sample) => [sample.id, sample.packName, sample.model.nodes.length])).toEqual([
+      ['orders', 'Core building blocks', 7],
+      ['gcp-data-lake', 'GCP data lake', 27],
+    ])
+  })
+
+  it('list, between them, every bundled pack that has a sample, switched on or not', async () => {
+    const samples = await bundledExamples()
+
+    expect(samples.map((sample) => sample.id)).toEqual(['orders', 'gcp-data-lake'])
+    expect(samples[1]?.model.packs.map((ref) => ref.id)).toEqual(['core', 'gcp-data-lake'])
+  })
+})
+
+describe('opening an example', () => {
+  const lake = examplesFor([core, gcpDataLake]).find((sample) => sample.packId === 'gcp-data-lake')
+  if (!lake) throw new Error('the data lake pack has no sample')
+
+  it('takes the place of an empty, unnamed diagram, and its name', async () => {
+    useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
+
+    expect(await openExample(lake)).toBe('in place')
+    expect(useDiagram.getState().model.nodes.length).toBe(27)
+    expect(useDiagrams.getState().name).toBe(lake.name)
+    // The diagram is the same one, and the change can be taken back.
+    expect(useDiagrams.getState().id).toBe('d1')
+    expect(useDiagram.getState().history.past).toHaveLength(1)
+  })
+
+  it('opens on the review, taking the place of the empty diagram', async () => {
+    useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
+    useUi.getState().setTab('flows')
+
+    expect(await openExample(lake)).toBe('in place')
+    expect(useUi.getState().tab).toBe('review')
+  })
+
+  it('opens as a new diagram beside any other, with nothing said against the one open', async () => {
+    useDiagrams.getState().adopt({ id: 'd1', name: 'Work in progress', viewport: null, listing: [] })
+    await useDiagram.getState().open(model([node('svc1', 'service')]))
+    const before = useDiagram.getState().model
+    useUi.getState().setTab('flows')
+
+    expect(await openExample(lake)).toBe('new')
+    expect(useUi.getState().tab).toBe('review')
+    expect(useDiagrams.getState().id).not.toBe('d1')
+    expect(useDiagrams.getState().name).toBe(lake.name)
+    expect(useDiagrams.getState().listing.map((diagram) => diagram.name)).toEqual(['Work in progress', lake.name])
+    expect(useUi.getState().toasts.at(-1)?.message).toBe(`Opened "${lake.name}" as a new diagram.`)
+
+    // The diagram that was open is kept as it was.
+    await useDiagrams.getState().open('d1')
+    expect(useDiagram.getState().model).toEqual(before)
+  })
+
+  it('is a new diagram for one that is empty but named', async () => {
+    useDiagrams.getState().adopt({ id: 'd1', name: 'Mine, even though empty', viewport: null, listing: [] })
+
+    expect(await openExample(lake)).toBe('new')
+    expect(useDiagrams.getState().listing.map((diagram) => diagram.name)).toEqual(['Mine, even though empty', lake.name])
+  })
+})

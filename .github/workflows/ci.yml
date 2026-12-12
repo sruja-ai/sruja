@@ -1,0 +1,28 @@
+# Runs the linter, the type-check, the tests and the build on every push and pull request.
+name: Check
+
+on:
+  push:
+  pull_request:
+
+# The job only reads the repository.
+permissions:
+  contents: read
+
+# A newer push to the same branch or pull request takes the place of a run still going.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          # The one place the version of Node is written. `package.json` asks for the same.
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run check

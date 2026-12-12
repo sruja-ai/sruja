@@ -1,0 +1,48 @@
+{
+  "name": "sruja",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Draw a cloud backend system from building blocks and get the design-review questions worth answering before the design meeting.",
+  "license": "MIT OR Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sruja-ai/sruja.git"
+  },
+  "bugs": {
+    "url": "https://github.com/sruja-ai/sruja/issues"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "lint": "oxlint",
+    "typecheck": "tsc -b",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "npm run lint && npm run typecheck && npm run test && npm run build",
+    "schema": "node scripts/write-schema.ts",
+    "icons": "node scripts/write-icons.mjs"
+  },
+  "dependencies": {
+    "@xyflow/react": "^13.0.3",
+    "ajv": "^8.20.0",
+    "lucide-react": "^1.87.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "oxlint": "^1.96.0",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}
