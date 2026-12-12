@@ -82,12 +82,21 @@ describe(rule, () => {
     expect(askedBy(rule, model([node('phone', 'client'), node('svc', 'service')], [edge('phone', 'svc')]))).toEqual([])
   })
 
-  it('asks it of what a job calls, and of what a system we run calls', () => {
-    const job = model([node('nightly', 'job'), node('svc', 'service')], [edge('nightly', 'svc', { timeoutMs: 0 })])
+  it('asks it of what a system we run calls', () => {
     const ours = model([node('billing', 'externalSystem', { owned: true }), node('svc', 'service')], [edge('billing', 'svc', { timeoutMs: 0 })])
 
-    expect(askedBy(rule, job).map((f) => f.targetId)).toEqual(['nightly->svc'])
     expect(askedBy(rule, ours).map((f) => f.targetId)).toEqual(['billing->svc'])
+  })
+
+  /*
+   * A run that reads its input to the end waits for good on purpose, and nothing waits behind it. So a job's line with no
+   * timeout is not asked firmly: in real drawings four of five such questions were marked noise. While no timeout has
+   * been chosen, the line is asked gently as any other.
+   */
+  it('asks gently, and not firmly, of what a job calls', () => {
+    const job = model([node('nightly', 'job'), node('svc', 'service'), node('db', 'database')], [edge('nightly', 'svc', { timeoutMs: 0 }), edge('nightly', 'db', { timeoutMs: null })])
+
+    expect(askedBy(rule, job).map((f) => [f.targetId, f.severity])).toEqual([['nightly->db', 'warn']])
   })
 
   it('asks it still of what the system calls in a system run by someone else', () => {

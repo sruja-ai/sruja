@@ -135,8 +135,8 @@ A cache, a queue or a job that nothing is joined to is asked nothing.
 
 | Strength | Question | Asked of |
 | --- | --- | --- |
-| High | What happens when the downstream hangs? | A call, a read, a write or a use whose timeout is 0. |
-| Consider | What happens when the downstream hangs? | The same, while no timeout has been chosen. |
+| High | What happens when the downstream hangs? | A call, a read, a write or a use whose timeout is 0, on a line that does not start at a job. |
+| Consider | What happens when the downstream hangs? | The same, while no timeout has been chosen; and any such line of a job. |
 | High | What happens when this stream stalls? | A stream with a service or a job at one end, whose timeout is 0. |
 | Consider | What happens when this stream stalls? | The same, while no timeout has been chosen. |
 | High | What happens when this instance dies? | A service with one instance that something calls. |

@@ -654,7 +654,11 @@ where it differs from the spec.
   caller, and nothing of the system waits behind what is outside it. In a payments drawing, all four
   questions marked as noise were about another company's server calling in. Nor is it asked of one a
   load balancer makes, which waits on its own settings that the connection does not carry. A system
-  we run ourselves, drawn as external, is asked about, and so is what a service or a job calls.
+  we run ourselves, drawn as external, is asked about, and so is what a service calls.
+- **A job's line is not asked firmly about hanging.** A run that reads its input to the end waits
+  for good on purpose, and nothing waits behind it. Of the five such firm questions in the second
+  drawings, four were marked noise; of the nine gentle ones, on lines with no timeout chosen, none
+  were. So at 0 a job's line is left alone, and while no timeout has been chosen it is asked gently.
 - **A stream is asked about stalling.** `stream` says that nothing waits for an answer, so the
   question about hanging passes it by, and nothing at all was asked of a stream. Three drawers named
   one that stops sending without closing as the failure they most wanted asked about: a page that
