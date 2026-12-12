@@ -40,7 +40,7 @@ that matches `when`. `appliesTo` lists block types, `node`, `edge`, or a tag wri
 A condition compares properties (`eq`, `ne`, `in`, `gt`, `gte`, `lt`, `lte`, `isSet`, `isEmpty`,
 `includesAny`), asks about connections (`hasIncoming`, `hasOutgoing`, `from`, `to`) and combines with
 `all`, `any` and `not`. A rule that needs more than that is a TypeScript function with an
-`evaluate(context)` in the pack's folder. The nineteen in `src/packs/core/rules/` are the examples.
+`evaluate(context)` in the pack's folder. The twenty in `src/packs/core/rules/` are the examples.
 
 Inside `evaluate`, `raise(targets)` turns the blocks or connections a rule is worried about into its
 questions. A rule can ask about some of them with another strength, or with other words to explain
