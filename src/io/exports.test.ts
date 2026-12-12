@@ -165,8 +165,11 @@ describe('svgOf', () => {
     expect(mermaidOf(said, packs)).toContain('a -->|"SQL · reads"| b')
     // Lighter than a label someone wrote, so that the two can be told apart.
     expect(svgOf(said, packs, { look: 'light', scale: 1 }, colours)).toMatch(/<text class="link-words" [^>]*font-weight="400" fill="#667085">SQL · reads<\/text>/)
-    // Dotted when what it does is send or take, which do not wait.
+    // Dotted when what it does is send, take or stream, which do not wait, and solid for a use.
     expect(mermaidOf(model([node('a', 'service'), node('b', 'queue')], [edge('a', 'b', { interaction: 'takes' })]), packs)).toContain('a -.->|"takes"| b')
+    const streamed = model([node('app', 'client'), node('player', 'service'), node('person', 'user')], [edge('app', 'player', { interaction: 'stream', protocol: 'udp' }), edge('person', 'app', { interaction: 'uses' })])
+    expect(mermaidOf(streamed, packs)).toContain('app -.->|"UDP · streams"| player')
+    expect(mermaidOf(streamed, packs)).toContain('person -->|"uses"| app')
   })
 
   it('leaves the mask out when no connection has words', () => {
