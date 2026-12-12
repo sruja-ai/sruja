@@ -18,7 +18,10 @@ const summaries: Record<string, (props: Props) => string> = {
     [plural(count(props.instances), 'instance'), props.stateless === false ? 'stateful' : 'stateless', props.autoscaling === true ? 'autoscaling' : null]
       .filter(Boolean)
       .join(' · '),
-  database: (props) => `${plural(count(props.replicas), 'replica')} · ${props.backups === true ? 'backups' : 'no backups'}`,
+  database: (props) =>
+    [plural(count(props.replicas), 'replica'), props.backups === true ? 'backups' : 'no backups', props.stateful === false ? 'can be made again' : null]
+      .filter(Boolean)
+      .join(' · '),
   cache: (props) => `${plural(count(props.instances), 'instance')} · ${typeof props.ttlSeconds === 'number' ? `TTL ${props.ttlSeconds}s` : 'no TTL'}`,
   queue: (props) => `${plural(count(props.consumers), 'consumer')} · ${props.deadLetter === true ? 'DLQ' : 'no DLQ'}`,
   loadBalancer: (props) => plural(count(props.instances), 'instance'),

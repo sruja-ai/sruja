@@ -129,7 +129,7 @@ How to write a pack is in [docs/packs.md](docs/packs.md), with the guidance-only
 
 ### What the core pack asks
 
-Nineteen questions, from fifteen rules: four of the rules are each asked at two strengths. Each is
+Twenty questions, from fifteen rules: five of the rules are each asked at two strengths. Each is
 asked only where its condition holds, and each stops when the design says otherwise.
 A cache, a queue or a job that nothing is joined to is asked nothing.
 
@@ -140,8 +140,9 @@ A cache, a queue or a job that nothing is joined to is asked nothing.
 | High | What happens when this instance dies? | A service with one instance that something sends to. |
 | Consider | What happens when this instance dies? | A service with one instance that nothing sends to, but something waits on. |
 | Consider | What happens to its state when an instance dies? | A service that keeps state, in more than one instance. |
-| High | What happens if the primary fails? | A database with one replica. |
-| Consider | How is this database brought back after a mistake? | A database that is not said to have backups. |
+| High | What happens if the primary fails? | A database with one replica, whose data cannot be made again. |
+| Consider | What happens if the primary fails? | A database with one replica, whose data can be made again. |
+| Consider | How is this database brought back after a mistake? | A database that is not said to have backups, and whose data cannot be made again. |
 | High | What happens if this store is lost? | A file store with one copy, whose files cannot all be made again. |
 | Info | What happens if this store is lost? | A file store with one copy, whose files can all be made again. |
 | Consider | What happens at ten times read traffic? | A database or a file store that a service reads with no cache beside that service. |

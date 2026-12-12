@@ -661,12 +661,21 @@ where it differs from the spec.
   only `call` counts as a read, since it may read; one that only writes is left out. `node` in a
   rule's `appliesTo` names every block that is neither a group nor a note, and inside `evaluate`
   the `nodes` and `edges` of the context hold neither a note nor a connection drawn to one.
-- **Every property a core block has is read by a question.** Before nineteen systems were drawn,
-  `stateless`, `backups`, `ttlSeconds`, `deadLetter` and `consumers` were written on blocks and read
-  by nothing, and a cache or a queue was asked nothing at all. Ten questions were added: one for
-  each of those, one for a cache with one instance, and one each for a file store with one copy, a
-  job that cannot start again, a job nobody is told about, and a retried connection that may go
-  through twice. The README lists all of them with their conditions.
+- **A property that leaves something open is read by a question.** Before twenty systems were
+  drawn, `stateless`, `backups`, `ttlSeconds`, `deadLetter` and `consumers` were written on blocks
+  and read by nothing, and a cache or a queue was asked nothing at all. Ten questions were added:
+  one for each of those, one for a cache with one instance, and one each for a file store with one
+  copy, a job that cannot start again, a job nobody is told about, and a retried connection that
+  may go through twice. Two properties are still read by nothing, `autoscaling` on a service and
+  `instances` on a load balancer: each says how a design is built, and no drawing showed a question
+  that needed it. The README lists every question with its condition.
+- **A store that can be made again is not asked how it is restored.** A database has always had
+  `stateful`, which nothing read, labelled "Stateful". Seven of the second drawings held a search
+  index, scores or live traffic that was asked how it is brought back after a mistake, with a reason
+  true only of data that cannot be remade. The property is labelled "Cannot be made again" now, and
+  a database without it says "can be made again" under its name. Two rules read it: a store that
+  can be made again is not asked about backups, and with one replica it is asked Consider, not High,
+  about the time the system goes without it.
 - **A question waits until its subject is in use.** A cache, a queue or a job that nothing is joined
   to has just been placed, or has been forgotten, and is left alone. A queue is asked about taking
   only when a service or a job takes from it: a change stream that hands to a store is not a queue

@@ -57,7 +57,8 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
       props: [
         { key: 'replicas', label: 'Replicas', type: 'number', min: 1, step: 1, hint: 'Copies of the data, including the primary.' },
         { key: 'backups', label: 'Backups', type: 'boolean', hint: 'Restorable backups are taken on a schedule.' },
-        { key: 'stateful', label: 'Stateful', type: 'boolean', hint: 'Losing this block means losing data.' },
+        // Read the other way round from a file store's "Can be made again", because its default is the usual case for a database.
+        { key: 'stateful', label: 'Cannot be made again', type: 'boolean', hint: 'Its data would be lost with it. Untick it for a store built from other data that can be built again: an index, scores, live traffic.' },
       ],
     },
     {

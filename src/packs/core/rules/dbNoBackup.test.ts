@@ -17,6 +17,10 @@ describe(rule, () => {
     expect(targets(model([node('db', 'database', { replicas: 1, backups: false })]))).toEqual(['db'])
   })
 
+  it('is quiet about a store that can be made again: a mistake there is undone by making it again, not from a copy', () => {
+    expect(targets(model([node('index', 'database', { replicas: 3, backups: false, stateful: false })]))).toEqual([])
+  })
+
   it('is quiet when backups are taken', () => {
     expect(targets(model([node('db', 'database', { backups: true })]))).toEqual([])
   })

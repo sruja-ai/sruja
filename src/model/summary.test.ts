@@ -15,6 +15,7 @@ describe('blockSummary', () => {
   it('sums up a database', () => {
     expect(blockSummary([core], 'database', props('database'))).toBe('1 replica · no backups')
     expect(blockSummary([core], 'database', props('database', { replicas: 2, backups: true }))).toBe('2 replicas · backups')
+    expect(blockSummary([core], 'database', props('database', { replicas: 2, backups: true, stateful: false }))).toBe('2 replicas · backups · can be made again')
   })
 
   it('sums up a cache', () => {
