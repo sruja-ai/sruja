@@ -25,14 +25,3 @@ export const LIMITS: readonly Limit[] = [
     said: 'How fresh a read must be, and whether two stores agree after a change.',
   },
 ]
-
-/** A case a rule could name but none does yet. It is listed until the rule written for it is part of the pack. */
-export type Waiting = {
-  said: string
-  /** The id of the rule that will ask it. The test beside this file makes sure that rule is not written yet. */
-  rule: string
-}
-
-export const WAITING: readonly Waiting[] = [
-  { said: 'A change written to a database and to a queue', rule: 'core-dual-write' },
-]

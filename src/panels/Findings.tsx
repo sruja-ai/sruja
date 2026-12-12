@@ -11,7 +11,7 @@ import type { Finding, Severity } from '../rules/types.ts'
 import { useDiagram } from '../state/store.ts'
 import { moveApart, useOverlaps } from '../state/overlaps.ts'
 import { useUi } from '../state/ui.ts'
-import { LIMITS, WAITING } from './reviewLimits.ts'
+import { LIMITS } from './reviewLimits.ts'
 
 function severityLabel(severity: Severity): string {
   switch (severity) {
@@ -158,16 +158,6 @@ function ReviewLimits() {
           </div>
         ))}
       </dl>
-      {WAITING.length > 0 && (
-        <>
-          <p>Not asked about yet:</p>
-          <ul>
-            {WAITING.map((waiting) => (
-              <li key={waiting.rule}>{waiting.said}</li>
-            ))}
-          </ul>
-        </>
-      )}
     </section>
   )
 }
