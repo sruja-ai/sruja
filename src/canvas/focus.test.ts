@@ -50,6 +50,32 @@ describe('moving the view to show a block', () => {
     expect(shiftToShow(block(300, 20), size, 80)).toEqual({ x: 0, y: 60 })
   })
 
+  // Found by hand at 1017 wide, where the canvas is 477 across: a service added at 250 per cent is 500 wide, and stood with
+  // 103 pixels of its left side off the canvas, while 80 pixels of the canvas stood empty to its right.
+  describe('a block with not the room on both sides', () => {
+    // A canvas 477 by 722, as it is in a window 1017 wide and 800 tall.
+    const size = { w: 477, h: 722 }
+
+    it('goes to the middle of what there is, and moves nothing while it is there', () => {
+      // 400 wide at 200 per cent: there is 38 and a half to spare on each side.
+      const block = (x: number, y: number) => ({ x, y, w: 400, h: 128 })
+      expect(shiftToShow(block(38.5, 297), size, 80)).toEqual({ x: 0, y: 0 })
+      // Standing 60 from the left edge, 37 of it was past the right.
+      expect(shiftToShow(block(60, 297), size, 80)).toEqual({ x: -21.5, y: 0 })
+      // Standing 20 from the right edge, 18 and a half of it was past the left.
+      expect(shiftToShow(block(-18.5, 297), size, 80)).toEqual({ x: 57, y: 0 })
+    })
+
+    it('is shown from its left edge where it is as wide as the canvas, and from its top where it is as tall', () => {
+      // A group, 480 wide at 100 per cent, put in the middle of the view: 11 and a half of it stood out on each side.
+      expect(shiftToShow({ x: -11.5, y: 201, w: 480, h: 320 }, size, 80)).toEqual({ x: 11.5, y: 0 })
+      // The same group, all but its left edge past the right of the canvas.
+      expect(shiftToShow({ x: 450, y: 201, w: 480, h: 320 }, size, 80)).toEqual({ x: -450, y: 0 })
+      // The same group at 250 per cent, 1200 by 800, put in the middle of the view: 39 of it stood out above and below.
+      expect(shiftToShow({ x: -361.5, y: -39, w: 1200, h: 800 }, size, 80)).toEqual({ x: 361.5, y: 39 })
+    })
+  })
+
   it('lifts the block clear of what stands at the foot of the canvas, once it has moved sideways', () => {
     // Moved in from the right, the block lies from 620 to 820, which is over the map: its bottom, at 704, goes 12 above the map's top.
     expect(shiftToShow(block(740, 640), size, 80, [map])).toEqual({ x: -120, y: -20 })
