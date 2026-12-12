@@ -226,6 +226,11 @@ function FindingCard({
   const { setDismissed } = useDiagram.getState()
   const { toast } = useUi.getState()
   const keys = asked.findings.map(findingKey)
+  // What the question is about that is picked on the canvas, if any. The review stays open while it is shown there, so the
+  // way to its properties is offered from the card.
+  const picked = useUi((state) =>
+    asked.findings.find((finding) => state.selected.nodes.includes(finding.targetId) || state.selected.edges.includes(finding.targetId)),
+  )
 
   // Putting the whole question aside is one step, so one undo brings the whole of it back.
   const putAsideAll = () => {
@@ -274,6 +279,11 @@ function FindingCard({
         )}
       </button>
       {several && shown && <QuestionTargets asked={asked} nameOf={nameOf} putAside={putAside} />}
+      {picked && (
+        <button type="button" className="link-button finding__open" onClick={() => useUi.getState().setTab('properties')}>
+          Open the properties of {nameOf(picked.targetId)}
+        </button>
+      )}
       {putAside ? (
         <button
           type="button"

@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest'
-import { roomAtTheFoot, shiftToShow, standOf } from './focus.ts'
+import { describe, expect, it, vi } from 'vitest'
+import type { ReactFlowInstance } from '@xyflow/react'
+import { createInitialState, useDiagram } from '../state/store.ts'
+import { useUi } from '../state/ui.ts'
+import { edge, model, node } from '../testing/fixtures.ts'
+import { revealTarget, roomAtTheFoot, shiftToShow, standOf } from './focus.ts'
 
 /*
  * The room a fit leaves at the foot of the canvas, and how far the view moves to show a block that
@@ -81,5 +85,23 @@ describe('moving the view to show a block', () => {
     expect(shiftToShow(block(740, 640), size, 80, [map])).toEqual({ x: -120, y: -20 })
     // Clear of the map across the canvas, it has only the edge of the canvas to keep away from.
     expect(shiftToShow(block(300, 700), size, 80, [map])).toEqual({ x: 0, y: -22 })
+  })
+})
+
+describe('showing on the canvas what a question is about', () => {
+  it('picks it out and leaves the tab open, so that the review stays to be read', async () => {
+    // Nothing here has a canvas, so the view is not asked to move.
+    vi.stubGlobal('document', { querySelector: () => null })
+    useDiagram.setState(createInitialState(), true)
+    await useDiagram.getState().open(model([node('svc', 'service'), node('db', 'database')], [edge('svc', 'db')]))
+    useUi.setState({ tab: 'review', selected: { nodes: [], edges: [] } })
+
+    revealTarget('svc', {} as ReactFlowInstance, useDiagram.getState().model)
+    expect([useUi.getState().selected.nodes, useUi.getState().tab]).toEqual([['svc'], 'review'])
+
+    // A connection is picked out the same way.
+    revealTarget('svc->db', {} as ReactFlowInstance, useDiagram.getState().model)
+    expect([useUi.getState().selected.edges, useUi.getState().tab]).toEqual([['svc->db'], 'review'])
+    vi.unstubAllGlobals()
   })
 })

@@ -756,6 +756,15 @@ select.text-input {
   margin-top: 1px;
 }
 
+/* The way to the properties of what a card is about, once it is picked on the canvas. It stands at the foot of the card, apart
+   from the card itself, which shows that thing on the canvas. */
+.finding__open {
+  margin: 0 var(--space-14) var(--space-12);
+  padding: var(--space-4) var(--space-8);
+  font-size: var(--text-s);
+  text-align: left;
+}
+
 .finding__action {
   position: absolute;
   top: var(--space-8);

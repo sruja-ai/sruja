@@ -634,9 +634,11 @@ where it differs from the spec.
   diagram and its caption. Nothing is taken away: what was unread is there again when the talk is
   over. One message used to be raised during a talk, when a marker that opens a diagram further on
   was clicked; it is gone, and the caption bar's "← back · Esc to leave" says what it said.
-- **Clicking a block, a connection or a question opens its properties.** A question selects its
-  target on the canvas, brings it into view and shows its properties, since the question is about
-  them.
+- **Clicking a block or a connection opens its properties.** So does a question, from its card:
+  a question picks out what it is about on the canvas and brings it into view, and **the review
+  stays open**. Until 12 December a question opened the properties instead, and a person reading
+  through them lost the list at the first one pressed. The card of a question about what is picked
+  then offers "Open the properties of" it, at its foot, so the way is one press and said in words.
 - **A review card is read as its own text.** Nothing on it overrides the question with a shorter
   name, and a hidden "Show it on the canvas." follows the question for its button.
 - **Each question shows its severity as a word**: High, Consider or Info. Severity always means the
