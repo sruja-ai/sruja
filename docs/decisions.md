@@ -40,7 +40,7 @@ The brief asked for the simplest option, recorded here.
 
 ### Model and file
 
-- **The five core rules live in `src/packs/core/rules/`, not in `src/rules/`** as the brief's
+- **The core rules live in `src/packs/core/rules/`, not in `src/rules/`** as the brief's
   suggested layout has it. The brief also asks for the core to be a pack in the same format as any
   other, and a pack's rules belong with the pack. `src/rules/` holds the engine.
 - **Every finding carries `packId` from the start.** The packs section adds it later. Adding it now
@@ -62,6 +62,17 @@ The brief asked for the simplest option, recorded here.
   property is in the pack's defaults, so a file from before still equals the defaults, and nothing
   shows on it that was not stored. `protocol` is HTTP, gRPC, WebSocket, SQL, file or something else,
   which is said in the label.
+- **A connection can `stream`, and can say that a person `uses` something.** Both came from drawing
+  real systems. `stream` is sound, picture, telemetry or tokens: a flow that goes on while the
+  connection is open. Nothing waits for it to finish, so it is drawn dashed with the lines that do
+  not wait, and it is not asked about hanging. `uses` is what a person does with an app on their own
+  device. It is drawn solid, since a dashed line to a person's own app would read as messages, and
+  it does not say they call it: the line used to read "User 1 calls Load balancer 1 and waits".
+- **A connection can be said to be safe to repeat, as `idempotent`.** It is left out until someone
+  says so, as `interaction` is: a file from before still equals the defaults. One question reads it,
+  about a retried connection.
+- **UDP is a way a connection is carried.** It is how sound and video travel, and seven of the
+  nineteen drawings had no word for a flow of them.
 - **A note is a block of type `note` whose `name` is its text**, over as many lines as it takes. It
   has no other property. A connection drawn to one in a file is kept and shown; the app never draws
   one.
@@ -632,16 +643,46 @@ where it differs from the spec.
   and words of its own for some of what a rule is worried about. The question stays the rule's own,
   so a question put aside stays put aside. A diagram saved with a timeout of 0, which was quiet
   before, is asked about firmly now.
-- **`no-timeout` asks nothing of a call a person makes into the system**, nor of one a load balancer
-  makes. The question is about what piles up behind the caller, and nothing of the system waits
-  behind a person. A load balancer waits on its own settings, which the connection does not carry.
-  What a service calls is asked about as before.
-- **The rules ask about the four interactions that wait, and read neither a note nor a connection
-  drawn to one.** `no-timeout` asks about `call`, `reads`, `writes` and `read-write`. For
+- **`no-timeout` asks nothing of a line that starts outside the system**: at a person, at a client
+  app, or at an external system run by someone else. The question is about what piles up behind the
+  caller, and nothing of the system waits behind what is outside it. In a payments drawing, all four
+  questions marked as noise were about another company's server calling in. Nor is it asked of one a
+  load balancer makes, which waits on its own settings that the connection does not carry. A system
+  we run ourselves, drawn as external, is asked about, and so is what a service or a job calls.
+- **The rules ask about the interactions that wait, and read neither a note nor a connection drawn
+  to one.** `no-timeout` asks about `call`, `reads`, `writes`, `read-write` and `uses`. For
   `db-no-cache`, a connection that says `reads` or `read-write` is the plain question; one that says
   only `call` is asked gently, since it may read; one that only writes is left out. `node` in a
   rule's `appliesTo` names every block that is neither a group nor a note, and inside `evaluate`
   the `nodes` and `edges` of the context hold neither a note nor a connection drawn to one.
+- **Every property a core block has is read by a question.** Before nineteen systems were drawn,
+  `stateless`, `backups`, `ttlSeconds`, `deadLetter` and `consumers` were written on blocks and read
+  by nothing, and a cache or a queue was asked nothing at all. Ten questions were added: one for
+  each of those, one for a cache with one instance, and one each for a file store with one copy, a
+  job that cannot start again, a job nobody is told about, and a retried connection that may go
+  through twice. The README lists all of them with their conditions.
+- **A question waits until its subject is in use.** A cache, a queue or a job that nothing is joined
+  to has just been placed, or has been forgotten, and is left alone. A queue is asked about taking
+  only when a service or a job takes from it: a change stream that hands to a store is not a queue
+  with consumers, to the question about a consumer.
+- **A database with no backups said is asked about them at any number of replicas.** The question
+  was first written to wait until there was more than one replica, so that a new database was not
+  asked two things at once. A single copy with no backup is the worse case, and is not hidden behind
+  the other question.
+- **A service nothing sends to is asked about its one instance, gently.** The question used to need
+  something to arrive, so a worker that a queue fed, or a service started by a clock, was never
+  asked. Now anything joined to it is enough. The reason says that nothing in the diagram starts it,
+  and the suggestion names the job block. It is Consider and not High, since nobody gets errors while
+  it is down. A service that keeps state is told apart at one instance too: the reason then says a
+  replacement starts without it, and with more than one instance the question is about where the
+  state goes.
+- **A cache beside a service settles the question about read traffic only while that service reads
+  one store.** Any cache beside the reader used to settle it for every store that reader read, and
+  eight drawings had one cache beside reads from several. With several stores the question stays, as
+  Info, and says why.
+- **A retried connection is asked whether it is safe to repeat**, unless it is a read or a take. On
+  the drawings as they were first made it was the most asked question of all: fourteen findings in
+  the order saga, on the lines that retry a charge, a reservation or a refund. They share one card.
 
 ### Packs
 
@@ -663,6 +704,22 @@ where it differs from the spec.
   of its own to be asked about. Every system has someone who uses it, and without a block for them
   the first connection of a diagram had nowhere to start. With a user selected, the blocks panel
   suggests a load balancer and then a service, so a first diagram draws itself from the person inwards.
+- **Core has three more blocks: a client app, a job and a file store.** Twelve of nineteen drawings
+  had a program on the user's own device, drawn as a service and asked what happens when its
+  instance dies. Eight had work that starts from a clock and ends. Six had a store of files, drawn
+  as a database and asked about a primary. A client app is outside the system as a person is, with
+  no properties of its own. A job is not a service: it says whether a run can start again and
+  whether someone is told, and nothing about instances. A file store is not a database to the rules:
+  it has copies, and whether all of it can be made again.
+- **"Likely next" is offered after every block, and a suggestion says what the new line does.** It
+  used to be offered only while a person was selected, so every line after the first was joined by
+  hand, and one to a queue said it called. A pack's own kind of a suggested block counts: a line
+  drawn to a Pub/Sub topic says it sends, because a topic is a queue.
+- **A suggestion's reason is read whole in the blocks panel.** The panel gives it two lines of about
+  22 characters, and the reasons ran to 70. Twenty-one of the forty-four suggestions in the two packs
+  were cut off with "…", ten of them from before this work. Each is 45 characters or fewer now, and
+  where the panel is narrower, below 980, the reason takes three lines: there two lines cut even a
+  reason of 37 characters.
 - **A pack's sample diagram is listed wherever a diagram is started from**: the Examples button, the
   diagrams list, the Packs menu and an empty canvas. Packs that are switched off are listed too.
 
@@ -721,8 +778,12 @@ where it differs from the spec.
 - **Suggestions that start from what a block does also reach plain core blocks.** With the pack on, a core
   database is offered IAM and Cloud KMS, as any store is.
 - **The sample leaves a few things undecided on purpose** (an owner, a retention period, a dead-letter
-  topic, who starts one transform, where two buckets' keys are held), so that its review has six questions
-  to show and core has none.
+  topic, who starts one transform, where two buckets' keys are held), so that its review has questions
+  to show: five of this pack's, and two of core's.
+- **The pack asks nothing about a dead letter of its own.** A topic is a queue to the rules, so when
+  core gained a question about a message that keeps failing, the pack's own question about it became
+  a second card about the same block, and was taken out. Core's question is asked of the sample's
+  topic, and so is its question about the orchestrator, which runs as one instance.
 - **The sample is laid out to be read at a glance, and tests hold it to that.** Each layer is a column
   of blocks one width, 120 from the next. The steps of the main path each have a row of their own, so
   that the line between two of them is straight, and a line that turns does so once, in the gap between

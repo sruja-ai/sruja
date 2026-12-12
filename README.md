@@ -55,12 +55,14 @@ Every package is here for one reason:
 
 | To | Do this |
 | --- | --- |
-| Add a block | Drag it from the left panel, click it, or start typing anywhere on the canvas to search for it. With one block selected, the new one lands beside it, joined to it. |
+| Add a block | Drag it from the left panel, click it, or start typing anywhere on the canvas to search for it. One that is clicked or typed lands in the middle of the view, joined to nothing. To add one joined to another, take it from **Likely next**, or drag from the other block's dot. |
 | Connect two blocks | Drag from the dot on a block's right edge and drop anywhere on the other block. Let go on empty canvas to add a block right there, joined to the first. Or press `Shift+L` and click one block, then another. |
 | Change a connection's ends or look | Click it. Under Joins pick another block or swap the two ends; under Appearance choose how the line runs and give it a label. |
-| Say what a connection does | Click it. Under What it does, choose whether it calls and waits for an answer, sends a message or an event, takes them, reads, writes, or reads and writes. A sentence under Joins says what the arrow means, and the same is written on the line unless you give the connection a label. Protocol says how it is carried. A line that sends or takes is drawn dashed. |
+| Say what a connection does | Click it. Under What it does, choose whether it calls and waits for an answer, sends a message or an event, takes them, reads, writes, reads and writes, streams, or is a use. A sentence under Joins says what the arrow means, and the same is written on the line unless you give the connection a label. Protocol says how it is carried. A line that sends, takes or streams is drawn dashed. |
+| Say a connection is safe to repeat | Click it and switch on Safe to repeat where arriving twice does the same as once. A connection that retries is asked what happens if it goes through twice until you do, unless it only reads or takes. |
 | Say how long a call waits | Click the connection. Under Timeout (ms), leave it empty until you have decided: the question about the call hanging is then a gentle one. Enter `0` if the call has no timeout at all, and the question is a firm one. |
 | Change a block | Click it. Its properties open on the right. |
+| Draw who uses the system, work that starts from a clock, or a store of files | **User** is a person and **Client app** the program on their device, joined by a line that says the person uses it. Nothing is asked about either: they are outside the system. **Job** is work that starts from a clock or a trigger and ends. **File store** keeps files, not rows. |
 | Rename a block | Double-click it, or press Enter with it selected. |
 | Add a note | "Note" in the left panel, under Annotations, or type "note" on the canvas. It opens for writing at once: Enter starts a new line, Ctrl/Cmd+Enter or a click elsewhere finishes, and Escape puts back what was there. A note is drawn in the picture and left out of Mermaid. Nothing joins to it, and the rules ask nothing about it. |
 | Resize a block | Select it, then drag a corner or an edge. |
@@ -91,7 +93,7 @@ Every package is here for one reason:
 | Change the theme | **More** (top right), under Theme: match the computer, light, dark or projector. |
 | Find what the top bar keeps | Six buttons stay on it: the diagram's name, Undo, Redo, Packs, Present and **More**. Everything else is under More, with its key beside it. Present is there only when the diagram has a scenario to play. |
 | Find the documentation or the source code | **Documentation** and **Source code** in the status line, at the foot of the window. Each opens on GitHub in a new tab: the guide in the README, and the repository. Under 900 wide only Documentation stands, and the source is beside the guide. |
-| See what comes after a block | Select it. The blocks panel leads with **Likely next**, each with its reason. Click one to add it beside the selected block, joined to it, in a clear spot. The box that opens from a block's dot puts them first too. |
+| See what comes after a block | Select it. The blocks panel leads with **Likely next**, each with its reason. Click one to add it beside the selected block, joined to it, in a clear spot. The new line says what it does from the first moment: a line to a queue sends, one from a queue is taken, and one from a person to their app is a use. The box that opens from a block's dot puts them first too. |
 | Start from a piece | Under "Start from a piece" in the blocks panel, or on an empty canvas. The piece lands in the middle of the view. |
 | Start from an example | Examples under **More** (top right), the diagrams list, or an empty canvas: the order example, and the sample diagram of each pack that has one. It opens as a new diagram, or takes the place of an empty, unnamed one. |
 | Walk an audience through the diagram | The Flows tab on the right: Record a scenario, then click blocks on the canvas in the order things happen. Each click becomes a step with a line to edit. Hold Shift for a step that happens at the same time as the last. |
@@ -113,7 +115,7 @@ Blocks, properties and rules all come from packs. Three ship with the app.
 
 | Pack | What it adds |
 | --- | --- |
-| **Core cloud backend** | Always on. User, service, database, cache, queue, load balancer and external system, their properties, and five rules. |
+| **Core cloud backend** | Always on. User, client app, service, job, database, file store, cache, queue, load balancer and external system, their properties, and fifteen rules. |
 | **Healthcare and DPDP compliance** | Two blocks (patient record store, model or analytics), properties about personal data on every block and connection, and ten rules. Switch it on under **Packs**. |
 | **GCP data lake** | 24 blocks in seven categories, six layers, a starter with three zones, likely-next suggestions, six questions and a sample diagram with five scenarios. Design prompts only: switch it on under **Packs**. |
 
@@ -124,6 +126,36 @@ stays, drawn as a plain block with a warning.
 ![A block's properties, with the section the healthcare pack adds](docs/images/pack-properties.png)
 
 How to write a pack is in [docs/packs.md](docs/packs.md), with the guidance-only note.
+
+### What the core pack asks
+
+Seventeen questions, from fifteen rules: the one about hanging and the one about a single instance are
+each asked at two strengths. Each is asked only where its condition holds, and each stops when the
+design says otherwise.
+A cache, a queue or a job that nothing is joined to is asked nothing.
+
+| Strength | Question | Asked of |
+| --- | --- | --- |
+| High | What happens when the downstream hangs? | A call, a read or a write whose timeout is 0. |
+| Consider | What happens when the downstream hangs? | The same, while no timeout has been chosen. |
+| High | What happens when this instance dies? | A service with one instance that something sends to. |
+| Consider | What happens when this instance dies? | A service with one instance that nothing sends to, but something waits on. |
+| Consider | What happens to its state when an instance dies? | A service that keeps state, in more than one instance. |
+| High | What happens if the primary fails? | A database with one replica. |
+| Consider | How is this database brought back after a mistake? | A database that is not said to have backups. |
+| High | What happens if this store is lost? | A file store with one copy. As Info when all of it can be made again. |
+| Consider | What happens at ten times read traffic? | A database that a service reads with no cache beside that service. As Info when there is one, but the service reads another store too. |
+| Consider | What happens when the data behind this cache changes? | A cache in use with no time to live. |
+| Info | What happens when this cache is lost? | A cache in use with one instance. |
+| Consider | What happens when this consumer stops? | A queue with one consumer, which a service or a job takes from. |
+| Consider | What happens to a message that keeps failing? | A queue with no dead-letter, which a service or a job takes from. |
+| Consider | What happens if this job stops halfway? | A job in use that cannot start again. |
+| Consider | Who notices when this job does not run? | A job in use that nobody is told about. |
+| Consider | What happens when retries pile onto a struggling dependency? | A connection that retries with no circuit breaker. |
+| Consider | What happens if this goes through twice? | A connection that retries, is not said to be safe to repeat, and is not a read or a take. |
+
+The question about hanging is not asked of a line that starts at a person, a client app, a load
+balancer or a system run by someone else: nothing of the system waits behind them.
 
 ## The diagram file
 
@@ -139,7 +171,7 @@ src/
   model/     The diagram as plain JSON: its types, defaults, schema, validation, and the operations that change a diagram.
   rules/     The rule engine: what a rule and a finding are, and how a condition is evaluated. No rule lives here.
   packs/     Everything that can differ between domains.
-    core/             The built-in pack: seven blocks, the group, the note, their properties, and its five rules, one file each.
+    core/             The built-in pack: ten blocks, the group, the note, their properties, and its fifteen rules, one file each.
     healthcareIndia/  The healthcare pack, and its tests.
     gcpDataLake/      The GCP data lake pack: its blocks, starter, suggestions, rules and sample diagram.
   state/     The diagram store (model, questions, undo history), the UI store (selection, tab, messages) and the diagrams kept in the browser.

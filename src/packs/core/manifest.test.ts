@@ -11,6 +11,19 @@ import { core } from './manifest.ts'
  * first connection to start. Core has a block for a person, outside the system and with nothing
  * of its own to ask about.
  */
+/*
+ * The README sets out every question the core pack asks, in the words of the rules, so that a person can read what the
+ * review will ask before drawing anything. This holds the two together.
+ */
+describe('the questions as the README lists them', () => {
+  const [readme] = Object.values(import.meta.glob<string>('../../../README.md', { eager: true, query: '?raw', import: 'default' }))
+
+  it('are every question a rule asks, in its own words', () => {
+    expect(readme).toBeDefined()
+    for (const rule of core.rules) expect(readme, rule.id).toContain(rule.question)
+  })
+})
+
 describe('the user block', () => {
   const user = core.palette.find((entry) => entry.type === 'user')
 

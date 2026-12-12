@@ -7,14 +7,17 @@ again unchanged. This is its shape, key by key.
 {
   "version": 1,
   "nodes": [
+    { "id": "user1", "type": "user", "name": "Customer", "props": {} },
+    { "id": "app1", "type": "client", "name": "Shop app", "props": {} },
     { "id": "svc1", "type": "service", "name": "Orders API", "props": { "instances": 1, "stateless": true, "autoscaling": false } },
     { "id": "db1", "type": "database", "name": "Orders DB", "props": { "replicas": 1, "backups": false, "stateful": true } },
     { "id": "note1", "type": "note", "name": "Who owns the replays?\nAsk on Tuesday.", "props": {} }
   ],
   "edges": [
-    { "id": "e1", "from": "svc1", "to": "db1", "props": { "call": "sync", "interaction": "read-write", "protocol": "sql", "timeoutMs": null, "retries": 0, "circuitBreaker": false } }
+    { "id": "e1", "from": "svc1", "to": "db1", "props": { "call": "sync", "interaction": "read-write", "protocol": "sql", "timeoutMs": null, "retries": 0, "circuitBreaker": false } },
+    { "id": "e2", "from": "user1", "to": "app1", "props": { "call": "sync", "timeoutMs": null, "retries": 0, "circuitBreaker": false, "interaction": "uses" } }
   ],
-  "layout": { "svc1": { "x": 320, "y": 180, "w": 200, "h": 64 }, "db1": { "x": 600, "y": 180, "w": 200, "h": 64 }, "note1": { "x": 320, "y": 320, "w": 200, "h": 64 } },
+  "layout": { "user1": { "x": 40, "y": 180, "w": 200, "h": 64 }, "app1": { "x": 320, "y": 180, "w": 200, "h": 64 }, "svc1": { "x": 600, "y": 180, "w": 200, "h": 64 }, "db1": { "x": 880, "y": 180, "w": 200, "h": 64 }, "note1": { "x": 320, "y": 320, "w": 200, "h": 64 } },
   "dismissed": ["core-no-timeout:e1"],
   "packs": [{ "id": "core", "version": "1.0.0" }, { "id": "healthcare-india", "version": "0.1.0" }]
 }
@@ -24,16 +27,22 @@ again unchanged. This is its shape, key by key.
   everything back where it was.
 - `props` is open. Which properties a block or a connection has, their types and their defaults come
   from the pack that defines them. `src/model/schema.json` is the schema for the core pack alone,
-  for editors and assistants. In the core pack a connection's `timeoutMs` is a number of
+  for editors and assistants: its blocks are `user`, `client`, `service`, `job`, `database`,
+  `fileStore`, `cache`, `queue`, `loadBalancer` and `externalSystem`, with `group` and `note` beside
+  them. In the core pack a connection's `timeoutMs` is a number of
   milliseconds, `null` while none has been chosen yet, or `0` to say there is none on purpose: the
   review asks about a hanging call gently in the first case and firmly in the second.
 - What a connection does is its `interaction`: `call` (asks and waits for an answer), `sends` (a
-  message or an event), `takes` (messages or events as they come), `reads`, `writes` or
-  `read-write`. `protocol` says how it is carried: `http`, `grpc`, `websocket`, `sql`, `file` or
-  `other`. `call`, `sync` or `async`, says whether the one at the tail of the arrow waits. It is
-  written by the app beside `interaction`, for a version that reads only it; a file that has only
-  `call` opens as `sends` where it said `async`, and as `call` where it said `sync`. A line that
-  sends or takes is drawn dashed.
+  message or an event), `takes` (messages or events as they come, drawn with the arrow from the
+  queue to the one that takes), `reads`, `writes`, `read-write`, `stream` (sound, picture, telemetry
+  or tokens: a flow that goes on while the connection is open) or `uses` (what a person does with an
+  app on their own device). `protocol` says how it is carried: `http`, `grpc`, `websocket`, `udp`,
+  `sql`, `file` or `other`. `call`, `sync` or `async`, says whether the one at the tail of the arrow
+  waits. It is written by the app beside `interaction`, for a version that reads only it; a file that
+  has only `call` opens as `sends` where it said `async`, and as `call` where it said `sync`. A line
+  that sends, takes or streams is drawn dashed.
+- A connection can say it is `idempotent`: that arriving twice does the same as once. Nothing is
+  stored for it until someone says so, so a connection that does not say it has no such key.
 - A block of type `note` is words beside the diagram, and its `name` is its text. Line breaks in it
   (`\n`) are kept. A note is drawn in the picture, left out of Mermaid, joined to nothing, and asked
   about by no rule. It can have a `parent` group and a place in `layout`, like any block.

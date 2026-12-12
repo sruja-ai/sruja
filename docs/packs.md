@@ -21,15 +21,17 @@ export const manifest: PackManifest = {
   requires: ['core'],
   rules: [
     {
-      id: 'pay-queue-without-dead-letter',
-      severity: 'warn',
-      appliesTo: ['queue'],
-      when: { prop: 'deadLetter', eq: false },
-      question: 'Where does a payment message go when it keeps failing?',
-      why: 'Without a dead-letter queue, a message that keeps failing is retried forever and can block the ones behind it.',
-      suggestion: 'Switch on a dead-letter queue, and decide who handles what lands in it.',
+      id: 'pay-card-number-in-a-service',
+      severity: 'high',
+      appliesTo: ['service'],
+      when: { prop: 'seesCardNumbers', eq: true },
+      question: 'What keeps card numbers out of this service?',
+      why: 'A service that sees whole card numbers is in the scope of every audit of card data, and so is everywhere it logs.',
+      suggestion: 'Tokenise at the edge, so that no service of ours sees a whole card number.',
     },
   ],
+  // `seesCardNumbers` is this pack's own: added to a service here, and offered in the inspector under the pack's name.
+  propertyExtensions: [{ targets: ['service'], props: [{ key: 'seesCardNumbers', label: 'Sees card numbers', type: 'boolean', hint: 'Whole card numbers reach this service.' }] }],
 }
 ```
 
@@ -38,7 +40,7 @@ that matches `when`. `appliesTo` lists block types, `node`, `edge`, or a tag wri
 A condition compares properties (`eq`, `ne`, `in`, `gt`, `gte`, `lt`, `lte`, `isSet`, `isEmpty`,
 `includesAny`), asks about connections (`hasIncoming`, `hasOutgoing`, `from`, `to`) and combines with
 `all`, `any` and `not`. A rule that needs more than that is a TypeScript function with an
-`evaluate(context)` in the pack's folder. The five in `src/packs/core/rules/` are the examples.
+`evaluate(context)` in the pack's folder. The fifteen in `src/packs/core/rules/` are the examples.
 
 Inside `evaluate`, `raise(targets)` turns the blocks or connections a rule is worried about into its
 questions. A rule can ask about some of them with another strength, or with other words to explain
@@ -56,6 +58,15 @@ Things to know when writing a pack:
   so it has a database's properties, shape and rules.
 - `tags` say what a block does, such as `stores-data` or `short-lived`, so one rule can apply to
   every block that does it.
+- Core asks a question about every property its blocks and connections have; [the README lists
+  them](../README.md#what-the-core-pack-asks). A pack's rule should ask something core cannot: about
+  a property the pack adds, or about a block of its own. A second question about the same fact is one
+  more card at the review.
+- A block that `extends` a core block gets that block's questions too. A pack's queue is asked about
+  a dead letter as any queue is, so the pack need not ask again.
+- `suggestions` say what usually comes after a block, and `interaction` is what the new connection
+  then does: a line to a queue `sends` from the first moment. A reason is shown in the two lines the
+  blocks panel gives it, so it has to be short enough to be read whole there: about 40 characters.
 - Rule ids must be unique across the packs that are on. A pack that repeats one cannot be switched
   on while the other is, and a message says why.
 - A manifest that does not hold together is listed in the Packs menu with what is wrong, and cannot
