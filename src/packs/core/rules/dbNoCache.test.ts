@@ -17,9 +17,39 @@ describe(rule, () => {
     ])
   })
 
-  it('is quiet when the service has a cache, whichever way round the link goes', () => {
-    expect(targets(model([svc, db, cache], [edge('svc', 'db', { call: 'sync' }), edge('svc', 'cache')]))).toEqual([])
-    expect(targets(model([svc, db, cache], [edge('svc', 'db', { call: 'sync' }), edge('cache', 'svc')]))).toEqual([])
+  /*
+   * A cache beside a service is not taken to be in front of what it reads: of the stores in twenty real drawings whose
+   * question this silenced, three in four had a cache beside the reader that took none of their reads. So the question
+   * stays, as something worth knowing.
+   */
+  it('asks gently when the service has a cache beside it, whichever way round the link goes', () => {
+    const asked = (link: ReturnType<typeof edge>) => askedBy(rule, model([svc, db, cache], [edge('svc', 'db', { call: 'sync' }), link]))
+
+    expect(asked(edge('svc', 'cache')).map((f) => [f.severity, f.targetId])).toEqual([['info', 'db']])
+    expect(asked(edge('cache', 'svc')).map((f) => [f.severity, f.targetId])).toEqual([['info', 'db']])
+  })
+
+  it('asks of a store of files that a service reads, as of a database', () => {
+    const files = node('files', 'fileStore', { copies: 3 })
+    const asks = (store: ReturnType<typeof node>, interaction: string) =>
+      askedBy(rule, model([svc, store], [edge('svc', store.id, { interaction })])).map((f) => [f.severity, f.targetId])
+
+    expect(asks(files, 'reads')).toEqual([['warn', 'files']])
+    expect(asks(files, 'call')).toEqual([['warn', 'files']])
+    expect(asks(files, 'read-write')).toEqual([['warn', 'files']])
+    // A file store only written to is no read, as with a database.
+    expect(asks(files, 'writes')).toEqual([])
+  })
+
+  it('does not ask of a file store that only a job, a cache or a system run by someone else reads', () => {
+    const files = node('files', 'fileStore', { copies: 3 })
+    const job = node('nightly', 'job')
+    const cdn = node('cdn', 'externalSystem')
+    const other = node('edge', 'cache')
+
+    expect(targets(model([job, files], [edge('nightly', 'files', { interaction: 'reads' })]))).toEqual([])
+    expect(targets(model([cdn, files], [edge('cdn', 'files', { interaction: 'reads' })]))).toEqual([])
+    expect(targets(model([other, files], [edge('edge', 'files', { interaction: 'reads' })]))).toEqual([])
   })
 
   it('is quiet when the read is asynchronous', () => {
@@ -44,36 +74,29 @@ describe(rule, () => {
     expect(targets(model([svc, other, db, cache], [edge('svc', 'db', { call: 'sync' }), edge('other', 'db', { call: 'sync' }), edge('svc', 'cache')]))).toEqual(['db'])
   })
 
-  it('asks again, as something worth knowing, when the service beside the cache also reads another store', () => {
-    const other = node('other', 'database', { replicas: 3 })
-    const findings = askedBy(rule, model([svc, db, other, cache], [edge('svc', 'db', { call: 'sync' }), edge('svc', 'other', { call: 'sync' }), edge('svc', 'cache')]))
+  it('says, when it asks gently, that nothing shows which reads the cache beside the service takes', () => {
+    const findings = askedBy(rule, model([svc, db, cache], [edge('svc', 'db', { call: 'sync' }), edge('svc', 'cache')]))
 
-    expect(findings.map((f) => [f.severity, f.targetId, f.question])).toEqual([
-      ['info', 'db', 'What happens at ten times read traffic?'],
-      ['info', 'other', 'What happens at ten times read traffic?'],
-    ])
-    expect(findings.map((f) => [f.why, f.suggestion])).toEqual([
+    expect(findings.map((f) => [f.severity, f.why, f.suggestion])).toEqual([
       [
-        'Each service that reads this database has a cache beside it, and also reads another store. A cache is usually in front of only some of what a service reads.',
-        'Check that the cache takes these reads too. If it does not, put one in front of them, or confirm the database can absorb the expected peak without one.',
-      ],
-      [
-        'Each service that reads this database has a cache beside it, and also reads another store. A cache is usually in front of only some of what a service reads.',
-        'Check that the cache takes these reads too. If it does not, put one in front of them, or confirm the database can absorb the expected peak without one.',
+        'info',
+        'Each service that reads this store has a cache beside it. Nothing in the diagram says which of its reads that cache takes: a cache beside a service is often there for something else.',
+        'Check that the cache takes these reads. If it does not, put one in front of them, or confirm the store can absorb the expected peak without one.',
       ],
     ])
   })
 
-  it('is quiet when the service beside the cache reads only that one store', () => {
-    expect(targets(model([svc, db, cache], [edge('svc', 'db', { call: 'sync' }), edge('svc', 'cache', { interaction: 'reads' })]))).toEqual([])
-    // Another service without a cache is asked at the usual strength.
+  it('is asked at the usual strength when another service without a cache reads it too', () => {
     const other = node('other', 'service')
+
     expect(askedBy(rule, model([svc, other, db, cache], [edge('svc', 'db', { call: 'sync' }), edge('other', 'db', { call: 'sync' }), edge('svc', 'cache')])).map((f) => [f.severity, f.targetId])).toEqual([['warn', 'db']])
   })
 
   it('does not count a cache or a queue among the stores a service reads', () => {
     const queue = node('q', 'queue')
-    expect(targets(model([svc, db, cache, queue], [edge('svc', 'db', { call: 'sync' }), edge('svc', 'cache'), edge('svc', 'q', { interaction: 'sends' })]))).toEqual([])
+    const asks = askedBy(rule, model([svc, db, cache, queue], [edge('svc', 'db', { call: 'sync' }), edge('svc', 'cache'), edge('svc', 'q', { interaction: 'sends' })]))
+
+    expect(asks.map((f) => [f.severity, f.targetId])).toEqual([['info', 'db']])
   })
 
   it('asks once per database, however many services read it', () => {

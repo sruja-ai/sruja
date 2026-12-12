@@ -3,16 +3,17 @@ import type { ModelEdge, ModelNode } from '../../../model/types.ts'
 import type { Rule } from '../../../rules/types.ts'
 
 /**
- * A database that services read, where at least one of those services has no cache to absorb the
- * reads. A connection that only writes is no read. A cache beside a service is taken to be in
- * front of what it reads while that is one store; with several, it is asked whether it is.
+ * A store that services read: a database or a store of files. One that a service reads with no cache beside that
+ * service is asked. One where every reading service has a cache beside it is asked gently, because nothing says
+ * which of the reads a cache beside a service takes: it is often there for something else. A connection that only
+ * writes is no read.
  */
 export const dbNoCache: Rule = {
   id: 'core-db-no-cache',
   severity: 'warn',
   question: 'What happens at ten times read traffic?',
-  why: 'Reads from the connected services go straight to the database. Databases scale far less cheaply than caches, so the primary is usually the first thing to saturate when read traffic rises.',
-  suggestion: 'Put a cache in front of the reads, or confirm the database can absorb the expected peak without one.',
+  why: 'Reads from the connected services go straight to this store. A store scales far less cheaply than a cache, so it is usually the first thing to saturate when read traffic rises.',
+  suggestion: 'Put a cache in front of the reads, or confirm the store can absorb the expected peak without one.',
   evaluate: ({ nodes, edges, isA, raise }) => {
     const block = (id: string) => nodes.find((node) => node.id === id)
     const touchesCache = (read: ModelEdge) =>
@@ -27,24 +28,27 @@ export const dbNoCache: Rule = {
     const isReadOfStore = (edge: ModelEdge) => {
       const source = block(edge.from)
       const target = block(edge.to)
-      return source !== undefined && source !== target && isA(source, 'service') && target !== undefined && isA(target, 'database') && reads(edge)
+      return (
+        source !== undefined &&
+        source !== target &&
+        isA(source, 'service') &&
+        target !== undefined &&
+        (isA(target, 'database') || isA(target, 'fileStore')) &&
+        reads(edge)
+      )
     }
 
-    const readFromService = (db: ModelNode): ModelEdge[] => edges.filter((edge) => edge.to === db.id && isReadOfStore(edge))
-    const storesReadBy = (serviceId: string) => edges.filter((edge) => edge.from === serviceId && isReadOfStore(edge)).length
-
-    const databases = nodes.filter((db) => isA(db, 'database'))
-    const uncached = databases.filter((db) => readFromService(db).some((read) => !touchesCache(read)))
-    // A cache beside a service says little about which of its reads it takes. It is taken to be the ones from the only store
-    // the service reads; where there are several, the question stays, gently.
-    const several = databases.filter((db) => !uncached.includes(db) && readFromService(db).some((read) => touchesCache(read) && storesReadBy(read.from) > 1))
+    const readFromService = (store: ModelNode): ModelEdge[] => edges.filter((edge) => edge.to === store.id && isReadOfStore(edge))
+    const read = nodes.filter((store) => (isA(store, 'database') || isA(store, 'fileStore')) && readFromService(store).length > 0)
+    const uncached = read.filter((store) => readFromService(store).some((line) => !touchesCache(line)))
+    const beside = read.filter((store) => !uncached.includes(store))
 
     return [
       ...raise(uncached),
-      ...raise(several, {
+      ...raise(beside, {
         severity: 'info',
-        why: 'Each service that reads this database has a cache beside it, and also reads another store. A cache is usually in front of only some of what a service reads.',
-        suggestion: 'Check that the cache takes these reads too. If it does not, put one in front of them, or confirm the database can absorb the expected peak without one.',
+        why: 'Each service that reads this store has a cache beside it. Nothing in the diagram says which of its reads that cache takes: a cache beside a service is often there for something else.',
+        suggestion: 'Check that the cache takes these reads. If it does not, put one in front of them, or confirm the store can absorb the expected peak without one.',
       }),
     ]
   },

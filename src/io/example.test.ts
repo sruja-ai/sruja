@@ -24,11 +24,13 @@ describe('exampleModel', () => {
     ])
     expect(example.edges).toHaveLength(6)
 
-    // Seven questions from six of core's rules. Not asked: what has an answer in this design. The cache expires and runs in
-    // three copies, backups are taken, and the notification service runs in two.
+    // Eight questions from seven of core's rules. Not asked: what has an answer in this design. The cache expires and runs in
+    // three copies, backups are taken, and the notification service runs in two. The read-traffic question is asked gently,
+    // as something to check, because the cache is beside the service that reads the database.
     const asked = coreFindings(example)
-    expect(asked).toHaveLength(7)
+    expect(asked).toHaveLength(8)
     expect([...new Set(asked.map((f) => f.ruleId))].sort()).toEqual([
+      'core-db-no-cache',
       'core-db-no-replica',
       'core-no-timeout',
       'core-queue-no-dead-letter',

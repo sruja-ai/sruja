@@ -631,9 +631,15 @@ where it differs from the spec.
 
 ### Rules
 
-- **`db-no-cache` reads "no cache connected to those services" as "at least one of those services
-  has no connection to a cache".** One uncovered service still hits the database at ten times the
-  traffic.
+- **The question about read traffic is asked of every store a service reads, and of a store of
+  files as of a database.** It used to go quiet as soon as any cache was beside the reading service.
+  When the same twenty systems were drawn a second time, that silenced twelve stores in seven
+  drawings, and in eight of the twelve the cache took none of their reads: it held the keys that stop
+  a request going through twice, or counters, or a live position index. So a cache beside a reader
+  no longer settles it. Where every service that reads a store has a cache beside it, the question
+  is Info and says that nothing shows which of its reads the cache takes; otherwise it is Consider.
+  Five drawers had moved a store of files to the file store block, as the tool now asks, and found
+  that its question about read traffic had gone with it, so the rule asks of both kinds of store.
 - **The core rules treat a pack block as the block it extends.** A patient record store is asked
   about replicas.
 - **An empty timeout is not a decision to wait for good.** A new connection has none chosen, and
@@ -652,7 +658,7 @@ where it differs from the spec.
 - **The rules ask about the interactions that wait, and read neither a note nor a connection drawn
   to one.** `no-timeout` asks about `call`, `reads`, `writes`, `read-write` and `uses`. For
   `db-no-cache`, a connection that says `reads` or `read-write` is the plain question; one that says
-  only `call` is asked gently, since it may read; one that only writes is left out. `node` in a
+  only `call` counts as a read, since it may read; one that only writes is left out. `node` in a
   rule's `appliesTo` names every block that is neither a group nor a note, and inside `evaluate`
   the `nodes` and `edges` of the context hold neither a note nor a connection drawn to one.
 - **Every property a core block has is read by a question.** Before nineteen systems were drawn,
@@ -676,10 +682,6 @@ where it differs from the spec.
   it is down. A service that keeps state is told apart at one instance too: the reason then says a
   replacement starts without it, and with more than one instance the question is about where the
   state goes.
-- **A cache beside a service settles the question about read traffic only while that service reads
-  one store.** Any cache beside the reader used to settle it for every store that reader read, and
-  eight drawings had one cache beside reads from several. With several stores the question stays, as
-  Info, and says why.
 - **A retried connection is asked whether it is safe to repeat**, unless it is a read or a take. On
   the drawings as they were first made it was the most asked question of all: fourteen findings in
   the order saga, on the lines that retry a charge, a reservation or a refund. They share one card.

@@ -129,9 +129,8 @@ How to write a pack is in [docs/packs.md](docs/packs.md), with the guidance-only
 
 ### What the core pack asks
 
-Seventeen questions, from fifteen rules: the one about hanging and the one about a single instance are
-each asked at two strengths. Each is asked only where its condition holds, and each stops when the
-design says otherwise.
+Nineteen questions, from fifteen rules: four of the rules are each asked at two strengths. Each is
+asked only where its condition holds, and each stops when the design says otherwise.
 A cache, a queue or a job that nothing is joined to is asked nothing.
 
 | Strength | Question | Asked of |
@@ -143,8 +142,10 @@ A cache, a queue or a job that nothing is joined to is asked nothing.
 | Consider | What happens to its state when an instance dies? | A service that keeps state, in more than one instance. |
 | High | What happens if the primary fails? | A database with one replica. |
 | Consider | How is this database brought back after a mistake? | A database that is not said to have backups. |
-| High | What happens if this store is lost? | A file store with one copy. As Info when all of it can be made again. |
-| Consider | What happens at ten times read traffic? | A database that a service reads with no cache beside that service. As Info when there is one, but the service reads another store too. |
+| High | What happens if this store is lost? | A file store with one copy, whose files cannot all be made again. |
+| Info | What happens if this store is lost? | A file store with one copy, whose files can all be made again. |
+| Consider | What happens at ten times read traffic? | A database or a file store that a service reads with no cache beside that service. |
+| Info | What happens at ten times read traffic? | The same, where every service that reads it has a cache beside it: nothing in the diagram says which of its reads that cache takes. |
 | Consider | What happens when the data behind this cache changes? | A cache in use with no time to live. |
 | Info | What happens when this cache is lost? | A cache in use with one instance. |
 | Consider | What happens when this consumer stops? | A queue with one consumer, which a service or a job takes from. |
