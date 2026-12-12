@@ -24,11 +24,11 @@ describe('exampleModel', () => {
     ])
     expect(example.edges).toHaveLength(6)
 
-    // Eight of core's questions. Not asked: what has an answer in this design, such as the cache that expires and the queue with two consumers.
-    const asked = new Set(coreFindings(example).map((f) => f.ruleId))
-    expect([...asked].sort()).toEqual([
-      'core-cache-one-instance',
-      'core-db-no-backup',
+    // Seven questions from six of core's rules. Not asked: what has an answer in this design. The cache expires and runs in
+    // three copies, backups are taken, and the notification service runs in two.
+    const asked = coreFindings(example)
+    expect(asked).toHaveLength(7)
+    expect([...new Set(asked.map((f) => f.ruleId))].sort()).toEqual([
       'core-db-no-replica',
       'core-no-timeout',
       'core-queue-no-dead-letter',

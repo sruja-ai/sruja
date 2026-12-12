@@ -26,8 +26,10 @@ export function exampleModel(packs: readonly PackManifest[]): Model {
 
   ;[model] = place(model, 'loadBalancer', 'Load balancer', {}, { x: 40, y: 180 }, packs)
   ;[model, ordersApi] = place(model, 'service', 'Orders API', { instances: 1 }, { x: 320, y: 180 }, packs)
-  ;[model, ordersDb] = place(model, 'database', 'Orders DB', { replicas: 1 }, { x: 600, y: 20 }, packs)
-  ;[model, ordersCache] = place(model, 'cache', 'Orders cache', { ttlSeconds: 300 }, { x: 600, y: 340 }, packs)
+  // Backups are taken, so only the single copy is asked about: a design settles one thing at a time.
+  ;[model, ordersDb] = place(model, 'database', 'Orders DB', { replicas: 1, backups: true }, { x: 600, y: 20 }, packs)
+  // The cache is a place where the design already has an answer: entries expire, and it runs in more than one copy.
+  ;[model, ordersCache] = place(model, 'cache', 'Orders cache', { instances: 3, ttlSeconds: 300 }, { x: 600, y: 340 }, packs)
   ;[model, orderEvents] = place(model, 'queue', 'Order events', { consumers: 2 }, { x: 320, y: 440 }, packs)
   ;[model, notifications] = place(model, 'service', 'Notification service', { instances: 2 }, { x: 600, y: 440 }, packs)
   ;[model, email] = place(model, 'externalSystem', 'Email provider', {}, { x: 880, y: 440 }, packs)
