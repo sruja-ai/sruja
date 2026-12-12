@@ -12,7 +12,7 @@ import type { ModelEdge, Props } from './types.ts'
  */
 
 /** What a connection does. Read as a sentence from the one at the tail of the arrow and the one at its head. */
-export type Interaction = 'call' | 'sends' | 'takes' | 'reads' | 'writes' | 'read-write'
+export type Interaction = 'call' | 'sends' | 'takes' | 'reads' | 'writes' | 'read-write' | 'stream' | 'uses'
 
 /**
  * What a connection can do, what each is called on the form, and the word each puts on the line.
@@ -25,16 +25,21 @@ export const INTERACTIONS: readonly { value: Interaction; label: string; word: s
   { value: 'reads', label: 'Reads', word: 'reads' },
   { value: 'writes', label: 'Writes', word: 'writes' },
   { value: 'read-write', label: 'Reads and writes', word: 'reads and writes' },
+  // A flow that goes on while the connection is open: sound, picture, measurements, the words of a model as they are made.
+  { value: 'stream', label: 'Streams', word: 'streams' },
+  // What a person does with an app of theirs. Nothing waits for an answer, and no message is sent.
+  { value: 'uses', label: 'Uses', word: 'uses' },
 ]
 
 /** How a connection is carried. */
-export type Protocol = 'http' | 'grpc' | 'websocket' | 'sql' | 'file' | 'other'
+export type Protocol = 'http' | 'grpc' | 'websocket' | 'udp' | 'sql' | 'file' | 'other'
 
 /** The ways a connection can be carried that have a name of their own. Anything else is said in the label. */
 export const PROTOCOLS: readonly { value: Protocol; label: string }[] = [
   { value: 'http', label: 'HTTP' },
   { value: 'grpc', label: 'gRPC' },
   { value: 'websocket', label: 'WebSocket' },
+  { value: 'udp', label: 'UDP' },
   { value: 'sql', label: 'SQL' },
   { value: 'file', label: 'File' },
   { value: 'other', label: 'Something else' },
@@ -43,8 +48,11 @@ export const PROTOCOLS: readonly { value: Protocol; label: string }[] = [
 /** What a connection does when nothing says. */
 export const DEFAULT_INTERACTION: Interaction = 'call'
 
-/** Whether the one who starts a connection waits for it to finish. Only sending and taking go on without waiting. */
-const WAITS: Record<Interaction, boolean> = { call: true, sends: false, takes: false, reads: true, writes: true, 'read-write': true }
+/**
+ * Whether the one who starts a connection waits for it to finish. Sending, taking and streaming go on without waiting.
+ * Using something is drawn and read like a call, without saying that a message is sent.
+ */
+const WAITS: Record<Interaction, boolean> = { call: true, sends: false, takes: false, reads: true, writes: true, 'read-write': true, stream: false, uses: true }
 
 /** What a connection says it does, when it says one of the known things. */
 const saidInteraction = (value: unknown): Interaction | undefined => INTERACTIONS.find((known) => known.value === value)?.value
@@ -115,6 +123,10 @@ export function describeConnection(edge: Pick<ModelEdge, 'props'>, tail: string,
       return `${tail} writes to ${head}${how}`
     case 'read-write':
       return `${tail} reads from and writes to ${head}${how}`
+    case 'stream':
+      return `${tail} streams to ${head}${how}`
+    case 'uses':
+      return `${tail} uses ${head}`
     default:
       return `${tail} calls ${head}${how} and waits`
   }

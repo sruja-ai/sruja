@@ -145,7 +145,7 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
         label: 'What it does',
         type: 'enum',
         options: INTERACTIONS.map(({ value, label }) => ({ value, label })),
-        hint: 'Read as a sentence under Joins. A line that sends or takes messages is drawn dashed.',
+        hint: 'Read as a sentence under Joins. A line that sends, takes or streams is drawn dashed.',
       },
       {
         key: 'protocol',
@@ -158,6 +158,8 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
       { key: 'timeoutMs', label: 'Timeout (ms)', type: 'number', min: 0, step: 100, nullable: true, hint: 'How long the caller waits before giving up. Leave it empty until you have decided. 0 means no timeout at all.' },
       { key: 'retries', label: 'Retries', type: 'number', min: 0, step: 1, hint: 'How many times a failed call is tried again.' },
       { key: 'circuitBreaker', label: 'Circuit breaker', type: 'boolean', hint: 'Calls stop early when the dependency is failing.' },
+      // Unset until it is said. Nothing is stored for a connection until someone says it is safe to repeat.
+      { key: 'idempotent', label: 'Safe to repeat', type: 'boolean', hint: 'Arriving twice does the same as once: the one at the other end recognises a repeated request.' },
     ],
   },
   rules: [noTimeout, singleInstanceService, dbNoReplica, dbNoCache, retryWithoutBreaker],

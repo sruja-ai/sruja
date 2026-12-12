@@ -46,7 +46,7 @@ describe('which properties a block has', () => {
   })
 
   it('gives a connection the properties of the packs and the ones added to every connection', () => {
-    expect(fieldsOfEdge(withPrivacy).map((field) => field.key)).toEqual(['interaction', 'protocol', 'timeoutMs', 'retries', 'circuitBreaker', 'carries'])
+    expect(fieldsOfEdge(withPrivacy).map((field) => field.key)).toEqual(['interaction', 'protocol', 'timeoutMs', 'retries', 'circuitBreaker', 'idempotent', 'carries'])
   })
 })
 
@@ -85,7 +85,7 @@ describe('the sections of the form', () => {
 
   it('gives a connection what it can say about itself first, then what packs add', () => {
     expect(sectionsOfEdge(withPrivacy).map((section) => [section.title, section.fields.map((field) => field.key)])).toEqual([
-      ['What the connection does', ['interaction', 'protocol', 'timeoutMs', 'retries', 'circuitBreaker']],
+      ['What the connection does', ['interaction', 'protocol', 'timeoutMs', 'retries', 'circuitBreaker', 'idempotent']],
       ['Privacy', ['carries']],
     ])
   })

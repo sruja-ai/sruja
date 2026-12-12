@@ -34,7 +34,7 @@ export type Legend = {
 }
 
 /** What the two kinds of line mean, in words. */
-export const LINE_MEANING = { waits: 'Waits for an answer: a call, a read or a write', sends: 'Does not wait: sends or takes messages' } as const
+export const LINE_MEANING = { waits: 'Waits for an answer: a call, a read or a write', sends: 'Does not wait: sends, takes or streams' } as const
 
 /** What the mark on a corner means, in words. */
 export const OPENS_MEANING = 'Opens another diagram'

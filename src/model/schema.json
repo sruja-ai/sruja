@@ -510,7 +510,9 @@
             "takes",
             "reads",
             "writes",
-            "read-write"
+            "read-write",
+            "stream",
+            "uses"
           ]
         },
         "protocol": {
@@ -520,6 +522,7 @@
             "http",
             "grpc",
             "websocket",
+            "udp",
             "sql",
             "file",
             "other"
@@ -537,6 +540,9 @@
           "minimum": 0
         },
         "circuitBreaker": {
+          "type": "boolean"
+        },
+        "idempotent": {
           "type": "boolean"
         }
       }

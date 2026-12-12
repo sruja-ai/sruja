@@ -17,10 +17,12 @@ describe('what a connection does', () => {
     expect(interactionOf(props({ interaction: 'teleports', call: 'async' }))).toBe('sends')
   })
 
-  it('decides whether the one who starts it waits: only sending and taking go on without waiting', () => {
+  it('decides whether the one who starts it waits: only sending, taking and streaming go on without waiting', () => {
     expect(callOf(props({ interaction: 'takes' }))).toBe('async')
     expect(callOf(props({ interaction: 'sends' }))).toBe('async')
-    for (const interaction of ['call', 'reads', 'writes', 'read-write'] as const) expect(callOf(props({ interaction }))).toBe('sync')
+    // A stream goes on while the connection is open, so nothing waits for it to finish.
+    expect(callOf(props({ interaction: 'stream' }))).toBe('async')
+    for (const interaction of ['call', 'reads', 'writes', 'read-write', 'uses'] as const) expect(callOf(props({ interaction }))).toBe('sync')
     expect(callFor('writes')).toBe('sync')
   })
 })
@@ -50,6 +52,12 @@ describe('the words on a connection', () => {
     // Something else is said in the label, not here.
     expect(said({ protocol: 'other' })).toBe('')
   })
+
+  it('say what a stream does and how it is carried, where carrying it by UDP is one of the named ways', () => {
+    expect(said({ interaction: 'stream', protocol: 'udp' })).toBe('UDP · streams')
+    expect(said({ interaction: 'stream' })).toBe('streams')
+    expect(said({ interaction: 'uses' })).toBe('uses')
+  })
 })
 
 describe('a connection read as a sentence', () => {
@@ -60,9 +68,14 @@ describe('a connection read as a sentence', () => {
     expect(said({ interaction: 'sends' })).toBe('Orders API sends messages to Orders DB')
     expect(said({ interaction: 'reads', protocol: 'sql' })).toBe('Orders API reads from Orders DB over SQL')
     expect(said({ interaction: 'writes' })).toBe('Orders API writes to Orders DB')
-    expect(said({ interaction: 'read-write' })).toBe('Orders API reads from and writes to Orders DB')
+    expect(said({ interaction: 'read-write', protocol: 'sql' })).toBe('Orders API reads from and writes to Orders DB over SQL')
     expect(said({ interaction: 'call', protocol: 'grpc' })).toBe('Orders API calls Orders DB over gRPC and waits')
     expect(said({ protocol: 'file' })).toBe('Orders API calls Orders DB by file and waits')
+  })
+
+  it('names a stream, and a person using something, without saying that anyone waits', () => {
+    expect(said({ interaction: 'stream', protocol: 'udp' })).toBe('Orders API streams to Orders DB over UDP')
+    expect(said({ interaction: 'uses' })).toBe('Orders API uses Orders DB')
   })
 
   it('names the one who takes as the one at the head of the arrow, which is how a queue and its consumer are drawn', () => {

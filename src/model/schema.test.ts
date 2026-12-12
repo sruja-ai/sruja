@@ -84,8 +84,8 @@ describe('buildModelSchema', () => {
     expect(schema.$defs['props-cache'].properties.ttlSeconds).toEqual({ type: ['integer', 'null'], minimum: 1 })
     // Whether the caller waits is kept in the file beside what a connection does, for a version that reads only it.
     expect(schema.$defs['props-connection'].properties.call).toMatchObject({ type: 'string', enum: ['sync', 'async'] })
-    expect(schema.$defs['props-connection'].properties.interaction).toEqual({ type: 'string', enum: ['call', 'sends', 'takes', 'reads', 'writes', 'read-write'] })
-    expect(schema.$defs['props-connection'].properties.protocol).toEqual({ type: 'string', enum: ['', 'http', 'grpc', 'websocket', 'sql', 'file', 'other'] })
+    expect(schema.$defs['props-connection'].properties.interaction).toEqual({ type: 'string', enum: ['call', 'sends', 'takes', 'reads', 'writes', 'read-write', 'stream', 'uses'] })
+    expect(schema.$defs['props-connection'].properties.protocol).toEqual({ type: 'string', enum: ['', 'http', 'grpc', 'websocket', 'udp', 'sql', 'file', 'other'] })
     expect(schema.$defs['props-connection'].properties.timeoutMs).toEqual({ type: ['number', 'null'], minimum: 0 })
   })
 
