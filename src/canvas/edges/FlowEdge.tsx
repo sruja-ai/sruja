@@ -1,6 +1,7 @@
 import { BaseEdge, useViewportStore } from '@xyflow/react'
 import type { EdgeProps } from '@xyflow/react'
 import { useContext } from 'react'
+import { WORDS } from '../routing.ts'
 import type { LinkFlowEdge } from '../toFlow.ts'
 import { LinkWords } from './linkWords.ts'
 
@@ -25,7 +26,7 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
   const cut = useContext(LinkWords)
   // A connection whose block is missing, or has not been given a size yet, has no line to draw.
   if (!data?.route) return null
-  const { d, label, badge } = data.route
+  const { d, label, lines, whole, badge } = data.route
   const questions = data.questions
 
   return (
@@ -47,10 +48,19 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
       {/* The words are drawn outside the cut, in the same layer as their line, so a selected line cannot cover them. */}
       {label && (
         <g className={['link__label', selected ? 'is-selected' : null, data.derived ? 'is-derived' : null].filter(Boolean).join(' ')} transform={`translate(${label.x + label.w / 2} ${label.y + label.h / 2})`}>
+          {/* Where the lines do not say all of it, the whole of it is said while the words are hovered. It is the group's, since the box below is what takes the pointer. */}
+          {!whole && <title>{data.label}</title>}
           {/* The box the words take up takes a click for them, and hands it on to the connection. */}
           <rect className="link__words" x={-label.w / 2} y={-label.h / 2} width={label.w} height={label.h} />
           <text textAnchor="middle" dominantBaseline="central">
-            {data.label}
+            {lines.length === 1
+              ? lines[0]
+              : // One under the other, a line apart, the first lifted by half of what the others add, so that the words stay on the line.
+                lines.map((line, at) => (
+                  <tspan key={at} x={0} dy={at === 0 ? -((lines.length - 1) * WORDS.height) / 2 : WORDS.height}>
+                    {line}
+                  </tspan>
+                ))}
           </text>
         </g>
       )}

@@ -240,6 +240,17 @@ The brief asked for the simplest option, recorded here.
   group included, and no line is ever drawn over words. They keep 6 from the start of the line and 20
   from its arrow, step along the line where a block, another line or words already placed are in the
   way, and stand beside it only as a last resort.
+- **Where a line has not the room for its words on one line, the words go on more.** In a gap 80
+  wide, "WebSocket · streams" stood with both its ends under the blocks its line joined, and "SQL ·
+  reads and writes" the same; in the twenty drawings, 234 of the 894 words on connections lay under
+  a block. On the longest stretch of a line that runs between two blocks, the words are now set on
+  up to three lines of whole words, the separator left out where the line breaks after it: as far
+  from the blocks as words are kept where there is the room, and, where a word is then too wide for
+  its line, as near as the blocks. Where no whole word fits, the words stand over the two blocks,
+  above them or under, before any is left out; and only where both places are taken does a line end
+  with an ellipsis, the whole being said while the words are hovered. A word is never broken. A
+  line that turns is left as it was: there the words are as wide as the room beside the line, and
+  128 of them still lie under a block in the twenty drawings.
 - **The words on a connection are as dark as a block's name.** In the lighter grey they were the
   faintest thing on the canvas.
 - **The words on a connection are its label, or else what it says it does.** With no label, the

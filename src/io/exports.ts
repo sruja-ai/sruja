@@ -1,5 +1,5 @@
 import { OPENS_MARK, iconMarkup, markupOf } from '../canvas/iconSet.ts'
-import { LINK_WORDS, routesOf, WORDS_MARGIN } from '../canvas/routing.ts'
+import { LINK_WORDS, routesOf, WORDS, WORDS_MARGIN } from '../canvas/routing.ts'
 import type { Route } from '../canvas/routing.ts'
 import { blockHeight, blockLines, wordsHeight } from '../model/blockText.ts'
 import { callOf, wordsOf } from '../model/connections.ts'
@@ -155,13 +155,10 @@ export function svgOf(model: Model, packs: readonly PackManifest[], options: Exp
   for (const edge of model.edges) parts.push(edgeSvg(edge, routes.get(edge.id), colours))
   parts.push('</g>')
   for (const edge of model.edges) {
-    const label = routes.get(edge.id)?.label
-    if (label && edge.label?.trim()) parts.push(wordsSvg(edge.label, label, colours, false))
+    const route = routes.get(edge.id)
+    const words = wordsOf(edge)
     // Words that come from what a connection says it does are drawn lighter than a label someone wrote, so the two can be told apart.
-    else if (label) {
-      const words = wordsOf(edge)
-      if (words) parts.push(wordsSvg(words, label, colours, true))
-    }
+    if (route?.label && words) parts.push(wordsSvg(words, route.lines, route.whole, route.label, colours, !edge.label?.trim()))
   }
   for (const thing of model.nodes) {
     const kind = kindOf(thing)
@@ -314,11 +311,21 @@ function edgeSvg(edge: ModelEdge, route: Route | undefined, colours: ExportColou
   return `<path class="link" d="${route.d}" fill="none" stroke="${colours.link}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"${asynchronous ? ' stroke-dasharray="5 5"' : ''} marker-end="url(#arrow)"/>`
 }
 
-/** The words on a connection, in the middle of the box the router gave them. Those that come from what the connection does are lighter than a label. */
-function wordsSvg(words: string, at: Rect, colours: ExportColours, derived: boolean): string {
+/**
+ * The words on a connection, in the middle of the box the router gave them and on the lines it set them, which are one where the
+ * line had the room. Those that come from what the connection does are lighter than a label. Where the lines do not say all of
+ * them, the whole is in the picture, to be read while the words are hovered.
+ */
+function wordsSvg(words: string, lines: readonly string[], whole: boolean, at: Rect, colours: ExportColours, derived: boolean): string {
   const x = n(at.x + at.w / 2)
   const y = n(at.y + at.h / 2)
-  return `<text class="link-words" x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="11.5" font-weight="${derived ? 400 : 500}" fill="${derived ? colours.inkSoft : colours.linkWords}">${escape(words)}</text>`
+  const open = `<text class="link-words" x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="11.5" font-weight="${derived ? 400 : 500}" fill="${derived ? colours.inkSoft : colours.linkWords}">`
+  // One under the other, a line apart, the first lifted by half of what the others add, so that the words stay on the line.
+  const set =
+    lines.length === 1
+      ? escape(lines[0] ?? '')
+      : lines.map((line, index) => `<tspan x="${x}" dy="${n(index === 0 ? -((lines.length - 1) * WORDS.height) / 2 : WORDS.height)}">${escape(line)}</tspan>`).join('')
+  return `${open}${whole ? '' : `<title>${escape(words)}</title>`}${set}</text>`
 }
 
 function blockSvg(model: Model, packs: readonly PackManifest[], block: ModelNode, colours: ExportColours, ring: string): string {

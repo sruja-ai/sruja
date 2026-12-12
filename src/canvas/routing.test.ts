@@ -219,6 +219,118 @@ describe('the words on a connection', () => {
   })
 })
 
+// Found by hand: in a gap 80 wide, "WebSocket · streams" stood with both its ends under the blocks its line joined, and
+// "HTTP · uses" from one block to the other.
+describe('the words on a connection where the line has not the room for them on one line', () => {
+  const wide = (words: string) => textWidth(words, 11.5) + 8
+  // The route of a connection between two blocks that face each other with `gap` between them, with what else is given drawn.
+  const between = (gap: number, label: string, badge = false, shapes: Shape[] = [shape('a'), shape('b', 200 + gap, 0)]) =>
+    routeLinks(shapes, [{ ...link('ab', 'a', 'b', label), badge }]).get('ab')!
+
+  it('are set on as many lines as it takes to keep every word, in the middle of the gap and as far from both blocks as words are kept', () => {
+    const route = between(80, 'WebSocket · streams')
+
+    // The separator is left out where the line breaks after it.
+    expect([route.lines, route.whole]).toEqual([['WebSocket', 'streams'], true])
+    expect(route.label).toEqual({ x: 240 - wide('WebSocket') / 2, y: 32 - 18, w: wide('WebSocket'), h: 36 })
+    expect(between(80, 'SQL · reads and writes').lines).toEqual(['SQL', 'reads and', 'writes'])
+  })
+
+  it('stay on one line where they fit in the gap, near as that is', () => {
+    // 71 across in a gap of 80, 4 and a half from each block.
+    const route = between(80, 'HTTP · uses')
+    expect(route.lines).toEqual(['HTTP · uses'])
+    expect(route.label).toEqual({ x: 240 - wide('HTTP · uses') / 2, y: 32 - 9, w: wide('HTTP · uses'), h: 18 })
+  })
+
+  it('stand as near the blocks as reads where that is what it takes to keep every word', () => {
+    // In a gap of 40 the words cannot keep the 8 from each block that they are kept elsewhere.
+    const route = between(40, 'SQL · reads')
+    const label = route.label!
+
+    expect([route.lines, route.whole]).toEqual([['SQL', 'reads'], true])
+    // The words themselves, inside the box they take up, keep 2 from each block.
+    expect(label.x + 4).toBeGreaterThanOrEqual(200 + 2)
+    expect(label.x + label.w - 4).toBeLessThanOrEqual(240 - 2)
+  })
+
+  it('stay on one line in the gap where they fit in it, however near the blocks, and are left out only where nothing else can be done', () => {
+    // 38 and a half across in a gap of 40: within the half of the padding that a word may go under a block.
+    const route = between(40, 'orders')
+    expect([route.lines, route.whole, route.label?.y]).toEqual([['orders'], true, 32 - 9])
+
+    // In a gap of 36 the one word does not fit, and on one line it goes over the blocks whole.
+    const moved = between(36, 'orders')
+    expect([moved.lines, moved.whole, moved.label?.y]).toEqual([['orders'], true, -13 - 18])
+
+    // With something over the blocks and under them, one line of it is set in the gap, the rest left out, and the whole of it kept for a hover.
+    const cut = between(36, 'orders', false, [shape('a'), shape('b', 236, 0), { id: 'over', x: 100, y: -200, w: 300, h: 183 }, { id: 'under', x: 100, y: 97, w: 300, h: 100 }])
+    expect([cut.lines, cut.whole]).toEqual([['orde…'], false])
+  })
+
+  it('stand over the two blocks, above them, where the gap has not the room for a whole word on any line', () => {
+    // No line of it whole in a gap of 40, where the widest word is 62 across.
+    const moved = between(40, 'WebSocket · streams')
+    expect([moved.lines, moved.whole]).toEqual([['WebSocket · streams'], true])
+    // Over the middle of the line, its bottom clear of the badge of a block's questions, which stands 9 over its corner, and 4 more.
+    expect(moved.label).toEqual({ x: 220 - wide('WebSocket · streams') / 2, y: -13 - 18, w: wide('WebSocket · streams'), h: 18 })
+
+    // And more words than three lines hold in a gap of 80.
+    expect(between(80, 'This is a long label someone wrote').lines).toEqual(['This is a long label someone wrote'])
+  })
+
+  it('stand under the two blocks where something already stands over them, and on the line, shortened, where something stands under them too', () => {
+    const shapes = [shape('a'), shape('b', 240, 0)]
+    // Over the blocks, ending 4 above where the words would stand.
+    const over: Shape = { id: 'over', x: 100, y: -200, w: 300, h: 183 }
+    const under = between(40, 'WebSocket · streams', false, [...shapes, over])
+    expect([under.lines, under.label?.y, under.whole]).toEqual([['WebSocket · streams'], 64 + 13, true])
+
+    // Under them as well, beginning 4 below where the words would stand.
+    const both = between(40, 'WebSocket · streams', false, [...shapes, over, { id: 'under', x: 100, y: 97, w: 300, h: 100 }])
+    expect(both.lines).toHaveLength(2)
+    expect(both.lines.every((line) => line.endsWith('…'))).toBe(true)
+    expect(both.whole).toBe(false)
+    // The whole of it is kept for the connection to say while its words are hovered.
+    expect(between(80, 'WebSocket · streams').whole).toBe(true)
+  })
+
+  it('are not moved off a line that is not one straight stretch', () => {
+    // The second block lower, so the line runs out of each block and turns: its longest stretch is 56 across, and no whole word fits it.
+    const route = routeLinks([shape('a'), shape('b', 300, 80)], [link('ab', 'a', 'b', 'WebSocket · streams')]).get('ab')!
+
+    expect(route.whole).toBe(false)
+    expect(route.lines.some((line) => line.endsWith('…'))).toBe(true)
+  })
+
+  it('give the badge of the connection’s questions its place after the words, level with their middle', () => {
+    const route = between(80, 'SQL · reads', true)
+    const label = route.label!
+
+    expect(route.lines).toEqual(['SQL', 'reads'])
+    expect(route.badge?.x).toBeCloseTo(label.x + label.w + 4, 9)
+    expect(route.badge?.y).toBe(label.y + label.h / 2 - 9)
+  })
+
+  it('stay on one line where they have the room on it, and where the longest stretch of the line runs end-on', () => {
+    // The same words in a gap of 200.
+    expect(between(200, 'WebSocket · streams').lines).toEqual(['WebSocket · streams'])
+    // One block above the other with 40 between them: the words are as wide as the room beside the line, not as the line is long.
+    const stacked = routeLinks([shape('a'), shape('b', 0, 104)], [link('ab', 'a', 'b', 'WebSocket · streams')]).get('ab')!
+
+    expect(stacked.lines).toEqual(['WebSocket · streams'])
+    // Too short for the words to clear both ends, so in the middle of it.
+    expect(stacked.label).toEqual({ x: 100 - wide('WebSocket · streams') / 2, y: 84 - 9, w: wide('WebSocket · streams'), h: 18 })
+
+    // The same in a corridor with walls either side, 40 of it above and below: the length of the stretch is not the room for the words,
+    // so they are left as they were, over the walls.
+    const walls = [shape('a', 100, 0), shape('b', 100, 104), shape('left', -300, 64, 490, 40), shape('right', 210, 64, 400, 40)]
+    const corridor = routeLinks(walls, [link('ab', 'a', 'b', 'WebSocket · streams')]).get('ab')!
+
+    expect([corridor.lines, corridor.whole]).toEqual([['WebSocket · streams'], true])
+  })
+})
+
 describe('the badge of a connection’s questions', () => {
   const shapes = [shape('a'), shape('b', 400, 0)]
   const width = textWidth('nightly files', 11.5) + 8

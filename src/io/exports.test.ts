@@ -160,7 +160,9 @@ describe('svgOf', () => {
   })
 
   it('puts on the line what a connection says it does, when it has no label of its own', () => {
+    // Two blocks with 200 between them, so that the words have room on one line.
     const said = model([node('a', 'service'), node('b', 'database')], [edge('a', 'b', { interaction: 'reads', protocol: 'sql' })])
+    said.layout.b!.x = 400
 
     expect(mermaidOf(said, packs)).toContain('a -->|"SQL · reads"| b')
     // Lighter than a label someone wrote, so that the two can be told apart.
@@ -170,6 +172,26 @@ describe('svgOf', () => {
     const streamed = model([node('app', 'client'), node('player', 'service'), node('person', 'user')], [edge('app', 'player', { interaction: 'stream', protocol: 'udp' }), edge('person', 'app', { interaction: 'uses' })])
     expect(mermaidOf(streamed, packs)).toContain('app -.->|"UDP · streams"| player')
     expect(mermaidOf(streamed, packs)).toContain('person -->|"uses"| app')
+  })
+
+  it('sets the words on more lines where the line has not the room for them on one, and says the whole of them where they are shortened', () => {
+    // Two blocks with 80 between them, and words 131 wide.
+    const narrow = model([node('a', 'service'), node('b', 'service')], [edge('a', 'b', { interaction: 'stream', protocol: 'websocket' })])
+    narrow.layout.b!.x = 280
+    const svg = svgOf(narrow, packs, { look: 'light', scale: 1 }, colours)
+
+    // One text, with a line in each span, the first lifted by half of what the lines add, and the rest a line apart.
+    expect(svg).toMatch(/<text class="link-words" [^>]*><tspan x="240" dy="-9">WebSocket<\/tspan><tspan x="240" dy="18">streams<\/tspan><\/text>/)
+    expect(svg).not.toContain('<title>')
+
+    // Words that do not all fit, because something stands over the blocks and under them, end with an ellipsis; and the whole of
+    // them is in the picture, to be read while they are hovered.
+    const long = model([node('a', 'service'), node('b', 'service'), node('over', 'service'), node('under', 'service')], [{ ...edge('a', 'b'), label: 'This is a long label someone wrote' }])
+    Object.assign(long.layout, { b: { x: 280, y: 0, w: 200, h: 64 }, over: { x: 100, y: -200, w: 300, h: 183 }, under: { x: 100, y: 97, w: 300, h: 100 } })
+    const cut = svgOf(long, packs, { look: 'light', scale: 1 }, colours)
+
+    expect(cut).toContain('<title>This is a long label someone wrote</title>')
+    expect(cut).toMatch(/…<\/tspan>/)
   })
 
   it('leaves the mask out when no connection has words', () => {
