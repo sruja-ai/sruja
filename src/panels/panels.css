@@ -12,16 +12,16 @@
   overflow-y: auto;
   /* A tooltip that reaches past the edge must not make the panel scroll sideways. */
   overflow-x: hidden;
-  padding: 14px 16px 24px;
+  padding: var(--space-14) var(--space-16) var(--space-24);
 }
 
 /* ---------- Tabs ---------- */
 
 .tabs {
   display: flex;
-  gap: 2px;
-  margin: 10px 12px 0;
-  padding: 3px;
+  gap: var(--space-2);
+  margin: var(--space-10) var(--space-12) 0;
+  padding: var(--space-4);
   border-radius: var(--radius-m);
   background: var(--panel-quiet);
   border: 1px solid var(--line);
@@ -32,13 +32,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  height: 30px;
+  gap: var(--space-6);
+  height: var(--control-m);
   border: 0;
   border-radius: var(--radius-s);
   background: transparent;
   font-size: var(--text-m);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   color: var(--ink-500);
   transition:
     background-color var(--dur-fast) var(--ease),
@@ -56,17 +56,17 @@
 }
 
 .tab__badge {
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
+  min-width: var(--space-18);
+  height: var(--space-18);
+  padding: 0 var(--space-4);
   display: grid;
   place-items: center;
   border-radius: var(--radius-pill);
   background: var(--high);
   color: var(--on-high);
   font-size: var(--text-xs);
-  font-weight: 700;
-  line-height: 1;
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-none);
 }
 
 /* ---------- Empty states ---------- */
@@ -75,17 +75,17 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
-  padding: 28px 6px 6px;
+  gap: var(--space-6);
+  padding: var(--space-28) var(--space-6) var(--space-6);
   color: var(--ink-500);
 }
 
 .empty-state__icon {
-  width: 36px;
-  height: 36px;
+  width: var(--space-36);
+  height: var(--space-36);
   display: grid;
   place-items: center;
-  margin-bottom: 6px;
+  margin-bottom: var(--space-6);
   border-radius: var(--radius-m);
   background: var(--panel-quiet);
   border: 1px solid var(--line);
@@ -95,14 +95,14 @@
 .empty-state__title {
   margin: 0;
   font-size: var(--text-xl);
-  font-weight: 650;
+  font-weight: var(--weight-semibold);
   color: var(--ink-900);
 }
 
 .empty-state__text {
   margin: 0;
   font-size: var(--text-l);
-  line-height: 1.5;
+  line-height: var(--leading-body);
 }
 
 /* ---------- Properties form ---------- */
@@ -110,20 +110,20 @@
 .form {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-14);
 }
 
 .form__header {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 2px 0 6px;
+  gap: var(--space-10);
+  padding: var(--space-2) 0 var(--space-6);
 }
 
 .form__icon {
   flex: none;
-  width: 34px;
-  height: 34px;
+  width: var(--space-32);
+  height: var(--space-32);
   display: grid;
   place-items: center;
   border-radius: var(--radius-s);
@@ -135,12 +135,12 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: var(--space-2);
 }
 
 .form__kind {
   font-size: var(--text-l);
-  font-weight: 650;
+  font-weight: var(--weight-semibold);
   color: var(--ink-900);
 }
 
@@ -170,15 +170,15 @@
 .form-section {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding-top: 12px;
+  gap: var(--space-12);
+  padding-top: var(--space-12);
   border-top: 1px solid var(--line);
 }
 
 .form-section__title {
-  margin: 0 0 -2px;
+  margin: 0 0 calc(var(--space-2) * -1);
   font-size: var(--text-xs);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--ink-500);
@@ -187,7 +187,7 @@
 .field {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: var(--space-4);
   margin: 0;
   padding: 0;
   border: 0;
@@ -196,13 +196,13 @@
 
 .field__label {
   font-size: var(--text-m);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   color: var(--ink-700);
 }
 
 .field__hint {
   font-size: var(--text-s);
-  line-height: 1.4;
+  line-height: var(--leading-body);
   color: var(--ink-500);
 }
 
@@ -211,20 +211,20 @@
   flex-direction: row;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .field--switch .field__text {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding-top: 2px;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
 }
 
 .text-input {
   width: 100%;
-  height: 32px;
-  padding: 0 10px;
+  height: var(--control-l);
+  padding: 0 var(--space-10);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-s);
   background: var(--panel);
@@ -251,15 +251,15 @@
 
 .text-area {
   height: auto;
-  min-height: 74px;
-  padding: 7px 10px;
-  line-height: 1.45;
+  min-height: 76px;
+  padding: var(--space-8) var(--space-10);
+  line-height: var(--leading-body);
   resize: vertical;
 }
 
 select.text-input {
   appearance: none;
-  padding-right: 30px;
+  padding-right: var(--space-32);
   background-image:
     linear-gradient(45deg, transparent 50%, var(--ink-500) 50%),
     linear-gradient(135deg, var(--ink-500) 50%, transparent 50%);
@@ -277,7 +277,7 @@ select.text-input {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .number-input .text-input {
@@ -286,12 +286,12 @@ select.text-input {
 
 .number-input__clear {
   flex: none;
-  padding: 3px 6px;
+  padding: var(--space-4) var(--space-6);
   border: 0;
   border-radius: var(--radius-xs);
   background: none;
   font-size: var(--text-s);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   color: var(--ink-500);
 }
 
@@ -300,11 +300,12 @@ select.text-input {
   background: var(--panel-quiet);
 }
 
+/* The switch is drawn from its knob: it sits 2 in from each end of a track, so it travels 14, and half-way is 7. */
 .switch {
   position: relative;
   flex: none;
-  width: 34px;
-  height: 20px;
+  width: calc(var(--space-16) + var(--space-14) + var(--space-4));
+  height: var(--space-20);
   padding: 0;
   border: 0;
   border-radius: var(--radius-pill);
@@ -318,10 +319,10 @@ select.text-input {
 
 .switch__knob {
   position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 16px;
-  height: 16px;
+  top: var(--space-2);
+  left: var(--space-2);
+  width: var(--space-16);
+  height: var(--space-16);
   border-radius: 50%;
   /* A physical knob stays light so it reads on both the off track and the accent track, in every theme. */
   background: #fff;
@@ -330,12 +331,12 @@ select.text-input {
 }
 
 .switch.is-on .switch__knob {
-  translate: 14px 0;
+  translate: var(--space-14) 0;
 }
 
 .segmented {
   display: flex;
-  padding: 2px;
+  padding: var(--space-2);
   border-radius: var(--radius-s);
   background: var(--panel-quiet);
   border: 1px solid var(--line);
@@ -343,12 +344,12 @@ select.text-input {
 
 .segmented__option {
   flex: 1;
-  height: 26px;
+  height: var(--control-m);
   border: 0;
   border-radius: var(--radius-s);
   background: transparent;
   font-size: var(--text-m);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   color: var(--ink-500);
   transition:
     background-color var(--dur-fast) var(--ease),
@@ -369,17 +370,17 @@ select.text-input {
 .chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-6);
 }
 
 .chip {
-  height: 26px;
-  padding: 0 10px;
+  height: var(--control-m);
+  padding: 0 var(--space-10);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
   background: var(--panel);
   font-size: var(--text-m);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   color: var(--ink-500);
   transition:
     background-color var(--dur-fast) var(--ease),
@@ -402,19 +403,19 @@ select.text-input {
 .form__notice {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
-  margin: 2px 0 0;
-  padding: 7px 9px;
+  gap: var(--space-6);
+  margin: var(--space-2) 0 0;
+  padding: var(--space-8);
   border-radius: var(--radius-xs);
   background: var(--info-soft);
   font-size: var(--text-m);
-  line-height: 1.45;
+  line-height: var(--leading-body);
   color: var(--ink-700);
 }
 
 .form__notice svg {
   flex: none;
-  margin-top: 2px;
+  margin-top: var(--space-2);
   color: var(--info);
 }
 
@@ -430,15 +431,15 @@ select.text-input {
   align-self: flex-start;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 10px;
-  margin-top: 4px;
+  gap: var(--space-6);
+  height: var(--control-m);
+  padding: 0 var(--space-10);
+  margin-top: var(--space-4);
   border: 1px solid var(--line);
   border-radius: var(--radius-s);
   background: var(--panel);
   font-size: var(--text-m);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   color: var(--ink-500);
 }
 
@@ -453,23 +454,23 @@ select.text-input {
 .review {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .review__header {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 2px 0 0;
+  gap: var(--space-6);
+  padding: var(--space-2) 0 0;
 }
 
 .review__summary {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: var(--space-4) var(--space-12);
   margin: 0;
   font-size: var(--text-m);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .review__count.is-high {
@@ -488,21 +489,21 @@ select.text-input {
 .review__group {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .review__pack {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
-  padding-top: 4px;
+  gap: var(--space-8);
+  padding-top: var(--space-4);
 }
 
 .review__pack-name {
   margin: 0;
   font-size: var(--text-m);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--ink-500);
@@ -510,7 +511,7 @@ select.text-input {
 
 .review__pack-count {
   font-size: var(--text-s);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   color: var(--ink-500);
 }
 
@@ -518,47 +519,47 @@ select.text-input {
 .review__notice {
   display: flex;
   align-items: flex-start;
-  gap: 7px;
+  gap: var(--space-8);
   margin: 0;
-  padding: 8px 10px;
+  padding: var(--space-8) var(--space-10);
   border-radius: var(--radius-s);
   background: var(--warn-soft);
   font-size: var(--text-m);
-  font-weight: 500;
-  line-height: 1.45;
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-body);
   color: var(--ink-700);
 }
 
 .review__notice svg {
   flex: none;
-  margin-top: 2px;
+  margin-top: var(--space-2);
   color: var(--warn);
 }
 
 /* Blocks on top of each other: not a question about the design, but it hides the diagram. */
 .review__layout {
   display: grid;
-  gap: 10px;
-  margin: 0 0 4px;
-  padding: 10px 12px;
+  gap: var(--space-10);
+  margin: 0 0 var(--space-4);
+  padding: var(--space-10) var(--space-12);
   border-radius: var(--radius-m);
   background: var(--warn-soft);
   border: 1px solid color-mix(in srgb, var(--warn) 30%, transparent);
   font-size: var(--text-l);
-  line-height: 1.5;
+  line-height: var(--leading-body);
   color: var(--ink-700);
 }
 
 .review__layout p {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: var(--space-8);
   margin: 0;
 }
 
 .review__layout svg {
   flex: none;
-  margin-top: 2px;
+  margin-top: var(--space-2);
   color: var(--warn);
 }
 
@@ -568,12 +569,12 @@ select.text-input {
 
 .review__layout-actions {
   display: flex;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .review__layout-actions .button {
-  min-height: 28px;
-  padding: 0 12px;
+  min-height: var(--control-m);
+  padding: 0 var(--space-12);
   font-size: var(--text-m);
 }
 
@@ -583,14 +584,14 @@ select.text-input {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .review__aside {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding-top: 4px;
+  gap: var(--space-8);
+  padding-top: var(--space-4);
 }
 
 /* One question. The coloured bar on the left says how serious it is. */
@@ -610,8 +611,8 @@ select.text-input {
 .finding::before {
   content: '';
   position: absolute;
-  top: 10px;
-  bottom: 10px;
+  top: var(--space-10);
+  bottom: var(--space-10);
   left: 0;
   width: 3px;
   border-radius: 0 3px 3px 0;
@@ -644,8 +645,8 @@ select.text-input {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 11px 34px 11px 14px;
+  gap: var(--space-4);
+  padding: var(--space-12) calc(var(--control-s) + var(--space-12)) var(--space-12) var(--space-14);
   border: 0;
   background: none;
   text-align: left;
@@ -658,12 +659,12 @@ select.text-input {
      severity beside the second line and the button to put the question beside the first. */
   align-items: flex-start;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .finding__severity {
   font-size: var(--text-xs);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   letter-spacing: 0.02em;
   text-transform: uppercase;
 }
@@ -683,7 +684,7 @@ select.text-input {
 .finding__target {
   min-width: 0;
   font-size: var(--text-s);
-  font-weight: 500;
+  font-weight: var(--weight-medium);
   color: var(--ink-500);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -694,7 +695,7 @@ select.text-input {
    room than one line, so it wraps rather than losing the end of the pack's name. */
 .finding__target--named {
   white-space: normal;
-  line-height: 1.35;
+  line-height: var(--leading-tight);
   text-align: right;
 }
 
@@ -711,26 +712,26 @@ select.text-input {
 
 .finding__question {
   font-size: var(--text-l);
-  font-weight: 600;
-  line-height: 1.35;
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
   color: var(--ink-900);
 }
 
 .finding__why {
   font-size: var(--text-m);
-  line-height: 1.5;
+  line-height: var(--leading-body);
   color: var(--ink-500);
 }
 
 .finding__suggestion {
   display: flex;
-  gap: 6px;
-  margin-top: 2px;
-  padding: 6px 8px;
+  gap: var(--space-6);
+  margin-top: var(--space-2);
+  padding: var(--space-6) var(--space-8);
   border-radius: var(--radius-xs);
   background: var(--panel-quiet);
   font-size: var(--text-m);
-  line-height: 1.4;
+  line-height: var(--leading-body);
   color: var(--ink-700);
 }
 
@@ -743,10 +744,10 @@ select.text-input {
 /* Where a question comes from, for orientation. */
 .finding__ref {
   display: flex;
-  gap: 6px;
-  margin-top: 2px;
+  gap: var(--space-6);
+  margin-top: var(--space-2);
   font-size: var(--text-s);
-  line-height: 1.4;
+  line-height: var(--leading-body);
   color: var(--ink-500);
 }
 
@@ -757,10 +758,10 @@ select.text-input {
 
 .finding__action {
   position: absolute;
-  top: 7px;
-  right: 7px;
-  width: 24px;
-  height: 24px;
+  top: var(--space-8);
+  right: var(--space-8);
+  width: var(--control-s);
+  height: var(--control-s);
   display: grid;
   place-items: center;
   border: 0;
@@ -796,16 +797,16 @@ select.text-input {
 .finding__targets {
   list-style: none;
   margin: 0;
-  padding: 0 14px 10px;
+  padding: 0 var(--space-14) var(--space-10);
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--space-4);
 }
 
 .finding__target-row {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-4);
 }
 
 .finding__target-name {
@@ -813,8 +814,8 @@ select.text-input {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 5px 9px;
+  gap: var(--space-8);
+  padding: var(--space-4) var(--space-8);
   border: 0;
   border-radius: var(--radius-xs);
   background: var(--panel-quiet);
@@ -830,8 +831,8 @@ select.text-input {
 .finding__target-name::before {
   content: '';
   flex: none;
-  width: 7px;
-  height: 7px;
+  width: var(--space-8);
+  height: var(--space-8);
   border: 1.5px solid var(--accent);
   border-radius: 2px;
 }
@@ -843,8 +844,8 @@ select.text-input {
 
 .finding__row-action {
   flex: none;
-  width: 24px;
-  height: 24px;
+  width: var(--control-s);
+  height: var(--control-s);
   display: grid;
   place-items: center;
   border: 0;
@@ -864,13 +865,13 @@ select.text-input {
 .field__heading {
   display: inline-flex;
   align-items: baseline;
-  gap: 6px;
+  gap: var(--space-6);
   min-width: 0;
 }
 
 .field__tag {
   font-size: var(--text-xs);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   letter-spacing: 0.03em;
   text-transform: uppercase;
   color: var(--ink-500);
@@ -882,7 +883,7 @@ select.text-input {
   border: 0;
   background: none;
   font-size: var(--text-s);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   color: var(--ink-500);
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -899,7 +900,7 @@ select.text-input {
 
 .field__problem {
   font-size: var(--text-s);
-  line-height: 1.4;
+  line-height: var(--leading-body);
   color: var(--warn);
 }
 
@@ -913,7 +914,7 @@ select.text-input {
 }
 
 .switch.is-mixed .switch__knob {
-  translate: 7px 0;
+  translate: calc(var(--space-14) / 2) 0;
 }
 
 /* The heading over several things selected. */
@@ -933,8 +934,8 @@ select.text-input {
   display: grid;
   grid-template-columns: 1fr auto;
   grid-template-rows: auto auto;
-  column-gap: 6px;
-  row-gap: 8px;
+  column-gap: var(--space-6);
+  row-gap: var(--space-8);
   align-items: center;
 }
 
@@ -948,7 +949,7 @@ select.text-input {
 .layers {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-16);
 }
 
 .layers__list {
@@ -957,14 +958,14 @@ select.text-input {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .layers__row {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px;
+  gap: var(--space-8);
+  padding: var(--space-10);
   border: 1px solid var(--line);
   border-radius: var(--radius-m);
   background: var(--panel);
@@ -981,7 +982,7 @@ select.text-input {
 .layers__line {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-6);
 }
 
 .layers__line--details {
@@ -991,12 +992,12 @@ select.text-input {
 .layers__name {
   flex: 1;
   min-width: 0;
-  height: 30px;
-  font-weight: 600;
+  height: var(--control-m);
+  font-weight: var(--weight-semibold);
 }
 
 .layers__detail {
-  padding-left: 4px;
+  padding-left: var(--space-4);
   font-size: var(--text-s);
   color: var(--ink-500);
 }
@@ -1021,7 +1022,7 @@ select.text-input {
 .flows {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .flows__list {
@@ -1030,16 +1031,16 @@ select.text-input {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--space-4);
 }
 
 .flows__pick {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 1px;
+  gap: var(--space-2);
   width: 100%;
-  padding: 7px 10px;
+  padding: var(--space-8) var(--space-10);
   text-align: left;
   border: 1px solid transparent;
   border-radius: var(--radius-s);
@@ -1063,7 +1064,7 @@ select.text-input {
 
 .flows__pick-name {
   font-size: var(--text-l);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   overflow-wrap: anywhere;
 }
 
@@ -1079,15 +1080,15 @@ select.text-input {
 .flows__editor {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding-top: 12px;
+  gap: var(--space-10);
+  padding-top: var(--space-12);
   border-top: 1px solid var(--line);
 }
 
 .flows__line {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-6);
   min-width: 0;
 }
 
@@ -1095,8 +1096,8 @@ select.text-input {
 .flows__name {
   flex: 1;
   min-width: 0;
-  height: 30px;
-  font-weight: 600;
+  height: var(--control-m);
+  font-weight: var(--weight-semibold);
   text-overflow: ellipsis;
 }
 
@@ -1119,14 +1120,14 @@ select.text-input {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-6);
 }
 
 .flows__step {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px;
+  gap: var(--space-6);
+  padding: var(--space-8);
   border: 1px solid var(--line);
   border-radius: var(--radius-m);
   background: var(--panel);
@@ -1147,15 +1148,15 @@ select.text-input {
 
 .flows__number {
   flex: none;
-  width: 20px;
-  height: 20px;
+  width: var(--space-20);
+  height: var(--space-20);
   display: grid;
   place-items: center;
   border-radius: 50%;
   background: var(--panel-quiet);
   color: var(--ink-500);
   font-size: var(--text-xs);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1166,18 +1167,18 @@ select.text-input {
 
 .flows__kind {
   flex: none;
-  padding: 0 6px;
+  padding: 0 var(--space-6);
   font-size: var(--text-s);
-  font-weight: 600;
-  line-height: 28px;
+  font-weight: var(--weight-semibold);
+  line-height: var(--control-m);
   color: var(--ink-500);
 }
 
 .flows__kind-select {
   flex: none;
   width: 106px;
-  height: 28px;
-  padding: 0 6px;
+  height: var(--control-m);
+  padding: 0 var(--space-6);
   font-size: var(--text-m);
 }
 
@@ -1198,9 +1199,9 @@ select.text-input {
 .flows__caption-input {
   flex: 1;
   min-width: 0;
-  min-height: 32px;
-  padding: 6px 8px;
-  line-height: 18px;
+  min-height: var(--control-l);
+  padding: var(--space-6) var(--space-8);
+  line-height: var(--leading-body);
   font-size: var(--text-l);
   overflow: hidden;
   resize: none;
@@ -1209,7 +1210,7 @@ select.text-input {
 .flows__from {
   flex: none;
   font-size: var(--text-xs);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   color: var(--ink-500);
 }
 
@@ -1220,13 +1221,13 @@ select.text-input {
 /* The caption and what the step marks sit in from the number, under the kind of step. */
 .flows__line--target,
 .flows__branch {
-  margin-left: 26px;
+  margin-left: calc(var(--space-20) + var(--space-6));
 }
 
 /* The way into a diagram comes after what the step lights, or under it when the two do not fit on one line. */
 .flows__line--target:has(> .flows__into) {
   flex-wrap: wrap;
-  row-gap: 4px;
+  row-gap: var(--space-4);
 }
 
 .flows__target {
@@ -1239,17 +1240,17 @@ select.text-input {
 .flows__into {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-4);
   max-width: 100%;
   min-width: 0;
-  height: 22px;
-  padding: 0 8px;
+  height: var(--control-s);
+  padding: 0 var(--space-8);
   border: 1px solid var(--line);
   border-radius: var(--radius-pill);
   background: var(--panel);
   color: var(--ink-500);
   font-size: var(--text-xs);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   white-space: nowrap;
 }
 
@@ -1278,9 +1279,9 @@ select.text-input {
 .flows__details {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-left: 26px;
-  padding: 10px;
+  gap: var(--space-8);
+  margin-left: calc(var(--space-20) + var(--space-6));
+  padding: var(--space-10);
   border-radius: var(--radius-s);
   background: var(--panel);
   cursor: default;
@@ -1289,10 +1290,10 @@ select.text-input {
 .flows__group {
   list-style: none;
   margin: 0;
-  padding: 6px;
+  padding: var(--space-6);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-6);
   border-radius: var(--radius-s);
   background: var(--panel-quiet);
 }
@@ -1310,8 +1311,8 @@ select.text-input {
   flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 4px 0 0;
+  gap: var(--space-8);
+  padding: var(--space-4) 0 0;
 }
 
 .flows__empty .empty-state__text {
@@ -1320,9 +1321,9 @@ select.text-input {
 
 /* A block a step marks: its name, and the way to take it out of the list. */
 .chip__remove {
-  width: 18px;
-  height: 18px;
-  margin: 0 -6px 0 4px;
+  width: var(--space-18);
+  height: var(--space-18);
+  margin: 0 calc(var(--space-6) * -1) 0 var(--space-4);
   padding: 0;
   display: inline-grid;
   place-items: center;
@@ -1343,14 +1344,14 @@ select.text-input {
 .present {
   position: fixed;
   left: 50%;
-  bottom: 20px;
+  bottom: var(--space-20);
   translate: -50% 0;
-  z-index: 20;
+  z-index: var(--z-present);
   width: min(880px, calc(100vw - 48px));
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px 16px 12px;
+  gap: var(--space-10);
+  padding: var(--space-12) var(--space-16) var(--space-12);
   border: 1px solid var(--line);
   border-radius: var(--radius-l);
   background: var(--panel);
@@ -1360,7 +1361,7 @@ select.text-input {
 /* With the legend at the foot of a presentation, the caption bar stands to the right of it: its whole width where there is room for it, and narrower where there is not. */
 .app--presenting:has(.canvas > .legend) .present {
   left: auto;
-  right: 20px;
+  right: var(--space-20);
   translate: 0;
   width: min(880px, calc(100vw - min(300px, 40vw) - 60px));
 }
@@ -1368,45 +1369,45 @@ select.text-input {
 .present__row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
   min-width: 0;
 }
 
 .present__flow {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   flex: 1;
   min-width: 0;
 }
 
 .present__label {
   font-size: var(--text-s);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   color: var(--ink-500);
 }
 
 .present__flow .text-input {
   width: auto;
   max-width: 300px;
-  height: 30px;
-  font-weight: 600;
+  height: var(--control-m);
+  font-weight: var(--weight-semibold);
 }
 
 /* While the scenario is in the diagram a block opens: which scenario, and where it has gone. */
 .present__name {
   font-size: var(--text-l);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   color: var(--ink-900);
 }
 
 .present__where {
-  padding: 2px 8px;
+  padding: var(--space-2) var(--space-8);
   border-radius: var(--radius-pill);
   background: var(--accent-soft);
   color: var(--accent);
   font-size: var(--text-s);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   white-space: nowrap;
 }
 
@@ -1425,27 +1426,27 @@ select.text-input {
 .present__caption {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  min-height: 78px;
-  padding: 10px 14px;
+  gap: var(--space-4);
+  min-height: 80px;
+  padding: var(--space-10) var(--space-14);
   border-radius: var(--radius-m);
   background: var(--panel-quiet);
 }
 
 .present__actor {
   align-self: flex-start;
-  padding: 1px 9px;
+  padding: 1px var(--space-8);
   border-radius: var(--radius-pill);
   background: var(--accent-soft);
   color: var(--accent-strong);
   font-size: var(--text-s);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .present__text {
   margin: 0;
   font-size: var(--text-3xl);
-  line-height: 1.3;
+  line-height: var(--leading-tight);
   color: var(--ink-900);
   overflow-wrap: anywhere;
 }
@@ -1459,16 +1460,16 @@ select.text-input {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-4);
   min-width: 0;
-  padding: 2px;
+  padding: var(--space-2);
   overflow-x: auto;
 }
 
 .present__tick {
   flex: none;
-  width: 22px;
-  height: 24px;
+  width: var(--control-s);
+  height: var(--control-s);
   padding: 0;
   border: none;
   border-radius: var(--radius-s);
@@ -1482,20 +1483,20 @@ select.text-input {
 }
 
 .present__tick.is-here {
-  width: 34px;
+  width: var(--space-36);
   background: var(--accent);
 }
 
 /* The mark of the end is not a step: an upright bar, set a little apart from the marks of the steps, so the row does not
    read as one step more than the count beside it says. */
 .present__tick--end {
-  width: 12px;
-  margin-left: 6px;
+  width: var(--space-12);
+  margin-left: var(--space-6);
   background: linear-gradient(var(--ink-500), var(--ink-500)) center / 4px 14px no-repeat;
 }
 
 .present__tick--end.is-here {
-  width: 24px;
+  width: var(--control-s);
   background: linear-gradient(var(--accent), var(--accent)) center / 4px 14px no-repeat;
 }
 
@@ -1506,7 +1507,7 @@ select.text-input {
   white-space: nowrap;
 }
 
-@media (max-width: 720px) {
+@media (width < 720px) {
   .present__keys {
     display: none;
   }
@@ -1520,16 +1521,16 @@ select.text-input {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-6);
 }
 
 .sample__open {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
+  gap: var(--space-2);
   width: 100%;
-  padding: 10px 12px;
+  padding: var(--space-10) var(--space-12);
   text-align: left;
   border: 1px solid var(--line);
   border-radius: var(--radius-m);
@@ -1549,7 +1550,7 @@ select.text-input {
 
 .sample__name {
   font-size: var(--text-l);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .sample__detail {
@@ -1558,16 +1559,16 @@ select.text-input {
 }
 
 .sample__description {
-  margin-top: 3px;
+  margin-top: var(--space-4);
   font-size: var(--text-m);
-  line-height: 1.45;
+  line-height: var(--leading-body);
   color: var(--ink-700);
 }
 
 .diagrams__heading {
-  margin: 4px 0 0;
+  margin: var(--space-4) 0 0;
   font-size: var(--text-xs);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--ink-500);
@@ -1578,14 +1579,14 @@ select.text-input {
   align-self: flex-start;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 4px;
-  padding: 3px 10px;
+  gap: var(--space-6);
+  margin-top: var(--space-4);
+  padding: var(--space-4) var(--space-10);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
   background: var(--panel);
   font-size: var(--text-m);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   color: var(--accent-strong);
   cursor: pointer;
   transition:
@@ -1604,23 +1605,23 @@ select.text-input {
 .export {
   display: grid;
   grid-template-columns: 250px minmax(0, 1fr);
-  gap: 16px 18px;
+  gap: var(--space-16) var(--space-18);
   align-items: start;
 }
 
 .export__options {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-14);
 }
 
 .export__preview {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-8);
   min-height: 240px;
   margin: 0;
-  padding: 10px;
+  padding: var(--space-10);
   border: 1px solid var(--line);
   border-radius: var(--radius-m);
   background: var(--panel-quiet);
@@ -1652,7 +1653,7 @@ select.text-input {
 
 .export__caption {
   font-size: var(--text-s);
-  line-height: 1.45;
+  line-height: var(--leading-body);
   color: var(--ink-500);
 }
 
@@ -1660,14 +1661,14 @@ select.text-input {
   margin: 0;
   max-height: 400px;
   overflow: auto;
-  padding: 12px;
+  padding: var(--space-12);
   border: 1px solid var(--line);
   border-radius: var(--radius-m);
   background: var(--panel);
   color: var(--ink-900);
   font-family: var(--font-mono);
   font-size: var(--text-m);
-  line-height: 1.55;
+  line-height: var(--leading-body);
   white-space: pre;
   user-select: text;
 }
@@ -1675,7 +1676,7 @@ select.text-input {
 .export__note {
   min-width: 0;
   font-size: var(--text-m);
-  line-height: 1.4;
+  line-height: var(--leading-body);
   color: var(--ink-500);
 }
 
@@ -1687,25 +1688,25 @@ select.text-input {
   grid-column: 1 / -1;
 }
 
-@media (max-width: 720px) {
+@media (width < 720px) {
   .export {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
 /* In the slimmer panel of a smaller window, four tabs only fit with a little less around each. */
-@media (max-width: 980px) {
+@media (width < 980px) {
   .tabs {
-    margin: 10px 8px 0;
+    margin: var(--space-10) var(--space-8) 0;
   }
 
   .tab {
-    gap: 4px;
+    gap: var(--space-4);
     font-size: var(--text-m);
   }
 
   .tab__badge {
-    min-width: 16px;
-    padding: 0 4px;
+    min-width: var(--space-16);
+    padding: 0 var(--space-4);
   }
 }

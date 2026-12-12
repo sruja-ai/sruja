@@ -200,7 +200,7 @@ function BlockForm({ id }: { id: string }) {
             pressed={node.locked === true}
             onClick={() => updateBlock(id, { locked: !node.locked })}
           >
-            {node.locked ? <Lock size={15} /> : <LockOpen size={15} />}
+            {node.locked ? <Lock size={16} /> : <LockOpen size={16} />}
           </IconButton>
         </span>
       </header>
@@ -299,7 +299,7 @@ function NoteForm({ id }: { id: string }) {
         </div>
         <span className="form__lock">
           <IconButton label={node.locked ? 'Unlock this note' : 'Lock this note in place'} pressed={node.locked === true} onClick={() => updateBlock(id, { locked: !node.locked })}>
-            {node.locked ? <Lock size={15} /> : <LockOpen size={15} />}
+            {node.locked ? <Lock size={16} /> : <LockOpen size={16} />}
           </IconButton>
         </span>
       </header>
@@ -385,7 +385,7 @@ function LinkForm({ id }: { id: string }) {
           </label>
           <span className="link-ends__swap">
             <IconButton label="Swap the two ends" onClick={() => updateEdge(id, { from: edge.to, to: edge.from })}>
-              <ArrowUpDown size={15} />
+              <ArrowUpDown size={16} />
             </IconButton>
           </span>
         </div>

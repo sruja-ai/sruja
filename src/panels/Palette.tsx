@@ -84,7 +84,7 @@ export function Palette() {
             label={narrow ? 'Hide the blocks panel' : compact ? 'Show block names' : 'Show only icons'}
             onClick={() => (narrow ? useUi.getState().togglePalette() : useUi.getState().togglePaletteCompact())}
           >
-            {narrow || !compact ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}
+            {narrow || !compact ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
           </IconButton>
         </div>
 

@@ -201,7 +201,7 @@ function legendSvg(legend: Legend, x: number, y: number, room: number, colours: 
   let down = y + KEY.part
 
   const title = (words: string) =>
-    parts.push(`<text class="legend-title" x="${n(x)}" y="${n(down + KEY.title - 4)}" font-size="${KEY.text}" font-weight="650" letter-spacing="0.04em" fill="${colours.inkSoft}">${words}</text>`)
+    parts.push(`<text class="legend-title" x="${n(x)}" y="${n(down + KEY.title - 4)}" font-size="${KEY.text}" font-weight="700" letter-spacing="0.04em" fill="${colours.inkSoft}">${words}</text>`)
   // Each thing in a part goes across the columns first, then down. What is drawn sits in the middle of its row.
   const place = <T,>(items: readonly T[], draw: (item: T, at: { x: number; y: number }) => string) => {
     items.forEach((item, index) => parts.push(draw(item, { x: x + (index % columns) * KEY.column, y: down + Math.floor(index / columns) * KEY.row + KEY.row / 2 })))
@@ -290,7 +290,7 @@ function groupSvg(model: Model, group: ModelNode, colours: ExportColours): strin
   const lines = wrapText(group.name, GROUP_NAME_SIZE, Math.max(60, w - 124), 2)
   return [
     `<rect class="group" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" rx="12" fill="${colour}" fill-opacity="0.08" stroke="${colour}" stroke-opacity="0.7" stroke-width="1.5"${GROUP_LINE[kind]}/>`,
-    ...lines.map((line, at) => `<text x="${n(x + 14)}" y="${n(y + 21 + at * 16)}" font-size="${GROUP_NAME_SIZE}" font-weight="650" letter-spacing="0.02em" fill="${colour}">${escape(line)}</text>`),
+    ...lines.map((line, at) => `<text x="${n(x + 14)}" y="${n(y + 21 + at * 16)}" font-size="${GROUP_NAME_SIZE}" font-weight="600" letter-spacing="0.02em" fill="${colour}">${escape(line)}</text>`),
     // What kind of group it is stands after the name, as it does on the canvas, and level with the name's middle when the name takes two lines.
     `<text x="${n(x + 14 + Math.max(...lines.map((line) => textWidth(line, GROUP_NAME_SIZE))) + 13)}" y="${n(y + 21 + (lines.length - 1) * 8)}" font-size="${GROUP_KIND_SIZE}" font-weight="600" letter-spacing="0.03em" fill="${colour}" fill-opacity="0.85">${GROUP_KIND_LABEL[kind].toUpperCase()}</text>`,
   ].join('')

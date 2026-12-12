@@ -66,28 +66,28 @@ export function DiagramsMenu() {
 
           <div className="diagrams__actions">
             <button type="button" className="diagrams__action" title="A new diagram starts with core alone" onClick={() => then(() => create())}>
-              <Plus size={15} aria-hidden="true" />
+              <Plus size={16} aria-hidden="true" />
               New diagram
             </button>
             <button type="button" className="diagrams__action" onClick={() => then(duplicate)}>
-              <Copy size={15} aria-hidden="true" />
+              <Copy size={16} aria-hidden="true" />
               Duplicate
             </button>
             {/* Its name is too long for half the width, so it takes a row of its own. */}
             <button type="button" className="diagrams__action diagrams__action--wide" title="For the new diagram, switches on the packs this one has" onClick={() => then(() => create(undefined, true))}>
-              <Layers size={15} aria-hidden="true" />
+              <Layers size={16} aria-hidden="true" />
               New with the same packs
             </button>
             <button type="button" className="diagrams__action" onClick={() => fileInput.current?.click()}>
-              <FolderOpen size={15} aria-hidden="true" />
+              <FolderOpen size={16} aria-hidden="true" />
               Open a file…
             </button>
             <button type="button" className="diagrams__action" onClick={() => then(saveAs)}>
-              <FileOutput size={15} aria-hidden="true" />
+              <FileOutput size={16} aria-hidden="true" />
               Download
             </button>
             <button type="button" className="diagrams__action" onClick={() => then(() => useUi.getState().setExporting(true))}>
-              <ImageDown size={15} aria-hidden="true" />
+              <ImageDown size={16} aria-hidden="true" />
               Export…
             </button>
           </div>
@@ -164,11 +164,11 @@ function DiagramRow({ diagram, current, onDone }: { diagram: DiagramSummary; cur
             onDone()
           }}
         >
-          <Trash size={13} aria-hidden="true" />
+          <Trash size={14} aria-hidden="true" />
           Delete
         </button>
         <button type="button" className="diagrams__choice" onClick={() => setConfirming(false)}>
-          <Check size={13} aria-hidden="true" />
+          <Check size={14} aria-hidden="true" />
           Keep
         </button>
       </li>

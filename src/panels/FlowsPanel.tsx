@@ -169,19 +169,19 @@ function FlowEditor({ flow, model, recording }: { flow: Flow; model: Model; reco
             pressed={recording}
             onClick={() => useUi.getState().setRecording(!recording)}
           >
-            <Circle size={15} fill={recording ? 'currentColor' : 'none'} />
+            <Circle size={16} fill={recording ? 'currentColor' : 'none'} />
           </IconButton>
           <IconButton label="Present this scenario" disabled={steps.length === 0} onClick={() => present(flow.id)}>
-            <Play size={15} />
+            <Play size={16} />
           </IconButton>
           <IconButton label="Make a variant: the same steps, then a different ending" onClick={branch}>
-            <GitBranch size={15} />
+            <GitBranch size={16} />
           </IconButton>
           <IconButton label="Make a copy of this scenario" onClick={() => duplicateFlow(flow.id)}>
-            <Copy size={15} />
+            <Copy size={16} />
           </IconButton>
           <IconButton label="Delete this scenario. The diagram is not changed." onClick={() => removeFlow(flow.id)}>
-            <Trash2 size={15} />
+            <Trash2 size={16} />
           </IconButton>
         </span>
       </div>
@@ -301,13 +301,13 @@ function StepRow({ flowId, model, nameOf, step, index, first, last, shared, chos
         {!shared && (
           <span className="flows__tools">
             <IconButton label="Move this step earlier" disabled={first} onClick={() => moveStep(flowId, step.id, -1)}>
-              <ArrowUp size={15} />
+              <ArrowUp size={16} />
             </IconButton>
             <IconButton label="Move this step later" disabled={last} onClick={() => moveStep(flowId, step.id, 1)}>
-              <ArrowDown size={15} />
+              <ArrowDown size={16} />
             </IconButton>
             <IconButton label="Take this step away" onClick={() => removeStep(flowId, step.id)}>
-              <X size={15} />
+              <X size={16} />
             </IconButton>
           </span>
         )}
@@ -429,7 +429,7 @@ function StepDetails({ flowId, model, nameOf, step }: { flowId: string; model: M
                 onSave={(caption) => updateStep(flowId, own.id, { caption })}
               />
               <IconButton label="Take this step away" onClick={() => removeStep(flowId, own.id)}>
-                <X size={15} />
+                <X size={16} />
               </IconButton>
             </li>
           ))}

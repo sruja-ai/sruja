@@ -1,0 +1,153 @@
+import { describe, expect, it } from 'vitest'
+
+/*
+ * The look is a system, and a system holds only while something holds it. A space comes from the steps in tokens.css, a weight
+ * from its four, the space between lines from its three, and what lies over what from its layers. These read the sheets as text
+ * and find what was written by hand instead. A length may still be written by hand where there is a reason for it, and each of
+ * those stands in a short list here with its reason.
+ */
+
+// The sheets and the components, as text. Read at build time, so this test needs nothing from the file system.
+const sheets = import.meta.glob<string>(['./app.css', './base.css', '../panels/panels.css', '../canvas/canvas.css'], {
+  eager: true,
+  query: '?raw',
+  import: 'default',
+})
+const components = import.meta.glob<string>(['../**/*.tsx', '!../**/*.test.tsx'], { eager: true, query: '?raw', import: 'default' })
+
+/** A rule that is part of the drawing on the canvas, or of the picture on an empty one. Its lengths are the model's. */
+const DRAWING = /\.(?:block|group|note|link(?:__|-line)|layer-band|opens-marker|canvas__words|canvas-empty__(?:art|block|link)|react-flow__(?:node|handle|edge|resize|pane|viewport-portal))(?![a-z])/
+
+/** What is set out with a space: around a thing, between things, and from an edge. */
+const SPACE = /^(?:padding|margin|gap|row-gap|column-gap|inset|top|right|bottom|left|translate|scroll-margin|scroll-padding)/
+
+/** A colour written out, rather than taken from a token. */
+const COLOUR = /#[\da-f]{3,8}\b|rgba?\(|hsla?\(/i
+
+/** A length written out in a value: a number of pixels that is not in the name of a token. */
+const lengthIn = (value: string): string | null => /(^|[\s,(+*-])(-?\d*\.?\d+)px/.exec(value.replace(/var\(--[\w-]+/g, 'token'))?.[2] ?? null
+
+type Rule = { sheet: string; selector: string; property: string; value: string }
+
+/** Every declaration of the sheets, with the name of its sheet and its selector. A comment is not part of a selector. */
+function declarations(css: string, sheet: string): Rule[] {
+  const rules: Rule[] = []
+  // A comment is taken out by a space of the same shape, so that nothing else moves.
+  const text = css.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ' '))
+  for (const [, head, body] of text.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const selector = (head ?? '').split(/\s+/).filter(Boolean).join(' ')
+    for (const declaration of (body ?? '').split(';')) {
+      const colon = declaration.indexOf(':')
+      if (colon === -1) continue
+      const property = declaration.slice(0, colon).trim()
+      const value = declaration.slice(colon + 1).trim().replace(/\s+/g, ' ')
+      if (property && value && !property.startsWith('--')) rules.push({ sheet, selector, property, value })
+    }
+  }
+  return rules
+}
+
+/**
+ * A length that is still written by hand in the interface, each with the reason. It is looked for by its selector and
+ * what it sets, so that the reason is read next to the place.
+ */
+const BY_HAND: readonly (readonly [selector: string, what: string, length: string, reason: string])[] = [
+  ['.visually-hidden', 'margin', '-1px', 'the usual way of keeping a thing for a screen reader alone'],
+  ['.app:has(.selection-bar) .toasts', 'bottom', '2px', 'the border of the bar for a selection, which the messages stand above'],
+  ['.layer-bands', 'z-index', '-1000', 'behind all that React Flow draws, which it numbers from a thousand'],
+  ['.switch__knob', 'background', '#fff', 'a physical knob stays light on the off track and on the accent track, in every theme'],
+  ['.flows__kind', 'line-height', 'var(--control-m)', 'a label standing where a control would be, as tall as that control'],
+  // The words on the canvas are measured in the model at these heights, and a test holds the two together.
+  ['.block__name', 'line-height', '17px', 'measured in the model'],
+  ['.block__summary', 'line-height', '15px', 'measured in the model'],
+  ['.group__title', 'line-height', '16px', 'measured in the model'],
+  ['.note', 'line-height', '17px', 'measured in the model'],
+  ['.note__editor', 'line-height', '17px', 'measured in the model'],
+]
+
+/** Whether a value is a length, or holds one as a part of its own and not only inside the name of something else. */
+const holds = (value: string, length: string): boolean => value === length || value.split(/\s+/).some((piece) => piece.replace(/[()+]/g, '') === length)
+
+/** A length written by hand that no reason covers, each as "sheet: selector { property: value }". */
+function handWritten(css: string, sheet: string): string[] {
+  const found: string[] = []
+  for (const { selector, property, value } of declarations(css, sheet)) {
+    const covered = BY_HAND.some(([bySelector, what, length]) => bySelector === selector && what === property && holds(value, length))
+    if (covered) continue
+    if (property === 'z-index') {
+      // Inside a part that makes a layer of its own, as a dialog does, what is on top is counted from 0.
+      if (!/^var\(--z-[\w-]+\)$/.test(value) && !/^-?\d$/.test(value)) found.push(`${sheet}: ${selector} { z-index: ${value} }`)
+    } else if (property === 'font-weight') {
+      if (!/^var\(--weight-(?:regular|medium|semibold|bold)\)$/.test(value)) found.push(`${sheet}: ${selector} { font-weight: ${value} }`)
+    } else if (property === 'line-height') {
+      if (!/^var\(--leading-(?:none|tight|body)\)$/.test(value)) found.push(`${sheet}: ${selector} { line-height: ${value} }`)
+    } else if (COLOUR.test(value)) {
+      found.push(`${sheet}: ${selector} { ${property}: ${value} }`)
+    } else if (SPACE.test(property) && !DRAWING.test(selector)) {
+      const length = lengthIn(value)
+      // One pixel is a nudge: an icon set a little to sit level with the words beside it.
+      if (length !== null && length !== '1') found.push(`${sheet}: ${selector} { ${property}: ${value} }`)
+    }
+  }
+  return found
+}
+
+/** What the sheets allow of a window's width, and of the canvas's own. */
+const WIDTHS = ['560', '720', '900', '980', '1180']
+
+/** A rule about a width that is not written the one way, or is not one of the widths. */
+function otherWidths(css: string, sheet: string): string[] {
+  const found: string[] = []
+  for (const [, kind, condition] of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/@(media|container)\s+([^{]+)\{/g)) {
+    const rule = (condition ?? '').trim()
+    const asked = /\(width < (\d+)px\)/.exec(rule)
+    if (rule === '(prefers-reduced-motion: reduce)') continue
+    if (asked && WIDTHS.includes(asked[1]!) && (kind === 'media') === (asked[1] !== '560')) continue
+    found.push(`${sheet}: @${kind} ${rule}`)
+  }
+  return found
+}
+
+/** The sizes an icon is drawn at: beside small words, beside the usual words or in a compact control, in the usual button, and on show. */
+const ICON_SIZES = [12, 14, 16, 18]
+/** The marks drawn on a block on the canvas are part of the drawing, and are measured with it. */
+const MARKS_ON_A_BLOCK = /canvas\/nodes\//
+
+
+describe('the look as a system', () => {
+  it('is read, and each sheet has something in it', () => {
+    // A sheet that was read as nothing checks nothing, so each one is made sure of.
+    for (const name of ['app.css', 'base.css', 'panels.css', 'canvas.css']) {
+      const length = Object.entries(sheets).find(([path]) => path.endsWith(name))?.[1].length ?? 0
+      expect(length, name).toBeGreaterThan(100)
+    }
+    expect(Object.keys(components).length).toBeGreaterThan(10)
+  })
+
+  it('takes every colour, weight, space between lines, space and layer from a token, or has a reason written here', () => {
+    const found = Object.entries(sheets).flatMap(([path, css]) => handWritten(css ?? '', path.split('/').pop() ?? path))
+    expect(found).toEqual([])
+  })
+
+  it('and the check notices a length written by hand, as these are', () => {
+    // One of each sort, and one that is allowed: a nudge of a pixel, and a drawing on the canvas.
+    const sheet = '.a { padding: 13px; z-index: 45; font-weight: 650; line-height: 1.4; color: #123456; gap: 1px } .block__x { padding: 13px }'
+    expect(handWritten(sheet, 'x.css')).toEqual(['x.css: .a { padding: 13px }', 'x.css: .a { z-index: 45 }', 'x.css: .a { font-weight: 650 }', 'x.css: .a { line-height: 1.4 }', 'x.css: .a { color: #123456 }'])
+  })
+
+  it('asks about the width of the window in the one way, at one of the four widths', () => {
+    const found = Object.entries(sheets).flatMap(([path, css]) => otherWidths(css ?? '', path.split('/').pop() ?? path))
+    expect(found).toEqual([])
+    expect(otherWidths('@media (max-width: 1100px) { .a { color: red } } @media (width < 1000px) { .a { color: red } }', 'x.css')).toEqual([
+      'x.css: @media (max-width: 1100px)',
+      'x.css: @media (width < 1000px)',
+    ])
+  })
+
+  it('draws an icon at one of four sizes', () => {
+    const found = Object.entries(components).flatMap(([path, text]) =>
+      [...(text ?? '').matchAll(/size=\{(\d+)\}/g)].filter(([, size]) => !ICON_SIZES.includes(Number(size)) && !MARKS_ON_A_BLOCK.test(path)).map(() => path),
+    )
+    expect(found).toEqual([])
+  })
+})

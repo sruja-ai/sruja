@@ -105,7 +105,7 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
   return (
     <div className="quick-add" style={{ left, top }} ref={root} role="dialog" aria-label="Add a block">
       <label className="quick-add__field">
-        <Search size={15} aria-hidden="true" />
+        <Search size={16} aria-hidden="true" />
         <input
           id="quick-add-search"
           autoFocus

@@ -35,14 +35,14 @@ describe('the layout of the app shell', () => {
   })
 
   it('keeps the canvas in its own track when the window is narrow, instead of on top of the blocks panel', () => {
-    const narrow = sheet?.slice(sheet.indexOf('@media (max-width: 899px)')) ?? ''
+    const narrow = sheet?.slice(sheet.indexOf('@media (width < 900px)')) ?? ''
     expect(narrow).toMatch(/\.app__body\s*\{[^}]*grid-template-columns:\s*auto minmax\(0, 1fr\);/)
     expect(narrow).toMatch(/\.app__canvas\s*\{[^}]*grid-column:\s*2;/)
     expect(narrow).toMatch(/\.inspector\s*\{[^}]*position:\s*absolute;/)
   })
 
   it('keeps what floats on the canvas clear of the review panel when the panel floats over the canvas', () => {
-    const narrow = sheet?.slice(sheet.indexOf('@media (max-width: 899px)')) ?? ''
+    const narrow = sheet?.slice(sheet.indexOf('@media (width < 900px)')) ?? ''
     // The rule for something on the canvas when the panel floats over it.
     const over = (selector: string): string => {
       const at = narrow.indexOf(`.app__body:has(> .inspector) ${selector} {`)
@@ -51,6 +51,6 @@ describe('the layout of the app shell', () => {
 
     // The play button is centred in the part of the canvas that is left on show, and the small map sits beside the panel.
     expect(over('.canvas-play')).toMatch(/left:\s*calc\(50% - var\(--panel-w\) \/ 2\);/)
-    expect(over('.canvas__minimap')).toMatch(/margin-right:\s*calc\(var\(--panel-w\) \+ 15px\);/)
+    expect(over('.canvas__minimap')).toMatch(/margin-right:\s*calc\(var\(--panel-w\) \+ var\(--space-16\)\);/)
   })
 })

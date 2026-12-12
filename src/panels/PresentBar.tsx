@@ -70,13 +70,13 @@ export function PresentBar() {
             pressed={follow}
             onClick={() => useUi.getState().setFollowCamera(!follow)}
           >
-            <Crosshair size={15} />
+            <Crosshair size={16} />
           </IconButton>
           <IconButton label="Show the whole diagram" onClick={() => void flow.fitView({ ...roomFor(WHOLE_VIEW), duration: cameraTime(300) })}>
-            <Maximize size={15} />
+            <Maximize size={16} />
           </IconButton>
           <IconButton label="Stop presenting" shortcut="Esc" onClick={stopPresenting}>
-            <X size={15} />
+            <X size={16} />
           </IconButton>
         </span>
       </div>
@@ -96,12 +96,12 @@ export function PresentBar() {
       <div className="present__row">
         {wandered && (
           <button type="button" className="button" onClick={() => void leaveDiagram()}>
-            <CornerUpLeft size={15} aria-hidden="true" />
+            <CornerUpLeft size={16} aria-hidden="true" />
             Back to “{home}”
           </button>
         )}
         <button type="button" className="button" disabled={index <= 0} onClick={() => void stepPresentation('back')}>
-          <ChevronLeft size={15} aria-hidden="true" />
+          <ChevronLeft size={16} aria-hidden="true" />
           Back
         </button>
         {/* One mark for each step, and one for the end: a way to jump straight to any of them. The mark of the end is drawn apart from the others, since the count never reaches it as a step. */}
@@ -123,7 +123,7 @@ export function PresentBar() {
         </span>
         <button type="button" className="button button--primary" disabled={ended} onClick={() => void stepPresentation('next')}>
           Next
-          <ChevronRight size={15} aria-hidden="true" />
+          <ChevronRight size={16} aria-hidden="true" />
         </button>
       </div>
     </section>

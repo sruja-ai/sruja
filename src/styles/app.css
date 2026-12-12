@@ -50,9 +50,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  height: 26px;
-  padding: 0 14px;
+  gap: var(--space-16);
+  height: var(--statusbar-h);
+  padding: 0 var(--space-14);
   font-size: var(--text-s);
   font-variant-numeric: tabular-nums;
   color: var(--ink-500);
@@ -65,7 +65,7 @@
 .statusbar__side {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: var(--space-14);
   min-width: 0;
 }
 
@@ -76,18 +76,18 @@
 .statusbar__saved {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  min-width: 58px;
+  gap: var(--space-4);
+  min-width: 60px;
   color: var(--ink-500);
 }
 
 .statusbar__saved.is-unsaved {
   color: var(--high);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .statusbar__questions {
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   color: var(--high);
 }
 
@@ -98,7 +98,7 @@
   background: none;
   font: inherit;
   font-variant-numeric: inherit;
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   color: var(--warn);
 }
 
@@ -114,7 +114,7 @@
 }
 
 .statusbar__selection {
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   color: var(--accent-strong);
 }
 
@@ -137,15 +137,15 @@
 
 .statusbar__toggle.is-on {
   color: var(--accent-strong);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
 }
 
 .statusbar__zoom {
-  min-width: 44px;
+  min-width: var(--space-44);
   text-align: right;
 }
 
-@media (max-width: 720px) {
+@media (width < 720px) {
   .statusbar__packs {
     display: none;
   }
@@ -157,8 +157,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 0 12px 0 16px;
+  gap: var(--space-16);
+  padding: 0 var(--space-12) 0 var(--space-16);
   background: var(--panel);
   border-bottom: 1px solid var(--line);
 }
@@ -166,7 +166,7 @@
 .topbar__brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
   min-width: 0;
 }
 
@@ -177,7 +177,7 @@
 
 .topbar__name {
   font-size: var(--text-l);
-  font-weight: 650;
+  font-weight: var(--weight-bold);
   letter-spacing: -0.005em;
   white-space: nowrap;
   overflow: hidden;
@@ -187,21 +187,21 @@
 .topbar__actions {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--space-2);
 }
 
 .topbar__divider {
   width: 1px;
-  height: 18px;
-  margin: 0 8px;
+  height: var(--space-18);
+  margin: 0 var(--space-8);
   background: var(--line);
 }
 
 /* An icon button that explains itself on hover. */
 .icon-button {
   position: relative;
-  width: 32px;
-  height: 32px;
+  width: var(--control-l);
+  height: var(--control-l);
   display: grid;
   place-items: center;
   border: 0;
@@ -231,22 +231,22 @@
 .icon-button::after {
   content: attr(data-tip);
   position: absolute;
-  top: calc(100% + 6px);
+  top: calc(100% + var(--space-6));
   left: 50%;
   translate: -50% 0;
-  padding: 5px 8px;
+  padding: var(--space-4) var(--space-8);
   border-radius: var(--radius-xs);
   background: var(--toast-bg);
   color: var(--toast-text);
   font-size: var(--text-s);
-  font-weight: 500;
+  font-weight: var(--weight-medium);
   white-space: nowrap;
   opacity: 0;
   pointer-events: none;
   transition:
     opacity var(--dur-fast) var(--ease),
     translate var(--dur-fast) var(--ease);
-  z-index: 30;
+  z-index: var(--z-tooltip);
 }
 
 /* The first and last buttons would spill off the edge of the window. */
@@ -272,14 +272,14 @@
 .button {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 14px;
+  gap: var(--space-6);
+  height: var(--control-l);
+  padding: 0 var(--space-14);
   border-radius: var(--radius-s);
   border: 1px solid var(--line-strong);
   background: var(--panel);
   font-size: var(--text-l);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   color: var(--ink-900);
   box-shadow: var(--shadow-s);
   transition:
@@ -319,7 +319,7 @@
   border: 0;
   background: none;
   font-size: var(--text-m);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   color: var(--ink-500);
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -332,7 +332,7 @@
 .panel-title {
   margin: 0;
   font-size: var(--text-m);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--ink-500);
@@ -350,7 +350,7 @@
   overflow-y: auto;
   overflow-x: hidden;
   /* No padding at the top, so the header below can stick to the very top while the list scrolls. */
-  padding: 0 10px 20px;
+  padding: 0 var(--space-10) var(--space-20);
   background: var(--panel);
   border-right: 1px solid var(--line);
 }
@@ -361,8 +361,8 @@
   top: 0;
   z-index: 2;
   /* It reaches over the panel's own padding, so nothing scrolls past its edges. */
-  margin: 0 -10px 12px;
-  padding: 14px 20px 0;
+  margin: 0 calc(var(--space-10) * -1) var(--space-12);
+  padding: var(--space-14) var(--space-20) 0;
   background: var(--panel);
 }
 
@@ -370,8 +370,8 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 0 8px;
-  padding: 0 8px;
+  gap: 0 var(--space-8);
+  padding: 0 var(--space-8);
 }
 
 /* A tooltip wider than its place in the panel would let the list scroll sideways. */
@@ -382,14 +382,14 @@
 }
 
 .palette__group + .palette__group {
-  margin-top: 14px;
+  margin-top: var(--space-14);
 }
 
 .palette__category {
   margin: 0;
-  padding: 0 8px 4px;
+  padding: 0 var(--space-8) var(--space-4);
   font-size: var(--text-xs);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   letter-spacing: 0.03em;
   color: var(--ink-500);
 }
@@ -400,7 +400,7 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-2);
 }
 
 .palette__item {
@@ -427,10 +427,10 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
   /* As tall as one line of a name with its icon; a name that wraps makes it taller. */
-  min-height: 38px;
-  padding: 5px 4px 5px 6px;
+  min-height: var(--space-36);
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-6);
   border: 0;
   background: none;
   text-align: left;
@@ -439,8 +439,8 @@
 
 .palette__icon {
   flex: none;
-  width: 28px;
-  height: 28px;
+  width: var(--space-28);
+  height: var(--space-28);
   display: grid;
   place-items: center;
   border-radius: var(--radius-s);
@@ -460,8 +460,8 @@
 
 .palette__label {
   font-size: var(--text-l);
-  font-weight: 550;
-  line-height: 17px;
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
   color: var(--ink-900);
   /* A name too long for the panel goes onto a second line, rather than ending in an ellipsis. */
   overflow-wrap: anywhere;
@@ -469,7 +469,7 @@
 
 .palette__grip {
   flex: none;
-  margin-right: 8px;
+  margin-right: var(--space-8);
   color: var(--ink-300);
   opacity: 0;
   transition: opacity var(--dur-fast) var(--ease);
@@ -484,13 +484,13 @@
 .toasts {
   position: fixed;
   left: 50%;
-  bottom: 52px;
+  bottom: calc(var(--statusbar-h) + var(--space-24));
   translate: -50% 0;
-  z-index: 60;
+  z-index: var(--z-toast);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-8);
   width: min(520px, calc(100vw - 32px));
   pointer-events: none;
 }
@@ -498,22 +498,22 @@
 /* With several things selected, their bar for aligning and spreading stands at the foot of the canvas, 46 to 88 pixels up
    from the foot of the window, where a message would land over its middle buttons. The messages stand above the bar. */
 .app:has(.selection-bar) .toasts {
-  bottom: 96px;
+  bottom: calc(var(--statusbar-h) + var(--space-20) + var(--control-l) + var(--space-8) + var(--space-8) + 2px);
 }
 
 .toast {
   pointer-events: auto;
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: var(--space-10);
   max-width: 100%;
-  padding: 10px 10px 10px 12px;
+  padding: var(--space-10) var(--space-10) var(--space-10) var(--space-12);
   border-radius: var(--radius-m);
   background: var(--toast-bg);
   color: var(--toast-text);
   box-shadow: var(--shadow-l);
   font-size: var(--text-l);
-  line-height: 1.45;
+  line-height: var(--leading-body);
   animation: toast-in var(--dur) var(--ease);
 }
 
@@ -543,26 +543,26 @@
 
 .toast__message {
   margin: 0;
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 
 .toast__detail {
-  margin: 4px 0 0;
+  margin: var(--space-4) 0 0;
   color: color-mix(in srgb, var(--toast-text) 72%, transparent);
-  font-weight: 400;
+  font-weight: var(--weight-regular);
   white-space: pre-line;
   max-height: 7.5em;
   overflow: auto;
 }
 
 .toast__action {
-  margin-top: 6px;
-  padding: 2px 8px;
+  margin-top: var(--space-6);
+  padding: var(--space-2) var(--space-8);
   border: 1px solid color-mix(in srgb, var(--toast-text) 32%, transparent);
   border-radius: var(--radius-pill);
   background: transparent;
   font-size: var(--text-m);
-  font-weight: 650;
+  font-weight: var(--weight-semibold);
   color: var(--toast-text);
 }
 
@@ -572,8 +572,8 @@
 
 .toast__close {
   flex: none;
-  width: 24px;
-  height: 24px;
+  width: var(--control-s);
+  height: var(--control-s);
   display: grid;
   place-items: center;
   border: 0;
@@ -608,17 +608,17 @@
 
 .popover {
   position: absolute;
-  top: calc(100% + 8px);
+  top: calc(100% + var(--space-8));
   right: 0;
   width: 340px;
   max-height: calc(100vh - 70px);
   overflow-y: auto;
-  padding: 16px 18px;
+  padding: var(--space-16) var(--space-18);
   border-radius: var(--radius-l);
   background: var(--raised);
   border: 1px solid var(--line);
   box-shadow: var(--shadow-l);
-  z-index: 40;
+  z-index: var(--z-popover);
   animation: popover-in var(--dur-fast) var(--ease);
 }
 
@@ -634,20 +634,20 @@
 }
 
 .popover__title {
-  margin: 0 0 10px;
+  margin: 0 0 var(--space-10);
   font-size: var(--text-xl);
-  font-weight: 650;
+  font-weight: var(--weight-bold);
 }
 
 .popover__text {
-  margin: 0 0 12px;
+  margin: 0 0 var(--space-12);
   font-size: var(--text-l);
-  line-height: 1.5;
+  line-height: var(--leading-body);
   color: var(--ink-500);
 }
 
 .help__search {
-  margin-bottom: 4px;
+  margin-bottom: var(--space-4);
 }
 
 .help__shortcuts {
@@ -660,8 +660,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 5px 0;
+  gap: var(--space-12);
+  padding: var(--space-4) 0;
   border-bottom: 1px solid var(--line);
 }
 
@@ -676,13 +676,13 @@
 .help__keys {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-4);
   flex: none;
   text-align: right;
 }
 
 .help__or {
-  margin: 0 6px 0 4px;
+  margin: 0 var(--space-6) 0 var(--space-4);
   font-size: var(--text-xs);
   color: var(--ink-500);
 }
@@ -694,16 +694,16 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-2);
 }
 
 .menu__option {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
+  gap: var(--space-2);
   width: 100%;
-  padding: 8px 10px;
+  padding: var(--space-8) var(--space-10);
   border: 0;
   border-radius: var(--radius-s);
   background: transparent;
@@ -721,7 +721,7 @@
 
 .menu__label {
   font-size: var(--text-l);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   color: var(--ink-900);
 }
 
@@ -741,16 +741,16 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-2);
 }
 
 .more__row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-12);
   width: 100%;
-  padding: 8px 10px;
+  padding: var(--space-8) var(--space-10);
   border: 0;
   border-radius: var(--radius-s);
   background: transparent;
@@ -767,13 +767,13 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
+  gap: var(--space-2);
 }
 
 .more__keys {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: var(--space-4);
   flex: none;
   font-size: var(--text-xs);
   color: var(--ink-500);
@@ -783,14 +783,14 @@
 .more__back {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  margin: 0 0 8px;
-  padding: 4px 8px 4px 5px;
+  gap: var(--space-4);
+  margin: 0 0 var(--space-8);
+  padding: var(--space-4) var(--space-8) var(--space-4) var(--space-4);
   border: 0;
   border-radius: var(--radius-xs);
   background: transparent;
   font-size: var(--text-m);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   color: var(--ink-500);
 }
 
@@ -801,9 +801,9 @@
 }
 
 .help__heading {
-  margin: 16px 0 8px;
+  margin: var(--space-16) 0 var(--space-8);
   font-size: var(--text-m);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--ink-500);
@@ -815,16 +815,16 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-8);
   color: var(--ink-700);
 }
 
 .legend-line {
   display: inline-block;
   vertical-align: middle;
-  width: 34px;
+  width: var(--space-32);
   height: 0;
-  margin-right: 8px;
+  margin-right: var(--space-8);
   border-top: 2px solid var(--link);
 }
 
@@ -840,8 +840,8 @@
 .legend-mark {
   display: inline-flex;
   justify-content: center;
-  width: 34px;
-  margin-right: 8px;
+  width: var(--space-32);
+  margin-right: var(--space-8);
   vertical-align: middle;
 }
 
@@ -850,8 +850,8 @@
 }
 
 .popover__foot {
-  margin: 14px 0 0;
-  padding-top: 12px;
+  margin: var(--space-14) 0 0;
+  padding-top: var(--space-12);
   border-top: 1px solid var(--line);
   font-size: var(--text-m);
   color: var(--ink-500);
@@ -861,18 +861,18 @@
 
 .packs {
   list-style: none;
-  margin: 0 0 12px;
+  margin: 0 0 var(--space-12);
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-8);
 }
 
 .pack {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  padding: 10px 12px;
+  gap: var(--space-12);
+  padding: var(--space-10) var(--space-12);
   border-radius: var(--radius-m);
   background: var(--panel);
   border: 1px solid var(--line);
@@ -888,48 +888,48 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--space-4);
 }
 
 .pack__name {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: var(--space-6);
   font-size: var(--text-l);
-  font-weight: 650;
+  font-weight: var(--weight-semibold);
   color: var(--ink-900);
 }
 
 .pack__version {
   font-size: var(--text-xs);
-  font-weight: 500;
+  font-weight: var(--weight-medium);
   color: var(--ink-500);
   font-variant-numeric: tabular-nums;
 }
 
 .pack__description {
   font-size: var(--text-m);
-  line-height: 1.45;
+  line-height: var(--leading-body);
   color: var(--ink-500);
 }
 
 .pack__problem {
   display: flex;
   align-items: flex-start;
-  gap: 5px;
-  margin-top: 3px;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
   font-size: var(--text-m);
-  line-height: 1.4;
+  line-height: var(--leading-body);
   color: var(--high);
 }
 
 .pack__problem svg {
   flex: none;
-  margin-top: 2px;
+  margin-top: var(--space-2);
 }
 
 .pack .switch {
-  margin-top: 3px;
+  margin-top: var(--space-4);
 }
 
 .pack .switch:disabled {
@@ -938,39 +938,39 @@
 }
 
 .pack__off {
-  margin-top: 4px;
+  margin-top: var(--space-4);
   font-size: var(--text-m);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   color: var(--ink-500);
 }
 
 .pack__legend {
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   color: var(--ink-700);
 }
 
 kbd {
-  padding: 1px 5px;
+  padding: 1px var(--space-4);
   border: 1px solid var(--line-strong);
   border-bottom-width: 2px;
   border-radius: var(--radius-xs);
   background: var(--panel-quiet);
   font-family: var(--font-sans);
   font-size: var(--text-xs);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   color: var(--ink-700);
 }
 
 /* ---------- Narrow windows ---------- */
 
-@media (max-width: 1180px) {
+@media (width < 1180px) {
   .topbar__name {
     display: none;
   }
 }
 
 /* Both panels still fit on a small window, a little slimmer, so the canvas keeps some room. */
-@media (max-width: 980px) {
+@media (width < 980px) {
   :root {
     --palette-w: 204px;
     --panel-w: 288px;
@@ -980,17 +980,17 @@ kbd {
 /* ---------- Finding a block in the palette ---------- */
 
 .palette__hint {
-  margin: -6px 0 10px;
-  padding: 0 4px;
+  margin: calc(var(--space-6) * -1) 0 var(--space-10);
+  padding: 0 var(--space-4);
 }
 
 .palette__search {
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 32px;
-  margin: 0 0 10px;
-  padding: 0 10px;
+  gap: var(--space-8);
+  height: var(--control-l);
+  margin: 0 0 var(--space-10);
+  padding: 0 var(--space-10);
   border: 1px solid var(--line);
   border-radius: var(--radius-s);
   background: var(--panel-quiet);
@@ -1039,7 +1039,7 @@ kbd {
 
 .palette__empty {
   margin: 0;
-  padding: 0 8px;
+  padding: 0 var(--space-8);
   font-size: var(--text-l);
   color: var(--ink-500);
 }
@@ -1047,12 +1047,12 @@ kbd {
 /* Collapsed to its icons: the canvas gets the room. */
 .palette--compact {
   width: 60px;
-  padding: 0 6px 20px;
+  padding: 0 var(--space-6) var(--space-20);
 }
 
 .palette--compact .palette__header {
-  margin: 0 -6px 10px;
-  padding: 12px 6px 0;
+  margin: 0 calc(var(--space-6) * -1) var(--space-10);
+  padding: var(--space-12) var(--space-6) 0;
 }
 
 .palette--compact .palette__bar {
@@ -1073,8 +1073,8 @@ kbd {
 }
 
 .palette--compact .palette__group + .palette__group {
-  margin-top: 8px;
-  padding-top: 8px;
+  margin-top: var(--space-8);
+  padding-top: var(--space-8);
   border-top: 1px solid var(--line);
 }
 
@@ -1088,12 +1088,12 @@ kbd {
 }
 
 .palette--compact .palette__button {
-  height: 44px;
+  height: var(--space-44);
 }
 
 .palette--compact .palette__icon {
-  width: 36px;
-  height: 36px;
+  width: var(--space-36);
+  height: var(--space-36);
 }
 
 /* A tool button for the tool in use. */
@@ -1118,7 +1118,7 @@ kbd {
 }
 
 /* A short line has room for the counts and the zoom. The keys are in the help sheet, under ? . */
-@media (max-width: 1180px) {
+@media (width < 1180px) {
   .statusbar__hint--quiet {
     display: none;
   }
@@ -1129,17 +1129,17 @@ kbd {
 .topbar__diagram {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-6);
   max-width: 280px;
-  height: 30px;
-  margin-left: 6px;
-  padding: 0 8px 0 10px;
+  height: var(--control-l);
+  margin-left: var(--space-6);
+  padding: 0 var(--space-8) 0 var(--space-10);
   border: 0;
   border-radius: var(--radius-s);
   background: none;
   color: var(--ink-900);
   font-size: var(--text-l);
-  font-weight: 650;
+  font-weight: var(--weight-semibold);
 }
 
 .topbar__diagram:hover,
@@ -1174,15 +1174,15 @@ kbd {
 
 .topbar__crumb {
   max-width: 180px;
-  height: 26px;
-  padding: 0 6px;
+  height: var(--control-m);
+  padding: 0 var(--space-6);
   overflow: hidden;
   border: 0;
   border-radius: var(--radius-xs);
   background: none;
   color: var(--ink-500);
   font-size: var(--text-m);
-  font-weight: 550;
+  font-weight: var(--weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1217,13 +1217,13 @@ kbd {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-2);
 }
 
 .diagrams__row {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--space-2);
   border-radius: var(--radius-s);
 }
 
@@ -1237,8 +1237,8 @@ kbd {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 1px;
-  padding: 7px 8px;
+  gap: var(--space-2);
+  padding: var(--space-8);
   border: 0;
   background: none;
   text-align: left;
@@ -1251,7 +1251,7 @@ kbd {
 .diagrams__name {
   max-width: 100%;
   font-size: var(--text-l);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   color: var(--ink-900);
   white-space: nowrap;
   overflow: hidden;
@@ -1270,7 +1270,7 @@ kbd {
 /* Changing and deleting wait for the pointer, so the names stay calm. */
 .diagrams__row > .icon-button {
   opacity: 0;
-  margin-right: 4px;
+  margin-right: var(--space-4);
 }
 
 .diagrams__row:hover > .icon-button,
@@ -1280,32 +1280,32 @@ kbd {
 
 .diagrams__rename {
   flex: 1;
-  margin: 4px 0 4px 6px;
+  margin: var(--space-4) 0 var(--space-4) var(--space-6);
 }
 
 .diagrams__row.is-confirming {
-  padding: 6px 6px 6px 10px;
+  padding: var(--space-6) var(--space-6) var(--space-6) var(--space-10);
 }
 
 .diagrams__ask {
   flex: 1;
   font-size: var(--text-m);
-  line-height: 1.4;
+  line-height: var(--leading-body);
   color: var(--ink-700);
 }
 
 .diagrams__choice {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-4);
   flex: none;
-  height: 26px;
-  padding: 0 9px;
+  height: var(--control-m);
+  padding: 0 var(--space-8);
   border: 0;
   border-radius: var(--radius-s);
   background: var(--panel);
   font-size: var(--text-m);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   color: var(--ink-700);
 }
 
@@ -1320,23 +1320,23 @@ kbd {
 .diagrams__actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 2px;
-  margin-top: 12px;
-  padding-top: 12px;
+  gap: var(--space-2);
+  margin-top: var(--space-12);
+  padding-top: var(--space-12);
   border-top: 1px solid var(--line);
 }
 
 .diagrams__action {
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 8px;
+  gap: var(--space-8);
+  height: var(--control-l);
+  padding: 0 var(--space-8);
   border: 0;
   border-radius: var(--radius-s);
   background: none;
   font-size: var(--text-l);
-  font-weight: 500;
+  font-weight: var(--weight-medium);
   color: var(--ink-900);
   text-align: left;
   white-space: nowrap;
@@ -1360,7 +1360,7 @@ kbd {
 .drop-hint {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  z-index: var(--z-drop-hint);
   display: grid;
   place-items: center;
   border: 2px dashed var(--accent);
@@ -1369,13 +1369,13 @@ kbd {
 }
 
 .drop-hint p {
-  padding: 14px 22px;
+  padding: var(--space-14) var(--space-24);
   border-radius: var(--radius-l);
   background: var(--raised);
   border: 1px solid var(--line);
   box-shadow: var(--shadow-l);
   font-size: var(--text-2xl);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   color: var(--ink-900);
 }
 
@@ -1384,10 +1384,10 @@ kbd {
 .dialog {
   position: fixed;
   inset: 0;
-  z-index: 70;
+  z-index: var(--z-dialog);
   display: grid;
   place-items: center;
-  padding: 24px;
+  padding: var(--space-24);
   background: color-mix(in srgb, var(--ink-900) 30%, transparent);
   animation: fade-in var(--dur-fast) var(--ease);
 }
@@ -1397,8 +1397,8 @@ kbd {
   max-width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 18px 20px 16px;
+  gap: var(--space-14);
+  padding: var(--space-18) var(--space-20) var(--space-16);
   border: 1px solid var(--line);
   border-radius: var(--radius-l);
   background: var(--raised);
@@ -1416,21 +1416,21 @@ kbd {
 .dialog__title {
   margin: 0;
   font-size: var(--text-2xl);
-  font-weight: 650;
+  font-weight: var(--weight-bold);
   letter-spacing: -0.01em;
 }
 
 .dialog__text {
   margin: 0;
   font-size: var(--text-xl);
-  line-height: 1.5;
+  line-height: var(--leading-body);
   color: var(--ink-700);
 }
 
 .dialog__form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-12);
 }
 
 .dialog__actions {
@@ -1438,25 +1438,25 @@ kbd {
   justify-content: flex-end;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin-top: 4px;
+  gap: var(--space-8);
+  margin-top: var(--space-4);
 }
 
 /* A yes-or-no choice in a dialog, in a sentence. */
 .choice {
   display: flex;
   align-items: flex-start;
-  gap: 9px;
+  gap: var(--space-8);
   font-size: var(--text-m);
-  line-height: 1.5;
+  line-height: var(--leading-body);
   color: var(--ink-700);
   cursor: pointer;
 }
 
 .choice input {
   flex: none;
-  width: 15px;
-  height: 15px;
+  width: var(--space-16);
+  height: var(--space-16);
   margin: 1px 0 0;
   accent-color: var(--accent);
   cursor: pointer;
@@ -1493,7 +1493,7 @@ kbd {
 
 /* Under 900px there is not room for two panels beside the canvas. The blocks panel shrinks to a rail of
    icons (the app adds the class for it), and the review panel floats over the canvas, which keeps its width. */
-@media (max-width: 899px) {
+@media (width < 900px) {
   .app__body {
     position: relative;
     grid-template-columns: auto minmax(0, 1fr);
@@ -1508,7 +1508,7 @@ kbd {
     top: 0;
     right: 0;
     bottom: 0;
-    z-index: 12;
+    z-index: var(--z-floating-panel);
     box-shadow: var(--shadow-l);
   }
 
@@ -1519,19 +1519,19 @@ kbd {
   }
 
   .app__body:has(> .inspector) .canvas__minimap {
-    margin-right: calc(var(--panel-w) + 15px);
+    margin-right: calc(var(--panel-w) + var(--space-16));
   }
 }
 
 /* The bar holds more than a window this narrow has room for on one line: its actions go on to a second. */
-@media (max-width: 979px) {
+@media (width < 980px) {
   .app {
     grid-template-rows: auto minmax(0, 1fr) auto;
   }
 
   .topbar {
     flex-wrap: wrap;
-    gap: 4px 16px;
-    padding: 6px 12px 6px 16px;
+    gap: var(--space-4) var(--space-16);
+    padding: var(--space-6) var(--space-12) var(--space-6) var(--space-16);
   }
 }

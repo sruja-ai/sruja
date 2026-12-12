@@ -1,6 +1,6 @@
 /*
- * Design tokens. Every colour, radius, shadow and duration the interface uses is defined here
- * and nowhere else, so the whole look can be changed in one place.
+ * Design tokens. Every colour, space, weight, radius, shadow and duration the interface uses is
+ * defined here and nowhere else, so the whole look can be changed in one place.
  */
 :root {
   color-scheme: light;
@@ -66,6 +66,34 @@
   --radius-l: 14px;
   --radius-pill: 999px;
 
+  /*
+   * Space, and the size of anything small. Steps of two pixels up to 20, then of four, and a step is
+   * named by its size. On the canvas a block is measured in numbers before it is drawn, so there a
+   * length stays written out.
+   */
+  --space-2: 2px;
+  --space-4: 4px;
+  --space-6: 6px;
+  --space-8: 8px;
+  --space-10: 10px;
+  --space-12: 12px;
+  --space-14: 14px;
+  --space-16: 16px;
+  --space-18: 18px;
+  --space-20: 20px;
+  --space-24: 24px;
+  --space-28: 28px;
+  --space-32: 32px;
+  --space-36: 36px;
+  --space-40: 40px;
+  --space-44: 44px;
+  --space-48: 48px;
+
+  /* How tall a control is: one that is an icon alone, one in a row or a menu, and the usual one. */
+  --control-s: 24px;
+  --control-m: 28px;
+  --control-l: 32px;
+
   /* Depth */
   --shadow-s: 0 1px 2px rgba(21, 24, 30, 0.06), 0 0 0 1px rgba(21, 24, 30, 0.03);
   --shadow-m: 0 2px 6px rgba(21, 24, 30, 0.07), 0 10px 24px rgba(21, 24, 30, 0.08);
@@ -81,6 +109,17 @@
   --text-xl: 15px;
   --text-2xl: 16px;
   --text-3xl: 21px;
+
+  /* How far apart lines are: none more than a badge or a key needs, close for a title or a question, and the rest for sentences. */
+  --leading-none: 1;
+  --leading-tight: 1.35;
+  --leading-body: 1.45;
+
+  /* Four weights. A font that lacks one draws the nearest it has, so nothing is asked for between two of them. */
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
 
   /*
    * Type on the canvas. It is in canvas units, and it is measured to lay a block and a connection
@@ -99,8 +138,29 @@
 
   /* Chrome */
   --topbar-h: 52px;
+  --statusbar-h: 26px;
   --palette-w: 220px;
   --panel-w: 320px;
+
+  /*
+   * What lies over what, from the review panel when it floats over the canvas to the hint shown
+   * while a file is dragged over the window. A part that makes a layer of its own, as a dialog
+   * does, counts from 0 inside it.
+   */
+  --z-floating-panel: 10;
+  --z-present: 20;
+  --z-tooltip: 30;
+  --z-popover: 40;
+  --z-quick-add: 50;
+  --z-toast: 60;
+  --z-dialog: 70;
+  --z-drop-hint: 80;
+
+  /*
+   * The widths of the window below which the layout changes: 720, 900, 980 and 1180 pixels. A rule
+   * about the width cannot read a token, so each width is written out where it is used, and a test
+   * holds the sheets to these four.
+   */
 }
 
 /* React Flow reads the theme from data-theme on <html>. These tokens follow it. */

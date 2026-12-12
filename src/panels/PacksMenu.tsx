@@ -64,13 +64,13 @@ export function PacksMenu() {
                       popover.close()
                     }}
                   >
-                    <Sparkles size={13} aria-hidden="true" />
+                    <Sparkles size={14} aria-hidden="true" />
                     Open the sample: {example.name}
                   </button>
                 ))}
                 {entry.problems.length > 0 && (
                   <span className="pack__problem" role="status">
-                    <CircleExclamationPoint size={13} aria-hidden="true" />
+                    <CircleExclamationPoint size={12} aria-hidden="true" />
                     This pack could not be loaded: {entry.problems[0]}
                   </span>
                 )}

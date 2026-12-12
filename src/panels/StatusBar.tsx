@@ -105,7 +105,7 @@ function SavedLight({ state }: { state: SavedState }) {
   if (state === 'saving') {
     return (
       <span className="statusbar__saved">
-        <CircleDashed size={13} aria-hidden="true" />
+        <CircleDashed size={12} aria-hidden="true" />
         Saving…
       </span>
     )
@@ -113,14 +113,14 @@ function SavedLight({ state }: { state: SavedState }) {
   if (state === 'unsaved') {
     return (
       <span className="statusbar__saved is-unsaved">
-        <CloudOff size={13} aria-hidden="true" />
+        <CloudOff size={12} aria-hidden="true" />
         Not saved
       </span>
     )
   }
   return (
     <span className="statusbar__saved">
-      <CircleCheck size={13} aria-hidden="true" />
+      <CircleCheck size={12} aria-hidden="true" />
       Saved
     </span>
   )

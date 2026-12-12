@@ -130,7 +130,7 @@ function LayerRow({ layer, blocks, first, last, highlighted }: { layer: Layer; b
           pressed={highlighted}
           onClick={() => useUi.getState().setLayerFocus(highlighted ? null : layer.id)}
         >
-          <Eye size={15} />
+          <Eye size={16} />
         </IconButton>
       </div>
       <div className="layers__line layers__line--details">
@@ -142,16 +142,16 @@ function LayerRow({ layer, blocks, first, last, highlighted }: { layer: Layer; b
             label={across ? 'The band runs across the canvas. Click to make it run down.' : 'The band runs down the canvas. Click to make it run across.'}
             onClick={() => updateLayer(layer.id, { orientation: across ? 'column' : 'row' })}
           >
-            {across ? <Rows3 size={15} /> : <Columns3 size={15} />}
+            {across ? <Rows3 size={16} /> : <Columns3 size={16} />}
           </IconButton>
           <IconButton label="Move the layer earlier" disabled={first} onClick={() => moveLayer(layer.id, -1)}>
-            <ArrowUp size={15} />
+            <ArrowUp size={16} />
           </IconButton>
           <IconButton label="Move the layer later" disabled={last} onClick={() => moveLayer(layer.id, 1)}>
-            <ArrowDown size={15} />
+            <ArrowDown size={16} />
           </IconButton>
           <IconButton label="Delete this layer. The blocks in it stay, in no layer." onClick={() => removeLayer(layer.id)}>
-            <Trash2 size={15} />
+            <Trash2 size={16} />
           </IconButton>
         </span>
       </div>

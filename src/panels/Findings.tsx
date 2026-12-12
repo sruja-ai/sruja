@@ -149,7 +149,7 @@ function OverlapNote({ count, ids, fixable }: { count: number; ids: readonly str
   return (
     <section className="review__layout" aria-label="Blocks that overlap">
       <p>
-        <TriangleAlert size={15} aria-hidden="true" />
+        <TriangleAlert size={16} aria-hidden="true" />
         <span>
           <strong>{count} blocks sit on top of each other,</strong> so part of them is hidden.
           {fixable && ' Moving them apart takes each one down below what it covers. Locked blocks stay where they are.'}
@@ -256,7 +256,7 @@ function FindingCard({
         <span className="finding__why">{asked.why}</span>
         {asked.suggestion && (
           <span className="finding__suggestion">
-            <Lightbulb size={13} aria-hidden="true" />
+            <Lightbulb size={12} aria-hidden="true" />
             {asked.suggestion}
           </span>
         )}
@@ -327,7 +327,7 @@ export function QuestionTargets({ asked, nameOf, putAside }: { asked: Asked; nam
                 title="Bring back"
                 onClick={() => setDismissed(key, false)}
               >
-                <RotateCcw size={13} />
+                <RotateCcw size={14} />
               </button>
             ) : (
               <button
@@ -340,7 +340,7 @@ export function QuestionTargets({ asked, nameOf, putAside }: { asked: Asked; nam
                   toast('info', 'Question put aside.', { action: { label: 'Undo', run: () => setDismissed(key, false) } })
                 }}
               >
-                <X size={13} />
+                <X size={14} />
               </button>
             )}
           </li>
