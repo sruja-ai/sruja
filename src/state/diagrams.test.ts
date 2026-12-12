@@ -608,7 +608,7 @@ describe('the tab that is open after another diagram goes on screen', () => {
   }
 
   beforeEach(async () => {
-    useUi.setState({ toasts: [] })
+    useUi.setState({ toasts: [], stepId: null, recording: false })
     await now().create('First')
     await now().create('Second')
     useUi.getState().setTab('flows')
@@ -644,6 +644,22 @@ describe('the tab that is open after another diagram goes on screen', () => {
     await now().back()
     // Going back lands on the block, and a block that is landed on is one chosen: its properties open.
     expect([now().name, openTab(), useUi.getState().selected.nodes]).toEqual(['Second', 'properties', ['svc1']])
+  })
+
+  it('is the review with no step of a scenario chosen, whatever was chosen in the diagram before', async () => {
+    useUi.getState().setStep('s2')
+
+    await now().open(firstId())
+
+    expect([openTab(), useUi.getState().stepId]).toEqual(['review', null])
+  })
+
+  it('is the review with the recording off, when one was on in the diagram before', async () => {
+    useUi.getState().setRecording(true)
+
+    await now().open(firstId())
+
+    expect([openTab(), useUi.getState().recording]).toEqual(['review', false])
   })
 
   it('is the properties when a block is chosen, wherever the tab was', () => {
