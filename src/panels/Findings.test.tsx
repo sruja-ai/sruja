@@ -15,6 +15,7 @@ vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
 import { Findings, QuestionTargets } from './Findings.tsx'
+import { WAITING } from './reviewLimits.ts'
 
 /** Four data stores that hold personal data, with no retention period on any. The healthcare pack asks of each. */
 const fourStores = () =>
@@ -157,6 +158,27 @@ describe('the review', () => {
     expect(said).not.toContain('Connect the blocks')
     expect(said).not.toContain('No questions from the current rules.')
     expect(said).toContain('Every question about this diagram has been put aside.')
+  })
+
+  // Found with the trap drawing: the review said the rules "do not check everything", and not one word about what they leave out.
+  it('says what the review does not check, whether or not it has questions on show', async () => {
+    for (const drawing of [fourStores(), await openedTrap(), model()]) {
+      await useDiagram.getState().open(drawing)
+      const said = words(renderToStaticMarkup(<Findings />))
+
+      expect(said).toContain('What the review does not check')
+      expect(said).toContain('Capacity')
+      expect(said).toContain('Security and access')
+      expect(said).toContain('Data correctness')
+    }
+  })
+
+  it('names, as not asked about yet, every case that is still waiting for its rule', async () => {
+    const said = words(renderToStaticMarkup(<Findings />))
+
+    expect(WAITING.length).toBeGreaterThan(0)
+    expect(said).toContain('Not asked about yet')
+    for (const waiting of WAITING) expect(said).toContain(waiting.said)
   })
 
   it('gives each one of a question that was put aside its own way back', () => {
