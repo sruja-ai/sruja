@@ -8,6 +8,7 @@ import { dbNoReplica } from './rules/dbNoReplica.ts'
 import { fileStoreOneCopy } from './rules/fileStoreOneCopy.ts'
 import { jobNotRestartable } from './rules/jobNotRestartable.ts'
 import { jobUnwatched } from './rules/jobUnwatched.ts'
+import { loadBalancerOneInstance } from './rules/loadBalancerOneInstance.ts'
 import { noTimeout } from './rules/noTimeout.ts'
 import { streamStalls } from './rules/streamStalls.ts'
 import { queueNoDeadLetter } from './rules/queueNoDeadLetter.ts'
@@ -222,6 +223,7 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
     noTimeout,
     streamStalls,
     singleInstanceService,
+    loadBalancerOneInstance,
     statefulService,
     dbNoReplica,
     dbNoBackup,
