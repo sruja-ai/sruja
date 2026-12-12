@@ -162,6 +162,28 @@ describe('runRules', () => {
 
     expect(seen).toEqual(['sync'])
   })
+
+  it('lets a rule ask whether a block carries a tag, its own or the one of a block it extends', () => {
+    const seen: string[] = []
+    const readsTags: Rule = {
+      id: 'reads-tags',
+      severity: 'info',
+      question: 'Why?',
+      why: 'Because.',
+      evaluate: ({ raise, nodes, isTagged }) => {
+        for (const node of nodes) if (isTagged(node, 'stores-data')) seen.push(node.id)
+        return raise([])
+      },
+    }
+    // Only the blocks of the two packs are wanted here, so neither pack's own rules are asked.
+    const blocksOnly = (manifest: PackManifest): PackManifest => ({ ...manifest, rules: [] })
+    const stores = model([node('db', 'database'), node('cache', 'cache'), node('q', 'queue'), node('records', 'patientRecordStore')], [])
+
+    runRules(stores, [blocksOnly(core), blocksOnly(healthcare), pack('one', [readsTags])])
+
+    // A queue holds messages and is not a store; the pack's record store is a database, and is.
+    expect(seen).toEqual(['db', 'cache', 'records'])
+  })
 })
 
 describe('core rules and pack blocks', () => {
