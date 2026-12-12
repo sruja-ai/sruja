@@ -155,6 +155,10 @@ export function createDiagramsState(): DiagramsState {
     // in it, since its blocks are not this one's. What is said from here on is about the new one.
     useUi.getState().clearToasts()
     useUi.getState().setReviewOpen([])
+    // So are the step chosen in the Flows tab and a recording on. Both name steps by their id, and a copy of the drawing has the
+    // same ids: it would open with blocks lit that nobody chose there, and clicks would go into its scenario.
+    useUi.getState().setStep(null)
+    useUi.getState().setRecording(false)
     await useDiagram.getState().open(model, keptUndo(diagram.id))
     const ui = useUi.getState()
     // Going back to the block that opened another diagram lands on it, chosen, so its properties open as they do for any block chosen.

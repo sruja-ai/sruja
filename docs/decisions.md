@@ -498,7 +498,10 @@ The brief asked for the simplest option, recorded here.
 - **Steps are reordered with buttons, not by dragging**, and each edit to a scenario is one undo
   step.
 - **Nothing of a recording or a presentation is saved or undone.** Which step is on show, and that a
-  presentation is running, are screen state.
+  presentation is running, are screen state. Nor does a chosen step or a recording outlive the
+  diagram it was in: another diagram goes on screen with no step chosen and nothing recording.
+  Steps are named by their id, and a copy of a drawing has the same ones. Until 12 December a copy
+  opened with the step's blocks lit, and a recording went on into the copy's scenario.
 - **Presenting steps by hand.** Click, Space, Enter or → goes on; ← goes back; Home and End go to the
   first and the last step; Esc leaves. There is no auto-play and no loop. The page asks to fill the
   screen and, when the browser will not allow it, presents in the window.
