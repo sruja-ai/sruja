@@ -608,21 +608,15 @@ select.text-input {
 
 .review__limits p,
 .review__limits dl,
-.review__limits ul,
 .review__limits dd {
   margin: 0;
 }
 
-.review__limits dl,
-.review__limits ul {
+.review__limits dl {
   padding: 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
-}
-
-.review__limits ul {
-  list-style: none;
 }
 
 .review__limits dl > div {
