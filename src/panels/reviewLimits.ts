@@ -34,7 +34,6 @@ export type Waiting = {
 }
 
 export const WAITING: readonly Waiting[] = [
-  { said: 'Services waiting on each other in a circle', rule: 'core-call-loop' },
   { said: 'A timeout shorter than the calls made under it', rule: 'core-timeout-budget' },
   { said: 'Retries stacked on retries along one path', rule: 'core-retry-amplification' },
   { said: 'One database written by several services', rule: 'core-shared-database' },
