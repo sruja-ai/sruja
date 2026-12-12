@@ -138,7 +138,7 @@ Blocks, properties and rules all come from packs. Three ship with the app.
 
 | Pack | What it adds |
 | --- | --- |
-| **Core cloud backend** | Always on. User, client app, service, job, database, file store, cache, queue, load balancer and external system, their properties, and eighteen rules. |
+| **Core cloud backend** | Always on. User, client app, service, job, database, file store, cache, queue, load balancer and external system, their properties, and nineteen rules. |
 | **Healthcare and DPDP compliance** | Two blocks (patient record store, model or analytics), properties about personal data on every block and connection, and ten rules. Switch it on under **Packs**. |
 | **GCP data lake** | 24 blocks in seven categories, six layers, a starter with three zones, likely-next suggestions, six questions and a sample diagram with five scenarios. Design prompts only: switch it on under **Packs**. |
 
@@ -152,7 +152,7 @@ How to write a pack is in [docs/packs.md](docs/packs.md), with the guidance-only
 
 ### What the core pack asks
 
-Twenty-five questions, from eighteen rules: seven of the rules are each asked at two strengths. Each is
+Twenty-six questions, from nineteen rules: seven of the rules are each asked at two strengths. Each is
 asked only where its condition holds, and each stops when the design says otherwise.
 A cache, a queue or a job that nothing is joined to is asked nothing.
 
@@ -183,6 +183,7 @@ A cache, a queue or a job that nothing is joined to is asked nothing.
 | Consider | What happens if this goes through twice? | A connection that retries, is not said to be safe to repeat, and is not a read or a take. |
 | High | What checks what this connection reads and writes here? | A line from a client app or a person straight to a database, or to a cache that the line writes to. |
 | Consider | What checks what this connection reads and writes here? | The same, to a store of files, where a direct upload or download may be what is meant. |
+| High | What happens when these calls go round in a circle? | A group of blocks that call each other, each waiting for the next to answer. Asked once for each, of the first call in it. |
 
 The question about hanging is not asked of a line that starts at a person, a client app, a load
 balancer or a system run by someone else: nothing of the system waits behind them. The one about a
@@ -190,6 +191,9 @@ stalled stream is asked only where a service or a job is at one end of the strea
 The one about a client reaching a store is not asked of a line that only reads a cache: fetching
 pictures, tiles or packages from one is how content reaches an app, and nothing in a drawing says
 when that is not so.
+The one about calls going round in a circle counts only lines that wait, so a message sent, a
+take and a stream cannot be in one. It is asked once for each group of blocks that call each other,
+however many circles run through it.
 
 ## The diagram file
 
@@ -209,7 +213,7 @@ src/
   model/     The diagram as plain JSON: its types, defaults, schema, validation, and the operations that change a diagram.
   rules/     The rule engine: what a rule and a finding are, and how a condition is evaluated. No rule lives here.
   packs/     Everything that can differ between domains.
-    core/             The built-in pack: ten blocks, the group, the note, their properties, and its eighteen rules, one file each.
+    core/             The built-in pack: ten blocks, the group, the note, their properties, and its nineteen rules, one file each.
     healthcareIndia/  The healthcare pack, and its tests.
     gcpDataLake/      The GCP data lake pack: its blocks, starter, suggestions, rules and sample diagram.
   state/     The diagram store (model, questions, undo history), the UI store (selection, tab, messages) and the diagrams kept in the browser.
