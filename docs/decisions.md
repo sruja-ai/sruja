@@ -502,6 +502,13 @@ The brief asked for the simplest option, recorded here.
   diagram it was in: another diagram goes on screen with no step chosen and nothing recording.
   Steps are named by their id, and a copy of a drawing has the same ones. Until 12 December a copy
   opened with the step's blocks lit, and a recording went on into the copy's scenario.
+- **A talk has the whole window at every width.** The app is laid out in three rows, for the top bar,
+  the canvas and the status line, and in one row while a talk is on or the app is loading. The rule for
+  a window under 980, where the top bar wraps, gives three rows again and stood later in the sheet, so
+  it won there: until 12 December a talk in such a window showed only its bar, over no diagram at all.
+  The two rules for one row now name the app twice, as the sheets do for a state elsewhere, and a test
+  holds that they say more than the other and that the row is one. Found while checking what the fix
+  plan lists as not yet tested.
 - **Presenting steps by hand.** Click, Space, Enter or → goes on; ← goes back; Home and End go to the
   first and the last step; Esc leaves. There is no auto-play and no loop. The page asks to fill the
   screen and, when the browser will not allow it, presents in the window.
