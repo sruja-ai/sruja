@@ -203,9 +203,25 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
     ],
   },
   rules: [noTimeout, singleInstanceService, dbNoReplica, dbNoCache, retryWithoutBreaker],
-  // A person enters the system somewhere: through its load balancer, or straight into a service.
+  /*
+   * What usually comes after a block, from the person at the edge to the store at the end of a line. `interaction` is what the
+   * new connection then does, so a line to a queue says it sends from the first moment.
+   */
   suggestions: [
+    { from: 'user', to: 'client', interaction: 'uses', weight: 3, reason: 'A person reaches the system through an app on their own device.' },
     { from: 'user', to: 'loadBalancer', weight: 2, reason: 'A person usually reaches the system through its load balancer.' },
     { from: 'user', to: 'service', weight: 1, reason: 'A person can call a service directly.' },
+    { from: 'client', to: 'loadBalancer', weight: 2, reason: 'An app usually reaches the system through its load balancer.' },
+    { from: 'client', to: 'service', weight: 1, reason: 'An app can call a service directly.' },
+    { from: 'loadBalancer', to: 'service', weight: 1, reason: 'A load balancer spreads requests over copies of a service.' },
+    { from: 'service', to: 'database', weight: 3, reason: 'A service keeps the data it is responsible for in a database.' },
+    { from: 'service', to: 'cache', interaction: 'reads', weight: 2, reason: 'A cache takes the reads a service would otherwise make from a database.' },
+    { from: 'service', to: 'queue', interaction: 'sends', weight: 2, reason: 'A service hands work to a queue for another to do later.' },
+    { from: 'service', to: 'externalSystem', weight: 1, reason: 'A service often needs a system run by another company.' },
+    { from: 'queue', to: 'service', interaction: 'takes', weight: 2, reason: 'A service takes messages off a queue and works through them.' },
+    { from: 'queue', to: 'job', interaction: 'takes', weight: 1, reason: 'A job can work through what a queue holds, once for each message.' },
+    { from: 'job', to: 'database', interaction: 'read-write', weight: 2, reason: 'A job reads what it needs and writes what it makes.' },
+    { from: 'job', to: 'fileStore', interaction: 'writes', weight: 1, reason: 'A job often leaves what it makes in a store of files.' },
+    { from: 'job', to: 'queue', interaction: 'sends', weight: 1, reason: 'A job hands what it made to a queue for another to take.' },
   ],
 }

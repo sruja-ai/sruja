@@ -7,7 +7,9 @@ import { blockHeight, blockLines } from '../../model/blockText.ts'
 import { boundsOf, rectOf } from '../../model/groups.ts'
 import type { Rect } from '../../model/groups.ts'
 import { bandsOf, layerAt } from '../../model/layers.ts'
+import { addConnection } from '../../model/ops.ts'
 import type { Point } from '../../model/ops.ts'
+import { describeConnection } from '../../model/connections.ts'
 import { blockSummary } from '../../model/summary.ts'
 import { pasted } from '../../model/clipboard.ts'
 import { defaultProps } from '../../model/defaults.ts'
@@ -116,12 +118,20 @@ describe('what the pack offers for drawing', () => {
     const next = (type: string) => suggestionsFor(packs, type).map((suggestion) => suggestion.type)
 
     expect(next('sourceSystem')).toEqual(['datastream', 'pubsub', 'storageTransferService'])
-    expect(next('pubsub')).toEqual(['dataflow'])
+    // A topic is a queue, so what comes after a queue comes after it too: the pack's pipeline first.
+    expect(next('pubsub')).toEqual(['dataflow', 'service', 'job'])
     expect(next('bigquery').slice(0, 2)).toEqual(['looker', 'bigquerySqlTransform'])
     expect(next('cloudStorage').slice(0, 3)).toEqual(['dataflow', 'bigquery', 'dataproc'])
     // Any store leads to what protects it.
     expect(next('cloudStorage')).toEqual(expect.arrayContaining(['iam', 'keyManagement']))
     expect(suggestionsFor(packs, 'looker')).toEqual([])
+  })
+
+  it('has a line drawn from a service to a topic say it sends from the first, because a topic is a queue', () => {
+    const line = addConnection(model([node('svc', 'service'), node('ps', 'pubsub')]), 'svc', 'ps', packs).edges[0]
+
+    expect(line?.props).toEqual({ call: 'async', timeoutMs: null, retries: 0, circuitBreaker: false, interaction: 'sends' })
+    expect(describeConnection(line!, 'Ingest service', 'Events')).toBe('Ingest service sends messages to Events')
   })
 
   it('gives a reason with every suggestion', () => {

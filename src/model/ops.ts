@@ -1,6 +1,7 @@
 import { withCall } from './connections.ts'
+import type { Interaction } from './connections.ts'
 import type { PackManifest } from '../packs/types.ts'
-import { typeLabel } from '../packs/resolve.ts'
+import { isKindOf, suggestionsFor, typeLabel } from '../packs/resolve.ts'
 import { startSizeOf } from './blockText.ts'
 import { forget } from './flows.ts'
 import { absoluteOf, addGroup, canJoin, descendants, dropNode, isGroup, storedOf } from './groups.ts'
@@ -54,14 +55,29 @@ function freeSpot(model: Model, at: Point): Point {
  * accident, adds nothing. A second connection between the same two blocks is had by changing
  * what the first one carries, and then joining them again. Nothing that cannot be joined, such
  * as a note, is joined, whatever asks for it.
+ *
+ * Where the active packs say what usually comes after the block at the tail, and what that line
+ * does, the new connection says it from the first: a line from a service to a queue sends, and
+ * one from a queue to a service is taken.
  */
 export function addConnection(model: Model, from: string, to: string, packs: readonly PackManifest[]): Model {
   if (!canJoin(model, from, to)) return model
-  const props = defaultConnectionProps(packs)
+  const defaults = defaultConnectionProps(packs)
+  const suggested = suggestedInteraction(model, from, to, packs)
+  const props = suggested === undefined ? defaults : withCall({ ...defaults, interaction: suggested })
   const already = model.edges.some((edge) => edge.from === from && edge.to === to && edge.line === undefined && edge.label === undefined && carriesOnly(edge.props, props))
   if (already) return model
   const edge: ModelEdge = { id: nextId(model, 'e'), from, to, props }
   return { ...model, edges: [...model.edges, edge] }
+}
+
+/** What the packs say a line from the block at the tail to the kind of block at the head does, when they say anything. */
+function suggestedInteraction(model: Model, from: string, to: string, packs: readonly PackManifest[]): Interaction | undefined {
+  const tail = model.nodes.find((node) => node.id === from)
+  const head = model.nodes.find((node) => node.id === to)
+  if (!tail || !head) return undefined
+  // The head may be a pack's own kind of the suggested block, such as a queue that is a Pub/Sub topic.
+  return suggestionsFor(packs, tail.type).find((next) => isKindOf(packs, head.type, next.type))?.interaction
 }
 
 /** Whether properties hold exactly what is given, key for key, and nothing else. */

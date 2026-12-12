@@ -1,4 +1,5 @@
 import type { Clipboard } from '../model/clipboard.ts'
+import type { Interaction } from '../model/connections.ts'
 import type { Layer, Model } from '../model/types.ts'
 import type { JsonValue, Props } from '../model/types.ts'
 import type { Rule } from '../rules/types.ts'
@@ -63,6 +64,8 @@ export type Suggestion = {
   weight?: number
   /** One line on why this block, shown on hover. */
   reason: string
+  /** What the connection to the next block does when it is new, where that is not a call. */
+  interaction?: Interaction
 }
 
 /** A small piece of a diagram that can be dropped in whole, such as a data lake with its zones. */

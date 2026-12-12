@@ -96,7 +96,8 @@ const lake: PackManifest = {
 
 describe('suggestionsFor', () => {
   it('says what comes after a block, the likeliest first, with every reason on hover', () => {
-    expect(suggestionsFor([core, lake], 'service')).toEqual([{ type: 'database', weight: 2, reasons: ['Services keep their data somewhere.'] }])
+    // The core pack says what comes after a service too, so its reason is added to the lake's and its weight with it.
+    expect(suggestionsFor([core, lake], 'service')[0]).toEqual({ type: 'database', weight: 5, reasons: ['A service keeps the data it is responsible for in a database.', 'Services keep their data somewhere.'] })
 
     // The lake store gets what a database gets, what stores files gets, and its own.
     expect(suggestionsFor([core, lake], 'lakeStore')).toEqual([

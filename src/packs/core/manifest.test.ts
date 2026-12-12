@@ -24,8 +24,13 @@ describe('the user block', () => {
     expect(coreFindings(model([node('patient', 'user')]))).toEqual([])
   })
 
-  it('suggests where a person enters the system: its load balancer first, then a service', () => {
-    expect(suggestionsFor([core], 'user').map((next) => next.type)).toEqual(['loadBalancer', 'service'])
+  it('suggests where a person enters the system: through an app of their own first, then its load balancer, then a service', () => {
+    const next = suggestionsFor([core], 'user')
+
+    expect(next.map((suggestion) => suggestion.type)).toEqual(['client', 'loadBalancer', 'service'])
+    // The line to an app says a person uses it, and does not say they call it.
+    expect(next[0]).toMatchObject({ interaction: 'uses' })
+    expect(next.slice(1).every((suggestion) => suggestion.interaction === undefined)).toBe(true)
   })
 })
 
@@ -74,3 +79,22 @@ describe('the file store block', () => {
   })
 })
 
+describe('what comes after a block', () => {
+  it('is offered for every block a line can start from, and the likeliest comes first', () => {
+    const after = (type: string) => suggestionsFor([core], type).map((next) => next.type)
+
+    expect(after('client')).toEqual(['loadBalancer', 'service'])
+    expect(after('loadBalancer')).toEqual(['service'])
+    expect(after('service')).toEqual(['database', 'cache', 'queue', 'externalSystem'])
+    expect(after('queue')).toEqual(['service', 'job'])
+    expect(after('job')).toEqual(['database', 'fileStore', 'queue'])
+    // Nothing comes after a store or a system run by someone else.
+    for (const end of ['database', 'cache', 'fileStore', 'externalSystem']) expect(after(end)).toEqual([])
+  })
+
+  it('says what the new line does where that is not a call', () => {
+    const said = Object.fromEntries(suggestionsFor([core], 'service').map((next) => [next.type, next.interaction]))
+    expect(said).toEqual({ database: undefined, cache: 'reads', queue: 'sends', externalSystem: undefined })
+    expect(suggestionsFor([core], 'queue').map((next) => next.interaction)).toEqual(['takes', 'takes'])
+  })
+})

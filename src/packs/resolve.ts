@@ -1,4 +1,5 @@
 import { isNote } from '../model/notes.ts'
+import type { Interaction } from '../model/connections.ts'
 import type { ModelNode } from '../model/types.ts'
 import type { Layer } from '../model/types.ts'
 import type { Example, PaletteEntry, PackManifest, Starter } from './types.ts'
@@ -50,8 +51,8 @@ export function appliesToBlock(packs: readonly PackManifest[], names: readonly s
   })
 }
 
-/** A block suggested as the next one to add: how likely it is, beside the others, and why. */
-export type NextBlock = { type: string; weight: number; reasons: string[] }
+/** A block suggested as the next one to add: how likely it is, beside the others, why, and what the connection to it does where that is not a call. */
+export type NextBlock = { type: string; weight: number; reasons: string[]; interaction?: Interaction }
 
 /**
  * What usually comes after a block of a type, from the suggestions of the active packs. A
@@ -66,13 +67,14 @@ export function suggestionsFor(packs: readonly PackManifest[], type: string): Ne
   const addable = new Set(packs.flatMap((pack) => pack.palette ?? []).map((entry) => entry.type))
   const found = new Map<string, NextBlock>()
 
-  for (const { from, to, weight = 1, reason } of packs.flatMap((pack) => pack.suggestions ?? [])) {
+  for (const { from, to, weight = 1, reason, interaction } of packs.flatMap((pack) => pack.suggestions ?? [])) {
     if (!addable.has(to) || !(chain.has(from) || (from.startsWith('#') && tags.has(from.slice(1))))) continue
     const seen = found.get(to)
     if (seen) {
       seen.weight += weight
       if (!seen.reasons.includes(reason)) seen.reasons.push(reason)
-    } else found.set(to, { type: to, weight, reasons: [reason] })
+      seen.interaction ??= interaction
+    } else found.set(to, { type: to, weight, reasons: [reason], ...(interaction === undefined ? {} : { interaction }) })
   }
   return [...found.values()].toSorted((a, b) => b.weight - a.weight)
 }

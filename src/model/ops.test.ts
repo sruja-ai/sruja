@@ -80,6 +80,21 @@ describe('addConnection', () => {
     expect(addConnection(next, 'db1', 'svc1', packs).edges.map((e) => e.id)).toEqual(['e1', 'e2'])
   })
 
+  it('says what the new connection does, where the packs say what usually comes after the block at its tail', () => {
+    const drawn = model([node('svc', 'service'), node('q', 'queue'), node('cache', 'cache'), node('worker', 'service'), node('person', 'user'), node('phone', 'client')])
+    const lineFrom = (from: string, to: string) => addConnection(drawn, from, to, packs).edges.at(-1)?.props
+    const plain = { call: 'sync', timeoutMs: null, retries: 0, circuitBreaker: false }
+
+    // A line from a service to a queue sends, one from a queue to a service is taken, and one to a cache reads.
+    expect(lineFrom('svc', 'q')).toEqual({ ...plain, call: 'async', interaction: 'sends' })
+    expect(lineFrom('q', 'worker')).toEqual({ ...plain, call: 'async', interaction: 'takes' })
+    expect(lineFrom('svc', 'cache')).toEqual({ ...plain, interaction: 'reads' })
+    // A person uses an app: they do not call it.
+    expect(lineFrom('person', 'phone')).toEqual({ ...plain, interaction: 'uses' })
+    // Where nothing is said, the connection is a plain call as before.
+    expect(lineFrom('svc', 'worker')).toEqual(plain)
+  })
+
   it('adds nothing when the two blocks are already joined just so, and a second one once the first is changed', () => {
     const withBlocks = addBlock(addBlock(emptyModel(), 'service', { x: 0, y: 0 }, packs), 'database', { x: 300, y: 0 }, packs)
     const joined = addConnection(withBlocks, 'svc1', 'db1', packs)
