@@ -7,6 +7,7 @@ import { clientReachesStore } from './rules/clientReachesStore.ts'
 import { dbNoBackup } from './rules/dbNoBackup.ts'
 import { dbNoCache } from './rules/dbNoCache.ts'
 import { dbNoReplica } from './rules/dbNoReplica.ts'
+import { dualWrite } from './rules/dualWrite.ts'
 import { fileStoreOneCopy } from './rules/fileStoreOneCopy.ts'
 import { jobNotRestartable } from './rules/jobNotRestartable.ts'
 import { jobUnwatched } from './rules/jobUnwatched.ts'
@@ -235,6 +236,7 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
     fileStoreOneCopy,
     dbNoCache,
     sharedDatabase,
+    dualWrite,
     cacheNoExpiry,
     cacheOneInstance,
     queueSingleConsumer,

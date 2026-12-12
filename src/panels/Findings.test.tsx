@@ -15,7 +15,6 @@ vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
 import { Findings, QuestionTargets } from './Findings.tsx'
-import { WAITING } from './reviewLimits.ts'
 
 /** Four data stores that hold personal data, with no retention period on any. The healthcare pack asks of each. */
 const fourStores = () =>
@@ -173,14 +172,6 @@ describe('the review', () => {
       expect(said).toContain('Security and access')
       expect(said).toContain('Data correctness')
     }
-  })
-
-  it('names, as not asked about yet, every case that is still waiting for its rule', async () => {
-    const said = words(renderToStaticMarkup(<Findings />))
-
-    expect(WAITING.length).toBeGreaterThan(0)
-    expect(said).toContain('Not asked about yet')
-    for (const waiting of WAITING) expect(said).toContain(waiting.said)
   })
 
   it('gives each one of a question that was put aside its own way back', () => {
