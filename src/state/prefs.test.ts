@@ -3,17 +3,43 @@ import { prefsOf, uiPrefsOf } from './prefs.ts'
 import { useUi } from './ui.ts'
 
 describe('the preferences kept from one visit to the next', () => {
+  // What a first visit starts from in a window with room for both panels.
+  const first = {
+    theme: 'system',
+    paletteOpen: true,
+    panelOpen: true,
+    panelsChosen: { palette: false, panel: false },
+    paletteCompact: false,
+    recent: [],
+    legendShown: false,
+    legendInExport: true,
+    miniMapShown: false,
+  }
+
   it('are as they are on a first visit, when nothing was kept', () => {
-    expect(uiPrefsOf({})).toEqual({
-      theme: 'system',
-      paletteOpen: true,
-      panelOpen: true,
-      paletteCompact: false,
-      recent: [],
-      legendShown: false,
-      legendInExport: true,
-      miniMapShown: false,
-    })
+    expect(uiPrefsOf({})).toEqual(first)
+  })
+
+  it('put both panels away on a first visit in a window too narrow for them beside the canvas', () => {
+    expect(uiPrefsOf({}, true)).toEqual({ ...first, paletteOpen: false, panelOpen: false })
+  })
+
+  it('keep what the person showed or hid by hand, whatever window they come back to', () => {
+    const kept = prefsOf({ ...useUi.getState(), paletteOpen: true, panelOpen: false, panelsChosen: { palette: true, panel: true } })
+
+    expect(uiPrefsOf(kept, true)).toMatchObject({ paletteOpen: true, panelOpen: false, panelsChosen: { palette: true, panel: true } })
+    // A window with room for both does not bring back one that was put away by hand.
+    expect(uiPrefsOf(kept)).toMatchObject({ paletteOpen: true, panelOpen: false })
+  })
+
+  it('do not keep a panel the person has said nothing about, so that it goes on following the window', () => {
+    // Put away by the app, in a narrow window.
+    const kept = prefsOf({ ...useUi.getState(), paletteOpen: false, panelOpen: true, panelsChosen: { palette: false, panel: false } })
+
+    expect(kept.paletteOpen).toBeUndefined()
+    expect(kept.panelOpen).toBeUndefined()
+    expect(uiPrefsOf(kept, true)).toMatchObject({ paletteOpen: false, panelOpen: false, panelsChosen: { palette: false, panel: false } })
+    expect(uiPrefsOf(kept)).toMatchObject({ paletteOpen: true, panelOpen: true })
   })
 
   it('are read back as they were kept, the small map among them', () => {
@@ -23,9 +49,11 @@ describe('the preferences kept from one visit to the next', () => {
   })
 
   it('goes both ways for every one of them, so none is kept without being read back, or the other way round', () => {
-    const names = Object.keys(uiPrefsOf({})).sort()
+    // Once both panels have been decided by hand. Whether they have is read back from what was kept, not kept itself.
+    const decided = { ...useUi.getState(), panelsChosen: { palette: true, panel: true } }
+    const kept = Object.keys(prefsOf({ ...decided, recent: [] })).sort()
 
-    expect(Object.keys(prefsOf({ ...useUi.getState(), recent: [] })).sort()).toEqual(names)
-    expect(names).toHaveLength(8)
+    expect(Object.keys(uiPrefsOf(prefsOf(decided))).filter((name) => name !== 'panelsChosen').sort()).toEqual(kept)
+    expect(kept).toHaveLength(8)
   })
 })

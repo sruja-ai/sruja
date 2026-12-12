@@ -14,6 +14,7 @@ import { StatusBar } from './panels/StatusBar.tsx'
 import { Toasts } from './panels/Toasts.tsx'
 import { Toolbar } from './panels/Toolbar.tsx'
 import { useDiagrams } from './state/diagrams.ts'
+import { useNoRoomForPanels } from './state/layout.ts'
 import { useSaving } from './state/saving.ts'
 import { prefsOf, uiPrefsOf } from './state/prefs.ts'
 import { useDiagram } from './state/store.ts'
@@ -42,12 +43,16 @@ export function App() {
   // A selector must return the same value until the state really changes, so several settings are selected through a
   // comparison of their values: what is kept of the interface between visits changes only when one of them does.
   const prefs = useUi(useShallow(prefsOf))
+  const noRoom = useNoRoomForPanels()
+
+  // A panel the person has not shown or hidden by hand follows the window: put away where there is no room for both.
+  useEffect(() => useUi.getState().followWindow(noRoom), [noRoom])
 
   useEffect(() => {
     let live = true
     void startup.then(async (result) => {
       if (!live) return
-      useUi.setState(uiPrefsOf(result.prefs))
+      useUi.setState(uiPrefsOf(result.prefs, noRoom))
       const { prefs: _preferences, ...open } = result
       useDiagrams.getState().adopt(open)
       // A link that was followed is opened before anything is shown: its diagram is what the person came for.

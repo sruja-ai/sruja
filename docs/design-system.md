@@ -114,7 +114,8 @@ Four widths, each asked about in the same way, as the width the window is below.
 
 A rule about the width cannot read a token, so the widths are written out where they are used. The
 test holds them to these four. The canvas has one of its own, for its own width rather than the
-window's: below 560 the small map is hidden.
+window's: below 560 the small map is hidden. The app asks about one more, in its code and not in the
+sheets: below 1100 a panel nobody has decided about is put away (`src/state/layout.ts`).
 
 ## Colour, shape, depth and motion
 
