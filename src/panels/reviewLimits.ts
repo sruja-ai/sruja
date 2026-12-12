@@ -34,7 +34,6 @@ export type Waiting = {
 }
 
 export const WAITING: readonly Waiting[] = [
-  { said: 'A load balancer running as one instance', rule: 'core-load-balancer-one-instance' },
   { said: 'A client or a user connected straight to a data store', rule: 'core-client-reaches-store' },
   { said: 'Services waiting on each other in a circle', rule: 'core-call-loop' },
   { said: 'A timeout shorter than the calls made under it', rule: 'core-timeout-budget' },
