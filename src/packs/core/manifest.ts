@@ -12,6 +12,7 @@ import { jobNotRestartable } from './rules/jobNotRestartable.ts'
 import { jobUnwatched } from './rules/jobUnwatched.ts'
 import { loadBalancerOneInstance } from './rules/loadBalancerOneInstance.ts'
 import { noTimeout } from './rules/noTimeout.ts'
+import { retryAmplification } from './rules/retryAmplification.ts'
 import { streamStalls } from './rules/streamStalls.ts'
 import { queueNoDeadLetter } from './rules/queueNoDeadLetter.ts'
 import { queueSingleConsumer } from './rules/queueSingleConsumer.ts'
@@ -243,6 +244,7 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
     clientReachesStore,
     callLoop,
     timeoutBudget,
+    retryAmplification,
   ],
   /*
    * What usually comes after a block, from the person at the edge to the store at the end of a line. `interaction` is what the

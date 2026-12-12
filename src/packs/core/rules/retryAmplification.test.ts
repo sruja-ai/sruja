@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest'
+import { askedBy, edge, model, node, openedTrap } from '../../../testing/fixtures.ts'
+
+const rule = 'core-retry-amplification'
+const targets = (m: ReturnType<typeof model>) => askedBy(rule, m).map((f) => f.targetId)
+const asked = (m: ReturnType<typeof model>) => askedBy(rule, m).map((f) => [f.targetId, f.why])
+const retried = (retries: number, extra = {}) => ({ retries, ...extra })
+
+/** What is said of every line where the retries have stacked, after the words that count them. */
+const WHY = 'A call that is retried, to a block that retries its own calls, multiplies on the way down: one request from the top can reach the bottom many times over, and all of it lands on whatever is struggling.'
+
+describe(rule, () => {
+  it('asks what happens when retries stack on retries along one path', () => {
+    const findings = askedBy(rule, model([node('a', 'service'), node('b', 'service'), node('c', 'service')], [edge('a', 'b', retried(3)), edge('b', 'c', retried(3))]))
+
+    expect(findings.map((f) => [f.ruleId, f.severity, f.targetId, f.question, f.suggestion])).toEqual([
+      [
+        'core-retry-amplification',
+        'warn',
+        'b->c',
+        'What happens when retries stack on retries?',
+        'Retry at one level only: let the caller at the top decide, and have the blocks below return at once.',
+      ],
+    ])
+    expect(findings[0]?.why).toBe(`a retries b up to 3 times, and b retries c up to 3 times, so one call from a can reach c 16 times. ${WHY}`)
+  })
+
+  it('is quiet while the retries along a path multiply to no more than four', () => {
+    const eachOnce = model([node('a', 'service'), node('b', 'service'), node('c', 'service')], [edge('a', 'b', retried(1)), edge('b', 'c', retried(1))])
+    const oneLine = model([node('a', 'service'), node('b', 'service')], [edge('a', 'b', retried(3))])
+    const none = model([node('a', 'service'), node('b', 'service')], [edge('a', 'b')])
+
+    // Two lines tried twice each make four, which is not past four.
+    expect(targets(eachOnce)).toEqual([])
+    expect(targets(oneLine)).toEqual([])
+    expect(targets(none)).toEqual([])
+  })
+
+  it('asks of one line on its own that is tried more than four times', () => {
+    const own = model([node('a', 'service'), node('b', 'service')], [edge('a', 'b', retried(4))])
+
+    expect(asked(own)).toEqual([['a->b', `a retries b up to 4 times, so one call from a can reach b 5 times. ${WHY}`]])
+  })
+
+  // The plan asks for this: a circuit breaker and a line safe to repeat each stop a different question, not this one.
+  it('asks even where a circuit breaker is set and every line is said to be safe to repeat', () => {
+    const safe = model([node('a', 'service'), node('b', 'service'), node('c', 'service')], [edge('a', 'b', retried(3, { circuitBreaker: true, idempotent: true })), edge('b', 'c', retried(3, { circuitBreaker: true, idempotent: true }))])
+
+    expect(targets(safe)).toEqual(['b->c'])
+  })
+
+  it('counts a read along the path, and not a message or a take', () => {
+    const byQueue = model([node('a', 'service'), node('q', 'queue'), node('b', 'service'), node('c', 'service')], [edge('a', 'q', retried(3, { interaction: 'sends' })), edge('q', 'b', { interaction: 'takes' }), edge('b', 'c', retried(3))])
+    const byRead = model([node('a', 'service'), node('b', 'service'), node('c', 'service')], [edge('a', 'b', retried(3, { interaction: 'reads' })), edge('b', 'c', retried(3))])
+
+    // Through a queue the retries on the far side do not reach the near one: four, which is not past four.
+    expect(targets(byQueue)).toEqual([])
+    expect(targets(byRead)).toEqual(['b->c'])
+  })
+
+  // The line that takes the product past four is asked about. A line below it that retries nothing of its own is not.
+  it('asks of each line that retries below where the product has gone over, and of no line that retries nothing', () => {
+    const tree = model(
+      [node('a', 'service'), node('b', 'service'), node('c', 'service'), node('d', 'service'), node('e', 'service'), node('f', 'service')],
+      [edge('a', 'b', retried(3)), edge('b', 'c', retried(3)), edge('b', 'd'), edge('c', 'e'), edge('b', 'f', retried(1))],
+    )
+
+    expect(asked(tree)).toEqual([
+      ['b->c', `a retries b up to 3 times, and b retries c up to 3 times, so one call from a can reach c 16 times. ${WHY}`],
+      ['b->f', `a retries b up to 3 times, and b retries f up to 1 time, so one call from a can reach f 8 times. ${WHY}`],
+    ])
+  })
+
+  it('takes, for each line, the path that multiplies most', () => {
+    const callers = model([node('x', 'service'), node('y', 'service'), node('b', 'service'), node('c', 'service')], [edge('y', 'b', retried(1)), edge('x', 'b', retried(3)), edge('b', 'c', retried(3))])
+
+    expect(asked(callers)).toEqual([['b->c', `x retries b up to 3 times, and b retries c up to 3 times, so one call from x can reach c 16 times. ${WHY}`]])
+  })
+
+  // The question about calls going round in a circle is asked there. Here no retries are counted round it.
+  it('comes to an end on a circle of calls, and counts no retries round it', () => {
+    const round = model([node('a', 'service'), node('b', 'service'), node('c', 'service')], [edge('a', 'b', retried(3)), edge('b', 'c', retried(3)), edge('c', 'a', retried(3))])
+
+    expect(targets(round)).toEqual(['b->c'])
+  })
+
+  it('comes to an end on a long path of retries', () => {
+    const size = 200
+    const line = Array.from({ length: size }, (_, i) => `s${i}`)
+    const long = model(line.map((id) => node(id, 'service')), line.slice(0, -1).map((id, i) => edge(id, line[i + 1]!, retried(1))))
+
+    // Each line tries twice: the third is the first past four, at eight.
+    expect(askedBy(rule, long).map((f) => f.targetId).slice(0, 3)).toEqual(['s2->s3', 's3->s4', 's4->s5'])
+    expect(askedBy(rule, long)).toHaveLength(size - 3)
+  })
+
+  it('goes on asking of the same line, so that one put aside stays put aside', () => {
+    const path = model([node('a', 'service'), node('b', 'service'), node('c', 'service')], [edge('a', 'b', retried(3)), edge('b', 'c', retried(3))])
+
+    expect(targets({ ...path, dismissed: [`${rule}:b->c`] })).toEqual([])
+  })
+
+  it('asks about the call of the trap drawing where the retries have stacked', async () => {
+    expect(asked(await openedTrap())).toEqual([['e4', `Service A retries Service B up to 3 times, and Service B retries Service C up to 3 times, so one call from Service A can reach Service C 16 times. ${WHY}`]])
+  })
+})
