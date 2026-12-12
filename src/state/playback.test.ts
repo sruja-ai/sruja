@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_VIEWPORT, loadSaved, saveSaved } from '../io/storage.ts'
 import type { Saved, StorageLike, StoredDiagram } from '../io/storage.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import type { Step } from '../model/types.ts'
+import type { Flow, Step } from '../model/types.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
-import { enterDiagram, goToStep, leaveDiagram, openFromMarker, openSelected, stageOf, stageWhileAway, stepPresentation } from './playback.ts'
+import { enterDiagram, goToStep, leaveDiagram, openFromMarker, openSelected, recordBlock, stageOf, stageWhileAway, stepPresentation } from './playback.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
 
@@ -322,3 +322,52 @@ describe('the step on show', () => {
 
 /** Lets what was asked for finish before the next line. */
 const settled = () => new Promise<void>((done) => setTimeout(done, 0))
+
+describe('the scenario open in the Flows tab', () => {
+  // The tab shows the scenario named, and the first one when none is named or the one named is gone. So the canvas and the recording work on that one too.
+  const later: Flow = { id: 'later', name: 'A second scenario', steps: [{ id: 't1', type: 'process', caption: 'Something else.', nodes: ['db1'] }] }
+  const two = () => ({ ...withFlow(), flows: [...(withFlow().flows ?? []), later] })
+  const view = (flowId: string | null, stepId: string | null) => ({ flowId, stepId, presenting: null })
+  const kept = new Set(['lake', 'detail'])
+
+  it('is the one the tab shows when none is named, so that a step chosen in it is shown on the canvas', async () => {
+    const drawn = two()
+    await useDiagram.getState().open(drawn)
+
+    expect(stageOf(drawn, view(null, 's2'), kept)).toMatchObject({ flow: { id: 'flow' }, index: 1 })
+    // A step of another scenario is not one of the first, so nothing is shown for it.
+    expect(stageOf(drawn, view(null, 't1'), kept)).toBeNull()
+  })
+
+  it('is the first one when the one named is gone, as the tab shows that one', async () => {
+    const drawn = two()
+    await useDiagram.getState().open(drawn)
+
+    expect(stageOf(drawn, view('gone', 's1'), kept)).toMatchObject({ flow: { id: 'flow' }, index: 0 })
+    // Named and still there, it is the one worked on.
+    expect(stageOf(drawn, view('later', 't1'), kept)).toMatchObject({ flow: { id: 'later' }, index: 0 })
+  })
+
+  it('takes the steps made by clicking blocks while none is named', async () => {
+    await useDiagram.getState().open(two())
+    useUi.setState({ flowId: null, stepId: null, recording: true })
+
+    recordBlock('svc1')
+
+    expect(useDiagram.getState().model.flows?.map((flow) => flow.steps.length)).toEqual([4, 1])
+    expect(useUi.getState().stepId).toBe('s4')
+  })
+
+  it('takes a step that goes into another diagram through its marker, while none is named', async () => {
+    await useDiagram.getState().open(two())
+    useUi.setState({ flowId: null, stepId: null, recording: true })
+
+    openFromMarker('svc1')
+    await settled()
+
+    expect(diagrams().name).toBe('Lake')
+    expect(useDiagram.getState().model.flows?.map((flow) => flow.steps.length)).toEqual([4, 1])
+    expect(useDiagram.getState().model.flows?.[0]?.steps.at(-1)).toEqual({ id: 's4', type: 'process', caption: 'Inside svc1.', nodes: ['svc1'], into: true })
+    expect(useUi.getState().stepId).toBe('s4')
+  })
+})

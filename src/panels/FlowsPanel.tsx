@@ -6,7 +6,7 @@ import { flowsOf, STEP_TYPES, stepsOf, whatIfStep } from '../model/flows.ts'
 import type { DiagramSummary } from '../io/storage.ts'
 import type { Flow, Model, Step, StepType } from '../model/types.ts'
 import { throughBlock } from '../model/playback.ts'
-import { present } from '../state/playback.ts'
+import { openFlowOf, present } from '../state/playback.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -41,8 +41,8 @@ export function FlowsPanel() {
   const flows = useMemo(() => flowsOf(model), [model])
   const flowId = useUi((state) => state.flowId)
   const recording = useUi((state) => state.recording)
-  // The flow named is the one open. When it is gone, the first one is.
-  const open = flows.find((flow) => flow.id === flowId) ?? flows[0]
+  // The flow named is the one open. When it is gone, the first one is, here as on the canvas and while recording.
+  const open = openFlowOf(model, flowId)
 
   // A new scenario starts recording at once: the next thing to do is click blocks.
   const add = () => {

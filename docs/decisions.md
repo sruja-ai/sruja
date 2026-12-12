@@ -446,6 +446,12 @@ The brief asked for the simplest option, recorded here.
   hop between two blocks is the connection.
 - **Shift+click records a step that happens at the same time as the last**, and starts where that
   step started.
+- **The scenario open in the Flows tab is the one named, and when none is named, or the one named
+  is gone, the first one**, for the canvas and for the recording as well as for the tab. The tab
+  has always shown the first one when nothing was named, as after a reload. Until 12 December only
+  the tab knew that: a step chosen in it showed nothing on the canvas, and nothing came of clicking
+  blocks with the recording on, until its name was pressed in the list. Found while checking what
+  the fix plan lists as not yet tested.
 - **While recording, a scenario with nothing recorded yet says what to do next**, and not that
   nothing was recorded, with a button to start: a new scenario starts recording at once, so that
   was said while the banner already said "Recording".
