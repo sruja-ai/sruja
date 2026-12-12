@@ -1,0 +1,73 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createInitialState, useDiagram } from '../state/store.ts'
+import { useUi } from '../state/ui.ts'
+import { model, node } from '../testing/fixtures.ts'
+
+// The panel moves the view to a block that was added. Nothing here has a view to move.
+vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import('@xyflow/react')>()), useReactFlow: () => ({}) }))
+
+// The panel is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
+vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
+
+// Nothing here has a window to be the width of. The list is drawn with names.
+vi.mock('../state/layout.ts', () => ({ useNarrowWindow: () => false }))
+
+import { Palette } from './Palette.tsx'
+
+const CATEGORIES = ['Compute', 'Data', 'Messaging', 'Traffic', 'People', 'Clients', 'External', 'Containers', 'Annotations']
+
+/** The name of each group of the list, in the order they are drawn. */
+const groups = (html: string) => [...html.matchAll(/<h3 class="palette__category">([^<]*)<\/h3>/g)].map((match) => match[1])
+
+/** The name of every block offered in the list, in the order they are drawn. */
+const offered = (html: string) => [...html.matchAll(/<button\b[^>]*aria-label="([^"]*)"/g)].map((match) => match[1])
+
+const draw = () => renderToStaticMarkup(<Palette />)
+
+// Found by hand: one click on Service added a service, and a second click on the same spot added a database, because two
+// groups had appeared above the list and moved it down.
+describe('the blocks panel', () => {
+  beforeEach(async () => {
+    useDiagram.setState(createInitialState(), true)
+    await useDiagram.getState().open(model([node('svc', 'service')]))
+    useUi.setState({ paletteOpen: true, paletteCompact: false, selected: { nodes: [], edges: [] }, recent: [] })
+  })
+
+  it('keeps every category where it is when a block is selected and others have been used', () => {
+    const idle = draw()
+    useUi.setState({ selected: { nodes: ['svc'], edges: [] }, recent: ['service'] })
+    const after = draw()
+
+    expect(groups(idle)).toEqual(CATEGORIES)
+    // The blocks used lately follow the categories. What comes after the selected block comes last of all, since it is
+    // added beside that block and not in the middle of the view.
+    expect(groups(after)).toEqual([...CATEGORIES, 'Recently used', 'Likely next'])
+  })
+
+  it('offers the blocks of the categories in the same order, in the same places, whatever else is listed', () => {
+    const idle = offered(draw())
+    useUi.setState({ selected: { nodes: ['svc'], edges: [] }, recent: ['service'] })
+
+    expect(offered(draw()).slice(0, idle.length)).toEqual(idle)
+    // After the one button of the header.
+    expect(idle.slice(1, 3)).toEqual(['Add Service', 'Add Job'])
+  })
+
+  it('says in its header, which stays put, where what comes after the selected block is listed', () => {
+    expect(draw()).toContain('Drag onto the canvas, or click to add.')
+
+    useUi.setState({ selected: { nodes: ['svc'], edges: [] } })
+    const after = draw()
+
+    expect(after).toContain('What usually comes after it is at the end of this list.')
+    expect(after).not.toContain('Drag onto the canvas, or click to add.')
+  })
+
+  it('goes back to its usual hint when the block selected has nothing that comes after it', () => {
+    useDiagram.setState({ model: model([node('db', 'database')]) }, false)
+    useUi.setState({ selected: { nodes: ['db'], edges: [] } })
+
+    expect(draw()).toContain('Drag onto the canvas, or click to add.')
+  })
+})

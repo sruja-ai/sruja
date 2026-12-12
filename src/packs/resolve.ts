@@ -111,7 +111,8 @@ type PaletteGroup = [category: string, entries: PaletteEntry[]]
 
 /**
  * The blocks of the active packs grouped by category, in the order each category first appears.
- * Blocks used lately, most recent first, get a group of their own at the top.
+ * The blocks used lately, most recent first, get a group of their own at the end, so that the categories above it stay where
+ * they are.
  */
 export function groupPalette(packs: readonly PackManifest[], recent: readonly string[] = []): PaletteGroup[] {
   const entries = packs.flatMap((pack) => pack.palette ?? [])
@@ -123,7 +124,7 @@ export function groupPalette(packs: readonly PackManifest[], recent: readonly st
   }
 
   const used = recent.flatMap((type) => entries.filter((entry) => entry.type === type))
-  return used.length > 0 ? [['Recently used', used], ...groups] : [...groups]
+  return used.length > 0 ? [...groups, ['Recently used', used]] : [...groups]
 }
 
 /** A word of the search that nothing but the description holds, or that nothing holds at all. */
