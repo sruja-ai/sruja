@@ -136,9 +136,11 @@ describe('the review', () => {
     expect(words(renderToStaticMarkup(<Findings />))).toContain('Connect the blocks so the rules have something to read.')
   })
 
-  // Found with the trap drawing: eight blocks joined by ten connections, and a review that said to connect the blocks.
+  // Found with the trap drawing: eight blocks joined by ten connections, and a review that said to connect the blocks. The trap
+  // asks what it should now, so the drawing the rules ask nothing of is built here.
   it('does not tell someone whose blocks are joined to connect them when the rules ask nothing', async () => {
-    await useDiagram.getState().open(await openedTrap())
+    // Two instances, replicas, backups and a timeout: everything a rule reads has been said.
+    await useDiagram.getState().open(model([node('svc', 'service', { instances: 2 }), node('db', 'database', { replicas: 3, backups: true, stateful: true })], [edge('svc', 'db', { interaction: 'writes', timeoutMs: 500 })]))
 
     const said = words(renderToStaticMarkup(<Findings />))
 
