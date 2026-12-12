@@ -24,6 +24,16 @@ function flowWith(model: Model, id: string | null): Flow | undefined {
   return id === null ? undefined : flowsOf(model).find((flow) => flow.id === id)
 }
 
+/**
+ * The scenario open in the Flows tab: the one named, and when none is named, or the one named is gone, the
+ * first one. The tab shows that one from the moment it is opened, so the canvas and the recording work on it too.
+ * Until 12 December only the tab knew this, and after a reload a step chosen in it showed nothing on the canvas,
+ * and nothing came of clicking blocks with the recording on.
+ */
+export function openFlowOf(model: Model, flowId: string | null): Flow | undefined {
+  return flowWith(model, flowId) ?? flowsOf(model)[0]
+}
+
 /** The flows that have something to play. */
 export function playableOf(model: Model): Flow[] {
   return flowsOf(model).filter((flow) => stepsOf(model, flow).length > 0)
@@ -48,7 +58,7 @@ export function stageOf(model: Model, view: Pick<UiState, 'flowId' | 'stepId' | 
     return flow ? { flow, index, frame: frameOf(model, flow, index, kept) } : null
   }
 
-  const flow = flowWith(model, view.flowId)
+  const flow = openFlowOf(model, view.flowId)
   if (!flow || view.stepId === null) return null
   const index = shownAt(stepsOf(model, flow), view.stepId)
   return index < 0 ? null : { flow, index, frame: frameOf(model, flow, index, kept) }
@@ -279,7 +289,7 @@ export function goingInto(presenting: Presentation, stage: Stage): string | null
 function recordInto(blockId: string): void {
   const diagram = useDiagram.getState()
   const { flowId, setStep } = useUi.getState()
-  const flow = flowId === null ? undefined : flowWith(diagram.model, flowId)
+  const flow = openFlowOf(diagram.model, flowId)
   if (!flow) return
   setStep(diagram.addStep(flow.id, intoStep(diagram.model, blockId)))
 }
@@ -292,17 +302,17 @@ function recordInto(blockId: string): void {
 export function recordBlock(blockId: string, together = false): void {
   const diagram = useDiagram.getState()
   const { flowId, setStep } = useUi.getState()
-  if (flowId === null) return
-  const flow = flowWith(diagram.model, flowId)
+  // The scenario open in the Flows tab, which is the first one until another is named.
+  const flow = openFlowOf(diagram.model, flowId)
   if (!flow) return
 
   const steps = stepsOf(diagram.model, flow)
   const last = steps.at(-1)
   if (!together || !last) {
-    setStep(diagram.addStep(flowId, recordedStep(diagram.model, flow, blockId)))
+    setStep(diagram.addStep(flow.id, recordedStep(diagram.model, flow, blockId)))
     return
   }
   // The new step sets off where the last one did, so the two are one hop each.
   const beforeLast = { id: flow.id, name: flow.name, steps: steps.slice(0, -1) }
-  setStep(diagram.addParallelStep(flowId, last.id, recordedStep(diagram.model, beforeLast, blockId)))
+  setStep(diagram.addParallelStep(flow.id, last.id, recordedStep(diagram.model, beforeLast, blockId)))
 }

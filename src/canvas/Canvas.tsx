@@ -15,7 +15,7 @@ import { paletteEntry, startersOf } from '../packs/resolve.ts'
 import { bundledExamples } from '../state/examples.ts'
 import type { Sample } from '../state/examples.ts'
 import { useOverlappingIds } from '../state/overlaps.ts'
-import { cameraTime, enterDiagram, goingInto, playableOf, present, recordBlock, stepPresentation, useStage } from '../state/playback.ts'
+import { cameraTime, enterDiagram, goingInto, openFlowOf, playableOf, present, recordBlock, stepPresentation, useStage } from '../state/playback.ts'
 import type { Finding } from '../rules/types.ts'
 import { dropIn } from '../state/starters.ts'
 import { useDiagram } from '../state/store.ts'
@@ -554,7 +554,8 @@ export function EmptyCanvas() {
 /** Says what a click on the canvas does while recording, and offers the way out. */
 function RecordingBanner() {
   const flowId = useUi((state) => state.flowId)
-  const flow = useDiagram((state) => state.model.flows?.find((own) => own.id === flowId))
+  // The scenario open in the Flows tab, which may be the first one because none is named yet.
+  const flow = useDiagram((state) => openFlowOf(state.model, flowId))
   return (
     <div className="canvas-banner" role="status">
       <span className="canvas-banner__dot" aria-hidden="true" />
