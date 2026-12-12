@@ -62,7 +62,7 @@ Every package is here for one reason:
 | Say a connection is safe to repeat | Click it and switch on Safe to repeat where arriving twice does the same as once. A connection that retries is asked what happens if it goes through twice until you do, unless it only reads or takes. |
 | Say how long a call waits | Click the connection. Under Timeout (ms), leave it empty until you have decided: the question about the call hanging is then a gentle one. Enter `0` if the call has no timeout at all, and the question is a firm one. |
 | Change a block | Click it. Its properties open on the right. |
-| Draw who uses the system, work that starts from a clock, or a store of files | **User** is a person and **Client app** the program on their device, joined by a line that says the person uses it. Nothing is asked about either: they are outside the system. **Job** is work that starts from a clock or a trigger and ends. **File store** keeps files, not rows. |
+| Draw who uses the system, work that starts from a clock, or a store of files | **User** is a person and **Client app** the program on their device, joined by a line that says the person uses it. Nothing is asked about the two blocks themselves: they are outside the system. A line of theirs that retries is asked about like any other. **Job** is work that starts from a clock or a trigger and ends. **File store** keeps files, not rows. |
 | Rename a block | Double-click it, or press Enter with it selected. |
 | Add a note | "Note" in the left panel, under Annotations, or type "note" on the canvas. It opens for writing at once: Enter starts a new line, Ctrl/Cmd+Enter or a click elsewhere finishes, and Escape puts back what was there. A note is drawn in the picture and left out of Mermaid. Nothing joins to it, and the rules ask nothing about it. |
 | Resize a block | Select it, then drag a corner or an edge. |
@@ -135,10 +135,10 @@ A cache, a queue or a job that nothing is joined to is asked nothing.
 
 | Strength | Question | Asked of |
 | --- | --- | --- |
-| High | What happens when the downstream hangs? | A call, a read or a write whose timeout is 0. |
+| High | What happens when the downstream hangs? | A call, a read, a write or a use whose timeout is 0. |
 | Consider | What happens when the downstream hangs? | The same, while no timeout has been chosen. |
-| High | What happens when this instance dies? | A service with one instance that something sends to. |
-| Consider | What happens when this instance dies? | A service with one instance that nothing sends to, but something waits on. |
+| High | What happens when this instance dies? | A service with one instance that something calls. |
+| Consider | What happens when this instance dies? | A service with one instance that nothing calls, though a queue hands to it or something waits on it. |
 | Consider | What happens to its state when an instance dies? | A service that keeps state, in more than one instance. |
 | High | What happens if the primary fails? | A database with one replica, whose data cannot be made again. |
 | Consider | What happens if the primary fails? | A database with one replica, whose data can be made again. |

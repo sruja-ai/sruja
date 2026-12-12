@@ -58,15 +58,16 @@ Things to know when writing a pack:
   so it has a database's properties, shape and rules.
 - `tags` say what a block does, such as `stores-data` or `short-lived`, so one rule can apply to
   every block that does it.
-- Core asks a question about every property its blocks and connections have; [the README lists
-  them](../README.md#what-the-core-pack-asks). A pack's rule should ask something core cannot: about
-  a property the pack adds, or about a block of its own. A second question about the same fact is one
-  more card at the review.
+- Core asks a question about each property of its blocks and connections that leaves something
+  open, and says nothing about a property that only describes a design, such as autoscaling. [The
+  README lists them](../README.md#what-the-core-pack-asks). A pack's rule should ask something core
+  cannot: about a property the pack adds, or about a block of its own. A second question about the
+  same fact is one more card at the review.
 - A block that `extends` a core block gets that block's questions too. A pack's queue is asked about
   a dead letter as any queue is, so the pack need not ask again.
 - `suggestions` say what usually comes after a block, and `interaction` is what the new connection
   then does: a line to a queue `sends` from the first moment. A reason is shown in the two lines the
-  blocks panel gives it, so it has to be short enough to be read whole there: about 40 characters.
+  blocks panel gives it, so it has to be short enough to be read whole there: 45 characters or fewer.
 - Rule ids must be unique across the packs that are on. A pack that repeats one cannot be switched
   on while the other is, and a message says why.
 - A manifest that does not hold together is listed in the Packs menu with what is wrong, and cannot

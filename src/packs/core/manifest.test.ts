@@ -7,23 +7,37 @@ import { isKindOf, searchPalette, suggestionsFor } from '../resolve.ts'
 import { core } from './manifest.ts'
 
 /*
- * Every system has someone who uses it, and a diagram that cannot show them has nowhere for its
- * first connection to start. Core has a block for a person, outside the system and with nothing
- * of its own to ask about.
- */
-/*
  * The README sets out every question the core pack asks, in the words of the rules, so that a person can read what the
  * review will ask before drawing anything. This holds the two together.
  */
 describe('the questions as the README lists them', () => {
   const [readme] = Object.values(import.meta.glob<string>('../../../README.md', { eager: true, query: '?raw', import: 'default' }))
+  const rows = (readme ?? '').split('\n').filter((line) => /^\| (High|Consider|Info) \|/.test(line))
+  const strength = { high: 'High', warn: 'Consider', info: 'Info' } as const
+  // A count from one to twenty-nine, in words: "Sixteen", "Twenty-two".
+  const inWords = (count: number) => ONES[count - 1] ?? (count === 20 ? 'Twenty' : `Twenty-${(ONES[count - 21] ?? String(count)).toLowerCase()}`)
 
-  it('are every question a rule asks, in its own words', () => {
-    expect(readme).toBeDefined()
-    for (const rule of core.rules) expect(readme, rule.id).toContain(rule.question)
+  it('are every question a rule asks, in its own words and at its own strength', () => {
+    expect(rows.length).toBeGreaterThan(0)
+    for (const rule of core.rules) {
+      const own = rows.filter((row) => row.includes(`| ${rule.question} |`))
+      expect(own, rule.id).not.toHaveLength(0)
+      expect(own.map((row) => row.split('|')[1]?.trim()), rule.id).toContain(strength[rule.severity])
+    }
+  })
+
+  it('are counted, with the rules that ask them, in the sentence above the table', () => {
+    expect(readme?.toLowerCase()).toContain(`${inWords(rows.length)} questions, from ${inWords(core.rules.length)} rules`.toLowerCase())
   })
 })
 
+const ONES = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen']
+
+/*
+ * Every system has someone who uses it, and a diagram that cannot show them has nowhere for its
+ * first connection to start. Core has a block for a person, outside the system and with nothing
+ * of its own to ask about.
+ */
 describe('the user block', () => {
   const user = core.palette.find((entry) => entry.type === 'user')
 

@@ -1,4 +1,4 @@
-import type { ModelNode } from '../../../model/types.ts'
+import type { ModelEdge, ModelNode } from '../../../model/types.ts'
 import type { Rule } from '../../../rules/types.ts'
 
 const WHY = 'With one instance, a deploy, a crash or a lost node takes the service out entirely. Every caller sees errors until a replacement is up.'
@@ -11,8 +11,9 @@ const NOT_CALLED = {
 } as const
 
 /**
- * A service that runs as a single instance while something depends on it: something calls it, or waits on what it sends.
- * A service nothing is joined to is left alone.
+ * A service that runs as a single instance while something is joined to it. One that is called is asked firmly: every
+ * caller gets errors while it is down. One that nothing calls, which waits on what arrives to it or sends on its own
+ * clock, is asked gently. A service nothing is joined to is left alone.
  */
 export const singleInstanceService: Rule = {
   id: 'core-single-instance-service',
@@ -21,7 +22,12 @@ export const singleInstanceService: Rule = {
   why: WHY,
   suggestion: 'Run at least two instances, or switch on autoscaling with a minimum of two.',
   evaluate: ({ nodes, edges, propsOf, isA, raise }) => {
-    const called = (node: ModelNode) => edges.some((edge) => edge.to === node.id)
+    // A queue that hands to a service is not a caller: it is drawn with the arrow from the queue, and nothing calls.
+    const handedBy = (edge: ModelEdge) => {
+      const source = nodes.find((node) => node.id === edge.from)
+      return source !== undefined && isA(source, 'queue')
+    }
+    const called = (node: ModelNode) => edges.some((edge) => edge.to === node.id && !handedBy(edge))
     const joined = (node: ModelNode) => edges.some((edge) => edge.from === node.id || edge.to === node.id)
     const keepsState = (node: ModelNode) => propsOf(node).stateless === false
     const one = nodes.filter((node) => isA(node, 'service') && propsOf(node).instances === 1 && joined(node))

@@ -28,6 +28,8 @@ describe(rule, () => {
 
     expect(targets(theOtherWay)).toEqual(['q'])
     expect(targets(byAJob)).toEqual(['q'])
+    // A consumer drawn the other way round, reading from the queue, is one too.
+    expect(targets(model([node('q', 'queue'), node('worker', 'service')], [edge('worker', 'q', { interaction: 'reads' })]))).toEqual(['q'])
   })
 
   it('treats a missing count as one consumer', () => {

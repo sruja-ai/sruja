@@ -72,7 +72,7 @@ The brief asked for the simplest option, recorded here.
   says so, as `interaction` is: a file from before still equals the defaults. One question reads it,
   about a retried connection.
 - **UDP is a way a connection is carried.** It is how sound and video travel, and seven of the
-  nineteen drawings had no word for a flow of them.
+  twenty drawings had no word for a flow of them.
 - **A note is a block of type `note` whose `name` is its text**, over as many lines as it takes. It
   has no other property. A connection drawn to one in a file is kept and shown; the app never draws
   one.
@@ -684,13 +684,15 @@ where it differs from the spec.
   was first written to wait until there was more than one replica, so that a new database was not
   asked two things at once. A single copy with no backup is the worse case, and is not hidden behind
   the other question.
-- **A service nothing sends to is asked about its one instance, gently.** The question used to need
+- **A service nothing calls is asked about its one instance, gently.** The question used to need
   something to arrive, so a worker that a queue fed, or a service started by a clock, was never
-  asked. Now anything joined to it is enough. The reason says that nothing in the diagram starts it,
-  and the suggestion names the job block. It is Consider and not High, since nobody gets errors while
-  it is down. A service that keeps state is told apart at one instance too: the reason then says a
-  replacement starts without it, and with more than one instance the question is about where the
-  state goes.
+  asked. Now anything joined to it is enough. The reason says that nothing in the diagram calls it,
+  and the suggestion names the job block. It is Consider and not High, since nobody gets errors
+  while it is down. A queue that hands to a service is not a caller: it was counted as one, so a
+  worker with one instance was asked firmly, with a reason about every caller seeing errors, though
+  nobody calls it. A service that keeps state is told apart at one instance too: the reason then
+  says a replacement starts without it, and with more than one instance the question is about where
+  the state goes.
 - **A retried connection is asked whether it is safe to repeat**, unless it is a read or a take. On
   the drawings as they were first made it was the most asked question of all: fourteen findings in
   the order saga, on the lines that retry a charge, a reservation or a refund. They share one card.
@@ -711,11 +713,12 @@ where it differs from the spec.
 - **`author` and `licence` are part of the manifest and are not shown in the app.**
 - **A new diagram starts with the core pack alone.** "New with the same packs" in the diagrams list
   starts one with the packs that are on. An example is opened with the packs it was drawn with.
-- **Core has a seventh block, a user**: a person who uses the system, outside it and with nothing
-  of its own to be asked about. Every system has someone who uses it, and without a block for them
-  the first connection of a diagram had nowhere to start. With a user selected, the blocks panel
-  suggests a load balancer and then a service, so a first diagram draws itself from the person inwards.
-- **Core has three more blocks: a client app, a job and a file store.** Twelve of nineteen drawings
+- **Core has a block for a user**: a person who uses the system, outside it and with nothing of its
+  own to be asked about. Every system has someone who uses it, and without a block for them the
+  first connection of a diagram had nowhere to start. With a user selected, the blocks panel
+  suggests a client app, then a load balancer and then a service, so a first diagram draws itself
+  from the person inwards.
+- **Core has three more blocks: a client app, a job and a file store.** Twelve of twenty drawings
   had a program on the user's own device, drawn as a service and asked what happens when its
   instance dies. Eight had work that starts from a clock and ends. Six had a store of files, drawn
   as a database and asked about a primary. A client app is outside the system as a person is, with
@@ -727,7 +730,7 @@ where it differs from the spec.
   hand, and one to a queue said it called. A pack's own kind of a suggested block counts: a line
   drawn to a Pub/Sub topic says it sends, because a topic is a queue.
 - **A suggestion's reason is read whole in the blocks panel.** The panel gives it two lines of about
-  22 characters, and the reasons ran to 70. Twenty-one of the forty-four suggestions in the two packs
+  22 characters, and the reasons ran to 71. Twenty-one of the forty-four suggestions in the two packs
   were cut off with "…", ten of them from before this work. Each is 45 characters or fewer now, and
   where the panel is narrower, below 980, the reason takes three lines: there two lines cut even a
   reason of 37 characters.

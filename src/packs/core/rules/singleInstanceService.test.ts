@@ -33,6 +33,19 @@ describe(rule, () => {
     ])
   })
 
+  /*
+   * A queue hands work to this one; it calls nothing and nothing calls it. While it is down, messages wait rather than
+   * anyone getting errors, so it is asked as gently as a worker nothing in the diagram starts.
+   */
+  it('asks gently about a worker that a queue hands to, drawn with the arrow from the queue', () => {
+    const fed = model([node('worker', 'service', { instances: 1 }), node('q', 'queue')], [edge('q', 'worker', { interaction: 'takes' })])
+
+    expect(askedBy(rule, fed).map((f) => [f.severity, f.targetId])).toEqual([['warn', 'worker']])
+    // A caller as well as a queue makes it a service that is called.
+    const both = model([node('worker', 'service', { instances: 1 }), node('q', 'queue'), node('lb', 'loadBalancer')], [edge('q', 'worker', { interaction: 'takes' }), edge('lb', 'worker')])
+    expect(askedBy(rule, both).map((f) => [f.severity, f.targetId])).toEqual([['high', 'worker']])
+  })
+
   it('leaves a service that nothing is joined to alone', () => {
     expect(targets(model([node('svc', 'service', { instances: 1 })]))).toEqual([])
   })
