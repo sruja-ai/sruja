@@ -1,6 +1,7 @@
 import { isBag, isText } from '../model/guards.ts'
 import { KEY_AS_LINK } from './shareCrypto.ts'
 import { SHARE_ID, SHARE_WORD } from './shareProtocol.ts'
+import { pageStorage } from './storage.ts'
 import type { StorageLike } from './storage.ts'
 
 /*
@@ -27,17 +28,17 @@ export type ShareRecord = {
 type Book = Record<string, ShareRecord>
 
 /** The share a diagram was given, or null where none was or what was kept is not whole. */
-export function shareOf(diagram: string, storage: StorageLike = localStorage): ShareRecord | null {
+export function shareOf(diagram: string, storage: StorageLike = pageStorage()): ShareRecord | null {
   return read(storage)[diagram] ?? null
 }
 
 /** Remembers the share a diagram was given, in place of any it had. Says whether the browser kept it. */
-export function noteShare(diagram: string, record: ShareRecord, storage: StorageLike = localStorage): boolean {
+export function noteShare(diagram: string, record: ShareRecord, storage: StorageLike = pageStorage()): boolean {
   return write(storage, { ...read(storage), [diagram]: record })
 }
 
 /** Forgets the share a diagram was given. The share itself is left where it is: that is the service's to take away. */
-export function forgetShare(diagram: string, storage: StorageLike = localStorage): void {
+export function forgetShare(diagram: string, storage: StorageLike = pageStorage()): void {
   const book = read(storage)
   delete book[diagram]
   write(storage, book)

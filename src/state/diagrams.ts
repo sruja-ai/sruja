@@ -21,7 +21,7 @@ import {
   viewToShow,
   without,
 } from '../io/diagrams.ts'
-import { DEFAULT_VIEWPORT, UNTITLED_DIAGRAM, loadSaved, newDiagramId, saveSaved } from '../io/storage.ts'
+import { DEFAULT_VIEWPORT, UNTITLED_DIAGRAM, loadSaved, newDiagramId, pageStorage, saveSaved } from '../io/storage.ts'
 import type { DiagramSummary, Saved, StorageLike, StoredDiagram } from '../io/storage.ts'
 import type { Stop } from '../io/storage.ts'
 import { describeLeftOut } from '../packs/registry.ts'
@@ -114,7 +114,7 @@ export type DiagramsState = Start & {
 
 /** The storage the diagrams are kept in. Swapped for a stand-in by tests. */
 let backing: StorageLike | null = null
-const storage = () => backing ?? localStorage
+const storage = () => backing ?? pageStorage()
 export function useDiagramStorage(where: StorageLike): void {
   backing = where
 }

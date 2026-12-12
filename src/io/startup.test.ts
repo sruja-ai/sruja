@@ -11,6 +11,7 @@ import { storedDiagram, upsert } from './diagrams.ts'
 import { DEFAULT_VIEWPORT, PREVIOUS_KEY, STORAGE_KEY, UNREADABLE_KEY, parseSaved, serializeSaved } from './storage.ts'
 import type { Prefs, Saved, StorageLike, StoredDiagram } from './storage.ts'
 import { followSharedLink, restore } from './startup.ts'
+import { refusePageStorage } from '../testing/pageStorage.ts'
 
 /** A stand-in for the browser's local storage. */
 function fakeStorage(): StorageLike {
@@ -58,6 +59,17 @@ describe('restore', () => {
     expect(await restore(storage)).toEqual(freshStart())
     expect(useDiagram.getState().model.nodes).toEqual([])
     expect(useUi.getState().toasts).toEqual([])
+  })
+
+  it('starts fresh when the browser gives a page no storage, as one set to block what sites keep does', async () => {
+    const giveBack = refusePageStorage()
+    try {
+      expect(await restore()).toEqual(freshStart())
+      expect(useDiagram.getState().model.nodes).toEqual([])
+      expect(useUi.getState().toasts).toEqual([])
+    } finally {
+      giveBack()
+    }
   })
 
   it('brings back the way back to the open diagram, named as its diagrams are now and without one that is gone', async () => {

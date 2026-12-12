@@ -106,7 +106,9 @@ Every package is here for one reason:
 | Use the layers a pack brings | The Layers tab offers them in one click while that pack is on and the diagram lacks them, such as "Add 6 layers from GCP data lake". |
 
 Everything is saved in the browser as you work. A reload brings back the open diagram, its view, the
-theme, whether the mini-map is on, its undo steps, and the way back to it when a block led there.
+theme, whether the mini-map is on, its undo steps, and the way back to it when a block led there. A
+browser set to block what sites keep gives the app nowhere to save. The app still runs, the status
+line reads **Not saved**, and a message offers the diagram as a file.
 
 Messages belong to the diagram they are about. One that says something went wrong stays until it is
 read, and goes when another diagram is opened or a new one is started. The same message is never

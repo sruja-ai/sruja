@@ -8,12 +8,15 @@ import {
   UNTITLED_DIAGRAM,
   adoptEarlierSave,
   loadSaved,
+  pageStorage,
   parseSaved,
   previousSaved,
   saveSaved,
   serializeSaved,
+  stashUnreadable,
 } from './storage.ts'
 import type { Saved, StorageLike, StoredDiagram } from './storage.ts'
+import { refusePageStorage } from '../testing/pageStorage.ts'
 
 /** A stand-in for the browser's local storage. */
 function memory(): StorageLike {
@@ -177,5 +180,25 @@ describe('the save kept one step back', () => {
 
     expect(storage.getItem(PREVIOUS_KEY)).toBeNull()
     expect(previousSaved(storage)).toEqual({})
+  })
+})
+
+describe('a browser that gives a page no storage', () => {
+  it('is read as empty and takes nothing, wherever no other storage is handed in', () => {
+    // As Chrome and Firefox do when set to block what sites keep: the reading of the storage itself throws.
+    const giveBack = refusePageStorage()
+    try {
+      expect(pageStorage().getItem(STORAGE_KEY)).toBeNull()
+      expect(() => pageStorage().setItem(STORAGE_KEY, '{}')).toThrow()
+      expect(() => pageStorage().removeItem(STORAGE_KEY)).not.toThrow()
+
+      expect(loadSaved()).toEqual({})
+      expect(previousSaved()).toEqual({})
+      expect(() => adoptEarlierSave()).not.toThrow()
+      expect(() => stashUnreadable('{}')).not.toThrow()
+      expect(saveSaved(saved)).toBe(false)
+    } finally {
+      giveBack()
+    }
   })
 })

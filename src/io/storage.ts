@@ -55,7 +55,7 @@ export type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
  * once, and only where this release has nothing of its own, so nothing kept here is ever written
  * over. A key that cannot be written stays where it is, to be brought across the next time.
  */
-export function adoptEarlierSave(storage: StorageLike = localStorage): void {
+export function adoptEarlierSave(storage: StorageLike = pageStorage()): void {
   const keys: readonly (readonly [earlier: string, now: string])[] = [
     [EARLIER_KEY, STORAGE_KEY],
     [`${EARLIER_KEY}:previous`, PREVIOUS_KEY],
@@ -136,11 +136,11 @@ export function serializeSaved(saved: Saved): string {
   return JSON.stringify(saved)
 }
 
-export function loadSaved(storage: StorageLike = localStorage): Unpacked {
+export function loadSaved(storage: StorageLike = pageStorage()): Unpacked {
   return parseSaved(safely(() => storage.getItem(STORAGE_KEY)))
 }
 
-export function saveSaved(saved: Saved, storage: StorageLike = localStorage): boolean {
+export function saveSaved(saved: Saved, storage: StorageLike = pageStorage()): boolean {
   return (
     safely(() => {
       const before = storage.getItem(STORAGE_KEY)
@@ -155,7 +155,7 @@ export function saveSaved(saved: Saved, storage: StorageLike = localStorage): bo
 }
 
 /** The save that went before the last one, if there was one worth keeping. */
-export function previousSaved(storage: StorageLike = localStorage): Unpacked {
+export function previousSaved(storage: StorageLike = pageStorage()): Unpacked {
   return parseSaved(safely(() => storage.getItem(PREVIOUS_KEY)))
 }
 
@@ -164,11 +164,43 @@ export function blockCount(unpacked: Unpacked): number {
   return unpacked.saved?.diagrams.reduce((total, diagram) => total + diagram.model.nodes.length, 0) ?? 0
 }
 
-export function stashUnreadable(raw: string, storage: StorageLike = localStorage): void {
+export function stashUnreadable(raw: string, storage: StorageLike = pageStorage()): void {
   safely(() => storage.setItem(UNREADABLE_KEY, raw))
 }
 
-/** Storage can be unavailable, in private modes or when it is full. The app still works; it just does not remember. */
+/** A storage that holds nothing and takes nothing: what stands in when the browser gives a page none. */
+const NO_STORAGE: StorageLike = {
+  getItem: () => null,
+  setItem: () => {
+    throw new Error('This browser gives the page no storage.')
+  },
+  removeItem: () => undefined,
+}
+
+/**
+ * Reads one of the browser's storages, or says that there is none. A browser set to block what sites keep throws at
+ * the reading of `localStorage` itself, and of `sessionStorage`, before any method of either is reached, and so past the
+ * care taken around each. Outside a browser there is nothing to read. Until 12 December that reading stood as the
+ * default of every function that saves and inside the one that starts the app, so in such a browser the app stayed on
+ * "Restoring your diagram…" for good.
+ */
+export function readStorage(storage: () => StorageLike): StorageLike | null {
+  try {
+    return storage()
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The storage the browser keeps for this page, wherever none is handed in. Where there is none, one that reads as
+ * empty and takes nothing: the app starts fresh, and says that it cannot save.
+ */
+export function pageStorage(): StorageLike {
+  return readStorage(() => localStorage) ?? NO_STORAGE
+}
+
+/** Storage can be full, or refuse a write, as a private mode may. The app still works; it just does not remember. */
 function safely<T>(attempt: () => T): T | null {
   try {
     return attempt()
