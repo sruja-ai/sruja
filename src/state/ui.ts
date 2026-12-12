@@ -76,6 +76,11 @@ export type UiState = {
   panelOpen: boolean
   /** What was open before both side panels were hidden, so the same ones come back. */
   panelsBeforeHide: { paletteOpen: boolean; panelOpen: boolean } | null
+  /**
+   * Whether the person has shown or hidden each panel by hand. Until they have, a panel follows the window: shown
+   * where there is room for both beside the canvas, and put away where there is not.
+   */
+  panelsChosen: { palette: boolean; panel: boolean }
   theme: Theme
   /** The page the More sheet is on, under the top bar, or null when it is closed. The ? key opens it on the shortcuts. */
   morePage: MorePage | null
@@ -135,8 +140,12 @@ export type UiState = {
   /** Puts one thing in or out of the selection. Putting one in opens its properties. */
   setSelected: (kind: 'nodes' | 'edges', id: string, selected: boolean) => void
   setTab: (tab: Tab) => void
+  /** Shows or hides the blocks panel, which is then the person's own choice. */
   togglePalette: () => void
+  /** Shows or hides the review panel, which is then the person's own choice. */
   togglePanel: () => void
+  /** Puts away each panel the person has said nothing about when the window is too narrow for it (`narrow`), and shows them again when it is not. */
+  followWindow: (narrow: boolean) => void
   /** Hides both side panels for a clean canvas. Pressed again, it brings back the ones that were open. */
   toggleAllPanels: () => void
   setTheme: (theme: Theme) => void
@@ -184,6 +193,7 @@ export const useUi = create<UiState>()((set) => ({
   paletteOpen: true,
   panelOpen: true,
   panelsBeforeHide: null,
+  panelsChosen: { palette: false, panel: false },
   theme: 'system',
   morePage: null,
   renaming: null,
@@ -230,16 +240,22 @@ export const useUi = create<UiState>()((set) => ({
       return { selected: { ...state.selected, [kind]: selected ? [...others, id] : others }, tab: selected ? 'properties' : state.tab }
     }),
   setTab: (tab) => set({ tab }),
-  togglePalette: () => set((state) => ({ paletteOpen: !state.paletteOpen })),
-  togglePanel: () => set((state) => ({ panelOpen: !state.panelOpen })),
+  togglePalette: () => set((state) => ({ paletteOpen: !state.paletteOpen, panelsChosen: { ...state.panelsChosen, palette: true } })),
+  togglePanel: () => set((state) => ({ panelOpen: !state.panelOpen, panelsChosen: { ...state.panelsChosen, panel: true } })),
   toggleAllPanels: () =>
     set((state) => {
+      const chosen = { palette: true, panel: true }
       if (state.paletteOpen || state.panelOpen) {
-        return { paletteOpen: false, panelOpen: false, panelsBeforeHide: { paletteOpen: state.paletteOpen, panelOpen: state.panelOpen } }
+        return { paletteOpen: false, panelOpen: false, panelsBeforeHide: { paletteOpen: state.paletteOpen, panelOpen: state.panelOpen }, panelsChosen: chosen }
       }
       const before = state.panelsBeforeHide ?? { paletteOpen: true, panelOpen: true }
-      return { ...before, panelsBeforeHide: null }
+      return { ...before, panelsBeforeHide: null, panelsChosen: chosen }
     }),
+  followWindow: (narrow) =>
+    set((state) => ({
+      paletteOpen: state.panelsChosen.palette ? state.paletteOpen : !narrow,
+      panelOpen: state.panelsChosen.panel ? state.panelOpen : !narrow,
+    })),
   setTheme: (theme) => set({ theme }),
   setMorePage: (morePage) => set({ morePage }),
   setRenaming: (renaming) => set({ renaming }),

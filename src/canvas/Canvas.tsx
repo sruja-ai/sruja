@@ -479,8 +479,13 @@ function pointerOf(event: MouseEvent | TouchEvent): Point | null {
   return spot ? { x: spot.clientX, y: spot.clientY } : null
 }
 
-function EmptyCanvas() {
+/**
+ * What the canvas says while there is nothing drawn on it: how to start, the example, and what each pack offers to
+ * start from. While the blocks panel is put away it says how to get a block all the same, and offers to show it.
+ */
+export function EmptyCanvas() {
   const packs = useDiagram((state) => state.packs)
+  const paletteOpen = useUi((state) => state.paletteOpen)
   const flow = useReactFlow()
   const starters = useMemo(() => startersOf(packs), [packs])
   // Every example there is, so a sample diagram of a pack is one click away too.
@@ -497,7 +502,11 @@ function EmptyCanvas() {
       </div>
       <h2 className="canvas-empty__title">Start with one block</h2>
       <p className="canvas-empty__text">
-        Drag a block from the left. To join two blocks, drag from the dot on a block's edge and drop on the other.
+        {paletteOpen
+          ? 'Drag a block from the left.'
+          : // In a window too narrow for both panels, the blocks panel starts put away.
+            'Type anywhere on the canvas to find one, or show the blocks panel to drag a block from it.'}{' '}
+        To join two blocks, drag from the dot on a block's edge and drop on the other.
       </p>
       <button
         type="button"
@@ -510,6 +519,14 @@ function EmptyCanvas() {
       >
         Load an example
       </button>
+      {!paletteOpen && (
+        <div className="canvas-empty__starters">
+          <span className="canvas-empty__text">Or show the blocks panel:</span>
+          <button type="button" className="button" onClick={() => useUi.getState().togglePalette()}>
+            Show the blocks panel
+          </button>
+        </div>
+      )}
       {samples && samples.length > 1 && (
         <div className="canvas-empty__starters">
           <span className="canvas-empty__text">Or open a sample diagram:</span>
