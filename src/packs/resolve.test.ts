@@ -14,8 +14,8 @@ describe('groupPalette', () => {
       ['Messaging', ['queue']],
       ['Traffic', ['loadBalancer']],
       ['People', ['user']],
-      ['External', ['externalSystem']],
       ['Clients', ['client']],
+      ['External', ['externalSystem']],
       ['Containers', ['group']],
       ['Annotations', ['note']],
     ])
@@ -38,8 +38,8 @@ describe('groupPalette', () => {
       ['Messaging', ['queue']],
       ['Traffic', ['loadBalancer']],
       ['People', ['user']],
-      ['External', ['externalSystem']],
       ['Clients', ['client']],
+      ['External', ['externalSystem']],
       ['Containers', ['group']],
       ['Annotations', ['note']],
     ])
@@ -97,7 +97,7 @@ const lake: PackManifest = {
 describe('suggestionsFor', () => {
   it('says what comes after a block, the likeliest first, with every reason on hover', () => {
     // The core pack says what comes after a service too, so its reason is added to the lake's and its weight with it.
-    expect(suggestionsFor([core, lake], 'service')[0]).toEqual({ type: 'database', weight: 5, reasons: ['A service keeps the data it is responsible for in a database.', 'Services keep their data somewhere.'] })
+    expect(suggestionsFor([core, lake], 'service')[0]).toEqual({ type: 'database', weight: 5, reasons: ['A service keeps its data in a database.', 'Services keep their data somewhere.'] })
 
     // The lake store gets what a database gets, what stores files gets, and its own.
     expect(suggestionsFor([core, lake], 'lakeStore')).toEqual([

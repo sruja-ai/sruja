@@ -126,17 +126,6 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
       props: [],
     },
     {
-      type: 'externalSystem',
-      label: 'External system',
-      description: 'A system run by another team or company, such as a payment provider.',
-      icon: 'externalSystem',
-      colour: '#D2557B',
-      category: 'External',
-      tags: ['outside'],
-      defaults: { owned: false },
-      props: [{ key: 'owned', label: 'Owned by us', type: 'boolean', hint: 'Another team or company runs this system.' }],
-    },
-    {
       type: 'client',
       label: 'Client app',
       description: "A program on each user's own device: a page in a browser, a phone app, a desktop program, a device.",
@@ -148,6 +137,17 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
       tags: ['outside'],
       defaults: {},
       props: [],
+    },
+    {
+      type: 'externalSystem',
+      label: 'External system',
+      description: 'A system run by another team or company, such as a payment provider.',
+      icon: 'externalSystem',
+      colour: '#D2557B',
+      category: 'External',
+      tags: ['outside'],
+      defaults: { owned: false },
+      props: [{ key: 'owned', label: 'Owned by us', type: 'boolean', hint: 'Another team or company runs this system.' }],
     },
     {
       type: 'job',
@@ -235,23 +235,24 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
   ],
   /*
    * What usually comes after a block, from the person at the edge to the store at the end of a line. `interaction` is what the
-   * new connection then does, so a line to a queue says it sends from the first moment.
+   * new connection then does, so a line to a queue says it sends from the first moment. A reason is shown in the two lines
+   * the blocks panel gives it, and nowhere else except on hover, so each is short enough to be read whole there.
    */
   suggestions: [
-    { from: 'user', to: 'client', interaction: 'uses', weight: 3, reason: 'A person reaches the system through an app on their own device.' },
-    { from: 'user', to: 'loadBalancer', weight: 2, reason: 'A person usually reaches the system through its load balancer.' },
+    { from: 'user', to: 'client', interaction: 'uses', weight: 3, reason: 'A person reaches the system through an app.' },
+    { from: 'user', to: 'loadBalancer', weight: 2, reason: 'A person usually enters by the load balancer.' },
     { from: 'user', to: 'service', weight: 1, reason: 'A person can call a service directly.' },
-    { from: 'client', to: 'loadBalancer', weight: 2, reason: 'An app usually reaches the system through its load balancer.' },
+    { from: 'client', to: 'loadBalancer', weight: 2, reason: 'An app usually enters by the load balancer.' },
     { from: 'client', to: 'service', weight: 1, reason: 'An app can call a service directly.' },
-    { from: 'loadBalancer', to: 'service', weight: 1, reason: 'A load balancer spreads requests over copies of a service.' },
-    { from: 'service', to: 'database', weight: 3, reason: 'A service keeps the data it is responsible for in a database.' },
-    { from: 'service', to: 'cache', interaction: 'reads', weight: 2, reason: 'A cache takes the reads a service would otherwise make from a database.' },
-    { from: 'service', to: 'queue', interaction: 'sends', weight: 2, reason: 'A service hands work to a queue for another to do later.' },
-    { from: 'service', to: 'externalSystem', weight: 1, reason: 'A service often needs a system run by another company.' },
-    { from: 'queue', to: 'service', interaction: 'takes', weight: 2, reason: 'A service takes messages off a queue and works through them.' },
-    { from: 'queue', to: 'job', interaction: 'takes', weight: 1, reason: 'A job can work through what a queue holds, once for each message.' },
-    { from: 'job', to: 'database', interaction: 'read-write', weight: 2, reason: 'A job reads what it needs and writes what it makes.' },
-    { from: 'job', to: 'fileStore', interaction: 'writes', weight: 1, reason: 'A job often leaves what it makes in a store of files.' },
-    { from: 'job', to: 'queue', interaction: 'sends', weight: 1, reason: 'A job hands what it made to a queue for another to take.' },
+    { from: 'loadBalancer', to: 'service', weight: 1, reason: 'A load balancer spreads requests over copies.' },
+    { from: 'service', to: 'database', weight: 3, reason: 'A service keeps its data in a database.' },
+    { from: 'service', to: 'cache', interaction: 'reads', weight: 2, reason: 'A cache takes the reads off a database.' },
+    { from: 'service', to: 'queue', interaction: 'sends', weight: 2, reason: 'A service hands work to a queue for later.' },
+    { from: 'service', to: 'externalSystem', weight: 1, reason: 'A service often needs a system run by others.' },
+    { from: 'queue', to: 'service', interaction: 'takes', weight: 2, reason: 'A service takes messages off a queue.' },
+    { from: 'queue', to: 'job', interaction: 'takes', weight: 1, reason: 'A job takes messages off a queue too.' },
+    { from: 'job', to: 'database', interaction: 'read-write', weight: 2, reason: 'A job reads what it needs, then writes.' },
+    { from: 'job', to: 'fileStore', interaction: 'writes', weight: 1, reason: 'A job leaves what it makes in files.' },
+    { from: 'job', to: 'queue', interaction: 'sends', weight: 1, reason: 'A job hands what it made to a queue.' },
   ],
 }

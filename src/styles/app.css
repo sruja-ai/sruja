@@ -1059,6 +1059,14 @@ kbd {
   overflow-wrap: anywhere;
 }
 
+/* Where the blocks panel is narrower, two lines hold too little of a reason to be worth reading, so it takes a third. */
+@media (width < 980px) {
+  .palette__group--next .palette__detail {
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+  }
+}
+
 .palette__empty {
   margin: 0;
   padding: 0 var(--space-8);

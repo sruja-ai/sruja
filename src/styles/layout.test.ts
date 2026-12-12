@@ -54,6 +54,16 @@ describe('the layout of the app shell', () => {
     expect(over('.canvas__minimap')).toMatch(/margin-right:\s*calc\(var\(--panel-w\) \+ var\(--space-16\)\);/)
   })
 
+  it('lets a suggestion\u2019s reason take a third line where the blocks panel is narrower', () => {
+    // Why a block is suggested is the point of suggesting it. Two lines of the narrow panel hold about 36 characters.
+    const lines = (clamp: number): string | undefined =>
+      sheet?.match(new RegExp(`\\.palette__group--next \\.palette__detail\\s*\\{[^}]*-webkit-line-clamp:\\s*${clamp};`))?.[0]
+    const narrow = sheet?.slice(sheet.indexOf('@media (width < 980px) {\n  .palette__group--next'))
+
+    expect(lines(2)).toBeDefined()
+    expect(narrow?.match(/-webkit-line-clamp:\s*3;/)).not.toBeNull()
+  })
+
   it('keeps the status line from running into itself on a narrow window, by giving up what is written elsewhere', () => {
     // The names of the other packs are in the Packs menu too, and the source stands beside the guide in the repository.
     const givenUp = sheet?.match(/@media \(width < 900px\)\s*\{\s*\.statusbar__packs,\s*\.statusbar__link--spare\s*\{[^}]*display: none;/)?.[0]

@@ -214,7 +214,7 @@
         },
         "type": {
           "type": "string",
-          "description": "What kind of block this is. Known types: service, database, fileStore, cache, queue, loadBalancer, user, externalSystem, client, job, group, note. \"group\" is a container for other blocks. Any other type loads as a generic block."
+          "description": "What kind of block this is. Known types: service, database, fileStore, cache, queue, loadBalancer, user, client, externalSystem, job, group, note. \"group\" is a container for other blocks. Any other type loads as a generic block."
         },
         "name": {
           "type": "string"
@@ -388,14 +388,14 @@
             ],
             "properties": {
               "type": {
-                "const": "externalSystem"
+                "const": "client"
               }
             }
           },
           "then": {
             "properties": {
               "props": {
-                "$ref": "#/$defs/props-externalSystem"
+                "$ref": "#/$defs/props-client"
               }
             }
           }
@@ -407,14 +407,14 @@
             ],
             "properties": {
               "type": {
-                "const": "client"
+                "const": "externalSystem"
               }
             }
           },
           "then": {
             "properties": {
               "props": {
-                "$ref": "#/$defs/props-client"
+                "$ref": "#/$defs/props-externalSystem"
               }
             }
           }
@@ -701,6 +701,12 @@
       "additionalProperties": true,
       "properties": {}
     },
+    "props-client": {
+      "type": "object",
+      "description": "Properties of this block or connection. A missing property takes the default for its type.",
+      "additionalProperties": true,
+      "properties": {}
+    },
     "props-externalSystem": {
       "type": "object",
       "description": "Properties of this block or connection. A missing property takes the default for its type.",
@@ -710,12 +716,6 @@
           "type": "boolean"
         }
       }
-    },
-    "props-client": {
-      "type": "object",
-      "description": "Properties of this block or connection. A missing property takes the default for its type.",
-      "additionalProperties": true,
-      "properties": {}
     },
     "props-job": {
       "type": "object",

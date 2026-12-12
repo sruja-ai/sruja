@@ -19,10 +19,10 @@ export const layers: readonly Layer[] = [
 /** What usually comes next, with the likeliest first among those that share a weight. */
 export const suggestions: readonly Suggestion[] = [
   // What brings data in from a source.
-  { from: '#source', to: 'datastream', weight: 3, reason: 'Datastream reads the changes made to a database.' },
+  { from: '#source', to: 'datastream', weight: 3, reason: 'Datastream reads a database\u2019s changes.' },
   { from: '#source', to: 'pubsub', weight: 2, reason: 'Pub/Sub receives events as they happen.' },
-  { from: '#source', to: 'storageTransferService', weight: 2, reason: 'Storage Transfer Service brings files over on a schedule.' },
-  { from: 'onPremisesSystem', to: 'datastream', weight: 3, reason: 'Change data capture reads a database without loading it.' },
+  { from: '#source', to: 'storageTransferService', weight: 2, reason: 'Brings files over on a schedule.' },
+  { from: 'onPremisesSystem', to: 'datastream', weight: 3, reason: 'Reads changes without loading the database.' },
   { from: 'eventProducer', to: 'pubsub', weight: 4, reason: 'Events are published to a topic.' },
   { from: 'fileDrop', to: 'storageTransferService', weight: 3, reason: 'Files arrive by transfer.' },
   { from: 'datastream', to: 'cloudStorage', weight: 3, reason: 'Change data lands in the raw zone.' },
@@ -30,17 +30,17 @@ export const suggestions: readonly Suggestion[] = [
   // Events in motion.
   { from: 'pubsub', to: 'dataflow', weight: 4, reason: 'Dataflow processes the events.' },
   { from: 'dataflow', to: 'cloudStorage', weight: 3, reason: 'Dataflow writes its results to the lake.' },
-  { from: 'dataflow', to: 'bigquery', weight: 3, reason: 'Dataflow writes its results to the warehouse.' },
+  { from: 'dataflow', to: 'bigquery', weight: 3, reason: 'Dataflow writes its results to BigQuery.' },
   // Working on what is stored.
   { from: 'cloudStorage', to: 'dataflow', weight: 3, reason: 'Dataflow transforms what is stored.' },
   { from: 'cloudStorage', to: 'bigquery', weight: 3, reason: 'BigQuery queries the files where they lie.' },
   { from: 'cloudStorage', to: 'dataproc', weight: 2, reason: 'Dataproc runs Spark jobs over the files.' },
-  { from: 'bigquery', to: 'looker', weight: 3, reason: 'Looker builds dashboards over the warehouse.' },
+  { from: 'bigquery', to: 'looker', weight: 3, reason: 'Looker shows what BigQuery holds.' },
   { from: 'bigquery', to: 'bigquerySqlTransform', weight: 2, reason: 'SQL reshapes the data inside the warehouse.' },
   { from: 'bigquery', to: 'notebook', weight: 2, reason: 'A notebook explores and models the data.' },
   { from: 'bigquery', to: 'vertexAi', weight: 2, reason: 'Vertex AI trains models on the data.' },
   { from: 'bigquery', to: 'apiApplication', weight: 1, reason: 'An API serves the data downstream.' },
-  { from: 'bigtable', to: 'apiApplication', weight: 2, reason: 'An application reads the store with low latency.' },
+  { from: 'bigtable', to: 'apiApplication', weight: 2, reason: 'An app reads the store with low latency.' },
   // What starts and watches.
   { from: 'cloudComposer', to: 'dataflow', weight: 3, reason: 'Composer runs the pipeline on a schedule.' },
   { from: 'cloudComposer', to: 'dataproc', weight: 3, reason: 'Composer runs the Spark jobs.' },
@@ -50,8 +50,8 @@ export const suggestions: readonly Suggestion[] = [
   { from: '#pipeline', to: 'monitoringLogging', weight: 1, reason: 'Someone is told when the pipeline stops.' },
   { from: '#pipeline', to: 'knowledgeCatalog', weight: 1, reason: 'Its lineage is recorded with the rest.' },
   // Protecting what is stored.
-  { from: '#stores-data', to: 'iam', weight: 2, reason: 'IAM decides who and what may read this store.' },
-  { from: '#stores-data', to: 'keyManagement', weight: 2, reason: 'Cloud KMS holds the keys that unlock the data.' },
+  { from: '#stores-data', to: 'iam', weight: 2, reason: 'IAM decides who may read this store.' },
+  { from: '#stores-data', to: 'keyManagement', weight: 2, reason: 'Cloud KMS holds the keys to the data.' },
 ]
 
 const zone = (id: string, name: string, parent: string): { id: string; type: 'group'; name: string; props: Props; parent: string } => ({

@@ -39,11 +39,11 @@ describe('the palette groups', () => {
     const groups = groupPalette(packs, ['queue', 'database'])
 
     expect(groups[0]).toEqual(['Recently used', [expect.objectContaining({ type: 'queue' }), expect.objectContaining({ type: 'database' })]])
-    expect(groups.slice(1).map(([category]) => category)).toEqual(['Compute', 'Data', 'Messaging', 'Traffic', 'People', 'External', 'Clients', 'Containers', 'Annotations'])
+    expect(groups.slice(1).map(([category]) => category)).toEqual(['Compute', 'Data', 'Messaging', 'Traffic', 'People', 'Clients', 'External', 'Containers', 'Annotations'])
   })
 
   it('leaves the group out when nothing was used lately, or when what was used is no longer in a pack', () => {
-    const every = ['Compute', 'Data', 'Messaging', 'Traffic', 'People', 'External', 'Clients', 'Containers', 'Annotations']
+    const every = ['Compute', 'Data', 'Messaging', 'Traffic', 'People', 'Clients', 'External', 'Containers', 'Annotations']
     expect(groupPalette(packs, []).map(([category]) => category)).toEqual(every)
     expect(groupPalette(packs, ['gone-away']).map(([category]) => category)).toEqual(every)
   })
