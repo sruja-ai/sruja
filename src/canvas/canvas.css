@@ -1538,7 +1538,9 @@
   flex: none;
   padding: 1px var(--space-8);
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--on-accent) 24%, transparent);
+  /* The pill's strong shade, which stands away from the words on it in every theme. The words' own colour stood towards them:
+     at 24% it left this count at 3.0:1 in the light theme, where 4.5 is the least. */
+  background: color-mix(in srgb, var(--accent-strong) 24%, transparent);
   font-size: var(--text-s);
   font-variant-numeric: tabular-nums;
 }

@@ -974,6 +974,15 @@ The rule of the pass made on 12 December: the look comes from `tokens.css` and f
 - **What the canvas measures stays a number.** The blocks, groups, notes, connections and bands are measured in the model before they are drawn, and a test holds the sizes together. A length there is not put on a step.
 - **Found while looking at the result: the key of an exported picture wrote one meaning of a line over the other.** The key set its entries in columns 200 wide, and the two meanings are about 260 and 250 wide, so a diagram with both kinds of connection had one written over the other in every picture exported from it. A part whose entries are sentences now has columns as wide as the longest, and a second entry goes under the first where there is not room for two. A test measures the distance between the two, and failed first.
 - **Found the same way, in the pictures made for the evaluation: a title of the key was written over the first row under it.** "BLOCKS" over the first kind of block, "LINES" over what a line means, in every picture exported with the key since the key was made. A title drew its line and the rows started on the same one. A title has a line of its own now, and a test holds the first thing under it a row below.
+- **The count on the pill that starts a talk stands on the pill's strong shade, and a test works
+  out its contrast from the tokens.** The count is a chip on the pill, shown when a diagram has
+  more than one scenario. The chip was a tint of the words' own colour, which stands towards the
+  words in every theme: the count read at 3.0:1 in the light theme, 4.33:1 in the dark and 4.39:1
+  in the projector, where 4.5:1 is the least for words that small. The strong shade stands away
+  from the words in every theme (deeper in the light and projector themes, lighter in the dark
+  one), and the count reads at 4.77:1, 7.09:1 and 8.12:1. The chip is as quiet against the pill
+  as it was. The test reads the colours of each theme from `tokens.css`, and holds the words of
+  the pill to the same least.
 
 ### The site
 

@@ -124,6 +124,34 @@ function weakRows(css: string, sheet: string): string[] {
     .map((rule) => `${sheet}: ${rule.selector} { grid-template-rows: ${rule.value} }`)
 }
 
+// The tokens, as text: the colours of each theme are read from them, as the sheets take them.
+const tokens: string = (import.meta.glob<string>(['./tokens.css'], { eager: true, query: '?raw', import: 'default' })['./tokens.css'] ??= '')
+
+/** The value of each custom property, by the selector of the rule that sets it. */
+function tokenValues(css: string): Record<string, Record<string, string>> {
+  const found: Record<string, Record<string, string>> = {}
+  for (const [, head, body] of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const values = (found[head?.trim() ?? ''] ??= {})
+    for (const [, name, value] of (body ?? '').matchAll(/(--[\w-]+):\s*([^;]+);/g)) if (name && value) values[name] = value.trim()
+  }
+  return found
+}
+
+/** A colour of six hex digits, as red, green and blue. */
+const rgb = (hex: string): [number, number, number] => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)) as [number, number, number]
+
+/** How bright a colour is to the eye, and from it the contrast between two, as the accessibility guidelines count them. */
+function luminance(colour: readonly number[]): number {
+  return colour.reduce((total, channel, at) => total + (channel / 255 <= 0.03928 ? channel / 255 / 12.92 : ((channel / 255 + 0.055) / 1.055) ** 2.4) * [0.2126, 0.7152, 0.0722][at]!, 0)
+}
+const contrast = (one: readonly number[], other: readonly number[]): number => {
+  const [brighter, darker] = [luminance(one), luminance(other)].sort((a, b) => b - a) as [number, number]
+  return (brighter + 0.05) / (darker + 0.05)
+}
+
+/** The value of a token in a theme: what that theme sets, or else what the root sets. */
+const tokenIn = (values: Record<string, Record<string, string>>, theme: string, name: string): string => values[`[data-theme='${theme}']`]?.[name] ?? values[':root']?.[name] ?? ''
+
 /** The sizes an icon is drawn at: beside small words, beside the usual words or in a compact control, in the usual button, and on show. */
 const ICON_SIZES = [12, 14, 16, 18]
 /** The marks drawn on a block on the canvas are part of the drawing, and are measured with it. */
@@ -184,6 +212,28 @@ describe('the look as a system', () => {
     expect(says('.present__flow', 'flex', '1 1 auto')).toBe(true)
     expect(says('.present__flow .text-input', 'min-width', '0')).toBe(true)
     expect(says('.present__tools', 'margin-left', 'auto')).toBe(true)
+  })
+
+  it('keeps the count on the pill that starts a talk readable in every theme, as the words of the pill are', () => {
+    // The count stands on a chip of the pill's strong shade, which stands away from the words in every theme. Until
+    // 12 December it was a chip of the words' own colour, which stands towards them: the count read at 3.0:1 in the
+    // light theme, where 4.5:1 is the least for words this small.
+    const values = tokenValues(tokens)
+    const canvas = Object.entries(sheets).find(([path]) => path.endsWith('canvas.css'))?.[1] ?? ''
+    const chip = declarations(canvas, 'canvas.css').find((rule) => rule.selector === '.canvas-play__count' && rule.property === 'background')
+    const mixed = /color-mix\(in srgb, var\((--[\w-]+)\) (\d+)%/.exec(chip?.value ?? '')
+    expect(mixed).not.toBeNull()
+
+    for (const theme of ['light', 'dark', 'projector']) {
+      const accent = rgb(tokenIn(values, theme, '--accent'))
+      const words = rgb(tokenIn(values, theme, '--on-accent'))
+      const tint = rgb(tokenIn(values, theme, mixed?.[1] ?? ''))
+      const share = Number(mixed?.[2]) / 100
+      const under = tint.map((channel, at) => channel * share + accent[at]! * (1 - share))
+
+      expect(contrast(words, accent), `${theme}, the words of the pill`).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(words, under), `${theme}, the count`).toBeGreaterThanOrEqual(4.5)
+    }
   })
 
   it('draws an icon at one of four sizes', () => {
