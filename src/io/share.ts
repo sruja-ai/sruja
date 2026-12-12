@@ -1,0 +1,166 @@
+import { KEY_AS_LINK, freshLinkText } from './shareCrypto.ts'
+import { EDIT_HEADER, PROOF_HEADER, SHARE_ID, sharePath } from './shareProtocol.ts'
+
+/*
+ * The app's side of sharing: the shape of a link, and what is said to the share service. A link carries the name of a
+ * share and the key that opens it after the # of the page's address, which a browser sends to no server. The service
+ * is set for a build. Where none is, no link is offered.
+ */
+
+export type SharedLink = { id: string; key: string }
+
+/** A service's address as it is asked: with nothing after its last slash, which each path brings itself. */
+const tidy = (at: string): string => at.trim().replace(/\/+$/, '')
+
+/** The share service this build talks to, or nothing where none is set up. */
+const BUILT_SERVICE = tidy((import.meta.env.VITE_SHARE_SERVICE as string | undefined) ?? '')
+
+let service: string = BUILT_SERVICE
+
+/** Names the share service the app talks to. A test sets its own; with null, the one this build was given. */
+export function shareServiceIs(at: string | null): void {
+  service = tidy(at ?? BUILT_SERVICE)
+}
+
+/**
+ * Whether a link can be made and opened here: a service is set up, at an address a word can be sent to, and this page
+ * can seal. Over plain HTTP a word could be read on the way, so only this machine may be plain: the service, run from here.
+ */
+export function sharingOn(at: string = service): boolean {
+  if (at === '' || typeof globalThis.crypto?.subtle === 'undefined') return false
+  try {
+    const { protocol, hostname } = new URL(at)
+    const here = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]'
+    return protocol === 'https:' || (protocol === 'http:' && here)
+  } catch {
+    return false
+  }
+}
+
+/** A new name for a share: twelve bytes that no other share will have. */
+export const newShareId = (): string => freshLinkText(12)
+
+/** A new word for a share: thirty-two bytes, kept in this browser and sent only to the service. */
+export const newShareWord = (): string => freshLinkText(32)
+
+/** The link for a share: this page, with the share and its key after the #. Whatever followed the # is replaced. */
+export function linkTo(page: string, share: SharedLink): string {
+  const { origin, pathname, search } = new URL(page)
+  return `${origin}${pathname}${search}#s=${share.id}&k=${share.key}`
+}
+
+/** The share a page's address names after its #, or null where it names none or one that is not whole. */
+export function sharedLinkIn(hash: string): SharedLink | null {
+  const asked = new URLSearchParams(hash.replace(/^#/, ''))
+  const id = asked.get('s')
+  const key = asked.get('k')
+  return id && key && SHARE_ID.test(id) && KEY_AS_LINK.test(key) ? { id, key } : null
+}
+
+/** How the service says it kept or gave nothing. With `no-answer` nothing did; with `bad-answer` something did that will not read. */
+export type Refusal = 'name' | 'word' | 'origin' | 'proof' | 'setup' | 'size' | 'often' | 'none' | 'empty' | 'unknown' | 'no-answer' | 'bad-answer'
+
+const REFUSALS: readonly Refusal[] = ['name', 'word', 'origin', 'proof', 'setup', 'size', 'often', 'none', 'empty', 'unknown']
+
+export type Reply<T> = { ok: true; value: T } | { ok: false; reason: Refusal }
+
+/**
+ * What is said when nothing came of asking the service: for a link that was being made, one that was being opened, or
+ * one that was being stopped. It is said in the words of what happened, and of what to do next.
+ */
+export function whyNot(reason: Refusal, about: 'link' | 'open' | 'stop'): string {
+  switch (reason) {
+    case 'none':
+      return about === 'open' ? 'This link opens nothing. The share may have run out, or been stopped.' : 'There was no share left to take away.'
+    case 'no-answer':
+      return about === 'open' ? 'The share service did not answer. Try the link again in a moment.' : `The share service did not answer. ${about === 'link' ? 'Nothing was sent' : 'The link may still work'}.`
+    case 'proof':
+      return 'The check that a person asked did not hold. Try once more.'
+    case 'often':
+      return 'Many links have been made from this address in a minute. Wait a moment, then try again.'
+    case 'size':
+      return 'This diagram is larger than a link can hold. Download it and send the file instead.'
+    case 'word':
+      return about === 'stop' ? 'The share service would not take this one away.' : 'This link can no longer be changed from here. Stop it and make a new one.'
+    case 'setup':
+      return 'The share service is not set up completely. Whoever runs it needs to look at it.'
+    case 'origin':
+      return 'This page is not one the share service takes from.'
+    default:
+      return `The share service answered in a way this app cannot read. ${about === 'link' ? 'Nothing was kept' : 'Try again in a moment'}.`
+  }
+}
+
+export type ShareConfig = {
+  /** The key of the check the service wants proof of a person from, or null where it asks for none. */
+  turnstile: string | null
+  maxBytes: number
+  days: number
+}
+
+let fetcher: typeof fetch = (input, init) => globalThis.fetch(input, init)
+
+/** Names what asks the share service for the app. A test puts a stand-in in place of the line. */
+export function shareFetchIs(replacement: typeof fetch): void {
+  fetcher = replacement
+}
+
+// How long to wait for each kind of answer before giving up, in milliseconds. A put carries the most and waits longest.
+const WAIT_ASK = 10_000
+const WAIT_READ = 20_000
+const WAIT_SEND = 60_000
+
+async function ask(path: string, init: RequestInit, wait: number): Promise<Response | Refusal> {
+  if (service === '') return 'no-answer'
+  try {
+    return await fetcher(`${service}${path}`, { ...init, signal: AbortSignal.timeout(wait) })
+  } catch {
+    return 'no-answer'
+  }
+}
+
+/** What the service said, where it said one of the things it is known to say. */
+async function refusal(response: Response): Promise<Refusal> {
+  const said = (await response.json().catch(() => null)) as { error?: unknown } | null
+  return REFUSALS.find((reason) => said?.error === reason) ?? 'bad-answer'
+}
+
+/** Asks what the service wants and allows. */
+export async function askShareService(): Promise<Reply<ShareConfig>> {
+  const response = await ask('/config', { method: 'GET' }, WAIT_ASK)
+  if (typeof response === 'string') return { ok: false, reason: response }
+  if (!response.ok) return { ok: false, reason: await refusal(response) }
+  const said = (await response.json().catch(() => null)) as Partial<ShareConfig> | null
+  if (!said || typeof said.maxBytes !== 'number' || typeof said.days !== 'number') return { ok: false, reason: 'bad-answer' }
+  return { ok: true, value: { turnstile: typeof said.turnstile === 'string' ? said.turnstile : null, maxBytes: said.maxBytes, days: said.days } }
+}
+
+/** Brings back what is kept under a share's name, sealed. */
+export async function fetchShare(id: string): Promise<Reply<Uint8Array<ArrayBuffer>>> {
+  const response = await ask(sharePath(id), { method: 'GET' }, WAIT_READ)
+  if (typeof response === 'string') return { ok: false, reason: response }
+  if (!response.ok) return { ok: false, reason: await refusal(response) }
+  return { ok: true, value: new Uint8Array(await response.arrayBuffer()) }
+}
+
+/** Asks for sealed bytes to be kept under a share's name, on its word. `proof` is what the service asked for, where it did. */
+export async function sendShare(share: { id: string; bytes: Uint8Array<ArrayBuffer>; word: string }, proof: string | null): Promise<Reply<{ expiresAt: string }>> {
+  const response = await ask(
+    sharePath(share.id),
+    { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream', [EDIT_HEADER]: share.word, ...(proof ? { [PROOF_HEADER]: proof } : {}) }, body: share.bytes },
+    WAIT_SEND,
+  )
+  if (typeof response === 'string') return { ok: false, reason: response }
+  if (!response.ok) return { ok: false, reason: await refusal(response) }
+  const said = (await response.json().catch(() => null)) as { expiresAt?: unknown } | null
+  return typeof said?.expiresAt === 'string' ? { ok: true, value: { expiresAt: said.expiresAt } } : { ok: false, reason: 'bad-answer' }
+}
+
+/** Asks for a share to be taken away, on its word. */
+export async function endShare(id: string, word: string): Promise<Reply<undefined>> {
+  const response = await ask(sharePath(id), { method: 'DELETE', headers: { [EDIT_HEADER]: word } }, WAIT_READ)
+  if (typeof response === 'string') return { ok: false, reason: response }
+  // Gone is what was wanted, so a share that is not there is as good as one taken away now.
+  if (response.status === 404) return { ok: true, value: undefined }
+  return response.ok ? { ok: true, value: undefined } : { ok: false, reason: await refusal(response) }
+}
