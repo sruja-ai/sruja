@@ -34,7 +34,6 @@ export type Waiting = {
 }
 
 export const WAITING: readonly Waiting[] = [
-  { said: 'Retries stacked on retries along one path', rule: 'core-retry-amplification' },
   { said: 'One database written by several services', rule: 'core-shared-database' },
   { said: 'A change written to a database and to a queue', rule: 'core-dual-write' },
 ]
