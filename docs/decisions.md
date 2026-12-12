@@ -113,6 +113,13 @@ The brief asked for the simplest option, recorded here.
 - **It is saved 400 ms after a change**, and again when the page is closed.
 - **Nothing is saved before a diagram is open**, so a start that goes wrong cannot write an empty
   diagram over what was saved.
+- **A browser that gives a page no storage stops nothing.** One set to block what sites keep, as
+  Chrome and Firefox can be, throws at the reading of `localStorage` itself, and of `sessionStorage`,
+  before any method of either is reached. Both are read in one place that expects this, and where
+  there is none a storage that reads as empty and takes nothing stands in: the app starts fresh, the
+  light says "Not saved", and the message offers the diagram as a file. Until 12 December every
+  function that saves read the browser's storage for itself, before anything could catch it, and in
+  such a browser the app stayed on "Restoring your diagram…" for good.
 - **The last save that held any blocks is kept one step back**, under `sruja:previous`. When
   everything saved is empty, start-up offers to open it. A saved diagram that does not hold together
   is set aside under `sruja:unreadable`, with a message, and never wiped.

@@ -1,6 +1,7 @@
 import { isBag } from '../model/guards.ts'
 import type { Model } from '../model/types.ts'
 import { emptyHistory } from './history.ts'
+import { readStorage } from '../io/storage.ts'
 import type { History } from './history.ts'
 
 /*
@@ -22,13 +23,14 @@ export type UndoStorage = Pick<globalThis.Storage, 'getItem' | 'setItem'>
 
 /**
  * The storage of the tab: the browser's own, a stand-in given by a test, or none at all when a test
- * gives none. Outside a browser there is none.
+ * gives none. Outside a browser there is none, and in one that blocks what sites keep it throws to
+ * be read, which reads the same.
  */
 let given: UndoStorage | null | undefined
 export function useUndoStorage(where: UndoStorage | null): void {
   given = where
 }
-const storage = (): UndoStorage | null => (given === undefined ? (typeof sessionStorage === 'undefined' ? null : sessionStorage) : given)
+const storage = (): UndoStorage | null => (given === undefined ? readStorage(() => sessionStorage) : given)
 
 /** Keeps the steps back for a diagram. When it has none, what was kept for another diagram goes. */
 export function keepUndo(diagramId: string, history: History): void {

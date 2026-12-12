@@ -11,7 +11,7 @@ import { openOf, summariesOf, viewToShow, without } from './diagrams.ts'
 import type { Start } from '../state/diagrams.ts'
 import { packRefsOf, tellLeftOut } from './importExport.ts'
 import { sharedLinkIn } from './share.ts'
-import { adoptEarlierSave, blockCount, loadSaved, newDiagramId, previousSaved, saveSaved, serializeSaved, stashUnreadable, UNTITLED_DIAGRAM } from './storage.ts'
+import { adoptEarlierSave, blockCount, loadSaved, newDiagramId, pageStorage, previousSaved, saveSaved, serializeSaved, stashUnreadable, UNTITLED_DIAGRAM } from './storage.ts'
 import type { Prefs, Saved, StorageLike, Stop, StoredDiagram } from './storage.ts'
 import { UNREADABLE_KEY } from './storage.ts'
 
@@ -37,7 +37,7 @@ const fresh = (prefs: Prefs = {}): Startup => ({ id: newDiagramId(), name: UNTIT
  * be read, or that no longer holds together, is set aside rather than erased: a copy of
  * everything as it was saved is kept, the person is told, and the next diagram is opened instead.
  */
-export async function restore(storage: StorageLike = localStorage, registry: Registry = packRegistry): Promise<Startup> {
+export async function restore(storage: StorageLike = pageStorage(), registry: Registry = packRegistry): Promise<Startup> {
   adoptEarlierSave(storage)
   const start = await restoreSaved(storage, registry)
   await offerKeptSave(storage, registry)

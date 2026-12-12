@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { StorageLike } from './storage.ts'
 import { SHARES_KEY, forgetShare, mark, noteShare, shareOf } from './shareRecords.ts'
 import type { ShareRecord } from './shareRecords.ts'
+import { refusePageStorage } from '../testing/pageStorage.ts'
 
 function fakeStorage(): StorageLike & { entries: Map<string, string> } {
   const entries = new Map<string, string>()
@@ -98,6 +99,18 @@ describe('the links this browser made', () => {
 
     expect(storage.entries.has(SHARES_KEY)).toBe(true)
     expect(SHARES_KEY.startsWith('sruja:')).toBe(true)
+  })
+
+  it('finds no share, and keeps none, when the browser gives a page no storage', () => {
+    // As Chrome and Firefox do when set to block what sites keep: the reading of the storage itself throws.
+    const giveBack = refusePageStorage()
+    try {
+      expect(shareOf('d1')).toBeNull()
+      expect(noteShare('d1', record)).toBe(false)
+      expect(() => forgetShare('d1')).not.toThrow()
+    } finally {
+      giveBack()
+    }
   })
 })
 
