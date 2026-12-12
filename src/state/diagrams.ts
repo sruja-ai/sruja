@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { Viewport } from '@xyflow/react'
-import { downloadDiagrams, importDiagram, tellLeftOut } from '../io/importExport.ts'
+import { downloadDiagram, downloadDiagrams, importDiagram, tellLeftOut } from '../io/importExport.ts'
 import type { ImportResult } from '../io/importExport.ts'
 import { endShare, fetchShare, linkTo, newShareId, newShareWord, sendShare, whyNot } from '../io/share.ts'
 import type { Refusal, SharedLink } from '../io/share.ts'
@@ -21,7 +21,7 @@ import {
   viewToShow,
   without,
 } from '../io/diagrams.ts'
-import { DEFAULT_VIEWPORT, UNTITLED_DIAGRAM, loadSaved, newDiagramId, pageStorage, saveSaved } from '../io/storage.ts'
+import { DEFAULT_VIEWPORT, NOT_KEPT, UNTITLED_DIAGRAM, loadSaved, newDiagramId, pageStorage, saveSaved } from '../io/storage.ts'
 import type { DiagramSummary, Saved, StorageLike, StoredDiagram } from '../io/storage.ts'
 import type { Stop } from '../io/storage.ts'
 import { describeLeftOut } from '../packs/registry.ts'
@@ -124,9 +124,13 @@ const NOTHING_SAVED: Saved = { version: 2, open: null, prefs: {}, diagrams: [] }
 const read = (): Saved => loadSaved(storage()).saved ?? NOTHING_SAVED
 
 function write(saved: Saved): void {
+  // In the words of the save after a change, with the same action, so that where both have something to say there is one
+  // message. About the browser and not about a diagram, so it is not taken away with the messages of the diagram on screen.
   if (!saveSaved(saved, storage())) {
-    // About the browser and not about a diagram, so it is not taken away with the messages of the diagram on screen.
-    useUi.getState().toast('error', 'This browser could not keep the diagrams. It may be full, or in a private mode that keeps nothing.', { stays: true })
+    useUi.getState().toast('error', NOT_KEPT, {
+      action: { label: 'Download it', run: () => downloadDiagram(useDiagram.getState().model, useDiagrams.getState().name) },
+      stays: true,
+    })
   }
 }
 

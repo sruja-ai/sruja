@@ -200,6 +200,13 @@ export function pageStorage(): StorageLike {
   return readStorage(() => localStorage) ?? NO_STORAGE
 }
 
+/**
+ * What is said when the browser could not keep what is on screen: by the save after a change, and by the diagrams when
+ * they write their list. One message for one cause, in the same words, so that the second saying takes the first one's
+ * place instead of standing beside it.
+ */
+export const NOT_KEPT = 'This browser could not save the diagram. It may be full, or in a private mode that keeps nothing.'
+
 /** Storage can be full, or refuse a write, as a private mode may. The app still works; it just does not remember. */
 function safely<T>(attempt: () => T): T | null {
   try {
