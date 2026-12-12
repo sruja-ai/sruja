@@ -1,0 +1,146 @@
+import { describe, expect, it } from 'vitest'
+import { askedBy, edge, model, node, openedTrap } from '../../../testing/fixtures.ts'
+
+const rule = 'core-timeout-budget'
+const targets = (m: ReturnType<typeof model>) => askedBy(rule, m).map((f) => f.targetId)
+const asked = (m: ReturnType<typeof model>) => askedBy(rule, m).map((f) => [f.targetId, f.why])
+
+/** What is said of every call that outlasts its caller, after the words that give the two times. */
+const WHY = 'The caller gives up first, and every attempt after that is work nobody is waiting for.'
+const SUGGESTED = 'Give this call a timeout that leaves room for its retries within what the caller waits, or have the caller wait longer.'
+
+describe(rule, () => {
+  it('asks what happens when a call, with its retries, can take longer than its caller waits', () => {
+    const findings = askedBy(rule, model([node('a', 'service'), node('b', 'service'), node('c', 'service')], [edge('a', 'b', { timeoutMs: 100 }), edge('b', 'c', { timeoutMs: 60000, retries: 3 })]))
+
+    expect(findings.map((f) => [f.ruleId, f.severity, f.targetId, f.question, f.suggestion])).toEqual([
+      [
+        'core-timeout-budget',
+        'warn',
+        'b->c',
+        'What happens if this call takes longer than its caller waits?',
+        SUGGESTED,
+      ],
+    ])
+    expect(findings[0]?.why).toBe(`With its 3 retries, this call can take up to 4 min, and a waits only 100 ms for b. ${WHY}`)
+  })
+
+  it('is quiet when the call fits within what the caller waits', () => {
+    const fits = model([node('a', 'service'), node('b', 'service'), node('c', 'service')], [edge('a', 'b', { timeoutMs: 500 }), edge('b', 'c', { timeoutMs: 100, retries: 3 })])
+
+    // 100 ms four times is 400, under 500.
+    expect(targets(fits)).toEqual([])
+  })
+
+  it('counts the retries, and asks only once they take the call past what the caller waits', () => {
+    const equal = model([node('a', 'service'), node('b', 'service'), node('c', 'service')], [edge('a', 'b', { timeoutMs: 500 }), edge('b', 'c', { timeoutMs: 100, retries: 4 })])
+    const over = model([node('a', 'service'), node('b', 'service'), node('c', 'service')], [edge('a', 'b', { timeoutMs: 500 }), edge('b', 'c', { timeoutMs: 100, retries: 5 })])
+
+    // 100 ms five times is 500, which is not past 500. Six times is.
+    expect(targets(equal)).toEqual([])
+    expect(asked(over)).toEqual([['b->c', `With its 5 retries, this call can take up to 600 ms, and a waits only 500 ms for b. ${WHY}`]])
+  })
+
+  it('is quiet when either timeout is empty, since neither time has been chosen', () => {
+    const incoming = model([node('a', 'service'), node('b', 'service'), node('c', 'service')], [edge('a', 'b'), edge('b', 'c', { timeoutMs: 60000 })])
+    const outgoing = model([node('a', 'service'), node('b', 'service'), node('c', 'service')], [edge('a', 'b', { timeoutMs: 100 }), edge('b', 'c')])
+
+    expect(targets(incoming)).toEqual([])
+    expect(targets(outgoing)).toEqual([])
+  })
+
+  // No timeout at all is asked about by the question on hanging.
+  it('is quiet when either timeout is 0', () => {
+    const incoming = model([node('a', 'service'), node('b', 'service'), node('c', 'service')], [edge('a', 'b', { timeoutMs: 0 }), edge('b', 'c', { timeoutMs: 60000 })])
+    const outgoing = model([node('a', 'service'), node('b', 'service'), node('c', 'service')], [edge('a', 'b', { timeoutMs: 100 }), edge('b', 'c', { timeoutMs: 0 })])
+
+    expect(targets(incoming)).toEqual([])
+    expect(targets(outgoing)).toEqual([])
+  })
+
+  it('asks of each call that outlasts what several callers wait, when they all wait the same', () => {
+    const callers = model(
+      [node('one', 'service'), node('two', 'service'), node('b', 'service'), node('c', 'service'), node('d', 'service')],
+      [edge('one', 'b', { timeoutMs: 100 }), edge('two', 'b', { timeoutMs: 100 }), edge('b', 'c', { timeoutMs: 1000 }), edge('b', 'd', { timeoutMs: 400 })],
+    )
+
+    expect(asked(callers)).toEqual([
+      ['b->c', `This call can take up to 1 s, and no caller of b waits more than 100 ms for it. ${WHY}`],
+      ['b->d', `This call can take up to 400 ms, and no caller of b waits more than 100 ms for it. ${WHY}`],
+    ])
+  })
+
+  it('asks of a call that outlasts every caller, though one waits longer than the rest', () => {
+    const findings = askedBy(
+      rule,
+      model([node('patient', 'service'), node('hasty', 'service'), node('b', 'service'), node('c', 'service')], [
+        edge('patient', 'b', { timeoutMs: 5000 }),
+        edge('hasty', 'b', { timeoutMs: 100 }),
+        edge('b', 'c', { timeoutMs: 10000 }),
+      ]),
+    )
+
+    expect(findings.map((f) => [f.severity, f.targetId, f.why, f.suggestion])).toEqual([
+      ['warn', 'b->c', `This call can take up to 10 s, and no caller of b waits more than 5 s for it. ${WHY}`, SUGGESTED],
+    ])
+  })
+
+  // Found in three of the twenty drawings: a block asked about a call that only its least patient caller never makes.
+  it('asks gently of a call that outlasts only the least patient of several callers, and says what the drawing does not', () => {
+    const findings = askedBy(
+      rule,
+      model([node('patient', 'service'), node('hasty', 'service'), node('b', 'service'), node('c', 'service')], [
+        edge('patient', 'b', { timeoutMs: 5000 }),
+        edge('hasty', 'b', { timeoutMs: 100 }),
+        edge('b', 'c', { timeoutMs: 1000 }),
+      ]),
+    )
+
+    expect(findings.map((f) => [f.severity, f.targetId, f.why, f.suggestion])).toEqual([
+      [
+        'info',
+        'b->c',
+        'This call can take up to 1 s, and hasty waits only 100 ms for b, though patient waits 5 s. Nothing in the drawing says whose requests come this far. If hasty\u2019s do, hasty gives up first, and every attempt after that is work nobody is waiting for.',
+        'Check whether hasty\u2019s requests come this far. If they do, give this call a timeout that leaves room within what hasty waits. If not, put this question aside.',
+      ],
+    ])
+  })
+
+  it('is quiet when a call fits within what every caller waits', () => {
+    const within = model([node('patient', 'service'), node('hasty', 'service'), node('b', 'service'), node('c', 'service')], [
+      edge('patient', 'b', { timeoutMs: 5000 }),
+      edge('hasty', 'b', { timeoutMs: 1000 }),
+      edge('b', 'c', { timeoutMs: 1000 }),
+    ])
+
+    expect(targets(within)).toEqual([])
+  })
+
+  it('asks nothing of a block that nothing calls within a chosen time', () => {
+    expect(targets(model([node('b', 'service'), node('c', 'service')], [edge('b', 'c', { timeoutMs: 60000 })]))).toEqual([])
+  })
+
+  it('counts a read and a write as calls, and not a message or a stream', () => {
+    const toQueue = model([node('a', 'service'), node('b', 'service'), node('q', 'queue')], [edge('a', 'b', { timeoutMs: 100 }), edge('b', 'q', { interaction: 'sends', timeoutMs: 60000 })])
+    const toStream = model([node('a', 'service'), node('b', 'service'), node('c', 'service')], [edge('a', 'b', { timeoutMs: 100 }), edge('b', 'c', { interaction: 'stream', timeoutMs: 60000 })])
+    const toStore = model([node('a', 'service'), node('b', 'service'), node('db', 'database')], [edge('a', 'b', { timeoutMs: 100 }), edge('b', 'db', { interaction: 'writes', timeoutMs: 60000 })])
+
+    expect(targets(toQueue)).toEqual([])
+    expect(targets(toStream)).toEqual([])
+    expect(targets(toStore)).toEqual(['b->db'])
+  })
+
+  it('asks nothing of a load balancer or a client app in the middle, which wait on their own settings', () => {
+    const balancer = model([node('app', 'client'), node('lb', 'loadBalancer'), node('svc', 'service')], [edge('app', 'lb', { timeoutMs: 100 }), edge('lb', 'svc', { timeoutMs: 60000 })])
+
+    expect(targets(balancer)).toEqual([])
+  })
+
+  // Both of Service B's waiting calls can outlast it: the long one to Service C, and its write to the database.
+  it('asks about the two calls of the trap drawing that outlast what their caller waits', async () => {
+    expect(asked(await openedTrap())).toEqual([
+      ['e4', `With its 3 retries, this call can take up to 4 min, and Service A waits only 100 ms for Service B. ${WHY}`],
+      ['e7', `This call can take up to 500 ms, and Service A waits only 100 ms for Service B. ${WHY}`],
+    ])
+  })
+})
