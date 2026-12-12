@@ -1,0 +1,207 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "c",
+      "type": "client",
+      "name": "Mobile app",
+      "props": {}
+    },
+    {
+      "id": "lb",
+      "type": "loadBalancer",
+      "name": "Single load balancer",
+      "props": {
+        "instances": 1
+      }
+    },
+    {
+      "id": "a",
+      "type": "service",
+      "name": "Service A",
+      "props": {
+        "instances": 3,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "b",
+      "type": "service",
+      "name": "Service B",
+      "props": {
+        "instances": 3,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "cc",
+      "type": "service",
+      "name": "Service C",
+      "props": {
+        "instances": 3,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "d",
+      "type": "database",
+      "name": "Shared DB",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      }
+    },
+    {
+      "id": "k",
+      "type": "queue",
+      "name": "Events",
+      "props": {
+        "consumers": 3,
+        "deadLetter": true
+      }
+    },
+    {
+      "id": "bal",
+      "type": "cache",
+      "name": "Account balance cache",
+      "props": {
+        "instances": 3,
+        "ttlSeconds": 86400
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e0",
+      "from": "c",
+      "to": "d",
+      "props": {
+        "interaction": "read-write",
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false
+      }
+    },
+    {
+      "id": "e1",
+      "from": "c",
+      "to": "lb",
+      "props": {
+        "interaction": "call",
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false
+      }
+    },
+    {
+      "id": "e2",
+      "from": "lb",
+      "to": "a",
+      "props": {
+        "interaction": "call",
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false
+      }
+    },
+    {
+      "id": "e3",
+      "from": "a",
+      "to": "b",
+      "props": {
+        "interaction": "call",
+        "call": "sync",
+        "timeoutMs": 100,
+        "retries": 3,
+        "circuitBreaker": true,
+        "idempotent": true
+      }
+    },
+    {
+      "id": "e4",
+      "from": "b",
+      "to": "cc",
+      "props": {
+        "interaction": "call",
+        "call": "sync",
+        "timeoutMs": 60000,
+        "retries": 3,
+        "circuitBreaker": true,
+        "idempotent": true
+      }
+    },
+    {
+      "id": "e5",
+      "from": "cc",
+      "to": "a",
+      "props": {
+        "interaction": "call",
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false
+      }
+    },
+    {
+      "id": "e6",
+      "from": "a",
+      "to": "d",
+      "props": {
+        "interaction": "writes",
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false
+      }
+    },
+    {
+      "id": "e7",
+      "from": "b",
+      "to": "d",
+      "props": {
+        "interaction": "writes",
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false
+      }
+    },
+    {
+      "id": "e8",
+      "from": "a",
+      "to": "k",
+      "props": {
+        "interaction": "sends",
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false
+      }
+    },
+    {
+      "id": "e9",
+      "from": "a",
+      "to": "bal",
+      "props": {
+        "interaction": "reads",
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false
+      }
+    }
+  ],
+  "packs": [
+    {
+      "id": "core",
+      "version": "1.0.0"
+    }
+  ]
+}
