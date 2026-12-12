@@ -10,7 +10,7 @@ The picture is the app's own export of the drawing, with its key. Open it to rea
 | --- | --- | --- | --- | --- | --- |
 | First, with the app as it was | 29 | 41 | 10 | 3 | 10 |
 | Second, with the app after its first changes | 29 | 41 | 11 | 6 | 7 |
-| Second, as the app asks now | 29 | 41 | 8 (High 0, Consider 6, Info 2) | 5 | 4 |
+| Second, at the third pass | 29 | 41 | 8 (High 0, Consider 6, Info 2) | 5 | 4 |
 
 ## What was drawn
 
@@ -173,7 +173,7 @@ What a reviewer would ask that nothing asked (full list in the drawing's `missin
 
 First drawing, as reviewed then: **10 questions** (3 High, 7 Consider), **3 cards**, **10 marked
 noise, 0 kept** — every question the tool then knew misfired against a batch system. The same first
-drawing re-reviewed by the tool as it is now: **13 questions** (High 3, Consider 10), **5 cards**,
+drawing re-reviewed by the tool at the third pass: **13 questions** (High 3, Consider 10), **5 cards**,
 the same 10 old misfires plus two goes-through-twice questions and the scheduler state question.
 This second drawing: **11 questions** (High 3, Consider 6, Info 2), **6 cards, 7 marked noise, 4
 kept**. (After the tool changed again, as the drawing stands now: **8 questions — High 0, Consider

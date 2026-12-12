@@ -10,7 +10,7 @@ The picture is the app's own export of the drawing, with its key. Open it to rea
 | --- | --- | --- | --- | --- | --- |
 | First, with the app as it was | 38 | 43 | 3 | 2 | 1 |
 | Second, with the app after its first changes | 41 | 46 | 8 | 4 | 1 |
-| Second, as the app asks now | 41 | 46 | 10 (High 0, Consider 8, Info 2) | 5 | 1 |
+| Second, at the third pass | 41 | 46 | 10 (High 0, Consider 8, Info 2) | 5 | 1 |
 
 ## What was drawn
 
@@ -145,7 +145,7 @@ property absorbs that, which is the change working as intended.
 ## Before and after
 
 Numbers: first drawing under the old tool — 3 questions (0 High), 2 cards, 1 noise. First drawing
-re-reviewed by the tool as it is now — 10 questions (0 High, 10 Consider), 4 cards, 1 noise. Second
+re-reviewed by the tool at the third pass — 10 questions (0 High, 10 Consider), 4 cards, 1 noise. Second
 drawing — 8 questions (0 High, 8 Consider), 4 cards, 1 noise, of which I keep 7. After the tool
 changed again — judged by another agent — 10 questions (0 High, 8 Consider, 2 Info), 5 cards,
 1 noise; both of the new questions are kept, so 9 of the 10 (see the last section).
@@ -180,7 +180,7 @@ honest drawing has neither, so the review of this platform still opens with noth
 ## After the tool changed again
 
 This pass was judged by a different agent than the one that drew the system: the drawing was put
-through the review twice, once as the tool stood when it was drawn and once as it is now, and only
+through the review twice, once as the tool stood when it was drawn and once at the third pass, and only
 the questions that are new or have changed were judged. Every mark the first drawer made still
 matches a question, so none was removed; the one noise mark, on Delivery records, stands.
 

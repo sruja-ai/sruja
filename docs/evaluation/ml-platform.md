@@ -10,7 +10,7 @@ The picture is the app's own export of the drawing, with its key. Open it to rea
 | --- | --- | --- | --- | --- | --- |
 | First, with the app as it was | 25 | 34 | 4 | 2 | 3 |
 | Second, with the app after its first changes | 26 | 37 | 7 | 4 | 3 |
-| Second, as the app asks now | 26 | 37 | 8 (High 0, Consider 8, Info 0) | 4 | 3 |
+| Second, at the third pass | 26 | 37 | 8 (High 0, Consider 8, Info 0) | 4 | 3 |
 
 ## What was drawn
 
@@ -156,7 +156,7 @@ The seven that stayed silent:
 ## Before and after
 
 Numbers: first drawing under the old tool — 4 questions (0 High), 2 cards, 3 noise. First drawing
-re-reviewed by the tool as it is now — 10 questions (0 High, 10 Consider), 4 cards, 3 noise. Second
+re-reviewed by the tool at the third pass — 10 questions (0 High, 10 Consider), 4 cards, 3 noise. Second
 drawing — 7 questions (0 High, 7 Consider), 4 cards, 3 noise, of which I keep 4. After the tool
 changed again — judged by another agent — 8 questions (0 High, 8 Consider), 4 cards, 3 noise; the
 one new question is kept, so 5 of the 8 (see the last section).
@@ -195,7 +195,7 @@ readers), so the same question now fires for a partly different, unspoken reason
 ## After the tool changed again
 
 This pass was judged by a different agent than the one that drew the system: the drawing was put
-through the review twice, once as the tool stood when it was drawn and once as it is now, and only
+through the review twice, once as the tool stood when it was drawn and once at the third pass, and only
 the questions that are new or have changed were judged. All three of the first drawer's noise marks
 still match a question, so none was removed.
 
