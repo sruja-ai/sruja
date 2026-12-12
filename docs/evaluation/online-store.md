@@ -10,7 +10,7 @@ The picture is the app's own export of the drawing, with its key. Open it to rea
 | --- | --- | --- | --- | --- | --- |
 | First, with the app as it was | 38 | 50 | 8 | 2 | 2 |
 | Second, with the app after its first changes | 45 | 60 | 11 | 3 | 2 |
-| Second, as the app asks now | 45 | 60 | 12 (High 0, Consider 11, Info 1) | 4 | 2 |
+| Second, at the third pass | 45 | 60 | 12 (High 0, Consider 11, Info 1) | 4 | 2 |
 
 ## What was drawn
 
@@ -146,7 +146,7 @@ cannot say whether they would be good questions where the conditions hold.
 ## Before and after
 
 First drawing as reviewed then: **8 questions, 2 cards, 2 noise**. The same first drawing reviewed
-by the app as it is now: **14 questions, 3 cards, 2 noise** — the new rules added six
+by the app at the third pass: **14 questions, 3 cards, 2 noise** — the new rules added six
 "goes through twice?" findings to the old drawing, five of them on lines where a repeat is plainly
 harmless (product reads, index writes, provider calls the idempotency key already covered), because
 the old drawing had no way to say safety. This second drawing, as the tool asks it after changing

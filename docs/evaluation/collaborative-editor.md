@@ -10,11 +10,11 @@ The picture is the app's own export of the drawing, with its key. Open it to rea
 | --- | --- | --- | --- | --- | --- |
 | First, with the app as it was | 27 | 40 | 10 | 3 | 2 |
 | Second, with the app after its first changes | 27 | 40 | 12 | 5 | 0 |
-| Second, as the app asks now | 27 | 40 | 13 (High 0, Consider 13, Info 0) | 4 | 0 |
+| Second, at the third pass | 27 | 40 | 13 (High 0, Consider 13, Info 0) | 4 | 0 |
 
 ## What was drawn
 
-The same system as the first drawing, redrawn with the tool as it is now: a person using a browser
+The same system as the first drawing, redrawn with the tool at the third pass: a person using a browser
 tab and a phone app, both client blocks now; an edge load balancer into a realtime session plane
 holding one gateway socket per open tab, a session-placement service whose lease hands each open
 document to exactly one document session server, that session server (which orders every change,
@@ -194,7 +194,7 @@ New this time:
 ## Before and after
 
 Three reviews to compare. The first drawing under the old tool: 10 questions (High 2, Consider 8),
-3 cards, 2 marked noise, 8 kept. The same first drawing under the tool as it is now, without
+3 cards, 2 marked noise, 8 kept. The same first drawing under the tool at the third pass, without
 redrawing: 19 questions (High 2, Consider 17), 6 cards — the new rules reached it and asked nine
 more questions of it, three of which (the log append, the placement lookup, the upload write,
 asking "what happens if this goes through twice?") it earned only for lack of the words "safe" and
