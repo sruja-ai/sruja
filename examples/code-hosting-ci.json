@@ -1,0 +1,1300 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "nReplica",
+      "type": "note",
+      "name": "A push is acknowledged once the primary copy has it; the other two copies follow within seconds. If the primary dies in between, the last pushes are lost. Nothing in the blocks can say how far behind a copy may be.",
+      "props": {}
+    },
+    {
+      "id": "nPrincipals",
+      "type": "note",
+      "name": "Deploy keys and bot tokens are checked by the same permission rules as people, through the same service.",
+      "props": {}
+    },
+    {
+      "id": "nLease",
+      "type": "note",
+      "name": "Runners are made for one build and destroyed; a stuck build is killed when its queue lease runs out. The lease is a promise, not a property the tool can hold.",
+      "props": {}
+    },
+    {
+      "id": "developer",
+      "type": "user",
+      "name": "Developer",
+      "props": {}
+    },
+    {
+      "id": "browser",
+      "type": "client",
+      "name": "Browser app",
+      "props": {},
+      "notes": "One page in each developer's browser: repository pages, pull requests, actions."
+    },
+    {
+      "id": "gitCli",
+      "type": "client",
+      "name": "Git on the developer's machine",
+      "props": {},
+      "notes": "The git command line, speaking https and the git wire protocol to the git front door."
+    },
+    {
+      "id": "pkgClient",
+      "type": "client",
+      "name": "Package manager",
+      "props": {},
+      "notes": "npm, pip, docker: installs and pulls from the package CDN."
+    },
+    {
+      "id": "integrations",
+      "type": "externalSystem",
+      "name": "Third-party apps and bots",
+      "props": {
+        "owned": false
+      },
+      "notes": "Other companies' services, acting on repositories with an installation token, and receiving webhooks."
+    },
+    {
+      "id": "gFront",
+      "type": "group",
+      "name": "Web front door",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "gGit",
+      "type": "group",
+      "name": "Git front door",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "auth",
+      "type": "service",
+      "name": "Sign-in and tokens",
+      "props": {
+        "instances": 8,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "sessionCache",
+      "type": "cache",
+      "name": "Sessions",
+      "props": {
+        "instances": 6,
+        "ttlSeconds": 1209600
+      }
+    },
+    {
+      "id": "abuse",
+      "type": "service",
+      "name": "Abuse and rate limits",
+      "props": {
+        "instances": 6,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "search",
+      "type": "service",
+      "name": "Code search",
+      "props": {
+        "instances": 8,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "searchIndex",
+      "type": "database",
+      "name": "Code search index",
+      "props": {
+        "replicas": 2,
+        "backups": false,
+        "stateful": false
+      },
+      "notes": "Rebuilt from the repositories; losing it loses nothing that cannot be indexed again, but search is degraded until it is."
+    },
+    {
+      "id": "perms",
+      "type": "service",
+      "name": "Permissions",
+      "props": {
+        "instances": 8,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Every way in checks here: users, deploy keys, bot tokens — all through the same rules."
+    },
+    {
+      "id": "permsCache",
+      "type": "cache",
+      "name": "Permission decisions",
+      "props": {
+        "instances": 4,
+        "ttlSeconds": 60
+      },
+      "notes": "A decision is kept for a minute, so a revoked key may still get through for up to that long."
+    },
+    {
+      "id": "repoDb",
+      "type": "database",
+      "name": "Repository metadata",
+      "props": {
+        "replicas": 5,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "Issues, pull requests, settings, stars — and who may do what."
+    },
+    {
+      "id": "gitCache",
+      "type": "cache",
+      "name": "Hot repository cache",
+      "props": {
+        "instances": 8,
+        "ttlSeconds": 300
+      }
+    },
+    {
+      "id": "gitStore",
+      "type": "fileStore",
+      "name": "Git repositories (packfiles)",
+      "props": {
+        "copies": 3,
+        "rebuildable": false
+      },
+      "notes": "Three copies of every packfile, one primary. If all three go, the code is gone: nothing else holds it."
+    },
+    {
+      "id": "replication",
+      "type": "service",
+      "name": "Repository replication",
+      "props": {
+        "instances": 6,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "notes": "Copies each write from the primary packfile to the other two copies, within seconds of the push."
+    },
+    {
+      "id": "cdnCache",
+      "type": "cache",
+      "name": "Package CDN",
+      "props": {
+        "instances": 20,
+        "ttlSeconds": 86400
+      }
+    },
+    {
+      "id": "registry",
+      "type": "service",
+      "name": "Package registry",
+      "props": {
+        "instances": 10,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "registryStore",
+      "type": "fileStore",
+      "name": "Packages",
+      "props": {
+        "copies": 3,
+        "rebuildable": false
+      },
+      "notes": "Tarballs and images as published by their owners; not made again from anything."
+    },
+    {
+      "id": "ciQueue",
+      "type": "queue",
+      "name": "Build queue",
+      "props": {
+        "consumers": 100,
+        "deadLetter": true
+      },
+      "notes": "Runners pull work; one message per build."
+    },
+    {
+      "id": "runners",
+      "type": "job",
+      "name": "Build on an ephemeral runner",
+      "props": {
+        "restartable": true,
+        "watched": true
+      },
+      "notes": "Hundreds of virtual machines at peak, each made for one build and destroyed. A failed run can be re-run from the beginning; a run that fails, or is killed when its queue lease runs out, is reported to the person who pushed."
+    },
+    {
+      "id": "secrets",
+      "type": "service",
+      "name": "Workflow secrets",
+      "props": {
+        "instances": 3,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "notes": "Encrypted per repository; handed to a runner only for the run it belongs to."
+    },
+    {
+      "id": "logStore",
+      "type": "fileStore",
+      "name": "Build logs",
+      "props": {
+        "copies": 2,
+        "rebuildable": false
+      },
+      "notes": "Kept 90 days, then deleted. Once the runner is gone, a lost log cannot be made again."
+    },
+    {
+      "id": "artifactStore",
+      "type": "fileStore",
+      "name": "Build artifacts",
+      "props": {
+        "copies": 3,
+        "rebuildable": false
+      },
+      "notes": "Kept 90 days, then deleted. Made by a build, but a re-run is not guaranteed to reproduce one."
+    },
+    {
+      "id": "hookQueue",
+      "type": "queue",
+      "name": "Webhook events",
+      "props": {
+        "consumers": 6,
+        "deadLetter": true
+      }
+    },
+    {
+      "id": "hooks",
+      "type": "service",
+      "name": "Webhook delivery",
+      "props": {
+        "instances": 6,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "notify",
+      "type": "service",
+      "name": "Notifications",
+      "props": {
+        "instances": 6,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "email",
+      "type": "externalSystem",
+      "name": "Email provider",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "webLb",
+      "type": "loadBalancer",
+      "name": "Web load balancer",
+      "props": {
+        "instances": 4
+      },
+      "parent": "gFront"
+    },
+    {
+      "id": "web",
+      "type": "service",
+      "name": "Web application",
+      "props": {
+        "instances": 30,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "gFront"
+    },
+    {
+      "id": "api",
+      "type": "service",
+      "name": "REST and GraphQL API",
+      "props": {
+        "instances": 25,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "gFront"
+    },
+    {
+      "id": "gitLb",
+      "type": "loadBalancer",
+      "name": "Git load balancer",
+      "props": {
+        "instances": 3
+      },
+      "parent": "gGit"
+    },
+    {
+      "id": "gitHttp",
+      "type": "service",
+      "name": "Git over HTTPS",
+      "props": {
+        "instances": 20,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "gGit"
+    },
+    {
+      "id": "gitSsh",
+      "type": "service",
+      "name": "Git over SSH",
+      "props": {
+        "instances": 15,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "SSH and the git wire protocol are still not among the ways offered, so this door goes over \"something else\".",
+      "parent": "gGit"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "developer",
+      "to": "browser",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e2",
+      "from": "developer",
+      "to": "gitCli",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e3",
+      "from": "developer",
+      "to": "pkgClient",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e4",
+      "from": "browser",
+      "to": "webLb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 10000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Repository pages, pull requests, actions"
+    },
+    {
+      "id": "e5",
+      "from": "gitCli",
+      "to": "gitLb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 60000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "git push and pull; git over ssh lands here too"
+    },
+    {
+      "id": "e6",
+      "from": "pkgClient",
+      "to": "cdnCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 60000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "npm install, docker pull"
+    },
+    {
+      "id": "bot-in",
+      "from": "integrations",
+      "to": "api",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Bots and apps acting on a repository, with an installation token"
+    },
+    {
+      "id": "e8",
+      "from": "webLb",
+      "to": "web",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 10000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e9",
+      "from": "webLb",
+      "to": "api",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 10000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e10",
+      "from": "gitLb",
+      "to": "gitHttp",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 60000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e11",
+      "from": "gitLb",
+      "to": "gitSsh",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 60000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "other"
+      }
+    },
+    {
+      "id": "e12",
+      "from": "web",
+      "to": "auth",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc"
+      }
+    },
+    {
+      "id": "e13",
+      "from": "api",
+      "to": "auth",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc"
+      }
+    },
+    {
+      "id": "e14",
+      "from": "auth",
+      "to": "sessionCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 50,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      }
+    },
+    {
+      "id": "e15",
+      "from": "auth",
+      "to": "repoDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "Accounts, orgs, membership"
+    },
+    {
+      "id": "e16",
+      "from": "web",
+      "to": "perms",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 300,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc"
+      }
+    },
+    {
+      "id": "e17",
+      "from": "api",
+      "to": "perms",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 300,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc"
+      }
+    },
+    {
+      "id": "e18",
+      "from": "gitHttp",
+      "to": "perms",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 300,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "May this token push here?"
+    },
+    {
+      "id": "e19",
+      "from": "gitSsh",
+      "to": "perms",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 300,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc"
+      }
+    },
+    {
+      "id": "e20",
+      "from": "perms",
+      "to": "permsCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 50,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      }
+    },
+    {
+      "id": "e21",
+      "from": "perms",
+      "to": "repoDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "Roles, collaborators, deploy keys, bot grants"
+    },
+    {
+      "id": "e22",
+      "from": "web",
+      "to": "repoDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e23",
+      "from": "api",
+      "to": "repoDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e24",
+      "from": "web",
+      "to": "abuse",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc"
+      }
+    },
+    {
+      "id": "e25",
+      "from": "api",
+      "to": "abuse",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc"
+      }
+    },
+    {
+      "id": "e26",
+      "from": "gitHttp",
+      "to": "abuse",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "Is this token over its limit?"
+    },
+    {
+      "id": "e27",
+      "from": "web",
+      "to": "search",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc"
+      }
+    },
+    {
+      "id": "e28",
+      "from": "search",
+      "to": "searchIndex",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "other"
+      }
+    },
+    {
+      "id": "e29",
+      "from": "gitHttp",
+      "to": "gitCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 50,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      }
+    },
+    {
+      "id": "e30",
+      "from": "gitSsh",
+      "to": "gitCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 50,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      }
+    },
+    {
+      "id": "e31",
+      "from": "gitHttp",
+      "to": "gitStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "file"
+      },
+      "label": "Receive and fetch packfiles"
+    },
+    {
+      "id": "e32",
+      "from": "gitSsh",
+      "to": "gitStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "file"
+      }
+    },
+    {
+      "id": "e33",
+      "from": "api",
+      "to": "gitStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 10000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "file"
+      },
+      "label": "Raw file, blame, archive"
+    },
+    {
+      "id": "e34",
+      "from": "gitHttp",
+      "to": "replication",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Every write, to fan out"
+    },
+    {
+      "id": "e35",
+      "from": "replication",
+      "to": "gitStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 60000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "file"
+      },
+      "label": "Keep the three copies equal"
+    },
+    {
+      "id": "e36",
+      "from": "gitHttp",
+      "to": "ciQueue",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "A push to a repository with workflows"
+    },
+    {
+      "id": "e37",
+      "from": "gitHttp",
+      "to": "hookQueue",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Push, pull request opened, release published"
+    },
+    {
+      "id": "e38",
+      "from": "hookQueue",
+      "to": "hooks",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e39",
+      "from": "hooks",
+      "to": "integrations",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 10000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Signed POST per subscriber; the queue redelivers"
+    },
+    {
+      "id": "e40",
+      "from": "ciQueue",
+      "to": "runners",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e41",
+      "from": "runners",
+      "to": "gitHttp",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 120000,
+        "retries": 2,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "http"
+      },
+      "label": "Check out the exact commit; a repeat fetches the same snapshot"
+    },
+    {
+      "id": "e42",
+      "from": "runners",
+      "to": "secrets",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "Fetch the run's secrets"
+    },
+    {
+      "id": "e43",
+      "from": "runners",
+      "to": "registry",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 60000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Base images and packages"
+    },
+    {
+      "id": "logStream",
+      "from": "runners",
+      "to": "logStore",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "stream",
+        "protocol": "file"
+      },
+      "label": "The log streams to the store while the build runs"
+    },
+    {
+      "id": "e45",
+      "from": "runners",
+      "to": "artifactStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 2,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "file"
+      },
+      "label": "Upload artifacts"
+    },
+    {
+      "id": "e46",
+      "from": "web",
+      "to": "logStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "file"
+      },
+      "label": "Show the log"
+    },
+    {
+      "id": "e47",
+      "from": "web",
+      "to": "artifactStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "file"
+      },
+      "label": "Download an artifact"
+    },
+    {
+      "id": "e48",
+      "from": "cdnCache",
+      "to": "registry",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "http"
+      },
+      "label": "On miss"
+    },
+    {
+      "id": "e49",
+      "from": "registry",
+      "to": "registryStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "file"
+      }
+    },
+    {
+      "id": "e50",
+      "from": "web",
+      "to": "notify",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Mention, review asked, build failed"
+    },
+    {
+      "id": "e51",
+      "from": "notify",
+      "to": "email",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 3,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e52",
+      "from": "api",
+      "to": "secrets",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "Store an encrypted secret"
+    }
+  ],
+  "layout": {
+    "nReplica": {
+      "x": 40,
+      "y": 40,
+      "w": 330,
+      "h": 109
+    },
+    "nPrincipals": {
+      "x": 3080,
+      "y": 640,
+      "w": 330,
+      "h": 75
+    },
+    "nLease": {
+      "x": 40,
+      "y": 1390,
+      "w": 330,
+      "h": 92
+    },
+    "developer": {
+      "x": 40,
+      "y": 490,
+      "w": 200,
+      "h": 64
+    },
+    "browser": {
+      "x": 420,
+      "y": 340,
+      "w": 200,
+      "h": 64
+    },
+    "gitCli": {
+      "x": 420,
+      "y": 640,
+      "w": 270,
+      "h": 64
+    },
+    "pkgClient": {
+      "x": 420,
+      "y": 790,
+      "w": 200,
+      "h": 64
+    },
+    "integrations": {
+      "x": 40,
+      "y": 940,
+      "w": 240,
+      "h": 64
+    },
+    "gFront": {
+      "x": 760,
+      "y": 300,
+      "w": 750,
+      "h": 294
+    },
+    "webLb": {
+      "x": 40,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "web": {
+      "x": 420,
+      "y": 40,
+      "w": 290,
+      "h": 64
+    },
+    "api": {
+      "x": 420,
+      "y": 190,
+      "w": 290,
+      "h": 64
+    },
+    "gGit": {
+      "x": 760,
+      "y": 900,
+      "w": 750,
+      "h": 294
+    },
+    "gitLb": {
+      "x": 40,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "gitHttp": {
+      "x": 420,
+      "y": 40,
+      "w": 290,
+      "h": 64
+    },
+    "gitSsh": {
+      "x": 420,
+      "y": 190,
+      "w": 290,
+      "h": 64
+    },
+    "auth": {
+      "x": 1560,
+      "y": 340,
+      "w": 280,
+      "h": 64
+    },
+    "sessionCache": {
+      "x": 1940,
+      "y": 340,
+      "w": 230,
+      "h": 64
+    },
+    "abuse": {
+      "x": 1560,
+      "y": 490,
+      "w": 280,
+      "h": 64
+    },
+    "search": {
+      "x": 1560,
+      "y": 190,
+      "w": 280,
+      "h": 64
+    },
+    "searchIndex": {
+      "x": 1940,
+      "y": 190,
+      "w": 320,
+      "h": 64
+    },
+    "perms": {
+      "x": 1560,
+      "y": 640,
+      "w": 280,
+      "h": 64
+    },
+    "permsCache": {
+      "x": 1940,
+      "y": 640,
+      "w": 210,
+      "h": 64
+    },
+    "repoDb": {
+      "x": 1940,
+      "y": 490,
+      "w": 210,
+      "h": 64
+    },
+    "gitCache": {
+      "x": 1560,
+      "y": 790,
+      "w": 210,
+      "h": 64
+    },
+    "gitStore": {
+      "x": 1940,
+      "y": 940,
+      "w": 250,
+      "h": 64
+    },
+    "replication": {
+      "x": 1560,
+      "y": 1090,
+      "w": 220,
+      "h": 64
+    },
+    "cdnCache": {
+      "x": 1940,
+      "y": 790,
+      "w": 230,
+      "h": 64
+    },
+    "registry": {
+      "x": 2320,
+      "y": 940,
+      "w": 290,
+      "h": 64
+    },
+    "registryStore": {
+      "x": 2700,
+      "y": 940,
+      "w": 200,
+      "h": 64
+    },
+    "ciQueue": {
+      "x": 2320,
+      "y": 640,
+      "w": 200,
+      "h": 64
+    },
+    "runners": {
+      "x": 2700,
+      "y": 790,
+      "w": 260,
+      "h": 64
+    },
+    "secrets": {
+      "x": 2700,
+      "y": 640,
+      "w": 210,
+      "h": 64
+    },
+    "logStore": {
+      "x": 2320,
+      "y": 1090,
+      "w": 200,
+      "h": 64
+    },
+    "artifactStore": {
+      "x": 2320,
+      "y": 1240,
+      "w": 200,
+      "h": 64
+    },
+    "hookQueue": {
+      "x": 420,
+      "y": 940,
+      "w": 200,
+      "h": 64
+    },
+    "hooks": {
+      "x": 420,
+      "y": 1090,
+      "w": 280,
+      "h": 64
+    },
+    "notify": {
+      "x": 1940,
+      "y": 1090,
+      "w": 280,
+      "h": 64
+    },
+    "email": {
+      "x": 1940,
+      "y": 1240,
+      "w": 200,
+      "h": 64
+    }
+  },
+  "dismissed": [],
+  "packs": [
+    {
+      "id": "core",
+      "version": "1.0.0"
+    }
+  ]
+}

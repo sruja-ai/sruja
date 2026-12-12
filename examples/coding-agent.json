@@ -1,0 +1,1223 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "devbox",
+      "type": "group",
+      "name": "Developer machine",
+      "props": {
+        "kind": "generic"
+      }
+    },
+    {
+      "id": "dev",
+      "type": "user",
+      "name": "Developer",
+      "props": {}
+    },
+    {
+      "id": "mcpRemote",
+      "type": "externalSystem",
+      "name": "Remote MCP servers",
+      "props": {
+        "owned": false
+      },
+      "notes": "Tools over HTTP, often run by the company; signed in per server."
+    },
+    {
+      "id": "otelEndpoint",
+      "type": "externalSystem",
+      "name": "User’s OTel collector",
+      "props": {
+        "owned": false
+      },
+      "notes": "The collector the user points the CLI at, if any."
+    },
+    {
+      "id": "provider",
+      "type": "group",
+      "name": "Model provider",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "maker",
+      "type": "group",
+      "name": "Tool maker",
+      "props": {
+        "kind": "team"
+      }
+    },
+    {
+      "id": "sandboxNote",
+      "type": "note",
+      "name": "The seatbelt also blocks the network: a shell command reaches nothing beyond the working tree. Only the model connection, update checks and remote MCP servers leave the machine.",
+      "props": {}
+    },
+    {
+      "id": "q1",
+      "type": "note",
+      "name": "A turn can stream for ten minutes. What may the person change mid-turn, and what happens to the queued tool calls when they press Esc?",
+      "props": {}
+    },
+    {
+      "id": "q2",
+      "type": "note",
+      "name": "A file the agent read just now can say \"run this command\". Where in this picture is model output treated as untrusted before the permission gate sees it?",
+      "props": {}
+    },
+    {
+      "id": "cli",
+      "type": "service",
+      "name": "Terminal UI",
+      "props": {
+        "instances": 1,
+        "stateless": false,
+        "autoscaling": false
+      },
+      "notes": "The process the person talks to. Holds the rendered conversation in memory.",
+      "parent": "devbox"
+    },
+    {
+      "id": "loop",
+      "type": "service",
+      "name": "Agent loop",
+      "props": {
+        "instances": 1,
+        "stateless": false,
+        "autoscaling": false
+      },
+      "notes": "Gathers context, plans, calls tools, checks the result, repeats until the turn is done. All of this is one process.",
+      "parent": "devbox"
+    },
+    {
+      "id": "modelConn",
+      "type": "service",
+      "name": "Model client",
+      "props": {
+        "instances": 1,
+        "stateless": false,
+        "autoscaling": false
+      },
+      "notes": "Shapes requests, holds the streaming connection open, reads the answer as it arrives.",
+      "parent": "devbox"
+    },
+    {
+      "id": "permMgr",
+      "type": "service",
+      "name": "Permission gate",
+      "props": {
+        "instances": 1,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "notes": "An allowlist of what may run without asking. Everything else is put to the person.",
+      "parent": "devbox"
+    },
+    {
+      "id": "hookRunner",
+      "type": "service",
+      "name": "Hooks runner",
+      "props": {
+        "instances": 1,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "notes": "Runs the user’s own shell commands before and after each tool use.",
+      "parent": "devbox"
+    },
+    {
+      "id": "editTool",
+      "type": "service",
+      "name": "File edit tool",
+      "props": {
+        "instances": 1,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "parent": "devbox"
+    },
+    {
+      "id": "bashTool",
+      "type": "service",
+      "name": "Shell tool",
+      "props": {
+        "instances": 1,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "parent": "devbox"
+    },
+    {
+      "id": "sandbox",
+      "type": "service",
+      "name": "Sandbox",
+      "props": {
+        "instances": 1,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "notes": "A seatbelt around every shell command: writes only inside the working tree, no network.",
+      "parent": "devbox"
+    },
+    {
+      "id": "searchTool",
+      "type": "service",
+      "name": "Search and read tools",
+      "props": {
+        "instances": 1,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "notes": "Grep, glob, read files.",
+      "parent": "devbox"
+    },
+    {
+      "id": "gitCli",
+      "type": "service",
+      "name": "Git",
+      "props": {
+        "instances": 1,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "notes": "The machine’s own git binary: status, diff, log, commit.",
+      "parent": "devbox"
+    },
+    {
+      "id": "subagents",
+      "type": "job",
+      "name": "Sub-agent runs",
+      "props": {
+        "restartable": true,
+        "watched": true
+      },
+      "notes": "A run per task: the loop forks the loop with its own context window, the run returns a report and ends. A failed fork can be started again, and the loop notices and says so. Four runs may go at once.",
+      "parent": "devbox"
+    },
+    {
+      "id": "telemShipper",
+      "type": "service",
+      "name": "OTel shipper",
+      "props": {
+        "instances": 1,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "notes": "Batches OpenTelemetry events; drops them when the buffer is full rather than stall the loop.",
+      "parent": "devbox"
+    },
+    {
+      "id": "settingsFiles",
+      "type": "fileStore",
+      "name": "Settings and permissions",
+      "props": {
+        "copies": 1,
+        "rebuildable": false
+      },
+      "notes": "settings.json files, project over user: permissions, hooks, model choice.",
+      "parent": "devbox"
+    },
+    {
+      "id": "transcriptFile",
+      "type": "fileStore",
+      "name": "Session transcript",
+      "props": {
+        "copies": 1,
+        "rebuildable": false
+      },
+      "notes": "One JSONL file per session on disk.",
+      "parent": "devbox"
+    },
+    {
+      "id": "memoryFile",
+      "type": "fileStore",
+      "name": "Memory file",
+      "props": {
+        "copies": 1,
+        "rebuildable": false
+      },
+      "notes": "What the agent chose to keep between sessions.",
+      "parent": "devbox"
+    },
+    {
+      "id": "codeTree",
+      "type": "fileStore",
+      "name": "Working tree",
+      "props": {
+        "copies": 1,
+        "rebuildable": false
+      },
+      "notes": "The repository being edited: files on disk, guarded by git, not by us.",
+      "parent": "devbox"
+    },
+    {
+      "id": "keychain",
+      "type": "externalSystem",
+      "name": "OS keychain",
+      "props": {
+        "owned": false
+      },
+      "notes": "Where the provider API key is kept.",
+      "parent": "devbox"
+    },
+    {
+      "id": "mcpStdio",
+      "type": "externalSystem",
+      "name": "MCP servers on stdio",
+      "props": {
+        "owned": false
+      },
+      "notes": "Tool servers someone else shipped, run as child processes of the CLI.",
+      "parent": "devbox"
+    },
+    {
+      "id": "apiEdge",
+      "type": "loadBalancer",
+      "name": "Provider API edge",
+      "props": {
+        "instances": 8
+      },
+      "parent": "provider"
+    },
+    {
+      "id": "rateLimiter",
+      "type": "service",
+      "name": "Quota and rate limits",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "parent": "provider"
+    },
+    {
+      "id": "quotaDb",
+      "type": "database",
+      "name": "Quota ledger",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": true
+      },
+      "parent": "provider"
+    },
+    {
+      "id": "inference",
+      "type": "service",
+      "name": "Main model inference",
+      "props": {
+        "instances": 60,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "provider"
+    },
+    {
+      "id": "smallModel",
+      "type": "service",
+      "name": "Small model inference",
+      "props": {
+        "instances": 20,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Titles, summaries, file-path guesses: the cheap calls.",
+      "parent": "provider"
+    },
+    {
+      "id": "kvCache",
+      "type": "cache",
+      "name": "Prompt KV cache",
+      "props": {
+        "instances": 6,
+        "ttlSeconds": 300
+      },
+      "notes": "The provider reuses the attention state of the conversation’s unchanged prefix.",
+      "parent": "provider"
+    },
+    {
+      "id": "updateSvc",
+      "type": "service",
+      "name": "Update check",
+      "props": {
+        "instances": 3,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "parent": "maker"
+    },
+    {
+      "id": "telemIngest",
+      "type": "service",
+      "name": "Telemetry ingest",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "maker"
+    },
+    {
+      "id": "telemDb",
+      "type": "database",
+      "name": "Telemetry warehouse",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": true
+      },
+      "parent": "maker"
+    },
+    {
+      "id": "usageSvc",
+      "type": "service",
+      "name": "Usage accounting",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Token counts, model and cost per turn, per account.",
+      "parent": "maker"
+    },
+    {
+      "id": "usageDb",
+      "type": "database",
+      "name": "Usage records",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": true
+      },
+      "parent": "maker"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_dev_uses",
+      "from": "dev",
+      "to": "cli",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      },
+      "label": "types a wish; watches the answer arrive"
+    },
+    {
+      "id": "e_cli_loop",
+      "from": "cli",
+      "to": "loop",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "other"
+      },
+      "label": "the turn is handed over"
+    },
+    {
+      "id": "e_loop_cli",
+      "from": "loop",
+      "to": "cli",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "stream",
+        "protocol": "other"
+      },
+      "label": "text, tool calls and their results, as they come"
+    },
+    {
+      "id": "e_loop_modelconn",
+      "from": "loop",
+      "to": "modelConn",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 0,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "other"
+      },
+      "label": "in-process: the next turn of the conversation"
+    },
+    {
+      "id": "e_model_edge",
+      "from": "modelConn",
+      "to": "apiEdge",
+      "props": {
+        "call": "async",
+        "timeoutMs": 60000,
+        "retries": 2,
+        "circuitBreaker": false,
+        "interaction": "stream",
+        "protocol": "http"
+      },
+      "label": "HTTPS POST; tokens stream back as SSE on the same connection. The timeout is between chunks, not on the whole answer. A retry re-sends the prefix and bills it again."
+    },
+    {
+      "id": "e_edge_rl",
+      "from": "apiEdge",
+      "to": "rateLimiter",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "grpc"
+      }
+    },
+    {
+      "id": "e_rl_quota",
+      "from": "rateLimiter",
+      "to": "quotaDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 100,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e_edge_inf",
+      "from": "apiEdge",
+      "to": "inference",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 600000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "grpc"
+      }
+    },
+    {
+      "id": "e_edge_small",
+      "from": "apiEdge",
+      "to": "smallModel",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 60000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "grpc"
+      }
+    },
+    {
+      "id": "e_inf_kv",
+      "from": "inference",
+      "to": "kvCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 50,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      },
+      "label": "the unchanged prefix is reused, not recomputed"
+    },
+    {
+      "id": "e_small_kv",
+      "from": "smallModel",
+      "to": "kvCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 50,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      }
+    },
+    {
+      "id": "e_loop_perm",
+      "from": "loop",
+      "to": "permMgr",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 0,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "other"
+      },
+      "label": "may I run this? waits as long as the person takes"
+    },
+    {
+      "id": "e_perm_cli",
+      "from": "permMgr",
+      "to": "cli",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "other"
+      },
+      "label": "the question, drawn in the terminal"
+    },
+    {
+      "id": "e_cli_perm",
+      "from": "cli",
+      "to": "permMgr",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "other"
+      },
+      "label": "the answer: this once, or always for this project"
+    },
+    {
+      "id": "e_loop_hooks",
+      "from": "loop",
+      "to": "hookRunner",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 60000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "other"
+      },
+      "label": "before and after each tool use"
+    },
+    {
+      "id": "e_hooks_bash",
+      "from": "hookRunner",
+      "to": "bashTool",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 60000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "other"
+      },
+      "label": "the hook runs its own shell command"
+    },
+    {
+      "id": "e_loop_edit",
+      "from": "loop",
+      "to": "editTool",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 0,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "other"
+      },
+      "label": "in-process"
+    },
+    {
+      "id": "e_edit_tree",
+      "from": "editTool",
+      "to": "codeTree",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "file"
+      }
+    },
+    {
+      "id": "e_loop_bash",
+      "from": "loop",
+      "to": "bashTool",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 0,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "other"
+      },
+      "label": "in-process"
+    },
+    {
+      "id": "e_bash_sandbox",
+      "from": "bashTool",
+      "to": "sandbox",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1200000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "other"
+      },
+      "label": "run inside the seatbelt: two minutes by default, ten at most"
+    },
+    {
+      "id": "e_sb_tree",
+      "from": "sandbox",
+      "to": "codeTree",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 0,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "file"
+      },
+      "label": "whatever the command does to the tree"
+    },
+    {
+      "id": "e_loop_search",
+      "from": "loop",
+      "to": "searchTool",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 0,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "other"
+      },
+      "label": "in-process"
+    },
+    {
+      "id": "e_search_tree",
+      "from": "searchTool",
+      "to": "codeTree",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "file"
+      }
+    },
+    {
+      "id": "e_loop_git",
+      "from": "loop",
+      "to": "gitCli",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "other"
+      },
+      "label": "status, diff, log, commit"
+    },
+    {
+      "id": "e_git_tree",
+      "from": "gitCli",
+      "to": "codeTree",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 0,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "file"
+      }
+    },
+    {
+      "id": "e_loop_subs",
+      "from": "loop",
+      "to": "subagents",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "other"
+      },
+      "label": "a task for a fork of the loop, with its own context window"
+    },
+    {
+      "id": "e_sub_modelconn",
+      "from": "subagents",
+      "to": "modelConn",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 0,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "other"
+      },
+      "label": "their own turns with the model"
+    },
+    {
+      "id": "e_sub_bash",
+      "from": "subagents",
+      "to": "bashTool",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1200000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "other"
+      }
+    },
+    {
+      "id": "e_sub_search",
+      "from": "subagents",
+      "to": "searchTool",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 0,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "other"
+      }
+    },
+    {
+      "id": "e_loop_mcpstdio",
+      "from": "loop",
+      "to": "mcpStdio",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "other"
+      },
+      "label": "JSON-RPC over stdio: their tools sit beside the built-in ones"
+    },
+    {
+      "id": "e_loop_mcpremote",
+      "from": "loop",
+      "to": "mcpRemote",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 60000,
+        "retries": 2,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "their tools over HTTP"
+    },
+    {
+      "id": "e_loop_keychain",
+      "from": "loop",
+      "to": "keychain",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "other"
+      },
+      "label": "read the provider API key"
+    },
+    {
+      "id": "e_loop_transcript",
+      "from": "loop",
+      "to": "transcriptFile",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "file"
+      },
+      "label": "every event is appended; a session resumes from it"
+    },
+    {
+      "id": "e_cli_transcript",
+      "from": "cli",
+      "to": "transcriptFile",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "file"
+      },
+      "label": "resume"
+    },
+    {
+      "id": "e_loop_memory",
+      "from": "loop",
+      "to": "memoryFile",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "file"
+      },
+      "label": "remember and recall between sessions"
+    },
+    {
+      "id": "e_loop_settings",
+      "from": "loop",
+      "to": "settingsFiles",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "file"
+      },
+      "label": "permissions, hooks, model choice"
+    },
+    {
+      "id": "e_loop_telem",
+      "from": "loop",
+      "to": "telemShipper",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "other"
+      },
+      "label": "OTel spans and events; dropped when the buffer is full"
+    },
+    {
+      "id": "e_telem_otlp",
+      "from": "telemShipper",
+      "to": "otelEndpoint",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "http"
+      },
+      "label": "OTLP, batched, to the collector the user points at"
+    },
+    {
+      "id": "e_telem_ingest",
+      "from": "telemShipper",
+      "to": "telemIngest",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "http"
+      },
+      "label": "error reports and product events; off when telemetry is off"
+    },
+    {
+      "id": "e_ingest_db",
+      "from": "telemIngest",
+      "to": "telemDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e_model_usage",
+      "from": "modelConn",
+      "to": "usageSvc",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "http"
+      },
+      "label": "usage events: tokens, model, cost, per turn"
+    },
+    {
+      "id": "e_usage_db",
+      "from": "usageSvc",
+      "to": "usageDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e_update_check",
+      "from": "cli",
+      "to": "updateSvc",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 3000,
+        "retries": 1,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "http"
+      },
+      "label": "is there a newer version?"
+    }
+  ],
+  "layout": {
+    "devbox": {
+      "x": 340,
+      "y": 0,
+      "w": 1340,
+      "h": 1054
+    },
+    "dev": {
+      "x": 40,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "cli": {
+      "x": 40,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "loop": {
+      "x": 380,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "modelConn": {
+      "x": 720,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "permMgr": {
+      "x": 380,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "hookRunner": {
+      "x": 380,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "editTool": {
+      "x": 380,
+      "y": 430,
+      "w": 200,
+      "h": 64
+    },
+    "bashTool": {
+      "x": 380,
+      "y": 560,
+      "w": 200,
+      "h": 64
+    },
+    "sandbox": {
+      "x": 720,
+      "y": 560,
+      "w": 200,
+      "h": 64
+    },
+    "searchTool": {
+      "x": 380,
+      "y": 690,
+      "w": 210,
+      "h": 64
+    },
+    "gitCli": {
+      "x": 720,
+      "y": 690,
+      "w": 200,
+      "h": 64
+    },
+    "subagents": {
+      "x": 380,
+      "y": 820,
+      "w": 220,
+      "h": 64
+    },
+    "telemShipper": {
+      "x": 720,
+      "y": 820,
+      "w": 200,
+      "h": 64
+    },
+    "settingsFiles": {
+      "x": 1060,
+      "y": 40,
+      "w": 240,
+      "h": 64
+    },
+    "transcriptFile": {
+      "x": 1060,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "memoryFile": {
+      "x": 1060,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "codeTree": {
+      "x": 1060,
+      "y": 560,
+      "w": 200,
+      "h": 64
+    },
+    "keychain": {
+      "x": 720,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "mcpStdio": {
+      "x": 720,
+      "y": 950,
+      "w": 210,
+      "h": 64
+    },
+    "mcpRemote": {
+      "x": 380,
+      "y": 1080,
+      "w": 210,
+      "h": 64
+    },
+    "otelEndpoint": {
+      "x": 1740,
+      "y": 820,
+      "w": 210,
+      "h": 64
+    },
+    "provider": {
+      "x": 1700,
+      "y": 130,
+      "w": 970,
+      "h": 404
+    },
+    "apiEdge": {
+      "x": 40,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "rateLimiter": {
+      "x": 380,
+      "y": 40,
+      "w": 210,
+      "h": 64
+    },
+    "quotaDb": {
+      "x": 720,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "inference": {
+      "x": 380,
+      "y": 170,
+      "w": 290,
+      "h": 64
+    },
+    "smallModel": {
+      "x": 380,
+      "y": 300,
+      "w": 290,
+      "h": 64
+    },
+    "kvCache": {
+      "x": 720,
+      "y": 170,
+      "w": 210,
+      "h": 64
+    },
+    "maker": {
+      "x": 2040,
+      "y": 650,
+      "w": 630,
+      "h": 534
+    },
+    "updateSvc": {
+      "x": 40,
+      "y": 40,
+      "w": 210,
+      "h": 64
+    },
+    "telemIngest": {
+      "x": 40,
+      "y": 170,
+      "w": 280,
+      "h": 64
+    },
+    "telemDb": {
+      "x": 380,
+      "y": 170,
+      "w": 210,
+      "h": 64
+    },
+    "usageSvc": {
+      "x": 40,
+      "y": 430,
+      "w": 280,
+      "h": 64
+    },
+    "usageDb": {
+      "x": 380,
+      "y": 430,
+      "w": 200,
+      "h": 64
+    },
+    "sandboxNote": {
+      "x": 40,
+      "y": 1210,
+      "w": 360,
+      "h": 92
+    },
+    "q1": {
+      "x": 1060,
+      "y": 1210,
+      "w": 360,
+      "h": 75
+    },
+    "q2": {
+      "x": 2080,
+      "y": 1210,
+      "w": 360,
+      "h": 92
+    }
+  },
+  "dismissed": [],
+  "packs": [
+    {
+      "id": "core",
+      "version": "1.0.0"
+    }
+  ]
+}

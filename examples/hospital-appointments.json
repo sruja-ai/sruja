@@ -1,0 +1,1677 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "patient",
+      "type": "user",
+      "name": "Patient",
+      "props": {}
+    },
+    {
+      "id": "frontDesk",
+      "type": "user",
+      "name": "Front-desk staff",
+      "props": {}
+    },
+    {
+      "id": "clinician",
+      "type": "user",
+      "name": "Clinician",
+      "props": {}
+    },
+    {
+      "id": "manager",
+      "type": "user",
+      "name": "Group manager",
+      "props": {}
+    },
+    {
+      "id": "deskApp",
+      "type": "client",
+      "name": "Front-desk terminal",
+      "props": {},
+      "notes": "A browser page on the desk computer at each hospital."
+    },
+    {
+      "id": "clinicianPortal",
+      "type": "client",
+      "name": "Clinician portal",
+      "props": {},
+      "notes": "A page in the clinician's browser."
+    },
+    {
+      "id": "mgrConsole",
+      "type": "client",
+      "name": "Management browser",
+      "props": {},
+      "notes": "The manager's browser, which the first drawing left undrawn."
+    },
+    {
+      "id": "lb",
+      "type": "loadBalancer",
+      "name": "Public load balancer",
+      "props": {
+        "instances": 2
+      }
+    },
+    {
+      "id": "channels",
+      "type": "group",
+      "name": "Patient channels",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "core",
+      "type": "group",
+      "name": "Booking core",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "appointmentDb",
+      "type": "database",
+      "name": "Appointments DB",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true,
+        "dataClass": "personal",
+        "region": "India (Mumbai)",
+        "encryptedAtRest": true,
+        "retentionDays": null,
+        "deletionSupported": true,
+        "accessControlled": true,
+        "auditLogged": true
+      },
+      "notes": "Every booking: who, with whom, when, which hospital, why they came. Retention not decided yet."
+    },
+    {
+      "id": "slotCache",
+      "type": "cache",
+      "name": "Slot availability cache",
+      "props": {
+        "instances": 3,
+        "ttlSeconds": 30,
+        "dataClass": "personal",
+        "encryptedAtRest": true,
+        "retentionDays": null,
+        "deletionSupported": false,
+        "accessControlled": true,
+        "auditLogged": false
+      },
+      "notes": "Free slots per clinician, recomputed when the rota or the bookings change. A hold names the patient holding it."
+    },
+    {
+      "id": "rotaDb",
+      "type": "database",
+      "name": "Rota records",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": true,
+        "dataClass": "personal",
+        "encryptedAtRest": true,
+        "retentionDays": 1095,
+        "deletionSupported": false,
+        "accessControlled": true,
+        "auditLogged": false
+      },
+      "notes": "Staff names, shift times, leave. Three years, for payroll disputes."
+    },
+    {
+      "id": "patientDb",
+      "type": "database",
+      "name": "Registration records",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true,
+        "dataClass": "personal",
+        "region": "India (Mumbai)",
+        "encryptedAtRest": true,
+        "retentionDays": null,
+        "deletionSupported": true,
+        "accessControlled": true,
+        "auditLogged": true
+      },
+      "notes": "Name, phone, address, ABHA id, consent record. How long a dormant patient is kept is not decided."
+    },
+    {
+      "id": "paymentDb",
+      "type": "database",
+      "name": "Payment ledger",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": true,
+        "dataClass": "personal",
+        "encryptedAtRest": true,
+        "retentionDays": 2555,
+        "deletionSupported": false,
+        "accessControlled": true,
+        "auditLogged": true,
+        "region": "India (Mumbai)"
+      },
+      "notes": "Charges and refunds, seven years, for tax. Erasure of one patient's rows conflicts with that."
+    },
+    {
+      "id": "reminderQueue",
+      "type": "queue",
+      "name": "Reminder queue",
+      "props": {
+        "consumers": 4,
+        "deadLetter": true,
+        "dataClass": "personal",
+        "encryptedAtRest": true,
+        "retentionDays": null,
+        "deletionSupported": false,
+        "accessControlled": true,
+        "auditLogged": false
+      },
+      "notes": "Delayed messages: each booking puts one in, due 24 hours before the visit."
+    },
+    {
+      "id": "eventBus",
+      "type": "queue",
+      "name": "Appointment events",
+      "props": {
+        "consumers": 3,
+        "deadLetter": true,
+        "dataClass": "personal",
+        "encryptedAtRest": true,
+        "retentionDays": null,
+        "deletionSupported": false,
+        "accessControlled": true,
+        "auditLogged": false
+      },
+      "notes": "Booked, moved, cancelled, payment received, report ready."
+    },
+    {
+      "id": "notifySvc",
+      "type": "service",
+      "name": "Notification service",
+      "props": {
+        "instances": 3,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Reminders, confirmations, cancellations, report-ready texts. Language chosen per patient."
+    },
+    {
+      "id": "smsGateway",
+      "type": "externalSystem",
+      "name": "SMS gateway",
+      "props": {
+        "owned": false,
+        "thirdParty": true
+      }
+    },
+    {
+      "id": "whatsappApi",
+      "type": "externalSystem",
+      "name": "WhatsApp Business API",
+      "props": {
+        "owned": false,
+        "thirdParty": true
+      },
+      "notes": "Message content is processed on Meta infrastructure outside India."
+    },
+    {
+      "id": "abdm",
+      "type": "externalSystem",
+      "name": "ABDM gateway",
+      "props": {
+        "owned": false,
+        "thirdParty": true
+      },
+      "notes": "Ayushman Bharat Digital Mission: verify and link the patient's ABHA id."
+    },
+    {
+      "id": "paymentGateway",
+      "type": "externalSystem",
+      "name": "Payment gateway",
+      "props": {
+        "owned": false,
+        "thirdParty": true
+      },
+      "notes": "UPI and cards, contracted in India."
+    },
+    {
+      "id": "emr",
+      "type": "patientRecordStore",
+      "name": "Clinical records (EMR)",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true,
+        "dataClass": "sensitiveHealth",
+        "encryptedAtRest": true,
+        "retentionDays": 3650,
+        "region": "India (Mumbai)",
+        "deletionSupported": false,
+        "accessControlled": true,
+        "auditLogged": true
+      },
+      "notes": "Notes, prescriptions, results. Kept ten years; a medical record cannot simply be erased on request."
+    },
+    {
+      "id": "clinicalApi",
+      "type": "service",
+      "name": "Clinical portal backend",
+      "props": {
+        "instances": 2,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "notes": "Serves the clinician's page: the day's list, notes and prescriptions; orders tests and scans."
+    },
+    {
+      "id": "integrationSvc",
+      "type": "service",
+      "name": "Integration engine",
+      "props": {
+        "instances": 2,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "notes": "Speaks HL7 to the laboratory and imaging vendors; files what comes back into the record."
+    },
+    {
+      "id": "lis",
+      "type": "externalSystem",
+      "name": "Laboratory system (LIS)",
+      "props": {
+        "owned": false,
+        "thirdParty": true
+      },
+      "notes": "Vendor-run, one per hospital group contract. HL7 v2 over a site-to-site VPN, without TLS."
+    },
+    {
+      "id": "risPacs",
+      "type": "externalSystem",
+      "name": "Imaging system (RIS/PACS)",
+      "props": {
+        "owned": false,
+        "thirdParty": true
+      },
+      "notes": "Vendor-run. HL7 v2 over the same VPN, without TLS."
+    },
+    {
+      "id": "reporting",
+      "type": "group",
+      "name": "Reporting",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "q1",
+      "type": "note",
+      "name": "A patient can cancel or move a booking up to two hours before; after that the fee is not refunded. Where is that decided, and can the desk override it?",
+      "props": {}
+    },
+    {
+      "id": "q2",
+      "type": "note",
+      "name": "Today a front-desk login can read any patient across all 12 hospitals. Should desk roles be scoped to their own hospital?",
+      "props": {}
+    },
+    {
+      "id": "patientApp",
+      "type": "client",
+      "name": "Patient mobile app",
+      "props": {},
+      "notes": "One copy on each patient's phone. Nobody adds a second copy of it.",
+      "parent": "channels"
+    },
+    {
+      "id": "patientWeb",
+      "type": "client",
+      "name": "Patient web portal",
+      "props": {},
+      "parent": "channels"
+    },
+    {
+      "id": "apiGateway",
+      "type": "service",
+      "name": "API gateway",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "core"
+    },
+    {
+      "id": "auth",
+      "type": "service",
+      "name": "Identity and roles",
+      "props": {
+        "instances": 3,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Patient, desk, clinician and manager roles. Decides who may read or change what.",
+      "parent": "core"
+    },
+    {
+      "id": "appointmentSvc",
+      "type": "service",
+      "name": "Appointment service",
+      "props": {
+        "instances": 6,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Books, moves, cancels; keeps the day's list; opens a visit record after each consult.",
+      "parent": "core"
+    },
+    {
+      "id": "slotSvc",
+      "type": "service",
+      "name": "Slot search",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Finds the next free slot for a specialty, a clinician or a test, from rota minus booked.",
+      "parent": "core"
+    },
+    {
+      "id": "rotaSvc",
+      "type": "service",
+      "name": "Rota service",
+      "props": {
+        "instances": 2,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "notes": "Clinician working hours, clinics, leave and surgery days, for all 12 hospitals.",
+      "parent": "core"
+    },
+    {
+      "id": "patientSvc",
+      "type": "service",
+      "name": "Patient and consent",
+      "props": {
+        "instances": 3,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Registration, demographics, ABHA id, and the record of what the patient agreed to.",
+      "parent": "core"
+    },
+    {
+      "id": "paymentSvc",
+      "type": "service",
+      "name": "Payment service",
+      "props": {
+        "instances": 2,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "notes": "Takes the consultation fee for paid visit kinds before the booking is confirmed.",
+      "parent": "core"
+    },
+    {
+      "id": "reportJob",
+      "type": "job",
+      "name": "Management reporting (nightly run)",
+      "props": {
+        "restartable": false,
+        "watched": false
+      },
+      "notes": "Nightly batch: visit counts, revenue, no-shows, clinical quality indicators. Holds nothing once the run ends; analytics on patient data. Whether a run can be started again, and who is told when one does not run, is not decided. The basis for the analytics is not decided.",
+      "parent": "reporting"
+    },
+    {
+      "id": "warehouse",
+      "type": "database",
+      "name": "Reporting warehouse",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": true,
+        "dataClass": "personal",
+        "region": "India (Mumbai)",
+        "encryptedAtRest": true,
+        "retentionDays": 730,
+        "deletionSupported": false,
+        "accessControlled": true,
+        "auditLogged": false
+      },
+      "notes": "Two years of visit rows and quality aggregates, plus CSV exports people download.",
+      "parent": "reporting"
+    },
+    {
+      "id": "biDash",
+      "type": "service",
+      "name": "Management dashboards",
+      "props": {
+        "instances": 2,
+        "stateless": true,
+        "autoscaling": false,
+        "dataClass": "personal",
+        "encryptedAtRest": false,
+        "retentionDays": null,
+        "deletionSupported": false,
+        "accessControlled": true,
+        "auditLogged": false
+      },
+      "notes": "Aggregate views with drill-down to a hospital's visit list. Keeps nothing; shows what the warehouse holds.",
+      "parent": "reporting"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "patient",
+      "to": "patientApp",
+      "props": {
+        "dataCarried": [],
+        "encryptedInTransit": false,
+        "crossBorder": false,
+        "consentBasis": "unknown",
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e2",
+      "from": "patient",
+      "to": "patientWeb",
+      "props": {
+        "dataCarried": [],
+        "encryptedInTransit": false,
+        "crossBorder": false,
+        "consentBasis": "unknown",
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e3",
+      "from": "frontDesk",
+      "to": "deskApp",
+      "props": {
+        "dataCarried": [],
+        "encryptedInTransit": false,
+        "crossBorder": false,
+        "consentBasis": "unknown",
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e4",
+      "from": "clinician",
+      "to": "clinicianPortal",
+      "props": {
+        "dataCarried": [],
+        "encryptedInTransit": false,
+        "crossBorder": false,
+        "consentBasis": "unknown",
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e5",
+      "from": "manager",
+      "to": "mgrConsole",
+      "props": {
+        "dataCarried": [],
+        "encryptedInTransit": false,
+        "crossBorder": false,
+        "consentBasis": "unknown",
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e-app-lb",
+      "from": "patientApp",
+      "to": "lb",
+      "props": {
+        "dataCarried": [],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "unknown",
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 2,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e-web-lb",
+      "from": "patientWeb",
+      "to": "lb",
+      "props": {
+        "dataCarried": [],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "unknown",
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 2,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e-desk-lb",
+      "from": "deskApp",
+      "to": "lb",
+      "props": {
+        "dataCarried": [],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "unknown",
+        "call": "sync",
+        "timeoutMs": 3000,
+        "retries": 2,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e-clin-lb",
+      "from": "clinicianPortal",
+      "to": "lb",
+      "props": {
+        "dataCarried": [],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "unknown",
+        "call": "sync",
+        "timeoutMs": 3000,
+        "retries": 2,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e10",
+      "from": "mgrConsole",
+      "to": "biDash",
+      "props": {
+        "dataCarried": [],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "unknown",
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e11",
+      "from": "lb",
+      "to": "apiGateway",
+      "props": {
+        "dataCarried": [],
+        "encryptedInTransit": false,
+        "crossBorder": false,
+        "consentBasis": "unknown",
+        "call": "sync",
+        "timeoutMs": 3000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e12",
+      "from": "apiGateway",
+      "to": "auth",
+      "props": {
+        "dataCarried": [
+          "personal"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "legitimateUse",
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e13",
+      "from": "apiGateway",
+      "to": "appointmentSvc",
+      "props": {
+        "dataCarried": [
+          "personal"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "consent",
+        "call": "sync",
+        "timeoutMs": 4000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e14",
+      "from": "apiGateway",
+      "to": "slotSvc",
+      "props": {
+        "dataCarried": [
+          "personal"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "consent",
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e15",
+      "from": "apiGateway",
+      "to": "patientSvc",
+      "props": {
+        "dataCarried": [
+          "personal"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "consent",
+        "call": "sync",
+        "timeoutMs": 3000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e16",
+      "from": "apiGateway",
+      "to": "paymentSvc",
+      "props": {
+        "dataCarried": [
+          "personal"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "consent",
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e17",
+      "from": "apiGateway",
+      "to": "clinicalApi",
+      "props": {
+        "dataCarried": [
+          "sensitiveHealth"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "legitimateUse",
+        "call": "sync",
+        "timeoutMs": 3000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Clinical routes"
+    },
+    {
+      "id": "e18",
+      "from": "appointmentSvc",
+      "to": "appointmentDb",
+      "props": {
+        "dataCarried": [
+          "personal"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "consent",
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e19",
+      "from": "appointmentSvc",
+      "to": "slotSvc",
+      "props": {
+        "dataCarried": [
+          "personal"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "consent",
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "Hold this slot"
+    },
+    {
+      "id": "e20",
+      "from": "appointmentSvc",
+      "to": "patientSvc",
+      "props": {
+        "dataCarried": [
+          "personal"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "consent",
+        "call": "sync",
+        "timeoutMs": 1500,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "Fetch the patient and their consent"
+    },
+    {
+      "id": "e21",
+      "from": "appointmentSvc",
+      "to": "paymentSvc",
+      "props": {
+        "dataCarried": [
+          "personal"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "consent",
+        "call": "sync",
+        "timeoutMs": 8000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "Take the consultation fee"
+    },
+    {
+      "id": "e22",
+      "from": "appointmentSvc",
+      "to": "reminderQueue",
+      "props": {
+        "dataCarried": [
+          "personal"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "consent",
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Remind 24 hours before"
+    },
+    {
+      "id": "e23",
+      "from": "appointmentSvc",
+      "to": "eventBus",
+      "props": {
+        "dataCarried": [
+          "personal"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "consent",
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Booked, moved or cancelled"
+    },
+    {
+      "id": "e24",
+      "from": "appointmentSvc",
+      "to": "emr",
+      "props": {
+        "dataCarried": [
+          "sensitiveHealth"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "legitimateUse",
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "sql"
+      },
+      "label": "Opens the visit record"
+    },
+    {
+      "id": "e25",
+      "from": "slotSvc",
+      "to": "slotCache",
+      "props": {
+        "dataCarried": [
+          "personal"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "consent",
+        "call": "sync",
+        "timeoutMs": 100,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      }
+    },
+    {
+      "id": "e26",
+      "from": "slotSvc",
+      "to": "appointmentDb",
+      "props": {
+        "dataCarried": [
+          "personal"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "consent",
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "Which slots are taken"
+    },
+    {
+      "id": "e27",
+      "from": "slotSvc",
+      "to": "rotaSvc",
+      "props": {
+        "dataCarried": [
+          "personal"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "legitimateUse",
+        "call": "sync",
+        "timeoutMs": 800,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "Who works when"
+    },
+    {
+      "id": "e28",
+      "from": "slotSvc",
+      "to": "eventBus",
+      "props": {
+        "dataCarried": [
+          "personal"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "legitimateUse",
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      },
+      "label": "Rota changed: recompute"
+    },
+    {
+      "id": "e29",
+      "from": "rotaSvc",
+      "to": "rotaDb",
+      "props": {
+        "dataCarried": [
+          "personal"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "legitimateUse",
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e30",
+      "from": "patientSvc",
+      "to": "patientDb",
+      "props": {
+        "dataCarried": [
+          "personal"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "consent",
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e31",
+      "from": "patientSvc",
+      "to": "abdm",
+      "props": {
+        "dataCarried": [
+          "personal"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "consent",
+        "call": "sync",
+        "timeoutMs": 3000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http",
+        "idempotent": true
+      },
+      "label": "Verify the ABHA id"
+    },
+    {
+      "id": "e32",
+      "from": "paymentSvc",
+      "to": "paymentGateway",
+      "props": {
+        "dataCarried": [
+          "personal"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "legitimateUse",
+        "call": "sync",
+        "timeoutMs": 10000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "UPI or card"
+    },
+    {
+      "id": "e33",
+      "from": "paymentSvc",
+      "to": "paymentDb",
+      "props": {
+        "dataCarried": [
+          "personal"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "legitimateUse",
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e34",
+      "from": "paymentSvc",
+      "to": "eventBus",
+      "props": {
+        "dataCarried": [
+          "personal"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "consent",
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Payment received"
+    },
+    {
+      "id": "e35",
+      "from": "reminderQueue",
+      "to": "notifySvc",
+      "props": {
+        "dataCarried": [
+          "personal"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "consent",
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e36",
+      "from": "eventBus",
+      "to": "notifySvc",
+      "props": {
+        "dataCarried": [
+          "personal"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "consent",
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      },
+      "label": "Confirmations"
+    },
+    {
+      "id": "e37",
+      "from": "eventBus",
+      "to": "reportJob",
+      "props": {
+        "dataCarried": [
+          "personal"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "unknown",
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      },
+      "label": "Visit counts"
+    },
+    {
+      "id": "e38",
+      "from": "notifySvc",
+      "to": "smsGateway",
+      "props": {
+        "dataCarried": [
+          "personal"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "consent",
+        "call": "sync",
+        "timeoutMs": 4000,
+        "retries": 3,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e39",
+      "from": "notifySvc",
+      "to": "whatsappApi",
+      "props": {
+        "dataCarried": [
+          "personal"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": true,
+        "consentBasis": "consent",
+        "call": "sync",
+        "timeoutMs": 4000,
+        "retries": 3,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "WhatsApp reminder"
+    },
+    {
+      "id": "e40",
+      "from": "clinicalApi",
+      "to": "emr",
+      "props": {
+        "dataCarried": [
+          "sensitiveHealth"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "legitimateUse",
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      },
+      "label": "The day's list, notes, prescriptions"
+    },
+    {
+      "id": "e41",
+      "from": "clinicalApi",
+      "to": "integrationSvc",
+      "props": {
+        "dataCarried": [
+          "sensitiveHealth"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "legitimateUse",
+        "call": "sync",
+        "timeoutMs": 3000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Order a test or scan"
+    },
+    {
+      "id": "e42",
+      "from": "integrationSvc",
+      "to": "lis",
+      "props": {
+        "dataCarried": [
+          "sensitiveHealth"
+        ],
+        "encryptedInTransit": false,
+        "crossBorder": false,
+        "consentBasis": "legitimateUse",
+        "call": "async",
+        "timeoutMs": 15000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "sends",
+        "protocol": "other"
+      },
+      "label": "HL7 order"
+    },
+    {
+      "id": "e43",
+      "from": "lis",
+      "to": "integrationSvc",
+      "props": {
+        "dataCarried": [
+          "sensitiveHealth"
+        ],
+        "encryptedInTransit": false,
+        "crossBorder": false,
+        "consentBasis": "legitimateUse",
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "other"
+      },
+      "label": "Result ready (HL7)"
+    },
+    {
+      "id": "e44",
+      "from": "integrationSvc",
+      "to": "risPacs",
+      "props": {
+        "dataCarried": [
+          "sensitiveHealth"
+        ],
+        "encryptedInTransit": false,
+        "crossBorder": false,
+        "consentBasis": "legitimateUse",
+        "call": "async",
+        "timeoutMs": 15000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "sends",
+        "protocol": "other"
+      },
+      "label": "HL7 order"
+    },
+    {
+      "id": "e45",
+      "from": "risPacs",
+      "to": "integrationSvc",
+      "props": {
+        "dataCarried": [
+          "sensitiveHealth"
+        ],
+        "encryptedInTransit": false,
+        "crossBorder": false,
+        "consentBasis": "legitimateUse",
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "other"
+      },
+      "label": "Images and report ready (HL7)"
+    },
+    {
+      "id": "e46",
+      "from": "integrationSvc",
+      "to": "emr",
+      "props": {
+        "dataCarried": [
+          "sensitiveHealth"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "legitimateUse",
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "sql"
+      },
+      "label": "Files the result in the record"
+    },
+    {
+      "id": "e47",
+      "from": "integrationSvc",
+      "to": "eventBus",
+      "props": {
+        "dataCarried": [
+          "personal"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "consent",
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Report ready"
+    },
+    {
+      "id": "e48",
+      "from": "reportJob",
+      "to": "emr",
+      "props": {
+        "dataCarried": [
+          "sensitiveHealth"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "unknown",
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "Nightly clinical quality extract"
+    },
+    {
+      "id": "e49",
+      "from": "reportJob",
+      "to": "warehouse",
+      "props": {
+        "dataCarried": [
+          "personal",
+          "sensitiveHealth"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "unknown",
+        "call": "sync",
+        "timeoutMs": 20000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e50",
+      "from": "biDash",
+      "to": "warehouse",
+      "props": {
+        "dataCarried": [
+          "personal"
+        ],
+        "encryptedInTransit": true,
+        "crossBorder": false,
+        "consentBasis": "legitimateUse",
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      }
+    }
+  ],
+  "layout": {
+    "patient": {
+      "x": 40,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "frontDesk": {
+      "x": 40,
+      "y": 560,
+      "w": 200,
+      "h": 64
+    },
+    "clinician": {
+      "x": 40,
+      "y": 1080,
+      "w": 200,
+      "h": 64
+    },
+    "manager": {
+      "x": 40,
+      "y": 1340,
+      "w": 200,
+      "h": 64
+    },
+    "patientApp": {
+      "x": 40,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "patientWeb": {
+      "x": 40,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "deskApp": {
+      "x": 380,
+      "y": 560,
+      "w": 200,
+      "h": 64
+    },
+    "clinicianPortal": {
+      "x": 380,
+      "y": 1080,
+      "w": 200,
+      "h": 64
+    },
+    "mgrConsole": {
+      "x": 380,
+      "y": 1340,
+      "w": 210,
+      "h": 64
+    },
+    "lb": {
+      "x": 720,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "channels": {
+      "x": 340,
+      "y": 130,
+      "w": 280,
+      "h": 274
+    },
+    "core": {
+      "x": 1020,
+      "y": 0,
+      "w": 700,
+      "h": 924
+    },
+    "apiGateway": {
+      "x": 40,
+      "y": 170,
+      "w": 280,
+      "h": 64
+    },
+    "auth": {
+      "x": 380,
+      "y": 40,
+      "w": 280,
+      "h": 64
+    },
+    "appointmentSvc": {
+      "x": 40,
+      "y": 300,
+      "w": 280,
+      "h": 64
+    },
+    "slotSvc": {
+      "x": 380,
+      "y": 430,
+      "w": 280,
+      "h": 64
+    },
+    "rotaSvc": {
+      "x": 40,
+      "y": 560,
+      "w": 210,
+      "h": 64
+    },
+    "patientSvc": {
+      "x": 40,
+      "y": 690,
+      "w": 280,
+      "h": 64
+    },
+    "paymentSvc": {
+      "x": 40,
+      "y": 820,
+      "w": 210,
+      "h": 64
+    },
+    "appointmentDb": {
+      "x": 1740,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "slotCache": {
+      "x": 1740,
+      "y": 430,
+      "w": 210,
+      "h": 64
+    },
+    "rotaDb": {
+      "x": 1740,
+      "y": 560,
+      "w": 200,
+      "h": 64
+    },
+    "patientDb": {
+      "x": 1740,
+      "y": 690,
+      "w": 210,
+      "h": 64
+    },
+    "paymentDb": {
+      "x": 1740,
+      "y": 820,
+      "w": 200,
+      "h": 64
+    },
+    "reminderQueue": {
+      "x": 2080,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "eventBus": {
+      "x": 2080,
+      "y": 560,
+      "w": 200,
+      "h": 64
+    },
+    "notifySvc": {
+      "x": 2420,
+      "y": 170,
+      "w": 280,
+      "h": 64
+    },
+    "smsGateway": {
+      "x": 2760,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "whatsappApi": {
+      "x": 2760,
+      "y": 300,
+      "w": 230,
+      "h": 64
+    },
+    "abdm": {
+      "x": 2420,
+      "y": 820,
+      "w": 200,
+      "h": 64
+    },
+    "paymentGateway": {
+      "x": 2420,
+      "y": 950,
+      "w": 200,
+      "h": 64
+    },
+    "emr": {
+      "x": 1740,
+      "y": 1080,
+      "w": 220,
+      "h": 64
+    },
+    "clinicalApi": {
+      "x": 1400,
+      "y": 1080,
+      "w": 220,
+      "h": 64
+    },
+    "integrationSvc": {
+      "x": 2080,
+      "y": 1080,
+      "w": 210,
+      "h": 64
+    },
+    "lis": {
+      "x": 2420,
+      "y": 1080,
+      "w": 230,
+      "h": 64
+    },
+    "risPacs": {
+      "x": 2420,
+      "y": 1210,
+      "w": 250,
+      "h": 64
+    },
+    "reporting": {
+      "x": 680,
+      "y": 1300,
+      "w": 1000,
+      "h": 144
+    },
+    "reportJob": {
+      "x": 40,
+      "y": 40,
+      "w": 300,
+      "h": 64
+    },
+    "warehouse": {
+      "x": 380,
+      "y": 40,
+      "w": 210,
+      "h": 64
+    },
+    "biDash": {
+      "x": 720,
+      "y": 40,
+      "w": 240,
+      "h": 64
+    },
+    "q1": {
+      "x": 40,
+      "y": 1600,
+      "w": 300,
+      "h": 92
+    },
+    "q2": {
+      "x": 2080,
+      "y": 1600,
+      "w": 300,
+      "h": 92
+    }
+  },
+  "dismissed": [],
+  "packs": [
+    {
+      "id": "core",
+      "version": "1.0.0"
+    },
+    {
+      "id": "healthcare-india",
+      "version": "0.1.0"
+    }
+  ]
+}

@@ -1,0 +1,1063 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "car",
+      "type": "client",
+      "name": "Telemetry agent in the car",
+      "props": {},
+      "notes": "One copy on each of a million cars. It buffers about an hour of measurements while the network is down and sends them when it returns. Nobody can add a second copy of a car."
+    },
+    {
+      "id": "updAgent",
+      "type": "client",
+      "name": "Update agent in the car",
+      "props": {},
+      "notes": "Checks for and installs signed updates. The car keeps driving on the old version until the new one reports healthy."
+    },
+    {
+      "id": "carriers",
+      "type": "externalSystem",
+      "name": "Mobile carrier networks",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "region1",
+      "type": "group",
+      "name": "One intake region",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "region2",
+      "type": "group",
+      "name": "Another intake region",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "bridge",
+      "type": "service",
+      "name": "Stream bridge",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": false
+      }
+    },
+    {
+      "id": "stream",
+      "type": "queue",
+      "name": "Central stream",
+      "props": {
+        "consumers": 24,
+        "deadLetter": true
+      },
+      "notes": "Four consumers, each reading the whole stream at its own pace. The tool gives them one \"consumers\" number between them."
+    },
+    {
+      "id": "alertSvc",
+      "type": "service",
+      "name": "Alert rules",
+      "props": {
+        "instances": 12,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "lakePipe",
+      "type": "service",
+      "name": "Lake pipeline",
+      "props": {
+        "instances": 16,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "dashPipe",
+      "type": "service",
+      "name": "Dashboard feed",
+      "props": {
+        "instances": 8,
+        "stateless": true,
+        "autoscaling": false
+      }
+    },
+    {
+      "id": "mlPipe",
+      "type": "service",
+      "name": "Maintenance model",
+      "props": {
+        "instances": 6,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "replay",
+      "type": "job",
+      "name": "Replay runner",
+      "props": {
+        "restartable": true,
+        "watched": false
+      }
+    },
+    {
+      "id": "lake",
+      "type": "fileStore",
+      "name": "Data lake",
+      "props": {
+        "copies": 3,
+        "rebuildable": false
+      },
+      "notes": "Object storage holding years of parquet. The system's primary record: what is lost is lost, nothing can make it again."
+    },
+    {
+      "id": "dashStore",
+      "type": "cache",
+      "name": "Recent values per car",
+      "props": {
+        "instances": 6,
+        "ttlSeconds": 86400
+      }
+    },
+    {
+      "id": "features",
+      "type": "cache",
+      "name": "Feature store",
+      "props": {
+        "instances": 4,
+        "ttlSeconds": null
+      },
+      "notes": "Per-car numbers the model reads. Entries live until overwritten; nothing expires them."
+    },
+    {
+      "id": "devCache",
+      "type": "cache",
+      "name": "Device cache",
+      "props": {
+        "instances": 8,
+        "ttlSeconds": 300
+      }
+    },
+    {
+      "id": "deviceReg",
+      "type": "service",
+      "name": "Device registry",
+      "props": {
+        "instances": 6,
+        "stateless": true,
+        "autoscaling": false
+      }
+    },
+    {
+      "id": "deviceDb",
+      "type": "database",
+      "name": "Device records",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      }
+    },
+    {
+      "id": "ota",
+      "type": "service",
+      "name": "Update service",
+      "props": {
+        "instances": 8,
+        "stateless": true,
+        "autoscaling": false
+      }
+    },
+    {
+      "id": "updQueue",
+      "type": "queue",
+      "name": "Rollout plan",
+      "props": {
+        "consumers": 6,
+        "deadLetter": true
+      }
+    },
+    {
+      "id": "delivery",
+      "type": "service",
+      "name": "Update delivery",
+      "props": {
+        "instances": 20,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "updStore",
+      "type": "fileStore",
+      "name": "Update packages",
+      "props": {
+        "copies": 3,
+        "rebuildable": true
+      },
+      "notes": "Signed packages. Built artifacts: the build can make them again from source and re-sign them."
+    },
+    {
+      "id": "lagMon",
+      "type": "service",
+      "name": "Stream lag monitor",
+      "props": {
+        "instances": 2,
+        "stateless": true,
+        "autoscaling": false
+      }
+    },
+    {
+      "id": "engineer",
+      "type": "user",
+      "name": "Engineer on call",
+      "props": {}
+    },
+    {
+      "id": "dashPage",
+      "type": "client",
+      "name": "Dashboard page",
+      "props": {}
+    },
+    {
+      "id": "dashWeb",
+      "type": "service",
+      "name": "Fleet dashboard",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": false
+      }
+    },
+    {
+      "id": "pager",
+      "type": "externalSystem",
+      "name": "On-call paging service",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "n1",
+      "type": "note",
+      "name": "When a consumer falls behind, something must give: the dashboard may lag minutes, the alerts may not, the lake must not lose signals silently. Which signals may be dropped or thinned first, and who decides?",
+      "props": {}
+    },
+    {
+      "id": "n2",
+      "type": "note",
+      "name": "Measurements arrive in car time: seconds late, out of order, clocks that drift, and an offline car sends an hour at once. The buffers hold bursts and replay any range.",
+      "props": {}
+    },
+    {
+      "id": "lb1",
+      "type": "loadBalancer",
+      "name": "Regional intake balancer",
+      "props": {
+        "instances": 4
+      },
+      "parent": "region1"
+    },
+    {
+      "id": "intake1",
+      "type": "service",
+      "name": "Intake",
+      "props": {
+        "instances": 80,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "region1"
+    },
+    {
+      "id": "buf1",
+      "type": "queue",
+      "name": "Regional buffer",
+      "props": {
+        "consumers": 8,
+        "deadLetter": true
+      },
+      "notes": "Holds hours of a region's bursts and replays from any point. Nothing about a queue can say so.",
+      "parent": "region1"
+    },
+    {
+      "id": "lb2",
+      "type": "loadBalancer",
+      "name": "Regional intake balancer",
+      "props": {
+        "instances": 3
+      },
+      "parent": "region2"
+    },
+    {
+      "id": "intake2",
+      "type": "service",
+      "name": "Intake",
+      "props": {
+        "instances": 60,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "region2"
+    },
+    {
+      "id": "buf2",
+      "type": "queue",
+      "name": "Regional buffer",
+      "props": {
+        "consumers": 8,
+        "deadLetter": true
+      },
+      "parent": "region2"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_car_net",
+      "from": "car",
+      "to": "carriers",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "stream",
+        "protocol": "udp"
+      },
+      "label": "Measurements every 5 s, about a kilobyte, over the mobile network"
+    },
+    {
+      "id": "e_net_lb1",
+      "from": "carriers",
+      "to": "lb1",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "stream",
+        "protocol": "udp"
+      },
+      "label": "To the nearest point of presence"
+    },
+    {
+      "id": "e_net_lb2",
+      "from": "carriers",
+      "to": "lb2",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "stream",
+        "protocol": "udp"
+      },
+      "label": "To the nearest point of presence"
+    },
+    {
+      "id": "e_lb1_int1",
+      "from": "lb1",
+      "to": "intake1",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "grpc"
+      }
+    },
+    {
+      "id": "e_lb2_int2",
+      "from": "lb2",
+      "to": "intake2",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "grpc"
+      }
+    },
+    {
+      "id": "e_int1_cache",
+      "from": "intake1",
+      "to": "devCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 100,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Is this car known; are its keys good"
+    },
+    {
+      "id": "e_int1_reg",
+      "from": "intake1",
+      "to": "deviceReg",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "On a cache miss"
+    },
+    {
+      "id": "e_int2_cache",
+      "from": "intake2",
+      "to": "devCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 100,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Is this car known"
+    },
+    {
+      "id": "e_int2_reg",
+      "from": "intake2",
+      "to": "deviceReg",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "On a cache miss"
+    },
+    {
+      "id": "e_int1_buf",
+      "from": "intake1",
+      "to": "buf1",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Decoded, batched, in car time order"
+    },
+    {
+      "id": "e_int2_buf",
+      "from": "intake2",
+      "to": "buf2",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Decoded, batched, in car time order"
+    },
+    {
+      "id": "e_buf1_bridge",
+      "from": "buf1",
+      "to": "bridge",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e_buf2_bridge",
+      "from": "buf2",
+      "to": "bridge",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e_bridge_stream",
+      "from": "bridge",
+      "to": "stream",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Replicated into the central stream"
+    },
+    {
+      "id": "e_stream_alert",
+      "from": "stream",
+      "to": "alertSvc",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      },
+      "label": "One consumer group of several"
+    },
+    {
+      "id": "e_stream_lake",
+      "from": "stream",
+      "to": "lakePipe",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      },
+      "label": "A second consumer, at its own pace"
+    },
+    {
+      "id": "e_stream_dash",
+      "from": "stream",
+      "to": "dashPipe",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      },
+      "label": "A third"
+    },
+    {
+      "id": "e_stream_ml",
+      "from": "stream",
+      "to": "mlPipe",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      },
+      "label": "A fourth"
+    },
+    {
+      "id": "e_stream_replay",
+      "from": "stream",
+      "to": "replay",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      },
+      "label": "Only while a backfill is asked for"
+    },
+    {
+      "id": "e_alert_pager",
+      "from": "alertSvc",
+      "to": "pager",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 3000,
+        "retries": 3,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "A car is unsafe: page"
+    },
+    {
+      "id": "e_lake_lake",
+      "from": "lakePipe",
+      "to": "lake",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 60000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "writes",
+        "protocol": "file"
+      },
+      "label": "Parquet files, every five minutes"
+    },
+    {
+      "id": "e_dash_store",
+      "from": "dashPipe",
+      "to": "dashStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes"
+      },
+      "label": "Latest values per car"
+    },
+    {
+      "id": "e_ml_feat",
+      "from": "mlPipe",
+      "to": "features",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      },
+      "label": "The numbers the model reads, per car"
+    },
+    {
+      "id": "e_ml_alert",
+      "from": "mlPipe",
+      "to": "alertSvc",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "grpc"
+      },
+      "label": "This car needs service soon"
+    },
+    {
+      "id": "e_replay_lake",
+      "from": "replay",
+      "to": "lake",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 60000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "writes",
+        "protocol": "file"
+      },
+      "label": "Backfill of a range the lake missed"
+    },
+    {
+      "id": "e_eng_page",
+      "from": "engineer",
+      "to": "dashPage",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e_page_dash",
+      "from": "dashPage",
+      "to": "dashWeb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e_dash_dash",
+      "from": "dashWeb",
+      "to": "dashStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      }
+    },
+    {
+      "id": "e_dash_lake",
+      "from": "dashWeb",
+      "to": "lake",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 10000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "file"
+      },
+      "label": "A year of one car's history"
+    },
+    {
+      "id": "e_reg_db",
+      "from": "deviceReg",
+      "to": "deviceDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e_reg_cache",
+      "from": "deviceReg",
+      "to": "devCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 100,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes"
+      },
+      "label": "Car keys and firmware versions"
+    },
+    {
+      "id": "e_ota_db",
+      "from": "ota",
+      "to": "deviceDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "Which car runs which version"
+    },
+    {
+      "id": "e_ota_queue",
+      "from": "ota",
+      "to": "updQueue",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Roll out to 1%, watch, then 10%, then everyone"
+    },
+    {
+      "id": "e_queue_del",
+      "from": "updQueue",
+      "to": "delivery",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e_del_store",
+      "from": "delivery",
+      "to": "updStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "file"
+      },
+      "label": "Delta package"
+    },
+    {
+      "id": "e_agent_ota",
+      "from": "updAgent",
+      "to": "ota",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 10000,
+        "retries": 2,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http",
+        "idempotent": true
+      },
+      "label": "Poll every hour: is there an update for me"
+    },
+    {
+      "id": "e_agent_del",
+      "from": "updAgent",
+      "to": "delivery",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 2,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http",
+        "idempotent": true
+      },
+      "label": "Download the delta"
+    },
+    {
+      "id": "e_lag_stream",
+      "from": "lagMon",
+      "to": "stream",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "other"
+      },
+      "label": "How far behind each consumer is"
+    },
+    {
+      "id": "e_lag_pager",
+      "from": "lagMon",
+      "to": "pager",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 3000,
+        "retries": 1,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "The stream is behind: page"
+    }
+  ],
+  "layout": {
+    "car": {
+      "x": 40,
+      "y": 300,
+      "w": 240,
+      "h": 64
+    },
+    "updAgent": {
+      "x": 40,
+      "y": 820,
+      "w": 220,
+      "h": 64
+    },
+    "carriers": {
+      "x": 380,
+      "y": 300,
+      "w": 220,
+      "h": 64
+    },
+    "region1": {
+      "x": 680,
+      "y": 130,
+      "w": 960,
+      "h": 144
+    },
+    "lb1": {
+      "x": 40,
+      "y": 40,
+      "w": 230,
+      "h": 64
+    },
+    "intake1": {
+      "x": 380,
+      "y": 40,
+      "w": 290,
+      "h": 64
+    },
+    "buf1": {
+      "x": 720,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "region2": {
+      "x": 680,
+      "y": 520,
+      "w": 960,
+      "h": 144
+    },
+    "lb2": {
+      "x": 40,
+      "y": 40,
+      "w": 230,
+      "h": 64
+    },
+    "intake2": {
+      "x": 380,
+      "y": 40,
+      "w": 290,
+      "h": 64
+    },
+    "buf2": {
+      "x": 720,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "bridge": {
+      "x": 1740,
+      "y": 300,
+      "w": 210,
+      "h": 64
+    },
+    "stream": {
+      "x": 2080,
+      "y": 430,
+      "w": 200,
+      "h": 64
+    },
+    "alertSvc": {
+      "x": 2420,
+      "y": 170,
+      "w": 290,
+      "h": 64
+    },
+    "lakePipe": {
+      "x": 2420,
+      "y": 300,
+      "w": 290,
+      "h": 64
+    },
+    "dashPipe": {
+      "x": 2420,
+      "y": 430,
+      "w": 210,
+      "h": 64
+    },
+    "mlPipe": {
+      "x": 2420,
+      "y": 560,
+      "w": 280,
+      "h": 64
+    },
+    "replay": {
+      "x": 2420,
+      "y": 690,
+      "w": 200,
+      "h": 64
+    },
+    "lake": {
+      "x": 2760,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "dashStore": {
+      "x": 2760,
+      "y": 430,
+      "w": 220,
+      "h": 64
+    },
+    "features": {
+      "x": 2760,
+      "y": 560,
+      "w": 200,
+      "h": 64
+    },
+    "devCache": {
+      "x": 720,
+      "y": 820,
+      "w": 210,
+      "h": 64
+    },
+    "deviceReg": {
+      "x": 1060,
+      "y": 820,
+      "w": 210,
+      "h": 64
+    },
+    "deviceDb": {
+      "x": 1400,
+      "y": 820,
+      "w": 200,
+      "h": 64
+    },
+    "ota": {
+      "x": 1060,
+      "y": 950,
+      "w": 210,
+      "h": 64
+    },
+    "updQueue": {
+      "x": 1400,
+      "y": 950,
+      "w": 200,
+      "h": 64
+    },
+    "delivery": {
+      "x": 1740,
+      "y": 950,
+      "w": 290,
+      "h": 64
+    },
+    "updStore": {
+      "x": 2080,
+      "y": 950,
+      "w": 240,
+      "h": 64
+    },
+    "lagMon": {
+      "x": 2080,
+      "y": 690,
+      "w": 210,
+      "h": 64
+    },
+    "engineer": {
+      "x": 3100,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "dashPage": {
+      "x": 3440,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "dashWeb": {
+      "x": 3440,
+      "y": 430,
+      "w": 210,
+      "h": 64
+    },
+    "pager": {
+      "x": 2760,
+      "y": 40,
+      "w": 220,
+      "h": 64
+    },
+    "n1": {
+      "x": 40,
+      "y": 1080,
+      "w": 300,
+      "h": 126
+    },
+    "n2": {
+      "x": 1060,
+      "y": 1210,
+      "w": 300,
+      "h": 92
+    }
+  },
+  "dismissed": [],
+  "packs": [
+    {
+      "id": "core",
+      "version": "1.0.0"
+    }
+  ]
+}

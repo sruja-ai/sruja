@@ -1,0 +1,1133 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "correspondentBanks",
+      "type": "externalSystem",
+      "name": "Other banks",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "cardScheme",
+      "type": "externalSystem",
+      "name": "Card scheme",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "mainframeCore",
+      "type": "externalSystem",
+      "name": "Core banking (mainframe)",
+      "props": {
+        "owned": true
+      },
+      "notes": "Closes the books at night and extracts the day's postings and balances. Another team runs it; a change to it is a project of months."
+    },
+    {
+      "id": "regulator",
+      "type": "externalSystem",
+      "name": "Regulator",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "nightOps",
+      "type": "user",
+      "name": "Night operations",
+      "props": {}
+    },
+    {
+      "id": "financeStaff",
+      "type": "user",
+      "name": "Management",
+      "props": {}
+    },
+    {
+      "id": "feedin",
+      "type": "group",
+      "name": "Files coming in",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "batch",
+      "type": "group",
+      "name": "The nightly run",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "reports",
+      "type": "group",
+      "name": "Reports by morning",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "ops",
+      "type": "group",
+      "name": "When it breaks",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "q1",
+      "type": "note",
+      "name": "A job stops at two in the morning. Can the step restart where it stopped, what has to be undone first, and how late is too late to still make the regulator's six o'clock?",
+      "props": {}
+    },
+    {
+      "id": "q2",
+      "type": "note",
+      "name": "The card scheme's file has not arrived by its cut-off. Does the run wait, run without cards, or fail, and who decides at 2am?",
+      "props": {}
+    },
+    {
+      "id": "q3",
+      "type": "note",
+      "name": "The run takes four hours on a normal night. What happens on the night it takes seven?",
+      "props": {}
+    },
+    {
+      "id": "mft",
+      "type": "service",
+      "name": "File transfer server",
+      "props": {
+        "instances": 2,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "notes": "The managed file transfer connection to the outside world. Retries a failed transfer by itself.",
+      "parent": "feedin"
+    },
+    {
+      "id": "landingStore",
+      "type": "fileStore",
+      "name": "Landing zone",
+      "props": {
+        "copies": 2,
+        "rebuildable": false
+      },
+      "notes": "Each incoming file with its name, its checksum and its record count. The outside world's files, kept as they came.",
+      "parent": "feedin"
+    },
+    {
+      "id": "intakeCheck",
+      "type": "job",
+      "name": "File check",
+      "props": {
+        "restartable": true,
+        "watched": true
+      },
+      "notes": "Runs per arriving file: copies it, checks the checksum, the record count and the record layout, before anything is done with it. Four files at once.",
+      "parent": "feedin"
+    },
+    {
+      "id": "quarantineStore",
+      "type": "fileStore",
+      "name": "Quarantine",
+      "props": {
+        "copies": 2,
+        "rebuildable": false
+      },
+      "notes": "Files that failed a check are kept apart until someone decides.",
+      "parent": "feedin"
+    },
+    {
+      "id": "snapshotStore",
+      "type": "fileStore",
+      "name": "Close-of-day images",
+      "props": {
+        "copies": 2,
+        "rebuildable": false
+      },
+      "notes": "The ledger as it stood at close, before the batch touched it. A bad run is undone to here.",
+      "parent": "batch"
+    },
+    {
+      "id": "scheduler",
+      "type": "service",
+      "name": "Job scheduler",
+      "props": {
+        "instances": 2,
+        "stateless": false,
+        "autoscaling": false
+      },
+      "notes": "Holds the order of the jobs, the cut-off for each feed, and a calendar that knows a holiday is not a business day.",
+      "parent": "batch"
+    },
+    {
+      "id": "jobControlDb",
+      "type": "database",
+      "name": "Job control records",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "Which step started, finished or failed, and where a stopped step can restart.",
+      "parent": "batch"
+    },
+    {
+      "id": "postingJob",
+      "type": "job",
+      "name": "Posting job",
+      "props": {
+        "restartable": true,
+        "watched": true
+      },
+      "notes": "Posts the day's transactions to accounts, millions of rows, eight files at a time. Must finish before interest runs.",
+      "parent": "batch"
+    },
+    {
+      "id": "cardsJob",
+      "type": "job",
+      "name": "Card settlement job",
+      "props": {
+        "restartable": true,
+        "watched": true
+      },
+      "parent": "batch"
+    },
+    {
+      "id": "interestJob",
+      "type": "job",
+      "name": "Interest job",
+      "props": {
+        "restartable": true,
+        "watched": true
+      },
+      "parent": "batch"
+    },
+    {
+      "id": "feesJob",
+      "type": "job",
+      "name": "Fees job",
+      "props": {
+        "restartable": true,
+        "watched": true
+      },
+      "parent": "batch"
+    },
+    {
+      "id": "stagingFiles",
+      "type": "fileStore",
+      "name": "Staging files",
+      "props": {
+        "copies": 1,
+        "rebuildable": true
+      },
+      "notes": "The working copies between jobs: the mainframe extract, the card scheme's records. Made again by copying from the landing zone.",
+      "parent": "batch"
+    },
+    {
+      "id": "directDebitsJob",
+      "type": "job",
+      "name": "Direct debits job",
+      "props": {
+        "restartable": true,
+        "watched": true
+      },
+      "notes": "Submits payments to the outside world. Starts again, skipping what the control records say was already submitted.",
+      "parent": "batch"
+    },
+    {
+      "id": "statementJob",
+      "type": "job",
+      "name": "Statement job",
+      "props": {
+        "restartable": true,
+        "watched": true
+      },
+      "parent": "batch"
+    },
+    {
+      "id": "reconcileJob",
+      "type": "job",
+      "name": "Reconciliation job",
+      "props": {
+        "restartable": true,
+        "watched": true
+      },
+      "notes": "Compares our balances with the other banks' and the card scheme's own numbers, file by file.",
+      "parent": "batch"
+    },
+    {
+      "id": "ledgerDb",
+      "type": "database",
+      "name": "Ledger",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "Accounts and balances on the mainframe's relational store. The system of record.",
+      "parent": "batch"
+    },
+    {
+      "id": "regulatoryReports",
+      "type": "job",
+      "name": "Regulatory reports",
+      "props": {
+        "restartable": true,
+        "watched": true
+      },
+      "notes": "The return must be at the regulator by six in the morning.",
+      "parent": "reports"
+    },
+    {
+      "id": "managementReports",
+      "type": "job",
+      "name": "Management reports",
+      "props": {
+        "restartable": true,
+        "watched": true
+      },
+      "notes": "The morning pack must be with management by seven.",
+      "parent": "reports"
+    },
+    {
+      "id": "docStore",
+      "type": "fileStore",
+      "name": "Statements",
+      "props": {
+        "copies": 1,
+        "rebuildable": true
+      },
+      "notes": "Customer statements, as documents. Made again by running the statement job again.",
+      "parent": "reports"
+    },
+    {
+      "id": "warehouse",
+      "type": "database",
+      "name": "Reporting warehouse",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "Rebuilt from the closed ledger every night.",
+      "parent": "reports"
+    },
+    {
+      "id": "investigateQ",
+      "type": "queue",
+      "name": "Breaks to work",
+      "props": {
+        "consumers": 4,
+        "deadLetter": true
+      },
+      "parent": "ops"
+    },
+    {
+      "id": "reconConsole",
+      "type": "service",
+      "name": "Investigations console",
+      "props": {
+        "instances": 2,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "parent": "ops"
+    },
+    {
+      "id": "alerting",
+      "type": "service",
+      "name": "Alerting",
+      "props": {
+        "instances": 2,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "parent": "ops"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "correspondentBanks",
+      "to": "mft",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "file"
+      },
+      "label": "End-of-day interbank files, some after midnight"
+    },
+    {
+      "id": "e2",
+      "from": "cardScheme",
+      "to": "mft",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "file"
+      },
+      "label": "The day's card transactions, late more often than not"
+    },
+    {
+      "id": "e3",
+      "from": "mainframeCore",
+      "to": "landingStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 60000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "file"
+      },
+      "label": "The day's postings and balances, extracted at close"
+    },
+    {
+      "id": "e4",
+      "from": "mft",
+      "to": "landingStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 2,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "file"
+      },
+      "label": "Copy each file in"
+    },
+    {
+      "id": "e5",
+      "from": "intakeCheck",
+      "to": "landingStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "file"
+      },
+      "label": "Checksum, record count, record layout"
+    },
+    {
+      "id": "e6",
+      "from": "intakeCheck",
+      "to": "quarantineStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "file"
+      },
+      "label": "Anything that fails a check, kept apart"
+    },
+    {
+      "id": "e7",
+      "from": "intakeCheck",
+      "to": "scheduler",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "A file is accepted: name, count, checksum"
+    },
+    {
+      "id": "e8",
+      "from": "scheduler",
+      "to": "mft",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 2,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http",
+        "idempotent": true
+      },
+      "label": "Has the card file arrived yet?"
+    },
+    {
+      "id": "e9",
+      "from": "scheduler",
+      "to": "jobControlDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      },
+      "label": "Mark the step started, finished or failed"
+    },
+    {
+      "id": "e10",
+      "from": "scheduler",
+      "to": "postingJob",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Run: post the day's transactions"
+    },
+    {
+      "id": "e11",
+      "from": "scheduler",
+      "to": "cardsJob",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Run: settle the cards"
+    },
+    {
+      "id": "e12",
+      "from": "scheduler",
+      "to": "interestJob",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Run: interest and overdrafts"
+    },
+    {
+      "id": "e13",
+      "from": "scheduler",
+      "to": "feesJob",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Run: fees and charges"
+    },
+    {
+      "id": "e14",
+      "from": "scheduler",
+      "to": "directDebitsJob",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Run: direct debits and standing orders"
+    },
+    {
+      "id": "e15",
+      "from": "scheduler",
+      "to": "statementJob",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Run: statements"
+    },
+    {
+      "id": "e16",
+      "from": "scheduler",
+      "to": "reconcileJob",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Run: reconcile with the outside world"
+    },
+    {
+      "id": "e17",
+      "from": "scheduler",
+      "to": "regulatoryReports",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "The ledger is closed: build the return"
+    },
+    {
+      "id": "e18",
+      "from": "scheduler",
+      "to": "managementReports",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Then build the morning pack"
+    },
+    {
+      "id": "e19",
+      "from": "scheduler",
+      "to": "alerting",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "A step failed, or a file is late"
+    },
+    {
+      "id": "e20",
+      "from": "postingJob",
+      "to": "stagingFiles",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 0,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "file"
+      },
+      "label": "The day's transactions, millions of rows, read to the end"
+    },
+    {
+      "id": "e21",
+      "from": "postingJob",
+      "to": "ledgerDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      },
+      "label": "Post to accounts and balances"
+    },
+    {
+      "id": "e22",
+      "from": "cardsJob",
+      "to": "stagingFiles",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 0,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "file"
+      },
+      "label": "Card transactions from the scheme's file"
+    },
+    {
+      "id": "e23",
+      "from": "cardsJob",
+      "to": "ledgerDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e24",
+      "from": "interestJob",
+      "to": "ledgerDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e25",
+      "from": "feesJob",
+      "to": "ledgerDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e26",
+      "from": "directDebitsJob",
+      "to": "ledgerDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e27",
+      "from": "statementJob",
+      "to": "ledgerDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 0,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "Every account's entries of the day"
+    },
+    {
+      "id": "e28",
+      "from": "statementJob",
+      "to": "docStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "file"
+      }
+    },
+    {
+      "id": "e29",
+      "from": "reconcileJob",
+      "to": "ledgerDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "Our side of each account"
+    },
+    {
+      "id": "e30",
+      "from": "reconcileJob",
+      "to": "landingStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "file"
+      },
+      "label": "The outside world's side, from their files"
+    },
+    {
+      "id": "e31",
+      "from": "reconcileJob",
+      "to": "investigateQ",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "A break: our balance says one thing, theirs another"
+    },
+    {
+      "id": "e32",
+      "from": "postingJob",
+      "to": "snapshotStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 60000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "file"
+      },
+      "label": "The closed image of the ledger, taken before posting"
+    },
+    {
+      "id": "e33",
+      "from": "regulatoryReports",
+      "to": "ledgerDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "End-of-day balances and positions"
+    },
+    {
+      "id": "e34",
+      "from": "regulatoryReports",
+      "to": "warehouse",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e35",
+      "from": "regulatoryReports",
+      "to": "regulator",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "file"
+      },
+      "label": "The return, by six in the morning"
+    },
+    {
+      "id": "e36",
+      "from": "managementReports",
+      "to": "warehouse",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e37",
+      "from": "managementReports",
+      "to": "financeStaff",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "other"
+      },
+      "label": "The morning pack, by seven"
+    },
+    {
+      "id": "e38",
+      "from": "investigateQ",
+      "to": "reconConsole",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e39",
+      "from": "nightOps",
+      "to": "reconConsole",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e40",
+      "from": "reconConsole",
+      "to": "ledgerDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "Look again at the entries behind a break"
+    },
+    {
+      "id": "e41",
+      "from": "alerting",
+      "to": "nightOps",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "other"
+      },
+      "label": "A page at two in the morning"
+    }
+  ],
+  "layout": {
+    "correspondentBanks": {
+      "x": 40,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "cardScheme": {
+      "x": 40,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "mainframeCore": {
+      "x": 40,
+      "y": 430,
+      "w": 240,
+      "h": 64
+    },
+    "regulator": {
+      "x": 3780,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "nightOps": {
+      "x": 380,
+      "y": 950,
+      "w": 200,
+      "h": 64
+    },
+    "financeStaff": {
+      "x": 3780,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "feedin": {
+      "x": 340,
+      "y": 0,
+      "w": 980,
+      "h": 404
+    },
+    "mft": {
+      "x": 40,
+      "y": 40,
+      "w": 210,
+      "h": 64
+    },
+    "landingStore": {
+      "x": 380,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "intakeCheck": {
+      "x": 720,
+      "y": 40,
+      "w": 220,
+      "h": 64
+    },
+    "quarantineStore": {
+      "x": 720,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "batch": {
+      "x": 1700,
+      "y": 0,
+      "w": 1300,
+      "h": 664
+    },
+    "snapshotStore": {
+      "x": 40,
+      "y": 40,
+      "w": 210,
+      "h": 64
+    },
+    "scheduler": {
+      "x": 40,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "jobControlDb": {
+      "x": 40,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "postingJob": {
+      "x": 380,
+      "y": 40,
+      "w": 220,
+      "h": 64
+    },
+    "cardsJob": {
+      "x": 380,
+      "y": 170,
+      "w": 220,
+      "h": 64
+    },
+    "interestJob": {
+      "x": 380,
+      "y": 300,
+      "w": 220,
+      "h": 64
+    },
+    "feesJob": {
+      "x": 380,
+      "y": 430,
+      "w": 220,
+      "h": 64
+    },
+    "stagingFiles": {
+      "x": 380,
+      "y": 560,
+      "w": 220,
+      "h": 64
+    },
+    "directDebitsJob": {
+      "x": 720,
+      "y": 300,
+      "w": 220,
+      "h": 64
+    },
+    "statementJob": {
+      "x": 720,
+      "y": 40,
+      "w": 220,
+      "h": 64
+    },
+    "reconcileJob": {
+      "x": 720,
+      "y": 170,
+      "w": 220,
+      "h": 64
+    },
+    "ledgerDb": {
+      "x": 1060,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "reports": {
+      "x": 3060,
+      "y": 0,
+      "w": 630,
+      "h": 534
+    },
+    "regulatoryReports": {
+      "x": 40,
+      "y": 40,
+      "w": 220,
+      "h": 64
+    },
+    "managementReports": {
+      "x": 40,
+      "y": 170,
+      "w": 220,
+      "h": 64
+    },
+    "docStore": {
+      "x": 40,
+      "y": 430,
+      "w": 220,
+      "h": 64
+    },
+    "warehouse": {
+      "x": 380,
+      "y": 170,
+      "w": 210,
+      "h": 64
+    },
+    "ops": {
+      "x": 680,
+      "y": 780,
+      "w": 980,
+      "h": 274
+    },
+    "investigateQ": {
+      "x": 380,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "reconConsole": {
+      "x": 720,
+      "y": 40,
+      "w": 220,
+      "h": 64
+    },
+    "alerting": {
+      "x": 40,
+      "y": 170,
+      "w": 210,
+      "h": 64
+    },
+    "q1": {
+      "x": 40,
+      "y": 1080,
+      "w": 320,
+      "h": 92
+    },
+    "q2": {
+      "x": 1060,
+      "y": 1080,
+      "w": 320,
+      "h": 75
+    },
+    "q3": {
+      "x": 2080,
+      "y": 1080,
+      "w": 320,
+      "h": 64
+    }
+  },
+  "dismissed": [],
+  "packs": [
+    {
+      "id": "core",
+      "version": "1.0.0"
+    }
+  ]
+}

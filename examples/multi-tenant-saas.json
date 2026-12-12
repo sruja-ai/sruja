@@ -1,0 +1,1179 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "member",
+      "type": "user",
+      "name": "Company member",
+      "props": {}
+    },
+    {
+      "id": "operator",
+      "type": "user",
+      "name": "Our on-call engineer",
+      "props": {}
+    },
+    {
+      "id": "webApp",
+      "type": "client",
+      "name": "Browser app",
+      "props": {},
+      "notes": "One copy in each person’s browser tab. Nothing can run a second copy."
+    },
+    {
+      "id": "mobileApp",
+      "type": "client",
+      "name": "Mobile app",
+      "props": {},
+      "notes": "One copy on each person’s phone."
+    },
+    {
+      "id": "lb",
+      "type": "loadBalancer",
+      "name": "Load balancer",
+      "props": {
+        "instances": 2
+      }
+    },
+    {
+      "id": "platform",
+      "type": "group",
+      "name": "Platform",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "searchIndexDb",
+      "type": "database",
+      "name": "Search index",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": false
+      },
+      "notes": "Derived from the shared and dedicated stores; can be made again from them, one index per company."
+    },
+    {
+      "id": "sharedDb",
+      "type": "database",
+      "name": "Shared store: all companies’ rows",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "One schema, 4,288 companies, every row carries the company id. Row-level security refuses rows whose company does not match the session."
+    },
+    {
+      "id": "shardDb",
+      "type": "database",
+      "name": "Dedicated stores: 12 big customers",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "One store per big customer; this block stands for twelve stores, each of which fails alone."
+    },
+    {
+      "id": "configDb",
+      "type": "database",
+      "name": "Per-company configuration",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "Flags, custom fields, the tenant map: which store serves which company, and each company’s IdP settings."
+    },
+    {
+      "id": "billingDb",
+      "type": "database",
+      "name": "Plans and metered usage",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": true
+      }
+    },
+    {
+      "id": "eventsQueue",
+      "type": "queue",
+      "name": "Usage and audit events",
+      "props": {
+        "consumers": 2,
+        "deadLetter": true
+      }
+    },
+    {
+      "id": "jobQueue",
+      "type": "queue",
+      "name": "Nightly jobs",
+      "props": {
+        "consumers": 8,
+        "deadLetter": true
+      },
+      "notes": "4,300 jobs a night; each job touches one company."
+    },
+    {
+      "id": "redisCache",
+      "type": "cache",
+      "name": "Session and hot-row cache",
+      "props": {
+        "instances": 4,
+        "ttlSeconds": 900
+      }
+    },
+    {
+      "id": "customerIdp",
+      "type": "externalSystem",
+      "name": "Customer identity providers",
+      "props": {
+        "owned": false
+      },
+      "notes": "Each SSO company brings its own: Okta, Entra, Google."
+    },
+    {
+      "id": "objectStorage",
+      "type": "externalSystem",
+      "name": "Object storage (attachments)",
+      "props": {
+        "owned": false
+      },
+      "notes": "Files kept by a provider, keys prefixed with the company id."
+    },
+    {
+      "id": "emailExt",
+      "type": "externalSystem",
+      "name": "Email provider",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "billingProvider",
+      "type": "externalSystem",
+      "name": "Invoicing provider",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "noteIso",
+      "type": "note",
+      "name": "Isolation: the gateway resolves the address to a company id; every query on every store edge carries that id, and row-level security in the shared store refuses rows whose company does not match. A dropped filter must return nothing, never another company’s rows.",
+      "props": {}
+    },
+    {
+      "id": "noteJobs",
+      "type": "note",
+      "name": "Nightly: 02:00, one job per company, 4,300 jobs. The heaviest company’s job takes about a fifth of the whole window; the batch must finish by 06:00.",
+      "props": {}
+    },
+    {
+      "id": "noteBig",
+      "type": "note",
+      "name": "One company on the shared store does 40% of all requests: thirty times the median company. It is the reason the dedicated stores exist.",
+      "props": {}
+    },
+    {
+      "id": "noteMove",
+      "type": "note",
+      "name": "Moving a company to its own store: copy in the background in batches, verify counts and checksums, flip the tenant map row, keep the old rows for a week as rollback. No downtime; the users see nothing.",
+      "props": {}
+    },
+    {
+      "id": "noteAsk",
+      "type": "note",
+      "name": "Question for the review: what proves that one company’s data cannot reach another — tests that fail when the tenant filter is removed, or review only?",
+      "props": {}
+    },
+    {
+      "id": "sso",
+      "type": "service",
+      "name": "SSO connector",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Speaks SAML and OIDC, with each company’s own identity provider settings.",
+      "parent": "platform"
+    },
+    {
+      "id": "auth",
+      "type": "service",
+      "name": "Sign-in and sessions",
+      "props": {
+        "instances": 6,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "platform"
+    },
+    {
+      "id": "gateway",
+      "type": "service",
+      "name": "Tenant gateway",
+      "props": {
+        "instances": 8,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Resolves the address to a company, checks the session, then routes.",
+      "parent": "platform"
+    },
+    {
+      "id": "provisioning",
+      "type": "service",
+      "name": "Workspace provisioning",
+      "props": {
+        "instances": 2,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "platform"
+    },
+    {
+      "id": "meter",
+      "type": "service",
+      "name": "Usage meter",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "platform"
+    },
+    {
+      "id": "scheduler",
+      "type": "service",
+      "name": "Nightly scheduler",
+      "props": {
+        "instances": 2,
+        "stateless": false,
+        "autoscaling": false
+      },
+      "notes": "Leader-elected pair: one fires, one watches. Fires one job per company at 02:00. Its state is which companies have been fired so far.",
+      "parent": "platform"
+    },
+    {
+      "id": "billing",
+      "type": "service",
+      "name": "Billing service",
+      "props": {
+        "instances": 3,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "platform"
+    },
+    {
+      "id": "search",
+      "type": "service",
+      "name": "Workspace search",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "platform"
+    },
+    {
+      "id": "appApi",
+      "type": "service",
+      "name": "Application API",
+      "props": {
+        "instances": 20,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "platform"
+    },
+    {
+      "id": "realtime",
+      "type": "service",
+      "name": "Realtime updates",
+      "props": {
+        "instances": 12,
+        "stateless": false,
+        "autoscaling": true
+      },
+      "notes": "Holds one websocket per open tab: about 200,000 held connections. No block says \"holds connections\"; stateless false is the nearest.",
+      "parent": "platform"
+    },
+    {
+      "id": "attachments",
+      "type": "service",
+      "name": "Attachment service",
+      "props": {
+        "instances": 6,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "platform"
+    },
+    {
+      "id": "notify",
+      "type": "service",
+      "name": "Notification service",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "platform"
+    },
+    {
+      "id": "jobs",
+      "type": "service",
+      "name": "Background job workers",
+      "props": {
+        "instances": 8,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Digests, rollups, reminders: one job per company per night.",
+      "parent": "platform"
+    },
+    {
+      "id": "tenantMover",
+      "type": "service",
+      "name": "Tenant migration worker",
+      "props": {
+        "instances": 1,
+        "stateless": false,
+        "autoscaling": false
+      },
+      "notes": "A singleton on purpose: one migration at a time, resumable from its last checkpoint. Long-running: it waits for work, so the \"instance dies\" question fits.",
+      "parent": "platform"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "member",
+      "to": "webApp",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e2",
+      "from": "member",
+      "to": "mobileApp",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e3",
+      "from": "webApp",
+      "to": "lb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e4",
+      "from": "webApp",
+      "to": "lb",
+      "props": {
+        "call": "async",
+        "timeoutMs": 60000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "stream",
+        "protocol": "websocket"
+      },
+      "label": "One held connection per tab; updates pushed for hours; 60s of silence is treated as lost"
+    },
+    {
+      "id": "e5",
+      "from": "mobileApp",
+      "to": "lb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e6",
+      "from": "lb",
+      "to": "gateway",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e7",
+      "from": "lb",
+      "to": "realtime",
+      "props": {
+        "call": "async",
+        "timeoutMs": 60000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "stream",
+        "protocol": "websocket"
+      },
+      "label": "The held connection, proxied"
+    },
+    {
+      "id": "e8",
+      "from": "gateway",
+      "to": "appApi",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Carries the company id from here on"
+    },
+    {
+      "id": "e9",
+      "from": "gateway",
+      "to": "configDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 100,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "Tenant map: which store serves this company"
+    },
+    {
+      "id": "e10",
+      "from": "gateway",
+      "to": "auth",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http",
+        "idempotent": true
+      },
+      "label": "Resolve the session cookie to member and company"
+    },
+    {
+      "id": "e11",
+      "from": "gateway",
+      "to": "sso",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 10000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Sign in with your company"
+    },
+    {
+      "id": "e12",
+      "from": "auth",
+      "to": "redisCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      }
+    },
+    {
+      "id": "e13",
+      "from": "sso",
+      "to": "configDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "This company’s IdP settings and certificates"
+    },
+    {
+      "id": "e14",
+      "from": "sso",
+      "to": "customerIdp",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 10000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "SAML assertion"
+    },
+    {
+      "id": "e15",
+      "from": "sso",
+      "to": "auth",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Session established for this member"
+    },
+    {
+      "id": "e16",
+      "from": "appApi",
+      "to": "sharedDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 300,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      },
+      "label": "Every query carries the company id; row-level security"
+    },
+    {
+      "id": "e17",
+      "from": "appApi",
+      "to": "shardDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 300,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      },
+      "label": "Only the companies whose store is dedicated"
+    },
+    {
+      "id": "e18",
+      "from": "appApi",
+      "to": "redisCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      }
+    },
+    {
+      "id": "e19",
+      "from": "appApi",
+      "to": "configDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "Flags and custom fields for this company"
+    },
+    {
+      "id": "e20",
+      "from": "appApi",
+      "to": "search",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e21",
+      "from": "appApi",
+      "to": "attachments",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 10000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Uploads and downloads"
+    },
+    {
+      "id": "e22",
+      "from": "appApi",
+      "to": "realtime",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "grpc"
+      },
+      "label": "Board changed, comment added"
+    },
+    {
+      "id": "e23",
+      "from": "appApi",
+      "to": "eventsQueue",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Usage and audit events"
+    },
+    {
+      "id": "e24",
+      "from": "appApi",
+      "to": "provisioning",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "New workspace"
+    },
+    {
+      "id": "e25",
+      "from": "provisioning",
+      "to": "sharedDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "sql"
+      },
+      "label": "Create the company’s rows"
+    },
+    {
+      "id": "e26",
+      "from": "provisioning",
+      "to": "configDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "sql"
+      },
+      "label": "Default configuration, tenant map row"
+    },
+    {
+      "id": "e27",
+      "from": "search",
+      "to": "searchIndexDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 300,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Only this company’s index slice"
+    },
+    {
+      "id": "e28",
+      "from": "attachments",
+      "to": "objectStorage",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 10000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "file",
+        "idempotent": true
+      },
+      "label": "Signed URLs: a put by key overwrites the same object; a get reads"
+    },
+    {
+      "id": "e29",
+      "from": "realtime",
+      "to": "redisCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      },
+      "label": "Subscribe to the company’s channels"
+    },
+    {
+      "id": "e30",
+      "from": "eventsQueue",
+      "to": "meter",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e31",
+      "from": "eventsQueue",
+      "to": "notify",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e32",
+      "from": "meter",
+      "to": "billingDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 300,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "sql"
+      },
+      "label": "Usage per company per hour"
+    },
+    {
+      "id": "e33",
+      "from": "billing",
+      "to": "billingDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 300,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e34",
+      "from": "billing",
+      "to": "billingProvider",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Invoice each company monthly"
+    },
+    {
+      "id": "e35",
+      "from": "scheduler",
+      "to": "jobQueue",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 3,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "02:00: one job per company"
+    },
+    {
+      "id": "e36",
+      "from": "jobQueue",
+      "to": "jobs",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e37",
+      "from": "jobs",
+      "to": "sharedDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 600000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      },
+      "label": "One company at a time; the biggest takes a fifth of the window"
+    },
+    {
+      "id": "e38",
+      "from": "jobs",
+      "to": "shardDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 600000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      },
+      "label": "Companies on dedicated stores"
+    },
+    {
+      "id": "e39",
+      "from": "jobs",
+      "to": "notify",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Morning digest ready"
+    },
+    {
+      "id": "e40",
+      "from": "notify",
+      "to": "emailExt",
+      "props": {
+        "call": "async",
+        "timeoutMs": 4000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "sends",
+        "protocol": "http"
+      },
+      "label": "Digests and notifications, by email"
+    },
+    {
+      "id": "e41",
+      "from": "operator",
+      "to": "tenantMover",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Start moving a company to its own store"
+    },
+    {
+      "id": "e42",
+      "from": "tenantMover",
+      "to": "sharedDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 600000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "Copy the company’s rows in batches"
+    },
+    {
+      "id": "e43",
+      "from": "tenantMover",
+      "to": "shardDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 600000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "sql"
+      },
+      "label": "Write, then verify counts and checksums"
+    },
+    {
+      "id": "e44",
+      "from": "tenantMover",
+      "to": "configDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      },
+      "label": "Flip the tenant map; old rows kept for rollback"
+    }
+  ],
+  "layout": {
+    "member": {
+      "x": 40,
+      "y": 430,
+      "w": 200,
+      "h": 64
+    },
+    "operator": {
+      "x": 40,
+      "y": 1210,
+      "w": 200,
+      "h": 64
+    },
+    "webApp": {
+      "x": 380,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "mobileApp": {
+      "x": 380,
+      "y": 430,
+      "w": 200,
+      "h": 64
+    },
+    "lb": {
+      "x": 720,
+      "y": 430,
+      "w": 200,
+      "h": 64
+    },
+    "platform": {
+      "x": 1020,
+      "y": 130,
+      "w": 710,
+      "h": 1054
+    },
+    "sso": {
+      "x": 40,
+      "y": 40,
+      "w": 280,
+      "h": 64
+    },
+    "auth": {
+      "x": 40,
+      "y": 170,
+      "w": 280,
+      "h": 64
+    },
+    "gateway": {
+      "x": 40,
+      "y": 300,
+      "w": 280,
+      "h": 64
+    },
+    "provisioning": {
+      "x": 40,
+      "y": 560,
+      "w": 280,
+      "h": 64
+    },
+    "meter": {
+      "x": 40,
+      "y": 690,
+      "w": 280,
+      "h": 64
+    },
+    "scheduler": {
+      "x": 40,
+      "y": 820,
+      "w": 200,
+      "h": 64
+    },
+    "billing": {
+      "x": 40,
+      "y": 950,
+      "w": 280,
+      "h": 64
+    },
+    "search": {
+      "x": 380,
+      "y": 170,
+      "w": 280,
+      "h": 64
+    },
+    "appApi": {
+      "x": 380,
+      "y": 300,
+      "w": 290,
+      "h": 64
+    },
+    "realtime": {
+      "x": 380,
+      "y": 430,
+      "w": 280,
+      "h": 64
+    },
+    "attachments": {
+      "x": 380,
+      "y": 560,
+      "w": 280,
+      "h": 64
+    },
+    "notify": {
+      "x": 380,
+      "y": 690,
+      "w": 280,
+      "h": 64
+    },
+    "jobs": {
+      "x": 380,
+      "y": 820,
+      "w": 280,
+      "h": 64
+    },
+    "tenantMover": {
+      "x": 380,
+      "y": 950,
+      "w": 230,
+      "h": 64
+    },
+    "searchIndexDb": {
+      "x": 2080,
+      "y": 300,
+      "w": 300,
+      "h": 64
+    },
+    "sharedDb": {
+      "x": 2080,
+      "y": 430,
+      "w": 300,
+      "h": 64
+    },
+    "shardDb": {
+      "x": 2080,
+      "y": 560,
+      "w": 310,
+      "h": 64
+    },
+    "configDb": {
+      "x": 2080,
+      "y": 690,
+      "w": 250,
+      "h": 64
+    },
+    "billingDb": {
+      "x": 2080,
+      "y": 820,
+      "w": 240,
+      "h": 64
+    },
+    "eventsQueue": {
+      "x": 2080,
+      "y": 950,
+      "w": 220,
+      "h": 64
+    },
+    "jobQueue": {
+      "x": 2080,
+      "y": 1080,
+      "w": 200,
+      "h": 64
+    },
+    "redisCache": {
+      "x": 2420,
+      "y": 430,
+      "w": 250,
+      "h": 64
+    },
+    "customerIdp": {
+      "x": 2420,
+      "y": 170,
+      "w": 260,
+      "h": 64
+    },
+    "objectStorage": {
+      "x": 2420,
+      "y": 690,
+      "w": 260,
+      "h": 64
+    },
+    "emailExt": {
+      "x": 2420,
+      "y": 950,
+      "w": 200,
+      "h": 64
+    },
+    "billingProvider": {
+      "x": 2420,
+      "y": 1080,
+      "w": 200,
+      "h": 64
+    },
+    "noteIso": {
+      "x": 380,
+      "y": 820,
+      "w": 300,
+      "h": 143
+    },
+    "noteJobs": {
+      "x": 380,
+      "y": 950,
+      "w": 300,
+      "h": 92
+    },
+    "noteBig": {
+      "x": 380,
+      "y": 1080,
+      "w": 300,
+      "h": 92
+    },
+    "noteMove": {
+      "x": 380,
+      "y": 1210,
+      "w": 300,
+      "h": 126
+    },
+    "noteAsk": {
+      "x": 40,
+      "y": 1470,
+      "w": 300,
+      "h": 92
+    }
+  },
+  "dismissed": [],
+  "packs": [
+    {
+      "id": "core",
+      "version": "1.0.0"
+    }
+  ]
+}

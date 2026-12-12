@@ -1,0 +1,1381 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "producerA",
+      "type": "externalSystem",
+      "name": "Orders backend (team A)",
+      "props": {
+        "owned": true
+      }
+    },
+    {
+      "id": "producerB",
+      "type": "externalSystem",
+      "name": "Social backend (team B)",
+      "props": {
+        "owned": true
+      }
+    },
+    {
+      "id": "producerC",
+      "type": "externalSystem",
+      "name": "Money backend (team C)",
+      "props": {
+        "owned": true
+      }
+    },
+    {
+      "id": "contentOps",
+      "type": "user",
+      "name": "Content and localisation team",
+      "props": {}
+    },
+    {
+      "id": "templateUi",
+      "type": "client",
+      "name": "Template console (browser page)",
+      "props": {}
+    },
+    {
+      "id": "recipients",
+      "type": "user",
+      "name": "People who receive notifications",
+      "props": {}
+    },
+    {
+      "id": "phones",
+      "type": "client",
+      "name": "The person's phone",
+      "props": {}
+    },
+    {
+      "id": "ingest",
+      "type": "group",
+      "name": "Intake",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "decide",
+      "type": "group",
+      "name": "Deciding",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "words",
+      "type": "group",
+      "name": "Words",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "deliver",
+      "type": "group",
+      "name": "Delivery",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "pushProviders",
+      "type": "externalSystem",
+      "name": "Push providers (two)",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "emailProvider",
+      "type": "externalSystem",
+      "name": "Email provider",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "smsProviderPrimary",
+      "type": "externalSystem",
+      "name": "Text provider (primary)",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "smsProviderBackup",
+      "type": "externalSystem",
+      "name": "Text provider (backup)",
+      "props": {
+        "owned": false
+      },
+      "notes": "Reaches fewer countries and costs more. Only used while the primary is down."
+    },
+    {
+      "id": "feedback",
+      "type": "group",
+      "name": "Finding out",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "q1",
+      "type": "note",
+      "name": "The text provider is down for an hour. Messages pile up in the text queue: do they expire, retry forever, or move to the backup provider, and does the backup reach the same countries?",
+      "props": {}
+    },
+    {
+      "id": "q2",
+      "type": "note",
+      "name": "A product team replays a day and two million events land in a minute. Intake absorbs them; every queue behind it has its own limit. What sheds, and what is lost?",
+      "props": {}
+    },
+    {
+      "id": "q3",
+      "type": "note",
+      "name": "Quiet hours are decided in each person's time zone. What happens for a person whose profile has no time zone?",
+      "props": {}
+    },
+    {
+      "id": "intakeApi",
+      "type": "service",
+      "name": "Event intake API",
+      "props": {
+        "instances": 6,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "ingest"
+    },
+    {
+      "id": "intakeQ",
+      "type": "queue",
+      "name": "Events in",
+      "props": {
+        "consumers": 12,
+        "deadLetter": true
+      },
+      "parent": "ingest"
+    },
+    {
+      "id": "ingestWorker",
+      "type": "service",
+      "name": "Intake worker",
+      "props": {
+        "instances": 12,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Checks the event, drops a replayed one, and writes one fan-out job per recipient.",
+      "parent": "ingest"
+    },
+    {
+      "id": "dedupStore",
+      "type": "cache",
+      "name": "Seen event ids",
+      "props": {
+        "instances": 6,
+        "ttlSeconds": 172800
+      },
+      "notes": "The same event arriving twice must not notify twice. Keys expire after two days.",
+      "parent": "ingest"
+    },
+    {
+      "id": "fanoutQ",
+      "type": "queue",
+      "name": "Fan-out jobs",
+      "props": {
+        "consumers": 10,
+        "deadLetter": true
+      },
+      "parent": "ingest"
+    },
+    {
+      "id": "decisionSvc",
+      "type": "service",
+      "name": "Decision service",
+      "props": {
+        "instances": 10,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "decide"
+    },
+    {
+      "id": "capCounters",
+      "type": "cache",
+      "name": "Daily cap counters",
+      "props": {
+        "instances": 6,
+        "ttlSeconds": 90000
+      },
+      "notes": "Five messages to one person in a day is the ceiling, across all channels.",
+      "parent": "decide"
+    },
+    {
+      "id": "profileDb",
+      "type": "database",
+      "name": "People profiles",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "Time zone, language, device handles, phone number.",
+      "parent": "decide"
+    },
+    {
+      "id": "prefSvc",
+      "type": "service",
+      "name": "Preference service",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "parent": "decide"
+    },
+    {
+      "id": "prefCache",
+      "type": "cache",
+      "name": "Preference cache",
+      "props": {
+        "instances": 6,
+        "ttlSeconds": 300
+      },
+      "parent": "decide"
+    },
+    {
+      "id": "prefDb",
+      "type": "database",
+      "name": "Preference records",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "What each person has asked not to be told, per channel and per kind of news.",
+      "parent": "decide"
+    },
+    {
+      "id": "digestSvc",
+      "type": "service",
+      "name": "Digest and quiet hours",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "notes": "Holds a notification until morning in the person's own time zone, or batches several into one.",
+      "parent": "decide"
+    },
+    {
+      "id": "delayedQ",
+      "type": "queue",
+      "name": "Waiting sends",
+      "props": {
+        "consumers": 4,
+        "deadLetter": true
+      },
+      "notes": "Not a normal queue: a message here is waiting for a time of day in one person's time zone.",
+      "parent": "decide"
+    },
+    {
+      "id": "templateAdmin",
+      "type": "service",
+      "name": "Template admin",
+      "props": {
+        "instances": 2,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "parent": "words"
+    },
+    {
+      "id": "renderer",
+      "type": "service",
+      "name": "Renderer",
+      "props": {
+        "instances": 8,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "words"
+    },
+    {
+      "id": "templatesDb",
+      "type": "database",
+      "name": "Templates",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "The words of each message, once per language, with slots for names and amounts.",
+      "parent": "words"
+    },
+    {
+      "id": "pushQ",
+      "type": "queue",
+      "name": "Push jobs",
+      "props": {
+        "consumers": 8,
+        "deadLetter": true
+      },
+      "parent": "deliver"
+    },
+    {
+      "id": "emailQ",
+      "type": "queue",
+      "name": "Email jobs",
+      "props": {
+        "consumers": 6,
+        "deadLetter": true
+      },
+      "parent": "deliver"
+    },
+    {
+      "id": "smsQ",
+      "type": "queue",
+      "name": "Text jobs",
+      "props": {
+        "consumers": 4,
+        "deadLetter": true
+      },
+      "parent": "deliver"
+    },
+    {
+      "id": "pushSender",
+      "type": "service",
+      "name": "Push sender",
+      "props": {
+        "instances": 6,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "deliver"
+    },
+    {
+      "id": "emailSender",
+      "type": "service",
+      "name": "Email sender",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "deliver"
+    },
+    {
+      "id": "smsSender",
+      "type": "service",
+      "name": "Text sender",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "parent": "deliver"
+    },
+    {
+      "id": "webhookReceiver",
+      "type": "service",
+      "name": "Receipt webhooks",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "feedback"
+    },
+    {
+      "id": "statusQ",
+      "type": "queue",
+      "name": "Delivery receipts",
+      "props": {
+        "consumers": 4,
+        "deadLetter": true
+      },
+      "parent": "feedback"
+    },
+    {
+      "id": "statusProcessor",
+      "type": "service",
+      "name": "Receipt worker",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "parent": "feedback"
+    },
+    {
+      "id": "deliveryDb",
+      "type": "database",
+      "name": "Delivery records",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "One row per message sent: delivered, opened or bounced. Written millions of times a day, read rarely. Kept ninety days.",
+      "parent": "feedback"
+    },
+    {
+      "id": "retention",
+      "type": "job",
+      "name": "Receipt retention sweep (nightly)",
+      "props": {
+        "restartable": true,
+        "watched": true
+      },
+      "parent": "feedback"
+    },
+    {
+      "id": "analyticsQ",
+      "type": "queue",
+      "name": "Notification metrics",
+      "props": {
+        "consumers": 2,
+        "deadLetter": false
+      },
+      "parent": "feedback"
+    },
+    {
+      "id": "metricsPipeline",
+      "type": "service",
+      "name": "Metrics pipeline",
+      "props": {
+        "instances": 2,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "parent": "feedback"
+    },
+    {
+      "id": "warehouse",
+      "type": "database",
+      "name": "Notification warehouse",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "Per-team delivery rates. Product teams read these.",
+      "parent": "feedback"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "producerA",
+      "to": "intakeApi",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "grpc"
+      },
+      "label": "An order shipped"
+    },
+    {
+      "id": "e2",
+      "from": "producerB",
+      "to": "intakeApi",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "http"
+      },
+      "label": "A friend request accepted"
+    },
+    {
+      "id": "e3",
+      "from": "producerC",
+      "to": "intakeApi",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "grpc"
+      },
+      "label": "A card payment landed"
+    },
+    {
+      "id": "e4",
+      "from": "intakeApi",
+      "to": "intakeQ",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "One envelope per event"
+    },
+    {
+      "id": "e5",
+      "from": "intakeQ",
+      "to": "ingestWorker",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e6",
+      "from": "ingestWorker",
+      "to": "dedupStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 100,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      },
+      "label": "Have I seen this event before?"
+    },
+    {
+      "id": "e7",
+      "from": "ingestWorker",
+      "to": "fanoutQ",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      }
+    },
+    {
+      "id": "e8",
+      "from": "fanoutQ",
+      "to": "decisionSvc",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e9",
+      "from": "decisionSvc",
+      "to": "prefSvc",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc",
+        "idempotent": true
+      },
+      "label": "May we reach this person, and how? (a lookup: twice answers the same)"
+    },
+    {
+      "id": "e10",
+      "from": "prefSvc",
+      "to": "prefCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 50,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      }
+    },
+    {
+      "id": "e11",
+      "from": "prefSvc",
+      "to": "prefDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e12",
+      "from": "decisionSvc",
+      "to": "profileDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 300,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "Time zone, language, device handles"
+    },
+    {
+      "id": "e13",
+      "from": "decisionSvc",
+      "to": "capCounters",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 100,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      },
+      "label": "Fourth message today?"
+    },
+    {
+      "id": "e14",
+      "from": "decisionSvc",
+      "to": "renderer",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "grpc"
+      },
+      "label": "Send it now"
+    },
+    {
+      "id": "e15",
+      "from": "decisionSvc",
+      "to": "digestSvc",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "grpc"
+      },
+      "label": "Hold for the morning, or batch it"
+    },
+    {
+      "id": "e16",
+      "from": "digestSvc",
+      "to": "delayedQ",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      }
+    },
+    {
+      "id": "e17",
+      "from": "delayedQ",
+      "to": "digestSvc",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e18",
+      "from": "digestSvc",
+      "to": "renderer",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "grpc"
+      },
+      "label": "The person's morning has arrived"
+    },
+    {
+      "id": "e19",
+      "from": "renderer",
+      "to": "templatesDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "The words, in the person's language"
+    },
+    {
+      "id": "e20",
+      "from": "renderer",
+      "to": "pushQ",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      }
+    },
+    {
+      "id": "e21",
+      "from": "renderer",
+      "to": "emailQ",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      }
+    },
+    {
+      "id": "e22",
+      "from": "renderer",
+      "to": "smsQ",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      }
+    },
+    {
+      "id": "e23",
+      "from": "pushQ",
+      "to": "pushSender",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e24",
+      "from": "emailQ",
+      "to": "emailSender",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e25",
+      "from": "smsQ",
+      "to": "smsSender",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e26",
+      "from": "pushSender",
+      "to": "pushProviders",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 3000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Retry carries the provider's message id; whether they deliver twice is their answer"
+    },
+    {
+      "id": "e27",
+      "from": "emailSender",
+      "to": "emailProvider",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 10000,
+        "retries": 3,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "A repeated send can be a second email in the inbox"
+    },
+    {
+      "id": "e28",
+      "from": "smsSender",
+      "to": "smsProviderPrimary",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "A repeated send can be a second text, and texts are billed each"
+    },
+    {
+      "id": "e29",
+      "from": "smsSender",
+      "to": "smsProviderBackup",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Only while the primary is down"
+    },
+    {
+      "id": "e30",
+      "from": "pushProviders",
+      "to": "phones",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "other"
+      },
+      "label": "To the phone"
+    },
+    {
+      "id": "e31",
+      "from": "emailProvider",
+      "to": "phones",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "other"
+      },
+      "label": "To the inbox on the phone"
+    },
+    {
+      "id": "e32",
+      "from": "smsProviderPrimary",
+      "to": "phones",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "other"
+      },
+      "label": "To the phone as a text"
+    },
+    {
+      "id": "e33",
+      "from": "recipients",
+      "to": "phones",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e34",
+      "from": "pushProviders",
+      "to": "webhookReceiver",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "http"
+      },
+      "label": "Delivered, or failed"
+    },
+    {
+      "id": "e35",
+      "from": "emailProvider",
+      "to": "webhookReceiver",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "http"
+      },
+      "label": "Delivered, opened, bounced"
+    },
+    {
+      "id": "e36",
+      "from": "smsProviderPrimary",
+      "to": "webhookReceiver",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "http"
+      },
+      "label": "Delivery report"
+    },
+    {
+      "id": "e37",
+      "from": "webhookReceiver",
+      "to": "statusQ",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      }
+    },
+    {
+      "id": "e38",
+      "from": "statusQ",
+      "to": "statusProcessor",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e39",
+      "from": "statusProcessor",
+      "to": "deliveryDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 300,
+        "retries": 3,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql",
+        "idempotent": true
+      },
+      "label": "Write each receipt once; skip one already seen by its receipt id"
+    },
+    {
+      "id": "e40",
+      "from": "statusProcessor",
+      "to": "analyticsQ",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      }
+    },
+    {
+      "id": "e41",
+      "from": "analyticsQ",
+      "to": "metricsPipeline",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e42",
+      "from": "metricsPipeline",
+      "to": "warehouse",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e43",
+      "from": "retention",
+      "to": "deliveryDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      },
+      "label": "Delete receipts older than ninety days, in batches"
+    },
+    {
+      "id": "e44",
+      "from": "contentOps",
+      "to": "templateUi",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e45",
+      "from": "templateUi",
+      "to": "templateAdmin",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Edit the words of a message"
+    },
+    {
+      "id": "e46",
+      "from": "templateAdmin",
+      "to": "templatesDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 300,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    }
+  ],
+  "layout": {
+    "producerA": {
+      "x": 40,
+      "y": 40,
+      "w": 230,
+      "h": 64
+    },
+    "producerB": {
+      "x": 40,
+      "y": 170,
+      "w": 230,
+      "h": 64
+    },
+    "producerC": {
+      "x": 40,
+      "y": 300,
+      "w": 230,
+      "h": 64
+    },
+    "contentOps": {
+      "x": 40,
+      "y": 820,
+      "w": 260,
+      "h": 64
+    },
+    "templateUi": {
+      "x": 380,
+      "y": 820,
+      "w": 290,
+      "h": 64
+    },
+    "recipients": {
+      "x": 4120,
+      "y": 40,
+      "w": 280,
+      "h": 64
+    },
+    "phones": {
+      "x": 3780,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "ingest": {
+      "x": 340,
+      "y": 0,
+      "w": 960,
+      "h": 404
+    },
+    "intakeApi": {
+      "x": 40,
+      "y": 40,
+      "w": 280,
+      "h": 64
+    },
+    "intakeQ": {
+      "x": 40,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "ingestWorker": {
+      "x": 380,
+      "y": 300,
+      "w": 290,
+      "h": 64
+    },
+    "dedupStore": {
+      "x": 380,
+      "y": 40,
+      "w": 230,
+      "h": 64
+    },
+    "fanoutQ": {
+      "x": 720,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "decide": {
+      "x": 1360,
+      "y": 0,
+      "w": 630,
+      "h": 534
+    },
+    "decisionSvc": {
+      "x": 40,
+      "y": 170,
+      "w": 290,
+      "h": 64
+    },
+    "capCounters": {
+      "x": 40,
+      "y": 40,
+      "w": 220,
+      "h": 64
+    },
+    "profileDb": {
+      "x": 40,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "prefSvc": {
+      "x": 380,
+      "y": 170,
+      "w": 210,
+      "h": 64
+    },
+    "prefCache": {
+      "x": 380,
+      "y": 40,
+      "w": 210,
+      "h": 64
+    },
+    "prefDb": {
+      "x": 380,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "digestSvc": {
+      "x": 40,
+      "y": 430,
+      "w": 220,
+      "h": 64
+    },
+    "delayedQ": {
+      "x": 380,
+      "y": 430,
+      "w": 200,
+      "h": 64
+    },
+    "words": {
+      "x": 2040,
+      "y": 0,
+      "w": 360,
+      "h": 404
+    },
+    "templateAdmin": {
+      "x": 40,
+      "y": 40,
+      "w": 210,
+      "h": 64
+    },
+    "renderer": {
+      "x": 40,
+      "y": 170,
+      "w": 280,
+      "h": 64
+    },
+    "templatesDb": {
+      "x": 40,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "deliver": {
+      "x": 2720,
+      "y": 0,
+      "w": 700,
+      "h": 404
+    },
+    "pushQ": {
+      "x": 40,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "emailQ": {
+      "x": 40,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "smsQ": {
+      "x": 40,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "pushSender": {
+      "x": 380,
+      "y": 40,
+      "w": 280,
+      "h": 64
+    },
+    "emailSender": {
+      "x": 380,
+      "y": 170,
+      "w": 280,
+      "h": 64
+    },
+    "smsSender": {
+      "x": 380,
+      "y": 300,
+      "w": 210,
+      "h": 64
+    },
+    "pushProviders": {
+      "x": 3440,
+      "y": 40,
+      "w": 210,
+      "h": 64
+    },
+    "emailProvider": {
+      "x": 3440,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "smsProviderPrimary": {
+      "x": 3440,
+      "y": 300,
+      "w": 220,
+      "h": 64
+    },
+    "smsProviderBackup": {
+      "x": 3440,
+      "y": 430,
+      "w": 220,
+      "h": 64
+    },
+    "feedback": {
+      "x": 3740,
+      "y": 130,
+      "w": 1320,
+      "h": 534
+    },
+    "webhookReceiver": {
+      "x": 40,
+      "y": 300,
+      "w": 280,
+      "h": 64
+    },
+    "statusQ": {
+      "x": 380,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "statusProcessor": {
+      "x": 720,
+      "y": 300,
+      "w": 210,
+      "h": 64
+    },
+    "deliveryDb": {
+      "x": 720,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "retention": {
+      "x": 720,
+      "y": 40,
+      "w": 290,
+      "h": 64
+    },
+    "analyticsQ": {
+      "x": 720,
+      "y": 430,
+      "w": 200,
+      "h": 64
+    },
+    "metricsPipeline": {
+      "x": 1060,
+      "y": 430,
+      "w": 210,
+      "h": 64
+    },
+    "warehouse": {
+      "x": 1060,
+      "y": 170,
+      "w": 220,
+      "h": 64
+    },
+    "q1": {
+      "x": 40,
+      "y": 1080,
+      "w": 320,
+      "h": 109
+    },
+    "q2": {
+      "x": 1060,
+      "y": 1080,
+      "w": 320,
+      "h": 92
+    },
+    "q3": {
+      "x": 2080,
+      "y": 1080,
+      "w": 320,
+      "h": 75
+    }
+  },
+  "dismissed": [],
+  "packs": [
+    {
+      "id": "core",
+      "version": "1.0.0"
+    }
+  ]
+}

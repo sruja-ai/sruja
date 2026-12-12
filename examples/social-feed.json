@@ -1,0 +1,1380 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "poster",
+      "type": "user",
+      "name": "Poster",
+      "props": {}
+    },
+    {
+      "id": "reader",
+      "type": "user",
+      "name": "Reader",
+      "props": {}
+    },
+    {
+      "id": "celeb",
+      "type": "user",
+      "name": "Creator with ten million followers",
+      "props": {}
+    },
+    {
+      "id": "moderator",
+      "type": "user",
+      "name": "Moderator",
+      "props": {}
+    },
+    {
+      "id": "mobileApp",
+      "type": "client",
+      "name": "Phone app",
+      "props": {},
+      "notes": "One copy on each person's phone."
+    },
+    {
+      "id": "webApp",
+      "type": "client",
+      "name": "Desktop web app",
+      "props": {},
+      "notes": "One copy in each person's browser."
+    },
+    {
+      "id": "dm",
+      "type": "group",
+      "name": "Direct messages",
+      "props": {
+        "kind": "generic"
+      }
+    },
+    {
+      "id": "edge",
+      "type": "group",
+      "name": "Near readers (hundreds of sites)",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "region",
+      "type": "group",
+      "name": "Main region",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "media",
+      "type": "group",
+      "name": "Posting a picture",
+      "props": {
+        "kind": "generic"
+      }
+    },
+    {
+      "id": "delivery",
+      "type": "group",
+      "name": "Delivering a post",
+      "props": {
+        "kind": "generic"
+      }
+    },
+    {
+      "id": "push",
+      "type": "externalSystem",
+      "name": "Apple and Google push",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "mod",
+      "type": "group",
+      "name": "Removing content",
+      "props": {
+        "kind": "generic"
+      }
+    },
+    {
+      "id": "q1",
+      "type": "note",
+      "name": "The ten-million-follower account posts: fan-out skips the prebuilt feeds, and every follower's app assembles at read time. What does that do to the posts store and the hot-post cache, and how long until the last follower sees it?",
+      "props": {}
+    },
+    {
+      "id": "q2",
+      "type": "note",
+      "name": "A take-down is decided: how fast must the post disappear from prebuilt feeds, caches, the CDN, and phones that already hold it?",
+      "props": {}
+    },
+    {
+      "id": "dmGateway",
+      "type": "service",
+      "name": "Direct-message gateway",
+      "props": {
+        "instances": 12,
+        "stateless": false,
+        "autoscaling": false
+      },
+      "notes": "Holds one open connection per device.",
+      "parent": "dm"
+    },
+    {
+      "id": "dmStore",
+      "type": "database",
+      "name": "Direct messages",
+      "props": {
+        "replicas": 4,
+        "backups": true,
+        "stateful": true
+      },
+      "parent": "dm"
+    },
+    {
+      "id": "gLb",
+      "type": "loadBalancer",
+      "name": "Global load balancer",
+      "props": {
+        "instances": 2
+      },
+      "parent": "edge"
+    },
+    {
+      "id": "cdn",
+      "type": "cache",
+      "name": "Image CDN edge caches",
+      "props": {
+        "instances": 400,
+        "ttlSeconds": 86400
+      },
+      "notes": "Pictures close to readers. No block for a CDN: thousands of machines, drawn as one cache.",
+      "parent": "edge"
+    },
+    {
+      "id": "userDb",
+      "type": "database",
+      "name": "Profiles",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      },
+      "parent": "region"
+    },
+    {
+      "id": "graphDb",
+      "type": "database",
+      "name": "Follows graph",
+      "props": {
+        "replicas": 4,
+        "backups": true,
+        "stateful": true
+      },
+      "parent": "region"
+    },
+    {
+      "id": "postsDb",
+      "type": "database",
+      "name": "Posts",
+      "props": {
+        "replicas": 6,
+        "backups": true,
+        "stateful": true
+      },
+      "parent": "region"
+    },
+    {
+      "id": "searchIndex",
+      "type": "database",
+      "name": "Search index",
+      "props": {
+        "replicas": 3,
+        "backups": false,
+        "stateful": false
+      },
+      "notes": "Rebuilt from the posts. Made again rather than backed up: stateful: false, so no backup question, and a lost primary would be a pause, not a loss.",
+      "parent": "region"
+    },
+    {
+      "id": "notifDb",
+      "type": "database",
+      "name": "Notifications",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      },
+      "parent": "region"
+    },
+    {
+      "id": "countersDb",
+      "type": "database",
+      "name": "Counter totals",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": true
+      },
+      "parent": "region"
+    },
+    {
+      "id": "api",
+      "type": "service",
+      "name": "API service",
+      "props": {
+        "instances": 60,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "region"
+    },
+    {
+      "id": "postCache",
+      "type": "cache",
+      "name": "Hot posts cache",
+      "props": {
+        "instances": 10,
+        "ttlSeconds": 60
+      },
+      "notes": "The posts being read now. One celebrity post is one key read millions of times.",
+      "parent": "region"
+    },
+    {
+      "id": "feedCache",
+      "type": "cache",
+      "name": "Timeline cache",
+      "props": {
+        "instances": 20,
+        "ttlSeconds": 300
+      },
+      "parent": "region"
+    },
+    {
+      "id": "searchSvc",
+      "type": "service",
+      "name": "Search service",
+      "props": {
+        "instances": 24,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "region"
+    },
+    {
+      "id": "countersCache",
+      "type": "cache",
+      "name": "Like and view counters",
+      "props": {
+        "instances": 6,
+        "ttlSeconds": null
+      },
+      "notes": "Counters in memory, flushed to the totals in batches. No connection can say \"flushed\".",
+      "parent": "region"
+    },
+    {
+      "id": "indexer",
+      "type": "service",
+      "name": "Search indexer",
+      "props": {
+        "instances": 6,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "region"
+    },
+    {
+      "id": "trendSvc",
+      "type": "service",
+      "name": "Trending service",
+      "props": {
+        "instances": 6,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Consumes engagement events continuously; recomputed every few minutes. Not work that starts and ends, so not a job.",
+      "parent": "region"
+    },
+    {
+      "id": "trendStore",
+      "type": "cache",
+      "name": "Trending topics",
+      "props": {
+        "instances": 4,
+        "ttlSeconds": 300
+      },
+      "parent": "region"
+    },
+    {
+      "id": "composeSvc",
+      "type": "service",
+      "name": "Compose service",
+      "props": {
+        "instances": 20,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "media"
+    },
+    {
+      "id": "mediaProc",
+      "type": "service",
+      "name": "Picture processor",
+      "props": {
+        "instances": 40,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Resizes, strips location data, checks the picture.",
+      "parent": "media"
+    },
+    {
+      "id": "picOrig",
+      "type": "fileStore",
+      "name": "Original pictures",
+      "props": {
+        "copies": 3,
+        "rebuildable": false
+      },
+      "notes": "Written once, served by URL. Losing them loses the pictures.",
+      "parent": "media"
+    },
+    {
+      "id": "picRend",
+      "type": "fileStore",
+      "name": "Picture renditions",
+      "props": {
+        "copies": 3,
+        "rebuildable": true
+      },
+      "notes": "Every size is made again from the original.",
+      "parent": "media"
+    },
+    {
+      "id": "engageQ",
+      "type": "queue",
+      "name": "Engagement events",
+      "props": {
+        "consumers": 40,
+        "deadLetter": true
+      },
+      "notes": "Read by two independent groups of consumers. The queue counts consumers as one number.",
+      "parent": "delivery"
+    },
+    {
+      "id": "fanoutQ",
+      "type": "queue",
+      "name": "Fan-out jobs",
+      "props": {
+        "consumers": 60,
+        "deadLetter": true
+      },
+      "parent": "delivery"
+    },
+    {
+      "id": "fanoutSvc",
+      "type": "service",
+      "name": "Fan-out workers",
+      "props": {
+        "instances": 40,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "delivery"
+    },
+    {
+      "id": "feedStore",
+      "type": "database",
+      "name": "Prebuilt feeds",
+      "props": {
+        "replicas": 4,
+        "backups": true,
+        "stateful": true
+      },
+      "parent": "delivery"
+    },
+    {
+      "id": "notifQ",
+      "type": "queue",
+      "name": "Notification jobs",
+      "props": {
+        "consumers": 30,
+        "deadLetter": true
+      },
+      "parent": "delivery"
+    },
+    {
+      "id": "notifSvc",
+      "type": "service",
+      "name": "Notification service",
+      "props": {
+        "instances": 12,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "delivery"
+    },
+    {
+      "id": "modQ",
+      "type": "queue",
+      "name": "Moderation queue",
+      "props": {
+        "consumers": 8,
+        "deadLetter": true
+      },
+      "parent": "mod"
+    },
+    {
+      "id": "modSvc",
+      "type": "service",
+      "name": "Moderation service",
+      "props": {
+        "instances": 10,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Classifiers first, then a person for the hard cases.",
+      "parent": "mod"
+    },
+    {
+      "id": "reviewConsole",
+      "type": "service",
+      "name": "Review console",
+      "props": {
+        "instances": 2,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "parent": "mod"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "poster",
+      "to": "mobileApp",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e2",
+      "from": "reader",
+      "to": "mobileApp",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e3",
+      "from": "celeb",
+      "to": "webApp",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      },
+      "label": "Posts from a desktop"
+    },
+    {
+      "id": "e4",
+      "from": "mobileApp",
+      "to": "gLb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 8000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "API calls"
+    },
+    {
+      "id": "e5",
+      "from": "webApp",
+      "to": "gLb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 8000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "API calls"
+    },
+    {
+      "id": "e6",
+      "from": "gLb",
+      "to": "api",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 8000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e7",
+      "from": "mobileApp",
+      "to": "cdn",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 10000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "http"
+      },
+      "label": "Pictures"
+    },
+    {
+      "id": "e8",
+      "from": "webApp",
+      "to": "cdn",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 10000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "http"
+      },
+      "label": "Pictures"
+    },
+    {
+      "id": "cdnOrigin",
+      "from": "cdn",
+      "to": "picRend",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 2,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "http"
+      },
+      "label": "Origin fetch on a miss"
+    },
+    {
+      "id": "e10",
+      "from": "api",
+      "to": "userDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e11",
+      "from": "api",
+      "to": "postCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 50,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Hot posts"
+    },
+    {
+      "id": "e12",
+      "from": "api",
+      "to": "postsDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "Read-time merge for large accounts"
+    },
+    {
+      "id": "e13",
+      "from": "api",
+      "to": "feedCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 50,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Prebuilt feeds, re-ranked per request"
+    },
+    {
+      "id": "e14",
+      "from": "api",
+      "to": "feedStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 100,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "On cache miss"
+    },
+    {
+      "id": "e15",
+      "from": "api",
+      "to": "graphDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 100,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "Follow list, for the merge"
+    },
+    {
+      "id": "e16",
+      "from": "api",
+      "to": "notifDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e17",
+      "from": "api",
+      "to": "trendStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 50,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Trends for the sidebar"
+    },
+    {
+      "id": "e18",
+      "from": "api",
+      "to": "countersCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 50,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      },
+      "label": "Likes and views"
+    },
+    {
+      "id": "e19",
+      "from": "countersCache",
+      "to": "countersDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "sql"
+      },
+      "label": "Flushed in batches"
+    },
+    {
+      "id": "e20",
+      "from": "api",
+      "to": "searchSvc",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1500,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc"
+      }
+    },
+    {
+      "id": "e21",
+      "from": "searchSvc",
+      "to": "searchIndex",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "grpc"
+      }
+    },
+    {
+      "id": "e22",
+      "from": "api",
+      "to": "composeSvc",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "Write this post"
+    },
+    {
+      "id": "e23",
+      "from": "api",
+      "to": "dmGateway",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "Send a direct message"
+    },
+    {
+      "id": "e24",
+      "from": "composeSvc",
+      "to": "mediaProc",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "Pictures to process"
+    },
+    {
+      "id": "origWrite",
+      "from": "mediaProc",
+      "to": "picOrig",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "writes",
+        "protocol": "file",
+        "idempotent": true
+      },
+      "label": "Same bytes, same key"
+    },
+    {
+      "id": "rendWrite",
+      "from": "mediaProc",
+      "to": "picRend",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 3,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "file",
+        "idempotent": true
+      },
+      "label": "Same bytes, same key"
+    },
+    {
+      "id": "e27",
+      "from": "composeSvc",
+      "to": "postsDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "sql"
+      },
+      "label": "The post row"
+    },
+    {
+      "id": "e28",
+      "from": "composeSvc",
+      "to": "fanoutQ",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Deliver this post"
+    },
+    {
+      "id": "e29",
+      "from": "fanoutQ",
+      "to": "fanoutSvc",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e30",
+      "from": "fanoutSvc",
+      "to": "graphDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "The follower list, in bulk"
+    },
+    {
+      "id": "e31",
+      "from": "fanoutSvc",
+      "to": "feedStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 50,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "sql"
+      },
+      "label": "Only for accounts under ten thousand followers"
+    },
+    {
+      "id": "e32",
+      "from": "fanoutQ",
+      "to": "indexer",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      },
+      "label": "Second consumer group"
+    },
+    {
+      "id": "indexWrite",
+      "from": "indexer",
+      "to": "searchIndex",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 3,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "grpc",
+        "idempotent": true
+      },
+      "label": "Rebuild the post's entry"
+    },
+    {
+      "id": "e34",
+      "from": "api",
+      "to": "engageQ",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Likes, replies, follows, views"
+    },
+    {
+      "id": "e35",
+      "from": "engageQ",
+      "to": "trendSvc",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e36",
+      "from": "trendSvc",
+      "to": "trendStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes"
+      },
+      "label": "Recomputed every few minutes"
+    },
+    {
+      "id": "e37",
+      "from": "engageQ",
+      "to": "notifSvc",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      },
+      "label": "Second consumer group"
+    },
+    {
+      "id": "e38",
+      "from": "notifSvc",
+      "to": "notifDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "pushNotif",
+      "from": "notifSvc",
+      "to": "push",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 3000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "dmSession",
+      "from": "webApp",
+      "to": "dmGateway",
+      "props": {
+        "call": "async",
+        "timeoutMs": 60000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "stream",
+        "protocol": "websocket"
+      },
+      "label": "DM session, held open, both ways; one per device; idle ping every 30s, dropped after a minute of nothing"
+    },
+    {
+      "id": "e41",
+      "from": "dmGateway",
+      "to": "dmStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "pushDm",
+      "from": "dmGateway",
+      "to": "push",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 3000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Recipient offline"
+    },
+    {
+      "id": "e43",
+      "from": "composeSvc",
+      "to": "modQ",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Every post and picture"
+    },
+    {
+      "id": "e44",
+      "from": "modQ",
+      "to": "modSvc",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e45",
+      "from": "modSvc",
+      "to": "postsDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      },
+      "label": "Approve, hide, take down"
+    },
+    {
+      "id": "e46",
+      "from": "modSvc",
+      "to": "reviewConsole",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Flagged, needs a person"
+    },
+    {
+      "id": "e47",
+      "from": "moderator",
+      "to": "reviewConsole",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e48",
+      "from": "reviewConsole",
+      "to": "postsDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      },
+      "label": "Take down, on a decision"
+    }
+  ],
+  "layout": {
+    "poster": {
+      "x": 40,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "reader": {
+      "x": 40,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "celeb": {
+      "x": 40,
+      "y": 430,
+      "w": 280,
+      "h": 64
+    },
+    "moderator": {
+      "x": 40,
+      "y": 1080,
+      "w": 200,
+      "h": 64
+    },
+    "mobileApp": {
+      "x": 380,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "webApp": {
+      "x": 380,
+      "y": 430,
+      "w": 200,
+      "h": 64
+    },
+    "dm": {
+      "x": 340,
+      "y": 650,
+      "w": 320,
+      "h": 274
+    },
+    "dmGateway": {
+      "x": 40,
+      "y": 40,
+      "w": 240,
+      "h": 64
+    },
+    "dmStore": {
+      "x": 40,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "edge": {
+      "x": 680,
+      "y": 260,
+      "w": 320,
+      "h": 274
+    },
+    "gLb": {
+      "x": 40,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "cdn": {
+      "x": 40,
+      "y": 170,
+      "w": 240,
+      "h": 64
+    },
+    "region": {
+      "x": 1020,
+      "y": 130,
+      "w": 1990,
+      "h": 404
+    },
+    "userDb": {
+      "x": 40,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "graphDb": {
+      "x": 380,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "postsDb": {
+      "x": 720,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "searchIndex": {
+      "x": 1060,
+      "y": 40,
+      "w": 320,
+      "h": 64
+    },
+    "notifDb": {
+      "x": 1400,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "countersDb": {
+      "x": 1740,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "api": {
+      "x": 40,
+      "y": 170,
+      "w": 290,
+      "h": 64
+    },
+    "postCache": {
+      "x": 380,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "feedCache": {
+      "x": 720,
+      "y": 170,
+      "w": 210,
+      "h": 64
+    },
+    "searchSvc": {
+      "x": 1060,
+      "y": 170,
+      "w": 290,
+      "h": 64
+    },
+    "countersCache": {
+      "x": 380,
+      "y": 300,
+      "w": 220,
+      "h": 64
+    },
+    "indexer": {
+      "x": 1060,
+      "y": 300,
+      "w": 280,
+      "h": 64
+    },
+    "trendSvc": {
+      "x": 1400,
+      "y": 300,
+      "w": 280,
+      "h": 64
+    },
+    "trendStore": {
+      "x": 1740,
+      "y": 170,
+      "w": 210,
+      "h": 64
+    },
+    "media": {
+      "x": 680,
+      "y": 650,
+      "w": 1340,
+      "h": 144
+    },
+    "composeSvc": {
+      "x": 40,
+      "y": 40,
+      "w": 290,
+      "h": 64
+    },
+    "mediaProc": {
+      "x": 380,
+      "y": 40,
+      "w": 290,
+      "h": 64
+    },
+    "picOrig": {
+      "x": 720,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "picRend": {
+      "x": 1060,
+      "y": 40,
+      "w": 240,
+      "h": 64
+    },
+    "delivery": {
+      "x": 1020,
+      "y": 910,
+      "w": 2070,
+      "h": 144
+    },
+    "engageQ": {
+      "x": 40,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "fanoutQ": {
+      "x": 380,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "fanoutSvc": {
+      "x": 720,
+      "y": 40,
+      "w": 290,
+      "h": 64
+    },
+    "feedStore": {
+      "x": 1060,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "notifQ": {
+      "x": 1400,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "notifSvc": {
+      "x": 1740,
+      "y": 40,
+      "w": 290,
+      "h": 64
+    },
+    "push": {
+      "x": 3100,
+      "y": 950,
+      "w": 220,
+      "h": 64
+    },
+    "mod": {
+      "x": 1020,
+      "y": 1170,
+      "w": 970,
+      "h": 144
+    },
+    "modQ": {
+      "x": 40,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "modSvc": {
+      "x": 380,
+      "y": 40,
+      "w": 290,
+      "h": 64
+    },
+    "reviewConsole": {
+      "x": 720,
+      "y": 40,
+      "w": 210,
+      "h": 64
+    },
+    "q1": {
+      "x": 40,
+      "y": 1470,
+      "w": 320,
+      "h": 126
+    },
+    "q2": {
+      "x": 40,
+      "y": 1600,
+      "w": 320,
+      "h": 75
+    }
+  },
+  "dismissed": [],
+  "packs": [
+    {
+      "id": "core",
+      "version": "1.0.0"
+    }
+  ]
+}

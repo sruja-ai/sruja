@@ -1,0 +1,1308 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "searcher",
+      "type": "user",
+      "name": "Searcher",
+      "props": {}
+    },
+    {
+      "id": "webmaster",
+      "type": "user",
+      "name": "Webmaster",
+      "props": {}
+    },
+    {
+      "id": "advertiser",
+      "type": "user",
+      "name": "Advertiser",
+      "props": {}
+    },
+    {
+      "id": "browser",
+      "type": "client",
+      "name": "Results page",
+      "props": {},
+      "notes": "One copy in each searcher's own browser. Nobody can add a second copy of it."
+    },
+    {
+      "id": "consolePage",
+      "type": "client",
+      "name": "Search Console page",
+      "props": {}
+    },
+    {
+      "id": "adsConsolePage",
+      "type": "client",
+      "name": "Ads console page",
+      "props": {}
+    },
+    {
+      "id": "serving",
+      "type": "group",
+      "name": "One serving cell (there are many around the world)",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "adsConsole",
+      "type": "service",
+      "name": "Ads console",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "adsIndex",
+      "type": "database",
+      "name": "Ads index",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "Bids and budgets. Advertiser data, not derived from the web."
+    },
+    {
+      "id": "docStore",
+      "type": "fileStore",
+      "name": "Page copies (snippets)",
+      "props": {
+        "copies": 3,
+        "rebuildable": true
+      },
+      "notes": "Copies of fetched pages, for snippets. Derived from the web: rebuilt by recrawl, not from backups."
+    },
+    {
+      "id": "thumbStore",
+      "type": "fileStore",
+      "name": "Thumbnails",
+      "props": {
+        "copies": 2,
+        "rebuildable": true
+      },
+      "notes": "Derived. Regenerated from page copies."
+    },
+    {
+      "id": "console",
+      "type": "service",
+      "name": "Search Console",
+      "props": {
+        "instances": 6,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Sitemaps, crawl stats, spam reports, removal requests."
+    },
+    {
+      "id": "web",
+      "type": "externalSystem",
+      "name": "The web (all sites)",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "indexing",
+      "type": "group",
+      "name": "Indexing",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "indexStore",
+      "type": "fileStore",
+      "name": "Inverted index (master)",
+      "props": {
+        "copies": 3,
+        "rebuildable": true
+      },
+      "notes": "Shard files. Derived: a full recrawl and rebuild can regenerate it, at a cost of days."
+    },
+    {
+      "id": "pageStore",
+      "type": "fileStore",
+      "name": "Page repository",
+      "props": {
+        "copies": 3,
+        "rebuildable": true
+      },
+      "notes": "Every fetched page, compressed. Derived from the web: a recrawl can make it again, at a cost of weeks."
+    },
+    {
+      "id": "linkGraph",
+      "type": "database",
+      "name": "Link graph",
+      "props": {
+        "replicas": 2,
+        "backups": false,
+        "stateful": false
+      },
+      "notes": "Who links to whom. Derived: recomputed from the page repository, not restored from backups."
+    },
+    {
+      "id": "clickLog",
+      "type": "queue",
+      "name": "Query and click events",
+      "props": {
+        "consumers": 20,
+        "deadLetter": true
+      }
+    },
+    {
+      "id": "logPipeline",
+      "type": "service",
+      "name": "Log pipeline",
+      "props": {
+        "instances": 12,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "trainingDb",
+      "type": "database",
+      "name": "Query log warehouse",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "What people searched and clicked. Personal data; what is kept and who can see it is a review question of its own."
+    },
+    {
+      "id": "trainer",
+      "type": "job",
+      "name": "Ranking training run",
+      "props": {
+        "restartable": true,
+        "watched": true
+      }
+    },
+    {
+      "id": "n1",
+      "type": "note",
+      "name": "End to end the answer must come in well under a second: the fan-out to shards shares one deadline, and a slow shard's answer is dropped, not waited for.",
+      "props": {}
+    },
+    {
+      "id": "n2",
+      "type": "note",
+      "name": "Serving is always behind the web by minutes to days. Each shard flips to a new index version on its own, so during a flip one query can see two versions.",
+      "props": {}
+    },
+    {
+      "id": "n3",
+      "type": "note",
+      "name": "A spam wave that passes the scorer is the failure mode to plan for: how it is noticed, and how fast results can be fixed.",
+      "props": {}
+    },
+    {
+      "id": "edgeLb",
+      "type": "loadBalancer",
+      "name": "Front end",
+      "props": {
+        "instances": 50
+      },
+      "parent": "serving"
+    },
+    {
+      "id": "frontend",
+      "type": "service",
+      "name": "Search frontend",
+      "props": {
+        "instances": 4000,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "serving"
+    },
+    {
+      "id": "queryCache",
+      "type": "cache",
+      "name": "Query cache",
+      "props": {
+        "instances": 60,
+        "ttlSeconds": 120
+      },
+      "parent": "serving"
+    },
+    {
+      "id": "queryParser",
+      "type": "service",
+      "name": "Query understanding",
+      "props": {
+        "instances": 500,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "serving"
+    },
+    {
+      "id": "spell",
+      "type": "service",
+      "name": "Spelling and rewrites",
+      "props": {
+        "instances": 300,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "serving"
+    },
+    {
+      "id": "root",
+      "type": "service",
+      "name": "Query coordinator",
+      "props": {
+        "instances": 2000,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Fans the query out to every shard slice at once, under one deadline, and merges whatever is back.",
+      "parent": "serving"
+    },
+    {
+      "id": "shards",
+      "type": "service",
+      "name": "Index shard servers",
+      "props": {
+        "instances": 9000,
+        "stateless": false,
+        "autoscaling": false
+      },
+      "notes": "Not clones: each holds a different slice of the index in memory, and every slice lives on three servers.",
+      "parent": "serving"
+    },
+    {
+      "id": "snippetCache",
+      "type": "cache",
+      "name": "Snippet cache",
+      "props": {
+        "instances": 40,
+        "ttlSeconds": 3600
+      },
+      "parent": "serving"
+    },
+    {
+      "id": "adsFront",
+      "type": "service",
+      "name": "Ads selector",
+      "props": {
+        "instances": 600,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Runs the auction among matching ads. No ad winning is a normal answer, not a failure.",
+      "parent": "serving"
+    },
+    {
+      "id": "dns",
+      "type": "service",
+      "name": "Crawl DNS resolver",
+      "props": {
+        "instances": 200,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "indexing"
+    },
+    {
+      "id": "fetcher",
+      "type": "service",
+      "name": "Fetchers",
+      "props": {
+        "instances": 5000,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Obey robots.txt and per-site rate limits. A promise to every site, recorded here as a note.",
+      "parent": "indexing"
+    },
+    {
+      "id": "frontier",
+      "type": "service",
+      "name": "URL frontier",
+      "props": {
+        "instances": 8,
+        "stateless": false,
+        "autoscaling": false
+      },
+      "notes": "Holds what to crawl next: sitemaps, submitted URLs, found links, refresh priorities.",
+      "parent": "indexing"
+    },
+    {
+      "id": "spam",
+      "type": "service",
+      "name": "Spam scoring",
+      "props": {
+        "instances": 40,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "indexing"
+    },
+    {
+      "id": "render",
+      "type": "service",
+      "name": "Renderers",
+      "props": {
+        "instances": 3000,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Headless browsers: the page as a person sees it.",
+      "parent": "indexing"
+    },
+    {
+      "id": "extract",
+      "type": "service",
+      "name": "Extractors",
+      "props": {
+        "instances": 3000,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "indexing"
+    },
+    {
+      "id": "indexQueue",
+      "type": "queue",
+      "name": "Pages to index",
+      "props": {
+        "consumers": 300,
+        "deadLetter": true
+      },
+      "parent": "indexing"
+    },
+    {
+      "id": "indexBuilder",
+      "type": "job",
+      "name": "Index build",
+      "props": {
+        "restartable": true,
+        "watched": true
+      },
+      "notes": "A batch pipeline. What matters is finishing by a deadline: yesterday's changes must serve tomorrow morning. A rerun resumes from the last finished shard.",
+      "parent": "indexing"
+    },
+    {
+      "id": "thumbGen",
+      "type": "job",
+      "name": "Thumbnail build",
+      "props": {
+        "restartable": true,
+        "watched": true
+      },
+      "parent": "indexing"
+    },
+    {
+      "id": "trending",
+      "type": "service",
+      "name": "Trend watcher",
+      "props": {
+        "instances": 5,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Queries spiking right now, to warm the cache and pull fresh pages forward.",
+      "parent": "indexing"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "searcher",
+      "to": "browser",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e2",
+      "from": "browser",
+      "to": "edgeLb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Type a query, get a page"
+    },
+    {
+      "id": "e3",
+      "from": "edgeLb",
+      "to": "frontend",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e4",
+      "from": "frontend",
+      "to": "queryCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 10,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Results kept for this exact query"
+    },
+    {
+      "id": "e5",
+      "from": "frontend",
+      "to": "queryParser",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "grpc"
+      }
+    },
+    {
+      "id": "e6",
+      "from": "queryParser",
+      "to": "spell",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 20,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "Did-you-mean and rewrites"
+    },
+    {
+      "id": "e7",
+      "from": "frontend",
+      "to": "root",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 350,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "The page waits on this"
+    },
+    {
+      "id": "e8",
+      "from": "root",
+      "to": "shards",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "One call to every shard slice, in parallel"
+    },
+    {
+      "id": "e9",
+      "from": "shards",
+      "to": "snippetCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Snippets for the top hits"
+    },
+    {
+      "id": "e10",
+      "from": "snippetCache",
+      "to": "docStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 50,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "On miss, from the stored copy"
+    },
+    {
+      "id": "e11",
+      "from": "frontend",
+      "to": "thumbStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 50,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "http"
+      },
+      "label": "Thumbnails beside the results"
+    },
+    {
+      "id": "e12",
+      "from": "root",
+      "to": "adsFront",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 120,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "Ads for this query, in parallel"
+    },
+    {
+      "id": "e13",
+      "from": "frontend",
+      "to": "clickLog",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "The query, the results shown, the clicks"
+    },
+    {
+      "id": "e14",
+      "from": "adsFront",
+      "to": "clickLog",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Ad shown or clicked"
+    },
+    {
+      "id": "e15",
+      "from": "trending",
+      "to": "queryCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 20,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes"
+      },
+      "label": "Warm the queries spiking now"
+    },
+    {
+      "id": "e16",
+      "from": "advertiser",
+      "to": "adsConsolePage",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e17",
+      "from": "adsConsolePage",
+      "to": "adsConsole",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e18",
+      "from": "adsConsole",
+      "to": "adsIndex",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e19",
+      "from": "indexStore",
+      "to": "shards",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "file"
+      },
+      "label": "A new shard version, pushed out"
+    },
+    {
+      "id": "e20",
+      "from": "adsIndex",
+      "to": "adsFront",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "file"
+      },
+      "label": "The ad index, copied to every ads server"
+    },
+    {
+      "id": "e21",
+      "from": "trainer",
+      "to": "shards",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 1,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "file",
+        "idempotent": true
+      },
+      "label": "A new ranking model, rolled out slowly"
+    },
+    {
+      "id": "e22",
+      "from": "webmaster",
+      "to": "consolePage",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e23",
+      "from": "consolePage",
+      "to": "console",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e24",
+      "from": "console",
+      "to": "frontier",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Sitemaps and submitted URLs"
+    },
+    {
+      "id": "e25",
+      "from": "console",
+      "to": "indexQueue",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Removals and re-crawl requests"
+    },
+    {
+      "id": "e26",
+      "from": "frontier",
+      "to": "dns",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "other"
+      },
+      "label": "Resolve a host before fetching"
+    },
+    {
+      "id": "e27",
+      "from": "dns",
+      "to": "web",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "other"
+      },
+      "label": "Ask the internet's name servers"
+    },
+    {
+      "id": "e28",
+      "from": "frontier",
+      "to": "fetcher",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "URLs to fetch now, rate-limited per site"
+    },
+    {
+      "id": "e29",
+      "from": "fetcher",
+      "to": "web",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 10000,
+        "retries": 2,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http",
+        "idempotent": true
+      },
+      "label": "Obey robots.txt, fetch the page"
+    },
+    {
+      "id": "e30",
+      "from": "fetcher",
+      "to": "render",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Pages that need JavaScript to be seen"
+    },
+    {
+      "id": "e31",
+      "from": "render",
+      "to": "extract",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "The rendered page"
+    },
+    {
+      "id": "e32",
+      "from": "extract",
+      "to": "pageStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "file"
+      },
+      "label": "Keep a copy of what was fetched"
+    },
+    {
+      "id": "e33",
+      "from": "extract",
+      "to": "linkGraph",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes"
+      },
+      "label": "Every link, as who links whom"
+    },
+    {
+      "id": "e34",
+      "from": "extract",
+      "to": "frontier",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Every new link, as a URL to consider"
+    },
+    {
+      "id": "e35",
+      "from": "extract",
+      "to": "indexQueue",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "This page is ready to index"
+    },
+    {
+      "id": "e36",
+      "from": "indexQueue",
+      "to": "indexBuilder",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e37",
+      "from": "indexBuilder",
+      "to": "pageStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "The page text, while indexing"
+    },
+    {
+      "id": "e38",
+      "from": "indexBuilder",
+      "to": "linkGraph",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Quality from the links"
+    },
+    {
+      "id": "e39",
+      "from": "indexBuilder",
+      "to": "spam",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 800,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "Score this page before it can rank"
+    },
+    {
+      "id": "e40",
+      "from": "spam",
+      "to": "console",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "grpc"
+      },
+      "label": "Manual actions a webmaster sees"
+    },
+    {
+      "id": "e41",
+      "from": "indexBuilder",
+      "to": "indexStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 60000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "file"
+      },
+      "label": "Publish the new shard files"
+    },
+    {
+      "id": "e42",
+      "from": "thumbGen",
+      "to": "pageStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Pages worth a thumbnail"
+    },
+    {
+      "id": "e43",
+      "from": "thumbGen",
+      "to": "thumbStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 60000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "file"
+      }
+    },
+    {
+      "id": "e44",
+      "from": "trending",
+      "to": "trainingDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Hot queries of the last hour"
+    },
+    {
+      "id": "e45",
+      "from": "clickLog",
+      "to": "logPipeline",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e46",
+      "from": "logPipeline",
+      "to": "trainingDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes"
+      }
+    },
+    {
+      "id": "e47",
+      "from": "trainer",
+      "to": "trainingDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Queries, clicks, and what people were glad to find"
+    }
+  ],
+  "layout": {
+    "searcher": {
+      "x": 40,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "webmaster": {
+      "x": 40,
+      "y": 690,
+      "w": 200,
+      "h": 64
+    },
+    "advertiser": {
+      "x": 2420,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "browser": {
+      "x": 380,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "consolePage": {
+      "x": 380,
+      "y": 690,
+      "w": 210,
+      "h": 64
+    },
+    "adsConsolePage": {
+      "x": 2760,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "serving": {
+      "x": 680,
+      "y": 130,
+      "w": 1740,
+      "h": 274
+    },
+    "edgeLb": {
+      "x": 40,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "frontend": {
+      "x": 380,
+      "y": 40,
+      "w": 310,
+      "h": 64
+    },
+    "queryCache": {
+      "x": 720,
+      "y": 40,
+      "w": 210,
+      "h": 64
+    },
+    "queryParser": {
+      "x": 1060,
+      "y": 40,
+      "w": 300,
+      "h": 64
+    },
+    "spell": {
+      "x": 1400,
+      "y": 40,
+      "w": 300,
+      "h": 64
+    },
+    "root": {
+      "x": 380,
+      "y": 170,
+      "w": 310,
+      "h": 64
+    },
+    "shards": {
+      "x": 720,
+      "y": 170,
+      "w": 220,
+      "h": 64
+    },
+    "snippetCache": {
+      "x": 1060,
+      "y": 170,
+      "w": 220,
+      "h": 64
+    },
+    "adsFront": {
+      "x": 1400,
+      "y": 170,
+      "w": 300,
+      "h": 64
+    },
+    "adsConsole": {
+      "x": 2760,
+      "y": 170,
+      "w": 280,
+      "h": 64
+    },
+    "adsIndex": {
+      "x": 2760,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "docStore": {
+      "x": 1740,
+      "y": 430,
+      "w": 240,
+      "h": 64
+    },
+    "thumbStore": {
+      "x": 2080,
+      "y": 430,
+      "w": 240,
+      "h": 64
+    },
+    "console": {
+      "x": 720,
+      "y": 690,
+      "w": 280,
+      "h": 64
+    },
+    "web": {
+      "x": 380,
+      "y": 950,
+      "w": 200,
+      "h": 64
+    },
+    "indexing": {
+      "x": 680,
+      "y": 780,
+      "w": 1730,
+      "h": 404
+    },
+    "dns": {
+      "x": 40,
+      "y": 40,
+      "w": 300,
+      "h": 64
+    },
+    "fetcher": {
+      "x": 380,
+      "y": 40,
+      "w": 310,
+      "h": 64
+    },
+    "frontier": {
+      "x": 720,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "spam": {
+      "x": 1400,
+      "y": 40,
+      "w": 290,
+      "h": 64
+    },
+    "render": {
+      "x": 380,
+      "y": 170,
+      "w": 310,
+      "h": 64
+    },
+    "extract": {
+      "x": 720,
+      "y": 170,
+      "w": 310,
+      "h": 64
+    },
+    "indexQueue": {
+      "x": 1060,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "indexBuilder": {
+      "x": 1400,
+      "y": 170,
+      "w": 220,
+      "h": 64
+    },
+    "thumbGen": {
+      "x": 1060,
+      "y": 300,
+      "w": 220,
+      "h": 64
+    },
+    "trending": {
+      "x": 380,
+      "y": 300,
+      "w": 280,
+      "h": 64
+    },
+    "indexStore": {
+      "x": 2420,
+      "y": 950,
+      "w": 240,
+      "h": 64
+    },
+    "pageStore": {
+      "x": 2420,
+      "y": 1080,
+      "w": 240,
+      "h": 64
+    },
+    "linkGraph": {
+      "x": 2760,
+      "y": 1080,
+      "w": 320,
+      "h": 64
+    },
+    "clickLog": {
+      "x": 3100,
+      "y": 300,
+      "w": 220,
+      "h": 64
+    },
+    "logPipeline": {
+      "x": 3100,
+      "y": 430,
+      "w": 290,
+      "h": 64
+    },
+    "trainingDb": {
+      "x": 3100,
+      "y": 560,
+      "w": 210,
+      "h": 64
+    },
+    "trainer": {
+      "x": 2760,
+      "y": 560,
+      "w": 220,
+      "h": 64
+    },
+    "n1": {
+      "x": 40,
+      "y": 1340,
+      "w": 320,
+      "h": 92
+    },
+    "n2": {
+      "x": 1060,
+      "y": 1340,
+      "w": 320,
+      "h": 92
+    },
+    "n3": {
+      "x": 2080,
+      "y": 1340,
+      "w": 320,
+      "h": 75
+    }
+  },
+  "dismissed": [],
+  "packs": [
+    {
+      "id": "core",
+      "version": "1.0.0"
+    }
+  ]
+}

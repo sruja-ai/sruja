@@ -1,0 +1,1219 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "participant",
+      "type": "user",
+      "name": "Participant",
+      "props": {}
+    },
+    {
+      "id": "organiser",
+      "type": "user",
+      "name": "Organiser",
+      "props": {}
+    },
+    {
+      "id": "app",
+      "type": "client",
+      "name": "Desktop and mobile app",
+      "props": {}
+    },
+    {
+      "id": "web",
+      "type": "client",
+      "name": "Web client",
+      "props": {}
+    },
+    {
+      "id": "room",
+      "type": "client",
+      "name": "Room system",
+      "props": {},
+      "notes": "Hardware in a customer's meeting room, used by whoever is in the room."
+    },
+    {
+      "id": "portal",
+      "type": "client",
+      "name": "Account and billing portal",
+      "props": {},
+      "notes": "The portal's page in the organiser's browser."
+    },
+    {
+      "id": "edge",
+      "type": "group",
+      "name": "Nearest cloud site",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "meet",
+      "type": "service",
+      "name": "Meeting server",
+      "props": {
+        "instances": 40,
+        "stateless": false,
+        "autoscaling": true
+      },
+      "notes": "Holds the meetings it is running in memory. Each meeting also has a standby copy on a server in another site."
+    },
+    {
+      "id": "mmr",
+      "type": "service",
+      "name": "Media router",
+      "props": {
+        "instances": 60,
+        "stateless": false,
+        "autoscaling": true
+      },
+      "notes": "Forwards each person's sound and picture to the others in the meeting. It mixes nothing."
+    },
+    {
+      "id": "bridge",
+      "type": "service",
+      "name": "Cross-site bridge",
+      "props": {
+        "instances": 8,
+        "stateless": true,
+        "autoscaling": false
+      }
+    },
+    {
+      "id": "otherSite",
+      "type": "externalSystem",
+      "name": "Media routers in other sites",
+      "props": {
+        "owned": true
+      }
+    },
+    {
+      "id": "session",
+      "type": "cache",
+      "name": "Meeting session cache",
+      "props": {
+        "instances": 6,
+        "ttlSeconds": 3600
+      }
+    },
+    {
+      "id": "presenceCache",
+      "type": "cache",
+      "name": "Presence cache",
+      "props": {
+        "instances": 3,
+        "ttlSeconds": null
+      }
+    },
+    {
+      "id": "meetDb",
+      "type": "database",
+      "name": "Meeting records",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": true
+      }
+    },
+    {
+      "id": "auth",
+      "type": "service",
+      "name": "Sign-in and accounts",
+      "props": {
+        "instances": 6,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "sched",
+      "type": "service",
+      "name": "Scheduling service",
+      "props": {
+        "instances": 6,
+        "stateless": true,
+        "autoscaling": false
+      }
+    },
+    {
+      "id": "chat",
+      "type": "service",
+      "name": "Chat service",
+      "props": {
+        "instances": 8,
+        "stateless": true,
+        "autoscaling": false
+      }
+    },
+    {
+      "id": "presence",
+      "type": "service",
+      "name": "Presence service",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": false
+      }
+    },
+    {
+      "id": "record",
+      "type": "service",
+      "name": "Recording service",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": false
+      }
+    },
+    {
+      "id": "notify",
+      "type": "service",
+      "name": "Notification service",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": false
+      }
+    },
+    {
+      "id": "billing",
+      "type": "service",
+      "name": "Billing service",
+      "props": {
+        "instances": 2,
+        "stateless": true,
+        "autoscaling": false
+      }
+    },
+    {
+      "id": "disco",
+      "type": "service",
+      "name": "Service discovery",
+      "props": {
+        "instances": 3,
+        "stateless": true,
+        "autoscaling": false
+      }
+    },
+    {
+      "id": "usage",
+      "type": "service",
+      "name": "Usage pipeline",
+      "props": {
+        "instances": 2,
+        "stateless": true,
+        "autoscaling": false
+      }
+    },
+    {
+      "id": "acctDb",
+      "type": "database",
+      "name": "Account records",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      }
+    },
+    {
+      "id": "chatDb",
+      "type": "database",
+      "name": "Chat messages",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      }
+    },
+    {
+      "id": "recQueue",
+      "type": "queue",
+      "name": "Recording jobs",
+      "props": {
+        "consumers": 4,
+        "deadLetter": true
+      }
+    },
+    {
+      "id": "transcode",
+      "type": "service",
+      "name": "Transcoder",
+      "props": {
+        "instances": 20,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "recDb",
+      "type": "database",
+      "name": "Recording records",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": true
+      }
+    },
+    {
+      "id": "recStore",
+      "type": "fileStore",
+      "name": "Recordings",
+      "props": {
+        "copies": 3,
+        "rebuildable": false
+      },
+      "notes": "The finished recordings and their renditions, in a provider's object storage."
+    },
+    {
+      "id": "events",
+      "type": "queue",
+      "name": "Usage events",
+      "props": {
+        "consumers": 1,
+        "deadLetter": false
+      }
+    },
+    {
+      "id": "usageDb",
+      "type": "database",
+      "name": "Usage warehouse",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": true
+      }
+    },
+    {
+      "id": "idp",
+      "type": "externalSystem",
+      "name": "Identity provider",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "telephony",
+      "type": "externalSystem",
+      "name": "Telephony provider",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "push",
+      "type": "externalSystem",
+      "name": "Push notification service",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "email",
+      "type": "externalSystem",
+      "name": "Email provider",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "pay",
+      "type": "externalSystem",
+      "name": "Payment provider",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "q1",
+      "type": "note",
+      "name": "If every meeting server in a site is lost, how long before the standby copies in another site take their meetings?",
+      "props": {}
+    },
+    {
+      "id": "q2",
+      "type": "note",
+      "name": "The usage pipeline is one worker. A day of lag is fine; losing a day is not.",
+      "props": {}
+    },
+    {
+      "id": "sigLb",
+      "type": "loadBalancer",
+      "name": "Signalling load balancer",
+      "props": {
+        "instances": 2
+      },
+      "parent": "edge"
+    },
+    {
+      "id": "turn",
+      "type": "service",
+      "name": "TURN and STUN servers",
+      "props": {
+        "instances": 12,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Find a way for media through a company firewall.",
+      "parent": "edge"
+    },
+    {
+      "id": "tunnel",
+      "type": "service",
+      "name": "TCP tunnel",
+      "props": {
+        "instances": 6,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Carries the media over TCP when UDP is blocked.",
+      "parent": "edge"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "participant",
+      "to": "app",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e2",
+      "from": "participant",
+      "to": "web",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e3",
+      "from": "participant",
+      "to": "room",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e4",
+      "from": "organiser",
+      "to": "portal",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e5",
+      "from": "app",
+      "to": "auth",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 3000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Sign in"
+    },
+    {
+      "id": "e6",
+      "from": "app",
+      "to": "sigLb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "websocket"
+      },
+      "label": "Join, leave, talk: one session held open"
+    },
+    {
+      "id": "e7",
+      "from": "web",
+      "to": "sigLb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "websocket"
+      }
+    },
+    {
+      "id": "e8",
+      "from": "room",
+      "to": "sigLb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "other"
+      },
+      "label": "Room protocol"
+    },
+    {
+      "id": "e9",
+      "from": "app",
+      "to": "mmr",
+      "props": {
+        "call": "async",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "stream",
+        "protocol": "udp"
+      },
+      "label": "Sound and picture, while the meeting runs"
+    },
+    {
+      "id": "e10",
+      "from": "mmr",
+      "to": "app",
+      "props": {
+        "call": "async",
+        "timeoutMs": 3000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "stream",
+        "protocol": "udp"
+      },
+      "label": "Everyone else's, while it runs"
+    },
+    {
+      "id": "e11",
+      "from": "app",
+      "to": "turn",
+      "props": {
+        "call": "async",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "stream",
+        "protocol": "udp"
+      },
+      "label": "Media relayed through a company firewall"
+    },
+    {
+      "id": "e12",
+      "from": "app",
+      "to": "tunnel",
+      "props": {
+        "call": "async",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "stream",
+        "protocol": "other"
+      },
+      "label": "The same media over TCP"
+    },
+    {
+      "id": "e13",
+      "from": "room",
+      "to": "telephony",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "other"
+      },
+      "label": "SIP trunk"
+    },
+    {
+      "id": "e14",
+      "from": "sigLb",
+      "to": "meet",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 3000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e15",
+      "from": "meet",
+      "to": "mmr",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "Join this meeting"
+    },
+    {
+      "id": "e16",
+      "from": "meet",
+      "to": "bridge",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "grpc"
+      }
+    },
+    {
+      "id": "e17",
+      "from": "bridge",
+      "to": "otherSite",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "grpc"
+      }
+    },
+    {
+      "id": "e18",
+      "from": "meet",
+      "to": "session",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      }
+    },
+    {
+      "id": "e19",
+      "from": "mmr",
+      "to": "presenceCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes"
+      }
+    },
+    {
+      "id": "e20",
+      "from": "meet",
+      "to": "disco",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e21",
+      "from": "meet",
+      "to": "sched",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "reads",
+        "protocol": "http"
+      },
+      "label": "The meeting's schedule"
+    },
+    {
+      "id": "e22",
+      "from": "meet",
+      "to": "record",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "grpc"
+      },
+      "label": "Start recording"
+    },
+    {
+      "id": "e23",
+      "from": "meet",
+      "to": "chat",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "grpc"
+      },
+      "label": "A message in the meeting"
+    },
+    {
+      "id": "e24",
+      "from": "meet",
+      "to": "events",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Call quality numbers"
+    },
+    {
+      "id": "e25",
+      "from": "mmr",
+      "to": "events",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      }
+    },
+    {
+      "id": "e26",
+      "from": "events",
+      "to": "usage",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e27",
+      "from": "usage",
+      "to": "usageDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes"
+      }
+    },
+    {
+      "id": "e28",
+      "from": "portal",
+      "to": "auth",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 3000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e29",
+      "from": "portal",
+      "to": "sched",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e30",
+      "from": "portal",
+      "to": "billing",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 3000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e31",
+      "from": "auth",
+      "to": "acctDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e32",
+      "from": "auth",
+      "to": "idp",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 3000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http",
+        "idempotent": true
+      },
+      "label": "Authorize, then fetch who it is"
+    },
+    {
+      "id": "e33",
+      "from": "sched",
+      "to": "meetDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e34",
+      "from": "sched",
+      "to": "notify",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "grpc"
+      },
+      "label": "Starts in ten minutes"
+    },
+    {
+      "id": "e35",
+      "from": "chat",
+      "to": "chatDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e36",
+      "from": "chat",
+      "to": "push",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e37",
+      "from": "presence",
+      "to": "presenceCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 100,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      }
+    },
+    {
+      "id": "e38",
+      "from": "record",
+      "to": "recQueue",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      }
+    },
+    {
+      "id": "e39",
+      "from": "recQueue",
+      "to": "transcode",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e40",
+      "from": "transcode",
+      "to": "recStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 60000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "writes",
+        "protocol": "file",
+        "idempotent": true
+      },
+      "label": "Renditions, PUT whole under one key"
+    },
+    {
+      "id": "e41",
+      "from": "record",
+      "to": "recDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e42",
+      "from": "notify",
+      "to": "email",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 3,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e43",
+      "from": "notify",
+      "to": "push",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e44",
+      "from": "billing",
+      "to": "pay",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 3000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e45",
+      "from": "billing",
+      "to": "acctDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    }
+  ],
+  "layout": {
+    "participant": {
+      "x": 40,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "organiser": {
+      "x": 40,
+      "y": 1080,
+      "w": 200,
+      "h": 64
+    },
+    "app": {
+      "x": 380,
+      "y": 170,
+      "w": 230,
+      "h": 64
+    },
+    "web": {
+      "x": 380,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "room": {
+      "x": 380,
+      "y": 430,
+      "w": 200,
+      "h": 64
+    },
+    "portal": {
+      "x": 380,
+      "y": 1080,
+      "w": 240,
+      "h": 64
+    },
+    "edge": {
+      "x": 680,
+      "y": 260,
+      "w": 370,
+      "h": 404
+    },
+    "sigLb": {
+      "x": 40,
+      "y": 40,
+      "w": 220,
+      "h": 64
+    },
+    "turn": {
+      "x": 40,
+      "y": 170,
+      "w": 290,
+      "h": 64
+    },
+    "tunnel": {
+      "x": 40,
+      "y": 300,
+      "w": 280,
+      "h": 64
+    },
+    "meet": {
+      "x": 1060,
+      "y": 300,
+      "w": 280,
+      "h": 64
+    },
+    "mmr": {
+      "x": 1060,
+      "y": 430,
+      "w": 280,
+      "h": 64
+    },
+    "bridge": {
+      "x": 1060,
+      "y": 560,
+      "w": 210,
+      "h": 64
+    },
+    "otherSite": {
+      "x": 1060,
+      "y": 690,
+      "w": 250,
+      "h": 64
+    },
+    "session": {
+      "x": 1400,
+      "y": 300,
+      "w": 220,
+      "h": 64
+    },
+    "presenceCache": {
+      "x": 1400,
+      "y": 560,
+      "w": 200,
+      "h": 64
+    },
+    "meetDb": {
+      "x": 1400,
+      "y": 690,
+      "w": 200,
+      "h": 64
+    },
+    "auth": {
+      "x": 1740,
+      "y": 40,
+      "w": 280,
+      "h": 64
+    },
+    "sched": {
+      "x": 1740,
+      "y": 170,
+      "w": 210,
+      "h": 64
+    },
+    "chat": {
+      "x": 1740,
+      "y": 300,
+      "w": 210,
+      "h": 64
+    },
+    "presence": {
+      "x": 1740,
+      "y": 560,
+      "w": 210,
+      "h": 64
+    },
+    "record": {
+      "x": 1740,
+      "y": 690,
+      "w": 210,
+      "h": 64
+    },
+    "notify": {
+      "x": 1740,
+      "y": 820,
+      "w": 210,
+      "h": 64
+    },
+    "billing": {
+      "x": 1740,
+      "y": 950,
+      "w": 210,
+      "h": 64
+    },
+    "disco": {
+      "x": 1740,
+      "y": 1080,
+      "w": 210,
+      "h": 64
+    },
+    "usage": {
+      "x": 1740,
+      "y": 1340,
+      "w": 210,
+      "h": 64
+    },
+    "acctDb": {
+      "x": 2080,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "chatDb": {
+      "x": 2080,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "recQueue": {
+      "x": 2080,
+      "y": 690,
+      "w": 200,
+      "h": 64
+    },
+    "transcode": {
+      "x": 2080,
+      "y": 820,
+      "w": 290,
+      "h": 64
+    },
+    "recDb": {
+      "x": 2080,
+      "y": 950,
+      "w": 200,
+      "h": 64
+    },
+    "recStore": {
+      "x": 2080,
+      "y": 1080,
+      "w": 200,
+      "h": 64
+    },
+    "events": {
+      "x": 2080,
+      "y": 1340,
+      "w": 200,
+      "h": 64
+    },
+    "usageDb": {
+      "x": 2420,
+      "y": 1340,
+      "w": 200,
+      "h": 64
+    },
+    "idp": {
+      "x": 2420,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "telephony": {
+      "x": 2420,
+      "y": 430,
+      "w": 200,
+      "h": 64
+    },
+    "push": {
+      "x": 2420,
+      "y": 690,
+      "w": 230,
+      "h": 64
+    },
+    "email": {
+      "x": 2420,
+      "y": 820,
+      "w": 200,
+      "h": 64
+    },
+    "pay": {
+      "x": 2420,
+      "y": 950,
+      "w": 200,
+      "h": 64
+    },
+    "q1": {
+      "x": 40,
+      "y": 1340,
+      "w": 300,
+      "h": 75
+    },
+    "q2": {
+      "x": 720,
+      "y": 1340,
+      "w": 300,
+      "h": 64
+    }
+  },
+  "dismissed": [],
+  "packs": [
+    {
+      "id": "core",
+      "version": "1.0.0"
+    }
+  ]
+}

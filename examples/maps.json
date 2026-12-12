@@ -1,0 +1,1115 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "driver",
+      "type": "user",
+      "name": "Person using the map",
+      "props": {}
+    },
+    {
+      "id": "owner",
+      "type": "user",
+      "name": "Business owner",
+      "props": {}
+    },
+    {
+      "id": "phone",
+      "type": "client",
+      "name": "Maps app",
+      "props": {},
+      "notes": "One copy on each person's phone. It keeps offline areas and the current route locally, and guides with no signal."
+    },
+    {
+      "id": "serving",
+      "type": "group",
+      "name": "Map serving",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "cdnCache",
+      "type": "cache",
+      "name": "Edge tile cache",
+      "props": {
+        "instances": 300,
+        "ttlSeconds": 86400
+      },
+      "notes": "At points of presence around the world. Most tile requests never reach our origin."
+    },
+    {
+      "id": "placesDb",
+      "type": "database",
+      "name": "Place records",
+      "props": {
+        "replicas": 4,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "Names, addresses, hours, phones, reviews. Mostly from owners and walkers: primary data."
+    },
+    {
+      "id": "tilePyramid",
+      "type": "fileStore",
+      "name": "Tile pyramid",
+      "props": {
+        "copies": 2,
+        "rebuildable": true
+      },
+      "notes": "Pre-rendered map tiles, by zoom level and square: files, not rows. Derived — made again from the base map; the edge cache takes most reads."
+    },
+    {
+      "id": "searchIndexDb",
+      "type": "database",
+      "name": "Place search index",
+      "props": {
+        "replicas": 4,
+        "backups": false,
+        "stateful": false
+      },
+      "notes": "Words to places, by area. Derived from place records and the web; built again from them."
+    },
+    {
+      "id": "placePhotos",
+      "type": "fileStore",
+      "name": "Place photos",
+      "props": {
+        "copies": 2,
+        "rebuildable": false
+      },
+      "notes": "Mostly uploaded by people: primary files that cannot be made again."
+    },
+    {
+      "id": "panoramas",
+      "type": "fileStore",
+      "name": "Panoramas",
+      "props": {
+        "copies": 3,
+        "rebuildable": false
+      },
+      "notes": "Street-level imagery, collected once at great cost. Primary files."
+    },
+    {
+      "id": "baseMapDb",
+      "type": "database",
+      "name": "Base map",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "Roads, buildings, names, boundaries. The primary map data, edited by people and traced from imagery."
+    },
+    {
+      "id": "geoIndexDb",
+      "type": "database",
+      "name": "Address index",
+      "props": {
+        "replicas": 3,
+        "backups": false,
+        "stateful": false
+      },
+      "notes": "Address ranges and house positions. Derived from the base map and address sources; built again from them."
+    },
+    {
+      "id": "trafficDb",
+      "type": "database",
+      "name": "Live traffic",
+      "props": {
+        "replicas": 4,
+        "backups": false,
+        "stateful": false
+      },
+      "notes": "Speed per road segment, trusted for minutes. Not a cache (there is nothing to re-fetch it from) and not durable: it exists to go stale and is rebuilt continuously from pings. There is nothing to restore."
+    },
+    {
+      "id": "transitDb",
+      "type": "database",
+      "name": "Transit schedules",
+      "props": {
+        "replicas": 3,
+        "backups": false,
+        "stateful": false
+      },
+      "notes": "Timetables and live vehicle positions, as published by agencies. Derived from their feeds; a re-poll makes them again."
+    },
+    {
+      "id": "ingest",
+      "type": "group",
+      "name": "Ingest and pipelines",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "svFleet",
+      "type": "externalSystem",
+      "name": "Camera fleet (ours)",
+      "props": {
+        "owned": true
+      },
+      "notes": "Cars and trekkers, real hardware driving on a schedule."
+    },
+    {
+      "id": "imageryProviders",
+      "type": "externalSystem",
+      "name": "Imagery providers",
+      "props": {
+        "owned": false
+      },
+      "notes": "Satellite and aerial pictures under licence."
+    },
+    {
+      "id": "agencies",
+      "type": "externalSystem",
+      "name": "Transit agencies",
+      "props": {
+        "owned": false
+      },
+      "notes": "Publish timetables and live positions as feeds, each in its own shape and quality."
+    },
+    {
+      "id": "n1",
+      "type": "note",
+      "name": "What the phone does with no signal is the product question: saved tiles, the route already given, rerouting from its own copy of the road graph. How stale may what it shows be? The client block is asked nothing about this.",
+      "props": {}
+    },
+    {
+      "id": "n2",
+      "type": "note",
+      "name": "A road's speed is only trusted for a few minutes. A gap in pings (a tunnel, a dead region) shows as an old speed or no speed, never as a guess.",
+      "props": {}
+    },
+    {
+      "id": "n3",
+      "type": "note",
+      "name": "Location pings are people's movements. They are stripped of identity before they land anywhere; the review should ask who checked that, and what is kept.",
+      "props": {}
+    },
+    {
+      "id": "edgeLb",
+      "type": "loadBalancer",
+      "name": "Front end",
+      "props": {
+        "instances": 40
+      },
+      "parent": "serving"
+    },
+    {
+      "id": "mapSearch",
+      "type": "service",
+      "name": "Place search",
+      "props": {
+        "instances": 800,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "serving"
+    },
+    {
+      "id": "placesService",
+      "type": "service",
+      "name": "Place details API",
+      "props": {
+        "instances": 800,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "serving"
+    },
+    {
+      "id": "geocoder",
+      "type": "service",
+      "name": "Geocoder",
+      "props": {
+        "instances": 400,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "An address to a point, and a point back to an address.",
+      "parent": "serving"
+    },
+    {
+      "id": "directionsService",
+      "type": "service",
+      "name": "Directions",
+      "props": {
+        "instances": 1500,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Holds the road graph in memory, refreshed from the base map, and computes several candidate routes.",
+      "parent": "serving"
+    },
+    {
+      "id": "navService",
+      "type": "service",
+      "name": "Navigation support",
+      "props": {
+        "instances": 600,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Reroutes and traffic ahead while the phone guides. Guidance itself keeps running on the phone if this is unreachable.",
+      "parent": "serving"
+    },
+    {
+      "id": "tileServer",
+      "type": "service",
+      "name": "Tile servers",
+      "props": {
+        "instances": 2000,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "serving"
+    },
+    {
+      "id": "placeCache",
+      "type": "cache",
+      "name": "Place details cache",
+      "props": {
+        "instances": 60,
+        "ttlSeconds": 3600
+      },
+      "parent": "serving"
+    },
+    {
+      "id": "pingsQueue",
+      "type": "queue",
+      "name": "Location pings",
+      "props": {
+        "consumers": 200,
+        "deadLetter": false
+      },
+      "notes": "Lossy telemetry: a ping that cannot be processed is dropped, not parked. The queue block cannot say that dropping is the design.",
+      "parent": "ingest"
+    },
+    {
+      "id": "trafficIngest",
+      "type": "service",
+      "name": "Traffic ingest",
+      "props": {
+        "instances": 100,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Anonymizes pings, then averages speed per road segment.",
+      "parent": "ingest"
+    },
+    {
+      "id": "prediction",
+      "type": "service",
+      "name": "Traffic prediction",
+      "props": {
+        "instances": 20,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "notes": "A standing fleet. If prediction is actually an hourly run that ends, it wants the job block — the drawing cannot say which it is.",
+      "parent": "ingest"
+    },
+    {
+      "id": "editQueue",
+      "type": "queue",
+      "name": "Edits and reviews",
+      "props": {
+        "consumers": 50,
+        "deadLetter": true
+      },
+      "parent": "ingest"
+    },
+    {
+      "id": "moderation",
+      "type": "service",
+      "name": "Moderation",
+      "props": {
+        "instances": 30,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "People and models judging edits, reviews and reported places.",
+      "parent": "ingest"
+    },
+    {
+      "id": "tileGen",
+      "type": "job",
+      "name": "Tile builds",
+      "props": {
+        "restartable": true,
+        "watched": false
+      },
+      "notes": "Triggered by map changes: render the changed tiles, then stop. A re-run re-renders the same tiles. Nothing here says anyone is told when the builds stop.",
+      "parent": "ingest"
+    },
+    {
+      "id": "imageryPipeline",
+      "type": "job",
+      "name": "Imagery runs",
+      "props": {
+        "restartable": true,
+        "watched": false
+      },
+      "notes": "Triggered by new imagery arriving: stitch, blur faces and plates, store, stop. A stopped run can be started again on the same inputs. Nothing here says anyone is told when the runs stop.",
+      "parent": "ingest"
+    },
+    {
+      "id": "transitIngest",
+      "type": "service",
+      "name": "Transit ingest",
+      "props": {
+        "instances": 10,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "ingest"
+    }
+  ],
+  "edges": [
+    {
+      "id": "driver-uses",
+      "from": "driver",
+      "to": "phone",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "app-api",
+      "from": "phone",
+      "to": "edgeLb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 8000,
+        "retries": 2,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Search, directions, details, and edits: the app retries on a flaky network"
+    },
+    {
+      "id": "owner-in",
+      "from": "owner",
+      "to": "edgeLb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "app-tiles",
+      "from": "phone",
+      "to": "cdnCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "http"
+      },
+      "label": "Map tiles; most are already at the edge"
+    },
+    {
+      "id": "cdn-miss",
+      "from": "cdnCache",
+      "to": "tileServer",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "http"
+      },
+      "label": "On miss"
+    },
+    {
+      "id": "lb-search",
+      "from": "edgeLb",
+      "to": "mapSearch",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "grpc"
+      }
+    },
+    {
+      "id": "lb-places",
+      "from": "edgeLb",
+      "to": "placesService",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "grpc"
+      }
+    },
+    {
+      "id": "lb-geo",
+      "from": "edgeLb",
+      "to": "geocoder",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "grpc"
+      }
+    },
+    {
+      "id": "lb-dir",
+      "from": "edgeLb",
+      "to": "directionsService",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "grpc"
+      }
+    },
+    {
+      "id": "lb-nav",
+      "from": "edgeLb",
+      "to": "navService",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 3000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "Reroute me; traffic ahead"
+    },
+    {
+      "id": "tiles-read",
+      "from": "tileServer",
+      "to": "tilePyramid",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 100,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Tiles at zoom, x, y"
+    },
+    {
+      "id": "search-read",
+      "from": "mapSearch",
+      "to": "searchIndexDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 100,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Places matching words near here"
+    },
+    {
+      "id": "search-detail",
+      "from": "mapSearch",
+      "to": "placesService",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 300,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "Details of the top hits"
+    },
+    {
+      "id": "details-cache",
+      "from": "placesService",
+      "to": "placeCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 10,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      }
+    },
+    {
+      "id": "cache-miss",
+      "from": "placeCache",
+      "to": "placesDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 50,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "On miss"
+    },
+    {
+      "id": "photos-read",
+      "from": "placesService",
+      "to": "placePhotos",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Photos of a place"
+    },
+    {
+      "id": "pano-read",
+      "from": "placesService",
+      "to": "panoramas",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 300,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Look around inside a place"
+    },
+    {
+      "id": "geo-index",
+      "from": "geocoder",
+      "to": "geoIndexDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 100,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Address to point, point to address"
+    },
+    {
+      "id": "geo-places",
+      "from": "geocoder",
+      "to": "placesDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 100,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Business names and their addresses"
+    },
+    {
+      "id": "edits-in",
+      "from": "placesService",
+      "to": "editQueue",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Edits, reviews, reported places"
+    },
+    {
+      "id": "edits-take",
+      "from": "editQueue",
+      "to": "moderation",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "mod-places",
+      "from": "moderation",
+      "to": "placesDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes"
+      },
+      "label": "Accepted edits go live"
+    },
+    {
+      "id": "mod-base",
+      "from": "moderation",
+      "to": "baseMapDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes"
+      },
+      "label": "Corrections to roads and buildings"
+    },
+    {
+      "id": "dir-geo",
+      "from": "directionsService",
+      "to": "geocoder",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 300,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "The two ends of the trip"
+    },
+    {
+      "id": "dir-traffic",
+      "from": "directionsService",
+      "to": "trafficDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 100,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Speed on every road of the route"
+    },
+    {
+      "id": "nav-traffic",
+      "from": "navService",
+      "to": "trafficDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 100,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Traffic ahead, refreshed while driving"
+    },
+    {
+      "id": "pred-traffic",
+      "from": "prediction",
+      "to": "trafficDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      },
+      "label": "Weeks of speeds, by road and hour, in; predicted speeds for the hours ahead, out"
+    },
+    {
+      "id": "pings",
+      "from": "phone",
+      "to": "pingsQueue",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "stream",
+        "protocol": "http"
+      },
+      "label": "Where the phone is and how fast, anonymized, every few seconds; losing some is fine"
+    },
+    {
+      "id": "pings-take",
+      "from": "pingsQueue",
+      "to": "trafficIngest",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "ingest-write",
+      "from": "trafficIngest",
+      "to": "trafficDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes"
+      },
+      "label": "Average speed per segment"
+    },
+    {
+      "id": "transit-poll",
+      "from": "transitIngest",
+      "to": "agencies",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 2,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http",
+        "idempotent": true
+      },
+      "label": "Timetables and vehicle positions, polled"
+    },
+    {
+      "id": "transit-write",
+      "from": "transitIngest",
+      "to": "transitDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes"
+      }
+    },
+    {
+      "id": "dir-transit",
+      "from": "directionsService",
+      "to": "transitDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 300,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Trains and buses for a trip"
+    },
+    {
+      "id": "fleet-in",
+      "from": "svFleet",
+      "to": "imageryPipeline",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "New panoramas, off the cars and trekkers"
+    },
+    {
+      "id": "providers-in",
+      "from": "imageryProviders",
+      "to": "imageryPipeline",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Licensed satellite and aerial passes"
+    },
+    {
+      "id": "imag-pan",
+      "from": "imageryPipeline",
+      "to": "panoramas",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 120000,
+        "retries": 2,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "file",
+        "idempotent": true
+      },
+      "label": "Blur faces and plates, then store; keyed by capture, so a retry re-puts the same files"
+    },
+    {
+      "id": "imag-base",
+      "from": "imageryPipeline",
+      "to": "baseMapDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes"
+      },
+      "label": "Roads and buildings traced from new imagery"
+    },
+    {
+      "id": "tiles-base",
+      "from": "tileGen",
+      "to": "baseMapDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      },
+      "label": "Roads, buildings, names: the whole map"
+    },
+    {
+      "id": "tiles-write",
+      "from": "tileGen",
+      "to": "tilePyramid",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "file"
+      },
+      "label": "Render the changed tiles"
+    }
+  ],
+  "layout": {
+    "driver": {
+      "x": 40,
+      "y": 40,
+      "w": 210,
+      "h": 64
+    },
+    "owner": {
+      "x": 3100,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "phone": {
+      "x": 380,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "serving": {
+      "x": 680,
+      "y": 130,
+      "w": 2080,
+      "h": 274
+    },
+    "edgeLb": {
+      "x": 40,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "mapSearch": {
+      "x": 380,
+      "y": 40,
+      "w": 300,
+      "h": 64
+    },
+    "placesService": {
+      "x": 720,
+      "y": 40,
+      "w": 300,
+      "h": 64
+    },
+    "geocoder": {
+      "x": 1060,
+      "y": 40,
+      "w": 300,
+      "h": 64
+    },
+    "directionsService": {
+      "x": 1400,
+      "y": 40,
+      "w": 300,
+      "h": 64
+    },
+    "navService": {
+      "x": 1740,
+      "y": 40,
+      "w": 300,
+      "h": 64
+    },
+    "tileServer": {
+      "x": 40,
+      "y": 170,
+      "w": 310,
+      "h": 64
+    },
+    "placeCache": {
+      "x": 720,
+      "y": 170,
+      "w": 220,
+      "h": 64
+    },
+    "cdnCache": {
+      "x": 380,
+      "y": 300,
+      "w": 240,
+      "h": 64
+    },
+    "placesDb": {
+      "x": 1400,
+      "y": 560,
+      "w": 200,
+      "h": 64
+    },
+    "tilePyramid": {
+      "x": 720,
+      "y": 560,
+      "w": 240,
+      "h": 64
+    },
+    "searchIndexDb": {
+      "x": 1060,
+      "y": 560,
+      "w": 320,
+      "h": 64
+    },
+    "placePhotos": {
+      "x": 1740,
+      "y": 560,
+      "w": 200,
+      "h": 64
+    },
+    "panoramas": {
+      "x": 2080,
+      "y": 560,
+      "w": 200,
+      "h": 64
+    },
+    "baseMapDb": {
+      "x": 2420,
+      "y": 560,
+      "w": 200,
+      "h": 64
+    },
+    "geoIndexDb": {
+      "x": 1740,
+      "y": 690,
+      "w": 320,
+      "h": 64
+    },
+    "trafficDb": {
+      "x": 2080,
+      "y": 690,
+      "w": 320,
+      "h": 64
+    },
+    "transitDb": {
+      "x": 2760,
+      "y": 690,
+      "w": 320,
+      "h": 64
+    },
+    "ingest": {
+      "x": 680,
+      "y": 910,
+      "w": 2070,
+      "h": 274
+    },
+    "pingsQueue": {
+      "x": 40,
+      "y": 40,
+      "w": 210,
+      "h": 64
+    },
+    "trafficIngest": {
+      "x": 380,
+      "y": 40,
+      "w": 300,
+      "h": 64
+    },
+    "prediction": {
+      "x": 720,
+      "y": 40,
+      "w": 210,
+      "h": 64
+    },
+    "editQueue": {
+      "x": 1060,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "moderation": {
+      "x": 1400,
+      "y": 40,
+      "w": 290,
+      "h": 64
+    },
+    "tileGen": {
+      "x": 720,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "imageryPipeline": {
+      "x": 40,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "transitIngest": {
+      "x": 1740,
+      "y": 170,
+      "w": 290,
+      "h": 64
+    },
+    "svFleet": {
+      "x": 380,
+      "y": 950,
+      "w": 200,
+      "h": 64
+    },
+    "imageryProviders": {
+      "x": 380,
+      "y": 1080,
+      "w": 200,
+      "h": 64
+    },
+    "agencies": {
+      "x": 2760,
+      "y": 950,
+      "w": 200,
+      "h": 64
+    },
+    "n1": {
+      "x": 40,
+      "y": 1340,
+      "w": 320,
+      "h": 126
+    },
+    "n2": {
+      "x": 1060,
+      "y": 1340,
+      "w": 320,
+      "h": 92
+    },
+    "n3": {
+      "x": 2080,
+      "y": 1340,
+      "w": 320,
+      "h": 92
+    }
+  },
+  "dismissed": [],
+  "packs": [
+    {
+      "id": "core",
+      "version": "1.0.0"
+    }
+  ]
+}

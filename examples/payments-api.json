@@ -1,0 +1,1251 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "nLedger",
+      "type": "note",
+      "name": "The ledger is append-only and written to three sites at once; balances are only read from copies that agree. The lines into it now say a repeat applies once (each entry carries a unique transfer id); that the copies can never disagree is still nothing the blocks can say.",
+      "props": {}
+    },
+    {
+      "id": "nWebhook",
+      "type": "note",
+      "name": "A webhook is redelivered for days until the merchant's endpoint answers. The line carries the redelivery as a retry count; how long a message is kept, and when the next try comes, is still a promise nothing can hold.",
+      "props": {}
+    },
+    {
+      "id": "nCards",
+      "type": "note",
+      "name": "Card numbers live only in the vault, encrypted under a key in the HSM; everything else holds a token. Secret keys are stored as hashes only.",
+      "props": {}
+    },
+    {
+      "id": "cardholder",
+      "type": "user",
+      "name": "Cardholder",
+      "props": {}
+    },
+    {
+      "id": "checkout",
+      "type": "client",
+      "name": "Merchant's checkout page",
+      "props": {},
+      "notes": "A page in each shopper's browser. One copy per shopper, on their device; nothing is asked of it."
+    },
+    {
+      "id": "merchantServers",
+      "type": "externalSystem",
+      "name": "Merchant's servers",
+      "props": {
+        "owned": false
+      },
+      "notes": "Their machines hold their secret key and call our API. The shopper's checkout page was merged with these in the first drawing; it is a client block now."
+    },
+    {
+      "id": "merchantStaff",
+      "type": "user",
+      "name": "Merchant's staff",
+      "props": {}
+    },
+    {
+      "id": "dashboard",
+      "type": "service",
+      "name": "Merchant dashboard",
+      "props": {
+        "instances": 6,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "gEdge",
+      "type": "group",
+      "name": "Public edge",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "rateCache",
+      "type": "cache",
+      "name": "Rate-limit counters",
+      "props": {
+        "instances": 4,
+        "ttlSeconds": 60
+      }
+    },
+    {
+      "id": "keyStore",
+      "type": "database",
+      "name": "API keys (hashes only)",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "A secret key is shown once at creation; only its hash is kept."
+    },
+    {
+      "id": "gCore",
+      "type": "group",
+      "name": "Payments core",
+      "props": {
+        "kind": "project"
+      }
+    },
+    {
+      "id": "acquirerBank",
+      "type": "externalSystem",
+      "name": "Acquiring bank",
+      "props": {
+        "owned": false
+      },
+      "notes": "Holds the platform's own settlement account."
+    },
+    {
+      "id": "networks",
+      "type": "externalSystem",
+      "name": "Card networks",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "issuerBank",
+      "type": "externalSystem",
+      "name": "Buyer's bank (issuer)",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "fraud",
+      "type": "service",
+      "name": "Fraud scoring",
+      "props": {
+        "instances": 10,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Scores each payment before it is sent for approval; declines or holds the rest."
+    },
+    {
+      "id": "fraudFeatures",
+      "type": "cache",
+      "name": "Risk feature cache",
+      "props": {
+        "instances": 5,
+        "ttlSeconds": 300
+      },
+      "notes": "Card, merchant and device features for scoring, within the 1500 ms budget."
+    },
+    {
+      "id": "disputes",
+      "type": "service",
+      "name": "Disputes and refunds",
+      "props": {
+        "instances": 3,
+        "stateless": true,
+        "autoscaling": false
+      }
+    },
+    {
+      "id": "merchDb",
+      "type": "database",
+      "name": "Merchant accounts",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "Account status, limits, and the bank account payouts go to."
+    },
+    {
+      "id": "reports",
+      "type": "service",
+      "name": "Reports and statements",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": false
+      }
+    },
+    {
+      "id": "warehouse",
+      "type": "database",
+      "name": "Reporting warehouse",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": true
+      }
+    },
+    {
+      "id": "events",
+      "type": "queue",
+      "name": "Payment events",
+      "props": {
+        "consumers": 6,
+        "deadLetter": true
+      },
+      "notes": "payment.succeeded, payment.failed, refund.settled, dispute.created."
+    },
+    {
+      "id": "webhookQueue",
+      "type": "queue",
+      "name": "Webhook deliveries",
+      "props": {
+        "consumers": 8,
+        "deadLetter": true
+      }
+    },
+    {
+      "id": "deliver",
+      "type": "service",
+      "name": "Webhook delivery",
+      "props": {
+        "instances": 8,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "settlementFiles",
+      "type": "fileStore",
+      "name": "Bank settlement files",
+      "props": {
+        "copies": 2,
+        "rebuildable": false
+      },
+      "notes": "The banks' end-of-day drops: the acquirer's settlement report and the bank's own statement. Re-requestable from the bank in a pinch, but treated as primary evidence."
+    },
+    {
+      "id": "recon",
+      "type": "job",
+      "name": "Reconciliation run",
+      "props": {
+        "restartable": true,
+        "watched": true
+      },
+      "notes": "Starts when the day's settlement file lands, matches our ledger against it, and ends. A rerun does not double-post: it posts only what is missing."
+    },
+    {
+      "id": "payoutsQueue",
+      "type": "queue",
+      "name": "Payout jobs",
+      "props": {
+        "consumers": 4,
+        "deadLetter": true
+      }
+    },
+    {
+      "id": "payouts",
+      "type": "service",
+      "name": "Payouts",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": false
+      }
+    },
+    {
+      "id": "bankRails",
+      "type": "externalSystem",
+      "name": "Bank rails (ACH and wire)",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "merchantBank",
+      "type": "externalSystem",
+      "name": "Merchant's bank account",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "kyc",
+      "type": "service",
+      "name": "Onboarding and KYC",
+      "props": {
+        "instances": 2,
+        "stateless": true,
+        "autoscaling": false
+      }
+    },
+    {
+      "id": "idVerify",
+      "type": "externalSystem",
+      "name": "Identity verification provider",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "publicLb",
+      "type": "loadBalancer",
+      "name": "Public API load balancer",
+      "props": {
+        "instances": 4
+      },
+      "parent": "gEdge"
+    },
+    {
+      "id": "gateway",
+      "type": "service",
+      "name": "API gateway",
+      "props": {
+        "instances": 12,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Checks the secret key, its scopes, and the per-key rate limit.",
+      "parent": "gEdge"
+    },
+    {
+      "id": "api",
+      "type": "service",
+      "name": "Payments API",
+      "props": {
+        "instances": 30,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "gCore"
+    },
+    {
+      "id": "idem",
+      "type": "cache",
+      "name": "Idempotency keys",
+      "props": {
+        "instances": 6,
+        "ttlSeconds": 86400
+      },
+      "notes": "A request carries a key; the first answer is stored and a replay returns it. This is what makes the safe mark on the merchant's line true.",
+      "parent": "gCore"
+    },
+    {
+      "id": "payDb",
+      "type": "database",
+      "name": "Payment records",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "The state of each charge: asked, approved, captured, refunded, disputed.",
+      "parent": "gCore"
+    },
+    {
+      "id": "vaultDb",
+      "type": "database",
+      "name": "Card vault",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "Card numbers, encrypted; a token stands for the card everywhere else. PCI scope sits inside this block and the HSM.",
+      "parent": "gCore"
+    },
+    {
+      "id": "ledgerDb",
+      "type": "database",
+      "name": "Double-entry ledger",
+      "props": {
+        "replicas": 5,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "Every movement of money is two balanced entries, appended once under a unique transfer id. It must never disagree with itself.",
+      "parent": "gCore"
+    },
+    {
+      "id": "kms",
+      "type": "service",
+      "name": "Key management (HSM)",
+      "props": {
+        "instances": 3,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "notes": "Wraps and unwraps card-data keys. Nothing raw passes through it.",
+      "parent": "gCore"
+    }
+  ],
+  "edges": [
+    {
+      "id": "in-buy",
+      "from": "cardholder",
+      "to": "checkout",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      },
+      "label": "Buys on the merchant's checkout"
+    },
+    {
+      "id": "in-order",
+      "from": "checkout",
+      "to": "merchantServers",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "The order and the card details"
+    },
+    {
+      "id": "in-api",
+      "from": "merchantServers",
+      "to": "publicLb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 2,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http",
+        "idempotent": true
+      },
+      "label": "Create charge, capture, refund — secret key, idempotency key"
+    },
+    {
+      "id": "staff-dash",
+      "from": "merchantStaff",
+      "to": "dashboard",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "lb-gw",
+      "from": "publicLb",
+      "to": "gateway",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "gw-merch",
+      "from": "gateway",
+      "to": "merchDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "Account status and limits"
+    },
+    {
+      "id": "gw-rate",
+      "from": "gateway",
+      "to": "rateCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      }
+    },
+    {
+      "id": "gw-keys",
+      "from": "gateway",
+      "to": "keyStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 100,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "Look up the key's hash"
+    },
+    {
+      "id": "gw-api",
+      "from": "gateway",
+      "to": "api",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "grpc"
+      }
+    },
+    {
+      "id": "api-idem",
+      "from": "api",
+      "to": "idem",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 100,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      },
+      "label": "Claim the idempotency key; a replay gets the first answer"
+    },
+    {
+      "id": "api-fraud",
+      "from": "api",
+      "to": "fraud",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1500,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc"
+      }
+    },
+    {
+      "id": "fraud-paydb",
+      "from": "fraud",
+      "to": "payDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "This card's and merchant's history"
+    },
+    {
+      "id": "fraud-feat",
+      "from": "fraud",
+      "to": "fraudFeatures",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      }
+    },
+    {
+      "id": "api-acq",
+      "from": "api",
+      "to": "acquirerBank",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 10000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "other"
+      },
+      "label": "Authorization request, then capture"
+    },
+    {
+      "id": "auth-hop",
+      "from": "acquirerBank",
+      "to": "networks",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "other"
+      },
+      "label": "Forward to the network"
+    },
+    {
+      "id": "issuer-hop",
+      "from": "networks",
+      "to": "issuerBank",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "other"
+      },
+      "label": "Ask the buyer's bank to approve"
+    },
+    {
+      "id": "api-paydb",
+      "from": "api",
+      "to": "payDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "sql"
+      },
+      "label": "Each attempt and its outcome"
+    },
+    {
+      "id": "api-vault",
+      "from": "api",
+      "to": "vaultDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      },
+      "label": "Token for the card; PAN stored encrypted"
+    },
+    {
+      "id": "api-kms",
+      "from": "api",
+      "to": "kms",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "Wrap or unwrap the card-data key"
+    },
+    {
+      "id": "api-ledger",
+      "from": "api",
+      "to": "ledgerDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "sql",
+        "idempotent": true
+      },
+      "label": "Balanced entries, appended once under the transfer id"
+    },
+    {
+      "id": "api-events",
+      "from": "api",
+      "to": "events",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "payment.succeeded, payment.failed, refund…"
+    },
+    {
+      "id": "events-whq",
+      "from": "events",
+      "to": "webhookQueue",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "One delivery per merchant endpoint"
+    },
+    {
+      "id": "whq-deliver",
+      "from": "webhookQueue",
+      "to": "deliver",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "wh-out",
+      "from": "deliver",
+      "to": "merchantServers",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 10000,
+        "retries": 5,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Signed POST; redelivered with backoff for days. At-least-once: the merchant may receive it twice"
+    },
+    {
+      "id": "events-reports",
+      "from": "events",
+      "to": "reports",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      },
+      "label": "Feed for statements"
+    },
+    {
+      "id": "events-fraud",
+      "from": "events",
+      "to": "fraud",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      },
+      "label": "Outcomes to learn from"
+    },
+    {
+      "id": "api-disputes",
+      "from": "api",
+      "to": "disputes",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Dispute opened; refund asked"
+    },
+    {
+      "id": "disputes-paydb",
+      "from": "disputes",
+      "to": "payDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "disputes-ledger",
+      "from": "disputes",
+      "to": "ledgerDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "sql",
+        "idempotent": true
+      },
+      "label": "Reverse the entries; the transfer id makes a repeat a no-op"
+    },
+    {
+      "id": "disputes-net",
+      "from": "disputes",
+      "to": "networks",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 15000,
+        "retries": 2,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "other"
+      },
+      "label": "Submit evidence"
+    },
+    {
+      "id": "acq-files",
+      "from": "acquirerBank",
+      "to": "settlementFiles",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "file"
+      },
+      "label": "End-of-day settlement report: one file, the day's whole truth"
+    },
+    {
+      "id": "rails-files",
+      "from": "bankRails",
+      "to": "settlementFiles",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "file"
+      },
+      "label": "The bank's own statement for the day"
+    },
+    {
+      "id": "recon-files",
+      "from": "recon",
+      "to": "settlementFiles",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "file"
+      },
+      "label": "The day's files, matched entry by entry"
+    },
+    {
+      "id": "recon-pq",
+      "from": "recon",
+      "to": "payoutsQueue",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Settlement confirmed; pay out"
+    },
+    {
+      "id": "pq-payouts",
+      "from": "payoutsQueue",
+      "to": "payouts",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "payouts-rails",
+      "from": "payouts",
+      "to": "bankRails",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 3,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "other"
+      },
+      "label": "Credit the merchant's account"
+    },
+    {
+      "id": "bank-hop",
+      "from": "bankRails",
+      "to": "merchantBank",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "other"
+      }
+    },
+    {
+      "id": "payouts-ledger",
+      "from": "payouts",
+      "to": "ledgerDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "sql",
+        "idempotent": true
+      },
+      "label": "Payout entries, appended once under the transfer id"
+    },
+    {
+      "id": "recon-ledger",
+      "from": "recon",
+      "to": "ledgerDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql",
+        "idempotent": true
+      },
+      "label": "Match every entry; post only what is missing"
+    },
+    {
+      "id": "recon-paydb",
+      "from": "recon",
+      "to": "payDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "reports-wh",
+      "from": "reports",
+      "to": "warehouse",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "reports-merch",
+      "from": "reports",
+      "to": "merchDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "Who gets which statement"
+    },
+    {
+      "id": "dash-api",
+      "from": "dashboard",
+      "to": "api",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Balances, payments, refunds"
+    },
+    {
+      "id": "dash-kyc",
+      "from": "dashboard",
+      "to": "kyc",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "kyc-idv",
+      "from": "kyc",
+      "to": "idVerify",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "kyc-merch",
+      "from": "kyc",
+      "to": "merchDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "sql"
+      },
+      "label": "Approved merchant account"
+    }
+  ],
+  "layout": {
+    "nLedger": {
+      "x": 40,
+      "y": 40,
+      "w": 330,
+      "h": 126
+    },
+    "nWebhook": {
+      "x": 3080,
+      "y": 190,
+      "w": 330,
+      "h": 109
+    },
+    "nCards": {
+      "x": 800,
+      "y": 790,
+      "w": 330,
+      "h": 92
+    },
+    "cardholder": {
+      "x": 40,
+      "y": 340,
+      "w": 200,
+      "h": 64
+    },
+    "checkout": {
+      "x": 420,
+      "y": 340,
+      "w": 240,
+      "h": 64
+    },
+    "merchantServers": {
+      "x": 420,
+      "y": 490,
+      "w": 200,
+      "h": 64
+    },
+    "merchantStaff": {
+      "x": 40,
+      "y": 1540,
+      "w": 200,
+      "h": 64
+    },
+    "dashboard": {
+      "x": 420,
+      "y": 1540,
+      "w": 280,
+      "h": 64
+    },
+    "gEdge": {
+      "x": 760,
+      "y": 300,
+      "w": 750,
+      "h": 144
+    },
+    "publicLb": {
+      "x": 40,
+      "y": 40,
+      "w": 230,
+      "h": 64
+    },
+    "gateway": {
+      "x": 420,
+      "y": 40,
+      "w": 290,
+      "h": 64
+    },
+    "rateCache": {
+      "x": 1180,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "keyStore": {
+      "x": 1560,
+      "y": 40,
+      "w": 230,
+      "h": 64
+    },
+    "gCore": {
+      "x": 1520,
+      "y": 300,
+      "w": 370,
+      "h": 894
+    },
+    "api": {
+      "x": 40,
+      "y": 40,
+      "w": 290,
+      "h": 64
+    },
+    "idem": {
+      "x": 40,
+      "y": 190,
+      "w": 220,
+      "h": 64
+    },
+    "payDb": {
+      "x": 40,
+      "y": 340,
+      "w": 200,
+      "h": 64
+    },
+    "vaultDb": {
+      "x": 40,
+      "y": 490,
+      "w": 200,
+      "h": 64
+    },
+    "ledgerDb": {
+      "x": 40,
+      "y": 640,
+      "w": 200,
+      "h": 64
+    },
+    "kms": {
+      "x": 40,
+      "y": 790,
+      "w": 230,
+      "h": 64
+    },
+    "acquirerBank": {
+      "x": 1940,
+      "y": 340,
+      "w": 200,
+      "h": 64
+    },
+    "networks": {
+      "x": 2320,
+      "y": 340,
+      "w": 200,
+      "h": 64
+    },
+    "issuerBank": {
+      "x": 2700,
+      "y": 340,
+      "w": 220,
+      "h": 64
+    },
+    "fraud": {
+      "x": 1940,
+      "y": 640,
+      "w": 290,
+      "h": 64
+    },
+    "fraudFeatures": {
+      "x": 1940,
+      "y": 790,
+      "w": 210,
+      "h": 64
+    },
+    "disputes": {
+      "x": 1940,
+      "y": 940,
+      "w": 210,
+      "h": 64
+    },
+    "merchDb": {
+      "x": 2320,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "reports": {
+      "x": 1940,
+      "y": 190,
+      "w": 230,
+      "h": 64
+    },
+    "warehouse": {
+      "x": 2320,
+      "y": 190,
+      "w": 210,
+      "h": 64
+    },
+    "events": {
+      "x": 2320,
+      "y": 490,
+      "w": 200,
+      "h": 64
+    },
+    "webhookQueue": {
+      "x": 2700,
+      "y": 490,
+      "w": 200,
+      "h": 64
+    },
+    "deliver": {
+      "x": 2700,
+      "y": 640,
+      "w": 280,
+      "h": 64
+    },
+    "settlementFiles": {
+      "x": 2320,
+      "y": 1240,
+      "w": 210,
+      "h": 64
+    },
+    "recon": {
+      "x": 1940,
+      "y": 1240,
+      "w": 220,
+      "h": 64
+    },
+    "payoutsQueue": {
+      "x": 2320,
+      "y": 1090,
+      "w": 200,
+      "h": 64
+    },
+    "payouts": {
+      "x": 2700,
+      "y": 1090,
+      "w": 210,
+      "h": 64
+    },
+    "bankRails": {
+      "x": 2700,
+      "y": 1240,
+      "w": 240,
+      "h": 64
+    },
+    "merchantBank": {
+      "x": 3080,
+      "y": 1240,
+      "w": 230,
+      "h": 64
+    },
+    "kyc": {
+      "x": 800,
+      "y": 1390,
+      "w": 210,
+      "h": 64
+    },
+    "idVerify": {
+      "x": 420,
+      "y": 1390,
+      "w": 250,
+      "h": 64
+    }
+  },
+  "dismissed": [],
+  "packs": [
+    {
+      "id": "core",
+      "version": "1.0.0"
+    }
+  ]
+}

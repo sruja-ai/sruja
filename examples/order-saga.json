@@ -1,0 +1,1264 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "customer",
+      "type": "user",
+      "name": "Customer",
+      "props": {}
+    },
+    {
+      "id": "warehouseStaff",
+      "type": "user",
+      "name": "Warehouse staff",
+      "props": {}
+    },
+    {
+      "id": "warehouseConsole",
+      "type": "service",
+      "name": "Warehouse console",
+      "props": {
+        "instances": 2,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "notes": "Staff page for picking and dispatch marks."
+    },
+    {
+      "id": "storefront",
+      "type": "group",
+      "name": "Storefront",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "lb",
+      "type": "loadBalancer",
+      "name": "Public load balancer",
+      "props": {
+        "instances": 2
+      }
+    },
+    {
+      "id": "apiGateway",
+      "type": "service",
+      "name": "API gateway",
+      "props": {
+        "instances": 4,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "core",
+      "type": "group",
+      "name": "Order core",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "ordersDb",
+      "type": "database",
+      "name": "Orders DB",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      }
+    },
+    {
+      "id": "sagaDb",
+      "type": "database",
+      "name": "Saga store (step log)",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      },
+      "notes": "The step log: the whole point is that it survives a restart. Written before every step."
+    },
+    {
+      "id": "paymentsDb",
+      "type": "database",
+      "name": "Payments DB",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      }
+    },
+    {
+      "id": "stockDb",
+      "type": "database",
+      "name": "Stock DB",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      }
+    },
+    {
+      "id": "shippingDb",
+      "type": "database",
+      "name": "Shipping DB",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": true
+      }
+    },
+    {
+      "id": "dedupCache",
+      "type": "cache",
+      "name": "Seen-keys cache",
+      "props": {
+        "instances": 3,
+        "ttlSeconds": 86400
+      },
+      "notes": "Idempotency keys seen in the last day: gateway callbacks, reserve commands, dispatch marks."
+    },
+    {
+      "id": "reservationsCache",
+      "type": "cache",
+      "name": "Stock reservations",
+      "props": {
+        "instances": 3,
+        "ttlSeconds": 900
+      },
+      "notes": "A reservation is a hold that expires: when the TTL runs out the item is back on the shelf."
+    },
+    {
+      "id": "eventBus",
+      "type": "queue",
+      "name": "Order events",
+      "props": {
+        "consumers": 3,
+        "deadLetter": true
+      },
+      "notes": "Order placed, confirmed, failed; stock corrections. At least once: every consumer must dedupe."
+    },
+    {
+      "id": "notifySvc",
+      "type": "service",
+      "name": "Notification service",
+      "props": {
+        "instances": 3,
+        "stateless": true,
+        "autoscaling": true
+      }
+    },
+    {
+      "id": "reconciler",
+      "type": "job",
+      "name": "Stock reconciler",
+      "props": {
+        "restartable": true,
+        "watched": false
+      },
+      "notes": "One nightly run: fetch the warehouse’s counts, correct the stock database. A run repeated does nothing twice, so it can start again; nobody is told when it does not run. Falling a day behind is tolerable; drifting from the warehouse is not."
+    },
+    {
+      "id": "paymentGateway",
+      "type": "externalSystem",
+      "name": "Payment gateway",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "warehouseWms",
+      "type": "externalSystem",
+      "name": "Warehouse system (WMS)",
+      "props": {
+        "owned": false
+      },
+      "notes": "The warehouse's own stock system, run by the logistics team."
+    },
+    {
+      "id": "courierApi",
+      "type": "externalSystem",
+      "name": "Courier API",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "smsProvider",
+      "type": "externalSystem",
+      "name": "SMS provider",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "emailProvider",
+      "type": "externalSystem",
+      "name": "Email provider",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "n1",
+      "type": "note",
+      "name": "Every step is written to the saga store before it runs, so a restart continues where it stopped. When a step fails after earlier ones succeeded, compensation runs backwards through what was done.",
+      "props": {}
+    },
+    {
+      "id": "n2",
+      "type": "note",
+      "name": "A message can be delivered twice and a webhook can arrive twice: every step carries an idempotency key, and taking the item out of stock must not happen twice. The 15 minute reservation TTL is the last line of defence.",
+      "props": {}
+    },
+    {
+      "id": "shopApp",
+      "type": "client",
+      "name": "Storefront mobile app",
+      "props": {},
+      "notes": "One copy on each customer's phone.",
+      "parent": "storefront"
+    },
+    {
+      "id": "shopWeb",
+      "type": "client",
+      "name": "Storefront web page",
+      "props": {},
+      "parent": "storefront"
+    },
+    {
+      "id": "orderSvc",
+      "type": "service",
+      "name": "Order service",
+      "props": {
+        "instances": 3,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Takes the order, keeps it, answers \"where is my order\".",
+      "parent": "core"
+    },
+    {
+      "id": "sagaOrch",
+      "type": "service",
+      "name": "Saga orchestrator",
+      "props": {
+        "instances": 3,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Keeps no state of its own: the step log in the saga store is the truth. Writes the next step before it runs it, and runs compensation backwards when a step fails. Waits for a reply event with a deadline; on silence it retries with the same idempotency key, then compensates.",
+      "parent": "core"
+    },
+    {
+      "id": "paymentSvc",
+      "type": "service",
+      "name": "Payment service",
+      "props": {
+        "instances": 3,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "core"
+    },
+    {
+      "id": "stockSvc",
+      "type": "service",
+      "name": "Stock service",
+      "props": {
+        "instances": 3,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Reserve, then commit on ship. Reserve must not run twice for one order.",
+      "parent": "core"
+    },
+    {
+      "id": "shippingSvc",
+      "type": "service",
+      "name": "Shipping service",
+      "props": {
+        "instances": 2,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "parent": "core"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e-cust-app",
+      "from": "customer",
+      "to": "shopApp",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e-cust-web",
+      "from": "customer",
+      "to": "shopWeb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e-staff-console",
+      "from": "warehouseStaff",
+      "to": "warehouseConsole",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e-app-lb",
+      "from": "shopApp",
+      "to": "lb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 2,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e-web-lb",
+      "from": "shopWeb",
+      "to": "lb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 5000,
+        "retries": 2,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e-console-lb",
+      "from": "warehouseConsole",
+      "to": "lb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 3000,
+        "retries": 1,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e-lb-gw",
+      "from": "lb",
+      "to": "apiGateway",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 3000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e-gw-order",
+      "from": "apiGateway",
+      "to": "orderSvc",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 3000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Place order"
+    },
+    {
+      "id": "e-gw-ship",
+      "from": "apiGateway",
+      "to": "shippingSvc",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 3000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Mark picked, dispatched"
+    },
+    {
+      "id": "e-order-db",
+      "from": "orderSvc",
+      "to": "ordersDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e-order-events",
+      "from": "orderSvc",
+      "to": "eventBus",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Order placed"
+    },
+    {
+      "id": "e-events-saga",
+      "from": "eventBus",
+      "to": "sagaOrch",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      },
+      "label": "Start the checkout saga"
+    },
+    {
+      "id": "e-saga-store",
+      "from": "sagaOrch",
+      "to": "sagaDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      },
+      "label": "Step log, written before each step"
+    },
+    {
+      "id": "e-saga-charge",
+      "from": "sagaOrch",
+      "to": "paymentSvc",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 8000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc",
+        "idempotent": true
+      },
+      "label": "Charge (idempotency key: order id)"
+    },
+    {
+      "id": "e-saga-reserve",
+      "from": "sagaOrch",
+      "to": "stockSvc",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 8000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc",
+        "idempotent": true
+      },
+      "label": "Reserve (idempotency key: order id)"
+    },
+    {
+      "id": "e-saga-ship",
+      "from": "sagaOrch",
+      "to": "shippingSvc",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 10000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc",
+        "idempotent": true
+      },
+      "label": "Book the courier (idempotency key: order id)"
+    },
+    {
+      "id": "e-saga-refund",
+      "from": "sagaOrch",
+      "to": "paymentSvc",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 8000,
+        "retries": 3,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc",
+        "idempotent": true
+      },
+      "label": "Refund — compensation when a later step fails (same key)"
+    },
+    {
+      "id": "e-saga-release",
+      "from": "sagaOrch",
+      "to": "stockSvc",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 8000,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc"
+      },
+      "label": "Release reservation — compensation"
+    },
+    {
+      "id": "e-saga-events",
+      "from": "sagaOrch",
+      "to": "eventBus",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Order confirmed or failed"
+    },
+    {
+      "id": "e-events-notify",
+      "from": "eventBus",
+      "to": "notifySvc",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      },
+      "label": "Confirmed or failed"
+    },
+    {
+      "id": "e-pay-db",
+      "from": "paymentSvc",
+      "to": "paymentsDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e-pay-charge",
+      "from": "paymentSvc",
+      "to": "paymentGateway",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 15000,
+        "retries": 1,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Charge card or UPI"
+    },
+    {
+      "id": "e-pay-refund",
+      "from": "paymentSvc",
+      "to": "paymentGateway",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 15000,
+        "retries": 3,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Refund"
+    },
+    {
+      "id": "e-pay-callback",
+      "from": "paymentGateway",
+      "to": "paymentSvc",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "http"
+      },
+      "label": "Payment result callback (can arrive twice)"
+    },
+    {
+      "id": "e-pay-dedup",
+      "from": "paymentSvc",
+      "to": "dedupCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 100,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      },
+      "label": "Callback ids already seen"
+    },
+    {
+      "id": "e-stock-db",
+      "from": "stockSvc",
+      "to": "stockDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e-stock-reserve",
+      "from": "stockSvc",
+      "to": "reservationsCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 100,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      },
+      "label": "Reservation with a 15 minute TTL"
+    },
+    {
+      "id": "e-stock-dedup",
+      "from": "stockSvc",
+      "to": "dedupCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 100,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      },
+      "label": "Has this order been reserved already?"
+    },
+    {
+      "id": "e-stock-wms",
+      "from": "stockSvc",
+      "to": "warehouseWms",
+      "props": {
+        "call": "async",
+        "timeoutMs": 5000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "sends",
+        "protocol": "http"
+      },
+      "label": "Reservation and commitment"
+    },
+    {
+      "id": "e-wms-stock",
+      "from": "warehouseWms",
+      "to": "stockSvc",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "http"
+      },
+      "label": "Pick confirmed, stock correction"
+    },
+    {
+      "id": "e-ship-db",
+      "from": "shippingSvc",
+      "to": "shippingDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e-ship-dedup",
+      "from": "shippingSvc",
+      "to": "dedupCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 100,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      },
+      "label": "Dispatch marks already seen"
+    },
+    {
+      "id": "e-ship-courier",
+      "from": "shippingSvc",
+      "to": "courierApi",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 10000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Book a pickup"
+    },
+    {
+      "id": "e-courier-ship",
+      "from": "courierApi",
+      "to": "shippingSvc",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends",
+        "protocol": "http"
+      },
+      "label": "Tracking webhook (can arrive twice)"
+    },
+    {
+      "id": "e-notify-sms",
+      "from": "notifySvc",
+      "to": "smsProvider",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 4000,
+        "retries": 3,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e-notify-email",
+      "from": "notifySvc",
+      "to": "emailProvider",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 4000,
+        "retries": 3,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e-events-reconcile",
+      "from": "eventBus",
+      "to": "reconciler",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      },
+      "label": "Stock corrections"
+    },
+    {
+      "id": "e-reconcile-wms",
+      "from": "reconciler",
+      "to": "warehouseWms",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 20000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "reads",
+        "protocol": "http"
+      },
+      "label": "Nightly stock check: fetch the counts"
+    },
+    {
+      "id": "e-reconcile-db",
+      "from": "reconciler",
+      "to": "stockDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "sql"
+      },
+      "label": "Correct the counts"
+    }
+  ],
+  "layout": {
+    "customer": {
+      "x": 40,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "warehouseStaff": {
+      "x": 40,
+      "y": 1080,
+      "w": 200,
+      "h": 64
+    },
+    "shopApp": {
+      "x": 40,
+      "y": 40,
+      "w": 210,
+      "h": 64
+    },
+    "shopWeb": {
+      "x": 40,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "warehouseConsole": {
+      "x": 380,
+      "y": 1080,
+      "w": 210,
+      "h": 64
+    },
+    "storefront": {
+      "x": 340,
+      "y": 130,
+      "w": 290,
+      "h": 274
+    },
+    "lb": {
+      "x": 720,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "apiGateway": {
+      "x": 1060,
+      "y": 170,
+      "w": 280,
+      "h": 64
+    },
+    "core": {
+      "x": 1020,
+      "y": 260,
+      "w": 360,
+      "h": 664
+    },
+    "orderSvc": {
+      "x": 40,
+      "y": 40,
+      "w": 280,
+      "h": 64
+    },
+    "sagaOrch": {
+      "x": 40,
+      "y": 170,
+      "w": 280,
+      "h": 64
+    },
+    "paymentSvc": {
+      "x": 40,
+      "y": 300,
+      "w": 280,
+      "h": 64
+    },
+    "stockSvc": {
+      "x": 40,
+      "y": 430,
+      "w": 280,
+      "h": 64
+    },
+    "shippingSvc": {
+      "x": 40,
+      "y": 560,
+      "w": 210,
+      "h": 64
+    },
+    "ordersDb": {
+      "x": 1400,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "sagaDb": {
+      "x": 1400,
+      "y": 430,
+      "w": 210,
+      "h": 64
+    },
+    "paymentsDb": {
+      "x": 1400,
+      "y": 560,
+      "w": 200,
+      "h": 64
+    },
+    "stockDb": {
+      "x": 1400,
+      "y": 690,
+      "w": 200,
+      "h": 64
+    },
+    "shippingDb": {
+      "x": 1400,
+      "y": 820,
+      "w": 200,
+      "h": 64
+    },
+    "dedupCache": {
+      "x": 1740,
+      "y": 560,
+      "w": 220,
+      "h": 64
+    },
+    "reservationsCache": {
+      "x": 1740,
+      "y": 690,
+      "w": 210,
+      "h": 64
+    },
+    "eventBus": {
+      "x": 1400,
+      "y": 950,
+      "w": 200,
+      "h": 64
+    },
+    "notifySvc": {
+      "x": 1060,
+      "y": 1080,
+      "w": 280,
+      "h": 64
+    },
+    "reconciler": {
+      "x": 1740,
+      "y": 1080,
+      "w": 200,
+      "h": 64
+    },
+    "paymentGateway": {
+      "x": 2080,
+      "y": 430,
+      "w": 200,
+      "h": 64
+    },
+    "warehouseWms": {
+      "x": 2080,
+      "y": 690,
+      "w": 250,
+      "h": 64
+    },
+    "courierApi": {
+      "x": 2080,
+      "y": 820,
+      "w": 200,
+      "h": 64
+    },
+    "smsProvider": {
+      "x": 1400,
+      "y": 1210,
+      "w": 200,
+      "h": 64
+    },
+    "emailProvider": {
+      "x": 1400,
+      "y": 1340,
+      "w": 200,
+      "h": 64
+    },
+    "n1": {
+      "x": 40,
+      "y": 1340,
+      "w": 320,
+      "h": 109
+    },
+    "n2": {
+      "x": 720,
+      "y": 1340,
+      "w": 320,
+      "h": 126
+    }
+  },
+  "dismissed": [],
+  "packs": [
+    {
+      "id": "core",
+      "version": "1.0.0"
+    }
+  ],
+  "flows": [
+    {
+      "id": "flow-happy",
+      "name": "Happy path",
+      "steps": [
+        {
+          "id": "hs1",
+          "type": "intro",
+          "caption": "A customer buys a jacket and pays online."
+        },
+        {
+          "id": "hs2",
+          "type": "message",
+          "caption": "The storefront sends the order to the API gateway.",
+          "actor": "Customer",
+          "edge": "e-gw-order"
+        },
+        {
+          "id": "hs3",
+          "type": "process",
+          "caption": "The order service saves the order and starts the checkout saga.",
+          "nodes": [
+            "orderSvc",
+            "ordersDb"
+          ]
+        },
+        {
+          "id": "hs4",
+          "type": "message",
+          "caption": "The event bus hands the order to the saga orchestrator.",
+          "edge": "e-events-saga"
+        },
+        {
+          "id": "hs5",
+          "type": "process",
+          "caption": "The saga writes the step to its store, then asks the payment service to charge.",
+          "nodes": [
+            "sagaOrch",
+            "sagaDb"
+          ]
+        },
+        {
+          "id": "hs6",
+          "type": "message",
+          "caption": "The payment service charges the card over the gateway.",
+          "edge": "e-pay-charge"
+        },
+        {
+          "id": "hs7",
+          "type": "response",
+          "caption": "The gateway calls back: paid.",
+          "edge": "e-pay-callback"
+        },
+        {
+          "id": "hs8",
+          "type": "message",
+          "caption": "The saga asks the stock service to reserve the jacket.",
+          "edge": "e-saga-reserve"
+        },
+        {
+          "id": "hs9",
+          "type": "process",
+          "caption": "Stock writes a reservation with a 15 minute TTL and takes the item out of what is available.",
+          "nodes": [
+            "stockSvc",
+            "stockDb",
+            "reservationsCache"
+          ]
+        },
+        {
+          "id": "hs10",
+          "type": "message",
+          "caption": "The saga books a courier for the delivery.",
+          "edge": "e-saga-ship"
+        },
+        {
+          "id": "hs11",
+          "type": "process",
+          "caption": "Shipping stores the consignment and books a pickup.",
+          "nodes": [
+            "shippingSvc",
+            "shippingDb"
+          ],
+          "parallel": [
+            {
+              "id": "hs11a",
+              "type": "message",
+              "caption": "The courier is booked.",
+              "edge": "e-ship-courier"
+            }
+          ]
+        },
+        {
+          "id": "hs12",
+          "type": "message",
+          "caption": "The saga marks the order confirmed and puts the event on the bus.",
+          "edge": "e-saga-events"
+        },
+        {
+          "id": "hs13",
+          "type": "process",
+          "caption": "Notification takes the event and texts the customer.",
+          "nodes": [
+            "notifySvc",
+            "smsProvider"
+          ],
+          "parallel": [
+            {
+              "id": "hs13a",
+              "type": "message",
+              "caption": "And emails the confirmation.",
+              "edge": "e-notify-email"
+            }
+          ]
+        },
+        {
+          "id": "hs14",
+          "type": "conclusion",
+          "caption": "Paid, reserved, booked, and the customer knows."
+        }
+      ]
+    },
+    {
+      "id": "flow-out-of-stock",
+      "name": "The stock runs out after payment",
+      "base": "flow-happy",
+      "branchAfter": "hs7",
+      "steps": [
+        {
+          "id": "os1",
+          "type": "timeout",
+          "caption": "The stock service never answers the reserve call: after 8 seconds the orchestrator's timeout trips.",
+          "edge": "e-saga-reserve"
+        },
+        {
+          "id": "os2",
+          "type": "retry",
+          "caption": "The orchestrator retries the reserve once, with the same idempotency key.",
+          "edge": "e-saga-reserve"
+        },
+        {
+          "id": "os3",
+          "type": "fallback",
+          "caption": "The retry fails too: the item is gone. The saga starts to compensate.",
+          "nodes": [
+            "sagaOrch"
+          ]
+        },
+        {
+          "id": "os4",
+          "type": "message",
+          "caption": "Compensation, backwards: the saga asks the payment service to refund the charge.",
+          "edge": "e-saga-refund"
+        },
+        {
+          "id": "os5",
+          "type": "process",
+          "caption": "The payment service refunds through the gateway and records it.",
+          "nodes": [
+            "paymentSvc",
+            "paymentsDb"
+          ],
+          "parallel": [
+            {
+              "id": "os5a",
+              "type": "message",
+              "caption": "The refund goes to the gateway.",
+              "edge": "e-pay-refund"
+            }
+          ]
+        },
+        {
+          "id": "os6",
+          "type": "process",
+          "caption": "The saga marks the order failed in the step log and in the orders database.",
+          "nodes": [
+            "sagaDb",
+            "ordersDb"
+          ]
+        },
+        {
+          "id": "os7",
+          "type": "message",
+          "caption": "The order-failed event goes on the bus.",
+          "edge": "e-saga-events"
+        },
+        {
+          "id": "os8",
+          "type": "process",
+          "caption": "Notification tells the customer the money will be back in five to seven days.",
+          "nodes": [
+            "notifySvc",
+            "smsProvider",
+            "emailProvider"
+          ]
+        },
+        {
+          "id": "os9",
+          "type": "conclusion",
+          "caption": "Everything done is undone, and the customer is told."
+        }
+      ]
+    },
+    {
+      "id": "flow-payment-hangs",
+      "name": "The payment never answers",
+      "base": "flow-happy",
+      "branchAfter": "hs5",
+      "steps": [
+        {
+          "id": "ps1",
+          "type": "timeout",
+          "caption": "The gateway never answers. After 15 seconds the payment service gives up on the charge.",
+          "edge": "e-pay-charge"
+        },
+        {
+          "id": "ps2",
+          "type": "response",
+          "caption": "The failure goes back to the saga: charged, or not? Not — the gateway never took the money.",
+          "edge": "e-saga-charge"
+        },
+        {
+          "id": "ps3",
+          "type": "fallback",
+          "caption": "Nothing was charged, so nothing needs refunding: the saga marks the order failed.",
+          "nodes": [
+            "sagaOrch",
+            "sagaDb"
+          ]
+        },
+        {
+          "id": "ps4",
+          "type": "message",
+          "caption": "The order-failed event goes on the bus.",
+          "edge": "e-saga-events"
+        },
+        {
+          "id": "ps5",
+          "type": "process",
+          "caption": "Notification tells the customer the payment did not go through and the jacket is back on the shelf.",
+          "nodes": [
+            "notifySvc",
+            "smsProvider"
+          ]
+        },
+        {
+          "id": "ps6",
+          "type": "conclusion",
+          "caption": "The customer can try another way to pay."
+        }
+      ]
+    }
+  ]
+}

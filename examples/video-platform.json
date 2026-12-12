@@ -1,0 +1,1370 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "creator",
+      "type": "user",
+      "name": "Creator",
+      "props": {}
+    },
+    {
+      "id": "viewer",
+      "type": "user",
+      "name": "Viewer",
+      "props": {}
+    },
+    {
+      "id": "webPlayer",
+      "type": "client",
+      "name": "Browser player and studio",
+      "props": {}
+    },
+    {
+      "id": "mobileApp",
+      "type": "client",
+      "name": "Phone app",
+      "props": {}
+    },
+    {
+      "id": "edge",
+      "type": "group",
+      "name": "Near viewers (hundreds of sites)",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "live",
+      "type": "group",
+      "name": "Live",
+      "props": {
+        "kind": "generic"
+      }
+    },
+    {
+      "id": "region",
+      "type": "group",
+      "name": "Main region",
+      "props": {
+        "kind": "zone"
+      }
+    },
+    {
+      "id": "idp",
+      "type": "externalSystem",
+      "name": "Google accounts",
+      "props": {
+        "owned": false
+      }
+    },
+    {
+      "id": "media",
+      "type": "group",
+      "name": "Media pipeline",
+      "props": {
+        "kind": "generic"
+      }
+    },
+    {
+      "id": "analytics",
+      "type": "group",
+      "name": "Analytics",
+      "props": {
+        "kind": "generic"
+      }
+    },
+    {
+      "id": "q1",
+      "type": "note",
+      "name": "One video goes from quiet to viral in an hour: what breaks first — the hot object on the CDN, the like counter, or the comment burst?",
+      "props": {}
+    },
+    {
+      "id": "q2",
+      "type": "note",
+      "name": "If the whole main region is lost, playback should survive on the CDN. What else must survive, and how long may uploads and comments be down?",
+      "props": {}
+    },
+    {
+      "id": "gLb",
+      "type": "loadBalancer",
+      "name": "Global load balancer",
+      "props": {
+        "instances": 2
+      },
+      "parent": "edge"
+    },
+    {
+      "id": "cdn",
+      "type": "cache",
+      "name": "CDN edge caches",
+      "props": {
+        "instances": 400,
+        "ttlSeconds": 86400
+      },
+      "notes": "Segments and pictures close to viewers. No block for a CDN: thousands of machines in hundreds of places, drawn as one cache.",
+      "parent": "edge"
+    },
+    {
+      "id": "liveIngest",
+      "type": "service",
+      "name": "Live ingest",
+      "props": {
+        "instances": 8,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "live"
+    },
+    {
+      "id": "liveTranscoder",
+      "type": "service",
+      "name": "Live transcoder and packager",
+      "props": {
+        "instances": 24,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Cuts the live stream into segments in real time and pushes them to the CDN.",
+      "parent": "live"
+    },
+    {
+      "id": "chatGateway",
+      "type": "service",
+      "name": "Chat gateway",
+      "props": {
+        "instances": 10,
+        "stateless": false,
+        "autoscaling": false
+      },
+      "notes": "Holds one open WebSocket per watching viewer.",
+      "parent": "live"
+    },
+    {
+      "id": "chatQueue",
+      "type": "queue",
+      "name": "Chat messages",
+      "props": {
+        "consumers": 40,
+        "deadLetter": true
+      },
+      "parent": "live"
+    },
+    {
+      "id": "userDb",
+      "type": "database",
+      "name": "Accounts",
+      "props": {
+        "replicas": 4,
+        "backups": true,
+        "stateful": true
+      },
+      "parent": "region"
+    },
+    {
+      "id": "videoDb",
+      "type": "database",
+      "name": "Video metadata",
+      "props": {
+        "replicas": 4,
+        "backups": true,
+        "stateful": true
+      },
+      "parent": "region"
+    },
+    {
+      "id": "recStore",
+      "type": "database",
+      "name": "Precomputed recommendations",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      },
+      "parent": "region"
+    },
+    {
+      "id": "searchIndex",
+      "type": "database",
+      "name": "Search index",
+      "props": {
+        "replicas": 3,
+        "backups": false,
+        "stateful": false
+      },
+      "notes": "Rebuilt from the metadata stream, not backed up. Nothing in the review reads that.",
+      "parent": "region"
+    },
+    {
+      "id": "commentDb",
+      "type": "database",
+      "name": "Comments",
+      "props": {
+        "replicas": 4,
+        "backups": true,
+        "stateful": true
+      },
+      "parent": "region"
+    },
+    {
+      "id": "likeDb",
+      "type": "database",
+      "name": "Like totals",
+      "props": {
+        "replicas": 4,
+        "backups": true,
+        "stateful": true
+      },
+      "parent": "region"
+    },
+    {
+      "id": "metaCache",
+      "type": "cache",
+      "name": "Metadata cache",
+      "props": {
+        "instances": 12,
+        "ttlSeconds": 300
+      },
+      "parent": "region"
+    },
+    {
+      "id": "recCache",
+      "type": "cache",
+      "name": "Home page cache",
+      "props": {
+        "instances": 16,
+        "ttlSeconds": 3600
+      },
+      "parent": "region"
+    },
+    {
+      "id": "commentCache",
+      "type": "cache",
+      "name": "Comment cache",
+      "props": {
+        "instances": 8,
+        "ttlSeconds": 600
+      },
+      "notes": "Holds the threads on videos being watched now. The long tail still reaches the database.",
+      "parent": "region"
+    },
+    {
+      "id": "likeCache",
+      "type": "cache",
+      "name": "Like counters",
+      "props": {
+        "instances": 6,
+        "ttlSeconds": null
+      },
+      "notes": "Counters in memory, flushed to the totals in batches. No connection can say \"flushed\".",
+      "parent": "region"
+    },
+    {
+      "id": "api",
+      "type": "service",
+      "name": "API service",
+      "props": {
+        "instances": 40,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "region"
+    },
+    {
+      "id": "playback",
+      "type": "service",
+      "name": "Playback service",
+      "props": {
+        "instances": 30,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Decides which rendition the player gets, and signs its URLs.",
+      "parent": "region"
+    },
+    {
+      "id": "homeSvc",
+      "type": "service",
+      "name": "Home page service",
+      "props": {
+        "instances": 30,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "region"
+    },
+    {
+      "id": "searchSvc",
+      "type": "service",
+      "name": "Search service",
+      "props": {
+        "instances": 24,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "region"
+    },
+    {
+      "id": "engagement",
+      "type": "service",
+      "name": "Comments and likes service",
+      "props": {
+        "instances": 20,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "region"
+    },
+    {
+      "id": "chatHistoryDb",
+      "type": "database",
+      "name": "Chat history",
+      "props": {
+        "replicas": 3,
+        "backups": true,
+        "stateful": true
+      },
+      "parent": "region"
+    },
+    {
+      "id": "indexer",
+      "type": "service",
+      "name": "Search indexer",
+      "props": {
+        "instances": 6,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "A standing pool of consumers, like the transcode farm; drawn as a service.",
+      "parent": "region"
+    },
+    {
+      "id": "uploadSvc",
+      "type": "service",
+      "name": "Upload service",
+      "props": {
+        "instances": 12,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "notes": "Takes resumable chunks over a session that can last half an hour.",
+      "parent": "media"
+    },
+    {
+      "id": "origStore",
+      "type": "fileStore",
+      "name": "Original videos",
+      "props": {
+        "copies": 3,
+        "rebuildable": false
+      },
+      "notes": "Files, not rows. The only copy in the system of what creators uploaded; not made again if lost.",
+      "parent": "media"
+    },
+    {
+      "id": "transcodeQ",
+      "type": "queue",
+      "name": "Transcode jobs",
+      "props": {
+        "consumers": 200,
+        "deadLetter": true
+      },
+      "parent": "media"
+    },
+    {
+      "id": "transcoder",
+      "type": "job",
+      "name": "Transcoder farm",
+      "props": {
+        "restartable": true,
+        "watched": true
+      },
+      "notes": "Cuts every size and format of an upload: a pool of runs, each started by one queue message and ended. About 200 run at once, grown with the queue; a job block cannot say either.",
+      "parent": "media"
+    },
+    {
+      "id": "rendStore",
+      "type": "fileStore",
+      "name": "Renditions",
+      "props": {
+        "copies": 2,
+        "rebuildable": true
+      },
+      "notes": "Files, made again from the originals by another transcode run.",
+      "parent": "media"
+    },
+    {
+      "id": "metaQ",
+      "type": "queue",
+      "name": "Metadata changes",
+      "props": {
+        "consumers": 6,
+        "deadLetter": true
+      },
+      "parent": "media"
+    },
+    {
+      "id": "watchEvents",
+      "type": "queue",
+      "name": "Watch events",
+      "props": {
+        "consumers": 24,
+        "deadLetter": true
+      },
+      "notes": "Read by two independent groups of consumers. The queue counts consumers as one number.",
+      "parent": "analytics"
+    },
+    {
+      "id": "recPipeline",
+      "type": "service",
+      "name": "Recommendation pipeline",
+      "props": {
+        "instances": 8,
+        "stateless": true,
+        "autoscaling": true
+      },
+      "parent": "analytics"
+    },
+    {
+      "id": "dashboards",
+      "type": "service",
+      "name": "Analytics dashboards",
+      "props": {
+        "instances": 2,
+        "stateless": true,
+        "autoscaling": false
+      },
+      "parent": "analytics"
+    },
+    {
+      "id": "usageDb",
+      "type": "database",
+      "name": "Watch-time warehouse",
+      "props": {
+        "replicas": 2,
+        "backups": true,
+        "stateful": true
+      },
+      "parent": "analytics"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "viewer",
+      "to": "webPlayer",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e2",
+      "from": "viewer",
+      "to": "mobileApp",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      }
+    },
+    {
+      "id": "e3",
+      "from": "creator",
+      "to": "webPlayer",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "uses"
+      },
+      "label": "Studio: upload and manage"
+    },
+    {
+      "id": "e4",
+      "from": "webPlayer",
+      "to": "gLb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 8000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "API calls"
+    },
+    {
+      "id": "e5",
+      "from": "mobileApp",
+      "to": "gLb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 8000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "API calls"
+    },
+    {
+      "id": "e6",
+      "from": "gLb",
+      "to": "api",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 8000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      }
+    },
+    {
+      "id": "e7",
+      "from": "gLb",
+      "to": "uploadSvc",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "http"
+      },
+      "label": "Resumable upload chunks"
+    },
+    {
+      "id": "e8",
+      "from": "api",
+      "to": "playback",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 800,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc"
+      }
+    },
+    {
+      "id": "e9",
+      "from": "api",
+      "to": "homeSvc",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 800,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc"
+      }
+    },
+    {
+      "id": "e10",
+      "from": "api",
+      "to": "searchSvc",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1500,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc"
+      }
+    },
+    {
+      "id": "e11",
+      "from": "api",
+      "to": "engagement",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "grpc"
+      }
+    },
+    {
+      "id": "e12",
+      "from": "api",
+      "to": "userDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e13",
+      "from": "api",
+      "to": "idp",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 3000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "call",
+        "protocol": "http",
+        "idempotent": true
+      },
+      "label": "Sign in"
+    },
+    {
+      "id": "e14",
+      "from": "playback",
+      "to": "metaCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 50,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      }
+    },
+    {
+      "id": "e15",
+      "from": "playback",
+      "to": "videoDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "On cache miss"
+    },
+    {
+      "id": "e16",
+      "from": "playback",
+      "to": "watchEvents",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "What was watched, and for how long"
+    },
+    {
+      "id": "e17",
+      "from": "homeSvc",
+      "to": "recCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 50,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads"
+      }
+    },
+    {
+      "id": "e18",
+      "from": "homeSvc",
+      "to": "recStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "On cache miss"
+    },
+    {
+      "id": "e19",
+      "from": "searchSvc",
+      "to": "searchIndex",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 1000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "grpc"
+      }
+    },
+    {
+      "id": "e20",
+      "from": "metaQ",
+      "to": "indexer",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e21",
+      "from": "indexer",
+      "to": "searchIndex",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 3,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "grpc",
+        "idempotent": true
+      },
+      "label": "Rebuild the video's entry"
+    },
+    {
+      "id": "e22",
+      "from": "engagement",
+      "to": "commentCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 50,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      }
+    },
+    {
+      "id": "e23",
+      "from": "engagement",
+      "to": "commentDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e24",
+      "from": "engagement",
+      "to": "likeCache",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 50,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write"
+      },
+      "label": "Counters"
+    },
+    {
+      "id": "e25",
+      "from": "engagement",
+      "to": "likeDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      },
+      "label": "Flushed in batches; reads a total once, to warm a new counter"
+    },
+    {
+      "id": "e26",
+      "from": "webPlayer",
+      "to": "cdn",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "http"
+      },
+      "label": "Segments and pictures"
+    },
+    {
+      "id": "e27",
+      "from": "mobileApp",
+      "to": "cdn",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 30000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "http"
+      },
+      "label": "Segments and pictures"
+    },
+    {
+      "id": "e28",
+      "from": "cdn",
+      "to": "rendStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 10000,
+        "retries": 2,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "http"
+      },
+      "label": "Origin fetch on a miss"
+    },
+    {
+      "id": "e29",
+      "from": "uploadSvc",
+      "to": "origStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 120000,
+        "retries": 2,
+        "circuitBreaker": true,
+        "interaction": "writes",
+        "protocol": "file",
+        "idempotent": true
+      }
+    },
+    {
+      "id": "e30",
+      "from": "uploadSvc",
+      "to": "videoDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "sql"
+      },
+      "label": "Row: processing"
+    },
+    {
+      "id": "e31",
+      "from": "uploadSvc",
+      "to": "transcodeQ",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "One job per rendition"
+    },
+    {
+      "id": "e32",
+      "from": "transcodeQ",
+      "to": "transcoder",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e33",
+      "from": "transcoder",
+      "to": "origStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 60000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "file"
+      }
+    },
+    {
+      "id": "e34",
+      "from": "transcoder",
+      "to": "rendStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 120000,
+        "retries": 3,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "file",
+        "idempotent": true
+      }
+    },
+    {
+      "id": "e35",
+      "from": "transcoder",
+      "to": "videoDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 500,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "sql"
+      },
+      "label": "Renditions ready"
+    },
+    {
+      "id": "e36",
+      "from": "transcoder",
+      "to": "metaQ",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Video published"
+    },
+    {
+      "id": "e37",
+      "from": "watchEvents",
+      "to": "recPipeline",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e38",
+      "from": "recPipeline",
+      "to": "recStore",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 2000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "sql"
+      },
+      "label": "Recommendations, in batches"
+    },
+    {
+      "id": "e39",
+      "from": "watchEvents",
+      "to": "dashboards",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      }
+    },
+    {
+      "id": "e40",
+      "from": "dashboards",
+      "to": "usageDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 60000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "read-write",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e41",
+      "from": "creator",
+      "to": "liveIngest",
+      "props": {
+        "call": "async",
+        "timeoutMs": 10000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "stream",
+        "protocol": "other"
+      },
+      "label": "Live contribution feed (RTMPS/SRT)"
+    },
+    {
+      "id": "e42",
+      "from": "liveIngest",
+      "to": "liveTranscoder",
+      "props": {
+        "call": "async",
+        "timeoutMs": 5000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "stream",
+        "protocol": "udp"
+      },
+      "label": "Mezzanine stream, in real time"
+    },
+    {
+      "id": "e43",
+      "from": "liveTranscoder",
+      "to": "cdn",
+      "props": {
+        "call": "async",
+        "timeoutMs": 15000,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "stream",
+        "protocol": "http"
+      },
+      "label": "Live segments, pushed"
+    },
+    {
+      "id": "e44",
+      "from": "webPlayer",
+      "to": "chatGateway",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "websocket"
+      },
+      "label": "Chat session, held open"
+    },
+    {
+      "id": "e45",
+      "from": "chatGateway",
+      "to": "chatQueue",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "sends"
+      },
+      "label": "Each message"
+    },
+    {
+      "id": "e46",
+      "from": "chatQueue",
+      "to": "chatGateway",
+      "props": {
+        "call": "async",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "takes"
+      },
+      "label": "Deliver to each room's gateways"
+    },
+    {
+      "id": "e47",
+      "from": "chatGateway",
+      "to": "chatHistoryDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": null,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "writes",
+        "protocol": "sql"
+      }
+    },
+    {
+      "id": "e48",
+      "from": "api",
+      "to": "chatHistoryDb",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 200,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "reads",
+        "protocol": "sql"
+      },
+      "label": "Recent messages on open"
+    }
+  ],
+  "layout": {
+    "creator": {
+      "x": 40,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "viewer": {
+      "x": 40,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "webPlayer": {
+      "x": 1060,
+      "y": 690,
+      "w": 240,
+      "h": 64
+    },
+    "mobileApp": {
+      "x": 1060,
+      "y": 820,
+      "w": 200,
+      "h": 64
+    },
+    "edge": {
+      "x": 1360,
+      "y": 260,
+      "w": 320,
+      "h": 274
+    },
+    "gLb": {
+      "x": 40,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "cdn": {
+      "x": 40,
+      "y": 170,
+      "w": 240,
+      "h": 64
+    },
+    "live": {
+      "x": 340,
+      "y": 130,
+      "w": 710,
+      "h": 404
+    },
+    "liveIngest": {
+      "x": 40,
+      "y": 40,
+      "w": 280,
+      "h": 64
+    },
+    "liveTranscoder": {
+      "x": 380,
+      "y": 40,
+      "w": 290,
+      "h": 64
+    },
+    "chatGateway": {
+      "x": 380,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "chatQueue": {
+      "x": 380,
+      "y": 300,
+      "w": 200,
+      "h": 64
+    },
+    "region": {
+      "x": 1700,
+      "y": 130,
+      "w": 1980,
+      "h": 534
+    },
+    "userDb": {
+      "x": 40,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "videoDb": {
+      "x": 380,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "recStore": {
+      "x": 720,
+      "y": 40,
+      "w": 280,
+      "h": 64
+    },
+    "searchIndex": {
+      "x": 1060,
+      "y": 40,
+      "w": 320,
+      "h": 64
+    },
+    "commentDb": {
+      "x": 1400,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "likeDb": {
+      "x": 1740,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "metaCache": {
+      "x": 380,
+      "y": 170,
+      "w": 210,
+      "h": 64
+    },
+    "recCache": {
+      "x": 720,
+      "y": 170,
+      "w": 220,
+      "h": 64
+    },
+    "commentCache": {
+      "x": 1400,
+      "y": 170,
+      "w": 210,
+      "h": 64
+    },
+    "likeCache": {
+      "x": 1740,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "api": {
+      "x": 40,
+      "y": 170,
+      "w": 290,
+      "h": 64
+    },
+    "playback": {
+      "x": 380,
+      "y": 300,
+      "w": 290,
+      "h": 64
+    },
+    "homeSvc": {
+      "x": 720,
+      "y": 300,
+      "w": 290,
+      "h": 64
+    },
+    "searchSvc": {
+      "x": 1060,
+      "y": 300,
+      "w": 290,
+      "h": 64
+    },
+    "engagement": {
+      "x": 1400,
+      "y": 300,
+      "w": 290,
+      "h": 64
+    },
+    "chatHistoryDb": {
+      "x": 40,
+      "y": 430,
+      "w": 200,
+      "h": 64
+    },
+    "indexer": {
+      "x": 1060,
+      "y": 430,
+      "w": 280,
+      "h": 64
+    },
+    "idp": {
+      "x": 3780,
+      "y": 430,
+      "w": 200,
+      "h": 64
+    },
+    "media": {
+      "x": 1360,
+      "y": 780,
+      "w": 1980,
+      "h": 144
+    },
+    "uploadSvc": {
+      "x": 40,
+      "y": 40,
+      "w": 290,
+      "h": 64
+    },
+    "origStore": {
+      "x": 380,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "transcodeQ": {
+      "x": 720,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "transcoder": {
+      "x": 1060,
+      "y": 40,
+      "w": 220,
+      "h": 64
+    },
+    "rendStore": {
+      "x": 1400,
+      "y": 40,
+      "w": 240,
+      "h": 64
+    },
+    "metaQ": {
+      "x": 1740,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "analytics": {
+      "x": 2040,
+      "y": 1040,
+      "w": 1320,
+      "h": 144
+    },
+    "watchEvents": {
+      "x": 40,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "recPipeline": {
+      "x": 380,
+      "y": 40,
+      "w": 280,
+      "h": 64
+    },
+    "dashboards": {
+      "x": 720,
+      "y": 40,
+      "w": 220,
+      "h": 64
+    },
+    "usageDb": {
+      "x": 1060,
+      "y": 40,
+      "w": 220,
+      "h": 64
+    },
+    "q1": {
+      "x": 40,
+      "y": 1470,
+      "w": 320,
+      "h": 75
+    },
+    "q2": {
+      "x": 40,
+      "y": 1600,
+      "w": 320,
+      "h": 92
+    }
+  },
+  "dismissed": [],
+  "packs": [
+    {
+      "id": "core",
+      "version": "1.0.0"
+    }
+  ]
+}
