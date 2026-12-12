@@ -193,6 +193,15 @@ describe('svgOf', () => {
     expect(svgOf(shop, packs, { look: 'transparent', scale: 1 }, colours)).not.toContain('class="background"')
   })
 
+  it('paints the background under the key too, so that the key stands on the picture and not on whatever the picture is laid on', () => {
+    const withKey = svgOf(shop, packs, { look: 'dark', scale: 1, legend: true }, colours)
+    const tall = Number(/<svg [^>]*height="([\d.]+)"/.exec(withKey)?.[1])
+
+    // The key made the picture taller than the drawing. The background is as tall as the picture, where it used to stop where the drawing ends.
+    expect(tall).toBeGreaterThan(160)
+    expect(withKey).toContain(`<rect class="background" x="-48" y="-48" width="776" height="${tall}" fill="#f5f6f8"/>`)
+  })
+
   it('draws a group behind the blocks inside it', () => {
     const grouped = model([node('lake', 'group'), node('svc1', 'service')])
     grouped.nodes[1] = { ...grouped.nodes[1]!, parent: 'lake' }
