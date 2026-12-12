@@ -475,7 +475,7 @@
   --block: var(--accent);
 }
 
-/* What usually comes after the selected block leads the palette, and its heading says so in the accent. */
+/* What usually comes after the selected block is listed after the categories, and its heading says so in the accent. */
 .palette__group--next .palette__category {
   color: var(--accent-strong);
 }
@@ -1001,9 +1001,18 @@ kbd {
 
 /* ---------- Finding a block in the palette ---------- */
 
+/* As tall as two lines of its own words, whether it holds the hint or the way to what comes after the selected block. The
+   list below the header must not move when one gives way to the other. */
 .palette__hint {
+  min-height: calc(var(--text-s) * var(--leading-body) * 2);
   margin: calc(var(--space-6) * -1) 0 var(--space-10);
   padding: 0 var(--space-4);
+}
+
+/* The way to what comes after the selected block, in the size of the hint it stands in for. */
+.palette__cue {
+  font-size: var(--text-s);
+  text-align: left;
 }
 
 .palette__search {

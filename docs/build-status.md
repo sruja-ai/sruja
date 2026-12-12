@@ -7,7 +7,7 @@ Against the stories in [the delivery plan](spec/01-overview-and-delivery-plan.md
 | 1.1 to 1.7: foundation, model, canvas, inspector, undo and saving, the rule engine, the questions panel | Built. |
 | 1.8: polish and first use | Partly. The first screen is empty, with the example, each pack's sample diagram and starters one click away. Not built: the example on first launch, with a tip bar. |
 | 2.1 to 2.4 and 2.6: pack format, registry, palette and inspector from packs, the packs menu, the rule evaluator, the healthcare pack | Built. |
-| 2.5: context-aware palette | Built. With one block selected the palette leads with likely next blocks and the reason; clicking adds it beside and joined to the selected block. |
+| 2.5: context-aware palette | Built. With one block selected the palette lists likely next blocks, with the reason, at the end of its list, after the categories, which stay where they are; clicking adds one beside and joined to the selected block. Not at the top, as the specification says of the blocks used lately: [the decisions](decisions.md#panels) say why. |
 | 2.7: contributor guide | Partly. "Add a pack" above is the guide. There is no template folder and no command that checks a pack. |
 | 2.8: review comments | Not built. |
 | 3.1 to 3.5: flows, presentation mode, failure variants, export and sharing | Built: the Flows tab, recording by clicking blocks, variants, presenting in full screen, and the diagram export (SVG, PNG, Mermaid). A share link is built (see the row for 12 December below), but not one that opens straight into present mode. Not built: a standalone HTML file of a flow. |
