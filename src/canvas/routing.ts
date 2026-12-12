@@ -4,7 +4,7 @@ import { isGroup, rectOf } from '../model/groups.ts'
 import type { Rect } from '../model/groups.ts'
 import { lineOf } from '../model/lines.ts'
 import type { Point } from '../model/ops.ts'
-import { textWidth } from '../model/text.ts'
+import { textWidth, wrapWholeWords } from '../model/text.ts'
 import type { LineStyle, Model } from '../model/types.ts'
 
 /*
@@ -22,8 +22,8 @@ export type Shape = Box & { id: string; group?: boolean }
 /** A connection as it is drawn. It carries a badge when there are open questions about it. */
 export type Link = { id: string; from: string; to: string; line: LineStyle; label: string; badge?: boolean }
 
-/** A connection's line, ready to draw: its path, the points it runs through, the box its words take up, and the box of its badge. */
-export type Route = { d: string; points: Point[]; label: Rect | null; badge: Rect | null }
+/** A connection's line, ready to draw: its path, the points it runs through, the box its words take up, the lines they are set on and whether those say all of them, and the box of its badge. */
+export type Route = { d: string; points: Point[]; label: Rect | null; lines: string[]; whole: boolean; badge: Rect | null }
 
 /** A point on the edge of a block, and the side of the block it is on. */
 type Anchor = Point & { side: Position }
@@ -43,8 +43,12 @@ const RADIUS = 14
 /** How far a block joined to itself loops out of its edge. */
 const LOOP = 36
 
-/** The words on a connection: how they are sized, and how they keep clear of what is around them. Their size is repeated in tokens.css, and a test holds the two together. */
-export const WORDS = { size: 11.5, height: 18, padding: 8, fromStart: 6, fromArrow: 20, beside: 4 }
+/**
+ * The words on a connection: how they are sized, and how they keep clear of what is around them. Their size is repeated in
+ * tokens.css, and a test holds the two together. Where the line has not the room for them on one line they are set on as
+ * many as `mostLines`, and keep `fromBlock` from a block where there is the room for that.
+ */
+export const WORDS = { size: 11.5, height: 18, padding: 8, fromStart: 6, fromArrow: 20, beside: 4, fromBlock: 4, mostLines: 3 }
 
 /** The badge that says how many open questions there are about a connection: how wide it is, and how far from the words on the same connection. */
 export const BADGE = { size: 18, gap: 4 }
@@ -101,13 +105,13 @@ export function routeLinks(shapes: readonly Shape[], links: readonly Link[]): Ma
     if (turn) bending.push({ link, turn })
     else {
       const points = [a, b].map(bare)
-      routes.set(link.id, { d: link.line === 'curved' ? curve(a, b) : trace(points, 0), points, label: null, badge: null })
+      routes.set(link.id, { d: link.line === 'curved' ? curve(a, b) : trace(points, 0), points, label: null, lines: [], whole: true, badge: null })
     }
   }
   intoLanes(bending.map(({ turn }) => turn.stretch))
   for (const { link, turn } of bending) {
     const points = turn.corners(clamp(turn.stretch.at, turn.stretch.room[0], turn.stretch.room[1])).map(bare)
-    routes.set(link.id, { d: trace(points, link.line === 'angled' ? 0 : RADIUS), points, label: null, badge: null })
+    routes.set(link.id, { d: trace(points, link.line === 'angled' ? 0 : RADIUS), points, label: null, lines: [], whole: true, badge: null })
   }
 
   // The words go on last, each keeping clear of the blocks, of the lines and of the words already placed. The badge of a
@@ -115,18 +119,90 @@ export function routeLinks(shapes: readonly Shape[], links: readonly Link[]): Ma
   const blocks = shapes.filter((shape) => !shape.group).map(({ x, y, w, h }) => ({ x, y, w, h }))
   const lines = [...routes].flatMap(([id, route]) => pieces(route.points).map(([from, to]) => ({ id, rect: thin(from, to) })))
   const placed: Rect[] = []
-  for (const { link } of live) {
+  for (const { link, from, to } of live) {
     const route = routes.get(link.id)!
     const words = link.label === '' ? 0 : textWidth(link.label, WORDS.size) + WORDS.padding
     // The badge keeps a little from the words; with none, it is the whole box.
     const withBadge = link.badge ? BADGE.size + (words > 0 ? BADGE.gap : 0) : 0
     if (words + withBadge === 0) continue
-    const box = placeBox(words + withBadge, route, blocks, placed, lines.filter((line) => line.id !== link.id).map((line) => line.rect))
-    route.label = words === 0 ? null : { ...box, w: box.w - withBadge }
-    route.badge = link.badge ? { x: box.x + box.w - BADGE.size, y: box.y, w: BADGE.size, h: BADGE.size } : null
-    placed.push(box)
+    const others = lines.filter((line) => line.id !== link.id).map((line) => line.rect)
+    // On one line, where there is a clear place for them, or where the longest stretch of the line, running between the
+    // blocks at its two ends, holds them: a word may then go half the padding under a block, which is as far as it reads.
+    // Where the stretch does not hold them, they are set on lines no wider than it has room for, so that they do not go
+    // under a block.
+    const stretch = sidewaysStretch(route)
+    let at = placeBox({ w: words + withBadge, h: WORDS.height }, route, blocks, placed, others)
+    let set: string[] = [link.label]
+    let whole = true
+    if (stretch > 0 && !at.clear && words + withBadge > stretch + WORDS.padding) {
+      const fold = (room: number) => wrapWholeWords(link.label, WORDS.size, room, WORDS.mostLines)
+      // As wide as leaves them as far from the blocks as words are kept where there is the room; and, where a word is then
+      // too wide for its line, as near as the blocks themselves.
+      const far = fold(stretch - 2 * (WORDS.fromBlock + WORDS.padding / 2) - withBadge)
+      const near = far.whole ? far : fold(stretch - withBadge)
+      // The box that lines take up with the badge after them.
+      const sized = (lines: readonly string[]): Size => ({ w: Math.max(...lines.map((line) => textWidth(line, WORDS.size))) + WORDS.padding + withBadge, h: lines.length * WORDS.height })
+      if (near.whole) {
+        at = placeBox(sized(near.lines), route, blocks, placed, others)
+        set = near.lines
+      } else {
+        // No whole word for the gap. Before any is left out, the words stand over the two blocks the line joins, above them
+        // or under, as they are or on the lines that leave the least out.
+        const ends: [Shape, Shape] = [from, to]
+        const asTheyAre = overTheBlocks(sized([link.label]), route, ends, blocks, placed, others)
+        const onLines = asTheyAre ? null : overTheBlocks(sized(near.lines), route, ends, blocks, placed, others)
+        if (asTheyAre || onLines) {
+          at = { box: asTheyAre ?? onLines!, clear: true }
+          if (!asTheyAre) {
+            set = near.lines
+            whole = near.whole
+          }
+        } else {
+          at = placeBox(sized(near.lines), route, blocks, placed, others)
+          set = near.lines
+          whole = near.whole
+        }
+      }
+    }
+    route.label = words === 0 ? null : { ...at.box, w: at.box.w - withBadge }
+    route.lines = set
+    route.whole = whole
+    // The badge stands level with the middle of the words, be they on one line or more.
+    route.badge = link.badge ? { x: at.box.x + at.box.w - BADGE.size, y: at.box.y + (at.box.h - BADGE.size) / 2, w: BADGE.size, h: BADGE.size } : null
+    placed.push(at.box)
   }
   return routes
+}
+
+/** The size of a box, before it is given a place. */
+type Size = { w: number; h: number }
+
+/**
+ * A place for a box with the words on a connection over the two blocks its line joins, where the line is one straight
+ * stretch too narrow for them: above both blocks or under them, over the middle of the line, clear of the badge of a
+ * block's questions, which stands over its corner. Nothing where the line is not one stretch, or where something already
+ * stands in both places.
+ */
+function overTheBlocks(size: Size, route: Route, ends: readonly [Shape, Shape], blocks: readonly Rect[], placed: readonly Rect[], lines: readonly Rect[]): Rect | null {
+  const [first, second] = route.points
+  if (!first || !second || route.points.length !== 2 || Math.abs(second.x - first.x) < Math.abs(second.y - first.y)) return null
+  const x = (first.x + second.x) / 2 - size.w / 2
+  const clearOfBadge = BADGE.size / 2 + WORDS.fromBlock
+  const over: Rect = { ...size, x, y: Math.max(ends[0].y, ends[1].y) - clearOfBadge - size.h }
+  const under: Rect = { ...size, x, y: Math.min(ends[0].y + ends[0].h, ends[1].y + ends[1].h) + clearOfBadge }
+  const clear = (box: Rect) => !touching(box, blocks, WORDS.fromBlock) && !touching(box, placed, WORDS.fromBlock) && !touching(box, lines, 3)
+  return clear(over) ? over : clear(under) ? under : null
+}
+
+/**
+ * How long the longest stretch of a connection's line is where it runs sideways, so that the words on it are as wide as it
+ * has room for. Nothing where it runs end-on: the words on such a stretch are as wide as the room beside it.
+ */
+function sidewaysStretch(route: Route): number {
+  const longest = longestFirst(route)[0]
+  if (!longest) return 0
+  const [from, to] = longest
+  return Math.abs(to.x - from.x) >= Math.abs(to.y - from.y) ? distance(from, to) : 0
 }
 
 /**
@@ -326,7 +402,7 @@ function looped(shape: Shape): Route {
   const from = { x: right, y: shape.y + shape.h * 0.3 }
   const to = { x: right, y: shape.y + shape.h * 0.7 }
   const points = [from, { x: right + LOOP, y: from.y }, { x: right + LOOP, y: to.y }, to]
-  return { d: trace(points, RADIUS), points, label: null, badge: null }
+  return { d: trace(points, RADIUS), points, label: null, lines: [], whole: true, badge: null }
 }
 
 /** The path of a line through these points, with corners as round as there is room for. */
@@ -415,26 +491,33 @@ function touching(box: Rect, others: readonly Rect[], by: number): boolean {
   return others.some((other) => box.x < other.x + other.w + by && other.x < box.x + box.w + by && box.y < other.y + other.h + by && other.y < box.y + box.h + by)
 }
 
+/** The straight pieces of a connection's line, the longest first. */
+function longestFirst(route: Route): [Point, Point][] {
+  return [...pieces(route.points)].toSorted((a, b) => distance(...b) - distance(...a))
+}
+
 /**
- * Finds a place on a connection's line for a box as wide as the words on it: in the middle of the
- * longest stretch of it, kept clear of the block it leaves and of the arrow it arrives at. Where a
- * block, another line or words already placed cover that place, the box steps along the line, and
- * then stands beside it.
+ * Finds a place on a connection's line for a box as wide as the words on it and `h` tall: in the
+ * middle of the longest stretch of it, kept clear of the block it leaves and of the arrow it
+ * arrives at. Where a block, another line or words already placed cover that place, the box steps
+ * along the line, and then stands beside it. The place is `clear` when nothing covers it; where
+ * nothing is, the middle of the line is as good as anywhere.
  */
-function placeBox(w: number, route: Route, blocks: readonly Rect[], placed: readonly Rect[], lines: readonly Rect[]): Rect {
-  const longest = [...pieces(route.points)].toSorted((a, b) => distance(...b) - distance(...a))
-  const candidates = longest.flatMap(([from, to]) => {
-    const middle = onStretch(from, to, 1 / 2, w)
-    return [middle, onStretch(from, to, 1 / 4, w), onStretch(from, to, 3 / 4, w), stoodBeside(middle, from, to, -1), stoodBeside(middle, from, to, 1)]
+function placeBox(size: Size, route: Route, blocks: readonly Rect[], placed: readonly Rect[], lines: readonly Rect[]): { box: Rect; clear: boolean } {
+  const { w, h } = size
+  const candidates = longestFirst(route).flatMap(([from, to]) => {
+    const middle = onStretch(from, to, 1 / 2, w, h)
+    return [middle, onStretch(from, to, 1 / 4, w, h), onStretch(from, to, 3 / 4, w, h), stoodBeside(middle, from, to, -1, h), stoodBeside(middle, from, to, 1, h)]
   })
-  // Where nothing is clear, the middle of the line is as good as anywhere.
-  return candidates.find((box) => !touching(box, blocks, 4) && !touching(box, placed, 4) && !touching(box, lines, 3)) ?? candidates[0]!
+  const clear = (box: Rect) => !touching(box, blocks, WORDS.fromBlock) && !touching(box, placed, WORDS.fromBlock) && !touching(box, lines, 3)
+  const found = candidates.find(clear)
+  return { box: found ?? candidates[0]!, clear: found !== undefined }
 }
 
 /** A box of words with its middle at a given point of a straight piece of a line, kept clear of both ends of the piece: the arrow counts for more than a corner. */
-function onStretch(from: Point, to: Point, part: number, w: number): Rect {
+function onStretch(from: Point, to: Point, part: number, w: number, h: number): Rect {
   const along: 'x' | 'y' = Math.abs(to.x - from.x) >= Math.abs(to.y - from.y) ? 'x' : 'y'
-  const half = (along === 'x' ? w : WORDS.height) / 2
+  const half = (along === 'x' ? w : h) / 2
   const start = from[along]
   const end = to[along]
   // The room left at the low end of the piece and at its high end, each towards its own end of the line.
@@ -443,11 +526,11 @@ function onStretch(from: Point, to: Point, part: number, w: number): Rect {
   const middle = { x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part }
   // A piece too short for the words to clear both ends has them in the middle of it all the same.
   middle[along] = room[0] <= room[1] ? clamp(middle[along], room[0], room[1]) : (start + end) / 2
-  return { x: middle.x - w / 2, y: middle.y - WORDS.height / 2, w, h: WORDS.height }
+  return { x: middle.x - w / 2, y: middle.y - h / 2, w, h }
 }
 
 /** The same box, stood just off the piece: above or below one that runs sideways, and to one side of one that runs end-on. */
-function stoodBeside(box: Rect, from: Point, to: Point, way: -1 | 1): Rect {
+function stoodBeside(box: Rect, from: Point, to: Point, way: -1 | 1, h: number): Rect {
   const runsSideways = Math.abs(to.x - from.x) >= Math.abs(to.y - from.y)
-  return runsSideways ? { ...box, y: box.y + way * (WORDS.height / 2 + WORDS.beside) } : { ...box, x: box.x + way * (box.w / 2 + WORDS.beside) }
+  return runsSideways ? { ...box, y: box.y + way * (h / 2 + WORDS.beside) } : { ...box, x: box.x + way * (box.w / 2 + WORDS.beside) }
 }
