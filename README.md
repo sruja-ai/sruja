@@ -7,9 +7,10 @@ A browser-only canvas for drawing a cloud backend system from building blocks. C
 set a few properties, and a rule engine raises the design-review questions worth answering before
 the design meeting: what happens at ten times traffic, when the cache dies, when this call hangs.
 
-There is no backend and no sign-up, and nothing leaves the browser. It is at [sruja.ai](https://sruja.ai),
-with nothing to install. A diagram is one JSON file: kept in the browser as you work, downloadable, and
-uploadable again unchanged.
+There is no sign-up. A diagram is drawn, kept and opened in the browser, and it is at [sruja.ai](https://sruja.ai)
+with nothing to install. A diagram is one JSON file: kept in the browser as you work, downloadable, and uploadable
+again unchanged. Only when you ask for a link does one leave the browser, and then it leaves sealed, with the key
+in the link ([Share links](#share-links)).
 
 The specification this is built against is in [`docs/spec/`](docs/spec/README.md),
 [where the build stands](docs/build-status.md) says which of its stories are done, and
@@ -50,6 +51,7 @@ Every package is here for one reason:
 | `vite`, `vitest`, `@vitejs/plugin-react` | Build, tests and hot reload. |
 | `typescript` | The native compiler, 7.0.2. |
 | `oxlint` | Linting. [Tooling](docs/decisions.md#tooling) says why. |
+| `wrangler` (in `worker/`, not installed with the app) | Puts the share service out, and runs it from here. |
 
 ## Use it
 
@@ -86,6 +88,7 @@ Every package is here for one reason:
 | Begin a diagram for a block | Click the block and, under Another diagram, choose "Start a new diagram for this block…", or right-click it. The new diagram opens with what feeds the block on the left, what it feeds on the right, and an empty frame for its parts. Lay it out by hand. |
 | Move a busy area to a diagram of its own | Select the blocks, then the last button in the bar under them, or "Move to a new diagram…" in the right-click menu. One group takes their place and opens the new diagram, and every connection to the rest is kept. Scenarios go on playing here: their steps light the group in place of the blocks. |
 | Keep a file, open a file | Download under **More** (top right), or in that list beside Open a file…. A file dropped anywhere on the page opens as a new diagram, and Ctrl/Cmd+S saves the open one as a file. When blocks open other diagrams, the file holds them all, and opens whole. |
+| Share a link | Share under **More** (top right). One click makes a link that anyone with it can open as a copy of their own. The diagram is encrypted before it leaves this browser, and the key is in the link: the server that keeps it cannot read it. The sheet copies the link, brings it up to date after the diagram changes, and stops it. A link works for a year from the last time it was made. |
 | Keep a picture, or Mermaid text | Export under **More** (top right), or in that list. SVG, PNG or Mermaid, with a choice of background and scale for the pictures, and of whether a picture carries a legend under it. The sheet shows what comes out before it is saved, and the Mermaid text can be copied from it. |
 | Show what the colours mean | "Legend" in the status line. It is off until you ask for it, and it stays on in a presentation. It is worked out from what is in the diagram, so it never disagrees with the drawing. |
 | Add blocks and questions for a domain | The Packs button in the top bar. |
@@ -108,6 +111,26 @@ theme, whether the mini-map is on, its undo steps, and the way back to it when a
 Messages belong to the diagram they are about. One that says something went wrong stays until it is
 read, and goes when another diagram is opened or a new one is started. The same message is never
 shown twice over: the one that came later takes the first one's place.
+
+## Share links
+
+A link is the way to show a diagram to someone who was not at the drawing. What they open is a copy, kept in
+their own browser, which they can change as they like: the link is not kept up to date with yours, and theirs
+does not change yours.
+
+- **Nothing is sent until you ask for a link.** The diagram is sealed in the browser with a key made for that
+  link. The key is in the link, after its `#`, which a browser sends to no server.
+- **A server keeps the sealed diagram, and nothing else.** It is one small Cloudflare Worker in front of one
+  bucket ([`worker/`](worker/README.md)). It has no users and cannot read a diagram. It can refuse to give one
+  back, so a link is a way to share, and not a place to keep the only copy.
+- **What is shared is what a downloaded file holds**: the open diagram, and every diagram its blocks open, each
+  with its name. It opens the way a file opens.
+- **This browser remembers each link it made**, so the sheet can show it again, bring it up to date under the
+  same link, or stop it. A link works for a year from the last time it was made or brought up to date.
+- **A diagram larger than 512 kB cannot be shared.** Download it and send the file.
+
+The site offers Share only where a share service is set up for it. Someone running their own copy of the app can
+put out their own: [`worker/README.md`](worker/README.md) says how, in six steps.
 
 ## Packs
 
@@ -186,9 +209,10 @@ src/
   state/     The diagram store (model, questions, undo history), the UI store (selection, tab, messages) and the diagrams kept in the browser.
   canvas/    React Flow: the surface, the block, the connection, the menu, and the translation to and from the model.
   panels/    The blocks panel, the properties and questions panel, the toolbar, messages.
-  io/        Saving to the browser, download, upload, the example diagram, start-up and recovery.
+  io/        Saving to the browser, download, upload, the example diagram, start-up and recovery; sealing a diagram for a link.
   styles/    The tokens, the style sheets, and the tests that hold the sheets to the tokens.
 examples/   Twenty real systems drawn with the app, each as the file it keeps. A test opens every one.
+worker/     The share service: one Cloudflare Worker in front of one R2 bucket. Its own README says how it is run and put out.
 ```
 
 - The store holds the model, and the canvas is a view of it. Flow nodes and connections are derived

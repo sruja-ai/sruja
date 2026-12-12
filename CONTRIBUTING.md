@@ -11,7 +11,7 @@ npm install
 npm run dev        # http://localhost:5173
 ```
 
-You need Node 24 or newer. There is no backend and no sign-in: everything runs in the browser.
+You need Node 24 or newer. There is no sign-in, and the app runs in the browser. The one part that runs on a server is the share service in `worker/`, which is put out separately and keeps sealed bytes and nothing else. Its tests run with everything else's; to run the service itself from here, see [its README](worker/README.md).
 
 ## Before a change is called done
 
@@ -32,7 +32,7 @@ A few things every change is held to:
 
 ## Where things are
 
-[The README](README.md#how-the-code-is-arranged) describes the layout. In short: `src/model`, `src/rules` and `src/packs` are plain TypeScript with no React in them, `src/state` holds the stores, and `src/canvas` and `src/panels` are the interface. The choices behind the code are in [docs/decisions.md](docs/decisions.md), and what is not built yet is in [docs/build-status.md](docs/build-status.md).
+[The README](README.md#how-the-code-is-arranged) describes the layout. In short: `src/model`, `src/rules` and `src/packs` are plain TypeScript with no React in them, `src/state` holds the stores, `src/canvas` and `src/panels` are the interface, `src/io` is what is kept and sent, and `worker` is the share service. The choices behind the code are in [docs/decisions.md](docs/decisions.md), and what is not built yet is in [docs/build-status.md](docs/build-status.md).
 
 ## Adding a pack
 
@@ -44,7 +44,7 @@ Keep each pull request to one change, and give it a title that says what that ch
 
 ## The site
 
-[sruja.ai](https://sruja.ai) is the latest commit on `main`. The workflow that checks every push and pull request, `.github/workflows/ci.yml`, builds the app after a push to `main` and publishes what it checked, if everything passed. There is one site and no staging site, so a change is live a few minutes after it is merged. It is static files served by GitHub Pages from this repository: nothing runs on a server.
+[sruja.ai](https://sruja.ai) is the latest commit on `main`. The workflow that checks every push and pull request, `.github/workflows/ci.yml`, builds the app after a push to `main` and publishes what it checked, if everything passed. There is one site and no staging site, so a change is live a few minutes after it is merged. It is static files served by GitHub Pages from this repository. The only thing that runs on a server is the share service, which is put out from `worker/` and is told to the build by the `SHARE_SERVICE_URL` variable of the repository.
 
 ## Licence
 

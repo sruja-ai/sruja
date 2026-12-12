@@ -148,6 +148,53 @@ The brief asked for the simplest option, recorded here.
   quote in the key's first line was found on screen, and would have been in every SVG and PNG saved
   with the key.
 
+### Sharing
+
+- **A link is a share on a service and a key in the link.** The owner's choice, on 12 December, after four ways
+  were weighed. The whole diagram in the link was set aside as brittle. A store with sign-in would have needed
+  accounts, and a recovery key once a diagram was sealed. GitHub gists would have needed a token from everyone
+  who shared. R2 needs nothing to run but one Worker, and nothing from the person sharing.
+- **The app is still kept in the browser first.** Nothing is sent until a link is asked for, and the save is the
+  browser's own. The service is a way to hand a copy to someone, and not where a diagram is kept.
+- **The diagram is sealed in the browser, with a key made for that link.** AES-GCM, through the browser's own
+  cryptography. The key is in the link after its `#`, which a browser sends to no server. The service holds sealed
+  bytes and cannot read them. It cannot put another diagram under a link, since that takes the key. It can
+  withhold one, so a link is a way to share and not a place to keep the only copy.
+- **What is shared is what a downloaded file holds**: the open diagram, and every diagram its blocks open, each
+  with its name. It opens the way a file opens, as new diagrams beside those kept there. What is opened is a
+  copy: a link is not kept up to date with the diagram by itself, and the copy does not change the original. A
+  view that can be looked at and not changed is not built.
+- **The link is `#s=<name>&k=<key>`**: a name of sixteen characters, which is the share's name on the service,
+  and a key of forty-three. Once the diagram is open the link is taken out of the page's address, so the key is
+  left in no history, and a reload finds the copy among the kept diagrams. A link that opens nothing stays in the
+  address, to be tried again.
+- **A word of the share's own lets it be replaced or taken away.** It is never in a link, and the service keeps
+  its digest. This browser keeps the name, the key, the word and the day the link stops working, under
+  `sruja:shares` and apart from the diagrams. A diagram that is removed takes its entry with it. Its share stays
+  where it is until its year runs out.
+- **The same link can be brought up to date.** The sheet says when the diagram has changed since the link was
+  made or last sent, and offers to send it again under the same key, with a fresh start to the sealing. The share
+  is given a new year.
+- **The service refuses** more than 512 kB, which a diagram of forty blocks does not come near at 15 kB sealed; a
+  share 365 days after it was last made or replaced; a write from a page not named in `ALLOWED_ORIGINS`; more than
+  twenty shares a minute from one address; and anything without the proof of a person where a check is set up.
+  With one half of a check set up and not the other, it keeps nothing and says why.
+- **Cloudflare's Turnstile is the check that a person asked.** Its site key is a variable of the Worker and its
+  secret key a secret. With neither the check is off, which is right on this machine and wrong anywhere else. The
+  Worker has its own address under `workers.dev`, where no rule of Cloudflare's firewall can be set, so the check
+  is the one thing between a script and the bucket.
+- **The service is written to be tried without Cloudflare.** Its whole logic is one function over the part of a
+  bucket's interface that it uses. Its tests, and the app's tests that talk to it, run it on a bucket that is a
+  map. It was then run in Cloudflare's own runtime on this machine, and the whole round was tried in a browser
+  with Cloudflare's test pair for the check.
+- **Found in that trying: the check's options were handed over under names of the app's own.** The script loaded,
+  and the sheet said the check could not be, because Cloudflare's `render` was given `site` and `onProof` where it
+  looks for `sitekey` and `callback`. No test could see it, since it takes Cloudflare's script. The names are
+  Cloudflare's own now, in the one place they are used.
+- **Left out on purpose.** Compressing what is sent: a browser without `DecompressionStream` could then never
+  open a link, and 15 kB needs no compressing. A list of shares, an account, sending as the diagram changes, and
+  a link that opens straight into present mode, which story 3.5 asks for and is not built.
+
 ### Canvas
 
 - **One handle per block.** A connection attaches to the side of each block that faces the other, so

@@ -9,6 +9,7 @@
 | [decisions.md](decisions.md) | Every choice made where the specification was silent, by area |
 | [build-status.md](build-status.md) | Which of the specification's stories are done, and what is not built |
 | [evaluation/](evaluation/SUMMARY.md) | What came of drawing real systems with the app: a report for each, and a summary across them |
+| [../worker/README.md](../worker/README.md) | The share service: what it refuses, how it is run from here, and how it is put out |
 | [images/](images/) | Pictures used by the README and the docs |
 
 ## Reading order
