@@ -338,6 +338,19 @@ describe('svgOf', () => {
     expect(entries[1]!.x).toBeGreaterThanOrEqual(entries[0]!.x + entries[0]!.width)
   })
 
+  it('writes the title of each part of the key above its first row, not over it', () => {
+    const both = model([node('a', 'service'), node('b', 'database'), node('c', 'mainframe')], [edge('a', 'b', {}, 'waits'), edge('a', 'c', { call: 'async' }, 'sends')])
+    const picture = svgOf(both, packs, { look: 'light', scale: 1, legend: true }, colours)
+
+    // Where a title's line ends, and where the first thing under it has its middle.
+    const baseline = (title: string) => Number(picture.match(new RegExp(`class="legend-title" x="[\\d.]+" y="([\\d.]+)"[^>]*>${title}<`))?.[1])
+    const centre = (words: string) => Number(picture.match(new RegExp(`y="([\\d.]+)" dominant-baseline="central" font-size="12"[^>]*>${words}<`))?.[1])
+
+    // What comes first under a title sits in the middle of a row of its own, below the title's line.
+    expect(centre('Service') - baseline('BLOCKS')).toBeGreaterThan(11)
+    expect(centre(LINE_MEANING.waits) - baseline('LINES')).toBeGreaterThan(11)
+  })
+
   it('draws no key for a diagram with nothing to draw', () => {
     expect(svgOf(model(), packs, { look: 'light', scale: 1, legend: true }, colours)).not.toContain('class="legend"')
   })

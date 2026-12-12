@@ -200,8 +200,11 @@ function legendSvg(legend: Legend, x: number, y: number, room: number, colours: 
   const parts: string[] = []
   let down = y + KEY.part
 
-  const title = (words: string) =>
+  // A title has a line of its own above what it names. It used to be written on the first row under it.
+  const title = (words: string) => {
     parts.push(`<text class="legend-title" x="${n(x)}" y="${n(down + KEY.title - 4)}" font-size="${KEY.text}" font-weight="700" letter-spacing="0.04em" fill="${colours.inkSoft}">${words}</text>`)
+    down += KEY.title
+  }
   // Each thing in a part goes across the columns first, then down. What is drawn sits in the middle of its row.
   const place = <T,>(items: readonly T[], draw: (item: T, at: { x: number; y: number }) => string, column = KEY.column) => {
     const across = Math.max(1, Math.min(columns, Math.floor(room / column)))
