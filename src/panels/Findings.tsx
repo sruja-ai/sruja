@@ -78,10 +78,7 @@ export function Findings() {
 
       {overlapped.length > 0 && <OverlapNote count={overlapped.length} ids={overlapped} fixable={fixable} />}
 
-      {open.length === 0 && model.nodes.length === 0 && (
-        <EmptyReview text="Add a few blocks and connect them. The questions a design review should raise appear here." />
-      )}
-      {open.length === 0 && model.nodes.length > 0 && <EmptyReview text="Nothing to ask about yet. Connect the blocks so the rules have something to read." />}
+      {open.length === 0 && <EmptyReview text={emptyReview(model, putAside.length)} />}
 
       {groups.map(([pack, own]) => (
         <section key={pack.id} className="review__group" aria-label={pack.name}>
@@ -186,6 +183,18 @@ function countBySeverity(findings: readonly Finding[]) {
     else counts.info += 1
   }
   return counts
+}
+
+/**
+ * What the review says with no question on show. It is not always that the blocks are not joined: a drawing can be
+ * joined and asked nothing, because the rules do not check everything, or it can have had every question put aside.
+ * Saying "connect the blocks" to a joined drawing sent someone looking for a fault that was not there.
+ */
+function emptyReview(model: Model, putAside: number): string {
+  if (model.nodes.length === 0) return 'Add a few blocks and connect them. The questions a design review should raise appear here.'
+  if (putAside > 0) return 'Every question about this diagram has been put aside.'
+  if (model.edges.length === 0) return 'Nothing to ask about yet. Connect the blocks so the rules have something to read.'
+  return 'No questions from the current rules. They do not check everything.'
 }
 
 function EmptyReview({ text }: { text: string }) {

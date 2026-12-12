@@ -1,8 +1,21 @@
 // Small builders so rule and model tests read like diagrams.
 import type { Model, ModelEdge, ModelNode, PackRef, Props } from '../model/types.ts'
+import { parseModel } from '../model/validate.ts'
 import { runRules } from '../rules/engine.ts'
 import type { Finding } from '../rules/types.ts'
 import { core } from '../packs/core/manifest.ts'
+
+/*
+ * The trap drawing, in trap.json beside this: a connected design that looks careful, and that the rules must have
+ * something to say about. It is read as a file is when it is opened, so what a test asks of it is what the app would.
+ */
+const trapText = import.meta.glob('./trap.json', { eager: true, query: '?raw', import: 'default' })['./trap.json']
+
+export async function openedTrap(): Promise<Model> {
+  const opened = await parseModel(JSON.parse(trapText ?? ''), [core])
+  if (!opened.ok) throw new Error(`The trap drawing does not open: ${opened.errors.join('; ')}`)
+  return opened.model
+}
 
 export function node(id: string, type: string, props: Props = {}): ModelNode {
   return { id, type, name: id, props }

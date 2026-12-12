@@ -6,7 +6,7 @@ import { askedKey, groupFindings, mergeFindings, runRules } from '../rules/engin
 import { findingKey } from '../rules/types.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
-import { edge, model, node } from '../testing/fixtures.ts'
+import { edge, model, node, openedTrap } from '../testing/fixtures.ts'
 
 // The review moves the view to what a card is about. Nothing here has a view to move.
 vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import('@xyflow/react')>()), useReactFlow: () => ({}) }))
@@ -117,6 +117,46 @@ describe('the review', () => {
       'Show REGISTRY on the canvas',
       'Put the question about REGISTRY aside',
     ])
+  })
+
+  it('tells someone with nothing on the canvas to add a few blocks and connect them', async () => {
+    await useDiagram.getState().open(model())
+
+    const said = words(renderToStaticMarkup(<Findings />))
+
+    expect(said).toContain('Add a few blocks and connect them.')
+    expect(said).not.toContain('Connect the blocks')
+  })
+
+  it('tells someone whose blocks are not joined to connect them', async () => {
+    // Two services, which the rules ask nothing of while nothing calls them.
+    await useDiagram.getState().open(model([node('svc1', 'service'), node('svc2', 'service')]))
+
+    expect(words(renderToStaticMarkup(<Findings />))).toContain('Connect the blocks so the rules have something to read.')
+  })
+
+  // Found with the trap drawing: eight blocks joined by ten connections, and a review that said to connect the blocks.
+  it('does not tell someone whose blocks are joined to connect them when the rules ask nothing', async () => {
+    await useDiagram.getState().open(await openedTrap())
+
+    const said = words(renderToStaticMarkup(<Findings />))
+
+    expect(useDiagram.getState().findings).toEqual([])
+    expect(said).not.toContain('Connect the blocks')
+    expect(said).toContain('No questions from the current rules.')
+    expect(said).toContain('They do not check everything.')
+  })
+
+  it('says that every question was put aside, rather than that there were none', async () => {
+    const asked = useDiagram.getState().findings.map(findingKey)
+    useDiagram.getState().setDismissed(asked, true)
+
+    const said = words(renderToStaticMarkup(<Findings />))
+
+    expect(asked.length).toBeGreaterThan(0)
+    expect(said).not.toContain('Connect the blocks')
+    expect(said).not.toContain('No questions from the current rules.')
+    expect(said).toContain('Every question about this diagram has been put aside.')
   })
 
   it('gives each one of a question that was put aside its own way back', () => {
