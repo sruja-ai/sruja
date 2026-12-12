@@ -48,7 +48,9 @@ guidelines unless another section is named.
   around blocks, or waypoints dragged by hand and the side a connection leaves chosen by hand;
   layer band names that stay in view while the diagram is panned; more canvas on a laptop screen,
   between 1024 and 1280 pixels wide, where the panels leave under half the window; and a click on a
-  question that leaves the Review tab open instead of opening Properties.
+  question that leaves the Review tab open instead of opening Properties. The last is built since
+  12 December: a question picks out what it is about and the review stays, and its card then offers
+  the properties of what was picked.
 - **Files:** a standalone HTML file of a flow; a link that opens straight into present mode, which story 3.5 asks
   for. The link itself is built, and opens the diagram as the app always opens one.
 - **On a window narrow enough for the top bar to wrap, the sheet under More is pushed off the left of the
