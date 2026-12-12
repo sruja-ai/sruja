@@ -678,6 +678,14 @@ where it differs from the spec.
   What is about the browser itself, such as its storage being full, stays, because it is true of
   every diagram. A message that is already on screen is not shown again: the one that came later
   takes its place, with the later action.
+- **The message of a save the browser could not keep is on show exactly while something on screen
+  is kept nowhere.** It is said after each change that is lost, and since a message already on
+  screen is not shown again, it is on show once. Once it has been dismissed, the next change brings
+  it back: its own action, "Download it", takes it away, and what is drawn after that is kept
+  nowhere else. Until 12 December it was said once for as long as the app was open, and what was
+  drawn after it was dismissed was lost in silence. A save that keeps everything takes it away. The
+  diagrams say the same words, with the same action, when they cannot write their list, so one
+  cause is never two messages.
 - **While presenting, no message is on show and no question is counted on a block.** A talk is the
   diagram and its caption. Nothing is taken away: what was unread is there again when the talk is
   over. One message used to be raised during a talk, when a marker that opens a diagram further on

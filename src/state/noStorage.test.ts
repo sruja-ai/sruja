@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { NOT_KEPT } from '../io/storage.ts'
 import { refusePageStorage } from '../testing/pageStorage.ts'
 import { model, node } from '../testing/fixtures.ts'
 import { createDiagramsState, useDiagrams } from './diagrams.ts'
@@ -28,16 +29,14 @@ describe('with a browser that gives a page no storage', () => {
     }
   })
 
-  it('a new diagram still opens, and the message says that the diagrams could not be kept', async () => {
+  it('a new diagram still opens, and the message says that the browser could not keep it', async () => {
     useDiagrams.getState().adopt({ id: 'd1', name: 'Old', viewport: null, listing: [{ id: 'd1', name: 'Old', savedAt: 1 }] })
     const giveBack = refusePageStorage()
     try {
       await useDiagrams.getState().create('Orders')
 
       expect(useDiagrams.getState().name).toBe('Orders')
-      expect(useUi.getState().toasts.map((toast) => toast.message)).toEqual([
-        'This browser could not keep the diagrams. It may be full, or in a private mode that keeps nothing.',
-      ])
+      expect(useUi.getState().toasts.map((toast) => toast.message)).toEqual([NOT_KEPT])
     } finally {
       giveBack()
     }

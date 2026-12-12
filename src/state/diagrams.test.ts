@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { loadSaved } from '../io/storage.ts'
+import { NOT_KEPT, loadSaved } from '../io/storage.ts'
 import type { Saved, StorageLike } from '../io/storage.ts'
 import { emptyModel } from '../model/defaults.ts'
 import { DEFAULT_VIEWPORT, saveSaved } from '../io/storage.ts'
@@ -9,6 +9,7 @@ import { edge, model, node } from '../testing/fixtures.ts'
 import { useUi } from './ui.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { createInitialState, useDiagram } from './store.ts'
+import { saveOpen } from './saving.ts'
 import { keepUndo, useUndoStorage } from './undoKeeper.ts'
 
 function fakeStorage(): StorageLike {
@@ -548,17 +549,23 @@ describe('the messages of a diagram', () => {
     expect(messages()).toEqual([])
   })
 
-  it('stay when what was said is about the browser and not about a diagram', async () => {
-    // From now on the browser keeps nothing.
+  it('stay when what was said is about the browser and not about a diagram, and are one message and not two', async () => {
+    // From now on the browser keeps nothing, for the save after a change as much as for the diagrams.
     const full: StorageLike = { ...storage, setItem: () => { throw new Error('The storage is full.') } }
     useDiagramStorage(full)
+    useDiagrams.setState({ flush: () => saveOpen({ model: useDiagram.getState().model, viewport: null, prefs: {} }, full) })
+
     now().rename('Renamed')
-    expect(messages()).toEqual(['This browser could not keep the diagrams. It may be full, or in a private mode that keeps nothing.'])
+
+    expect(messages()).toEqual([NOT_KEPT])
+    // The diagrams said it after the save did, in the same words: one message, with the action still on it.
+    expect(useUi.getState().toasts.map((toast) => toast.action?.label)).toEqual(['Download it'])
     useDiagramStorage(storage)
 
     await now().create('Third')
 
-    expect(messages()).toEqual(['This browser could not keep the diagrams. It may be full, or in a private mode that keeps nothing.'])
+    expect(messages()).toEqual([NOT_KEPT])
+    useDiagrams.setState({ flush: () => undefined })
   })
 
   it('still say which blocks no longer open a diagram after the one opened in its place is on screen', async () => {
