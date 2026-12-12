@@ -35,11 +35,12 @@ describe('finding a block', () => {
 })
 
 describe('the palette groups', () => {
-  it('puts the blocks used lately first, most recent first, and keeps them in their categories', () => {
+  // After the categories, so that nothing above them changes after a block is added.
+  it('puts the blocks used lately last, most recent first, and keeps them in their categories', () => {
     const groups = groupPalette(packs, ['queue', 'database'])
 
-    expect(groups[0]).toEqual(['Recently used', [expect.objectContaining({ type: 'queue' }), expect.objectContaining({ type: 'database' })]])
-    expect(groups.slice(1).map(([category]) => category)).toEqual(['Compute', 'Data', 'Messaging', 'Traffic', 'People', 'Clients', 'External', 'Containers', 'Annotations'])
+    expect(groups.at(-1)).toEqual(['Recently used', [expect.objectContaining({ type: 'queue' }), expect.objectContaining({ type: 'database' })]])
+    expect(groups.slice(0, -1).map(([category]) => category)).toEqual(['Compute', 'Data', 'Messaging', 'Traffic', 'People', 'Clients', 'External', 'Containers', 'Annotations'])
   })
 
   it('leaves the group out when nothing was used lately, or when what was used is no longer in a pack', () => {

@@ -1,6 +1,6 @@
 import { GripVertical, Layers, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react'
 import { useReactFlow } from '@xyflow/react'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { CSSProperties, DragEvent } from 'react'
 import { BlockIcon } from '../canvas/icons.tsx'
 import { centreOfView, showAdded } from '../canvas/focus.ts'
@@ -18,8 +18,11 @@ import { IconButton } from './IconButton.tsx'
 
 /**
  * The block types of the active packs. Drag one onto the canvas, or click to add it in the middle
- * of the view. With one block selected, what usually comes after it comes first. Blocks used lately
- * come before the rest, and typing in the box finds one by name.
+ * of the view, and typing in the box finds one by name.
+ *
+ * The categories never move, so that a second click where the first one added a block adds the same
+ * kind of block again. What usually comes after the selected block, and the blocks used lately, are
+ * listed after them; the header, which stays put while the list scrolls, says where the first is.
  */
 export function Palette() {
   const packs = useDiagram((state) => state.packs)
@@ -32,12 +35,14 @@ export function Palette() {
   const recent = useUi((state) => state.recent)
   const selected = useUi((state) => state.selected.nodes)
   const flow = useReactFlow()
+  const list = useRef<HTMLElement>(null)
+  const header = useRef<HTMLElement>(null)
   const [query, setQuery] = useState('')
   const groups = useMemo(() => groupPalette(packs, recent), [packs, recent])
   const matches = useMemo(() => searchPalette(packs, query), [packs, query])
   const starters = useMemo(() => startersOf(packs), [packs])
 
-  // With one block selected, the palette leads with what usually comes after it, and why.
+  // With one block selected, the palette lists what usually comes after it, and why, after the categories.
   const next = useMemo(() => {
     const node = selected.length === 1 ? model.nodes.find((candidate) => candidate.id === selected[0]) : undefined
     if (!node || isGroup(node)) return []
@@ -75,9 +80,19 @@ export function Palette() {
   // With the panel down to icons there is no room for the search, so nothing typed in it counts until there is.
   const searching = query.trim() !== '' && !iconsOnly
 
+  // The list moves only when this is asked for: to what comes after the selected block, from the header that never moves.
+  const showNext = () => {
+    const aside = list.current
+    const head = header.current
+    const section = aside?.querySelector<HTMLElement>('[aria-label="Likely next"]')
+    if (!aside || !head || !section) return
+    const under = head.getBoundingClientRect().bottom + (Number.parseFloat(getComputedStyle(head).marginBottom) || 0)
+    aside.scrollTo({ top: aside.scrollTop + section.getBoundingClientRect().top - under, behavior: 'smooth' })
+  }
+
   return (
-    <aside className={iconsOnly ? 'palette palette--compact' : 'palette'} aria-label="Blocks">
-      <header className="palette__header">
+    <aside ref={list} className={iconsOnly ? 'palette palette--compact' : 'palette'} aria-label="Blocks">
+      <header ref={header} className="palette__header">
         <div className="palette__bar">
           <h2 className="panel-title">Blocks</h2>
           <IconButton
@@ -90,7 +105,15 @@ export function Palette() {
 
         {!iconsOnly && (
           <>
-            <p className="panel-hint palette__hint">Drag onto the canvas, or click to add.</p>
+            <p className="panel-hint palette__hint">
+              {next.length > 0 ? (
+                <button type="button" className="link-button palette__cue" onClick={showNext}>
+                  What usually comes after it is at the end of this list.
+                </button>
+              ) : (
+                'Drag onto the canvas, or click to add.'
+              )}
+            </p>
             <label className="palette__search">
               <Search size={14} aria-hidden="true" />
               <input id="palette-search" type="search" placeholder="Find a block" aria-label="Find a block" value={query} onChange={(event) => setQuery(event.target.value)} />
@@ -113,17 +136,6 @@ export function Palette() {
         )
       ) : (
         <>
-          {next.length > 0 && (
-            <section className="palette__group palette__group--next" aria-label="Likely next">
-              <h3 className="palette__category">Likely next</h3>
-              <ul className="palette__items">
-                {next.map(({ entry, reasons }) => (
-                  <PaletteItem key={`next:${entry.type}`} entry={entry} onAdd={addBeside} detail={reasons[0]} tip={reasons.join(' ')} />
-                ))}
-              </ul>
-            </section>
-          )}
-
           {starters.length > 0 && (
             <section className="palette__group" aria-label="Start from a piece">
               <h3 className="palette__category">Start from a piece</h3>
@@ -145,6 +157,17 @@ export function Palette() {
               </ul>
             </section>
           ))}
+
+          {next.length > 0 && (
+            <section className="palette__group palette__group--next" aria-label="Likely next">
+              <h3 className="palette__category">Likely next</h3>
+              <ul className="palette__items">
+                {next.map(({ entry, reasons }) => (
+                  <PaletteItem key={`next:${entry.type}`} entry={entry} onAdd={addBeside} detail={reasons[0]} tip={reasons.join(' ')} />
+                ))}
+              </ul>
+            </section>
+          )}
         </>
       )}
     </aside>

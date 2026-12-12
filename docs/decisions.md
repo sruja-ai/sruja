@@ -648,6 +648,12 @@ where it differs from the spec.
   marked, and a change goes to all of them in one undo step.
 - **The blocks panel can shrink to icons only**, and its title, search and toggle stay in view while
   the list scrolls.
+- **The categories of the blocks panel stay where they are.** "Likely next" used to lead the list
+  and "Recently used" to come before the categories, so one click on Service moved it 283 pixels
+  down, and a second click on the same spot added a database. Both are listed after the categories
+  now. The header, which stays put while the list scrolls, says that what comes after the selected
+  block is at the end of the list, and takes you there when pressed. The list moves only when that
+  is asked for.
 - **A search in the blocks panel does not outlive its diagram**, and counts for nothing while the
   panel is down to icons. Both used to leave a filter at work with no box in sight to clear it: the
   panel is started afresh for each diagram, as the canvas is, and with icons only the search is
