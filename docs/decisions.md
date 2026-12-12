@@ -509,6 +509,13 @@ The brief asked for the simplest option, recorded here.
   The two rules for one row now name the app twice, as the sheets do for a state elsewhere, and a test
   holds that they say more than the other and that the row is one. Found while checking what the fix
   plan lists as not yet tested.
+- **What the first row of the bar has no room for goes on to the next line, at the right.** With the
+  legend at the foot of the canvas the bar is narrower, and in a window under 980 the line of keys was
+  written over the scenario: the box round the scenario shrank while the scenario kept its width. The
+  row wraps now, as the top bar does in a narrow window, and the scenario is sized by what it holds, so
+  that the line breaks before it rather than through it. The tools, on a line of their own, stand at
+  the right, where Stop is at every width. Until 12 December this was hidden by the fault above it,
+  which left a talk in such a window with nothing on show.
 - **Presenting steps by hand.** Click, Space, Enter or → goes on; ← goes back; Home and End go to the
   first and the last step; Esc leaves. There is no auto-play and no loop. The page asks to fill the
   screen and, when the browser will not allow it, presents in the window.
