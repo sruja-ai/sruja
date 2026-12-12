@@ -173,6 +173,19 @@ describe('the look as a system', () => {
     ).toEqual(['x.css: .app--presenting { grid-template-rows: minmax(0, 1fr) }', 'x.css: .app.app--presenting { grid-template-rows: auto auto auto }'])
   })
 
+  it('lets the first row of the bar of a talk go on to a second line, so that nothing in it is written over anything else', () => {
+    // The scenario is sized by what it holds, so that the line breaks before the hint or the tools where they do not fit, and the
+    // tools, on a line of their own, stand at the right. Until 12 December the box round the scenario shrank while the scenario kept
+    // its width, and the line of keys stood over it in a window under 980 with the legend on.
+    const said = Object.entries(sheets).flatMap(([path, css]) => declarations(css ?? '', path.split('/').pop() ?? path))
+    const says = (selector: string, property: string, value: string) => said.some((rule) => rule.selector === selector && rule.property === property && rule.value === value)
+
+    expect(says('.present__row', 'flex-wrap', 'wrap')).toBe(true)
+    expect(says('.present__flow', 'flex', '1 1 auto')).toBe(true)
+    expect(says('.present__flow .text-input', 'min-width', '0')).toBe(true)
+    expect(says('.present__tools', 'margin-left', 'auto')).toBe(true)
+  })
+
   it('draws an icon at one of four sizes', () => {
     const found = Object.entries(components).flatMap(([path, text]) =>
       [...(text ?? '').matchAll(/size=\{(\d+)\}/g)].filter(([, size]) => !ICON_SIZES.includes(Number(size)) && !MARKS_ON_A_BLOCK.test(path)).map(() => path),

@@ -1413,16 +1413,19 @@ select.text-input {
 
 .present__row {
   display: flex;
+  /* What the line has no room for goes on to the next one, as the top bar's does in a narrow window, and is never written over what is before it. */
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-12);
   min-width: 0;
 }
 
+/* Sized by what it holds, so that the line breaks before it where it does not fit, and it takes the room left where it does. */
 .present__flow {
   display: flex;
   align-items: center;
   gap: var(--space-8);
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
 }
 
@@ -1435,6 +1438,8 @@ select.text-input {
 .present__flow .text-input {
   width: auto;
   max-width: 300px;
+  /* It gives way only in a bar too narrow for its own row, where it would otherwise run past the bar. */
+  min-width: 0;
   height: var(--control-m);
   font-weight: var(--weight-semibold);
 }
@@ -1466,6 +1471,8 @@ select.text-input {
 .present__tools {
   display: flex;
   flex: none;
+  /* On a line of their own, where the first row had not room for them, they stand at the right as they do on one with the rest. */
+  margin-left: auto;
 }
 
 .present__caption {
