@@ -10,12 +10,25 @@ import { useUi } from '../state/ui.ts'
 import { openOf, summariesOf, viewToShow, without } from './diagrams.ts'
 import type { Start } from '../state/diagrams.ts'
 import { packRefsOf, tellLeftOut } from './importExport.ts'
+import { sharedLinkIn } from './share.ts'
 import { adoptEarlierSave, blockCount, loadSaved, newDiagramId, previousSaved, saveSaved, serializeSaved, stashUnreadable, UNTITLED_DIAGRAM } from './storage.ts'
 import type { Prefs, Saved, StorageLike, Stop, StoredDiagram } from './storage.ts'
 import { UNREADABLE_KEY } from './storage.ts'
 
 /** What the app starts from: the open diagram, where its view was left, the list of diagrams, and a few preferences. */
 export type Startup = Start & { prefs: Prefs }
+
+/**
+ * Opens the diagram that a shared link in the page's address names, and then calls `clear`, which takes the link out of
+ * the address: a reload finds the diagram among those kept in this browser, and the key is left in no history. Says
+ * whether a link was there. One that opens nothing is said of by the opening, and stays in the address to be tried again.
+ */
+export async function followSharedLink(hash: string, clear: () => void): Promise<boolean> {
+  const link = sharedLinkIn(hash)
+  if (!link) return false
+  await useDiagrams.getState().openShared(link, clear)
+  return true
+}
 
 const fresh = (prefs: Prefs = {}): Startup => ({ id: newDiagramId(), name: UNTITLED_DIAGRAM, viewport: null, listing: [], prefs })
 

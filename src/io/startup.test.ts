@@ -10,7 +10,7 @@ import { useUi } from '../state/ui.ts'
 import { storedDiagram, upsert } from './diagrams.ts'
 import { DEFAULT_VIEWPORT, PREVIOUS_KEY, STORAGE_KEY, UNREADABLE_KEY, parseSaved, serializeSaved } from './storage.ts'
 import type { Prefs, Saved, StorageLike, StoredDiagram } from './storage.ts'
-import { restore } from './startup.ts'
+import { followSharedLink, restore } from './startup.ts'
 
 /** A stand-in for the browser's local storage. */
 function fakeStorage(): StorageLike {
@@ -264,5 +264,26 @@ describe('the steps kept with the tab', () => {
     keepUndo('d1', { past: [], future: [] })
     await restore(storage)
     expect(useDiagram.getState().history.past).toEqual([])
+  })
+})
+
+describe('a link that was followed to this page', () => {
+  it('is opened, and then taken out of the address', async () => {
+    const openShared = vi.spyOn(useDiagrams.getState(), 'openShared').mockResolvedValue(undefined)
+    const clear = vi.fn()
+
+    expect(await followSharedLink(`#s=abcdefghijklmnop&k=${'k'.repeat(43)}`, clear)).toBe(true)
+
+    expect(openShared).toHaveBeenCalledWith({ id: 'abcdefghijklmnop', key: 'k'.repeat(43) }, clear)
+  })
+
+  it('is nothing to do where the address names no link', async () => {
+    const openShared = vi.spyOn(useDiagrams.getState(), 'openShared').mockResolvedValue(undefined)
+    const clear = vi.fn()
+
+    expect(await followSharedLink('', clear)).toBe(false)
+    expect(await followSharedLink('#old', clear)).toBe(false)
+    expect(openShared).not.toHaveBeenCalled()
+    expect(clear).not.toHaveBeenCalled()
   })
 })

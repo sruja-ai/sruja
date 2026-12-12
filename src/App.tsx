@@ -2,7 +2,8 @@ import { ReactFlowProvider } from '@xyflow/react'
 import { useEffect, useState } from 'react'
 import { Canvas } from './canvas/Canvas.tsx'
 import { useShortcuts } from './canvas/keyboard.ts'
-import { restore } from './io/startup.ts'
+import { sharedLinkIn } from './io/share.ts'
+import { followSharedLink, restore } from './io/startup.ts'
 import { DetailDialog } from './panels/DetailDialog.tsx'
 import { ExportDialog } from './panels/ExportDialog.tsx'
 import { Inspector } from './panels/Inspector.tsx'
@@ -27,6 +28,8 @@ import './panels/panels.css'
 
 // Read once, so React's development double-invocation of effects cannot restore twice.
 const startup = restore()
+// Whether this page was reached by following a link to a shared diagram, read once for the same reason.
+const following = sharedLinkIn(window.location.hash) !== null
 
 export function App() {
   const [ready, setReady] = useState(false)
@@ -42,11 +45,13 @@ export function App() {
 
   useEffect(() => {
     let live = true
-    void startup.then((result) => {
+    void startup.then(async (result) => {
       if (!live) return
       useUi.setState(uiPrefsOf(result.prefs))
       const { prefs: _preferences, ...open } = result
       useDiagrams.getState().adopt(open)
+      // A link that was followed is opened before anything is shown: its diagram is what the person came for.
+      if (following) await followSharedLink(window.location.hash, () => history.replaceState(history.state, '', location.pathname + location.search))
       setReady(true)
     })
     return () => {
@@ -61,7 +66,7 @@ export function App() {
   if (!ready) {
     return (
       <div className="app app--loading">
-        <div className="app__loading">Restoring your diagram…</div>
+        <div className="app__loading">{following ? 'Opening the shared diagram…' : 'Restoring your diagram…'}</div>
         <Toasts />
       </div>
     )
