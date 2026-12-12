@@ -1,0 +1,287 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { seal } from '../io/shareCrypto.ts'
+import { shareFetchIs, shareServiceIs, sharedLinkIn } from '../io/share.ts'
+import { shareOf } from '../io/shareRecords.ts'
+import type { StorageLike } from '../io/storage.ts'
+import { edge, model, node } from '../testing/fixtures.ts'
+import { fakeShareService } from '../testing/shareService.ts'
+import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
+import type { ShareOutcome } from './diagrams.ts'
+import { createInitialState, useDiagram } from './store.ts'
+import { useUi } from './ui.ts'
+import { useUndoStorage } from './undoKeeper.ts'
+
+/*
+ * A link is made from the open diagram and opened in another browser, with the real share service in between: run
+ * without a Worker, on a bucket that is a map (testing/shareService.ts), and reached without a line.
+ */
+
+const PAGE = 'https://sruja.ai/'
+const orders = () => model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1', {}, 'e1')])
+const LINK = /^https:\/\/sruja\.ai\/#s=[A-Za-z0-9_-]{16}&k=[A-Za-z0-9_-]{43}$/
+
+function fakeStorage(): StorageLike {
+  const entries = new Map<string, string>()
+  return {
+    getItem: (key) => entries.get(key) ?? null,
+    setItem: (key, value) => void entries.set(key, value),
+    removeItem: (key) => void entries.delete(key),
+  }
+}
+
+let storage: StorageLike
+let service: ReturnType<typeof fakeShareService>
+const now = () => useDiagrams.getState()
+const clear = vi.fn()
+const lastToast = () => useUi.getState().toasts.at(-1)
+
+const linkOf = (made: ShareOutcome): string => {
+  if (!made.ok) throw new Error(`No link was made: ${made.reason}`)
+  return made.link
+}
+
+/**
+ * This app with nothing kept and nothing open, as in another browser, returning where it keeps things. The service is
+ * where it was. It is named as the two it uses are, because the linter holds those to be asked from something so named.
+ */
+function useEmptyBrowser(): StorageLike {
+  const fresh = fakeStorage()
+  useDiagramStorage(fresh)
+  useUndoStorage(fakeStorage())
+  useDiagrams.setState(createDiagramsState(), true)
+  useDiagram.setState(createInitialState(), true)
+  useUi.setState({ toasts: [] })
+  return fresh
+}
+
+const openOrders = async () => {
+  await now().importModel(orders(), 'Orders')
+}
+
+beforeEach(() => {
+  service = fakeShareService()
+  shareServiceIs('https://share.example')
+  shareFetchIs(service.answer)
+  storage = useEmptyBrowser()
+  clear.mockClear()
+})
+
+afterEach(() => {
+  shareServiceIs(null)
+  shareFetchIs(fetch)
+  vi.unstubAllGlobals()
+})
+
+describe('making a link to the open diagram', () => {
+  it('sends the diagram sealed, and gives back a link that carries the key', async () => {
+    await openOrders()
+
+    const made = await now().share(null, PAGE)
+
+    expect(made).toMatchObject({ ok: true, remembered: true })
+    expect(linkOf(made)).toMatch(LINK)
+    // The service holds sealed bytes and nothing else: not the diagram, and not the word that changes the share.
+    const kept = [...service.objects.values()]
+    expect(kept).toHaveLength(1)
+    expect(new TextDecoder().decode(kept[0]?.body)).not.toContain('Orders')
+    expect(JSON.stringify(kept[0]?.customMetadata)).not.toContain(shareOf(now().id, storage)?.word)
+  })
+
+  it('opens in another browser from the link alone, as a new diagram', async () => {
+    await openOrders()
+    const made = await now().share(null, PAGE)
+    storage = useEmptyBrowser()
+
+    await now().openShared(sharedLinkIn(new URL(linkOf(made)).hash)!, clear)
+
+    expect(now().name).toBe('Orders')
+    expect(useDiagram.getState().model.nodes.map((n) => n.id)).toEqual(['svc1', 'db1'])
+    expect(useDiagram.getState().model.edges.map((e) => e.id)).toEqual(['e1'])
+    expect(now().listing).toHaveLength(1)
+    expect(lastToast()).toMatchObject({ tone: 'success', message: 'Opened "Orders" from a shared link: 2 blocks, 1 connection.' })
+  })
+
+  it("takes the link out of the page's address once its diagram is open", async () => {
+    await openOrders()
+    const made = await now().share(null, PAGE)
+    storage = useEmptyBrowser()
+
+    await now().openShared(sharedLinkIn(new URL(linkOf(made)).hash)!, clear)
+
+    expect(clear).toHaveBeenCalledOnce()
+  })
+
+  it('brings every diagram a block opens, with the blocks still opening them', async () => {
+    await now().importModel(model([node('svc1', 'service')]), 'Orders')
+    await now().startDetail('svc1', 'Orders inside', false)
+    await now().open(now().listing[0]!.id)
+    const made = await now().share(null, PAGE)
+    storage = useEmptyBrowser()
+
+    await now().openShared(sharedLinkIn(new URL(linkOf(made)).hash)!, clear)
+
+    expect(now().listing.map((diagram) => diagram.name)).toEqual(['Orders', 'Orders inside'])
+    expect(useDiagram.getState().model.nodes[0]?.opens).toBe(now().listing[1]?.id)
+  })
+
+  it('keeps the same link when the diagram is shared again after a change', async () => {
+    await openOrders()
+    const first = linkOf(await now().share(null, PAGE))
+    await useDiagram.getState().replace(model([node('svc1', 'service'), node('queue1', 'queue')]))
+
+    const second = await now().share(null, PAGE)
+
+    expect(linkOf(second)).toBe(first)
+    storage = useEmptyBrowser()
+    await now().openShared(sharedLinkIn(new URL(first).hash)!, clear)
+    expect(useDiagram.getState().model.nodes.map((n) => n.id)).toEqual(['svc1', 'queue1'])
+  })
+
+  it('is remembered only where the browser can keep it', async () => {
+    await openOrders()
+    const kept = storage.setItem.bind(storage)
+    storage.setItem = (key, value) => {
+      if (key === 'sruja:shares') throw new Error('full')
+      kept(key, value)
+    }
+
+    const made = await now().share(null, PAGE)
+
+    expect(made).toMatchObject({ ok: true, remembered: false })
+    expect(shareOf(now().id, storage)).toBeNull()
+    // The link works all the same.
+    storage = useEmptyBrowser()
+    await now().openShared(sharedLinkIn(new URL(linkOf(made)).hash)!, clear)
+    expect(now().name).toBe('Orders')
+  })
+
+  it('is not sent when the diagram is more than a share may hold', async () => {
+    await now().importModel(model(Array.from({ length: 3000 }, (_, at) => node(`svc${at}`, 'service', { notes: 'x'.repeat(200) }))), 'Huge')
+
+    expect(await now().share(null, PAGE)).toEqual({ ok: false, reason: 'size' })
+    expect(service.objects.size).toBe(0)
+  })
+
+  it("gives the service's reason when it keeps nothing, and remembers no link", async () => {
+    await openOrders()
+    service = fakeShareService({ UPLOADS: { limit: async () => ({ success: false }) } })
+    shareFetchIs(service.answer)
+
+    expect(await now().share(null, PAGE)).toEqual({ ok: false, reason: 'often' })
+    expect(shareOf(now().id, storage)).toBeNull()
+  })
+
+  it('carries the proof of a person where the service asks for it', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true }))))
+    service = fakeShareService({ TURNSTILE_SITE_KEY: '0x4AAA', TURNSTILE_SECRET_KEY: '0x4BBB' })
+    shareFetchIs(service.answer)
+    await openOrders()
+
+    expect(await now().share(null, PAGE)).toEqual({ ok: false, reason: 'proof' })
+    expect((await now().share('a-proof', PAGE)).ok).toBe(true)
+  })
+
+  it('says what would be shared now, so that a sheet can tell whether its link is out of date', async () => {
+    await openOrders()
+    const before = now().toShare()
+
+    await useDiagram.getState().replace(model([node('svc1', 'service'), node('queue1', 'queue')]))
+
+    expect(now().toShare().of).not.toBe(before.of)
+    expect(before.size).toBeGreaterThan(100)
+    // A link just made is for what would be shared now.
+    await now().share(null, PAGE)
+    expect(shareOf(now().id, storage)?.of).toBe(now().toShare().of)
+  })
+
+  it('is not made where no service is set up', async () => {
+    await openOrders()
+    shareServiceIs('')
+
+    expect(await now().share(null, PAGE)).toEqual({ ok: false, reason: 'no-answer' })
+  })
+})
+
+describe('stopping a link', () => {
+  it('takes the share away from the service, and is forgotten here', async () => {
+    await openOrders()
+    await now().share(null, PAGE)
+
+    expect(await now().stopSharing()).toEqual({ ok: true })
+
+    expect(shareOf(now().id, storage)).toBeNull()
+    expect(service.objects.size).toBe(0)
+  })
+
+  it('is as good as done where no link was made', async () => {
+    expect(await now().stopSharing()).toEqual({ ok: true })
+  })
+
+  it('is not forgotten where the service will not take the share away', async () => {
+    await openOrders()
+    await now().share(null, PAGE)
+    // The share was replaced from elsewhere, under another word.
+    const kept = [...service.objects.values()][0]
+    if (kept) kept.customMetadata.edit = '0'.repeat(64)
+
+    expect(await now().stopSharing()).toEqual({ ok: false, reason: 'word' })
+    expect(shareOf(now().id, storage)).not.toBeNull()
+  })
+
+  it('is forgotten with its diagram, and the share is left where it is', async () => {
+    await openOrders()
+    await now().share(null, PAGE)
+    const id = now().id
+
+    await now().remove(id)
+
+    expect(shareOf(id, storage)).toBeNull()
+    expect(service.objects.size).toBe(1)
+  })
+})
+
+describe('a link that opens nothing', () => {
+  const said = (message: string) => expect(lastToast()).toMatchObject({ tone: 'error', message })
+
+  it('says so where the share is not there, and leaves the link in the address to be tried again', async () => {
+    await now().openShared({ id: 'abcdefghijklmnop', key: 'k'.repeat(43) }, clear)
+
+    said('This link opens nothing. The share may have run out, or been stopped.')
+    expect(clear).not.toHaveBeenCalled()
+    expect(now().listing).toEqual([])
+  })
+
+  it('says so where the service does not answer', async () => {
+    shareFetchIs(async () => {
+      throw new TypeError('no line')
+    })
+
+    await now().openShared({ id: 'abcdefghijklmnop', key: 'k'.repeat(43) }, clear)
+
+    said('The share service did not answer. Try the link again in a moment.')
+    expect(clear).not.toHaveBeenCalled()
+  })
+
+  it('says so where the key does not open what is there', async () => {
+    await openOrders()
+    const link = sharedLinkIn(new URL(linkOf(await now().share(null, PAGE))).hash)!
+    storage = useEmptyBrowser()
+
+    await now().openShared({ ...link, key: 'k'.repeat(43) }, clear)
+
+    said('The link is not whole: its key does not open what was shared. Ask for the link again.')
+    expect(clear).not.toHaveBeenCalled()
+    expect(now().listing).toEqual([])
+  })
+
+  it('says so where what is there is not a diagram, and changes nothing', async () => {
+    const sealed = await seal(new TextEncoder().encode('a note that is not a diagram'))
+    await service.answer(`https://share.example/s/abcdefghijklmnop`, { method: 'PUT', headers: { 'X-Sruja-Edit': 'w'.repeat(43) }, body: sealed.bytes })
+
+    await now().openShared({ id: 'abcdefghijklmnop', key: sealed.key }, clear)
+
+    said('What was shared is not a diagram this app can open. Nothing was changed.')
+    expect(clear).not.toHaveBeenCalled()
+    expect(now().listing).toEqual([])
+  })
+})

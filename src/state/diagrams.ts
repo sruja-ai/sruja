@@ -2,6 +2,12 @@ import { create } from 'zustand'
 import type { Viewport } from '@xyflow/react'
 import { downloadDiagrams, importDiagram, tellLeftOut } from '../io/importExport.ts'
 import type { ImportResult } from '../io/importExport.ts'
+import { endShare, fetchShare, linkTo, newShareId, newShareWord, sendShare, whyNot } from '../io/share.ts'
+import type { Refusal, SharedLink } from '../io/share.ts'
+import { seal, unseal } from '../io/shareCrypto.ts'
+import { SHARE_MAX_BYTES } from '../io/shareProtocol.ts'
+import { forgetShare, mark, noteShare, shareOf } from '../io/shareRecords.ts'
+import type { ShareRecord } from '../io/shareRecords.ts'
 import {
   duplicated,
   linkedDiagrams,
@@ -43,6 +49,12 @@ import { useUi } from './ui.ts'
 export type Start = { id: string; name: string; viewport: Viewport | null; listing: DiagramSummary[]; trail?: Stop[] }
 
 export type { Stop }
+
+/** What came of making a link: the link and when it stops working, or the service's reason for keeping nothing. */
+export type ShareOutcome = { ok: true; link: string; expiresAt: string; /** Whether this browser will know the link again. */ remembered: boolean } | { ok: false; reason: Refusal }
+
+/** What came of stopping a link. */
+export type StopOutcome = { ok: true } | { ok: false; reason: Refusal }
 
 /** How a diagram is put on screen when it is opened or gone back to. */
 type Arrival = {
@@ -86,6 +98,18 @@ export type DiagramsState = Start & {
   importFile: (file: File) => Promise<boolean>
   /** Offers the open diagram as a file to download, with every diagram its blocks open. */
   saveAs: () => void
+  /**
+   * Puts the open diagram on the share service, sealed in this browser: as a new share, or in place of the one this
+   * diagram already has, so that its link stays the same. `proof` is what the service asked for, where it asks.
+   * `page` is the address of this page, which the link is built on.
+   */
+  share: (proof: string | null, page: string) => Promise<ShareOutcome>
+  /** Takes away the share the open diagram was given, on the word kept for it. */
+  stopSharing: () => Promise<StopOutcome>
+  /** What would be shared now: a mark of it, which changes with the diagram, and how large it is in bytes. */
+  toShare: () => { of: string; size: number }
+  /** Opens what a shared link holds, as new diagrams, and then calls `clear`: the link is taken out of the page's address. */
+  openShared: (link: SharedLink, clear: () => void) => Promise<void>
 }
 
 /** The storage the diagrams are kept in. Swapped for a stand-in by tests. */
@@ -175,6 +199,11 @@ export function createDiagramsState(): DiagramsState {
     return { saved: upsert(saved, diagram), diagram }
   }
 
+  // What a downloaded file holds, each diagram with its name: the open diagram, and every diagram its blocks open.
+  // A share is put on the service as this, and sealed as it is.
+  const sharedText = (): string =>
+    JSON.stringify({ diagrams: linkedDiagrams(settled(), current().id).map(({ id, name, model }) => ({ id, name, model })) })
+
   // A file of one diagram: it is named after the file, without the file's ending.
   async function importOne(model: Model, file: File): Promise<string> {
     await current().importModel(model, file.name.replace(/\.[^.]+$/, ''))
@@ -184,7 +213,8 @@ export function createDiagramsState(): DiagramsState {
   // A file that holds several diagrams has blocks in one opening another. Every diagram is given a
   // new id, and every link is made to point at the diagram as it is now, so nothing collides with
   // what is kept here and the links still hold. The diagrams keep the names they were saved with.
-  async function importMany(result: Extract<ImportResult, { ok: true }>, filename: string): Promise<string> {
+  // A share is put on the service in this shape, so it is opened the same way, from wherever it came.
+  async function importMany(result: Extract<ImportResult, { ok: true }>, filename: string, from = ''): Promise<string> {
     const entries = [{ id: result.id, name: result.name, model: result.model }, ...result.others]
     const asSaved = entries.map((entry) => storedDiagram(entry.model, DEFAULT_VIEWPORT, { id: entry.id, name: entry.name }))
     const fresh = reidentified(asSaved, new Map(entries.map((entry) => [entry.id, newDiagramId()])))
@@ -200,7 +230,18 @@ export function createDiagramsState(): DiagramsState {
     await show(main.model, main, saved)
     const blocks = made.reduce((sum, diagram) => sum + diagram.model.nodes.length, 0)
     const connections = made.reduce((sum, diagram) => sum + diagram.model.edges.length, 0)
-    return `Opened "${filename}": ${count(made.length, 'diagram')}, ${count(blocks, 'block')}, ${count(connections, 'connection')}.`
+    const what = made.length === 1 ? `${count(blocks, 'block')}, ${count(connections, 'connection')}` : `${count(made.length, 'diagram')}, ${count(blocks, 'block')}, ${count(connections, 'connection')}`
+    return `Opened "${filename}"${from}: ${what}.`
+  }
+
+  // Says what was opened and what was left out of it. It is said once the diagram is on screen: what was said about
+  // the one before goes with that one.
+  const tellOpened = (source: string, opened: string, result: Extract<ImportResult, { ok: true }>): void => {
+    useUi.getState().toast('success', opened)
+    // A pack it lists that this copy of the app cannot run is named, so its blocks are not a surprise.
+    for (const leftOut of result.leftOut) useUi.getState().toast('info', describeLeftOut(leftOut))
+    tellLeftOut(source, result.warnings)
+    tellOverlapping(useDiagram.getState().model)
   }
 
   return {
@@ -309,6 +350,8 @@ export function createDiagramsState(): DiagramsState {
       const before = settled()
       const name = before.diagrams.find((diagram) => diagram.id === id)?.name
       const { saved: withoutIt, openNext } = without(before, id)
+      // What this browser knew of its link goes too. The share stays where it is until its time runs out.
+      forgetShare(id, storage())
       // No block anywhere goes on opening a diagram that is gone.
       const { saved, lost } = unlinked(withoutIt, id)
       // A diagram that was on the way to this one is no longer a way back, and neither is anything that was opened from it.
@@ -366,17 +409,69 @@ export function createDiagramsState(): DiagramsState {
       }
 
       const opened = result.others.length === 0 ? await importOne(result.model, file) : await importMany(result, file.name)
-      useUi.getState().toast('success', opened)
-      // A pack the file lists that this copy of the app cannot run is named, so its blocks are not a surprise.
-      for (const leftOut of result.leftOut) useUi.getState().toast('info', describeLeftOut(leftOut))
-      tellLeftOut(file.name, result.warnings)
-      tellOverlapping(useDiagram.getState().model)
+      tellOpened(file.name, opened, result)
       return true
     },
 
     saveAs: () => {
       const saved = settled()
       downloadDiagrams(linkedDiagrams(saved, current().id), current().name)
+    },
+
+    toShare: () => {
+      const text = sharedText()
+      return { of: mark(text), size: new TextEncoder().encode(text).byteLength }
+    },
+
+    share: async (proof, page) => {
+      const { id } = current()
+      const text = sharedText()
+      const plain = new TextEncoder().encode(text)
+      // Said here, with the reason, rather than by the service after sending half a megabyte for nothing.
+      if (plain.byteLength > SHARE_MAX_BYTES) return { ok: false, reason: 'size' }
+      // A diagram that was shared before keeps its share, and so its link.
+      const had = shareOf(id, storage())
+      const name = had?.id ?? newShareId()
+      const word = had?.word ?? newShareWord()
+      const sealed = await seal(plain, had?.key)
+      const sent = await sendShare({ id: name, bytes: sealed.bytes, word }, proof)
+      if (!sent.ok) return sent
+
+      const record: ShareRecord = { id: name, key: sealed.key, word, expiresAt: sent.value.expiresAt, of: mark(text) }
+      return { ok: true, link: linkTo(page, record), expiresAt: record.expiresAt, remembered: noteShare(id, record, storage()) }
+    },
+
+    stopSharing: async () => {
+      const { id } = current()
+      const had = shareOf(id, storage())
+      if (!had) return { ok: true }
+      const ended = await endShare(had.id, had.word)
+      if (!ended.ok) return ended
+      forgetShare(id, storage())
+      return { ok: true }
+    },
+
+    openShared: async (link, clear) => {
+      // Each is said here, where the person is waiting for a diagram: nothing else can say why none came.
+      const fetched = await fetchShare(link.id)
+      if (!fetched.ok) {
+        useUi.getState().toast('error', whyNot(fetched.reason, 'open'))
+        return
+      }
+      const opened = await unseal(fetched.value, link.key)
+      if (!opened.ok) {
+        useUi.getState().toast('error', 'The link is not whole: its key does not open what was shared. Ask for the link again.')
+        return
+      }
+      const result = await importDiagram(new TextDecoder().decode(opened.plain))
+      if (!result.ok) {
+        useUi.getState().toast('error', 'What was shared is not a diagram this app can open. Nothing was changed.', { detail: result.errors.slice(0, 4).join('\n') })
+        return
+      }
+      // What was shared names its diagram. What does not is opened as "Untitled diagram", as an empty app is.
+      const title = result.name || UNTITLED_DIAGRAM
+      tellOpened(title, await importMany(result, title, ' from a shared link'), result)
+      clear()
     },
   }
 }
