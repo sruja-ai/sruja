@@ -594,6 +594,48 @@ select.text-input {
   padding-top: var(--space-4);
 }
 
+/* What the review does not check: small and quiet, under the questions, and always open. */
+.review__limits {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding-top: var(--space-12);
+  border-top: 1px solid var(--line);
+  font-size: var(--text-s);
+  line-height: var(--leading-body);
+  color: var(--ink-500);
+}
+
+.review__limits p,
+.review__limits dl,
+.review__limits ul,
+.review__limits dd {
+  margin: 0;
+}
+
+.review__limits dl,
+.review__limits ul {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.review__limits ul {
+  list-style: none;
+}
+
+.review__limits dl > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.review__limits dt {
+  font-weight: var(--weight-semibold);
+  color: var(--ink-700);
+}
+
 /* One question. The coloured bar on the left says how serious it is. */
 /* The card's words, and under them the list of what it is about when there are several. */
 .finding {
