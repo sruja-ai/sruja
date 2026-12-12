@@ -7,6 +7,8 @@ import type { Tool } from '../state/ui.ts'
  * Someone typing a name with a capital, as the B of "BigQuery", presses Shift for its first letter
  * only. So a tool key is held for a moment: when a letter follows at once, the tool stays as it was
  * and the search opens with both letters. Anything else means the tool.
+ *
+ * Last, whose key an arrow key is: the canvas's, which moves what is chosen, or that of the control focused.
  */
 
 /** The letter, pressed with Shift, that chooses each tool. */
@@ -36,4 +38,20 @@ export function keyWhileHeld(key: string, shift: boolean, at: number, held: Held
   if (command || at - held.at > TYPING_GAP) return 'commit'
   if (shift && TOOL_KEYS[key.toLowerCase()] !== undefined) return 'tool'
   return PART_OF_A_NAME.test(key) ? 'word' : 'commit'
+}
+
+/** The controls that move with the arrow keys themselves: a tab goes to the next tab, a menu item to the next row. */
+const MOVED_WITH_ARROWS = '[role="tab"], [role="menuitem"], [role="radio"], [role="option"]'
+
+/** The least of a focused element that is needed here: what it is inside. A stand-in with the same call can be given. */
+export type Focused = { closest(selectors: string): unknown }
+
+/**
+ * Whether an arrow key pressed with this focused is for it and not for the canvas. The canvas moves what is chosen
+ * with the arrow keys wherever the focus is, and sees each key before anything else does. Until 12 December it took
+ * the key from a tab as well, so with a block chosen the tabs of the right panel could not be moved between, the block
+ * moved instead, and since only the tab that is open is a stop for Tab, the others could not be reached at all.
+ */
+export function arrowsAreFor(focused: Focused | null): boolean {
+  return focused?.closest(MOVED_WITH_ARROWS) != null
 }

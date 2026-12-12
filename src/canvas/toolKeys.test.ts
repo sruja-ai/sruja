@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { SHORTCUTS } from '../panels/shortcuts.ts'
 import type { Tool } from '../state/ui.ts'
-import { TYPING_GAP, TOOL_KEYS, keyWhileHeld, toolShortcut } from './toolKeys.ts'
+import { TYPING_GAP, TOOL_KEYS, arrowsAreFor, keyWhileHeld, toolShortcut } from './toolKeys.ts'
 
 const TOOLS = ['select', 'hand', 'connect', 'box'] as const satisfies readonly Tool[]
 
@@ -44,5 +44,23 @@ describe('a key pressed while a tool key is held', () => {
     expect(keyWhileHeld('c', false, 1100, held, true)).toBe('commit')
     expect(keyWhileHeld('i', false, 1000 + TYPING_GAP, held)).toBe('word')
     expect(keyWhileHeld('i', false, 1000 + TYPING_GAP + 1, held)).toBe('commit')
+  })
+})
+
+describe('an arrow key pressed with something focused', () => {
+  /** What is focused, by what it is inside, as the question is asked of it. */
+  const focusedIn = (inside: string | null) => ({ closest: (selectors: string) => (inside !== null && selectors.includes(inside) ? {} : null) })
+
+  it('is for a tab, a menu item, a radio or an option, each of which moves with it', () => {
+    for (const role of ['[role="tab"]', '[role="menuitem"]', '[role="radio"]', '[role="option"]']) {
+      expect(arrowsAreFor(focusedIn(role)), role).toBe(true)
+    }
+  })
+
+  it("is for the canvas on anything else, as a block or a button is, and with nothing focused", () => {
+    expect(arrowsAreFor(focusedIn('.react-flow__node'))).toBe(false)
+    expect(arrowsAreFor(focusedIn('button'))).toBe(false)
+    expect(arrowsAreFor(focusedIn(null))).toBe(false)
+    expect(arrowsAreFor(null)).toBe(false)
   })
 })
