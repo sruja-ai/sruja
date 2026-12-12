@@ -34,6 +34,5 @@ export type Waiting = {
 }
 
 export const WAITING: readonly Waiting[] = [
-  { said: 'One database written by several services', rule: 'core-shared-database' },
   { said: 'A change written to a database and to a queue', rule: 'core-dual-write' },
 ]

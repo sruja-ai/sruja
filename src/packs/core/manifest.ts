@@ -13,6 +13,7 @@ import { jobUnwatched } from './rules/jobUnwatched.ts'
 import { loadBalancerOneInstance } from './rules/loadBalancerOneInstance.ts'
 import { noTimeout } from './rules/noTimeout.ts'
 import { retryAmplification } from './rules/retryAmplification.ts'
+import { sharedDatabase } from './rules/sharedDatabase.ts'
 import { streamStalls } from './rules/streamStalls.ts'
 import { queueNoDeadLetter } from './rules/queueNoDeadLetter.ts'
 import { queueSingleConsumer } from './rules/queueSingleConsumer.ts'
@@ -233,6 +234,7 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
     dbNoBackup,
     fileStoreOneCopy,
     dbNoCache,
+    sharedDatabase,
     cacheNoExpiry,
     cacheOneInstance,
     queueSingleConsumer,
