@@ -9,12 +9,13 @@ describe('groupPalette', () => {
     const groups = groupPalette([core]).map(([category, entries]) => [category, entries.map((entry) => entry.type)])
 
     expect(groups).toEqual([
-      ['Compute', ['service']],
-      ['Data', ['database', 'cache']],
+      ['Compute', ['service', 'job']],
+      ['Data', ['database', 'fileStore', 'cache']],
       ['Messaging', ['queue']],
       ['Traffic', ['loadBalancer']],
       ['People', ['user']],
       ['External', ['externalSystem']],
+      ['Clients', ['client']],
       ['Containers', ['group']],
       ['Annotations', ['note']],
     ])
@@ -32,12 +33,13 @@ describe('groupPalette', () => {
     }
 
     expect(groupPalette([core, extra]).map(([category, entries]) => [category, entries.map((entry) => entry.type)])).toEqual([
-      ['Compute', ['service', 'cruncher']],
-      ['Data', ['database', 'cache', 'archive']],
+      ['Compute', ['service', 'job', 'cruncher']],
+      ['Data', ['database', 'fileStore', 'cache', 'archive']],
       ['Messaging', ['queue']],
       ['Traffic', ['loadBalancer']],
       ['People', ['user']],
       ['External', ['externalSystem']],
+      ['Clients', ['client']],
       ['Containers', ['group']],
       ['Annotations', ['note']],
     ])

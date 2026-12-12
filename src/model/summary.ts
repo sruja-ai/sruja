@@ -23,6 +23,8 @@ const summaries: Record<string, (props: Props) => string> = {
   queue: (props) => `${plural(count(props.consumers), 'consumer')} · ${props.deadLetter === true ? 'DLQ' : 'no DLQ'}`,
   loadBalancer: (props) => plural(count(props.instances), 'instance'),
   externalSystem: (props) => (props.owned === true ? 'run by us' : 'run by others'),
+  fileStore: (props) => [count(props.copies) === 1 ? '1 copy' : `${count(props.copies)} copies`, props.rebuildable === true ? 'can be made again' : null].filter(Boolean).join(' · '),
+  job: (props) => [props.restartable === true ? 'can start again' : null, props.watched === true ? 'watched' : null].filter(Boolean).join(' · '),
 }
 
 /**

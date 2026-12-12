@@ -214,7 +214,7 @@
         },
         "type": {
           "type": "string",
-          "description": "What kind of block this is. Known types: service, database, cache, queue, loadBalancer, user, externalSystem, group, note. \"group\" is a container for other blocks. Any other type loads as a generic block."
+          "description": "What kind of block this is. Known types: service, database, fileStore, cache, queue, loadBalancer, user, externalSystem, client, job, group, note. \"group\" is a container for other blocks. Any other type loads as a generic block."
         },
         "name": {
           "type": "string"
@@ -282,6 +282,25 @@
             "properties": {
               "props": {
                 "$ref": "#/$defs/props-database"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "fileStore"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "$ref": "#/$defs/props-fileStore"
               }
             }
           }
@@ -377,6 +396,44 @@
             "properties": {
               "props": {
                 "$ref": "#/$defs/props-externalSystem"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "client"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "$ref": "#/$defs/props-client"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "job"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "$ref": "#/$defs/props-job"
               }
             }
           }
@@ -581,6 +638,20 @@
         }
       }
     },
+    "props-fileStore": {
+      "type": "object",
+      "description": "Properties of this block or connection. A missing property takes the default for its type.",
+      "additionalProperties": true,
+      "properties": {
+        "copies": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "rebuildable": {
+          "type": "boolean"
+        }
+      }
+    },
     "props-cache": {
       "type": "object",
       "description": "Properties of this block or connection. A missing property takes the default for its type.",
@@ -636,6 +707,25 @@
       "additionalProperties": true,
       "properties": {
         "owned": {
+          "type": "boolean"
+        }
+      }
+    },
+    "props-client": {
+      "type": "object",
+      "description": "Properties of this block or connection. A missing property takes the default for its type.",
+      "additionalProperties": true,
+      "properties": {}
+    },
+    "props-job": {
+      "type": "object",
+      "description": "Properties of this block or connection. A missing property takes the default for its type.",
+      "additionalProperties": true,
+      "properties": {
+        "restartable": {
+          "type": "boolean"
+        },
+        "watched": {
           "type": "boolean"
         }
       }

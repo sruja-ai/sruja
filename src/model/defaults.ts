@@ -31,7 +31,7 @@ export function coreRef(model: Pick<Model, 'packs'>): PackRef {
 }
 
 /** Short prefixes, so ids read like "svc1" and "db2" in the file. Other types use their own name. */
-const ID_PREFIX: Record<string, string> = { service: 'svc', database: 'db', loadBalancer: 'lb', externalSystem: 'ext', group: GROUP_PREFIX }
+const ID_PREFIX: Record<string, string> = { service: 'svc', database: 'db', loadBalancer: 'lb', externalSystem: 'ext', client: 'app', fileStore: 'files', job: 'job', group: GROUP_PREFIX }
 
 /** A pack block with no prefix of its own borrows the one of the block it extends. */
 export function idPrefix(packs: readonly PackManifest[], type: string): string {

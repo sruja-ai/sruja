@@ -1,5 +1,6 @@
 import {
   Activity,
+  AppWindow,
   Archive,
   BookMarked,
   Box,
@@ -13,6 +14,7 @@ import {
   Cpu,
   Database,
   FileCode,
+  FolderOpen,
   FileUp,
   Gauge,
   Globe,
@@ -30,6 +32,7 @@ import {
   Server,
   SquareStack,
   StickyNote,
+  Timer,
   Table,
   UserCog,
   UserRound,
@@ -49,6 +52,10 @@ export const icons: Record<string, LucideIcon> = {
   loadBalancer: Network,
   externalSystem: Globe,
   user: UserRound,
+  client: AppWindow,
+  // Work that starts from a clock and ends when it is done.
+  job: Timer,
+  fileStore: FolderOpen,
   group: Group,
   note: StickyNote,
   patientRecordStore: HeartPulse,

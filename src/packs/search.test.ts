@@ -7,7 +7,7 @@ const packs = [core, healthcare]
 
 describe('finding a block', () => {
   it('lists every block when nothing is typed', () => {
-    expect(searchPalette(packs, '')).toHaveLength(11)
+    expect(searchPalette(packs, '')).toHaveLength(14)
   })
 
   it('finds the note by what it is, so that it can be added by typing on the canvas', () => {
@@ -29,8 +29,8 @@ describe('finding a block', () => {
   it('puts a block whose name begins with what was typed before ones that only hold it further in', () => {
     // Queue begins with q. Service, Load balancer and Note hold it in what they are for, in the palette's order.
     expect(searchPalette([core], 'q').map((entry) => entry.type)).toEqual(['queue', 'service', 'loadBalancer', 'note'])
-    // A word of "Load balancer" begins with ba; "Database" only holds it.
-    expect(searchPalette([core], 'ba').map((entry) => entry.type)).toEqual(['loadBalancer', 'database'])
+    // A word of "Load balancer" begins with ba; "Database" only holds it; "File store" only in what it is for.
+    expect(searchPalette([core], 'ba').map((entry) => entry.type)).toEqual(['loadBalancer', 'database', 'fileStore'])
   })
 })
 
@@ -39,11 +39,12 @@ describe('the palette groups', () => {
     const groups = groupPalette(packs, ['queue', 'database'])
 
     expect(groups[0]).toEqual(['Recently used', [expect.objectContaining({ type: 'queue' }), expect.objectContaining({ type: 'database' })]])
-    expect(groups.slice(1).map(([category]) => category)).toEqual(['Compute', 'Data', 'Messaging', 'Traffic', 'People', 'External', 'Containers', 'Annotations'])
+    expect(groups.slice(1).map(([category]) => category)).toEqual(['Compute', 'Data', 'Messaging', 'Traffic', 'People', 'External', 'Clients', 'Containers', 'Annotations'])
   })
 
   it('leaves the group out when nothing was used lately, or when what was used is no longer in a pack', () => {
-    expect(groupPalette(packs, []).map(([category]) => category)).toEqual(['Compute', 'Data', 'Messaging', 'Traffic', 'People', 'External', 'Containers', 'Annotations'])
-    expect(groupPalette(packs, ['gone-away']).map(([category]) => category)).toEqual(['Compute', 'Data', 'Messaging', 'Traffic', 'People', 'External', 'Containers', 'Annotations'])
+    const every = ['Compute', 'Data', 'Messaging', 'Traffic', 'People', 'External', 'Clients', 'Containers', 'Annotations']
+    expect(groupPalette(packs, []).map(([category]) => category)).toEqual(every)
+    expect(groupPalette(packs, ['gone-away']).map(([category]) => category)).toEqual(every)
   })
 })

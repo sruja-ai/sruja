@@ -7,8 +7,8 @@ import { retryWithoutBreaker } from './rules/retryWithoutBreaker.ts'
 import { singleInstanceService } from './rules/singleInstanceService.ts'
 
 /**
- * The built-in pack: seven blocks for a cloud backend system, the group that holds them, the note
- * that stands beside them, and five rules that ask the questions a design review should raise. It
+ * The built-in pack: ten blocks for a cloud backend system, the group that holds them, the note
+ * that stands beside them, and the rules that ask the questions a design review should raise. It
  * is always on.
  */
 /** Core has every part a pack can have, so code that is about core can use them without checking. */
@@ -17,13 +17,13 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
   name: 'Core cloud backend',
   version: '1.0.0',
   author: 'Sruja',
-  description: 'User, service, database, cache, queue, load balancer, external system and a note, with rules about timeouts, single points of failure, replicas, caches and retries.',
+  description: 'User, client app, service, job, database, file store, cache, queue, load balancer, external system and a note, with rules about timeouts, single points of failure, replicas, caches and retries.',
   licence: 'MIT',
   palette: [
     {
       type: 'service',
       label: 'Service',
-      description: 'A process you run that answers requests or works through jobs.',
+      description: 'A process you run that answers requests, or works through what a queue holds.',
       icon: 'service',
       colour: '#4F6BED',
       category: 'Compute',
@@ -48,6 +48,20 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
         { key: 'replicas', label: 'Replicas', type: 'number', min: 1, step: 1, hint: 'Copies of the data, including the primary.' },
         { key: 'backups', label: 'Backups', type: 'boolean', hint: 'Restorable backups are taken on a schedule.' },
         { key: 'stateful', label: 'Stateful', type: 'boolean', hint: 'Losing this block means losing data.' },
+      ],
+    },
+    {
+      type: 'fileStore',
+      label: 'File store',
+      description: 'Keeps files, not rows: videos, pictures, backups, the files a job hands over. Object storage or a shared disk.',
+      icon: 'fileStore',
+      colour: '#8B5E34',
+      category: 'Data',
+      tags: ['stores-data', 'stores-files'],
+      defaults: { copies: 1, rebuildable: false },
+      props: [
+        { key: 'copies', label: 'Copies', type: 'number', min: 1, step: 1, hint: 'How many copies of each file are kept, and in how many places.' },
+        { key: 'rebuildable', label: 'Can be made again', type: 'boolean', hint: 'Made from other data, and made again if lost: a video from its original, a report from a database.' },
       ],
     },
     {
@@ -111,6 +125,32 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
       tags: ['outside'],
       defaults: { owned: false },
       props: [{ key: 'owned', label: 'Owned by us', type: 'boolean', hint: 'Another team or company runs this system.' }],
+    },
+    {
+      type: 'client',
+      label: 'Client app',
+      description: "A program on each user's own device: a page in a browser, a phone app, a desktop program, a device.",
+      icon: 'client',
+      colour: '#7A8B2D',
+      category: 'Clients',
+      // Outside the system, like a person: there is one copy on each device, run by the person who has it. So nothing is asked of it
+      // as a service, and what it calls into the system is not asked about piling up behind it.
+      tags: ['outside'],
+      defaults: {},
+      props: [],
+    },
+    {
+      type: 'job',
+      label: 'Job',
+      description: 'Work that starts from a clock or a trigger and ends: a nightly run, a build, a training job.',
+      icon: 'job',
+      colour: '#A21CAF',
+      category: 'Compute',
+      defaults: { restartable: false, watched: false },
+      props: [
+        { key: 'restartable', label: 'Starts again', type: 'boolean', hint: 'A run that stops can be started again, and carries on from where it was or does nothing twice.' },
+        { key: 'watched', label: 'Watched', type: 'boolean', hint: 'Someone is told when a run fails or does not start.' },
+      ],
     },
     {
       type: 'group',
