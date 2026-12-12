@@ -116,6 +116,8 @@ describe('toFlowEdges', () => {
       { x: 320, y: 152 },
     ],
     label: null,
+    lines: [],
+    whole: true,
     badge: null,
   }
   const plain = { line: 'smooth', label: '', derived: true, route }

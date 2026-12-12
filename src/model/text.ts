@@ -134,6 +134,16 @@ function pieces(text: string, size: number, width: number): Piece[] {
 }
 
 /**
+ * A text with an ellipsis where its end had to be left out to be no wider than `width`. Nothing is
+ * left out where it already is that narrow.
+ */
+export function cutWithEllipsis(text: string, size: number, width: number): string {
+  let end = text
+  while (end !== '' && textWidth(`${end}…`, size) > width) end = [...end].slice(0, -1).join('').trimEnd()
+  return `${end}…`
+}
+
+/**
  * The lines a text breaks into within a width: as many words as fit on each, and never more than
  * `most`. What does not fit the last of them ends with an ellipsis. Where a line breaks at the
  * separator between two parts, the separator is left out, so that no line ends in a bare dot.
@@ -150,8 +160,24 @@ export function wrapText(text: string, size: number, width: number, most = Numbe
 
   if (lines.length <= most) return lines
   const kept = lines.slice(0, most)
-  let end = kept.at(-1) ?? ''
-  while (end !== '' && textWidth(`${end}…`, size) > width) end = [...end].slice(0, -1).join('').trimEnd()
-  kept[most - 1] = `${end}…`
+  kept[most - 1] = cutWithEllipsis(kept.at(-1) ?? '', size, width)
   return kept
+}
+
+/**
+ * The lines a text is set on within a width when no word may be broken, as on a connection, where
+ * a word in two reads as two: broken where a space comes, as `wrapText` does, and a word too wide
+ * for a line kept whole on a line of its own. Never more than `most` lines. Where words are left
+ * out, or a line is wider than the width because its one word is, that line ends with an ellipsis,
+ * and `whole` says so.
+ */
+export function wrapWholeWords(text: string, size: number, width: number, most: number): { lines: string[]; whole: boolean } {
+  if (text.trim() === '') return { lines: [], whole: true }
+
+  // Measured against a line no narrower than its widest word, no word is broken.
+  const widest = Math.max(...text.split(/\s+/).map((word) => textWidth(word, size)))
+  const all = wrapText(text, size, Math.max(width, widest))
+  const lines = all.length > most ? [...all.slice(0, most - 1), all.slice(most - 1).join(' ')] : all
+  const fits = (line: string) => textWidth(line, size) <= width
+  return { lines: lines.map((line) => (fits(line) ? line : cutWithEllipsis(line, size, width))), whole: lines.every(fits) }
 }

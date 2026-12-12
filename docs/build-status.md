@@ -78,7 +78,8 @@ guidelines unless another section is named.
     or take. Still open; two of the twenty met it.
   - **The words on a line** can land nearer the other line when two connections join the same pair,
     and can be hidden when a line passes behind a block. Still open, and seen again in the pictures
-    made for the evaluation.
+    made for the evaluation. Where the gap between two blocks is narrower than the words, they are
+    set on more lines, or stand over the two blocks; on a line that turns they can still be hidden.
   - **A store that only a job reads is not asked about read traffic**, and one whose reads do not
     grow with user traffic is: the rule decides by whether a cache is beside the reader.
   - **"takes" names the head of its arrow.** Still open.

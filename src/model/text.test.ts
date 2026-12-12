@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { textWidth, wrapText } from './text.ts'
+import { textWidth, wrapText, wrapWholeWords } from './text.ts'
 
 // At a size of 1, a width is in thousandths of the size: "a" is 575, "b" 635, a space 280 and the separator 300 wide.
 const ONE = 1
@@ -43,5 +43,28 @@ describe('wrapText', () => {
 
   it('gives nothing for a text of spaces', () => {
     expect(wrapText('   ', 13, 100)).toEqual([])
+  })
+})
+
+describe('wrapWholeWords', () => {
+  it('keeps a text that fits on one line as it is, and breaks at the spaces only, as wrapText does', () => {
+    expect(wrapWholeWords('orders', 13, 100, 3)).toEqual({ lines: ['orders'], whole: true })
+    expect(wrapWholeWords('aa bb aa', ONE, 2.8, 3)).toEqual({ lines: ['aa bb', 'aa'], whole: true })
+  })
+
+  it('keeps a word too wide for a line whole on a line of its own, and says that the lines are not the whole of it', () => {
+    // "aabb" is 2.42 wide and the line 1.5: "a…" fits it, and "aa…" does not.
+    expect(wrapWholeWords('aabb aa', ONE, 1.5, 3)).toEqual({ lines: ['a…', 'aa'], whole: false })
+  })
+
+  it('keeps to a number of lines, with what is left out said by an ellipsis', () => {
+    expect(wrapWholeWords('aaa bb', ONE, 2, 2)).toEqual({ lines: ['aaa', 'bb'], whole: true })
+    expect(wrapWholeWords('aaa bb', ONE, 2, 1)).toEqual({ lines: ['aa…'], whole: false })
+    // All the words on the lines allowed is the whole of it, though a line had to take two.
+    expect(wrapWholeWords('aa aa aa', ONE, 2.9, 2)).toEqual({ lines: ['aa aa', 'aa'], whole: true })
+  })
+
+  it('gives nothing for a text of spaces', () => {
+    expect(wrapWholeWords('   ', 13, 100, 3)).toEqual({ lines: [], whole: true })
   })
 })
