@@ -41,4 +41,20 @@ describe('the status line', () => {
 
     expect(words(renderToStaticMarkup(<StatusBar />))).toContain('Box select: drag on empty canvas. Hold Space to pan.')
   })
+
+  it('leads to the documentation and to the source, and to nowhere else', () => {
+    const html = renderToStaticMarkup(<StatusBar />)
+    const drawn = [...html.matchAll(/<a\b(?<attributes>[^>]*)>(?<inside>.*?)<\/a>/g)].map((match) => ({
+      href: match.groups?.attributes?.match(/href="([^"]*)"/)?.[1],
+      attributes: match.groups?.attributes ?? '',
+      // What someone who cannot see the arrow is told instead.
+      said: (match.groups?.inside ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(),
+    }))
+
+    // Both are the one repository: its README is the guide, and the source is beside it.
+    expect(drawn).toEqual([
+      { href: 'https://github.com/sruja-ai/sruja#use-it', attributes: expect.stringContaining('target="_blank" rel="noopener noreferrer"'), said: 'Documentation (opens in a new tab)' },
+      { href: 'https://github.com/sruja-ai/sruja', attributes: expect.stringContaining('target="_blank" rel="noopener noreferrer"'), said: 'Source code (opens in a new tab)' },
+    ])
+  })
 })

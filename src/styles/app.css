@@ -118,6 +118,22 @@
   color: var(--accent-strong);
 }
 
+/* A way out of the app: the guide and the source. Quiet as the rest of the line until it is pointed at. */
+.statusbar__link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--ink-500);
+  text-decoration: none;
+}
+
+.statusbar__link:hover,
+.statusbar__link:focus-visible {
+  color: var(--ink-900);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 /* A word in the status bar that is also a switch: what it names is shown while it is on. */
 .statusbar__toggle {
   padding: 0;
@@ -145,8 +161,14 @@
   text-align: right;
 }
 
-@media (width < 720px) {
-  .statusbar__packs {
+/*
+ * A short line gives up what is written elsewhere first: the names of the other packs, which the Packs menu shows too, and
+ * the way to the source, which stands beside the guide in the repository. The way to the guide stays, as the only one
+ * from the app.
+ */
+@media (width < 900px) {
+  .statusbar__packs,
+  .statusbar__link--spare {
     display: none;
   }
 }

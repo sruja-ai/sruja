@@ -53,4 +53,14 @@ describe('the layout of the app shell', () => {
     expect(over('.canvas-play')).toMatch(/left:\s*calc\(50% - var\(--panel-w\) \/ 2\);/)
     expect(over('.canvas__minimap')).toMatch(/margin-right:\s*calc\(var\(--panel-w\) \+ var\(--space-16\)\);/)
   })
+
+  it('keeps the status line from running into itself on a narrow window, by giving up what is written elsewhere', () => {
+    // The names of the other packs are in the Packs menu too, and the source stands beside the guide in the repository.
+    const givenUp = sheet?.match(/@media \(width < 900px\)\s*\{\s*\.statusbar__packs,\s*\.statusbar__link--spare\s*\{[^}]*display: none;/)?.[0]
+    // The way to the guide is the only one from the app, so nothing may hide it.
+    const guideHidden = sheet?.match(/\.statusbar__link\s*\{[^}]*display:\s*none/)
+
+    expect(givenUp).toBeDefined()
+    expect(guideHidden).toBeNull()
+  })
 })

@@ -90,6 +90,7 @@ Every package is here for one reason:
 | Show or hide the panels, the layer bands or the mini-map | **More** (top right), under Show and hide. The mini-map is off until you switch it on, and the app remembers that. |
 | Change the theme | **More** (top right), under Theme: match the computer, light, dark or projector. |
 | Find what the top bar keeps | Six buttons stay on it: the diagram's name, Undo, Redo, Packs, Present and **More**. Everything else is under More, with its key beside it. Present is there only when the diagram has a scenario to play. |
+| Find the documentation or the source code | **Documentation** and **Source code** in the status line, at the foot of the window. Each opens on GitHub in a new tab: the guide in the README, and the repository. Under 900 wide only Documentation stands, and the source is beside the guide. |
 | See what comes after a block | Select it. The blocks panel leads with **Likely next**, each with its reason. Click one to add it beside the selected block, joined to it, in a clear spot. The box that opens from a block's dot puts them first too. |
 | Start from a piece | Under "Start from a piece" in the blocks panel, or on an empty canvas. The piece lands in the middle of the view. |
 | Start from an example | Examples under **More** (top right), the diagrams list, or an empty canvas: the order example, and the sample diagram of each pack that has one. It opens as a new diagram, or takes the place of an empty, unnamed one. |

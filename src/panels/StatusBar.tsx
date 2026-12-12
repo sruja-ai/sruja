@@ -1,5 +1,5 @@
 import { useViewport } from '@xyflow/react'
-import { CircleCheck, CircleDashed, CloudOff } from 'lucide-react'
+import { CircleCheck, CircleDashed, CloudOff, ExternalLink } from 'lucide-react'
 import { useMemo } from 'react'
 import { counted } from '../model/notes.ts'
 import { toolShortcut } from '../canvas/toolKeys.ts'
@@ -9,8 +9,19 @@ import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import type { SavedState } from '../state/ui.ts'
 
+/*
+ * The two places outside the app worth going to from it. Both are the one repository, which holds the documentation with
+ * the source: no other address on the web is written in the app.
+ */
+const REPOSITORY = {
+  /** The README's guide to using the app. */
+  documentation: 'https://github.com/sruja-ai/sruja#use-it',
+  source: 'https://github.com/sruja-ai/sruja',
+} as const
+
 /**
- * The line under the canvas: how the last save went, what is in the diagram, and how it is being looked at.
+ * The line under the canvas: how the last save went, what is in the diagram, how it is being looked at, and the way to the
+ * rest of the project.
  */
 export function StatusBar() {
   const model = useDiagram((state) => state.model)
@@ -78,6 +89,12 @@ export function StatusBar() {
             {others.map((pack) => pack.name).join(' · ')}
           </span>
         )}
+        {/* The rest of the project, to the left of what is about the diagram and its view. They stand here and not under More,
+            whose sheet is taller than a laptop's window and keeps its last rows out of sight. */}
+        <WayOut to={REPOSITORY.documentation}>Documentation</WayOut>
+        <WayOut to={REPOSITORY.source} spare>
+          Source code
+        </WayOut>
         {selected > 0 && <span className="statusbar__selection">{count(selected, 'selected', 'selected')}</span>}
         {/* The key to the diagram, on the canvas while it is on, and in a presentation too. */}
         <button
@@ -98,6 +115,22 @@ export function StatusBar() {
 function ZoomLevel() {
   const { zoom } = useViewport()
   return <span className="statusbar__zoom">{Math.round(zoom * 100)} %</span>
+}
+
+/**
+ * A way out of the app. It is a link and not a word that opens a window, so the browser's own ways with a link work on it,
+ * and it opens in a tab of its own: the diagram, its view and its undo steps stay as they are here. One that is spare is
+ * the first to go when the line is short.
+ */
+function WayOut({ to, spare = false, children }: { to: string; spare?: boolean; children: string }) {
+  return (
+    <a className={spare ? 'statusbar__link statusbar__link--spare' : 'statusbar__link'} href={to} target="_blank" rel="noopener noreferrer">
+      {children}
+      <ExternalLink size={12} aria-hidden="true" />
+      {/* What the arrow says, for someone who cannot see it. */}
+      <span className="visually-hidden">(opens in a new tab)</span>
+    </a>
+  )
 }
 
 function SavedLight({ state }: { state: SavedState }) {

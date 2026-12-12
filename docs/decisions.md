@@ -532,6 +532,23 @@ where it differs from the spec.
   the bar that the bar had been given on purpose (the entry below). With them the bar could not come
   down to six, and the list under the diagram's name has both, as it always had. Ctrl/Cmd+S still
   downloads. If they turn out to be missed, they are one change away from the bar again.
+- **The way to the documentation and the source is in the status line, and not under More.** Until
+  12 December nothing in the app led out of it. The site has one page, the app, and the documentation
+  is the repository's README and `docs/`, read on GitHub. By the rule above for what goes under
+  More these belong there, and they were built there first: the sheet then stood 846 tall, and a
+  laptop's window leaves it 719, so on every laptop the two rows were below what shows. They stand
+  at the foot of the window instead, in view at every size. `Documentation` opens the README's guide
+  and `Source code` the repository, each in a tab of its own, so the diagram, its view and its undo
+  steps stay as they are. They are links and not rows that open a window, so the browser's own ways
+  with a link work on them, and a screen reader is told that each opens a new tab.
+- **Under 900 wide, the status line gives up what is written elsewhere.** With the two ways out, the
+  line's right side reached its left one at about 820 wide, with a long name of a pack on show and
+  nothing selected. A half-screen window on a laptop is that wide. So the boundary where the review
+  panel starts to float over the canvas is where the line lets the names of the other packs go, which
+  the Packs menu shows too, and the way to the source with them, which stands beside the guide in the
+  repository. The way to the guide stays, as the only one from the app. Measured with the longest
+  name of a pack on and everything selected, the two sides then keep 3 pixels apart at 901 wide and
+  98 at 720.
 - **A question asked of several blocks is one card.** A rule that asks the same thing of four stores
   gave four cards with the same words, and the review was four times as long as what there was to
   read. The card says how many things it is about ("2 blocks") and opens to list them: each block is
