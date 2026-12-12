@@ -652,6 +652,17 @@ where it differs from the spec.
   panel is down to icons. Both used to leave a filter at work with no box in sight to clear it: the
   panel is started afresh for each diagram, as the canvas is, and with icons only the search is
   ignored until its box is back.
+- **A panel nobody has decided about follows the window.** In a window under 1100 wide both panels
+  start put away. With both beside it the canvas is 560 across at most there, and a drawing of nine
+  blocks opened at 25 per cent in a window 1017 wide, at 69 with the panels hidden. A panel the
+  person has shown or hidden by hand is kept, each one apart, and is as they left it in every
+  window; the other goes on following the window as it is made wider and narrower. Only what was
+  decided by hand is kept. Until now both were written to the save with any other change, so a
+  choice could not be told from the starting state, and a panel put away by the app would have been
+  read back as one the person put away. While the blocks panel is put away, the empty canvas says
+  how to get a block all the same and offers to show it: it said to drag one from the left, and
+  there was nothing there. The width is the fix plan's own, given as one to confirm; 1180 is the
+  nearest that the design system holds, and 80 wider.
 - **The best match of a search comes first.** A name that begins with what was typed, then one with
   a word that begins with it, then one that holds it, then the type, the category, and lastly what
   the block is for. Typing `q` used to offer Service before Queue, because a service answers

@@ -73,6 +73,31 @@ describe('the panel state', () => {
     expect([now().paletteOpen, now().panelOpen]).toEqual([false, true])
   })
 
+  it('takes as the person\u2019s own each panel they show or hide by hand, and only then', () => {
+    useUi.setState({ paletteOpen: false, panelOpen: false, panelsChosen: { palette: false, panel: false } })
+
+    now().togglePalette()
+    expect([now().paletteOpen, now().panelsChosen]).toEqual([true, { palette: true, panel: false }])
+
+    now().toggleAllPanels()
+    now().toggleAllPanels()
+    expect([now().paletteOpen, now().panelsChosen]).toEqual([true, { palette: true, panel: true }])
+  })
+
+  it('puts away, in a window too narrow for them, a panel the person has said nothing about, and shows it again in a wide one', () => {
+    useUi.setState({ paletteOpen: true, panelOpen: true, panelsChosen: { palette: false, panel: false } })
+
+    now().followWindow(true)
+    expect([now().paletteOpen, now().panelOpen]).toEqual([false, false])
+
+    // One shown by hand stays shown, whatever the window is. The other goes on following it.
+    now().togglePalette()
+    now().followWindow(false)
+    expect([now().paletteOpen, now().panelOpen]).toEqual([true, true])
+    now().followWindow(true)
+    expect([now().paletteOpen, now().panelOpen]).toEqual([true, false])
+  })
+
   it('remembers the blocks used lately, most recent first, and only a handful of them', () => {
     for (const type of ['queue', 'database', 'service', 'cache', 'queue', 'externalSystem', 'loadBalancer', 'database', 'cache']) now().noteUsed(type)
 

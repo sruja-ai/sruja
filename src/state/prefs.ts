@@ -6,12 +6,12 @@ import type { UiState } from './ui.ts'
  * None of it belongs in a diagram, so it is kept apart from the diagrams and read back the same way.
  */
 
-/** What is kept of the interface between visits. */
+/** What is kept of the interface between visits. A panel the person has not shown or hidden by hand is not kept, so that it goes on following the window. */
 export function prefsOf(ui: UiState): Prefs {
   return {
     theme: ui.theme,
-    paletteOpen: ui.paletteOpen,
-    panelOpen: ui.panelOpen,
+    paletteOpen: ui.panelsChosen.palette ? ui.paletteOpen : undefined,
+    panelOpen: ui.panelsChosen.panel ? ui.panelOpen : undefined,
     paletteCompact: ui.paletteCompact,
     recent: ui.recent,
     legendShown: ui.legendShown,
@@ -20,12 +20,19 @@ export function prefsOf(ui: UiState): Prefs {
   }
 }
 
-/** The interface as it was kept, with what each setting is on a first visit. */
-export function uiPrefsOf(prefs: Prefs): Pick<UiState, 'theme' | 'paletteOpen' | 'panelOpen' | 'paletteCompact' | 'recent' | 'legendShown' | 'legendInExport' | 'miniMapShown'> {
+/**
+ * The interface as it was kept, with what each setting is on a first visit. A panel nothing is kept of follows the
+ * window: shown where it is wide (`narrow` false), and put away where it is too narrow for both beside the canvas.
+ */
+export function uiPrefsOf(
+  prefs: Prefs,
+  narrow = false,
+): Pick<UiState, 'theme' | 'paletteOpen' | 'panelOpen' | 'panelsChosen' | 'paletteCompact' | 'recent' | 'legendShown' | 'legendInExport' | 'miniMapShown'> {
   return {
     theme: prefs.theme ?? 'system',
-    paletteOpen: prefs.paletteOpen ?? true,
-    panelOpen: prefs.panelOpen ?? true,
+    paletteOpen: prefs.paletteOpen ?? !narrow,
+    panelOpen: prefs.panelOpen ?? !narrow,
+    panelsChosen: { palette: prefs.paletteOpen !== undefined, panel: prefs.panelOpen !== undefined },
     paletteCompact: prefs.paletteCompact ?? false,
     recent: prefs.recent ?? [],
     legendShown: prefs.legendShown ?? false,
