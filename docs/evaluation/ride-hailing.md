@@ -10,7 +10,7 @@ The picture is the app's own export of the drawing, with its key. Open it to rea
 | --- | --- | --- | --- | --- | --- |
 | First, with the app as it was | 33 | 42 | 8 | 4 | 5 |
 | Second, with the app after its first changes | 35 | 47 | 8 | 5 | 3 |
-| Second, as the app asks now | 35 | 47 | 14 (High 0, Consider 12, Info 2) | 7 | 4 |
+| Second, at the third pass | 35 | 47 | 14 (High 0, Consider 12, Info 2) | 7 | 4 |
 
 ## What was drawn
 
@@ -169,7 +169,7 @@ value that is present and dubious.
 ## Before and after
 
 Numbers. First drawing as the old tool reviewed it: 8 questions, 4 cards, 5 marked noise, of which
-the report would keep 3. The same first drawing under the tool as it is now: 14 questions
+the report would keep 3. The same first drawing under the tool at the third pass: 14 questions
 (High 2, Consider 12), 6 cards. This second drawing: as the tool asks it after the third pass, 14 questions (High 0, Consider 12,
 Info 2), 7 cards, 4 marked noise, of which 10 are kept. (At the second round it read: 8 questions
 (High 0, Consider 8), 5 cards, 3 marked noise, 5 kept.)

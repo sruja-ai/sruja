@@ -10,7 +10,7 @@ The picture is the app's own export of the drawing, with its key. Open it to rea
 | --- | --- | --- | --- | --- | --- |
 | First, with the app as it was | 36 | 45 | 10 | 4 | 4 |
 | Second, with the app after its first changes | 38 | 47 | 9 | 4 | 1 |
-| Second, as the app asks now | 38 | 47 | 10 (High 0, Consider 8, Info 2) | 4 | 2 |
+| Second, at the third pass | 38 | 47 | 10 (High 0, Consider 8, Info 2) | 4 | 2 |
 
 ## What was drawn
 
@@ -95,7 +95,7 @@ Of the first report's ten missing questions, none is asked now. All ten are stil
 
 ## Before and after
 
-First drawing as made: 10 questions, 4 cards, 4 marked noise. The same first drawing under the tool as it is now: 19 questions, 7 cards, 4 noise. This second drawing: 9 questions, 4 cards, 1 noise.
+First drawing as made: 10 questions, 4 cards, 4 marked noise. The same first drawing under the tool at the third pass: 19 questions, 7 cards, 4 noise. This second drawing: 9 questions, 4 cards, 1 noise.
 
 Gone: the first drawing's worst noise is gone and for the right cause — the browser page is a client, so nothing asks about an instance of it dying, and nothing asks about calls leaving people's devices piling up. The three ten-times-read noises on batch-read stores are gone for the right cause too: their readers are jobs now, and the rule counts only service reads. The undrawn fan-out, partitioned index, freshness and personal-data gaps remain undrawn, as they were.
 

@@ -10,7 +10,7 @@ The picture is the app's own export of the drawing, with its key. Open it to rea
 | --- | --- | --- | --- | --- | --- |
 | First, with the app as it was | 38 | 48 | 12 | 4 | 7 |
 | Second, with the app after its first changes | 38 | 48 | 13 | 7 | 6 |
-| Second, as the app asks now | 38 | 48 | 14 (High 0, Consider 10, Info 4) | 6 | 5 |
+| Second, at the third pass | 38 | 48 | 14 (High 0, Consider 10, Info 4) | 6 | 5 |
 
 ## What was drawn
 
@@ -178,7 +178,7 @@ What a reviewer would ask that nothing asked (full list in the drawing's `missin
 ## Before and after
 
 First drawing, as reviewed then: **12 questions, 4 cards, 7 marked noise, 5 kept**. The same first
-drawing re-reviewed by the tool as it is now: **22 questions, 9 cards** — the ten new questions add
+drawing re-reviewed by the tool at the third pass: **22 questions, 9 cards** — the ten new questions add
 10 findings to the old drawing. This second drawing: **13 questions, 7 cards, 6 marked noise, 7
 kept**. (After the tool changed again, as the drawing stands now: **14 questions — High 0, Consider
 10, Info 4 — 6 cards, 5 marked noise, 9 kept**; see the last section.)
