@@ -1,0 +1,164 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { ShareSheet } from './ShareDialog.tsx'
+import type { ShareSheet as Sheet } from './share.ts'
+import { worksUntil } from './share.ts'
+
+/*
+ * The sheet is drawn once, the way a server draws a page, in each state it can be in. What it says and what it offers
+ * is read from the markup; what it does when pressed is asked of the store, and is tried out there.
+ */
+
+const actions = { make: () => undefined, copy: () => undefined, askToStop: () => undefined, keep: () => undefined, stop: () => undefined, download: () => undefined, close: () => undefined }
+const LINK = 'https://sruja.ai/#s=abcdefghijklmnop&k=kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk'
+const UNTIL = '2027-12-12T09:30:00.000Z'
+const NOW = Date.UTC(2026, 11, 12, 9)
+
+const standing: Sheet = { check: 'none', link: null, tooLarge: false, doing: 'nothing', ready: true, trouble: null, copying: 'idle', stopping: false }
+
+const draw = (sheet: Partial<Sheet>, withCheck = false) => renderToStaticMarkup(<ShareSheet sheet={{ ...standing, ...sheet }} actions={actions}>{withCheck ? <div data-the-check="" /> : undefined}</ShareSheet>)
+
+/** The words of the sheet, as one would read them, and what it offers. */
+const words = (html: string) =>
+  html
+    .replace(/<button\b[^>]*>/g, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&#x27;/g, "'")
+    .replace(/[ \t]+/g, ' ')
+const offered = (html: string) => [...html.slice(html.indexOf('class="dialog__actions"')).matchAll(/<button\b([^>]*)>(.*?)<\/button>/g)].map(([, attributes, inside]) => [(inside ?? '').replace(/<[^>]+>/g, ''), /\bdisabled=""/.test(attributes ?? '')] as [string, boolean])
+
+/** What the sheet offers, by what it says on its buttons. */
+const says = (html: string) => offered(html).map(([text]) => text)
+
+/** A day in the words this browser uses for one. */
+const day = (at: string) => new Date(at).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })
+
+describe('when a link stops working, in words', () => {
+  it('says until when, while it still does', () => {
+    expect(worksUntil(UNTIL, NOW)).toBe(`This link works until ${day(UNTIL)}.`)
+  })
+
+  it('says it has, once it has', () => {
+    expect(worksUntil(UNTIL, Date.parse(UNTIL) + 1)).toBe(`This link stopped working on ${day(UNTIL)}.`)
+  })
+
+  it('says nothing of a time that is not one', () => {
+    expect(worksUntil('', NOW)).toBe('')
+  })
+})
+
+describe('the sheet for sharing a diagram', () => {
+  it('says what a link does, and that the diagram is sealed before it leaves', () => {
+    const said = words(draw({}))
+
+    expect(said).toContain('Share a link')
+    expect(said).toContain('Anyone with the link can open this diagram as a copy of their own.')
+    expect(said).toContain('It is encrypted in this browser before it is sent: the key is in the link, and the server that keeps it cannot read it.')
+  })
+
+  it('offers to make a link before there is one', () => {
+    expect(says(draw({}))).toEqual(['Cancel', 'Make a link'])
+  })
+
+  it('shows the check of a person only where the service asks for it, and only while there is something to ask it for', () => {
+    const key = '0x4AAA'
+
+    expect(draw({ check: key }, true)).toContain('data-the-check')
+    expect(draw({}, true)).not.toContain('data-the-check')
+    // A link that is up to date needs no proof: there is nothing to send.
+    expect(draw({ check: key, link: { url: LINK, until: UNTIL, changed: false } }, true)).not.toContain('data-the-check')
+    expect(draw({ check: key, link: { url: LINK, until: UNTIL, changed: true } }, true)).toContain('data-the-check')
+  })
+
+  it('waits for the proof of a person before a link can be made', () => {
+    expect(offered(draw({ ready: false }))).toEqual([
+      ['Cancel', false],
+      ['Make a link', true],
+    ])
+  })
+
+  it('shows a link once made, and offers to copy it', () => {
+    const html = draw({ link: { url: LINK, until: UNTIL, changed: false } })
+
+    expect(html).toContain(`value="${LINK.replace('&', '&amp;')}"`)
+    expect(offered(html)).toEqual([
+      ['Stop sharing', false],
+      ['Copy link', false],
+      ['Done', false],
+    ])
+    expect(words(html)).toContain(`This link works until ${day(UNTIL)}.`)
+  })
+
+  it('says the diagram has changed since the link was made, and offers to bring the link up to date', () => {
+    const html = draw({ link: { url: LINK, until: UNTIL, changed: true } })
+
+    expect(words(html)).toContain('The diagram has changed since this link was made.')
+    expect(says(html)).toEqual(['Stop sharing', 'Copy link', 'Update link'])
+  })
+
+  it('says a link has stopped working, and still offers to make it work again', () => {
+    const html = draw({ link: { url: LINK, until: '2026-12-11T09:30:00.000Z', changed: true } })
+
+    expect(words(html)).toContain(`This link stopped working on ${day('2026-12-11T09:30:00.000Z')}.`)
+    expect(says(html)).toContain('Update link')
+  })
+
+  it('asks before a link is stopped, with keeping it offered first', () => {
+    const html = draw({ link: { url: LINK, until: UNTIL, changed: false }, stopping: true })
+
+    expect(words(html)).toContain('Stop this link? Anyone who has it will no longer be able to open the diagram.')
+    const buttons = offered(html)
+    expect(buttons).toEqual([
+      ['Keep it', false],
+      ['Stop the link', false],
+    ])
+    expect(html).toMatch(/<button[^>]*button--danger[^>]*>Stop the link/)
+  })
+
+  it('says why the last ask came to nothing, and is heard as it changes', () => {
+    const html = draw({ check: '0x4AAA', ready: false, trouble: 'The check that a person asked did not hold. Try once more.' })
+
+    expect(words(html)).toContain('The check that a person asked did not hold. Try once more.')
+    expect(html).toMatch(/role="status"[^>]*>The check that a person asked/)
+  })
+
+  it('says when the diagram is larger than a link can hold, and offers the file instead', () => {
+    const html = draw({ tooLarge: true })
+
+    expect(words(html)).toContain('This diagram is larger than a link can hold. Download it and send the file instead.')
+    expect(says(html)).toEqual(['Download the file', 'Close'])
+  })
+
+  it('says when the service could not be asked at all, and offers nothing else', () => {
+    const html = draw({ check: 'no-answer', trouble: 'The share service did not answer. Nothing was sent.' })
+
+    expect(words(html)).toContain('The share service did not answer. Nothing was sent.')
+    expect(says(html)).toEqual(['Close'])
+  })
+
+  it('says a link is on the clipboard, or that the browser would not put it there', () => {
+    const link = { url: LINK, until: UNTIL, changed: false }
+
+    expect(words(draw({ link, copying: 'copied' }))).toContain('The link is on the clipboard. Paste it anywhere.')
+    expect(says(draw({ link, copying: 'copied' }))).toContain('Copied')
+    expect(words(draw({ link, copying: 'refused' }))).toContain('The browser would not let the link be copied. Select it in the box and copy it yourself.')
+  })
+
+  it('says what it is doing while it does it, and lets nothing else be asked', () => {
+    const sending = draw({ doing: 'sending' })
+
+    expect(offered(sending)).toEqual([
+      ['Cancel', true],
+      ['Sending…', true],
+    ])
+
+    const ending = draw({ link: { url: LINK, until: UNTIL, changed: false }, doing: 'ending' })
+
+    expect(offered(ending)).toEqual([
+      ['Stop sharing', true],
+      ['Copy link', false],
+      ['Stopping…', true],
+    ])
+  })
+})

@@ -2,6 +2,7 @@ import { Check, ChevronDown, Copy, FileOutput, FolderOpen, ImageDown, Layers, Pe
 import { useReactFlow } from '@xyflow/react'
 import { useEffect, useRef, useState } from 'react'
 import { openSample } from '../canvas/focus.ts'
+import { sharingOn } from '../io/share.ts'
 import { bundledExamples } from '../state/examples.ts'
 import type { Sample } from '../state/examples.ts'
 import type { DiagramSummary } from '../io/storage.ts'
@@ -9,6 +10,7 @@ import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
 import { SampleList } from './SampleList.tsx'
 import { IconButton } from './IconButton.tsx'
+import { whereKept } from './more.ts'
 import { usePopover } from './popover.ts'
 
 /** The name of the open diagram, and under it the diagrams kept in this browser. */
@@ -43,7 +45,7 @@ export function DiagramsMenu() {
       {popover.open && (
         <div className="popover popover--left popover--diagrams" role="dialog" aria-label="Diagrams">
           <h2 className="popover__title">Diagrams</h2>
-          <p className="popover__text">Kept in this browser only. Save one as a file to keep it somewhere else.</p>
+          <p className="popover__text">{whereKept(sharingOn())}</p>
 
           <ul className="diagrams">
             {listing.map((diagram) => (

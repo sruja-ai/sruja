@@ -1694,6 +1694,43 @@ select.text-input {
   }
 }
 
+/* ---------- Share: a link, and what it does ---------- */
+
+.share {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-14);
+}
+
+/* A link is long and in one piece: it is written in the monospaced face and read by scrolling, not by wrapping. */
+.share__link {
+  font-family: var(--font-mono);
+  font-size: var(--text-m);
+}
+
+/* Cloudflare's check that a person is here is 300 by 65, and is given a row of its own. */
+.share__check {
+  display: flex;
+  min-height: 65px;
+}
+
+.share__note {
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-m);
+  line-height: var(--leading-body);
+  color: var(--ink-500);
+}
+
+.share__note.is-warning {
+  color: var(--warn);
+}
+
+/* What is said of a copy takes a row of its own under the buttons, from the left, rather than squeezing in beside them. */
+.dialog__actions > .share__note {
+  flex-basis: 100%;
+}
+
 /* In the slimmer panel of a smaller window, four tabs only fit with a little less around each. */
 @media (width < 980px) {
   .tabs {

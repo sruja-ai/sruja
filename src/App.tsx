@@ -6,6 +6,7 @@ import { restore } from './io/startup.ts'
 import { DetailDialog } from './panels/DetailDialog.tsx'
 import { ExportDialog } from './panels/ExportDialog.tsx'
 import { Inspector } from './panels/Inspector.tsx'
+import { ShareDialog } from './panels/ShareDialog.tsx'
 import { Palette } from './panels/Palette.tsx'
 import { PresentBar } from './panels/PresentBar.tsx'
 import { StatusBar } from './panels/StatusBar.tsx'
@@ -83,6 +84,7 @@ export function App() {
         {presenting && <PresentBar />}
         <Shortcuts />
         {!presenting && <ExportDialog />}
+        {!presenting && <ShareDialog />}
         {!presenting && <DetailDialog />}
         <Toasts />
       </div>

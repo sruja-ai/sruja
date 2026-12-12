@@ -11,6 +11,7 @@ vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import
 // The bar is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
+import { shareServiceIs } from '../io/share.ts'
 import { moreItems } from './more.ts'
 import { Toolbar } from './Toolbar.tsx'
 
@@ -32,7 +33,8 @@ describe('the top bar', () => {
     useDiagram.setState(createInitialState(), true)
     await useDiagram.getState().open(full())
     useDiagrams.setState(createDiagramsState(), true)
-    useUi.setState({ morePage: null, paletteOpen: true, panelOpen: true, layersShown: true, theme: 'system' })
+    useUi.setState({ morePage: null, paletteOpen: true, panelOpen: true, layersShown: true, theme: 'system', sharing: false })
+    shareServiceIs('')
   })
 
   it('has at most six buttons, with everything a diagram can have on show', () => {
@@ -49,10 +51,16 @@ describe('the top bar', () => {
   })
 
   it('lists in its More sheet every action it keeps out of sight', () => {
+    // On a page that can share, which is one with a share service set for it.
+    shareServiceIs('https://share.example')
     useUi.getState().setMorePage('main')
     const html = renderToStaticMarkup(<Toolbar />)
-    const offered = moreItems({ hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: false })
+    const offered = moreItems({ hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: false, canShare: true })
 
     expect(rowLabels(html)).toEqual(offered.flatMap((section) => section.items.map((item) => item.label)))
+
+    // With none, there is nothing to share through, and the row is not there to lead to nothing.
+    shareServiceIs('')
+    expect(rowLabels(renderToStaticMarkup(<Toolbar />))).not.toContain('Share')
   })
 })

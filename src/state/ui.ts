@@ -93,6 +93,8 @@ export type UiState = {
   quickAdd: QuickAdd | null
   /** Whether the sheet for exporting the diagram is open. */
   exporting: boolean
+  /** Whether the sheet for sharing the diagram by a link is open. */
+  sharing: boolean
   /** The block type being dragged from the palette, if any. */
   dragging: string | null
   /** The group a dragged block will land in, if any, so that group can be lit up. */
@@ -149,6 +151,7 @@ export type UiState = {
   noteUsed: (type: string) => void
   setQuickAdd: (request: QuickAdd | null) => void
   setExporting: (open: boolean) => void
+  setSharing: (open: boolean) => void
   setDragging: (type: string | null) => void
   setGroupOver: (id: string | null) => void
   setDragged: (ids: readonly string[]) => void
@@ -192,6 +195,7 @@ export const useUi = create<UiState>()((set) => ({
   recent: [],
   quickAdd: null,
   exporting: false,
+  sharing: false,
   dragging: null,
   groupOver: null,
   dragged: [],
@@ -248,6 +252,7 @@ export const useUi = create<UiState>()((set) => ({
   noteUsed: (type) => set((state) => ({ recent: [type, ...state.recent.filter((used) => used !== type)].slice(0, RECENT_LIMIT) })),
   setQuickAdd: (quickAdd) => set({ quickAdd }),
   setExporting: (exporting) => set({ exporting }),
+  setSharing: (sharing) => set({ sharing }),
   setDragging: (type) => set({ dragging: type }),
   setGroupOver: (groupOver) => set({ groupOver }),
   setDragged: (dragged) => set({ dragged: [...dragged] }),

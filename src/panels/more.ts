@@ -12,6 +12,7 @@ export type MoreAction =
   | 'examples'
   | 'download'
   | 'export'
+  | 'share'
   | 'select-all'
   | 'help'
   | 'toggle-bands'
@@ -48,6 +49,8 @@ export type MoreView = {
   panelOpen: boolean
   theme: Theme
   miniMapShown: boolean
+  /** Whether this page has a share service to make a link through. */
+  canShare: boolean
 }
 
 const CMD = 'Ctrl/Cmd'
@@ -74,6 +77,8 @@ export function moreItems(view: MoreView): MoreSection[] {
         { label: 'Examples', action: 'examples' },
         { label: 'Download', action: 'download', shortcut: `${CMD}+S`, hint: 'The diagram as a file' },
         { label: 'Export', action: 'export', hint: 'A picture, or Mermaid text' },
+        // Only where a link can be made: a page without a share service has nothing to offer.
+        ...(view.canShare ? [{ label: 'Share', action: 'share' as const, hint: 'A link anyone can open' }] : []),
         { label: 'Select everything', action: 'select-all', shortcut: `${CMD}+A` },
         { label: 'Keyboard shortcuts', action: 'help', shortcut: '?' },
       ],
@@ -85,6 +90,14 @@ export function moreItems(view: MoreView): MoreSection[] {
     },
     { title: 'Show and hide', items: showing },
   ]
+}
+
+/**
+ * What the list of diagrams says about where they are kept. A link is named only where one can be made: on a page with
+ * no share service, naming one would lead to nothing.
+ */
+export function whereKept(canShare: boolean): string {
+  return canShare ? 'Kept in this browser only. Save one as a file, or share a link, to keep it somewhere else.' : 'Kept in this browser only. Save one as a file to keep it somewhere else.'
 }
 
 /**
@@ -128,5 +141,7 @@ export function carryOut(action: MoreAction): void {
   else if (action === 'select-all') {
     const { nodes, edges } = useDiagram.getState().model
     ui.select({ nodes: nodes.map((node) => node.id), edges: edges.map((edge) => edge.id) }, { keepTab: true })
-  } else ui.setExporting(true)
+  } else if (action === 'export') ui.setExporting(true)
+  // The sheet says itself whether a link can be made, and what became of making one.
+  else ui.setSharing(true)
 }

@@ -3,12 +3,12 @@ import { createDiagramsState, useDiagrams } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { carryOut, moreItems } from './more.ts'
+import { carryOut, moreItems, whereKept } from './more.ts'
 import type { MoreAction, MoreView } from './more.ts'
 
 const labels = (sections: ReturnType<typeof moreItems>) => sections.flatMap((section) => section.items.map((item) => item.label))
-/** A diagram with layers, with everything that can be shown on show. */
-const everything: MoreView = { hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: true }
+/** A diagram with layers, with everything that can be shown on show, on a page that can share. */
+const everything: MoreView = { hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: true, canShare: true }
 const items = (view: MoreView) => moreItems(view).flatMap((section) => section.items)
 
 describe('what the More sheet offers', () => {
@@ -17,6 +17,7 @@ describe('what the More sheet offers', () => {
       'Examples',
       'Download',
       'Export',
+      'Share',
       'Select everything',
       'Keyboard shortcuts',
       'Match the computer',
@@ -37,6 +38,17 @@ describe('what the More sheet offers', () => {
     expect(labels(moreItems({ ...hidden, layersShown: true, paletteOpen: true })).slice(-4)).toEqual(['Hide the layer bands', 'Hide the blocks panel', 'Show the review panel', 'Show the mini-map'])
   })
 
+  it('offers to share only where a page has a service to share through', () => {
+    expect(labels(moreItems(everything))).toContain('Share')
+
+    expect(labels(moreItems({ ...everything, canShare: false }))).not.toContain('Share')
+  })
+
+  it('has the list of diagrams name a link only where one can be made', () => {
+    expect(whereKept(false)).toBe('Kept in this browser only. Save one as a file to keep it somewhere else.')
+    expect(whereKept(true)).toBe('Kept in this browser only. Save one as a file, or share a link, to keep it somewhere else.')
+  })
+
   it('offers the layer bands only when the diagram has layers', () => {
     expect(labels(moreItems({ ...everything, hasLayers: false }))).not.toContain('Hide the layer bands')
   })
@@ -50,6 +62,7 @@ describe('what the More sheet offers', () => {
     expect(items(everything).filter((item) => item.chosen).map((item) => item.label)).toEqual(['Match the computer'])
     expect(items({ ...everything, theme: 'projector' }).filter((item) => item.chosen).map((item) => item.label)).toEqual(['Projector'])
     expect(items(everything).filter((item) => item.shortcut !== undefined).map((item) => item.label)).toEqual(['Download', 'Select everything', 'Keyboard shortcuts'])
+    expect(items(everything).find((item) => item.action === 'share')?.hint).toBe('A link anyone can open')
   })
 })
 
@@ -69,6 +82,7 @@ describe('doing what a row of the More sheet says', () => {
       layersShown: true,
       theme: 'system',
       exporting: false,
+      sharing: false,
       miniMapShown: false,
     })
   })
@@ -105,6 +119,13 @@ describe('doing what a row of the More sheet says', () => {
     carryOut(row('export').action)
 
     expect(useUi.getState().exporting).toBe(true)
+    expect(useUi.getState().morePage).toBeNull()
+  })
+
+  it('opens the share sheet over the diagram', () => {
+    carryOut(row('share').action)
+
+    expect(useUi.getState().sharing).toBe(true)
     expect(useUi.getState().morePage).toBeNull()
   })
 

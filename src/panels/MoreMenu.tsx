@@ -2,6 +2,7 @@ import { ArrowLeft, Ellipsis } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useReactFlow } from '@xyflow/react'
 import { openSample } from '../canvas/focus.ts'
+import { sharingOn } from '../io/share.ts'
 import { bundledExamples } from '../state/examples.ts'
 import type { Sample } from '../state/examples.ts'
 import { useDiagram } from '../state/store.ts'
@@ -75,6 +76,7 @@ function MoreRows() {
     panelOpen: useUi((state) => state.panelOpen),
     theme: useUi((state) => state.theme),
     miniMapShown: useUi((state) => state.miniMapShown),
+    canShare: sharingOn(),
   })
 
   return (

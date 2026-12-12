@@ -31,7 +31,7 @@ describe('the list of shortcuts', () => {
   // The rows under More are where several keys are now written, since their buttons left the top bar: a row must show the key the keyboard uses.
   it('names the keys the More sheet shows for the same actions, so the two cannot drift apart', () => {
     const keys = new Set(SHORTCUTS.flatMap((group) => group.items).flatMap((shortcut) => shortcut.chords.map((chord) => chord.join('+'))))
-    const view: MoreView = { hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: false }
+    const view: MoreView = { hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: false, canShare: false }
     const withKeys = moreItems(view).flatMap((section) => section.items).filter((item) => item.shortcut !== undefined)
 
     expect(withKeys.map((item) => [item.label, item.shortcut])).toEqual([
