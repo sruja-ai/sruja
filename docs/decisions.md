@@ -383,6 +383,13 @@ The brief asked for the simplest option, recorded here.
   and since only the open tab is a stop for Tab, Review, Layers and Flows could not be reached by
   keyboard at all. The question of whose key it is, `arrowsAreFor` in `canvas/toolKeys.ts`, has
   tests; the one place that asks it runs only in a page, and is seen by pressing the keys.
+- **A chord pressed in front of a sheet, a menu or a dialog changes nothing behind it.** The
+  canvas takes the keys of the whole page first, and the chords held with Ctrl or Cmd were stopped
+  only while a field had the focus. Until 13 December they acted on the diagram behind what was in
+  front: with the Export dialog open, Ctrl+D doubled the drawing, Ctrl+A chose every block, and
+  Ctrl+Enter started a talk. Undo, redo and saving as a file work anywhere, as before, since they
+  are about the diagram and not about where the focus is. The guard runs only in a page, so it is
+  seen by pressing the keys and no test holds it.
 - **The zoom controls are drawn like the tool dock**: the same panel, with the same buttons. They
   were the canvas library's own, a second style of control on the same edge of the canvas.
 - **A block with notes carries a small mark on its bottom corner**, so that a decision or an owner

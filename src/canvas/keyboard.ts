@@ -305,7 +305,8 @@ function onCommandKey(event: KeyboardEvent, key: string, flow: ReactFlowInstance
     return
   }
 
-  if (isTyping(event.target) || useUi.getState().renaming !== null) return
+  // While a sheet, a menu or a dialog is in front it has the keys: a chord pressed there changes nothing behind it.
+  if (isTyping(event.target) || useUi.getState().renaming !== null || aSheetIsOpen()) return
   const { selected } = useUi.getState()
   if (key === 'enter') {
     event.preventDefault()
@@ -417,6 +418,11 @@ function fitSelection(flow: ReactFlowInstance): void {
 
 function finishEditing(): void {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+}
+
+/** Whether a sheet, a menu or a dialog is in front. It has the keys then, and what is behind it is left as it is. */
+function aSheetIsOpen(): boolean {
+  return document.querySelector('.popover, [role="dialog"], [role="menu"]') !== null
 }
 
 function isTyping(target: EventTarget | null): boolean {
