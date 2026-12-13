@@ -424,6 +424,34 @@ describe('how often a share may be made', () => {
     expect(store.size).toBe(0)
   })
 
+  it('counts one stretch of the newer addresses as one address, however it is written', async () => {
+    const keys: string[] = []
+    const limit = vi.fn(async ({ key }: { key: string }) => {
+      keys.push(key)
+      return { success: true }
+    })
+    const settings = { ...env, UPLOADS: { limit } }
+    // Four addresses of one stretch of the newer addresses, which is one connection's worth, written three ways, and one of the next.
+    for (const [name, from] of [
+      ['a', '2001:db8:0:0:1111:2222:3333:4444'],
+      ['b', '2001:db8::5555:6666:7777:8888'],
+      ['c', '2001:db8::5'],
+      ['d', '2001:DB8:0:0:FFFF::1'],
+      ['e', '2001:db8:1:3::1'],
+    ] as const) {
+      await put({ headers: { 'CF-Connecting-IP': from } }, settings, `/s/${name.repeat(16)}`)
+    }
+
+    expect(keys).toEqual(['2001:db8:0:0', '2001:db8:0:0', '2001:db8:0:0', '2001:db8:0:0', '2001:db8:1:3'])
+  })
+
+  it('is not thrown off by an address that is not one', async () => {
+    const limit = vi.fn(async () => ({ success: true }))
+    const made = await put({ headers: { 'CF-Connecting-IP': ':::' } }, { ...env, UPLOADS: { limit } })
+
+    expect(made.status).toBe(201)
+  })
+
   it('does not limit reading and taking away', async () => {
     const limit = vi.fn(async () => ({ success: false }))
     const settings = { ...env, UPLOADS: { limit } }
