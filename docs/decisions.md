@@ -68,6 +68,14 @@ The brief asked for the simplest option, recorded here.
   not wait, and it is not asked about hanging: it is asked about stalling (see Rules). `uses` is what
   a person does with an app on their own device. It is drawn solid, since a dashed line to a person's own app would read as messages, and
   it does not say they call it: the line used to read "User 1 calls Load balancer 1 and waits".
+- **A connection can say that the one `depends` on the other, or `implements` it.** Both came with
+  the design of the Component design pack, as the words a line needs for the inside of one program.
+  They are offered on every connection in any diagram, as `stream` and `uses` are, because a pack
+  cannot add to a field of the core pack's. Nothing travels along such a line, so it does not wait,
+  it is drawn dashed, it is asked nothing about hanging, and how it is carried is not said of it. The
+  inspector offers it what it does and its words, and no timeout, no retries, no breaker, nothing
+  about being safe to repeat, and no protocol. A line between two blocks of that pack is inside one
+  process whatever it says; these two say it where the blocks are any others.
 - **A connection can be said to be safe to repeat, as `idempotent`.** It is left out until someone
   says so, as `interaction` is: a file from before still equals the defaults. One question reads it,
   about a retried connection.

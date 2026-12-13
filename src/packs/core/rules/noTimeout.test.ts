@@ -33,7 +33,7 @@ describe(rule, () => {
     ])
   })
 
-  it('asks it of a call, a read and a write, which all wait, and not of one that sends or takes', () => {
+  it('asks it of a call, a read and a write, which all wait, and not of one that sends, takes, depends or implements', () => {
     const asks = (interaction: string) => askedBy(rule, model([], [edge('svc', 'db', { interaction, timeoutMs: 0 })])).map((f) => f.targetId)
 
     expect(asks('call')).toEqual(['svc->db'])
@@ -42,6 +42,8 @@ describe(rule, () => {
     expect(asks('read-write')).toEqual(['svc->db'])
     expect(asks('sends')).toEqual([])
     expect(asks('takes')).toEqual([])
+    expect(asks('depends')).toEqual([])
+    expect(asks('implements')).toEqual([])
   })
 
   it('is quiet when the connection has a timeout', () => {

@@ -12,7 +12,7 @@ import type { ModelEdge, Props } from './types.ts'
  */
 
 /** What a connection does. Read as a sentence from the one at the tail of the arrow and the one at its head. */
-export type Interaction = 'call' | 'sends' | 'takes' | 'reads' | 'writes' | 'read-write' | 'stream' | 'uses'
+export type Interaction = 'call' | 'sends' | 'takes' | 'reads' | 'writes' | 'read-write' | 'stream' | 'uses' | 'depends' | 'implements'
 
 /**
  * What a connection can do, what each is called on the form, and the word each puts on the line.
@@ -29,6 +29,10 @@ export const INTERACTIONS: readonly { value: Interaction; label: string; word: s
   { value: 'stream', label: 'Streams', word: 'streams' },
   // What a person does with an app of theirs. Nothing waits for an answer, and no message is sent.
   { value: 'uses', label: 'Uses', word: 'uses' },
+  // What the code says of two parts of one program: one needs the other, or is the other's working. Nothing travels
+  // along the line, so no request is there to wait for. Offered on every connection, in any diagram.
+  { value: 'depends', label: 'Depends on', word: 'depends on' },
+  { value: 'implements', label: 'Implements', word: 'implements' },
 ]
 
 /** How a connection is carried. */
@@ -45,14 +49,23 @@ export const PROTOCOLS: readonly { value: Protocol; label: string }[] = [
   { value: 'other', label: 'Something else' },
 ]
 
+/**
+ * Whether nothing travels along a connection: so on one that depends on something or implements it, which say what the
+ * code is. No request is on it to wait for, and how it would be carried is not said of it.
+ */
+export function nothingTravels(edge: Pick<ModelEdge, 'props'>): boolean {
+  return ['depends', 'implements'].includes(interactionOf(edge))
+}
+
 /** What a connection does when nothing says. */
 export const DEFAULT_INTERACTION: Interaction = 'call'
 
 /**
- * Whether the one who starts a connection waits for it to finish. Sending, taking and streaming go on without waiting.
- * Using something is drawn and read like a call, without saying that a message is sent.
+ * Whether the one who starts a connection waits for it to finish. Sending, taking and streaming go on without waiting,
+ * and so do depending on something and implementing it. Using something is drawn and read like a call, without saying
+ * that a message is sent.
  */
-const WAITS: Record<Interaction, boolean> = { call: true, sends: false, takes: false, reads: true, writes: true, 'read-write': true, stream: false, uses: true }
+const WAITS: Record<Interaction, boolean> = { call: true, sends: false, takes: false, reads: true, writes: true, 'read-write': true, stream: false, uses: true, depends: false, implements: false }
 
 /** What a connection says it does, when it says one of the known things. */
 const saidInteraction = (value: unknown): Interaction | undefined => INTERACTIONS.find((known) => known.value === value)?.value
@@ -127,6 +140,11 @@ export function describeConnection(edge: Pick<ModelEdge, 'props'>, tail: string,
       return `${tail} streams to ${head}${how}`
     case 'uses':
       return `${tail} uses ${head}`
+    // Nothing travels along these, so how a connection is carried is not said of them.
+    case 'depends':
+      return `${tail} depends on ${head}`
+    case 'implements':
+      return `${tail} implements ${head}`
     default:
       return `${tail} calls ${head}${how} and waits`
   }

@@ -569,7 +569,9 @@
             "writes",
             "read-write",
             "stream",
-            "uses"
+            "uses",
+            "depends",
+            "implements"
           ]
         },
         "protocol": {

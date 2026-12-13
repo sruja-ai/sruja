@@ -35,12 +35,14 @@ again unchanged. This is its shape, key by key.
 - What a connection does is its `interaction`: `call` (asks and waits for an answer), `sends` (a
   message or an event), `takes` (messages or events as they come, drawn with the arrow from the
   queue to the one that takes), `reads`, `writes`, `read-write`, `stream` (sound, picture, telemetry
-  or tokens: a flow that goes on while the connection is open) or `uses` (what a person does with an
-  app on their own device). `protocol` says how it is carried: `http`, `grpc`, `websocket`, `udp`,
-  `sql`, `file` or `other`. `call`, `sync` or `async`, says whether the one at the tail of the arrow
-  waits. It is written by the app beside `interaction`, for a version that reads only it; a file that
-  has only `call` opens as `sends` where it said `async`, and as `call` where it said `sync`. A line
-  that sends, takes or streams is drawn dashed.
+  or tokens: a flow that goes on while the connection is open), `uses` (what a person does with an
+  app on their own device), `depends` (the one at the tail needs the one at the head, as two parts
+  of one program do) or `implements` (the one at the tail is the working of what the one at the head
+  offers). `protocol` says how it is carried: `http`, `grpc`, `websocket`, `udp`, `sql`, `file` or
+  `other`. `call`, `sync` or `async`, says whether the one at the tail of the arrow waits. It is
+  written by the app beside `interaction`, for a version that reads only it; a file that has only
+  `call` opens as `sends` where it said `async`, and as `call` where it said `sync`. A line that
+  does not wait is drawn dashed.
 - A connection can say it is `idempotent`: that arriving twice does the same as once. Nothing is
   stored for it until someone says so, so a connection that does not say it has no such key.
 - A block of type `note` is words beside the diagram, and its `name` is its text. Line breaks in it

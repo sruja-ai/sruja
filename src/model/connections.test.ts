@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { updateConnection, updateConnections, updateEdge } from './ops.ts'
-import { callFor, callOf, describeConnection, interactionOf, wordsOf } from './connections.ts'
+import { callFor, callOf, describeConnection, interactionOf, nothingTravels, wordsOf } from './connections.ts'
 import { edge, model } from '../testing/fixtures.ts'
 import type { Props } from './types.ts'
 
@@ -17,11 +17,28 @@ describe('what a connection does', () => {
     expect(interactionOf(props({ interaction: 'teleports', call: 'async' }))).toBe('sends')
   })
 
-  it('decides whether the one who starts it waits: only sending, taking and streaming go on without waiting', () => {
+  it('can be that the one depends on the other, or implements it', () => {
+    expect(interactionOf(props({ interaction: 'depends' }))).toBe('depends')
+    expect(interactionOf(props({ interaction: 'implements' }))).toBe('implements')
+  })
+
+  it('knows on which nothing travels: only a line that depends on something or implements it', () => {
+    expect(nothingTravels(props({ interaction: 'depends' }))).toBe(true)
+    expect(nothingTravels(props({ interaction: 'implements' }))).toBe(true)
+    // A message, a stream and a use all have something go from the one to the other.
+    for (const interaction of ['call', 'sends', 'takes', 'reads', 'writes', 'read-write', 'stream', 'uses'] as const) expect(nothingTravels(props({ interaction })), interaction).toBe(false)
+    expect(nothingTravels(props({}))).toBe(false)
+  })
+
+  it('decides whether the one who starts it waits: only sending, taking, streaming, depending and implementing go on without waiting', () => {
     expect(callOf(props({ interaction: 'takes' }))).toBe('async')
     expect(callOf(props({ interaction: 'sends' }))).toBe('async')
     // A stream goes on while the connection is open, so nothing waits for it to finish.
     expect(callOf(props({ interaction: 'stream' }))).toBe('async')
+    // Depending on something and implementing it say what the code is, and no request goes along the line to wait for.
+    expect(callOf(props({ interaction: 'depends' }))).toBe('async')
+    expect(callOf(props({ interaction: 'implements' }))).toBe('async')
+    expect(callFor('depends')).toBe('async')
     for (const interaction of ['call', 'reads', 'writes', 'read-write', 'uses'] as const) expect(callOf(props({ interaction }))).toBe('sync')
     expect(callFor('writes')).toBe('sync')
   })
@@ -58,6 +75,11 @@ describe('the words on a connection', () => {
     expect(said({ interaction: 'stream' })).toBe('streams')
     expect(said({ interaction: 'uses' })).toBe('uses')
   })
+
+  it('say that the one depends on the other, or implements it', () => {
+    expect(said({ interaction: 'depends' })).toBe('depends on')
+    expect(said({ interaction: 'implements' })).toBe('implements')
+  })
 })
 
 describe('a connection read as a sentence', () => {
@@ -78,6 +100,11 @@ describe('a connection read as a sentence', () => {
     expect(said({ interaction: 'uses' })).toBe('Orders API uses Orders DB')
   })
 
+  it('names a dependency and an implementation, with nothing about how it is carried, since nothing travels', () => {
+    expect(said({ interaction: 'depends' })).toBe('Orders API depends on Orders DB')
+    expect(said({ interaction: 'implements', protocol: 'http' })).toBe('Orders API implements Orders DB')
+  })
+
   it('names the one who takes as the one at the head of the arrow, which is how a queue and its consumer are drawn', () => {
     expect(said({ interaction: 'takes' })).toBe('Orders DB takes messages from Orders API')
   })
@@ -91,6 +118,11 @@ describe('a change to what a connection does', () => {
 
     expect(next.edges[0]?.props).toEqual({ call: 'async', timeoutMs: null, interaction: 'takes' })
     expect(callOf(next.edges[0]!)).toBe('async')
+  })
+
+  it('is written as one that does not wait when the one depends on the other, or implements it', () => {
+    expect(updateConnection(before, 'svc->db', { interaction: 'depends' }).edges[0]?.props).toEqual({ call: 'async', timeoutMs: null, interaction: 'depends' })
+    expect(updateConnection(before, 'svc->db', { interaction: 'implements' }).edges[0]?.props).toEqual({ call: 'async', timeoutMs: null, interaction: 'implements' })
   })
 
   it('goes with what is stored for the same connection at once, for several connections too', () => {

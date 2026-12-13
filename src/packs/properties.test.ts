@@ -89,4 +89,22 @@ describe('the sections of the form', () => {
       ['Privacy', ['carries']],
     ])
   })
+
+  it('offers a line that depends on something, or implements it, what it does and what packs add, and nothing of how a call is made', () => {
+    const line = (interaction: string) => ({ id: 'e', from: 'a', to: 'b', props: { interaction } })
+    const keys = (edge: Parameters<typeof sectionsOfEdge>[1]) => sectionsOfEdge(withPrivacy, edge).map((section) => [section.title, section.fields.map((field) => field.key)])
+
+    // Nothing travels along such a line, so there is no timeout, no retries, no breaker, no safe to repeat and no protocol to choose.
+    expect(keys(line('depends'))).toEqual([
+      ['What the connection does', ['interaction']],
+      ['Privacy', ['carries']],
+    ])
+    expect(keys(line('implements'))).toEqual([
+      ['What the connection does', ['interaction']],
+      ['Privacy', ['carries']],
+    ])
+    // Every other line is offered everything, and a form asked for without a line in mind is the whole one.
+    expect(keys(line('takes'))).toEqual(sectionsOfEdge(withPrivacy).map((section) => [section.title, section.fields.map((field) => field.key)]))
+    expect(keys(line('call'))).toEqual(keys(line('takes')))
+  })
 })

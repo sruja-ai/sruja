@@ -206,7 +206,7 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
         label: 'What it does',
         type: 'enum',
         options: INTERACTIONS.map(({ value, label }) => ({ value, label })),
-        hint: 'Read as a sentence under Joins. A line that sends, takes or streams is drawn dashed.',
+        hint: 'Read as a sentence under Joins. A line that does not wait is drawn dashed.',
       },
       {
         key: 'protocol',
