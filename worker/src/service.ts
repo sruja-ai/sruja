@@ -91,6 +91,10 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   const from = request.headers.get('CF-Connecting-IP') ?? ''
   if (env.UPLOADS && !(await env.UPLOADS.limit({ key: counted(from) })).success) return reply(429, allowed, { error: 'often' })
 
+  // The word is asked first. It costs one look in the bucket, where the check costs a question put to another service.
+  const kept = await env.SHARES.head(name)
+  if (kept && !same(kept.customMetadata.edit ?? '', fingerprint)) return reply(403, allowed, { error: 'word' })
+
   const site = env.TURNSTILE_SITE_KEY ?? ''
   const secret = env.TURNSTILE_SECRET_KEY ?? ''
   if (site === '' || secret === '') {
@@ -100,9 +104,6 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   } else if (!(await proves(request.headers.get(PROOF_HEADER), from, secret))) {
     return reply(403, allowed, { error: 'proof' })
   }
-
-  const kept = await env.SHARES.head(name)
-  if (kept && !same(kept.customMetadata.edit ?? '', fingerprint)) return reply(403, allowed, { error: 'word' })
 
   const read = await readToLimit(request)
   if (!read.ok) return reply(read.reason === 'size' ? 413 : 400, allowed, { error: read.reason })
