@@ -986,6 +986,27 @@ where it differs from the spec.
   runs inside one process whatever it says: it is offered only what it does. The way in is the one
   every block has to another diagram, and the pack offers the four layers of a layered program as
   bands across the canvas. It is the component level of C4, and it comes before the levels above it.
+- **The pack asks six questions, each about one thing that goes wrong inside a program.** What breaks
+  a circle of dependencies; what a layer needs from the one below it; what takes some of these off a
+  component; what going out from a component leaves out; what happens when two components write one
+  in-memory state; and what in the diagram takes a stand-in that nothing is joined to. Each is asked
+  of the thing it is about, with a reason that says what was drawn: the blocks of the circle and the
+  way it goes round, the two layers, the things depended on, where the component goes out to. Going
+  out, and a stand-in joined to nothing, are said at Info. Both point at something to settle rather
+  than at something wrong, and the last is asked only once a diagram has a component.
+- **A component has too many dependencies at more than seven.** The owner handed the number to the
+  builder. Seven is a number structured design has long used for the most a part should deal with
+  directly. It is counted by a component's own lines, each thing once, and a line that sends or
+  streams is not one. On the coding agent the agent loop depends on eleven and every other component
+  on two at most, so seven asks about the loop and about nothing else. Eight, or ten, would ask the
+  same.
+- **The layer question is asked of any line from a layer to one that comes after it, the next layer
+  included.** The plan said "a layer depending on a layer above it, for example domain on
+  infrastructure". A drawing cannot say which layer is above which, so the design wrote it as the
+  order of the diagram's own layers, and gave no exception for the next one. The cost is that a
+  drawing in the more usual style, with the screen depending on the flow and the flow on the price
+  list, is asked of each of those lines. The sample is drawn with each layer's needs as an interface
+  of its own, which is the drawing the question asks for.
 - **A pack's sample diagram is listed wherever a diagram is started from**: the Examples button, the
   diagrams list, the Packs menu and an empty canvas. Packs that are switched off are listed too.
 

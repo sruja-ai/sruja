@@ -144,7 +144,7 @@ Blocks, properties and rules all come from packs. Four ship with the app.
 | **Core cloud backend** | Always on. User, client app, service, job, database, file store, cache, queue, load balancer and external system, their properties, and twenty-five rules. |
 | **Healthcare and DPDP compliance** | Two blocks (patient record store, model or analytics), properties about personal data on every block and connection, and ten rules. Switch it on under **Packs**. |
 | **GCP data lake** | 24 blocks in seven categories, six layers, a starter with three zones, likely-next suggestions, six questions and a sample diagram with five scenarios. Design prompts only: switch it on under **Packs**. |
-| **Component design** | The inside of one program: five blocks (component, interface, adapter, domain model, in-memory state), four layers and likely-next suggestions. A service opens the diagram of its parts. Switch it on under **Packs**. |
+| **Component design** | The inside of one program: five blocks (component, interface, adapter, domain model, in-memory state), four layers, likely-next suggestions, six questions and a sample diagram. A service opens the diagram of its parts. Switch it on under **Packs**. |
 
 Switching a pack on or off is a change to the diagram like any other: it is saved with the diagram
 and it can be undone. Switching one off never removes a block. A block of a type the pack defined
@@ -228,6 +228,7 @@ src/
     core/             The built-in pack: ten blocks, the group, the note, their properties, and its twenty-five rules, one file each.
     healthcareIndia/  The healthcare pack, and its tests.
     gcpDataLake/      The GCP data lake pack: its blocks, starter, suggestions, rules and sample diagram.
+    componentDesign/ The Component design pack: its blocks, layers, suggestions, six questions and sample diagram.
   state/     The diagram store (model, questions, undo history), the UI store (selection, tab, messages) and the diagrams kept in the browser.
   canvas/    React Flow: the surface, the block, the connection, the menu, and the translation to and from the model.
   panels/    The blocks panel, the properties and questions panel, the toolbar, messages.
