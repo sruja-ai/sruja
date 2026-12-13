@@ -1,6 +1,7 @@
 import type { PackManifest } from '../types.ts'
 import { palette } from './palette.ts'
 import { dependencyCircle } from './dependencyCircle.ts'
+import { layerReachingBelow } from './layerReachingBelow.ts'
 import { layers, suggestions } from './starters.ts'
 
 /**
@@ -21,5 +22,5 @@ export const manifest: PackManifest = {
   palette,
   layers,
   suggestions,
-  rules: [dependencyCircle],
+  rules: [dependencyCircle, layerReachingBelow],
 }
