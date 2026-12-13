@@ -12,6 +12,7 @@ import type { Rect } from '../model/groups.ts'
 import { spotOf } from '../model/playback.ts'
 import type { Move, Point, Size } from '../model/ops.ts'
 import { paletteEntry, startersOf } from '../packs/resolve.ts'
+import { useDiagrams } from '../state/diagrams.ts'
 import { bundledExamples } from '../state/examples.ts'
 import type { Sample } from '../state/examples.ts'
 import { useOverlappingIds } from '../state/overlaps.ts'
@@ -36,7 +37,7 @@ import { QuestionTip } from './QuestionTip.tsx'
 import { SelectionBar } from './SelectionBar.tsx'
 import { SelectionFrame } from './SelectionFrame.tsx'
 import { connectClick } from './connectTool.ts'
-import { centreOfView, fitViewNow, FIT_ROOM, followFromOpening, fullyOnScreen, keepWhole, openSample, roomFor, showMoved, STEP_VIEW, START_VIEW, WHOLE_VIEW, withFootRoom, ZOOM_LIMITS } from './focus.ts'
+import { centreOfView, fitViewNow, FIT_ROOM, followFromOpening, fullyOnScreen, keepWhole, openSample, putViewBack, roomFor, showMoved, STEP_VIEW, START_VIEW, WHOLE_VIEW, withFootRoom, ZOOM_LIMITS } from './focus.ts'
 import { toFlowEdges, toFlowNodes } from './toFlow.ts'
 import type { DiagramFlowNode, LinkFlowEdge } from './toFlow.ts'
 import { LinkWords } from './edges/linkWords.ts'
@@ -209,6 +210,15 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
     if (!fullyOnScreen(flow, lit, 120)) void flow.fitView({ nodes: lit.map((id) => ({ id })), padding: withFootRoom(120), maxZoom: flow.getZoom(), duration: cameraTime(350) })
   }, [stage, presenting, followCamera, flow, model.nodes])
 
+  // When a talk ends the diagram's view is put back: whole, where it went on showing the whole diagram, and as it was left where it had
+  // been moved by hand. The talk kept nothing of where its camera went (`onMoveEnd`), so both are as they were before it began.
+  const wasTalking = useRef(presenting !== null)
+  useEffect(() => {
+    const talking = presenting !== null
+    if (wasTalking.current && !talking) putViewBack(flow, useDiagrams.getState().viewport, useUi.getState().viewFollows)
+    wasTalking.current = talking
+  }, [presenting, flow])
+
   // A step that goes into the diagram a block opens first closes in on the block, and then that diagram is shown. A step marked to go in, but
   // whose block opens nothing kept here, only lights the block. Coming back to such a step goes in again, unless the presenter brought
   // the talk back from it and the presentation has not left the step since.
@@ -378,8 +388,10 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const fitOptions: FitViewOptions = presenting ? roomFor(WHOLE_VIEW) : { padding: withFootRoom(FIT_ROOM), maxZoom: 1 }
 
   // A move of the view that has ended is kept as the diagram's view. One made by hand also ends the view following the whole
-  // diagram: a drag and a turn of the wheel bring an event of their own, where a move made by code brings none.
+  // diagram: a drag and a turn of the wheel bring an event of their own, where a move made by code brings none. While a talk is on
+  // the camera is the talk's: where it goes is neither, and the view is put back when the talk ends.
   const onMoveEnd = (event: MouseEvent | TouchEvent | null, next: Viewport) => {
+    if (useUi.getState().presenting !== null) return
     if (event !== null) leaveWhole()
     onViewportChange(next)
   }

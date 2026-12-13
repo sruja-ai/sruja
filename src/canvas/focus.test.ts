@@ -3,7 +3,7 @@ import type { ReactFlowInstance } from '@xyflow/react'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { fitWhole, followFromOpening, inCanvas, keepWhole, revealTarget, roomAtTheFoot, shiftToShow, standOf } from './focus.ts'
+import { fitWhole, followFromOpening, inCanvas, keepWhole, putViewBack, revealTarget, roomAtTheFoot, shiftToShow, standOf } from './focus.ts'
 
 /*
  * The room a fit leaves at the foot of the canvas, and how far the view moves to show a block that
@@ -217,5 +217,60 @@ describe('keeping the whole diagram on show as the canvas changes size', () => {
     fitWhole(flow)
 
     expect(useUi.getState().viewFollows).toBe(true)
+  })
+})
+
+/*
+ * A talk moves the camera to each of its steps, and keeps none of where it went as the diagram's view. When it ends the view is put
+ * back. Found by hand: leaving "Place an order" from its fifth step, in a window 1440 wide, left the view at 125 per cent with four
+ * of the seven blocks behind the review panel, while the view was still said to be showing the whole diagram.
+ */
+describe('the view after a talk', () => {
+  // The same diagram, 1000 by 500, and the canvas as it is sized once the panels are back: 900 by 660.
+  const bounds = { x: 0, y: 0, width: 1000, height: 500 }
+  // A view moved by hand: twice the size, with the top left of the diagram 300 past the left of the canvas.
+  const byHand = { x: -300, y: 40, zoom: 2 }
+
+  /** A canvas as it is sized now, with nothing fitted to it, which says what was set on it. */
+  const canvasNow = (nodes = ['lb1', 'svc1']) => {
+    vi.stubGlobal('document', { querySelector: (selector: string) => (selector === '.react-flow' ? { clientWidth: 900, clientHeight: 660 } : null) })
+    const setViewport = vi.fn()
+    const flow = { getNodes: () => nodes.map((id) => ({ id })), getNodesBounds: () => bounds, getViewport: () => ({ x: 13.75, y: 85, zoom: 1.25 }), setViewport, fitView: vi.fn() } as unknown as ReactFlowInstance
+    return { flow, setViewport }
+  }
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('is the whole diagram, fitted again in the canvas as it is sized now, where the view went on showing the whole diagram', () => {
+    const { flow, setViewport } = canvasNow()
+
+    putViewBack(flow, { x: 160, y: 136, zoom: 1 }, true)
+
+    // The fit of a diagram 1000 by 500 in a canvas 900 by 660, with 80 around it: 74 per cent, centred.
+    // At once, and not in a move: the window may still be coming back from full screen.
+    expect(setViewport).toHaveBeenCalledExactlyOnceWith({ x: 80, y: 145, zoom: 0.74 }, { duration: undefined })
+  })
+
+  it('is fitted again, whole, where no view was ever kept', () => {
+    const { flow, setViewport } = canvasNow()
+
+    putViewBack(flow, null, false)
+
+    expect(setViewport).toHaveBeenCalledExactlyOnceWith({ x: 80, y: 145, zoom: 0.74 }, { duration: undefined })
+  })
+
+  it('is the view as it was left, and nothing is fitted, where it had been moved by hand', () => {
+    const { flow, setViewport } = canvasNow()
+
+    putViewBack(flow, byHand, false)
+
+    expect(setViewport).toHaveBeenCalledExactlyOnceWith(byHand)
+  })
+
+  it('is not moved while there is nothing drawn', () => {
+    const { flow, setViewport } = canvasNow([])
+
+    putViewBack(flow, null, true)
+
+    expect(setViewport).not.toHaveBeenCalled()
   })
 })

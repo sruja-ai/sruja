@@ -299,6 +299,20 @@ export function fitWhole(flow: ReactFlowInstance): void {
   void flow.fitView({ padding: withFootRoom(FIT_ROOM), duration: 400, maxZoom: 1 })
 }
 
+/**
+ * Puts the view back as it was before a talk, which moved the camera to its steps and kept none of where it went as the diagram's
+ * view (`kept`). Where the view went on showing the whole diagram, all of it is fitted again, in the canvas as it is sized now
+ * that the panels are back; where it had been moved by hand, that view is set again. At once, and not in a move of its own: the
+ * window may still be coming back from full screen, and a fit made for a canvas that changes size again leaves blocks off screen.
+ */
+export function putViewBack(flow: ReactFlowInstance, kept: Viewport | null, viewFollows: boolean): void {
+  if (!viewFollows && kept !== null) {
+    void flow.setViewport(kept)
+    return
+  }
+  fitViewNow(flow, { padding: withFootRoom(FIT_ROOM), maxZoom: 1 })
+}
+
 /** Opens an example. When it takes the place of the empty diagram on screen, the view then fits it. */
 export function openSample(sample: Sample, flow: ReactFlowInstance): void {
   void openExample(sample).then((where) => {

@@ -85,11 +85,12 @@ guidelines unless another section is named.
   a talk included.
 - **Small, seen on 12 and 13 December and left for a word from the owner:** a new scenario is called
   "Flow 3", where everything else says "scenario"; at 25 per cent zoom the handles of a chosen block
-  cover it; after a talk the view stays closed in on the step last shown; the canvas library's mark
-  stays on show in a talk, and whether it may be hidden is for the owner to settle with the
-  library's terms. Safari was not tried, since it needs a setting only the owner can switch on. A
-  talk in real full screen was not seen, since a hidden browser does not grant it; it was tried with
-  full screen refused, a case the app means to support.
+  cover it; the canvas library's mark stays on show in a talk, and whether it may be hidden is for
+  the owner to settle with the library's terms. Safari was not tried, since it needs a setting only
+  the owner can switch on. A talk in real full screen was not seen, since a hidden browser does not
+  grant it; it was tried with full screen refused, a case the app means to support. After a talk the
+  view stayed closed in on the step last shown: that is built since 13 December, and
+  [the decisions](decisions.md#scenarios) say how.
 - **The file:** the `comments` array. The `flows` array is built.
 - **Not measured:** first load under two seconds. 300 blocks and 500 connections were measured on
   13 December: the row for that date above says what was found.
