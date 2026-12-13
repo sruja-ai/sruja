@@ -393,7 +393,7 @@ function LinkForm({ id }: { id: string }) {
         <p className="form__notice">{sentence}.</p>
       </FormSection>
 
-      {sectionsOfEdge(packs).map((section) => (
+      {sectionsOfEdge(packs, edge).map((section) => (
         <FormSection key={section.packId} title={section.title}>
           {section.fields.map((field) => (
             <PropertyField

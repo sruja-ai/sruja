@@ -1,4 +1,5 @@
-import type { Props } from '../model/types.ts'
+import { nothingTravels } from '../model/connections.ts'
+import type { ModelEdge, Props } from '../model/types.ts'
 import { isKindOf, lineage } from './resolve.ts'
 import type { PackManifest, PropField, PropertyExtension } from './types.ts'
 
@@ -47,11 +48,24 @@ export function sectionsOfNode(packs: readonly PackManifest[], type: string): Pr
   return sections(own, 'Properties', added)
 }
 
-/** The form of a connection: what it does and how it is made, then one section for each pack that adds to it. */
-export function sectionsOfEdge(packs: readonly PackManifest[]): PropertySection[] {
+/**
+ * What a line that nothing travels along is not offered. There is no call on it to time out, to try again or to break
+ * on, nothing to say is safe to repeat, and no way for it to be carried. What a pack adds to every connection stays.
+ */
+const NOT_WHEN_NOTHING_TRAVELS = new Set(['protocol', 'timeoutMs', 'retries', 'circuitBreaker', 'idempotent'])
+
+/**
+ * The form of a connection: what it does and how it is made, then one section for each pack that adds to it. For one
+ * line in particular, a line that nothing travels along is offered only what it does.
+ */
+export function sectionsOfEdge(packs: readonly PackManifest[], edge?: Pick<ModelEdge, 'props'>): PropertySection[] {
   const own = packs.flatMap((pack) => pack.edges?.props ?? [])
   const added = packs.map((pack) => ({ pack, fields: extensionsForEdge(pack).flatMap((extension) => extension.props) }))
-  return sections(own, 'What the connection does', added)
+  const whole = sections(own, 'What the connection does', added)
+  if (edge === undefined || !nothingTravels(edge)) return whole
+  return whole
+    .map((section) => ({ ...section, fields: section.fields.filter((field) => !NOT_WHEN_NOTHING_TRAVELS.has(field.key)) }))
+    .filter((section) => section.fields.length > 0 || section.notice !== undefined)
 }
 
 /**

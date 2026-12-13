@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { INTERACTIONS } from '../../model/connections.ts'
 import { defaultProps } from '../../model/defaults.ts'
 import { model, node } from '../../testing/fixtures.ts'
 import { coreFindings } from '../../testing/fixtures.ts'
@@ -32,6 +33,16 @@ describe('the questions as the README lists them', () => {
 
   it('are counted, with the rules that ask them, in the sentence above the table', () => {
     expect(readme?.toLowerCase()).toContain(`${inWords(rows.length)} questions, from ${inWords(core.rules.length)} rules`.toLowerCase())
+  })
+})
+
+describe('what a connection can say', () => {
+  it('is offered on every connection in any diagram, in the words of the app, among them the two for the inside of a program', () => {
+    const field = core.edges?.props.find((prop) => prop.key === 'interaction')
+
+    expect(field?.type).toBe('enum')
+    if (field?.type === 'enum') expect(field.options).toEqual(INTERACTIONS.map(({ value, label }) => ({ value, label })))
+    expect(Object.fromEntries(INTERACTIONS.map(({ value, label }) => [value, label]))).toMatchObject({ depends: 'Depends on', implements: 'Implements' })
   })
 })
 

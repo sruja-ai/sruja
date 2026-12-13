@@ -35,6 +35,8 @@ describe('the legend of a diagram', () => {
     expect(legendOf(model([node('a', 'service'), node('b', 'queue'), node('c', 'database')], [edge('a', 'b', { call: 'async' }), edge('a', 'c')]), packs)).toMatchObject({ waits: true, sends: true })
     // A stream goes on while the connection is open, so it is drawn with the lines that do not wait.
     expect(legendOf(model([node('a', 'service'), node('b', 'client')], [edge('a', 'b', { interaction: 'stream' })]), packs)).toMatchObject({ waits: false, sends: true })
+    // A dependency is drawn with them: nothing waits along it.
+    expect(legendOf(model([node('a', 'service'), node('b', 'service')], [edge('a', 'b', { interaction: 'depends' })]), packs)).toMatchObject({ waits: false, sends: true })
   })
 
   it('names the kinds of group that are in the diagram, in their own order, and not a block as a group', () => {

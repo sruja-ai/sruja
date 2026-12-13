@@ -389,15 +389,29 @@ describe('svgOf', () => {
 
   it('sets the key out so that no entry is written over the one beside it', () => {
     const both = model([node('a', 'service'), node('b', 'database'), node('c', 'mainframe')], [edge('a', 'b', {}, 'waits'), edge('a', 'c', { call: 'async' }, 'sends')])
-    const picture = svgOf(both, packs, { look: 'light', scale: 1, legend: true }, colours)
+    // A picture with room for the two sentences side by side.
+    const wide = { ...both, layout: { ...both.layout, c: { x: 1400, y: 0, w: 200, h: 64 } } }
+    const picture = svgOf(wide, packs, { look: 'light', scale: 1, legend: true }, colours)
 
     // Where the meaning of each kind of line starts, and how wide its words are.
-    const entries = [...picture.matchAll(/<text x="([\d.]+)" y="[\d.]+" dominant-baseline="central" font-size="12"[^>]*>(Waits for an answer[^<]*|Does not wait[^<]*)<\/text>/g)].map(([, x, words]) => ({
+    const entries = [...picture.matchAll(/<text x="([\d.]+)" y="([\d.]+)" dominant-baseline="central" font-size="12"[^>]*>(Waits for an answer[^<]*|Does not wait[^<]*)<\/text>/g)].map(([, x, y, words]) => ({
       x: Number(x),
+      y: Number(y),
       width: textWidth(words!, 12),
     }))
     expect(entries).toHaveLength(2)
+    expect(entries[1]!.y).toBe(entries[0]!.y)
     expect(entries[1]!.x).toBeGreaterThanOrEqual(entries[0]!.x + entries[0]!.width)
+  })
+
+  it('puts the second kind of line under the first where the room has not two of the sentences', () => {
+    const both = model([node('a', 'service'), node('b', 'database'), node('c', 'mainframe')], [edge('a', 'b', {}, 'waits'), edge('a', 'c', { call: 'async' }, 'sends')])
+    const picture = svgOf(both, packs, { look: 'light', scale: 1, legend: true }, colours)
+
+    const rows = [...picture.matchAll(/<text x="([\d.]+)" y="([\d.]+)" dominant-baseline="central" font-size="12"[^>]*>(Waits for an answer[^<]*|Does not wait[^<]*)<\/text>/g)].map(([, x, y]) => [Number(x), Number(y)])
+    expect(rows).toHaveLength(2)
+    expect(rows[1]![0]).toBe(rows[0]![0])
+    expect((rows[1]![1] ?? 0) - (rows[0]![1] ?? 0)).toBeGreaterThan(12)
   })
 
   it('writes the title of each part of the key above its first row, not over it', () => {
