@@ -94,6 +94,11 @@ the third pass was asked 33, 6 of them carrying that pass's mark for noise where
 has judged that drawing; the numbers above are left as they were judged, and
 [its own page](coding-agent.md) says what changed.
 
+The pack has a sample of its own, [the inside of a booking service](booking-service.md): ten
+blocks in its four layers, with a circle of dependencies and a layer reaching below it drawn wrong
+on purpose. The review asks it three questions in two cards, both about those two and nothing
+else. It is not one of the twenty, and nobody has judged it.
+
 The drawings are in [`examples/`](../../examples/), each as the file the app keeps, and a test
 opens every one. The picture on each page is the app's own export of the drawing.
 

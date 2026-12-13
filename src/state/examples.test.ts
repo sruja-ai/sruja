@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { UNTITLED_DIAGRAM } from '../io/storage.ts'
 import type { StorageLike } from '../io/storage.ts'
 import { core } from '../packs/core/manifest.ts'
+import { manifest as componentDesign } from '../packs/componentDesign/manifest.ts'
 import { manifest as gcpDataLake } from '../packs/gcpDataLake/manifest.ts'
 import { model, node } from '../testing/fixtures.ts'
 import { bundledExamples, examplesFor, openExample } from './examples.ts'
@@ -36,10 +37,11 @@ describe('the examples', () => {
   })
 
   it('go on with the sample of each pack that has one, named after its pack', () => {
-    const samples = examplesFor([core, gcpDataLake])
+    const samples = examplesFor([core, componentDesign, gcpDataLake])
 
     expect(samples.map((sample) => [sample.id, sample.packName, sample.model.nodes.length])).toEqual([
       ['orders', 'Core building blocks', 7],
+      ['component-booking', 'Component design', 10],
       ['gcp-data-lake', 'GCP data lake', 27],
     ])
   })
@@ -47,8 +49,9 @@ describe('the examples', () => {
   it('list, between them, every bundled pack that has a sample, switched on or not', async () => {
     const samples = await bundledExamples()
 
-    expect(samples.map((sample) => sample.id)).toEqual(['orders', 'gcp-data-lake'])
-    expect(samples[1]?.model.packs.map((ref) => ref.id)).toEqual(['core', 'gcp-data-lake'])
+    expect(samples.map((sample) => sample.id)).toEqual(['orders', 'component-booking', 'gcp-data-lake'])
+    expect(samples[1]?.model.packs.map((ref) => ref.id)).toEqual(['core', 'component-design'])
+    expect(samples[2]?.model.packs.map((ref) => ref.id)).toEqual(['core', 'gcp-data-lake'])
   })
 })
 
