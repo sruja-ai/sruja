@@ -1,6 +1,6 @@
 # Writing a pack
 
-Blocks, properties and rules all come from packs. The three that ship with the app are described in
+Blocks, properties and rules all come from packs. The four that ship with the app are described in
 the [README](../README.md#packs). This is how another is written, and what the guidance is for.
 
 ## Add a pack

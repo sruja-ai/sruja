@@ -1,6 +1,6 @@
 import { nothingTravels } from '../model/connections.ts'
-import type { ModelEdge, Props } from '../model/types.ts'
-import { isKindOf, lineage } from './resolve.ts'
+import type { Model, ModelEdge, Props } from '../model/types.ts'
+import { isInsideAProgram, isKindOf, lineage } from './resolve.ts'
 import type { PackManifest, PropField, PropertyExtension } from './types.ts'
 
 /*
@@ -49,23 +49,32 @@ export function sectionsOfNode(packs: readonly PackManifest[], type: string): Pr
 }
 
 /**
- * What a line that nothing travels along is not offered. There is no call on it to time out, to try again or to break
- * on, nothing to say is safe to repeat, and no way for it to be carried. What a pack adds to every connection stays.
+ * What is not offered on a line inside one program. Nothing is decided there about a call timing out, being tried
+ * again or broken off, about being safe to repeat, or about how it is carried. What a pack adds to every connection stays.
  */
-const NOT_WHEN_NOTHING_TRAVELS = new Set(['protocol', 'timeoutMs', 'retries', 'circuitBreaker', 'idempotent'])
+const NOT_INSIDE_A_PROGRAM = new Set(['protocol', 'timeoutMs', 'retries', 'circuitBreaker', 'idempotent'])
 
 /**
  * The form of a connection: what it does and how it is made, then one section for each pack that adds to it. For one
- * line in particular, a line that nothing travels along is offered only what it does.
+ * line in particular, with the model it is in, a line inside one program is offered only what it does: one that nothing
+ * travels along, or one whose two blocks are part of the inside of a program.
  */
-export function sectionsOfEdge(packs: readonly PackManifest[], edge?: Pick<ModelEdge, 'props'>): PropertySection[] {
+export function sectionsOfEdge(packs: readonly PackManifest[], edge?: Pick<ModelEdge, 'props' | 'from' | 'to'>, model?: Pick<Model, 'nodes'>): PropertySection[] {
   const own = packs.flatMap((pack) => pack.edges?.props ?? [])
   const added = packs.map((pack) => ({ pack, fields: extensionsForEdge(pack).flatMap((extension) => extension.props) }))
   const whole = sections(own, 'What the connection does', added)
-  if (edge === undefined || !nothingTravels(edge)) return whole
+  if (edge === undefined || !insideAProgram(packs, edge, model)) return whole
   return whole
-    .map((section) => ({ ...section, fields: section.fields.filter((field) => !NOT_WHEN_NOTHING_TRAVELS.has(field.key)) }))
+    .map((section) => ({ ...section, fields: section.fields.filter((field) => !NOT_INSIDE_A_PROGRAM.has(field.key)) }))
     .filter((section) => section.fields.length > 0 || section.notice !== undefined)
+}
+
+function insideAProgram(packs: readonly PackManifest[], edge: Pick<ModelEdge, 'props' | 'from' | 'to'>, model?: Pick<Model, 'nodes'>): boolean {
+  if (nothingTravels(edge)) return true
+  const byId = new Map(model?.nodes.map((node) => [node.id, node]))
+  const from = byId.get(edge.from)
+  const to = byId.get(edge.to)
+  return from !== undefined && to !== undefined && isInsideAProgram(packs, from) && isInsideAProgram(packs, to)
 }
 
 /**

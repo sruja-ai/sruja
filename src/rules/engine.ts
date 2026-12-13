@@ -1,7 +1,7 @@
 import { nothingTravels } from '../model/connections.ts'
 import { isNote } from '../model/notes.ts'
 import type { Model, ModelEdge, Props } from '../model/types.ts'
-import { appliesToBlock, hasTag, isKindOf } from '../packs/resolve.ts'
+import { appliesToBlock, hasTag, isInsideAProgram, isKindOf } from '../packs/resolve.ts'
 import { defaultsOfEdge, defaultsOfNode } from '../packs/properties.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { test } from './conditions.ts'
@@ -69,7 +69,7 @@ export function groupFindings(findings: readonly Finding[], packs: readonly Pack
  * along, and one inside one process, whose two blocks are of a pack for the inside of a program.
  */
 function linesInsideAProgram(model: Model, packs: readonly PackManifest[]): Set<string> {
-  const inProcess = new Set(model.nodes.filter((node) => hasTag(packs, node, 'in-process')).map((node) => node.id))
+  const inProcess = new Set(model.nodes.filter((node) => isInsideAProgram(packs, node)).map((node) => node.id))
   return new Set(model.edges.filter((edge) => nothingTravels(edge) || (inProcess.has(edge.from) && inProcess.has(edge.to))).map((edge) => edge.id))
 }
 
