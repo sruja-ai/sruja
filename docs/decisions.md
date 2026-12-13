@@ -914,6 +914,13 @@ where it differs from the spec.
   is moved. It is asked where a load balancer is drawn in front of both as well, since that says
   where work may go, and not how, nor how fast, it is moved when a region is down. A copy outside
   every region is not one, and two in one region are not.
+- **A store joined to one in another region is asked how much is lost when one takes over.** From
+  the second plan, task 0.4, with the question before it. It is asked of the line, whatever the
+  line says: a store is joined to another to copy what it holds, and whether that is a write, a
+  pull or a stream of changes is the same loss when a region fails. A cache at either end is left
+  out, since what it holds is made again, and so is a store outside every region, since there is no
+  other region to take over. The suggestion names both decisions: how much may be lost, and that
+  only one of the two takes writes at a time.
 - **A retried connection is asked whether it is safe to repeat**, unless it is a read or a take. On
   the drawings as they were first made it was the most asked question of all: fourteen findings in
   the order saga, on the lines that retry a charge, a reservation or a refund. They share one card.
