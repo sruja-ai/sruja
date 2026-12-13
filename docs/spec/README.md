@@ -34,8 +34,9 @@ A browser-based, no-install canvas where you draw a cloud backend system from bu
 | `12-more-diagrams.md` | Proposed, for approval: a sequence view read from a scenario, C4 levels and a deployment view | Three more kinds of diagram |
 | `13-cloud-packs.md` | Proposed, for approval: packs for AWS and Azure, each name checked against the provider's documentation | Cloud packs |
 | `14-numbers.md` | Proposed, for approval: four numbers on blocks and connections, and questions from them | Numbers on blocks and connections |
+| `15-comments.md` | Proposed, for approval: comments pinned to a block or a connection, kept in the file, and how a question may be answered with one | Comments |
 
-Nothing in `09` to `14` is built until the owner approves it. Each ends with what the owner decides.
+Nothing in `09` to `15` is built until the owner approves it. Each ends with what the owner decides.
 
 Where a document refers to a section by name, the last column says which file holds it.
 
