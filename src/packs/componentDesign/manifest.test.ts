@@ -23,6 +23,14 @@ describe('the Component design pack', () => {
     expect(manifest.requires).toEqual(['core'])
   })
 
+  it('gives its rules ids with the pack\u2019s own prefix, never repeats one, and each says it asks about the inside of a program', () => {
+    const rules = manifest.rules ?? []
+
+    expect(rules.map((rule) => rule.id)).toEqual(['cd-dependency-circle'])
+    expect(new Set(rules.map((rule) => rule.id)).size).toBe(rules.length)
+    for (const rule of rules) expect(rule.inside, rule.id).toBe(true)
+  })
+
   it('has the five blocks of the inside of one program, and no others', () => {
     expect(types()).toEqual(['component', 'interface', 'adapter', 'domainModel', 'inMemoryState'])
     expect((manifest.palette ?? []).map((entry) => [entry.type, entry.label])).toEqual([
