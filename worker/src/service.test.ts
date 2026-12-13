@@ -385,6 +385,19 @@ describe('checking that a person asked', () => {
     expect((sent.body as FormData).get('remoteip')).toBe('203.0.113.7')
   })
 
+  it('asks the word before it asks the check, so a word that is not the share\u2019s costs no question to the check', async () => {
+    const asked = vi.fn(async () => new Response(JSON.stringify({ success: true })))
+    vi.stubGlobal('fetch', asked)
+    await put({ headers: { 'X-Sruja-Proof': 'a-proof' } }, checked())
+
+    const made = await put({ headers: { 'X-Sruja-Proof': 'a-proof', 'X-Sruja-Edit': OTHER_WORD } }, checked())
+
+    expect(made.status).toBe(403)
+    expect(await made.json()).toEqual({ error: 'word' })
+    expect(asked).toHaveBeenCalledOnce()
+    expect(store.size).toBe(1)
+  })
+
   it('keeps nothing when the check does not hold', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: false, 'error-codes': ['invalid-input-response'] }))))
 
