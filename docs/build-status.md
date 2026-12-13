@@ -29,6 +29,8 @@ Against the stories in [the delivery plan](spec/01-overview-and-delivery-plan.md
 | On request, 7 December: a quieter interface, with nothing removed | Built, one commit for each change and `npm run check` green after each: the top bar keeps six buttons and everything else is under More with its key beside it; no dock of tools on the canvas, the keys said in the status line; the small map off until it is switched on under More and remembered; one card for a question asked of several blocks, which opens to list them; messages go with their diagram, are never shown twice over, and are not on show while presenting; every diagram opens on the Review tab. The rule and each choice are in [the decisions](decisions.md#panels). Not done from the same brief, by its own leave: the simpler editor for a scenario step. |
 | On request, 12 December: the look as a system | Built. Colour, radius, shadow and duration were already tokens. Space, weight, the space between lines, the height of a control, the size of an icon, what lies over what and the width of a window are scales now too, and `src/styles/system.test.ts` finds a value written by hand. The look is as it was, a pixel here and there. Found while looking at the result, and fixed: the key of an exported picture wrote one meaning of a line over the other. [The design system](design-system.md) says what each scale holds, and [the decisions](decisions.md#the-look-as-a-system) why. |
 | On request, 12 December: the site published from this repository | Built. sruja.ai is served by GitHub Pages from this repository alone: the workflow that checks every push and pull request publishes `main` as the site. There is one site and no staging site. [The decisions](decisions.md#the-site) say why. |
+| On request, 12 and 13 December: the fix plan | Built, in fifteen pull requests of one change each. The review says why it asks nothing: the canvas is empty, nothing joins the blocks, the rules have no question for the drawing, or every question was put aside. Under every review it says what the rules do not check: capacity, security and access, and data correctness. Seven new questions: a load balancer on one instance; a client app, or a person, that reaches a store directly; calls that go round in a circle; a call that can outlast its caller; retries stacked on retries; a database that several services write to; and a service that writes to a store and then tells a queue. With them the twenty drawings of the evaluation ask 428 questions, where they asked 329, and the evaluation says which pass its numbers are from. Also: the blocks panel keeps its categories where they are, so two clicks on one spot do not add two kinds of block; a block too wide for the canvas is shown from its left edge; in a window under 1100 wide both panels start put away, and follow the window until one is shown or hidden by hand; the words on a connection do not go under a block where the gap is narrow; and a question shows what it is about on the canvas while the review stays open, with its list of blocks still there on the way back to the Review tab. |
+| On request, 12 and 13 December: a check of what had not been tried, before a release | Tried in a browser, and twelve changes, each its own pull request. Export: the background of a picture stopped above its key, and a picture could be narrower than its key. Scenarios and talks: after a reload the Flows tab could show a scenario whose steps did nothing; a chosen step and a recording stayed on when another diagram was opened; in a window under 980 wide a talk showed only its bar; and the hint in the bar was written over the scenario picker. Saving: in a browser set to keep nothing the app stayed on "Restoring your diagram…", and the message of a lost save was said once for as long as the app was open. The keyboard: with a block chosen the arrow keys on the tabs moved the block, so three tabs could not be reached; a chord held with Ctrl or Cmd changed the drawing behind a dialog; the keys closing a sheet or a dialog dropped the focus to the page; and the count on the pill that starts a talk stood under 4.5 to 1 in all three themes. Found sound: the GCP and healthcare packs, and SVG, Mermaid, PNG at two and three times, and a file saved and opened again. Measured, on a development build in a hidden Chrome: 300 blocks and 500 connections opened from a file are drawn and asked about in 0.39 seconds, and 1,000 blocks and 1,500 connections in 1.8; kept in the browser, they come up at start in 0.45 and 0.93 seconds; a scroll is answered at 60 frames a second at 300 blocks. What was found and left is in the list below. |
 
 What the specification asks for and the built parts do not have yet. All of it is in the UX
 guidelines unless another section is named.
@@ -50,20 +52,46 @@ guidelines unless another section is named.
   between 1024 and 1280 pixels wide, where the panels leave under half the window; and a click on a
   question that leaves the Review tab open instead of opening Properties. The last is built since
   12 December: a question picks out what it is about and the review stays, and its card then offers
-  the properties of what was picked.
+  the properties of what was picked. More canvas on a laptop screen is met since 13 December, by the
+  fix plan: under 1100 wide both panels start put away, and the canvas has the window until a panel
+  is shown by hand, and then it stays.
 - **Files:** a standalone HTML file of a flow; a link that opens straight into present mode, which story 3.5 asks
-  for. The link itself is built, and opens the diagram as the app always opens one.
+  for. The link itself is built, and opens the diagram as the app always opens one. A picture asked
+  for at three times is kept to 8192 pixels on a side, the most a canvas gives in Chrome and Firefox,
+  so a wide drawing comes out at less than three times and the sheet does not say so.
 - **On a window narrow enough for the top bar to wrap, the sheet under More is pushed off the left of the
   window.** At 390 wide, with a diagram called "video-meeting (2)", the bar takes two rows, the More button lands
   near the middle, and the sheet keeps its 340 pixels under it: 171 of them are off the window, and with them the
   names of every row. It was so before sharing, and was found on 12 December while trying Share on a phone-sized
   window. Share is under More, so it cannot be reached there. At 414 wide, with the same diagram, the bar is on
   one row and the sheet is whole.
+- **A phone-sized window, tried on 13 December with a mouse, since a hidden browser cannot be given
+  touch.** A first visit is the canvas alone. Once the blocks panel is shown by hand it is a rail of
+  icons with a button of its own to hide it, and a click on the rail adds a block without covering
+  the canvas. Under 900 wide the rail shows no names and has no search, so a block can be found only
+  by its icon. At 414 wide and below the status line writes its items over each other. In the top
+  bar the buttons are 32 pixels high, and the links in the status line 17. None is fixed: each is a
+  choice about phones, which the specification leaves an open question.
 - **Access:** a screen reader is told each block's name, and whether it is a block or a group, but
   not its type; two existing blocks cannot be joined from the keyboard alone, except through the
-  inspector; touch targets are not reviewed.
+  inspector, which wants a design first; the page has no heading of the first level; the icons drawn
+  inside the canvas are not marked as decoration; and nothing says that a block was added, renamed
+  or deleted from the keyboard. Not looked at: a real screen reader, forced colours, and touch. Built
+  on 13 December, from the same look: the arrow keys move between the tabs; a chord pressed in front
+  of a sheet, a menu or a dialog changes nothing behind it; the keys closing a sheet or a dialog
+  give the focus back; and every piece of text on show, in the three themes and with every sheet,
+  dialog and the bar of a talk open, stands at 4.5 to 1 or better, the count on the pill that starts
+  a talk included.
+- **Small, seen on 12 and 13 December and left for a word from the owner:** a new scenario is called
+  "Flow 3", where everything else says "scenario"; at 25 per cent zoom the handles of a chosen block
+  cover it; after a talk the view stays closed in on the step last shown; the canvas library's mark
+  stays on show in a talk, and whether it may be hidden is for the owner to settle with the
+  library's terms. Safari was not tried, since it needs a setting only the owner can switch on. A
+  talk in real full screen was not seen, since a hidden browser does not grant it; it was tried with
+  full screen refused, a case the app means to support.
 - **The file:** the `comments` array. The `flows` array is built.
-- **Not measured:** first load under two seconds; 300 blocks and 500 connections.
+- **Not measured:** first load under two seconds. 300 blocks and 500 connections were measured on
+  13 December: the row for that date above says what was found.
 - **What a diagram can say.** The first list came from drawing three systems on 7 December. Twenty
   more were drawn twice, on 12 December, and each item says where it stands. What is still open
   needs a decision with the second reviewer before it is built, and
@@ -80,8 +108,10 @@ guidelines unless another section is named.
     or take. Still open; two of the twenty met it.
   - **The words on a line** can land nearer the other line when two connections join the same pair,
     and can be hidden when a line passes behind a block. Still open, and seen again in the pictures
-    made for the evaluation. Where the gap between two blocks is narrower than the words, they are
-    set on more lines, or stand over the two blocks; on a line that turns they can still be hidden.
+    made for the evaluation. Where the gap between two blocks is narrower than the words, they stood
+    over the two blocks until 13 December, when 234 of the 894 words on connections in the twenty
+    drawings had letters under a block; now they are moved, set on more lines or shortened, in that
+    order. On a line that turns they can still be hidden.
   - **A store that only a job reads is not asked about read traffic**, and one whose reads do not
     grow with user traffic is: the rule decides by whether a cache is beside the reader.
   - **"takes" names the head of its arrow.** Still open.
