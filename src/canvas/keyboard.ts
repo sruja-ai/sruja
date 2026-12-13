@@ -10,7 +10,7 @@ import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { openContextMenuAtSelection } from './openMenu.ts'
 import { requestRemoval } from './remove.ts'
-import { TYPING_GAP, TOOL_KEYS, arrowsAreFor, keyWhileHeld } from './toolKeys.ts'
+import { TYPING_GAP, TOOL_KEYS, arrowsAreFor, keyWhileHeld, shiftCountsFor } from './toolKeys.ts'
 import type { HeldTool } from './toolKeys.ts'
 import type { Tool } from '../state/ui.ts'
 
@@ -133,7 +133,9 @@ export function useShortcuts(): void {
         ui.toggleAllPanels()
         return
       }
-      if (event.shiftKey) {
+      // With Shift a letter chooses a tool or starts a name. A zoom key is the same with Shift as without, on a keyboard that
+      // has the plus on the equal key, and is read as one below.
+      if (event.shiftKey && shiftCountsFor(key)) {
         // Shift and the 1 key, whatever character the keyboard layout makes of the two together.
         if (key === '1' || event.code === 'Digit1') {
           event.preventDefault()

@@ -418,6 +418,11 @@ The brief asked for the simplest option, recorded here.
   opens the diagram a selected block opens, moved to Shift+O for the same reason.
 - **Shift and 1 fits what is selected, on every keyboard.** The key was looked for as "1", but on a
   US keyboard Shift and 1 give "!", so the shortcut did nothing there.
+- **The zoom keys are read without their Shift, since 13 December.** The help sheet says `+` zooms
+  in, and on most keyboards `+` is Shift and the equal key. Since 12 December every key pressed
+  with Shift was taken to be a tool key or the first letter of a name, so this one opened a quick
+  add seeded with "+" instead. `+` and `_` are now read as the zoom keys they are, as `=` and `-`
+  always were.
 - **An arrow key belongs to a control that moves with it.** The canvas moves what is chosen with
   the arrow keys wherever the focus is, and sees each key before anything else does. A tab, a menu
   item, a radio or an option moves with them too, and there the key is left to the control. Until

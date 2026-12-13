@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { SHORTCUTS } from '../panels/shortcuts.ts'
 import type { Tool } from '../state/ui.ts'
-import { TYPING_GAP, TOOL_KEYS, arrowsAreFor, keyWhileHeld, toolShortcut } from './toolKeys.ts'
+import { TYPING_GAP, TOOL_KEYS, arrowsAreFor, keyWhileHeld, shiftCountsFor, toolShortcut } from './toolKeys.ts'
 
 const TOOLS = ['select', 'hand', 'connect', 'box'] as const satisfies readonly Tool[]
 
@@ -44,6 +44,19 @@ describe('a key pressed while a tool key is held', () => {
     expect(keyWhileHeld('c', false, 1100, held, true)).toBe('commit')
     expect(keyWhileHeld('i', false, 1000 + TYPING_GAP, held)).toBe('word')
     expect(keyWhileHeld('i', false, 1000 + TYPING_GAP + 1, held)).toBe('commit')
+  })
+})
+
+// Found by hand: the help sheet says "+" zooms in, and on most keyboards that is Shift and the equal key. Since 12 December
+// the key was read with its Shift, as the start of a name is, and a quick add opened seeded with "+".
+describe('a key pressed with Shift', () => {
+  it('is read as the zoom key it is when it is a plus or an underscore, which come with Shift on a keyboard that has them on the equal key and on the hyphen key', () => {
+    expect(shiftCountsFor('+')).toBe(false)
+    expect(shiftCountsFor('_')).toBe(false)
+  })
+
+  it('is read with its Shift for every other character: a letter chooses a tool or starts a name, and any other character starts a name', () => {
+    for (const key of ['L', 'B', 'H', 'V', 'A', 'Z', 'Ä', '5', '/', '!', ' ', 'Enter']) expect(shiftCountsFor(key), key).toBe(true)
   })
 })
 
