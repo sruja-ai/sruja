@@ -88,7 +88,7 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   // More than a share may hold is refused before it is read, on what the sender says is coming.
   if (Number(request.headers.get('Content-Length')) > SHARE_MAX_BYTES) return reply(413, allowed, { error: 'size' })
   const from = request.headers.get('CF-Connecting-IP') ?? ''
-  if (env.UPLOADS && !(await env.UPLOADS.limit({ key: from })).success) return reply(429, allowed, { error: 'often' })
+  if (env.UPLOADS && !(await env.UPLOADS.limit({ key: counted(from) })).success) return reply(429, allowed, { error: 'often' })
 
   const site = env.TURNSTILE_SITE_KEY ?? ''
   const secret = env.TURNSTILE_SECRET_KEY ?? ''
@@ -125,6 +125,19 @@ function allowedFrom(request: Request, env: Env): Allowed {
 function forThisMachine(env: Env): boolean {
   const pages = (env.ALLOWED_ORIGINS ?? '').split(',').filter((named) => named.trim() !== '')
   return pages.length > 0 && pages.every(onThisMachine)
+}
+
+/** The address a request came from, as it is counted against the limit. A connection is given a whole stretch of the newer addresses, so one stretch counts as one address. */
+function counted(from: string): string {
+  const address = from.toLowerCase()
+  if (!address.includes(':')) return address
+  // Written out in eight groups, for an address that leaves some out between two colons.
+  const [head = '', tail = ''] = address.split('::')
+  const left = head === '' ? [] : head.split(':')
+  const right = tail === '' ? [] : tail.split(':')
+  const missing = Math.max(0, 8 - left.length - right.length)
+  const groups = [...left, ...Array<string>(missing).fill('0'), ...right]
+  return groups.slice(0, 4).join(':')
 }
 
 type Read = { ok: true; bytes: Uint8Array<ArrayBuffer> } | { ok: false; reason: 'size' | 'empty' }
