@@ -93,6 +93,11 @@ export type UiState = {
   saved: SavedState
   /** The blocks panel shows only its icons. */
   paletteCompact: boolean
+  /**
+   * The person asked for the names of the blocks in a window that folds them away while the review is open. For this visit
+   * alone: the next starts with the panel following the window again.
+   */
+  paletteNamesByHand: boolean
   /** Block types used lately, most recent first. */
   recent: string[]
   quickAdd: QuickAdd | null
@@ -163,6 +168,8 @@ export type UiState = {
   setContextMenu: (menu: ContextMenu | null) => void
   setSaved: (saved: SavedState) => void
   togglePaletteCompact: () => void
+  /** Says whether the names of the blocks were asked for in a window that would fold them away. */
+  setPaletteNamesByHand: (asked: boolean) => void
   /** Notes that a block type was used, so it is offered first next time. */
   noteUsed: (type: string) => void
   setQuickAdd: (request: QuickAdd | null) => void
@@ -211,6 +218,7 @@ export const useUi = create<UiState>()((set) => ({
   linkFrom: null,
   saved: 'idle',
   paletteCompact: false,
+  paletteNamesByHand: false,
   recent: [],
   quickAdd: null,
   exporting: false,
@@ -277,6 +285,7 @@ export const useUi = create<UiState>()((set) => ({
   setContextMenu: (contextMenu) => set({ contextMenu }),
   setSaved: (saved) => set({ saved }),
   togglePaletteCompact: () => set((state) => ({ paletteCompact: !state.paletteCompact })),
+  setPaletteNamesByHand: (paletteNamesByHand) => set({ paletteNamesByHand }),
   noteUsed: (type) => set((state) => ({ recent: [type, ...state.recent.filter((used) => used !== type)].slice(0, RECENT_LIMIT) })),
   setQuickAdd: (quickAdd) => set({ quickAdd }),
   setExporting: (exporting) => set({ exporting }),

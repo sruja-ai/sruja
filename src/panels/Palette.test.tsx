@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { model, node } from '../testing/fixtures.ts'
@@ -10,8 +10,14 @@ vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import
 // The panel is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
-// Nothing here has a window to be the width of. The list is drawn with names.
-vi.mock('../state/layout.ts', () => ({ useNarrowWindow: () => false }))
+// Nothing here has a window to be the width of. It is never too narrow for two panels; whether it is 1440 wide or narrower is
+// `tight`, which a test sets.
+const window = { tight: false }
+vi.mock('../state/layout.ts', async (original) => ({
+  ...(await original<typeof import('../state/layout.ts')>()),
+  useNarrowWindow: () => false,
+  useTightWindow: () => window.tight,
+}))
 
 import { Palette } from './Palette.tsx'
 
@@ -69,5 +75,43 @@ describe('the blocks panel', () => {
     useUi.setState({ selected: { nodes: ['db'], edges: [] } })
 
     expect(draw()).toContain('Drag onto the canvas, or click to add.')
+  })
+})
+
+// Found by hand: beside both panels in a window 1440 wide or narrower, a diagram was drawn small, with 420 pixels of it off
+// screen once the review was opened after the load.
+describe('the blocks panel in a window 1440 wide or narrower', () => {
+  /** The class of the panel and the name of the button in its header, which says what pressing it does. */
+  const look = (html: string) => ({ icons: html.includes('palette palette--compact'), button: offered(html)[0] })
+
+  beforeEach(() => {
+    window.tight = true
+    useUi.setState({ paletteOpen: true, paletteCompact: false, paletteNamesByHand: false, panelOpen: true })
+  })
+  afterEach(() => {
+    window.tight = false
+  })
+
+  it('is down to icons while the right panel is open, and offers the names', () => {
+    expect(look(draw())).toEqual({ icons: true, button: 'Show block names' })
+
+    // With the panel closed there is room for the names, and the button offers icons as it always did.
+    useUi.setState({ panelOpen: false })
+    expect(look(draw())).toEqual({ icons: false, button: 'Show only icons' })
+  })
+
+  it('shows the names for the rest of the visit once they are asked for, with the panel closed and opened again', () => {
+    useUi.getState().setPaletteNamesByHand(true)
+
+    expect(look(draw())).toEqual({ icons: false, button: 'Show only icons' })
+    useUi.setState({ panelOpen: false })
+    useUi.setState({ panelOpen: true })
+    expect(look(draw())).toEqual({ icons: false, button: 'Show only icons' })
+  })
+
+  it('is down to icons where the person set it so, and offers the names there too', () => {
+    useUi.setState({ paletteCompact: true })
+
+    expect(look(draw())).toEqual({ icons: true, button: 'Show block names' })
   })
 })

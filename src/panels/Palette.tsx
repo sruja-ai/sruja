@@ -10,7 +10,7 @@ import { besideBlock, clearAt } from '../model/overlaps.ts'
 import { groupPalette, paletteEntry, searchPalette, startersOf, suggestionsFor } from '../packs/resolve.ts'
 import type { Offered } from '../packs/resolve.ts'
 import type { PaletteEntry, Starter } from '../packs/types.ts'
-import { useNarrowWindow } from '../state/layout.ts'
+import { paletteLooks, useNarrowWindow, useTightWindow } from '../state/layout.ts'
 import { useDiagram } from '../state/store.ts'
 import { dropIn } from '../state/starters.ts'
 import { useUi } from '../state/ui.ts'
@@ -29,9 +29,17 @@ export function Palette() {
   const model = useDiagram((state) => state.model)
   const open = useUi((state) => state.paletteOpen)
   const compact = useUi((state) => state.paletteCompact)
-  // A narrow window has no room for names, whatever is set.
+  const namesByHand = useUi((state) => state.paletteNamesByHand)
+  const panelOpen = useUi((state) => state.panelOpen)
+  // A narrow window has no room for names, whatever is set. Nor has one 1440 wide or narrower while the right panel is open,
+  // unless the person has asked for the names there.
   const narrow = useNarrowWindow()
-  const iconsOnly = compact || narrow
+  const tight = useTightWindow()
+  const iconsOnly = paletteLooks({ narrow, tight }, { compact, namesByHand, panelOpen }) === 'icons'
+  // Down to icons because the window has no room for the names, and not because the person set it so.
+  const folded = tight && panelOpen && !compact && !namesByHand
+  // With its names, because the person asked for them in a window that would fold them away.
+  const unfolded = tight && panelOpen && !compact && namesByHand
   const recent = useUi((state) => state.recent)
   const selected = useUi((state) => state.selected.nodes)
   const flow = useReactFlow()
@@ -77,6 +85,22 @@ export function Palette() {
     useUi.getState().noteUsed(type)
   }
 
+  // The button of the header. Where the window decides that the panel is a rail, it shows the names for this visit; where the
+  // person set it to icons and the window would keep it so once they were shown, both are changed. Otherwise it is the setting
+  // kept from one visit to the next, as it always was.
+  const pressHeader = () => {
+    const ui = useUi.getState()
+    if (narrow) return ui.togglePalette()
+    if (compact && tight && panelOpen) {
+      ui.togglePaletteCompact()
+      ui.setPaletteNamesByHand(true)
+      return
+    }
+    if (folded) return ui.setPaletteNamesByHand(true)
+    if (unfolded) return ui.setPaletteNamesByHand(false)
+    ui.togglePaletteCompact()
+  }
+
   // With the panel down to icons there is no room for the search, so nothing typed in it counts until there is.
   const searching = query.trim() !== '' && !iconsOnly
 
@@ -96,10 +120,10 @@ export function Palette() {
         <div className="palette__bar">
           <h2 className="panel-title">Blocks</h2>
           <IconButton
-            label={narrow ? 'Hide the blocks panel' : compact ? 'Show block names' : 'Show only icons'}
-            onClick={() => (narrow ? useUi.getState().togglePalette() : useUi.getState().togglePaletteCompact())}
+            label={narrow ? 'Hide the blocks panel' : iconsOnly ? 'Show block names' : 'Show only icons'}
+            onClick={pressHeader}
           >
-            {narrow || !compact ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
+            {narrow || !iconsOnly ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
           </IconButton>
         </div>
 

@@ -10,6 +10,23 @@ const NARROW_WINDOW = '(max-width: 899px)'
 /** Under this width both panels beside the canvas would leave too little of it to draw on, so a panel the person has said nothing about is put away. */
 const NO_ROOM_FOR_PANELS = '(max-width: 1099px)'
 
+/** Under this width the names of blocks beside the diagram and the review panel would leave too little of the canvas, so the blocks panel is a rail of icons while the review is open. */
+const TIGHT_WINDOW = '(max-width: 1440px)'
+
+/** How the blocks panel shows its blocks: with their names, or as icons only. */
+export type PaletteLook = 'names' | 'icons'
+
+/**
+ * Whether the blocks panel shows the names of its blocks or only their icons, from the window and from what the person has set.
+ * A window too narrow for two panels has no room for names, whatever is set. In one 1440 wide or narrower the names beside the
+ * diagram and the review panel leave too little of the canvas, so the panel is a rail while the review is open, unless the person
+ * has asked for the names there. And it is a rail where the person set it so.
+ */
+export function paletteLooks(at: { narrow: boolean; tight: boolean }, set: { compact: boolean; namesByHand: boolean; panelOpen: boolean }): PaletteLook {
+  if (at.narrow || set.compact) return 'icons'
+  return at.tight && set.panelOpen && !set.namesByHand ? 'icons' : 'names'
+}
+
 function holds(query: string): boolean {
   return typeof window.matchMedia === 'function' && window.matchMedia(query).matches
 }
@@ -42,4 +59,9 @@ export function useNarrowWindow(): boolean {
 /** True while the window is too narrow for both panels to stand beside the canvas unless the person asks for them. Follows the window as it changes. */
 export function useNoRoomForPanels(): boolean {
   return useWindowQuery(NO_ROOM_FOR_PANELS)
+}
+
+/** True while the window is 1440 wide or narrower, where the blocks panel has no room for names beside the diagram and the review. Follows the window as it changes. */
+export function useTightWindow(): boolean {
+  return useWindowQuery(TIGHT_WINDOW)
 }

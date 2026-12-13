@@ -119,6 +119,16 @@ describe('the panel state', () => {
     expect([now().paletteOpen, now().panelOpen]).toEqual([false, false])
   })
 
+  it('starts with the blocks panel following the window, and holds the names asked for in a window that folds it away', () => {
+    expect(now().paletteNamesByHand).toBe(false)
+
+    now().setPaletteNamesByHand(true)
+    expect(now().paletteNamesByHand).toBe(true)
+
+    now().setPaletteNamesByHand(false)
+    expect(now().paletteNamesByHand).toBe(false)
+  })
+
   it('remembers the blocks used lately, most recent first, and only a handful of them', () => {
     for (const type of ['queue', 'database', 'service', 'cache', 'queue', 'externalSystem', 'loadBalancer', 'database', 'cache']) now().noteUsed(type)
 
