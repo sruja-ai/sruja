@@ -6,6 +6,7 @@ import { standInUnjoined } from './standInUnjoined.ts'
 import { sharedState } from './sharedState.ts'
 import { goingOut } from './goingOut.ts'
 import { tooManyDependencies } from './tooManyDependencies.ts'
+import { bookingExample } from './example.ts'
 import { layers, suggestions } from './starters.ts'
 
 /**
@@ -26,5 +27,6 @@ export const manifest: PackManifest = {
   palette,
   layers,
   suggestions,
+  examples: [bookingExample],
   rules: [dependencyCircle, layerReachingBelow, tooManyDependencies, goingOut, sharedState, standInUnjoined],
 }
