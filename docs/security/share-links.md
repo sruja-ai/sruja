@@ -1,0 +1,157 @@
+# Share links: a review of their security
+
+Reviewed on 13 December 2026, before the share service is put out. Two read the code: the agent that
+wrote this page, and a second agent that reviewed the same code on its own. Every point the second
+made was checked against the code by the first before it went in here. Five faults were found in the
+service, and each is fixed in a pull request of its own. Nothing has been put out.
+
+## What was reviewed
+
+- `worker/src/service.ts` and its tests, `worker/wrangler.jsonc` and `worker/README.md`.
+- The app's side: `src/io/share.ts`, `shareCrypto.ts`, `shareProtocol.ts`, `shareRecords.ts` and
+  `personCheck.ts`, the sharing in `src/state/diagrams.ts`, `src/panels/ShareDialog.tsx`, and the
+  following of a link in `src/App.tsx`.
+- Tried as well as read: in Node, on a bucket that is a map; and in Cloudflare's own runtime on this
+  machine, with `wrangler dev`, which puts nothing out.
+
+## How a link works
+
+1. The app seals the diagram in the browser: AES-GCM, through the browser's own cryptography, with
+   a key made for that link.
+2. It sends the sealed bytes to the service under a name it made, with a word of its own that lets
+   the share be replaced or taken away.
+3. The link is the page's address with the name and the key after its `#`. A browser sends what is
+   after the `#` to no server.
+4. Whoever follows the link asks the service for the name, and opens the bytes with the key.
+
+## What holds
+
+- **The seal.** A key of 32 bytes and a fresh start of 12 bytes for every seal, an update included,
+  and 16 bytes of proof at the end. Bytes changed on the way, or cut, or opened with another key, do
+  not open (`src/io/shareCrypto.ts`).
+- **The key goes nowhere but the link.** The app asks for a share by its name alone. Once the
+  diagram is open, the link is taken out of the page's address with `history.replaceState`. The two
+  links out of the status bar carry `rel="noopener noreferrer"`. There is no analytics and no error
+  reporting in `src`.
+- **A link preview cannot reach the sealed bytes.** A chat or mail program that looks at the link
+  asks for the page, `https://sruja.ai/`, and never for the service. Only the app's own code asks
+  the service, and only with the name from after the `#`.
+- **Names and words.** A name is 12 random bytes and a word is 32. The word is never in a link. The
+  service keeps its digest and compares in the same time whatever differs. Whoever has seen only a
+  link can read it. They cannot replace it or stop it.
+- **Who may write.** `Origin` is matched exactly against `ALLOWED_ORIGINS`, and never written back
+  from what was asked. A page that was not named is refused a write, and its browser is not told it
+  may read an answer.
+- **What is opened is checked as a file is.** The opened bytes take the same path as an opened file,
+  check by check. The diagrams are given new ids, so a shared diagram cannot land on the record of a
+  link this browser made. Nothing in a diagram is drawn as HTML, and the SVG export escapes.
+- **What the service keeps about a share**: the digest of its word, the day it was made and the day
+  it stops. No address, no user agent, and no log line in the Worker's code. The address a request
+  came from is used for the limit and handed to the check, and for nothing else.
+
+## What was found and fixed
+
+| | What was wrong | What is now | Pull request |
+| --- | --- | --- | --- |
+| 1 | With neither key of the check set, every put was kept from anywhere. The repository's own settings name `https://sruja.ai` and set no key, so a Worker put out before steps 3 and 4 of its README took what any script sent. | A put with no check is kept only where every page allowed is on this machine. Anywhere else it is refused as it is with half a check set up. | [#35](https://github.com/sruja-ai/sruja/pull/35) |
+| 2 | A put was refused by size before being read only on what the sender said was coming. A sender that said nothing had it all read into the Worker's memory first: two and a half megabytes in the test, and up to 100 MB on the platform, against 128 MB for a Worker. | The body is read a piece at a time and counted. At the limit the rest of the request is cut off. | [#36](https://github.com/sruja-ai/sruja/pull/36) |
+| 3 | The limit of twenty puts a minute was counted on a whole address. A connection is given a whole stretch of the newer addresses, billions of them, so each put could come from a fresh one. | The stretch is what is counted. | [#37](https://github.com/sruja-ai/sruja/pull/37) |
+| 4 | Nothing was asked of what was put, beyond its size. The service was a store for any file under its own address. And what it gave back let a browser try to show it. | Only bytes shaped as a seal are kept. What is given back is an attachment that nothing may take for anything else, and none of the service's answers are left to a cache. | [#38](https://github.com/sruja-ai/sruja/pull/38) |
+| 5 | On a put, the check was asked before the word was compared. A wrong word cost a question put to Cloudflare, every time. | The word is compared first. | [#39](https://github.com/sruja-ai/sruja/pull/39) |
+
+The five are stacked, one on the next, and go in that order.
+
+## For the owner to decide
+
+**1. A link outlives its diagram.** Removing a diagram forgets this browser's note of its link and
+leaves the share where it is. It goes on opening for up to a year, and nobody can update it or stop
+it. The question before deleting says nothing of it. This was chosen on 12 December, and is written
+in [the decisions](../decisions.md#sharing).
+
+*Recommended:* the question before deleting a diagram that has a link says so, and offers to stop
+the link with the diagram.
+
+**2. A link this browser cannot keep a note of.** Where the browser keeps nothing, the sheet says
+the link cannot be shown again. It cannot be stopped from here either, though the word was in hand a
+moment before. The same is true of a diagram file opened on another machine.
+
+*Recommended:* the sheet offers to stop the link while it is still open.
+
+**3. Notes of links are kept for good.** Under `sruja:shares`, in plain text, sit the name, the key
+and the word of every link made from this browser. A note whose day is over is kept as any other,
+and **Share** then brings the same link back with the same key.
+
+*Recommended:* a note goes when its day is over, so an old link stays stopped unless a new one is
+made. Nothing else changes: a script on this page, or a person at this browser, can already read the
+diagrams themselves, which are kept beside the notes.
+
+**4. No bound on the blocks in a share.** A share may hold 512 kB, and nothing says how many blocks
+that may be. Measured on a development build, in a hidden Chrome: a share that fills the limit opens
+in 4.6 seconds with 4,950 blocks, and in 5.0 seconds with 3,300 blocks and 3,299 lines. Its first
+paint is at 5.2 and 5.9 seconds. Whoever follows such a link waits, and cannot tell why.
+
+*Recommended:* a share may hold at most 2,000 blocks. Beyond that the sheet says so, as it does for
+size now.
+
+**5. What abuse can cost.** Nothing in a Worker counts puts over the whole service. The bound is the
+plan's: 100,000 requests a day on the free plan. If every one were a put of a full share, that is 51
+GB a day, 1.5 TB after a month and 18 TB after a year. To keep 1.5 TB is about $23 a month at the
+$0.015 a GB-month Cloudflare published on the day of the review, and 18 TB about $280. The price is
+$0.0185 from 1 January 2027. Writes beyond the first million are $4.50 a million, and reads $0.36 a
+million. Egress is free.
+
+Reaching the day's cap takes four addresses at twenty puts a minute, or one connection with many
+addresses before the third fix. With the check on, each put needs a token from the check. A browser
+has to get one, and a script driving browsers gets them still, more slowly.
+
+*Recommended:* two settings in the dashboard, written into the README as steps and not as a note:
+- A lifecycle rule on the bucket that deletes objects after 367 days. Without it a share nobody asks
+  for again is kept for good, since the service takes away an expired share only when it is asked
+  for.
+- An alert on the bucket's storage and on its writes, at a tenth of the free amounts.
+
+**6. How long a link lives.** A year from the last time its share was made, by choice on 12
+December. If that is longer than was meant, `SHARE_DAYS` in `wrangler.jsonc` is the one setting.
+
+## Worth knowing, and not changed
+
+- **No `Referrer-Policy`, and no Content Security Policy, on the page.** No leak was found: browsers
+  never put what is after the `#` into `Referer`. The service is sent `Referer: https://sruja.ai/`,
+  the page with no key. Both would be one line each, and a policy for the page is a change of its
+  own, with the check's script and the canvas's styles to allow.
+- **A link that opens nothing stays in the address**, so it can be tried again. That was chosen, for
+  a service that did not answer. After a link that was stopped, or a key that does not open it, the
+  key stays too until the tab is closed.
+- **A stopped link's name is free.** Whoever once saw a link can, after it has been stopped or has
+  run out, keep something else under its name and sealed with its key. The old link then opens that.
+  What it can open is a diagram, checked as a file is. Nothing runs.
+- **An older version can be given back by whoever holds the bucket**, if versions are kept there:
+  the key is the same on every update, and nothing in a seal says which version it is.
+  Confidentiality does not rest on it: the holder cannot read either version.
+- **The check's script runs in the page** of whoever makes a link, once the service asks for the
+  check. It is Cloudflare's, from Cloudflare's own address, and it can read what any script on the
+  page can.
+- **Cloudflare's edge keeps what it keeps of any request**: the address, the time, the path with the
+  share's name, and the size. The name alone opens nothing.
+- **Addresses of the older kind written in the newer one are counted together** by the limit, as
+  `::ffff:203.0.113.7` is. Cloudflare gives an address of the older kind as it is, so this is not
+  met in practice. Where it was, it would limit more and not less.
+
+## What could not be told from the code
+
+- Whether the two keys of the check are set where the service is put out.
+- The bucket's settings: a lifecycle rule, whether versions are kept, whether it is public.
+- Whether Workers Logs are on, and what the edge keeps for how long.
+- The headers GitHub Pages sends with the page.
+- Whether the check insists on a token being used once, and on the hostname it was made for.
+
+## Before the service is put out
+
+1. Steps 1 to 6 of [`worker/README.md`](../../worker/README.md#put-it-out). Since the first fix, a
+   Worker put out without the two keys keeps nothing and says why, so the order no longer matters.
+   That holds while no page of this machine is named in `ALLOWED_ORIGINS`: the rule goes by the
+   pages named and not by where a request comes from, so a Worker put out with only those named,
+   and no keys, would keep what a script sent. The repository's settings name `https://sruja.ai`
+   alone.
+2. The lifecycle rule, and the alert.
+3. The six decisions above, or a decision to leave them.
