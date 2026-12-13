@@ -103,13 +103,13 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   const kept = await env.SHARES.head(name)
   if (kept && !same(kept.customMetadata.edit ?? '', fingerprint)) return reply(403, allowed, { error: 'word' })
 
-  const bytes = await request.arrayBuffer()
-  if (bytes.byteLength > SHARE_MAX_BYTES) return reply(413, allowed, { error: 'size' })
-  if (bytes.byteLength === 0) return reply(400, allowed, { error: 'empty' })
+  const read = await readToLimit(request)
+  if (!read.ok) return reply(read.reason === 'size' ? 413 : 400, allowed, { error: read.reason })
+  const bytes = read.bytes
 
   const made = now()
   const expiresAt = new Date(made + daysIn(env) * DAY).toISOString()
-  await env.SHARES.put(name, bytes, {
+  await env.SHARES.put(name, bytes.buffer, {
     customMetadata: { edit: fingerprint, made: new Date(made).toISOString(), expires: expiresAt },
     httpMetadata: { contentType: 'application/octet-stream' },
   })
@@ -125,6 +125,38 @@ function allowedFrom(request: Request, env: Env): Allowed {
 function forThisMachine(env: Env): boolean {
   const pages = (env.ALLOWED_ORIGINS ?? '').split(',').filter((named) => named.trim() !== '')
   return pages.length > 0 && pages.every(onThisMachine)
+}
+
+type Read = { ok: true; bytes: Uint8Array<ArrayBuffer> } | { ok: false; reason: 'size' | 'empty' }
+
+/**
+ * The bytes of a put, read a piece at a time and only up to what a share may hold. A sender may say nothing about how
+ * much is coming, or say too little, so what is read is counted and the rest of the request is cut off: it is never
+ * read into memory.
+ */
+async function readToLimit(request: Request): Promise<Read> {
+  const reader = request.body?.getReader()
+  if (!reader) return { ok: false, reason: 'empty' }
+  const pieces: Uint8Array[] = []
+  let length = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    length += value.byteLength
+    if (length > SHARE_MAX_BYTES) {
+      await reader.cancel()
+      return { ok: false, reason: 'size' }
+    }
+    pieces.push(value)
+  }
+  if (length === 0) return { ok: false, reason: 'empty' }
+  const bytes = new Uint8Array(length)
+  let at = 0
+  for (const piece of pieces) {
+    bytes.set(piece, at)
+    at += piece.byteLength
+  }
+  return { ok: true, bytes }
 }
 
 function checked(env: Env): boolean {

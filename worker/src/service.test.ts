@@ -22,12 +22,16 @@ let store: ReturnType<typeof fakeShareService>['objects']
 // The page the app is run from on this machine, where the service is tried without a check. Nothing anywhere else is kept without one.
 const env: Env = { SHARES: undefined!, ALLOWED_ORIGINS: 'http://localhost:5173', SHARE_DAYS: '365' }
 
-async function call(method: string, path = `/s/${ID}`, init: { body?: ArrayBuffer; headers?: Record<string, string> } = {}, settings: Env = env): Promise<Response> {
-  return answer(new Request(`https://share.example${path}`, { method, ...init }), settings, () => MADE)
+type Sent = { body?: ArrayBuffer | ReadableStream<Uint8Array>; headers?: Record<string, string> }
+
+async function call(method: string, path = `/s/${ID}`, init: Sent = {}, settings: Env = env): Promise<Response> {
+  // What is sent in pieces does not say how much is coming, as a request that streams does not.
+  const streamed = init.body instanceof ReadableStream ? { duplex: 'half' as const } : {}
+  return answer(new Request(`https://share.example${path}`, { method, ...init, ...streamed }), settings, () => MADE)
 }
 
 /** A put of the bytes above, with the word unless the headers give another. */
-const put = (init: { body?: ArrayBuffer; headers?: Record<string, string> } = {}, settings: Env = env, path = `/s/${ID}`) =>
+const put = (init: Sent = {}, settings: Env = env, path = `/s/${ID}`) =>
   call('PUT', path, { body: new Uint8Array(BYTES).buffer, ...init, headers: { 'X-Sruja-Edit': WORD, ...init.headers } }, settings)
 
 /** A page that is not on this machine, with the check that writing from it needs. */
@@ -93,6 +97,75 @@ describe('keeping a share', () => {
 
   it('keeps a share right up to that size', async () => {
     expect((await put({ body: new ArrayBuffer(MOST) })).status).toBe(201)
+  })
+
+  it('reads no further than what a share may hold, where the sender does not say how much is coming', async () => {
+    const piece = 64 * 1024
+    // Forty pieces, two and a half times what a share may hold. Counted as each is taken off the line, and whether the service said to stop.
+    let taken = 0
+    let stopped = false
+    const sent = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        taken += 1
+        if (taken > 40) controller.close()
+        else controller.enqueue(new Uint8Array(piece))
+      },
+      cancel() {
+        stopped = true
+      },
+    })
+
+    const made = await put({ body: sent })
+
+    expect(made.status).toBe(413)
+    expect(await made.json()).toEqual({ error: 'size' })
+    expect(store.size).toBe(0)
+    // Eight pieces fill a share. One more says it is too much, and what comes after is not asked for.
+    expect(taken).toBeLessThanOrEqual(10)
+    expect(stopped).toBe(true)
+  })
+
+  it('refuses at once where the sender says more is coming than a share may hold, and reads none of it', async () => {
+    let taken = 0
+    // Nothing is taken off the line until it is asked for: a stream otherwise takes one piece as it is made.
+    const sent = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          taken += 1
+          controller.enqueue(new Uint8Array(64 * 1024))
+        },
+      },
+      { highWaterMark: 0 },
+    )
+
+    const made = await put({ body: sent, headers: { 'Content-Length': String(MOST + 1) } })
+
+    expect(made.status).toBe(413)
+    expect(taken).toBe(0)
+  })
+
+  it('keeps what is sent in pieces, where the sender does not say how much is coming', async () => {
+    const piece = 100 * 1024
+    const whole = new Uint8Array(MOST).map((_, at) => (at * 7) % 251)
+    const sent = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (let at = 0; at < MOST; at += piece) controller.enqueue(whole.subarray(at, Math.min(at + piece, MOST)))
+        controller.close()
+      },
+    })
+
+    expect((await put({ body: sent })).status).toBe(201)
+    // Compared one byte at a time: half a million numbers that differ would take the test a long time to describe.
+    const back = await read()
+    expect(back.length).toBe(whole.length)
+    expect(back.every((byte, at) => byte === whole[at])).toBe(true)
+  })
+
+  it('keeps nothing of a request that streams and sends nothing', async () => {
+    const made = await put({ body: new ReadableStream<Uint8Array>({ start(controller) { controller.close() } }) })
+
+    expect(made.status).toBe(400)
+    expect(store.size).toBe(0)
   })
 
   it('will not keep nothing', async () => {
