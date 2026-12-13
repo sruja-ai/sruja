@@ -64,6 +64,71 @@ describe('the layout of the app shell', () => {
     expect(narrow?.match(/-webkit-line-clamp:\s*3;/)).not.toBeNull()
   })
 
+  it('lets the status line go on to a second row where it is too short, instead of writing its sides over each other', () => {
+    // Seen on the built app, 500 wide and narrower: its two sides shrink, but what is written in them cannot, so at 390 wide
+    // "Saved", the counts, "1 question" and "Documentation" were written over each other by 130 pixels.
+    const line = sheet?.match(/\n\.statusbar\s*\{[^}]*\}/)?.[0]
+    expect(line).toMatch(/flex-wrap:\s*wrap;/)
+    expect(line).toMatch(/min-height:\s*var\(--statusbar-h\);/)
+    expect(line).not.toMatch(/\n\s+height:/)
+    // On a row of its own, the second side stands at the right, where it stood on one row.
+    expect(sheet).toMatch(/\n\.statusbar__side--right\s*\{[^}]*margin-left:\s*auto;/)
+  })
+
+  it('lets each side of the status line wrap what it holds, where it is too long for a row of its own', () => {
+    // The counts grow with the diagram ("12 blocks · 3 notes · 14 connections · 9 questions"), and a window can be 320 wide.
+    const side = sheet?.match(/\n\.statusbar__side\s*\{[^}]*\}/)?.[0]
+    expect(side).toMatch(/flex-wrap:\s*wrap;/)
+    expect(side).toMatch(/white-space:\s*normal;/)
+  })
+
+  it('lets what the status line says of the tool in use go on to a second row, where it is longer than the window', () => {
+    // "Link from Customer registry: click another block to join it. Esc gives up." is longer than the line in a window 320 wide.
+    const hint = sheet?.match(/\n\.statusbar__hint\s*\{[^}]*\}/)?.[0]
+    expect(hint).toMatch(/min-width:\s*0;/)
+    expect(hint).toMatch(/white-space:\s*normal;/)
+    expect(hint).not.toMatch(/flex:\s*none;/)
+  })
+
+  it('stands the messages on the status line, however tall it is', () => {
+    // They stood a fixed distance above the foot of the window, measured for a line one row tall: on a line of two rows they
+    // would have been written over its second row.
+    const shell = sheet?.match(/\n\.app\s*\{[^}]*\}/)?.[0]
+    const messages = sheet?.match(/\n\.toasts\s*\{[^}]*\}/)?.[0]
+    expect(shell).toMatch(/position:\s*relative;/)
+    expect(messages).toMatch(/position:\s*absolute;/)
+    expect(messages).toMatch(/grid-row:\s*-2 \/ -1;/)
+    expect(messages).toMatch(/bottom:\s*calc\(100% \+ var\(--space-24\)\);/)
+    expect(messages).not.toMatch(/var\(--statusbar-h\)/)
+    // While the app is loading there is no line under a canvas: the messages stand where it would be.
+    expect(sheet).toMatch(/\n\.app--loading \.toasts\s*\{[^}]*bottom:\s*calc\(var\(--statusbar-h\) \+ var\(--space-24\)\);/)
+  })
+
+  it('keeps the names of the packs, the ways out and the zoom of the status line to one line each', () => {
+    // A side wraps what it holds now. These are cut with an ellipsis, or kept whole, as they were when nothing in the line wrapped.
+    for (const selector of ['.statusbar__packs', '.statusbar__link', '.statusbar__zoom']) {
+      expect(sheet?.match(new RegExp(`\\n${selector}\\s*\\{[^}]*\\}`))?.[0]).toMatch(/white-space:\s*nowrap;/)
+    }
+  })
+
+  it('lets the quiet keys in the status line give way before anything in it goes on to a second row', () => {
+    // The keys are in the help sheet, and under 1180 wide they are not said here at all. Sized from nothing, they no longer make
+    // the line too long: with two packs on show and everything selected, they sent the second side to another row at 1280 wide.
+    const quiet = sheet?.match(/\n\.statusbar__hint--quiet\s*\{[^}]*\}/)?.[0]
+    expect(quiet).toMatch(/flex:\s*1 1 0%;/)
+    expect(quiet).toMatch(/min-width:\s*0;/)
+    // As wide as their words where there is room, and shortened from their end where there is not.
+    expect(quiet).toMatch(/max-width:\s*max-content;/)
+    expect(quiet).toMatch(/overflow:\s*hidden;/)
+    expect(quiet).toMatch(/text-overflow:\s*ellipsis;/)
+  })
+
+  it('keeps what the status line says of the tool in use between its sides, where each has room to spare', () => {
+    // The second side asks for the room of a row, and would take all of it: the keys of a tool slid up against the left side.
+    const hint = sheet?.match(/\n\.statusbar__hint\s*\{[^}]*\}/)?.[0]
+    expect(hint).toMatch(/margin-left:\s*auto;/)
+  })
+
   it('keeps the status line from running into itself on a narrow window, by giving up what is written elsewhere', () => {
     // The names of the other packs are in the Packs menu too, and the source stands beside the guide in the repository.
     const givenUp = sheet?.match(/@media \(width < 900px\)\s*\{\s*\.statusbar__packs,\s*\.statusbar__link--spare\s*\{[^}]*display: none;/)?.[0]

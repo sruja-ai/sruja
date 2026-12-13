@@ -1,6 +1,8 @@
 /* The shell around the canvas: the top bar, the panels, the status line, messages, and the help sheet. */
 
+/* Placed, so that the messages can be given the row of the status line as the place they stand on. */
 .app {
+  position: relative;
   height: 100%;
   display: grid;
   grid-template-rows: var(--topbar-h) minmax(0, 1fr) auto;
@@ -48,13 +50,20 @@
 
 /* ---------- Status line ---------- */
 
+/*
+ * Where the line is too short for its sides, the second goes on to another row, and stands at the right there. Until 13 December
+ * the line was one row of a fixed height: its sides shrank, but what is written in them could not, and in a window 500 wide and
+ * narrower they were written over each other. No width is asked about: the line goes on to a second row when its own contents
+ * are too long for the room, whatever makes them so.
+ */
 .statusbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-16);
-  height: var(--statusbar-h);
-  padding: 0 var(--space-14);
+  gap: var(--space-4) var(--space-16);
+  min-height: var(--statusbar-h);
+  padding: var(--space-4) var(--space-14);
   font-size: var(--text-s);
   font-variant-numeric: tabular-nums;
   color: var(--ink-500);
@@ -64,15 +73,21 @@
   overflow: hidden;
 }
 
+/* A side that is too long for a row of its own wraps what it holds, and what is written in it goes on to another line. The second
+   side asks for the room a row has to spare, so that it stands at the right on a row of its own. What the line says of the tool in
+   use asks for it too, and the room is shared out equally between the two that ask: so on one row it stays between the sides. */
 .statusbar__side {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-14);
+  gap: var(--space-4) var(--space-14);
   min-width: 0;
+  white-space: normal;
 }
 
 .statusbar__side--right {
   justify-content: flex-end;
+  margin-left: auto;
 }
 
 .statusbar__saved {
@@ -124,10 +139,13 @@
   text-underline-offset: 3px;
 }
 
+/* The names of the other packs are written in full in the Packs menu, so here they are cut with an ellipsis where they are too
+   long for the room, and never wrapped, though the side they stand in wraps what it holds. */
 .statusbar__packs {
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 260px;
+  white-space: nowrap;
 }
 
 .statusbar__selection {
@@ -135,13 +153,14 @@
   color: var(--accent-strong);
 }
 
-/* A way out of the app: the guide and the source. Quiet as the rest of the line until it is pointed at. */
+/* A way out of the app: the guide and the source. Quiet as the rest of the line until it is pointed at. Its name keeps to one line. */
 .statusbar__link {
   display: inline-flex;
   align-items: center;
   gap: var(--space-4);
   color: var(--ink-500);
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .statusbar__link:hover,
@@ -176,6 +195,7 @@
 .statusbar__zoom {
   min-width: var(--space-44);
   text-align: right;
+  white-space: nowrap;
 }
 
 /*
@@ -520,10 +540,15 @@
 
 /* ---------- Messages ---------- */
 
+/*
+ * The messages stand above the status line, as tall as it is: in a narrow window that line is two rows. Their place is the last
+ * row of the shell, which is the line's, and they keep the room they always had above it.
+ */
 .toasts {
-  position: fixed;
+  position: absolute;
+  grid-row: -2 / -1;
   left: 50%;
-  bottom: calc(var(--statusbar-h) + var(--space-24));
+  bottom: calc(100% + var(--space-24));
   translate: -50% 0;
   z-index: var(--z-toast);
   display: flex;
@@ -534,10 +559,16 @@
   pointer-events: none;
 }
 
+/* While the app is loading the shell has one row, the whole window, and no line under a canvas: the messages stand where the
+   line would be. */
+.app--loading .toasts {
+  bottom: calc(var(--statusbar-h) + var(--space-24));
+}
+
 /* With several things selected, their bar for aligning and spreading stands at the foot of the canvas, 46 to 88 pixels up
-   from the foot of the window, where a message would land over its middle buttons. The messages stand above the bar. */
+   from its foot, where a message would land over its middle buttons. The messages stand above the bar. */
 .app:has(.selection-bar) .toasts {
-  bottom: calc(var(--statusbar-h) + var(--space-20) + var(--control-l) + var(--space-8) + var(--space-8) + 2px);
+  bottom: calc(100% + var(--space-20) + var(--control-l) + var(--space-8) + var(--space-8) + 2px);
 }
 
 .toast {
@@ -1158,18 +1189,32 @@ kbd {
   color: var(--accent-strong);
 }
 
-/* What the next click does with the connect tool. */
+/* What the next click does with the connect tool. Longer than the line in a narrow window, it goes on to another line there. It
+   asks for the room a row has to spare, which keeps it between the two sides where they both have room to spare. */
 .statusbar__hint {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
   color: var(--accent-strong);
+  white-space: normal;
 }
 
 /*
  * The keys of the tools, said while nothing else is being done. They are there to be picked up over time and not to be
  * looked at, so they are as quiet as the rest of the line. The tools have no buttons on the canvas: Shift-drag, Space-drag
  * and Shift+L are the ways to them.
+ *
+ * They are the first to give way where the line is short, as they are in the help sheet. Sized from nothing, they never make
+ * the line too long for one row. They take the room there is between the two sides, up to the width of their words, and stand
+ * in the middle of it; where there is less room, they are shortened from their end.
  */
 .statusbar__hint--quiet {
+  flex: 1 1 0%;
+  min-width: 0;
+  max-width: max-content;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--ink-500);
 }
 

@@ -731,7 +731,24 @@ where it differs from the spec.
   the Packs menu shows too, and the way to the source with them, which stands beside the guide in the
   repository. The way to the guide stays, as the only one from the app. Measured with the longest
   name of a pack on and everything selected, the two sides then keep 3 pixels apart at 901 wide and
-  98 at 720.
+  98 at 720. Since the line goes on to another row (below), at 901 wide the second side takes one.
+- **Where the status line is too short for its two sides, the second goes on to another row, since
+  13 December.** Until then the line was one row of a fixed height. Its sides shrank, but nothing
+  written in them could: in a window 500 wide and narrower they were written over each other, by
+  200 pixels at 320, and with a second pack on show and everything selected, by 22 pixels at 901
+  wide, 24 at 1280 and 55 at 1180. No width is asked about. The line goes on to a second row when
+  its own contents are too long for the room, whatever makes them so, and the second side stands at
+  the right there. With a drawing of two blocks and one connection, it is one row from 560 wide.
+  A side that is too long for a row of its own wraps what it holds: in a window 320 wide the widest
+  example says "Saved" on one row and its counts on the next. What the line says of the tool in use
+  is wrapped in the same way, and "Link from …" takes two lines at 320. The names of the other
+  packs keep to one line and their ellipsis, as the ways out and the zoom do. The keys of the tools
+  remain the first to give way, as they are in the help sheet: they take the room there is between
+  the two sides, up to the width of their words, and are shortened from their end where there is
+  less. Where the line fits on one row nothing in it has moved: measured on a production build
+  before and after, with the same drawing, each thing stands at the same pixel from 560 wide up.
+  The messages at the foot of the window stand on the line, 24 pixels above it as before, however
+  tall it is; above a bar for a selection they keep their 8.
 - **A question asked of several blocks is one card.** A rule that asks the same thing of four stores
   gave four cards with the same words, and the review was four times as long as what there was to
   read. The card says how many things it is about ("2 blocks") and opens to list them: each block is
