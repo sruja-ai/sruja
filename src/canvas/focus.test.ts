@@ -1,9 +1,9 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ReactFlowInstance } from '@xyflow/react'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { revealTarget, roomAtTheFoot, shiftToShow, standOf } from './focus.ts'
+import { fitWhole, followFromOpening, inCanvas, keepWhole, revealTarget, roomAtTheFoot, shiftToShow, standOf } from './focus.ts'
 
 /*
  * The room a fit leaves at the foot of the canvas, and how far the view moves to show a block that
@@ -103,5 +103,119 @@ describe('showing on the canvas what a question is about', () => {
     revealTarget('svc->db', {} as ReactFlowInstance, useDiagram.getState().model)
     expect([useUi.getState().selected.edges, useUi.getState().tab]).toEqual([['svc->db'], 'review'])
     vi.unstubAllGlobals()
+  })
+})
+
+describe('whether the whole diagram is on show', () => {
+  // A canvas 900 by 722, and what a view of it is.
+  const size = { w: 900, h: 722 }
+  // In the shape the canvas library gives a diagram's bounds.
+  const box = (x: number, y: number, width: number, height: number) => ({ x, y, width, height })
+
+  it('is so while every block is inside the canvas, and not once one stands past an edge', () => {
+    // The view as it is at the start: 100 per cent, from the canvas's own corner.
+    const start = { x: 0, y: 0, zoom: 1 }
+    expect(inCanvas(box(80, 60, 740, 602), start, size, 0)).toBe(true)
+    // Past the right edge, the bottom, the left and the top, by one each.
+    expect(inCanvas(box(80, 60, 821, 602), start, size, 0)).toBe(false)
+    expect(inCanvas(box(80, 60, 740, 663), start, size, 0)).toBe(false)
+    expect(inCanvas(box(-1, 60, 740, 602), start, size, 0)).toBe(false)
+    expect(inCanvas(box(80, -1, 740, 602), start, size, 0)).toBe(false)
+  })
+
+  it('is worked out from what the view shows, so at twice the size a quarter of the canvas is on show', () => {
+    // Twice as large, with 80 and 60 left at the top left: the canvas shows 450 by 361 of the diagram from 80 and 60 in.
+    const twice = { x: -160, y: -120, zoom: 2 }
+    expect(inCanvas(box(80, 60, 450, 361), twice, size, 0)).toBe(true)
+    expect(inCanvas(box(80, 60, 451, 361), twice, size, 0)).toBe(false)
+    expect(inCanvas(box(80, 60, 450, 362), twice, size, 0)).toBe(false)
+  })
+
+  it('asks, for a margin, for that much room inside each edge', () => {
+    const start = { x: 0, y: 0, zoom: 1 }
+    // The whole canvas, filled corner to corner: on show with nothing to spare.
+    expect(inCanvas(box(0, 0, 900, 722), start, size, 0)).toBe(true)
+    expect(inCanvas(box(0, 0, 900, 722), start, size, 24)).toBe(false)
+    expect(inCanvas(box(24, 24, 852, 674), start, size, 24)).toBe(true)
+  })
+})
+
+describe('keeping the whole diagram on show as the canvas changes size', () => {
+  // A diagram 1000 by 500, fitted in a canvas 1160 by 660: 100 per cent, with 80 around it.
+  const bounds = { x: 0, y: 0, width: 1000, height: 500 }
+  const fitted = { x: 80, y: 80, zoom: 1 }
+  // The canvas the review panel leaves when it comes back at 1440 wide.
+  const now = { w: 900, h: 660 }
+
+  /** A canvas as it is sized now, with the view above on it. */
+  const canvasNow = (nodes = ['lb1', 'svc1'], size = now) => {
+    vi.stubGlobal('document', { querySelector: (selector: string) => (selector === '.react-flow' ? { clientWidth: size.w, clientHeight: size.h } : null) })
+    const setViewport = vi.fn()
+    const flow = { getNodes: () => nodes.map((id) => ({ id })), getNodesBounds: () => bounds, getViewport: () => ({ ...fitted }), setViewport, fitView: vi.fn() } as unknown as ReactFlowInstance
+    return { flow, setViewport }
+  }
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('fits the whole diagram again, in the canvas as it is sized now, where all of it was on show before', () => {
+    // It was fitted to 1160 by 660, with 80 around it, so it stood from 80 to 1080 across.
+    const { flow, setViewport } = canvasNow()
+    useUi.getState().setViewFollows(false)
+
+    keepWhole(flow, { w: 1160, h: 660 }, 250)
+
+    // 740 across in a canvas 900 wide is 74 per cent, centred: 80 on each side, and 145 above and below.
+    expect(setViewport).toHaveBeenCalledExactlyOnceWith({ x: 80, y: 145, zoom: 0.74 }, { duration: 250 })
+    // The fit is the app's, with the room a fit leaves; and whether the view follows is left to the canvas to say.
+    expect(useUi.getState().viewFollows).toBe(false)
+  })
+
+  it('moves nothing where the diagram already stood past the edge of the canvas before', () => {
+    // Fitted whole to 1160, then 260 taken from the canvas with nothing refitted: its right side stood 180 past a canvas 900 wide.
+    const { flow, setViewport } = canvasNow()
+
+    keepWhole(flow, { w: 900, h: 660 }, 250)
+
+    expect(setViewport).not.toHaveBeenCalled()
+  })
+
+  it('moves nothing while there is nothing drawn', () => {
+    const { flow, setViewport } = canvasNow([])
+
+    keepWhole(flow, { w: 1160, h: 660 }, 250)
+
+    expect(setViewport).not.toHaveBeenCalled()
+  })
+
+  it('is so, for a diagram that has just gone on screen, from a fit and from a saved view that has the whole diagram in it', () => {
+    useUi.getState().setViewFollows(false)
+
+    // One that opens on a fit.
+    followFromOpening(canvasNow().flow, ['lb1', 'svc1'], false)
+    expect(useUi.getState().viewFollows).toBe(true)
+
+    // One that opens on the view saved from a fit in a canvas 1160 by 660, in a canvas that size still.
+    useUi.getState().setViewFollows(false)
+    followFromOpening(canvasNow(undefined, { w: 1160, h: 660 }).flow, ['lb1', 'svc1'], true)
+    expect(useUi.getState().viewFollows).toBe(true)
+  })
+
+  it('is not so for a saved view with part of the diagram off screen, and nothing is said while nothing is drawn', () => {
+    // The same view in a canvas 900 wide, as when the window is narrower than it was: its right side stood 180 past the edge.
+    followFromOpening(canvasNow().flow, ['lb1', 'svc1'], true)
+    expect(useUi.getState().viewFollows).toBe(false)
+
+    // With nothing drawn, what was set before stands.
+    useUi.getState().setViewFollows(true)
+    followFromOpening(canvasNow([]).flow, [], true)
+    expect(useUi.getState().viewFollows).toBe(true)
+  })
+
+  it('is what a fit of the whole diagram makes the view go on doing, from then on', () => {
+    useUi.getState().setViewFollows(false)
+    const { flow } = canvasNow()
+
+    fitWhole(flow)
+
+    expect(useUi.getState().viewFollows).toBe(true)
   })
 })

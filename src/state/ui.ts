@@ -131,6 +131,11 @@ export type UiState = {
   legendInExport: boolean
   /** Whether the small map of the diagram is drawn in the corner of the canvas. Off until asked for. */
   miniMapShown: boolean
+  /**
+   * True while the view goes on showing the whole diagram as the canvas changes size. It is so from a fit of the whole diagram,
+   * and until the view is moved by hand. A fit made by code is not a move by hand.
+   */
+  viewFollows: boolean
   /** The questions in the review whose list of blocks is open, by their key. Choosing a block opens its properties, so the list is kept for when the review is come back to. */
   reviewOpen: readonly string[]
   toasts: Toast[]
@@ -179,6 +184,8 @@ export type UiState = {
   setLegendShown: (shown: boolean) => void
   setLegendInExport: (on: boolean) => void
   setMiniMapShown: (shown: boolean) => void
+  /** Says whether the view goes on showing the whole diagram as the canvas changes size. */
+  setViewFollows: (follows: boolean) => void
   setReviewOpen: (keys: readonly string[]) => void
   /** A message that is already on show is not put on show again: the one that came later takes its place. */
   toast: (tone: Tone, message: string, options?: { detail?: string; action?: Toast['action']; stays?: boolean }) => void
@@ -224,6 +231,7 @@ export const useUi = create<UiState>()((set) => ({
   legendShown: false,
   legendInExport: true,
   miniMapShown: false,
+  viewFollows: true,
   reviewOpen: [],
   toasts: [],
 
@@ -290,6 +298,7 @@ export const useUi = create<UiState>()((set) => ({
   setLegendShown: (legendShown) => set({ legendShown }),
   setLegendInExport: (legendInExport) => set({ legendInExport }),
   setMiniMapShown: (miniMapShown) => set({ miniMapShown }),
+  setViewFollows: (viewFollows) => set({ viewFollows }),
   setReviewOpen: (reviewOpen) => set({ reviewOpen: [...reviewOpen] }),
   toast: (tone, message, options) =>
     set((state) => {

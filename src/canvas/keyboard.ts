@@ -2,7 +2,7 @@ import { useReactFlow } from '@xyflow/react'
 import type { ReactFlowInstance } from '@xyflow/react'
 import { useEffect } from 'react'
 import { clipboardText, clipboardToPaste } from '../io/systemClipboard.ts'
-import { fullyOnScreen, withFootRoom, FIT_ROOM, ZOOM_LIMITS } from './focus.ts'
+import { fitWhole, fullyOnScreen, withFootRoom, FIT_ROOM, ZOOM_LIMITS } from './focus.ts'
 import { copiedInTab } from '../state/copied.ts'
 import { openSelected, present, stepPresentation, stopPresenting } from '../state/playback.ts'
 import { useDiagrams } from '../state/diagrams.ts'
@@ -183,11 +183,13 @@ export function useShortcuts(): void {
           break
         case '0':
           event.preventDefault()
+          // A zoom chosen by hand ends the view following the whole diagram.
+          useUi.getState().setViewFollows(false)
           void flow.zoomTo(1, { duration: 200 })
           break
         case '1':
           event.preventDefault()
-          void flow.fitView({ padding: withFootRoom(FIT_ROOM), duration: 400, maxZoom: 1 })
+          fitWhole(flow)
           break
         default:
           // Any other character starts a quick add, seeded with that character. A slash starts it empty. That is every letter,
@@ -398,6 +400,8 @@ function openQuickAdd(flow: ReactFlowInstance, seed: string): void {
 }
 
 function zoomBy(flow: ReactFlowInstance, factor: number): void {
+  // A zoom chosen by hand ends the view following the whole diagram.
+  useUi.getState().setViewFollows(false)
   const next = Math.min(ZOOM_LIMITS.max, Math.max(ZOOM_LIMITS.min, flow.getZoom() * factor))
   void flow.zoomTo(next, { duration: 160 })
 }
