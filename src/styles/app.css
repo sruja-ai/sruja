@@ -93,6 +93,21 @@
   color: var(--high);
 }
 
+/* The count of questions while it is the way to the review: a button as quiet as the rest of the line. */
+.statusbar__count {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-variant-numeric: inherit;
+}
+
+.statusbar__count:hover,
+.statusbar__count:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 /* A count that is also a button: it shows the blocks it counts. */
 .statusbar__overlaps {
   padding: 0;
