@@ -4,18 +4,14 @@
  * follows the link. The service in between holds sealed bytes, and cannot read them.
  */
 
+import { SEAL_START, SEAL_WAY, shapedAsSeal } from './shareProtocol.ts'
+
 /**
  * A key as it stands in a link: thirty-two bytes, written with the sixty-four characters a link gives no meaning to.
  * What is handed about as a key is checked against this before any use is made of it.
  */
 export const KEY_AS_LINK = /^[A-Za-z0-9_-]{43}$/
 
-/** The first byte of a seal, saying how it was made, so that a later way is told from this one. */
-const WAY = 1
-/** What starts the sealing differently each time, so the same diagram sealed twice looks unrelated. */
-const IV_LENGTH = 12
-/** What is added at the end, which will not hold if the bytes were changed on the way. */
-const TAG_LENGTH = 16
 const KEY_LENGTH = 32
 
 export type Sealed = {
@@ -38,20 +34,20 @@ export async function seal(plain: Uint8Array<ArrayBuffer>, key?: string): Promis
   const raw = key === undefined ? randomBytes(KEY_LENGTH) : fromLink(key)
   // Only the app writes keys, and it checks one before handing it over, so this is a fault in the app and not in a link.
   if (!raw) throw new Error('The key given is not one this app wrote.')
-  const iv = randomBytes(IV_LENGTH)
+  const iv = randomBytes(SEAL_START)
   const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await aes(raw, 'encrypt'), plain))
-  const bytes = new Uint8Array(1 + IV_LENGTH + sealed.length)
-  bytes[0] = WAY
+  const bytes = new Uint8Array(1 + SEAL_START + sealed.length)
+  bytes[0] = SEAL_WAY
   bytes.set(iv, 1)
-  bytes.set(sealed, 1 + IV_LENGTH)
+  bytes.set(sealed, 1 + SEAL_START)
   return { bytes, key: asLink(raw) }
 }
 
 export async function unseal(bytes: Uint8Array<ArrayBuffer>, key: string): Promise<Unsealed> {
   const raw = fromLink(key)
-  if (!raw || raw.length !== KEY_LENGTH || bytes[0] !== WAY || bytes.length <= 1 + IV_LENGTH + TAG_LENGTH) return { ok: false }
+  if (!raw || raw.length !== KEY_LENGTH || !shapedAsSeal(bytes)) return { ok: false }
   try {
-    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.subarray(1, 1 + IV_LENGTH) }, await aes(raw, 'decrypt'), bytes.subarray(1 + IV_LENGTH))
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.subarray(1, 1 + SEAL_START) }, await aes(raw, 'decrypt'), bytes.subarray(1 + SEAL_START))
     return { ok: true, plain: new Uint8Array(plain) }
   } catch {
     return { ok: false }

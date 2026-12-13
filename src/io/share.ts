@@ -57,9 +57,9 @@ export function sharedLinkIn(hash: string): SharedLink | null {
 }
 
 /** How the service says it kept or gave nothing. With `no-answer` nothing did; with `bad-answer` something did that will not read. */
-export type Refusal = 'name' | 'word' | 'origin' | 'proof' | 'setup' | 'size' | 'often' | 'none' | 'empty' | 'unknown' | 'no-answer' | 'bad-answer'
+export type Refusal = 'name' | 'word' | 'origin' | 'proof' | 'setup' | 'size' | 'often' | 'none' | 'empty' | 'shape' | 'unknown' | 'no-answer' | 'bad-answer'
 
-const REFUSALS: readonly Refusal[] = ['name', 'word', 'origin', 'proof', 'setup', 'size', 'often', 'none', 'empty', 'unknown']
+const REFUSALS: readonly Refusal[] = ['name', 'word', 'origin', 'proof', 'setup', 'size', 'often', 'none', 'empty', 'shape', 'unknown']
 
 export type Reply<T> = { ok: true; value: T } | { ok: false; reason: Refusal }
 
@@ -79,6 +79,8 @@ export function whyNot(reason: Refusal, about: 'link' | 'open' | 'stop'): string
       return 'Many links have been made from this address in a minute. Wait a moment, then try again.'
     case 'size':
       return 'This diagram is larger than a link can hold. Download it and send the file instead.'
+    case 'shape':
+      return 'What was sent was not a sealed diagram. Nothing was kept.'
     case 'word':
       return about === 'stop' ? 'The share service would not take this one away.' : 'This link can no longer be changed from here. Stop it and make a new one.'
     case 'setup':

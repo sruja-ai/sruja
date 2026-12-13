@@ -11,8 +11,16 @@ import type { Env } from './service.ts'
 const WORD = 's'.repeat(43)
 const OTHER_WORD = 'o'.repeat(43)
 const ID = 'abcdefghijklmnop'
-const BYTES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+// With the shape of a seal: its way first, then a start and a proof. A seal of thirty bytes is the least there is.
+const BYTES = [1, ...Array.from({ length: 29 }, (_, at) => (at * 37) % 256)]
 const MOST = 512 * 1024
+
+/** Bytes with the shape of a seal, of any length. */
+const aSealOf = (length: number): ArrayBuffer => {
+  const bytes = new Uint8Array(length)
+  bytes[0] = 1
+  return bytes.buffer
+}
 
 const DAY = 24 * 60 * 60 * 1000
 const MADE = Date.UTC(2026, 11, 12, 9, 30)
@@ -81,10 +89,12 @@ describe('keeping a share', () => {
   it('lets the same word replace a share, and starts its year again', async () => {
     await put()
 
-    const again = await put({ body: new Uint8Array([9, 9, 9]).buffer })
+    // Another seal, so that the one kept is told from the one before it.
+    const other = [1, ...Array.from({ length: 29 }, () => 9)]
+    const again = await put({ body: new Uint8Array(other).buffer })
 
     expect(again.status).toBe(200)
-    expect(await read()).toEqual([9, 9, 9])
+    expect(await read()).toEqual(other)
   })
 
   it('will not keep more than one share may hold, and keeps nothing of it', async () => {
@@ -96,7 +106,7 @@ describe('keeping a share', () => {
   })
 
   it('keeps a share right up to that size', async () => {
-    expect((await put({ body: new ArrayBuffer(MOST) })).status).toBe(201)
+    expect((await put({ body: aSealOf(MOST) })).status).toBe(201)
   })
 
   it('reads no further than what a share may hold, where the sender does not say how much is coming', async () => {
@@ -147,6 +157,7 @@ describe('keeping a share', () => {
   it('keeps what is sent in pieces, where the sender does not say how much is coming', async () => {
     const piece = 100 * 1024
     const whole = new Uint8Array(MOST).map((_, at) => (at * 7) % 251)
+    whole[0] = 1
     const sent = new ReadableStream<Uint8Array>({
       start(controller) {
         for (let at = 0; at < MOST; at += piece) controller.enqueue(whole.subarray(at, Math.min(at + piece, MOST)))
@@ -173,6 +184,39 @@ describe('keeping a share', () => {
 
     expect(made.status).toBe(400)
     expect(store.size).toBe(0)
+  })
+
+  // So the service is a store of sealed diagrams, and of nothing else: not a place to keep any file at all.
+  it('keeps nothing that is not shaped as the app seals a diagram', async () => {
+    const page = new TextEncoder().encode(`<!doctype html><title>Kept by someone else</title><p>${'Page kept to show the service would take it. '.repeat(60)}</p>`)
+    const made = await put({ body: page.buffer })
+
+    expect(made.status).toBe(400)
+    expect(await made.json()).toEqual({ error: 'shape' })
+    expect(store.size).toBe(0)
+
+    // A seal's way first, and then too little to hold a start and a proof.
+    const cut = await put({ body: new Uint8Array([1, 2, 3]).buffer })
+
+    expect(cut.status).toBe(400)
+    expect(await cut.json()).toEqual({ error: 'shape' })
+    expect(store.size).toBe(0)
+  })
+
+  it('gives what it keeps as bytes to save, and as nothing a browser would show', async () => {
+    await put()
+
+    const back = await call('GET')
+    expect(back.headers.get('content-type')).toBe('application/octet-stream')
+    expect(back.headers.get('content-disposition')).toBe('attachment')
+    expect(back.headers.get('x-content-type-options')).toBe('nosniff')
+  })
+
+  it('gives nothing of what it says to a later reader either', async () => {
+    const made = await put({ body: new ArrayBuffer(MOST + 1) })
+
+    expect(made.headers.get('cache-control')).toBe('no-store')
+    expect(made.headers.get('x-content-type-options')).toBe('nosniff')
   })
 })
 

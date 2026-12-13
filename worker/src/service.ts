@@ -1,4 +1,4 @@
-import { EDIT_HEADER, PROOF_HEADER, SHARE_DAYS, SHARE_ID, SHARE_MAX_BYTES, SHARE_WORD, onThisMachine } from '../../src/io/shareProtocol.ts'
+import { EDIT_HEADER, PROOF_HEADER, SHARE_DAYS, SHARE_ID, SHARE_MAX_BYTES, SHARE_WORD, onThisMachine, shapedAsSeal } from '../../src/io/shareProtocol.ts'
 
 /*
  * The share service: one Worker in front of one bucket, and nothing else. It keeps sealed bytes under a name the
@@ -67,7 +67,8 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
       return reply(404, allowed, { error: 'none' })
     }
     return new Response(await object.arrayBuffer(), {
-      headers: { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store', ...corsOf(allowed) },
+      // Bytes to save: a browser is told to show them as nothing else.
+      headers: { 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment', 'Cache-Control': 'no-store', ...KEPT_FROM_SHOWING, ...corsOf(allowed) },
     })
   }
 
@@ -105,7 +106,9 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
 
   const read = await readToLimit(request)
   if (!read.ok) return reply(read.reason === 'size' ? 413 : 400, allowed, { error: read.reason })
+  // So the service is a store of sealed diagrams, and of nothing else.
   const bytes = read.bytes
+  if (!shapedAsSeal(bytes)) return reply(400, allowed, { error: 'shape' })
 
   const made = now()
   const expiresAt = new Date(made + daysIn(env) * DAY).toISOString()
@@ -181,13 +184,16 @@ function daysIn(env: Env): number {
   return Math.max(1, Math.floor(Number(env.SHARE_DAYS) || SHARE_DAYS))
 }
 
+/** On everything the service gives, so nothing it gives is taken for a page. */
+const KEPT_FROM_SHOWING = { 'X-Content-Type-Options': 'nosniff' }
+
 const corsOf = (allowed: Allowed): Record<string, string> => ({ Vary: 'Origin', ...(allowed ? { 'Access-Control-Allow-Origin': allowed.origin } : {}) })
 
 /** An answer in the two shapes the service gives: a few words as JSON, or nothing. */
 function reply(status: number, allowed: Allowed, body?: Record<string, unknown>, headers: Record<string, string> = {}): Response {
   return body === undefined
-    ? new Response(null, { status, headers: { ...corsOf(allowed), ...headers } })
-    : new Response(JSON.stringify(body), { status, headers: { ...corsOf(allowed), 'Content-Type': 'application/json', ...headers } })
+    ? new Response(null, { status, headers: { ...KEPT_FROM_SHOWING, ...corsOf(allowed), ...headers } })
+    : new Response(JSON.stringify(body), { status, headers: { ...KEPT_FROM_SHOWING, ...corsOf(allowed), 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers } })
 }
 
 /** The word as it is kept: its digest, which cannot be read back into the word. */

@@ -191,8 +191,10 @@ The brief asked for the simplest option, recorded here.
   is given a new year.
 - **The service refuses** more than 512 kB, which a diagram of forty blocks does not come near at 15 kB sealed; a
   share 365 days after it was last made or replaced; a write from a page not named in `ALLOWED_ORIGINS`; more than
-  twenty shares a minute from one address; and anything without the proof of a person where a check is set up.
-  With one half of a check set up and not the other, it keeps nothing and says why.
+  twenty shares a minute from one address; anything without the proof of a person where a check is set up; and,
+  since 13 December, anything not shaped as the seal the app makes, so that it is a store of sealed diagrams and of
+  nothing else. What it gives back is bytes to save, and is never shown as a page. With one half of a check set up
+  and not the other, it keeps nothing and says why.
 - **Cloudflare's Turnstile is the check that a person asked.** Its site key is a variable of the Worker and its
   secret key a secret. With neither, the service keeps a share only where every page that may write is on this
   machine, as it is when the service is tried. Until 13 December it kept a share from anywhere with no check, so a
