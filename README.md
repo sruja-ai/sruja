@@ -155,7 +155,7 @@ How to write a pack is in [docs/packs.md](docs/packs.md), with the guidance-only
 
 ### What the core pack asks
 
-Thirty-one questions, from twenty-three rules: eight of the rules are each asked at two strengths. Each is
+Thirty-two questions, from twenty-three rules: seven of the rules are each asked at two strengths, and one at three. Each is
 asked only where its condition holds, and each stops when the design says otherwise.
 A cache, a queue or a job that nothing is joined to is asked nothing.
 
@@ -186,8 +186,9 @@ A cache, a queue or a job that nothing is joined to is asked nothing.
 | Consider | Who notices when this job does not run? | A job in use that nobody is told about. |
 | Consider | What happens when retries pile onto a struggling dependency? | A connection that retries with no circuit breaker. |
 | Consider | What happens if this goes through twice? | A connection that retries, is not said to be safe to repeat, and is not a read or a take. |
-| High | What checks what this connection reads and writes here? | A line from a client app or a person straight to a database, or to a cache that the line writes to. |
-| Consider | What checks what this connection reads and writes here? | The same, to a store of files, where a direct upload or download may be what is meant. |
+| High | What checks what this connection reads and writes here? | A line from a client app or a person straight to a database: one that writes, that does not say what it does, or that starts at a person. Also one to a cache that the line writes to. |
+| Consider | What checks what this connection reads and writes here? | The same, to a store of files, where a direct upload or download may be what is meant; and from a client app that only reads a database, where a dashboard or a report may be what is meant. |
+| Info | What checks what this connection reads and writes here? | The same, from a client app that only reads a database that can be made again, where the question is only about who may read. |
 | High | What happens when these calls go round in a circle? | A group of blocks that call each other, each waiting for the next to answer. Asked once for each, of the first call in it. |
 | Consider | What happens if this call takes longer than its caller waits? | A call from a service or a job whose timeout, times its retries plus one, is more than the longest timeout any caller gives that block. Not asked where either time is empty or 0. |
 | Info | What happens if this call takes longer than its caller waits? | The same, where the call outlasts only the least patient of several callers: nothing in the drawing says whose requests reach it. |
