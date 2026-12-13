@@ -17,4 +17,11 @@ describe('what the canvas draws beside the diagram', () => {
     // Switched off, it is not drawn at all, whatever is in the diagram.
     expect(canvas).toMatch(/miniMapShown && model\.nodes\.length > 0/)
   })
+
+  // Found by hand: the canvas's own Fit View button fitted with the canvas library's room, 5 per cent, where the 1 key leaves the
+  // app's 80 pixels and more at the foot. So the button showed a diagram larger than the key did, under the play pill, and
+  // behind the legend.
+  it('gives its own Fit View button the fit the app makes, the same as the 1 key', () => {
+    expect(canvas).toMatch(/<Controls[^>]*fitViewOptions=\{fitOptions\}/)
+  })
 })
