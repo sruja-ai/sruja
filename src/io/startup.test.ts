@@ -10,7 +10,7 @@ import { useUi } from '../state/ui.ts'
 import { storedDiagram, upsert } from './diagrams.ts'
 import { DEFAULT_VIEWPORT, PREVIOUS_KEY, STORAGE_KEY, UNREADABLE_KEY, parseSaved, serializeSaved } from './storage.ts'
 import type { Prefs, Saved, StorageLike, StoredDiagram } from './storage.ts'
-import { followSharedLink, restore } from './startup.ts'
+import { followPageLinks, followSharedLink, restore } from './startup.ts'
 import { refusePageStorage } from '../testing/pageStorage.ts'
 
 /** A stand-in for the browser's local storage. */
@@ -297,5 +297,65 @@ describe('a link that was followed to this page', () => {
     expect(await followSharedLink('#old', clear)).toBe(false)
     expect(openShared).not.toHaveBeenCalled()
     expect(clear).not.toHaveBeenCalled()
+  })
+})
+
+describe('the links a page was reached by', () => {
+  const taken = vi.fn()
+
+  beforeEach(() => taken.mockReset())
+
+  it('open the example one names before anything is shown, and come out of the address once it has', async () => {
+    // As the app does first: the start it restored is taken on, here an empty diagram that was never named.
+    useDiagrams.getState().adopt({ id: 'd1', name: 'Untitled diagram', viewport: null, listing: [] })
+
+    expect(await followPageLinks({ hash: '', search: '?example=orders&present=1' }, taken)).toEqual({ talk: true })
+
+    expect(useDiagrams.getState().name).toBe('Orders system example')
+    expect(useDiagrams.getState().id).toBe('d1')
+    // Only what is left of the search goes back, with the hash as it was.
+    expect(taken).toHaveBeenCalledOnce()
+    expect(taken).toHaveBeenCalledWith('', true)
+  })
+
+  it('start no talk where the link asked for none', async () => {
+    expect(await followPageLinks({ hash: '', search: '?example=maps' }, taken)).toEqual({ talk: false })
+    expect(taken).toHaveBeenCalledWith('', true)
+  })
+
+  it('leave the address as it is where the example named nothing, and start no talk', async () => {
+    expect(await followPageLinks({ hash: '', search: '?example=no-such-example&present=1' }, taken)).toEqual({ talk: false })
+
+    expect(taken).not.toHaveBeenCalled()
+    expect(useUi.getState().toasts.at(-1)?.message).toBe('There is no example called "no-such-example".')
+  })
+
+  it('are nothing to do where the address names neither an example nor a shared diagram', async () => {
+    expect(await followPageLinks({ hash: '', search: '?present=1' }, taken)).toEqual({ talk: false })
+    expect(await followPageLinks({ hash: '#old', search: '' }, taken)).toEqual({ talk: false })
+    expect(taken).not.toHaveBeenCalled()
+  })
+
+  it('follow a link to a shared diagram first, without its key, and start its talk where a diagram was opened', async () => {
+    useDiagrams.getState().adopt({ id: 'd1', name: 'Mine', viewport: null, listing: [] })
+    const openShared = vi.spyOn(useDiagrams.getState(), 'openShared').mockImplementation(async (_link, clear) => {
+      useDiagrams.setState({ id: 'd9', name: 'Shared with me' })
+      clear()
+    })
+    const link = `#s=abcdefghijklmnop&k=${'k'.repeat(43)}`
+
+    expect(await followPageLinks({ hash: link, search: '?present=1&utm_source=mail' }, taken)).toEqual({ talk: true })
+
+    // The search is asked for before the address changes: the talk is read from the link as it came.
+    expect(openShared).toHaveBeenCalledWith({ id: 'abcdefghijklmnop', key: 'k'.repeat(43) }, expect.any(Function))
+    expect(taken).toHaveBeenCalledOnce()
+    expect(taken).toHaveBeenCalledWith('?utm_source=mail', false)
+  })
+
+  it('start no talk where the shared diagram did not open', async () => {
+    useDiagrams.getState().adopt({ id: 'd1', name: 'Mine', viewport: null, listing: [] })
+    vi.spyOn(useDiagrams.getState(), 'openShared').mockResolvedValue(undefined)
+
+    expect(await followPageLinks({ hash: `#s=abcdefghijklmnop&k=${'k'.repeat(43)}`, search: '?present=1' }, taken)).toEqual({ talk: false })
   })
 })
