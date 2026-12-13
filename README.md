@@ -72,7 +72,7 @@ Every package is here for one reason:
 | Line blocks up | With several selected, use the bar under them to align or spread them out. Right-click for more: order, lock, copy. |
 | Put blocks in a group | Select them and press Ctrl/Cmd+G, or choose Group in the right-click menu. Or drag "Group" from the left panel onto the canvas. |
 | Move a block into or out of a group | Drag the block until its middle is inside the group, or outside it, and let go. The group lights up while the block is over it. |
-| Say what a group stands for | Click it and pick a Kind: Zone, Project, Network, Team or Group. Each has its own colour and line. |
+| Say what a group stands for | Click it and pick a Kind: Region, Zone, Project, Network, Team or Group. Each has its own colour and line. |
 | Show stages as bands behind the diagram | The Layers tab on the right: add a layer, name it, choose whether its band runs down or across. Drag a block onto a band to put it in that layer, or pick the layer in the block's properties. Under **More** (top right), "Hide the layer bands" shows or hides them. |
 | Highlight one layer | Its eye button in the Layers tab. Everything else is dimmed until the eye is pressed again, or Escape. |
 | Take a group away | Select it and press Ctrl/Cmd+Shift+G. What is inside stays where it is. Deleting it asks whether the blocks inside go too. |

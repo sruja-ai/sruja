@@ -63,8 +63,8 @@ again unchanged. This is its shape, key by key.
   their bands are drawn: `{ "id": "storage", "name": "Storage", "order": 2, "orientation": "column" }`.
   A block belongs to one through `"layer": "storage"`. A `layer` that is not in the list opens with a
   warning and is ignored.
-- A group is a block of type `group`. Its `props.kind` says what it stands for: `zone`, `project`,
-  `network`, `team` or `generic`. A block sits inside a group when it names it in `parent`, and its
+- A group is a block of type `group`. Its `props.kind` says what it stands for: `region`, `zone`,
+  `project`, `network`, `team` or `generic`. A block sits inside a group when it names it in `parent`, and its
   position is then relative to that group, for example
   `{ "id": "zone-raw", "type": "group", "name": "Raw zone", "props": { "kind": "zone" } }` followed
   by `{ "id": "svc1", …, "parent": "zone-raw" }`. Groups come before the blocks inside them.

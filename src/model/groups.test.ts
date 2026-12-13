@@ -27,6 +27,7 @@ const ids = (m: Model) => m.nodes.map((block) => block.id)
 describe('groupKind', () => {
   it('reads the kind of a group, and takes anything else as a plain group', () => {
     expect(groupKind(node('a', 'group', { kind: 'network' }))).toBe('network')
+    expect(groupKind(node('r', 'group', { kind: 'region' }))).toBe('region')
     expect(groupKind(node('b', 'group'))).toBe('generic')
     // A kind from a pack that is not here must not be a problem.
     expect(groupKind(node('c', 'group', { kind: 'vpc' }))).toBe('generic')
@@ -175,6 +176,15 @@ describe('addGroup', () => {
     expect(next.nodes.filter((group) => group.type === 'group' && group.id.startsWith('grp')).map((group) => [group.id, group.name, group.props])).toEqual([
       ['grp1', 'Zone 1', { kind: 'zone' }],
       ['grp2', 'Zone 2', { kind: 'zone' }],
+    ])
+  })
+
+  it('calls a new region after its kind, and keeps the kind', () => {
+    const next = addGroup(addGroup(model(), { x: 0, y: 0 }, { kind: 'region' }), { x: 0, y: 600 }, { kind: 'region' })
+
+    expect(next.nodes.filter((group) => group.type === 'group').map((group) => [group.name, group.props])).toEqual([
+      ['Region 1', { kind: 'region' }],
+      ['Region 2', { kind: 'region' }],
     ])
   })
 

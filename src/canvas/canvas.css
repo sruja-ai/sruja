@@ -475,7 +475,11 @@
     box-shadow var(--dur) var(--ease);
 }
 
-/* The kind sets the colour, and the line: a network is dashed, a zone dotted. */
+/* The kind sets the colour, and the line: a network is dashed, a zone dotted. A region and a project keep a whole line. */
+.group--region {
+  --group: var(--group-region);
+}
+
 .group--zone {
   --group: var(--group-zone);
   border-style: dotted;

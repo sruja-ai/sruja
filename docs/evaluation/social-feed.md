@@ -129,3 +129,7 @@ Are the three changes asked for most met?
 3. **Questions about keeping up** — not met. No queue question changed; lag at peak is still asked by nothing.
 
 One thing not in the three but asked for since the first report — a way for a rebuildable database to say so — is **met**.
+
+## After a region became a kind of group
+
+A region is a kind of group since 13 December, and the main region says `region` here where it said `zone`. Nothing else in the drawing changed, and no question changed with it.

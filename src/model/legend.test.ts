@@ -40,8 +40,11 @@ describe('the legend of a diagram', () => {
   it('names the kinds of group that are in the diagram, in their own order, and not a block as a group', () => {
     const zone = { ...node('z', 'group'), props: { kind: 'zone' } }
     const team = { ...node('t', 'group'), props: { kind: 'team' } }
+    const region = { ...node('r', 'group'), props: { kind: 'region' } }
 
     expect(legendOf(model([team, node('svc', 'service'), zone], []), packs).groups).toEqual(['zone', 'team'])
+    // A region is the outermost kind, so it is named first.
+    expect(legendOf(model([zone, team, region], []), packs).groups).toEqual(['region', 'zone', 'team'])
     expect(legendOf(model([], []), packs).groups).toEqual([])
   })
 

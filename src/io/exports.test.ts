@@ -18,7 +18,7 @@ const colours: ExportColours = {
   accent: '#4f6bed',
   accentSoft: '#edf1fe',
   font: 'sans-serif',
-  groups: { zone: '#2f9e6e', project: '#4f6bed', network: '#7a5af8', team: '#d98e04', generic: '#64748b' },
+  groups: { region: '#0d8096', zone: '#2f9e6e', project: '#4f6bed', network: '#7a5af8', team: '#d98e04', generic: '#64748b' },
 }
 
 /** A tag that is well formed: a name, then attributes that are each a name and a value in double quotes. */
@@ -277,6 +277,16 @@ describe('svgOf', () => {
     expect(svg.indexOf('>Raw zone</text>')).toBeLessThan(svg.indexOf('>ZONE</text>'))
   })
 
+  it('says REGION of a region, and draws its edge as a whole line, as on the canvas', () => {
+    const region = model([{ ...node('eu', 'group'), name: 'EU', props: { kind: 'region' } }])
+    region.layout.eu = { x: -20, y: -20, w: 260, h: 104 }
+
+    const svg = svgOf(region, packs, { look: 'light', scale: 1 }, colours)
+
+    expect(svg).toContain('>REGION</text>')
+    expect(svg).not.toContain('stroke-dasharray')
+  })
+
   it('breaks a name onto lines as the canvas does, as far as the block has room for, and escapes what would be read as markup', () => {
     const two = model([
       { ...node('a', 'service'), name: 'A name that goes on and on and on and on and on' },
@@ -372,7 +382,7 @@ describe('svgOf', () => {
   })
 
   it('is well formed through the whole picture, with a group of each kind, a mark, every kind of line and the key', () => {
-    const groups = (['zone', 'project', 'network', 'team', 'generic'] as const).map((kind) => ({ ...node(kind, 'group'), props: { kind } }))
+    const groups = (['region', 'zone', 'project', 'network', 'team', 'generic'] as const).map((kind) => ({ ...node(kind, 'group'), props: { kind } }))
     const everything = model(
       [...groups, { ...node('a', 'service'), opens: 'the-detail' }, node('b', 'database'), node('c', 'mainframe')],
       [edge('a', 'b', {}, 'waits'), edge('a', 'c', { call: 'async' }, 'sends')],

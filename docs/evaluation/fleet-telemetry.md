@@ -128,3 +128,7 @@ The three changes asked for most, judged against what changed:
 1. **Give the client a body, or let one client stand for many devices — not met.** The client still has no properties at all; the million is still a note, and the retry questions on the update path still read one car at a time.
 2. **Give the queue the facts a stream has: retention, replay, consumer groups, a lag budget each — not met.** Four independent readers of the central stream are still one made-up number, 24, and backpressure still has no home.
 3. **Ask per connection-group and per store, not per line and per adjacency — partly met.** The read-traffic rule now asks per store and counts file stores, which is why the lake is finally asked something about being read. But it still decides by cache-adjacency — Device records and Update packages are both asked because of which service happens to sit beside them — and the two paging lines are still two conversations. The new stall rule is per line too, and its line condition keeps it off the one flow that matters here.
+
+## After a region became a kind of group
+
+A region is a kind of group since 13 December, and the two intake regions say `region` here where they said `zone`. Nothing else in the drawing changed, and no question changed with it.

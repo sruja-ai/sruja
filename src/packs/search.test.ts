@@ -26,6 +26,10 @@ describe('finding a block', () => {
     expect(searchPalette(packs, 'customer').map((entry) => entry.type)).toEqual(['user'])
   })
 
+  it('finds the group by the name of any kind it can be, since a person looks for what they want to draw', () => {
+    for (const kind of ['region', 'zone', 'project', 'network', 'team']) expect(searchPalette([core], kind).map((entry) => entry.type), kind).toContain('group')
+  })
+
   it('puts a block whose name begins with what was typed before ones that only hold it further in', () => {
     // Queue begins with q. Service, Load balancer and Note hold it in what they are for, in the palette's order.
     expect(searchPalette([core], 'q').map((entry) => entry.type)).toEqual(['queue', 'service', 'loadBalancer', 'note'])
