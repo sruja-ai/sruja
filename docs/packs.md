@@ -51,6 +51,12 @@ timeout has been chosen, and firmly when there is none on purpose.
 Inside `evaluate`, `isA(node, 'service')` says whether a block is of a type or a special kind of it, and
 `isTagged(node, 'stores-data')` whether it does what a tag says.
 
+Nothing is asked about the inside of one program unless a rule says it asks about it. A line that depends on
+something or implements it, a line between two blocks tagged `in-process`, and a block that only stands in for one
+drawn in full in another diagram are left out of every rule but one written with `inside: true`:
+`{ id: '…', severity: 'warn', question: '…', why: '…', inside: true, evaluate(context) { … } }`. A rule that is
+set off by a line and asks about a block needs none of this, since it goes by what its question is asked about.
+
 A note is never asked about. `node` in `appliesTo` names every block that is neither a group nor a
 note, and inside `evaluate` the `nodes` and `edges` of the context hold neither a note nor a
 connection drawn to one.

@@ -1,3 +1,4 @@
+import { nothingTravels } from '../model/connections.ts'
 import { isNote } from '../model/notes.ts'
 import type { Model, ModelEdge, Props } from '../model/types.ts'
 import { appliesToBlock, hasTag, isKindOf } from '../packs/resolve.ts'
@@ -64,9 +65,19 @@ export function groupFindings(findings: readonly Finding[], packs: readonly Pack
 }
 
 /**
+ * The lines no rule is asked about unless it says it asks about the inside of a program: one that nothing travels
+ * along, and one inside one process, whose two blocks are of a pack for the inside of a program.
+ */
+function linesInsideAProgram(model: Model, packs: readonly PackManifest[]): Set<string> {
+  const inProcess = new Set(model.nodes.filter((node) => hasTag(packs, node, 'in-process')).map((node) => node.id))
+  return new Set(model.edges.filter((edge) => nothingTravels(edge) || (inProcess.has(edge.from) && inProcess.has(edge.to))).map((edge) => edge.id))
+}
+
+/**
  * Asks every rule of every pack about the model, leaving out findings that were dismissed
- * unless asked otherwise, and anything about a block that only stands for one drawn in full in
- * another diagram. Pure: it reads the model and returns findings, and touches nothing else.
+ * unless asked otherwise, and anything about the inside of a program or about a block that only
+ * stands for one drawn in full in another diagram, unless the rule says it asks about that.
+ * Pure: it reads the model and returns findings, and touches nothing else.
  */
 export function runRules(
   model: Model,
@@ -74,8 +85,9 @@ export function runRules(
   { includeDismissed = false }: { includeDismissed?: boolean } = {},
 ): Finding[] {
   const dismissed = new Set(includeDismissed ? [] : model.dismissed)
-  // A block that only stands for one drawn in full in another diagram is asked about there, not here.
-  const standIns = new Set(model.nodes.filter((node) => node.standIn === true).map((node) => node.id))
+  // A block that only stands for one drawn in full in another diagram is asked about there, not here. A line inside
+  // one program has no timeout, no retries and no instances to decide, so it is asked about only by a rule that says so.
+  const notAsked = new Set([...model.nodes.filter((node) => node.standIn === true).map((node) => node.id), ...linesInsideAProgram(model, packs)])
   const shared = sharedContext(model, packs)
   const findings: Finding[] = []
 
@@ -98,7 +110,9 @@ export function runRules(
           ? rule.evaluate(context)
           : raise(ruleTargets(rule, packs, context).filter((target) => rule.when === undefined || test(rule.when, target, context)))
       for (const finding of worried) {
-        if (!dismissed.has(findingKey(finding)) && !standIns.has(finding.targetId)) findings.push(finding)
+        if (dismissed.has(findingKey(finding))) continue
+        if (rule.inside !== true && notAsked.has(finding.targetId)) continue
+        findings.push(finding)
       }
     }
   }
