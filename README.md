@@ -35,7 +35,7 @@ npm run dev        # opens http://localhost:5173
 | `npm run build` | Type-check, then build into `dist/`. `npm run preview` serves that build. |
 | `npm run check` | Lint, type-check, tests and build. What a change should satisfy before it is called done. |
 | `npm run schema` | Write `src/model/schema.json` again after a change to the core pack. |
-| `npm run icons` | Write `public/favicon.ico` and the phone's icon again, from the one drawing of the mark, `public/favicon.svg`. |
+| `npm run icons` | Write `public/favicon.ico` and the phone's icon again, from the two drawings of the mark in `public/`: `favicon.svg`, and `favicon-16.svg` for 16 pixels. |
 
 Sruja needs Node 24 or newer.
 
@@ -51,6 +51,7 @@ Every package is here for one reason:
 | `vite`, `vitest`, `@vitejs/plugin-react` | Build, tests and hot reload. |
 | `typescript` | The native compiler, 7.0.2. |
 | `oxlint` | Linting. [Tooling](docs/decisions.md#tooling) says why. |
+| `@resvg/resvg-js` | Renders the icons from the drawings. A development dependency: none of it is in the app. |
 | `wrangler` (in `worker/`, not installed with the app) | Puts the share service out, and runs it from here. |
 
 ## Use it

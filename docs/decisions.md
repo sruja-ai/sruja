@@ -10,13 +10,16 @@ The brief asked for the simplest option, recorded here.
   `:previous`, `:unreadable` and `:undo` beside it). The one place the earlier name stays is the
   key an earlier release kept under, which is read once to bring what it held across: see
   [Saving](#saving).
-- **The mark is four blocks in the shape of an S, on a tile.** It says the name and what the app
-  draws at once. `public/favicon.svg` is the one drawing: the icon of the browser's tab, the icon
-  a phone shows and the mark in the top bar are all that file or made from it by `npm run icons`
-  (`scripts/write-icons.mjs`). At 16 pixels the gaps between the blocks would be under a pixel
-  wide, so the icon of that size places them 3 pixels wide with a gap of a whole pixel. A phone
-  rounds the corners of an icon itself and shows black under anything transparent, so its icon
-  fills the whole square. The colours are the brand's, from pink through violet to blue.
+- **The mark is a block, a connection that draws an S, and a block still being made, on an indigo
+  tile, with an amber dot.** Sruja means creation, and the dot is a review question. It says the
+  name and what the app draws at once. `public/favicon.svg` is the drawing: the icon of the
+  browser's tab, the icon a phone shows and the mark in the top bar are all that file or made from
+  it by `npm run icons` (`scripts/write-icons.mjs`). The curve cannot be made out at 16 pixels, so
+  the image of that size comes from a drawing of its own, `public/favicon-16.svg`. Both are rendered
+  by `@resvg/resvg-js`, a development dependency: the first mark was four plain blocks, drawn by
+  the script itself, and this one has a curve and circles. A phone rounds the corners of an icon
+  itself and shows black under anything transparent, so its icon is rendered with the tile as the
+  whole square. A test holds the files kept in `public/` to the two drawings.
 
 ### Scope
 
