@@ -329,6 +329,16 @@ The brief asked for the simplest option, recorded here.
   behind it, as nothing is shown behind the caption bar. When it is switched on over a diagram that
   was wholly on show, and any of it is now behind it, the view fits the whole diagram again without
   zooming in. A view that was already looking at part of the diagram is left where it is.
+- **The view goes on showing the whole diagram as the canvas changes size.** It was fitted once, when
+  a diagram was shown, and never again. With the review panel opened after the load in a window 1000
+  wide, nine of the lake sample's 27 blocks stood outside the canvas, the furthest 210 pixels past
+  its edge, and a sample opened in a window 1100 wide stayed at 23 per cent when the window was made
+  1440. Now, where the whole diagram was on show and the view has not been moved by hand since it was
+  fitted, it is fitted again when a panel opens or closes or the window changes size, in the canvas
+  as it is sized then, as it is when the legend is switched on. Panning, a turn of the wheel, and the
+  zoom keys and buttons end the following; `1` and the Fit View button start it again. A saved view
+  with the whole diagram in it follows, for a fit is saved as the view. Nothing refits while
+  presenting, or under 900 wide, where the panel floats over a canvas that keeps its size.
 - **The Fit View button of the canvas fits as the `1` key does.** Left to itself, the canvas
   library's button fitted with 5 per cent of room, where the app's fit leaves 80 pixels and more at
   the foot for the legend and the small map. So the button showed a diagram larger than the key did,

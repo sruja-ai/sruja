@@ -124,23 +124,51 @@ export function showMoved(flow: ReactFlowInstance, nodeIds: readonly string[]): 
   void flow.fitView({ padding: withFootRoom(FIT_ROOM), maxZoom: flow.getZoom(), duration: 350 })
 }
 
+/**
+ * True when a box on the canvas lies wholly inside a canvas `size` wide and high, as the view `viewport` shows it, give or take
+ * a margin in pixels. Whatever else is drawn over the canvas is not asked about.
+ */
+export function inCanvas(box: { x: number; y: number; width: number; height: number }, viewport: Viewport, size: { w: number; h: number }, margin: number): boolean {
+  const { x, y, zoom } = viewport
+  const shown = {
+    left: (-x + margin) / zoom,
+    top: (-y + margin) / zoom,
+    right: (-x + size.w - margin) / zoom,
+    bottom: (-y + size.h - margin) / zoom,
+  }
+  return box.x >= shown.left && box.y >= shown.top && box.x + box.width <= shown.right && box.y + box.height <= shown.bottom
+}
+
 /** True when every block named is within the canvas, give or take a margin in pixels, whatever else is drawn over it. */
 export function whollyInView(flow: ReactFlowInstance, nodeIds: readonly string[], margin: number): boolean {
   const element = flowElement()
   if (!element) return true
+  return inCanvas(flow.getNodesBounds([...nodeIds]), flow.getViewport(), { w: element.clientWidth, h: element.clientHeight }, margin)
+}
 
-  const bounds = flow.getNodesBounds([...nodeIds])
-  const { x, y, zoom } = flow.getViewport()
-  const visible = {
-    left: (-x + margin) / zoom,
-    top: (-y + margin) / zoom,
-    right: (-x + element.clientWidth - margin) / zoom,
-    bottom: (-y + element.clientHeight - margin) / zoom,
-  }
+/**
+ * Says whether the view goes on following the whole diagram, for a diagram that has just gone on screen. One that opens on a fit
+ * follows. One that opens on a view that was saved follows where that view has the whole diagram in it, for a fit is saved as the
+ * view: a diagram fitted last time is the one to go on following. One moved by hand has part of the diagram off screen, and is
+ * left as it was left.
+ */
+export function followFromOpening(flow: ReactFlowInstance, ids: readonly string[], saved: boolean): void {
+  const element = flowElement()
+  if (ids.length === 0 || !element) return
+  useUi.getState().setViewFollows(!saved || inCanvas(flow.getNodesBounds([...ids]), flow.getViewport(), { w: element.clientWidth, h: element.clientHeight }, 0))
+}
 
-  return (
-    bounds.x >= visible.left && bounds.y >= visible.top && bounds.x + bounds.width <= visible.right && bounds.y + bounds.height <= visible.bottom
-  )
+/**
+ * Keeps the whole diagram on show while the canvas changes size, as the legend does when it is switched on: where every block
+ * was inside a canvas the size it was (`before`), the view fits all of it again, in the canvas as it is sized now, moving for
+ * `duration` milliseconds. A view that was already looking at part of the diagram is left where it is. Whether the view goes on
+ * following the whole diagram is for the canvas to say, which knows what moved the view.
+ */
+export function keepWhole(flow: ReactFlowInstance, before: { w: number; h: number }, duration: number): void {
+  const ids = flow.getNodes().map((node) => node.id)
+  if (ids.length === 0) return
+  if (!inCanvas(flow.getNodesBounds(ids), flow.getViewport(), before, 0)) return
+  fitViewNow(flow, { padding: withFootRoom(FIT_ROOM), maxZoom: 1, duration })
 }
 
 /**
@@ -233,8 +261,9 @@ export function fitViewNow(flow: ReactFlowInstance, options: FitViewOptions): vo
   void flow.setViewport(viewport, { duration: options.duration })
 }
 
-/** Fits the whole diagram in the view. */
+/** Fits the whole diagram in the view, which from then on goes on showing the whole diagram as the canvas changes size. */
 export function fitWhole(flow: ReactFlowInstance): void {
+  useUi.getState().setViewFollows(true)
   void flow.fitView({ padding: withFootRoom(FIT_ROOM), duration: 400, maxZoom: 1 })
 }
 

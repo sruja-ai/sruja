@@ -1,7 +1,7 @@
 import { Background, BackgroundVariant, Controls, MiniMap, ReactFlow, useReactFlow } from '@xyflow/react'
 import type { Connection, FitViewOptions, NodeChangeset, EdgeChangeset, OnConnect, OnConnectEnd, Viewport } from '@xyflow/react'
 import { Play } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { DragEvent, MouseEvent as ReactMouseEvent } from 'react'
 import '@xyflow/react/style.css'
 import './canvas.css'
@@ -35,7 +35,7 @@ import { QuickAdd } from './QuickAdd.tsx'
 import { SelectionBar } from './SelectionBar.tsx'
 import { SelectionFrame } from './SelectionFrame.tsx'
 import { connectClick } from './connectTool.ts'
-import { centreOfView, fitViewNow, FIT_ROOM, fullyOnScreen, openSample, roomFor, showMoved, STEP_VIEW, START_VIEW, WHOLE_VIEW, withFootRoom, ZOOM_LIMITS } from './focus.ts'
+import { centreOfView, fitViewNow, FIT_ROOM, followFromOpening, fullyOnScreen, keepWhole, openSample, roomFor, showMoved, STEP_VIEW, START_VIEW, WHOLE_VIEW, withFootRoom, ZOOM_LIMITS } from './focus.ts'
 import { toFlowEdges, toFlowNodes } from './toFlow.ts'
 import type { DiagramFlowNode, LinkFlowEdge } from './toFlow.ts'
 import { LinkWords } from './edges/linkWords.ts'
@@ -50,6 +50,16 @@ const INTO_HOLD = 1100
 const NOTHING: ReadonlySet<string> = new Set()
 /** The questions on show while an audience is watching: none. */
 const NO_QUESTIONS: readonly Finding[] = []
+
+/** The view goes on showing the whole diagram as the canvas changes size, from a fit of it: here from the canvas's own Fit View button. */
+function followWhole(): void {
+  useUi.getState().setViewFollows(true)
+}
+
+/** The view stops following the whole diagram, having been moved by hand. */
+function leaveWhole(): void {
+  useUi.getState().setViewFollows(false)
+}
 
 const nodeTypes = { block: BlockNode, group: GroupNode, note: NoteNode }
 const edgeTypes = { flow: FlowEdge }
@@ -88,6 +98,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const stage = useStage()
   const [overCanvas, setOverCanvas] = useState(false)
   const flow = useReactFlow()
+  const surface = useRef<HTMLDivElement>(null)
 
   const nodeSelection = useMemo(() => new Set(selectedNodes), [selectedNodes])
   const edgeSelection = useMemo(() => new Set(selectedEdges), [selectedEdges])
@@ -145,6 +156,33 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   useEffect(() => {
     if (showRequest) showMoved(flow, showRequest)
   }, [showRequest, flow])
+
+  // What the diagram opened on, for the moment its canvas is first drawn. Whether the view then goes on following the whole
+  // diagram is decided there (followFromOpening), once: the canvas is started afresh for each diagram.
+  const opening = useRef({ flow, saved: wasSaved, ids: model.nodes.map((node) => node.id) })
+  useEffect(() => {
+    followFromOpening(opening.current.flow, opening.current.ids, opening.current.saved)
+  }, [])
+
+  // The canvas changes size when a panel opens or closes, or the window is made wider or narrower. Where the whole diagram was on
+  // show, and the view has not been moved by hand since it was fitted, it is fitted again in the canvas as it is sized now, so none
+  // of it goes off screen. What the view was fitted to is the size before the change, which is remembered here. While presenting
+  // the camera belongs to the talk.
+  useEffect(() => {
+    const canvas = surface.current
+    if (!canvas || typeof ResizeObserver === 'undefined') return
+    const seen = { w: canvas.clientWidth, h: canvas.clientHeight }
+    const observer = new ResizeObserver(() => {
+      const before = { ...seen }
+      seen.w = canvas.clientWidth
+      seen.h = canvas.clientHeight
+      if (before.w === seen.w && before.h === seen.h) return
+      if (!useUi.getState().viewFollows || useUi.getState().presenting) return
+      keepWhole(flow, before, cameraTime(250))
+    })
+    observer.observe(canvas)
+    return () => observer.disconnect()
+  }, [flow])
 
   // While presenting, the camera follows: each step fills the view with what it lights, and a frame that shows the
   // whole diagram fits all of it. The first frame comes just as the canvas has been given the whole window, so the
@@ -338,8 +376,16 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   // no account of what stands at the foot, and laid the top of a tall diagram under the play pill.
   const fitOptions: FitViewOptions = presenting ? roomFor(WHOLE_VIEW) : { padding: withFootRoom(FIT_ROOM), maxZoom: 1 }
 
+  // A move of the view that has ended is kept as the diagram's view. One made by hand also ends the view following the whole
+  // diagram: a drag and a turn of the wheel bring an event of their own, where a move made by code brings none.
+  const onMoveEnd = (event: MouseEvent | TouchEvent | null, next: Viewport) => {
+    if (event !== null) leaveWhole()
+    onViewportChange(next)
+  }
+
   return (
     <div
+      ref={surface}
       className={`canvas${overCanvas && draggingType ? ' is-dropping' : ''}${tool !== 'select' ? ` canvas--${tool}` : ''}${recording ? ' canvas--recording' : ''}${presenting ? ' canvas--presenting' : ''}`}
       onDragOver={(event: DragEvent) => {
         event.preventDefault()
@@ -413,12 +459,12 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           onNodeDragStart={onNodeDragStart}
           onNodeDrag={onNodeDrag}
           onNodeDragStop={onNodeDragStop}
-          onMoveEnd={(_event, next: Viewport) => onViewportChange(next)}
+          onMoveEnd={onMoveEnd}
         >
           <Background variant={BackgroundVariant.Dots} gap={24} size={1.25} color="var(--grid-dot)" />
           {/* The controls and the small map are for drawing. A presentation shows the diagram and nothing else.
               The small map is off until it is switched on under More: it takes the corner a diagram often reaches. */}
-          {!presenting && <Controls position="bottom-left" showInteractive={false} fitViewOptions={fitOptions} />}
+          {!presenting && <Controls position="bottom-left" showInteractive={false} fitViewOptions={fitOptions} onFitView={followWhole} onZoomIn={leaveWhole} onZoomOut={leaveWhole} />}
           {!presenting && miniMapShown && model.nodes.length > 0 && (
             <MiniMap
               position="bottom-right"

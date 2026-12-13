@@ -131,6 +131,16 @@ describe('the panel state', () => {
     now().setTheme('projector')
     expect(now().theme).toBe('projector')
   })
+
+  it('has the view follow the whole diagram from the start, until it is moved by hand, and again from the next fit of it', () => {
+    expect(now().viewFollows).toBe(true)
+
+    now().setViewFollows(false)
+    expect(now().viewFollows).toBe(false)
+
+    now().setViewFollows(true)
+    expect(now().viewFollows).toBe(true)
+  })
 })
 
 describe('messages', () => {
