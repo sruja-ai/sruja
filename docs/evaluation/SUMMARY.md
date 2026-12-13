@@ -32,7 +32,8 @@ own page, listed below.
 
 Not done: someone who did not build the app, and is a person, drawing systems with it in the
 browser. Only one small diagram was drawn by hand in the app itself, to see what drawing is like.
-Everything here was drawn from the command line.
+Everything here was drawn from the command line. What it takes to try it on other engineers is in
+[outside-testing.md](outside-testing.md).
 
 ## The twenty systems
 
