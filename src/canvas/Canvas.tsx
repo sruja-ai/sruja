@@ -32,6 +32,7 @@ import { LayerBands } from './LayerBands.tsx'
 import { LegendPanel } from './LegendPanel.tsx'
 import { ContextMenu } from './ContextMenu.tsx'
 import { QuickAdd } from './QuickAdd.tsx'
+import { QuestionTip } from './QuestionTip.tsx'
 import { SelectionBar } from './SelectionBar.tsx'
 import { SelectionFrame } from './SelectionFrame.tsx'
 import { connectClick } from './connectTool.ts'
@@ -495,6 +496,8 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
         </>
       )}
       {recording && <RecordingBanner />}
+      {/* The questions of a badge are listed beside it, over everything on the canvas. A talk shows the diagram and nothing else. */}
+      {!presenting && <QuestionTip />}
       {/* The way into a talk is on the canvas, but not while an audience is watching or a scenario is being recorded. */}
       {!presenting && !recording && <PlayButton />}
     </div>

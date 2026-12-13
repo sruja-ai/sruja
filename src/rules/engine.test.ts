@@ -3,7 +3,7 @@ import type { Model, Props } from '../model/types.ts'
 import { core } from '../packs/core/manifest.ts'
 import { manifest as healthcare } from '../packs/healthcareIndia/manifest.ts'
 import type { PackManifest } from '../packs/types.ts'
-import { askedKey, groupFindings, runRules } from './engine.ts'
+import { askedAbout, askedKey, groupFindings, runRules } from './engine.ts'
 import { findingKey } from './types.ts'
 import type { Rule } from './types.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
@@ -325,6 +325,43 @@ describe('groupFindings', () => {
         ['warn', ['b', 'c']],
       ],
     ])
+  })
+})
+
+describe('the questions about one block or connection', () => {
+  // Firmly about the first block and gently about the rest, as the timeout is asked about.
+  const asksTwoWays: Rule = {
+    id: 'asks-two-ways',
+    severity: 'warn',
+    question: 'Why?',
+    why: 'Because.',
+    evaluate: ({ raise, nodes }) => [...raise([nodes[0]!], { severity: 'high' }), ...raise(nodes.slice(1))],
+  }
+  // That, about every block for another reason, and about the connection.
+  const findings = () =>
+    runRules(model([node('a', 'thing'), node('b', 'thing'), node('c', 'thing')], [edge('a', 'b')]), [
+      pack('one', [asksTwoWays, warnsAboutNodes, asksAboutEdges]),
+    ])
+
+  it('are the cards that ask of it, each cut down to that one thing, and each known as its card is', () => {
+    const asked = findings()
+    const cards = new Map(groupFindings(asked, [pack('one', [])])[0]![1].map((card) => [askedKey(card), card]))
+
+    for (const target of ['b', 'a->b']) {
+      for (const mine of askedAbout(asked, target)) {
+        const card = cards.get(askedKey(mine))
+        expect(card).toBeDefined()
+        expect(mine).toEqual({ ...card, findings: card!.findings.filter((finding) => finding.targetId === target) })
+      }
+    }
+
+    expect(askedAbout(asked, 'b').length).toBe(2)
+    expect(askedAbout(asked, 'a->b').length).toBe(1)
+  })
+
+  it('are the most severe first, and none for a thing nothing is asked of', () => {
+    expect(askedAbout(findings(), 'a').map((asked) => asked.severity)).toEqual(['high', 'warn'])
+    expect(askedAbout(findings(), 'elsewhere')).toEqual([])
   })
 })
 

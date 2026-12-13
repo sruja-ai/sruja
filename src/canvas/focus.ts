@@ -4,10 +4,12 @@ import { rectOf } from '../model/groups.ts'
 import type { Rect } from '../model/groups.ts'
 import type { Point } from '../model/ops.ts'
 import type { Model } from '../model/types.ts'
+import { askedAbout, askedKey } from '../rules/engine.ts'
 import { openExample } from '../state/examples.ts'
 import type { Sample } from '../state/examples.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import type { BadgeTarget } from '../state/ui.ts'
 
 /** The one React Flow container on the page. */
 function flowElement(): HTMLElement | null {
@@ -26,11 +28,30 @@ export const FIT_ROOM = 80
 const FOOT_GAP = 12
 
 /** Where something on the canvas is, in pixels from the canvas's top-left corner. Nothing when it is not on the canvas. */
-function boxOnCanvas(canvas: HTMLElement, of: Element | null): Rect | null {
+export function boxOnCanvas(canvas: HTMLElement, of: Element | null): Rect | null {
   if (!of) return null
   const box = of.getBoundingClientRect()
   const room = canvas.getBoundingClientRect()
   return { x: box.left - room.left, y: box.top - room.top, w: box.width, h: box.height }
+}
+
+/** Between a badge and the list of its questions. */
+const TIP_GAP = 6
+
+/** Between the list of a badge's questions and the edge of the canvas. */
+const TIP_EDGE = 8
+
+/**
+ * Where a list `size` big stands beside a badge on a canvas `canvas` big. The badge is placed from the canvas's
+ * top-left corner, and so is the answer. Under the badge, with the middle of the list over the middle of the badge;
+ * over the badge where there is no room under it; and never past the sides of the canvas.
+ */
+export function beside(badge: Rect, canvas: { w: number; h: number }, size: { w: number; h: number }): Point {
+  const far = Math.max(TIP_EDGE, canvas.w - TIP_EDGE - size.w)
+  const x = Math.min(far, Math.max(TIP_EDGE, badge.x + badge.w / 2 - size.w / 2))
+  const under = badge.y + badge.h + TIP_GAP
+  const y = under + size.h > canvas.h - TIP_EDGE ? Math.max(TIP_EDGE, badge.y - TIP_GAP - size.h) : under
+  return { x, y }
 }
 
 /** The legend, where it stands at the foot of the canvas. Nothing while it is off. */
@@ -113,6 +134,17 @@ export function revealTarget(targetId: string, flow: ReactFlowInstance, model: M
   if (!fullyOnScreen(flow, blocks, 48)) {
     void flow.fitView({ nodes: blocks.map((id) => ({ id })), padding: withFootRoom(FIT_ROOM), maxZoom: flow.getZoom(), duration: 350 })
   }
+}
+
+/**
+ * Presses the badge of a block or a connection, which carries how many open questions there are about it: the review
+ * opens at the cards the badge stands for, and the block or connection is picked out, as a card does from the other
+ * side. The view stays where it is, for the badge is pressed where the person is looking already. `byKeys` says the
+ * keys pressed it, so that the focus follows to the first card.
+ */
+export function pressBadge(target: BadgeTarget, byKeys = false): void {
+  const { findings } = useDiagram.getState()
+  useUi.getState().showQuestions(target, askedAbout(findings, 'node' in target ? target.node : target.edge).map(askedKey), byKeys)
 }
 
 /**

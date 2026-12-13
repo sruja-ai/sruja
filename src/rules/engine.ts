@@ -65,6 +65,14 @@ export function groupFindings(findings: readonly Finding[], packs: readonly Pack
 }
 
 /**
+ * The questions about one block or connection: what a badge on the canvas stands for. Each is the card the review
+ * draws for it, cut down to that one thing, so it is known by the same key as its card. Most severe first.
+ */
+export function askedAbout(findings: readonly Finding[], targetId: string): Asked[] {
+  return mergeFindings(findings.filter((finding) => finding.targetId === targetId))
+}
+
+/**
  * The lines no rule is asked about unless it says it asks about the inside of a program: one that nothing travels
  * along, and one inside one process, whose two blocks are of a pack for the inside of a program.
  */

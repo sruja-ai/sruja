@@ -1,6 +1,6 @@
 import { BookOpen, ChevronDown, ChevronRight, Info, Lightbulb, MessageCircleQuestionMark, RotateCcw, TriangleAlert, X } from 'lucide-react'
 import { useReactFlow } from '@xyflow/react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { revealTarget } from '../canvas/focus.ts'
 import type { Model } from '../model/types.ts'
 import { overlappingIds, separateOverlaps } from '../model/overlaps.ts'
@@ -8,21 +8,14 @@ import { askedKey, groupFindings, mergeFindings, runRules } from '../rules/engin
 import type { Asked } from '../rules/engine.ts'
 import { findingKey } from '../rules/types.ts'
 import type { Finding, Severity } from '../rules/types.ts'
+import { severityLabel } from '../rules/severity.ts'
 import { useDiagram } from '../state/store.ts'
 import { moveApart, useOverlaps } from '../state/overlaps.ts'
 import { useUi } from '../state/ui.ts'
 import { LIMITS } from './reviewLimits.ts'
 
-function severityLabel(severity: Severity): string {
-  switch (severity) {
-    case 'high':
-      return 'High'
-    case 'warn':
-      return 'Consider'
-    case 'info':
-      return 'Info'
-  }
-}
+/** How long the cards a badge on the canvas stands for stay marked. */
+const MARK_HOLDS = 5000
 
 /**
  * The review: the questions the rules raise about the diagram, grouped by the pack that raised
@@ -37,6 +30,8 @@ export function Findings() {
   const open = useDiagram((state) => state.findings)
   const overlaps = useOverlaps()
   const [showAside, setShowAside] = useState(false)
+  // What a badge on the canvas was pressed for, while its cards are marked.
+  const focus = useUi((state) => state.reviewFocus)
 
   // The store keeps the open questions. The ones put aside are worked out here, only to offer them back.
   const putAside = useMemo(() => {
@@ -63,6 +58,26 @@ export function Findings() {
   const severalPacks = packs.length > 1
 
   const counts = countBySeverity(open)
+
+  // The first of the cards a badge stands for is brought into view, and by the keys the focus follows to it. The focus is
+  // taken once, and not each time the review is drawn: it may be put away and brought back while the mark lasts, and the
+  // focus is not to be pulled back then. The mark goes after a few seconds.
+  useEffect(() => {
+    if (!focus) return
+    // One that lasted its time while the review was put away is not marked again when the review comes back.
+    if (Date.now() - focus.at >= MARK_HOLDS) return useUi.getState().setReviewFocus(null)
+    const first = document.querySelector<HTMLElement>(`[data-question="${CSS.escape(focus.keys[0] ?? '')}"]`)
+    // A card about several things is brought into view whole where it fits in the review. Where it is taller than the
+    // review, it is the row of what the badge is on that is brought into view.
+    first?.scrollIntoView({ block: 'nearest' })
+    first?.querySelector<HTMLElement>('.finding__target-row.is-marked')?.scrollIntoView({ block: 'nearest' })
+    if (focus.byKeys) {
+      first?.querySelector<HTMLElement>('.finding__main')?.focus()
+      useUi.getState().setReviewFocus({ ...focus, byKeys: false })
+    }
+    const goes = setTimeout(() => useUi.getState().setReviewFocus(null), MARK_HOLDS)
+    return () => clearTimeout(goes)
+  }, [focus])
 
   return (
     <div className="review">
@@ -106,6 +121,9 @@ export function Findings() {
                 about={aboutOf(asked)}
                 pack={severalPacks ? pack.name : undefined}
                 nameOf={nameOf}
+                marked={focus?.keys.includes(keyOf(asked)) === true}
+                // In a card about several things, the row of what a badge on the canvas was pressed on.
+                markedRow={focus?.target}
               />
             ))}
           </ul>
@@ -240,6 +258,8 @@ function FindingCard({
   pack,
   putAside = false,
   nameOf,
+  marked = false,
+  markedRow,
 }: {
   /** Whether the list of what it is about is open. */
   open: boolean
@@ -250,6 +270,10 @@ function FindingCard({
   pack?: string
   putAside?: boolean
   nameOf: (id: string) => string
+  /** Whether a badge on the canvas was pressed for it, so that it is marked until the mark goes. */
+  marked?: boolean
+  /** What that badge is on, when the question is about several things: its row is the one marked. */
+  markedRow?: string
 }) {
   const flow = useReactFlow()
   const model = useDiagram((state) => state.model)
@@ -274,7 +298,8 @@ function FindingCard({
   }
 
   return (
-    <li className={`finding is-${asked.severity}${putAside ? ' is-aside' : ''}`}>
+    // What the card is asked is what it is found by, when a badge on the canvas names it.
+    <li className={`finding is-${asked.severity}${putAside ? ' is-aside' : ''}${marked ? ' is-marked' : ''}`} data-question={askedKey(asked)}>
       <button
         type="button"
         className="finding__main"
@@ -311,7 +336,7 @@ function FindingCard({
           <span className="visually-hidden">Show it on the canvas.</span>
         )}
       </button>
-      {several && shown && <QuestionTargets asked={asked} nameOf={nameOf} putAside={putAside} />}
+      {several && shown && <QuestionTargets asked={asked} nameOf={nameOf} putAside={putAside} marked={marked ? markedRow : undefined} />}
       {picked && (
         <button type="button" className="link-button finding__open" onClick={() => useUi.getState().setTab('properties')}>
           Open the properties of {nameOf(picked.targetId)}
@@ -346,7 +371,7 @@ function FindingCard({
  * The things a question is about when there are several: each by name, to be chosen on the canvas,
  * and each with its own way to be put aside, or brought back.
  */
-export function QuestionTargets({ asked, nameOf, putAside }: { asked: Asked; nameOf: (id: string) => string; putAside: boolean }) {
+export function QuestionTargets({ asked, nameOf, putAside, marked }: { asked: Asked; nameOf: (id: string) => string; putAside: boolean; marked?: string }) {
   const flow = useReactFlow()
   const model = useDiagram((state) => state.model)
   const { setDismissed } = useDiagram.getState()
@@ -358,7 +383,7 @@ export function QuestionTargets({ asked, nameOf, putAside }: { asked: Asked; nam
         const name = nameOf(finding.targetId)
         const key = findingKey(finding)
         return (
-          <li key={finding.targetId} className="finding__target-row">
+          <li key={finding.targetId} className={marked === finding.targetId ? 'finding__target-row is-marked' : 'finding__target-row'}>
             <button type="button" className="finding__target-name" aria-label={`Show ${name} on the canvas`} onClick={() => revealTarget(finding.targetId, flow, model)}>
               {name}
             </button>

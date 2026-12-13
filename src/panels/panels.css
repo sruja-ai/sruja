@@ -672,6 +672,12 @@ select.text-input {
   box-shadow: var(--shadow-s);
 }
 
+/* A card a badge on the canvas was pressed for: marked, so that it is found among the rest, until the mark goes. */
+.finding.is-marked {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
 .finding.is-aside {
   opacity: 0.72;
 }
@@ -885,6 +891,12 @@ select.text-input {
 .finding__target-name:hover,
 .finding__target-name:focus-visible {
   background: var(--accent-soft);
+}
+
+/* In a card about several things, the row of what a badge on the canvas was pressed on: marked like its card. */
+.finding__target-row.is-marked .finding__target-name {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 .finding__row-action {

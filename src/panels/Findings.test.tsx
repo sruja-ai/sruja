@@ -48,7 +48,7 @@ describe('the review', () => {
   beforeEach(async () => {
     useDiagram.setState(createInitialState(), true)
     await useDiagram.getState().open(fourStores())
-    useUi.setState({ toasts: [], reviewOpen: [] })
+    useUi.setState({ toasts: [], reviewOpen: [], reviewFocus: null, questionTip: null })
   })
 
   it('draws one card for a question asked of four blocks, and says how many there are', () => {
@@ -87,6 +87,45 @@ describe('the review', () => {
     expect(closed).not.toContain('What the question is about')
     expect(opened).toContain('What the question is about')
     expect(words(opened)).toContain('raw curated analytics registry')
+  })
+
+  // The count of questions on a block or a connection is a badge on the canvas. Pressed, the review opens at the cards it
+  // stands for and marks them, so that they are found among the rest.
+  it('marks the cards a badge stands for, and in a card about several things the row of what the badge is on, until the mark goes', () => {
+    const asked = retentionAsked()
+    useUi.setState({ selected: { nodes: [], edges: [] }, reviewOpen: [], reviewFocus: null })
+    expect(renderToStaticMarkup(<Findings />)).not.toContain('is-marked')
+
+    useUi.getState().showQuestions({ node: 'curated' }, [askedKey(asked)])
+    const html = renderToStaticMarkup(<Findings />)
+    const cards = (of: string) => (of.match(/<li class="finding [^"]*"/g) ?? []).filter((card) => card.includes('is-marked'))
+
+    // Its card alone, of every card.
+    expect(cards(html)).toEqual([`<li class="finding is-${asked.severity} is-marked"`])
+    // Its list is opened by the press, and the row of the store the badge is on is the one marked.
+    expect(words(html)).toContain('raw curated analytics registry')
+    expect(html.match(/<li class="finding__target-row[^"]*">/g)).toEqual([
+      '<li class="finding__target-row">',
+      '<li class="finding__target-row is-marked">',
+      '<li class="finding__target-row">',
+      '<li class="finding__target-row">',
+    ])
+
+    useUi.setState({ selected: { nodes: [], edges: [] }, reviewFocus: null })
+    expect(renderToStaticMarkup(<Findings />)).not.toContain('is-marked')
+  })
+
+  // Bringing a card into view, taking the focus to it and letting the mark go are done in a page, which a server that draws a
+  // page once has none of. So they are read from the source, as the canvas's other chrome is.
+  it('brings the first marked card into view, takes the focus to it when the keys pressed the badge, and lets the mark go after a few seconds', () => {
+    const [review] = Object.values(import.meta.glob<string>('./Findings.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    expect(review).toMatch(/if \(!focus\) return[\s\S]*?scrollIntoView\(\{ block: 'nearest' \}\)/)
+    // Taken once: the review may be closed and opened again while the mark lasts, and the focus is not to be pulled back then.
+    expect(review).toMatch(/if \(focus\.byKeys\) \{[\s\S]*?\.focus\(\)\s*useUi\.getState\(\)\.setReviewFocus\(\{ \.\.\.focus, byKeys: false \}\)/)
+    expect(review).toMatch(/setTimeout\(\(\) => useUi\.getState\(\)\.setReviewFocus\(null\), MARK_HOLDS\)/)
+    // One that lasted its time while the review was put away is not marked again when the review comes back.
+    expect(review).toMatch(/if \(Date\.now\(\) - focus\.at >= MARK_HOLDS\) return useUi\.getState\(\)\.setReviewFocus\(null\)/)
   })
 
   it("stays open, and goes on listing what is left, when one of its blocks is put aside from the list", () => {

@@ -11,6 +11,11 @@ const [canvas] = Object.values(import.meta.glob<string>('./Canvas.tsx', { eager:
 const [keys] = Object.values(import.meta.glob<string>('./keyboard.ts', { eager: true, query: '?raw', import: 'default' }))
 
 describe('what the canvas draws beside the diagram', () => {
+  it('draws the list of a badge\u2019s questions over the canvas, and not while presenting', () => {
+    // A talk shows the diagram and nothing else: no question is counted on a block or on a connection, so none is listed.
+    expect(canvas).toMatch(/\{!presenting && <QuestionTip \/>\}/)
+  })
+
   it('draws no dock of tools: a tool is chosen with its key, which the status line and the help sheet teach', () => {
     expect(canvas).not.toMatch(/<ToolDock/)
   })

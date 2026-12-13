@@ -2,7 +2,7 @@ import { CircleExclamationPoint, Lock, StickyNote } from 'lucide-react'
 import { Handle, NodeResizer, Position, useConnection } from '@xyflow/react'
 import type { NodeProps } from '@xyflow/react'
 import { useMemo } from 'react'
-import type { MouseEvent } from 'react'
+import type { FocusEvent, MouseEvent, PointerEvent } from 'react'
 import type { CSSProperties } from 'react'
 import { blockHeight, blockLines, wordsHeight } from '../../model/blockText.ts'
 import type { BlockLines } from '../../model/blockText.ts'
@@ -12,6 +12,7 @@ import { iconOf, isKindOf, paletteEntry } from '../../packs/resolve.ts'
 import { useDiagram } from '../../state/store.ts'
 import { useUi } from '../../state/ui.ts'
 import { BlockIcon } from '../icons.tsx'
+import { pressBadge } from '../focus.ts'
 import type { BlockFlowNode } from '../toFlow.ts'
 import { OpensMarker } from './OpensMarker.tsx'
 import { RenameBox } from './RenameBox.tsx'
@@ -29,6 +30,8 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
   const connection = useConnection()
   // Renaming is asked for from anywhere: a double-click here, or Enter with the block selected.
   const renaming = useUi((state) => state.renaming === id)
+  // Whether the questions of the badge are listed beside it just now.
+  const listed = useUi((state) => state.questionTip?.target === id)
   const toolLinkFrom = useUi((state) => state.linkFrom)
   // The block a link is being drawn from: by dragging from its dot, or with the connect tool.
   const linkSource: string | null = connection.inProgress ? (connection.fromNode?.id ?? null) : toolLinkFrom
@@ -60,6 +63,9 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
     const { right, top } = event.currentTarget.getBoundingClientRect()
     useUi.getState().setQuickAdd({ x: right, y: top, query: '', connectFrom: id })
   }
+
+  // The questions of the badge are listed beside it while the pointer rests on it or the keys hold it.
+  const restOn = (event: FocusEvent<HTMLElement> | PointerEvent<HTMLElement>) => useUi.getState().restOnBadge(id, event.currentTarget)
 
   return (
     <div
@@ -137,10 +143,34 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
           <span className="visually-hidden">Has notes</span>
         </span>
       )}
+      {/* The count of questions is a button: a press takes it to the review, and while the pointer rests on it or the keys hold it, its questions are listed beside it (QuestionTip.tsx). */}
       {questions && (
-        <span className={`block__badge is-${questions.severity}`} title={`${questions.count} open ${questions.count === 1 ? 'question' : 'questions'}`}>
+        <button
+          type="button"
+          className={`block__badge nodrag is-${questions.severity}`}
+          aria-label={`${questions.count} open ${questions.count === 1 ? 'question' : 'questions'}. Show them in the review.`}
+          aria-describedby={listed ? 'question-tip' : undefined}
+          // Nothing said in the browser's own way, and not the block's own words either: the list beside it says it.
+          title=""
+          onClick={(event) => {
+            // The block under the badge must not also take the click.
+            event.stopPropagation()
+            // A click made by the keys has no clicks behind it, and the focus then follows to the first card.
+            pressBadge({ node: id }, event.detail === 0)
+          }}
+          onPointerEnter={restOn}
+          onPointerLeave={() => useUi.getState().leaveBadge(id)}
+          onFocus={restOn}
+          onBlur={() => useUi.getState().leaveBadge(id)}
+          // Enter and Space are for the button alone. The canvas library would have the block around it act on them too.
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') event.stopPropagation()
+            // Escape puts the list of its questions away, and goes on to do what Escape does elsewhere.
+            if (event.key === 'Escape') useUi.getState().leaveBadge(id)
+          }}
+        >
           {questions.count}
-        </span>
+        </button>
       )}
       {!entry && (
         <span className="block__badge block__badge--unknown" title={`No active pack defines the type "${node.type}". It is drawn as a plain block.`}>

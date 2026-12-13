@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { EdgeProps } from '@xyflow/react'
+import { useUi } from '../../state/ui.ts'
 import type { Route } from '../routing.ts'
 import type { LinkFlowEdge } from '../toFlow.ts'
 
@@ -10,12 +11,15 @@ vi.mock('@xyflow/react', () => ({
   useViewportStore: (selector: (state: { transform: [number, number, number] }) => unknown) => selector({ transform: [0, 0, 1] }),
 }))
 
+// The edge is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
+vi.mock('zustand', async (original) => (await import('../../testing/drawnOnce.ts')).drawnOnce(original))
+
 import { FlowEdge } from './FlowEdge.tsx'
 
-/** A connection between two blocks with 80 between them, drawn with the lines its words were set on. */
-const drawn = (lines: string[], whole: boolean) => {
-  const route: Route = { d: 'M200 32L280 32', points: [{ x: 200, y: 32 }, { x: 280, y: 32 }], label: { x: 204, y: 32 - (9 * lines.length), w: 72, h: 18 * lines.length }, lines, whole, badge: null }
-  const data: LinkFlowEdge['data'] = { call: 'async', line: 'smooth', label: 'WebSocket · streams', derived: true, route, questions: null }
+/** A connection between two blocks with 80 between them, drawn with the lines its words were set on, and with the questions asked about it. */
+const drawn = (lines: string[], whole: boolean, questions: NonNullable<LinkFlowEdge['data']>['questions'] = null) => {
+  const route: Route = { d: 'M200 32L280 32', points: [{ x: 200, y: 32 }, { x: 280, y: 32 }], label: { x: 204, y: 32 - (9 * lines.length), w: 72, h: 18 * lines.length }, lines, whole, badge: questions ? { x: 250, y: 50, w: 22, h: 22 } : null }
+  const data: LinkFlowEdge['data'] = { call: 'async', line: 'smooth', label: 'WebSocket · streams', derived: true, route, questions }
   return renderToStaticMarkup(<FlowEdge {...({ id: 'ab', data, selected: false } as unknown as EdgeProps<LinkFlowEdge>)} />)
 }
 
@@ -47,5 +51,39 @@ describe('the words on a connection, as the canvas draws them', () => {
     const [edge] = Object.values(import.meta.glob<string>('./FlowEdge.tsx', { eager: true, query: '?raw', import: 'default' }))
 
     expect(edge).toMatch(/\{!whole && <title>\{data\.label\}<\/title>\}\s*(?:\{\/\*[\s\S]*?\*\/\s*\}\s*)?<rect className="link__words"/)
+  })
+})
+
+describe('the count of questions on a connection', () => {
+  const badge = { isConnected: true } as Element
+  /** A connection carrying one open question, drawn while the list of a badge's questions is beside the badge named, or beside none. */
+  const asked = (listedBeside: string | null) => {
+    useUi.setState({ questionTip: listedBeside ? { target: listedBeside, anchor: badge } : null })
+    return drawn(['sends'], true, { count: 1, severity: 'warn' })
+  }
+
+  it('is a button the keys can reach, named for what it counts and for what a press does, and said once', () => {
+    expect(asked(null)).toMatch(/<g class="link__badge is-warn" role="button" tabindex="0" aria-label="1 open question\. Show it in the review\."/)
+    // By its name, and not again in the browser's own way: the list beside it says more.
+    expect(asked(null)).not.toContain('<title>')
+  })
+
+  it('points, for someone who cannot see it, to the list beside it, and only while that list is its own', () => {
+    expect(asked('ab')).toContain('aria-describedby="question-tip"')
+    expect(asked('other')).not.toContain('aria-describedby')
+  })
+
+  // A press and the keys are dealt with in a page, which a server that draws a page once has none of. So they are read from the
+  // source, as the canvas's other chrome is. A group that stands for a button is not pressed by Enter on its own, as a button
+  // is: the keys are read here, and they press it.
+  it('keeps a press to itself and takes it to the review; Enter and Space press it and go no further; its questions are listed while it is rested on or held', () => {
+    const [edge] = Object.values(import.meta.glob<string>('./FlowEdge.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    expect(edge).toMatch(/onClick=\{\(event\) => \{[\s\S]*?event\.stopPropagation\(\)[\s\S]*?pressBadge\(\{ edge: id \}, event\.detail === 0\)/)
+    expect(edge).toMatch(/onKeyDown=\{\(event\) => \{[\s\S]*?event\.stopPropagation\(\)[\s\S]*?pressBadge\(\{ edge: id \}, true\)/)
+    // Escape puts the list away, and goes on to do what Escape does elsewhere.
+    expect(edge).toMatch(/if \(event\.key === 'Escape'\) useUi\.getState\(\)\.leaveBadge\(id\)/)
+    expect(edge).toContain('restOnBadge(id, event.currentTarget)')
+    expect(edge).toContain('leaveBadge(id)')
   })
 })
