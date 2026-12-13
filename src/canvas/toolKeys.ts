@@ -40,6 +40,16 @@ export function keyWhileHeld(key: string, shift: boolean, at: number, held: Held
   return PART_OF_A_NAME.test(key) ? 'word' : 'commit'
 }
 
+/**
+ * Whether Shift counts for a key pressed with it. For a letter it does: with Shift a letter chooses a tool, or starts a
+ * name with a capital. For a zoom key it does not, for the key is the same with Shift as without: on a keyboard with the
+ * plus on the equal key, "+" is Shift and that key, and the help sheet says that "+" zooms in. So it goes on to be read
+ * as the zoom key it is, as "_" does.
+ */
+export function shiftCountsFor(key: string): boolean {
+  return key !== '+' && key !== '_'
+}
+
 /** The controls that move with the arrow keys themselves: a tab goes to the next tab, a menu item to the next row. */
 const MOVED_WITH_ARROWS = '[role="tab"], [role="menuitem"], [role="radio"], [role="option"]'
 
