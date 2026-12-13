@@ -41,6 +41,11 @@ export function hasTag(packs: readonly PackManifest[], node: ModelNode, tag: str
   return tagsOf(packs, node.type).has(tag)
 }
 
+/** Whether a block is part of the inside of a program, as the blocks of a pack for that are tagged. A line between two of them runs in one process. */
+export function isInsideAProgram(packs: readonly PackManifest[], node: ModelNode): boolean {
+  return hasTag(packs, node, 'in-process')
+}
+
 /**
  * Whether a rule that names these applies to a block. A name is a block type, a tag written
  * "#stores-data", "node" for every block that is neither a group nor a note, or "group" for every

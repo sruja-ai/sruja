@@ -978,6 +978,14 @@ where it differs from the spec.
   were cut off with "…", ten of them from before this work. Each is 45 characters or fewer now, and
   where the panel is narrower, below 980, the reason takes three lines: there two lines cut even a
   reason of 37 characters.
+- **The parts of one program are a pack of their own, Component design, and not more blocks of core.**
+  Every block was something deployed, so a program drawn in parts was asked about instances and
+  timeouts for what runs in one process. The pack has the five blocks plan 2 names: component,
+  interface, adapter, domain model and in-memory state. None is a kind of a core block, so no rule
+  of the core pack asks about one. All five are tagged `in-process`, and a line between two of them
+  runs inside one process whatever it says: it is offered only what it does. The way in is the one
+  every block has to another diagram, and the pack offers the four layers of a layered program as
+  bands across the canvas. It is the component level of C4, and it comes before the levels above it.
 - **A pack's sample diagram is listed wherever a diagram is started from**: the Examples button, the
   diagrams list, the Packs menu and an empty canvas. Packs that are switched off are listed too.
 

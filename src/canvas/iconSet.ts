@@ -7,6 +7,7 @@ import {
   Brain,
   BrainCircuit,
   Building2,
+  Cable,
   CalendarClock,
   ChartColumn,
   CircleQuestionMark,
@@ -21,15 +22,19 @@ import {
   Group,
   HardDrive,
   HeartPulse,
+  MemoryStick,
   KeyRound,
   Megaphone,
+  Plug,
   MonitorSmartphone,
   Network,
   NotebookPen,
   Presentation,
+  Puzzle,
   Radio,
   Rows3,
   Server,
+  Shapes,
   SquareStack,
   StickyNote,
   Timer,
@@ -86,6 +91,13 @@ export const icons: Record<string, LucideIcon> = {
   notebook: NotebookPen,
   vertexAi: Brain,
   apiApplication: MonitorSmartphone,
+  // The Component design pack: the parts of one program. A puzzle piece is a part that fits with the others, a plug is
+  // what it offers, a cable joins the program to what is outside, and a memory stick is what it holds between calls.
+  component: Puzzle,
+  interface: Plug,
+  adapter: Cable,
+  domainModel: Shapes,
+  inMemoryState: MemoryStick,
 }
 
 /** Shown for a type no active pack defines. */
