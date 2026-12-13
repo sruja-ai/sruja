@@ -51,6 +51,20 @@ export type Presentation = { flowId: string; index: number; away: Away | null; s
 /** A diagram being started from a block, or blocks being moved to one, waiting for a name. */
 export type DetailRequest = { kind: 'start'; block: string } | { kind: 'move'; blocks: string[] }
 
+/** What a badge on the canvas is on: a block, or a connection. */
+export type BadgeTarget = { node: string } | { edge: string }
+
+/** A badge the pointer rests on or the keys hold, for its questions to be listed beside it. `anchor` is the badge itself. */
+export type BadgeHover = { target: string; anchor: Element }
+
+/**
+ * What a badge on the canvas was pressed for. The review marks the cards, and in a card about several things the row,
+ * of that block or connection, for as long as the mark lasts. `byKeys` says the keys pressed the badge, so the focus
+ * is to follow to the first card. `at` is when it was pressed: a mark that lasted its time while the review was put
+ * away is not shown again when the review comes back.
+ */
+export type ReviewFocus = { target: string; keys: readonly string[]; byKeys: boolean; at: number }
+
 export type Toast = {
   id: number
   tone: Tone
@@ -133,6 +147,10 @@ export type UiState = {
   miniMapShown: boolean
   /** The questions in the review whose list of blocks is open, by their key. Choosing a block opens its properties, so the list is kept for when the review is come back to. */
   reviewOpen: readonly string[]
+  /** What the review is marking, from a badge pressed on the canvas, while the mark lasts. */
+  reviewFocus: ReviewFocus | null
+  /** The badge the pointer rests on or the keys hold, for its questions to be listed beside it. */
+  questionTip: BadgeHover | null
   toasts: Toast[]
 
   /** Replaces the selection. Picking something opens its properties unless `keepTab` is set. */
@@ -180,6 +198,16 @@ export type UiState = {
   setLegendInExport: (on: boolean) => void
   setMiniMapShown: (shown: boolean) => void
   setReviewOpen: (keys: readonly string[]) => void
+  setReviewFocus: (focus: ReviewFocus | null) => void
+  /** Lists the questions of a badge beside it: the pointer has come to rest on it, or the keys have reached it. */
+  restOnBadge: (target: string, anchor: Element) => void
+  /** Ends that list: the pointer has left the badge, or the keys have moved on. The list of another badge is left alone. */
+  leaveBadge: (target: string) => void
+  /**
+   * Shows the review at what a badge on the canvas is about, as `showReview` shows it, and picks that block or connection
+   * out with the tab kept. The cards it stands for are opened and marked.
+   */
+  showQuestions: (target: BadgeTarget, keys: readonly string[], byKeys?: boolean) => void
   /** A message that is already on show is not put on show again: the one that came later takes its place. */
   toast: (tone: Tone, message: string, options?: { detail?: string; action?: Toast['action']; stays?: boolean }) => void
   dismissToast: (id: number) => void
@@ -225,6 +253,8 @@ export const useUi = create<UiState>()((set) => ({
   legendInExport: true,
   miniMapShown: false,
   reviewOpen: [],
+  reviewFocus: null,
+  questionTip: null,
   toasts: [],
 
   select: (selection, options) =>
@@ -291,6 +321,18 @@ export const useUi = create<UiState>()((set) => ({
   setLegendInExport: (legendInExport) => set({ legendInExport }),
   setMiniMapShown: (miniMapShown) => set({ miniMapShown }),
   setReviewOpen: (reviewOpen) => set({ reviewOpen: [...reviewOpen] }),
+  setReviewFocus: (reviewFocus) => set({ reviewFocus }),
+  restOnBadge: (target, anchor) => set({ questionTip: { target, anchor } }),
+  leaveBadge: (target) => set((state) => ({ questionTip: state.questionTip?.target === target ? null : state.questionTip })),
+  showQuestions: (target, keys, byKeys = false) =>
+    set((state) => ({
+      panelOpen: true,
+      tab: 'review',
+      panelsChosen: state.panelOpen ? state.panelsChosen : { ...state.panelsChosen, panel: true },
+      selected: { nodes: 'node' in target ? [target.node] : [], edges: 'edge' in target ? [target.edge] : [] },
+      reviewOpen: [...state.reviewOpen, ...keys.filter((key) => !state.reviewOpen.includes(key))],
+      reviewFocus: { target: 'node' in target ? target.node : target.edge, keys: [...keys], byKeys, at: Date.now() },
+    })),
   toast: (tone, message, options) =>
     set((state) => {
       const next: Toast = { id: nextToastId++, tone, message, ...options }

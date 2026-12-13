@@ -1,0 +1,74 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import type { NodeProps } from '@xyflow/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createInitialState, useDiagram } from '../../state/store.ts'
+import { useUi } from '../../state/ui.ts'
+import { edge, model, node } from '../../testing/fixtures.ts'
+import type { BlockFlowNode } from '../toFlow.ts'
+
+// Only what a block asks of the canvas library for this: the two dots a link is drawn from and to, which draw nothing here.
+vi.mock('@xyflow/react', () => ({
+  Handle: () => null,
+  NodeResizer: () => null,
+  Position: { Left: 'left', Right: 'right', Top: 'top', Bottom: 'bottom' },
+  useConnection: () => ({ inProgress: false }),
+}))
+
+// The block is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
+vi.mock('zustand', async (original) => (await import('../../testing/drawnOnce.ts')).drawnOnce(original))
+
+import { BlockNode } from './BlockNode.tsx'
+
+const badge = { isConnected: true } as Element
+
+/** A block as the canvas draws it, carrying how many open questions there are about it. */
+const drawn = (questions: BlockFlowNode['data']['questions'], id = 'db') =>
+  renderToStaticMarkup(<BlockNode {...({ id, selected: false, data: { questions } } as unknown as NodeProps<BlockFlowNode>)} />)
+
+describe('the count of questions on a block', () => {
+  beforeEach(async () => {
+    useDiagram.setState(createInitialState(), true)
+    await useDiagram.getState().open(model([node('svc', 'service'), node('db', 'database')], [edge('svc', 'db')]))
+    useUi.setState({ questionTip: null })
+  })
+
+  it('is a button named for what it counts and for what a press does, and it starts no drag of the block', () => {
+    expect(drawn({ count: 2, severity: 'warn' })).toMatch(
+      /^<div class="block[\s\S]*<button type="button" class="block__badge nodrag is-warn" aria-label="2 open questions\. Show them in the review\." title="">2<\/button>/,
+    )
+  })
+
+  it('is not drawn where there is no question', () => {
+    expect(drawn(null)).not.toContain('block__badge')
+  })
+
+  it('points, for someone who cannot see it, to the list beside it, and only while that list is its own', () => {
+    useUi.setState({ questionTip: { target: 'db', anchor: badge } })
+    expect(drawn({ count: 2, severity: 'warn' })).toContain('aria-describedby="question-tip"')
+
+    // The list beside another block's badge is not this block's.
+    useUi.setState({ questionTip: { target: 'svc', anchor: badge } })
+    expect(drawn({ count: 2, severity: 'warn' })).not.toContain('aria-describedby')
+  })
+
+  it('leaves the warning of a type no pack defines as it was: a mark, and not a button', async () => {
+    await useDiagram.getState().open(model([node('odd', 'no-such-type')]))
+
+    expect(drawn(null, 'odd')).toMatch(/<span class="block__badge block__badge--unknown" title="[^"]*">/)
+  })
+
+  // A press and the keys are dealt with in a page, which a server that draws a page once has none of. So they are read from the
+  // source, as the canvas's other chrome is.
+  it('keeps a press to itself and takes it to the review, keeps Enter and Space from the block around it, and has its questions listed while it is rested on or held', () => {
+    const [block] = Object.values(import.meta.glob<string>('./BlockNode.tsx', { eager: true, query: '?raw', import: 'default' }))
+    const comment = /(?:\s*\/\/[^\n]*)*/
+
+    // A click made by the keys has no clicks behind it, and the focus then follows to the first card.
+    expect(block).toMatch(new RegExp(`onClick=\\{\\(event\\) => \\{${comment.source}\\s*event\\.stopPropagation\\(\\)${comment.source}\\s*pressBadge\\(\\{ node: id \\}, event\\.detail === 0\\)`))
+    expect(block).toMatch(/onKeyDown=\{\(event\) => \{\s*(?:\/\/[^\n]*\n\s*)*if \(event\.key === 'Enter' \|\| event\.key === ' '\) event\.stopPropagation\(\)/)
+    // Escape puts the list away, and goes on to do what Escape does elsewhere.
+    expect(block).toMatch(/if \(event\.key === 'Escape'\) useUi\.getState\(\)\.leaveBadge\(id\)/)
+    expect(block).toContain('restOnBadge(id, event.currentTarget)')
+    expect(block).toContain('leaveBadge(id)')
+  })
+})

@@ -125,6 +125,64 @@ describe('the panel state', () => {
     expect(now().recent).toEqual(['cache', 'database', 'loadBalancer', 'externalSystem', 'queue', 'service'])
   })
 
+  describe('a badge on the canvas', () => {
+    const badge = { isConnected: true } as Element
+
+    beforeEach(() => {
+      useUi.setState({ paletteOpen: true, panelOpen: false, tab: 'properties', panelsChosen: { palette: false, panel: false }, selected: { nodes: ['other'], edges: [] }, reviewOpen: [], reviewFocus: null, questionTip: null })
+    })
+
+    it('shows the review at what it is about, as the way to the review from the status line does, and picks out the block or connection it is on', () => {
+      now().showQuestions({ node: 'svc1' }, [])
+
+      expect([now().panelOpen, now().tab, now().panelsChosen]).toEqual([true, 'review', { palette: false, panel: true }])
+      expect(now().selected).toEqual({ nodes: ['svc1'], edges: [] })
+
+      // Already on show by hand, so showing it again is no decision to keep it shown.
+      useUi.setState({ panelOpen: true, panelsChosen: { palette: false, panel: false }, tab: 'flows' })
+      now().showQuestions({ edge: 'svc1->db1' }, [])
+
+      expect([now().panelOpen, now().tab, now().panelsChosen]).toEqual([true, 'review', { palette: false, panel: false }])
+      expect(now().selected).toEqual({ nodes: [], edges: ['svc1->db1'] })
+    })
+
+    it('opens the cards it stands for, and keeps the ones already open', () => {
+      useUi.setState({ reviewOpen: ['kept'] })
+
+      now().showQuestions({ node: 'svc1' }, ['one', 'kept'])
+      expect(now().reviewOpen).toEqual(['kept', 'one'])
+
+      now().showQuestions({ node: 'svc1' }, ['two'])
+      expect(now().reviewOpen).toEqual(['kept', 'one', 'two'])
+    })
+
+    it('is remembered with its cards, and with whether the keys pressed it, until the mark goes', () => {
+      now().showQuestions({ node: 'svc1' }, ['one', 'two'])
+      expect(now().reviewFocus).toEqual({ target: 'svc1', keys: ['one', 'two'], byKeys: false, at: expect.any(Number) })
+
+      now().showQuestions({ node: 'svc1' }, ['one'], true)
+      expect(now().reviewFocus).toMatchObject({ target: 'svc1', keys: ['one'], byKeys: true })
+
+      now().setReviewFocus(null)
+      expect(now().reviewFocus).toBeNull()
+    })
+
+    it('is remembered while the pointer rests on it or the keys hold it, for the list of its questions beside it', () => {
+      const held = { isConnected: true } as Element
+
+      now().restOnBadge('svc1', badge)
+      expect(now().questionTip).toEqual({ target: 'svc1', anchor: badge })
+
+      // The pointer leaves one badge while the keys hold another: the list of the one held stays.
+      now().restOnBadge('db1', held)
+      now().leaveBadge('svc1')
+      expect(now().questionTip).toEqual({ target: 'db1', anchor: held })
+
+      now().leaveBadge('db1')
+      expect(now().questionTip).toBeNull()
+    })
+  })
+
   it('follows the computer\'s own setting until another theme is chosen', () => {
     expect(now().theme).toBe('system')
 

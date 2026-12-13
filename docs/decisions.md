@@ -236,7 +236,20 @@ The brief asked for the simplest option, recorded here.
 - **A connection with open questions shows how many too**, in a badge on its line where the router
   finds room beside its words, so that it covers no block, no other line and no other words. Only
   blocks carried a count at first, and the three timeout questions of the order example could not
-  be seen without the Review tab. As with a block, clicking it selects the connection.
+  be seen without the Review tab. Its badge is pressed as a block's is, below.
+- **The badge of a block or a connection lists its questions, and a press opens the review at them,
+  since 13 December.** Until then the badge said its count and nothing else, and pressing the one on
+  a connection selected the connection, which pressing its line or its words does as well. While
+  the pointer rests on a badge, or the keys hold it, its questions stand beside it, the most serious
+  first: four are named, each with how serious it is, and the rest are counted. The list is drawn
+  over the canvas at the size it is read at, whatever the zoom, and it takes no pointer. A press
+  opens the review where it is closed, brings each card it stands for into view and marks it, and in
+  a card about several things opens the list and marks the row of that block or connection. The
+  block or connection is picked out as a card's question picks it out, and the review stays open.
+  The mark goes after five seconds. Tab reaches a badge, Enter and Space press it, Escape puts the
+  list away, and by the keys the focus follows to the card. A badge starts no drag of its block,
+  and its keys are its own: the block or connection around it does not act on them. Nothing of this
+  is kept, and there is no badge and no list while presenting.
 - **An empty canvas offers "Load an example"**, a small order-processing system drawn with the packs
   that are on, then the sample diagram of each pack that has one, and starters.
 - **Examples open as a new diagram**, unless the one open is empty and was never named, in which case
@@ -731,6 +744,9 @@ where it differs from the spec.
   stays open**. Until 12 December a question opened the properties instead, and a person reading
   through them lost the list at the first one pressed. The card of a question about what is picked
   then offers "Open the properties of" it, at its foot, so the way is one press and said in words.
+  The badge of open questions is the one thing on a block or a connection that does not open the
+  properties: since 13 December it opens the review at those questions and picks out what it is on,
+  in the same way.
 - **A review card is read as its own text.** Nothing on it overrides the question with a shorter
   name, and a hidden "Show it on the canvas." follows the question for its button.
 - **Each question shows its severity as a word**: High, Consider or Info. Severity always means the

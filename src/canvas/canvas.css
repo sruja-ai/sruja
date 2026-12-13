@@ -362,6 +362,13 @@
   animation: block-badge-in var(--dur) var(--ease);
 }
 
+/* The count is a button: pressed, it opens the review at its questions. */
+button.block__badge {
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+
 /* A block whose type no active pack defines carries a warning at the other corner. */
 .block__badge--unknown {
   right: auto;
@@ -1331,10 +1338,18 @@
 }
 
 /* How many open questions there are about a connection, on its line: as a block carries the count at its corner. A ring in
-   the canvas colour keeps it apart from the line it sits on. It takes a click for the connection. */
+   the canvas colour keeps it apart from the line it sits on. It is a button too: pressed, it opens the review at its questions. */
 .link__badge {
   pointer-events: all;
   cursor: pointer;
+  /* The focus shows as a ring drawn round the badge, below, and not as an outline, which not every browser draws round a group. */
+  outline: none;
+}
+
+/* The focus of the keys: the ring of the badge in the accent colour. */
+.link__badge:focus-visible .link__badge-ring {
+  stroke: var(--accent);
+  stroke-width: 2;
 }
 
 .link__badge text {
@@ -1378,6 +1393,84 @@
 
 .link__badge.is-info text {
   fill: var(--info);
+}
+
+/* ---------- The questions of a badge ---------- */
+
+/* What a badge counts, said: beside it while the pointer rests on it or the keys hold it. It is drawn over everything on the
+   canvas, at the size it is read at whatever the zoom, and it takes no pointer: the badge above it takes the press. Out of
+   sight until the canvas has set it in its place (QuestionTip.tsx), so that it is never seen where the page first put it. */
+.question-tip {
+  position: absolute;
+  z-index: var(--z-tooltip);
+  visibility: hidden;
+  pointer-events: none;
+  width: max-content;
+  max-width: min(320px, calc(100% - 2 * var(--space-8)));
+  padding: var(--space-8) 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--raised);
+  box-shadow: var(--shadow-m);
+  font-size: var(--text-s);
+  line-height: var(--leading-body);
+  color: var(--ink-700);
+}
+
+/* How many there are, as the badge says it. */
+.question-tip__head {
+  margin: 0;
+  padding: 0 var(--space-10) var(--space-6);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-500);
+}
+
+.question-tip__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* One question: how serious it is, as a word in its colour, and then what is asked. */
+.question-tip__item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  padding: var(--space-4) var(--space-10);
+}
+
+.question-tip__severity {
+  flex: none;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.question-tip__item.is-high .question-tip__severity {
+  color: var(--high);
+}
+
+.question-tip__item.is-warn .question-tip__severity {
+  color: var(--warn);
+}
+
+.question-tip__item.is-info .question-tip__severity {
+  color: var(--info);
+}
+
+.question-tip__question {
+  color: var(--ink-900);
+}
+
+/* What is not named. */
+.question-tip__more {
+  margin: 0;
+  padding: var(--space-6) var(--space-10) 0;
+  color: var(--ink-500);
 }
 
 /* One frame around several selected blocks. */

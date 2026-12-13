@@ -94,7 +94,7 @@ others. A part that makes a layer of its own, as a dialog does, counts from 0 in
 | --- | --- |
 | `--z-floating-panel` (10) | The review panel when it floats over the canvas on a narrow window. |
 | `--z-present` (20) | The presentation. |
-| `--z-tooltip` (30) | The explanation of an icon button. |
+| `--z-tooltip` (30) | The explanation of an icon button, and the list of a badge's questions on the canvas. |
 | `--z-popover` (40) | A popover from the bar, and the menu of a block. |
 | `--z-quick-add` (50) | The box that adds a block. |
 | `--z-toast` (60) | A message. |

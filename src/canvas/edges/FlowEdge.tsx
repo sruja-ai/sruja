@@ -1,6 +1,9 @@
 import { BaseEdge, useViewportStore } from '@xyflow/react'
 import type { EdgeProps } from '@xyflow/react'
 import { useContext } from 'react'
+import type { FocusEvent, PointerEvent } from 'react'
+import { useUi } from '../../state/ui.ts'
+import { pressBadge } from '../focus.ts'
 import { WORDS } from '../routing.ts'
 import type { LinkFlowEdge } from '../toFlow.ts'
 import { LinkWords } from './linkWords.ts'
@@ -13,7 +16,8 @@ import { LinkWords } from './linkWords.ts'
  * the connections it travels along carry a dot and are lit.
  *
  * A connection with open questions about it carries how many, in a badge on its line where the
- * router found room beside its words, as a block carries them at its corner.
+ * router found room beside its words, as a block carries them at its corner. The badge is a button
+ * to the review, as a block's is, and not a way to select the connection.
  */
 
 /** How wide a connection is to the pointer, in pixels on screen. */
@@ -24,10 +28,14 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
   // screen at any zoom. Rounded up to a whole unit, the edges redraw only when that number changes.
   const pickWidth = useViewportStore((state) => Math.ceil(PICK_PIXELS / state.transform[2]))
   const cut = useContext(LinkWords)
+  // Whether the questions of the badge are listed beside it just now.
+  const listed = useUi((state) => state.questionTip?.target === id)
   // A connection whose block is missing, or has not been given a size yet, has no line to draw.
   if (!data?.route) return null
   const { d, label, lines, whole, badge } = data.route
   const questions = data.questions
+  // The questions of the badge are listed beside it while the pointer rests on it or the keys hold it.
+  const restOn = (event: FocusEvent<SVGGElement> | PointerEvent<SVGGElement>) => useUi.getState().restOnBadge(id, event.currentTarget)
 
   return (
     <>
@@ -64,12 +72,36 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
           </text>
         </g>
       )}
-      {/* The count of open questions. It takes a click and hands it on to the connection, as the words do. */}
+      {/* The count of open questions is a button, as a block's is: a press takes it to the review, and its questions are listed beside it while the pointer rests on it or the keys hold it (QuestionTip.tsx). */}
       {questions && badge && (
-        <g className={`link__badge is-${questions.severity}`} transform={`translate(${badge.x + badge.w / 2} ${badge.y + badge.h / 2})`}>
-          <title>
-            {questions.count} open {questions.count === 1 ? 'question' : 'questions'}
-          </title>
+        <g
+          className={`link__badge is-${questions.severity}`}
+          role="button"
+          tabIndex={0}
+          aria-label={`${questions.count} open ${questions.count === 1 ? 'question' : 'questions'}. Show ${questions.count === 1 ? 'it' : 'them'} in the review.`}
+          aria-describedby={listed ? 'question-tip' : undefined}
+          transform={`translate(${badge.x + badge.w / 2} ${badge.y + badge.h / 2})`}
+          onClick={(event) => {
+            // The connection under the badge must not also take the click: the review is what a press opens.
+            event.stopPropagation()
+            // A click made by the keys has no clicks behind it, and the focus then follows to the first card.
+            pressBadge({ edge: id }, event.detail === 0)
+          }}
+          onPointerEnter={restOn}
+          onPointerLeave={() => useUi.getState().leaveBadge(id)}
+          onFocus={restOn}
+          onBlur={() => useUi.getState().leaveBadge(id)}
+          // A group standing for a button is not pressed by Enter on its own, as a button is: the keys are read here. They go no
+          // further, for the canvas library would have the connection around it act on them too.
+          onKeyDown={(event) => {
+            // Escape puts the list of its questions away, and goes on to do what Escape does elsewhere.
+            if (event.key === 'Escape') useUi.getState().leaveBadge(id)
+            if (event.key !== 'Enter' && event.key !== ' ') return
+            event.preventDefault()
+            event.stopPropagation()
+            pressBadge({ edge: id }, true)
+          }}
+        >
           <circle className="link__badge-ring" r="11" />
           <circle className="link__badge-disc" r="9" />
           <text>{questions.count}</text>
