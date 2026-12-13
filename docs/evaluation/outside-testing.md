@@ -1,0 +1,119 @@
+# Testing by engineers who did not build the app
+
+The drawings in [the evaluation](SUMMARY.md) were made by agents at the owner's request, from the
+command line, and one by the owner. No one else has drawn with the app. This page is what is needed
+to change that: a task of 30 minutes, a short form, and notes for whoever runs the sessions.
+
+The plan is [E.3 of the evaluation's specification](../spec/08-evaluation.md). Where that asks for
+two systems from a one-line brief, this asks for one system of the engineer's own, in thirty
+minutes. What they need decides the order of what is built next.
+
+Nothing a tester draws leaves their browser. The app fetches its own files and nothing else. The one
+thing that would send a drawing out is a share link, and the share service is not put out.
+
+## Who does what
+
+- **The owner** finds the engineers, is there for each session, keeps the sheets, and does not
+  teach: the owner built the app, with agents, and is not a neutral judge of it.
+- **The engineers** draw, one system each, and fill in the form.
+- **The agent**, working for the owner, prepares the material, this page among it, and summarises
+  the sheets when they arrive.
+
+## Before a session
+
+1. Send the invitation below, with a link to this page, a few days ahead. Ask for five to ten
+   engineers in all. Ask each for a system they may draw: one that is public, or old, or with its
+   names changed.
+2. Ask for a laptop or a desktop computer with Chrome or Edge, and the window as large as it goes.
+   Firefox and Safari have not been tried, and nor have phones and tablets.
+3. Have the form and the observation sheet below open, the form for the engineer and the sheet for
+   you. Plan for 40 minutes: 30 for the task and 10 for the form.
+4. Read the three rules at the start, and keep to them:
+   - "I will not help in the first part, even if you ask. Where you get stuck is what I need."
+   - "Say out loud what you are looking for, before you look for it."
+   - "There is no right drawing. I am testing the app, not you."
+
+## The invitation
+
+> Could you spare 40 minutes to try a tool I am building? Sruja is for drawing a software system as
+> blocks and connections, and it raises the questions a design review would ask about the drawing.
+> I want to know what is hard to use and what it gets wrong. You would draw a system you know well,
+> and read what it asks about it. Nothing you draw leaves your browser. Please choose a system you
+> may draw, or change its names.
+
+## The task
+
+Read this to the engineer, or leave it in front of them. The times are for whoever keeps them.
+
+**1. Draw your system. 15 minutes.**
+
+> A design review of a system you work on is next week. Open https://sruja.ai and draw the picture
+> you would put on the wall. Ten to twenty blocks is plenty. Say what you are looking for before you
+> look for it. If you have looked for more than two minutes, say "I would ask for help here" and go
+> on: that is written down, and it is one of the most useful things to come out of the session.
+
+**2. Walk someone through one request. 7 minutes.**
+
+> Show the picture to the review the way you would stand at the wall: one request or one job, from
+> where it starts to where it ends, one step at a time.
+
+The name of the feature is not said: whether "Flows", "Record a scenario" and the play button are
+found is part of what is being found out.
+
+**3. Read the review. 8 minutes.**
+
+> Read every question the app asks about your drawing. For each one, decide whether a reviewer at
+> your review would ask it. Mark it in the form as you go, in its own words.
+
+## The form
+
+For the engineer to fill in. A line or two for each is enough.
+
+1. **Your role.** What you work on, and for how long. No name is needed.
+2. **The system you drew**, in a sentence, and how many blocks it has.
+3. **Minutes until the drawing was worth showing.**
+4. **Which questions were useful?** Up to five, in the words the app uses.
+5. **Which were noise?** Up to five, with a few words on why.
+6. **What did the review not ask** that a reviewer at your review would have?
+7. **What could you not draw?** A block, a connection, something on a block, or a shape the diagram
+   could not take.
+8. **Where did you get stuck?** What you were looking for, where you looked, and what you expected.
+9. **The walk-through.** Did it say what you wanted to say? What was missing?
+10. **Would you show this to your team? What would you change first?**
+
+## The observation sheet
+
+For whoever is there. Jot the time beside each line.
+
+- The browser, and the size of the window.
+- The time of the first block, and of a drawing worth showing.
+- Each time they looked for something: what, where they looked, what they expected, how long, and
+  whether they asked for help.
+- Each click that surprised them, and each thing undone at once.
+- The words they used for things, where the app says another: "box" for block, "arrow" for
+  connection.
+- What they never used: the search, "Likely next", groups, layers, the keyboard.
+
+## After the sessions
+
+- Give the sheets to the agent as text. They are not put in this repository as they are: what a
+  tester drew of a company's system is not public. The summary is, with anything a tester would not
+  want public left out.
+- The summary goes into [the evaluation](SUMMARY.md): for each question, how many called it noise;
+  the stumbles in order of how many met them; what could not be drawn; and what was wanted and was
+  not there.
+- A question marked noise by two or more testers is a candidate for a change, as in the evaluation.
+  The change is measured against the twenty drawings before it is made.
+- What is built next is put in order again by what the testers needed.
+
+## When the sheets are in
+
+One row for each tester, filled in from the sheets.
+
+| Tester | Role | Blocks | Minutes to show | Questions read | Useful | Noise | Stuck on | Could not draw | Would show the team |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | | | | | | | | | |
+| 2 | | | | | | | | | |
+| 3 | | | | | | | | | |
+| 4 | | | | | | | | | |
+| 5 | | | | | | | | | |
