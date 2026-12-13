@@ -60,7 +60,7 @@
       "type": "group",
       "name": "Main region",
       "props": {
-        "kind": "zone"
+        "kind": "region"
       }
     },
     {

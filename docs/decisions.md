@@ -440,6 +440,12 @@ The brief asked for the simplest option, recorded here.
 - **The core pack lists `group` as a seventh block type.** Ids read `grp1` and names `Group 1`, or
   `Zone 1` for a zone. `kind` is not checked when a file loads, so a kind from a pack that is not
   installed here opens as a plain group.
+- **A region is a kind of group, and not a property on a block.** Decided by the owner on 13 December for the
+  second plan, over a property that each block would carry: a group can hold whole services and stores, can
+  be seen on the canvas without a block being selected, and is already carried by a file. It is named first
+  among the kinds, since it is the widest thing a group stands for, and it keeps a whole line as a project
+  does. The three examples that had drawn a region as a zone say `region` now; their questions did not
+  change.
 - **A rule that applies to `node` asks about every block that is not a group.** A rule names groups
   with `group`.
 - **Deleting a group that holds blocks asks first**: keep them, and they move up one level each

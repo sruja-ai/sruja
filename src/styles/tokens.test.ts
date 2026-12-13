@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { GROUP_KINDS } from '../model/groups.ts'
 
 /*
  * The look is defined once, in tokens.css, and the themes follow it. These hold them to that: each
@@ -106,6 +107,18 @@ describe('the themes', () => {
     for (const file of Object.keys(sheets)) expect(sheets[file]?.length, file).toBeGreaterThan(100)
     expect(coloursOf(themes.dark!)).toEqual(usual)
     expect(coloursOf(themes.projector!)).toEqual(usual)
+  })
+
+  it('give every kind of group a colour of its own, which the canvas takes from the token of that kind', () => {
+    for (const [name, theme] of Object.entries(themes)) {
+      const own = GROUP_KINDS.map((kind) => theme[`group-${kind}`])
+      expect(own.every(Boolean), name).toBe(true)
+      // Two kinds of one colour could not be told apart in the legend.
+      expect(new Set(own).size, name).toBe(GROUP_KINDS.length)
+    }
+    for (const kind of GROUP_KINDS) {
+      expect(sheet('canvas.css')).toMatch(new RegExp(`\\.group--${kind}\\s*\\{[^}]*--group:\\s*var\\(--group-${kind}\\)`))
+    }
   })
 
   it('keep what carries words readable on what is behind it', () => {

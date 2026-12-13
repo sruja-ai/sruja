@@ -174,7 +174,7 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
     {
       type: 'group',
       label: 'Group',
-      description: 'A box that holds other blocks and moves with them: a zone, a project, a network or a team.',
+      description: 'A box that holds other blocks and moves with them: a region, a zone, a project, a network or a team.',
       icon: 'group',
       colour: '#64748B',
       category: 'Containers',

@@ -295,3 +295,7 @@ Whether the three asks are met:
 One more stumble of the kind this report already recorded: the honest stall times join the
 checkboxes (`safe`, starts again, watched, copies) as a value that silences its question instead of
 opening the next one. A decided drawing is asked nothing about the thing it knows most about.
+
+## After a region became a kind of group
+
+A region is a kind of group since 13 December, and the main region says `region` here where it said `zone`. Nothing else in the drawing changed, and no question changed with it.

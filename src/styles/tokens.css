@@ -49,6 +49,7 @@
   --link-dash: 5 5;
 
   /* Groups: one colour for each thing a group can stand for */
+  --group-region: #0d8096;
   --group-zone: #2f9e6e;
   --group-project: #4f6bed;
   --group-network: #7a5af8;
@@ -201,6 +202,7 @@
   --link-strong: #9098a7;
   --link-arrow: #6a7383;
 
+  --group-region: #4fc3d9;
   --group-zone: #4cc08c;
   --group-project: #8fa4f6;
   --group-network: #a48ffb;
@@ -256,6 +258,7 @@
   --link-width: 2px;
   --link-dash: 9 7;
 
+  --group-region: #0b6a80;
   --group-zone: #1f7a52;
   --group-project: #2445c9;
   --group-network: #5b3fd1;

@@ -28,7 +28,7 @@
       "type": "group",
       "name": "One intake region",
       "props": {
-        "kind": "zone"
+        "kind": "region"
       }
     },
     {
@@ -36,7 +36,7 @@
       "type": "group",
       "name": "Another intake region",
       "props": {
-        "kind": "zone"
+        "kind": "region"
       }
     },
     {
