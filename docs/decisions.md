@@ -950,6 +950,15 @@ where it differs from the spec.
   nobody calls it. A service that keeps state is told apart at one instance too: the reason then
   says a replacement starts without it, and with more than one instance the question is about where
   the state goes.
+- **The only copy of a service that keeps state is given advice of its own, since 13 December.**
+  It used to be told, as a service without state is, to run at least two instances. A second copy of
+  a service that keeps state is no answer until its state reaches that copy and the two are kept
+  from both being active: on the live site a matching engine drawn with one instance was told only
+  to run at least two. The question stays the rule's own, so one put aside stays put aside. The
+  advice asks for the three things a second copy needs: how the state is replicated, who takes over,
+  and how two active copies are prevented. One that nothing calls is told the same, and still that
+  work which ends is drawn as a job. With a second copy, the question about where the state goes is
+  asked, as before.
 - **A client app that only reads a store is asked gently.** The question about a client reaching a
   store was asked as firmly of a line that only reads a database as of one that writes to it. A
   second look at the site, before it was called ready, drew a BI dashboard reading a warehouse and
