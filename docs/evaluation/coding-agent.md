@@ -11,7 +11,7 @@ The picture is the app's own export of the drawing, with its key. Open it to rea
 | First, with the app as it was | 32 | 43 | 32 | 5 | 26 |
 | Second, with the app after its first changes | 32 | 43 | 30 | 7 | 21 |
 | Second, at the third pass | 32 | 43 | 33 (High 22, Consider 11, Info 0) | 8 | 25 |
-| Third, drawn again with the Component design pack, not judged | 37 | 47 | 12 (High 6, Consider 6, Info 0) | 5 | 6, by the third pass's marks |
+| Third, drawn again with the Component design pack, not judged | 37 | 47 | 14 (High 6, Consider 7, Info 1) | 7 | 6, by the third pass's marks |
 
 ## What was drawn
 
@@ -312,7 +312,7 @@ drawer, and nobody has judged a question on it. The drawing was changed to say w
 meant, and the marks of the third pass, each tied to what a question is asked about, were counted
 again on it.
 
-The review's line: **Questions: 12 (High 6, Consider 6, Info 0), shown as 5 cards. Carrying the
+The review's line: **Questions: 14 (High 6, Consider 7, Info 1), shown as 7 cards. Carrying the
 third pass's mark for noise: 6.** At the third pass it was 33 and 25.
 
 What changed in the drawing:
@@ -330,7 +330,7 @@ What changed in the drawing:
 - A line between two parts of the program is not asked about hanging, about retries or about a time
   budget, whatever time the file carries on it.
 
-The twelve, with the marks of the third pass:
+The twelve the core pack asks, with the marks of the third pass:
 
 - **Kept, six.** The working tree if it is lost; the quota ledger at ten times the traffic; the
   model line, and the remote MCP line (now the MCP client's), about retries piling up and about
@@ -342,6 +342,12 @@ What went, twenty-six: eleven about an instance dying; three about hanging on ca
 process; the stream from the loop to the terminal; four about ten times the traffic on local
 files; and five from the rule about a call outlasting its caller, which came after the third pass
 and was judged by nobody.
+
+The pack's own questions add two, and both are of things the drawing was drawn with: the agent
+loop, which depends on eleven things, is asked what takes some of them off it, and the terminal
+UI, which reaches the update check itself, is told what going out from there leaves out. The
+other four of its questions are not asked of this drawing. So it is asked 14 where the first
+drawing was asked 32, and the same drawing was asked 38 before the pack.
 
 **Two the third pass kept are not asked**, and are named: the loop's wait on the permission gate,
 which waits on a person, and its wait on the model. Both are calls inside one process now, and
