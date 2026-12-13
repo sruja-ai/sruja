@@ -35,8 +35,9 @@ A browser-based, no-install canvas where you draw a cloud backend system from bu
 | `13-cloud-packs.md` | Proposed, for approval: packs for AWS and Azure, each name checked against the provider's documentation | Cloud packs |
 | `14-numbers.md` | Proposed, for approval: four numbers on blocks and connections, and questions from them | Numbers on blocks and connections |
 | `15-comments.md` | Proposed, for approval: comments pinned to a block or a connection, kept in the file, and how a question may be answered with one | Comments |
+| `16-component-design.md` | Proposed, for approval: a pack for the inside of one service, where lines inside one process are never asked about timeouts, retries or instances | Component design |
 
-Nothing in `09` to `15` is built until the owner approves it. Each ends with what the owner decides.
+Nothing in `09` to `16` is built until the owner approves it. Each ends with what the owner decides, or with what was decided for the owner and may be overruled.
 
 Where a document refers to a section by name, the last column says which file holds it.
 
