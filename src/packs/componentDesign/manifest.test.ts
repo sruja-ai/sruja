@@ -26,7 +26,7 @@ describe('the Component design pack', () => {
   it('gives its rules ids with the pack\u2019s own prefix, never repeats one, and each says it asks about the inside of a program', () => {
     const rules = manifest.rules ?? []
 
-    expect(rules.map((rule) => rule.id)).toEqual(['cd-dependency-circle', 'cd-layer-reaching-below', 'cd-too-many-dependencies', 'cd-going-out', 'cd-shared-state'])
+    expect(rules.map((rule) => rule.id)).toEqual(['cd-dependency-circle', 'cd-layer-reaching-below', 'cd-too-many-dependencies', 'cd-going-out', 'cd-shared-state', 'cd-stand-in-unjoined'])
     expect(new Set(rules.map((rule) => rule.id)).size).toBe(rules.length)
     for (const rule of rules) expect(rule.inside, rule.id).toBe(true)
   })
