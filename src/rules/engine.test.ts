@@ -32,6 +32,22 @@ const alarmsAboutNodes: Rule = {
   evaluate: ({ raise, nodes }) => raise(nodes),
 }
 
+/** A rule that asks about the inside of a program, where no other rule is asked. */
+const asksInside: Rule = { id: 'asks-inside', severity: 'info', question: 'Why?', why: 'Because.', inside: true, evaluate: ({ raise, nodes, edges }) => raise([...nodes, ...edges]) }
+
+/** A small pack for the inside of one program: two kinds of block, both tagged as running in one process. */
+const parts: PackManifest = {
+  id: 'parts',
+  name: 'Parts',
+  version: '1.0.0',
+  description: '',
+  palette: [
+    { type: 'part', label: 'Part', colour: '#4f6bed', category: 'Inside', tags: ['in-process'], defaults: {}, props: [] },
+    { type: 'port', label: 'Port', colour: '#7a5af8', category: 'Inside', tags: ['in-process'], defaults: {}, props: [] },
+  ],
+  rules: [],
+}
+
 function pack(id: string, rules: Rule[], edgeDefaults: Props = {}): PackManifest {
   return { id, name: id, version: '1.0.0', description: '', palette: [], edges: { defaults: edgeDefaults, props: [] }, rules }
 }
@@ -41,6 +57,65 @@ describe('runRules', () => {
     const detail = model([{ ...node('a', 'thing'), standIn: true }, node('b', 'thing')], [edge('a', 'b')])
 
     expect(runRules(detail, [pack('one', [warnsAboutNodes])]).map((finding) => finding.targetId)).toEqual(['b'])
+  })
+
+  it('asks nothing of a line inside one process, whatever it says, unless the rule asks about the inside of a program', () => {
+    // A call, which waits, and a dependency: both are inside one process when both blocks are of a pack for that.
+    const ways: Props[] = [{}, { interaction: 'depends' }]
+    for (const says of ways) {
+      const inside = model([node('a', 'part'), node('b', 'port')], [edge('a', 'b', says)])
+      expect(runRules(inside, [pack('one', [asksAboutEdges]), parts]).map((finding) => finding.ruleId), JSON.stringify(says)).toEqual([])
+      expect(runRules(inside, [pack('one', [asksAboutEdges, asksInside]), parts]).map((finding) => finding.ruleId)).toEqual(['asks-inside', 'asks-inside', 'asks-inside'])
+    }
+  })
+
+  it('asks nothing of a line that depends on something or implements it, between any blocks, unless the rule asks about the inside', () => {
+    for (const interaction of ['depends', 'implements']) {
+      const dependency = model([node('a', 'service'), node('b', 'database')], [edge('a', 'b', { interaction })])
+      // Only what is asked of the line: the rules of the core pack ask about the store at its head as they always do.
+      expect(runRules(dependency, [core, pack('one', [asksAboutEdges, asksInside])]).filter((finding) => finding.targetId === 'a->b').map((finding) => finding.ruleId), interaction).toEqual(['asks-inside'])
+    }
+  })
+
+  it('asks about a line that leaves the program, and about the blocks of the pack themselves', () => {
+    const leaving = model([node('a', 'part'), node('b', 'port'), node('db', 'database')], [edge('a', 'b'), edge('b', 'db')])
+
+    expect(runRules(leaving, [pack('one', [asksAboutEdges, warnsAboutNodes]), parts]).map((finding) => `${finding.ruleId} ${finding.targetId}`)).toEqual([
+      'warns-about-nodes a',
+      'warns-about-nodes b',
+      'warns-about-nodes db',
+      'asks-about-edges b->db',
+    ])
+  })
+
+  it('is asked of a stand-in only by a rule that asks about the inside of a program', () => {
+    const detail = model([{ ...node('a', 'thing'), standIn: true }, node('b', 'thing')], [edge('a', 'b')])
+
+    // A line joined to a stand-in is not a stand-in: it is asked about as any line is.
+    expect(runRules(detail, [pack('one', [asksAboutEdges, warnsAboutNodes, asksInside])]).map((finding) => `${finding.ruleId} ${finding.targetId}`)).toEqual([
+      'warns-about-nodes b',
+      'asks-about-edges a->b',
+      'asks-inside a',
+      'asks-inside b',
+      'asks-inside a->b',
+    ])
+  })
+
+  it('leaves out what was put aside for a rule that asks about the inside, as for any other', () => {
+    const inside = model([node('a', 'part'), node('b', 'port')], [edge('a', 'b')], ['asks-inside:a->b'])
+    const ofTheLine = (findings: ReturnType<typeof runRules>) => findings.filter((finding) => finding.targetId === 'a->b')
+
+    expect(ofTheLine(runRules(inside, [pack('one', [asksInside]), parts]))).toEqual([])
+    expect(ofTheLine(runRules(inside, [pack('one', [asksInside]), parts], { includeDismissed: true }))).toHaveLength(1)
+  })
+
+  it('asks the rules of the core pack nothing of a line that depends on something, where they would ask of a call', () => {
+    // With retries set and no timeout, a call is asked about hanging, about the breaker and about going through twice.
+    const call = model([node('a', 'service'), node('b', 'service')], [edge('a', 'b', { retries: 2, timeoutMs: 0 })])
+    const dependency = model([node('a', 'service'), node('b', 'service')], [edge('a', 'b', { interaction: 'depends', retries: 2, timeoutMs: 0 })])
+
+    expect(runRules(call, [core]).filter((finding) => finding.targetId === 'a->b').length).toBeGreaterThan(0)
+    expect(runRules(dependency, [core]).filter((finding) => finding.targetId === 'a->b')).toEqual([])
   })
 
   it('names the pack and the rule on every finding', () => {

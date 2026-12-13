@@ -55,6 +55,11 @@ type RuleBase = {
   suggestion?: string
   /** Where the rule comes from, for orientation only. A rule is complete without one. */
   ref?: string
+  /**
+   * Asks about the inside of a program, which no other rule is asked about: a line that depends on something or
+   * implements it, a line inside one process, and a block that only stands in for one drawn in full elsewhere.
+   */
+  inside?: true
 }
 
 /** A rule written as code, for logic a condition cannot express. It lives in the pack's folder. */

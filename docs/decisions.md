@@ -929,6 +929,14 @@ where it differs from the spec.
   out, since what it holds is made again, and so is a store outside every region, since there is no
   other region to take over. The suggestion names both decisions: how much may be lost, and that
   only one of the two takes writes at a time.
+- **Nothing is asked about the inside of one program, unless a rule says it asks about it.** From the
+  design of the Component design pack. A line that depends on something or implements it, and a line
+  between two blocks of a pack for the inside of a program, whatever it says, are left out of every
+  rule but one written with `inside: true`, as a stand-in is. A line has no timeout, no retries and no
+  instances to decide when it never leaves one process. The rule goes by what a question is asked
+  about. A rule that is set off by a line and asks about a block needs no flag, so no rule of the core
+  pack is changed, and none of them asks a component's call about hanging, about retries or about a
+  time budget. A line joined to a stand-in is not a stand-in, and is asked about as any line is.
 - **A retried connection is asked whether it is safe to repeat**, unless it is a read or a take. On
   the drawings as they were first made it was the most asked question of all: fourteen findings in
   the order saga, on the lines that retry a charge, a reservation or a refund. They share one card.
