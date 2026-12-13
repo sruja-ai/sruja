@@ -132,3 +132,5 @@ The three changes asked for most, judged against what changed:
 ## After a region became a kind of group
 
 A region is a kind of group since 13 December, and the two intake regions say `region` here where they said `zone`. Nothing else in the drawing changed, and no question changed with it.
+
+The same day brought a question for a block drawn under one name in two regions. The two intake regions hold the same three blocks, so the review now asks **"What moves traffic to the standby when this region fails?"** (core-region-standby, Consider), in one card, of the regional intake balancers, the intakes and the regional buffers. It is the question this page asked for under "Questions missing" — what the cars do when a region's intake is cut off — asked of the drawing at last. Nobody has judged whether the words are the right ones for it.

@@ -141,7 +141,7 @@ Blocks, properties and rules all come from packs. Three ship with the app.
 
 | Pack | What it adds |
 | --- | --- |
-| **Core cloud backend** | Always on. User, client app, service, job, database, file store, cache, queue, load balancer and external system, their properties, and twenty-three rules. |
+| **Core cloud backend** | Always on. User, client app, service, job, database, file store, cache, queue, load balancer and external system, their properties, and twenty-four rules. |
 | **Healthcare and DPDP compliance** | Two blocks (patient record store, model or analytics), properties about personal data on every block and connection, and ten rules. Switch it on under **Packs**. |
 | **GCP data lake** | 24 blocks in seven categories, six layers, a starter with three zones, likely-next suggestions, six questions and a sample diagram with five scenarios. Design prompts only: switch it on under **Packs**. |
 
@@ -155,7 +155,7 @@ How to write a pack is in [docs/packs.md](docs/packs.md), with the guidance-only
 
 ### What the core pack asks
 
-Thirty-two questions, from twenty-three rules: seven of the rules are each asked at two strengths, and one at three. Each is
+Thirty-three questions, from twenty-four rules: seven of the rules are each asked at two strengths, and one at three. Each is
 asked only where its condition holds, and each stops when the design says otherwise.
 A cache, a queue or a job that nothing is joined to is asked nothing.
 
@@ -169,6 +169,7 @@ A cache, a queue or a job that nothing is joined to is asked nothing.
 | Consider | What happens when this instance dies? | A service with one instance that nothing calls, though a queue hands to it or something waits on it. |
 | High | What happens when this load balancer goes down? | A load balancer with one instance that something is joined to. Two is what it starts with. |
 | Consider | What happens to its state when an instance dies? | A service that keeps state, in more than one instance. |
+| Consider | What moves traffic to the standby when this region fails? | A block drawn under one name in two regions, asked of each copy. |
 | High | What happens if the primary fails? | A database with one replica, whose data cannot be made again. |
 | Consider | What happens if the primary fails? | A database with one replica, whose data can be made again. |
 | Consider | How is this database brought back after a mistake? | A database that is not said to have backups, and whose data cannot be made again. |
@@ -222,7 +223,7 @@ src/
   model/     The diagram as plain JSON: its types, defaults, schema, validation, and the operations that change a diagram.
   rules/     The rule engine: what a rule and a finding are, and how a condition is evaluated. No rule lives here.
   packs/     Everything that can differ between domains.
-    core/             The built-in pack: ten blocks, the group, the note, their properties, and its twenty-three rules, one file each.
+    core/             The built-in pack: ten blocks, the group, the note, their properties, and its twenty-four rules, one file each.
     healthcareIndia/  The healthcare pack, and its tests.
     gcpDataLake/      The GCP data lake pack: its blocks, starter, suggestions, rules and sample diagram.
   state/     The diagram store (model, questions, undo history), the UI store (selection, tab, messages) and the diagrams kept in the browser.
