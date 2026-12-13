@@ -22,6 +22,7 @@ that is a map.
 | --- | --- |
 | More is sent than one share may hold (512 kB). | 413, and keeps nothing. Beyond that nothing is read, whatever the sender says is coming. |
 | No word is sent, or another word than the one the share was made with. | 400 or 403. |
+| What is put is not shaped as a sealed diagram: it does not start as one, or is too short to hold one. | 400, and keeps nothing. |
 | A browser on a page that was not named in `ALLOWED_ORIGINS` writes to it. | 403. |
 | More than 20 shares are made from one address in a minute. A stretch of the newer addresses counts as one, since one connection is given a whole stretch. | 429. |
 | The proof of a person is missing or does not hold, where a check is set up. | 403. |

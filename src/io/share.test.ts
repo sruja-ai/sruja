@@ -170,6 +170,13 @@ describe('sending a share', () => {
     expect(await sendShare({ id: ID, bytes, word: WORD }, null)).toEqual({ ok: false, reason: 'proof' })
   })
 
+  it("gives the service's reason when what was sent was not shaped as a seal", async () => {
+    line(() => json(400, { error: 'shape' }))
+    const { bytes } = await sealed()
+
+    expect(await sendShare({ id: ID, bytes, word: WORD }, null)).toEqual({ ok: false, reason: 'shape' })
+  })
+
   it('says the answer was no good when the service keeps it and says nothing useful', async () => {
     line(() => json(201, { id: ID }))
     const { bytes } = await sealed()
@@ -209,7 +216,7 @@ describe('ending a share', () => {
 })
 
 describe('what is said when nothing came of it', () => {
-  const every: Refusal[] = ['name', 'word', 'origin', 'proof', 'setup', 'size', 'often', 'none', 'empty', 'unknown', 'no-answer', 'bad-answer']
+  const every: Refusal[] = ['name', 'word', 'origin', 'proof', 'setup', 'size', 'often', 'none', 'empty', 'shape', 'unknown', 'no-answer', 'bad-answer']
 
   it('is a sentence for every reason the service has, whoever was asking for what', () => {
     for (const reason of every) {
@@ -225,6 +232,7 @@ describe('what is said when nothing came of it', () => {
     expect(whyNot('none', 'open')).toBe('This link opens nothing. The share may have run out, or been stopped.')
     expect(whyNot('size', 'link')).toBe('This diagram is larger than a link can hold. Download it and send the file instead.')
     expect(whyNot('proof', 'link')).toBe('The check that a person asked did not hold. Try once more.')
+    expect(whyNot('shape', 'link')).toBe('What was sent was not a sealed diagram. Nothing was kept.')
     expect(whyNot('no-answer', 'link')).toBe('The share service did not answer. Nothing was sent.')
     expect(whyNot('no-answer', 'stop')).toBe('The share service did not answer. The link may still work.')
     expect(whyNot('no-answer', 'open')).toBe('The share service did not answer. Try the link again in a moment.')

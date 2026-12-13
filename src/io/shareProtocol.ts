@@ -32,3 +32,16 @@ export const SHARE_MAX_BYTES = 512 * 1024
 
 /** How long a link works, in days, from the last time its share was made. */
 export const SHARE_DAYS = 365
+
+/** The first byte of a seal, saying how it was made, so that a later way is told from this one. */
+export const SEAL_WAY = 1
+/** What starts the sealing differently each time, so the same diagram sealed twice looks unrelated. */
+export const SEAL_START = 12
+/** What is added at the end, which will not hold if the bytes were changed on the way. */
+export const SEAL_PROOF = 16
+
+/**
+ * True for bytes with the shape of a seal the app makes: its way, its start, its proof, and at least one sealed byte.
+ * Nothing more can be said of them without the key, and the service has it not: this is all it can ask.
+ */
+export const shapedAsSeal = (bytes: Uint8Array): boolean => bytes[0] === SEAL_WAY && bytes.length > 1 + SEAL_START + SEAL_PROOF
