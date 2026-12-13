@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { absoluteOf, addGroup, blocksInside, descendants, dropNode, groupAt, groupKind, groupSelection, joinsLikeBlock, parentsFirst, rectOf, storedOf } from './groups.ts'
+import { absoluteOf, addGroup, blocksInside, descendants, dropNode, groupAt, groupKind, groupSelection, joinsLikeBlock, parentsFirst, rectOf, regionOf, storedOf } from './groups.ts'
 import type { Model, ModelNode } from './types.ts'
 
 /* A zone holding a database and, deeper in, its own small group; a service outside it. */
@@ -31,6 +31,28 @@ describe('groupKind', () => {
     expect(groupKind(node('b', 'group'))).toBe('generic')
     // A kind from a pack that is not here must not be a problem.
     expect(groupKind(node('c', 'group', { kind: 'vpc' }))).toBe('generic')
+  })
+})
+
+describe('regionOf', () => {
+  // A region holding a zone, which holds a database; a service in the region alone; one in no region.
+  const world = () => {
+    const region: ModelNode = { ...node('eu', 'group', { kind: 'region' }), name: 'EU' }
+    const zone: ModelNode = { ...node('zone-raw', 'group', { kind: 'zone' }), parent: 'eu', name: 'Raw zone' }
+    const db: ModelNode = { ...node('db', 'database'), parent: 'zone-raw' }
+    const svc: ModelNode = { ...node('svc', 'service'), parent: 'eu' }
+    return model([region, zone, db, svc, node('out', 'service')])
+  }
+
+  it('is the nearest group of kind region round a block, through any group inside it', () => {
+    expect(regionOf(world(), 'db')?.id).toBe('eu')
+    expect(regionOf(world(), 'svc')?.id).toBe('eu')
+  })
+
+  it('is none for a block in no region, for one in a zone alone, and for the region itself', () => {
+    expect(regionOf(world(), 'out')).toBeUndefined()
+    expect(regionOf(world(), 'eu')).toBeUndefined()
+    expect(regionOf(zoned(), 'db1')).toBeUndefined()
   })
 })
 

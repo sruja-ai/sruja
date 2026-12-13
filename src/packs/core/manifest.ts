@@ -13,6 +13,7 @@ import { jobNotRestartable } from './rules/jobNotRestartable.ts'
 import { jobUnwatched } from './rules/jobUnwatched.ts'
 import { loadBalancerOneInstance } from './rules/loadBalancerOneInstance.ts'
 import { noTimeout } from './rules/noTimeout.ts'
+import { regionStandby } from './rules/regionStandby.ts'
 import { retryAmplification } from './rules/retryAmplification.ts'
 import { sharedDatabase } from './rules/sharedDatabase.ts'
 import { streamStalls } from './rules/streamStalls.ts'
@@ -231,6 +232,7 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
     singleInstanceService,
     loadBalancerOneInstance,
     statefulService,
+    regionStandby,
     dbNoReplica,
     dbNoBackup,
     fileStoreOneCopy,

@@ -70,6 +70,23 @@ export function groupKind(node: ModelNode): GroupKind {
   return GROUP_KINDS.find((known) => known === kind) ?? 'generic'
 }
 
+/**
+ * The region a block sits in: the nearest group of kind region round it, through any group inside that region. A block
+ * in no region, and a region itself unless it is inside another, has none.
+ */
+export function regionOf(model: Pick<Model, 'nodes'>, id: string): ModelNode | undefined {
+  const byId = new Map(model.nodes.map((node) => [node.id, node]))
+  const seen = new Set([id])
+  let at = byId.get(id)?.parent
+  while (at !== undefined && !seen.has(at)) {
+    seen.add(at)
+    const group = byId.get(at)
+    if (group !== undefined && isGroup(group) && groupKind(group) === 'region') return group
+    at = byId.get(at)?.parent
+  }
+  return undefined
+}
+
 /** Where a block sits on the canvas, counting in the groups it is inside. */
 export function absoluteOf(model: Model, id: string): Point {
   let x = 0

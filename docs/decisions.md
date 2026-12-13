@@ -907,6 +907,13 @@ where it differs from the spec.
   so the question is asked only as information, about who may read. A write to such a database is
   asked firmly, as any write is. A store of files keeps its own gentler words, and a cache a client
   only reads is asked nothing.
+- **A block drawn under one name in more than one region is asked what moves traffic to the
+  standby.** From the second plan, task 0.4. Blocks with one name, each in a region, are one thing
+  drawn more than once: the app gives a new block a name of its own, so one name on two is said on
+  purpose. The question is Consider, since the design has a standby and what is open is how the work
+  is moved. It is asked where a load balancer is drawn in front of both as well, since that says
+  where work may go, and not how, nor how fast, it is moved when a region is down. A copy outside
+  every region is not one, and two in one region are not.
 - **A retried connection is asked whether it is safe to repeat**, unless it is a read or a take. On
   the drawings as they were first made it was the most asked question of all: fourteen findings in
   the order saga, on the lines that retry a charge, a reservation or a refund. They share one card.
