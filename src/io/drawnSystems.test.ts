@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
 import { manifest as dataLake } from '../packs/gcpDataLake/manifest.ts'
 import { manifest as healthcare } from '../packs/healthcareIndia/manifest.ts'
+import { manifest as components } from '../packs/componentDesign/manifest.ts'
 import { overlapsOf } from '../model/overlaps.ts'
 import { runRules } from '../rules/engine.ts'
 import { parseModel } from '../model/validate.ts'
@@ -15,7 +16,7 @@ const drawings = Object.entries(
   import.meta.glob<string>('../../examples/*.json', { eager: true, query: '?raw', import: 'default' }),
 ).toSorted(([one], [other]) => one.localeCompare(other))
 
-const packs = [core, healthcare, dataLake]
+const packs = [core, healthcare, dataLake, components]
 const name = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace('.json', '')
 
 describe('the systems that were drawn with the app', () => {
