@@ -872,6 +872,20 @@ where it differs from the spec.
   nobody calls it. A service that keeps state is told apart at one instance too: the reason then
   says a replacement starts without it, and with more than one instance the question is about where
   the state goes.
+- **A client app that only reads a store is asked gently.** The question about a client reaching a
+  store was asked as firmly of a line that only reads a database as of one that writes to it. A
+  second look at the site, before it was called ready, drew a BI dashboard reading a warehouse and
+  was told at High to put a service in front of it. That is a false alarm: reading a warehouse
+  directly is what a dashboard is for. Now a line from a client app that only reads is Consider,
+  with a reason that says a dashboard or a report may be meant to read the store directly, and that
+  the read still goes around every check; and with a suggestion that the store itself keep who may
+  connect and what each one may read. The question stays High where the client app writes, where
+  the line does not say what it does, which is how a write is left, and for a person's line: a
+  person reaches a store through some app that is not drawn, and nothing says it only reads. Where
+  the database can be made again, being built from other data, a read spoils nothing that is kept,
+  so the question is asked only as information, about who may read. A write to such a database is
+  asked firmly, as any write is. A store of files keeps its own gentler words, and a cache a client
+  only reads is asked nothing.
 - **A retried connection is asked whether it is safe to repeat**, unless it is a read or a take. On
   the drawings as they were first made it was the most asked question of all: fourteen findings in
   the order saga, on the lines that retry a charge, a reservation or a refund. They share one card.

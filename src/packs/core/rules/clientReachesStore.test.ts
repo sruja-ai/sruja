@@ -52,6 +52,59 @@ describe(rule, () => {
         'Have a service decide which files a client may reach, and sign each one for that client alone.',
       ],
     ])
+    // A client that only reads from it is asked the same, in the same words.
+    const reading = askedBy(rule, model([node('app', 'client'), node('files', 'fileStore')], [edge('app', 'files', { interaction: 'reads' })]))
+    expect(reading.map((f) => [f.severity, f.targetId, f.why])).toEqual([
+      ['warn', 'app->files', 'A client app, or a person, may be meant to upload and download files here directly, by an address a service signs for each one. If that is this, put the question aside. Where any client may write what it likes, nothing checks what is kept.'],
+    ])
+  })
+
+  // A dashboard or a report reads a warehouse directly, and that is how it is meant to be.
+  it('asks gently of a client app that only reads a database', () => {
+    const findings = askedBy(rule, model([node('app', 'client'), node('wh', 'database')], [edge('app', 'wh', { interaction: 'reads' })]))
+
+    expect(findings.map((f) => [f.severity, f.targetId, f.why, f.suggestion])).toEqual([
+      [
+        'warn',
+        'app->wh',
+        'A client app that only reads a store may be meant to: a dashboard or a report reads a warehouse directly, and no service needs to stand between them. If that is this, put the question aside. The read still goes around every check a service in front of the store would make, so who may connect, and what each one may read, is for the store alone to keep.',
+        'Give this app an account of its own that reads what it needs and nothing else, and let nothing else reach the store.',
+      ],
+    ])
+  })
+
+  // One built from other data, such as an index or scores, keeps nothing that a read could spoil: the question is about who may read.
+  it('asks only for information of a client app that only reads a database that can be made again', () => {
+    const madeAgain = model([node('app', 'client'), node('scores', 'database', { stateful: false })], [edge('app', 'scores', { interaction: 'reads' })])
+
+    expect(askedBy(rule, madeAgain).map((f) => [f.severity, f.targetId, f.why, f.suggestion])).toEqual([
+      [
+        'info',
+        'app->scores',
+        'A client app that only reads a store may be meant to: a dashboard or a report reads a warehouse directly, and no service needs to stand between them. If that is this, put the question aside. This store is built from other data and can be made again, so the question is only about who may read it, and that is still for the store alone to keep.',
+        'Give this app an account of its own that reads what it needs and nothing else.',
+      ],
+    ])
+  })
+
+  it('asks firmly of a client app that writes to a database, or whose line does not say what it does', () => {
+    const firm = model(
+      [node('app', 'client'), node('a', 'database'), node('b', 'database'), node('c', 'database'), node('d', 'database', { stateful: false })],
+      [edge('app', 'a', { interaction: 'writes' }), edge('app', 'b', { interaction: 'read-write' }), edge('app', 'c'), edge('app', 'd', { interaction: 'writes' })],
+    )
+
+    expect(askedBy(rule, firm).map((f) => [f.severity, f.targetId])).toEqual([
+      ['high', 'app->a'],
+      ['high', 'app->b'],
+      ['high', 'app->c'],
+      // A store that can be made again is asked firmly too, where the line writes to it.
+      ['high', 'app->d'],
+    ])
+  })
+
+  // A person reaches a store through some app that is not drawn, and nothing says it only reads.
+  it('asks firmly still of a person that only reads a database', () => {
+    expect(askedBy(rule, model([node('analyst', 'user'), node('wh', 'database')], [edge('analyst', 'wh', { interaction: 'reads' })])).map((f) => f.severity)).toEqual(['high'])
   })
 
   it('is quiet when a service stands between the client app and the store', () => {
@@ -80,9 +133,18 @@ describe(rule, () => {
     ])
 
     expect(runRules(withPack, [core, healthcare]).filter((f) => f.ruleId === rule).map((f) => [f.severity, f.targetId])).toEqual([['high', 'app->records']])
+
+    // Read only by a client app, it is asked as gently as any other store.
+    const reading = model([node('app', 'client'), node('records', 'patientRecordStore')], [edge('app', 'records', { interaction: 'reads' })], [], [
+      { id: core.id, version: core.version },
+      { id: healthcare.id, version: healthcare.version },
+    ])
+    expect(runRules(reading, [core, healthcare]).filter((f) => f.ruleId === rule).map((f) => [f.severity, f.targetId])).toEqual([['warn', 'app->records']])
   })
 
-  it('asks about the mobile app that reaches the shared database of the trap drawing', async () => {
-    expect(targets(await openedTrap())).toEqual(['e0'])
+  it('asks about the mobile app that reaches the shared database of the trap drawing, firmly, since the line reads and writes', async () => {
+    const asked = askedBy(rule, await openedTrap())
+
+    expect(asked.map((f) => [f.severity, f.targetId])).toEqual([['high', 'e0']])
   })
 })
