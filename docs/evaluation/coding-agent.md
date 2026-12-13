@@ -11,6 +11,7 @@ The picture is the app's own export of the drawing, with its key. Open it to rea
 | First, with the app as it was | 32 | 43 | 32 | 5 | 26 |
 | Second, with the app after its first changes | 32 | 43 | 30 | 7 | 21 |
 | Second, at the third pass | 32 | 43 | 33 (High 22, Consider 11, Info 0) | 8 | 25 |
+| Third, drawn again with the Component design pack, not judged | 37 | 47 | 12 (High 6, Consider 6, Info 0) | 5 | 6, by the third pass's marks |
 
 ## What was drawn
 
@@ -303,3 +304,56 @@ The three asks, measured against this pass:
    in-process stream it is noise; the person-wait and the in-process wait are still one word
    (timeout 0); and "dollars per retry" still has nowhere to live. The job-line change collapsed
    one hang finding for the right reason and removed a kept one for the wrong one.
+
+## Drawn again with the Component design pack
+
+On 13 December, after the pack for the inside of one program was built. This is not a pass by a
+drawer, and nobody has judged a question on it. The drawing was changed to say what it always
+meant, and the marks of the third pass, each tied to what a question is asked about, were counted
+again on it.
+
+The review's line: **Questions: 12 (High 6, Consider 6, Info 0), shown as 5 cards. Carrying the
+third pass's mark for noise: 6.** At the third pass it was 33 and 25.
+
+What changed in the drawing:
+
+- The parts of the program inside the developer's machine are components, not services: the
+  terminal UI, the agent loop, the permission gate, the hooks runner, and the edit, shell and
+  search tools.
+- The model client, Git, the OTel shipper and the sandbox are adapters: each is the one place that
+  reaches something outside the program for the rest of it. Five were added for what the program
+  reached without one: an MCP client, a keychain client, session files, settings files and a file
+  system. Each has the line out that the loop or a tool had before, with the same words and the
+  same times. The terminal UI's line to the transcript is gone: a session is resumed through the
+  session files, as the label on that line already said.
+- Sub-agent runs stay a job, and the provider and the tool maker are as they were.
+- A line between two parts of the program is not asked about hanging, about retries or about a time
+  budget, whatever time the file carries on it.
+
+The twelve, with the marks of the third pass:
+
+- **Kept, six.** The working tree if it is lost; the quota ledger at ten times the traffic; the
+  model line, and the remote MCP line (now the MCP client's), about retries piling up and about
+  going through twice.
+- **Noise, six.** The settings file, the transcript and the memory file if they are lost; Git's
+  line and the sandbox's line to the working tree about hanging; the update check about retries.
+
+What went, twenty-six: eleven about an instance dying; three about hanging on calls inside the
+process; the stream from the loop to the terminal; four about ten times the traffic on local
+files; and five from the rule about a call outlasting its caller, which came after the third pass
+and was judged by nobody.
+
+**Two the third pass kept are not asked**, and are named: the loop's wait on the permission gate,
+which waits on a person, and its wait on the model. Both are calls inside one process now, and
+nothing inside one process is asked about hanging. The first is the question this drawing most
+needs from the pack, and the pack does not ask it.
+
+The three asks of the third pass, measured now:
+
+1. **A way to say "these are parts of one program on one machine"**: met. The eleven questions
+   about an instance dying are gone, and so are the three about hanging inside the process.
+2. **A low gear on the store-lost question**: not met. The three local files are still asked at
+   High, and nothing asks the rollback question of the working tree.
+3. **A word for what a wait is**: parted the other way. The stall word stays on the model wire,
+   where it was silent because the time was chosen. The person-wait is no longer asked at all,
+   which is quieter and not better.

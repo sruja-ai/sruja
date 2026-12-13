@@ -69,119 +69,79 @@
     },
     {
       "id": "cli",
-      "type": "service",
+      "type": "component",
       "name": "Terminal UI",
-      "props": {
-        "instances": 1,
-        "stateless": false,
-        "autoscaling": false
-      },
+      "props": {},
       "notes": "The process the person talks to. Holds the rendered conversation in memory.",
       "parent": "devbox"
     },
     {
       "id": "loop",
-      "type": "service",
+      "type": "component",
       "name": "Agent loop",
-      "props": {
-        "instances": 1,
-        "stateless": false,
-        "autoscaling": false
-      },
+      "props": {},
       "notes": "Gathers context, plans, calls tools, checks the result, repeats until the turn is done. All of this is one process.",
       "parent": "devbox"
     },
     {
       "id": "modelConn",
-      "type": "service",
+      "type": "adapter",
       "name": "Model client",
-      "props": {
-        "instances": 1,
-        "stateless": false,
-        "autoscaling": false
-      },
+      "props": {},
       "notes": "Shapes requests, holds the streaming connection open, reads the answer as it arrives.",
       "parent": "devbox"
     },
     {
       "id": "permMgr",
-      "type": "service",
+      "type": "component",
       "name": "Permission gate",
-      "props": {
-        "instances": 1,
-        "stateless": true,
-        "autoscaling": false
-      },
+      "props": {},
       "notes": "An allowlist of what may run without asking. Everything else is put to the person.",
       "parent": "devbox"
     },
     {
       "id": "hookRunner",
-      "type": "service",
+      "type": "component",
       "name": "Hooks runner",
-      "props": {
-        "instances": 1,
-        "stateless": true,
-        "autoscaling": false
-      },
+      "props": {},
       "notes": "Runs the user’s own shell commands before and after each tool use.",
       "parent": "devbox"
     },
     {
       "id": "editTool",
-      "type": "service",
+      "type": "component",
       "name": "File edit tool",
-      "props": {
-        "instances": 1,
-        "stateless": true,
-        "autoscaling": false
-      },
+      "props": {},
       "parent": "devbox"
     },
     {
       "id": "bashTool",
-      "type": "service",
+      "type": "component",
       "name": "Shell tool",
-      "props": {
-        "instances": 1,
-        "stateless": true,
-        "autoscaling": false
-      },
+      "props": {},
       "parent": "devbox"
     },
     {
       "id": "sandbox",
-      "type": "service",
+      "type": "adapter",
       "name": "Sandbox",
-      "props": {
-        "instances": 1,
-        "stateless": true,
-        "autoscaling": false
-      },
+      "props": {},
       "notes": "A seatbelt around every shell command: writes only inside the working tree, no network.",
       "parent": "devbox"
     },
     {
       "id": "searchTool",
-      "type": "service",
+      "type": "component",
       "name": "Search and read tools",
-      "props": {
-        "instances": 1,
-        "stateless": true,
-        "autoscaling": false
-      },
+      "props": {},
       "notes": "Grep, glob, read files.",
       "parent": "devbox"
     },
     {
       "id": "gitCli",
-      "type": "service",
+      "type": "adapter",
       "name": "Git",
-      "props": {
-        "instances": 1,
-        "stateless": true,
-        "autoscaling": false
-      },
+      "props": {},
       "notes": "The machine’s own git binary: status, diff, log, commit.",
       "parent": "devbox"
     },
@@ -198,14 +158,50 @@
     },
     {
       "id": "telemShipper",
-      "type": "service",
+      "type": "adapter",
       "name": "OTel shipper",
-      "props": {
-        "instances": 1,
-        "stateless": true,
-        "autoscaling": false
-      },
+      "props": {},
       "notes": "Batches OpenTelemetry events; drops them when the buffer is full rather than stall the loop.",
+      "parent": "devbox"
+    },
+    {
+      "id": "a_mcp",
+      "type": "adapter",
+      "name": "MCP client",
+      "props": {},
+      "notes": "Speaks to MCP servers for the tools: JSON-RPC over stdio to their child processes, HTTP to the remote ones.",
+      "parent": "devbox"
+    },
+    {
+      "id": "a_keychain",
+      "type": "adapter",
+      "name": "Keychain client",
+      "props": {},
+      "notes": "Reads the provider API key from the operating system’s keychain, and nothing else.",
+      "parent": "devbox"
+    },
+    {
+      "id": "a_session",
+      "type": "adapter",
+      "name": "Session files",
+      "props": {},
+      "notes": "Appends every event to the session transcript, and keeps the memory file between sessions.",
+      "parent": "devbox"
+    },
+    {
+      "id": "a_settings",
+      "type": "adapter",
+      "name": "Settings files",
+      "props": {},
+      "notes": "Reads the settings files, project over user: permissions, hooks, model choice.",
+      "parent": "devbox"
+    },
+    {
+      "id": "a_fs",
+      "type": "adapter",
+      "name": "File system",
+      "props": {},
+      "notes": "Reads and writes files of the working tree for the edit tool and the search tools.",
       "parent": "devbox"
     },
     {
@@ -626,17 +622,31 @@
       "label": "in-process"
     },
     {
-      "id": "e_edit_tree",
+      "id": "e_edit_fs",
       "from": "editTool",
+      "to": "a_fs",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 0,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "other"
+      }
+    },
+    {
+      "id": "e_fs_tree",
+      "from": "a_fs",
       "to": "codeTree",
       "props": {
         "call": "sync",
         "timeoutMs": 500,
         "retries": 0,
         "circuitBreaker": false,
-        "interaction": "writes",
+        "interaction": "read-write",
         "protocol": "file"
-      }
+      },
+      "label": "the edit tool writes a file; the search tools read"
     },
     {
       "id": "e_loop_bash",
@@ -695,16 +705,16 @@
       "label": "in-process"
     },
     {
-      "id": "e_search_tree",
+      "id": "e_search_fs",
       "from": "searchTool",
-      "to": "codeTree",
+      "to": "a_fs",
       "props": {
         "call": "sync",
-        "timeoutMs": 500,
+        "timeoutMs": 0,
         "retries": 0,
         "circuitBreaker": false,
-        "interaction": "reads",
-        "protocol": "file"
+        "interaction": "call",
+        "protocol": "other"
       }
     },
     {
@@ -789,8 +799,21 @@
       }
     },
     {
-      "id": "e_loop_mcpstdio",
+      "id": "e_loop_mcp",
       "from": "loop",
+      "to": "a_mcp",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 0,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "other"
+      }
+    },
+    {
+      "id": "e_mcp_stdio",
+      "from": "a_mcp",
       "to": "mcpStdio",
       "props": {
         "call": "sync",
@@ -803,8 +826,8 @@
       "label": "JSON-RPC over stdio: their tools sit beside the built-in ones"
     },
     {
-      "id": "e_loop_mcpremote",
-      "from": "loop",
+      "id": "e_mcp_remote",
+      "from": "a_mcp",
       "to": "mcpRemote",
       "props": {
         "call": "sync",
@@ -819,6 +842,19 @@
     {
       "id": "e_loop_keychain",
       "from": "loop",
+      "to": "a_keychain",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 0,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "other"
+      }
+    },
+    {
+      "id": "e_keychain",
+      "from": "a_keychain",
       "to": "keychain",
       "props": {
         "call": "sync",
@@ -831,8 +867,21 @@
       "label": "read the provider API key"
     },
     {
-      "id": "e_loop_transcript",
+      "id": "e_loop_session",
       "from": "loop",
+      "to": "a_session",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 0,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "other"
+      }
+    },
+    {
+      "id": "e_session_transcript",
+      "from": "a_session",
       "to": "transcriptFile",
       "props": {
         "call": "sync",
@@ -842,25 +891,11 @@
         "interaction": "writes",
         "protocol": "file"
       },
-      "label": "every event is appended; a session resumes from it"
+      "label": "every event is appended"
     },
     {
-      "id": "e_cli_transcript",
-      "from": "cli",
-      "to": "transcriptFile",
-      "props": {
-        "call": "sync",
-        "timeoutMs": 500,
-        "retries": 0,
-        "circuitBreaker": false,
-        "interaction": "reads",
-        "protocol": "file"
-      },
-      "label": "resume"
-    },
-    {
-      "id": "e_loop_memory",
-      "from": "loop",
+      "id": "e_session_memory",
+      "from": "a_session",
       "to": "memoryFile",
       "props": {
         "call": "sync",
@@ -875,6 +910,19 @@
     {
       "id": "e_loop_settings",
       "from": "loop",
+      "to": "a_settings",
+      "props": {
+        "call": "sync",
+        "timeoutMs": 0,
+        "retries": 0,
+        "circuitBreaker": false,
+        "interaction": "call",
+        "protocol": "other"
+      }
+    },
+    {
+      "id": "e_settings",
+      "from": "a_settings",
       "to": "settingsFiles",
       "props": {
         "call": "sync",
@@ -987,8 +1035,8 @@
     "devbox": {
       "x": 340,
       "y": 0,
-      "w": 1340,
-      "h": 1054
+      "w": 1440,
+      "h": 1210
     },
     "dev": {
       "x": 40,
@@ -1009,7 +1057,7 @@
       "h": 64
     },
     "modelConn": {
-      "x": 720,
+      "x": 780,
       "y": 300,
       "w": 200,
       "h": 64
@@ -1039,8 +1087,8 @@
       "h": 64
     },
     "sandbox": {
-      "x": 720,
-      "y": 560,
+      "x": 780,
+      "y": 690,
       "w": 200,
       "h": 64
     },
@@ -1051,8 +1099,8 @@
       "h": 64
     },
     "gitCli": {
-      "x": 720,
-      "y": 690,
+      "x": 780,
+      "y": 820,
       "w": 200,
       "h": 64
     },
@@ -1063,61 +1111,61 @@
       "h": 64
     },
     "telemShipper": {
-      "x": 720,
-      "y": 820,
+      "x": 780,
+      "y": 1080,
       "w": 200,
       "h": 64
     },
     "settingsFiles": {
-      "x": 1060,
-      "y": 40,
+      "x": 1120,
+      "y": 430,
       "w": 240,
       "h": 64
     },
     "transcriptFile": {
-      "x": 1060,
-      "y": 170,
+      "x": 1120,
+      "y": 950,
       "w": 200,
       "h": 64
     },
     "memoryFile": {
-      "x": 1060,
-      "y": 300,
+      "x": 1120,
+      "y": 1080,
       "w": 200,
       "h": 64
     },
     "codeTree": {
-      "x": 1060,
+      "x": 1120,
       "y": 560,
       "w": 200,
       "h": 64
     },
     "keychain": {
-      "x": 720,
-      "y": 40,
+      "x": 1120,
+      "y": 170,
       "w": 200,
       "h": 64
     },
     "mcpStdio": {
-      "x": 720,
-      "y": 950,
+      "x": 1120,
+      "y": 40,
       "w": 210,
       "h": 64
     },
     "mcpRemote": {
-      "x": 380,
-      "y": 1080,
+      "x": 1120,
+      "y": -140,
       "w": 210,
       "h": 64
     },
     "otelEndpoint": {
-      "x": 1740,
+      "x": 1840,
       "y": 820,
       "w": 210,
       "h": 64
     },
     "provider": {
-      "x": 1700,
+      "x": 1800,
       "y": 130,
       "w": 970,
       "h": 404
@@ -1159,7 +1207,7 @@
       "h": 64
     },
     "maker": {
-      "x": 2040,
+      "x": 2140,
       "y": 650,
       "w": 630,
       "h": 534
@@ -1196,21 +1244,51 @@
     },
     "sandboxNote": {
       "x": 40,
-      "y": 1210,
+      "y": 1290,
       "w": 360,
       "h": 92
     },
     "q1": {
       "x": 1060,
-      "y": 1210,
+      "y": 1290,
       "w": 360,
       "h": 75
     },
     "q2": {
-      "x": 2080,
-      "y": 1210,
+      "x": 2180,
+      "y": 1290,
       "w": 360,
       "h": 92
+    },
+    "a_mcp": {
+      "x": 780,
+      "y": 40,
+      "w": 200,
+      "h": 64
+    },
+    "a_keychain": {
+      "x": 780,
+      "y": 170,
+      "w": 200,
+      "h": 64
+    },
+    "a_settings": {
+      "x": 780,
+      "y": 430,
+      "w": 200,
+      "h": 64
+    },
+    "a_fs": {
+      "x": 780,
+      "y": 560,
+      "w": 200,
+      "h": 64
+    },
+    "a_session": {
+      "x": 780,
+      "y": 950,
+      "w": 200,
+      "h": 64
     }
   },
   "dismissed": [],
@@ -1218,6 +1296,10 @@
     {
       "id": "core",
       "version": "1.0.0"
+    },
+    {
+      "id": "component-design",
+      "version": "0.1.0"
     }
   ]
 }

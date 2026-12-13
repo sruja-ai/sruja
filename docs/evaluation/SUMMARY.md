@@ -88,6 +88,12 @@ should see; to the rules they are thirty-two services, and twenty-five of its th
 questions are noise. Without it, the three passes read 222 questions and 84 marked noise (38%),
 then 278 and 53 (19%), then 296 and 50 (17%).
 
+Since the third pass the coding agent has been drawn again with the **Component design** pack, on
+13 December: its parts are components and adapters now, and the review asks it 12 questions where
+the third pass was asked 33, 6 of them carrying that pass's mark for noise where 25 did. Nobody
+has judged that drawing; the numbers above are left as they were judged, and
+[its own page](coding-agent.md) says what changed.
+
 The drawings are in [`examples/`](../../examples/), each as the file the app keeps, and a test
 opens every one. The picture on each page is the app's own export of the drawing.
 
