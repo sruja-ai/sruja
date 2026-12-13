@@ -6,6 +6,7 @@ import { callLoop } from './rules/callLoop.ts'
 import { clientReachesStore } from './rules/clientReachesStore.ts'
 import { dbNoBackup } from './rules/dbNoBackup.ts'
 import { dbNoCache } from './rules/dbNoCache.ts'
+import { regionDataLost } from './rules/regionDataLost.ts'
 import { dbNoReplica } from './rules/dbNoReplica.ts'
 import { dualWrite } from './rules/dualWrite.ts'
 import { fileStoreOneCopy } from './rules/fileStoreOneCopy.ts'
@@ -233,6 +234,7 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
     loadBalancerOneInstance,
     statefulService,
     regionStandby,
+    regionDataLost,
     dbNoReplica,
     dbNoBackup,
     fileStoreOneCopy,

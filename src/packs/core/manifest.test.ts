@@ -30,8 +30,13 @@ describe('the questions as the README lists them', () => {
     }
   })
 
-  it('are counted, with the rules that ask them, in the sentence above the table', () => {
-    expect(readme?.toLowerCase()).toContain(`${inWords(rows.length)} questions, from ${inWords(core.rules.length)} rules`.toLowerCase())
+  it('are counted, with the rules that ask them, in the sentence above the table, in the row of the pack and in the line about its folder', () => {
+    const rules = inWords(core.rules.length)!.toLowerCase()
+    const text = readme?.toLowerCase()
+
+    expect(text).toContain(`${inWords(rows.length)!.toLowerCase()} questions, from ${rules} rules`)
+    expect(text).toContain(`and ${rules} rules.`)
+    expect(text).toContain(`and its ${rules} rules, one file each.`)
   })
 })
 
