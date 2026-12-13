@@ -21,6 +21,8 @@ owner asks: class, state and database schema diagrams."
   then its own ([the diagram file](../diagram-file.md)).
 - A diagram is exported as SVG, PNG and Mermaid. A scenario is not.
 - Groups have five kinds: zone, project, network, team and a plain group.
+- The inside of one program is drawn with the Component design pack, in four layers, and a service
+  opens the diagram of its parts ([16](16-component-design.md)).
 
 ## Sequence view
 
@@ -57,8 +59,8 @@ systems.
 
 **The blocks.** A person is a user block, a container is a service, a database or another of core's.
 One block is added: **software system**, for the system in the middle of a context diagram. The
-component level is [the Component design pack](16-component-design.md), which comes before this and
-is that level.
+component level is [the Component design pack](16-component-design.md), which was built before
+this and is that level.
 
 **The review** is asked at every level as it is now, and at the component level as
 [16](16-component-design.md) says: nothing inside one process is asked about timeouts, retries or
@@ -72,16 +74,18 @@ Kinds for groups: **region**, **cluster**, and the zone and network there are, d
 another. A block inside a cluster runs there. The legend already says what each kind is.
 
 Its question, of how traffic moves to a standby and how much data can be lost, is plan 2's task 0.4.
-That waits on the owner's choice between a region as a kind of group and a property on groups. This
-view takes the same answer.
+That was decided on 13 December: a region is a kind of group, and it is asked what moves traffic
+to a standby and how much data is lost when one region takes over. So the region kind is built,
+and the cluster kind is what is left.
 
 ## What the owner decides
 
-1. **The order.** The component pack of [16](16-component-design.md) first: it uses what is built,
-    and mends the evaluation's noisiest result. Then the sequence view, which is the only one here
-    that shows something at a review the app cannot show now, is built from what a scenario already
-    holds, and writes nothing to the file. Then the context and container levels of C4, which are a
-    property and one block. The deployment view last, since it waits on 0.4.
+1. **The order of the rest.** The component pack of [16](16-component-design.md) came first, and
+   is built: it used what was there, and mends the evaluation's noisiest result. Then the sequence
+   view, which is the only one here that shows something at a review the app cannot show now, is
+   built from what a scenario already holds, and writes nothing to the file. Then the context and
+   container levels of C4, which are a property and one block. The deployment view last: its region
+   kind is built, and its cluster kind is not.
 2. **Whether the technology line of a container is wanted** in the first pull request of the levels.
 
 ## Pull requests, one change each
@@ -91,7 +95,7 @@ view takes the same answer.
 3. The level of a diagram: the inspector, the header and the file.
 4. The software system block, and the level below when a diagram is begun for a block. A service
    opens its component diagram as a block opens another diagram today.
-5. The region and cluster kinds, after 0.4.
+5. The cluster kind. The region kind came with 0.4.
 
 ## Done when
 

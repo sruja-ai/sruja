@@ -1,6 +1,8 @@
 # 16. Component design
 
-Proposed on 13 December 2026. Nothing here is built until the owner approves it.
+Proposed and approved on 13 December 2026, and built the same day. What was built, and the four
+places where it is not what is written here or needs the owner's eye, are in
+[the last section](#what-was-built).
 
 From plan 2, task 2.5a: a pack for the inside of one service, with blocks for the parts of one
 program, connections that run inside one process and are never asked about timeouts, retries or
@@ -187,3 +189,57 @@ a service or a job in the middle, and an adapter is neither.
   own diagram.
 - The low gear in core for a store that is cheap to remake. It is the evaluation's second ask, it is
   core's, and three of the six noisy questions left wait on it.
+
+## What was built
+
+Built on 13 December 2026, as [the pull requests above](#pull-requests-one-change-each) have
+them: one pull request for each of the first four, six for the questions, one for the sample, and
+one for the words in the README, the build status and the decisions.
+
+- **The two words on a line.** A connection can say it depends on something, or implements it. A
+  line that says either is written as one that does not wait beside its own word. A version from
+  before the pack opens no file with such a line: the fourth place below says so.
+- **The engine's rule.** Nothing is asked about a line inside one process, or about a stand-in,
+  unless a rule says it asks about the inside of a program.
+- **The pack.** Five blocks, four layers as bands across, and what usually comes next.
+- **The coding agent, drawn again.** It asks 14 where it was asked 38, and 6 carry the
+  evaluation's mark for noise, where 25 did.
+- **The six questions**, each asked as the table above has it.
+- **The sample**, the inside of a booking service, with a circle and a layer reaching below it
+  drawn wrong on purpose. Its page is in the evaluation.
+
+Done when, as measured:
+
+- The coding agent redrawn asks 14 questions where it was asked 38, and 6 carry the mark for
+  noise where 25 did.
+- The sample raises the circle and the layer reaching below it, and nothing it was not drawn with.
+- The other nineteen examples and the trap drawing are asked what they were: 398 questions,
+  before the pack and after it.
+- A file from before opens unchanged. The other half is not met: a line that says it depends, in a
+  file opened by a version from before, does not open as one of the lines that version knows. The
+  fourth place below says what happens instead.
+- Seen in a browser at 1440 by 900 and at 1920 by 1080, in the three themes.
+
+Four places where what was built is not what is written above, or needs the owner's eye:
+
+1. **The sample is the pack's own, in the list of examples**, and not a twenty-first file in
+   `examples/`. The twenty are the systems drawn to judge the app, and this one is drawn wrong
+   on purpose.
+2. **The picture export does not draw the layer bands.** The sample's page says so, and gives each
+   block's layer in a table. The build status already names bands in exported pictures as not done.
+3. **The layer question is asked of a dependency on the very next layer too**, since "one that
+   comes after it" gives no exception. The plan's example, the domain on the infrastructure, is
+   one of them. The sample is drawn with each layer's needs as an interface of its own, which is
+   the drawing the question asks for. A drawing in the more usual style would be asked it of each
+   line from one layer to the next. If only some pairs of layers are to be asked, it is one
+   condition in the rule.
+4. **A version from before opens no file that has a line saying it depends or implements.**
+   "Done when" asks that such a line opens as one of the lines that version knows. The version
+   published before the pack lists the eight words a line may say and allows no other. Tried on its
+   code, it refuses a file with one such line: `edges[0].props.interaction: must be one of "call",
+   "sends", "takes", "reads", "writes", "read-write", "stream", "uses"`. The app writes `call`
+   beside the new word, as it does beside every word, but that version does not get as far as
+   reading it. Nothing built now changes a version already published. The redrawn coding agent is
+   not held back, since none of its lines uses either word. Whether a version is to open a file
+   with a word it does not know, as a plain line and with a warning, so that the next new word
+   costs less, is the owner's decision.
