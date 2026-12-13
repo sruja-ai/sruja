@@ -648,10 +648,10 @@ where it differs from the spec.
   every keyboard shortcut kept working. So Present is on the bar only when there is something to
   play, the row for the layer bands only when the diagram has layers, the small map only when it has
   been switched on, and Fit is on the canvas's own buttons and the 1 key. Two tests hold it: the bar
-  is drawn with at most six buttons, and its sheet lists what it keeps out of sight, each row doing
+  is drawn with at most seven buttons, and its sheet lists what it keeps out of sight, each row doing
   what it says.
-- **The top bar keeps six buttons: the diagram's name, Undo, Redo, Packs, Present and More.** It had
-  fifteen. Under More, with its key beside it: Examples, Download, Export, Select everything,
+- **The top bar kept six buttons, from 7 December until the 13th: the diagram's name, Undo, Redo,
+  Packs, Present and More.** It had fifteen. Under More, with its key beside it: Examples, Download, Export, Select everything,
   Keyboard shortcuts, the four themes side by side, and show or hide for the blocks panel, the review
   panel, the layer bands and the mini-map. The sheet has three pages, and the ? key opens it on the
   shortcuts as it always opened that sheet. A row that does one thing closes the sheet, so the
@@ -764,6 +764,14 @@ where it differs from the spec.
   for Tab; where the review is on show already, it is taken there at once, and nothing is left
   waiting to take it at a later opening. The count of blocks that overlap led to the review
   without showing it, and opens it the same way.
+- **The top bar has a button for the review panel again, since 13 December.** The pass of 7 December
+  put showing and hiding it under More with the other panels, and brought the bar down to six
+  buttons. Since the panels follow the window, a first visit in a window under 1100 wide has the
+  review put away, and the second look at the site found no way to it that could be seen. The
+  questions are what the app is for, so their panel is wanted all the time by the rule above: it is
+  the one panel with a button on the bar, pressed while the panel is on show, and the bar has seven
+  buttons. The row under More stays, as another way to it. The blocks panel keeps its place under
+  More and its own button on the canvas, as before.
 - **The best match of a search comes first.** A name that begins with what was typed, then one with
   a word that begins with it, then one that holds it, then the type, the category, and lastly what
   the block is for. Typing `q` used to offer Service before Queue, because a service answers

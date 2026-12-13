@@ -37,17 +37,26 @@ describe('the top bar', () => {
     shareServiceIs('')
   })
 
-  it('has at most six buttons, with everything a diagram can have on show', () => {
+  it('has at most seven buttons, with everything a diagram can have on show', () => {
     const bar = barButtons(renderToStaticMarkup(<Toolbar />))
 
-    expect(bar.length).toBeLessThanOrEqual(6)
-    expect(bar).toEqual(['Diagrams', 'Undo', 'Redo', 'Packs', 'Present a scenario', 'More'])
+    expect(bar.length).toBeLessThanOrEqual(7)
+    expect(bar).toEqual(['Diagrams', 'Undo', 'Redo', 'Packs', 'Present a scenario', 'Review panel', 'More'])
   })
 
   it('has no Present button when there is nothing to play', async () => {
     await useDiagram.getState().open(model())
 
-    expect(barButtons(renderToStaticMarkup(<Toolbar />))).toEqual(['Diagrams', 'Undo', 'Redo', 'Packs', 'More'])
+    expect(barButtons(renderToStaticMarkup(<Toolbar />))).toEqual(['Diagrams', 'Undo', 'Redo', 'Packs', 'Review panel', 'More'])
+  })
+
+  // The panel can start put away, in a window too narrow for both beside the canvas, so its button is the way to it.
+  it('says with its button whether the review panel is on show', () => {
+    const pressed = () => renderToStaticMarkup(<Toolbar />).match(/<button\b[^>]*aria-label="Review panel"[^>]*>/)?.[0].match(/aria-pressed="(\w+)"/)?.[1]
+
+    expect(pressed()).toBe('true')
+    useUi.setState({ panelOpen: false })
+    expect(pressed()).toBe('false')
   })
 
   it('lists in its More sheet every action it keeps out of sight', () => {
