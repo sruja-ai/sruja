@@ -20,7 +20,7 @@ that is a map.
 
 | When | It answers |
 | --- | --- |
-| More is sent than one share may hold (512 kB). | 413, and keeps nothing. |
+| More is sent than one share may hold (512 kB). | 413, and keeps nothing. Beyond that nothing is read, whatever the sender says is coming. |
 | No word is sent, or another word than the one the share was made with. | 400 or 403. |
 | A browser on a page that was not named in `ALLOWED_ORIGINS` writes to it. | 403. |
 | More than 20 shares are made from one address in a minute. | 429. |
