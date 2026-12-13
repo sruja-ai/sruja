@@ -1,5 +1,5 @@
 import { Background, BackgroundVariant, Controls, MiniMap, ReactFlow, useReactFlow } from '@xyflow/react'
-import type { Connection, NodeChangeset, EdgeChangeset, OnConnect, OnConnectEnd, Viewport } from '@xyflow/react'
+import type { Connection, FitViewOptions, NodeChangeset, EdgeChangeset, OnConnect, OnConnectEnd, Viewport } from '@xyflow/react'
 import { Play } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { DragEvent, MouseEvent as ReactMouseEvent } from 'react'
@@ -333,6 +333,11 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
     return false
   }, [])
 
+  // The fit of the whole diagram: 80 pixels around it, and more at the foot for what stands there. The canvas's own Fit View
+  // button is given it too, for left to itself that button fits with the canvas library's room, 5 per cent, which is less, takes
+  // no account of what stands at the foot, and laid the top of a tall diagram under the play pill.
+  const fitOptions: FitViewOptions = presenting ? roomFor(WHOLE_VIEW) : { padding: withFootRoom(FIT_ROOM), maxZoom: 1 }
+
   return (
     <div
       className={`canvas${overCanvas && draggingType ? ' is-dropping' : ''}${tool !== 'select' ? ` canvas--${tool}` : ''}${recording ? ' canvas--recording' : ''}${presenting ? ' canvas--presenting' : ''}`}
@@ -370,7 +375,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           defaultViewport={defaultViewport}
           fitView={!wasSaved && model.nodes.length > 0}
           // A diagram arrived at through a block while presenting is shown whole, with the room the caption bar needs.
-          fitViewOptions={presenting ? roomFor(WHOLE_VIEW) : { padding: withFootRoom(FIT_ROOM), maxZoom: 1 }}
+          fitViewOptions={fitOptions}
           minZoom={ZOOM_LIMITS.min}
           maxZoom={ZOOM_LIMITS.max}
           deleteKeyCode={presenting ? null : ['Backspace', 'Delete']}
@@ -413,7 +418,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           <Background variant={BackgroundVariant.Dots} gap={24} size={1.25} color="var(--grid-dot)" />
           {/* The controls and the small map are for drawing. A presentation shows the diagram and nothing else.
               The small map is off until it is switched on under More: it takes the corner a diagram often reaches. */}
-          {!presenting && <Controls position="bottom-left" showInteractive={false} />}
+          {!presenting && <Controls position="bottom-left" showInteractive={false} fitViewOptions={fitOptions} />}
           {!presenting && miniMapShown && model.nodes.length > 0 && (
             <MiniMap
               position="bottom-right"

@@ -329,6 +329,11 @@ The brief asked for the simplest option, recorded here.
   behind it, as nothing is shown behind the caption bar. When it is switched on over a diagram that
   was wholly on show, and any of it is now behind it, the view fits the whole diagram again without
   zooming in. A view that was already looking at part of the diagram is left where it is.
+- **The Fit View button of the canvas fits as the `1` key does.** Left to itself, the canvas
+  library's button fitted with 5 per cent of room, where the app's fit leaves 80 pixels and more at
+  the foot for the legend and the small map. So the button showed a diagram larger than the key did,
+  and on a short window it laid the top of a tall diagram under the play pill: at 1920 by 600, two of
+  the lake sample's governance blocks. The button is given the app's fit.
 - **The small map is off until it is switched on**, under More, and that is kept with the other
   preferences. It was drawn from three blocks on, in the corner a diagram often reaches. Once it is
   on it is drawn whenever the diagram has a block, since someone who asked for it should not have to
