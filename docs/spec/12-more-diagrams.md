@@ -55,14 +55,14 @@ beside the diagram's name.
 is outside stands in at the edges, as it does now: at the container level, the person and the other
 systems.
 
-**The blocks.** A person is a user block, a container is a service, a database or another of core's,
-and a component is a service. One block is added: **software system**, for the system in the middle
-of a context diagram.
+**The blocks.** A person is a user block, a container is a service, a database or another of core's.
+One block is added: **software system**, for the system in the middle of a context diagram. The
+component level is [the Component design pack](16-component-design.md), which comes before this and
+is that level.
 
-**The review** is asked at every level as it is now. At the component level that may ask about calls
-inside one process, which would be noise. Three component diagrams are drawn and measured before
-this is built on. If the noise is real, the component level is asked only about what leaves the
-container: its stores and its calls to other systems.
+**The review** is asked at every level as it is now, and at the component level as
+[16](16-component-design.md) says: nothing inside one process is asked about timeouts, retries or
+instances.
 
 **Left out.** The technology line C4 writes under a container's name. It is a note for now.
 
@@ -77,21 +77,21 @@ view takes the same answer.
 
 ## What the owner decides
 
-1. **The order.** The sequence view first is recommended: it is the only one of the three that shows
-    something at a review the app cannot show now, it is built from what a scenario already holds,
-    and it writes nothing to the file. Then the C4 levels, which are a property, one block and a
-    measurement. The deployment view last, since it waits on 0.4.
-2. **The review at the component level**, once the three drawings are measured.
-3. **Whether the technology line of a container is wanted** in the first pull request of the levels.
+1. **The order.** The component pack of [16](16-component-design.md) first: it uses what is built,
+    and mends the evaluation's noisiest result. Then the sequence view, which is the only one here
+    that shows something at a review the app cannot show now, is built from what a scenario already
+    holds, and writes nothing to the file. Then the context and container levels of C4, which are a
+    property and one block. The deployment view last, since it waits on 0.4.
+2. **Whether the technology line of a container is wanted** in the first pull request of the levels.
 
 ## Pull requests, one change each
 
 1. The sequence view in its sheet, from the Flows tab.
 2. Its export to Mermaid, and to SVG and PNG.
 3. The level of a diagram: the inspector, the header and the file.
-4. The software system block, and the level below when a diagram is begun for a block.
-5. The three component drawings and their measurement, and whatever it asks for.
-6. The region and cluster kinds, after 0.4.
+4. The software system block, and the level below when a diagram is begun for a block. A service
+   opens its component diagram as a block opens another diagram today.
+5. The region and cluster kinds, after 0.4.
 
 ## Done when
 
