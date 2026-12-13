@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { noRoomForPanels } from './layout.ts'
+import { noRoomForPanels, paletteLooks } from './layout.ts'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -16,5 +16,40 @@ describe('whether the window has room for both panels', () => {
     // The window was made narrower in the meantime.
     windowNarrow(true)
     expect(noRoomForPanels()).toBe(true)
+  })
+})
+
+describe('how the blocks panel shows its blocks', () => {
+  // Three windows: with room for everything; 1440 wide or narrower, where names beside the diagram and the review leave too
+  // little of the canvas; and too narrow for two panels at all.
+  const wide = { narrow: false, tight: false }
+  const laptop = { narrow: false, tight: true }
+  const phone = { narrow: true, tight: true }
+  // Nothing set by the person, with the right panel open.
+  const nothingSet = { compact: false, namesByHand: false, panelOpen: true }
+
+  it('is with their names where there is room, with the right panel open or closed', () => {
+    expect(paletteLooks(wide, nothingSet)).toBe('names')
+    expect(paletteLooks(wide, { ...nothingSet, panelOpen: false })).toBe('names')
+  })
+
+  it('is icons only while the right panel is open in a window 1440 wide or narrower, and names again with it closed', () => {
+    expect(paletteLooks(laptop, nothingSet)).toBe('icons')
+    expect(paletteLooks(laptop, { ...nothingSet, panelOpen: false })).toBe('names')
+  })
+
+  it('is with their names in such a window once the person has asked for them', () => {
+    expect(paletteLooks(laptop, { ...nothingSet, namesByHand: true })).toBe('names')
+  })
+
+  it('is icons only where the person set the panel to icons, whatever the window', () => {
+    expect(paletteLooks(wide, { ...nothingSet, compact: true })).toBe('icons')
+    expect(paletteLooks(laptop, { ...nothingSet, compact: true, namesByHand: true })).toBe('icons')
+  })
+
+  it('is icons only in a window too narrow for two panels, whatever is set', () => {
+    expect(paletteLooks(phone, nothingSet)).toBe('icons')
+    expect(paletteLooks(phone, { ...nothingSet, panelOpen: false })).toBe('icons')
+    expect(paletteLooks(phone, { ...nothingSet, namesByHand: true })).toBe('icons')
   })
 })

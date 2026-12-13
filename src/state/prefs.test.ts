@@ -57,3 +57,12 @@ describe('the preferences kept from one visit to the next', () => {
     expect(kept).toHaveLength(8)
   })
 })
+
+describe('what is kept for one visit alone', () => {
+  it('is the names asked for in a window that folds the blocks panel away: each visit starts with the panel following the window', () => {
+    const kept = prefsOf({ ...useUi.getState(), paletteNamesByHand: true })
+
+    expect(Object.keys(kept)).toEqual(['theme', 'paletteOpen', 'panelOpen', 'paletteCompact', 'recent', 'legendShown', 'legendInExport', 'miniMapShown'])
+    expect(Object.keys(uiPrefsOf(kept))).not.toContain('paletteNamesByHand')
+  })
+})

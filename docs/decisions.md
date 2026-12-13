@@ -774,6 +774,16 @@ where it differs from the spec.
   how to get a block all the same and offers to show it: it said to drag one from the left, and
   there was nothing there. The width is the fix plan's own, given as one to confirm; 1180 is the
   nearest that the design system holds, and 80 wider.
+- **The blocks panel is a rail of icons while the review panel is open in a window 1440 wide or
+  narrower, since 13 December.** Beside both panels the canvas was 900 across at 1440, and the order
+  example was drawn at 71 per cent. It is 1060 with the panel as a rail, and the example at 87. The
+  fold follows the right panel whatever tab is on show, for following only the Review tab would
+  resize the canvas each time a tab changed. The button in the panel's header shows the names for
+  this visit, and opening the review again does not fold them again; pressed once more, it folds the
+  panel for this visit. The setting kept from before, of icons only, is not written to: the width of
+  a window is not a preference. So a first visit at 1440 and narrower starts with the rail, since the
+  review is open from the start. In the rail there is no search box, as there was not; the header
+  button brings names and search back.
 - **The count of questions in the status line opens the review whenever the review is not on show.**
   With the panels following the window, a first visit in a window under 1100 wide had no review on
   screen and nothing on screen that opened it: the way was under More, in Show and hide, then
