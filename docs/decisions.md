@@ -194,9 +194,11 @@ The brief asked for the simplest option, recorded here.
   twenty shares a minute from one address; and anything without the proof of a person where a check is set up.
   With one half of a check set up and not the other, it keeps nothing and says why.
 - **Cloudflare's Turnstile is the check that a person asked.** Its site key is a variable of the Worker and its
-  secret key a secret. With neither the check is off, which is right on this machine and wrong anywhere else. The
-  Worker has its own address under `workers.dev`, where no rule of Cloudflare's firewall can be set, so the check
-  is the one thing between a script and the bucket.
+  secret key a secret. With neither, the service keeps a share only where every page that may write is on this
+  machine, as it is when the service is tried. Until 13 December it kept a share from anywhere with no check, so a
+  Worker put out before its two keys were set was open to scripts. The Worker has its own address under
+  `workers.dev`, where no rule of Cloudflare's firewall can be set, so the check is the one thing between a script
+  and the bucket.
 - **The service is written to be tried without Cloudflare.** Its whole logic is one function over the part of a
   bucket's interface that it uses. Its tests, and the app's tests that talk to it, run it on a bucket that is a
   map. It was then run in Cloudflare's own runtime on this machine, and the whole round was tried in a browser

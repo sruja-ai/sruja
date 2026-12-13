@@ -26,6 +26,7 @@ that is a map.
 | More than 20 shares are made from one address in a minute. | 429. |
 | The proof of a person is missing or does not hold, where a check is set up. | 403. |
 | Only half of a check is set up. | 503, rather than keep with no check. |
+| No check is set up, and a page that is not on this machine is allowed to write to it. | 503, the same. Without a check it keeps only for this machine. |
 | A share is asked for after its year ran out. | 404, and the share is taken away. |
 
 A word is kept as its digest, so no one with the bucket can read one. A share is given a new year each time it is
@@ -65,8 +66,14 @@ Each step is one command or one setting. Nothing here is written into the reposi
 4. **Keep its secret key as a secret.** `npx wrangler secret put TURNSTILE_SECRET_KEY` asks for it and keeps it out
    of every file. Write its site key into `wrangler.jsonc`, as `TURNSTILE_SITE_KEY`.
 
-   With both, every share is checked. With neither, none is: fine on this machine, and not fine put out, since
-   anything could then fill the bucket by script. With one alone the service keeps nothing and says why.
+   With both, every share is checked. With neither, the service keeps a share only where every page named in
+   `ALLOWED_ORIGINS` is on this machine, as `.dev.vars` has it. Put out with `https://sruja.ai` named, it keeps
+   nothing and says it is not set up completely: without the check, anything could fill the bucket by script. With
+   one alone the service keeps nothing and says why.
+
+   So a Worker that is put out must never name only the pages of this machine. That rule goes by the pages named
+   and not by where a request comes from, and one from nowhere in particular is taken, as one from a terminal is.
+   With such pages named and no keys, a script could keep what it liked.
 5. **Put the Worker out.** `npm run deploy`. It prints the Worker's own address, of the form
    `https://sruja-share.<account>.workers.dev`.
 6. **Tell the app.** In the repository, under Settings → Secrets and variables → Actions → Variables, add

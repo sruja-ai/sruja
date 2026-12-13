@@ -24,6 +24,7 @@ export function fakeShareService(settings: Partial<Env> = {}): { env: Env; objec
       objects.delete(key)
     },
   }
-  const env: Env = { SHARES, ALLOWED_ORIGINS: 'https://sruja.ai', ...settings }
+  // The page the app is run from on this machine: the service is tried from here without the check that a person asked.
+  const env: Env = { SHARES, ALLOWED_ORIGINS: 'http://localhost:5173', ...settings }
   return { env, objects, answer: (input, init) => answer(new Request(input, init), env) }
 }

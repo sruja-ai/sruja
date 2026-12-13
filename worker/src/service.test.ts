@@ -19,7 +19,8 @@ const MADE = Date.UTC(2026, 11, 12, 9, 30)
 
 /** What the bucket holds, so a test can look into it. */
 let store: ReturnType<typeof fakeShareService>['objects']
-const env: Env = { SHARES: undefined!, ALLOWED_ORIGINS: 'https://sruja.ai', SHARE_DAYS: '365' }
+// The page the app is run from on this machine, where the service is tried without a check. Nothing anywhere else is kept without one.
+const env: Env = { SHARES: undefined!, ALLOWED_ORIGINS: 'http://localhost:5173', SHARE_DAYS: '365' }
 
 async function call(method: string, path = `/s/${ID}`, init: { body?: ArrayBuffer; headers?: Record<string, string> } = {}, settings: Env = env): Promise<Response> {
   return answer(new Request(`https://share.example${path}`, { method, ...init }), settings, () => MADE)
@@ -28,6 +29,9 @@ async function call(method: string, path = `/s/${ID}`, init: { body?: ArrayBuffe
 /** A put of the bytes above, with the word unless the headers give another. */
 const put = (init: { body?: ArrayBuffer; headers?: Record<string, string> } = {}, settings: Env = env, path = `/s/${ID}`) =>
   call('PUT', path, { body: new Uint8Array(BYTES).buffer, ...init, headers: { 'X-Sruja-Edit': WORD, ...init.headers } }, settings)
+
+/** A page that is not on this machine, with the check that writing from it needs. */
+const elsewhere = (pages: string): Env => ({ ...env, ALLOWED_ORIGINS: pages, TURNSTILE_SITE_KEY: '0x4AAA', TURNSTILE_SECRET_KEY: '0x4BBB' })
 
 const read = async (settings: Env = env) => [...new Uint8Array(await (await call('GET', `/s/${ID}`, {}, settings)).arrayBuffer())]
 
@@ -178,16 +182,19 @@ describe('the name of a share', () => {
 
 describe('who may use the service', () => {
   it('lets the pages that were named read and write, and tells their browser so', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true }))))
+    const settings = elsewhere('https://sruja.ai')
     const origin = { Origin: 'https://sruja.ai' }
-    expect((await call('GET', `/s/${ID}`, { headers: origin })).headers.get('access-control-allow-origin')).toBe('https://sruja.ai')
+    expect((await call('GET', `/s/${ID}`, { headers: origin }, settings)).headers.get('access-control-allow-origin')).toBe('https://sruja.ai')
 
-    expect((await put({ headers: origin })).status).toBe(201)
+    expect((await put({ headers: { ...origin, 'X-Sruja-Proof': 'a-proof' } }, settings)).status).toBe(201)
   })
 
   it('has several pages that can be named', async () => {
-    const settings = { ...env, ALLOWED_ORIGINS: 'https://sruja.ai, https://sruja-ai.github.io' }
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true }))))
+    const settings = elsewhere('https://sruja.ai, https://sruja-ai.github.io')
 
-    expect((await put({ headers: { Origin: 'https://sruja-ai.github.io' } }, settings)).status).toBe(201)
+    expect((await put({ headers: { Origin: 'https://sruja-ai.github.io', 'X-Sruja-Proof': 'a-proof' } }, settings)).status).toBe(201)
     expect((await call('GET', `/s/${ID}`, { headers: { Origin: 'https://sruja-ai.github.io' } }, settings)).headers.get('access-control-allow-origin')).toBe(
       'https://sruja-ai.github.io',
     )
@@ -217,7 +224,7 @@ describe('who may use the service', () => {
   it('answers what a browser asks before it sends a put or a take-away', async () => {
     const asked = await call('OPTIONS', `/s/${ID}`, {
       headers: { Origin: 'https://sruja.ai', 'Access-Control-Request-Method': 'PUT', 'Access-Control-Request-Headers': 'content-type, x-sruja-edit, x-sruja-proof' },
-    })
+    }, { ...env, ALLOWED_ORIGINS: 'https://sruja.ai' })
 
     expect(asked.status).toBe(204)
     expect(Object.fromEntries([...asked.headers].filter(([name]) => name.startsWith('access-control-')))).toEqual({
@@ -293,6 +300,43 @@ describe('checking that a person asked', () => {
     expect(await made.json()).toEqual({ error: 'setup' })
     expect(store.size).toBe(0)
   })
+
+  // With no check, a script can keep what it likes. That is no matter on this machine, where the service is tried, and nowhere else.
+  it('keeps nothing where no check is set up and a page that is not on this machine may write to it', async () => {
+    const made = await put({}, { ...env, ALLOWED_ORIGINS: 'https://sruja.ai' })
+
+    expect(made.status).toBe(503)
+    expect(await made.json()).toEqual({ error: 'setup' })
+    expect(store.size).toBe(0)
+  })
+
+  it('keeps nothing where no check is set up and one of the pages that may write is not on this machine', async () => {
+    const made = await put({}, { ...env, ALLOWED_ORIGINS: 'http://localhost:5173, https://sruja.ai' })
+
+    expect(made.status).toBe(503)
+    expect(store.size).toBe(0)
+  })
+
+  it('keeps nothing where no check is set up and no page may write', async () => {
+    const made = await put({}, { ...env, ALLOWED_ORIGINS: '' })
+
+    expect(made.status).toBe(503)
+    expect(store.size).toBe(0)
+  })
+
+  it('keeps, where no check is set up, for the pages on this machine alone', async () => {
+    // The pages that may write, and one of them writing.
+    const pages = [
+      ['http://localhost:5173', 'http://localhost:5173'],
+      ['http://127.0.0.1:5173', 'http://127.0.0.1:5173'],
+      ['http://[::1]:5173', 'http://[::1]:5173'],
+      ['http://localhost:5173, http://127.0.0.1:5173', 'http://127.0.0.1:5173'],
+    ] as const
+    for (const [named, origin] of pages) {
+      expect((await put({ headers: { Origin: origin } }, { ...env, ALLOWED_ORIGINS: named })).status, named).toBe(201)
+      store.clear()
+    }
+  })
 })
 
 describe('how often a share may be made', () => {
@@ -321,7 +365,7 @@ describe('how often a share may be made', () => {
 
 describe('what the service says of itself', () => {
   it('tells a page whether it asks for proof, and what it allows', async () => {
-    const back = await call('GET', '/config', { headers: { Origin: 'https://sruja.ai' } }, { ...env, TURNSTILE_SITE_KEY: '0x4AAA', TURNSTILE_SECRET_KEY: '0x4BBB' })
+    const back = await call('GET', '/config', { headers: { Origin: 'https://sruja.ai' } }, elsewhere('https://sruja.ai'))
 
     expect(await back.json()).toEqual({ turnstile: '0x4AAA', maxBytes: MOST, days: 365 })
     expect(back.headers.get('access-control-allow-origin')).toBe('https://sruja.ai')

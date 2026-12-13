@@ -1,4 +1,4 @@
-import { EDIT_HEADER, PROOF_HEADER, SHARE_DAYS, SHARE_ID, SHARE_MAX_BYTES, SHARE_WORD } from '../../src/io/shareProtocol.ts'
+import { EDIT_HEADER, PROOF_HEADER, SHARE_DAYS, SHARE_ID, SHARE_MAX_BYTES, SHARE_WORD, onThisMachine } from '../../src/io/shareProtocol.ts'
 
 /*
  * The share service: one Worker in front of one bucket, and nothing else. It keeps sealed bytes under a name the
@@ -21,7 +21,10 @@ export type Env = {
   /** The pages that may use this service from a browser, one origin each, separated by commas. */
   ALLOWED_ORIGINS?: string
   SHARE_DAYS?: string
-  /** The two halves of the check that a person asked. With both, every put is checked. With neither, none is. With one, nothing is kept. */
+  /**
+   * The two halves of the check that a person asked. With both, every put is checked. With neither, a put is kept only
+   * where every page that may write is on this machine. With one, nothing is kept.
+   */
   TURNSTILE_SITE_KEY?: string
   TURNSTILE_SECRET_KEY?: string
 }
@@ -91,6 +94,8 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   const secret = env.TURNSTILE_SECRET_KEY ?? ''
   if (site === '' || secret === '') {
     if (site !== secret) return reply(503, allowed, { error: 'setup' })
+    // With no check a script can keep what it likes. That is no matter on this machine, where the service is tried, and nowhere else.
+    if (!forThisMachine(env)) return reply(503, allowed, { error: 'setup' })
   } else if (!(await proves(request.headers.get(PROOF_HEADER), from, secret))) {
     return reply(403, allowed, { error: 'proof' })
   }
@@ -114,6 +119,12 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
 function allowedFrom(request: Request, env: Env): Allowed {
   const origin = request.headers.get('Origin')
   return origin && (env.ALLOWED_ORIGINS ?? '').split(',').some((named) => named.trim() === origin) ? { origin } : null
+}
+
+/** Whether the service is run for this machine alone, as it is to be tried: at least one page may write to it, and every one is on it. */
+function forThisMachine(env: Env): boolean {
+  const pages = (env.ALLOWED_ORIGINS ?? '').split(',').filter((named) => named.trim() !== '')
+  return pages.length > 0 && pages.every(onThisMachine)
 }
 
 function checked(env: Env): boolean {
