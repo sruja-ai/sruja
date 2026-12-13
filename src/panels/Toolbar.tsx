@@ -1,7 +1,8 @@
-import { Play, Redo2, Undo2 } from 'lucide-react'
+import { PanelRightClose, PanelRightOpen, Play, Redo2, Undo2 } from 'lucide-react'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { playableOf, present } from '../state/playback.ts'
+import { useUi } from '../state/ui.ts'
 import { DiagramsMenu } from './DiagramsMenu.tsx'
 import { IconButton } from './IconButton.tsx'
 import { MoreMenu } from './MoreMenu.tsx'
@@ -9,12 +10,14 @@ import { PacksMenu } from './PacksMenu.tsx'
 
 /**
  * The bar across the top: the app, the open diagram, and what is wanted all the time: stepping back and forward,
- * the packs, and presenting. Everything else is under More, so the bar stays quiet. The tools are on the canvas itself.
+ * the packs, presenting, and the review panel. Everything else is under More, so the bar stays quiet. The tools are
+ * on the canvas itself.
  */
 export function Toolbar() {
   const canUndo = useDiagram((state) => state.history.past.length > 0)
   const canRedo = useDiagram((state) => state.history.future.length > 0)
   const playable = useDiagram((state) => playableOf(state.model).length)
+  const panelOpen = useUi((state) => state.panelOpen)
 
   return (
     <header className="topbar">
@@ -42,6 +45,11 @@ export function Toolbar() {
             <Play size={16} />
           </IconButton>
         )}
+        {/* The review panel has a button of its own, as the blocks panel has on the canvas. In a window too narrow for
+            both beside the canvas it starts put away, and the questions are what the app is for. */}
+        <IconButton label="Review panel" pressed={panelOpen} onClick={() => useUi.getState().togglePanel()}>
+          {panelOpen ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}
+        </IconButton>
         <MoreMenu />
       </div>
     </header>
