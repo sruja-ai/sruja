@@ -455,6 +455,16 @@ The brief asked for the simplest option, recorded here.
 - **Under 900 pixels wide the blocks panel is an icon rail and the review panel floats over the
   canvas.** Under 980 the toolbar wraps onto a second line. The play button and the small map move
   out from under the floating panel.
+- **The actions of the top bar stand at the right on its second row too, since 13 December.**
+  Under 980 the bar wraps, and a line's only thing is put at its start. So the actions began the
+  second row at the left, and in a window 390 wide the More button stood 187 from its right edge.
+  The sheet under More hangs from its button and is 340 wide: it began 137 off the left of the
+  window, and with it the names of every row, so that nothing under More could be reached on a
+  phone-sized window. The actions now stand at the right on that row, as the tools of a talk do,
+  and no sheet is wider than the window less a margin at each side, so it opens whole from 320
+  wide. The sheet under Packs and the list of diagrams are wider than the room under their
+  buttons, and in a window 390 wide the first still begins 56 off the left and the second ends 24
+  off the right: where a sheet opens in so narrow a window is left for the owner to say.
 - **A block brings its size as measured every time the canvas is drawn.** React Flow forgets what it
   measured of a block, and leaves its connections off, whenever a block is drawn again without a
   size, until a frame is drawn and it is measured anew. The size is the model's, so there is nothing

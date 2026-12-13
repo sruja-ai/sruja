@@ -60,12 +60,17 @@ guidelines unless another section is named.
   for. The link itself is built, and opens the diagram as the app always opens one. A picture asked
   for at three times is kept to 8192 pixels on a side, the most a canvas gives in Chrome and Firefox,
   so a wide drawing comes out at less than three times and the sheet does not say so.
-- **On a window narrow enough for the top bar to wrap, the sheet under More is pushed off the left of the
-  window.** At 390 wide, with a diagram called "video-meeting (2)", the bar takes two rows, the More button lands
-  near the middle, and the sheet keeps its 340 pixels under it: 171 of them are off the window, and with them the
-  names of every row. It was so before sharing, and was found on 12 December while trying Share on a phone-sized
-  window. Share is under More, so it cannot be reached there. At 414 wide, with the same diagram, the bar is on
-  one row and the sheet is whole.
+- **On a window narrow enough for the top bar to wrap, the sheet under More was pushed off the left of the
+  window. Built since 13 December; [the decisions](decisions.md#canvas) say how.** At 390 wide, with a
+  diagram called "video-meeting (2)", the bar takes two rows. The actions began the second row at the left,
+  so the More button landed near the middle, and the sheet kept its 340 pixels under it: 137 of them were
+  off the window, and with them the names of every row. It was so before sharing, and was found on 12
+  December while trying Share on a phone-sized window. Share is under More, so it could not be reached
+  there. The sheet opens whole now, from 320 wide.
+- **The sheet under Packs and the list of diagrams still open off the window at that width.** Each is wider
+  than the room under its button: at 390 wide the first begins 56 off the left of the window and the
+  second ends 24 off the right. Where a sheet opens in a window that narrow is a choice about phones,
+  left for the owner.
 - **A phone-sized window, tried on 13 December with a mouse, since a hidden browser cannot be given
   touch.** A first visit is the canvas alone. Once the blocks panel is shown by hand it is a rail of
   icons with a button of its own to hide it, and a click on the rail adds a block without covering

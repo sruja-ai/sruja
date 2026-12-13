@@ -73,4 +73,17 @@ describe('the layout of the app shell', () => {
     expect(givenUp).toBeDefined()
     expect(guideHidden).toBeNull()
   })
+
+  it('keeps the actions of the top bar at the right where it wraps, so that the sheet under More opens inside the window', () => {
+    // Found by hand at 390 wide, with a diagram called "video-meeting (2)": the bar took two rows, and the actions began the second
+    // one at the left, where a line's only thing stands. The More button stood 187 from the right edge of the window, and its sheet,
+    // 340 wide and hung from that button, began 137 off the left of the window, taking the names of every row with it.
+    const wraps = sheet?.slice(sheet.indexOf('@media (width < 980px) {\n  .app {')) ?? ''
+    expect(wraps).toMatch(/\.topbar__actions\s*\{[^}]*margin-left:\s*auto;/)
+  })
+
+  it('lets no sheet be wider than the window, less a margin at each side', () => {
+    // The sheet under More is 340 wide. Right under its button, in a window 320 wide, it would still stand 20 past the left.
+    expect(sheet?.match(/\.popover\s*\{[^}]*max-width:\s*calc\(100vw - var\(--space-24\)\);/)?.[0]).toBeDefined()
+  })
 })
