@@ -17,6 +17,16 @@ export const SHARE_ID = /^[A-Za-z0-9_-]{16}$/
 /** The word that changes a share: thirty-two bytes, written the same way. */
 export const SHARE_WORD = /^[A-Za-z0-9_-]{43}$/
 
+/** True for an address on this machine, where the service is run to be tried and nothing is at stake. */
+export const onThisMachine = (address: string): boolean => {
+  try {
+    const { hostname } = new URL(address)
+    return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]'
+  } catch {
+    return false
+  }
+}
+
 /** The most one share may hold, sealed. A diagram of forty blocks comes to 30 kB. */
 export const SHARE_MAX_BYTES = 512 * 1024
 

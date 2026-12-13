@@ -1,5 +1,5 @@
 import { KEY_AS_LINK, freshLinkText } from './shareCrypto.ts'
-import { EDIT_HEADER, PROOF_HEADER, SHARE_ID, sharePath } from './shareProtocol.ts'
+import { EDIT_HEADER, PROOF_HEADER, SHARE_ID, onThisMachine, sharePath } from './shareProtocol.ts'
 
 /*
  * The app's side of sharing: the shape of a link, and what is said to the share service. A link carries the name of a
@@ -29,9 +29,8 @@ export function shareServiceIs(at: string | null): void {
 export function sharingOn(at: string = service): boolean {
   if (at === '' || typeof globalThis.crypto?.subtle === 'undefined') return false
   try {
-    const { protocol, hostname } = new URL(at)
-    const here = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]'
-    return protocol === 'https:' || (protocol === 'http:' && here)
+    const { protocol } = new URL(at)
+    return protocol === 'https:' || (protocol === 'http:' && onThisMachine(at))
   } catch {
     return false
   }
