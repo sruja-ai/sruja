@@ -28,6 +28,14 @@ A browser-based, no-install canvas where you draw a cloud backend system from bu
 | `06-animation-and-scenarios.md` | Proposed extension of the flows: motion vocabulary, playing a scenario, recording one, what-if variants, accessibility | Animation and scenarios |
 | `07-linked-diagrams.md` | Partly built: a block or a group opens another diagram as a whole page, a selection moves to a diagram of its own, presenting across diagrams; the section modal and presenting aids are proposed | Linked diagrams, Presentation across diagrams, Stories L.1 to L.7 |
 | `08-evaluation.md` | Proposed: draw eleven real systems, record what happens, fix, report | Systems, Measures, The loop, Stories E.1 to E.3 |
+| `09-auto-layout.md` | Proposed on 13 December 2026, for approval: a diagram tidied when the person asks, and elkjs or dagre | Tidy diagram |
+| `10-custom-blocks.md` | Proposed, for approval: block types defined in the app and saved with the diagram | Custom blocks |
+| `11-common-blocks.md` | Proposed, for approval: API gateway, CDN, search index, event log and identity provider in core | Common blocks in core |
+| `12-more-diagrams.md` | Proposed, for approval: a sequence view read from a scenario, C4 levels and a deployment view | Three more kinds of diagram |
+| `13-cloud-packs.md` | Proposed, for approval: packs for AWS and Azure, each name checked against the provider's documentation | Cloud packs |
+| `14-numbers.md` | Proposed, for approval: four numbers on blocks and connections, and questions from them | Numbers on blocks and connections |
+
+Nothing in `09` to `14` is built until the owner approves it. Each ends with what the owner decides.
 
 Where a document refers to a section by name, the last column says which file holds it.
 

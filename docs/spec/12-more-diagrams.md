@@ -1,0 +1,104 @@
+# 12. Three more kinds of diagram
+
+Proposed on 13 December 2026. Nothing here is built until the owner approves it, and the order is
+the owner's.
+
+From plan 2, task 2.4: "**C4 levels:** person, software system, container, component, using the
+existing 'opens another diagram' link between levels. **Sequence view:** generated from an existing
+flow (its steps already name connections), shown as lifelines. Export to SVG and Mermaid.
+**Deployment view:** regions, zones, clusters and networks as group kinds. Not planned unless the
+owner asks: class, state and database schema diagrams."
+
+## What there is now
+
+- A block or a group opens another diagram, with the way back in the header. Beginning a diagram
+  for a block opens it with what feeds the block on the left, what it feeds on the right, and an
+  empty frame for its parts ([decisions](../decisions.md#another-diagram)). This is a step down a
+  level, without the levels named.
+- A scenario is a list of steps. Each step has a line to read and names a connection, which a dot
+  travels along while both of its blocks light; or names blocks; or holds steps that play at the
+  same time; or shows blocks as out of action. A variant plays another scenario's steps up to one,
+  then its own ([the diagram file](../diagram-file.md)).
+- A diagram is exported as SVG, PNG and Mermaid. A scenario is not.
+- Groups have five kinds: zone, project, network, team and a plain group.
+
+## Sequence view
+
+**Shown.** Under a scenario on the Flows tab, **Show as a sequence** opens a sheet with the
+scenario drawn as lifelines.
+
+- One lifeline for each block the scenario touches, in the order of first appearance.
+- Each step: its line to read, and under it an arrow from the block at the tail of its connection
+  to the block at its head. A line that waits for an answer is a full arrow. One that sends, takes
+  or streams is dashed.
+- A step that names blocks and no connection is a note across them. Steps that play at the same
+  time are boxed side by side. Blocks out of action are crossed from that step on.
+- A step that goes into another diagram is a box of its own, with the diagram's name.
+
+**Exported.** Mermaid, as a `sequenceDiagram`: the blocks as participants, the arrows, `Note over`
+for notes, `par` for steps at the same time. A variant is exported with the steps it shares, and a
+note where it branches. SVG from the app's own writer, as the diagram is, and PNG from that.
+
+**Not kept.** Nothing is written to the file. The sequence is read from the scenario each time, so
+it cannot disagree with it.
+
+**Left out.** Playing it, as the canvas plays a scenario: the talk stays on the canvas. Editing a
+step from the sequence view. Bars for how long a block is busy. A block that calls itself.
+
+## C4 levels
+
+**A level for each diagram.** One of system context, containers, components, or none. It is set with
+nothing selected, in the inspector, and is written in the file with the diagram. The header shows it
+beside the diagram's name.
+
+**Going down a level.** Beginning a diagram for a block gives the new diagram the level below. What
+is outside stands in at the edges, as it does now: at the container level, the person and the other
+systems.
+
+**The blocks.** A person is a user block, a container is a service, a database or another of core's,
+and a component is a service. One block is added: **software system**, for the system in the middle
+of a context diagram.
+
+**The review** is asked at every level as it is now. At the component level that may ask about calls
+inside one process, which would be noise. Three component diagrams are drawn and measured before
+this is built on. If the noise is real, the component level is asked only about what leaves the
+container: its stores and its calls to other systems.
+
+**Left out.** The technology line C4 writes under a container's name. It is a note for now.
+
+## Deployment view
+
+Kinds for groups: **region**, **cluster**, and the zone and network there are, drawn inside one
+another. A block inside a cluster runs there. The legend already says what each kind is.
+
+Its question, of how traffic moves to a standby and how much data can be lost, is plan 2's task 0.4.
+That waits on the owner's choice between a region as a kind of group and a property on groups. This
+view takes the same answer.
+
+## What the owner decides
+
+1. **The order.** The sequence view first is recommended: it is the only one of the three that shows
+    something at a review the app cannot show now, it is built from what a scenario already holds,
+    and it writes nothing to the file. Then the C4 levels, which are a property, one block and a
+    measurement. The deployment view last, since it waits on 0.4.
+2. **The review at the component level**, once the three drawings are measured.
+3. **Whether the technology line of a container is wanted** in the first pull request of the levels.
+
+## Pull requests, one change each
+
+1. The sequence view in its sheet, from the Flows tab.
+2. Its export to Mermaid, and to SVG and PNG.
+3. The level of a diagram: the inspector, the header and the file.
+4. The software system block, and the level below when a diagram is begun for a block.
+5. The three component drawings and their measurement, and whatever it asks for.
+6. The region and cluster kinds, after 0.4.
+
+## Done when
+
+- A scenario with steps of every kind is shown as a sequence, and its Mermaid opens in a Mermaid
+  renderer with nothing lost but its exact places. Seen at 1440 by 900 and at 1920 by 1080, in the
+  three themes.
+- A diagram has its level, keeps it through a save and a share link, and a diagram begun for a block
+  has the level below.
+- The twenty examples and the trap drawing are asked what they were.
+- Files from before open unchanged.
