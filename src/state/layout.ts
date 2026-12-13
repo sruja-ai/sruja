@@ -14,6 +14,11 @@ function holds(query: string): boolean {
   return typeof window.matchMedia === 'function' && window.matchMedia(query).matches
 }
 
+/** True if, as the window is now, there is no room for both panels beside the canvas. Asked once, where the answer is wanted at a moment and not followed. */
+export function noRoomForPanels(): boolean {
+  return holds(NO_ROOM_FOR_PANELS)
+}
+
 /** True while the window is as `query` says. Follows the window as it changes. */
 function useWindowQuery(query: string): boolean {
   const [held, setHeld] = useState(() => holds(query))

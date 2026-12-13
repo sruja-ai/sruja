@@ -741,9 +741,12 @@ where it differs from the spec.
   ignored until its box is back.
 - **A panel nobody has decided about follows the window.** In a window under 1100 wide both panels
   start put away. With both beside it the canvas is 560 across at most there, and a drawing of nine
-  blocks opened at 25 per cent in a window 1017 wide, at 69 with the panels hidden. A panel the
-  person has shown or hidden by hand is kept, each one apart, and is as they left it in every
-  window; the other goes on following the window as it is made wider and narrower. Only what was
+  blocks opened at 25 per cent in a window 1017 wide, at 69 with the panels hidden. Whether it is
+  that narrow is asked of the window again when the saved diagrams have come in, and not only when
+  the page first drew. Reading them can take a moment, and a window made narrower meanwhile came up
+  with both panels over a canvas with no room for them. A panel the person has shown or hidden by
+  hand is kept, each one apart, and is as they left it in every window; the other goes on following
+  the window as it is made wider and narrower. Only what was
   decided by hand is kept. Until now both were written to the save with any other change, so a
   choice could not be told from the starting state, and a panel put away by the app would have been
   read back as one the person put away. While the blocks panel is put away, the empty canvas says

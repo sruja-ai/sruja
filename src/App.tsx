@@ -14,7 +14,7 @@ import { StatusBar } from './panels/StatusBar.tsx'
 import { Toasts } from './panels/Toasts.tsx'
 import { Toolbar } from './panels/Toolbar.tsx'
 import { useDiagrams } from './state/diagrams.ts'
-import { useNoRoomForPanels } from './state/layout.ts'
+import { noRoomForPanels, useNoRoomForPanels } from './state/layout.ts'
 import { useSaving } from './state/saving.ts'
 import { prefsOf, uiPrefsOf } from './state/prefs.ts'
 import { useDiagram } from './state/store.ts'
@@ -52,7 +52,10 @@ export function App() {
     let live = true
     void startup.then(async (result) => {
       if (!live) return
-      useUi.setState(uiPrefsOf(result.prefs, noRoom))
+      // The window as it is now, and not as it was when this page first drew. The saved diagrams can take a moment to
+      // come in, and the person may have made the window narrower or wider meanwhile. This effect runs once, so the
+      // width it was given at first draw is not the one to go by.
+      useUi.setState(uiPrefsOf(result.prefs, noRoomForPanels()))
       const { prefs: _preferences, ...open } = result
       useDiagrams.getState().adopt(open)
       // A link that was followed is opened before anything is shown: its diagram is what the person came for.
