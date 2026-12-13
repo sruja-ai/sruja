@@ -1,5 +1,10 @@
 # Sruja
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/sruja-logo-dark.svg">
+  <img src="docs/brand/sruja-logo.svg" alt="Sruja" width="240">
+</picture>
+
 [![Check](https://github.com/sruja-ai/sruja/actions/workflows/ci.yml/badge.svg)](https://github.com/sruja-ai/sruja/actions/workflows/ci.yml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#licence)
 
