@@ -1,13 +1,14 @@
 import { useViewport } from '@xyflow/react'
 import { CircleCheck, CircleDashed, CloudOff, ExternalLink } from 'lucide-react'
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
+import type { MouseEvent } from 'react'
 import { counted } from '../model/notes.ts'
 import { toolShortcut } from '../canvas/toolKeys.ts'
 import { overlappingIds } from '../model/overlaps.ts'
 import { useOverlaps } from '../state/overlaps.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
-import type { SavedState } from '../state/ui.ts'
+import type { SavedState, UiState } from '../state/ui.ts'
 
 /*
  * The two places outside the app worth going to from it. Both are the one repository, which holds the documentation with
@@ -19,9 +20,12 @@ const REPOSITORY = {
   source: 'https://github.com/sruja-ai/sruja',
 } as const
 
+/** Whether the side panel, where it is on show, is showing the review. */
+const showsReview = (state: Pick<UiState, 'panelOpen' | 'tab'>): boolean => state.panelOpen && state.tab === 'review'
+
 /**
  * The line under the canvas: how the last save went, what is in the diagram, how it is being looked at, and the way to the
- * rest of the project.
+ * rest of the project. While the review is not on show, its count of questions is the way to the review from here.
  */
 export function StatusBar() {
   const model = useDiagram((state) => state.model)
@@ -37,8 +41,36 @@ export function StatusBar() {
   const legendShown = useUi((state) => state.legendShown)
   const linkFrom = useUi((state) => state.linkFrom)
   const linkFromName = useDiagram((state) => (linkFrom === null ? null : (state.model.nodes.find((node) => node.id === linkFrom)?.name ?? linkFrom)))
+  const reviewShowing = useUi(showsReview)
+  // Set when the keys open the review from the line, so that the focus follows once the review is on screen.
+  const focusReview = useRef(false)
 
   const others = packs.slice(1)
+
+  // The review panel stands above the line and past every block on the canvas for Tab, so when the keys open it from
+  // here the focus is taken to it. The panel is drawn in the same moment, and looked for after that.
+  useEffect(() => {
+    if (!reviewShowing || !focusReview.current) return
+    focusReview.current = false
+    document.getElementById('tab-review')?.focus()
+  }, [reviewShowing])
+
+  // A click has a count of the clicks behind it, and one made by the keys has none.
+  const toReview = (event: MouseEvent<HTMLButtonElement>) => {
+    const byKeys = event.detail === 0
+    const ui = useUi.getState()
+    const showing = showsReview(ui)
+    ui.showReview()
+    // Where the review is on show already, nothing opens for the effect above to see, so the focus is taken now. Nothing
+    // is left waiting: it would take the focus at the next opening by hand.
+    if (showing) {
+      if (byKeys) document.getElementById('tab-review')?.focus()
+      return
+    }
+    focusReview.current = byKeys
+  }
+
+  const said = count(questions, 'question')
 
   return (
     <footer className="statusbar" role="group" aria-label="Status">
@@ -47,16 +79,29 @@ export function StatusBar() {
         <span className="statusbar__counts">
           {count(tally.blocks, 'block')}
           {tally.notes > 0 && ` · ${count(tally.notes, 'note')}`} · {count(model.edges.length, 'connection')} ·{' '}
-          <span className={questions > 0 ? 'statusbar__questions' : undefined}>{count(questions, 'question')}</span>
+          {/* While the review is not on show, its count is the way to it from the line. In a window too narrow for both
+              panels they start put away, and nothing else on screen opens the review. */}
+          {reviewShowing ? (
+            <span className={questions > 0 ? 'statusbar__questions' : undefined}>{said}</span>
+          ) : (
+            <button
+              type="button"
+              className={questions > 0 ? 'statusbar__count statusbar__questions' : 'statusbar__count'}
+              title="The questions the review asks. Click to see them."
+              onClick={toReview}
+            >
+              {said}
+            </button>
+          )}
         </span>
         {overlapped.size > 0 && (
           <button
             type="button"
             className="statusbar__overlaps"
             title="They sit on top of each other, so part of them is hidden. Click to see them."
-            onClick={() => {
+            onClick={(event) => {
               useUi.getState().select({ nodes: [...overlapped] }, { keepTab: true })
-              useUi.getState().setTab('review')
+              toReview(event)
             }}
           >
             {count(overlapped.size, 'block')} overlap

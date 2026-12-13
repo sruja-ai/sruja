@@ -15,6 +15,12 @@ import { StatusBar } from './StatusBar.tsx'
 /** What the line says, without its markup. */
 const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
 
+/** How the count of questions is drawn: as a button or as plain words, and what it says. */
+function questionCount(html: string) {
+  const element = html.match(/<(?<what>button|span)\b[^>]*>(?<said>\d+ questions?)<\/\1>/)
+  return element ? { what: element.groups?.what, said: element.groups?.said } : null
+}
+
 describe('the status line', () => {
   beforeEach(async () => {
     useDiagram.setState(createInitialState(), true)
@@ -56,5 +62,32 @@ describe('the status line', () => {
       { href: 'https://github.com/sruja-ai/sruja#use-it', attributes: expect.stringContaining('target="_blank" rel="noopener noreferrer"'), said: 'Documentation (opens in a new tab)' },
       { href: 'https://github.com/sruja-ai/sruja', attributes: expect.stringContaining('target="_blank" rel="noopener noreferrer"'), said: 'Source code (opens in a new tab)' },
     ])
+  })
+
+  it('makes the count of questions a button while the review is not on show, since it is the way to the review from the line', () => {
+    // Both panels put away, as they start in a window under 1100 wide, where nothing else on screen leads to the review.
+    useUi.setState({ panelOpen: false, paletteOpen: false })
+
+    expect(questionCount(renderToStaticMarkup(<StatusBar />))).toEqual({ what: 'button', said: expect.stringMatching(/^\d+ questions?$/) })
+  })
+
+  it('makes it a button too while the panel shows another tab', () => {
+    useUi.setState({ panelOpen: true, tab: 'properties' })
+
+    expect(questionCount(renderToStaticMarkup(<StatusBar />))?.what).toBe('button')
+  })
+
+  it('leaves it as plain words while the review is on show, since then there is nothing to open', () => {
+    useUi.setState({ panelOpen: true, tab: 'review' })
+
+    expect(questionCount(renderToStaticMarkup(<StatusBar />))).toEqual({ what: 'span', said: expect.stringMatching(/^\d+ questions?$/) })
+  })
+
+  it('says what the button does when a pointer rests on it, as the other count of the line that is a button does', () => {
+    useUi.setState({ panelOpen: false })
+
+    const button = renderToStaticMarkup(<StatusBar />).match(/<button\b[^>]*>\d+ questions?<\/button>/)?.[0]
+
+    expect(button).toMatch(/title="[^"]+"/)
   })
 })

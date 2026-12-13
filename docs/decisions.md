@@ -750,6 +750,20 @@ where it differs from the spec.
   how to get a block all the same and offers to show it: it said to drag one from the left, and
   there was nothing there. The width is the fix plan's own, given as one to confirm; 1180 is the
   nearest that the design system holds, and 80 wider.
+- **The count of questions in the status line opens the review whenever the review is not on show.**
+  With the panels following the window, a first visit in a window under 1100 wide had no review on
+  screen and nothing on screen that opened it: the way was under More, in Show and hide, then
+  "Show the review panel". A second look at the site, before it was called ready, clicked "8
+  questions" at the foot of the window and got nothing; tried here on a first visit with the
+  example loaded, the count read 9, and a click on it changed nothing. Now, while the review is
+  not on show, on another tab or put away, the count is a button that shows the review on its
+  questions; with the review on screen it is plain words, as it has nothing to open. Where that
+  meant showing the panel, the panel is the person's own from then on, as under More; where the
+  panel was on show already, it is only turned to its questions. Opened with the keys, the focus
+  goes to the Review tab, since the panel stands above the line and past every block on the canvas
+  for Tab; where the review is on show already, it is taken there at once, and nothing is left
+  waiting to take it at a later opening. The count of blocks that overlap led to the review
+  without showing it, and opens it the same way.
 - **The best match of a search comes first.** A name that begins with what was typed, then one with
   a word that begins with it, then one that holds it, then the type, the category, and lastly what
   the block is for. Typing `q` used to offer Service before Queue, because a service answers

@@ -98,6 +98,27 @@ describe('the panel state', () => {
     expect([now().paletteOpen, now().panelOpen]).toEqual([true, false])
   })
 
+  it('shows the review on its questions from somewhere else, and takes it from then on as the person\u2019s own', () => {
+    useUi.setState({ paletteOpen: false, panelOpen: false, tab: 'properties', panelsChosen: { palette: false, panel: false } })
+
+    now().showReview()
+    expect([now().panelOpen, now().tab, now().panelsChosen]).toEqual([true, 'review', { palette: false, panel: true }])
+
+    // Shown by hand now, so it stays when the window is too narrow for it.
+    now().followWindow(true)
+    expect([now().paletteOpen, now().panelOpen]).toEqual([false, true])
+  })
+
+  it('only turns a review panel that is already on show to its questions, which is no decision to keep it shown', () => {
+    useUi.setState({ paletteOpen: true, panelOpen: true, tab: 'properties', panelsChosen: { palette: false, panel: false } })
+
+    now().showReview()
+    expect([now().panelOpen, now().tab, now().panelsChosen]).toEqual([true, 'review', { palette: false, panel: false }])
+
+    now().followWindow(true)
+    expect([now().paletteOpen, now().panelOpen]).toEqual([false, false])
+  })
+
   it('remembers the blocks used lately, most recent first, and only a handful of them', () => {
     for (const type of ['queue', 'database', 'service', 'cache', 'queue', 'externalSystem', 'loadBalancer', 'database', 'cache']) now().noteUsed(type)
 

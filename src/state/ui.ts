@@ -144,6 +144,8 @@ export type UiState = {
   togglePalette: () => void
   /** Shows or hides the review panel, which is then the person's own choice. */
   togglePanel: () => void
+  /** Shows the review panel on its questions. Where that meant showing the panel, it is then the person's own choice. */
+  showReview: () => void
   /** Puts away each panel the person has said nothing about when the window is too narrow for it (`narrow`), and shows them again when it is not. */
   followWindow: (narrow: boolean) => void
   /** Hides both side panels for a clean canvas. Pressed again, it brings back the ones that were open. */
@@ -242,6 +244,8 @@ export const useUi = create<UiState>()((set) => ({
   setTab: (tab) => set({ tab }),
   togglePalette: () => set((state) => ({ paletteOpen: !state.paletteOpen, panelsChosen: { ...state.panelsChosen, palette: true } })),
   togglePanel: () => set((state) => ({ panelOpen: !state.panelOpen, panelsChosen: { ...state.panelsChosen, panel: true } })),
+  showReview: () =>
+    set((state) => ({ panelOpen: true, tab: 'review', panelsChosen: state.panelOpen ? state.panelsChosen : { ...state.panelsChosen, panel: true } })),
   toggleAllPanels: () =>
     set((state) => {
       const chosen = { palette: true, panel: true }
