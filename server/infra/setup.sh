@@ -93,13 +93,19 @@ gcloud firestore indexes fields update diagramJson \
   --async || true
 
 say "Firestore rules: deny every client (only Cloud Run writes)"
-# The rules file is applied with the Firebase CLI or console; print the path so the owner cannot miss it.
-echo "Apply server/firestore.rules (deny all) in the Firebase console or with:"
-echo "  firebase deploy --only firestore:rules --project=${PROJECT_ID}"
+# firebase.json sits beside firestore.rules. The CLI must be run from `server/` or it will not find that file.
+SERVER_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 if command -v firebase >/dev/null 2>&1; then
-  firebase deploy --only firestore:rules --project="${PROJECT_ID}" --non-interactive || {
-    echo "firebase deploy did not run. Apply server/firestore.rules by hand."
+  (cd "${SERVER_DIR}" && firebase deploy --only firestore:rules --project="${PROJECT_ID}" --non-interactive) || {
+    echo "firebase deploy did not run. Apply server/firestore.rules by hand (deny all), then check it:"
+    echo "  https://console.firebase.google.com/project/${PROJECT_ID}/firestore/rules"
+    exit 1
   }
+  echo "Deny-all rules are live. Check them again under Firestore → Rules."
+else
+  echo "firebase CLI not found. Apply server/firestore.rules by hand (deny all), then check it:"
+  echo "  https://console.firebase.google.com/project/${PROJECT_ID}/firestore/rules"
+  exit 1
 fi
 
 say "Service account ${ACCOUNT}"
