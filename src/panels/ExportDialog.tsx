@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { coloursOf, exportDiagram } from '../io/exportFile.ts'
 import type { ExportFormat, ExportLook } from '../io/exportFile.ts'
 import { mermaidOf, svgOf } from '../io/exports.ts'
+import { copyText } from '../io/systemClipboard.ts'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { resolvedTheme, systemPrefersDark } from '../state/theme.ts'
@@ -81,12 +82,7 @@ function ExportForm() {
   }
 
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(mermaid)
-      setCopying('copied')
-    } catch {
-      setCopying('refused')
-    }
+    setCopying((await copyText(mermaid)) ? 'copied' : 'refused')
   }
 
   const isPicture = format !== 'mermaid'

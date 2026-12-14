@@ -5,6 +5,7 @@ import { personCheck } from '../io/personCheck.ts'
 import type { PersonCheck as CheckApi } from '../io/personCheck.ts'
 import { askShareService, linkTo, whyNot } from '../io/share.ts'
 import { shareOf } from '../io/shareRecords.ts'
+import { copyText } from '../io/systemClipboard.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { resolvedTheme, systemPrefersDark } from '../state/theme.ts'
 import { useDiagram } from '../state/store.ts'
@@ -241,12 +242,8 @@ function ShareForm() {
 
   const copy = async () => {
     if (!sheet.link) return
-    try {
-      await navigator.clipboard.writeText(sheet.link.url)
-      setSheet((sheet) => ({ ...sheet, copying: 'copied' }))
-    } catch {
-      setSheet((sheet) => ({ ...sheet, copying: 'refused' }))
-    }
+    const ok = await copyText(sheet.link.url)
+    setSheet((sheet) => ({ ...sheet, copying: ok ? 'copied' : 'refused' }))
   }
 
   if (empty) {

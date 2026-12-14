@@ -42,6 +42,37 @@ export function clipboardToPaste(onSystem: string | null, copiedInTab: { text: s
   return copiedInTab && !copiedInTab.reachedSystem ? readClipboard(copiedInTab.text) : null
 }
 
+/**
+ * Writes plain text to the clipboard. Tries the async Clipboard API first, then falls back to a hidden textarea and
+ * `execCommand('copy')` for Safari contexts where async clipboard access is absent or loses the user gesture.
+ */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.clipboard?.writeText === 'function') {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch {
+    // Fall through to the selection-based fallback below.
+  }
+  if (typeof document === 'undefined' || !document.body || typeof document.execCommand !== 'function') return false
+  const area = document.createElement('textarea')
+  area.value = text
+  area.setAttribute('readonly', '')
+  area.style.position = 'fixed'
+  area.style.opacity = '0'
+  area.style.pointerEvents = 'none'
+  document.body.appendChild(area)
+  try {
+    area.select()
+    return document.execCommand('copy')
+  } catch {
+    return false
+  } finally {
+    area.remove()
+  }
+}
+
 function asNode(value: unknown): ModelNode[] {
   if (!isBag(value) || !isText(value.id) || !isText(value.type)) return []
   const node: ModelNode = { id: value.id, type: value.type, name: isText(value.name) ? value.name : value.id, props: asProps(value.props) }

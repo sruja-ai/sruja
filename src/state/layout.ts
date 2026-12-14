@@ -4,6 +4,9 @@ import { useEffect, useState } from 'react'
  * How wide the window is, for the layout: whether there is room for two panels beside the canvas.
  */
 
+/** Under this width the app defaults to view-friendly mode (pan, zoom, review, play flows) so touch browsing does not drag blocks by mistake. */
+const PHONE_WINDOW = '(max-width: 599px)'
+
 /** The window is narrow when the panels would leave too little of the canvas to draw on. The styles for a narrow window use the same width. */
 const NARROW_WINDOW = '(max-width: 899px)'
 
@@ -28,7 +31,12 @@ export function paletteLooks(at: { narrow: boolean; tight: boolean }, set: { com
 }
 
 function holds(query: string): boolean {
-  return typeof window.matchMedia === 'function' && window.matchMedia(query).matches
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query).matches
+}
+
+/** True if, as the window is now, it is phone-sized (under 600 wide). Asked once, where the answer is wanted at a moment and not followed. */
+export function phoneWindow(): boolean {
+  return holds(PHONE_WINDOW)
 }
 
 /** True if, as the window is now, there is no room for both panels beside the canvas. Asked once, where the answer is wanted at a moment and not followed. */
@@ -49,6 +57,11 @@ function useWindowQuery(query: string): boolean {
   }, [query])
 
   return held
+}
+
+/** True while the window is phone-sized (under 600 wide). Follows the window as it changes. */
+export function usePhoneWindow(): boolean {
+  return useWindowQuery(PHONE_WINDOW)
 }
 
 /** True while the window is too narrow for the blocks panel to show names beside the canvas. Follows the window as it changes. */

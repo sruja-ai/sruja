@@ -113,10 +113,15 @@ const WAIT_SEND = 60_000
 
 async function ask(path: string, init: RequestInit, wait: number): Promise<Response | Refusal> {
   if (service === '') return 'no-answer'
+  // AbortSignal.timeout landed in Safari 17.4; an AbortController with a timer works in every Safari version.
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), wait)
   try {
-    return await fetcher(`${service}${path}`, { ...init, signal: AbortSignal.timeout(wait) })
+    return await fetcher(`${service}${path}`, { ...init, signal: controller.signal })
   } catch {
     return 'no-answer'
+  } finally {
+    clearTimeout(timer)
   }
 }
 

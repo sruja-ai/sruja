@@ -1317,6 +1317,7 @@ button.block__badge {
   font-weight: var(--weight-medium);
   fill: var(--ink-900);
   pointer-events: none;
+  -webkit-user-select: none;
   user-select: none;
 }
 
@@ -1360,6 +1361,7 @@ button.block__badge {
   text-anchor: middle;
   dominant-baseline: central;
   pointer-events: none;
+  -webkit-user-select: none;
   user-select: none;
 }
 
@@ -1676,10 +1678,66 @@ button.block__badge {
   cursor: crosshair;
 }
 
-/* While an audience is watching, or a scenario is being recorded, the dot a link is drawn from is not
-   shown. It is kept where it is, only unseen: connections are drawn from one such dot to another. */
+/* While an audience is watching, a scenario is being recorded, or the canvas is in view-friendly mode, the dot a link is
+   drawn from is not shown. It is kept where it is, only unseen: connections are drawn from one such dot to another. */
 .canvas--presenting .block__connect,
-.canvas--recording .block__connect {
+.canvas--recording .block__connect,
+.canvas--viewing .block__connect {
   opacity: 0;
   pointer-events: none;
+}
+
+/* The room round the badge of a connection, for a finger. It is drawn only where a finger is the pointer, and is never
+   painted: the group it is in is filled with the colour of its questions. */
+.link__badge-hit {
+  display: none;
+  fill: none;
+}
+
+/* ---------- Touch ---------- */
+
+/* Where a finger is the pointer, a target under 44 points on a side is hard to hit. What is drawn on the canvas is drawn at
+   its zoom, so there a target is 44 on the screen divided by it: the canvas tells the styles its zoom as a number. Nothing of
+   this asks about the width of the window, and nothing of it is seen: each target is a room round what is. */
+@media (pointer: coarse) {
+  /* The way into a talk. */
+  .canvas-play {
+    min-height: var(--space-44);
+  }
+
+  /* The count of a block's questions, and the mark that a block or a group opens another diagram. */
+  .block__badge::before,
+  .opens-marker::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: calc(44px / var(--zoom, 1));
+    height: calc(44px / var(--zoom, 1));
+    translate: -50% -50%;
+  }
+
+  .opens-marker {
+    position: relative;
+  }
+
+  .link__badge-hit {
+    display: inline;
+  }
+
+  /* The dot a link is drawn from is on show all the time while the diagram is drawn in, since nothing rests on a block to
+     show it, and it is a target as the badges are. */
+  .canvas:not(.canvas--viewing, .canvas--presenting, .canvas--recording) .block__connect {
+    opacity: 1;
+  }
+
+  .block__connect::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: calc(44px / var(--zoom, 1));
+    height: calc(44px / var(--zoom, 1));
+    translate: -50% -50%;
+  }
 }

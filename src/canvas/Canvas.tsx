@@ -92,6 +92,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const layerFocus = useUi((state) => state.layerFocus)
   const showRequest = useUi((state) => state.showRequest)
   const recording = useUi((state) => state.recording)
+  const viewOnly = useUi((state) => state.viewOnly)
   const presenting = useUi((state) => state.presenting)
   const followCamera = useUi((state) => state.followCamera)
   const legendShown = useUi((state) => state.legendShown)
@@ -185,6 +186,16 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
     observer.observe(canvas)
     return () => observer.disconnect()
   }, [flow])
+
+  // The zoom of the canvas is told to the canvas itself, as a number the styles can divide by: what is drawn on the canvas is
+  // drawn at its zoom, and where a finger is the pointer a badge or a dot is made a finger's size on the screen whatever it is.
+  // It is told as the view moves (below) and once at the start, for a view that was saved.
+  useEffect(() => {
+    surface.current?.style.setProperty('--zoom', flow.getZoom().toFixed(4))
+  }, [flow])
+
+  /** The zoom of the view, told to the canvas, without the canvas being drawn again for it. */
+  const onZoom = useCallback((next: Viewport) => surface.current?.style.setProperty('--zoom', next.zoom.toFixed(4)), [])
 
   // While presenting, the camera follows: each step fills the view with what it lights, and a frame that shows the
   // whole diagram fits all of it. The first frame comes just as the canvas has been given the whole window, so the
@@ -399,7 +410,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   return (
     <div
       ref={surface}
-      className={`canvas${overCanvas && draggingType ? ' is-dropping' : ''}${tool !== 'select' ? ` canvas--${tool}` : ''}${recording ? ' canvas--recording' : ''}${presenting ? ' canvas--presenting' : ''}`}
+      className={`canvas${overCanvas && draggingType ? ' is-dropping' : ''}${tool !== 'select' ? ` canvas--${tool}` : ''}${recording ? ' canvas--recording' : ''}${viewOnly && !presenting ? ' canvas--viewing' : ''}${presenting ? ' canvas--presenting' : ''}`}
       onDragOver={(event: DragEvent) => {
         event.preventDefault()
         event.dataTransfer.dropEffect = 'move'
@@ -437,12 +448,12 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           fitViewOptions={fitOptions}
           minZoom={ZOOM_LIMITS.min}
           maxZoom={ZOOM_LIMITS.max}
-          deleteKeyCode={presenting ? null : ['Backspace', 'Delete']}
+          deleteKeyCode={presenting || viewOnly ? null : ['Backspace', 'Delete']}
           multiSelectionKeyCode={['Meta', 'Control', 'Shift']}
-          // While presenting nothing can be picked up or chosen: the diagram is only watched. The dots that
-          // start a link stay where they are and are only hidden by the styles: a connection is drawn from
-          // one of them to another, so taking them away would take the connections with them.
-          nodesDraggable={tool === 'select' && !presenting && !recording}
+          // While presenting nothing can be picked up or chosen: the diagram is only watched. In view-friendly mode
+          // (default below 600px) blocks stay put so finger-panning never moves them by mistake, while tapping still inspects.
+          nodesDraggable={tool === 'select' && !presenting && !recording && !viewOnly}
+          nodesConnectable={!presenting && !recording && !viewOnly}
           elementsSelectable={!presenting && !recording}
           // With the box tool, a drag on empty canvas draws a box round blocks instead of moving the view.
           selectionOnDrag={tool === 'box'}
@@ -473,6 +484,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           onNodeDrag={onNodeDrag}
           onNodeDragStop={onNodeDragStop}
           onMoveEnd={onMoveEnd}
+          onViewportChange={onZoom}
         >
           <Background variant={BackgroundVariant.Dots} gap={24} size={1.25} color="var(--grid-dot)" />
           {/* The controls and the small map are for drawing. A presentation shows the diagram and nothing else.

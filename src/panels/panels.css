@@ -1734,6 +1734,7 @@ select.text-input {
   font-size: var(--text-m);
   line-height: var(--leading-body);
   white-space: pre;
+  -webkit-user-select: text;
   user-select: text;
 }
 
@@ -1809,5 +1810,24 @@ select.text-input {
   .tab__badge {
     min-width: var(--space-16);
     padding: 0 var(--space-4);
+  }
+}
+
+/* ---------- Touch ---------- */
+
+/* Where a finger is the pointer, a target under 44 points on a side is hard to hit (tokens.css makes every control 44 there).
+   These are drawn by this sheet, so they are made that here, after the rules that would else be read later than them. */
+@media (pointer: coarse) {
+  /* iOS Safari zooms the page in on a field whose words are under 16 pixels, and does not zoom out again. */
+  .text-input,
+  textarea,
+  select {
+    font-size: var(--text-2xl);
+  }
+
+  /* A mark along the bottom of a talk is a way to a step, and is pressed by a finger. */
+  .present__tick.is-here,
+  .present__tick--end {
+    min-width: var(--space-44);
   }
 }

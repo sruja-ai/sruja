@@ -1,10 +1,14 @@
 /* The shell around the canvas: the top bar, the panels, the status line, messages, and the help sheet. */
 
-/* Placed, so that the messages can be given the row of the status line as the place they stand on. */
+/* Placed, so that the messages can be given the row of the status line as the place they stand on. The one column is
+   minmax(0, 1fr) and not auto: an auto column is never narrower than the least width of what stands in it, and in WebKit, the
+   engine of Safari, the top bar's least width was its actions beside its name though it is made to wrap. The whole app was
+   then wider than the window: 461 in one 375 wide, with the right of the canvas cut off and nothing to scroll to it. */
 .app {
   position: relative;
   height: 100%;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: var(--topbar-h) minmax(0, 1fr) auto;
   background: var(--canvas);
 }
@@ -216,6 +220,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  /* The bar is as wide as the window, never wider, and what has no room goes on to another row (under 980). See the app. */
+  min-width: 0;
   gap: var(--space-16);
   padding: 0 var(--space-12) 0 var(--space-16);
   background: var(--panel);
@@ -1498,6 +1504,10 @@ kbd {
 .dialog__card {
   width: 440px;
   max-width: 100%;
+  /* However short the window, the sheet's buttons stay inside it: what does not fit is scrolled. In a window 375 tall, as a
+     phone on its side, the export and share sheets stood taller than the window, with their buttons below it. */
+  max-height: calc(100dvh - var(--space-48));
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: var(--space-14);
@@ -1642,5 +1652,136 @@ kbd {
      thing is put. The sheet under More hangs from its button: from the middle of the window it began off the left of it. */
   .topbar__actions {
     margin-left: auto;
+  }
+}
+
+/* ---------- A phone-sized window ---------- */
+
+/* Under 600 wide the window is looked at rather than drawn in. A sheet hangs from the bar and not from its button, and is the
+   window less a margin at each side, whatever button it came from: at 390 wide the one under Packs began 90 off the left of the
+   window, and the list of diagrams ended 24 past its right. The review covers the canvas while it is open, so each question
+   has the width of the window: at 288 wide, where it floated over the canvas, a card's words were broken four to a line. */
+@media (width < 600px) {
+  .topbar {
+    position: relative;
+  }
+
+  /* The actions never shrink, and stand at the right of the row they are on. */
+  .topbar__actions {
+    flex: none;
+    margin-left: auto;
+  }
+
+  /* While the diagram is only looked at there are four buttons, and they go on the row of the name: the name takes what is
+     left of it and is cut short. The bar is told which it is by its class, and does not work it out for itself: WebKit, the
+     engine of Safari, does not count the room between the two when it decides whether they fit, and kept them on one row with
+     the name under the buttons. While the diagram is being drawn in there are seven, and they take a row of their own. */
+  .topbar--viewing {
+    flex-wrap: nowrap;
+  }
+
+  .topbar--viewing .topbar__brand {
+    flex: 1 1 0;
+  }
+
+  /* So that the name can be cut short: without this its anchor asks for the whole of it. */
+  .topbar--viewing .topbar__brand .popover-anchor {
+    min-width: 0;
+  }
+
+  .topbar--viewing .topbar__diagram {
+    max-width: 100%;
+  }
+
+  /* A sheet is the bar less a margin at each side, from whatever button it comes, and never reaches below the window: its
+     height is the window's less the bar's, which is one row while the diagram is only looked at and two while it is drawn in. */
+  .topbar .popover-anchor {
+    position: static;
+  }
+
+  .topbar .popover {
+    left: var(--space-12);
+    right: var(--space-12);
+    width: auto;
+    max-width: none;
+    max-height: calc(100dvh - 100% - var(--space-20));
+  }
+
+  /* The review is the window wide, and covers the canvas. It is named with what holds it, since the panel's own rule for its
+     width is read after this one. It is taken out of the third track, which is not there at this width: placed in a track, such
+     a panel is placed by the track, and its edges were the edges of a track with nothing in it, one pixel wide. */
+  .app__body > .inspector {
+    grid-column: auto;
+    left: 0;
+    right: 0;
+    width: auto;
+  }
+
+  /* With the review covering the canvas there is no canvas left on show, so nothing on it is moved out from under it. */
+  .app__body:has(> .inspector) .canvas-play {
+    display: none;
+  }
+
+  .app__body:has(> .inspector) .canvas__minimap {
+    margin-right: var(--space-16);
+  }
+}
+
+/* In iOS Safari 100vh is the window with the browser's bars put away, so a long sheet ended under them, where no scroll reaches.
+   The window as it is now is 100dvh. Where that is not known, the rule of the sheet above stands. */
+.popover {
+  max-height: calc(100dvh - 70px);
+}
+
+/* ---------- Touch ---------- */
+
+/* Where a finger is the pointer, a target under 44 points on a side is hard to hit. Every control is 44 on a side there, which
+   is a change to the three heights of a control (tokens.css). The few things that are no height of a control are made that here,
+   or at the end of the sheet that draws them. Nothing of this asks about the width of the window, so a laptop with a mouse is as
+   it was. */
+@media (pointer: coarse) {
+  /* The line under the canvas is a row of small words. Its buttons and links are as tall as a target, and so the line is: two
+     rows of it on a phone, where its sides do not fit on one. The way to the source is left out where the line is short, as it
+     is without a finger. */
+  .statusbar {
+    row-gap: 0;
+    min-height: var(--space-44);
+    padding-block: 0;
+  }
+
+  /* The buttons and links of the line are as tall as a target, and at least as wide. None is made to be shown here: the way to
+     the source stays left out where the line is short, as it is without a finger. */
+  .statusbar__link,
+  .statusbar__toggle,
+  .statusbar__count,
+  .statusbar__overlaps {
+    justify-content: center;
+    min-width: var(--space-44);
+    min-height: var(--space-44);
+    text-align: center;
+  }
+
+  /* The keys of the tools are said while nothing else is being done. They are no use where there is no keyboard. */
+  .statusbar__hint--quiet {
+    display: none;
+  }
+
+  /* A row of a sheet is a line of words with a little around it. */
+  .more__row,
+  .more__back,
+  .diagrams__row,
+  .diagrams__open,
+  .palette__item {
+    min-height: var(--space-44);
+  }
+
+  /* There is no pointer resting on a row, so its buttons are on show all the time. */
+  .diagrams__row > .icon-button {
+    opacity: 1;
+  }
+
+  /* What a button says while the pointer rests on it would stay on show after a tap, for a tap is a rest that never ends. */
+  .icon-button::after {
+    display: none;
   }
 }

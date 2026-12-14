@@ -137,6 +137,55 @@ The brief asked for the simplest option, recorded here.
 - **Text that cannot be read is kept, not erased**, under the same `:unreadable` key. The app
   starts fresh and says so.
 
+### Phones, touch and Safari
+
+- **Under 600 wide a diagram is only looked at, until the person asks to draw in it, since 14 December.**
+  A finger on a canvas is nearly always meant to move the view, and every drag on a block moved the
+  block. So the canvas starts in a view-friendly mode: the view pans and zooms, a block can still be
+  picked to read its properties, the review and the scenarios are where they always were, and nothing
+  can be dragged, resized, joined, renamed, pasted or deleted. The bar keeps four buttons for it and
+  **Edit diagram** brings the other three back; **View only** goes back. The mode follows the width of
+  the window until it is switched by hand, and is kept for the visit alone. A window of a laptop is
+  never phone-sized, so nothing changes there. The width is 600 rather than "about 600": a step of the
+  widths the sheets already ask about, and a test holds it to that.
+- **Where a finger is the pointer, every control is 44 on a side.** The three heights of a control
+  are made one in `tokens.css`, under a rule for the pointer, so every button, tab, field and row
+  takes its size from one place. The few things that are no height of a control are made 44 in the
+  sheet that draws them. What is drawn on the canvas is drawn at its zoom, so a badge or a dot there
+  is given a room of 44 on the screen divided by the zoom, which the canvas tells the sheets as
+  `--zoom` as the view moves. On a screen with a mouse nothing of this is asked. The keys of the tools
+  are not said in the status line there, since they are no use without a keyboard.
+- **The name of a diagram is cut short under 600 while the diagram is only looked at.** Four buttons
+  and a name fit on one row if the name gives way, and a bar of one row leaves the canvas 48 more. The
+  bar is told by its class that the diagram is only looked at, and does not work it out from the room:
+  WebKit does not count the room between two things on a row when it decides whether they fit, and
+  kept them together.
+- **The shell has one column that is `minmax(0, 1fr)`, and the bar may be narrower than its least width.**
+  A column of `auto` is never narrower than the least width of what stands in it. In WebKit, the engine
+  of Safari, the bar's least width was its name and its buttons together, though the bar is made to
+  wrap, and the whole app stood 461 wide in a window 375 wide, with the right of the canvas cut off and
+  nothing to scroll to it. Chromium takes the larger of the two.
+- **Under 600, each sheet of the bar is the window less a margin, and the review is the window wide.**
+  A sheet hangs from the bar and not from its button there, and is never taller than the window less
+  the bar, so its last rows can be reached whether the bar is one row or two. The review, which
+  floats over the canvas under 900, covers all of it under 600: at 288 wide a card's words were broken
+  four to a line. It is taken out of the third track of the body, for a panel placed in a track that
+  is not there is placed by it, and it was one pixel wide.
+- **Safari needs 16.4 or newer.** The sheets ask about the width of the window as `width < 900px`,
+  which Safari understood from 16.4, and nothing older is promised. What was found in a reading of the
+  source for 16.4 and newer, and mended: a share request waited on `AbortSignal.timeout`, which came
+  in 17.4, and now waits on a controller of its own; the clipboard was asked for a method it may not
+  have, and copying a link or Mermaid text now falls back to a field selected and copied, as a
+  keyboard would; a field is 16 pixels tall in its words on a touch screen, since iOS Safari zooms the
+  page in on a smaller one and does not zoom out; a control is tapped without the wait for a second
+  tap; and a sheet is measured by `100dvh`, since `100vh` in iOS Safari is the window with the
+  browser's bars put away.
+- **A smoke test runs in WebKit on every push.** It serves what was built, opens it at 1440 by 900 and
+  at 375 by 812 with touch, opens an example, and fails if the page goes wrong, if anything stands
+  outside the window, if a control is under 44 on the phone, or if the review is not the width of the
+  window. It is what found the three faults of WebKit above, none of which Chromium shows. It needs
+  `playwright`, a development dependency; see [Tooling](#tooling).
+
 ### Exporting
 
 - **A picture is drawn from the model again, not taken from the screen.** So it shows the blocks,
@@ -1285,3 +1334,9 @@ The rule of the pass made on 12 December: the look comes from `tokens.css` and f
   under `.claude/worktrees`, and its tests ran with the project's own: the suite read as 111 files
   and 1355 tests where there were 58 and 741.
 - **No formatter is configured.** Linting is oxlint; formatting is left to the editor.
+- **`playwright` is a development dependency, for one smoke test in WebKit.** WebKit is the engine of
+  Safari, and three faults were found in it on 14 December that Chromium does not show
+  ([Phones, touch and Safari](#phones-touch-and-safari)). `scripts/smoke-webkit.mjs` opens what was
+  built in it, on a laptop and on a touched phone; CI runs it as a job of its own, and nothing is
+  published until it has passed. The test runner is a script and not Playwright's own, since the unit
+  tests have theirs. None of it is in the app.
