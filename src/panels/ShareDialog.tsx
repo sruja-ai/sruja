@@ -50,7 +50,11 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
   return (
     <Dialog title="Share a link" onClose={actions.close}>
       <div className="share">
-        <MyLinks />
+        <MyLinks
+          onOpen={(id) => {
+            void navigator.clipboard?.writeText(linkTo(window.location.href, { id, key: null as unknown as string }))
+          }}
+        />
         {!nothingToMake && sheet.canTeam && (
           <div className="share__modes" role="radiogroup" aria-label="Who can open the link">
             <label className="field">
@@ -333,8 +337,8 @@ function ShareForm() {
       return
     }
     setSheet((sheet) => ({ ...sheet, doing: 'sending', trouble: null }))
-    // The open diagram as JSON. The server can read a team link; that is its mode.
-    const packed = useDiagram.getState().model
+    // The same packing as an anonymous link: the open diagram and every diagram its blocks open.
+    const packed = JSON.parse(useDiagrams.getState().toTeamJson()) as unknown
     const id = newShareId()
     const made = await sendTeamShare(id, { title: what.title, days: what.days, diagram: packed }, token)
     setSheet((sheet) =>
@@ -342,10 +346,18 @@ function ShareForm() {
         ? {
             ...sheet,
             doing: 'nothing',
-            link: { url: linkTo(window.location.href, { id, key: '' }), until: made.value.expiresAt, changed: false },
+            // A team link has no key after `#`.
+            link: { url: linkTo(window.location.href, { id, key: null as unknown as string }), until: made.value.expiresAt, changed: false },
             trouble: null,
           }
-        : { ...sheet, doing: 'nothing', trouble: whyNot(made.reason, 'link') },
+        : {
+            ...sheet,
+            doing: 'nothing',
+            trouble:
+              made.reason === 'word'
+                ? 'Your sign-in is too old for a team link. Sign in again, then try once more.'
+                : whyNot(made.reason, 'link'),
+          },
     )
   }
 

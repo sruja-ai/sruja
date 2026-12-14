@@ -164,3 +164,31 @@ describe('the sheet for sharing a diagram', () => {
     ])
   })
 })
+
+
+describe('the two modes', () => {
+  it('are on offer only where Firebase is in the build', () => {
+    const withTeam = draw({ canTeam: true, teamReady: true, mode: 'link' })
+    expect(withTeam).toContain('Anyone with the link')
+    expect(withTeam).toContain('Only my team')
+    expect(withTeam).toContain('share-mode-team')
+
+    const without = draw({ canTeam: false, teamReady: false })
+    expect(without).not.toContain('Only my team')
+  })
+
+  it('turn team mode off for a personal account, and say why', () => {
+    const personal = draw({ canTeam: true, teamReady: false })
+    expect(personal).toContain('share-mode-team')
+    expect(personal).toContain('Personal accounts cannot')
+    expect(personal).toContain('disabled')
+  })
+
+  it('asks for a title and a lifetime when the mode is team', () => {
+    const team = draw({ canTeam: true, teamReady: true, mode: 'team', teamDays: 90 })
+    expect(team).toContain('share-title')
+    expect(team).toContain('share-days')
+    expect(team).toContain('90 days')
+    expect(team).toContain('Every update starts the clock again')
+  })
+})

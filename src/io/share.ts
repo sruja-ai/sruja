@@ -42,18 +42,27 @@ export const newShareId = (): string => freshLinkText(12)
 /** A new word for a share: thirty-two bytes, kept in this browser and sent only to the service. */
 export const newShareWord = (): string => freshLinkText(32)
 
-/** The link for a share: this page, with the share and its key after the #. Whatever followed the # is replaced. */
-export function linkTo(page: string, share: SharedLink): string {
+/**
+ * The link for a share: this page, with the share and its key after the #. A team link has no key: the server can read
+ * it. Whatever followed the # is replaced.
+ */
+export function linkTo(page: string, share: { id: string; key: string | null }): string {
   const { origin, pathname, search } = new URL(page)
-  return `${origin}${pathname}${search}#s=${share.id}&k=${share.key}`
+  return share.key ? `${origin}${pathname}${search}#s=${share.id}&k=${share.key}` : `${origin}${pathname}${search}#s=${share.id}`
 }
 
+/** What a page's address names after its #: sealed (`key` set) or team (`key` null). */
+export type OpenedLink = SharedLink | { id: string; key: null }
+
 /** The share a page's address names after its #, or null where it names none or one that is not whole. */
-export function sharedLinkIn(hash: string): SharedLink | null {
+export function sharedLinkIn(hash: string): OpenedLink | null {
   const asked = new URLSearchParams(hash.replace(/^#/, ''))
   const id = asked.get('s')
   const key = asked.get('k')
-  return id && key && SHARE_ID.test(id) && KEY_AS_LINK.test(key) ? { id, key } : null
+  if (!id || !SHARE_ID.test(id)) return null
+  // A team link is `#s=<id>` with no `k`.
+  if (key === null || key === '') return { id, key: null }
+  return KEY_AS_LINK.test(key) ? { id, key } : null
 }
 
 /** How the service says it kept or gave nothing. With `no-answer` nothing did; with `bad-answer` something did that will not read. */
@@ -69,6 +78,7 @@ export type Reply<T> = { ok: true; value: T } | { ok: false; reason: Refusal }
  */
 export function whyNot(reason: Refusal, about: 'link' | 'open' | 'stop'): string {
   if (reason === 'team') return 'This team link is for one Workspace. Sign in with that account to open it.'
+  if (reason === 'word' && about === 'open') return 'Your sign-in is too old for this team link. Sign in again to open it.'
   switch (reason) {
     case 'none':
       return about === 'open' ? 'This link opens nothing. The share may have run out, or been stopped.' : 'There was no share left to take away.'
