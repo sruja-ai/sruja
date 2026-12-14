@@ -56,8 +56,8 @@
 **Files:** `server/src/service.ts`, `server/src/service.test.ts`
 
 - [x] Add to `Env`: `verifyFirebase?(token: string): Promise<{ uid: string; hd?: string; authTime?: number } | null>`.
-- [x] On PUT/DELETE, if `Authorization: Bearer <Firebase ID token>` is present and `verifyFirebase` is set, treat the caller as that user. Fail closed (401 `word`) when the token is present but does not verify.
-- [x] **Team reads and writes need a fresh sign-in.** A Firebase refresh token keeps minting ID tokens with the old `hd` for as long as the session lasts; Google does not tell us the Workspace account was suspended. For `mode: 'team'` (create, open, update, stop) require `auth_time` within **7 days**. Older answers 401 `word` so the app asks them to sign in again, which re-runs `POST /me/session`. Anonymous `mode: 'link'` does not need this.
+- [x] On PUT/DELETE, if `Authorization: Bearer <Firebase ID token>` is present and `verifyFirebase` is set, treat the caller as that user. Fail closed (403 `team`) when the token is present but does not verify.
+- [x] **Team reads and writes need a fresh sign-in.** A Firebase refresh token keeps minting ID tokens with the old `hd` for as long as the session lasts; Google does not tell us the Workspace account was suspended. For `mode: 'team'` (create, open, update, stop) require `auth_time` within **7 days**. Older answers 403 `team` so the app asks them to sign in again, which re-runs `POST /me/session`. Anonymous `mode: 'link'` does not need this.
 - [x] Rate limit: key is `uid:<uid>` when signed in, else the current address. Same 20/minute.
 - [x] Turnstile: required only when the upload is **not** from a verified Firebase user. DELETE by word stays allowed without Turnstile (as today). A signed-in owner replace/stop does not need Turnstile.
 - [x] Keep every existing anonymous behaviour and test green with no change to what they expect (add `verifyFirebase` on the fakes where needed). Test an old `auth_time` is refused on a team action.
@@ -77,16 +77,16 @@
 
 **Files:** `server/src/service.ts` (routes), `server/src/service.test.ts`
 
-- [ ] `PUT /s/<id>` with `Authorization` and `Content-Type: application/json` body `{ title, teamDomain?, days?, diagram }` and **no** `X-Sruja-Edit`:
+- [x] `PUT /s/<id>` with `Authorization` and `Content-Type: application/json` body `{ title, teamDomain?, days?, diagram }` and **no** `X-Sruja-Edit`:
   - Requires a verified Firebase user with `hd`. Personal accounts get 403 `origin` (reuse a word the app already knows) or a new word `team` — **prefer a new error word `team`** and say so in the protocol file so the app can explain it.
   - `teamDomain` is forced to the caller's `hd`. A body that names another domain is refused.
   - `days` is 30, 90 or 365; default 90. Every update resets `expiresAt`.
   - Response `{ id, expiresAt, mode: 'team' }`.
-- [ ] `GET /s/<id>`:
+- [x] `GET /s/<id>`:
   - Anonymous or `mode: 'link'`: today's sealed bytes, unchanged.
-  - `mode: 'team'`: requires `Authorization`; `hd` must equal `teamDomain`. Else 401 `word`. Body is the diagram JSON with `Content-Type: application/json` and `Cache-Control: no-store`.
-- [ ] `DELETE /s/<id>` with Firebase token: owner only (uid match) for both modes. The word path continues for `mode: 'link'`.
-- [ ] Wire protocol file (`src/io/shareProtocol.ts`) documents `team` and the team routes. The app side in `src/io/share.ts` is extended, not rewritten.
+  - `mode: 'team'`: requires `Authorization`; `hd` must equal `teamDomain`. Else 403 `team`. Body is the diagram JSON with `Content-Type: application/json` and `Cache-Control: no-store`.
+- [x] `DELETE /s/<id>` with Firebase token: owner only (uid match) for both modes. The word path continues for `mode: 'link'`.
+- [x] Wire protocol file (`src/io/shareProtocol.ts`) documents `team` and the team routes. The app side in `src/io/share.ts` is extended, not rewritten.
 
 ### Task 5: My links and the app UI
 
@@ -119,9 +119,9 @@
 - [ ] Smoke script:
   - Existing checks stay.
   - `POST /me/session` with a bad token → 400/401.
-  - Team PUT without token → 401 `word`.
-  - Team GET without token → 401 `word`.
-  - Team GET with a token whose `hd` is another domain → 401 `word`.
+  - Team PUT without token → 403 `team`.
+  - Team GET without token → 403 `team`.
+  - Team GET with a token whose `hd` is another domain → 403 `team`.
   - Team GET with the owner's `hd` → 200 JSON (needs a real test account in the smoke run; otherwise mark those cases as "needs a person").
 - [ ] `docs/sharing-deploy.md`: Firebase web app, allowed domains, GitHub variable `VITE_FIREBASE_*`, and the session endpoint's role in signing in.
 - [ ] Update the sharing row in `docs/build-status.md` and README.

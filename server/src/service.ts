@@ -1,4 +1,5 @@
 import { EDIT_HEADER, PROOF_HEADER, SHARE_DAYS, SHARE_ID, SHARE_MAX_BYTES, SHARE_WORD, onThisMachine, shapedAsSeal } from '../../src/io/shareProtocol.ts'
+import type { ShareRecord, ShareStore } from './records.ts'
 
 /*
  * The share service: one process in front of one bucket, and nothing else. It keeps sealed bytes under a name the
@@ -38,6 +39,8 @@ export type Env = {
    * of their last sign-in. A token that does not verify (including a revoked one) is nothing.
    */
   verifyFirebase?: (token: string) => Promise<{ uid: string; hd?: string; authTime?: number; signInProvider?: string } | null>
+  /** Owned and team links. Without it, only anonymous sealed shares are kept. */
+  RECORDS?: ShareStore
 }
 
 const CHECK = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
@@ -69,6 +72,37 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   if (!SHARE_ID.test(name)) return reply(400, allowed, { error: 'name' })
   // A browser is written through only from a page that was named. A request from nowhere in particular is not one.
   if (request.method !== 'GET' && request.headers.has('Origin') && !allowed) return reply(403, null, { error: 'origin' })
+
+  // Team links live in Firestore and are read by the server. Look the id up only when this request could be one:
+  // it carries a Firebase token, or a JSON body. An anonymous sealed share never costs a Firestore read.
+  // Writes always look in Firestore so an anonymous put cannot hide a team link. A get only looks when a token is
+  // present: a bare GET of a team id then answers 404 `none`, the same as any other name nothing was kept under.
+  const jsonBody = (request.headers.get('Content-Type') ?? '').includes('application/json')
+  const isWrite = request.method === 'PUT' || request.method === 'DELETE'
+  const mightBeTeam = request.headers.has('Authorization') || jsonBody || isWrite
+  const record = mightBeTeam && env.RECORDS ? await env.RECORDS.get(name) : null
+  const isTeam = record?.mode === 'team'
+  const gone = record !== null && record.expiresAt.getTime() <= now()
+
+  if (request.method === 'GET' && isTeam && record) {
+    // TTL can take a day to run, so an expired team link is refused here as well.
+    if (gone) return reply(404, allowed, { error: 'none' })
+    // A team link is not sealed: the server can read it. Still only the maker's Workspace, with a fresh sign-in.
+    const who = await signInForTeam(request, env, now())
+    if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
+    if (who.hd !== record.teamDomain) return reply(403, allowed, { error: 'team' })
+    let diagram: unknown = null
+    try {
+      diagram = JSON.parse(record.diagramJson ?? 'null')
+    } catch {
+      return reply(503, allowed, { error: 'unknown' })
+    }
+    return reply(200, allowed, { diagram, expiresAt: record.expiresAt.toISOString(), mode: 'team', title: record.title })
+  }
+
+  if (request.method === 'PUT' && !request.headers.has(EDIT_HEADER) && request.headers.get('Content-Type')?.includes('application/json')) {
+    return await putTeam(request, env, name, record, allowed, now())
+  }
 
   if (request.method === 'GET') {
     const object = await env.SHARES.get(name)
@@ -106,12 +140,22 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   if (kept && !mine && !(fingerprint && same(kept.customMetadata.edit ?? '', fingerprint))) return reply(403, allowed, { error: 'word' })
 
   if (request.method === 'DELETE') {
+    if (isTeam && record) {
+      if (gone) return reply(404, allowed, { error: 'none' })
+      const who = await signInForTeam(request, env, now())
+      if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
+      if (who.uid !== record.ownerUid) return reply(403, allowed, { error: 'word' })
+      await env.RECORDS!.delete(name)
+      return reply(204, allowed)
+    }
     if (!kept) return reply(404, allowed, { error: 'none' })
     if (!mine && !(fingerprint && same(kept.customMetadata.edit ?? '', fingerprint))) return reply(403, allowed, { error: 'word' })
     await env.SHARES.delete(name)
     return reply(204, allowed)
   }
   if (request.method !== 'PUT') return reply(404, allowed, { error: 'unknown' })
+  // A team link lives in Firestore, not in the bucket. An anonymous put must not replace it.
+  if (record) return reply(403, allowed, { error: 'word' })
 
   const from = env.clientAddress(request)
   // One account and one address are both counted on a put, so a signed-in user cannot walk around the per-address limit.
@@ -263,6 +307,84 @@ function reply(status: number, allowed: Allowed, body?: Record<string, unknown>,
   return body === undefined
     ? new Response(null, { status, headers: { ...KEPT_FROM_SHOWING, ...corsOf(allowed), ...headers } })
     : new Response(JSON.stringify(body), { status, headers: { ...KEPT_FROM_SHOWING, ...corsOf(allowed), 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers } })
+}
+
+
+/** A team link's record, when the store is wired and the id is a team share. */
+type TeamWho = { uid: string; hd?: string; authTime?: number; signInProvider?: string }
+
+/**
+ * Who may use a team link right now. Requires a Google Firebase sign-in, a Workspace `hd`, and a sign-in newer than
+ * seven days — a refresh token keeps minting tokens with the old `hd` long after someone left the company.
+ */
+async function signInForTeam(request: Request, env: Env, at: number): Promise<TeamWho | 'refused' | null> {
+  const auth = await signedIn(request, env)
+  if (auth === 'refused') return 'refused'
+  if (auth === null) return null
+  // A personal account has no Workspace domain: the caller says 403 `team`, not 401.
+  if (!auth.hd) return auth
+  if (!signInIsFresh(auth, at)) return 'refused'
+  return auth
+}
+
+/** Team create and update: the body is JSON the server can read. No word; ownership is the Firebase user. */
+async function putTeam(
+  request: Request,
+  env: Env,
+  name: string,
+  existing: ShareRecord | null,
+  allowed: Allowed,
+  at: number,
+): Promise<Response> {
+  if (!env.RECORDS) return reply(503, allowed, { error: 'setup' })
+  const who = await signInForTeam(request, env, at)
+  if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
+  // Personal Gmail has no Workspace domain and cannot make a team link.
+  if (!who.hd) return reply(403, allowed, { error: 'team' })
+  if (existing && existing.mode === 'team' && existing.ownerUid !== who.uid) return reply(403, allowed, { error: 'word' })
+  if (existing && existing.mode !== 'team') return reply(400, allowed, { error: 'word' })
+  // An anonymous share lives only in the bucket. Its id must not be taken over as a team link, or everyone holding
+  // the old sealed link would be locked out of it.
+  const sealed = await env.SHARES.head(name)
+  if (sealed) return reply(403, allowed, { error: 'word' })
+
+  const from = env.clientAddress(request)
+  const countedAs = [`uid:${who.uid}`, counted(from)]
+  if (env.UPLOADS) {
+    for (const key of countedAs) {
+      if (!(await env.UPLOADS.limit({ key })).success) return reply(429, allowed, { error: 'often' })
+    }
+  }
+
+  const read = await readToLimit(request)
+  if (!read.ok) return reply(read.reason === 'size' ? 413 : 400, allowed, { error: read.reason })
+  if (read.bytes.byteLength > SHARE_MAX_BYTES) return reply(413, allowed, { error: 'size' })
+
+  let body: { title?: string; days?: number; diagram?: unknown } = {}
+  try {
+    body = JSON.parse(new TextDecoder().decode(read.bytes)) as typeof body
+  } catch {
+    return reply(400, allowed, { error: 'word' })
+  }
+  const diagramJson = JSON.stringify(body.diagram ?? null)
+  if (diagramJson.length > SHARE_MAX_BYTES) return reply(413, allowed, { error: 'size' })
+
+  const asked = body.days === 30 || body.days === 90 || body.days === 365 ? body.days : null
+  const days = asked ?? existing?.days ?? 90
+  const made = at
+  const expiresAt = new Date(made + days * DAY)
+  await env.RECORDS.put(name, {
+    ownerUid: who.uid,
+    mode: 'team',
+    title: String(body.title ?? '').slice(0, 200),
+    teamDomain: who.hd,
+    days,
+    diagramJson,
+    createdAt: existing?.createdAt ?? new Date(made),
+    updatedAt: new Date(made),
+    expiresAt,
+  })
+  return reply(existing ? 200 : 201, allowed, { id: name, expiresAt: expiresAt.toISOString(), mode: 'team' })
 }
 
 /** The word as it is kept: its digest, which cannot be read back into the word. */

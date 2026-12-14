@@ -110,7 +110,7 @@ The UI always says which kind is being made, with one sentence:
   writes. The app never talks to Firestore from the browser.
 - Team-open: `GET /s/{id}` with `Authorization: Bearer <Firebase ID token>`; the server checks the
   share's `mode` and `teamDomain` against the token's `hd` custom claim (see §1), never against
-  the email. Without a token, a team share answers 401 `word` (the same error word as a wrong edit
+  the email. Without a token, a team share answers 403 `team` (the same error word as a wrong edit
   word, so the link does not leak that it exists).
 - Anonymous links keep every protection from
   [`docs/security/share-links.md`](../security/share-links.md).

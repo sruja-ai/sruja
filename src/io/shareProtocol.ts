@@ -14,6 +14,9 @@ export const PROOF_HEADER = 'X-Sruja-Proof'
 /** The name of a share: sixteen characters, written with the sixty-four a link gives no meaning to. */
 export const SHARE_ID = /^[A-Za-z0-9_-]{16}$/
 
+/** The word the service uses when a team link is asked for by someone who cannot (wrong domain, stale sign-in, personal account). */
+export const ERR_TEAM = 'team'
+
 /** The word that changes a share: thirty-two bytes, written the same way. */
 export const SHARE_WORD = /^[A-Za-z0-9_-]{43}$/
 
