@@ -37,7 +37,7 @@ describe('the top bar', () => {
     shareServiceIs('')
   })
 
-  it('has at most seven buttons, with everything a diagram can have on show', () => {
+  it('keeps the bar quiet, with everything a diagram can have on show', () => {
     const bar = barButtons(renderToStaticMarkup(<Toolbar />))
 
     expect(bar.length).toBeLessThanOrEqual(7)

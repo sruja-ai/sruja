@@ -26,7 +26,7 @@ export function Toolbar() {
   const phone = usePhoneWindow()
 
   return (
-    // The bar is told that the diagram is only being looked at, for under 600 wide its name and its four buttons share a row then.
+    // The bar is told that the diagram is only being looked at, for under 600 wide its name and its buttons share a row then.
     <header className={viewOnly ? 'topbar topbar--viewing' : 'topbar'}>
       <div className="topbar__brand">
         <Logo />
