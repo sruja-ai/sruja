@@ -50,6 +50,7 @@ gcloud services enable \
   artifactregistry.googleapis.com \
   iamcredentials.googleapis.com \
   iam.googleapis.com \
+  cloudresourcemanager.googleapis.com \
   --project="${PROJECT_ID}"
 
 say "Bucket ${BUCKET} (private, deleted after a year)"
