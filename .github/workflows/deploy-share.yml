@@ -67,6 +67,7 @@ jobs:
             TURNSTILE_SITE_KEY=${{ vars.TURNSTILE_SITE_KEY }}
           secrets: |
             TURNSTILE_SECRET_KEY=turnstile-secret-key:latest
+            LIMIT_HASH_KEY=limiter-hash-key:latest
           flags: |
             --min-instances=0
             --max-instances=5

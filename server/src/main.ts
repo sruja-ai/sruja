@@ -1,6 +1,7 @@
 import { createServer } from 'node:http'
 import { Storage } from '@google-cloud/storage'
 import { Firestore } from '@google-cloud/firestore'
+import { onThisMachine } from '../../src/io/shareProtocol.ts'
 import { answer } from './service.ts'
 import type { Env } from './service.ts'
 import { gcsStore } from './gcsStore.ts'
@@ -18,11 +19,27 @@ if (!bucketName) {
   process.exit(1)
 }
 
+const allowed = process.env.ALLOWED_ORIGINS ?? ''
+const hashKey = process.env.LIMIT_HASH_KEY
+// Without the HMAC key the limiter would name counts with a plain hash of the address, which a guessed IPv4 can be
+// turned back into. That is only fine on this machine, where nothing is at stake.
+const onlyThisMachine =
+  allowed !== '' &&
+  allowed
+    .split(',')
+    .map((one) => one.trim())
+    .filter((one) => one !== '')
+    .every(onThisMachine)
+if (!hashKey && !onlyThisMachine) {
+  console.error('LIMIT_HASH_KEY is not set. Refuse to run outside this machine: add the limiter-hash-key secret.')
+  process.exit(1)
+}
+
 const port = Number(process.env.PORT ?? 8080)
 const env: Omit<Env, 'clientAddress'> = {
   SHARES: gcsStore(new Storage().bucket(bucketName)),
-  UPLOADS: firestoreLimiter(new Firestore(), Date.now, process.env.LIMIT_HASH_KEY),
-  ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS ?? '',
+  UPLOADS: firestoreLimiter(new Firestore(), Date.now, hashKey),
+  ALLOWED_ORIGINS: allowed,
   SHARE_DAYS: process.env.SHARE_DAYS,
   TURNSTILE_SITE_KEY: process.env.TURNSTILE_SITE_KEY,
   TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY,
@@ -48,8 +65,15 @@ const server = createServer((req, res) => {
     // One bucket or Firestore fault must not take the instance down with every request it was serving.
     console.error('share request failed', error)
     if (!res.headersSent) {
+      // CORS is answered the same way the service does elsewhere, so a browser can read this one too.
+      const origin = req.headers.origin
+      const allowedNow = (process.env.ALLOWED_ORIGINS ?? '').split(',').some((one) => one.trim() === origin)
       res.statusCode = 503
       res.setHeader('Content-Type', 'application/json')
+      res.setHeader('Cache-Control', 'no-store')
+      res.setHeader('X-Content-Type-Options', 'nosniff')
+      res.setHeader('Vary', 'Origin')
+      if (origin && allowedNow) res.setHeader('Access-Control-Allow-Origin', origin)
       res.end(JSON.stringify({ error: 'unknown' }))
     } else {
       res.end()

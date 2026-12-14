@@ -119,6 +119,17 @@ gcloud secrets add-iam-policy-binding "${LIMIT_SECRET}" \
   --member="serviceAccount:${SA}" \
   --role="roles/secretmanager.secretAccessor"
 
+say "Artifact Registry repository ${REPO}"
+if gcloud artifacts repositories describe "${REPO}" --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+  echo "already there"
+else
+  gcloud artifacts repositories create "${REPO}" \
+    --repository-format=docker \
+    --location="${REGION}" \
+    --description="Share service image" \
+    --project="${PROJECT_ID}"
+fi
+
 say "A separate deployer account for GitHub Actions (the public service must not be able to redeploy itself)"
 DEPLOYER="${DEPLOYER:-sruja-share-deployer}"
 DEPLOY_SA="${DEPLOYER}@${PROJECT_ID}.iam.gserviceaccount.com"
@@ -137,20 +148,11 @@ gcloud artifacts repositories add-iam-policy-binding "${REPO}" \
 gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
   --member="serviceAccount:${DEPLOY_SA}" \
   --role="roles/run.admin"
-gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
+# Only on the runtime account: enough to deploy as it, not to use every account in the project.
+gcloud iam service-accounts add-iam-policy-binding "${SA}" \
+  --project="${PROJECT_ID}" \
   --member="serviceAccount:${DEPLOY_SA}" \
   --role="roles/iam.serviceAccountUser"
-
-say "Artifact Registry repository ${REPO}"
-if gcloud artifacts repositories describe "${REPO}" --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
-  echo "already there"
-else
-  gcloud artifacts repositories create "${REPO}" \
-    --repository-format=docker \
-    --location="${REGION}" \
-    --description="Share service image" \
-    --project="${PROJECT_ID}"
-fi
 
 say "Cloud Run service ${SERVICE} (serverless: scales to zero, capped at five instances)"
 gcloud run deploy "${SERVICE}" \
