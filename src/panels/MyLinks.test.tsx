@@ -48,8 +48,8 @@ describe('My links', () => {
     const said = renderToStaticMarkup(
       <LinkRows
         rows={[
-          { id: 's1', title: 'Deploy plan', mode: 'team', expiresAt: '2027-03-01T00:00:00.000Z' },
-          { id: 's2', mode: 'link', expiresAt: '2027-04-01T00:00:00.000Z' },
+          { id: 's1', title: 'Deploy plan', mode: 'team', expiresAt: '2027-03-01T00:00:00.000Z', updatedAt: '2026-12-15T00:00:00.000Z' },
+          { id: 's2', title: '', mode: 'link', expiresAt: '2027-04-01T00:00:00.000Z', updatedAt: '2026-12-15T00:00:00.000Z' },
         ]}
       />,
     )

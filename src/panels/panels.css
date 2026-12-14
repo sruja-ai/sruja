@@ -2120,7 +2120,7 @@ select.text-input {
   padding: 0;
   border: none;
   background: none;
-  color: var(--link);
+  color: var(--accent-strong);
   font: inherit;
   font-size: var(--text-m);
   font-weight: var(--weight-medium);
@@ -2142,7 +2142,9 @@ select.text-input {
   background: var(--panel-quiet);
 }
 
-/* The way in is Google's own button. It keeps the shape of the dialog's buttons, so the sheet reads as one thing. */
+/* The way in is Google's own button: white in every theme, its words dark on the white, its mark in the four brand
+   colours (the colours stand in system.test.ts's list of reasons, next to the switch knob that keeps its white). It
+   keeps the shape of the dialog's buttons, so the sheet reads as one thing. */
 .share__google {
   display: inline-flex;
   align-items: center;
@@ -2152,6 +2154,8 @@ select.text-input {
   padding: 0 var(--space-14);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-s);
+  background: #fff;
+  color: #1f1f1f;
   font-size: var(--text-l);
   font-weight: var(--weight-medium);
   cursor: pointer;
