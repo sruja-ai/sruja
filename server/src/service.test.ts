@@ -314,10 +314,11 @@ describe('who may use the service', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true }))))
     const settings = elsewhere('https://sruja.ai, https://sruja-ai.github.io')
 
-    expect((await put({ headers: { Origin: 'https://sruja.ai', 'X-Sruja-Proof': 'a-proof' } }, settings)).status).toBe(201)
-    expect((await call('GET', `/s/${ID}`, { headers: { Origin: 'https://sruja.ai' } }, settings)).headers.get('access-control-allow-origin')).toBe(
-      'https://sruja.ai',
+    expect((await put({ headers: { Origin: 'https://sruja-ai.github.io', 'X-Sruja-Proof': 'a-proof' } }, settings)).status).toBe(201)
+    expect((await call('GET', `/s/${ID}`, { headers: { Origin: 'https://sruja-ai.github.io' } }, settings)).headers.get('access-control-allow-origin')).toBe(
+      'https://sruja-ai.github.io',
     )
+    expect((await put({ headers: { Origin: 'https://sruja.ai', 'X-Sruja-Proof': 'a-proof' } }, settings)).status).toBe(200)
   })
 
   it('will not be written to from a page that was not named', async () => {
