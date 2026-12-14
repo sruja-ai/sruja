@@ -80,16 +80,18 @@ guidelines unless another section is named.
   decisions](decisions.md#panels) say how. In the top
   bar the buttons are 32 pixels high, and the links in the status line 17. None is fixed: each is a
   choice about phones, which the specification leaves an open question.
-- **Access:** a screen reader is told each block's name, and whether it is a block or a group, but
-  not its type; two existing blocks cannot be joined from the keyboard alone, except through the
-  inspector, which wants a design first; the page has no heading of the first level; the icons drawn
-  inside the canvas are not marked as decoration; and nothing says that a block was added, renamed
-  or deleted from the keyboard. Not looked at: a real screen reader, forced colours, and touch. Built
-  on 13 December, from the same look: the arrow keys move between the tabs; a chord pressed in front
-  of a sheet, a menu or a dialog changes nothing behind it; the keys closing a sheet or a dialog
-  give the focus back; and every piece of text on show, in the three themes and with every sheet,
-  dialog and the bar of a talk open, stands at 4.5 to 1 or better, the count on the pill that starts
-  a talk included.
+- **Access:** built on 14 December: the page has one heading of the first level, hidden, which
+  says the app's name however narrow the window and whatever is on show; a block's label says its
+  name, its type as the palette names it, whether it is a block or a group, and what else is asked
+  of it; and two blocks can be joined from the keyboard alone, with the connect tool chosen by
+  Shift+L, the block chosen with the arrow keys and Enter. Still open: the icons drawn inside the
+  canvas are not marked as decoration, and nothing says that a block was added, renamed or deleted
+  from the keyboard. Not looked at: a real screen reader and forced colours. Built on 13 December,
+  from the same look: the arrow keys move between the tabs; a chord pressed in front of a sheet, a
+  menu or a dialog changes nothing behind it; the keys closing a sheet or a dialog give the focus
+  back; and every piece of text on show, in the three themes and with every sheet, dialog and the
+  bar of a talk open, stands at 4.5 to 1 or better, the count on the pill that starts a talk
+  included. Tried with a touch screen on 14 December: see the row above.
 - **Small, seen on 12 and 13 December and left for a word from the owner:** a new scenario is called
   "Flow 3", where everything else says "scenario"; at 25 per cent zoom the handles of a chosen block
   cover it; the canvas library's mark stays on show in a talk, and whether it may be hidden is for

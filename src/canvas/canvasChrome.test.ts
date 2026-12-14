@@ -9,8 +9,16 @@ import { describe, expect, it } from 'vitest'
 // Read at build time, so this test needs nothing from the file system.
 const [canvas] = Object.values(import.meta.glob<string>('./Canvas.tsx', { eager: true, query: '?raw', import: 'default' }))
 const [keys] = Object.values(import.meta.glob<string>('./keyboard.ts', { eager: true, query: '?raw', import: 'default' }))
+const [app] = Object.values(import.meta.glob<string>(['../App.tsx'], { eager: true, query: '?raw', import: 'default' }))
+const page = app ?? ''
 
 describe('what the canvas draws beside the diagram', () => {
+  it('names the page once, at the first level, for a screen reader, seen or not', () => {
+    // The wordmark leaves the bar in a narrow window and the bar is put away in a talk, so the heading is its own, hidden.
+    const headings = [...page.matchAll(/<h1 className="visually-hidden">(.*?)<\/h1>/g)].map((match) => match[1])
+    expect(headings).toEqual(['Sruja'])
+  })
+
   it('draws the list of a badge\u2019s questions over the canvas, and not while presenting', () => {
     // A talk shows the diagram and nothing else: no question is counted on a block or on a connection, so none is listed.
     expect(canvas).toMatch(/\{!presenting && <QuestionTip \/>\}/)
