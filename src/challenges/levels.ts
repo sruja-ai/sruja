@@ -46,34 +46,30 @@ const oneOfEverything: Challenge = {
 const tenTimesTheReads: Challenge = {
   id: 'ten-times-the-reads',
   name: 'Ten times the reads',
-  brief: 'The catalogue is read ten times as often as it is written. A cache sits beside the API, but the reads still go straight through to the database. The cache never expires and runs as one copy.',
+  brief: 'The catalogue is read ten times as often as it is written. Every read goes straight to the products database, which is the first thing to give way when traffic rises. Nothing takes those reads off it yet.',
   learn: ['caching', 'expiry'],
   goals: [
-    { kind: 'quiet', label: 'The reads come from the cache, not straight from the database', ruleId: 'core-db-no-cache' },
+    { kind: 'quiet', label: 'Each service that reads the Products DB has a cache beside it', ruleId: 'core-db-no-cache' },
     { kind: 'quiet', label: 'The cache expires what it holds', ruleId: 'core-cache-no-expiry' },
     { kind: 'quiet', label: 'The cache runs as more than one copy', ruleId: 'core-cache-one-instance' },
     { kind: 'hasBlock', label: 'There is a cache', type: 'cache' },
     { kind: 'hasConnection', label: 'The Catalogue API reads the cache', from: 'service', to: 'cache' },
-    { kind: 'hasConnection', label: 'The Catalogue API still writes to the Products DB', from: 'service', to: 'database' },
+    { kind: 'hasConnection', label: 'The Catalogue API still reads and writes the Products DB', from: 'service', to: 'database' },
   ],
   hints: [
-    'The database connection says what it does, and a write is not a read.',
+    'Put the cache beside the service that reads the database, and let it read the cache first.',
     'How long an entry lives is on the cache, in seconds.',
     'One copy of a cache loses every entry at once when it restarts.',
   ],
   debrief:
-    'A cache takes the reads off the database, which scales far less cheaply. Entries that expire bound how long a change goes unseen, and a second copy means a restart empties only part of the cache. It costs memory, and what is read through it can be a little behind.',
+    'A cache beside the service takes most of the reads off the database, which scales far less cheaply: what is not in the cache yet is read from the database and kept for the next time. Entries that expire bound how long a change goes unseen, and a second copy means a restart empties only part of it. It costs memory, and what is read through the cache can be a little behind.',
   start: () => {
     let model = emptyModel()
     let catalogue: string
     let products: string
-    let cache: string
     ;[model, catalogue] = place(model, 'service', 'Catalogue API', { instances: 2 }, { x: 320, y: 180 }, [core])
-    ;[model, products] = place(model, 'database', 'Products DB', { replicas: 2, backups: true }, { x: 600, y: 40 }, [core])
-    // The cache is there to take the reads, but nothing yet says that it does.
-    ;[model, cache] = place(model, 'cache', 'Catalogue cache', { instances: 1, ttlSeconds: null }, { x: 600, y: 320 }, [core])
+    ;[model, products] = place(model, 'database', 'Products DB', { replicas: 2, backups: true }, { x: 600, y: 180 }, [core])
     model = link(model, catalogue, products, { interaction: 'read-write', timeoutMs: 300 })
-    model = link(model, catalogue, cache, { interaction: 'reads', timeoutMs: 100 })
     return { ...model, challenge: 'ten-times-the-reads' }
   },
 }

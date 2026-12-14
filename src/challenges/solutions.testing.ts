@@ -11,8 +11,19 @@ export const solutions: Record<string, (model: Model) => Model> = {
   }),
   'ten-times-the-reads': (start) => ({
     ...start,
-    nodes: start.nodes.map((node) => (node.type === 'cache' ? { ...node, props: { ...node.props, instances: 2, ttlSeconds: 300 } } : node)),
-    edges: start.edges.map((edge) => (toIs(start, edge, 'database') ? { ...edge, props: { ...edge.props, interaction: 'writes' } } : edge)),
+    nodes: [
+      ...start.nodes,
+      { id: 'cache1', type: 'cache', name: 'Catalogue cache', props: { instances: 2, ttlSeconds: 300 } },
+    ],
+    edges: [
+      ...start.edges,
+      {
+        id: 'e2',
+        from: start.nodes.find((node) => node.type === 'service')!.id,
+        to: 'cache1',
+        props: { call: 'sync', interaction: 'reads', timeoutMs: 100, retries: 0, circuitBreaker: false },
+      },
+    ],
   }),
   'charged-twice': (start) => ({
     ...start,

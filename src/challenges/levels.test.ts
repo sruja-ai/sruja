@@ -30,7 +30,9 @@ describe.each(CHALLENGES.map((challenge) => [challenge.id, challenge] as const))
     const states = checkGoals(challenge, challenge.start(), [core])
 
     expect(allMet(states)).toBe(false)
-    expect(states.filter((state) => state.goal.kind === 'quiet').every((state) => !state.met)).toBe(true)
+    // With nothing drawn that a rule asks about, that rule has nothing to say: the goals it guards are Done until the
+    // learner draws its subject, and then they are not. What the start speaks to is what is not met.
+    expect(states.filter((state) => state.goal.kind === 'quiet' && !state.met).length).toBeGreaterThan(0)
   })
 
   it('can be cleared', () => {
