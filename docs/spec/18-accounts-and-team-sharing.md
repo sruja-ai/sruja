@@ -1,6 +1,7 @@
 # 18. Accounts and team-only sharing
 
-Proposed on 14 December 2026. Nothing here is built until the owner approves this page. Phase 1 —
+Proposed on 14 December 2026. Approved by the owner on 14 December 2026, with the answers under
+[Owner decisions](#owner-decisions). Phase 1 —
 the same share service on Google Cloud — is in
 [`docs/superpowers/plans/2026-12-14-sharing-on-gcp.md`](../superpowers/plans/2026-12-14-sharing-on-gcp.md).
 This page settles the questions that plan sets out, so Phase 2 can be planned as its own document in
@@ -42,8 +43,15 @@ access token to our server where it is not needed. Two clicks for two different 
 own session in IndexedDB via the Firebase SDK — that is the platform's session, not a Google API
 token we hold. The decisions page will say so in the same breath as the Drive rule.
 
-**Workspace domain.** For a team-only link, membership is a Google Workspace domain (e.g.
-`example.com`) or a Google Group. The first release accepts a **domain** only; groups come later.
+**Workspace domain.** A team-only link is limited to the Google Workspace domain of the person who
+makes it. There is no list of domains to configure: Sruja is used by many organisations, and each
+team link belongs to its maker's own. The domain comes from the `hd` (hosted domain) claim in Google's
+own verified ID token, never from the part of the email after `@`. Any email address can sit on a
+Google account, so an email suffix does not prove that someone belongs to a Workspace. The server
+copies the verified `hd` into a Firebase custom claim when someone signs in. It does this either with
+an Auth blocking function or by checking the Google ID token at `POST /me/session`, and the Phase 2
+plan picks one. A personal Google account has no `hd`, so it can sign in and own links but cannot
+make a team link; the app says why. Google Groups come later.
 
 ### 2. Two kinds of link
 
@@ -78,7 +86,7 @@ The UI always says which kind is being made, with one sentence:
   "ownerUid": "…",
   "mode": "link" | "team",
   "title": "Checkout — v3",
-  "teamDomains": ["example.com"],
+  "teamDomain": "example.com",
   "createdAt": "…",
   "updatedAt": "…",
   "expiresAt": "…",
@@ -101,31 +109,38 @@ The UI always says which kind is being made, with one sentence:
 - Firestore security rules **deny all direct client writes**. Only the Cloud Run service account
   writes. The app never talks to Firestore from the browser.
 - Team-open: `GET /s/{id}` with `Authorization: Bearer <Firebase ID token>`; the server checks the
-  share's `mode` and domain against the token's `email` / `hd`. Without a token, a team share answers
-  401 `word` (the same error word as a wrong edit word, so the link does not leak that it exists).
+  share's `mode` and `teamDomain` against the token's `hd` custom claim (see §1), never against
+  the email. Without a token, a team share answers 401 `word` (the same error word as a wrong edit
+  word, so the link does not leak that it exists).
 - Anonymous links keep every protection from
   [`docs/security/share-links.md`](../security/share-links.md).
 
 ### 5. Bot check: keep Turnstile
 
-**Decision.** Keep **Cloudflare Turnstile**. Do not also run Firebase App Check.
+**Decision.** Keep **Cloudflare Turnstile**, and ask for it **only on anonymous uploads**. Do not
+also run Firebase App Check.
 
 **Why.** Turnstile is already built and reviewed, works from the page, and is not tied to Firebase
 App Check's reCAPTCHA Enterprise flow. App Check would replace it, not sit beside it; switching later
-is one function in the service. Running both would ask a person twice for no gain.
+is one function in the service. For a signed-in action (making or changing a team link, or an owner
+replacing or stopping one), a verified Firebase ID token already shows that a person signed in, and
+asking for Turnstile as well would only slow them down. The 20-a-minute limit still applies to every
+upload, and is counted by user id when someone is signed in.
 
 ### 6. Expiry and deletion
 
 | | Anyone with the link | Only my team |
 | --- | --- | --- |
-| Life | A year from the last make/replace (`SHARE_DAYS`) | The same, unless set shorter on the link |
+| Life | A year from the last make/replace (`SHARE_DAYS`) | **90 days** from the last make/replace by default; the owner can choose 30, 90 or 365 |
 | Delete account | Signed-in ownership goes; anonymous shares stay until they expire (as today) | Owner's team shares are deleted with the account |
 | Stop a link | Word or owner token | Owner token only |
 | Bucket / store | Lifecycle deletes sealed objects after the year | Firestore doc deleted on stop/expiry; no sealed bytes |
 
 **Decision.** Deleting an account deletes team shares and drops ownership from anonymous ones. A
-warning in the delete dialog says so in plain words. Team links expire like anonymous ones unless the
-owner picks a shorter life at make time (30 / 90 / 365 days).
+warning in the delete dialog says so in plain words. A team link lasts **90 days** by default,
+because the server can read it and it should not outlive its use. Every update starts the clock again,
+so a link that is still in use does not run out. The owner can choose 30, 90 or 365 days when making
+the link, and change it when updating. Anonymous links keep their year.
 
 ### 7. Privacy wording
 
@@ -159,8 +174,13 @@ No change to what is said for anonymous links.
 5. Privacy wording in Share and in the security page.
 6. Smoke script extended: team 401 without token, 200 with an allowed-domain token, 403 with another.
 
-## Owner decisions still needed
+## Owner decisions
 
-1. Which Google Workspace domain(s) count as "my team"? (One string is enough to start.)
-2. Is a year the right life for a team link, or should it default shorter (e.g. 90 days)?
-3. Confirm: Firebase Auth beside Drive's Google sign-in, and Turnstile stays as the bot check.
+Answered on 14 December 2026:
+
+1. **Which domain is "my team"?** The domain of whoever makes the link, from Google's verified `hd`
+   claim. There is no configured list, and an email suffix is never trusted (§1).
+2. **How long does a team link last?** 90 days by default. Every update resets it, and the owner can
+   choose 30, 90 or 365 days (§6).
+3. **Sign-in and bot check?** Firebase Auth stays separate from the Drive sign-in, as in §1.
+   Turnstile stays, and is asked for only on anonymous uploads (§5).
