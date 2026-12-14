@@ -28,12 +28,26 @@ describe(rule, () => {
     )).map((f) => f.targetId)).toEqual(['api'])
   })
 
-  it('asks nothing of a door whose type has no "Who may call it" to set', () => {
-    // A load balancer and a job are reached from outside, but neither can answer the question.
+  it('goes past a block that cannot answer, to the first one that can', () => {
+    // A load balancer has no "Who may call it", so the door question is for the service behind it.
     expect(askedBy(rule, model(
       [node('visitor', 'user'), node('lb', 'loadBalancer'), node('api', 'service')],
       [edge('visitor', 'lb'), edge('lb', 'api')],
-    ))).toEqual([])
+    )).map((f) => f.targetId)).toEqual(['api'])
+    // The walk stops at that first door: a store further in is not asked.
+    expect(askedBy(rule, model(
+      [node('visitor', 'user'), node('lb', 'loadBalancer'), node('api', 'service'), node('db', 'database')],
+      [edge('visitor', 'lb'), edge('lb', 'api'), edge('api', 'db')],
+    )).map((f) => f.targetId)).toEqual(['api'])
+    // Several services behind one balancer are each a door.
+    expect(askedBy(rule, model(
+      [node('visitor', 'user'), node('lb', 'loadBalancer'), node('api', 'service'), node('admin', 'service')],
+      [edge('visitor', 'lb'), edge('lb', 'api'), edge('lb', 'admin')],
+    )).map((f) => f.targetId).toSorted()).toEqual(['admin', 'api'])
+  })
+
+  it('asks nothing when no block on the way in can answer', () => {
+    // A job has no "Who may call it", and nothing sits behind it to take the question.
     expect(askedBy(rule, model(
       [node('caller', 'externalSystem'), node('nightly', 'job')],
       [edge('caller', 'nightly')],
