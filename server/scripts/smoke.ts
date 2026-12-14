@@ -65,7 +65,7 @@ holds('a put from a page that was not named is refused', noOrigin.status === 403
 
 // No proof of a person is refused where a check is set up.
 if (said.turnstile) {
-  const noProof = await put({ headers: { Origin: 'https://sruja-ai.github.io' } })
+  const noProof = await put({ headers: { Origin: 'https://sruja.ai' } })
   holds('a put without the proof is refused', noProof.status === 403 && ((await noProof.json()) as { error: string }).error === 'proof')
 } else {
   console.log('note  no Turnstile site key is set up, so the proof check is not tried')
@@ -80,6 +80,9 @@ const none = await ask('/s/abcdefghijklmnop')
 holds('a get of an unknown id says none', none.status === 404 && ((await none.json()) as { error: string }).error === 'none')
 
 // Spoofed X-Forwarded-For names do not make new rate-limit keys: twenty-one puts from this machine still meet 429.
+// Wait until the top of a minute so the run does not straddle two windows and look like a pass.
+const now = Date.now()
+await new Promise((resolve) => setTimeout(resolve, 60_000 - (now % 60_000) + 200))
 let limited = 0
 for (let at = 0; at < 21; at++) {
   const made = await put({ headers: { 'X-Forwarded-For': `198.51.100.${at}` } })

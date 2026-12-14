@@ -47,7 +47,7 @@ It does **not** put any secret into a file. No service-account JSON key is made 
 ### 4. Make the Turnstile widget
 
 In [Cloudflare Turnstile](https://dash.cloudflare.com/?to=/:account/turnstile), add a widget for the
-hostname `sruja-ai.github.io`. It gives a site key and a secret key. Turnstile is the check that a person asked;
+hostname `sruja.ai`. It gives a site key and a secret key. Turnstile is the check that a person asked;
 it is the one thing between a script and the bucket.
 
 ### 5. Put the secret key in Secret Manager
@@ -57,7 +57,9 @@ echo -n 'the-turnstile-secret-key' | \
   gcloud secrets versions add turnstile-secret-key --data-file=- --project="$PROJECT_ID"
 ```
 
-The site key is not secret. It goes into a GitHub repository variable in step 7.
+The site key is not secret. It goes into a GitHub repository variable in step 7. `setup.sh` also
+makes `limiter-hash-key`, an HMAC key the rate limiter uses so a hashed IPv4 cannot be guessed;
+it is generated in place and never printed.
 
 ### 6. Connect GitHub Actions to GCP (no stored keys)
 
@@ -81,7 +83,8 @@ gcloud iam workload-identity-pools providers create-oidc github \
   --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository" \
   --attribute-condition="assertion.repository=='$GH_ORG/$GH_REPO'"
 
-gcloud iam service-accounts add-iam-policy-binding "$SA" \
+# Bind the pool to the *deployer* account. The runtime account must not be able to redeploy itself.
+gcloud iam service-accounts add-iam-policy-binding "sruja-share-deployer@$PROJECT_ID.iam.gserviceaccount.com" \
   --project="$PROJECT_ID" \
   --role="roles/iam.workloadIdentityUser" \
   --member="principalSet://iam.googleapis.com/projects/$(gcloud projects describe $PROJECT_ID --format='value(projectNumber)')/locations/global/workloadIdentityPools/github/attribute.repository/$GH_ORG/$GH_REPO"
@@ -92,11 +95,13 @@ In the GitHub repository, under **Settings → Secrets and variables → Actions
 | Kind | Name | Value |
 | --- | --- | --- |
 | Secret | `GCP_WORKLOAD_IDENTITY_PROVIDER` | `projects/<number>/locations/global/workloadIdentityPools/github/providers/github` |
-| Secret | `GCP_SERVICE_ACCOUNT` | `sruja-share@<project>.iam.gserviceaccount.com` |
+| Secret | `GCP_DEPLOY_SERVICE_ACCOUNT` | `sruja-share-deployer@<project>.iam.gserviceaccount.com` (not the public service's account) |
+| Secret | `GCP_RUNTIME_SERVICE_ACCOUNT` | `sruja-share@<project>.iam.gserviceaccount.com` |
 | Variable | `GCP_PROJECT_ID` | the project id |
 | Variable | `GCP_REGION` | `us-central1` (or the region you chose) |
 | Variable | `GCP_SERVICE` | `sruja-share` |
 | Variable | `GCP_ARTIFACT_REPO` | `sruja-share` |
+| Variable | `ALLOWED_ORIGINS` | `https://sruja.ai,https://sruja-ai.github.io` |
 | Variable | `TURNSTILE_SITE_KEY` | the site key from step 4 |
 
 ### 7. Put the service out, then tell the app
@@ -123,7 +128,7 @@ curl https://sruja-share-xxxxx-uc.a.run.app/config      # what it asks for and w
 
 ### 8. Optional: map a custom domain
 
-The live app origin is `https://sruja-ai.github.io`. A custom domain (for example `sruja.ai`) is **not** set up correctly as of 14 December — do not use it for `ALLOWED_ORIGINS` or Turnstile until the owner says it is live. A custom domain can still be mapped to the Cloud Run service later in the Cloud Run console. Until then use the `run.app` address for `SHARE_SERVICE_URL`.
+The live app origin is `https://sruja.ai` (GitHub Pages custom domain; `sruja-ai.github.io/sruja/` redirects there). `ALLOWED_ORIGINS` names both so a share still works if someone hits the Pages address directly. Map a custom domain to the Cloud Run service in the Cloud Run console if you want a `share.` name; otherwise use the `run.app` address for `SHARE_SERVICE_URL`.
 
 ## After it is out
 
@@ -150,8 +155,10 @@ bring it up to date, stop it.
 | The Turnstile site key | the same | `TURNSTILE_SITE_KEY` |
 | Where the app looks for the service | the same | `SHARE_SERVICE_URL` |
 | The Workload Identity provider | repository → Settings → Actions → Secrets | `GCP_WORKLOAD_IDENTITY_PROVIDER` |
-| The service account | the same | `GCP_SERVICE_ACCOUNT` |
+| The deployer service account | the same | `GCP_DEPLOY_SERVICE_ACCOUNT` |
+| The runtime service account | the same | `GCP_RUNTIME_SERVICE_ACCOUNT` |
 | The Turnstile secret key | Secret Manager, not GitHub | `turnstile-secret-key` |
+| The limiter HMAC key | Secret Manager, not GitHub | `limiter-hash-key` |
 
 ## What it costs
 
@@ -167,5 +174,5 @@ the `ALLOWED_ORIGINS` variable the deploy workflow passes to Cloud Run, or with:
 
 ```sh
 gcloud run services update sruja-share --region="$REGION" --project="$PROJECT_ID" \
-  --update-env-vars="ALLOWED_ORIGINS=https://sruja-ai.github.io"
+  --update-env-vars="ALLOWED_ORIGINS=https://sruja.ai,https://sruja-ai.github.io"
 ```

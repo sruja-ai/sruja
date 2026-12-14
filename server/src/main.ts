@@ -21,27 +21,40 @@ if (!bucketName) {
 const port = Number(process.env.PORT ?? 8080)
 const env: Omit<Env, 'clientAddress'> = {
   SHARES: gcsStore(new Storage().bucket(bucketName)),
-  UPLOADS: firestoreLimiter(new Firestore()),
+  UPLOADS: firestoreLimiter(new Firestore(), Date.now, process.env.LIMIT_HASH_KEY),
   ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS ?? '',
   SHARE_DAYS: process.env.SHARE_DAYS,
   TURNSTILE_SITE_KEY: process.env.TURNSTILE_SITE_KEY,
   TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY,
 }
 
-const server = createServer(async (req, res) => {
-  if (req.method === 'GET' && req.url === '/healthz') {
-    res.statusCode = 200
-    res.setHeader('Content-Type', 'text/plain')
-    res.end('ok')
-    return
-  }
+const server = createServer((req, res) => {
+  void (async () => {
+    if (req.method === 'GET' && req.url === '/healthz') {
+      res.statusCode = 200
+      res.setHeader('Content-Type', 'text/plain')
+      res.end('ok')
+      return
+    }
 
-  // The address is taken from the Node request and given to the service as part of its world, not as a header the
-  // caller could name for themselves.
-  const from = addressOf(req)
-  const request = toRequest(req)
-  const response = await answer(request, { ...env, clientAddress: () => from })
-  await writeResponse(res, response)
+    // The address is taken from the Node request and given to the service as part of its world, not as a header the
+    // caller could name for themselves. Behind a load balancer the right-most `X-Forwarded-For` entry becomes that
+    // hop's address, not the browser's; check again if a custom domain is put in front of Cloud Run.
+    const from = addressOf(req)
+    const request = toRequest(req)
+    const response = await answer(request, { ...env, clientAddress: () => from })
+    await writeResponse(res, response)
+  })().catch((error: unknown) => {
+    // One bucket or Firestore fault must not take the instance down with every request it was serving.
+    console.error('share request failed', error)
+    if (!res.headersSent) {
+      res.statusCode = 503
+      res.setHeader('Content-Type', 'application/json')
+      res.end(JSON.stringify({ error: 'unknown' }))
+    } else {
+      res.end()
+    }
+  })
 })
 
 server.listen(port, () => {

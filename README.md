@@ -12,7 +12,7 @@ A browser-only canvas for drawing a cloud backend system from building blocks. C
 set a few properties, and a rule engine raises the design-review questions worth answering before
 the design meeting: what happens at ten times traffic, when the cache dies, when this call hangs.
 
-There is no sign-up. A diagram is drawn, kept and opened in the browser, and it is at [sruja-ai.github.io](https://sruja-ai.github.io)
+There is no sign-up. A diagram is drawn, kept and opened in the browser, and it is at [sruja.ai](https://sruja.ai)
 with nothing to install. A diagram is one JSON file: kept in the browser as you work, downloadable, and uploadable
 again unchanged. Only when you ask for a link does one leave the browser, and then it leaves sealed, with the key
 in the link ([Share links](#share-links)).
@@ -26,7 +26,7 @@ else is in [the docs index](docs/README.md).
 
 ## Run it
 
-The site at [sruja-ai.github.io](https://sruja-ai.github.io) is the latest commit on `main`. To run a copy of it from here:
+The site at [sruja.ai](https://sruja.ai) is the latest commit on `main`. To run a copy of it from here:
 
 ```sh
 npm install
@@ -105,7 +105,7 @@ Every package is here for one reason:
 | See what comes after a block | Select it. The blocks panel lists **Likely next** at the end of its list, after the categories, which stay where they are; its header says so, and takes you there when pressed. Each comes with its reason. Click one to add it beside the selected block, joined to it, in a clear spot. The new line says what it does from the first moment: a line to a queue sends, one from a queue is taken, and one from a person to their app is a use. The box that opens from a block's dot puts them first too. |
 | Start from a piece | Under "Start from a piece" in the blocks panel, or on an empty canvas. The piece lands in the middle of the view. |
 | Start from an example | On a first visit with no saved diagram, the order example opens on the Review tab with a dismissible bar of four tips and a **Start from a blank canvas** button. Examples are also under **More** (top right), the diagrams list, or an empty canvas: the order example, and the sample diagram of each pack that has one. Each opens as a new diagram, or takes the place of an empty, unnamed one. |
-| Send someone straight to an example | A link. `https://sruja-ai.github.io/?example=orders` opens the order example. `?example=order-saga` opens any of the twenty drawings of [the evaluation](docs/evaluation/SUMMARY.md), each by the name of its file in `examples/`. It opens beside what the person has kept, never over it, and the link then leaves the address, so a reload opens no second copy. A name that is no example gets a short message, and the normal start. |
+| Send someone straight to an example | A link. `https://sruja.ai/?example=orders` opens the order example. `?example=order-saga` opens any of the twenty drawings of [the evaluation](docs/evaluation/SUMMARY.md), each by the name of its file in `examples/`. It opens beside what the person has kept, never over it, and the link then leaves the address, so a reload opens no second copy. A name that is no example gets a short message, and the normal start. |
 | Send someone straight into a talk | Add `&present=1` to a link to an example, or to a shared link, before its `#`. The talk starts at the first step, in the window: a page that has just loaded is never given the whole screen. The bar has the button that fills it. |
 | Learn by fixing a design | Challenges under **More** (top right). Change the diagram until every goal says Done, then read why it matters. |
 | Walk an audience through the diagram | The Flows tab on the right: Record a scenario, then click blocks on the canvas in the order things happen. Each click becomes a step with a line to edit. Hold Shift for a step that happens at the same time as the last. |

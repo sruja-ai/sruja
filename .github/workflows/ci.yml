@@ -43,6 +43,21 @@ jobs:
           include-hidden-files: true
           retention-days: 1
 
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - name: Test the share service
+        working-directory: server
+        run: |
+          npm ci
+          npx --yes firebase-tools@15.1.0 emulators:exec --only firestore 'npm test'
+
   webkit:
     runs-on: ubuntu-latest
     steps:
@@ -57,7 +72,7 @@ jobs:
       - run: npm run smoke:webkit
 
   publish:
-    needs: [check, webkit]
+    needs: [check, server, webkit]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

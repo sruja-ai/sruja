@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { Firestore } from '@google-cloud/firestore'
 import { LIMIT, firestoreLimiter } from './firestoreLimiter.ts'
@@ -10,11 +11,12 @@ import { LIMIT, firestoreLimiter } from './firestoreLimiter.ts'
 
 const on = process.env.FIRESTORE_EMULATOR_HOST !== undefined
 const noted = on ? 'against the emulator' : 'skipped: FIRESTORE_EMULATOR_HOST is not set'
+const KEY = 'test-hash-key'
 
 describe(`upload limiter ${noted}`, () => {
   it.runIf(on)('lets twenty shares through from one address in a minute, and stops the twenty-first', async () => {
     const db = new Firestore({ projectId: 'sruja-share-test' })
-    const limiter = firestoreLimiter(db, () => Date.UTC(2026, 11, 12, 9, 30))
+    const limiter = firestoreLimiter(db, () => Date.UTC(2026, 11, 12, 9, 30), KEY)
     const key = `test-${Date.now()}`
 
     for (let at = 0; at < LIMIT; at++) {
@@ -26,7 +28,7 @@ describe(`upload limiter ${noted}`, () => {
 
   it.runIf(on)('counts each address on its own', async () => {
     const db = new Firestore({ projectId: 'sruja-share-test' })
-    const limiter = firestoreLimiter(db, () => Date.UTC(2026, 11, 12, 9, 30))
+    const limiter = firestoreLimiter(db, () => Date.UTC(2026, 11, 12, 9, 30), KEY)
     const one = `test-one-${Date.now()}`
     const another = `test-two-${Date.now()}`
 
@@ -39,8 +41,8 @@ describe(`upload limiter ${noted}`, () => {
   it.runIf(on)('starts a new count when the minute turns', async () => {
     const db = new Firestore({ projectId: 'sruja-share-test' })
     const key = `test-turn-${Date.now()}`
-    const early = firestoreLimiter(db, () => Date.UTC(2026, 11, 12, 9, 30))
-    const later = firestoreLimiter(db, () => Date.UTC(2026, 11, 12, 9, 31))
+    const early = firestoreLimiter(db, () => Date.UTC(2026, 11, 12, 9, 30), KEY)
+    const later = firestoreLimiter(db, () => Date.UTC(2026, 11, 12, 9, 31), KEY)
 
     for (let at = 0; at < LIMIT; at++) await early.limit({ key })
 
@@ -48,15 +50,34 @@ describe(`upload limiter ${noted}`, () => {
     await db.terminate()
   })
 
-  it.runIf(on)('names the count with a hash of the address, not the address itself', async () => {
+  it.runIf(on)('names the count with an HMAC of the address, not the address itself', async () => {
     const db = new Firestore({ projectId: 'sruja-share-test' })
-    const limiter = firestoreLimiter(db, () => Date.UTC(2026, 11, 12, 9, 30))
+    const limiter = firestoreLimiter(db, () => Date.UTC(2026, 11, 12, 9, 30), KEY)
     const address = `203.0.113.9-${Date.now()}`
     await limiter.limit({ key: address })
 
     const kept = await db.collection('uploadCounts').get()
     const names = kept.docs.map((document) => document.id)
     expect(names.some((name) => name.includes(address))).toBe(false)
+    const wanted = createHmac('sha256', KEY).update(address).digest('hex')
+    expect(names.some((name) => name.startsWith(wanted))).toBe(true)
+    await db.terminate()
+  })
+
+  it.runIf(on)('keeps the expiry as a Timestamp, so the TTL policy can take the count away', async () => {
+    const db = new Firestore({ projectId: 'sruja-share-test' })
+    const limiter = firestoreLimiter(db, () => Date.UTC(2026, 11, 12, 9, 30), KEY)
+    const key = `test-expire-${Date.now()}`
+    await limiter.limit({ key })
+
+    const minute = Math.floor(Date.UTC(2026, 11, 12, 9, 30) / 60_000)
+    const name = createHmac('sha256', KEY).update(key).digest('hex')
+    const kept = await db.collection('uploadCounts').doc(`${name}-${minute}`).get()
+    const expireAt = kept.data()?.expireAt
+    // A Date is stored as a Timestamp. A string here would leave the document forever.
+    expect(expireAt).toBeTruthy()
+    expect(typeof expireAt).not.toBe('string')
+    expect((expireAt as { toDate?: () => Date }).toDate?.() ?? expireAt).toBeInstanceOf(Date)
     await db.terminate()
   })
 })

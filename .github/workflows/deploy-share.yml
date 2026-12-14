@@ -36,13 +36,13 @@ jobs:
         working-directory: server
         run: |
           npm ci
-          npx --yes firebase-tools emulators:exec --only firestore 'npm test'
+          npx --yes firebase-tools@15.1.0 emulators:exec --only firestore 'npm test'
 
       - id: auth
         uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+          service_account: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
 
       - uses: google-github-actions/setup-gcloud@v2
 
@@ -62,7 +62,7 @@ jobs:
           image: ${{ env.IMAGE }}
           env_vars: |
             BUCKET=${{ vars.GCP_BUCKET || format('sruja-shares-{0}', vars.GCP_PROJECT_ID) }}
-            ALLOWED_ORIGINS=${{ vars.ALLOWED_ORIGINS || 'https://sruja-ai.github.io' }}
+            ALLOWED_ORIGINS=${{ vars.ALLOWED_ORIGINS || 'https://sruja.ai,https://sruja-ai.github.io' }}
             SHARE_DAYS=${{ vars.SHARE_DAYS || '365' }}
             TURNSTILE_SITE_KEY=${{ vars.TURNSTILE_SITE_KEY }}
           secrets: |
@@ -72,7 +72,7 @@ jobs:
             --max-instances=5
             --memory=256Mi
             --concurrency=80
-            --service-account=${{ secrets.GCP_SERVICE_ACCOUNT }}
+            --service-account=${{ secrets.GCP_RUNTIME_SERVICE_ACCOUNT || secrets.GCP_SERVICE_ACCOUNT }}
 
       - name: Say where it is
         run: echo "Share service at ${{ steps.deploy.outputs.url }} — set SHARE_SERVICE_URL to that address."
