@@ -14,12 +14,32 @@ Each step is one command or one setting. Steps 1–3 are a person on Google Clou
 Cloudflare's Turnstile dashboard (Turnstile works whether or not the rest of the stack is
 Cloudflare); 6–8 are a person on GitHub.
 
-### 1. Make a project and turn on billing
+### 1. Pick a project and turn on billing
+
+The share service can have a project of its own, or live in a project the app already uses. A project
+of its own is the safer default: `setup.sh` grants two roles that reach the whole project —
+`roles/datastore.user` (the runtime account can read and write any Firestore data in it) and
+`roles/run.admin` (GitHub Actions can redeploy every Cloud Run service in it) — and it replaces the
+project's Firestore rules with deny-all. In a project of its own that is exactly the access sharing
+needs, and billing and clean-up stay separate.
+
+Reusing a project is fine when it is quiet: no Firestore data or rules you care about, no Cloud Run
+services you care about, and no default Firestore database yet (or one already in Native mode). The
+project that holds the Drive OAuth client is often that project. Check before you commit to it:
 
 ```sh
-gcloud projects create sruja-share --name="Sruja share"
-gcloud billing projects link sruja-share --billing-account=XXXXXX-XXXXXX-XXXXXX
-gcloud config set project sruja-share
+gcloud firestore databases list --project=PROJECT_ID   # none, or Native mode
+gcloud run services list --project=PROJECT_ID          # nothing you would lose
+```
+
+If the first command offers to turn the Firestore API on, no one has used Firestore there — that
+passes. Do not reuse a project whose default database is in Datastore mode: it cannot be switched,
+and `setup.sh` would leave it that way.
+
+```sh
+gcloud projects create sruja-share --name="Sruja share"   # skip this line when reusing
+gcloud billing projects link PROJECT_ID --billing-account=XXXXXX-XXXXXX-XXXXXX
+gcloud config set project PROJECT_ID
 ```
 
 Use whatever project id you like. Everything below takes `PROJECT_ID` from that project.
