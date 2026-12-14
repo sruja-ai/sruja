@@ -1161,12 +1161,19 @@ where it differs from the spec.
   fields are unchanged: a file that says them anyway is still read.
 ### Challenges
 
-- **A question put aside still counts as asked, so it never clears a goal on its own.** A quiet goal
-  waits for its rule to ask nothing about the drawing, and the check includes the questions that
-  were put aside. Putting a question aside is a way to set it down for now, not an answer to it: a
-  challenge is cleared by changing the design, and a drawing that has its questions in a pile of
-  things to look at later has not finished. The same reading is what the review means by a put
-  aside question: it is still there to be brought back.
+- **A question put aside still counts as asked, so it never clears a goal on its own.** The check
+  includes the questions that were put aside. Putting a question aside is a way to set it down for
+  now, not an answer to it: a challenge is cleared by changing the design, and a drawing that has
+  its questions in a pile of things to look at later has not finished. The same reading is what the
+  review means by a put aside question: it is still there to be brought back.
+- **A goal is met once its rule only asks gently.** Some rules go on asking softly even where the
+  design has answered them: "what happens at ten times read traffic?" is still asked, gently, of a
+  database that a service reads through a cache, to say check that the cache takes these reads. A
+  goal that waited for the rule to fall silent would teach that a service with a cache never reads
+  its database, where the usual setup reads it on every miss. So a quiet goal is met when what is
+  left of the rule's asking is its gentlest voice: an Info question, from a rule that speaks more
+  strongly elsewhere. A rule that speaks only at Info, such as the one about a cache's copies, is
+  never gentle about what it asks, so its question counts like any other.
 - **Some goals ask for what must stay in the drawing, so that taking the subject away does not
   clear the challenge.** A has goal waits for a block of a kind, or a connection between two kinds,
   and it is what keeps the lesson in the drawing while the quiet goals do their work. A challenge
