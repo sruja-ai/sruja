@@ -49,6 +49,9 @@ gcloud services enable \
   secretmanager.googleapis.com \
   artifactregistry.googleapis.com \
   iamcredentials.googleapis.com \
+  iam.googleapis.com \
+  cloudresourcemanager.googleapis.com \
+  identitytoolkit.googleapis.com \
   --project="${PROJECT_ID}"
 
 say "Bucket ${BUCKET} (private, deleted after a year)"
@@ -179,6 +182,7 @@ gcloud iam service-accounts add-iam-policy-binding "${SA}" \
   --role="roles/iam.serviceAccountUser"
 
 say "Cloud Run service ${SERVICE} (serverless: scales to zero, capped at five instances)"
+# ^;^ makes ; the separator between settings, so the commas inside ALLOWED_ORIGINS stay in the value.
 gcloud run deploy "${SERVICE}" \
   --project="${PROJECT_ID}" \
   --region="${REGION}" \
@@ -189,7 +193,7 @@ gcloud run deploy "${SERVICE}" \
   --max-instances=5 \
   --memory=256Mi \
   --concurrency=80 \
-  --set-env-vars="BUCKET=${BUCKET},ALLOWED_ORIGINS=${ORIGINS},SHARE_DAYS=${DAYS},TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-},GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}" \
+  --set-env-vars="^;^BUCKET=${BUCKET};ALLOWED_ORIGINS=${ORIGINS};SHARE_DAYS=${DAYS};TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-};GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}" \
   --set-secrets="TURNSTILE_SECRET_KEY=${TURNSTILE_SECRET}:latest,LIMIT_HASH_KEY=${LIMIT_SECRET}:latest" \
   --quiet || {
     echo "The first deploy can wait until the image is pushed by the GitHub workflow."
@@ -222,7 +226,7 @@ What is left for a person:
    SHARE_SERVICE_URL=https://${SERVICE}-xxxxx-uc.a.run.app   # after the first deploy prints the address
    TURNSTILE_SITE_KEY=0x…   # the site key of the widget for sruja.ai
    GOOGLE_CLIENT_ID=….apps.googleusercontent.com   # Firebase Google provider, not Drive
-   ALLOWED_ORIGINS=https://sruja.ai,https://sruja-ai.github.io
+   ALLOWED_ORIGINS=https://sruja.ai\,https://sruja-ai.github.io   # \, : the deploy step splits values on commas
 
 3. In the GitHub repository, under Settings → Secrets and variables → Actions → Secrets, set:
    GCP_WORKLOAD_IDENTITY_PROVIDER=projects/…/locations/global/workloadIdentityPools/…/providers/…

@@ -60,9 +60,10 @@ jobs:
           service: ${{ vars.GCP_SERVICE }}
           region: ${{ vars.GCP_REGION }}
           image: ${{ env.IMAGE }}
+          # A comma inside a value must be written \, : the deploy step splits values on commas.
           env_vars: |
             BUCKET=${{ vars.GCP_BUCKET || format('sruja-shares-{0}', vars.GCP_PROJECT_ID) }}
-            ALLOWED_ORIGINS=${{ vars.ALLOWED_ORIGINS || 'https://sruja.ai,https://sruja-ai.github.io' }}
+            ALLOWED_ORIGINS=${{ vars.ALLOWED_ORIGINS || 'https://sruja.ai\,https://sruja-ai.github.io' }}
             SHARE_DAYS=${{ vars.SHARE_DAYS || '365' }}
             TURNSTILE_SITE_KEY=${{ vars.TURNSTILE_SITE_KEY }}
             GOOGLE_CLIENT_ID=${{ vars.GOOGLE_CLIENT_ID }}
