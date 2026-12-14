@@ -1,4 +1,5 @@
 import type { Firestore, Timestamp } from '@google-cloud/firestore'
+import type { ShareMode, ShareRecord, ShareSummary, ShareStore } from './records.ts'
 
 /*
  * `shares/{id}` is what the service knows about a share that is more than sealed bytes: who owns it, whether it is a
@@ -12,40 +13,6 @@ import type { Firestore, Timestamp } from '@google-cloud/firestore'
  * `expiresAt` is written as a Timestamp — a string is ignored by the TTL policy and the document would stay forever.
  * The policy watches `expiresAt` on collection `shares` (see `setup.sh`).
  */
-
-export type ShareMode = 'link' | 'team'
-
-export type ShareRecord = {
-  /** The document id, so My links can open, update or stop a share. */
-  id: string
-  ownerUid: string
-  mode: ShareMode
-  title: string
-  /** The maker's own Workspace domain. Only set for `team`. */
-  teamDomain?: string
-  /** 30, 90 or 365 days. Anonymous links use the service's `SHARE_DAYS` instead. */
-  days?: number
-  /** Digest of the edit word, for `link` shares that the browser can still replace or stop. */
-  wordDigest?: string
-  /** The sealed object in Cloud Storage, for `link` shares. */
-  blobName?: string
-  /** The diagram as one JSON string, for `team` shares. The server can read it; that is the point of the mode. */
-  diagramJson?: string
-  createdAt: Date
-  updatedAt: Date
-  expiresAt: Date
-}
-
-/** What My links needs: names, titles, times and modes — never the diagram body. */
-export type ShareSummary = Pick<ShareRecord, 'id' | 'ownerUid' | 'mode' | 'title' | 'teamDomain' | 'days' | 'createdAt' | 'updatedAt' | 'expiresAt'>
-
-export type ShareStore = {
-  get(id: string): Promise<ShareRecord | null>
-  put(id: string, record: Omit<ShareRecord, 'id'>): Promise<void>
-  delete(id: string): Promise<void>
-  /** Every share this owner made, soonest to expire first. No diagram bodies. */
-  listFor(ownerUid: string): Promise<ShareSummary[]>
-}
 
 /** What `shareRecords` uses of Firestore, so a test can stand in without the Google library. */
 export type ShareDb = {
@@ -152,4 +119,4 @@ function when(value: unknown): Date {
   return Number.isNaN(at.getTime()) ? new Date(0) : at
 }
 
-export type { Timestamp }
+export type { ShareMode, ShareRecord, ShareSummary, ShareStore, Timestamp }

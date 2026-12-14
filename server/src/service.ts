@@ -1,5 +1,5 @@
 import { EDIT_HEADER, PROOF_HEADER, SHARE_DAYS, SHARE_ID, SHARE_MAX_BYTES, SHARE_WORD, onThisMachine, shapedAsSeal } from '../../src/io/shareProtocol.ts'
-import type { ShareRecord, ShareStore } from './shareRecords.ts'
+import type { ShareRecord, ShareStore } from './records.ts'
 
 /*
  * The share service: one process in front of one bucket, and nothing else. It keeps sealed bytes under a name the
@@ -73,9 +73,14 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   // A browser is written through only from a page that was named. A request from nowhere in particular is not one.
   if (request.method !== 'GET' && request.headers.has('Origin') && !allowed) return reply(403, null, { error: 'origin' })
 
-  // Team links live in Firestore and are read by the server. They are handled first so a team id is never looked up
-  // in the sealed bucket.
-  const record = env.RECORDS ? await env.RECORDS.get(name) : null
+  // Team links live in Firestore and are read by the server. Look the id up only when this request could be one:
+  // it carries a Firebase token, or a JSON body. An anonymous sealed share never costs a Firestore read.
+  // Writes always look in Firestore so an anonymous put cannot hide a team link. A get only looks when a token is
+  // present: a bare GET of a team id then answers 404 `none`, the same as any other name nothing was kept under.
+  const jsonBody = (request.headers.get('Content-Type') ?? '').includes('application/json')
+  const isWrite = request.method === 'PUT' || request.method === 'DELETE'
+  const mightBeTeam = request.headers.has('Authorization') || jsonBody || isWrite
+  const record = mightBeTeam && env.RECORDS ? await env.RECORDS.get(name) : null
   const isTeam = record?.mode === 'team'
   const gone = record !== null && record.expiresAt.getTime() <= now()
 
@@ -149,6 +154,8 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
     return reply(204, allowed)
   }
   if (request.method !== 'PUT') return reply(404, allowed, { error: 'unknown' })
+  // A team link lives in Firestore, not in the bucket. An anonymous put must not replace it.
+  if (record) return reply(403, allowed, { error: 'word' })
 
   const from = env.clientAddress(request)
   // One account and one address are both counted on a put, so a signed-in user cannot walk around the per-address limit.
@@ -336,6 +343,18 @@ async function putTeam(
   if (!who.hd) return reply(403, allowed, { error: 'team' })
   if (existing && existing.mode === 'team' && existing.ownerUid !== who.uid) return reply(403, allowed, { error: 'word' })
   if (existing && existing.mode !== 'team') return reply(400, allowed, { error: 'word' })
+  // An anonymous share lives only in the bucket. Its id must not be taken over as a team link, or everyone holding
+  // the old sealed link would be locked out of it.
+  const sealed = await env.SHARES.head(name)
+  if (sealed) return reply(403, allowed, { error: 'word' })
+
+  const from = env.clientAddress(request)
+  const countedAs = [`uid:${who.uid}`, counted(from)]
+  if (env.UPLOADS) {
+    for (const key of countedAs) {
+      if (!(await env.UPLOADS.limit({ key })).success) return reply(429, allowed, { error: 'often' })
+    }
+  }
 
   const read = await readToLimit(request)
   if (!read.ok) return reply(read.reason === 'size' ? 413 : 400, allowed, { error: read.reason })
@@ -350,7 +369,8 @@ async function putTeam(
   const diagramJson = JSON.stringify(body.diagram ?? null)
   if (diagramJson.length > SHARE_MAX_BYTES) return reply(413, allowed, { error: 'size' })
 
-  const days = body.days === 30 || body.days === 90 || body.days === 365 ? body.days : 90
+  const asked = body.days === 30 || body.days === 90 || body.days === 365 ? body.days : null
+  const days = asked ?? existing?.days ?? 90
   const made = at
   const expiresAt = new Date(made + days * DAY)
   await env.RECORDS.put(name, {

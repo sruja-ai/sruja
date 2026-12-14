@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeShareService } from '../../src/testing/shareService.ts'
 import { answer, signInIsFresh } from './service.ts'
 import type { Env } from './service.ts'
-import type { ShareRecord } from './shareRecords.ts'
+import type { ShareRecord } from './records.ts'
 
 /*
  * The service is tried out on a bucket that is a map (testing/shareService.ts), the way a browser tries it: with
@@ -773,5 +773,67 @@ describe('a team link', () => {
     await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
     expect((await teamPut(null, as({ uid: 'user-2' }), 'DELETE', id)).status).toBe(403)
     expect((await teamPut(null, as(), 'DELETE', id)).status).toBe(204)
+  })
+})
+
+describe('a team id and a sealed id cannot replace each other', () => {
+  const made = MADE
+  const who = { uid: 'user-1', hd: 'example.com', authTime: Math.floor(made / 1000), signInProvider: 'google.com' as const }
+  const records = new Map<string, ShareRecord>()
+  const store = {
+    async get(id: string) {
+      return records.get(id) ?? null
+    },
+    async put(id: string, record: Omit<ShareRecord, 'id'>) {
+      records.set(id, { id, ...record })
+    },
+    async delete(id: string) {
+      records.delete(id)
+    },
+    async listFor() {
+      return []
+    },
+  }
+  const asTeam = (): Env => ({
+    ...env,
+    RECORDS: store as never,
+    verifyFirebase: async () => who,
+    ALLOWED_ORIGINS: 'https://sruja.ai',
+    TURNSTILE_SITE_KEY: '0x4AAA',
+    TURNSTILE_SECRET_KEY: '0x4BBB',
+  })
+  const teamPut = (id: string) =>
+    answer(
+      new Request(`https://share.example/s/${id}`, {
+        method: 'PUT',
+        headers: { Authorization: 'Bearer firebase', 'Content-Type': 'application/json', Origin: 'https://sruja.ai' },
+        body: JSON.stringify({ title: 'Team', diagram: {} }),
+      }),
+      asTeam(),
+      () => made,
+    )
+
+  it('will not let a team put take over an anonymous sealed share', async () => {
+    const id = 'sealsteal0000001'
+    await put({}, env, `/s/${id}`)
+
+    const back = await teamPut(id)
+
+    expect(back.status).toBe(403)
+    expect(await back.json()).toEqual({ error: 'word' })
+    // The sealed bytes are still what the old link opens.
+    expect((await call('GET', `/s/${id}`)).status).toBe(200)
+  })
+
+  it('will not let an anonymous put replace a team link', async () => {
+    const id = 'teamhide00000001'
+    expect((await teamPut(id)).status).toBe(201)
+    expect(records.get(id)?.mode).toBe('team')
+
+    // No Firebase token: a plain sealed put. The record is still looked up because this is a write.
+    const back = await put({}, { ...env, RECORDS: store as never }, `/s/${id}`)
+
+    expect(back.status).toBe(403)
+    expect(records.get(id)?.mode).toBe('team')
   })
 })
