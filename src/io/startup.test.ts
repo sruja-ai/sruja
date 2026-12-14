@@ -324,6 +324,29 @@ describe('the links a page was reached by', () => {
     expect(taken).toHaveBeenCalledWith('', true)
   })
 
+  it('start the talk a link asked for once its opening is confirmed, and take the link out of the address then', async () => {
+    useDiagrams.getState().adopt({ id: 'd1', name: 'Mine', viewport: null, listing: [] })
+    await useDiagram.getState().open(model([node('svc1', 'service')]))
+    useUi.setState({ saved: 'unsaved' })
+    // The talk fills the screen where the browser lets it, which a page under test does not.
+    vi.stubGlobal('document', { documentElement: {} })
+
+    expect(await followPageLinks({ hash: '', search: '?example=orders&present=1' }, taken)).toEqual({ talk: false, opened: false })
+
+    // Nothing has opened yet, and the address is as the link left it.
+    expect(useDiagrams.getState().name).toBe('Mine')
+    expect(taken).not.toHaveBeenCalled()
+    useUi.getState().toasts.at(-1)?.action?.run()
+    await vi.waitFor(() => expect(useDiagrams.getState().name).toBe("Orders system example"))
+    expect(useUi.getState().presenting).not.toBeNull()
+
+    expect(useDiagrams.getState().name).toBe('Orders system example')
+    // Out of the address only once the person confirmed, so a reload opens no second copy and asks no more.
+    expect(taken).toHaveBeenCalledOnce()
+    expect(taken).toHaveBeenCalledWith('', true)
+    vi.unstubAllGlobals()
+  })
+
   it('leave the address as it is where the example named nothing, and start no talk', async () => {
     expect(await followPageLinks({ hash: '', search: '?example=no-such-example&present=1' }, taken)).toEqual({ talk: false, opened: false })
 
