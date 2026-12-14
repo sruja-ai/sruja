@@ -127,7 +127,7 @@ In the GitHub repository, under **Settings → Secrets and variables → Actions
 | Variable | `GCP_REGION` | `us-central1` (or the region you chose) |
 | Variable | `GCP_SERVICE` | `sruja-share` |
 | Variable | `GCP_ARTIFACT_REPO` | `sruja-share` |
-| Variable | `ALLOWED_ORIGINS` | `https://sruja.ai,https://sruja-ai.github.io` |
+| Variable | `ALLOWED_ORIGINS` | `https://sruja.ai\,https://sruja-ai.github.io` (the deploy step splits values on commas, so a comma in a value is written `\,`) |
 | Variable | `TURNSTILE_SITE_KEY` | the site key from step 5 |
 | Variable | `GOOGLE_CLIENT_ID` | OAuth client id of Firebase's Google provider (for `POST /me/session`) |
 
@@ -201,5 +201,7 @@ the `ALLOWED_ORIGINS` variable the deploy workflow passes to Cloud Run, or with:
 
 ```sh
 gcloud run services update sruja-share --region="$REGION" --project="$PROJECT_ID" \
-  --update-env-vars="ALLOWED_ORIGINS=https://sruja.ai,https://sruja-ai.github.io"
+  --update-env-vars="^;^ALLOWED_ORIGINS=https://sruja.ai,https://sruja-ai.github.io"
 ```
+
+The `^;^` makes `;` the separator between settings, so the comma in the value stays in it.

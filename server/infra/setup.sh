@@ -189,7 +189,8 @@ gcloud run deploy "${SERVICE}" \
   --max-instances=5 \
   --memory=256Mi \
   --concurrency=80 \
-  --set-env-vars="BUCKET=${BUCKET},ALLOWED_ORIGINS=${ORIGINS},SHARE_DAYS=${DAYS},TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-},GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}" \
+  # ^;^ makes ; the separator between settings, so the commas inside ALLOWED_ORIGINS stay in the value.
+  --set-env-vars="^;^BUCKET=${BUCKET};ALLOWED_ORIGINS=${ORIGINS};SHARE_DAYS=${DAYS};TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-};GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}" \
   --set-secrets="TURNSTILE_SECRET_KEY=${TURNSTILE_SECRET}:latest,LIMIT_HASH_KEY=${LIMIT_SECRET}:latest" \
   --quiet || {
     echo "The first deploy can wait until the image is pushed by the GitHub workflow."
