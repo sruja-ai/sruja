@@ -990,6 +990,26 @@ where it differs from the spec.
   the drawings as they were first made it was the most asked question of all: fourteen findings in
   the order saga, on the lines that retry a charge, a reservation or a refund. They share one card.
 
+### Challenges
+
+- **A question put aside still counts as asked, so it never clears a goal on its own.** A quiet goal
+  waits for its rule to ask nothing about the drawing, and the check includes the questions that
+  were put aside. Putting a question aside is a way to set it down for now, not an answer to it: a
+  challenge is cleared by changing the design, and a drawing that has its questions in a pile of
+  things to look at later has not finished. The same reading is what the review means by a put
+  aside question: it is still there to be brought back.
+- **Some goals ask for what must stay in the drawing, so that taking the subject away does not
+  clear the challenge.** A has goal waits for a block of a kind, or a connection between two kinds,
+  and it is what keeps the lesson in the drawing while the quiet goals do their work. A challenge
+  about safe retries cannot be cleared by taking the retries away or the connection away; one about
+  caching cannot be cleared by deleting the database and drawing only a cache. Without them, every
+  quiet goal is met the moment the blocks are deleted, since no rule has anything left to ask.
+- **Which challenges were cleared is kept with the other preferences, not in the diagram.** It is
+  about the person, not the drawing: the same file can be downloaded, shared and opened by someone
+  else, and it says what the system is, not who has worked on it. The mark travels with the
+  browser, as the theme and the panels do. Undoing a change after a challenge is cleared shows its
+  goals as Not yet again, and the mark stays: going back to look at a design does not unlearn it.
+
 ### Packs
 
 - **A pack is a TypeScript file that exports `manifest`, not a JSON file.** Rules can be TypeScript
