@@ -104,24 +104,31 @@ if (bucket) {
 }
 
 // Team links need a real Firebase user. Check the shapes that need no account first.
-const teamId = 'teamsmoke00000001'
+const teamId = 'teamsmoke0000001'
 const noToken = await ask(`/s/${teamId}`)
 holds('a bare get of a team id says none (it does not leak that it is a team link)', noToken.status === 404)
 
-const badToken = await ask(`/s/${teamId}`, { headers: { Authorization: 'Bearer not-a-token' } })
-holds('a bad Firebase token is refused on a team get', badToken.status === 401 || badToken.status === 403)
+// A get with a bad token looks like an anonymous get (404). A team put is the path that must refuse the token.
+const badToken = await ask(`/s/${teamId}`, {
+  method: 'PUT',
+  headers: { Authorization: 'Bearer not-a-token', 'Content-Type': 'application/json' },
+  body: JSON.stringify({ title: 'no', diagram: {} }),
+})
+holds('a bad Firebase token is refused on a team put', badToken.status === 401)
 
 const session = await ask('/me/session', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ googleIdToken: 'not-a-token' }),
 })
-holds('a bad Google id token is refused on /me/session', session.status >= 400)
+// 401, not 404: the endpoint is configured and refusing. 404 would mean GOOGLE_CLIENT_ID is unset.
+holds('a bad Google id token is refused on /me/session', session.status === 401)
 
 console.log(`\n${held} checks held.`)
 console.log(`
 Still for a person, in a browser:
-  1. Build the app with VITE_SHARE_SERVICE=${service} and the Firebase web config.
+  1. Open Share on the live site (sruja.ai). Confirm **Sign in** appears. If it does not, the build is missing
+     VITE_FIREBASE_* and team mode will never show — that is the check this script cannot make.
   2. Make a sealed link under More → Share. Open it in a private window. Bring it up to date. Stop it.
   3. Sign in with a Workspace account. Make a team link (90 days).
   4. Open that team link in another browser signed in to the **same** Workspace. It must open.

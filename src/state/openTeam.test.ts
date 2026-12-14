@@ -36,9 +36,10 @@ describe('a team link at startup', () => {
 
   it('says to sign in when there is no token yet, not that the sign-in is too old', async () => {
     firebaseAuthIs(auth({ current: () => null, idToken: async () => null }))
-    const toasts: { message: string }[] = []
+    const toasts: { message: string; action?: { label: string; run: () => void } }[] = []
     useUi.subscribe((state) => {
-      toasts.push(...state.toasts.map((one) => ({ message: one.message })))
+      toasts.length = 0
+      toasts.push(...state.toasts.map((one) => ({ message: one.message, action: one.action })))
     })
 
     await useDiagrams.getState().openShared({ id: 'abcdefghijklmnop', key: null }, () => {})
@@ -46,6 +47,7 @@ describe('a team link at startup', () => {
     const said = toasts.map((one) => one.message).join(' ')
     expect(said).toContain('Sign in to open this team link')
     expect(said).not.toContain('too old')
+    expect(toasts.some((one) => one.action?.label === 'Sign in')).toBe(true)
   })
 
   it('opens when a token is there, and never says the sign-in is too old', async () => {

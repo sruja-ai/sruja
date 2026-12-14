@@ -683,8 +683,18 @@ export function createDiagramsState(): DiagramsState {
       if (link.key === null) {
         const token = await firebaseAuth().idToken()
         if (!token) {
-          // The link stays in the address: sign in, then follow it again.
-          useUi.getState().toast('error', 'Sign in to open this team link, then try the link again.')
+          // The link stays in the address: sign in, then the same open is tried again.
+          useUi.getState().toast('error', 'Sign in to open this team link.', {
+            action: {
+              label: 'Sign in',
+              run: () => {
+                void firebaseAuth().signInWithGoogle().then(async (who) => {
+                  if (!who) return
+                  await useDiagrams.getState().openShared(link, clear)
+                })
+              },
+            },
+          })
           return
         }
         const fetched = await fetchTeamShare(link.id, token)
