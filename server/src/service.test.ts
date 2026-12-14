@@ -5,7 +5,7 @@ import type { Env } from './service.ts'
 
 /*
  * The service is tried out on a bucket that is a map (testing/shareService.ts), the way a browser tries it: with
- * requests and responses, and nothing else of Cloudflare's.
+ * requests and responses, and nothing else of the platform it runs on.
  */
 
 const WORD = 's'.repeat(43)
@@ -28,7 +28,10 @@ const MADE = Date.UTC(2026, 11, 12, 9, 30)
 /** What the bucket holds, so a test can look into it. */
 let store: ReturnType<typeof fakeShareService>['objects']
 // The page the app is run from on this machine, where the service is tried without a check. Nothing anywhere else is kept without one.
-const env: Env = { SHARES: undefined!, ALLOWED_ORIGINS: 'http://localhost:5173', SHARE_DAYS: '365' }
+const env: Env = { SHARES: undefined!, ALLOWED_ORIGINS: 'http://localhost:5173', SHARE_DAYS: '365', clientAddress: () => '' }
+
+/** Settings that say a request came from one address, the way the running platform does. */
+const from = (address: string, settings: Env = env): Env => ({ ...settings, clientAddress: () => address })
 
 type Sent = { body?: ArrayBuffer | ReadableStream<Uint8Array>; headers?: Record<string, string> }
 
@@ -362,7 +365,7 @@ describe('checking that a person asked', () => {
   const checked = (): Env => ({ ...env, TURNSTILE_SITE_KEY: '0x4AAA', TURNSTILE_SECRET_KEY: '0x4BBB' })
 
   it('asks for proof where a check is set up, and keeps nothing without it', async () => {
-    const made = await put({ headers: { 'CF-Connecting-IP': '203.0.113.7' } }, checked())
+    const made = await put({}, from('203.0.113.7', checked()))
 
     expect(made.status).toBe(403)
     expect(await made.json()).toEqual({ error: 'proof' })
@@ -373,7 +376,7 @@ describe('checking that a person asked', () => {
     const asked = vi.fn(async () => new Response(JSON.stringify({ success: true })))
     vi.stubGlobal('fetch', asked)
 
-    const made = await put({ headers: { 'X-Sruja-Proof': 'a-proof', 'CF-Connecting-IP': '203.0.113.7' } }, checked())
+    const made = await put({ headers: { 'X-Sruja-Proof': 'a-proof' } }, from('203.0.113.7', checked()))
 
     expect(made.status).toBe(201)
     expect(asked).toHaveBeenCalledOnce()
@@ -473,7 +476,7 @@ describe('how often a share may be made', () => {
   it('is limited from one address', async () => {
     const limit = vi.fn(async () => ({ success: false }))
 
-    const made = await put({ headers: { 'CF-Connecting-IP': '203.0.113.7' } }, { ...env, UPLOADS: { limit } })
+    const made = await put({}, from('203.0.113.7', { ...env, UPLOADS: { limit } }))
 
     expect(made.status).toBe(429)
     expect(await made.json()).toEqual({ error: 'often' })
@@ -489,14 +492,14 @@ describe('how often a share may be made', () => {
     })
     const settings = { ...env, UPLOADS: { limit } }
     // Four addresses of one stretch of the newer addresses, which is one connection's worth, written three ways, and one of the next.
-    for (const [name, from] of [
+    for (const [name, address] of [
       ['a', '2001:db8:0:0:1111:2222:3333:4444'],
       ['b', '2001:db8::5555:6666:7777:8888'],
       ['c', '2001:db8::5'],
       ['d', '2001:DB8:0:0:FFFF::1'],
       ['e', '2001:db8:1:3::1'],
     ] as const) {
-      await put({ headers: { 'CF-Connecting-IP': from } }, settings, `/s/${name.repeat(16)}`)
+      await put({}, from(address, settings), `/s/${name.repeat(16)}`)
     }
 
     expect(keys).toEqual(['2001:db8:0:0', '2001:db8:0:0', '2001:db8:0:0', '2001:db8:0:0', '2001:db8:1:3'])
@@ -504,7 +507,7 @@ describe('how often a share may be made', () => {
 
   it('is not thrown off by an address that is not one', async () => {
     const limit = vi.fn(async () => ({ success: true }))
-    const made = await put({ headers: { 'CF-Connecting-IP': ':::' } }, { ...env, UPLOADS: { limit } })
+    const made = await put({}, from(':::', { ...env, UPLOADS: { limit } }))
 
     expect(made.status).toBe(201)
   })

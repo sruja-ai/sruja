@@ -1,5 +1,5 @@
-import { answer } from '../../worker/src/service.ts'
-import type { Env, ObjectStore } from '../../worker/src/service.ts'
+import { answer } from '../../server/src/service.ts'
+import type { Env, ObjectStore } from '../../server/src/service.ts'
 
 /*
  * The share service as the app meets it in tests: the real one, run without a Worker, on a bucket that is a map.
@@ -25,6 +25,6 @@ export function fakeShareService(settings: Partial<Env> = {}): { env: Env; objec
     },
   }
   // The page the app is run from on this machine: the service is tried from here without the check that a person asked.
-  const env: Env = { SHARES, ALLOWED_ORIGINS: 'http://localhost:5173', ...settings }
+  const env: Env = { SHARES, ALLOWED_ORIGINS: 'http://localhost:5173', clientAddress: () => '203.0.113.7', ...settings }
   return { env, objects, answer: (input, init) => answer(new Request(input, init), env) }
 }

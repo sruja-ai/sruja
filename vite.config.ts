@@ -33,8 +33,9 @@ export default defineConfig({
   },
   test: {
     // Another copy of the project can sit under .claude/worktrees. Its tests are not this project's, and
-    // running them too made the suite look twice the size it is.
-    exclude: ['**/.claude/**', ...configDefaults.exclude],
+    // running them too made the suite look twice the size it is. The share service under `server/` has its
+    // own test run (`cd server && npm test`).
+    exclude: ['**/.claude/**', '**/server/**', ...configDefaults.exclude],
     css: {
       // Two tests read the style sheets as text, to hold the wording and the colours to what they
       // should be. Left to itself, the test runner hands an imported style sheet back empty.
