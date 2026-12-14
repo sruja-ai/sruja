@@ -62,7 +62,7 @@ describe('the link of a share', () => {
 
 describe('whether a link can be offered at all', () => {
   it('is so where a share service is set up for this page', () => {
-    expect(sharingOn('https://sruja-share.example.workers.dev/')).toBe(true)
+    expect(sharingOn('https://sruja-share-xxxxx-uc.a.run.app/')).toBe(true)
     expect(sharingOn('http://127.0.0.1:8791')).toBe(true)
     expect(sharingOn('http://localhost:8791/')).toBe(true)
   })
