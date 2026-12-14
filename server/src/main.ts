@@ -7,6 +7,7 @@ import type { Env } from './service.ts'
 import { gcsStore } from './gcsStore.ts'
 import { firestoreLimiter } from './firestoreLimiter.ts'
 import { addressOf, toRequest, writeResponse } from './nodeAdapter.ts'
+import { readToLimit } from './service.ts'
 import { startSession } from './session.ts'
 import { sessionDeps } from './firebaseSession.ts'
 
@@ -49,6 +50,8 @@ const env: Omit<Env, 'clientAddress'> = {
   SHARE_DAYS: process.env.SHARE_DAYS,
   TURNSTILE_SITE_KEY: process.env.TURNSTILE_SITE_KEY,
   TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY,
+  // Without this the owner path never runs: every Authorization is refused.
+  verifyFirebase: session?.verifyFirebase,
 }
 
 /** On everything the service gives, so nothing it gives is taken for a page. */
@@ -92,17 +95,22 @@ const server = createServer((req, res) => {
         reply(404, { error: 'unknown' })
         return
       }
-      // Two tokens fit in a kilobyte. Cap the body well below Cloud Run's 32 MB so a large post cannot fill the
-      // instance the way a share's body is already guarded.
+      // Two tokens fit in a kilobyte. Refuse on Content-Length first, then read in pieces and stop past 16 kB so a
+      // large post is never fully pulled into memory (Cloud Run allows 32 MB).
       const request = toRequest(req)
-      const raw = await request.arrayBuffer()
-      if (raw.byteLength > 16 * 1024) {
+      const said = Number(request.headers.get('Content-Length'))
+      if (said > 16 * 1024) {
         reply(413, { error: 'size' })
+        return
+      }
+      const read = await readToLimit(request, 16 * 1024)
+      if (!read.ok) {
+        reply(read.reason === 'size' ? 413 : 400, { error: read.reason === 'size' ? 'size' : 'word' })
         return
       }
       let body: { googleIdToken?: string } | null = null
       try {
-        body = JSON.parse(new TextDecoder().decode(raw)) as { googleIdToken?: string } | null
+        body = JSON.parse(new TextDecoder().decode(read.bytes)) as { googleIdToken?: string } | null
       } catch {
         reply(400, { error: 'word' })
         return

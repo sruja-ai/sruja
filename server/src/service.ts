@@ -37,12 +37,12 @@ export type Env = {
    * Who is sending `Authorization: Bearer <Firebase ID token>`, if anyone. `authTime` is the seconds since the epoch
    * of their last sign-in. A token that does not verify (including a revoked one) is nothing.
    */
-  verifyFirebase?: (token: string) => Promise<{ uid: string; hd?: string; authTime?: number } | null>
+  verifyFirebase?: (token: string) => Promise<{ uid: string; hd?: string; authTime?: number; signInProvider?: string } | null>
 }
 
 const CHECK = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
 const METHODS = 'GET, PUT, DELETE, OPTIONS'
-const HEADERS = `Content-Type, ${EDIT_HEADER}, ${PROOF_HEADER}`
+const HEADERS = `Content-Type, Authorization, ${EDIT_HEADER}, ${PROOF_HEADER}`
 const DAY = 24 * 60 * 60 * 1000
 
 /** The page that asked, if it is one that was named. Nothing when it is not, or when nothing asked from a page. */
@@ -84,46 +84,55 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   }
 
   // From here a share is replaced or taken away. The word is the usual key; a signed-in owner may use their Firebase
-  // identity instead, for links they own. A token that is present and bad is a refusal, not anonymity.
-  const auth = await signedIn(request, env)
-  if (auth === 'refused') return reply(401, allowed, { error: 'word' })
-  const signed = auth === null ? null : auth
+  // identity instead, for links they own. Size is checked before a token is verified, so a too-big post never costs a
+  // call to Firebase.
+  if (Number(request.headers.get('Content-Length')) > SHARE_MAX_BYTES) return reply(413, allowed, { error: 'size' })
+
   const word = request.headers.get(EDIT_HEADER)
   const fingerprint = word && SHARE_WORD.test(word) ? await digest(word) : null
+  const auth = await signedIn(request, env)
+  if (auth === 'refused') return reply(401, allowed, { error: 'word' })
+  const signed = auth
   if (!signed && !fingerprint) return reply(400, allowed, { error: 'word' })
 
+  // The word is asked first. It costs one look in the bucket, where the check costs a question put to another service.
+  const kept = await env.SHARES.head(name)
+  const owner = kept?.customMetadata.owner
+  const mine = signed && owner === signed.uid
+  // A share that already has an owner cannot be taken over by someone else who happens to have the word and is signed in.
+  if (owner && signed && !mine && !(fingerprint && same(kept?.customMetadata.edit ?? '', fingerprint))) {
+    return reply(403, allowed, { error: 'word' })
+  }
+  if (kept && !mine && !(fingerprint && same(kept.customMetadata.edit ?? '', fingerprint))) return reply(403, allowed, { error: 'word' })
+
   if (request.method === 'DELETE') {
-    const kept = await env.SHARES.head(name)
     if (!kept) return reply(404, allowed, { error: 'none' })
-    const mine = signed && kept.customMetadata.owner === signed.uid
     if (!mine && !(fingerprint && same(kept.customMetadata.edit ?? '', fingerprint))) return reply(403, allowed, { error: 'word' })
     await env.SHARES.delete(name)
     return reply(204, allowed)
   }
   if (request.method !== 'PUT') return reply(404, allowed, { error: 'unknown' })
 
-  // More than a share may hold is refused before it is read, on what the sender says is coming.
-  if (Number(request.headers.get('Content-Length')) > SHARE_MAX_BYTES) return reply(413, allowed, { error: 'size' })
   const from = env.clientAddress(request)
-  const limitKey = signed ? `uid:${signed.uid}` : counted(from)
-  if (env.UPLOADS && !(await env.UPLOADS.limit({ key: limitKey })).success) return reply(429, allowed, { error: 'often' })
-
-  // The word is asked first. It costs one look in the bucket, where the check costs a question put to another service.
-  const kept = await env.SHARES.head(name)
-  const mine = signed && kept?.customMetadata.owner === signed.uid
-  if (kept && !mine && !(fingerprint && same(kept.customMetadata.edit ?? '', fingerprint))) return reply(403, allowed, { error: 'word' })
+  // One account and one address are both counted on a put, so a signed-in user cannot walk around the per-address limit.
+  const countedAs = signed ? [`uid:${signed.uid}`, counted(from)] : [counted(from)]
+  if (env.UPLOADS) {
+    for (const key of countedAs) {
+      if (!(await env.UPLOADS.limit({ key })).success) return reply(429, allowed, { error: 'often' })
+    }
+  }
 
   const site = env.TURNSTILE_SITE_KEY ?? ''
   const secret = env.TURNSTILE_SECRET_KEY ?? ''
   // A signed-in owner is already shown to be a person; Turnstile is for anonymous uploads.
-  if (signed) {
-    // keep
-  } else if (site === '' || secret === '') {
-    if (site !== secret) return reply(503, allowed, { error: 'setup' })
-    // With no check a script can keep what it likes. That is no matter on this machine, where the service is tried, and nowhere else.
-    if (!forThisMachine(env)) return reply(503, allowed, { error: 'setup' })
-  } else if (!(await proves(request.headers.get(PROOF_HEADER), from, secret))) {
-    return reply(403, allowed, { error: 'proof' })
+  if (!signed) {
+    if (site === '' || secret === '') {
+      if (site !== secret) return reply(503, allowed, { error: 'setup' })
+      // With no check a script can keep what it likes. That is no matter on this machine, where the service is tried, and nowhere else.
+      if (!forThisMachine(env)) return reply(503, allowed, { error: 'setup' })
+    } else if (!(await proves(request.headers.get(PROOF_HEADER), from, secret))) {
+      return reply(403, allowed, { error: 'proof' })
+    }
   }
 
   const read = await readToLimit(request)
@@ -134,10 +143,16 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
 
   const made = now()
   const expiresAt = new Date(made + daysIn(env) * DAY).toISOString()
+  // A replace keeps what this request does not send, so the owner and the word survive a plain word-only update.
+  const nextEdit = fingerprint ?? kept?.customMetadata.edit ?? ''
+  const nextOwner = owner ?? (signed ? signed.uid : undefined)
+  if (signed && owner && !mine && nextOwner !== owner) {
+    return reply(403, allowed, { error: 'word' })
+  }
   await env.SHARES.put(name, bytes.buffer, {
     customMetadata: {
-      ...(fingerprint ? { edit: fingerprint } : {}),
-      ...(signed ? { owner: signed.uid } : {}),
+      edit: nextEdit,
+      ...(nextOwner ? { owner: nextOwner } : {}),
       made: new Date(made).toISOString(),
       expires: expiresAt,
     },
@@ -146,18 +161,22 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   return reply(kept ? 200 : 201, allowed, { id: name, expiresAt })
 }
 
-export type Who = { uid: string; hd?: string; authTime?: number }
+export type Who = { uid: string; hd?: string; authTime?: number; signInProvider?: string }
 
 /**
  * Who sent a Firebase ID token: their identity, nothing when no token was sent, or `'refused'` when a token was sent
- * that will not verify (including one from a revoked or deleted account).
+ * that will not verify (including one from a revoked or deleted account). The owner path only takes Google sign-in;
+ * other providers would let anyone with a token skip Turnstile if they were ever turned on.
  */
 async function signedIn(request: Request, env: Env): Promise<Who | 'refused' | null> {
   const header = request.headers.get('Authorization') ?? ''
   const token = /^Bearer\s+(.+)$/i.exec(header)?.[1]
   if (!token) return null
   if (!env.verifyFirebase) return 'refused'
-  return (await env.verifyFirebase(token)) ?? 'refused'
+  const who = await env.verifyFirebase(token)
+  if (!who) return 'refused'
+  if (who.signInProvider && who.signInProvider !== 'google.com') return 'refused'
+  return who
 }
 
 /**
@@ -193,14 +212,14 @@ function counted(from: string): string {
   return groups.slice(0, 4).join(':')
 }
 
-type Read = { ok: true; bytes: Uint8Array<ArrayBuffer> } | { ok: false; reason: 'size' | 'empty' }
+export type Read = { ok: true; bytes: Uint8Array<ArrayBuffer> } | { ok: false; reason: 'size' | 'empty' }
 
 /**
  * The bytes of a put, read a piece at a time and only up to what a share may hold. A sender may say nothing about how
  * much is coming, or say too little, so what is read is counted and the rest of the request is cut off: it is never
  * read into memory.
  */
-async function readToLimit(request: Request): Promise<Read> {
+export async function readToLimit(request: Request, max: number = SHARE_MAX_BYTES): Promise<Read> {
   const reader = request.body?.getReader()
   if (!reader) return { ok: false, reason: 'empty' }
   const pieces: Uint8Array[] = []
@@ -209,7 +228,7 @@ async function readToLimit(request: Request): Promise<Read> {
     const { done, value } = await reader.read()
     if (done) break
     length += value.byteLength
-    if (length > SHARE_MAX_BYTES) {
+    if (length > max) {
       await reader.cancel()
       return { ok: false, reason: 'size' }
     }

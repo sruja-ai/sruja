@@ -23,6 +23,7 @@ export function sessionDeps(googleClientId: string): SessionDeps {
           uid: decoded.uid,
           hd: typeof decoded.hd === 'string' ? decoded.hd : undefined,
           authTime: decoded.auth_time,
+          signInProvider: decoded.firebase?.sign_in_provider,
         }
       } catch {
         return null
