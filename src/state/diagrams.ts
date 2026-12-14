@@ -134,6 +134,24 @@ const NOTHING_SAVED: Saved = { version: 2, open: null, prefs: {}, diagrams: [] }
 
 const read = (): Saved => loadSaved(storage()).saved ?? NOTHING_SAVED
 
+/**
+ * The linked file that covers `id`, and the diagram (`owner`) that owns that link. A diagram with
+ * its own link returns itself; an inner diagram reached through a block inherits the first linked
+ * diagram whose bundle contains it, so saving writes the whole bundle back under its owner.
+ */
+export function linkedFileFor(saved: Saved, id: string, store: StorageLike): { owner: string; ref: FileRef } | null {
+  const own = fileOf(id, store)
+  if (own) return { owner: id, ref: own }
+  for (const diagram of saved.diagrams) {
+    if (diagram.id === id) continue
+    const ref = fileOf(diagram.id, store)
+    if (ref && linkedDiagrams(saved, diagram.id).some((item) => item.id === id)) {
+      return { owner: diagram.id, ref }
+    }
+  }
+  return null
+}
+
 function write(saved: Saved): void {
   // In the words of the save after a change, with the same action, so that where both have something to say there is one
   // message. About the browser and not about a diagram, so it is not taken away with the messages of the diagram on screen.
@@ -195,7 +213,7 @@ export function createDiagramsState(): DiagramsState {
       viewport: arrival.whole ? null : viewToShow(diagram),
       listing: summariesOf(saved),
       trail,
-      file: fileOf(diagram.id, storage()),
+      file: linkedFileFor(saved, diagram.id, storage())?.ref ?? null,
     })
     write({ ...saved, open: diagram.id, trail })
   }
@@ -306,7 +324,7 @@ export function createDiagramsState(): DiagramsState {
     file: null,
     flush: () => undefined,
 
-    adopt: (start) => useDiagrams.setState({ ...start, trail: start.trail ?? [], file: fileOf(start.id, storage()) }),
+    adopt: (start) => useDiagrams.setState({ ...start, trail: start.trail ?? [], file: linkedFileFor(read(), start.id, storage())?.ref ?? null }),
     setViewport: (viewport) => useDiagrams.setState({ viewport }),
 
     rename: (name) => {
@@ -497,27 +515,29 @@ export function createDiagramsState(): DiagramsState {
     },
 
     save: async (force = false) => {
-      const { id, file } = current()
-      if (!file) {
+      const { id } = current()
+      const saved = settled()
+      const linked = linkedFileFor(saved, id, storage())
+      if (!linked) {
         current().saveAs()
         return true
       }
       if (saving) return false
-      const provider = providerOf(file.provider)
+      const provider = providerOf(linked.ref.provider)
       if (!provider) return false
       saving = true
       try {
-        const text = bundleText(linkedDiagrams(settled(), id))
-        const written = await provider.save(file, text, force)
+        const text = bundleText(linkedDiagrams(saved, linked.owner))
+        const written = await provider.save(linked.ref, text, force)
         if (!written.ok) {
           if (written.problem === 'gone') {
-            forgetFile(id, storage())
+            forgetFile(linked.owner, storage())
             if (current().id === id) useDiagrams.setState({ file: null })
           }
-          tellProblem(written.problem, provider.label, file)
+          tellProblem(written.problem, provider.label, linked.ref)
           return false
         }
-        noteFile(id, written.ref, storage())
+        noteFile(linked.owner, written.ref, storage())
         if (current().id === id) useDiagrams.setState({ file: written.ref })
         useUi.getState().toast('success', `Saved to "${written.ref.name}" on ${provider.label}.`)
         return true

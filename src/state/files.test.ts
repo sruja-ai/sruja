@@ -318,4 +318,41 @@ describe('opening and saving diagrams through a file provider', () => {
     expect(now().file?.version).toBe('200')
     expect(useUi.getState().toasts.some((toast) => toast.tone === 'error')).toBe(false)
   })
+
+  it('saves the whole bundle to its linked file when Ctrl+S is pressed inside an inner diagram', async () => {
+    const ref: FileRef = { provider: 'local', id: 'f-bundle', name: 'system.json', version: '10' }
+    const detailModel = model([node('db1', 'database')])
+    const mainModel = model([{ ...node('svc1', 'service'), opens: 'd-detail' }])
+    const bundle = JSON.stringify({
+      diagrams: [
+        { id: 'd-main', name: 'Main system', model: mainModel },
+        { id: 'd-detail', name: 'Detail view', model: detailModel },
+      ],
+    })
+    local.openMock.mockResolvedValueOnce({ ok: true, ref, text: bundle })
+    await now().openRemote('local')
+
+    const mainId = now().id
+    expect(await now().openFrom('svc1')).toBe(true)
+    const innerId = now().id
+    expect(innerId).not.toBe(mainId)
+    expect(now().file).toEqual(ref)
+    expect(fileOf(innerId, storage)).toBeNull()
+
+    const updatedRef: FileRef = { ...ref, version: '20' }
+    local.saveMock.mockResolvedValueOnce({ ok: true, ref: updatedRef })
+
+    const ok = await now().save()
+
+    expect(ok).toBe(true)
+    expect(downloadDiagramsSpy).not.toHaveBeenCalled()
+    expect(local.saveMock).toHaveBeenCalledOnce()
+    const [calledRef, calledText] = local.saveMock.mock.calls[0]!
+    expect(calledRef).toEqual(ref)
+    const writtenBundle = JSON.parse(calledText) as { diagrams: Array<{ id: string; name: string }> }
+    expect(writtenBundle.diagrams.map((d) => d.id)).toEqual([mainId, innerId])
+    expect(fileOf(mainId, storage)).toEqual(updatedRef)
+    expect(fileOf(innerId, storage)).toBeNull()
+    expect(now().file).toEqual(updatedRef)
+  })
 })
