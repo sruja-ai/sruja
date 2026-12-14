@@ -682,9 +682,19 @@ export function createDiagramsState(): DiagramsState {
       // Each is said here, where the person is waiting for a diagram: nothing else can say why none came.
       if (link.key === null) {
         const token = await firebaseAuth().idToken()
-        const fetched = token ? await fetchTeamShare(link.id, token) : { ok: false as const, reason: 'word' as const }
+        if (!token) {
+          // The link stays in the address: sign in, then follow it again.
+          useUi.getState().toast('error', 'Sign in to open this team link, then try the link again.')
+          return
+        }
+        const fetched = await fetchTeamShare(link.id, token)
         if (!fetched.ok) {
-          useUi.getState().toast('error', whyNot(fetched.reason, 'open'))
+          useUi.getState().toast(
+            'error',
+            fetched.reason === 'word'
+              ? 'Your sign-in is too old for this team link. Sign in again to open it.'
+              : whyNot(fetched.reason, 'open'),
+          )
           return
         }
         const result = await importDiagram(JSON.stringify(fetched.value.diagram))

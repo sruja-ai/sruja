@@ -52,7 +52,7 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
       <div className="share">
         <MyLinks
           onOpen={(id) => {
-            void navigator.clipboard?.writeText(linkTo(window.location.href, { id, key: null as unknown as string }))
+            void copyText(linkTo(window.location.href, { id, key: null }))
           }}
         />
         {!nothingToMake && sheet.canTeam && (
@@ -347,7 +347,7 @@ function ShareForm() {
             ...sheet,
             doing: 'nothing',
             // A team link has no key after `#`.
-            link: { url: linkTo(window.location.href, { id, key: null as unknown as string }), until: made.value.expiresAt, changed: false },
+            link: { url: linkTo(window.location.href, { id, key: null }), until: made.value.expiresAt, changed: false },
             trouble: null,
           }
         : {

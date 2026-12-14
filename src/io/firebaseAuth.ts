@@ -97,6 +97,10 @@ function wire(): AuthApi {
     auth.onAuthStateChanged((user) => {
       void ofUser(user as unknown as UserLite | null).then(tell)
     })
+    // A saved session comes back on its own in the background. Wait for it, or a reload looks signed out.
+    await (auth.authStateReady as (() => Promise<void>) | undefined)?.()
+    const restored = await ofUser((auth.currentUser as unknown as UserLite | null) ?? null)
+    tell(restored)
     return { auth, authMod }
   }
   let loaded: ReturnType<typeof load> | null = null
@@ -144,11 +148,16 @@ function wire(): AuthApi {
     current: () => who,
     async idToken(force = false) {
       const { auth } = await start()
+      await (auth.authStateReady as (() => Promise<void>) | undefined)?.()
       return auth.currentUser ? (auth.currentUser as unknown as UserLite).getIdToken(force) : null
     },
     whenChanged(listen) {
       heard.add(listen)
       listen(who)
+      // Opening the Share sheet (and this) loads Firebase so a reload keeps the signed-in person and their Workspace.
+      void start()
+        .then(() => listen(who))
+        .catch(() => {})
       return () => heard.delete(listen)
     },
   }
