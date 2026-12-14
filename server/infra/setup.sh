@@ -179,6 +179,7 @@ gcloud iam service-accounts add-iam-policy-binding "${SA}" \
   --role="roles/iam.serviceAccountUser"
 
 say "Cloud Run service ${SERVICE} (serverless: scales to zero, capped at five instances)"
+# ^;^ makes ; the separator between settings, so the commas inside ALLOWED_ORIGINS stay in the value.
 gcloud run deploy "${SERVICE}" \
   --project="${PROJECT_ID}" \
   --region="${REGION}" \
@@ -189,7 +190,6 @@ gcloud run deploy "${SERVICE}" \
   --max-instances=5 \
   --memory=256Mi \
   --concurrency=80 \
-  # ^;^ makes ; the separator between settings, so the commas inside ALLOWED_ORIGINS stay in the value.
   --set-env-vars="^;^BUCKET=${BUCKET};ALLOWED_ORIGINS=${ORIGINS};SHARE_DAYS=${DAYS};TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-};GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}" \
   --set-secrets="TURNSTILE_SECRET_KEY=${TURNSTILE_SECRET}:latest,LIMIT_HASH_KEY=${LIMIT_SECRET}:latest" \
   --quiet || {
