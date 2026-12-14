@@ -57,9 +57,9 @@ export function sharedLinkIn(hash: string): SharedLink | null {
 }
 
 /** How the service says it kept or gave nothing. With `no-answer` nothing did; with `bad-answer` something did that will not read. */
-export type Refusal = 'name' | 'word' | 'origin' | 'proof' | 'setup' | 'size' | 'often' | 'none' | 'empty' | 'shape' | 'unknown' | 'no-answer' | 'bad-answer'
+export type Refusal = 'name' | 'word' | 'origin' | 'proof' | 'setup' | 'size' | 'often' | 'none' | 'empty' | 'shape' | 'team' | 'unknown' | 'no-answer' | 'bad-answer'
 
-const REFUSALS: readonly Refusal[] = ['name', 'word', 'origin', 'proof', 'setup', 'size', 'often', 'none', 'empty', 'shape', 'unknown']
+const REFUSALS: readonly Refusal[] = ['name', 'word', 'origin', 'proof', 'setup', 'size', 'often', 'none', 'empty', 'shape', 'team', 'unknown']
 
 export type Reply<T> = { ok: true; value: T } | { ok: false; reason: Refusal }
 
@@ -68,6 +68,7 @@ export type Reply<T> = { ok: true; value: T } | { ok: false; reason: Refusal }
  * one that was being stopped. It is said in the words of what happened, and of what to do next.
  */
 export function whyNot(reason: Refusal, about: 'link' | 'open' | 'stop'): string {
+  if (reason === 'team') return 'This team link is for one Workspace. Sign in with that account to open it.'
   switch (reason) {
     case 'none':
       return about === 'open' ? 'This link opens nothing. The share may have run out, or been stopped.' : 'There was no share left to take away.'
@@ -169,4 +170,62 @@ export async function endShare(id: string, word: string): Promise<Reply<undefine
   // Gone is what was wanted, so a share that is not there is as good as one taken away now.
   if (response.status === 404) return { ok: true, value: undefined }
   return response.ok ? { ok: true, value: undefined } : { ok: false, reason: await refusal(response) }
+}
+
+
+/** A team link: stored so signed-in teammates can open it. The server can read it; that is the mode. */
+export type TeamShare = {
+  title: string
+  days?: 30 | 90 | 365
+  diagram: unknown
+}
+
+export type TeamLink = { id: string; expiresAt: string; mode: 'team'; title: string }
+
+/** Puts or replaces a team share. Needs a fresh Google sign-in and a Firebase ID token. */
+export async function sendTeamShare(id: string, share: TeamShare, idToken: string): Promise<Reply<TeamLink>> {
+  const response = await ask(
+    sharePath(id),
+    {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(share),
+    },
+    WAIT_SEND,
+  )
+  if (typeof response === 'string') return { ok: false, reason: response }
+  if (!response.ok) return { ok: false, reason: await refusal(response) }
+  const said = (await response.json().catch(() => null)) as Partial<TeamLink> | null
+  return said?.id ? { ok: true, value: said as TeamLink } : { ok: false, reason: 'bad-answer' }
+}
+
+/** Opens a team share. */
+export async function fetchTeamShare(id: string, idToken: string): Promise<Reply<{ diagram: unknown; expiresAt: string; title: string }>> {
+  const response = await ask(sharePath(id), { method: 'GET', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_READ)
+  if (typeof response === 'string') return { ok: false, reason: response }
+  if (!response.ok) return { ok: false, reason: await refusal(response) }
+  const said = (await response.json().catch(() => null)) as { diagram?: unknown; expiresAt?: string; title?: string } | null
+  return said && typeof said.expiresAt === 'string'
+    ? { ok: true, value: { diagram: said.diagram ?? null, expiresAt: said.expiresAt, title: said.title ?? '' } }
+    : { ok: false, reason: 'bad-answer' }
+}
+
+export async function endTeamShare(id: string, idToken: string): Promise<Reply<undefined>> {
+  const response = await ask(sharePath(id), { method: 'DELETE', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_READ)
+  if (typeof response === 'string') return { ok: false, reason: response }
+  if (response.status === 404) return { ok: true, value: undefined }
+  return response.ok ? { ok: true, value: undefined } : { ok: false, reason: await refusal(response) }
+}
+
+/** Copies the Google `hd` claim onto this Firebase user. The app must refresh its ID token after this. */
+export async function startShareSession(idToken: string, googleIdToken: string): Promise<Reply<{ uid: string; hd: string | null }>> {
+  const response = await fetch(`${service}/me/session`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ googleIdToken }),
+  }).catch(() => null)
+  if (!response) return { ok: false, reason: 'no-answer' }
+  const body = (await response.json().catch(() => null)) as { uid?: string; hd?: string | null; error?: Refusal } | null
+  if (!response.ok || !body?.uid) return { ok: false, reason: body?.error ?? 'bad-answer' }
+  return { ok: true, value: { uid: body.uid, hd: body.hd ?? null } }
 }

@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { personCheck } from '../io/personCheck.ts'
 import type { PersonCheck as CheckApi } from '../io/personCheck.ts'
 import { askShareService, linkTo, whyNot } from '../io/share.ts'
+import { MyLinks } from './MyLinks.tsx'
 import { shareOf } from '../io/shareRecords.ts'
 import { copyText } from '../io/systemClipboard.ts'
 import { useDiagrams } from '../state/diagrams.ts'
@@ -48,11 +49,16 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
   return (
     <Dialog title="Share a link" onClose={actions.close}>
       <div className="share">
+        <MyLinks />
         {!nothingToMake && (
-          <p className="dialog__text">
-            Anyone with the link can open this diagram as a copy of their own. It is encrypted in this browser before it is sent: the key is in the link, and the server
-            that keeps it cannot read it.
-          </p>
+          <div className="share__modes" role="radiogroup" aria-label="Who can open the link">
+            <p className="dialog__text">
+              <strong>Anyone with the link</strong> — encrypted before it leaves this browser. We cannot read it.
+            </p>
+            <p className="dialog__text">
+              <strong>Only my team</strong> — stored so signed-in teammates can open it. We can read that one.
+            </p>
+          </div>
         )}
 
         {sheet.tooLarge ? (

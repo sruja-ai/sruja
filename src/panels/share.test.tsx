@@ -53,8 +53,10 @@ describe('the sheet for sharing a diagram', () => {
     const said = words(draw({}))
 
     expect(said).toContain('Share a link')
-    expect(said).toContain('Anyone with the link can open this diagram as a copy of their own.')
-    expect(said).toContain('It is encrypted in this browser before it is sent: the key is in the link, and the server that keeps it cannot read it.')
+    expect(said).toContain('Anyone with the link')
+    expect(said).toContain('encrypted before it leaves this browser')
+    expect(said).toContain('Only my team')
+    expect(said).toContain('We can read that one')
   })
 
   it('offers to make a link before there is one', () => {
