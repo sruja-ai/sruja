@@ -108,7 +108,7 @@ Four widths, each asked about in the same way, as the width the window is below.
 | Rule | What changes below it |
 | --- | --- |
 | `@media (width < 1180px)` | The wordmark leaves the bar, and so does the quiet hint in the status bar. |
-| `@media (width < 980px)` | The panels are slimmer (`--palette-w`, `--panel-w`), the tabs have less around each, and the bar's actions go on to a second row. |
+| `@media (width < 980px)` | The panels are slimmer (`--palette-w`, `--panel-w`), the tabs have less around each, and the bar's actions go on to a second row, where they stand at the right. |
 | `@media (width < 900px)` | There is no room for two panels: the blocks panel becomes a rail of icons, and the review panel floats over the canvas. |
 | `@media (width < 720px)` | The status bar leaves out the packs, the presenting bar its keys, and the export sheet is one column. |
 
