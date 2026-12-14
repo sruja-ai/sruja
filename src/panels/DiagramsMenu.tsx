@@ -2,6 +2,7 @@ import { Check, ChevronDown, Copy, FileOutput, FolderOpen, ImageDown, Layers, Pe
 import { useReactFlow } from '@xyflow/react'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { openSample } from '../canvas/focus.ts'
+import { warmDrive } from '../io/files/driveProvider.ts'
 import { availableProviders, providerOf } from '../io/files/providers.ts'
 import { sharingOn } from '../io/share.ts'
 import { bundledExamples } from '../state/examples.ts'
@@ -26,14 +27,16 @@ export function DiagramsMenu() {
   const { create, duplicate, importFile, openRemote, saveAs, saveRemoteAs } = useDiagrams.getState()
   const providers = availableProviders()
   const hasLocal = providers.some((provider) => provider.id === 'local')
+  const hasDrive = providers.some((provider) => provider.id === 'drive')
   const remoteProviders = providers.filter((provider) => provider.id !== 'local')
   const linked = linkedFile ? { name: linkedFile.name, label: providerOf(linkedFile.provider)?.label ?? linkedFile.provider } : null
   // The examples, listed once the bundled packs have been read.
   const [samples, setSamples] = useState<Sample[] | null>(null)
   useEffect(() => {
     if (!popover.open) return
+    if (hasDrive) warmDrive()
     void bundledExamples().then(setSamples)
-  }, [popover.open])
+  }, [popover.open, hasDrive])
 
   // Every action here is the last thing the menu does.
   const then = (action: () => void | Promise<unknown>) => {

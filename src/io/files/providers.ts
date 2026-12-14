@@ -1,3 +1,4 @@
+import { driveProvider } from './driveProvider.ts'
 import { localFileProvider } from './localFile.ts'
 import type { FileProvider, ProviderId } from './types.ts'
 
@@ -13,7 +14,7 @@ let built: readonly FileProvider[] | null = null
 
 function active(): readonly FileProvider[] {
   if (override !== null) return override
-  if (built === null) built = [localFileProvider()]
+  if (built === null) built = [localFileProvider(), driveProvider()]
   return built
 }
 

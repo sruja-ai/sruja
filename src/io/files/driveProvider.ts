@@ -1,0 +1,96 @@
+import { onThisMachine } from '../shareProtocol.ts'
+import { driveAuth } from './googleAuth.ts'
+import { createDriveFile, readDriveFile, updateDriveFile } from './googleDrive.ts'
+import type { DriveApi } from './googleDrive.ts'
+import { loadPicker, pickDriveFile } from './googlePicker.ts'
+import { GSI_SCRIPT, loadScript } from './scripts.ts'
+import type { FileProvider, FileRef, Opened, Written } from './types.ts'
+
+/*
+ * Google Drive file provider: browser sign-in via Google Identity Services, file selection via
+ * Google Picker, and reads/writes via Drive REST v3. Without all three build-time values, or on an
+ * insecure origin outside localhost, the provider reports itself unavailable and shows no buttons.
+ */
+
+export type DriveConfig = { clientId: string; apiKey: string; appId: string }
+
+/** Reads Google Drive build-time settings. Returns null unless all three are set and non-blank. */
+export function driveConfig(env: Record<string, string | undefined> = import.meta.env): DriveConfig | null {
+  const clientId = env.VITE_GOOGLE_CLIENT_ID?.trim() ?? ''
+  const apiKey = env.VITE_GOOGLE_API_KEY?.trim() ?? ''
+  const appId = env.VITE_GOOGLE_APP_ID?.trim() ?? ''
+  if (!clientId || !apiKey || !appId) return null
+  return { clientId, apiKey, appId }
+}
+
+/** Loads Google's scripts ahead of the click, so the sign-in popup opens inside the click and isn't blocked. */
+export function warmDrive(): void {
+  if (typeof document === 'undefined') return
+  void loadScript(GSI_SCRIPT).catch(() => undefined)
+  void loadPicker().catch(() => undefined)
+}
+
+/** A provider that opens and saves diagram files on Google Drive. */
+export function driveProvider(config: DriveConfig | null = driveConfig(), page?: string): FileProvider {
+  const auth = config ? driveAuth(config) : null
+  const api: DriveApi | null = auth
+    ? {
+        fetch: (...args) => fetch(...args),
+        token: () => auth.token(),
+        renew: () => auth.renew(),
+      }
+    : null
+
+  return {
+    id: 'drive',
+    label: 'Google Drive',
+
+    available: () => config !== null && allowedOrigin(page ?? currentPage()),
+
+    async open(): Promise<Opened> {
+      if (!config || !auth || !api) return { ok: false, problem: 'unknown' }
+      try {
+        const tok = await auth.token()
+        if (tok === null) return { ok: false, problem: 'cancelled' }
+        const chosen = await pickDriveFile(config, tok)
+        if (!chosen) return { ok: false, problem: 'cancelled' }
+        return await readDriveFile(api, chosen.id)
+      } catch (error) {
+        return { ok: false, problem: error instanceof TypeError ? 'offline' : 'unknown' }
+      }
+    },
+
+    async save(ref: FileRef, text: string, force = false): Promise<Written> {
+      if (!api) return { ok: false, problem: 'unknown' }
+      try {
+        return await updateDriveFile(api, ref, text, force)
+      } catch (error) {
+        return { ok: false, problem: error instanceof TypeError ? 'offline' : 'unknown' }
+      }
+    },
+
+    async saveAs(suggested: string, text: string): Promise<Written> {
+      if (!api) return { ok: false, problem: 'unknown' }
+      const name = suggested.endsWith('.json') ? suggested : `${suggested}.json`
+      try {
+        return await createDriveFile(api, name, text)
+      } catch (error) {
+        return { ok: false, problem: error instanceof TypeError ? 'offline' : 'unknown' }
+      }
+    },
+  }
+}
+
+function currentPage(): string {
+  return typeof location === 'undefined' ? '' : location.href
+}
+
+function allowedOrigin(page: string): boolean {
+  try {
+    const url = new URL(page)
+    if (url.protocol === 'https:') return true
+    return url.protocol === 'http:' && onThisMachine(page)
+  } catch {
+    return false
+  }
+}
