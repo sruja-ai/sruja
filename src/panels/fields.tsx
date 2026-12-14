@@ -239,7 +239,7 @@ function NumberInput({
         <input
           id={id}
           className={automatic && !changed ? 'text-input text-input--automatic' : 'text-input'}
-          inputMode="numeric"
+          inputMode="decimal"
           value={draft}
           placeholder={mixed ? 'Mixed' : field.nullable ? 'Not set' : undefined}
           aria-label={field.label}

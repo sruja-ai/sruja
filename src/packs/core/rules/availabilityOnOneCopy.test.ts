@@ -18,4 +18,12 @@ describe(rule, () => {
       node('api', 'service', { instances: 1 }),
     ]))).toEqual([])
   })
+
+  it('asks about the copies of a file store and the consumers of a queue, as well as replicas and instances', () => {
+    const findings = askedBy(rule, model([
+      node('files', 'fileStore', { availabilityTarget: 99.9, copies: 1 }),
+      node('jobs', 'queue', { availabilityTarget: 99.95, consumers: 1 }),
+    ]))
+    expect(findings.map((f) => [f.severity, f.targetId])).toEqual([['high', 'files'], ['high', 'jobs']])
+  })
 })

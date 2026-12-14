@@ -33,10 +33,12 @@ const SPREADS: { how: Spread; label: string; Icon: LucideIcon }[] = [
 /** Sits at the bottom of the canvas while several blocks are selected, to line them up, space them out and put them in a group. */
 export function SelectionBar() {
   const selected = useUi((state) => state.selected.nodes)
+  const viewOnly = useUi((state) => state.viewOnly)
   const model = useDiagram((state) => state.model)
   // Locked blocks stay where they are, so there have to be enough others to work with.
   const movable = model.nodes.filter((node) => selected.includes(node.id) && !node.locked).length
-  if (selected.length < 2) return null
+  // The diagram is only looked at: nothing is rearranged.
+  if (viewOnly || selected.length < 2) return null
 
   return (
     <div className="selection-bar" role="toolbar" aria-label="Align and distribute">

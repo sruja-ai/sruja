@@ -77,8 +77,8 @@ export type DiagramsState = Start & {
   flush: () => void
   adopt: (start: Start) => void
   setViewport: (viewport: Viewport) => void
-  /** Names the open diagram. An empty name goes back to "Untitled diagram". */
-  rename: (name: string) => void
+  /** Names a diagram — the open one by default, or another by id. An empty name goes back to "Untitled diagram". */
+  rename: (name: string, id?: string) => void
   open: (id: string) => Promise<void>
   /** Opens the diagram a block opens, and remembers the way back. Says whether it did: the diagram may not be kept here. */
   openFrom: (blockId: string) => Promise<boolean>
@@ -211,11 +211,11 @@ export function createDiagramsState(): DiagramsState {
     await useDiagram.getState().open(model, keptUndo(diagram.id))
     const ui = useUi.getState()
     // Going back to the block that opened another diagram lands on it, chosen, so its properties open as they do for any block chosen.
-    // Otherwise nothing is picked, and the review is what a diagram opens on: its questions are why it is looked at.
+    // Otherwise nothing is picked: a challenge opens on its goals, and any other diagram on the review — its questions are why it is looked at.
     if (arrival.pick && model.nodes.some((node) => node.id === arrival.pick)) ui.select({ nodes: [arrival.pick] })
     else {
       ui.select({})
-      ui.setTab('review')
+      ui.setTab(model.challenge ? 'challenge' : 'review')
     }
     ui.setTool('select')
     ui.setQuickAdd(null)
@@ -372,8 +372,9 @@ export function createDiagramsState(): DiagramsState {
     },
     setViewport: (viewport) => useDiagrams.setState({ viewport }),
 
-    rename: (name) => {
-      const next = renamed(settled(), current().id, name)
+    rename: (name, id) => {
+      const target = id ?? current().id
+      const next = renamed(settled(), target, name)
       write(next)
       useDiagrams.setState({ name: next.diagrams.find((diagram) => diagram.id === current().id)?.name ?? UNTITLED_DIAGRAM, listing: summariesOf(next) })
     },

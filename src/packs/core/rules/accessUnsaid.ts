@@ -1,5 +1,5 @@
 import type { ModelNode } from '../../../model/types.ts'
-import { isInsideAProgram } from '../../resolve.ts'
+import { isInsideAProgram, lineage } from '../../resolve.ts'
 import type { Rule } from '../../../rules/types.ts'
 
 /**
@@ -21,7 +21,9 @@ export const accessUnsaid: Rule = {
       const to = nodes.find((node) => node.id === edge.to)
       return from !== undefined && outside(from) && to !== undefined && !outside(to) ? [edge.to] : []
     }))
-    const unsaid = nodes.filter((node) => door.has(node.id) && !isInsideAProgram(packs, node) && (propsOf(node).access === undefined || propsOf(node).access === ''))
+    // Only ask when the type can answer: load balancers and jobs have no "Who may call it" field.
+    const canSayAccess = (node: ModelNode) => lineage(packs, node.type).some((entry) => entry.props.some((prop) => prop.key === 'access'))
+    const unsaid = nodes.filter((node) => door.has(node.id) && !isInsideAProgram(packs, node) && canSayAccess(node) && (propsOf(node).access === undefined || propsOf(node).access === ''))
     return raise(unsaid)
   },
 }

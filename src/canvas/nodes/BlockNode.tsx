@@ -115,7 +115,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
         {renaming ? (
           <RenameBox id={id} name={node.name} label="Block name" />
         ) : (
-          <span className="block__name" onDoubleClick={() => useUi.getState().setRenaming(id)}>
+          <span className="block__name" onDoubleClick={() => !viewOnly && useUi.getState().setRenaming(id)}>
             {lines.name.map((line, at) => (
               <span key={at} className="block__line">
                 {line}

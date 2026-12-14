@@ -27,4 +27,16 @@ describe(rule, () => {
       [edge('visitor', 'phone'), edge('phone', 'api')],
     )).map((f) => f.targetId)).toEqual(['api'])
   })
+
+  it('asks nothing of a door whose type has no "Who may call it" to set', () => {
+    // A load balancer and a job are reached from outside, but neither can answer the question.
+    expect(askedBy(rule, model(
+      [node('visitor', 'user'), node('lb', 'loadBalancer'), node('api', 'service')],
+      [edge('visitor', 'lb'), edge('lb', 'api')],
+    ))).toEqual([])
+    expect(askedBy(rule, model(
+      [node('caller', 'externalSystem'), node('nightly', 'job')],
+      [edge('caller', 'nightly')],
+    ))).toEqual([])
+  })
 })

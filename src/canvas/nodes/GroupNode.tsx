@@ -73,7 +73,7 @@ export function GroupNode({ id, selected }: NodeProps<GroupFlowNode>) {
         {renaming ? (
           <RenameBox id={id} name={node.name} label="Group name" />
         ) : (
-          <span className="group__name" onDoubleClick={() => useUi.getState().setRenaming(id)}>
+          <span className="group__name" onDoubleClick={() => !viewOnly && useUi.getState().setRenaming(id)}>
             {name.map((line, at) => (
               <span key={at} className="block__line">
                 {line}

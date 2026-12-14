@@ -101,6 +101,12 @@ function setShown(on: boolean): void {
 function LayerRow({ layer, blocks, first, last, highlighted }: { layer: Layer; blocks: number; first: boolean; last: boolean; highlighted: boolean }) {
   // The name is typed here and saved when the typing is done, so one renaming is one undo step.
   const [draft, setDraft] = useState(layer.name)
+  const [followed, setFollowed] = useState(layer.name)
+  // The name changed from elsewhere, such as an undo: the draft follows it.
+  if (followed !== layer.name) {
+    setFollowed(layer.name)
+    setDraft(layer.name)
+  }
   const { updateLayer, moveLayer, removeLayer } = useDiagram.getState()
 
   const save = () => {

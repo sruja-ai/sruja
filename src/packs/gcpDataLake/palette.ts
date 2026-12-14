@@ -201,6 +201,19 @@ export const palette: readonly PaletteEntry[] = [
     props: [
       { key: 'schedule', label: 'Schedule', type: 'text', hint: 'When it runs, such as "nightly at 2am".' },
       { key: 'source', label: 'From', type: 'text', hint: 'Another bucket, an S3 bucket or an HTTP address.' },
+      // Sources outside the system hand files to this door, so it says what it asks of them.
+      {
+        key: 'access',
+        label: 'Who may call it',
+        type: 'enum',
+        options: [
+          { value: '', label: 'Not said' },
+          { value: 'open', label: 'Anyone' },
+          { value: 'account', label: 'A signed-in account' },
+          { value: 'internal', label: 'The system only' },
+        ],
+        hint: 'What this block asks of whoever reaches it: anyone, a signed-in account, or only parts of this system. Empty until you have decided.',
+      },
     ],
   },
   {
