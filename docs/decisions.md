@@ -7,7 +7,7 @@ The brief asked for the simplest option, recorded here.
 - **The product is called Sruja.** It was called Architecture Review Companion until it was made
   open source. The name goes wherever the product is named: the package (`sruja`), the page title,
   the top bar, the author of each pack, and the keys the browser keeps things under (`sruja`, with
-  `:previous`, `:unreadable` and `:undo` beside it). The one place the earlier name stays is the
+  `:previous`, `:unreadable`, `:undo` and `:tips` beside it). The one place the earlier name stays is the
   key an earlier release kept under, which is read once to bring what it held across: see
   [Saving](#saving).
 - **The mark is a block, a connection that draws an S, and a block still being made, on an indigo
@@ -324,6 +324,18 @@ The brief asked for the simplest option, recorded here.
   One that names a diagram with nothing to play opens it as it is, and says so. A link to a shared diagram
   comes before a link to an example, and starts a talk only where its diagram opened: never on the person's
   own.
+- **A first visit opens the order example, on its review, with four tips, since 14 December.** Where nothing
+  saved in the browser holds a diagram and the tips were never put away, the core order example (seven blocks,
+  nine open questions, and two scenarios, one where the database is down) takes the place of the empty canvas
+  without loading any other pack, and the Review panel opens whatever the width of the window. Where a link
+  already opened a diagram, that diagram stands. A bar above the panels and the canvas lists four short tips —
+  adding a block, connecting two, Review, and playing the scenario where something goes wrong — with a button
+  to start from a blank canvas (a new empty diagram, keeping the example in the list) and one to put the tips
+  away. The bar takes a row of its own in the body, so in a narrow window the floating review panel starts
+  under it and never covers its buttons. Putting the tips away is kept under `sruja:tips`, and while they are
+  not yet put away a reload keeps them open without touching the visitor's own diagram; a returning visitor
+  who already had saved diagrams before sees their own work and no tips. Every storage call is guarded, and a
+  source test holds that `localStorage` and `sessionStorage` are reached nowhere outside the guarded helpers.
 - **A selected connection is drawn in the accent colour with a halo.** A thin grey line was hard to
   pick out from the others.
 - **Nothing moves along a connection at rest.** The pulse that travelled along every synchronous

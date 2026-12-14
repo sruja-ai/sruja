@@ -4,7 +4,7 @@ import { Canvas } from './canvas/Canvas.tsx'
 import { useShortcuts } from './canvas/keyboard.ts'
 import { exampleLinkIn } from './io/exampleLink.ts'
 import { sharedLinkIn } from './io/share.ts'
-import { followPageLinks, restore } from './io/startup.ts'
+import { firstVisit, followPageLinks, restore, welcome } from './io/startup.ts'
 import { DetailDialog } from './panels/DetailDialog.tsx'
 import { ExportDialog } from './panels/ExportDialog.tsx'
 import { Inspector } from './panels/Inspector.tsx'
@@ -12,6 +12,7 @@ import { ShareDialog } from './panels/ShareDialog.tsx'
 import { Palette } from './panels/Palette.tsx'
 import { PresentBar } from './panels/PresentBar.tsx'
 import { StatusBar } from './panels/StatusBar.tsx'
+import { Tips } from './panels/Tips.tsx'
 import { Toasts } from './panels/Toasts.tsx'
 import { Toolbar } from './panels/Toolbar.tsx'
 import { useDiagrams } from './state/diagrams.ts'
@@ -49,6 +50,7 @@ export function App() {
   const theme = useUi((state) => state.theme)
   // While presenting, only the canvas and the caption bar are on show.
   const presenting = useUi((state) => state.presenting !== null)
+  const tips = useUi((state) => state.tips)
   // A selector must return the same value until the state really changes, so several settings are selected through a
   // comparison of their values: what is kept of the interface between visits changes only when one of them does.
   const prefs = useUi(useShallow(prefsOf))
@@ -71,9 +73,11 @@ export function App() {
       useUi.setState(uiPrefsOf(result.prefs, noRoomForPanels()))
       const { prefs: _preferences, ...open } = result
       useDiagrams.getState().adopt(open)
+      const first = firstVisit(result)
       // A link that was followed is opened before anything is shown: its diagram is what the person came for. Once it has
       // opened, it is taken out of the address, so that a reload does not open another copy of it.
       const followed = await followPageLinks(window.location, (search, keepHash) => history.replaceState(history.state, '', location.pathname + search + (keepHash ? location.hash : '')))
+      useUi.getState().setTips(await welcome(first, followed.opened))
       setTalkOfLink(followed.talk)
       setReady(true)
     })
@@ -105,6 +109,7 @@ export function App() {
       <div className={presenting ? 'app app--presenting' : 'app'}>
         {!presenting && <Toolbar />}
         <div className="app__body">
+          {!presenting && tips && <Tips />}
           {/* Started afresh for each diagram, like the canvas: a search begun in one diagram does not carry into the next. */}
           {!presenting && <Palette key={openId} />}
           <main className="app__canvas">
