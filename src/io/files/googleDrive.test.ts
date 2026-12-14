@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createDriveFile, readDriveFile, updateDriveFile } from './googleDrive.ts'
+import { createDriveFile, createDriveFolder, readDriveFile, updateDriveFile } from './googleDrive.ts'
 import type { DriveApi } from './googleDrive.ts'
 import type { FileRef } from './types.ts'
 
@@ -79,6 +79,28 @@ describe('Google Drive reads and writes', () => {
     })
     expect(String(requests[1]?.init?.body ?? '')).toContain(
       JSON.stringify({ name: 'orders.json', mimeType: 'application/json', parents: ['folder-42'] }),
+    )
+  })
+
+  it('creates a folder in My Drive or inside an existing parent folder', async () => {
+    const { api, requests } = fakeApi([
+      json({ id: 'dir-1', name: 'Architecture' }),
+      json({ id: 'dir-2', name: 'Q1 reviews' }),
+    ])
+
+    const top = await createDriveFolder(api, 'Architecture')
+    expect(top).toEqual({ ok: true, id: 'dir-1', name: 'Architecture' })
+    expect(requests[0]?.url).toBe('https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&fields=id,name')
+    expect(requests[0]?.init?.method).toBe('POST')
+    expect(headerOf(requests[0]?.init, 'Authorization')).toBe('Bearer tok-1')
+    expect(String(requests[0]?.init?.body ?? '')).toBe(
+      JSON.stringify({ name: 'Architecture', mimeType: 'application/vnd.google-apps.folder' }),
+    )
+
+    const nested = await createDriveFolder(api, 'Q1 reviews', 'dir-1')
+    expect(nested).toEqual({ ok: true, id: 'dir-2', name: 'Q1 reviews' })
+    expect(String(requests[1]?.init?.body ?? '')).toBe(
+      JSON.stringify({ name: 'Q1 reviews', mimeType: 'application/vnd.google-apps.folder', parents: ['dir-1'] }),
     )
   })
 

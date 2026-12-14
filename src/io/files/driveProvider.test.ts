@@ -281,6 +281,64 @@ describe('Google Picker error, folder browsing, and folder selection', () => {
     expect(folderBody).toContain(JSON.stringify({ name: 'orders.json', mimeType: 'application/json', parents: ['dir-9'] }))
   })
 
+  it('creates a new folder (in My Drive or inside a picked parent) and saves the diagram inside it', async () => {
+    const fetchSpy = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: 'new-dir-1', name: 'Architecture' }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: 'file-1', name: 'orders.json', version: '1' }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: 'new-dir-2', name: 'Q1' }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: 'file-2', name: 'orders.json', version: '1' }), { status: 200 }))
+    globalThis.fetch = fetchSpy as unknown as typeof fetch
+
+    const installAuth = () => {
+      ;(globalThis as { google?: Record<string, unknown> }).google = {
+        ...(globalThis as { google?: Record<string, unknown> }).google,
+        accounts: {
+          oauth2: {
+            initTokenClient: (config: { callback: (r: { access_token: string; expires_in: number }) => void }) => ({
+              requestAccessToken: () => config.callback({ access_token: 'tok-1', expires_in: 3600 }),
+            }),
+          },
+        },
+      }
+    }
+
+    const provider = driveProvider(VALID_CONFIG, 'https://sruja.ai/')
+
+    // Create a top-level folder in My Drive and save inside it (no Picker needed).
+    installFakePicker([{ action: 'error' }])
+    installAuth()
+    const inNewTop = await provider.saveAs('orders', '{"nodes":[]}', { newFolder: ' Architecture ' })
+    expect(inNewTop).toEqual({ ok: true, ref: { provider: 'drive', id: 'file-1', name: 'orders.json', version: '1' } })
+    expect(String((fetchSpy.mock.calls[0] as unknown as [string, RequestInit])[1]?.body ?? '')).toBe(
+      JSON.stringify({ name: 'Architecture', mimeType: 'application/vnd.google-apps.folder' }),
+    )
+    expect(String((fetchSpy.mock.calls[1] as unknown as [string, RequestInit])[1]?.body ?? '')).toContain(
+      JSON.stringify({ name: 'orders.json', mimeType: 'application/json', parents: ['new-dir-1'] }),
+    )
+
+    // With pickFolder: true, cancelling Picker creates neither a folder nor a file.
+    installFakePicker([{ action: 'cancel' }])
+    installAuth()
+    expect(await provider.saveAs('orders', '{"nodes":[]}', { pickFolder: true, newFolder: 'Q1' })).toEqual({
+      ok: false,
+      problem: 'cancelled',
+    })
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+
+    // With pickFolder: true and a picked parent, creates subfolder inside parent and saves the file inside the subfolder.
+    installFakePicker([{ action: 'picked', docs: [{ id: 'parent-5', name: 'Team Drive' }] }])
+    installAuth()
+    const inSub = await provider.saveAs('orders', '{"nodes":[]}', { pickFolder: true, newFolder: 'Q1' })
+    expect(inSub).toEqual({ ok: true, ref: { provider: 'drive', id: 'file-2', name: 'orders.json', version: '1' } })
+    expect(String((fetchSpy.mock.calls[2] as unknown as [string, RequestInit])[1]?.body ?? '')).toBe(
+      JSON.stringify({ name: 'Q1', mimeType: 'application/vnd.google-apps.folder', parents: ['parent-5'] }),
+    )
+    expect(String((fetchSpy.mock.calls[3] as unknown as [string, RequestInit])[1]?.body ?? '')).toContain(
+      JSON.stringify({ name: 'orders.json', mimeType: 'application/json', parents: ['new-dir-2'] }),
+    )
+  })
+
   it('falls back to JSON-only view and refuses folder docs when setSelectableMimeTypes is unavailable', async () => {
     let seenMimeTypes: string | undefined
     let includedFolders: boolean | undefined

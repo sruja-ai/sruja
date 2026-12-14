@@ -17,6 +17,8 @@ export type Written = { ok: true; ref: FileRef } | { ok: false; problem: Problem
 export type SaveAsOptions = {
   /** When true, ask the provider to open a folder chooser before creating the file. */
   pickFolder?: boolean
+  /** When non-blank, create a new folder with this name (at the top of Drive, or inside the chosen folder) and save the file in it. */
+  newFolder?: string
 }
 
 /** `open` and `saveAs` show the provider's own chooser, so they are called straight from a click. */
