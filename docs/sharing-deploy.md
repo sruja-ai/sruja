@@ -131,13 +131,26 @@ In the GitHub repository, under **Settings → Secrets and variables → Actions
 | Variable | `TURNSTILE_SITE_KEY` | the site key from step 5 |
 | Variable | `GOOGLE_CLIENT_ID` | OAuth client id of Firebase's Google provider (for `POST /me/session`) |
 
+Mind the two spellings of that value. The GitHub variable takes `\,` — but the `ALLOWED_ORIGINS`
+environment variable handed to `setup.sh` from the shell takes a plain comma. An escaped comma there
+would reach Cloud Run with its backslash, the origin would no longer match `https://sruja.ai`, and
+every share from the site would be refused with 403 `origin`.
+
 ### 8. Put the service out, then tell the app
 
 Push to `main` with a change under `server/` (or run the **Deploy share service** workflow by hand).
 It builds the image, pushes it to Artifact Registry, and deploys to Cloud Run.
 
 The deploy job prints the service address, of the form
-`https://sruja-share-xxxxx-uc.a.run.app`. Then set, in the same GitHub settings:
+`https://sruja-share-xxxxx-uc.a.run.app`. After the first deploy, check the origins arrived whole:
+
+```sh
+gcloud run services describe sruja-share --region="$REGION" --project="$PROJECT_ID" \
+  --format="value(spec.template.spec.containers[0].env)"
+```
+
+That should show two plain origins separated by one comma, with no backslash. The smoke script would
+also catch it: a broken origin answers `origin` instead of `proof`. Then set, in the same GitHub settings:
 
 | Kind | Name | Value |
 | --- | --- | --- |

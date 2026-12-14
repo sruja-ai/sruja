@@ -51,6 +51,7 @@ gcloud services enable \
   iamcredentials.googleapis.com \
   iam.googleapis.com \
   cloudresourcemanager.googleapis.com \
+  identitytoolkit.googleapis.com \
   --project="${PROJECT_ID}"
 
 say "Bucket ${BUCKET} (private, deleted after a year)"
@@ -225,7 +226,7 @@ What is left for a person:
    SHARE_SERVICE_URL=https://${SERVICE}-xxxxx-uc.a.run.app   # after the first deploy prints the address
    TURNSTILE_SITE_KEY=0x…   # the site key of the widget for sruja.ai
    GOOGLE_CLIENT_ID=….apps.googleusercontent.com   # Firebase Google provider, not Drive
-   ALLOWED_ORIGINS=https://sruja.ai,https://sruja-ai.github.io
+   ALLOWED_ORIGINS=https://sruja.ai\,https://sruja-ai.github.io   # \, : the deploy step splits values on commas
 
 3. In the GitHub repository, under Settings → Secrets and variables → Actions → Secrets, set:
    GCP_WORKLOAD_IDENTITY_PROVIDER=projects/…/locations/global/workloadIdentityPools/…/providers/…
