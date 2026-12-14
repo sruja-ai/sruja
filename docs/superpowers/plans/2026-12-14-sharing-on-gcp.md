@@ -87,8 +87,8 @@
 
 **Files:** `server/Dockerfile`, `server/.dockerignore`, `server/README.md`
 
-- [ ] Multi-stage image on `node:24-slim`. **The build context is the repository root**, because the server imports `src/io/shareProtocol.ts`. Copy only `server/` and `src/io/shareProtocol.ts`. Run as the non-root `node` user.
-- [ ] `server/README.md`: what the service does (adapted from `worker/README.md`), how to run it locally with the emulator, and how to try it against `npm run dev` with `VITE_SHARE_SERVICE=http://localhost:8080`, using Cloudflare's Turnstile **test keys** as `worker/README.md` describes.
+- [x] Multi-stage image on `node:24-slim`. **The build context is the repository root**, because the server imports `src/io/shareProtocol.ts`. Copy only `server/` and `src/io/shareProtocol.ts`. Run as the non-root `node` user.
+- [x] `server/README.md`: what the service does (adapted from `worker/README.md`), how to run it locally with the emulator, and how to try it against `npm run dev` with `VITE_SHARE_SERVICE=http://localhost:8080`, using Cloudflare's Turnstile **test keys** as `worker/README.md` describes.
 
 **Done when:** a link can be made, opened, brought up to date and stopped from the app running locally against the container.
 
