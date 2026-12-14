@@ -10,6 +10,9 @@ on:
       - 'server/**'
       - 'src/io/shareProtocol.ts'
       - '.github/workflows/deploy-share.yml'
+  # So the variables it reads (the Turnstile site key, a new region) can be applied without a code
+  # change: run it by hand from the Actions tab. Only main can deploy; see the job condition.
+  workflow_dispatch:
 
 concurrency:
   group: deploy-share
@@ -22,8 +25,9 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    # Without the project named, a copy of the repository deploys nothing.
-    if: ${{ vars.GCP_PROJECT_ID != '' }}
+    # Without the project named, a copy of the repository deploys nothing. A hand run may pick any
+    # branch, so production only ever comes from main.
+    if: ${{ vars.GCP_PROJECT_ID != '' && github.ref == 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -73,6 +77,7 @@ jobs:
             TURNSTILE_SECRET_KEY=turnstile-secret-key:latest
             LIMIT_HASH_KEY=limiter-hash-key:latest
           flags: |
+            --allow-unauthenticated
             --min-instances=0
             --max-instances=5
             --memory=256Mi

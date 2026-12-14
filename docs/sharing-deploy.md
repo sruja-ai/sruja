@@ -128,8 +128,8 @@ gcloud iam workload-identity-pools providers create-oidc github \
   --location=global --project="$PROJECT_ID" \
   --workload-identity-pool=github \
   --issuer-uri="https://token.actions.githubusercontent.com" \
-  --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository" \
-  --attribute-condition="assertion.repository=='$GH_ORG/$GH_REPO'"
+  --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref" \
+  --attribute-condition="assertion.repository=='$GH_ORG/$GH_REPO' && assertion.ref=='refs/heads/main'"
 
 # Bind the pool to the *deployer* account. The runtime account must not be able to redeploy itself.
 gcloud iam service-accounts add-iam-policy-binding "sruja-share-deployer@$PROJECT_ID.iam.gserviceaccount.com" \
@@ -179,7 +179,9 @@ also catch it: a broken origin answers `origin` instead of `proof`. Then set, in
 | Variable | `SHARE_SERVICE_URL` | that address |
 
 The next build of the site hands it to the app as `VITE_SHARE_SERVICE`. Until it is set, the site has
-no Share row: a link is offered only where there is a service to make it through.
+no Share row: a link is offered only where there is a service to make it through. Setting the variable
+does not build the site by itself — after setting it, start a new build of `main` (re-run the last
+**Check** workflow run for `main` from the Actions tab), and the Pages deploy carries the address.
 
 To check the service is alive:
 
