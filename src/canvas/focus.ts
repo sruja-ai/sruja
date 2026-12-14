@@ -7,6 +7,7 @@ import type { Model } from '../model/types.ts'
 import { askedAbout, askedKey } from '../rules/engine.ts'
 import { openExample } from '../state/examples.ts'
 import type { Sample } from '../state/examples.ts'
+import { phoneWindow } from '../state/layout.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import type { BadgeTarget } from '../state/ui.ts'
@@ -93,12 +94,21 @@ export function roomAtTheFoot(padding: FitViewOptions['padding'], stand: number)
 }
 
 /**
+ * Trims the large desktop margins on a phone-sized window so a fitted diagram fills the width instead of shrinking behind
+ * 160px of side padding. Keeps room at the top for the play button and at the bottom for the controls.
+ */
+export function roomForWindow(padding: FitViewOptions['padding'], phone: boolean): FitViewOptions['padding'] {
+  if (!phone || typeof padding !== 'number') return padding
+  return { top: Math.min(padding, 56), right: Math.min(padding, 16), bottom: Math.min(padding, 24), left: Math.min(padding, 16) }
+}
+
+/**
  * The padding of a fit, with room left along the bottom for what stands at the foot of the canvas
- * while any of it is showing, so nothing a fit brings into view ends behind it. While nothing
- * stands there, or where more room is already left, the padding is as given.
+ * while any of it is showing, so nothing a fit brings into view ends behind it. On a phone-sized
+ * window the side margins are trimmed so the diagram stays readable.
  */
 export function withFootRoom(padding: FitViewOptions['padding']): FitViewOptions['padding'] {
-  return roomAtTheFoot(padding, footStand())
+  return roomAtTheFoot(roomForWindow(padding, phoneWindow()), footStand())
 }
 
 /** The blocks named that are behind the legend at the foot of the canvas. Nothing while it is off. */
@@ -297,6 +307,20 @@ export function fitViewNow(flow: ReactFlowInstance, options: FitViewOptions): vo
 export function fitWhole(flow: ReactFlowInstance): void {
   useUi.getState().setViewFollows(true)
   void flow.fitView({ padding: withFootRoom(FIT_ROOM), duration: 400, maxZoom: 1 })
+}
+
+/**
+ * Puts the view back as it was before a talk, which moved the camera to its steps and kept none of where it went as the diagram's
+ * view (`kept`). Where the view went on showing the whole diagram, all of it is fitted again, in the canvas as it is sized now
+ * that the panels are back; where it had been moved by hand, that view is set again. At once, and not in a move of its own: the
+ * window may still be coming back from full screen, and a fit made for a canvas that changes size again leaves blocks off screen.
+ */
+export function putViewBack(flow: ReactFlowInstance, kept: Viewport | null, viewFollows: boolean): void {
+  if (!viewFollows && kept !== null) {
+    void flow.setViewport(kept)
+    return
+  }
+  fitViewNow(flow, { padding: withFootRoom(FIT_ROOM), maxZoom: 1 })
 }
 
 /** Opens an example. When it takes the place of the empty diagram on screen, the view then fits it. */

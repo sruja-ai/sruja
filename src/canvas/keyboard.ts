@@ -6,8 +6,10 @@ import { fitWhole, fullyOnScreen, withFootRoom, FIT_ROOM, ZOOM_LIMITS } from './
 import { copiedInTab } from '../state/copied.ts'
 import { openSelected, present, stepPresentation, stopPresenting } from '../state/playback.ts'
 import { useDiagrams } from '../state/diagrams.ts'
+import { joinsLikeBlock } from '../model/groups.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { connectClick } from './connectTool.ts'
 import { openContextMenuAtSelection } from './openMenu.ts'
 import { requestRemoval } from './remove.ts'
 import { TYPING_GAP, TOOL_KEYS, arrowsAreFor, keyWhileHeld, shiftCountsFor } from './toolKeys.ts'
@@ -55,6 +57,34 @@ const ARROWS: Readonly<Record<string, { dx: number; dy: number }>> = {
 }
 
 /**
+ * Whether a key pressed on the canvas, outside a field and a sheet, would change the diagram: start a block, choose a tool,
+ * rename, nudge, or open the menu of what is selected. The keys that move the view, open a sheet, leave the selection or go
+ * into another diagram are not among them. Read while the diagram is only looked at, when none of these is read.
+ */
+export function editsTheDiagram(event: { key: string; shiftKey: boolean }): boolean {
+  const { key, shiftKey } = event
+  if (key === 'Enter' || key === 'F2' || key === 'F10' || key === 'ContextMenu' || key in ARROWS) return true
+  // Leaving the selection, the help sheet, the panels, a fit, and the zoom keys, with Shift as without.
+  if (['Escape', '?', '\\', '1', '!', '+', '=', '-', '_', '0'].includes(key)) return false
+  // Shift and O opens the diagram a selected block stands for, which is a way and not a change.
+  if (shiftKey && key.toLowerCase() === 'o') return false
+  // Any other character starts a block: a search with its first letter, or a tool with Shift.
+  return key.length === 1 && key !== ' '
+}
+
+/** In the connect tool, the arrows carry the choice to the next block that can be joined, and back: the link is picked from the keyboard. */
+function chooseJoinable(direction: { dx: number; dy: number }): void {
+  const { model } = useDiagram.getState()
+  const joinables = model.nodes.filter((node) => joinsLikeBlock(node))
+  if (joinables.length === 0) return
+  const at = joinables.findIndex((node) => node.id === useUi.getState().selected.nodes[0])
+  // Forward for right and down, back for left and up; from nothing, the first when going forward and the last when going back.
+  const step = direction.dx + direction.dy >= 0 ? 1 : -1
+  const next = at < 0 ? (step === 1 ? 0 : joinables.length - 1) : (at + step + joinables.length) % joinables.length
+  useUi.getState().select({ nodes: [joinables[next]!.id] }, { keepTab: true })
+}
+
+/**
  * The keys that work anywhere on the page. They are caught on the way down, before a block or the
  * canvas sees them, so one key never does two things. A letter on its own always searches for a
  * block, with a capital or without, and a tool is chosen with Shift and a letter. Keys pressed
@@ -95,6 +125,18 @@ export function useShortcuts(): void {
       const ui = useUi.getState()
       // A menu or a dialog that is open handles the keys itself.
       if (ui.contextMenu || ui.exporting || ui.removing || ui.detail) return
+      // While the diagram is only looked at, no key changes it. The keys that move the view and open a sheet go on.
+      if (ui.viewOnly && editsTheDiagram(event)) return
+      // In the connect tool, Enter makes the press a click would: the first one starts the link from the block chosen, and
+      // the next, on another block, joins the two. A rename is reached again by the tool's Escape and a fresh Enter.
+      if (ui.tool === 'connect' && (key === 'Enter' || key === 'F2')) {
+        const { nodes, edges } = ui.selected
+        const [only] = nodes
+        if (only === undefined || nodes.length !== 1 || edges.length !== 0 || event.repeat || isControl(event.target)) return
+        event.preventDefault()
+        connectClick(only)
+        return
+      }
       if (key === 'Enter' || key === 'F2') {
         // Enter on a button, a menu item or a tab is for that control.
         const { nodes, edges } = ui.selected
@@ -107,7 +149,14 @@ export function useShortcuts(): void {
       const direction = ARROWS[key]
       if (direction) {
         // On a tab, a menu item, a radio or an option the key moves that instead, and is left to it.
-        if (!arrowsAreFor(event.target instanceof Element ? event.target : null)) nudge(event, direction)
+        if (arrowsAreFor(event.target instanceof Element ? event.target : null)) return
+        // In the connect tool the arrows carry the choice, and move no block: the link is being picked, not placed.
+        if (ui.tool === 'connect') {
+          event.preventDefault()
+          chooseJoinable(direction)
+          return
+        }
+        nudge(event, direction)
         return
       }
       if (key === 'Escape') {
@@ -206,6 +255,8 @@ export function useShortcuts(): void {
     // Pasting goes through the browser's own paste event, so no permission is asked for.
     const onPaste = (event: ClipboardEvent) => {
       if (isTyping(event.target)) return
+      // Nothing is pasted while the diagram is only looked at.
+      if (useUi.getState().viewOnly) return
       const clipboard = clipboardToPaste(event.clipboardData?.getData('text/plain') ?? '', copiedInTab.current())
       if (!clipboard) return
 
@@ -311,19 +362,20 @@ function onCommandKey(event: KeyboardEvent, key: string, flow: ReactFlowInstance
 
   // While a sheet, a menu or a dialog is in front it has the keys: a chord pressed there changes nothing behind it.
   if (isTyping(event.target) || useUi.getState().renaming !== null || aSheetIsOpen()) return
-  const { selected } = useUi.getState()
+  const { selected, viewOnly } = useUi.getState()
   if (key === 'enter') {
     event.preventDefault()
     present()
   } else if (key === 'c') copySelection()
-  else if (key === 'x') {
+  // While the diagram is only looked at, a chord may copy and choose, and may not cut, double or group.
+  else if (key === 'x' && !viewOnly) {
     copySelection()
     requestRemoval(selected.nodes, selected.edges)
-  } else if (key === 'd') {
+  } else if (key === 'd' && !viewOnly) {
     event.preventDefault()
     const result = useDiagram.getState().duplicate(selected.nodes)
     showPasted(flow, result.nodeIds, result.edgeIds)
-  } else if (key === 'g') {
+  } else if (key === 'g' && !viewOnly) {
     event.preventDefault()
     if (event.shiftKey) useDiagram.getState().ungroup(selected.nodes)
     else useDiagram.getState().group(selected.nodes)
@@ -341,7 +393,7 @@ export function copySelection(): void {
 
   const text = clipboardText(clipboard)
   copiedInTab.keep(text)
-  void navigator.clipboard?.writeText(text).then(
+  void navigator.clipboard?.writeText?.(text)?.then(
     () => copiedInTab.reachedSystem(text),
     // Without permission the copy still works inside this tab.
     () => undefined,

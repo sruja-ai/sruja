@@ -1,0 +1,164 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { drawingIds, drawingText, titleOf } from '../io/drawings.ts'
+import type { StorageLike } from '../io/storage.ts'
+import { UNTITLED_DIAGRAM } from '../io/storage.ts'
+import { model, node } from '../testing/fixtures.ts'
+import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
+import { openExampleLink } from './examples.ts'
+import { fillScreen, presentFromLink } from './playback.ts'
+import { createInitialState, useDiagram } from './store.ts'
+import { useUi } from './ui.ts'
+import { useUndoStorage } from './undoKeeper.ts'
+
+function standIn(): StorageLike {
+  const entries = new Map<string, string>()
+  return {
+    getItem: (key) => entries.get(key) ?? null,
+    setItem: (key, value) => void entries.set(key, value),
+    removeItem: (key) => void entries.delete(key),
+  }
+}
+
+beforeEach(() => {
+  useDiagram.setState(createInitialState(), true)
+  useDiagrams.setState(createDiagramsState(), true)
+  useDiagramStorage(standIn())
+  useUndoStorage(standIn())
+  useUi.setState({ toasts: [], presenting: null, saved: 'idle' })
+})
+
+describe('a link to an example', () => {
+  it.each(drawingIds)('opens the drawing "%s" by the name of its file', async (id) => {
+    useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
+    const file: { nodes: unknown[]; edges: unknown[] } = JSON.parse((await drawingText(id)) ?? '{}')
+
+    const opened = await openExampleLink({ id, present: false })
+
+    expect(opened).toBe('in place')
+    expect(useDiagrams.getState().name).toBe(titleOf(id))
+    expect(useDiagram.getState().model.nodes).toHaveLength(file.nodes.length)
+    expect(useDiagram.getState().model.edges).toHaveLength(file.edges.length)
+    expect(useUi.getState().tab).toBe('review')
+  })
+
+  it('ships the twenty drawings of the evaluation', () => {
+    expect(drawingIds).toHaveLength(20)
+    expect(drawingIds).toEqual(expect.arrayContaining(['order-saga', 'online-store', 'hospital-appointments']))
+    // A name that is not one of them gives no drawing, whatever it says.
+    expect(drawingIds).not.toContain('../package')
+  })
+
+  it('opens the order example beside a diagram that is kept, which is left as it was', async () => {
+    useDiagrams.getState().adopt({ id: 'd1', name: 'Work in progress', viewport: null, listing: [] })
+    await useDiagram.getState().open(model([node('svc1', 'service')]))
+    const before = useDiagram.getState().model
+
+    expect(await openExampleLink({ id: 'orders', present: false })).toBe('new')
+
+    expect(useDiagrams.getState().name).toBe('Orders system example')
+    expect(useDiagrams.getState().listing.map((diagram) => diagram.name)).toEqual(['Work in progress', 'Orders system example'])
+    await useDiagrams.getState().open('d1')
+    expect(useDiagram.getState().model).toEqual(before)
+  })
+
+  it('opens a drawing beside a diagram that is kept too', async () => {
+    useDiagrams.getState().adopt({ id: 'd1', name: 'Work in progress', viewport: null, listing: [] })
+    await useDiagram.getState().open(model([node('svc1', 'service')]))
+
+    expect(await openExampleLink({ id: 'maps', present: false })).toBe('new')
+
+    expect(useDiagrams.getState().listing.map((diagram) => diagram.name)).toEqual(['Work in progress', 'Maps'])
+  })
+
+  it('says so where no example has that name, and opens nothing', async () => {
+    useDiagrams.getState().adopt({ id: 'd1', name: 'Work in progress', viewport: null, listing: [] })
+    await useDiagram.getState().open(model([node('svc1', 'service')]))
+
+    expect(await openExampleLink({ id: 'no-such-example', present: false })).toBe('not known')
+
+    expect(useUi.getState().toasts.at(-1)?.message).toBe('There is no example called "no-such-example".')
+    expect(useDiagrams.getState().name).toBe('Work in progress')
+    expect(useDiagram.getState().model.nodes).toHaveLength(1)
+  })
+
+  it('asks before taking the place of a diagram this browser is not keeping', async () => {
+    useDiagrams.getState().adopt({ id: 'd1', name: 'Work in progress', viewport: null, listing: [] })
+    await useDiagram.getState().open(model([node('svc1', 'service')]))
+    useUi.setState({ saved: 'unsaved' })
+
+    expect(await openExampleLink({ id: 'maps', present: false })).toBe('kept')
+
+    expect(useDiagram.getState().model.nodes).toHaveLength(1)
+    const ask = useUi.getState().toasts.at(-1)
+    expect(ask?.stays).toBe(true)
+    expect(ask?.action?.label).toBe('Open "Maps" all the same')
+
+    // Said yes to, the example opens.
+    ask?.action?.run()
+    await vi.waitFor(() => expect(useDiagrams.getState().name).toBe('Maps'))
+  })
+
+  it('does what the link asked once the opening it asked about is confirmed', async () => {
+    useDiagrams.getState().adopt({ id: 'd1', name: 'Work in progress', viewport: null, listing: [] })
+    await useDiagram.getState().open(model([node('svc1', 'service')]))
+    useUi.setState({ saved: 'unsaved' })
+    const confirmed = vi.fn()
+
+    expect(await openExampleLink({ id: 'maps', present: true }, { confirmed })).toBe('kept')
+    expect(confirmed).not.toHaveBeenCalled()
+
+    useUi.getState().toasts.at(-1)?.action?.run()
+    await vi.waitFor(() => expect(useDiagrams.getState().name).toBe('Maps'))
+    // The link's talk, and its coming out of the address, are the caller's, through this.
+    expect(confirmed).toHaveBeenCalledOnce()
+  })
+
+  it('asks about nothing where the diagram on screen is empty, whatever is kept of it', async () => {
+    useDiagrams.getState().adopt({ id: 'd1', name: 'Work in progress', viewport: null, listing: [] })
+    useUi.setState({ saved: 'unsaved' })
+
+    expect(await openExampleLink({ id: 'orders', present: false })).toBe('new')
+    expect(useUi.getState().toasts.some((toast) => toast.stays)).toBe(false)
+  })
+})
+
+describe('a link that opens straight into a talk', () => {
+  it('starts the talk of the example opened, in the window', async () => {
+    // A page that has just loaded is never allowed the whole screen, since nothing was clicked, so it is not asked for.
+    const requestFullscreen = vi.fn(() => Promise.resolve())
+    vi.stubGlobal('document', { documentElement: { requestFullscreen }, fullscreenElement: undefined })
+    await openExampleLink({ id: 'order-saga', present: true })
+
+    presentFromLink()
+
+    expect(useUi.getState().presenting).not.toBeNull()
+    expect(useUi.getState().flowId).toBe('flow-happy')
+    expect(requestFullscreen).not.toHaveBeenCalled()
+  })
+
+  it('leaves an example with nothing to play as it is, and says so', async () => {
+    await openExampleLink({ id: 'maps', present: true })
+
+    presentFromLink()
+
+    expect(useUi.getState().presenting).toBeNull()
+    expect(useUi.getState().toasts.at(-1)?.message).toBe('This diagram has no flow to play, so it is shown as it is.')
+  })
+})
+
+describe('the talk bar filling the screen', () => {
+  it('asks for the screen where the browser has a way to', () => {
+    const requestFullscreen = vi.fn(() => Promise.resolve())
+    vi.stubGlobal('document', { documentElement: { requestFullscreen } })
+
+    fillScreen()
+
+    expect(requestFullscreen).toHaveBeenCalledOnce()
+  })
+
+  it('asks for nothing where the browser has no way to, as a phone’s has not', () => {
+    vi.stubGlobal('document', { documentElement: {} })
+
+    expect(() => fillScreen()).not.toThrow()
+  })
+})

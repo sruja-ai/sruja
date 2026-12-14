@@ -148,6 +148,7 @@ function sharedContext(model: Model, packs: readonly PackManifest[]): Omit<RuleC
     model,
     nodes,
     edges,
+    packs,
     propsOf: propsWithDefaults(packs),
     isA: (node, type) => isKindOf(packs, node.type, type),
     isTagged: (node, tag) => hasTag(packs, node, tag),

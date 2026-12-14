@@ -7,7 +7,7 @@ The brief asked for the simplest option, recorded here.
 - **The product is called Sruja.** It was called Architecture Review Companion until it was made
   open source. The name goes wherever the product is named: the package (`sruja`), the page title,
   the top bar, the author of each pack, and the keys the browser keeps things under (`sruja`, with
-  `:previous`, `:unreadable` and `:undo` beside it). The one place the earlier name stays is the
+  `:previous`, `:unreadable`, `:undo` and `:tips` beside it). The one place the earlier name stays is the
   key an earlier release kept under, which is read once to bring what it held across: see
   [Saving](#saving).
 - **The mark is a block, a connection that draws an S, and a block still being made, on an indigo
@@ -137,6 +137,55 @@ The brief asked for the simplest option, recorded here.
 - **Text that cannot be read is kept, not erased**, under the same `:unreadable` key. The app
   starts fresh and says so.
 
+### Phones, touch and Safari
+
+- **Under 600 wide a diagram is only looked at, until the person asks to draw in it, since 14 December.**
+  A finger on a canvas is nearly always meant to move the view, and every drag on a block moved the
+  block. So the canvas starts in a view-friendly mode: the view pans and zooms, a block can still be
+  picked to read its properties, the review and the scenarios are where they always were, and nothing
+  can be dragged, resized, joined, renamed, pasted or deleted. The bar keeps four buttons for it and
+  **Edit diagram** brings the other three back; **View only** goes back. The mode follows the width of
+  the window until it is switched by hand, and is kept for the visit alone. A window of a laptop is
+  never phone-sized, so nothing changes there. The width is 600 rather than "about 600": a step of the
+  widths the sheets already ask about, and a test holds it to that.
+- **Where a finger is the pointer, every control is 44 on a side.** The three heights of a control
+  are made one in `tokens.css`, under a rule for the pointer, so every button, tab, field and row
+  takes its size from one place. The few things that are no height of a control are made 44 in the
+  sheet that draws them. What is drawn on the canvas is drawn at its zoom, so a badge or a dot there
+  is given a room of 44 on the screen divided by the zoom, which the canvas tells the sheets as
+  `--zoom` as the view moves. On a screen with a mouse nothing of this is asked. The keys of the tools
+  are not said in the status line there, since they are no use without a keyboard.
+- **The name of a diagram is cut short under 600 while the diagram is only looked at.** Four buttons
+  and a name fit on one row if the name gives way, and a bar of one row leaves the canvas 48 more. The
+  bar is told by its class that the diagram is only looked at, and does not work it out from the room:
+  WebKit does not count the room between two things on a row when it decides whether they fit, and
+  kept them together.
+- **The shell has one column that is `minmax(0, 1fr)`, and the bar may be narrower than its least width.**
+  A column of `auto` is never narrower than the least width of what stands in it. In WebKit, the engine
+  of Safari, the bar's least width was its name and its buttons together, though the bar is made to
+  wrap, and the whole app stood 461 wide in a window 375 wide, with the right of the canvas cut off and
+  nothing to scroll to it. Chromium takes the larger of the two.
+- **Under 600, each sheet of the bar is the window less a margin, and the review is the window wide.**
+  A sheet hangs from the bar and not from its button there, and is never taller than the window less
+  the bar, so its last rows can be reached whether the bar is one row or two. The review, which
+  floats over the canvas under 900, covers all of it under 600: at 288 wide a card's words were broken
+  four to a line. It is taken out of the third track of the body, for a panel placed in a track that
+  is not there is placed by it, and it was one pixel wide.
+- **Safari needs 16.4 or newer.** The sheets ask about the width of the window as `width < 900px`,
+  which Safari understood from 16.4, and nothing older is promised. What was found in a reading of the
+  source for 16.4 and newer, and mended: a share request waited on `AbortSignal.timeout`, which came
+  in 17.4, and now waits on a controller of its own; the clipboard was asked for a method it may not
+  have, and copying a link or Mermaid text now falls back to a field selected and copied, as a
+  keyboard would; a field is 16 pixels tall in its words on a touch screen, since iOS Safari zooms the
+  page in on a smaller one and does not zoom out; a control is tapped without the wait for a second
+  tap; and a sheet is measured by `100dvh`, since `100vh` in iOS Safari is the window with the
+  browser's bars put away.
+- **A smoke test runs in WebKit on every push.** It serves what was built, opens it at 1440 by 900 and
+  at 375 by 812 with touch, opens an example, and fails if the page goes wrong, if anything stands
+  outside the window, if a control is under 44 on the phone, or if the review is not the width of the
+  window. It is what found the three faults of WebKit above, none of which Chromium shows. It needs
+  `playwright`, a development dependency; see [Tooling](#tooling).
+
 ### Exporting
 
 - **A picture is drawn from the model again, not taken from the screen.** So it shows the blocks,
@@ -221,8 +270,9 @@ The brief asked for the simplest option, recorded here.
   looks for `sitekey` and `callback`. No test could see it, since it takes Cloudflare's script. The names are
   Cloudflare's own now, in the one place they are used.
 - **Left out on purpose.** Compressing what is sent: a browser without `DecompressionStream` could then never
-  open a link, and 15 kB needs no compressing. A list of shares, an account, sending as the diagram changes, and
-  a link that opens straight into present mode, which story 3.5 asks for and is not built.
+  open a link, and 15 kB needs no compressing. A list of shares, an account, and sending as the diagram
+  changes. A link that opens straight into present mode, which story 3.5 asks for, was left out with them
+  until 14 December: it is built now, and [the decisions on examples](#canvas) say how.
 
 ### Canvas
 
@@ -254,6 +304,38 @@ The brief asked for the simplest option, recorded here.
   that are on, then the sample diagram of each pack that has one, and starters.
 - **Examples open as a new diagram**, unless the one open is empty and was never named, in which case
   the example takes its place and its name.
+- **An example can be opened from a link, since 14 December.** `?example=<id>` names one of the examples by
+  its id (`orders`, `component-booking`, `gcp-data-lake`), or one of the twenty drawings of the evaluation by
+  the name of its file, as `order-saga` is. Those twenty now ship with the app, each fetched the first time a
+  link asks for it and never as part of the first page load, and each is called in the app by its file name as
+  words: "Order saga". The example opens as any example does, beside the diagrams kept in the browser, so
+  nothing of the person's own is written over and nothing is asked. Once it has opened, the link comes out of
+  the address, so that a reload does not open another copy; whatever else the address had stays. A link that
+  names no example stays where it is and says so, and the start is the usual one.
+  The one time opening another diagram loses work is where the browser keeps nothing: the diagram on screen
+  lives in memory alone, and another takes its place for good. There a message that stays asks first, with the
+  way to open the example all the same. A page reached by a link has just loaded, so it cannot meet work of
+  that kind; the asking is for the opening itself, wherever it is set off from.
+- **A link can open straight into a talk, since 14 December.** `&present=1` on a link to an example, or on a
+  shared link before its `#`, starts the talk of the diagram at its first step. The screen is not asked for: a
+  page that has just loaded is never allowed it, since nothing was clicked, and the talk runs in the window.
+  For that talk, and for any talk the browser would not give the screen to, the bar has had a button that fills
+  the screen since the same day. It is not shown where the browser has no way to ask, as a phone's has not.
+  One that names a diagram with nothing to play opens it as it is, and says so. A link to a shared diagram
+  comes before a link to an example, and starts a talk only where its diagram opened: never on the person's
+  own.
+- **A first visit opens the order example, on its review, with four tips, since 14 December.** Where nothing
+  saved in the browser holds a diagram and the tips were never put away, the core order example (seven blocks,
+  nine open questions, and two scenarios, one where the database is down) takes the place of the empty canvas
+  without loading any other pack, and the Review panel opens whatever the width of the window. Where a link
+  already opened a diagram, that diagram stands. A bar above the panels and the canvas lists four short tips —
+  adding a block, connecting two, Review, and playing the scenario where something goes wrong — with a button
+  to start from a blank canvas (a new empty diagram, keeping the example in the list) and one to put the tips
+  away. The bar takes a row of its own in the body, so in a narrow window the floating review panel starts
+  under it and never covers its buttons. Putting the tips away is kept under `sruja:tips`, and while they are
+  not yet put away a reload keeps them open without touching the visitor's own diagram; a returning visitor
+  who already had saved diagrams before sees their own work and no tips. Every storage call is guarded, and a
+  source test holds that `localStorage` and `sessionStorage` are reached nowhere outside the guarded helpers.
 - **A selected connection is drawn in the accent colour with a halo.** A thin grey line was hard to
   pick out from the others.
 - **Nothing moves along a connection at rest.** The pulse that travelled along every synchronous
@@ -455,6 +537,16 @@ The brief asked for the simplest option, recorded here.
 - **Under 900 pixels wide the blocks panel is an icon rail and the review panel floats over the
   canvas.** Under 980 the toolbar wraps onto a second line. The play button and the small map move
   out from under the floating panel.
+- **The actions of the top bar stand at the right on its second row too, since 13 December.**
+  Under 980 the bar wraps, and a line's only thing is put at its start. So the actions began the
+  second row at the left, and in a window 390 wide the More button stood 187 from its right edge.
+  The sheet under More hangs from its button and is 340 wide: it began 137 off the left of the
+  window, and with it the names of every row, so that nothing under More could be reached on a
+  phone-sized window. The actions now stand at the right on that row, as the tools of a talk do,
+  and no sheet is wider than the window less a margin at each side, so it opens whole from 320
+  wide. The sheet under Packs and the list of diagrams are wider than the room under their
+  buttons, and in a window 390 wide the first still begins 56 off the left and the second ends 24
+  off the right: where a sheet opens in so narrow a window is left for the owner to say.
 - **A block brings its size as measured every time the canvas is drawn.** React Flow forgets what it
   measured of a block, and leaves its connections off, whenever a block is drawn again without a
   size, until a frame is drawn and it is measured anew. The size is the model's, so there is nothing
@@ -469,6 +561,12 @@ The brief asked for the simplest option, recorded here.
 - **Locked blocks stay put when dragged**, with a small lock on the block.
 - **An id is never given to a new block while anything in the diagram still refers to it**, such as
   a question put aside for a block that is gone.
+
+- **The page has one heading of the first level, hidden, since 14 December.** Everything on the page is a part of the one app, so the heading says its name alone. It is its own element rather than the wordmark's, since the wordmark leaves the bar under 1180 wide — and a heading that is `display: none` is heard by no screen reader — and the bar is put away while a talk is on. It is hidden the usual way, for the eye alone.
+
+- **A block's label names it and its type, since 14 December.** A screen reader on a block hears “Orders API, Service, block” — the name, the type as the palette names it (or the type's name in words where no pack is active), whether it is a block or a group, and what else is asked of it. Until then the type was missing, and the palette's own words were the only place it was said.
+
+- **In the connect tool, the keys join two blocks, since 14 December.** Shift+L chooses the tool; the arrow keys then carry the choice from block to block — they move no block, for the link is being picked, not placed — and Enter makes the press a click would: the first one starts the link from the block chosen, the next, on another block, joins the two. The clicks themselves are unchanged, and the status line says both ways while the link waits. Escape gives the tool up, as it did.
 
 ### Groups
 
@@ -599,13 +697,24 @@ The brief asked for the simplest option, recorded here.
   bar; a frame that shows the whole diagram fits all of it. F turns following off. The first view is
   worked out from the canvas element as it is sized at that moment, because React Flow's own fit
   works from the size it noticed a frame before.
+- **A talk leaves the view as it found it, since 13 December.** The camera is the talk's while it is
+  on: where it goes is kept neither as the diagram's view nor taken for a move by hand. When the talk
+  ends the view is put back at once: the whole diagram, fitted again in the canvas as it is sized now
+  that the panels are back, where the view went on showing it, and the view as it was left where it
+  had been moved by hand. Until 13 December nothing was put back, and every move of the talk's camera
+  was kept as the diagram's view, so a diagram opened again, after a reload, on the step last shown.
+  The view was saved only where every block happened to be inside the talk's canvas at the step it
+  left: leaving "Place an order" in a window 1440 wide from its fifth step kept the view at 125 per
+  cent, with four of the seven blocks behind the review panel. It is put back at once and not in a
+  move of its own, because the window can still be coming back from full screen when the panels
+  return: a fit made for a canvas that changes size again leaves blocks off screen.
 - **A step with no line says so.** While presenting it reads "No caption written yet for this step."
   An unknown step kind in a file loads as a note, with a warning.
 - **Both examples carry scenarios.** The order example has two, "Place an order" and "The database
   is down". The data lake sample has five; "When the pipeline stops" branches after the third step,
   with the streaming job out of action.
 - **Not built:** auto-play with a speed setting; a loop; a transcript, or notes only the presenter
-  sees; a link to a single step; steps dragged to reorder; the view put back as it was on exit.
+  sees; a link to a single step; steps dragged to reorder.
 
 ### Another diagram
 
@@ -731,7 +840,24 @@ where it differs from the spec.
   the Packs menu shows too, and the way to the source with them, which stands beside the guide in the
   repository. The way to the guide stays, as the only one from the app. Measured with the longest
   name of a pack on and everything selected, the two sides then keep 3 pixels apart at 901 wide and
-  98 at 720.
+  98 at 720. Since the line goes on to another row (below), at 901 wide the second side takes one.
+- **Where the status line is too short for its two sides, the second goes on to another row, since
+  13 December.** Until then the line was one row of a fixed height. Its sides shrank, but nothing
+  written in them could: in a window 500 wide and narrower they were written over each other, by
+  200 pixels at 320, and with a second pack on show and everything selected, by 22 pixels at 901
+  wide, 24 at 1280 and 55 at 1180. No width is asked about. The line goes on to a second row when
+  its own contents are too long for the room, whatever makes them so, and the second side stands at
+  the right there. With a drawing of two blocks and one connection, it is one row from 560 wide.
+  A side that is too long for a row of its own wraps what it holds: in a window 320 wide the widest
+  example says "Saved" on one row and its counts on the next. What the line says of the tool in use
+  is wrapped in the same way, and "Link from …" takes two lines at 320. The names of the other
+  packs keep to one line and their ellipsis, as the ways out and the zoom do. The keys of the tools
+  remain the first to give way, as they are in the help sheet: they take the room there is between
+  the two sides, up to the width of their words, and are shortened from their end where there is
+  less. Where the line fits on one row nothing in it has moved: measured on a production build
+  before and after, with the same drawing, each thing stands at the same pixel from 560 wide up.
+  The messages at the foot of the window stand on the line, 24 pixels above it as before, however
+  tall it is; above a bar for a selection they keep their 8.
 - **A question asked of several blocks is one card.** A rule that asks the same thing of four stores
   gave four cards with the same words, and the review was four times as long as what there was to
   read. The card says how many things it is about ("2 blocks") and opens to list them: each block is
@@ -950,6 +1076,15 @@ where it differs from the spec.
   nobody calls it. A service that keeps state is told apart at one instance too: the reason then
   says a replacement starts without it, and with more than one instance the question is about where
   the state goes.
+- **The only copy of a service that keeps state is given advice of its own, since 13 December.**
+  It used to be told, as a service without state is, to run at least two instances. A second copy of
+  a service that keeps state is no answer until its state reaches that copy and the two are kept
+  from both being active: on the live site a matching engine drawn with one instance was told only
+  to run at least two. The question stays the rule's own, so one put aside stays put aside. The
+  advice asks for the three things a second copy needs: how the state is replicated, who takes over,
+  and how two active copies are prevented. One that nothing calls is told the same, and still that
+  work which ends is drawn as a job. With a second copy, the question about where the state goes is
+  asked, as before.
 - **A client app that only reads a store is asked gently.** The question about a client reaching a
   store was asked as firmly of a line that only reads a database as of one that writes to it. A
   second look at the site, before it was called ready, drew a BI dashboard reading a warehouse and
@@ -990,6 +1125,40 @@ where it differs from the spec.
   the drawings as they were first made it was the most asked question of all: fourteen findings in
   the order saga, on the lines that retry a charge, a reservation or a refund. They share one card.
 
+#### The numbers, the door and the tenants, since 14 December
+
+- **Four numbers, each empty until it is given (spec 14).** A block can say the requests a second
+  it is sized for, the gigabytes it holds, and how much of the year it is up to three decimals; a
+  connection can say what it takes at the 99th percentile, everything it waits for included. They
+  sit in the inspector under **Numbers**, after the block's or the connection's own fields, and
+  nothing is stored until one is given, as with safe to repeat. The canvas and the picture are
+  unchanged: no number is written on a block. Where no pack is active to name a type, the label of
+  the type is said in words from its own name.
+- **A chain of latency targets is asked once, naming the longest path.** Only a call that waits is
+  followed, and only the targets that are given are added, so a path is asked about only when the
+  numbers known already exceed: it cannot be asked by mistake. The question itself stays the rule's
+  own, so a question put aside stays put aside; the amounts are said in what is read of it.
+- **"Ten times read traffic" says the store's own number where it gives one**, in what is read of
+  the question, at the strength it had. The question's words stay, for the sake of the ones put
+  aside.
+- **The door questions.** Who a block lets in — anyone, a signed-in account, the system only — is
+  empty until it is decided. Where a person or a client app reaches a block directly and nothing
+  says, the review asks gently who is allowed; where the block takes the system only, it asks how
+  the outside reaches it; and a store that says anyone may call it is asked what stops a stranger
+  writing. The person's own app is not a door, and neither is a system run by someone else; and a
+  block inside one program is not asked, for the person is using the program from within.
+- **The tenants.** A store can say whether it holds one tenant or many. Where several services
+  write a multi-tenant store, the review asks how one tenant's data stays apart from another's;
+  where several write and the tenancy is unsaid, it asks which the store is — a follow-up, so a
+  shared store is not left unasked because nobody has drawn a tenant on it yet.
+- **A decided number leads to what it decides.** Where the rate reaching a writer is given and the
+  size of the store it writes is not, the review asks how much data the store holds in time.
+- **The timeout, the retries and the breaker are offered only on a call that waits.** A line that
+  only sends or takes, and a person's use of their own app, wait for nothing, so nothing about
+  waiting is decided on them; how it is carried and whether arriving twice does the same stay, for
+  they are said of the messages themselves. A stream keeps its timeout, which says how long it may
+  send nothing, and is no longer offered the retries and the breaker. The rules that read those
+  fields are unchanged: a file that says them anyway is still read.
 ### Challenges
 
 - **A question put aside still counts as asked, so it never clears a goal on its own.** A quiet goal
@@ -1237,3 +1406,9 @@ The rule of the pass made on 12 December: the look comes from `tokens.css` and f
   under `.claude/worktrees`, and its tests ran with the project's own: the suite read as 111 files
   and 1355 tests where there were 58 and 741.
 - **No formatter is configured.** Linting is oxlint; formatting is left to the editor.
+- **`playwright` is a development dependency, for one smoke test in WebKit.** WebKit is the engine of
+  Safari, and three faults were found in it on 14 December that Chromium does not show
+  ([Phones, touch and Safari](#phones-touch-and-safari)). `scripts/smoke-webkit.mjs` opens what was
+  built in it, on a laptop and on a touched phone; CI runs it as a job of its own, and nothing is
+  published until it has passed. The test runner is a script and not Playwright's own, since the unit
+  tests have theirs. None of it is in the app.

@@ -1,4 +1,7 @@
 import { EXAMPLE_NAME, exampleModel } from '../io/example.ts'
+import { titleOf, drawingText } from '../io/drawings.ts'
+import type { ExampleLink } from '../io/exampleLink.ts'
+import { importDiagram } from '../io/importExport.ts'
 import { UNTITLED_DIAGRAM } from '../io/storage.ts'
 import { examplesOf } from '../packs/resolve.ts'
 import { packRegistry } from '../packs/registry.ts'
@@ -60,7 +63,7 @@ export function bundledExamples(): Promise<Sample[]> {
  * opens as a new diagram beside it, with the packs it was drawn with switched on for it alone.
  * One from a challenge opens on its Challenge tab; any other opens on the review.
  */
-export async function openExample(sample: Sample): Promise<'in place' | 'new'> {
+export async function openExample(sample: Pick<Sample, 'name' | 'model'>): Promise<'in place' | 'new'> {
   const diagram = useDiagram.getState()
   const diagrams = useDiagrams.getState()
 
@@ -79,4 +82,53 @@ export async function openExample(sample: Sample): Promise<'in place' | 'new'> {
   useUi.getState().setTab(sample.model.challenge ? 'challenge' : 'review')
   useUi.getState().toast('success', `Opened "${sample.name}" as a new diagram.`)
   return 'new'
+}
+
+/** What came of a link to an example. */
+export type LinkOpened = 'in place' | 'new' | 'not known' | 'kept'
+
+/**
+ * Opens the example a link names: one of the app's examples by its id, or a drawing shipped in `examples/` by the name of
+ * its file. It opens as any example does, beside the diagrams kept here or in place of an empty one that was never named,
+ * so nothing of the person's own is written over.
+ *
+ * Where this browser keeps nothing, the diagram on screen lives in memory alone, and another takes its place for good.
+ * Then the person is asked first, by a message that stays, with the way to open the example all the same.
+ */
+export async function openExampleLink(link: ExampleLink, { asked = false, confirmed }: { asked?: boolean; confirmed?: () => void } = {}): Promise<LinkOpened> {
+  const sample = (await bundledExamples()).find((candidate) => candidate.id === link.id)
+  let found: Pick<Sample, 'name' | 'model'> | undefined
+  if (sample) found = sample
+  else {
+    const text = await drawingText(link.id)
+    if (text === null) {
+      useUi.getState().toast('info', `There is no example called "${link.id}".`)
+      return 'not known'
+    }
+    // Read as a file is, so a drawing that does not hold together opens no half of itself.
+    const result = await importDiagram(text)
+    if (!result.ok) {
+      useUi.getState().toast('error', `The example "${titleOf(link.id)}" could not be opened. Nothing was changed.`, { detail: result.errors[0] })
+      return 'not known'
+    }
+    found = { name: titleOf(link.id), model: result.model }
+  }
+
+  // The asking is honest because of how the example is added: the diagram on screen was made this visit, and while the browser
+  // keeps nothing, its save does not hold — so it reaches no list of kept diagrams, and the example, added beside the kept
+  // ones, really does take its place for good. Should the open diagram ever reach the kept list before the example is added,
+  // this must ask less.
+  const { model } = useDiagram.getState()
+  if (!asked && useUi.getState().saved === 'unsaved' && (model.nodes.length > 0 || model.edges.length > 0)) {
+    useUi.getState().toast('info', 'This diagram is not kept in this browser, so opening the example takes its place for good.', {
+      action: { label: `Open "${found.name}" all the same`, run: () => void openExampleLink(link, { asked: true, confirmed }) },
+      stays: true,
+    })
+    return 'kept'
+  }
+  const where = await openExample(found)
+  // Opened by way of the person's confirmation: what the link asked to happen then — its talk, and its coming out of the
+  // address — is due now. Where no confirmation was needed, the caller does both itself, on the path it was still on.
+  if (asked) confirmed?.()
+  return where
 }

@@ -158,10 +158,22 @@
   --z-drop-hint: 80;
 
   /*
-   * The widths of the window below which the layout changes: 720, 900, 980 and 1180 pixels. A rule
+   * The widths of the window below which the layout changes: 600, 720, 900, 980 and 1180 pixels. A rule
    * about the width cannot read a token, so each width is written out where it is used, and a test
-   * holds the sheets to these four.
+   * holds the sheets to these five.
    */
+}
+
+/*
+ * Where a finger is the pointer, a target under 44 points on a side is hard to hit. There every control is 44 on a side,
+ * whatever sort it is, so the three heights above are one. A screen with a mouse is not asked about, and keeps the three.
+ */
+@media (pointer: coarse) {
+  :root {
+    --control-s: 44px;
+    --control-m: 44px;
+    --control-l: 44px;
+  }
 }
 
 /* React Flow reads the theme from data-theme on <html>. These tokens follow it. */

@@ -38,6 +38,14 @@ textarea {
 
 button {
   cursor: pointer;
+  /* A tap on a control is answered at once, and a second tap on it does not zoom the page: on a phone the browser otherwise
+     waits to see whether a second tap follows. */
+  touch-action: manipulation;
+}
+
+a,
+[role='button'] {
+  touch-action: manipulation;
 }
 
 :focus-visible {

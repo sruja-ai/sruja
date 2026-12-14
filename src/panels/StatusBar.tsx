@@ -118,7 +118,7 @@ export function StatusBar() {
 
       {tool === 'connect' && (
         <span className="statusbar__hint" role="status">
-          {linkFromName ? `Link from ${linkFromName}: click another block to join it. Esc gives up.` : 'Connect: click the block the link starts from.'}
+          {linkFromName ? `Link from ${linkFromName}: click another block to join it, or choose one with the arrow keys and press Enter. Esc gives up.` : 'Connect: click the block the link starts from.'}
         </span>
       )}
 

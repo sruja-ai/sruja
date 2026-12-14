@@ -140,8 +140,14 @@ export type UiState = {
   recording: boolean
   /** A diagram about to be started from a block, or blocks about to be moved to one, while it is asked what to call it. */
   detail: DetailRequest | null
+  /** Whether the canvas is in view-friendly mode (pan, zoom, inspect, review, play flows without dragging blocks). Defaults to on below 600px. */
+  viewOnly: boolean
+  /** Whether the person toggled view-friendly mode by hand: once chosen, resizing the window leaves it alone. */
+  viewOnlyChosen: boolean
   /** The flow being presented. Nothing about it is saved or undone. */
   presenting: Presentation | null
+  /** Whether the tips for getting started stand over the canvas. Shown on a first visit, until they are put away. */
+  tips: boolean
   /** Whether the view moves to each step while presenting. */
   followCamera: boolean
   /** Whether the key to the diagram is shown on the canvas. Off until asked for: it takes room from the diagram. */
@@ -178,6 +184,10 @@ export type UiState = {
   showReview: () => void
   /** Puts away each panel the person has said nothing about when the window is too narrow for it (`narrow`), and shows them again when it is not. */
   followWindow: (narrow: boolean) => void
+  /** Switches view-friendly mode on or off by hand, overriding the phone-size default for this visit. */
+  toggleViewOnly: () => void
+  /** Sets view-friendly mode to match whether the window is phone-sized, until the person toggles it by hand. */
+  followPhone: (phone: boolean) => void
   /** Hides both side panels for a clean canvas. Pressed again, it brings back the ones that were open. */
   toggleAllPanels: () => void
   setTheme: (theme: Theme) => void
@@ -207,6 +217,7 @@ export type UiState = {
   setRecording: (on: boolean) => void
   setDetail: (request: DetailRequest | null) => void
   setPresenting: (presenting: Presentation | null) => void
+  setTips: (shown: boolean) => void
   setFollowCamera: (on: boolean) => void
   setLegendShown: (shown: boolean) => void
   setLegendInExport: (on: boolean) => void
@@ -266,7 +277,10 @@ export const useUi = create<UiState>()((set, get) => ({
   stepId: null,
   recording: false,
   detail: null,
+  viewOnly: false,
+  viewOnlyChosen: false,
   presenting: null,
+  tips: false,
   followCamera: true,
   legendShown: false,
   legendInExport: true,
@@ -311,6 +325,8 @@ export const useUi = create<UiState>()((set, get) => ({
       paletteOpen: state.panelsChosen.palette ? state.paletteOpen : !narrow,
       panelOpen: state.panelsChosen.panel ? state.panelOpen : !narrow,
     })),
+  toggleViewOnly: () => set((state) => ({ viewOnly: !state.viewOnly, viewOnlyChosen: true })),
+  followPhone: (phone) => set((state) => (state.viewOnlyChosen ? state : { viewOnly: phone })),
   setTheme: (theme) => set({ theme }),
   setMorePage: (morePage) => set({ morePage }),
   setRenaming: (renaming) => set({ renaming }),
@@ -338,6 +354,7 @@ export const useUi = create<UiState>()((set, get) => ({
   setRecording: (on) => set({ recording: on }),
   setDetail: (detail) => set({ detail }),
   setPresenting: (presenting) => set({ presenting }),
+  setTips: (tips) => set({ tips }),
   setFollowCamera: (on) => set({ followCamera: on }),
   setLegendShown: (legendShown) => set({ legendShown }),
   setLegendInExport: (legendInExport) => set({ legendInExport }),

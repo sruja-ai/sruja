@@ -27,6 +27,7 @@ export function GroupNode({ id, selected }: NodeProps<GroupFlowNode>) {
   const width = useDiagram((state) => state.model.layout[id]?.w ?? GROUP_SIZE.w)
   // Renaming is asked for from anywhere: a double-click here, or Enter with the group selected.
   const renaming = useUi((state) => state.renaming === id)
+  const viewOnly = useUi((state) => state.viewOnly)
   // The group a block being dragged will land in.
   const over = useUi((state) => state.groupOver === id)
   const connection = useConnection()
@@ -56,7 +57,7 @@ export function GroupNode({ id, selected }: NodeProps<GroupFlowNode>) {
       {/* The whole group accepts a link. It sits underneath everything else. */}
       {joined && <Handle type="target" position={Position.Left} className={underPointer ? 'block__target connectingto' : 'block__target'} isConnectableStart={false} />}
       <NodeResizer
-        isVisible={selected && !node.locked}
+        isVisible={selected && !node.locked && !viewOnly}
         minWidth={180}
         minHeight={72}
         lineClassName="block__resize-line"

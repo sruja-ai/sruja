@@ -247,6 +247,18 @@ value or doubtful: the second writer is a job keeping the same data in order, or
 retried on purpose. Whether to narrow those rules is left open; each rule's pull request says which
 condition would come out.
 
+## The rules of 14 December
+
+The app was given the optional numbers of [spec 14](../spec/14-numbers.md), fields for who a block
+lets in and whether a store holds one tenant or many, and nine rules that ask about what is given:
+three about capacity, three about who may call what, and three about data held for tenants. The
+twenty drawings and the trap were asked with them, the way the passes before were run; the record
+is on [their own page](numbers-rules.md). The number rules ask nothing anywhere, since no drawing
+gives a number, exactly as the specification expects. The follow-up rules ask about the door of the
+system and about the stores several services write: between two and eight questions a drawing. One
+fault was found in them and fixed: the question about a block whose access is unsaid was asked of
+the person's own app, which is not a door of the system. After the fix nothing was found wrong.
+
 ## What remains
 
 Each needs a decision before it is built. [The build status](../build-status.md) has the same list
@@ -270,6 +282,8 @@ with the older items.
   a standby in another site, copies that may lag.
 - **A queue** cannot say its depth, its lag, its retention or its replay. **A cache** cannot say
   which reads it takes.
+- **A chain of availability targets** — one block promising 99.99 and waiting on three that
+  promise 99.99 — is left out of spec 14, and not built.
 - **A store that only a job reads** is not asked about read traffic.
 - Older items, still open: managed stores, timeouts offered on lines that send or take, the words
   on a line hidden behind a block, "takes" naming the head of its arrow, delivery guarantees.

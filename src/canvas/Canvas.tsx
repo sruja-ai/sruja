@@ -12,6 +12,7 @@ import type { Rect } from '../model/groups.ts'
 import { spotOf } from '../model/playback.ts'
 import type { Move, Point, Size } from '../model/ops.ts'
 import { paletteEntry, startersOf } from '../packs/resolve.ts'
+import { useDiagrams } from '../state/diagrams.ts'
 import { bundledExamples } from '../state/examples.ts'
 import type { Sample } from '../state/examples.ts'
 import { useOverlappingIds } from '../state/overlaps.ts'
@@ -36,7 +37,7 @@ import { QuestionTip } from './QuestionTip.tsx'
 import { SelectionBar } from './SelectionBar.tsx'
 import { SelectionFrame } from './SelectionFrame.tsx'
 import { connectClick } from './connectTool.ts'
-import { centreOfView, fitViewNow, FIT_ROOM, followFromOpening, fullyOnScreen, keepWhole, openSample, roomFor, showMoved, STEP_VIEW, START_VIEW, WHOLE_VIEW, withFootRoom, ZOOM_LIMITS } from './focus.ts'
+import { centreOfView, fitViewNow, FIT_ROOM, followFromOpening, fullyOnScreen, keepWhole, openSample, putViewBack, roomFor, showMoved, STEP_VIEW, START_VIEW, WHOLE_VIEW, withFootRoom, ZOOM_LIMITS } from './focus.ts'
 import { toFlowEdges, toFlowNodes } from './toFlow.ts'
 import type { DiagramFlowNode, LinkFlowEdge } from './toFlow.ts'
 import { LinkWords } from './edges/linkWords.ts'
@@ -91,6 +92,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const layerFocus = useUi((state) => state.layerFocus)
   const showRequest = useUi((state) => state.showRequest)
   const recording = useUi((state) => state.recording)
+  const viewOnly = useUi((state) => state.viewOnly)
   const presenting = useUi((state) => state.presenting)
   const followCamera = useUi((state) => state.followCamera)
   const legendShown = useUi((state) => state.legendShown)
@@ -131,8 +133,8 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   // diagram, and not again when only the selection changes.
   const routes = useMemo(() => routesOf(model, askedLinks), [model, askedLinks])
   const nodes = useMemo(
-    () => toFlowNodes(model, pickedNodes, asked, { dimmed: marks.nodes, overlapping, lit: marks.lit, down: marks.down }),
-    [model, pickedNodes, asked, marks, overlapping],
+    () => toFlowNodes(model, pickedNodes, asked, { dimmed: marks.nodes, overlapping, lit: marks.lit, down: marks.down }, packs),
+    [model, pickedNodes, asked, marks, overlapping, packs],
   )
   const edges = useMemo(
     () => toFlowEdges(model, pickedEdges, { dimmed: marks.edges, travelling: marks.travelling }, routes, asked),
@@ -185,6 +187,16 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
     return () => observer.disconnect()
   }, [flow])
 
+  // The zoom of the canvas is told to the canvas itself, as a number the styles can divide by: what is drawn on the canvas is
+  // drawn at its zoom, and where a finger is the pointer a badge or a dot is made a finger's size on the screen whatever it is.
+  // It is told as the view moves (below) and once at the start, for a view that was saved.
+  useEffect(() => {
+    surface.current?.style.setProperty('--zoom', flow.getZoom().toFixed(4))
+  }, [flow])
+
+  /** The zoom of the view, told to the canvas, without the canvas being drawn again for it. */
+  const onZoom = useCallback((next: Viewport) => surface.current?.style.setProperty('--zoom', next.zoom.toFixed(4)), [])
+
   // While presenting, the camera follows: each step fills the view with what it lights, and a frame that shows the
   // whole diagram fits all of it. The first frame comes just as the canvas has been given the whole window, so the
   // fit is made against the canvas as it is sized then, and not as it was a frame before. The presenter can turn
@@ -208,6 +220,15 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
     }
     if (!fullyOnScreen(flow, lit, 120)) void flow.fitView({ nodes: lit.map((id) => ({ id })), padding: withFootRoom(120), maxZoom: flow.getZoom(), duration: cameraTime(350) })
   }, [stage, presenting, followCamera, flow, model.nodes])
+
+  // When a talk ends the diagram's view is put back: whole, where it went on showing the whole diagram, and as it was left where it had
+  // been moved by hand. The talk kept nothing of where its camera went (`onMoveEnd`), so both are as they were before it began.
+  const wasTalking = useRef(presenting !== null)
+  useEffect(() => {
+    const talking = presenting !== null
+    if (wasTalking.current && !talking) putViewBack(flow, useDiagrams.getState().viewport, useUi.getState().viewFollows)
+    wasTalking.current = talking
+  }, [presenting, flow])
 
   // A step that goes into the diagram a block opens first closes in on the block, and then that diagram is shown. A step marked to go in, but
   // whose block opens nothing kept here, only lights the block. Coming back to such a step goes in again, unless the presenter brought
@@ -378,8 +399,10 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const fitOptions: FitViewOptions = presenting ? roomFor(WHOLE_VIEW) : { padding: withFootRoom(FIT_ROOM), maxZoom: 1 }
 
   // A move of the view that has ended is kept as the diagram's view. One made by hand also ends the view following the whole
-  // diagram: a drag and a turn of the wheel bring an event of their own, where a move made by code brings none.
+  // diagram: a drag and a turn of the wheel bring an event of their own, where a move made by code brings none. While a talk is on
+  // the camera is the talk's: where it goes is neither, and the view is put back when the talk ends.
   const onMoveEnd = (event: MouseEvent | TouchEvent | null, next: Viewport) => {
+    if (useUi.getState().presenting !== null) return
     if (event !== null) leaveWhole()
     onViewportChange(next)
   }
@@ -387,7 +410,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   return (
     <div
       ref={surface}
-      className={`canvas${overCanvas && draggingType ? ' is-dropping' : ''}${tool !== 'select' ? ` canvas--${tool}` : ''}${recording ? ' canvas--recording' : ''}${presenting ? ' canvas--presenting' : ''}`}
+      className={`canvas${overCanvas && draggingType ? ' is-dropping' : ''}${tool !== 'select' ? ` canvas--${tool}` : ''}${recording ? ' canvas--recording' : ''}${viewOnly && !presenting ? ' canvas--viewing' : ''}${presenting ? ' canvas--presenting' : ''}`}
       onDragOver={(event: DragEvent) => {
         event.preventDefault()
         event.dataTransfer.dropEffect = 'move'
@@ -425,12 +448,12 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           fitViewOptions={fitOptions}
           minZoom={ZOOM_LIMITS.min}
           maxZoom={ZOOM_LIMITS.max}
-          deleteKeyCode={presenting ? null : ['Backspace', 'Delete']}
+          deleteKeyCode={presenting || viewOnly ? null : ['Backspace', 'Delete']}
           multiSelectionKeyCode={['Meta', 'Control', 'Shift']}
-          // While presenting nothing can be picked up or chosen: the diagram is only watched. The dots that
-          // start a link stay where they are and are only hidden by the styles: a connection is drawn from
-          // one of them to another, so taking them away would take the connections with them.
-          nodesDraggable={tool === 'select' && !presenting && !recording}
+          // While presenting nothing can be picked up or chosen: the diagram is only watched. In view-friendly mode
+          // (default below 600px) blocks stay put so finger-panning never moves them by mistake, while tapping still inspects.
+          nodesDraggable={tool === 'select' && !presenting && !recording && !viewOnly}
+          nodesConnectable={!presenting && !recording && !viewOnly}
           elementsSelectable={!presenting && !recording}
           // With the box tool, a drag on empty canvas draws a box round blocks instead of moving the view.
           selectionOnDrag={tool === 'box'}
@@ -461,6 +484,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           onNodeDrag={onNodeDrag}
           onNodeDragStop={onNodeDragStop}
           onMoveEnd={onMoveEnd}
+          onViewportChange={onZoom}
         >
           <Background variant={BackgroundVariant.Dots} gap={24} size={1.25} color="var(--grid-dot)" />
           {/* The controls and the small map are for drawing. A presentation shows the diagram and nothing else.

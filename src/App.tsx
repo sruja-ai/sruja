@@ -2,8 +2,9 @@ import { ReactFlowProvider } from '@xyflow/react'
 import { useEffect, useState } from 'react'
 import { Canvas } from './canvas/Canvas.tsx'
 import { useShortcuts } from './canvas/keyboard.ts'
+import { exampleLinkIn } from './io/exampleLink.ts'
 import { sharedLinkIn } from './io/share.ts'
-import { followSharedLink, restore } from './io/startup.ts'
+import { firstVisit, followPageLinks, restore, welcome } from './io/startup.ts'
 import { DetailDialog } from './panels/DetailDialog.tsx'
 import { ExportDialog } from './panels/ExportDialog.tsx'
 import { Inspector } from './panels/Inspector.tsx'
@@ -11,11 +12,16 @@ import { ShareDialog } from './panels/ShareDialog.tsx'
 import { Palette } from './panels/Palette.tsx'
 import { PresentBar } from './panels/PresentBar.tsx'
 import { StatusBar } from './panels/StatusBar.tsx'
+import { Tips } from './panels/Tips.tsx'
 import { Toasts } from './panels/Toasts.tsx'
 import { Toolbar } from './panels/Toolbar.tsx'
 import { useDiagrams } from './state/diagrams.ts'
 import { noRoomForPanels, useNoRoomForPanels } from './state/layout.ts'
+import { presentFromLink } from './state/playback.ts'
 import { useSaving } from './state/saving.ts'
+// On a line of its own, from the same sheet as the line it belongs beside: a branch that adds under that line, as one does
+// that opens an example from a link, then merges without a conflict.
+import { usePhoneWindow } from './state/layout.ts'
 import { prefsOf, uiPrefsOf } from './state/prefs.ts'
 import { useDiagram } from './state/store.ts'
 import { resolvedTheme, systemPrefersDark } from './state/theme.ts'
@@ -31,22 +37,31 @@ import './panels/panels.css'
 const startup = restore()
 // Whether this page was reached by following a link to a shared diagram, read once for the same reason.
 const following = sharedLinkIn(window.location.hash) !== null
+// Whether it was reached by a link to an example (`?example=<id>`), read once for the same reason.
+const exampleAsked = exampleLinkIn(window.location.search)
 
 export function App() {
   const [ready, setReady] = useState(false)
+  // Whether a talk is to start as soon as the diagram a link opened is on screen.
+  const [talkOfLink, setTalkOfLink] = useState(false)
   const model = useDiagram((state) => state.model)
   const viewport = useDiagrams((state) => state.viewport)
   const openId = useDiagrams((state) => state.id)
   const theme = useUi((state) => state.theme)
   // While presenting, only the canvas and the caption bar are on show.
   const presenting = useUi((state) => state.presenting !== null)
+  const tips = useUi((state) => state.tips)
   // A selector must return the same value until the state really changes, so several settings are selected through a
   // comparison of their values: what is kept of the interface between visits changes only when one of them does.
   const prefs = useUi(useShallow(prefsOf))
   const noRoom = useNoRoomForPanels()
+  const phone = usePhoneWindow()
 
   // A panel the person has not shown or hidden by hand follows the window: put away where there is no room for both.
   useEffect(() => useUi.getState().followWindow(noRoom), [noRoom])
+  // Below 600 wide the diagram is only looked at, until the person asks to draw in it: the mode follows the window until it is
+  // switched by hand (the panel state).
+  useEffect(() => useUi.getState().followPhone(phone), [phone])
 
   useEffect(() => {
     let live = true
@@ -58,14 +73,23 @@ export function App() {
       useUi.setState(uiPrefsOf(result.prefs, noRoomForPanels()))
       const { prefs: _preferences, ...open } = result
       useDiagrams.getState().adopt(open)
-      // A link that was followed is opened before anything is shown: its diagram is what the person came for.
-      if (following) await followSharedLink(window.location.hash, () => history.replaceState(history.state, '', location.pathname + location.search))
+      const first = firstVisit(result)
+      // A link that was followed is opened before anything is shown: its diagram is what the person came for. Once it has
+      // opened, it is taken out of the address, so that a reload does not open another copy of it.
+      const followed = await followPageLinks(window.location, (search, keepHash) => history.replaceState(history.state, '', location.pathname + search + (keepHash ? location.hash : '')))
+      useUi.getState().setTips(await welcome(first, followed.opened))
+      setTalkOfLink(followed.talk)
       setReady(true)
     })
     return () => {
       live = false
     }
   }, [])
+
+  // A talk a link asked for starts once the canvas is on screen to show it.
+  useEffect(() => {
+    if (ready && talkOfLink) presentFromLink()
+  }, [ready, talkOfLink])
 
   useTheme(theme)
   useSaving(ready, model, viewport, prefs)
@@ -74,7 +98,7 @@ export function App() {
   if (!ready) {
     return (
       <div className="app app--loading">
-        <div className="app__loading">{following ? 'Opening the shared diagram…' : 'Restoring your diagram…'}</div>
+        <div className="app__loading">{following ? 'Opening the shared diagram…' : exampleAsked ? 'Opening the example…' : 'Restoring your diagram…'}</div>
         <Toasts />
       </div>
     )
@@ -83,8 +107,12 @@ export function App() {
   return (
     <ReactFlowProvider>
       <div className={presenting ? 'app app--presenting' : 'app'}>
+        {/* The heading of the page, for a screen reader: everything else on it is a part of the one app. It is its own, since
+            the wordmark leaves the bar in a narrow window and the bar is put away while a talk is on. */}
+        <h1 className="visually-hidden">Sruja</h1>
         {!presenting && <Toolbar />}
         <div className="app__body">
+          {!presenting && tips && <Tips />}
           {/* Started afresh for each diagram, like the canvas: a search begun in one diagram does not carry into the next. */}
           {!presenting && <Palette key={openId} />}
           <main className="app__canvas">

@@ -9,8 +9,9 @@ describe(rule, () => {
   it('asks what happens when the only instance dies', () => {
     const findings = askedBy(rule, model([node('lb', 'loadBalancer'), node('svc', 'service', { instances: 1 })], [edge('lb', 'svc')]))
 
-    expect(findings.map((f) => [f.ruleId, f.severity, f.targetId, f.question])).toEqual([
-      ['core-single-instance-service', 'high', 'svc', 'What happens when this instance dies?'],
+    // A service without state is told to run more than one copy, and that is the whole of it.
+    expect(findings.map((f) => [f.ruleId, f.severity, f.targetId, f.question, f.suggestion])).toEqual([
+      ['core-single-instance-service', 'high', 'svc', 'What happens when this instance dies?', 'Run at least two instances, or switch on autoscaling with a minimum of two.'],
     ])
   })
 
@@ -54,6 +55,40 @@ describe(rule, () => {
     const findings = askedBy(rule, model([node('rooms', 'service', { instances: 1, stateless: false }), node('lb', 'loadBalancer')], [edge('lb', 'rooms')]))
 
     expect(findings.map((f) => f.why)).toEqual([`${singleInstanceService.why} It keeps state of its own, so a replacement starts without it.`])
+  })
+
+  /*
+   * Found on the live site: a matching engine drawn with one instance and state of its own was told to run at least two. A second copy
+   * of a service that keeps state is no answer until its state reaches that copy, and the two are kept from both being active.
+   */
+  it('asks how the state is replicated, who takes over, and how two active copies are prevented, of the only copy of a service that keeps state', () => {
+    const findings = askedBy(rule, model([node('engine', 'service', { instances: 1, stateless: false }), node('lb', 'loadBalancer')], [edge('lb', 'engine')]))
+
+    // The question is the rule's own, so one put aside stays put aside; the advice is the stateful service's.
+    expect(findings.map((f) => [f.severity, f.question, f.suggestion])).toEqual([
+      ['high', 'What happens when this instance dies?', 'Run a second copy, and say how its state is replicated, who takes over when this instance dies, and how two active copies are prevented.'],
+    ])
+  })
+
+  it('asks the same of one that nothing calls, and goes on to say that work which ends is a job', () => {
+    const findings = askedBy(rule, model([node('mover', 'service', { instances: 1, stateless: false }), node('q', 'queue')], [edge('q', 'mover', { interaction: 'takes' })]))
+
+    expect(findings.map((f) => [f.severity, f.why, f.suggestion])).toEqual([
+      [
+        'warn',
+        'Nothing in this diagram calls this service: it is started by a caller that is not drawn, by messages it takes, or by a clock or a trigger. With one instance, a deploy, a crash or a lost node stops its work, and no caller is there to notice. It keeps state of its own, so a replacement starts without it.',
+        'Run a second copy, and say how its state is replicated, who takes over when this instance dies, and how two active copies are prevented. If it starts from a clock and ends, draw it as a job, which asks whether a run can start again and who notices when it does not run.',
+      ],
+    ])
+  })
+
+  it('gives a service that keeps state and one that does not a card each, since their advice differs', () => {
+    const findings = askedBy(rule, model([node('engine', 'service', { instances: 1, stateless: false }), node('api', 'service', { instances: 1 }), node('lb', 'loadBalancer')], [edge('lb', 'engine'), edge('lb', 'api')]))
+
+    expect(findings.map((f) => f.suggestion)).toEqual([
+      'Run at least two instances, or switch on autoscaling with a minimum of two.',
+      'Run a second copy, and say how its state is replicated, who takes over when this instance dies, and how two active copies are prevented.',
+    ])
   })
 
   it('only asks about services', () => {

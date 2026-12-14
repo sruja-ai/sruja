@@ -10,7 +10,8 @@ import { useUi } from '../state/ui.ts'
 import { storedDiagram, upsert } from './diagrams.ts'
 import { DEFAULT_VIEWPORT, PREVIOUS_KEY, STORAGE_KEY, UNREADABLE_KEY, parseSaved, serializeSaved } from './storage.ts'
 import type { Prefs, Saved, StorageLike, StoredDiagram } from './storage.ts'
-import { followSharedLink, restore } from './startup.ts'
+import { firstVisit, followPageLinks, followSharedLink, restore, welcome } from './startup.ts'
+import { putTipsAway } from './tips.ts'
 import { refusePageStorage } from '../testing/pageStorage.ts'
 
 /** A stand-in for the browser's local storage. */
@@ -297,5 +298,173 @@ describe('a link that was followed to this page', () => {
     expect(await followSharedLink('#old', clear)).toBe(false)
     expect(openShared).not.toHaveBeenCalled()
     expect(clear).not.toHaveBeenCalled()
+  })
+})
+
+describe('the links a page was reached by', () => {
+  const taken = vi.fn()
+
+  beforeEach(() => taken.mockReset())
+
+  it('open the example one names before anything is shown, and come out of the address once it has', async () => {
+    // As the app does first: the start it restored is taken on, here an empty diagram that was never named.
+    useDiagrams.getState().adopt({ id: 'd1', name: 'Untitled diagram', viewport: null, listing: [] })
+
+    expect(await followPageLinks({ hash: '', search: '?example=orders&present=1' }, taken)).toEqual({ talk: true, opened: true })
+
+    expect(useDiagrams.getState().name).toBe('Orders system example')
+    expect(useDiagrams.getState().id).toBe('d1')
+    // Only what is left of the search goes back, with the hash as it was.
+    expect(taken).toHaveBeenCalledOnce()
+    expect(taken).toHaveBeenCalledWith('', true)
+  })
+
+  it('start no talk where the link asked for none', async () => {
+    expect(await followPageLinks({ hash: '', search: '?example=maps' }, taken)).toEqual({ talk: false, opened: true })
+    expect(taken).toHaveBeenCalledWith('', true)
+  })
+
+  it('start the talk a link asked for once its opening is confirmed, and take the link out of the address then', async () => {
+    useDiagrams.getState().adopt({ id: 'd1', name: 'Mine', viewport: null, listing: [] })
+    await useDiagram.getState().open(model([node('svc1', 'service')]))
+    useUi.setState({ saved: 'unsaved' })
+    // The talk fills the screen where the browser lets it, which a page under test does not.
+    vi.stubGlobal('document', { documentElement: {} })
+
+    expect(await followPageLinks({ hash: '', search: '?example=orders&present=1' }, taken)).toEqual({ talk: false, opened: false })
+
+    // Nothing has opened yet, and the address is as the link left it.
+    expect(useDiagrams.getState().name).toBe('Mine')
+    expect(taken).not.toHaveBeenCalled()
+    useUi.getState().toasts.at(-1)?.action?.run()
+    await vi.waitFor(() => expect(useDiagrams.getState().name).toBe("Orders system example"))
+    expect(useUi.getState().presenting).not.toBeNull()
+
+    expect(useDiagrams.getState().name).toBe('Orders system example')
+    // Out of the address only once the person confirmed, so a reload opens no second copy and asks no more.
+    expect(taken).toHaveBeenCalledOnce()
+    expect(taken).toHaveBeenCalledWith('', true)
+    vi.unstubAllGlobals()
+  })
+
+  it('leave the address as it is where the example named nothing, and start no talk', async () => {
+    expect(await followPageLinks({ hash: '', search: '?example=no-such-example&present=1' }, taken)).toEqual({ talk: false, opened: false })
+
+    expect(taken).not.toHaveBeenCalled()
+    expect(useUi.getState().toasts.at(-1)?.message).toBe('There is no example called "no-such-example".')
+  })
+
+  it('are nothing to do where the address names neither an example nor a shared diagram', async () => {
+    expect(await followPageLinks({ hash: '', search: '?present=1' }, taken)).toEqual({ talk: false, opened: false })
+    expect(await followPageLinks({ hash: '#old', search: '' }, taken)).toEqual({ talk: false, opened: false })
+    expect(taken).not.toHaveBeenCalled()
+  })
+
+  it('follow a link to a shared diagram first, without its key, and start its talk where a diagram was opened', async () => {
+    useDiagrams.getState().adopt({ id: 'd1', name: 'Mine', viewport: null, listing: [] })
+    const openShared = vi.spyOn(useDiagrams.getState(), 'openShared').mockImplementation(async (_link, clear) => {
+      useDiagrams.setState({ id: 'd9', name: 'Shared with me' })
+      clear()
+    })
+    const link = `#s=abcdefghijklmnop&k=${'k'.repeat(43)}`
+
+    expect(await followPageLinks({ hash: link, search: '?present=1&utm_source=mail' }, taken)).toEqual({ talk: true, opened: true })
+
+    // The search is asked for before the address changes: the talk is read from the link as it came.
+    expect(openShared).toHaveBeenCalledWith({ id: 'abcdefghijklmnop', key: 'k'.repeat(43) }, expect.any(Function))
+    expect(taken).toHaveBeenCalledOnce()
+    expect(taken).toHaveBeenCalledWith('?utm_source=mail', false)
+  })
+
+  it('start no talk where the shared diagram did not open', async () => {
+    useDiagrams.getState().adopt({ id: 'd1', name: 'Mine', viewport: null, listing: [] })
+    vi.spyOn(useDiagrams.getState(), 'openShared').mockResolvedValue(undefined)
+
+    expect(await followPageLinks({ hash: `#s=abcdefghijklmnop&k=${'k'.repeat(43)}`, search: '?present=1' }, taken)).toEqual({ talk: false, opened: false })
+  })
+})
+
+describe('a first visit', () => {
+  const empty = { id: 'd1', name: 'Untitled diagram', viewport: null, listing: [], prefs }
+
+  beforeEach(() => {
+    useUi.setState({ panelOpen: true, tab: 'review', panelsChosen: { palette: false, panel: false } })
+  })
+
+  it('is one where nothing saved holds a diagram and the tips were never put away', () => {
+    const kept = fakeStorage()
+    expect(firstVisit(empty, kept)).toBe(true)
+
+    expect(firstVisit({ ...empty, listing: [{ id: 'd9', name: 'Kept', savedAt: 1 }] }, kept)).toBe(false)
+  })
+
+  it('is over once the tips were put away, though every diagram has gone since', () => {
+    const kept = fakeStorage()
+    putTipsAway(kept)
+
+    expect(firstVisit(empty, kept)).toBe(false)
+  })
+
+  it('opens the small example in place of the empty canvas, on its review, and shows the tips', async () => {
+    const kept = fakeStorage()
+    useDiagrams.getState().adopt(empty)
+    useUi.setState({ panelOpen: false, tab: 'flows' })
+
+    expect(await welcome(true, false, kept)).toBe(true)
+
+    expect(useDiagrams.getState().id).toBe('d1')
+    expect(useDiagrams.getState().name).toBe('Orders system example')
+    expect(useDiagram.getState().model.nodes).toHaveLength(7)
+    expect(useUi.getState().tab).toBe('review')
+    // On show whatever the width of the window, since the questions are what the example is for.
+    expect(useUi.getState().panelOpen).toBe(true)
+    expect(useUi.getState().panelsChosen.panel).toBe(true)
+  })
+
+  it('leaves the example a link opened, and brings the review up all the same', async () => {
+    const kept = fakeStorage()
+    useDiagrams.getState().adopt(empty)
+    await useDiagrams.getState().importModel(model([node('svc1', 'service')]), 'From a link')
+    useUi.setState({ panelOpen: false, tab: 'properties' })
+
+    expect(await welcome(true, true, kept)).toBe(true)
+
+    expect(useDiagrams.getState().name).toBe('From a link')
+    expect(useDiagram.getState().model.nodes).toHaveLength(1)
+    expect(useUi.getState().tab).toBe('review')
+    expect(useUi.getState().panelOpen).toBe(true)
+  })
+
+  it('keeps the tips on a reload until they are put away, without touching the diagram or panels', async () => {
+    const kept = fakeStorage()
+    useDiagrams.getState().adopt(empty)
+    expect(await welcome(true, false, kept)).toBe(true)
+
+    // The person drew their own diagram and reloaded without putting the tips away.
+    useDiagrams.getState().adopt({ id: 'd2', name: 'Mine', viewport: null, listing: [{ id: 'd2', name: 'Mine', savedAt: 1 }] })
+    await useDiagram.getState().open(model([node('svc1', 'service')]))
+    useUi.setState({ panelOpen: false, tab: 'properties' })
+
+    expect(await welcome(false, false, kept)).toBe(true)
+    expect(useDiagram.getState().model.nodes).toHaveLength(1)
+    expect(useUi.getState().tab).toBe('properties')
+    expect(useUi.getState().panelOpen).toBe(false)
+
+    // Once put away, a reload keeps them away.
+    putTipsAway(kept)
+    expect(await welcome(false, false, kept)).toBe(false)
+  })
+
+  it('gives someone returning from before nothing of it', async () => {
+    const kept = fakeStorage()
+    useDiagrams.getState().adopt({ id: 'd1', name: 'Mine', viewport: null, listing: [] })
+    await useDiagram.getState().open(model([node('svc1', 'service')]))
+    useUi.setState({ panelOpen: false, tab: 'properties' })
+
+    expect(await welcome(false, false, kept)).toBe(false)
+
+    expect(useDiagram.getState().model.nodes).toHaveLength(1)
+    expect(useUi.getState().tab).toBe('properties')
+    expect(useUi.getState().panelOpen).toBe(false)
   })
 })

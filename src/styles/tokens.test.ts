@@ -23,7 +23,10 @@ function themesOf(css: string): Record<string, Theme> {
   const themes: Record<string, Theme> = {}
   for (const [, head, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     const name = /\[data-theme='(\w+)'\]/.exec(head ?? '')?.[1] ?? 'light'
-    themes[name] = Object.fromEntries([...(body ?? '').matchAll(/--([\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key!, value!.trim()]))
+    themes[name] = {
+      ...themes[name],
+      ...Object.fromEntries([...(body ?? '').matchAll(/--([\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key!, value!.trim()])),
+    }
   }
   return themes
 }
@@ -180,10 +183,11 @@ describe('every custom property a sheet uses', () => {
       for (const match of css.matchAll(/(--[\w-]+)\s*:/g)) {
         if (match[1]) defined.add(match[1])
       }
-      // A var with a fallback is deliberate; only ones that must resolve are checked.
-      for (const match of css.matchAll(/var\(\s*(--[\w-]+)\s*(?!,)/g)) {
+      // A var with a fallback is deliberate; only ones that must resolve are checked. The name is read to its end, and what
+      // follows it is a comma or the bracket: read to a comma instead, as "--zoo" was out of "var(--zoom, 1)", it names nothing.
+      for (const match of css.matchAll(/var\(\s*(--[\w-]+)\s*([,)])/g)) {
         const name = match[1]
-        if (name && !used.has(name)) used.set(name, file)
+        if (name && match[2] === ')' && !used.has(name)) used.set(name, file)
       }
     }
     // Template-built names (var(--group-${kind})) are resolved at run time against the group tokens.

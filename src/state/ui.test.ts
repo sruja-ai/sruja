@@ -209,6 +209,23 @@ describe('the panel state', () => {
     now().setViewFollows(true)
     expect(now().viewFollows).toBe(true)
   })
+
+  it('defaults to view-friendly mode on a phone, and holds whatever the person chooses by hand', () => {
+    expect(now().viewOnly).toBe(false)
+
+    now().followPhone(true)
+    expect(now().viewOnly).toBe(true)
+
+    now().followPhone(false)
+    expect(now().viewOnly).toBe(false)
+
+    // Once toggled by hand, resizing the window leaves the person's choice alone.
+    now().followPhone(true)
+    now().toggleViewOnly()
+    expect(now().viewOnly).toBe(false)
+    now().followPhone(true)
+    expect(now().viewOnly).toBe(false)
+  })
 })
 
 describe('messages', () => {

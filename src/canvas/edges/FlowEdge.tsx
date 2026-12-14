@@ -23,10 +23,15 @@ import { LinkWords } from './linkWords.ts'
 /** How wide a connection is to the pointer, in pixels on screen. */
 const PICK_PIXELS = 14
 
+/** How far the badge of a connection is to a finger, from its middle, in pixels on screen. */
+const BADGE_PIXELS = 22
+
 export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgeProps<LinkFlowEdge>) {
   // How wide the picking line is drawn, in canvas units, so that it stays about PICK_PIXELS wide on
   // screen at any zoom. Rounded up to a whole unit, the edges redraw only when that number changes.
   const pickWidth = useViewportStore((state) => Math.ceil(PICK_PIXELS / state.transform[2]))
+  // How far the badge is to a finger, in canvas units, so that it is 22 pixels from its middle on the screen at any zoom.
+  const badgeReach = useViewportStore((state) => Math.ceil(BADGE_PIXELS / state.transform[2]))
   const cut = useContext(LinkWords)
   // Whether the questions of the badge are listed beside it just now.
   const listed = useUi((state) => state.questionTip?.target === id)
@@ -35,7 +40,11 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
   const { d, label, lines, whole, badge } = data.route
   const questions = data.questions
   // The questions of the badge are listed beside it while the pointer rests on it or the keys hold it.
-  const restOn = (event: FocusEvent<SVGGElement> | PointerEvent<SVGGElement>) => useUi.getState().restOnBadge(id, event.currentTarget)
+  // Ignore touch pointerenter so tapping a badge on Safari/iOS goes straight to Review without a stuck hover card.
+  const restOn = (event: FocusEvent<SVGGElement> | PointerEvent<SVGGElement>) => {
+    if ('pointerType' in event && event.pointerType === 'touch') return
+    useUi.getState().restOnBadge(id, event.currentTarget)
+  }
 
   return (
     <>
@@ -102,6 +111,8 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
             pressBadge({ edge: id }, true)
           }}
         >
+          {/* The room round the badge for a finger, on a screen that is touched (canvas.css says when it is drawn). */}
+          <circle className="link__badge-hit" r={badgeReach} />
           <circle className="link__badge-ring" r="11" />
           <circle className="link__badge-disc" r="9" />
           <text>{questions.count}</text>
