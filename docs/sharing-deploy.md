@@ -44,6 +44,15 @@ service. It is safe to run again.
 
 It does **not** put any secret into a file. No service-account JSON key is made at any point.
 
+### 3b. Check the Firestore rules are deny-all
+
+After `setup.sh` runs (or if you applied the rules by hand), open
+Firestore → Rules in the Firebase console and confirm they say `allow read, write: if false;`
+for every document (`server/firestore.rules`). From the moment the app carries the Firebase web
+config, this file is the only thing that keeps a browser out of `shares/*`, including team
+diagrams. A test that talks to the emulator can prove a client is refused; it cannot prove the
+**deployed** rules are the same file.
+
 ### 4. Make the Turnstile widget
 
 In [Cloudflare Turnstile](https://dash.cloudflare.com/?to=/:account/turnstile), add a widget for the

@@ -66,12 +66,12 @@
 
 **Files:** `server/src/shareRecords.ts`, `server/src/shareRecords.test.ts`, `server/infra/setup.sh`
 
-- [ ] Document shape (as approved): `{ ownerUid, mode: 'link'|'team', title, teamDomain?, days?, wordDigest?, blobName?, createdAt, updatedAt, expiresAt }`.
+- [x] Document shape (as approved): `{ ownerUid, mode: 'link'|'team', title, teamDomain?, days?, wordDigest?, blobName?, createdAt, updatedAt, expiresAt }`.
   - `mode: 'link'`: metadata only; sealed bytes stay in Cloud Storage under `s/<id>`; `wordDigest` remains for anonymous replace/stop.
   - `mode: 'team'`: the diagram JSON is stored in the document (or a subcollection) and the server can read it. No key in the link.
-- [ ] Lifecycle: set `expiresAt` as a Timestamp (same TTL lesson as the limiter). Anonymous objects still use the bucket lifecycle.
-- [ ] Writes only through the service. No client SDK writes.
-- [ ] Tests against the Firestore emulator (skip without `FIRESTORE_EMULATOR_HOST`).
+- [x] Lifecycle: set `expiresAt` as a Timestamp (same TTL lesson as the limiter). Anonymous objects still use the bucket lifecycle.
+- [x] Writes only through the service. No client SDK writes.
+- [x] Tests against the Firestore emulator (skip without `FIRESTORE_EMULATOR_HOST`).
 
 ### Task 4: Team create, open, update, stop
 

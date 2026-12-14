@@ -175,7 +175,7 @@ async function signedIn(request: Request, env: Env): Promise<Who | 'refused' | n
   if (!env.verifyFirebase) return 'refused'
   const who = await env.verifyFirebase(token)
   if (!who) return 'refused'
-  if (who.signInProvider && who.signInProvider !== 'google.com') return 'refused'
+  if (who.signInProvider !== 'google.com') return 'refused'
   return who
 }
 
