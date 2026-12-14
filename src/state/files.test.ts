@@ -555,8 +555,8 @@ describe('opening and saving diagrams through a file provider', () => {
     await now().importModel(model([node('svc1', 'service')]), 'Orders API')
 
     useUi.getState().clearToasts()
-    expect(await now().saveRemoteAs('drive', { pickFolder: true, filename: 'custom-orders' })).toBe(false)
-    expect(saveAsSpy).toHaveBeenCalledWith('custom-orders', expect.any(String), { pickFolder: true })
+    expect(await now().saveRemoteAs('drive', { pickFolder: true, filename: 'custom-orders', newFolder: 'Architecture' })).toBe(false)
+    expect(saveAsSpy).toHaveBeenCalledWith('custom-orders', expect.any(String), { pickFolder: true, newFolder: 'Architecture' })
     const saveMsg = useUi.getState().toasts.at(-1)?.message ?? ''
     expect(saveMsg).toBe('Google Drive does not let this account save there. Choose a folder you can edit, or save to My Drive instead. The diagram is still kept in this browser.')
     expect(saveMsg).not.toContain('pop-up')

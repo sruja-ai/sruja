@@ -36,6 +36,25 @@ export async function readDriveFile(api: DriveApi, id: string): Promise<Opened> 
   }
 }
 
+const FOLDER_MIME = 'application/vnd.google-apps.folder'
+
+/** Creates a new folder in My Drive, or inside `parentId` when a parent folder was chosen. */
+export async function createDriveFolder(
+  api: DriveApi,
+  name: string,
+  parentId?: string,
+): Promise<{ ok: true; id: string; name: string } | { ok: false; problem: Problem }> {
+  const metadata = JSON.stringify(parentId ? { name, mimeType: FOLDER_MIME, parents: [parentId] } : { name, mimeType: FOLDER_MIME })
+  const created = await call(api, `${DRIVE_FILES}?supportsAllDrives=true&fields=id,name`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+    body: metadata,
+  })
+  if (!created.ok) return created
+  const meta = await parseMeta(created.response)
+  return meta ? { ok: true, id: meta.id, name: meta.name } : { ok: false, problem: 'unknown' }
+}
+
 /** Creates a new JSON diagram file in My Drive, or inside `parentId` when a folder was chosen. */
 export async function createDriveFile(api: DriveApi, name: string, text: string, parentId?: string): Promise<Written> {
   const metadata = JSON.stringify(

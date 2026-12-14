@@ -571,8 +571,11 @@ export function createDiagramsState(): DiagramsState {
       const { id, name } = current()
       const text = bundleText(linkedDiagrams(settled(), id))
       const suggested = options?.filename?.trim() || fileStem(name)
+      const saveOptions: SaveAsOptions = {}
+      if (options?.pickFolder !== undefined) saveOptions.pickFolder = options.pickFolder
+      if (options?.newFolder?.trim()) saveOptions.newFolder = options.newFolder.trim()
       const written =
-        options?.pickFolder !== undefined ? await provider.saveAs(suggested, text, { pickFolder: options.pickFolder }) : await provider.saveAs(suggested, text)
+        Object.keys(saveOptions).length > 0 ? await provider.saveAs(suggested, text, saveOptions) : await provider.saveAs(suggested, text)
       if (!written.ok) {
         tellProblem(written.problem, provider, 'save')
         return false

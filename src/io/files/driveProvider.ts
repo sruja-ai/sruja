@@ -1,6 +1,6 @@
 import { onThisMachine } from '../shareProtocol.ts'
 import { driveAuth } from './googleAuth.ts'
-import { createDriveFile, readDriveFile, updateDriveFile } from './googleDrive.ts'
+import { createDriveFile, createDriveFolder, readDriveFile, updateDriveFile } from './googleDrive.ts'
 import type { DriveApi } from './googleDrive.ts'
 import { loadPicker, pickDriveFile, pickDriveFolder } from './googlePicker.ts'
 import { GSI_SCRIPT, loadScript } from './scripts.ts'
@@ -78,12 +78,19 @@ export function driveProvider(config: DriveConfig | null = driveConfig(), page?:
       try {
         const tok = await auth.token()
         if (tok === null) return { ok: false, problem: auth.closed() ? 'cancelled' : 'denied' }
+        let parentId: string | undefined
         if (options?.pickFolder) {
           const folder = await pickDriveFolder(config, tok)
           if (!folder) return { ok: false, problem: 'cancelled' }
-          return await createDriveFile(api, name, text, folder.id)
+          parentId = folder.id
         }
-        return await createDriveFile(api, name, text)
+        const folderName = options?.newFolder?.trim()
+        if (folderName) {
+          const created = await createDriveFolder(api, folderName, parentId)
+          if (!created.ok) return created
+          parentId = created.id
+        }
+        return await createDriveFile(api, name, text, parentId)
       } catch (error) {
         return { ok: false, problem: error instanceof TypeError ? 'offline' : 'unknown' }
       }
