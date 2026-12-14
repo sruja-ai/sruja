@@ -1,0 +1,235 @@
+#!/usr/bin/env bash
+# Makes the Google Cloud resources the share service needs, and nothing else. Run it once from a machine that is
+# signed in to gcloud, as a person who may change IAM on the project. It is safe to run again: every step is skipped
+# when the thing it makes is already there.
+#
+#   PROJECT_ID=my-project REGION=us-central1 ./server/infra/setup.sh
+#
+# Before this, a person must have made the project and turned on billing. After this, a person must put the Turnstile
+# secret key into Secret Manager and set the GitHub repository variables named at the end.
+
+set -euo pipefail
+
+: "${PROJECT_ID:?Set PROJECT_ID to the Google Cloud project id.}"
+: "${REGION:?Set REGION to the one region for Cloud Run, the bucket and Firestore.}"
+
+BUCKET="${BUCKET:-sruja-shares-${PROJECT_ID}}"
+SERVICE="${SERVICE:-sruja-share}"
+ACCOUNT="${ACCOUNT:-sruja-share}"
+REPO="${REPO:-sruja-share}"
+TURNSTILE_SECRET="${TURNSTILE_SECRET:-turnstile-secret-key}"
+LIMIT_SECRET="${LIMIT_SECRET:-limiter-hash-key}"
+DAYS="${SHARE_DAYS:-365}"
+ORIGINS="${ALLOWED_ORIGINS:-https://sruja.ai,https://sruja-ai.github.io}"
+# OAuth client id of Firebase's Google provider (not Drive). Empty turns POST /me/session off.
+GOOGLE_CLIENT_ID="${GOOGLE_CLIENT_ID:-}"
+# One day of slack beyond the year the service already enforces, so the bucket and the service agree.
+LIFECYCLE_DAYS=366
+SA="${ACCOUNT}@${PROJECT_ID}.iam.gserviceaccount.com"
+DEPLOYER="${DEPLOYER:-sruja-share-deployer}"
+DEPLOY_SA="${DEPLOYER}@${PROJECT_ID}.iam.gserviceaccount.com"
+SERVER_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+
+say() { printf '\n== %s\n' "$*"; }
+
+say "Project ${PROJECT_ID}, region ${REGION}"
+
+# Firebase is needed at the end for the deny-all rules. Check now so the rest of the setup is not left half done.
+if ! command -v firebase >/dev/null 2>&1; then
+  echo "The firebase CLI is not installed. Install it (npm i -g firebase-tools) and run 'firebase login', then re-run this script."
+  echo "Nothing has been changed yet."
+  exit 1
+fi
+
+say "Turning on the APIs the service needs"
+gcloud services enable \
+  run.googleapis.com \
+  storage.googleapis.com \
+  firestore.googleapis.com \
+  secretmanager.googleapis.com \
+  artifactregistry.googleapis.com \
+  iamcredentials.googleapis.com \
+  --project="${PROJECT_ID}"
+
+say "Bucket ${BUCKET} (private, deleted after a year)"
+if gcloud storage buckets describe "gs://${BUCKET}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+  echo "already there"
+else
+  gcloud storage buckets create "gs://${BUCKET}" \
+    --project="${PROJECT_ID}" \
+    --location="${REGION}" \
+    --uniform-bucket-level-access \
+    --public-access-prevention \
+    --default-storage-class=STANDARD
+fi
+lifecycle="$(mktemp)"
+cat >"${lifecycle}" <<JSON
+{
+  "rule": [
+    {
+      "action": { "type": "Delete" },
+      "condition": { "daysSinceCustomTime": ${LIFECYCLE_DAYS} }
+    }
+  ]
+}
+JSON
+gcloud storage buckets update "gs://${BUCKET}" --project="${PROJECT_ID}" --lifecycle-file="${lifecycle}"
+rm -f "${lifecycle}"
+
+say "Firestore in Native mode, with a TTL on uploadCounts.expireAt and shares.expiresAt"
+if gcloud firestore databases describe --database='(default)' --project="${PROJECT_ID}" >/dev/null 2>&1; then
+  echo "already there"
+else
+  gcloud firestore databases create --database='(default)' --location="${REGION}" --type=firestore-native --project="${PROJECT_ID}"
+fi
+# Counts of shares per minute go away on their own two minutes after they are made.
+gcloud firestore fields ttls update expireAt \
+  --collection-group=uploadCounts \
+  --enable-ttl \
+  --project="${PROJECT_ID}" \
+  --async || true
+# Team and owned links go away when their year (or chosen life) is up. The field is `expiresAt` on `shares` — not
+# the rate limiter's `expireAt`. A TTL that names a field nobody writes never deletes anything.
+gcloud firestore fields ttls update expiresAt \
+  --collection-group=shares \
+  --enable-ttl \
+  --project="${PROJECT_ID}" \
+  --async || true
+# The team diagram is one JSON string and must not be indexed field-by-field (Firestore allows at most 40,000 index
+# entries per document).
+gcloud firestore indexes fields update diagramJson \
+  --collection-group=shares \
+  --disable-indexes \
+  --project="${PROJECT_ID}" \
+  --async || true
+
+say "Service account ${ACCOUNT}"
+if gcloud iam service-accounts describe "${SA}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+  echo "already there"
+else
+  gcloud iam service-accounts create "${ACCOUNT}" \
+    --display-name="Share service" \
+    --project="${PROJECT_ID}"
+fi
+
+say "Least power for the runtime account: one bucket, Firestore counts, two secrets"
+gcloud storage buckets add-iam-policy-binding "gs://${BUCKET}" \
+  --project="${PROJECT_ID}" \
+  --member="serviceAccount:${SA}" \
+  --role="roles/storage.objectAdmin"
+gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
+  --member="serviceAccount:${SA}" \
+  --role="roles/datastore.user"
+
+say "The Turnstile secret and the limiter hash key (add the Turnstile key yourself; nothing secret is written by this script)"
+if gcloud secrets describe "${TURNSTILE_SECRET}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+  echo "already there"
+else
+  gcloud secrets create "${TURNSTILE_SECRET}" --project="${PROJECT_ID}"
+fi
+gcloud secrets add-iam-policy-binding "${TURNSTILE_SECRET}" \
+  --project="${PROJECT_ID}" \
+  --member="serviceAccount:${SA}" \
+  --role="roles/secretmanager.secretAccessor"
+
+# A key for the HMAC that names rate-limit documents. Make one here if there is none; it is never printed.
+if gcloud secrets describe "${LIMIT_SECRET}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+  echo "limiter hash key already there"
+else
+  gcloud secrets create "${LIMIT_SECRET}" --project="${PROJECT_ID}"
+  python3 -c 'import secrets; print(secrets.token_urlsafe(32), end="")' | \
+    gcloud secrets versions add "${LIMIT_SECRET}" --data-file=- --project="${PROJECT_ID}"
+fi
+gcloud secrets add-iam-policy-binding "${LIMIT_SECRET}" \
+  --project="${PROJECT_ID}" \
+  --member="serviceAccount:${SA}" \
+  --role="roles/secretmanager.secretAccessor"
+
+say "Artifact Registry repository ${REPO}"
+if gcloud artifacts repositories describe "${REPO}" --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+  echo "already there"
+else
+  gcloud artifacts repositories create "${REPO}" \
+    --repository-format=docker \
+    --location="${REGION}" \
+    --description="Share service image" \
+    --project="${PROJECT_ID}"
+fi
+
+say "A separate deployer account for GitHub Actions (the public service must not be able to redeploy itself)"
+if gcloud iam service-accounts describe "${DEPLOY_SA}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+  echo "already there"
+else
+  gcloud iam service-accounts create "${DEPLOYER}" \
+    --display-name="Share service deployer" \
+    --project="${PROJECT_ID}"
+fi
+gcloud artifacts repositories add-iam-policy-binding "${REPO}" \
+  --location="${REGION}" \
+  --project="${PROJECT_ID}" \
+  --member="serviceAccount:${DEPLOY_SA}" \
+  --role="roles/artifactregistry.writer"
+gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
+  --member="serviceAccount:${DEPLOY_SA}" \
+  --role="roles/run.admin"
+# Only on the runtime account: enough to deploy as it, not to use every account in the project.
+gcloud iam service-accounts add-iam-policy-binding "${SA}" \
+  --project="${PROJECT_ID}" \
+  --member="serviceAccount:${DEPLOY_SA}" \
+  --role="roles/iam.serviceAccountUser"
+
+say "Cloud Run service ${SERVICE} (serverless: scales to zero, capped at five instances)"
+gcloud run deploy "${SERVICE}" \
+  --project="${PROJECT_ID}" \
+  --region="${REGION}" \
+  --image="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/${SERVICE}:latest" \
+  --service-account="${SA}" \
+  --allow-unauthenticated \
+  --min-instances=0 \
+  --max-instances=5 \
+  --memory=256Mi \
+  --concurrency=80 \
+  --set-env-vars="BUCKET=${BUCKET},ALLOWED_ORIGINS=${ORIGINS},SHARE_DAYS=${DAYS},TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-},GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}" \
+  --set-secrets="TURNSTILE_SECRET_KEY=${TURNSTILE_SECRET}:latest,LIMIT_HASH_KEY=${LIMIT_SECRET}:latest" \
+  --quiet || {
+    echo "The first deploy can wait until the image is pushed by the GitHub workflow."
+    echo "Re-run just this last step, or let .github/workflows/deploy-share.yml do it."
+  }
+
+# Last: deny-all rules. Everything above is already in place if this step is the one that fails.
+say "Firestore rules: deny every client (only Cloud Run writes)"
+# firebase.json sits beside firestore.rules. The CLI must be run from `server/` or it will not find that file.
+if (cd "${SERVER_DIR}" && firebase deploy --only firestore:rules --project="${PROJECT_ID}" --non-interactive); then
+  echo "Deny-all rules are live. Check them again under Firestore → Rules."
+else
+  echo "firebase deploy did not run. Apply server/firestore.rules by hand (deny all), then check it:"
+  echo "  https://console.firebase.google.com/project/${PROJECT_ID}/firestore/rules"
+  exit 1
+fi
+
+cat <<NEXT
+
+What is left for a person:
+
+1. Put the Turnstile secret key into Secret Manager:
+   echo -n 'the-key' | gcloud secrets versions add ${TURNSTILE_SECRET} --data-file=- --project=${PROJECT_ID}
+
+2. In the GitHub repository, under Settings → Secrets and variables → Actions → Variables, set:
+   GCP_PROJECT_ID=${PROJECT_ID}
+   GCP_REGION=${REGION}
+   GCP_SERVICE=${SERVICE}
+   GCP_ARTIFACT_REPO=${REPO}
+   SHARE_SERVICE_URL=https://${SERVICE}-xxxxx-uc.a.run.app   # after the first deploy prints the address
+   TURNSTILE_SITE_KEY=0x…   # the site key of the widget for sruja.ai
+   GOOGLE_CLIENT_ID=….apps.googleusercontent.com   # Firebase Google provider, not Drive
+   ALLOWED_ORIGINS=https://sruja.ai,https://sruja-ai.github.io
+
+3. In the GitHub repository, under Settings → Secrets and variables → Actions → Secrets, set:
+   GCP_WORKLOAD_IDENTITY_PROVIDER=projects/…/locations/global/workloadIdentityPools/…/providers/…
+   GCP_DEPLOY_SERVICE_ACCOUNT=${DEPLOY_SA}
+   GCP_RUNTIME_SERVICE_ACCOUNT=${SA}
+   (Those come from Workload Identity Federation for this repository. docs/sharing-deploy.md has the commands. Bind the pool to the *deployer* account.)
+
+4. Optional: map a custom domain to the Cloud Run service. Otherwise use the run.app address.
+
+NEXT

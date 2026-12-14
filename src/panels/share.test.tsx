@@ -15,7 +15,7 @@ import { worksUntil } from './share.ts'
  */
 
 const actions = { make: () => undefined, copy: () => undefined, askToStop: () => undefined, keep: () => undefined, stop: () => undefined, download: () => undefined, close: () => undefined }
-const LINK = 'https://sruja.ai/#s=abcdefghijklmnop&k=kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk'
+const LINK = 'https://sruja-ai.github.io/#s=abcdefghijklmnop&k=kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk'
 const UNTIL = '2027-12-12T09:30:00.000Z'
 const NOW = Date.UTC(2026, 11, 12, 9)
 

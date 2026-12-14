@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeShareService } from '../../src/testing/shareService.ts'
-import { answer } from './service.ts'
+import { answer, signInIsFresh } from './service.ts'
 import type { Env } from './service.ts'
+import type { ShareRecord } from './records.ts'
 
 /*
  * The service is tried out on a bucket that is a map (testing/shareService.ts), the way a browser tries it: with
- * requests and responses, and nothing else of Cloudflare's.
+ * requests and responses, and nothing else of the platform it runs on.
  */
 
 const WORD = 's'.repeat(43)
@@ -28,7 +29,10 @@ const MADE = Date.UTC(2026, 11, 12, 9, 30)
 /** What the bucket holds, so a test can look into it. */
 let store: ReturnType<typeof fakeShareService>['objects']
 // The page the app is run from on this machine, where the service is tried without a check. Nothing anywhere else is kept without one.
-const env: Env = { SHARES: undefined!, ALLOWED_ORIGINS: 'http://localhost:5173', SHARE_DAYS: '365' }
+const env: Env = { SHARES: undefined!, ALLOWED_ORIGINS: 'http://localhost:5173', SHARE_DAYS: '365', clientAddress: () => '' }
+
+/** Settings that say a request came from one address, the way the running platform does. */
+const from = (address: string, settings: Env = env): Env => ({ ...settings, clientAddress: () => address })
 
 type Sent = { body?: ArrayBuffer | ReadableStream<Uint8Array>; headers?: Record<string, string> }
 
@@ -315,6 +319,7 @@ describe('who may use the service', () => {
     expect((await call('GET', `/s/${ID}`, { headers: { Origin: 'https://sruja-ai.github.io' } }, settings)).headers.get('access-control-allow-origin')).toBe(
       'https://sruja-ai.github.io',
     )
+    expect((await put({ headers: { Origin: 'https://sruja.ai', 'X-Sruja-Proof': 'a-proof' } }, settings)).status).toBe(200)
   })
 
   it('will not be written to from a page that was not named', async () => {
@@ -347,7 +352,7 @@ describe('who may use the service', () => {
     expect(Object.fromEntries([...asked.headers].filter(([name]) => name.startsWith('access-control-')))).toEqual({
       'access-control-allow-origin': 'https://sruja.ai',
       'access-control-allow-methods': 'GET, PUT, DELETE, OPTIONS',
-      'access-control-allow-headers': 'Content-Type, X-Sruja-Edit, X-Sruja-Proof',
+      'access-control-allow-headers': 'Content-Type, Authorization, X-Sruja-Edit, X-Sruja-Proof',
       'access-control-max-age': '86400',
     })
   })
@@ -362,7 +367,7 @@ describe('checking that a person asked', () => {
   const checked = (): Env => ({ ...env, TURNSTILE_SITE_KEY: '0x4AAA', TURNSTILE_SECRET_KEY: '0x4BBB' })
 
   it('asks for proof where a check is set up, and keeps nothing without it', async () => {
-    const made = await put({ headers: { 'CF-Connecting-IP': '203.0.113.7' } }, checked())
+    const made = await put({}, from('203.0.113.7', checked()))
 
     expect(made.status).toBe(403)
     expect(await made.json()).toEqual({ error: 'proof' })
@@ -373,7 +378,7 @@ describe('checking that a person asked', () => {
     const asked = vi.fn(async () => new Response(JSON.stringify({ success: true })))
     vi.stubGlobal('fetch', asked)
 
-    const made = await put({ headers: { 'X-Sruja-Proof': 'a-proof', 'CF-Connecting-IP': '203.0.113.7' } }, checked())
+    const made = await put({ headers: { 'X-Sruja-Proof': 'a-proof' } }, from('203.0.113.7', checked()))
 
     expect(made.status).toBe(201)
     expect(asked).toHaveBeenCalledOnce()
@@ -473,7 +478,7 @@ describe('how often a share may be made', () => {
   it('is limited from one address', async () => {
     const limit = vi.fn(async () => ({ success: false }))
 
-    const made = await put({ headers: { 'CF-Connecting-IP': '203.0.113.7' } }, { ...env, UPLOADS: { limit } })
+    const made = await put({}, from('203.0.113.7', { ...env, UPLOADS: { limit } }))
 
     expect(made.status).toBe(429)
     expect(await made.json()).toEqual({ error: 'often' })
@@ -489,14 +494,14 @@ describe('how often a share may be made', () => {
     })
     const settings = { ...env, UPLOADS: { limit } }
     // Four addresses of one stretch of the newer addresses, which is one connection's worth, written three ways, and one of the next.
-    for (const [name, from] of [
+    for (const [name, address] of [
       ['a', '2001:db8:0:0:1111:2222:3333:4444'],
       ['b', '2001:db8::5555:6666:7777:8888'],
       ['c', '2001:db8::5'],
       ['d', '2001:DB8:0:0:FFFF::1'],
       ['e', '2001:db8:1:3::1'],
     ] as const) {
-      await put({ headers: { 'CF-Connecting-IP': from } }, settings, `/s/${name.repeat(16)}`)
+      await put({}, from(address, settings), `/s/${name.repeat(16)}`)
     }
 
     expect(keys).toEqual(['2001:db8:0:0', '2001:db8:0:0', '2001:db8:0:0', '2001:db8:0:0', '2001:db8:1:3'])
@@ -504,7 +509,7 @@ describe('how often a share may be made', () => {
 
   it('is not thrown off by an address that is not one', async () => {
     const limit = vi.fn(async () => ({ success: true }))
-    const made = await put({ headers: { 'CF-Connecting-IP': ':::' } }, { ...env, UPLOADS: { limit } })
+    const made = await put({}, from(':::', { ...env, UPLOADS: { limit } }))
 
     expect(made.status).toBe(201)
   })
@@ -537,5 +542,298 @@ describe('what the service says of itself', () => {
     for (const path of ['/', '/s', '/s/', `/s/${ID}/more`, '/config/']) {
       expect((await call('GET', path)).status, path).toBe(404)
     }
+  })
+})
+
+describe('a signed-in owner', () => {
+  const who = { uid: 'user-1', hd: 'example.com', authTime: Math.floor(MADE / 1000), signInProvider: 'google.com' as const }
+  const signed = (over: Partial<typeof who> = {}): Env => ({
+    ...env,
+    verifyFirebase: async () => ({ ...who, ...over }),
+  })
+
+  it('is asked who they are, and a token that will not verify is a refusal', async () => {
+    const bad: Env = { ...env, verifyFirebase: async () => null }
+    const made = await call('PUT', `/s/${ID}`, { body: new Uint8Array(BYTES).buffer, headers: { Authorization: 'Bearer nope' } }, bad)
+
+    expect(made.status).toBe(401)
+    expect(await made.json()).toEqual({ error: 'word' })
+  })
+
+  it('can make a share without the word and without the check', async () => {
+    const settings: Env = {
+      ...signed(),
+      TURNSTILE_SITE_KEY: '0x4AAA',
+      TURNSTILE_SECRET_KEY: '0x4BBB',
+      ALLOWED_ORIGINS: 'https://sruja.ai',
+    }
+    const made = await put({ headers: { Authorization: 'Bearer firebase', Origin: 'https://sruja.ai' } }, settings)
+
+    expect(made.status).toBe(201)
+    expect(store.get(ID)?.customMetadata.owner).toBe('user-1')
+  })
+
+  it('counts a signed-in put by user id and by address', async () => {
+    const keys: string[] = []
+    const settings = { ...signed(), UPLOADS: { limit: async ({ key }: { key: string }) => { keys.push(key); return { success: true } } } }
+
+    await put({ headers: { Authorization: 'Bearer firebase' } }, settings)
+
+    expect(keys).toEqual(['uid:user-1', ''])
+  })
+
+  it('can replace and stop a share they own without the word', async () => {
+    const settings = signed()
+    await put({ headers: { Authorization: 'Bearer firebase' } }, settings)
+
+    expect((await put({ headers: { Authorization: 'Bearer firebase' }, body: aSealOf(40) }, settings)).status).toBe(200)
+    expect((await call('DELETE', `/s/${ID}`, { headers: { Authorization: 'Bearer firebase' } }, settings)).status).toBe(204)
+  })
+
+  it('cannot stop a share someone else made', async () => {
+    await put()
+    const settings = signed({ uid: 'someone-else' })
+
+    expect((await call('DELETE', `/s/${ID}`, { headers: { Authorization: 'Bearer firebase' } }, settings)).status).toBe(403)
+  })
+
+  it('keeps the owner when the word alone replaces the share', async () => {
+    const settings = signed()
+    await put({ headers: { Authorization: 'Bearer firebase' } }, settings)
+
+    // The usual app path: only the word, no Firebase. The link must stay in My links.
+    expect((await put({}, env)).status).toBe(200)
+    expect(store.get(ID)?.customMetadata.owner).toBe('user-1')
+    expect(store.get(ID)?.customMetadata.edit).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  it('keeps the word when the owner replaces without it', async () => {
+    const settings = signed()
+    await put({ headers: { Authorization: 'Bearer firebase' } }, settings)
+    const edit = store.get(ID)?.customMetadata.edit
+
+    expect((await put({ headers: { Authorization: 'Bearer firebase' }, body: aSealOf(50) }, settings)).status).toBe(200)
+    expect(store.get(ID)?.customMetadata.edit).toBe(edit)
+  })
+
+  it('does not let another signed-in user take the ownership away', async () => {
+    await put({ headers: { Authorization: 'Bearer firebase' } }, signed())
+    const other = signed({ uid: 'user-2' })
+
+    // The word still replaces the share (as it always could), but the owner stays who made it.
+    const withWord = await put({ headers: { Authorization: 'Bearer firebase' }, body: aSealOf(50) }, other)
+    expect(withWord.status).toBe(200)
+    expect(store.get(ID)?.customMetadata.owner).toBe('user-1')
+
+    // Without the word, only the owner may change it.
+    const noWord = await call(
+      'PUT',
+      `/s/${ID}`,
+      { body: aSealOf(50), headers: { Authorization: 'Bearer firebase' } },
+      other,
+    )
+    expect(noWord.status).toBe(403)
+    expect(store.get(ID)?.customMetadata.owner).toBe('user-1')
+  })
+
+  it('takes only Google sign-in as an owner, not another provider', async () => {
+    const settings: Env = {
+      ...env,
+      verifyFirebase: async () => ({ uid: 'user-1', signInProvider: 'password' }),
+    }
+    const made = await put({ headers: { Authorization: 'Bearer firebase' } }, settings)
+
+    expect(made.status).toBe(401)
+    expect(store.size).toBe(0)
+  })
+})
+
+describe('how fresh a team sign-in must be', () => {
+  it('allows a sign-in within seven days and refuses an older one', async () => {
+    const now = MADE
+    expect(signInIsFresh({ uid: 'u', authTime: Math.floor((now - 6 * 24 * 60 * 60 * 1000) / 1000) }, now)).toBe(true)
+    expect(signInIsFresh({ uid: 'u', authTime: Math.floor((now - 8 * 24 * 60 * 60 * 1000) / 1000) }, now)).toBe(false)
+    expect(signInIsFresh({ uid: 'u' }, now)).toBe(false)
+  })
+})
+
+
+describe('the way the server is built', () => {
+  it('refuses an Authorization when verifyFirebase is not wired, and takes it when it is', async () => {
+    // This is the gap the production main.ts had: without verifyFirebase on Env, every signed-in request is refused.
+    const without: Env = { ...env, clientAddress: () => '203.0.113.7' }
+    const made = await put({ headers: { Authorization: 'Bearer firebase' } }, without)
+    expect(made.status).toBe(401)
+
+    const wired: Env = { ...without, verifyFirebase: async () => ({ uid: 'user-1', signInProvider: 'google.com', authTime: Math.floor(MADE / 1000) }) }
+    expect((await put({ headers: { Authorization: 'Bearer firebase' } }, wired)).status).toBe(201)
+    expect(store.get(ID)?.customMetadata.owner).toBe('user-1')
+  })
+})
+
+describe('a team link', () => {
+  const made = MADE
+  const who = {
+    uid: 'user-1',
+    hd: 'example.com',
+    authTime: Math.floor(made / 1000),
+    signInProvider: 'google.com' as const,
+  }
+  const records = new Map<string, ShareRecord>()
+  const store = {
+    async get(id: string) {
+      return records.get(id) ?? null
+    },
+    async put(id: string, record: Omit<ShareRecord, 'id'>) {
+      records.set(id, { id, ...record })
+    },
+    async delete(id: string) {
+      records.delete(id)
+    },
+    async listFor(ownerUid: string) {
+      return [...records.values()].filter((one) => one.ownerUid === ownerUid)
+    },
+  }
+  const as = (over: Partial<typeof who> = {}): Env => ({
+    ...env,
+    RECORDS: store as never,
+    verifyFirebase: async () => ({ ...who, ...over }),
+    ALLOWED_ORIGINS: 'https://sruja.ai',
+    TURNSTILE_SITE_KEY: '0x4AAA',
+    TURNSTILE_SECRET_KEY: '0x4BBB',
+  })
+  const teamPut = (body: unknown, settings: Env, method: 'PUT' | 'GET' | 'DELETE' = 'PUT', id = ID) =>
+    answer(
+      new Request(`https://share.example/s/${id}`, {
+        method,
+        headers: { Authorization: 'Bearer firebase', 'Content-Type': 'application/json', Origin: 'https://sruja.ai' },
+        body: method === 'PUT' ? JSON.stringify(body) : undefined,
+      }),
+      settings,
+      () => made,
+    )
+
+  it('is made by a signed-in Workspace user and given a year or chosen life', async () => {
+    const id = 'teamcreate000001'
+    const back = await teamPut({ title: 'Checkout', diagram: { blocks: [] }, days: 90 }, as(), 'PUT', id)
+
+    expect(back.status).toBe(201)
+    expect(await back.json()).toMatchObject({ id, mode: 'team', expiresAt: new Date(made + 90 * DAY).toISOString() })
+    expect(records.get(id)?.teamDomain).toBe('example.com')
+    expect(JSON.parse(records.get(id)!.diagramJson!)).toEqual({ blocks: [] })
+  })
+
+  it('is refused for a personal account, with the word team', async () => {
+    const back = await teamPut({ diagram: {} }, as({ hd: undefined }), 'PUT', 'teampersonal0001')
+
+    expect(back.status).toBe(403)
+    expect(await back.json()).toEqual({ error: 'team' })
+  })
+
+  it('is opened only in the maker’s own Workspace, with a fresh sign-in', async () => {
+    const id = 'teamopen00000001'
+    await teamPut({ title: 'Checkout', diagram: { name: 'x' } }, as(), 'PUT', id)
+
+    const mine = await teamPut(null, as(), 'GET', id)
+    expect(mine.status).toBe(200)
+    expect(await mine.json()).toMatchObject({ diagram: { name: 'x' }, mode: 'team' })
+
+    const other = await teamPut(null, as({ hd: 'other.example' }), 'GET', id)
+    expect(other.status).toBe(403)
+    expect(await other.json()).toEqual({ error: 'team' })
+
+    const stale = await teamPut(null, as({ authTime: Math.floor((made - 8 * DAY) / 1000) }), 'GET', id)
+    expect(stale.status).toBe(401)
+    expect(await stale.json()).toEqual({ error: 'word' })
+
+    const none = await teamPut(null, as(), 'DELETE', id)
+    expect(none.status).toBe(204)
+    expect(records.has(id)).toBe(false)
+  })
+
+  it('is gone when its time is up, even if TTL has not run', async () => {
+    const id = 'teamgone00000001'
+    await teamPut({ title: 'Old', diagram: {} }, as(), 'PUT', id)
+    records.set(id, { ...records.get(id)!, expiresAt: new Date(MADE - 1000) })
+
+    const back = await teamPut(null, as(), 'GET', id)
+    expect(back.status).toBe(404)
+    expect(await back.json()).toEqual({ error: 'none' })
+  })
+
+  it('will not hold more than one share may hold of diagram', async () => {
+    const big = 'x'.repeat(512 * 1024)
+    const back = await teamPut({ title: 'Big', diagram: { big } }, as(), 'PUT', 'teambig000000001')
+
+    expect(back.status).toBe(413)
+  })
+
+  it('is stopped only by its owner', async () => {
+    const id = 'teamowner0000001'
+    await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
+    expect((await teamPut(null, as({ uid: 'user-2' }), 'DELETE', id)).status).toBe(403)
+    expect((await teamPut(null, as(), 'DELETE', id)).status).toBe(204)
+  })
+})
+
+describe('a team id and a sealed id cannot replace each other', () => {
+  const made = MADE
+  const who = { uid: 'user-1', hd: 'example.com', authTime: Math.floor(made / 1000), signInProvider: 'google.com' as const }
+  const records = new Map<string, ShareRecord>()
+  const store = {
+    async get(id: string) {
+      return records.get(id) ?? null
+    },
+    async put(id: string, record: Omit<ShareRecord, 'id'>) {
+      records.set(id, { id, ...record })
+    },
+    async delete(id: string) {
+      records.delete(id)
+    },
+    async listFor() {
+      return []
+    },
+  }
+  const asTeam = (): Env => ({
+    ...env,
+    RECORDS: store as never,
+    verifyFirebase: async () => who,
+    ALLOWED_ORIGINS: 'https://sruja.ai',
+    TURNSTILE_SITE_KEY: '0x4AAA',
+    TURNSTILE_SECRET_KEY: '0x4BBB',
+  })
+  const teamPut = (id: string) =>
+    answer(
+      new Request(`https://share.example/s/${id}`, {
+        method: 'PUT',
+        headers: { Authorization: 'Bearer firebase', 'Content-Type': 'application/json', Origin: 'https://sruja.ai' },
+        body: JSON.stringify({ title: 'Team', diagram: {} }),
+      }),
+      asTeam(),
+      () => made,
+    )
+
+  it('will not let a team put take over an anonymous sealed share', async () => {
+    const id = 'sealsteal0000001'
+    await put({}, env, `/s/${id}`)
+
+    const back = await teamPut(id)
+
+    expect(back.status).toBe(403)
+    expect(await back.json()).toEqual({ error: 'word' })
+    // The sealed bytes are still what the old link opens.
+    expect((await call('GET', `/s/${id}`)).status).toBe(200)
+  })
+
+  it('will not let an anonymous put replace a team link', async () => {
+    const id = 'teamhide00000001'
+    expect((await teamPut(id)).status).toBe(201)
+    expect(records.get(id)?.mode).toBe('team')
+
+    // No Firebase token: a plain sealed put. The record is still looked up because this is a write.
+    const back = await put({}, { ...env, RECORDS: store as never }, `/s/${id}`)
+
+    expect(back.status).toBe(403)
+    expect(records.get(id)?.mode).toBe('team')
   })
 })

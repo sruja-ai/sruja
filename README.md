@@ -58,7 +58,7 @@ Every package is here for one reason:
 | `typescript` | The native compiler, 7.0.2. |
 | `oxlint` | Linting. [Tooling](docs/decisions.md#tooling) says why. |
 | `@resvg/resvg-js` | Renders the icons from the drawings. A development dependency: none of it is in the app. |
-| `wrangler` (in `worker/`, not installed with the app) | Puts the share service out, and runs it from here. |
+| `npm` (in `server/`, installed separately) | Runs the share service from here, and its tests. |
 
 ## Use it
 
@@ -133,8 +133,8 @@ does not change yours.
 
 - **Nothing is sent until you ask for a link.** The diagram is sealed in the browser with a key made for that
   link. The key is in the link, after its `#`, which a browser sends to no server.
-- **A server keeps the sealed diagram, and nothing else.** It is one small Cloudflare Worker in front of one
-  bucket ([`worker/`](worker/README.md)). It has no users and cannot read a diagram. It can refuse to give one
+- **A server keeps the sealed diagram, and nothing else.** It is one small Cloud Run service in front of one
+  private bucket ([`server/`](server/README.md)). It has no users and cannot read a diagram. It can refuse to give one
   back, so a link is a way to share, and not a place to keep the only copy.
 - **What is shared is what a downloaded file holds**: the open diagram, and every diagram its blocks open, each
   with its name. It opens the way a file opens.
@@ -144,7 +144,7 @@ does not change yours.
 - **A link can open straight into a talk.** Put `?present=1` in it, before the `#`.
 
 The site offers Share only where a share service is set up for it. Someone running their own copy of the app can
-put out their own: [sharing-deploy.md](docs/sharing-deploy.md) is the checklist of the six steps and every key, beside [`worker/README.md`](worker/README.md). While no service is named, Share is hidden and a diagram is kept in this browser only.
+put out their own: [sharing-deploy.md](docs/sharing-deploy.md) is the checklist of the owner-only steps and every key, beside [`server/README.md`](server/README.md). While no service is named, Share is hidden and a diagram is kept in this browser only.
 
 ## Google Drive
 
@@ -279,7 +279,7 @@ src/
   io/        Saving to the browser, download, upload, the example diagram, start-up and recovery; sealing a diagram for a link.
   styles/    The tokens, the style sheets, and the tests that hold the sheets to the tokens.
 examples/   Twenty real systems drawn with the app, each as the file it keeps. A test opens every one.
-worker/     The share service: one Cloudflare Worker in front of one R2 bucket. Its own README says how it is run and put out.
+server/     The share service: one Cloud Run service in front of one private bucket. Its own README says how it is run and put out.
 ```
 
 - The store holds the model, and the canvas is a view of it. Flow nodes and connections are derived

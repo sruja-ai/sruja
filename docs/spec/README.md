@@ -37,8 +37,9 @@ A browser-based, no-install canvas where you draw a cloud backend system from bu
 | `15-comments.md` | Built on 14 December 2026: comments in the file and on the canvas, and a question answered with one | Comments |
 | `16-component-design.md` | Built on 13 December 2026: a pack for the inside of one service, where lines inside one process are never asked about timeouts, retries or instances | Component design |
 | `17-challenges.md` | Built on 14 December 2026: five challenges, each a small drawing to change until the review has nothing left to ask; the file's own header now says so | Challenges |
+| `18-accounts-and-team-sharing.md` | Proposed on 14 December 2026, for approval: Firebase sign-in beside Drive, two kinds of link, My links, team-only shares the server can read | Accounts and team-only sharing |
 
-Nothing in `09` to `15` was built until the owner approved it. `09` (its first two pull requests), `14` and `17` were approved and built on 14 December 2026; files and rows were corrected the same day. What is proposed and waiting in `12`, `13` and `15` still stands, and the third pull request of `09` with them. Each ends with what the owner decides, or with what was decided for the owner and may be overruled. `16` was approved and built on 13 December 2026. It says at its end what was built, and the four places where what was built is not what is written in it, or needs the owner's eye.
+The owner asked for the whole queue, and it was built on 14 December 2026: `04` (the optional policies), `06` (its remaining motions and drafts), `09` (all three pull requests, with right angles along the routes still for the owner to judge), `10`, `11`, `12`, `13`, `15` and `17` — each with what was built said in its own file, and each place the build went past the proposal named there. `16` was approved and built on 13 December 2026. What is proposed and waiting is `18`.
 
 Where a document refers to a section by name, the last column says which file holds it.
 

@@ -28,6 +28,7 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  // The share service is checked with the app: it is plain TypeScript on the same platform interfaces.
-  "include": ["src", "worker/src"]
+  // The share service's plain TypeScript is checked with the app: it is the same web platform interfaces. The rest of
+  // `server/` talks to Google Cloud and is checked with its own package.
+  "include": ["src", "server/src/service.ts", "server/src/service.test.ts"]
 }

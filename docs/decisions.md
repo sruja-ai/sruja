@@ -227,7 +227,14 @@ The brief asked for the simplest option, recorded here.
 - **A link is a share on a service and a key in the link.** The owner's choice, on 12 December, after four ways
   were weighed. The whole diagram in the link was set aside as brittle. A store with sign-in would have needed
   accounts, and a recovery key once a diagram was sealed. GitHub gists would have needed a token from everyone
-  who shared. R2 needs nothing to run but one Worker, and nothing from the person sharing.
+  who shared. A bucket and a small service need nothing from the person sharing.
+- **On 14 December the owner moved sharing to Google Cloud for the long term.** Accounts, "my links" on every
+  device, team-only links, comments and server-side review all need a database and sign-in; Firebase gives those
+  on the same platform. The Cloudflare Worker + R2 service was built but **never deployed**, so nothing was
+  migrated and no live link was broken. The wire protocol, the browser-side sealing and the `#s=<id>&k=<key>`
+  link are unchanged: only the address the app is built with points at Cloud Run now. Phase 2 (accounts and
+  team links) is planned in
+  [`docs/superpowers/plans/2026-12-14-sharing-on-gcp.md`](superpowers/plans/2026-12-14-sharing-on-gcp.md).
 - **The app is still kept in the browser first.** Nothing is sent until a link is asked for, and the save is the
   browser's own. The service is a way to hand a copy to someone, and not where a diagram is kept.
 - **The diagram is sealed in the browser, with a key made for that link.** AES-GCM, through the browser's own
@@ -255,16 +262,15 @@ The brief asked for the simplest option, recorded here.
   since 13 December, anything not shaped as the seal the app makes, so that it is a store of sealed diagrams and of
   nothing else. What it gives back is bytes to save, and is never shown as a page. With one half of a check set up
   and not the other, it keeps nothing and says why.
-- **Cloudflare's Turnstile is the check that a person asked.** Its site key is a variable of the Worker and its
-  secret key a secret. With neither, the service keeps a share only where every page that may write is on this
+- **Cloudflare's Turnstile is the check that a person asked.** Its site key is a variable of the service and its
+  secret key lives in Secret Manager. With neither, the service keeps a share only where every page that may write is on this
   machine, as it is when the service is tried. Until 13 December it kept a share from anywhere with no check, so a
-  Worker put out before its two keys were set was open to scripts. The Worker has its own address under
-  `workers.dev`, where no rule of Cloudflare's firewall can be set, so the check is the one thing between a script
-  and the bucket.
-- **The service is written to be tried without Cloudflare.** Its whole logic is one function over the part of a
+  service put out before its two keys were set was open to scripts. The service is a public API on Cloud Run; the
+  check is the one thing between a script and the bucket.
+- **The service is written to be tried without any cloud.** Its whole logic is one function over the part of a
   bucket's interface that it uses. Its tests, and the app's tests that talk to it, run it on a bucket that is a
-  map. It was then run in Cloudflare's own runtime on this machine, and the whole round was tried in a browser
-  with Cloudflare's test pair for the check.
+  map. It was then run in Cloudflare's own runtime on this machine, and later behind a thin Node adapter for
+  Cloud Run, with the whole round tried in a browser with Cloudflare's test pair for the check.
 - **Found in that trying: the check's options were handed over under names of the app's own.** The script loaded,
   and the sheet said the check could not be, because Cloudflare's `render` was given `site` and `onProof` where it
   looks for `sitekey` and `callback`. No test could see it, since it takes Cloudflare's script. The names are
@@ -1377,23 +1383,21 @@ The rule of the pass made on 12 December: the look comes from `tokens.css` and f
 
 - **The site is published from this repository, by the check itself.** `.github/workflows/ci.yml`
   checks every push and pull request, and after a push to `main` publishes what it checked. So
-  sruja.ai is always a build that passed, and nothing is needed outside the repository: no second
-  one to hold what was built, and no step that is not in the workflow.
+  sruja.ai is always a build that passed, and nothing is needed outside the repository: no
+  second one to hold what was built, and no step that is not in the workflow.
+- **The live address is `https://sruja.ai`**, served by GitHub Pages from this repository. A copy of
+  the site is also at `https://sruja-ai.github.io/sruja/`, which redirects to the custom domain.
+  The share service's `ALLOWED_ORIGINS` names both, so a browser that hits either address can share.
+  Turnstile is made for `sruja.ai`, which is the origin browsers send.
 - **One site, and no staging site.** The owner's call, on 12 December: an app this size does not
   carry two environments. `main` is what is live, and a pull request is where a change is looked
   at before it gets there.
 - **The page finds its files by a path relative to itself** (`base: './'` in `vite.config.ts`). One
   build is then served from sruja.ai, from the repository's own address, which leads there, and
   from any folder a copy of it is put in.
-- **The domain is set in the Pages settings of the repository, not written into a file in it.**
-  With it set, GitHub answers for `https://sruja.ai`, brings `www.sruja.ai` and `http://` there,
-  and makes `sruja-ai.github.io/sruja` lead there too.
 - **An address with nothing at it gets a page of its own.** The app has one page, at the root, and
   no addresses of its own: everything is done there. GitHub Pages shows `public/404.html` for any
   other address, which says so and leads back to the start.
-- **A site built by a workflow reaches a domain attached later with its next deployment.** The
-  domain was attached after the first one, and answered "site not found" until the workflow was
-  sent again. So a change of domain ends with a deployment, not with the setting.
 
 ### Tooling
 

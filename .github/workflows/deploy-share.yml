@@ -1,0 +1,80 @@
+# Builds the share service image, pushes it to Artifact Registry, and deploys it to Cloud Run. Only runs when the
+# service or the protocol it speaks has changed. Nothing is signed in with a stored key: GitHub is trusted through
+# Workload Identity Federation.
+name: Deploy share service
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'server/**'
+      - 'src/io/shareProtocol.ts'
+      - '.github/workflows/deploy-share.yml'
+
+concurrency:
+  group: deploy-share
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    # Without the project named, a copy of the repository deploys nothing.
+    if: ${{ vars.GCP_PROJECT_ID != '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Test the service
+        working-directory: server
+        run: |
+          npm ci
+          npx --yes firebase-tools@15.1.0 emulators:exec --only firestore 'npm test'
+
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Build and push the image
+        run: |
+          IMAGE="${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GCP_ARTIFACT_REPO }}/${{ vars.GCP_SERVICE }}:${{ github.sha }}"
+          docker build -f server/Dockerfile -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      - id: deploy
+        name: Deploy to Cloud Run
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: ${{ vars.GCP_SERVICE }}
+          region: ${{ vars.GCP_REGION }}
+          image: ${{ env.IMAGE }}
+          env_vars: |
+            BUCKET=${{ vars.GCP_BUCKET || format('sruja-shares-{0}', vars.GCP_PROJECT_ID) }}
+            ALLOWED_ORIGINS=${{ vars.ALLOWED_ORIGINS || 'https://sruja.ai,https://sruja-ai.github.io' }}
+            SHARE_DAYS=${{ vars.SHARE_DAYS || '365' }}
+            TURNSTILE_SITE_KEY=${{ vars.TURNSTILE_SITE_KEY }}
+            GOOGLE_CLIENT_ID=${{ vars.GOOGLE_CLIENT_ID }}
+          secrets: |
+            TURNSTILE_SECRET_KEY=turnstile-secret-key:latest
+            LIMIT_HASH_KEY=limiter-hash-key:latest
+          flags: |
+            --min-instances=0
+            --max-instances=5
+            --memory=256Mi
+            --concurrency=80
+            --service-account=${{ secrets.GCP_RUNTIME_SERVICE_ACCOUNT || secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Say where it is
+        run: echo "Share service at ${{ steps.deploy.outputs.url }} — set SHARE_SERVICE_URL to that address."

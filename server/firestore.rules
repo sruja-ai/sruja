@@ -1,0 +1,11 @@
+rules_version = '2';
+// The app never talks to Firestore from the browser. Only the Cloud Run service account writes, with the Admin SDK.
+// When the Firebase web config is public in the app, this file is the only thing that keeps a browser out of `shares/*`,
+// including team diagrams.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
