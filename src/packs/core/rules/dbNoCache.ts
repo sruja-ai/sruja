@@ -14,7 +14,7 @@ export const dbNoCache: Rule = {
   question: 'What happens at ten times read traffic?',
   why: 'Reads from the connected services go straight to this store. A store scales far less cheaply than a cache, so it is usually the first thing to saturate when read traffic rises.',
   suggestion: 'Put a cache in front of the reads, or confirm the store can absorb the expected peak without one.',
-  evaluate: ({ nodes, edges, isA, raise }) => {
+  evaluate: ({ nodes, edges, isA, propsOf, raise }) => {
     const block = (id: string) => nodes.find((node) => node.id === id)
     const touchesCache = (read: ModelEdge) =>
       edges.some((edge) => {
@@ -41,10 +41,17 @@ export const dbNoCache: Rule = {
     const readFromService = (store: ModelNode): ModelEdge[] => edges.filter((edge) => edge.to === store.id && isReadOfStore(edge))
     const read = nodes.filter((store) => (isA(store, 'database') || isA(store, 'fileStore')) && readFromService(store).length > 0)
     const uncached = read.filter((store) => readFromService(store).some((line) => !touchesCache(line)))
+    // Where the store says how many requests a second reach it, that number is said in what is read of it (spec 14). The
+    // question itself stays, so a question put aside stays put aside, whichever of the two wordings it was asked with.
+    const WHY = 'Reads from the connected services go straight to this store. A store scales far less cheaply than a cache, so it is usually the first thing to saturate when read traffic rises.'
+    const withSaid = (store: (typeof read)[number]) => {
+      const rate = propsOf(store).requestsPerSecond
+      return rate == null ? undefined : { why: `The store says ${rate.toLocaleString('en')} requests a second reach it. ${WHY}` }
+    }
     const beside = read.filter((store) => !uncached.includes(store))
 
     return [
-      ...raise(uncached),
+      ...uncached.flatMap((store) => raise([store], withSaid(store))),
       ...raise(beside, {
         severity: 'info',
         why: 'Each service that reads this store has a cache beside it. Nothing in the diagram says which of its reads that cache takes: a cache beside a service is often there for something else.',

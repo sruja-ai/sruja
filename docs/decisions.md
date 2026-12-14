@@ -1125,6 +1125,41 @@ where it differs from the spec.
   the drawings as they were first made it was the most asked question of all: fourteen findings in
   the order saga, on the lines that retry a charge, a reservation or a refund. They share one card.
 
+#### The numbers, the door and the tenants, since 14 December
+
+- **Four numbers, each empty until it is given (spec 14).** A block can say the requests a second
+  it is sized for, the gigabytes it holds, and how much of the year it is up to three decimals; a
+  connection can say what it takes at the 99th percentile, everything it waits for included. They
+  sit in the inspector under **Numbers**, after the block's or the connection's own fields, and
+  nothing is stored until one is given, as with safe to repeat. The canvas and the picture are
+  unchanged: no number is written on a block. Where no pack is active to name a type, the label of
+  the type is said in words from its own name.
+- **A chain of latency targets is asked once, naming the longest path.** Only a call that waits is
+  followed, and only the targets that are given are added, so a path is asked about only when the
+  numbers known already exceed: it cannot be asked by mistake. The question itself stays the rule's
+  own, so a question put aside stays put aside; the amounts are said in what is read of it.
+- **"Ten times read traffic" says the store's own number where it gives one**, in what is read of
+  the question, at the strength it had. The question's words stay, for the sake of the ones put
+  aside.
+- **The door questions.** Who a block lets in — anyone, a signed-in account, the system only — is
+  empty until it is decided. Where a person or a client app reaches a block directly and nothing
+  says, the review asks gently who is allowed; where the block takes the system only, it asks how
+  the outside reaches it; and a store that says anyone may call it is asked what stops a stranger
+  writing. The person's own app is not a door, and neither is a system run by someone else; and a
+  block inside one program is not asked, for the person is using the program from within.
+- **The tenants.** A store can say whether it holds one tenant or many. Where several services
+  write a multi-tenant store, the review asks how one tenant's data stays apart from another's;
+  where several write and the tenancy is unsaid, it asks which the store is — a follow-up, so a
+  shared store is not left unasked because nobody has drawn a tenant on it yet.
+- **A decided number leads to what it decides.** Where the rate reaching a writer is given and the
+  size of the store it writes is not, the review asks how much data the store holds in time.
+- **The timeout, the retries and the breaker are offered only on a call that waits.** A line that
+  only sends or takes, and a person's use of their own app, wait for nothing, so nothing about
+  waiting is decided on them; how it is carried and whether arriving twice does the same stay, for
+  they are said of the messages themselves. A stream keeps its timeout, which says how long it may
+  send nothing, and is no longer offered the retries and the breaker. The rules that read those
+  fields are unchanged: a file that says them anyway is still read.
+
 ### Packs
 
 - **A pack is a TypeScript file that exports `manifest`, not a JSON file.** Rules can be TypeScript

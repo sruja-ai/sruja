@@ -1,5 +1,6 @@
 import type { Condition } from './conditions.ts'
 import type { Model, ModelEdge, ModelNode, Props } from '../model/types.ts'
+import type { PackManifest } from '../packs/types.ts'
 
 export type Severity = 'info' | 'warn' | 'high'
 
@@ -27,6 +28,8 @@ export type RuleContext = {
   model: Model
   nodes: ModelNode[]
   edges: ModelEdge[]
+  /** The packs that are on, for a rule that asks what kind of drawing a block belongs to. */
+  packs: readonly PackManifest[]
   /** The properties of a block or connection, with anything missing filled in from its defaults. */
   propsOf: (target: Target) => Props
   /** True when the block is of that type, or a special kind of it: a pack block that extends it. */

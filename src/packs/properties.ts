@@ -1,3 +1,4 @@
+import { interactionOf } from '../model/connections.ts'
 import { nothingTravels } from '../model/connections.ts'
 import type { Model, ModelEdge, Props } from '../model/types.ts'
 import { isInsideAProgram, isKindOf, lineage } from './resolve.ts'
@@ -63,9 +64,32 @@ export function sectionsOfEdge(packs: readonly PackManifest[], edge?: Pick<Model
   const own = packs.flatMap((pack) => pack.edges?.props ?? [])
   const added = packs.map((pack) => ({ pack, fields: extensionsForEdge(pack).flatMap((extension) => extension.props) }))
   const whole = sections(own, 'What the connection does', added)
-  if (edge === undefined || !insideAProgram(packs, edge, model)) return whole
-  return whole
-    .map((section) => ({ ...section, fields: section.fields.filter((field) => !NOT_INSIDE_A_PROGRAM.has(field.key)) }))
+  if (edge === undefined) return whole
+  const offered = insideAProgram(packs, edge, model)
+    ? whole
+      .map((section) => ({ ...section, fields: section.fields.filter((field) => !NOT_INSIDE_A_PROGRAM.has(field.key)) }))
+      .filter((section) => section.fields.length > 0 || section.notice !== undefined)
+    : whole
+  return askedWhereItMakesSense(offered, edge)
+}
+
+/**
+ * What a connection is offered, by what it does. A call that waits is offered everything. A stream is asked how long it
+ * may send nothing, and not about retries or a breaker: a flow that goes on is tried again by sending again. A line that
+ * only sends or only takes, or one a person uses, waits for nothing, so nothing about waiting is decided on it.
+ */
+const WAITING = new Set(['call', 'reads', 'writes', 'read-write'])
+
+function unaskedFor(interaction: string): readonly string[] {
+  if (WAITING.has(interaction)) return []
+  return interaction === 'stream' ? ['retries', 'circuitBreaker'] : ['timeoutMs', 'latencyTargetMs', 'retries', 'circuitBreaker']
+}
+
+function askedWhereItMakesSense(sections: PropertySection[], edge: Pick<ModelEdge, 'props'>): PropertySection[] {
+  const unasked = new Set(unaskedFor(interactionOf(edge)))
+  if (unasked.size === 0) return sections
+  return sections
+    .map((section) => ({ ...section, fields: section.fields.filter((field) => !unasked.has(field.key)) }))
     .filter((section) => section.fields.length > 0 || section.notice !== undefined)
 }
 
@@ -96,7 +120,12 @@ function sections(
 
   const result: PropertySection[] = []
   const ownFields = notShownYet(own)
-  if (ownFields.length > 0) result.push({ packId: 'core', title, fields: ownFields })
+  const main = ownFields.filter((field) => field.section === undefined)
+  if (main.length > 0) result.push({ packId: 'core', title, fields: main })
+  // A field that asks to stand under a heading of its own, such as the numbers a block is sized with.
+  for (const heading of [...new Set(ownFields.flatMap((field) => (field.section === undefined ? [] : [field.section])))]) {
+    result.push({ packId: 'core', title: heading, fields: ownFields.filter((field) => field.section === heading) })
+  }
   for (const { pack, fields } of added) {
     const fresh = notShownYet(fields)
     if (fresh.length === 0) continue

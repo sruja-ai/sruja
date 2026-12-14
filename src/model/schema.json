@@ -594,6 +594,13 @@
           ],
           "minimum": 0
         },
+        "latencyTargetMs": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
         "retries": {
           "type": "integer",
           "minimum": 0
@@ -620,6 +627,30 @@
         },
         "autoscaling": {
           "type": "boolean"
+        },
+        "requestsPerSecond": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "availabilityTarget": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "access": {
+          "type": "string",
+          "enum": [
+            "",
+            "open",
+            "account",
+            "internal"
+          ]
         }
       }
     },
@@ -637,6 +668,38 @@
         },
         "stateful": {
           "type": "boolean"
+        },
+        "dataSizeGb": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "availabilityTarget": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "access": {
+          "type": "string",
+          "enum": [
+            "",
+            "open",
+            "account",
+            "internal"
+          ]
+        },
+        "tenancy": {
+          "type": "string",
+          "enum": [
+            "",
+            "single-tenant",
+            "multi-tenant"
+          ]
         }
       }
     },
@@ -651,6 +714,38 @@
         },
         "rebuildable": {
           "type": "boolean"
+        },
+        "dataSizeGb": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "availabilityTarget": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "access": {
+          "type": "string",
+          "enum": [
+            "",
+            "open",
+            "account",
+            "internal"
+          ]
+        },
+        "tenancy": {
+          "type": "string",
+          "enum": [
+            "",
+            "single-tenant",
+            "multi-tenant"
+          ]
         }
       }
     },
@@ -669,6 +764,38 @@
             "null"
           ],
           "minimum": 1
+        },
+        "dataSizeGb": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "availabilityTarget": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "access": {
+          "type": "string",
+          "enum": [
+            "",
+            "open",
+            "account",
+            "internal"
+          ]
+        },
+        "tenancy": {
+          "type": "string",
+          "enum": [
+            "",
+            "single-tenant",
+            "multi-tenant"
+          ]
         }
       }
     },
@@ -683,6 +810,30 @@
         },
         "deadLetter": {
           "type": "boolean"
+        },
+        "dataSizeGb": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "availabilityTarget": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "access": {
+          "type": "string",
+          "enum": [
+            "",
+            "open",
+            "account",
+            "internal"
+          ]
         }
       }
     },
@@ -694,6 +845,21 @@
         "instances": {
           "type": "integer",
           "minimum": 1
+        },
+        "requestsPerSecond": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "availabilityTarget": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
         }
       }
     },
