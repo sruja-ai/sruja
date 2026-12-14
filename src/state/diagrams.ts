@@ -135,17 +135,28 @@ const NOTHING_SAVED: Saved = { version: 2, open: null, prefs: {}, diagrams: [] }
 
 const read = (): Saved => loadSaved(storage()).saved ?? NOTHING_SAVED
 
+function heldRef(diagramId: string, store: StorageLike): FileRef | null {
+  const ref = fileOf(diagramId, store)
+  if (!ref) return null
+  const provider = providerOf(ref.provider)
+  if (provider?.holds && !provider.holds(ref)) {
+    forgetFile(diagramId, store)
+    return null
+  }
+  return ref
+}
+
 /**
  * The linked file that covers `id`, and the diagram (`owner`) that owns that link. A diagram with
  * its own link returns itself; an inner diagram reached through a block inherits the first linked
  * diagram whose bundle contains it, so saving writes the whole bundle back under its owner.
  */
 export function linkedFileFor(saved: Saved, id: string, store: StorageLike): { owner: string; ref: FileRef } | null {
-  const own = fileOf(id, store)
+  const own = heldRef(id, store)
   if (own) return { owner: id, ref: own }
   for (const diagram of saved.diagrams) {
     if (diagram.id === id) continue
-    const ref = fileOf(diagram.id, store)
+    const ref = heldRef(diagram.id, store)
     if (ref && linkedDiagrams(saved, diagram.id).some((item) => item.id === id)) {
       return { owner: diagram.id, ref }
     }

@@ -30,6 +30,8 @@ export function localFileProvider(pickers: Pickers = globalThis as unknown as Pi
 
     available: () => typeof pickers.showOpenFilePicker === 'function' && typeof pickers.showSaveFilePicker === 'function',
 
+    holds: (ref) => handles.has(ref.id),
+
     async open(): Promise<Opened> {
       if (typeof pickers.showOpenFilePicker !== 'function') return { ok: false, problem: 'unknown' }
       try {

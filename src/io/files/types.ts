@@ -20,6 +20,8 @@ export type FileProvider = {
   /** As said in a sentence: "this computer", "Google Drive". */
   label: string
   available: () => boolean
+  /** Whether this provider still holds the in-memory handle needed to write `ref` back. Omitted when refs survive a reload. */
+  holds?: (ref: FileRef) => boolean
   open: () => Promise<Opened>
   save: (ref: FileRef, text: string, force?: boolean) => Promise<Written>
   saveAs: (suggested: string, text: string) => Promise<Written>

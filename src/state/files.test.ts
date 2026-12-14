@@ -4,6 +4,7 @@ import type { StorageLike } from '../io/storage.ts'
 import * as driveProviderMod from '../io/files/driveProvider.ts'
 import { updateDriveFile } from '../io/files/googleDrive.ts'
 import { fileOf, noteFile } from '../io/files/links.ts'
+import { localFileProvider } from '../io/files/localFile.ts'
 import { useProviders } from '../io/files/providers.ts'
 import type { FileProvider, FileRef, Opened, Written } from '../io/files/types.ts'
 import { model, node } from '../testing/fixtures.ts'
@@ -423,5 +424,21 @@ describe('opening and saving diagrams through a file provider', () => {
       tone: 'error',
       message: '"orders.json" could not be found on Google Drive with the account signed in. Sign in with the account that has it, or choose "Save to Google Drive…" to keep a new copy there.',
     })
+  })
+
+  it('drops a stale local file ref after reload when a fresh localFileProvider no longer holds its handle', async () => {
+    await now().importModel(model([node('svc1', 'service')]), 'Orders')
+    const firstId = now().id
+    await now().importModel(model([node('db1', 'database')]), 'Other')
+    const staleRef: FileRef = { provider: 'local', id: 'lost-on-reload', name: 'orders.json', version: '1000' }
+    noteFile(firstId, staleRef, storage)
+
+    // Simulate a page reload: a fresh localFileProvider starts with an empty handle map.
+    useProviders([localFileProvider({})])
+
+    await now().open(firstId)
+
+    expect(now().file).toBeNull()
+    expect(fileOf(firstId, storage)).toBeNull()
   })
 })

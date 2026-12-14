@@ -104,7 +104,9 @@ describe('the local file provider', () => {
       showSaveFilePicker: async () => fakeHandle('a.json', '').handle,
     })
 
-    const result = await provider.save({ provider: 'local', id: 'missing-after-reload', name: 'orders.json', version: '1000' }, '{}')
+    const stale = { provider: 'local' as const, id: 'missing-after-reload', name: 'orders.json', version: '1000' }
+    expect(provider.holds?.(stale)).toBe(false)
+    const result = await provider.save(stale, '{}')
     expect(result).toEqual({ ok: false, problem: 'gone' })
   })
 
