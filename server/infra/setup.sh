@@ -77,12 +77,30 @@ gcloud firestore fields ttls update expireAt \
   --enable-ttl \
   --project="${PROJECT_ID}" \
   --async || true
-# Team and owned links go away when their year (or chosen life) is up. Same field name, different collection.
-gcloud firestore fields ttls update expireAt \
+# Team and owned links go away when their year (or chosen life) is up. The field is `expiresAt` on `shares` — not
+# the rate limiter's `expireAt`. A TTL that names a field nobody writes never deletes anything.
+gcloud firestore fields ttls update expiresAt \
   --collection-group=shares \
   --enable-ttl \
   --project="${PROJECT_ID}" \
   --async || true
+# The team diagram is one JSON string and must not be indexed field-by-field (Firestore allows at most 40,000 index
+# entries per document).
+gcloud firestore indexes fields update diagramJson \
+  --collection-group=shares \
+  --disable-indexes \
+  --project="${PROJECT_ID}" \
+  --async || true
+
+say "Firestore rules: deny every client (only Cloud Run writes)"
+# The rules file is applied with the Firebase CLI or console; print the path so the owner cannot miss it.
+echo "Apply server/firestore.rules (deny all) in the Firebase console or with:"
+echo "  firebase deploy --only firestore:rules --project=${PROJECT_ID}"
+if command -v firebase >/dev/null 2>&1; then
+  firebase deploy --only firestore:rules --project="${PROJECT_ID}" --non-interactive || {
+    echo "firebase deploy did not run. Apply server/firestore.rules by hand."
+  }
+fi
 
 say "Service account ${ACCOUNT}"
 if gcloud iam service-accounts describe "${ACCOUNT}@${PROJECT_ID}.iam.gserviceaccount.com" --project="${PROJECT_ID}" >/dev/null 2>&1; then

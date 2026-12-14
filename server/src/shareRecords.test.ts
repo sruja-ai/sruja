@@ -13,7 +13,7 @@ const noted = on ? 'against the emulator' : 'skipped: FIRESTORE_EMULATOR_HOST is
 
 const MADE = new Date(Date.UTC(2026, 11, 12, 9, 30))
 
-function aShare(over: Partial<ShareRecord> = {}): ShareRecord {
+function aShare(over: Partial<Omit<ShareRecord, 'id'>> = {}): Omit<ShareRecord, 'id'> {
   return {
     ownerUid: 'user-1',
     mode: 'link',
@@ -37,6 +37,7 @@ describe(`share records ${noted}`, () => {
     await store.put(id, record)
     const back = await store.get(id)
 
+    expect(back?.id).toBe(id)
     expect(back?.ownerUid).toBe('user-1')
     expect(back?.mode).toBe('link')
     expect(back?.title).toBe('Checkout')
@@ -50,7 +51,7 @@ describe(`share records ${noted}`, () => {
     const store = shareRecords(db)
     const id = `ttl-${Date.now()}`
 
-    await store.put(id, aShare({ mode: 'team', teamDomain: 'example.com', diagram: { blocks: [] } }))
+    await store.put(id, aShare({ mode: 'team', teamDomain: 'example.com', diagramJson: '{"blocks":[]}' }))
     const kept = await db.collection('shares').doc(id).get()
     const data = kept.data() ?? {}
     const expireAt = data.expiresAt as Timestamp | string | Date | undefined
@@ -62,18 +63,20 @@ describe(`share records ${noted}`, () => {
     await db.terminate()
   })
 
-  it.runIf(on)('holds a team diagram the server can read', async () => {
+  it.runIf(on)('holds a team diagram as one JSON string the server can read', async () => {
     const db = new Firestore({ projectId: 'sruja-share-test' })
     const store = shareRecords(db)
     const id = `team-${Date.now()}`
     const diagram = { name: 'Checkout', blocks: [{ id: 'b1' }] }
+    const diagramJson = JSON.stringify(diagram)
 
-    await store.put(id, aShare({ mode: 'team', teamDomain: 'example.com', days: 90, diagram }))
+    await store.put(id, aShare({ mode: 'team', teamDomain: 'example.com', days: 90, diagramJson }))
     const back = await store.get(id)
 
     expect(back?.mode).toBe('team')
     expect(back?.teamDomain).toBe('example.com')
-    expect(back?.diagram).toEqual(diagram)
+    expect(back?.diagramJson).toBe(diagramJson)
+    expect(JSON.parse(back!.diagramJson!)).toEqual(diagram)
     await db.terminate()
   })
 
@@ -88,6 +91,8 @@ describe(`share records ${noted}`, () => {
 
     const mine = await store.listFor(owner)
     expect(mine).toHaveLength(2)
+    expect(mine[0]!.id.startsWith('mine-')).toBe(true)
+    expect(mine[0]!.title).toBe('Checkout')
     expect(mine[0]!.expiresAt.getTime()).toBeLessThan(mine[1]!.expiresAt.getTime())
     await db.terminate()
   })
