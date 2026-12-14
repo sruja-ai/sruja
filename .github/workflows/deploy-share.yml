@@ -10,6 +10,9 @@ on:
       - 'server/**'
       - 'src/io/shareProtocol.ts'
       - '.github/workflows/deploy-share.yml'
+  # So the variables it reads (Turnstile site key, SHARE_SERVICE_URL, a new region) can be applied
+  # without a code change: run it by hand from the Actions tab.
+  workflow_dispatch:
 
 concurrency:
   group: deploy-share
