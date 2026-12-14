@@ -189,6 +189,6 @@ describe('the two modes', () => {
     expect(team).toContain('share-title')
     expect(team).toContain('share-days')
     expect(team).toContain('90 days')
-    expect(team).toContain('Every update starts the clock again')
+    expect(team).toContain('90 days by default')
   })
 })

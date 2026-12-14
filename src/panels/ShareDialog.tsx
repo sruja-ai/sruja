@@ -112,7 +112,7 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
               </select>
             </label>
             <p className="share__note">
-              Team links last 90 days by default. Every update starts the clock again. Your team is the Workspace you signed in to.
+              Team links last 90 days by default. Your team is the Workspace you signed in to.
             </p>
           </div>
         )}
