@@ -38,7 +38,7 @@
 
 **Files:** `server/src/session.ts`, `server/src/session.test.ts`, `server/src/main.ts`
 
-- [ ] Implement `POST /me/session` on the share service. Both tokens are required and are **not** the same thing:
+- [x] Implement `POST /me/session` on the share service. Both tokens are required and are **not** the same thing:
   - `Authorization: Bearer <Firebase ID token>` — who is calling. Come from the **Firebase** sign-in (separate from Drive's Google sign-in in spec 18 §1). The app calls this endpoint immediately after the Firebase popup returns, so the Google credential is still in hand.
   - Body: `{ "googleIdToken": "<Google ID token>" }` from `GoogleAuthProvider.credentialFromResult(result).idToken` — **not** a Drive access token (the Drive client never gets an ID token).
   - Verify the Google ID token with `google-auth-library` against Google's JWKS. Audience is the OAuth client id of **Firebase's Google provider**, not the Drive client id.
@@ -46,8 +46,8 @@
   - Copy `hd` from the **verified** Google token only into a Firebase custom claim `{ hd: string }` / `{}` on **that caller**.
   - Answer `{ "uid": "…", "hd": "example.com" | null }` or an error word (`word` for a bad or mismatched token).
 - [ ] **After the call, the app must refresh the Firebase ID token** (`getIdToken(true)`), because `setCustomUserClaims` only appears in the **next** token. Without that refresh, the first team action right after sign-in is refused. Task 5 wires this; Task 7's smoke covers it.
-- [ ] **Why not an Auth blocking function.** Blocking functions need a second Cloud Functions product and another deploy path. `POST /me/session` lives on the service we already run, is testable in CI, and also only runs at sign-in — so it does not avoid a stale `hd` either. Stale claims are handled by the `auth_time` check in Task 2, not by the choice of hook.
-- [ ] Unit-test with a fake verifier and a fake Admin Auth: `hd` copied onto the caller only; a Google `sub` that is not the caller's `providerData.uid` is refused; a personal account gets no `hd`; a tampered token is refused; a missing Firebase bearer is refused.
+- [x] **Why not an Auth blocking function.** Blocking functions need a second Cloud Functions product and another deploy path. `POST /me/session` lives on the service we already run, is testable in CI, and also only runs at sign-in — so it does not avoid a stale `hd` either. Stale claims are handled by the `auth_time` check in Task 2, not by the choice of hook.
+- [x] Unit-test with a fake verifier and a fake Admin Auth: `hd` copied onto the caller only; a Google `sub` that is not the caller's `providerData.uid` is refused; a personal account gets no `hd`; a tampered token is refused; a missing Firebase bearer is refused.
 
 **Done when:** a signed-in Google Workspace user has `hd` on their Firebase user; a personal Gmail user does not; no code path matches by email or creates a user.
 

@@ -7,6 +7,8 @@ import type { Env } from './service.ts'
 import { gcsStore } from './gcsStore.ts'
 import { firestoreLimiter } from './firestoreLimiter.ts'
 import { addressOf, toRequest, writeResponse } from './nodeAdapter.ts'
+import { startSession } from './session.ts'
+import { sessionDeps } from './firebaseSession.ts'
 
 /*
  * The share service on Cloud Run: one process, one bucket, and the Firestore count that keeps one address to twenty
@@ -35,6 +37,10 @@ if (!hashKey && !onlyThisMachine) {
   process.exit(1)
 }
 
+// Firebase's Google provider client id: the audience of the Google ID token the session takes. Not the Drive client.
+const googleClientId = process.env.GOOGLE_CLIENT_ID ?? ''
+const session = googleClientId ? sessionDeps(googleClientId, process.env.GOOGLE_CLIENT_SECRET) : null
+
 const port = Number(process.env.PORT ?? 8080)
 const env: Omit<Env, 'clientAddress'> = {
   SHARES: gcsStore(new Storage().bucket(bucketName)),
@@ -45,12 +51,56 @@ const env: Omit<Env, 'clientAddress'> = {
   TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY,
 }
 
+/** On everything the service gives, so nothing it gives is taken for a page. */
+const keptFromShowing = { 'X-Content-Type-Options': 'nosniff' }
+
+function corsFor(req: { headers: { origin?: string | string[] } }): Record<string, string> {
+  const origin = req.headers.origin
+  const one = Array.isArray(origin) ? origin[0] : origin
+  const allowedNow = (allowed.split(',').some((named) => named.trim() === one) && one) || ''
+  return { Vary: 'Origin', ...(allowedNow ? { 'Access-Control-Allow-Origin': allowedNow } : {}) }
+}
+
 const server = createServer((req, res) => {
   void (async () => {
     if (req.method === 'GET' && req.url === '/healthz') {
       res.statusCode = 200
       res.setHeader('Content-Type', 'text/plain')
       res.end('ok')
+      return
+    }
+
+    // A browser asks what it may do before it sends the session post.
+    if (req.url === '/me/session') {
+      const cors = corsFor(req)
+      if (req.method === 'OPTIONS') {
+        res.statusCode = 204
+        for (const [name, value] of Object.entries({ ...keptFromShowing, ...cors, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Max-Age': '86400' })) {
+          res.setHeader(name, value)
+        }
+        res.end()
+        return
+      }
+      const reply = (status: number, body: Record<string, unknown>) => {
+        res.statusCode = status
+        for (const [name, value] of Object.entries({ ...keptFromShowing, ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })) {
+          res.setHeader(name, value)
+        }
+        res.end(JSON.stringify(body))
+      }
+      if (req.method !== 'POST' || !session) {
+        reply(404, { error: 'unknown' })
+        return
+      }
+      const request = toRequest(req)
+      const body = (await request.json().catch(() => null)) as { googleIdToken?: string } | null
+      const bearer = (request.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '') || null
+      const back = await startSession({ bearer, googleIdToken: body?.googleIdToken }, session)
+      if (!back.ok) {
+        reply(400, { error: back.error })
+        return
+      }
+      reply(200, back.value)
       return
     }
 
