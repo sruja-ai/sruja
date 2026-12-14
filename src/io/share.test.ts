@@ -238,3 +238,20 @@ describe('what is said when nothing came of it', () => {
     expect(whyNot('no-answer', 'open')).toBe('The share service did not answer. Try the link again in a moment.')
   })
 })
+
+describe('Safari compatibility in share requests', () => {
+  it('sets a timeout signal even where AbortSignal.timeout is absent (Safari before 17.4)', async () => {
+    const savedTimeout = AbortSignal.timeout
+    Object.defineProperty(AbortSignal, 'timeout', { value: undefined, configurable: true })
+    try {
+      const asked = line(() => json(200, { turnstile: null, maxBytes: 500_000, days: 365 }))
+
+      const reply = await askShareService()
+
+      expect(reply).toEqual({ ok: true, value: { turnstile: null, maxBytes: 500_000, days: 365 } })
+      expect(asked[0]?.signal).toBeInstanceOf(AbortSignal)
+    } finally {
+      Object.defineProperty(AbortSignal, 'timeout', { value: savedTimeout, configurable: true })
+    }
+  })
+})

@@ -93,15 +93,15 @@ function handWritten(css: string, sheet: string): string[] {
 }
 
 /** What the sheets allow of a window's width, and of the canvas's own. */
-const WIDTHS = ['560', '720', '900', '980', '1180']
+const WIDTHS = ['560', '600', '720', '900', '980', '1180']
 
-/** A rule about a width that is not written the one way, or is not one of the widths. */
+/** A rule about a width that is not written the one way, or is not one of the widths. A rule about the pointer is not about a width. */
 function otherWidths(css: string, sheet: string): string[] {
   const found: string[] = []
   for (const [, kind, condition] of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/@(media|container)\s+([^{]+)\{/g)) {
     const rule = (condition ?? '').trim()
     const asked = /\(width < (\d+)px\)/.exec(rule)
-    if (rule === '(prefers-reduced-motion: reduce)') continue
+    if (rule === '(prefers-reduced-motion: reduce)' || rule === '(pointer: coarse)') continue
     if (asked && WIDTHS.includes(asked[1]!) && (kind === 'media') === (asked[1] !== '560')) continue
     found.push(`${sheet}: @${kind} ${rule}`)
   }

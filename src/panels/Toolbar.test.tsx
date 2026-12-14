@@ -72,4 +72,27 @@ describe('the top bar', () => {
     shareServiceIs('')
     expect(rowLabels(renderToStaticMarkup(<Toolbar />))).not.toContain('Share')
   })
+
+  it('hides editing tools in view-friendly mode and offers a clear switch into editing', () => {
+    useUi.setState({ viewOnly: true })
+    const html = renderToStaticMarkup(<Toolbar />)
+    const bar = barButtons(html)
+
+    expect(bar).toEqual(['Diagrams', 'Present a scenario', 'Review panel', 'Edit diagram', 'More'])
+    // The bar says it is for looking, since under 600 wide its rows depend on it.
+    expect(html).toMatch(/<header class="topbar topbar--viewing">/)
+  })
+
+  it('offers a switch back to view-friendly mode while editing on a phone-sized window', () => {
+    vi.stubGlobal('window', { matchMedia: (query: string) => ({ matches: query === '(max-width: 599px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }) })
+    try {
+      useUi.setState({ viewOnly: false })
+      const bar = barButtons(renderToStaticMarkup(<Toolbar />))
+
+      expect(bar).toContain('Undo')
+      expect(bar).toContain('View only')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })

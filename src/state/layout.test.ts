@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { noRoomForPanels, paletteLooks } from './layout.ts'
+import { noRoomForPanels, paletteLooks, phoneWindow } from './layout.ts'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -16,6 +16,21 @@ describe('whether the window has room for both panels', () => {
     // The window was made narrower in the meantime.
     windowNarrow(true)
     expect(noRoomForPanels()).toBe(true)
+  })
+})
+
+describe('whether the window is phone-sized', () => {
+  it('asks whether the window is under 600 wide', () => {
+    const queries: string[] = []
+    vi.stubGlobal('window', {
+      matchMedia: (query: string) => {
+        queries.push(query)
+        return { matches: query === '(max-width: 599px)' }
+      },
+    })
+
+    expect(phoneWindow()).toBe(true)
+    expect(queries).toEqual(['(max-width: 599px)'])
   })
 })
 

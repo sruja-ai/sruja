@@ -3,7 +3,7 @@ import type { ReactFlowInstance } from '@xyflow/react'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { fitWhole, followFromOpening, inCanvas, keepWhole, revealTarget, roomAtTheFoot, shiftToShow, standOf } from './focus.ts'
+import { fitWhole, followFromOpening, inCanvas, keepWhole, revealTarget, roomAtTheFoot, roomForWindow, shiftToShow, standOf } from './focus.ts'
 
 /*
  * The room a fit leaves at the foot of the canvas, and how far the view moves to show a block that
@@ -32,6 +32,13 @@ describe('room at the foot of the canvas', () => {
     expect(roomAtTheFoot(80, 60)).toBe(80)
     expect(roomAtTheFoot({ top: 64, right: 80, bottom: 260, left: 80 }, 138)).toEqual({ top: 64, right: 80, bottom: 260, left: 80 })
     expect(roomAtTheFoot(undefined, 138)).toBeUndefined()
+  })
+
+  it('trims the side margins on a phone-sized window so the diagram is not shrunk to a postage stamp', () => {
+    expect(roomForWindow(80, false)).toBe(80)
+    expect(roomForWindow(80, true)).toEqual({ top: 56, right: 16, bottom: 24, left: 16 })
+    // What stands at the foot of the canvas is still given room above it.
+    expect(roomAtTheFoot(roomForWindow(80, true), 74)).toEqual({ top: 56, right: 16, bottom: 74, left: 16 })
   })
 })
 

@@ -7,6 +7,7 @@ import type { Model } from '../model/types.ts'
 import { askedAbout, askedKey } from '../rules/engine.ts'
 import { openExample } from '../state/examples.ts'
 import type { Sample } from '../state/examples.ts'
+import { phoneWindow } from '../state/layout.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import type { BadgeTarget } from '../state/ui.ts'
@@ -93,12 +94,21 @@ export function roomAtTheFoot(padding: FitViewOptions['padding'], stand: number)
 }
 
 /**
+ * Trims the large desktop margins on a phone-sized window so a fitted diagram fills the width instead of shrinking behind
+ * 160px of side padding. Keeps room at the top for the play button and at the bottom for the controls.
+ */
+export function roomForWindow(padding: FitViewOptions['padding'], phone: boolean): FitViewOptions['padding'] {
+  if (!phone || typeof padding !== 'number') return padding
+  return { top: Math.min(padding, 56), right: Math.min(padding, 16), bottom: Math.min(padding, 24), left: Math.min(padding, 16) }
+}
+
+/**
  * The padding of a fit, with room left along the bottom for what stands at the foot of the canvas
- * while any of it is showing, so nothing a fit brings into view ends behind it. While nothing
- * stands there, or where more room is already left, the padding is as given.
+ * while any of it is showing, so nothing a fit brings into view ends behind it. On a phone-sized
+ * window the side margins are trimmed so the diagram stays readable.
  */
 export function withFootRoom(padding: FitViewOptions['padding']): FitViewOptions['padding'] {
-  return roomAtTheFoot(padding, footStand())
+  return roomAtTheFoot(roomForWindow(padding, phoneWindow()), footStand())
 }
 
 /** The blocks named that are behind the legend at the foot of the canvas. Nothing while it is off. */

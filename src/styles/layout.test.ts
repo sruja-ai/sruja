@@ -9,6 +9,43 @@ import { describe, expect, it } from 'vitest'
 const [sheet] = Object.values(
   import.meta.glob<string>(['./app.css'], { eager: true, query: '?raw', import: 'default' }),
 )
+const allSheets = import.meta.glob<string>(['./app.css', './base.css', './tokens.css', '../panels/panels.css', '../canvas/canvas.css'], {
+  eager: true,
+  query: '?raw',
+  import: 'default',
+})
+const app = allSheets['./app.css'] ?? ''
+const base = allSheets['./base.css'] ?? ''
+const tokens = allSheets['./tokens.css'] ?? ''
+
+const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** What a rule says, from wherever it is written in a sheet. Nothing, where the sheet has no such rule. */
+const ruleOf = (css: string, selector: string): string => css.match(new RegExp(`(?:^|\\n)\\s*${escaped(selector)}\\s*\\{[^}]*\\}`))?.[0] ?? ''
+
+/** What the one rule says that lists these selectors, in this order. Nothing, where the sheet has no such rule. */
+const ruleListing = (css: string, selectors: readonly string[]): string =>
+  css.match(new RegExp(`(?:^|\\n)\\s*${selectors.map(escaped).join(',\\s*')}\\s*\\{[^}]*\\}`))?.[0] ?? ''
+
+/** The first rule of the app in a sheet, as the app is named with both of its states. */
+const appOf = (css: string): string => ruleOf(css, '.app')
+
+/** What stands inside the at-rule that holds `selector`, such as a rule for a width of the window. Nothing, where the sheet has no such rule. */
+function block(css: string, at: string, selector: string): string {
+  for (const match of css.matchAll(new RegExp(`${escaped(at)}\\s*\\{`, 'g'))) {
+    let depth = 0
+    for (let atChar = match.index + match[0].length - 1; atChar < css.length; atChar++) {
+      if (css[atChar] === '{') depth++
+      if (css[atChar] === '}' && --depth === 0) {
+        const found = css.slice(match.index, atChar)
+        // The comments of a block are left out, so that a selector named in one is not taken for a rule.
+        if (found.replace(/\/\*[\s\S]*?\*\//g, '').includes(selector)) return found
+        break
+      }
+    }
+  }
+  return ''
+}
 
 const body = sheet?.match(/\.app__body\s*\{[^}]*\}/)?.[0] ?? ''
 
@@ -62,6 +99,86 @@ describe('the layout of the app shell', () => {
 
     expect(lines(2)).toBeDefined()
     expect(narrow?.match(/-webkit-line-clamp:\s*3;/)).not.toBeNull()
+  })
+
+  it('under 980, gives the shell three rows for a bar that wraps, and makes the bar wrap', () => {
+    // Found in WebKit on 14 December, with this block lost from the sheet: the bar kept its one row, the name of the diagram was
+    // written under the buttons beside it, and the canvas had no more height than the bar left it.
+    const narrow = block(app, '@media (width < 980px)', '.topbar')
+    expect(appOf(narrow)).toMatch(/grid-template-rows:\s*auto minmax\(0, 1fr\) auto;/)
+    expect(ruleOf(narrow, '.topbar')).toMatch(/flex-wrap:\s*wrap;/)
+  })
+
+  it('keeps the app the width of the window in WebKit, whatever the least width of the bar', () => {
+    // An auto column is never narrower than the least width of what stands in it, and WebKit, the engine of Safari, took the
+    // bar's least width as its name and its buttons together, though the bar is made to wrap. The whole app was 461 wide in a
+    // window 375 wide, with the right of the canvas cut off.
+    expect(appOf(app)).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\);/)
+    expect(ruleOf(app, '.topbar')).toMatch(/min-width:\s*0;/)
+  })
+
+  it('under 600, keeps every sheet of the bar and the review inside a phone-sized window', () => {
+    const phone = block(app, '@media (width < 600px)', '.topbar .popover')
+    expect(ruleOf(phone, '.topbar')).toMatch(/position:\s*relative;/)
+    expect(ruleOf(phone, '.topbar .popover-anchor')).toMatch(/position:\s*static;/)
+    // A sheet is the bar less a margin at each side, from whatever button it came, and ends above the foot of the window.
+    const popover = ruleOf(phone, '.topbar .popover')
+    expect(popover).toMatch(/left:\s*var\(--space-12\);/)
+    expect(popover).toMatch(/right:\s*var\(--space-12\);/)
+    expect(popover).toMatch(/width:\s*auto;/)
+    expect(popover).toMatch(/max-height:\s*calc\(100dvh - 100% - var\(--space-20\)\);/)
+    // The review is the window wide, and covers the canvas. It is named with what holds it, for the panel's own sheet is read
+    // after this one and sets its width; and it is taken out of the third track, where it was one pixel wide.
+    const review = ruleOf(phone, '.app__body > .inspector')
+    expect(review).toMatch(/grid-column:\s*auto;/)
+    expect(review).toMatch(/left:\s*0;/)
+    expect(review).toMatch(/right:\s*0;/)
+    expect(review).toMatch(/width:\s*auto;/)
+    // The buttons never shrink and stand at the right of their row. While the diagram is only looked at, the name takes what is
+    // left of the row and is cut short; WebKit does not count the room between the two when it decides whether they fit.
+    expect(ruleOf(phone, '.topbar__actions')).toMatch(/margin-left:\s*auto;/)
+    expect(ruleOf(phone, '.topbar--viewing')).toMatch(/flex-wrap:\s*nowrap;/)
+    expect(ruleOf(phone, '.topbar--viewing .topbar__brand')).toMatch(/flex:\s*1 1 0;/)
+    expect(ruleOf(phone, '.topbar--viewing .topbar__brand .popover-anchor')).toMatch(/min-width:\s*0;/)
+    expect(ruleOf(phone, '.topbar--viewing .topbar__diagram')).toMatch(/max-width:\s*100%;/)
+  })
+
+  it('where a finger is the pointer, makes every control 44 on a side', () => {
+    const touch = block(tokens, '@media (pointer: coarse)', ':root')
+    for (const height of ['--control-s', '--control-m', '--control-l']) expect(touch).toMatch(new RegExp(`${height}:\\s*44px;`))
+
+    const coarse = block(app, '@media (pointer: coarse)', '.statusbar')
+    // The buttons and links of the line under the canvas. None of them is made to be shown: the way to the source stays left out
+    // where the line is short.
+    const line = ruleListing(coarse, ['.statusbar__link', '.statusbar__toggle', '.statusbar__count', '.statusbar__overlaps'])
+    expect(line).toMatch(/min-width:\s*var\(--space-44\);/)
+    expect(line).toMatch(/min-height:\s*var\(--space-44\);/)
+    expect(line).not.toMatch(/display:/)
+    expect(ruleOf(coarse, '.statusbar')).toMatch(/min-height:\s*var\(--space-44\);/)
+    expect(ruleListing(coarse, ['.more__row', '.more__back', '.diagrams__row', '.diagrams__open', '.palette__item'])).toMatch(/min-height:\s*var\(--space-44\);/)
+    // The keys of the tools are no use without a keyboard, and what a button says on hover stays after a tap.
+    expect(ruleOf(coarse, '.statusbar__hint--quiet')).toMatch(/display:\s*none;/)
+    expect(ruleOf(coarse, '.icon-button::after')).toMatch(/display:\s*none;/)
+    // iOS Safari zooms the page in on a field whose words are under 16 pixels. The fields are drawn by the panels' sheet.
+    const panels = block(allSheets['../panels/panels.css'] ?? '', '@media (pointer: coarse)', '.text-input')
+    expect(ruleListing(panels, ['.text-input', 'textarea', 'select'])).toMatch(/font-size:\s*var\(--text-2xl\);/)
+  })
+
+  it('writes for Safari what it reads only with its own name, and measures a sheet by the window as it is', () => {
+    // Every user-select in the sheets has its WebKit name beside it.
+    for (const [name, css] of Object.entries(allSheets)) {
+      for (const [, declarations] of (css ?? '').matchAll(/\{([^{}]*)\}/g)) {
+        if (/(^|;|\s)user-select:/.test(declarations ?? '')) expect(declarations, name).toMatch(/-webkit-user-select:/)
+      }
+    }
+    // In iOS Safari 100vh is the window with the browser's bars put away, so a long sheet ended under them.
+    expect(app).toMatch(/\n\.popover\s*\{[^}]*max-height:\s*calc\(100dvh - 70px\);/)
+    // A sheet that asks something is never taller than the window, or its buttons stand below it.
+    const card = ruleOf(app, '.dialog__card')
+    expect(card).toMatch(/max-height:\s*calc\(100dvh - var\(--space-48\)\);/)
+    expect(card).toMatch(/overflow-y:\s*auto;/)
+    // A control is tapped without the wait for a second tap.
+    expect(base).toMatch(/\[role='button'\]\s*\{[^}]*touch-action:\s*manipulation;/)
   })
 
   it('lets the status line go on to a second row where it is too short, instead of writing its sides over each other', () => {

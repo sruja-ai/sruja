@@ -185,7 +185,7 @@ async function carryOut(action: MenuAction, flow: ReactFlowInstance, at: MenuAt)
 
 /** Pastes at a point of the screen. The system clipboard is read when it can be, which the browser asks permission for itself. */
 async function pasteHere(at: { x: number; y: number }, flow: ReactFlowInstance): Promise<void> {
-  const onSystem = await navigator.clipboard?.readText().catch(() => null)
+  const onSystem = await navigator.clipboard?.readText?.().catch(() => null)
   const clipboard = clipboardToPaste(onSystem ?? null, copiedInTab.current())
   if (!clipboard) {
     useUi.getState().toast('info', 'Nothing to paste. Copy a block first.')
