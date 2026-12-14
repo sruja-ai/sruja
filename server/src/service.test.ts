@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeShareService } from '../../src/testing/shareService.ts'
-import { answer } from './service.ts'
+import { answer, signInIsFresh } from './service.ts'
 import type { Env } from './service.ts'
 
 /*
@@ -351,7 +351,7 @@ describe('who may use the service', () => {
     expect(Object.fromEntries([...asked.headers].filter(([name]) => name.startsWith('access-control-')))).toEqual({
       'access-control-allow-origin': 'https://sruja.ai',
       'access-control-allow-methods': 'GET, PUT, DELETE, OPTIONS',
-      'access-control-allow-headers': 'Content-Type, X-Sruja-Edit, X-Sruja-Proof',
+      'access-control-allow-headers': 'Content-Type, Authorization, X-Sruja-Edit, X-Sruja-Proof',
       'access-control-max-age': '86400',
     })
   })
@@ -541,5 +541,131 @@ describe('what the service says of itself', () => {
     for (const path of ['/', '/s', '/s/', `/s/${ID}/more`, '/config/']) {
       expect((await call('GET', path)).status, path).toBe(404)
     }
+  })
+})
+
+describe('a signed-in owner', () => {
+  const who = { uid: 'user-1', hd: 'example.com', authTime: Math.floor(MADE / 1000) }
+  const signed = (over: Partial<typeof who> = {}): Env => ({
+    ...env,
+    verifyFirebase: async () => ({ ...who, ...over }),
+  })
+
+  it('is asked who they are, and a token that will not verify is a refusal', async () => {
+    const bad: Env = { ...env, verifyFirebase: async () => null }
+    const made = await call('PUT', `/s/${ID}`, { body: new Uint8Array(BYTES).buffer, headers: { Authorization: 'Bearer nope' } }, bad)
+
+    expect(made.status).toBe(401)
+    expect(await made.json()).toEqual({ error: 'word' })
+  })
+
+  it('can make a share without the word and without the check', async () => {
+    const settings: Env = {
+      ...signed(),
+      TURNSTILE_SITE_KEY: '0x4AAA',
+      TURNSTILE_SECRET_KEY: '0x4BBB',
+      ALLOWED_ORIGINS: 'https://sruja.ai',
+    }
+    const made = await put({ headers: { Authorization: 'Bearer firebase', Origin: 'https://sruja.ai' } }, settings)
+
+    expect(made.status).toBe(201)
+    expect(store.get(ID)?.customMetadata.owner).toBe('user-1')
+  })
+
+  it('is counted as their user id, not their address', async () => {
+    const keys: string[] = []
+    const settings = { ...signed(), UPLOADS: { limit: async ({ key }: { key: string }) => { keys.push(key); return { success: true } } } }
+
+    await put({ headers: { Authorization: 'Bearer firebase' } }, settings)
+
+    expect(keys).toEqual(['uid:user-1', ''])
+  })
+
+  it('can replace and stop a share they own without the word', async () => {
+    const settings = signed()
+    await put({ headers: { Authorization: 'Bearer firebase' } }, settings)
+
+    expect((await put({ headers: { Authorization: 'Bearer firebase' }, body: aSealOf(40) }, settings)).status).toBe(200)
+    expect((await call('DELETE', `/s/${ID}`, { headers: { Authorization: 'Bearer firebase' } }, settings)).status).toBe(204)
+  })
+
+  it('cannot stop a share someone else made', async () => {
+    await put()
+    const settings = signed({ uid: 'someone-else' })
+
+    expect((await call('DELETE', `/s/${ID}`, { headers: { Authorization: 'Bearer firebase' } }, settings)).status).toBe(403)
+  })
+
+  it('keeps the owner when the word alone replaces the share', async () => {
+    const settings = signed()
+    await put({ headers: { Authorization: 'Bearer firebase' } }, settings)
+
+    // The usual app path: only the word, no Firebase. The link must stay in My links.
+    expect((await put({}, env)).status).toBe(200)
+    expect(store.get(ID)?.customMetadata.owner).toBe('user-1')
+    expect(store.get(ID)?.customMetadata.edit).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  it('keeps the word when the owner replaces without it', async () => {
+    const settings = signed()
+    await put({ headers: { Authorization: 'Bearer firebase' } }, settings)
+    const edit = store.get(ID)?.customMetadata.edit
+
+    expect((await put({ headers: { Authorization: 'Bearer firebase' }, body: aSealOf(50) }, settings)).status).toBe(200)
+    expect(store.get(ID)?.customMetadata.edit).toBe(edit)
+  })
+
+  it('does not let another signed-in user take the ownership away', async () => {
+    await put({ headers: { Authorization: 'Bearer firebase' } }, signed())
+    const other = signed({ uid: 'user-2' })
+
+    // The word still replaces the share (as it always could), but the owner stays who made it.
+    const withWord = await put({ headers: { Authorization: 'Bearer firebase' }, body: aSealOf(50) }, other)
+    expect(withWord.status).toBe(200)
+    expect(store.get(ID)?.customMetadata.owner).toBe('user-1')
+
+    // Without the word, only the owner may change it.
+    const noWord = await call(
+      'PUT',
+      `/s/${ID}`,
+      { body: aSealOf(50), headers: { Authorization: 'Bearer firebase' } },
+      other,
+    )
+    expect(noWord.status).toBe(403)
+    expect(store.get(ID)?.customMetadata.owner).toBe('user-1')
+  })
+
+  it('takes only Google sign-in as an owner, not another provider', async () => {
+    const settings: Env = {
+      ...env,
+      verifyFirebase: async () => ({ uid: 'user-1', signInProvider: 'password' }),
+    }
+    const made = await put({ headers: { Authorization: 'Bearer firebase' } }, settings)
+
+    expect(made.status).toBe(401)
+    expect(store.size).toBe(0)
+  })
+})
+
+describe('how fresh a team sign-in must be', () => {
+  it('allows a sign-in within seven days and refuses an older one', async () => {
+    const now = MADE
+    expect(signInIsFresh({ uid: 'u', authTime: Math.floor((now - 6 * 24 * 60 * 60 * 1000) / 1000) }, now)).toBe(true)
+    expect(signInIsFresh({ uid: 'u', authTime: Math.floor((now - 8 * 24 * 60 * 60 * 1000) / 1000) }, now)).toBe(false)
+    expect(signInIsFresh({ uid: 'u' }, now)).toBe(false)
+  })
+})
+
+
+describe('the way the server is built', () => {
+  it('refuses an Authorization when verifyFirebase is not wired, and takes it when it is', async () => {
+    // This is the gap the production main.ts had: without verifyFirebase on Env, every signed-in request is refused.
+    const without: Env = { ...env, clientAddress: () => '203.0.113.7' }
+    const made = await put({ headers: { Authorization: 'Bearer firebase' } }, without)
+    expect(made.status).toBe(401)
+
+    const wired: Env = { ...without, verifyFirebase: async () => ({ uid: 'user-1', signInProvider: 'google.com', authTime: Math.floor(MADE / 1000) }) }
+    expect((await put({ headers: { Authorization: 'Bearer firebase' } }, wired)).status).toBe(201)
+    expect(store.get(ID)?.customMetadata.owner).toBe('user-1')
   })
 })

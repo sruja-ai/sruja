@@ -7,6 +7,9 @@ import type { Env } from './service.ts'
 import { gcsStore } from './gcsStore.ts'
 import { firestoreLimiter } from './firestoreLimiter.ts'
 import { addressOf, toRequest, writeResponse } from './nodeAdapter.ts'
+import { readToLimit } from './service.ts'
+import { startSession } from './session.ts'
+import { sessionDeps } from './firebaseSession.ts'
 
 /*
  * The share service on Cloud Run: one process, one bucket, and the Firestore count that keeps one address to twenty
@@ -35,6 +38,10 @@ if (!hashKey && !onlyThisMachine) {
   process.exit(1)
 }
 
+// Firebase's Google provider client id: the audience of the Google ID token the session takes. Not the Drive client.
+const googleClientId = process.env.GOOGLE_CLIENT_ID ?? ''
+const session = googleClientId ? sessionDeps(googleClientId) : null
+
 const port = Number(process.env.PORT ?? 8080)
 const env: Omit<Env, 'clientAddress'> = {
   SHARES: gcsStore(new Storage().bucket(bucketName)),
@@ -43,6 +50,18 @@ const env: Omit<Env, 'clientAddress'> = {
   SHARE_DAYS: process.env.SHARE_DAYS,
   TURNSTILE_SITE_KEY: process.env.TURNSTILE_SITE_KEY,
   TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY,
+  // Without this the owner path never runs: every Authorization is refused.
+  verifyFirebase: session?.verifyFirebase,
+}
+
+/** On everything the service gives, so nothing it gives is taken for a page. */
+const keptFromShowing = { 'X-Content-Type-Options': 'nosniff' }
+
+function corsFor(req: { headers: { origin?: string | string[] } }): Record<string, string> {
+  const origin = req.headers.origin
+  const one = Array.isArray(origin) ? origin[0] : origin
+  const allowedNow = (allowed.split(',').some((named) => named.trim() === one) && one) || ''
+  return { Vary: 'Origin', ...(allowedNow ? { 'Access-Control-Allow-Origin': allowedNow } : {}) }
 }
 
 const server = createServer((req, res) => {
@@ -51,6 +70,59 @@ const server = createServer((req, res) => {
       res.statusCode = 200
       res.setHeader('Content-Type', 'text/plain')
       res.end('ok')
+      return
+    }
+
+    // A browser asks what it may do before it sends the session post.
+    if (req.url === '/me/session') {
+      const cors = corsFor(req)
+      if (req.method === 'OPTIONS') {
+        res.statusCode = 204
+        for (const [name, value] of Object.entries({ ...keptFromShowing, ...cors, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Max-Age': '86400' })) {
+          res.setHeader(name, value)
+        }
+        res.end()
+        return
+      }
+      const reply = (status: number, body: Record<string, unknown>) => {
+        res.statusCode = status
+        for (const [name, value] of Object.entries({ ...keptFromShowing, ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })) {
+          res.setHeader(name, value)
+        }
+        res.end(JSON.stringify(body))
+      }
+      if (req.method !== 'POST' || !session) {
+        reply(404, { error: 'unknown' })
+        return
+      }
+      // Two tokens fit in a kilobyte. Refuse on Content-Length first, then read in pieces and stop past 16 kB so a
+      // large post is never fully pulled into memory (Cloud Run allows 32 MB).
+      const request = toRequest(req)
+      const said = Number(request.headers.get('Content-Length'))
+      if (said > 16 * 1024) {
+        reply(413, { error: 'size' })
+        return
+      }
+      const read = await readToLimit(request, 16 * 1024)
+      if (!read.ok) {
+        reply(read.reason === 'size' ? 413 : 400, { error: read.reason === 'size' ? 'size' : 'word' })
+        return
+      }
+      let body: { googleIdToken?: string } | null = null
+      try {
+        body = JSON.parse(new TextDecoder().decode(read.bytes)) as { googleIdToken?: string } | null
+      } catch {
+        reply(400, { error: 'word' })
+        return
+      }
+      const bearer = (request.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '') || null
+      const back = await startSession({ bearer, googleIdToken: body?.googleIdToken }, session)
+      if (!back.ok) {
+        // A token that does not verify is 401; the word is the same one the share routes use.
+        reply(401, { error: back.error })
+        return
+      }
+      reply(200, back.value)
       return
     }
 

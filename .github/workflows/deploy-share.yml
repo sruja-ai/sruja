@@ -65,6 +65,7 @@ jobs:
             ALLOWED_ORIGINS=${{ vars.ALLOWED_ORIGINS || 'https://sruja.ai,https://sruja-ai.github.io' }}
             SHARE_DAYS=${{ vars.SHARE_DAYS || '365' }}
             TURNSTILE_SITE_KEY=${{ vars.TURNSTILE_SITE_KEY }}
+            GOOGLE_CLIENT_ID=${{ vars.GOOGLE_CLIENT_ID }}
           secrets: |
             TURNSTILE_SECRET_KEY=turnstile-secret-key:latest
             LIMIT_HASH_KEY=limiter-hash-key:latest

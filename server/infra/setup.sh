@@ -21,6 +21,8 @@ TURNSTILE_SECRET="${TURNSTILE_SECRET:-turnstile-secret-key}"
 LIMIT_SECRET="${LIMIT_SECRET:-limiter-hash-key}"
 DAYS="${SHARE_DAYS:-365}"
 ORIGINS="${ALLOWED_ORIGINS:-https://sruja.ai,https://sruja-ai.github.io}"
+# OAuth client id of Firebase's Google provider (not Drive). Empty turns POST /me/session off.
+GOOGLE_CLIENT_ID="${GOOGLE_CLIENT_ID:-}"
 # One day of slack beyond the year the service already enforces, so the bucket and the service agree.
 LIFECYCLE_DAYS=366
 
@@ -165,7 +167,7 @@ gcloud run deploy "${SERVICE}" \
   --max-instances=5 \
   --memory=256Mi \
   --concurrency=80 \
-  --set-env-vars="BUCKET=${BUCKET},ALLOWED_ORIGINS=${ORIGINS},SHARE_DAYS=${DAYS},TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-}" \
+  --set-env-vars="BUCKET=${BUCKET},ALLOWED_ORIGINS=${ORIGINS},SHARE_DAYS=${DAYS},TURNSTILE_SITE_KEY=${TURNSTILE_SITE_KEY:-},GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}" \
   --set-secrets="TURNSTILE_SECRET_KEY=${TURNSTILE_SECRET}:latest,LIMIT_HASH_KEY=${LIMIT_SECRET}:latest" \
   --quiet || {
     echo "The first deploy can wait until the image is pushed by the GitHub workflow."
@@ -186,6 +188,7 @@ What is left for a person:
    GCP_ARTIFACT_REPO=${REPO}
    SHARE_SERVICE_URL=https://${SERVICE}-xxxxx-uc.a.run.app   # after the first deploy prints the address
    TURNSTILE_SITE_KEY=0x…   # the site key of the widget for sruja.ai
+   GOOGLE_CLIENT_ID=….apps.googleusercontent.com   # Firebase Google provider, not Drive
    ALLOWED_ORIGINS=https://sruja.ai,https://sruja-ai.github.io
 
 3. In the GitHub repository, under Settings → Secrets and variables → Actions → Secrets, set:
