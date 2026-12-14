@@ -60,3 +60,25 @@ describe('the view of the whole diagram', () => {
     expect(keys).toMatch(new RegExp(`case '0':\\s*event\\.preventDefault\\(\\)${then.source}useUi\\.getState\\(\\)\\.setViewFollows\\(false\\)`))
   })
 })
+
+/*
+ * The camera is the talk's while a talk is on: where it goes is neither kept as the diagram's view nor a move by hand, and when the
+ * talk ends the view is put back. What it is put back to is `putViewBack` (focus.ts), which is run against a canvas of its own;
+ * that it is asked for at all is decided here, where a canvas is needed, so the source is read for it.
+ */
+describe('the view while a talk is on, and after it', () => {
+  const source = canvas ?? ''
+  // The end of a move of the view, from where it is handled to where the view is kept.
+  const endOfMove = source.slice(source.indexOf('const onMoveEnd'), source.indexOf('onViewportChange(next)'))
+
+  it('keeps nothing of where the camera went, and does not take it for a move by hand', () => {
+    // Found by hand: after a talk the diagram opened again, after a reload, on the step last shown.
+    // The move is given up whole, before either: nothing is kept, and nothing ends the view following the whole diagram.
+    expect(endOfMove).toMatch(/presenting[^\n]*return\s+if \(event !== null\) leaveWhole\(\)/)
+  })
+
+  it('is put back as the talk ends, and at no other time', () => {
+    // In an effect that asks only whether a talk is on, so that it runs as one begins and as one ends, and for nothing else.
+    expect(canvas).toMatch(/putViewBack\(flow,[^\n]*\n[\s\S]*?\}, \[presenting, flow\]\)/)
+  })
+})

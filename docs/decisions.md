@@ -599,13 +599,24 @@ The brief asked for the simplest option, recorded here.
   bar; a frame that shows the whole diagram fits all of it. F turns following off. The first view is
   worked out from the canvas element as it is sized at that moment, because React Flow's own fit
   works from the size it noticed a frame before.
+- **A talk leaves the view as it found it, since 13 December.** The camera is the talk's while it is
+  on: where it goes is kept neither as the diagram's view nor taken for a move by hand. When the talk
+  ends the view is put back at once: the whole diagram, fitted again in the canvas as it is sized now
+  that the panels are back, where the view went on showing it, and the view as it was left where it
+  had been moved by hand. Until 13 December nothing was put back, and every move of the talk's camera
+  was kept as the diagram's view, so a diagram opened again, after a reload, on the step last shown.
+  The view was saved only where every block happened to be inside the talk's canvas at the step it
+  left: leaving "Place an order" in a window 1440 wide from its fifth step kept the view at 125 per
+  cent, with four of the seven blocks behind the review panel. It is put back at once and not in a
+  move of its own, because the window can still be coming back from full screen when the panels
+  return: a fit made for a canvas that changes size again leaves blocks off screen.
 - **A step with no line says so.** While presenting it reads "No caption written yet for this step."
   An unknown step kind in a file loads as a note, with a warning.
 - **Both examples carry scenarios.** The order example has two, "Place an order" and "The database
   is down". The data lake sample has five; "When the pipeline stops" branches after the third step,
   with the streaming job out of action.
 - **Not built:** auto-play with a speed setting; a loop; a transcript, or notes only the presenter
-  sees; a link to a single step; steps dragged to reorder; the view put back as it was on exit.
+  sees; a link to a single step; steps dragged to reorder.
 
 ### Another diagram
 
