@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Terms of service · Sruja</title>
+    <!-- Served directly as a static page alongside privacy.html and 404.html, carrying a copy of the design tokens it uses. -->
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #15181e;
+        --ink-soft: #667085;
+        --canvas: #f5f6f8;
+        --panel: #ffffff;
+        --line: #e4e7ec;
+        --link: #3d5ad8;
+        --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          color-scheme: dark;
+          --ink: #eceef3;
+          --ink-soft: #9098a7;
+          --canvas: #14161b;
+          --panel: #1b1e25;
+          --line: #2a2f3a;
+          --link: #9aabf7;
+        }
+      }
+      body {
+        margin: 0;
+        background: var(--canvas);
+        color: var(--ink);
+        font: 15px/1.6 var(--font);
+      }
+      main {
+        max-width: 40rem;
+        margin: 0 auto;
+        padding: 3rem 1.5rem 4rem;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        margin-bottom: 2rem;
+      }
+      header img {
+        width: 36px;
+        height: 36px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 24px;
+        font-weight: 600;
+      }
+      h2 {
+        margin: 2rem 0 0.5rem;
+        font-size: 17px;
+        font-weight: 600;
+      }
+      p,
+      li {
+        color: var(--ink-soft);
+      }
+      p {
+        margin: 0 0 1rem;
+      }
+      ul {
+        margin: 0 0 1rem;
+        padding-left: 1.25rem;
+      }
+      li {
+        margin-bottom: 0.4rem;
+      }
+      a {
+        color: var(--link);
+        font-weight: 500;
+      }
+      footer {
+        margin-top: 2.5rem;
+        padding-top: 1.25rem;
+        border-top: 1px solid var(--line);
+        font-size: 13px;
+        color: var(--ink-soft);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <a href="/"><img src="/favicon.svg" alt="Sruja" /></a>
+        <h1>Terms of service</h1>
+      </header>
+
+      <p>
+        These terms govern your use of Sruja at <a href="https://sruja.ai">sruja.ai</a>. By using the site, you agree
+        to them.
+      </p>
+
+      <h2>What Sruja is</h2>
+      <p>
+        Sruja is a free, open-source, browser-based architecture diagram editor and review helper. Its source code is
+        dual-licensed under the MIT Licence and the Apache Licence 2.0 at
+        <a href="https://github.com/sruja-ai/sruja">github.com/sruja-ai/sruja</a>.
+      </p>
+
+      <h2>Guidance only, not legal or engineering advice</h2>
+      <p>
+        The review questions Sruja raises are design prompts meant to spark discussion. They do not constitute legal,
+        regulatory, security, or professional engineering advice, and an empty review list is not a certification or
+        sign-off of any system. You remain responsible for your own architecture and legal obligations.
+      </p>
+
+      <h2>Your diagrams and files</h2>
+      <ul>
+        <li>
+          <strong>You own what you draw.</strong> Sruja claims no rights over your diagrams or exported files.
+        </li>
+        <li>
+          <strong>Keep your own copies.</strong> Diagrams live in your browser's local storage by default and may be
+          cleared by your browser. Download files or save them to your own storage for anything you want to keep.
+        </li>
+        <li>
+          <strong>Optional Google Drive access:</strong> If you choose Google Drive, your browser reads and writes only
+          the diagram files you create with Sruja or pick in Google Picker, subject to Google's own terms. See our
+          <a href="/privacy.html">Privacy policy</a> for details.
+        </li>
+        <li>
+          <strong>Optional share links:</strong> Share links store browser-encrypted copies for up to 365 days and are
+          meant for sharing, not as the sole copy of a diagram. Do not abuse the share service or use it to store
+          unlawful content; shares may be removed or rate-limited at any time without notice.
+        </li>
+      </ul>
+
+      <h2>No warranty and limitation of liability</h2>
+      <p>
+        Sruja is provided "as is" and "as available", without warranties of any kind, express or implied, including
+        merchantability, fitness for a particular purpose, availability, or non-infringement. To the fullest extent
+        permitted by law, Sruja's maintainers and contributors are not liable for any indirect, incidental, special,
+        consequential, or data-loss damages arising from your use of the site.
+      </p>
+
+      <h2>Changes and contact</h2>
+      <p>
+        We may update these terms as Sruja evolves; the date below reflects the latest version. For questions or to
+        report abuse, open an issue at <a href="https://github.com/sruja-ai/sruja">github.com/sruja-ai/sruja</a> or see
+        <a href="https://github.com/sruja-ai/sruja/blob/main/SECURITY.md">SECURITY.md</a>.
+      </p>
+
+      <footer>
+        <p>Last updated: 14 December 2026 · <a href="/privacy.html">Privacy policy</a> · <a href="/">Back to Sruja</a></p>
+      </footer>
+    </main>
+  </body>
+</html>
