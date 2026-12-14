@@ -54,6 +54,7 @@ export function driveProvider(config: DriveConfig | null = driveConfig(), page?:
         if (tok === null) return { ok: false, problem: auth.closed() ? 'cancelled' : 'denied' }
         const chosen = await pickDriveFile(config, tok)
         if (!chosen) return { ok: false, problem: 'cancelled' }
+        if (chosen.isFolder) return { ok: false, problem: 'folder' }
         return await readDriveFile(api, chosen.id)
       } catch (error) {
         return { ok: false, problem: error instanceof TypeError ? 'offline' : 'unknown' }
@@ -73,7 +74,7 @@ export function driveProvider(config: DriveConfig | null = driveConfig(), page?:
 
     async saveAs(suggested: string, text: string, options?: SaveAsOptions): Promise<Written> {
       if (!config || !auth || !api) return { ok: false, problem: 'unknown' }
-      const name = suggested.endsWith('.json') ? suggested : `${suggested}.json`
+      const name = /\.json$/i.test(suggested) ? suggested : `${suggested}.json`
       try {
         const tok = await auth.token()
         if (tok === null) return { ok: false, problem: auth.closed() ? 'cancelled' : 'denied' }

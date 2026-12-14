@@ -89,13 +89,15 @@ export function loadPicker(): Promise<GooglePickerApi> {
   return pickerReady
 }
 
+export type PickedItem = { id: string; name: string; isFolder?: true }
+
 function runPicker(
   picker: GooglePickerApi,
   config: DriveConfig,
   token: string,
   view: DocsView,
-  options: { title: string; selectableMimeTypes?: string; rejectFolders?: boolean },
-): Promise<{ id: string; name: string } | null> {
+  options: { title: string; selectableMimeTypes?: string; markFolders?: boolean },
+): Promise<PickedItem | null> {
   const errorAction = picker.Action.ERROR ?? 'error'
   return new Promise((resolve, reject) => {
     const builder = new picker.PickerBuilder()
@@ -109,11 +111,15 @@ function runPicker(
       .setCallback((data) => {
         if (data.action === picker.Action.PICKED) {
           const chosen = data.docs?.[0]
-          if (options.rejectFolders && chosen?.mimeType === FOLDER_MIME) {
+          if (!chosen?.id || !chosen.name) {
             resolve(null)
             return
           }
-          resolve(chosen?.id && chosen.name ? { id: chosen.id, name: chosen.name } : null)
+          if (options.markFolders && chosen.mimeType === FOLDER_MIME) {
+            resolve({ id: chosen.id, name: chosen.name, isFolder: true })
+            return
+          }
+          resolve({ id: chosen.id, name: chosen.name })
         } else if (data.action === picker.Action.CANCEL) {
           resolve(null)
         } else if (data.action === errorAction) {
@@ -126,7 +132,7 @@ function runPicker(
 }
 
 /** Shows the Google Picker for `.json` files (with folder browsing and Shared Drives when selection filtering is supported) and returns the chosen file, or null if closed. */
-export async function pickDriveFile(config: DriveConfig, token: string): Promise<{ id: string; name: string } | null> {
+export async function pickDriveFile(config: DriveConfig, token: string): Promise<PickedItem | null> {
   const picker = await loadPicker()
   const probe = new picker.PickerBuilder()
   const canFilterSelection = typeof probe.setSelectableMimeTypes === 'function'
@@ -136,7 +142,7 @@ export async function pickDriveFile(config: DriveConfig, token: string): Promise
   return runPicker(picker, config, token, view, {
     title: 'Open a diagram from Google Drive',
     selectableMimeTypes: canFilterSelection ? JSON_MIME : undefined,
-    rejectFolders: true,
+    markFolders: true,
   })
 }
 

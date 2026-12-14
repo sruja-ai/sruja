@@ -8,7 +8,7 @@ export type ProviderId = 'local' | 'drive'
 /** Where a diagram's file is. `version` is what the provider last said about it: a lastModified time, or Drive's `version`. */
 export type FileRef = { provider: ProviderId; id: string; name: string; version: string | null }
 
-export type Problem = 'cancelled' | 'conflict' | 'gone' | 'notFound' | 'forbidden' | 'denied' | 'offline' | 'unknown'
+export type Problem = 'cancelled' | 'conflict' | 'gone' | 'notFound' | 'forbidden' | 'folder' | 'denied' | 'offline' | 'unknown'
 
 export type Opened = { ok: true; ref: FileRef; text: string } | { ok: false; problem: Problem }
 

@@ -254,14 +254,15 @@ describe('Google Picker error, folder browsing, and folder selection', () => {
 
     const provider = driveProvider(VALID_CONFIG, 'https://sruja.ai/')
 
-    // Saving with no pickFolder option writes directly to My Drive root (no folder picker needed).
+    // Saving with no pickFolder option writes directly to My Drive root (no folder picker needed),
+    // and avoids doubling an uppercase .JSON extension.
     installFakePicker([{ action: 'error' }])
     installAuth()
-    const inRoot = await provider.saveAs('orders', '{"nodes":[]}')
+    const inRoot = await provider.saveAs('Orders.JSON', '{"nodes":[]}')
     expect(inRoot).toEqual({ ok: true, ref: { provider: 'drive', id: 'new-1', name: 'orders.json', version: '1' } })
     expect(fetchSpy).toHaveBeenCalledTimes(1)
     const rootBody = String((fetchSpy.mock.calls[0] as unknown as [string, RequestInit])[1]?.body ?? '')
-    expect(rootBody).toContain(JSON.stringify({ name: 'orders.json', mimeType: 'application/json' }))
+    expect(rootBody).toContain(JSON.stringify({ name: 'Orders.JSON', mimeType: 'application/json' }))
 
     // With pickFolder: true, closing the folder picker cancels without uploading.
     installFakePicker([{ action: 'cancel' }])
@@ -329,9 +330,27 @@ describe('Google Picker error, folder browsing, and folder selection', () => {
       },
     }
 
-    await expect(pickDriveFile(VALID_CONFIG, 'tok-1')).resolves.toBeNull()
+    await expect(pickDriveFile(VALID_CONFIG, 'tok-1')).resolves.toEqual({
+      id: 'dir-1',
+      name: 'Shared folder',
+      isFolder: true,
+    })
     expect(seenMimeTypes).toBe('application/json')
     expect(includedFolders).toBeUndefined()
+
+    // Opening through driveProvider turns a picked folder into the 'folder' problem instead of silent cancel.
+    ;(globalThis as { google?: Record<string, unknown> }).google = {
+      ...(globalThis as { google?: Record<string, unknown> }).google,
+      accounts: {
+        oauth2: {
+          initTokenClient: (config: { callback: (r: { access_token: string; expires_in: number }) => void }) => ({
+            requestAccessToken: () => config.callback({ access_token: 'tok-1', expires_in: 3600 }),
+          }),
+        },
+      },
+    }
+    const provider = driveProvider(VALID_CONFIG, 'https://sruja.ai/')
+    expect(await provider.open()).toEqual({ ok: false, problem: 'folder' })
   })
 })
 

@@ -325,6 +325,10 @@ export function createDiagramsState(): DiagramsState {
         useUi.getState().toast('error', message)
         return
       }
+      if (problem === 'folder') {
+        useUi.getState().toast('error', 'That is a folder, not a diagram file. Open a .json diagram file instead. Nothing was opened.')
+        return
+      }
       if (problem === 'forbidden') {
         const message =
           id === 'drive'
@@ -363,7 +367,9 @@ export function createDiagramsState(): DiagramsState {
     if (problem === 'forbidden') {
       const message =
         id === 'drive'
-          ? `${label} does not let this account save there. Choose a folder you can edit, or save to My Drive instead. The diagram is still kept in this browser.`
+          ? ref
+            ? `"${ref.name}" on ${label} cannot be changed by this account. Choose "Save to ${label}…" to keep a copy of your own. The diagram is still kept in this browser.`
+            : `${label} does not let this account save there. Choose a folder you can edit, or save to My Drive instead. The diagram is still kept in this browser.`
           : `${label} did not allow it. Nothing was saved there, and the diagram is still kept in this browser.`
       useUi.getState().toast('error', message)
       return
