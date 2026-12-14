@@ -103,10 +103,29 @@ if (bucket) {
   console.log('note  set BUCKET to check that the bucket is not open to the world')
 }
 
+// Team links need a real Firebase user. Check the shapes that need no account first.
+const teamId = 'teamsmoke00000001'
+const noToken = await ask(`/s/${teamId}`)
+holds('a bare get of a team id says none (it does not leak that it is a team link)', noToken.status === 404)
+
+const badToken = await ask(`/s/${teamId}`, { headers: { Authorization: 'Bearer not-a-token' } })
+holds('a bad Firebase token is refused on a team get', badToken.status === 401 || badToken.status === 403)
+
+const session = await ask('/me/session', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ googleIdToken: 'not-a-token' }),
+})
+holds('a bad Google id token is refused on /me/session', session.status >= 400)
+
 console.log(`\n${held} checks held.`)
 console.log(`
 Still for a person, in a browser:
-  1. Build the app with VITE_SHARE_SERVICE=${service}
-  2. Make a link under More → Share.
-  3. Open it in a private window. Bring it up to date. Stop it.
+  1. Build the app with VITE_SHARE_SERVICE=${service} and the Firebase web config.
+  2. Make a sealed link under More → Share. Open it in a private window. Bring it up to date. Stop it.
+  3. Sign in with a Workspace account. Make a team link (90 days).
+  4. Open that team link in another browser signed in to the **same** Workspace. It must open.
+  5. Open it signed in to a **different** Workspace. It must say the team is for one Workspace (403 team).
+  6. Open it signed out. It must say to sign in, not that the sign-in is too old.
+  7. Stop the team link. The second browser must no longer open it.
 `)

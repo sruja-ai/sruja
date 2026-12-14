@@ -53,13 +53,30 @@ config, this file is the only thing that keeps a browser out of `shares/*`, incl
 diagrams. A test that talks to the emulator can prove a client is refused; it cannot prove the
 **deployed** rules are the same file.
 
-### 4. Make the Turnstile widget
+### 4. Make the Firebase web app
+
+In the Firebase console for the same GCP project: Authentication → Sign-in method → Google, and add the app's
+domains (`sruja.ai`, `localhost`). Project settings → Your apps → Web app. Copy the public config into the GitHub
+repository variables (and your local `.env` if you run the app here):
+
+| Variable | Value |
+| --- | --- |
+| `VITE_FIREBASE_API_KEY` | `apiKey` |
+| `VITE_FIREBASE_AUTH_DOMAIN` | `authDomain` |
+| `VITE_FIREBASE_PROJECT_ID` | `projectId` |
+| `GOOGLE_CLIENT_ID` | OAuth client id of Firebase's Google provider (not Drive) |
+
+Until these are set, Share shows only anonymous links: no sign-in, no team mode. After they are set, **check
+Firestore → Rules** is still `allow read, write: if false` (step 3b): the web config is public and the rules are the
+only thing keeping a browser out of `shares/*`.
+
+### 5. Make the Turnstile widget
 
 In [Cloudflare Turnstile](https://dash.cloudflare.com/?to=/:account/turnstile), add a widget for the
 hostname `sruja.ai`. It gives a site key and a secret key. Turnstile is the check that a person asked;
 it is the one thing between a script and the bucket.
 
-### 5. Put the secret key in Secret Manager
+### 6. Put the secret key in Secret Manager
 
 ```sh
 echo -n 'the-turnstile-secret-key' | \
@@ -70,7 +87,7 @@ The site key is not secret. It goes into a GitHub repository variable in step 7.
 makes `limiter-hash-key`, an HMAC key the rate limiter uses so a hashed IPv4 cannot be guessed;
 it is generated in place and never printed.
 
-### 6. Connect GitHub Actions to GCP (no stored keys)
+### 7. Connect GitHub Actions to GCP (no stored keys)
 
 Workload Identity Federation lets the GitHub workflow act as the service account without any JSON
 key sitting in GitHub.
@@ -114,7 +131,7 @@ In the GitHub repository, under **Settings → Secrets and variables → Actions
 | Variable | `TURNSTILE_SITE_KEY` | the site key from step 4 |
 | Variable | `GOOGLE_CLIENT_ID` | OAuth client id of Firebase's Google provider (for `POST /me/session`) |
 
-### 7. Put the service out, then tell the app
+### 8. Put the service out, then tell the app
 
 Push to `main` with a change under `server/` (or run the **Deploy share service** workflow by hand).
 It builds the image, pushes it to Artifact Registry, and deploys to Cloud Run.
@@ -136,7 +153,7 @@ curl https://sruja-share-xxxxx-uc.a.run.app/healthz     # ok
 curl https://sruja-share-xxxxx-uc.a.run.app/config      # what it asks for and what it allows
 ```
 
-### 8. Optional: map a custom domain
+### 9. Optional: map a custom domain
 
 The live app origin is `https://sruja.ai` (GitHub Pages custom domain; `sruja-ai.github.io/sruja/` redirects there). `ALLOWED_ORIGINS` names both so a share still works if someone hits the Pages address directly. Map a custom domain to the Cloud Run service in the Cloud Run console if you want a `share.` name; otherwise use the `run.app` address for `SHARE_SERVICE_URL`.
 
