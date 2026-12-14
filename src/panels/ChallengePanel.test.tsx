@@ -13,7 +13,8 @@ vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import
 // The panel is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
-import { ChallengePanel, noteCleared } from './ChallengePanel.tsx'
+import { ChallengePanel } from './ChallengePanel.tsx'
+import { noteCleared } from './challengeProgress.ts'
 import { Inspector } from './Inspector.tsx'
 
 /** How many times words are said in the markup. */
