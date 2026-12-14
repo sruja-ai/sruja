@@ -1,0 +1,109 @@
+/*
+ * Checks a running share service against every protection the security review asked for. Run it against the address
+ * the service is put out on:
+ *
+ *   SHARE_SERVICE=https://sruja-share-xxxxx-uc.a.run.app node --experimental-strip-types scripts/smoke.ts
+ *
+ * A check that holds prints a line and the next one runs. A check that does not hold stops the script with a message.
+ * One check — a link in a browser — cannot be done here and is listed at the end for a person.
+ */
+
+const service = (process.env.SHARE_SERVICE ?? '').replace(/\/$/, '')
+if (!service) {
+  console.error('Set SHARE_SERVICE to the address of the deployed share service.')
+  process.exit(1)
+}
+
+const WORD = 's'.repeat(43)
+const ID = 'abcdefghijklmnop'
+const BYTES = new Uint8Array([1, ...Array.from({ length: 29 }, (_, at) => (at * 37) % 256)])
+const MOST = 512 * 1024
+
+let held = 0
+
+function holds(name: string, yes: boolean, said = ''): void {
+  if (!yes) {
+    console.error(`FAIL  ${name}${said ? ` — ${said}` : ''}`)
+    process.exit(1)
+  }
+  held += 1
+  console.log(`ok    ${name}`)
+}
+
+async function ask(path: string, init: RequestInit = {}): Promise<Response> {
+  return fetch(`${service}${path}`, init)
+}
+
+const put = (init: RequestInit = {}, path = `/s/${ID}`) => {
+  const headers = new Headers(init.headers)
+  headers.set('X-Sruja-Edit', WORD)
+  return ask(path, {
+    method: 'PUT',
+    ...init,
+    headers,
+    body: init.body ?? BYTES,
+  })
+}
+
+console.log(`Checking ${service}\n`)
+
+// The process is up, and it says what it asks for.
+const health = await ask('/healthz')
+holds('/healthz answers', health.status === 200 && (await health.text()) === 'ok')
+
+const config = await ask('/config')
+const said = (await config.json()) as { turnstile: string | null; maxBytes: number; days: number }
+holds(
+  '/config gives the site key, the size cap and the days',
+  config.status === 200 && typeof said.turnstile === 'string' && said.turnstile !== '' && said.maxBytes === MOST && said.days >= 1,
+  JSON.stringify(said),
+)
+
+// A browser on a page that was not named may not write.
+const noOrigin = await put({ headers: { Origin: 'https://somewhere-else.example' } })
+holds('a put from a page that was not named is refused', noOrigin.status === 403 && ((await noOrigin.json()) as { error: string }).error === 'origin')
+
+// No proof of a person is refused where a check is set up.
+if (said.turnstile) {
+  const noProof = await put({ headers: { Origin: 'https://sruja.ai' } })
+  holds('a put without the proof is refused', noProof.status === 403 && ((await noProof.json()) as { error: string }).error === 'proof')
+} else {
+  console.log('note  no Turnstile site key is set up, so the proof check is not tried')
+}
+
+// Too much is refused before it is read.
+const tooBig = await put({ body: new Uint8Array(MOST + 1), headers: { 'Content-Length': String(MOST + 1) } })
+holds('a body over 512 kB is refused', tooBig.status === 413 && ((await tooBig.json()) as { error: string }).error === 'size')
+
+// A name nothing was kept under is said so.
+const none = await ask('/s/abcdefghijklmnop')
+holds('a get of an unknown id says none', none.status === 404 && ((await none.json()) as { error: string }).error === 'none')
+
+// Spoofed X-Forwarded-For names do not make new rate-limit keys: twenty-one puts from this machine still meet 429.
+let limited = 0
+for (let at = 0; at < 21; at++) {
+  const made = await put({ headers: { 'X-Forwarded-For': `198.51.100.${at}` } })
+  if (made.status === 429) limited += 1
+}
+holds(
+  'twenty-one puts from one machine meet 429, whatever the spoofed address says',
+  limited >= 1,
+  `only ${limited} of 21 were limited`,
+)
+
+// The bucket is not readable without credentials.
+const bucket = process.env.BUCKET
+if (bucket) {
+  const open = await fetch(`https://storage.googleapis.com/${bucket}/s/${ID}`)
+  holds('the bucket cannot be read without credentials', open.status === 401 || open.status === 403, `got ${open.status}`)
+} else {
+  console.log('note  set BUCKET to check that the bucket is not open to the world')
+}
+
+console.log(`\n${held} checks held.`)
+console.log(`
+Still for a person, in a browser:
+  1. Build the app with VITE_SHARE_SERVICE=${service}
+  2. Make a link under More → Share.
+  3. Open it in a private window. Bring it up to date. Stop it.
+`)
