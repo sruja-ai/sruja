@@ -94,7 +94,7 @@ describe('the scenario as Mermaid', () => {
     const flow = { id: 'f1', name: 'A request', steps: [{ id: 's1', type: 'timeout' as const, caption: 'The call times out.', edge: 'svc-db', failedNodes: ['db1'] }] }
     const text = mermaidSequenceOf(drawing(), flow)
 
-    expect(text).toContain('deactivate db1')
+    expect(text).toContain('Note over db1: down')
   })
 
   it('says where a variant goes its own way', () => {
@@ -137,16 +137,16 @@ describe('the scenario as Mermaid', () => {
 })
 
 describe('crossing a block out in Mermaid', () => {
-  it('activates before it deactivates, since Mermaid refuses a deactivation with nothing open', () => {
+  it('says a block is down over its lifeline, since Mermaid draws no cross for a deactivation', () => {
     const flow = { id: 'f1', name: 'A request', steps: [{ id: 's1', type: 'timeout' as const, caption: 'The call times out.', edge: 'svc-db', failedNodes: ['db1'] }] }
     const text = mermaidSequenceOf(drawing(), flow)
 
-    const at = text.indexOf('deactivate db1')
-    expect(at).toBeGreaterThan(0)
-    expect(text.slice(0, at)).toContain('activate db1')
+    expect(text).toContain('Note over db1: down')
+    expect(text).not.toContain('deactivate')
+    expect(text).not.toContain('activate')
   })
 
-  it('crosses a block out from a step that plays at the same time too', () => {
+  it('says a block down from a step that plays at the same time too', () => {
     const flow = {
       id: 'f1',
       name: 'A request',
@@ -162,6 +162,6 @@ describe('crossing a block out in Mermaid', () => {
     }
     const text = mermaidSequenceOf(drawing(), flow)
 
-    expect(text).toContain('deactivate cache1')
+    expect(text).toContain('Note over cache1: down')
   })
 })

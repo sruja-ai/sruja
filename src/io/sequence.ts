@@ -312,10 +312,10 @@ export function mermaidSequenceOf(model: Model, flow: Flow, names: SequenceNames
 
   seen.rows.forEach((row, at) => {
     draw(row, lines)
-    // A block crossed out is crossed from this row on. Mermaid refuses a deactivation with nothing
-    // open, so the activation is opened and closed here, which draws the cross on the lifeline.
+    // A block crossed out is crossed from this row on. Mermaid draws no cross for a deactivation,
+    // so the crossing is said over the lifeline, where a reader of the picture sees it.
     for (const { id, at: from } of seen.downFrom) {
-      if (from === at) lines.push(`activate ${alias.get(id)}`, `deactivate ${alias.get(id)}`)
+      if (from === at) lines.push(`Note over ${alias.get(id)}: down`)
     }
   })
 

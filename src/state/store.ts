@@ -250,7 +250,11 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
         return
       }
       const now = useDiagram.getState().model
-      commit({ ...now, layout: { ...now.layout, ...tidied.layout } })
+      // A block taken away while the library ran leaves no position behind: only what is still in
+      // the drawing is laid in from the places it worked out.
+      const still = new Set(now.nodes.map((node) => node.id))
+      const places = Object.fromEntries(Object.entries(tidied.layout).filter(([id]) => still.has(id)))
+      commit({ ...now, layout: { ...now.layout, ...places } })
     },
     defineBlockType: (entry) => {
       const { model, warnings } = ops.defineBlockType(useDiagram.getState().model, entry)

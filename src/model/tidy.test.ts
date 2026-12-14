@@ -142,13 +142,28 @@ describe('tidying with a selection', () => {
     const grouped: Model = {
       ...drawing,
       nodes: [{ id: 'grp1', type: 'group', name: 'Held', props: { kind: 'generic' } }, ...drawing.nodes.map((n) => ({ ...n, parent: n.id === 'spare' ? undefined : 'grp1' }))],
+      layout: { ...drawing.layout, grp1: { x: 0, y: 0, w: 700, h: 500 } },
     }
     const before = Object.fromEntries(grouped.nodes.map((n) => [n.id, grouped.layout[n.id]!]))
 
     const tidied = await tidyDiagram(grouped, 'right', { only: ['web', 'api', 'db'] })
 
-    expect(tidied.layout.grp1).toEqual(before.grp1)
+    // The group stands where it was, and takes only the room its members now need.
+    expect(tidied.layout.grp1?.x).toBe(before.grp1?.x)
+    expect(tidied.layout.grp1?.y).toBe(before.grp1?.y)
     expect(tidied.nodes.find((n) => n.id === 'api')?.parent).toBe('grp1')
+    expect(tidied.layout.api).not.toEqual(before.api)
+    expect(tidied.layout.web).not.toEqual(before.web)
+    expect(tidied.layout.db).not.toEqual(before.db)
+    // Still inside the group's frame: nothing sticks out of anything.
+    const frame = tidied.layout.grp1!
+    for (const id of ['web', 'api', 'db']) {
+      const at = tidied.layout[id]!
+      expect(at.x, id).toBeGreaterThanOrEqual(frame.x)
+      expect(at.y, id).toBeGreaterThanOrEqual(frame.y)
+      expect(at.x + at.w, id).toBeLessThanOrEqual(frame.x + frame.w)
+      expect(at.y + at.h, id).toBeLessThanOrEqual(frame.y + frame.h)
+    }
   })
 })
 

@@ -98,10 +98,22 @@ describe('a name that holds part of a word', () => {
     expect(kindOfWord('Orders database')).toBe('database')
     expect(kindOfWord('DB backups')).toBe('database')
     expect(kindOfWord('The app')).toBe('client')
-    expect(kindOfWord('Webapp')).toBe('client')
+    // "Webapp" would begin like "web", but a three-letter word is only heard whole: write "Web app".
+    expect(kindOfWord('Webapp')).toBe('service')
+    expect(kindOfWord('Web app')).toBe('client')
     expect(kindOfWord('PostgreSQL')).toBe('database')
     expect(kindOfWord('Image cache')).toBe('cache')
     expect(kindOfWord('Load balancer')).toBe('loadBalancer')
     expect(kindOfWord('Payment provider')).toBe('externalSystem')
+  })
+})
+
+describe('a word that only begins like a keyword', () => {
+  it('is not taken for the kind, unless the keyword is long enough to be meant', () => {
+    expect(kindOfWord('Approval service')).toBe('service')
+    expect(kindOfWord('Webhook handler')).toBe('service')
+    // A long keyword may begin a word: PostgreSQL is a database, queues are queues.
+    expect(kindOfWord('PostgreSQL handler')).toBe('database')
+    expect(kindOfWord('Three queues')).toBe('queue')
   })
 })

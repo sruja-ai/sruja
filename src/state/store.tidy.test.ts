@@ -52,6 +52,22 @@ describe('tidying while the drawing is being edited', () => {
     expect(after.layout.api).toEqual({ x: 0, y: 0, w: 200, h: 64 })
   })
 
+  it('leaves no position behind for a block taken away while the library ran', async () => {
+    const running = useDiagram.getState().tidy('right')
+    expect(mockTidyCalls).toHaveLength(1)
+
+    // While the library runs, someone takes the database away.
+    useDiagram.getState().removeElements(['db'], [])
+
+    const tidied = structuredClone(mockTidyCalls[0]!.model)
+    mockTidyCalls[0]!.resolve(tidied)
+    await running
+
+    const after = useDiagram.getState().model
+    expect(after.nodes.find((n) => n.id === 'db')).toBeUndefined()
+    expect('db' in after.layout).toBe(false)
+  })
+
   it('says so when the layout could not be made, and leaves the drawing alone', async () => {
     const before = useDiagram.getState().model
     const running = useDiagram.getState().tidy('right')

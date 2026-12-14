@@ -34,19 +34,26 @@ function pinnedIds(model: Model): Set<string> {
   return pinned
 }
 
-/** One thing as elk draws it, with what it holds beside it, at the size it is now. */
+/** One thing as elk draws it, with what it holds beside it, at the size it is now. A group whose
+ * place is held but whose members are laid out is walked into rather than given up on, so that a
+ * selection inside a group moves. */
 function elkNodeOf(node: ModelNode, model: Model, pinned: ReadonlySet<string>): ElkNode | null {
-  if (pinned.has(node.id)) return null
   const size = model.layout[node.id]
   const children = model.nodes
     .filter((child) => child.parent === node.id)
     .map((child) => elkNodeOf(child, model, pinned))
     .filter((child): child is ElkNode => child !== null)
+  // A group whose place is held still walks into itself while something inside it is being laid
+  // out; one with nothing of the kind inside is left out of the layout altogether, exactly as a
+  // pinned block is.
+  const held = pinned.has(node.id) && isGroup(node) && children.length > 0
+  if (pinned.has(node.id) && !held) return null
   return {
     id: node.id,
     width: size?.w ?? DEFAULT_SIZE.w,
     height: size?.h ?? DEFAULT_SIZE.h,
     ...(children.length > 0 ? { children } : {}),
+    ...(held ? { held: true } : {}),
   }
 }
 
@@ -58,6 +65,8 @@ type ElkNode = {
   height: number
   children?: ElkNode[]
   layoutOptions?: Record<string, string>
+  /** The group stands where it is while what it holds is laid out inside it. */
+  held?: boolean
 }
 
 /** The room a group's members took up in it before, on each side: the space the group keeps around them now. */
@@ -108,11 +117,18 @@ export async function tidyDiagram(model: Model, direction: TidyDirection = 'righ
     layoutOptions: { 'elk.direction': DIRECTION[direction], 'elk.hierarchyHandling': 'INCLUDE_CHILDREN' },
   })
 
-  // Elk gives each thing its place in its parent's space, which is how the layout stores them.
+  // Elk gives each thing its place in its parent's space, which is how the layout stores them. A
+  // group whose place is held keeps the place it had, and takes the room its members now need.
   const layout: Record<string, Layout> = { ...model.layout }
   const read = (list: readonly ElkNode[]): void => {
     for (const one of list) {
-      layout[one.id] = { x: Math.round(one.x ?? 0), y: Math.round(one.y ?? 0), w: Math.round(one.width), h: Math.round(one.height) }
+      const at = layout[one.id]
+      layout[one.id] = {
+        x: one.held && at ? at.x : Math.round(one.x ?? 0),
+        y: one.held && at ? at.y : Math.round(one.y ?? 0),
+        w: Math.round(one.width),
+        h: Math.round(one.height),
+      }
       read(one.children ?? [])
     }
   }
