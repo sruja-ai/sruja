@@ -123,3 +123,33 @@ describe('what a policy covers', () => {
     expect(open.raised).toHaveLength(0)
   })
 })
+
+describe('a policy named as a pack', () => {
+  it('counts only its own findings, and none of the pack it is named after', () => {
+    // A policy called "core" would otherwise claim everything the core pack asks as its own coverage:
+    // the findings are stamped with the pack's id, and a check named as one of the pack's own rules
+    // would pick them up as its own.
+    const named = parsePolicy({
+      ...structuredClone(dpdp()),
+      id: 'core',
+      name: 'Core',
+      rules: [
+        {
+          id: 'core-db-no-replica',
+          severity: 'warn',
+          appliesTo: ['database'],
+          // One the drawing answers, so that anything raised under the check's name came from the pack it is named after.
+          when: { prop: 'replicas', eq: 99 },
+          question: 'When is this data deleted, and who decides?',
+          why: 'Data kept without a limit increases exposure.',
+        },
+      ],
+    })
+    if (!named.ok) throw new Error('the policy should read')
+
+    const said = coverageOf(model([node('db1', 'database')], []), [core], named.policy)
+
+    // The core pack's finding about the same rule id is not the policy's check, and its own check has nothing of its own to raise.
+    expect(said.raised).toHaveLength(0)
+  })
+})

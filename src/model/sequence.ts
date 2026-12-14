@@ -96,11 +96,14 @@ export function sequenceOf(model: Pick<Model, 'nodes' | 'edges' | 'flows'>, flow
   const downFrom: { id: string; at: number }[] = []
   const down = new Set<string>()
   rows.forEach((row, at) => {
-    const step = row.kind === 'branch' ? undefined : row.step
-    for (const id of step?.failedNodes ?? []) {
-      if (!blocks.has(id) || down.has(id)) continue
-      down.add(id)
-      downFrom.push({ id, at })
+    // The step a part of a box of at-the-same-time steps belongs to marks its own down from this row on, as any step does.
+    const steps: (Step | undefined)[] = row.kind === 'branch' ? [] : row.kind === 'parallel' ? row.parts.map((part) => (part.kind === 'branch' ? undefined : part.step)) : [row.step]
+    for (const step of steps) {
+      for (const id of step?.failedNodes ?? []) {
+        if (!blocks.has(id) || down.has(id)) continue
+        down.add(id)
+        downFrom.push({ id, at })
+      }
     }
   })
 

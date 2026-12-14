@@ -59,7 +59,7 @@ export function sharedLinkIn(hash: string): SharedLink | null {
 /** How the service says it kept or gave nothing. With `no-answer` nothing did; with `bad-answer` something did that will not read. */
 export type Refusal = 'name' | 'word' | 'origin' | 'proof' | 'setup' | 'size' | 'often' | 'none' | 'empty' | 'shape' | 'team' | 'unknown' | 'no-answer' | 'bad-answer'
 
-const REFUSALS: readonly Refusal[] = ['name', 'word', 'origin', 'proof', 'setup', 'size', 'often', 'none', 'empty', 'shape', 'unknown']
+const REFUSALS: readonly Refusal[] = ['name', 'word', 'origin', 'proof', 'setup', 'size', 'often', 'none', 'empty', 'shape', 'team', 'unknown']
 
 export type Reply<T> = { ok: true; value: T } | { ok: false; reason: Refusal }
 
@@ -87,6 +87,8 @@ export function whyNot(reason: Refusal, about: 'link' | 'open' | 'stop'): string
       return 'The share service is not set up completely. Whoever runs it needs to look at it.'
     case 'origin':
       return 'This page is not one the share service takes from.'
+    case 'team':
+      return 'This link is for the team it was made for. Open it while signed in to that Workspace, or ask for a link anyone can open.'
     default:
       return `The share service answered in a way this app cannot read. ${about === 'link' ? 'Nothing was kept' : 'Try again in a moment'}.`
   }

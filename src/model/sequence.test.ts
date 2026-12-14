@@ -147,3 +147,24 @@ describe('the sequence read from a scenario', () => {
     expect(seen.rows).toEqual([])
   })
 })
+
+describe('a block marked down inside a step that plays at the same time', () => {
+  it('is crossed out from that step on, as one marked down on its own is', () => {
+    const flow: Flow = {
+      id: 'flow1',
+      name: 'A request',
+      steps: [
+        {
+          id: 's1',
+          type: 'message',
+          caption: 'Both go on at once.',
+          edge: 'svc-db',
+          parallel: [{ id: 's2', type: 'timeout', caption: 'The cache stops.', edge: 'svc-cache', failedNodes: ['cache1'] }],
+        },
+      ],
+    }
+    const seen = sequenceOf(drawing(), flow)
+
+    expect(seen.downFrom).toEqual([{ id: 'cache1', at: 0 }])
+  })
+})

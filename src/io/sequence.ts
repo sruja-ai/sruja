@@ -193,7 +193,8 @@ function messageSvg(
   const room = Math.max(180, Math.abs(to - from) - 2 * PAD.x)
   const lines = wrapText(row.step.caption, TEXT.caption, room, 2)
   const y = top + 12 + lines.length * 15
-  const [x1, x2] = from <= to ? [from, to] : [to, from]
+  // The arrow is drawn from the block the step leaves to the one it reaches, so an answer points back the way it came.
+  const [x1, x2] = [from, to]
   return [
     `<line class="seq-line" x1="${n(x1)}" y1="${n(y)}" x2="${n(x2)}" y2="${n(y)}" stroke="${colours.link}" stroke-width="1.5"${row.waits ? '' : ' stroke-dasharray="6 4"'} marker-end="url(#seq-head)"/>`,
     ...lines.map((line, index) => `<text class="seq-words" x="${n(Math.min(from, to) + PAD.x)}" y="${n(top + 10 + index * 15)}" font-size="${TEXT.caption}" fill="${colours.inkSoft}">${escape(line)}</text>`),
@@ -311,9 +312,10 @@ export function mermaidSequenceOf(model: Model, flow: Flow, names: SequenceNames
 
   seen.rows.forEach((row, at) => {
     draw(row, lines)
-    // A block crossed out is crossed from this row on.
+    // A block crossed out is crossed from this row on. Mermaid refuses a deactivation with nothing
+    // open, so the activation is opened and closed here, which draws the cross on the lifeline.
     for (const { id, at: from } of seen.downFrom) {
-      if (from === at) lines.push(`deactivate ${alias.get(id)}`)
+      if (from === at) lines.push(`activate ${alias.get(id)}`, `deactivate ${alias.get(id)}`)
     }
   })
 

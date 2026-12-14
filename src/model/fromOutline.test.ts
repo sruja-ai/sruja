@@ -85,3 +85,23 @@ describe('a system from an outline', () => {
     expect(systemFromOutline('   \n', [core]).ok).toBe(false)
   })
 })
+
+describe('a name that holds part of a word', () => {
+  it('is not taken for the kind the letters spell', () => {
+    // "Feedback service" holds the letters db, and "Mapping service" the letters app; neither is a store or an app.
+    expect(kindOfWord('Feedback service')).toBe('service')
+    expect(kindOfWord('Mapping service')).toBe('service')
+    expect(kindOfWord('Registration service')).toBe('service')
+  })
+
+  it('still hears the kinds a whole word names, and a word that begins with one', () => {
+    expect(kindOfWord('Orders database')).toBe('database')
+    expect(kindOfWord('DB backups')).toBe('database')
+    expect(kindOfWord('The app')).toBe('client')
+    expect(kindOfWord('Webapp')).toBe('client')
+    expect(kindOfWord('PostgreSQL')).toBe('database')
+    expect(kindOfWord('Image cache')).toBe('cache')
+    expect(kindOfWord('Load balancer')).toBe('loadBalancer')
+    expect(kindOfWord('Payment provider')).toBe('externalSystem')
+  })
+})

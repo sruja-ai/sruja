@@ -41,8 +41,12 @@ function TidyForm() {
 
   const run = async () => {
     setWorking(true)
-    await tidy(direction)
-    setWorking(false)
+    try {
+      // With blocks selected, only those are laid out; the store says so when the layout could not be made.
+      await tidy(direction, usingSelection ? selected : undefined)
+    } finally {
+      setWorking(false)
+    }
     useUi.getState().setTidying(false)
   }
 

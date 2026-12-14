@@ -121,6 +121,8 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       lit: spot?.lit,
       down: spot?.down,
       travelling: spot?.travelling,
+      // Which step is on show, so a connection's motion is begun again each time the step changes.
+      playing: spot ? (stage?.frame.step?.id ?? null) : null,
     }
   }, [model, layerFocus, stage])
   // What sits on top of something else is outlined, so it can be found and moved.
@@ -138,7 +140,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
     [model, pickedNodes, asked, marks, overlapping, packs],
   )
   const edges = useMemo(
-    () => toFlowEdges(model, pickedEdges, { dimmed: marks.edges, travelling: marks.travelling }, routes, asked),
+    () => toFlowEdges(model, pickedEdges, { dimmed: marks.edges, travelling: marks.travelling, playing: marks.playing }, routes, asked),
     [model, pickedEdges, marks, routes, asked],
   )
   // The words on the connections, and the piece of the canvas they may be cut out of the lines in.

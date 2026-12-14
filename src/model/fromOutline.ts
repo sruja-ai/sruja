@@ -25,11 +25,21 @@ const WORDS: readonly { kind: string; words: readonly string[] }[] = [
   { kind: 'externalSystem', words: ['provider', 'partner', 'vendor', 'external', 'stripe', 'email', 'post', 'payment'] },
 ]
 
-/** The kind of a thing, from the words of its name. What nothing names is a service. */
+/**
+ * The kind of a thing, from the words of its name. What nothing names is a service.
+ *
+ * A word of one part is heard: a name is broken into its words, and one is taken when it is the
+ * word, or begins with it — "DB backups" is a store, "Webapp" an app on the browser. The letters of
+ * a word inside another are not: "Feedback service" holds the letters db, and is not a store.
+ */
 export function kindOfWord(name: string): string {
   const said = name.toLowerCase()
-  for (const { kind, words } of WORDS) {
-    if (words.some((word) => said.includes(word))) return kind
+  const words = said.split(/[^a-z0-9]+/).filter((word) => word !== '')
+  for (const { kind, words: named } of WORDS) {
+    const held = named.some((word) =>
+      word.includes(' ') ? said.includes(word) : words.some((own) => own === word || own.startsWith(word)),
+    )
+    if (held) return kind
   }
   return 'service'
 }

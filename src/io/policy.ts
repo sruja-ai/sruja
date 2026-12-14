@@ -87,11 +87,12 @@ function readRule(value: unknown, where: string, errors: string[], rules: Condit
 
 /**
  * The policy as a rule pack, so the engine every pack uses can run it. A pack with no palette adds
- * no blocks, and its notice says what a policy is for.
+ * no blocks, and its notice says what a policy is for. With `runId`, it runs under a name no other
+ * pack answers to, so a policy named as a pack can never be counted that pack's findings.
  */
-export function asPack(policy: Policy): PackManifest {
+export function asPack(policy: Policy, runId = policy.id): PackManifest {
   return {
-    id: policy.id,
+    id: runId,
     name: policy.name,
     version: policy.version,
     author: policy.maintainer,
@@ -113,7 +114,9 @@ export type Coverage = {
 
 /** Checks the drawing against one policy. Nothing of it is kept in the diagram. */
 export function coverageOf(model: Model, packs: readonly Packs[], policy: Policy): Coverage {
-  const findings = runRules(model, [...packs, asPack(policy)]).filter((finding) => finding.packId === policy.id)
+  // The policy runs under a name no active pack answers to, so that its findings are only ever its own.
+  const runId = packs.some((pack) => pack.id === policy.id) ? `${policy.id} (policy)` : policy.id
+  const findings = runRules(model, [...packs, asPack(policy, runId)]).filter((finding) => finding.packId === runId)
   const byRule = new Map<string, Finding[]>()
   for (const finding of findings) {
     const held = byRule.get(finding.ruleId) ?? []

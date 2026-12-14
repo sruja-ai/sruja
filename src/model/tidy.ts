@@ -1,5 +1,5 @@
 import { DEFAULT_SIZE } from './defaults.ts'
-import { descendants, isGroup } from './groups.ts'
+import { depthOf, descendants, isGroup } from './groups.ts'
 import { isNote } from './notes.ts'
 import { separateOverlaps } from './overlaps.ts'
 import type { Layout, Model, ModelNode } from './types.ts'
@@ -75,8 +75,14 @@ function paddingOf(model: Model, groupId: string, members: readonly ModelNode[])
   }
 }
 
-export async function tidyDiagram(model: Model, direction: TidyDirection = 'right'): Promise<Model> {
+export async function tidyDiagram(model: Model, direction: TidyDirection = 'right', options: { only?: readonly string[] } = {}): Promise<Model> {
+  // With a selection, only what is selected is laid out, each kept in its group and its band, and
+  // everything else stands still, exactly as a locked block does.
   const pinned = pinnedIds(model)
+  if (options.only !== undefined) {
+    const chosen = new Set(options.only)
+    for (const node of model.nodes) if (!chosen.has(node.id)) pinned.add(node.id)
+  }
   const children = model.nodes
     .filter((node) => !node.parent)
     .map((node) => elkNodeOf(node, model, pinned))
@@ -113,7 +119,13 @@ export async function tidyDiagram(model: Model, direction: TidyDirection = 'righ
   read(laid.children ?? [])
 
   // A moved group takes the room its members need now, with the space it kept around them before.
-  for (const group of model.nodes.filter((n) => isGroup(n) && !pinned.has(n.id))) {
+  // The group inside is sized before the group round it, so that an outer group is sized to hold
+  // what its members have become, and nothing sticks out of anything.
+  const byDepth = (id: string): number => depthOf(model, id)
+  const groups = model.nodes
+    .filter((n) => isGroup(n) && !pinned.has(n.id))
+    .sort((first, second) => byDepth(second.id) - byDepth(first.id))
+  for (const group of groups) {
     const members = model.nodes.filter((n) => n.parent === group.id)
     const boxes = members.map((member) => layout[member.id]).filter((box): box is Layout => box !== undefined)
     if (boxes.length === 0) continue

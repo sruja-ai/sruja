@@ -62,6 +62,9 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
             A step that times out stops the dot part of the way along, with its clock filling beside it; one that tries again
             repeats; one that turns back at a breaker goes out and is sent back at once, with the break marked on the line. */}
         {data.going && (
+          // Keyed by the step on show, so choosing a step begins its motion again rather than
+          // leaving a drawing that finished the moment the page was loaded.
+          <g key={data.playKey}>
           <circle className={data.going === 'back' ? 'link__dot link__dot--back' : 'link__dot'} r={5}>
             {/* Going back, the dot runs the line from its end to its start. A step that times out stops part of the way along, with
                 its clock filling beside the words. Trying again, the dot goes out, comes back a little, and goes once more. A step
@@ -76,6 +79,7 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
               {...(data.going === 'breaker' ? { keyPoints: '0;0.62;0.62;0', keyTimes: '0;0.45;0.55;1', calcMode: 'linear' } : {})}
             />
           </circle>
+          </g>
         )}
       </g>
       {/* The words are drawn outside the cut, in the same layer as their line, so a selected line cannot cover them. */}

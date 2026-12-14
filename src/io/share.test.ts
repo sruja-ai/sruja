@@ -255,3 +255,11 @@ describe('Safari compatibility in share requests', () => {
     }
   })
 })
+
+describe('what is said when a team-only link refuses', () => {
+  it('says so in its own words, where the person is looking, and not as a broken answer', () => {
+    // The service refuses a team-only link opened from outside its Workspace domain with "team".
+    expect(whyNot('team', 'open')).toContain('team')
+    expect(whyNot('team', 'open')).not.toBe(whyNot('bad-answer', 'open'))
+  })
+})

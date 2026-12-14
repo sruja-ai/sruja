@@ -135,3 +135,33 @@ describe('the scenario as Mermaid', () => {
     expect(text).toContain('Note over n0: Marked.')
   })
 })
+
+describe('crossing a block out in Mermaid', () => {
+  it('activates before it deactivates, since Mermaid refuses a deactivation with nothing open', () => {
+    const flow = { id: 'f1', name: 'A request', steps: [{ id: 's1', type: 'timeout' as const, caption: 'The call times out.', edge: 'svc-db', failedNodes: ['db1'] }] }
+    const text = mermaidSequenceOf(drawing(), flow)
+
+    const at = text.indexOf('deactivate db1')
+    expect(at).toBeGreaterThan(0)
+    expect(text.slice(0, at)).toContain('activate db1')
+  })
+
+  it('crosses a block out from a step that plays at the same time too', () => {
+    const flow = {
+      id: 'f1',
+      name: 'A request',
+      steps: [
+        {
+          id: 's1',
+          type: 'message' as const,
+          caption: 'Both go on at once.',
+          edge: 'svc-db',
+          parallel: [{ id: 's2', type: 'timeout' as const, caption: 'The cache stops.', edge: 'svc-cache', failedNodes: ['cache1'] }],
+        },
+      ],
+    }
+    const text = mermaidSequenceOf(drawing(), flow)
+
+    expect(text).toContain('deactivate cache1')
+  })
+})

@@ -133,3 +133,24 @@ describe('the scenario as a picture of lifelines', () => {
     expect(svg.startsWith('<svg')).toBe(true)
   })
 })
+
+describe('the direction of an arrow', () => {
+  it('points the way the step travels, back towards the caller when it is an answer', () => {
+    const flow = {
+      id: 'f1',
+      name: 'A request',
+      steps: [
+        { id: 's1', type: 'message' as const, caption: 'The service asks.', edge: 'svc-db' },
+        { id: 's2', type: 'response' as const, caption: 'The store answers.', edge: 'svc-db' },
+      ],
+    }
+    const svg = sequenceSvgOf(drawing(), flow, { look: 'light', scale: 1, names }, COLOURS)
+
+    // The ask runs left to right, the answer right to left; both carry the head at the end they travel to.
+    const lines = svg.split('\n').filter((line) => line.includes('class="seq-line"'))
+    expect(lines).toHaveLength(2)
+    const [ask, answer] = lines.map((line) => line.match(/x1="([\d.]+)" y1="[\d.]+" x2="([\d.]+)"/)!.slice(1, 3).map(Number) as [number, number])
+    expect(ask![0]).toBeLessThan(ask![1])
+    expect(answer![0]).toBeGreaterThan(answer![1])
+  })
+})

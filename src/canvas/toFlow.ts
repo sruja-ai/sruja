@@ -42,6 +42,8 @@ export type LinkFlowEdge = Edge<{
   route: Route | null
   questions: Questions | null
   going?: Going
+  /** The step the motion belongs to. It keys the moving dot, so choosing the step again begins it again. */
+  playKey?: string
 }, 'flow'>
 
 /** How blocks are marked beyond the selection. Each set names blocks by id. */
@@ -60,8 +62,10 @@ export type NodeMarks = {
 export type LinkMarks = {
   /** By id: outside the highlighted layer, or not part of the step on show. */
   dimmed?: ReadonlySet<string>
-  /** The connections carrying a dot for the step on show, each with whether it goes back. */
+  /** The connections carrying a dot for the step on show, each with how the dot travels. */
   travelling?: ReadonlyMap<string, Travel>
+  /** The step on show, if any: the mark a connection's motion is begun again by. */
+  playing?: string | null
 }
 
 export function toFlowNodes(model: Model, selected: ReadonlySet<string>, findings: readonly Finding[] = [], marks: NodeMarks = {}, packs: readonly PackManifest[] = []): DiagramFlowNode[] {
@@ -158,6 +162,7 @@ export function toFlowEdges(
         route: routes.get(edge.id) ?? null,
         questions: asked ?? null,
         ...(going === undefined ? {} : { going }),
+        ...(marks.playing === undefined || marks.playing === null ? {} : { playKey: marks.playing }),
       },
     }
   })

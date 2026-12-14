@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { Model } from './types.ts'
 import { manifest as componentDesign } from '../packs/componentDesign/manifest.ts'
 import { core } from '../packs/core/manifest.ts'
 import { manifest as gcpDataLake } from '../packs/gcpDataLake/manifest.ts'
@@ -118,5 +119,70 @@ describe('tidying a drawing', () => {
         expect(n.layer, `${name}: layer of ${n.id}`).toBe(layersBefore[n.id])
       }
     }
+  })
+})
+
+describe('tidying with a selection', () => {
+  /** web → api → db, and a spare service nothing touches. */
+  const drawn = (): Model => model([node('web', 'client'), node('api', 'service'), node('db', 'database'), node('spare', 'service')], [edge('web', 'api'), edge('api', 'db')])
+
+  it('lays out what is selected, and leaves everything else where it was', async () => {
+    const drawing = drawn()
+    const before = Object.fromEntries(drawing.nodes.map((n) => [n.id, drawing.layout[n.id]!]))
+
+    const tidied = await tidyDiagram(drawing, 'right', { only: ['web', 'api', 'db'] })
+
+    expect(tidied.layout.spare).toEqual(before.spare)
+    // The selected blocks did move somewhere.
+    expect(tidied.layout.api).not.toEqual(before.api)
+  })
+
+  it('keeps a selected block in its group, laying out inside it while the group stays', async () => {
+    const drawing = drawn()
+    const grouped: Model = {
+      ...drawing,
+      nodes: [{ id: 'grp1', type: 'group', name: 'Held', props: { kind: 'generic' } }, ...drawing.nodes.map((n) => ({ ...n, parent: n.id === 'spare' ? undefined : 'grp1' }))],
+    }
+    const before = Object.fromEntries(grouped.nodes.map((n) => [n.id, grouped.layout[n.id]!]))
+
+    const tidied = await tidyDiagram(grouped, 'right', { only: ['web', 'api', 'db'] })
+
+    expect(tidied.layout.grp1).toEqual(before.grp1)
+    expect(tidied.nodes.find((n) => n.id === 'api')?.parent).toBe('grp1')
+  })
+})
+
+describe('groups inside groups', () => {
+  it('sizes the group inside before the group round it, so nothing sticks out of anything', async () => {
+    const drawing: Model = {
+      version: 1,
+      nodes: [
+        { id: 'outer', type: 'group', name: 'Outer', props: { kind: 'generic' } },
+        { id: 'inner', type: 'group', name: 'Inner', props: { kind: 'generic' }, parent: 'outer' },
+        { id: 'a', type: 'service', name: 'A', props: {}, parent: 'inner' },
+        { id: 'b', type: 'service', name: 'B', props: {}, parent: 'inner' },
+        { id: 'c', type: 'database', name: 'C', props: {}, parent: 'outer' },
+      ],
+      edges: [edge('a', 'b'), edge('a', 'c')],
+      layout: {
+        outer: { x: 0, y: 0, w: 700, h: 500 },
+        inner: { x: 40, y: 60, w: 400, h: 300 },
+        a: { x: 80, y: 100, w: 200, h: 64 },
+        b: { x: 340, y: 100, w: 200, h: 64 },
+        c: { x: 80, y: 380, w: 200, h: 64 },
+      },
+      dismissed: [],
+      packs: [],
+    }
+
+    const tidied = await tidyDiagram(drawing, 'right')
+
+    const outer = tidied.layout.outer!
+    const inner = tidied.layout.inner!
+    // The group inside sits wholly within the group round it, after both have been sized.
+    expect(inner.x).toBeGreaterThanOrEqual(outer.x)
+    expect(inner.y).toBeGreaterThanOrEqual(outer.y)
+    expect(inner.x + inner.w).toBeLessThanOrEqual(outer.x + outer.w)
+    expect(inner.y + inner.h).toBeLessThanOrEqual(outer.y + outer.h)
   })
 })
