@@ -51,9 +51,11 @@ export type MoreView = {
   miniMapShown: boolean
   /** Whether this page has a share service to make a link through. */
   canShare: boolean
+  /** The file the open diagram is linked to, if any, with its provider's label. */
+  file: { name: string; label: string } | null
 }
 
-const CMD = 'Ctrl/Cmd'
+export const CMD = 'Ctrl/Cmd'
 
 /** How the app looks. It follows the computer until something else is chosen. */
 const THEMES: readonly { value: Theme; label: string; hint?: string }[] = [
@@ -71,11 +73,15 @@ export function moreItems(view: MoreView): MoreSection[] {
   showing.push({ label: view.panelOpen ? 'Hide the review panel' : 'Show the review panel', action: 'toggle-review-panel' })
   showing.push({ label: view.miniMapShown ? 'Hide the mini-map' : 'Show the mini-map', action: 'toggle-mini-map' })
 
+  const saveItem: MoreItem = view.file
+    ? { label: 'Save', action: 'download', shortcut: `${CMD}+S`, hint: `To "${view.file.name}" on ${view.file.label}` }
+    : { label: 'Download', action: 'download', shortcut: `${CMD}+S`, hint: 'The diagram as a file' }
+
   return [
     {
       items: [
         { label: 'Examples', action: 'examples' },
-        { label: 'Download', action: 'download', shortcut: `${CMD}+S`, hint: 'The diagram as a file' },
+        saveItem,
         { label: 'Export', action: 'export', hint: 'A picture, or Mermaid text' },
         // Only where a link can be made: a page without a share service has nothing to offer.
         ...(view.canShare ? [{ label: 'Share', action: 'share' as const, hint: 'A link anyone can open' }] : []),
@@ -136,7 +142,7 @@ export function carryOut(action: MoreAction): void {
   }
 
   ui.setMorePage(null)
-  if (action === 'download') useDiagrams.getState().saveAs()
+  if (action === 'download') void useDiagrams.getState().save()
   // Everything on the canvas, chosen at once: a way to it for someone without the keyboard. The tab stays as it is.
   else if (action === 'select-all') {
     const { nodes, edges } = useDiagram.getState().model

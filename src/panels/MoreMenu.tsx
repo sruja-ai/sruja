@@ -2,7 +2,9 @@ import { ArrowLeft, Ellipsis } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useReactFlow } from '@xyflow/react'
 import { openSample } from '../canvas/focus.ts'
+import { providerOf } from '../io/files/providers.ts'
 import { sharingOn } from '../io/share.ts'
+import { useDiagrams } from '../state/diagrams.ts'
 import { bundledExamples } from '../state/examples.ts'
 import type { Sample } from '../state/examples.ts'
 import { useDiagram } from '../state/store.ts'
@@ -69,6 +71,8 @@ export function MoreMenu() {
 /** The rows of the sheet, worked out from what is on screen. */
 function MoreRows() {
   const hasLayers = useDiagram((state) => (state.model.layers?.length ?? 0) > 0)
+  const linkedFile = useDiagrams((state) => state.file)
+  const file = linkedFile ? { name: linkedFile.name, label: providerOf(linkedFile.provider)?.label ?? linkedFile.provider } : null
   const sections = moreItems({
     hasLayers,
     layersShown: useUi((state) => state.layersShown),
@@ -77,6 +81,7 @@ function MoreRows() {
     theme: useUi((state) => state.theme),
     miniMapShown: useUi((state) => state.miniMapShown),
     canShare: sharingOn(),
+    file,
   })
 
   return (

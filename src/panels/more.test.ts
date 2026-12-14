@@ -8,7 +8,7 @@ import type { MoreAction, MoreView } from './more.ts'
 
 const labels = (sections: ReturnType<typeof moreItems>) => sections.flatMap((section) => section.items.map((item) => item.label))
 /** A diagram with layers, with everything that can be shown on show, on a page that can share. */
-const everything: MoreView = { hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: true, canShare: true }
+const everything: MoreView = { hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: true, canShare: true, file: null }
 const items = (view: MoreView) => moreItems(view).flatMap((section) => section.items)
 
 describe('what the More sheet offers', () => {
@@ -64,6 +64,14 @@ describe('what the More sheet offers', () => {
     expect(items(everything).filter((item) => item.shortcut !== undefined).map((item) => item.label)).toEqual(['Download', 'Select everything', 'Keyboard shortcuts'])
     expect(items(everything).find((item) => item.action === 'share')?.hint).toBe('A link anyone can open')
   })
+
+  it('offers Save with the linked file when the diagram is linked, and Download otherwise', () => {
+    const unlinked = items({ ...everything, file: null }).find((item) => item.action === 'download')
+    expect(unlinked).toEqual({ label: 'Download', action: 'download', shortcut: 'Ctrl/Cmd+S', hint: 'The diagram as a file' })
+
+    const linked = items({ ...everything, file: { name: 'orders.json', label: 'this computer' } }).find((item) => item.action === 'download')
+    expect(linked).toEqual({ label: 'Save', action: 'download', shortcut: 'Ctrl/Cmd+S', hint: 'To "orders.json" on this computer' })
+  })
 })
 
 describe('doing what a row of the More sheet says', () => {
@@ -112,6 +120,15 @@ describe('doing what a row of the More sheet says', () => {
     carryOut(row('download').action)
 
     expect(saveAs).toHaveBeenCalledOnce()
+    expect(useUi.getState().morePage).toBeNull()
+  })
+
+  it('saves back through the diagrams store when Save is chosen', () => {
+    const save = vi.spyOn(useDiagrams.getState(), 'save').mockResolvedValue(true)
+
+    carryOut(row('download').action)
+
+    expect(save).toHaveBeenCalledOnce()
     expect(useUi.getState().morePage).toBeNull()
   })
 

@@ -64,7 +64,7 @@ describe('the top bar', () => {
     shareServiceIs('https://share.example')
     useUi.getState().setMorePage('main')
     const html = renderToStaticMarkup(<Toolbar />)
-    const offered = moreItems({ hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: false, canShare: true })
+    const offered = moreItems({ hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: false, canShare: true, file: null })
 
     expect(rowLabels(html)).toEqual(offered.flatMap((section) => section.items.map((item) => item.label)))
 
