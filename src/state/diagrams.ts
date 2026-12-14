@@ -309,6 +309,10 @@ export function createDiagramsState(): DiagramsState {
       useUi.getState().toast('error', `"${ref.name}" is no longer on ${label}, or this browser lost its way to it. Choose "Save to…" to keep the diagram there again.`)
       return
     }
+    if (problem === 'notFound' && ref) {
+      useUi.getState().toast('error', `"${ref.name}" could not be found on ${label} with the account signed in. Sign in with the account that has it, or choose "Save to ${label}…" to keep a new copy there.`)
+      return
+    }
     if (problem === 'denied') {
       useUi.getState().toast('error', `${label} did not allow it, or its sign-in window was blocked. Allow pop-ups for this page and save again. The diagram is still kept in this browser.`)
       return

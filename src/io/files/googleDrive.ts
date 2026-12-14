@@ -129,7 +129,7 @@ async function send(
 function mapStatus(response: Response): CallResult {
   if (response.ok) return { ok: true, response }
   if (response.status === 401 || response.status === 403) return { ok: false, problem: 'denied' }
-  if (response.status === 404) return { ok: false, problem: 'gone' }
+  if (response.status === 404) return { ok: false, problem: 'notFound' }
   return { ok: false, problem: 'unknown' }
 }
 

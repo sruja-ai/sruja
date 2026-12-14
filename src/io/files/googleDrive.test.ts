@@ -119,9 +119,9 @@ describe('Google Drive reads and writes', () => {
     expect(await readDriveFile(noRenew.api, 'file-1')).toEqual({ ok: false, problem: 'denied' })
   })
 
-  it('returns gone on 404 and when metadata says trashed is true', async () => {
+  it('returns notFound on 404 and gone when metadata says trashed is true', async () => {
     const missing = fakeApi([new Response('not found', { status: 404 })])
-    expect(await readDriveFile(missing.api, 'file-1')).toEqual({ ok: false, problem: 'gone' })
+    expect(await readDriveFile(missing.api, 'file-1')).toEqual({ ok: false, problem: 'notFound' })
 
     const trashedRead = fakeApi([json({ id: 'file-1', name: 'orders.json', version: '2', trashed: true })])
     expect(await readDriveFile(trashedRead.api, 'file-1')).toEqual({ ok: false, problem: 'gone' })

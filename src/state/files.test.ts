@@ -389,4 +389,39 @@ describe('opening and saving diagrams through a file provider', () => {
       warmSpy.mockRestore()
     }
   })
+
+  it('keeps the file link and tells the user to check the account when Drive returns 404 (notFound)', async () => {
+    const driveRef: FileRef = { provider: 'drive', id: 'd-file-404', name: 'orders.json', version: '5' }
+    const drive: FileProvider = {
+      id: 'drive',
+      label: 'Google Drive',
+      available: () => true,
+      open: async () => ({ ok: true, ref: driveRef, text: JSON.stringify(model([node('svc1', 'service')])) }),
+      save: (ref, text, force) =>
+        updateDriveFile(
+          {
+            fetch: vi.fn(async () => new Response('not found', { status: 404 })),
+            token: async () => 'tok-other-account',
+            renew: async () => 'tok-other-account',
+          },
+          ref,
+          text,
+          force,
+        ),
+      saveAs: async () => ({ ok: false, problem: 'cancelled' }),
+    }
+    useProviders([local.provider, drive])
+
+    await now().openRemote('drive')
+    const id = now().id
+    useUi.getState().clearToasts()
+
+    expect(await now().save()).toBe(false)
+    expect(fileOf(id, storage)).toEqual(driveRef)
+    expect(now().file).toEqual(driveRef)
+    expect(useUi.getState().toasts.at(-1)).toMatchObject({
+      tone: 'error',
+      message: '"orders.json" could not be found on Google Drive with the account signed in. Sign in with the account that has it, or choose "Save to Google Drive…" to keep a new copy there.',
+    })
+  })
 })
