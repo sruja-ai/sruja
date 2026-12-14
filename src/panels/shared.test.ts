@@ -10,11 +10,11 @@ const keys = (fields: readonly { key: string }[]) => fields.map((field) => field
 
 describe('sharedFields', () => {
   it('keeps the properties that every form has', () => {
-    expect(keys(sharedFields([formOf('service'), formOf('cache'), formOf('loadBalancer')]))).toEqual(['instances'])
+    expect(keys(sharedFields([formOf('service'), formOf('cache'), formOf('loadBalancer')]))).toEqual(['instances', 'availabilityTarget'])
   })
 
   it('gives nothing when the forms have nothing in common', () => {
-    expect(sharedFields([formOf('service'), formOf('database')])).toEqual([])
+    expect(sharedFields([formOf('job'), formOf('user')])).toEqual([])
   })
 
   it('leaves out a key that is not the same kind of property on every form', () => {

@@ -150,7 +150,7 @@ Blocks, properties and rules all come from packs. Four ship with the app.
 
 | Pack | What it adds |
 | --- | --- |
-| **Core cloud backend** | Always on. User, client app, service, job, database, file store, cache, queue, load balancer and external system, their properties, and twenty-five rules. |
+| **Core cloud backend** | Always on. User, client app, service, job, database, file store, cache, queue, load balancer and external system, their properties, and thirty-four rules. |
 | **Healthcare and DPDP compliance** | Two blocks (patient record store, model or analytics), properties about personal data on every block and connection, and ten rules. Switch it on under **Packs**. |
 | **GCP data lake** | 24 blocks in seven categories, six layers, a starter with three zones, likely-next suggestions, six questions and a sample diagram with five scenarios. Design prompts only: switch it on under **Packs**. |
 | **Component design** | The inside of one program: five blocks (component, interface, adapter, domain model, in-memory state), four layers, likely-next suggestions, six questions and a sample diagram. A service opens the diagram of its parts. Switch it on under **Packs**. |
@@ -165,7 +165,7 @@ How to write a pack is in [docs/packs.md](docs/packs.md), with the guidance-only
 
 ### What the core pack asks
 
-Thirty-four questions, from twenty-five rules: seven of the rules are each asked at two strengths, and one at three. Each is
+Forty-three questions, from thirty-four rules, and nine of them are new on 14 December. Seven of the rules are each asked at two strengths, and one at three. Each is
 asked only where its condition holds, and each stops when the design says otherwise.
 A cache, a queue or a job that nothing is joined to is asked nothing.
 
@@ -205,6 +205,15 @@ A cache, a queue or a job that nothing is joined to is asked nothing.
 | Consider | What happens if this call takes longer than its caller waits? | A call from a service or a job whose timeout, times its retries plus one, is more than the longest timeout any caller gives that block. Not asked where either time is empty or 0. |
 | Info | What happens if this call takes longer than its caller waits? | The same, where the call outlasts only the least patient of several callers: nothing in the drawing says whose requests reach it. |
 | Consider | What happens when retries stack on retries? | A line that retries where, along a path of calls that wait, the tries of each line multiplied together come to more than four. Asked even with a circuit breaker set and the line safe to repeat. |
+| High | What happens when the peak arrives and it has one instance? | A block that says how many requests a second it takes, and runs one copy. Asked gently where autoscaling is on, since what it holds itself to is then the question. |
+| Consider | What happens when the calls behind this take all they promise? | A connection with a latency target, where a path of calls behind it, each waiting for the next, already promises more in sum than it does. Only calls that wait are followed, and only the targets that are given are added. Asked once, naming the path that is longest. |
+| High | How does it meet its availability target with one copy? | A block that says how much of the year it is up, and keeps data in one replica or runs in one instance. |
+| Consider | Who is allowed to call this? | A block that a person or a client app reaches directly, where nothing says who it lets in. |
+| High | How do people outside reach what takes the system only? | A block that says only the system may call it, reached directly by a person or a client app. |
+| High | What stops anyone writing to this store? | A store that says anyone may call it, and that something is joined to. |
+| High | How does one tenant’s data stay apart from another’s? | A store drawn for many tenants, written by more than one service. |
+| Consider | Is this store for one tenant or many? | A store that more than one service writes to, where the tenancy is not said. |
+| Consider | How much data does this hold in time? | A store that a block with a decided rate writes to, where the size is not said. |
 
 The question about hanging is not asked of a line that starts at a person, a client app, a load
 balancer or a system run by someone else: nothing of the system waits behind them. The one about a
@@ -234,7 +243,7 @@ src/
   model/     The diagram as plain JSON: its types, defaults, schema, validation, and the operations that change a diagram.
   rules/     The rule engine: what a rule and a finding are, and how a condition is evaluated. No rule lives here.
   packs/     Everything that can differ between domains.
-    core/             The built-in pack: ten blocks, the group, the note, their properties, and its twenty-five rules, one file each.
+    core/             The built-in pack: ten blocks, the group, the note, their properties, and its thirty-four rules, one file each.
     healthcareIndia/  The healthcare pack, and its tests.
     gcpDataLake/      The GCP data lake pack: its blocks, starter, suggestions, rules and sample diagram.
     componentDesign/ The Component design pack: its blocks, layers, suggestions, six questions and sample diagram.

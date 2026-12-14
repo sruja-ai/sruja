@@ -36,9 +36,9 @@ describe('which properties a block has', () => {
   it('takes the ones of its type, of the block it extends, and of every pack that adds to it', () => {
     const keys = (type: string) => fieldsOfNode(withPrivacy, type).map((field) => field.key)
 
-    expect(keys('service')).toEqual(['instances', 'stateless', 'autoscaling', 'dataClass', 'owner'])
-    expect(keys('records')).toEqual(['sealed', 'replicas', 'backups', 'stateful', 'dataClass'])
-    expect(keys('database')).toEqual(['replicas', 'backups', 'stateful', 'dataClass'])
+    expect(keys('service')).toEqual(['instances', 'stateless', 'autoscaling', 'requestsPerSecond', 'availabilityTarget', 'access', 'dataClass', 'owner'])
+    expect(keys('records')).toEqual(['sealed', 'replicas', 'backups', 'stateful', 'dataSizeGb', 'availabilityTarget', 'access', 'tenancy', 'dataClass'])
+    expect(keys('database')).toEqual(['replicas', 'backups', 'stateful', 'dataSizeGb', 'availabilityTarget', 'access', 'tenancy', 'dataClass'])
   })
 
   it('gives a type no pack defines only what is added to every block', () => {
@@ -46,7 +46,7 @@ describe('which properties a block has', () => {
   })
 
   it('gives a connection the properties of the packs and the ones added to every connection', () => {
-    expect(fieldsOfEdge(withPrivacy).map((field) => field.key)).toEqual(['interaction', 'protocol', 'timeoutMs', 'retries', 'circuitBreaker', 'idempotent', 'carries'])
+    expect(fieldsOfEdge(withPrivacy).map((field) => field.key)).toEqual(['interaction', 'protocol', 'timeoutMs', 'latencyTargetMs', 'retries', 'circuitBreaker', 'idempotent', 'carries'])
   })
 })
 
@@ -67,11 +67,13 @@ describe('what a property is when nothing is stored', () => {
 describe('the sections of the form', () => {
   it('puts the properties of the type first, then one section per pack that adds to it', () => {
     expect(sectionsOfNode(withPrivacy, 'records').map((section) => [section.title, section.fields.map((field) => field.key)])).toEqual([
-      ['Properties', ['sealed', 'replicas', 'backups', 'stateful']],
+      ['Properties', ['sealed', 'replicas', 'backups', 'stateful', 'access', 'tenancy']],
+      ['Numbers', ['dataSizeGb', 'availabilityTarget']],
       ['Privacy', ['dataClass']],
     ])
     expect(sectionsOfNode(withPrivacy, 'service').map((section) => section.fields.map((field) => field.key))).toEqual([
-      ['instances', 'stateless', 'autoscaling'],
+      ['instances', 'stateless', 'autoscaling', 'access'],
+      ['requestsPerSecond', 'availabilityTarget'],
       ['dataClass', 'owner'],
     ])
     // A type no pack defines has only what packs add to every block.
@@ -79,13 +81,17 @@ describe('the sections of the form', () => {
   })
 
   it('leaves out a pack that adds nothing, and carries its notice', () => {
-    expect(sectionsOfNode([core], 'service')).toEqual([{ packId: 'core', title: 'Properties', fields: core.palette[0]!.props }])
+    const sections = sectionsOfNode([core], 'service')
+    expect(sections.map((section) => section.title)).toEqual(['Properties', 'Numbers'])
+    expect(sections[0]!.fields).toEqual(core.palette[0]!.props.filter((field) => field.section === undefined))
+    expect(sections[1]!.fields).toEqual(core.palette[0]!.props.filter((field) => field.section === 'Numbers'))
     expect(sectionsOfNode(withPrivacy, 'mainframe')[0]).toMatchObject({ packId: 'privacy', notice: 'Guidance only.' })
   })
 
   it('gives a connection what it can say about itself first, then what packs add', () => {
     expect(sectionsOfEdge(withPrivacy).map((section) => [section.title, section.fields.map((field) => field.key)])).toEqual([
       ['What the connection does', ['interaction', 'protocol', 'timeoutMs', 'retries', 'circuitBreaker', 'idempotent']],
+      ['Numbers', ['latencyTargetMs']],
       ['Privacy', ['carries']],
     ])
   })
@@ -103,8 +109,22 @@ describe('the sections of the form', () => {
       ['What the connection does', ['interaction']],
       ['Privacy', ['carries']],
     ])
-    // Every other line is offered everything, and a form asked for without a line in mind is the whole one.
-    expect(keys(line('takes'))).toEqual(sectionsOfEdge(withPrivacy).map((section) => [section.title, section.fields.map((field) => field.key)]))
-    expect(keys(line('call'))).toEqual(keys(line('takes')))
+    // A line that only sends or takes, or one a person uses, waits for nothing: nothing about waiting is decided on it. How it is
+    // carried and whether arriving twice does the same are said of the messages themselves, and stay.
+    const nothingAboutWaiting = [
+      ['What the connection does', ['interaction', 'protocol', 'idempotent']],
+      ['Privacy', ['carries']],
+    ]
+    expect(keys(line('takes'))).toEqual(nothingAboutWaiting)
+    expect(keys(line('sends'))).toEqual(nothingAboutWaiting)
+    expect(keys(line('uses'))).toEqual(nothingAboutWaiting)
+    // A stream is asked how long it may send nothing, and how fast it is meant to be, and not about retries or a breaker.
+    expect(keys(line('stream'))).toEqual([
+      ['What the connection does', ['interaction', 'protocol', 'timeoutMs', 'idempotent']],
+      ['Numbers', ['latencyTargetMs']],
+      ['Privacy', ['carries']],
+    ])
+    // A call that waits is offered everything, and a form asked for without a line in mind is the whole one.
+    expect(keys(line('call'))).toEqual(sectionsOfEdge(withPrivacy).map((section) => [section.title, section.fields.map((field) => field.key)]))
   })
 })
