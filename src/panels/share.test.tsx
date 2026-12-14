@@ -9,12 +9,12 @@ import { worksUntil } from './share.ts'
  * is read from the markup; what it does when pressed is asked of the store, and is tried out there.
  */
 
-const actions = { make: () => undefined, copy: () => undefined, askToStop: () => undefined, keep: () => undefined, stop: () => undefined, download: () => undefined, close: () => undefined }
+const actions = { make: () => undefined, makeTeam: () => undefined, setMode: () => undefined, setTeamTitle: () => undefined, setTeamDays: () => undefined, copy: () => undefined, askToStop: () => undefined, keep: () => undefined, stop: () => undefined, download: () => undefined, close: () => undefined }
 const LINK = 'https://sruja-ai.github.io/#s=abcdefghijklmnop&k=kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk'
 const UNTIL = '2027-12-12T09:30:00.000Z'
 const NOW = Date.UTC(2026, 11, 12, 9)
 
-const standing: Sheet = { check: 'none', link: null, tooLarge: false, doing: 'nothing', ready: true, trouble: null, copying: 'idle', stopping: false }
+const standing: Sheet = { check: 'none', link: null, tooLarge: false, doing: 'nothing', ready: true, trouble: null, copying: 'idle', stopping: false, canTeam: true, teamReady: true, mode: 'link' as const }
 
 const draw = (sheet: Partial<Sheet>, withCheck = false) => renderToStaticMarkup(<ShareSheet sheet={{ ...standing, ...sheet }} actions={actions}>{withCheck ? <div data-the-check="" /> : undefined}</ShareSheet>)
 

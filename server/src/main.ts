@@ -85,6 +85,21 @@ const server = createServer((req, res) => {
         }
         res.end(JSON.stringify(body))
       }
+      // A browser asks this before it may send Authorization.
+      if (req.method === 'OPTIONS') {
+        res.statusCode = 204
+        for (const [name, value] of Object.entries({
+          ...keptFromShowing,
+          ...cors,
+          'Access-Control-Allow-Methods': 'GET, OPTIONS',
+          'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+          'Access-Control-Max-Age': '86400',
+        })) {
+          res.setHeader(name, value)
+        }
+        res.end()
+        return
+      }
       if (req.method !== 'GET' || !session) {
         replyList(404, { error: 'unknown' })
         return
@@ -96,9 +111,11 @@ const server = createServer((req, res) => {
         replyList(401, { error: 'word' })
         return
       }
-      const shares = env.RECORDS ? await env.RECORDS.listFor(who.uid) : []
+      const all = env.RECORDS ? await env.RECORDS.listFor(who.uid) : []
+      // TTL can take a day; expired links are not listed.
+      const live = all.filter((one) => one.expiresAt.getTime() > Date.now())
       replyList(200, {
-        shares: shares.map((one) => ({
+        shares: live.map((one) => ({
           id: one.id,
           title: one.title,
           mode: one.mode,

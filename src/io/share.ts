@@ -219,13 +219,37 @@ export async function endTeamShare(id: string, idToken: string): Promise<Reply<u
 
 /** Copies the Google `hd` claim onto this Firebase user. The app must refresh its ID token after this. */
 export async function startShareSession(idToken: string, googleIdToken: string): Promise<Reply<{ uid: string; hd: string | null }>> {
-  const response = await fetch(`${service}/me/session`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ googleIdToken }),
-  }).catch(() => null)
-  if (!response) return { ok: false, reason: 'no-answer' }
-  const body = (await response.json().catch(() => null)) as { uid?: string; hd?: string | null; error?: Refusal } | null
-  if (!response.ok || !body?.uid) return { ok: false, reason: body?.error ?? 'bad-answer' }
-  return { ok: true, value: { uid: body.uid, hd: body.hd ?? null } }
+  const response = await ask(
+    '/me/session',
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ googleIdToken }),
+    },
+    WAIT_ASK,
+  )
+  if (typeof response === 'string') return { ok: false, reason: response }
+  if (!response.ok) return { ok: false, reason: await refusal(response) }
+  const body = (await response.json().catch(() => null)) as { uid?: string; hd?: string | null } | null
+  return body?.uid ? { ok: true, value: { uid: body.uid, hd: body.hd ?? null } } : { ok: false, reason: 'bad-answer' }
+}
+
+export type MyShare = { id: string; title: string; mode: 'link' | 'team'; expiresAt: string; updatedAt: string }
+
+/** The shares this Firebase user made, on any device. Live ones only; list fields, never a diagram body. */
+export async function listMyShares(idToken: string): Promise<Reply<MyShare[]>> {
+  const response = await ask('/me/shares', { method: 'GET', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_ASK)
+  if (typeof response === 'string') return { ok: false, reason: response }
+  if (!response.ok) return { ok: false, reason: await refusal(response) }
+  const body = (await response.json().catch(() => null)) as { shares?: MyShare[] } | null
+  return Array.isArray(body?.shares) ? { ok: true, value: body.shares } : { ok: false, reason: 'bad-answer' }
+}
+
+
+/** Stops an owned share by Firebase identity, without its word. */
+export async function endOwnedShare(id: string, idToken: string): Promise<Reply<undefined>> {
+  const response = await ask(sharePath(id), { method: 'DELETE', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_READ)
+  if (typeof response === 'string') return { ok: false, reason: response }
+  if (response.status === 404) return { ok: true, value: undefined }
+  return response.ok ? { ok: true, value: undefined } : { ok: false, reason: await refusal(response) }
 }
