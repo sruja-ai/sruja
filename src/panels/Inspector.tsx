@@ -20,6 +20,7 @@ import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { FormSection, PropertyField, TextAreaField, TextField } from './fields.tsx'
 import type { FieldState } from './fields.tsx'
+import { ChallengePanel, useChallengeProgress } from './ChallengePanel.tsx'
 import { Findings } from './Findings.tsx'
 import { FlowsPanel } from './FlowsPanel.tsx'
 import { LayersPanel } from './LayersPanel.tsx'
@@ -27,23 +28,28 @@ import { IconButton } from './IconButton.tsx'
 import { selectionTitle } from './selection.ts'
 import { commonValue, isSet, sharedFields } from './shared.ts'
 
-/** The right-hand panel: the properties of what is selected, the review questions, the layers and the scenarios. */
+/** The right-hand panel: the properties of what is selected, the challenge, the review questions, the layers and the scenarios. */
 export function Inspector() {
   const open = useUi((state) => state.panelOpen)
   const tab = useUi((state) => state.tab)
   const openQuestions = useDiagram((state) => state.findings.length)
+  const progress = useChallengeProgress()
 
   if (!open) return null
 
-  const tabs = [
+  // A Challenge tab that is not drawn cannot be the one the panel is labelled by or shows as open: the review stands in for it.
+  const shown = tab === 'challenge' && !progress ? 'review' : tab
+
+  const rest: { id: 'challenge' | 'properties' | 'review' | 'layers' | 'flows'; label: string; badge?: number }[] = [
     { id: 'properties', label: 'Properties' },
     { id: 'review', label: 'Review', badge: openQuestions },
     { id: 'layers', label: 'Layers' },
     { id: 'flows', label: 'Flows' },
-  ] as const
+  ]
+  const tabs = progress ? [{ id: 'challenge' as const, label: 'Challenge', badge: progress.states.filter((state) => !state.met).length }, ...rest] : rest
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    const index = tabs.findIndex((item) => item.id === tab)
+    const index = tabs.findIndex((item) => item.id === shown)
     if (index < 0) return
     let next = index
     if (event.key === 'ArrowRight') next = (index + 1) % tabs.length
@@ -66,19 +72,29 @@ export function Inspector() {
             id={`tab-${item.id}`}
             type="button"
             role="tab"
-            aria-selected={tab === item.id}
+            aria-selected={shown === item.id}
             aria-controls="inspector-panel"
-            tabIndex={tab === item.id ? 0 : -1}
-            className={tab === item.id ? 'tab is-active' : 'tab'}
+            tabIndex={shown === item.id ? 0 : -1}
+            className={shown === item.id ? 'tab is-active' : 'tab'}
             onClick={() => useUi.getState().setTab(item.id)}
           >
             {item.label}
-            {'badge' in item && item.badge > 0 && <span className="tab__badge">{item.badge}</span>}
+            {item.badge !== undefined && item.badge > 0 && <span className="tab__badge">{item.badge}</span>}
           </button>
         ))}
       </div>
-      <div id="inspector-panel" className="inspector__body quiet-scroll" role="tabpanel" aria-labelledby={`tab-${tab}`}>
-        {tab === 'review' ? <Findings /> : tab === 'layers' ? <LayersPanel /> : tab === 'flows' ? <FlowsPanel /> : <Properties />}
+      <div id="inspector-panel" className="inspector__body quiet-scroll" role="tabpanel" aria-labelledby={`tab-${shown}`}>
+        {shown === 'challenge' ? (
+          <ChallengePanel />
+        ) : shown === 'review' ? (
+          <Findings />
+        ) : shown === 'layers' ? (
+          <LayersPanel />
+        ) : shown === 'flows' ? (
+          <FlowsPanel />
+        ) : (
+          <Properties />
+        )}
       </div>
     </aside>
   )

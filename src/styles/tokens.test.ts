@@ -158,7 +158,7 @@ describe('the themes', () => {
 describe('the two lightest greys', () => {
   it('are for lines, icons and controls that cannot be used, never for words', () => {
     // In the light theme, ink-400 on a panel is 2.6:1, which is too faint to read.
-    const allowed = new Set(['.icon-button:disabled', '.palette__grip', '.topbar__diagram svg', '.empty-state__icon'])
+    const allowed = new Set(['.icon-button:disabled', '.palette__grip', '.topbar__diagram svg', '.empty-state__icon', '.challenge__goal svg'])
     const users = new Set<string>()
     for (const css of Object.values(sheets)) {
       for (const [, head, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
