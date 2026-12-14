@@ -33,7 +33,7 @@ describe('the top bar', () => {
     useDiagram.setState(createInitialState(), true)
     await useDiagram.getState().open(full())
     useDiagrams.setState(createDiagramsState(), true)
-    useUi.setState({ morePage: null, paletteOpen: true, panelOpen: true, layersShown: true, theme: 'system', sharing: false })
+    useUi.setState({ morePage: null, paletteOpen: true, panelOpen: true, layersShown: true, theme: 'system', sharing: false, viewOnly: false })
     shareServiceIs('')
   })
 
