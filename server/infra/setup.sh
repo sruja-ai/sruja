@@ -25,10 +25,21 @@ ORIGINS="${ALLOWED_ORIGINS:-https://sruja.ai,https://sruja-ai.github.io}"
 GOOGLE_CLIENT_ID="${GOOGLE_CLIENT_ID:-}"
 # One day of slack beyond the year the service already enforces, so the bucket and the service agree.
 LIFECYCLE_DAYS=366
+SA="${ACCOUNT}@${PROJECT_ID}.iam.gserviceaccount.com"
+DEPLOYER="${DEPLOYER:-sruja-share-deployer}"
+DEPLOY_SA="${DEPLOYER}@${PROJECT_ID}.iam.gserviceaccount.com"
+SERVER_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
 say() { printf '\n== %s\n' "$*"; }
 
 say "Project ${PROJECT_ID}, region ${REGION}"
+
+# Firebase is needed at the end for the deny-all rules. Check now so the rest of the setup is not left half done.
+if ! command -v firebase >/dev/null 2>&1; then
+  echo "The firebase CLI is not installed. Install it (npm i -g firebase-tools) and run 'firebase login', then re-run this script."
+  echo "Nothing has been changed yet."
+  exit 1
+fi
 
 say "Turning on the APIs the service needs"
 gcloud services enable \
@@ -65,7 +76,7 @@ JSON
 gcloud storage buckets update "gs://${BUCKET}" --project="${PROJECT_ID}" --lifecycle-file="${lifecycle}"
 rm -f "${lifecycle}"
 
-say "Firestore in Native mode, with a TTL on uploadCounts.expireAt"
+say "Firestore in Native mode, with a TTL on uploadCounts.expireAt and shares.expiresAt"
 if gcloud firestore databases describe --database='(default)' --project="${PROJECT_ID}" >/dev/null 2>&1; then
   echo "already there"
 else
@@ -92,31 +103,14 @@ gcloud firestore indexes fields update diagramJson \
   --project="${PROJECT_ID}" \
   --async || true
 
-say "Firestore rules: deny every client (only Cloud Run writes)"
-# firebase.json sits beside firestore.rules. The CLI must be run from `server/` or it will not find that file.
-SERVER_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-if command -v firebase >/dev/null 2>&1; then
-  (cd "${SERVER_DIR}" && firebase deploy --only firestore:rules --project="${PROJECT_ID}" --non-interactive) || {
-    echo "firebase deploy did not run. Apply server/firestore.rules by hand (deny all), then check it:"
-    echo "  https://console.firebase.google.com/project/${PROJECT_ID}/firestore/rules"
-    exit 1
-  }
-  echo "Deny-all rules are live. Check them again under Firestore → Rules."
-else
-  echo "firebase CLI not found. Apply server/firestore.rules by hand (deny all), then check it:"
-  echo "  https://console.firebase.google.com/project/${PROJECT_ID}/firestore/rules"
-  exit 1
-fi
-
 say "Service account ${ACCOUNT}"
-if gcloud iam service-accounts describe "${ACCOUNT}@${PROJECT_ID}.iam.gserviceaccount.com" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+if gcloud iam service-accounts describe "${SA}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
   echo "already there"
 else
   gcloud iam service-accounts create "${ACCOUNT}" \
     --display-name="Share service" \
     --project="${PROJECT_ID}"
 fi
-SA="${ACCOUNT}@${PROJECT_ID}.iam.gserviceaccount.com"
 
 say "Least power for the runtime account: one bucket, Firestore counts, two secrets"
 gcloud storage buckets add-iam-policy-binding "gs://${BUCKET}" \
@@ -163,8 +157,6 @@ else
 fi
 
 say "A separate deployer account for GitHub Actions (the public service must not be able to redeploy itself)"
-DEPLOYER="${DEPLOYER:-sruja-share-deployer}"
-DEPLOY_SA="${DEPLOYER}@${PROJECT_ID}.iam.gserviceaccount.com"
 if gcloud iam service-accounts describe "${DEPLOY_SA}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
   echo "already there"
 else
@@ -203,6 +195,17 @@ gcloud run deploy "${SERVICE}" \
     echo "The first deploy can wait until the image is pushed by the GitHub workflow."
     echo "Re-run just this last step, or let .github/workflows/deploy-share.yml do it."
   }
+
+# Last: deny-all rules. Everything above is already in place if this step is the one that fails.
+say "Firestore rules: deny every client (only Cloud Run writes)"
+# firebase.json sits beside firestore.rules. The CLI must be run from `server/` or it will not find that file.
+if (cd "${SERVER_DIR}" && firebase deploy --only firestore:rules --project="${PROJECT_ID}" --non-interactive); then
+  echo "Deny-all rules are live. Check them again under Firestore → Rules."
+else
+  echo "firebase deploy did not run. Apply server/firestore.rules by hand (deny all), then check it:"
+  echo "  https://console.firebase.google.com/project/${PROJECT_ID}/firestore/rules"
+  exit 1
+fi
 
 cat <<NEXT
 
