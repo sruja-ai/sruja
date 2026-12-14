@@ -545,7 +545,7 @@ describe('what the service says of itself', () => {
 })
 
 describe('a signed-in owner', () => {
-  const who = { uid: 'user-1', hd: 'example.com', authTime: Math.floor(MADE / 1000) }
+  const who = { uid: 'user-1', hd: 'example.com', authTime: Math.floor(MADE / 1000), signInProvider: 'google.com' as const }
   const signed = (over: Partial<typeof who> = {}): Env => ({
     ...env,
     verifyFirebase: async () => ({ ...who, ...over }),
@@ -572,7 +572,7 @@ describe('a signed-in owner', () => {
     expect(store.get(ID)?.customMetadata.owner).toBe('user-1')
   })
 
-  it('is counted as their user id, not their address', async () => {
+  it('counts a signed-in put by user id and by address', async () => {
     const keys: string[] = []
     const settings = { ...signed(), UPLOADS: { limit: async ({ key }: { key: string }) => { keys.push(key); return { success: true } } } }
 

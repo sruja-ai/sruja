@@ -77,6 +77,12 @@ gcloud firestore fields ttls update expireAt \
   --enable-ttl \
   --project="${PROJECT_ID}" \
   --async || true
+# Team and owned links go away when their year (or chosen life) is up. Same field name, different collection.
+gcloud firestore fields ttls update expireAt \
+  --collection-group=shares \
+  --enable-ttl \
+  --project="${PROJECT_ID}" \
+  --async || true
 
 say "Service account ${ACCOUNT}"
 if gcloud iam service-accounts describe "${ACCOUNT}@${PROJECT_ID}.iam.gserviceaccount.com" --project="${PROJECT_ID}" >/dev/null 2>&1; then
