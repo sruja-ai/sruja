@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { edge, node } from '../testing/fixtures.ts'
-import { clipboardText, clipboardToPaste, readClipboard } from './systemClipboard.ts'
+import { clipboardText, clipboardToPaste, copyText, readClipboard } from './systemClipboard.ts'
 
 const clip = {
   nodes: [node('svc1', 'service', { instances: 2 })],
@@ -64,5 +64,40 @@ describe('the system clipboard', () => {
     const bare = JSON.stringify({ app: 'sruja:blocks', version: 1, nodes: [{ id: 'x', type: 'service', name: 'X' }], edges: [] })
 
     expect(readClipboard(bare)?.nodes[0]).toEqual({ id: 'x', type: 'service', name: 'X', props: {} })
+  })
+
+  describe('copying plain text (Safari fallback)', () => {
+    afterEach(() => vi.unstubAllGlobals())
+
+    it('uses navigator.clipboard.writeText when available', async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined)
+      vi.stubGlobal('navigator', { clipboard: { writeText } })
+
+      expect(await copyText('graph LR')).toBe(true)
+      expect(writeText).toHaveBeenCalledWith('graph LR')
+    })
+
+    it('falls back to execCommand when clipboard.writeText is absent or refused', async () => {
+      vi.stubGlobal('navigator', { clipboard: { writeText: () => Promise.reject(new Error('not allowed')) } })
+      const area = { value: '', style: {} as Record<string, string>, setAttribute: vi.fn(), select: vi.fn(), remove: vi.fn() }
+      const execCommand = vi.fn().mockReturnValue(true)
+      vi.stubGlobal('document', {
+        body: { appendChild: vi.fn() },
+        createElement: () => area,
+        execCommand,
+      })
+
+      expect(await copyText('https://sruja.ai/#s=abc')).toBe(true)
+      expect(area.value).toBe('https://sruja.ai/#s=abc')
+      expect(execCommand).toHaveBeenCalledWith('copy')
+      expect(area.remove).toHaveBeenCalledOnce()
+    })
+
+    it('returns false without throwing when neither clipboard API nor document is available', async () => {
+      vi.stubGlobal('navigator', {})
+      vi.stubGlobal('document', undefined)
+
+      expect(await copyText('hello')).toBe(false)
+    })
   })
 })

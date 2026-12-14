@@ -32,6 +32,8 @@ Against the stories in [the delivery plan](spec/01-overview-and-delivery-plan.md
 | On request, 12 December: the site published from this repository | Built. sruja.ai is served by GitHub Pages from this repository alone: the workflow that checks every push and pull request publishes `main` as the site. There is one site and no staging site. [The decisions](decisions.md#the-site) say why. |
 | On request, 12 and 13 December: the fix plan | Built, in fifteen pull requests of one change each. The review says why it asks nothing: the canvas is empty, nothing joins the blocks, the rules have no question for the drawing, or every question was put aside. Under every review it says what the rules do not check: capacity, security and access, and data correctness. Seven new questions: a load balancer on one instance; a client app, or a person, that reaches a store directly; calls that go round in a circle; a call that can outlast its caller; retries stacked on retries; a database that several services write to; and a service that writes to a store and then tells a queue. With them the twenty drawings of the evaluation ask 428 questions, where they asked 329, and the evaluation says which pass its numbers are from. Also: the blocks panel keeps its categories where they are, so two clicks on one spot do not add two kinds of block; a block too wide for the canvas is shown from its left edge; in a window under 1100 wide both panels start put away, and follow the window until one is shown or hidden by hand, while the count of questions in the status line opens the review whenever it is not on show, and a button in the top bar shows and hides the review panel; the words on a connection do not go under a block where the gap is narrow; and a question shows what it is about on the canvas while the review stays open, with its list of blocks still there on the way back to the Review tab. |
 | On request, 12 and 13 December: a check of what had not been tried, before a release | Tried in a browser, and twelve changes, each its own pull request. Export: the background of a picture stopped above its key, and a picture could be narrower than its key. Scenarios and talks: after a reload the Flows tab could show a scenario whose steps did nothing; a chosen step and a recording stayed on when another diagram was opened; in a window under 980 wide a talk showed only its bar; and the hint in the bar was written over the scenario picker. Saving: in a browser set to keep nothing the app stayed on "Restoring your diagram…", and the message of a lost save was said once for as long as the app was open. The keyboard: with a block chosen the arrow keys on the tabs moved the block, so three tabs could not be reached; a chord held with Ctrl or Cmd changed the drawing behind a dialog; the keys closing a sheet or a dialog dropped the focus to the page; and the count on the pill that starts a talk stood under 4.5 to 1 in all three themes. Found sound: the GCP and healthcare packs, and SVG, Mermaid, PNG at two and three times, and a file saved and opened again. Measured, on a development build in a hidden Chrome: 300 blocks and 500 connections opened from a file are drawn and asked about in 0.39 seconds, and 1,000 blocks and 1,500 connections in 1.8; kept in the browser, they come up at start in 0.45 and 0.93 seconds; a scroll is answered at 60 frames a second at 300 blocks. What was found and left is in the list below. |
+| On request, 13 December: the improvement plan, Phase 1, the canvas and the badges of questions | Built, in five pull requests of one change each. The view keeps the whole diagram on show as a panel opens or closes and as the window changes size, until it is moved by hand; `1` and the Fit View button bring that back, and the button now fits as the key does, with the app's room and not the canvas library's, which laid the top of a tall diagram under the play pill. In a window 1440 wide or narrower the blocks panel is a rail of icons while the review panel is open, and the button in its header brings the names back for that visit. A badge on a block or a connection lists its questions while the pointer rests on it or the keys hold it, and a press opens the review at those cards, marked for five seconds; in a card about several things the list opens and the row of that block or connection is the one marked. On the way: `+`, which on most keyboards comes with Shift, zooms in as the help sheet says, where it opened a quick add seeded with a plus. A tester's report on the live site was checked against the code: a first visit starts on an empty diagram and not on the example, a block added by clicking lands at the nearest clear place, a layer band is the bounds of its blocks, and the key to the diagram stays from one diagram to the next, all as designed; the search box staying filtered and Shift+L in a note could not be reproduced. Left to be chosen: the two links of a sample to a diagram it does not bring, and typing in a number field, which adds to what is there. Phases 2 to 4 are not built: they wait on the choices in designs 09, 11, 14 and 15. |
+| On request, 14 December: phones and Safari, before outside testers | Built. Under 600 wide a diagram is only looked at until **Edit diagram** is pressed: a drag pans, a pinch zooms, blocks cannot be moved by a slip, and the keys that would change the diagram are not read; **View only** goes back. Where a finger is the pointer every control is 44 on a side, on the canvas too, whatever the zoom. Under 600 each sheet of the bar is the window less a margin, the review is the window wide, a sheet that asks something is never taller than the window, and the name of the diagram is cut short to share a row with four buttons. Safari: a share request no longer needs `AbortSignal.timeout`; copying a link or Mermaid text falls back where the clipboard is refused; and a sheet is measured by `100dvh`. Found in WebKit, the engine of Safari, and fixed: the whole app stood 461 wide in a window 375 wide, with the right of the canvas cut off, because the bar's least width was taken as its name and its buttons together; the bar kept one row with the name under the buttons, since WebKit does not count the room between the two; and the review came out one pixel wide. A smoke test in WebKit now runs on every push (`npm run smoke:webkit`). Not done: a real iPhone was not in hand, so iOS itself was tried only as WebKit with a touch screen of 375 by 812; the blocks panel under 900 is still a rail of icons with no search; and a block cannot be joined to another by a drag on a phone, where the dot it starts from is 44 on the screen only around its own small ring. |
 
 What the specification asks for and the built parts do not have yet. All of it is in the UX
 guidelines unless another section is named.
@@ -58,17 +60,24 @@ guidelines unless another section is named.
 - **Files:** a standalone HTML file of a flow. A picture asked
   for at three times is kept to 8192 pixels on a side, the most a canvas gives in Chrome and Firefox,
   so a wide drawing comes out at less than three times and the sheet does not say so.
-- **On a window narrow enough for the top bar to wrap, the sheet under More is pushed off the left of the
-  window.** At 390 wide, with a diagram called "video-meeting (2)", the bar takes two rows, the More button lands
-  near the middle, and the sheet keeps its 340 pixels under it: 171 of them are off the window, and with them the
-  names of every row. It was so before sharing, and was found on 12 December while trying Share on a phone-sized
-  window. Share is under More, so it cannot be reached there. At 414 wide, with the same diagram, the bar is on
-  one row and the sheet is whole.
+- **On a window narrow enough for the top bar to wrap, the sheet under More was pushed off the left of the
+  window. Built since 13 December; [the decisions](decisions.md#canvas) say how.** At 390 wide, with a
+  diagram called "video-meeting (2)", the bar takes two rows. The actions began the second row at the left,
+  so the More button landed near the middle, and the sheet kept its 340 pixels under it: 137 of them were
+  off the window, and with them the names of every row. It was so before sharing, and was found on 12
+  December while trying Share on a phone-sized window. Share is under More, so it could not be reached
+  there. The sheet opens whole now, from 320 wide.
+- **The sheet under Packs and the list of diagrams still open off the window at that width.** Each is wider
+  than the room under its button: at 390 wide the first begins 56 off the left of the window and the
+  second ends 24 off the right. Where a sheet opens in a window that narrow is a choice about phones,
+  left for the owner.
 - **A phone-sized window, tried on 13 December with a mouse, since a hidden browser cannot be given
   touch.** A first visit is the canvas alone. Once the blocks panel is shown by hand it is a rail of
   icons with a button of its own to hide it, and a click on the rail adds a block without covering
   the canvas. Under 900 wide the rail shows no names and has no search, so a block can be found only
-  by its icon. At 414 wide and below the status line writes its items over each other. In the top
+  by its icon. The status line wrote its items over each other, at 500 wide and below and wherever
+  its contents were too long for the room: built since 13 December, and [the
+  decisions](decisions.md#panels) say how. In the top
   bar the buttons are 32 pixels high, and the links in the status line 17. None is fixed: each is a
   choice about phones, which the specification leaves an open question.
 - **Access:** a screen reader is told each block's name, and whether it is a block or a group, but
@@ -83,11 +92,12 @@ guidelines unless another section is named.
   a talk included.
 - **Small, seen on 12 and 13 December and left for a word from the owner:** a new scenario is called
   "Flow 3", where everything else says "scenario"; at 25 per cent zoom the handles of a chosen block
-  cover it; after a talk the view stays closed in on the step last shown; the canvas library's mark
-  stays on show in a talk, and whether it may be hidden is for the owner to settle with the
-  library's terms. Safari was not tried, since it needs a setting only the owner can switch on. A
-  talk in real full screen was not seen, since a hidden browser does not grant it; it was tried with
-  full screen refused, a case the app means to support.
+  cover it; the canvas library's mark stays on show in a talk, and whether it may be hidden is for
+  the owner to settle with the library's terms. Safari was not tried, since it needs a setting only
+  the owner can switch on. A talk in real full screen was not seen, since a hidden browser does not
+  grant it; it was tried with full screen refused, a case the app means to support. After a talk the
+  view stayed closed in on the step last shown: that is built since 13 December, and
+  [the decisions](decisions.md#scenarios) say how.
 - **The file:** the `comments` array. The `flows` array is built.
 - **Not measured:** first load under two seconds. 300 blocks and 500 connections were measured on
   13 December: the row for that date above says what was found.

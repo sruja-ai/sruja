@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { editsTheDiagram } from './keyboard.ts'
 
 /*
  * What a key does on the canvas is decided in a handler that needs a page to be pressed in. Its source is read instead,
- * as the canvas's other chrome is, for what a person would otherwise only find out by pressing the key.
+ * as the canvas's other chrome is, for what a person would otherwise only find out by pressing the key. The one part of it
+ * that is plain, which keys would change the diagram, is asked directly: while the diagram is only looked at, those are not read.
  */
 
 // Read at build time, so this test needs nothing from the file system.
@@ -12,5 +14,34 @@ describe('what a key does on the canvas', () => {
   // Found by hand: the help sheet says "+" zooms in, and with Shift held the key was taken for the start of a name.
   it('reads a zoom key as one, with Shift held or without, before it looks for a tool key or the start of a name', () => {
     expect(keys).toMatch(/if \(event\.shiftKey && shiftCountsFor\(key\)\) \{/)
+  })
+
+  describe('while the diagram is only looked at', () => {
+    const pressed = (key: string, shiftKey = false) => editsTheDiagram({ key, shiftKey })
+
+    it('reads no key that would change the diagram: a letter, a tool, a rename, a nudge or the menu', () => {
+      for (const key of ['a', 'L', '/', 'Enter', 'F2', 'F10', 'ContextMenu', 'ArrowLeft', 'ArrowUp']) expect(pressed(key), key).toBe(true)
+      // A tool is chosen with Shift and a letter, and a capital is the start of a name.
+      expect(pressed('l', true)).toBe(true)
+      expect(pressed('b', true)).toBe(true)
+    })
+
+    it('reads the keys that move the view, open a sheet, leave the selection or go into another diagram', () => {
+      for (const key of ['Escape', '?', '\\', '1', '!', '+', '=', '-', '_', '0', 'Shift', 'Tab']) expect(pressed(key), key).toBe(false)
+      expect(pressed(' ')).toBe(false)
+      // Shift and O opens the diagram a selected block stands for.
+      expect(pressed('o', true)).toBe(false)
+      expect(pressed('O', true)).toBe(false)
+    })
+
+    it('is asked of each key in the handler before any of them is read', () => {
+      expect(keys).toMatch(/if \(ui\.viewOnly && editsTheDiagram\(event\)\) return/)
+      // A chord may copy, and may not cut, double or group.
+      expect(keys).toMatch(/key === 'x' && !viewOnly/)
+      expect(keys).toMatch(/key === 'd' && !viewOnly/)
+      expect(keys).toMatch(/key === 'g' && !viewOnly/)
+      // And nothing is pasted.
+      expect(keys).toMatch(/if \(useUi\.getState\(\)\.viewOnly\) return\n\s+const clipboard/)
+    })
   })
 })

@@ -30,6 +30,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
   const connection = useConnection()
   // Renaming is asked for from anywhere: a double-click here, or Enter with the block selected.
   const renaming = useUi((state) => state.renaming === id)
+  const viewOnly = useUi((state) => state.viewOnly)
   // Whether the questions of the badge are listed beside it just now.
   const listed = useUi((state) => state.questionTip?.target === id)
   const toolLinkFrom = useUi((state) => state.linkFrom)
@@ -65,7 +66,11 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
   }
 
   // The questions of the badge are listed beside it while the pointer rests on it or the keys hold it.
-  const restOn = (event: FocusEvent<HTMLElement> | PointerEvent<HTMLElement>) => useUi.getState().restOnBadge(id, event.currentTarget)
+  // Touch fires pointerenter on tap right before click opens Review, so ignore touch hover here (Safari/iOS).
+  const restOn = (event: FocusEvent<HTMLElement> | PointerEvent<HTMLElement>) => {
+    if ('pointerType' in event && event.pointerType === 'touch') return
+    useUi.getState().restOnBadge(id, event.currentTarget)
+  }
 
   return (
     <div
@@ -85,7 +90,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
       title={summary || undefined}
     >
       <NodeResizer
-        isVisible={selected && !node.locked}
+        isVisible={selected && !node.locked && !viewOnly}
         minWidth={140}
         minHeight={52}
         lineClassName="block__resize-line"
