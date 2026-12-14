@@ -119,11 +119,11 @@ Write a short script, `server/scripts/smoke.ts`, and run it against the deployed
 
 ### Task 8: Remove Cloudflare and update the docs
 
-- [ ] Delete `worker/` (its code now lives in `server/`).
-- [ ] Rewrite `docs/sharing-deploy.md` as the GCP checklist, covering the owner-only steps above with exact commands.
-- [ ] In `docs/decisions.md` under **Sharing**, add a dated entry: moved to GCP on the owner's decision for long-term growth (accounts, team links); the old Cloudflare service was never deployed; the protocol and encryption are unchanged. Update the "R2 needs nothing to run…" reasoning so it no longer reads as the current choice.
-- [ ] Update `docs/security/share-links.md`: replace the Cloudflare-specific points (`CF-Connecting-IP`, the rate-limit binding, `workers.dev`) with the GCP equivalents and with what Task 7 confirmed.
-- [ ] Update the sharing row in `docs/build-status.md` and the share-links section in the README.
+- [x] Delete `worker/` (its code now lives in `server/`).
+- [x] Rewrite `docs/sharing-deploy.md` as the GCP checklist, covering the owner-only steps above with exact commands.
+- [x] In `docs/decisions.md` under **Sharing**, add a dated entry: moved to GCP on the owner's decision for long-term growth (accounts, team links); the old Cloudflare service was never deployed; the protocol and encryption are unchanged. Update the "R2 needs nothing to run…" reasoning so it no longer reads as the current choice.
+- [x] Update `docs/security/share-links.md`: replace the Cloudflare-specific points (`CF-Connecting-IP`, the rate-limit binding, `workers.dev`) with the GCP equivalents and with what Task 7 confirmed.
+- [x] Update the sharing row in `docs/build-status.md` and the share-links section in the README.
 
 **Phase 1 done when:** the app's share flow works against Cloud Run in production; every test from the old worker passes in `server/`; Task 7's checks all hold; nothing Cloudflare-specific is left in the repo; and the docs describe what is deployed.
 

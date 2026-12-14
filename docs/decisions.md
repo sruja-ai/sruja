@@ -227,7 +227,14 @@ The brief asked for the simplest option, recorded here.
 - **A link is a share on a service and a key in the link.** The owner's choice, on 12 December, after four ways
   were weighed. The whole diagram in the link was set aside as brittle. A store with sign-in would have needed
   accounts, and a recovery key once a diagram was sealed. GitHub gists would have needed a token from everyone
-  who shared. R2 needs nothing to run but one Worker, and nothing from the person sharing.
+  who shared. A bucket and a small service need nothing from the person sharing.
+- **On 14 December the owner moved sharing to Google Cloud for the long term.** Accounts, "my links" on every
+  device, team-only links, comments and server-side review all need a database and sign-in; Firebase gives those
+  on the same platform. The Cloudflare Worker + R2 service was built but **never deployed**, so nothing was
+  migrated and no live link was broken. The wire protocol, the browser-side sealing and the `#s=<id>&k=<key>`
+  link are unchanged: only the address the app is built with points at Cloud Run now. Phase 2 (accounts and
+  team links) is planned in
+  [`docs/superpowers/plans/2026-12-14-sharing-on-gcp.md`](superpowers/plans/2026-12-14-sharing-on-gcp.md).
 - **The app is still kept in the browser first.** Nothing is sent until a link is asked for, and the save is the
   browser's own. The service is a way to hand a copy to someone, and not where a diagram is kept.
 - **The diagram is sealed in the browser, with a key made for that link.** AES-GCM, through the browser's own
@@ -255,16 +262,15 @@ The brief asked for the simplest option, recorded here.
   since 13 December, anything not shaped as the seal the app makes, so that it is a store of sealed diagrams and of
   nothing else. What it gives back is bytes to save, and is never shown as a page. With one half of a check set up
   and not the other, it keeps nothing and says why.
-- **Cloudflare's Turnstile is the check that a person asked.** Its site key is a variable of the Worker and its
-  secret key a secret. With neither, the service keeps a share only where every page that may write is on this
+- **Cloudflare's Turnstile is the check that a person asked.** Its site key is a variable of the service and its
+  secret key lives in Secret Manager. With neither, the service keeps a share only where every page that may write is on this
   machine, as it is when the service is tried. Until 13 December it kept a share from anywhere with no check, so a
-  Worker put out before its two keys were set was open to scripts. The Worker has its own address under
-  `workers.dev`, where no rule of Cloudflare's firewall can be set, so the check is the one thing between a script
-  and the bucket.
-- **The service is written to be tried without Cloudflare.** Its whole logic is one function over the part of a
+  service put out before its two keys were set was open to scripts. The service is a public API on Cloud Run; the
+  check is the one thing between a script and the bucket.
+- **The service is written to be tried without any cloud.** Its whole logic is one function over the part of a
   bucket's interface that it uses. Its tests, and the app's tests that talk to it, run it on a bucket that is a
-  map. It was then run in Cloudflare's own runtime on this machine, and the whole round was tried in a browser
-  with Cloudflare's test pair for the check.
+  map. It was then run in Cloudflare's own runtime on this machine, and later behind a thin Node adapter for
+  Cloud Run, with the whole round tried in a browser with Cloudflare's test pair for the check.
 - **Found in that trying: the check's options were handed over under names of the app's own.** The script loaded,
   and the sheet said the check could not be, because Cloudflare's `render` was given `site` and `onProof` where it
   looks for `sitekey` and `callback`. No test could see it, since it takes Cloudflare's script. The names are

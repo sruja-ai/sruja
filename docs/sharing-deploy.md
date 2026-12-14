@@ -1,99 +1,172 @@
-# Turning sharing on
+# Putting the share service out (GCP)
 
-Sharing by a link is built and not put out. It is one Cloudflare Worker in front of one R2 bucket
-(`worker/`), and putting it out needs the owner's Cloudflare account. This page is the whole list:
-six steps, each one command or one setting, and every key and name in one place. What the service
-does and how it is built is in [`worker/README.md`](../worker/README.md); how a link works in the
-app is in [the README](../README.md#share-links). Nothing here is written into the repository
-except what is public.
+The share service lives in [`server/`](../server/README.md). It runs on Cloud Run in front of a private
+Cloud Storage bucket, with counts of shares per minute in Firestore. This page is the whole list of
+what a person must do outside the repository. Nothing here is written into the repository except what
+is public.
 
-Until step 6 is done, the app hides Share and says a diagram is kept in this browser only — a link
-is offered only where there is a service to make it through. Nothing needs changing in the app.
+The service is **serverless**: Cloud Run scales to zero when no one is sharing, and is capped at five
+instances so cost cannot run away.
 
-## The checklist
+## Owner-only steps
 
-- [ ] **1. Sign in to Cloudflare.**
+Each step is one command or one setting. Steps 1–3 are a person on Google Cloud; 4–5 are a person on
+Cloudflare's Turnstile dashboard (Turnstile works whether or not the rest of the stack is
+Cloudflare); 6–8 are a person on GitHub.
 
-  ```sh
-  cd worker
-  npx wrangler login
-  npx wrangler whoami
-  ```
+### 1. Make a project and turn on billing
 
-  Check that the account printed is the one meant.
+```sh
+gcloud projects create sruja-share --name="Sruja share"
+gcloud billing projects link sruja-share --billing-account=XXXXXX-XXXXXX-XXXXXX
+gcloud config set project sruja-share
+```
 
-- [ ] **2. Make the bucket.**
+Use whatever project id you like. Everything below takes `PROJECT_ID` from that project.
 
-  ```sh
-  npx wrangler r2 bucket create sruja-shares
-  ```
+### 2. Pick one region
 
-  The bucket is private: nothing reads it except through the Worker. An account that has not used
-  R2 before is asked in the dashboard to turn R2 on, once.
+Pick **one** region for Cloud Run, the bucket and Firestore. For example `us-central1`. All three
+must be in the same region.
 
-- [ ] **3. Make the check that a person is here.** In the Cloudflare dashboard, under **Turnstile**,
-  add a widget for the hostname `sruja.ai`. It gives two keys: a **site key**, which is public, and
-  a **secret key**, which is not.
+### 3. Make the resources
 
-- [ ] **4. Keep the secret key as a secret, and write the site key into the Worker's settings.**
+```sh
+export PROJECT_ID=sruja-share
+export REGION=us-central1
+./server/infra/setup.sh
+```
 
-  ```sh
-  npx wrangler secret put TURNSTILE_SECRET_KEY
-  ```
+That script turns on the APIs, makes the private bucket with a lifecycle rule that deletes each share
+after its year, makes Firestore in Native mode with a TTL on `uploadCounts.expireAt`, makes a service
+account with the least power it needs, makes an Artifact Registry repository, and makes the Cloud Run
+service. It is safe to run again.
 
-  Paste the secret key when it asks; it is kept out of every file. Then, in
-  `worker/wrangler.jsonc`, add the site key to `vars`:
+It does **not** put any secret into a file. No service-account JSON key is made at any point.
 
-  ```jsonc
-  "TURNSTILE_SITE_KEY": "<the site key from step 3>",
-  ```
+### 4. Make the Turnstile widget
 
-  With both keys set and `ALLOWED_ORIGINS` naming `https://sruja.ai` (as `wrangler.jsonc` already
-  does), every share is checked to be made by a person. With neither, a Worker put out keeps
-  nothing and says it is not set up completely — without the check, anything could fill the bucket
-  by script. So never put a Worker out that names only pages of this machine in
-  `ALLOWED_ORIGINS`.
+In [Cloudflare Turnstile](https://dash.cloudflare.com/?to=/:account/turnstile), add a widget for the
+hostname `sruja.ai`. It gives a site key and a secret key. Turnstile is the check that a person asked;
+it is the one thing between a script and the bucket.
 
-- [ ] **5. Put the Worker out.**
+### 5. Put the secret key in Secret Manager
 
-  ```sh
-  npm run deploy
-  ```
+```sh
+echo -n 'the-turnstile-secret-key' | \
+  gcloud secrets versions add turnstile-secret-key --data-file=- --project="$PROJECT_ID"
+```
 
-  It prints the Worker's own address, of the form
-  `https://sruja-share.<account>.workers.dev`. Keep it for the next step. To check it is alive:
-  `curl https://sruja-share.<account>.workers.dev/config` answers what it allows.
+The site key is not secret. It goes into a GitHub repository variable in step 7.
 
-- [ ] **6. Tell the app where the service is.** In the repository on GitHub, under
-  **Settings → Secrets and variables → Actions → Variables**, add a **variable** named
-  `SHARE_SERVICE_URL` with the Worker's address from step 5. The next push to `main` rebuilds the
-  site with it, and Share appears under **More**.
+### 6. Connect GitHub Actions to GCP (no stored keys)
 
-- [ ] **7. Worth making: take old shares away by themselves.** The service refuses a share once its
-  year has run out, when that share is asked for. A lifecycle rule on the bucket takes such shares
-  away without being asked: in the dashboard, under **R2 → sruja-shares → Settings**, add a
-  lifecycle rule that deletes objects **367 days** after creation.
+Workload Identity Federation lets the GitHub workflow act as the service account without any JSON
+key sitting in GitHub.
 
-## The settings, in one place
+```sh
+export PROJECT_ID=sruja-share
+export REGION=us-central1
+export GH_ORG=sruja-ai
+export GH_REPO=sruja
+export SA=sruja-share@$PROJECT_ID.iam.gserviceaccount.com
 
-| What | Where | Value |
+gcloud iam workload-identity-pools create github \
+  --location=global --project="$PROJECT_ID"
+
+gcloud iam workload-identity-pools providers create-oidc github \
+  --location=global --project="$PROJECT_ID" \
+  --workload-identity-pool=github \
+  --issuer-uri="https://token.actions.githubusercontent.com" \
+  --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository" \
+  --attribute-condition="assertion.repository=='$GH_ORG/$GH_REPO'"
+
+gcloud iam service-accounts add-iam-policy-binding "$SA" \
+  --project="$PROJECT_ID" \
+  --role="roles/iam.workloadIdentityUser" \
+  --member="principalSet://iam.googleapis.com/projects/$(gcloud projects describe $PROJECT_ID --format='value(projectNumber)')/locations/global/workloadIdentityPools/github/attribute.repository/$GH_ORG/$GH_REPO"
+```
+
+In the GitHub repository, under **Settings → Secrets and variables → Actions**, set:
+
+| Kind | Name | Value |
 | --- | --- | --- |
-| The bucket | `wrangler.jsonc` → `r2_buckets`, and step 2 | `sruja-shares` |
-| The pages that may use the service | `wrangler.jsonc` → `vars.ALLOWED_ORIGINS` | `https://sruja.ai` (add a page of your own only for trying it on this machine) |
-| How long a link works | `wrangler.jsonc` → `vars.SHARE_DAYS` | `365` |
-| The check that a person is here | Turnstile, for `sruja.ai` | a widget, made in step 3 |
-| The widget's secret key | a Worker secret, in step 4 | `TURNSTILE_SECRET_KEY` |
-| The widget's site key | `wrangler.jsonc` → `vars.TURNSTILE_SITE_KEY` | from step 3 |
-| How often one address may share | `wrangler.jsonc` → `ratelimits` | 20 a minute |
-| Where the app looks for the service | repository → Settings → Actions → Variables | `SHARE_SERVICE_URL` |
+| Secret | `GCP_WORKLOAD_IDENTITY_PROVIDER` | `projects/<number>/locations/global/workloadIdentityPools/github/providers/github` |
+| Secret | `GCP_SERVICE_ACCOUNT` | `sruja-share@<project>.iam.gserviceaccount.com` |
+| Variable | `GCP_PROJECT_ID` | the project id |
+| Variable | `GCP_REGION` | `us-central1` (or the region you chose) |
+| Variable | `GCP_SERVICE` | `sruja-share` |
+| Variable | `GCP_ARTIFACT_REPO` | `sruja-share` |
+| Variable | `TURNSTILE_SITE_KEY` | the site key from step 4 |
 
-## What this does not do
+### 7. Put the service out, then tell the app
 
-- It does not put anything out on its own: every step above is run by whoever holds the account.
-- It does not move what is already in the bucket, and there is nothing to move: the bucket is made
-  in step 2.
-- A link that was made while the service was off does not exist: Share is hidden until the service
-  is named, so nobody can have made one.
+Push to `main` with a change under `server/` (or run the **Deploy share service** workflow by hand).
+It builds the image, pushes it to Artifact Registry, and deploys to Cloud Run.
 
-The security review of the service — what it holds, what it refuses, and what is left for the
-owner to do — is in [the sharing security page](security/share-links.md).
+The deploy job prints the service address, of the form
+`https://sruja-share-xxxxx-uc.a.run.app`. Then set, in the same GitHub settings:
+
+| Kind | Name | Value |
+| --- | --- | --- |
+| Variable | `SHARE_SERVICE_URL` | that address |
+
+The next build of the site hands it to the app as `VITE_SHARE_SERVICE`. Until it is set, the site has
+no Share row: a link is offered only where there is a service to make it through.
+
+To check the service is alive:
+
+```sh
+curl https://sruja-share-xxxxx-uc.a.run.app/healthz     # ok
+curl https://sruja-share-xxxxx-uc.a.run.app/config      # what it asks for and what it allows
+```
+
+### 8. Optional: map `share.sruja.ai`
+
+Map the custom domain to the Cloud Run service in the Cloud Run console, and point DNS at it.
+Otherwise use the `run.app` address.
+
+## After it is out
+
+Run the checks that repeat every protection from [the security review](security/share-links.md):
+
+```sh
+cd server
+SHARE_SERVICE=https://sruja-share-xxxxx-uc.a.run.app BUCKET=sruja-shares-<project> npm run smoke
+```
+
+That script covers `/healthz`, `/config`, the origin allow-list, the proof of a person, the size cap,
+the rate limit against a spoofed `X-Forwarded-For`, and that the bucket cannot be read without
+credentials. One check is left for a person, in a browser: make a link, open it in a private window,
+bring it up to date, stop it.
+
+## What the deploy workflow needs
+
+| What | Where it is set | Name |
+| --- | --- | --- |
+| The project | repository → Settings → Actions → Variables | `GCP_PROJECT_ID` |
+| The region | the same | `GCP_REGION` |
+| The Cloud Run service | the same | `GCP_SERVICE` |
+| The Artifact Registry repository | the same | `GCP_ARTIFACT_REPO` |
+| The Turnstile site key | the same | `TURNSTILE_SITE_KEY` |
+| Where the app looks for the service | the same | `SHARE_SERVICE_URL` |
+| The Workload Identity provider | repository → Settings → Actions → Secrets | `GCP_WORKLOAD_IDENTITY_PROVIDER` |
+| The service account | the same | `GCP_SERVICE_ACCOUNT` |
+| The Turnstile secret key | Secret Manager, not GitHub | `turnstile-secret-key` |
+
+## What it costs
+
+Nothing at the scale this is meant for. Cloud Run scales to zero when idle and is capped at five
+instances. A diagram of forty blocks is a share of 15 kB. The bucket holds those shares and nothing
+else, and the lifecycle rule takes each one away after its year.
+
+## If the address or the pages change
+
+`ALLOWED_ORIGINS` names the pages that may use the service from a browser. A page on another address
+is answered, but a browser on it is not told it may read the answer, and may not write. Change it with
+the `ALLOWED_ORIGINS` variable the deploy workflow passes to Cloud Run, or with:
+
+```sh
+gcloud run services update sruja-share --region="$REGION" --project="$PROJECT_ID" \
+  --update-env-vars="ALLOWED_ORIGINS=https://sruja.ai"
+```
