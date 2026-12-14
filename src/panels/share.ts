@@ -22,11 +22,22 @@ export type ShareSheet = {
   copying: 'idle' | 'copied' | 'refused'
   /** Whether the sheet is asking whether its link should be stopped. */
   stopping: boolean
+  /** Whether Firebase sign-in is set up in this build, so team mode is real. */
+  canTeam: boolean
+  /** True while the person can make a team link (signed in to a Workspace). */
+  teamReady: boolean
+  mode: 'link' | 'team'
+  teamTitle?: string
+  teamDays?: 30 | 90 | 365
 }
 
 /** What the sheet can be asked to do. */
 export type ShareActions = {
   make: () => void
+  makeTeam: (what: { title: string; days: 30 | 90 | 365 }) => void
+  setMode: (mode: 'link' | 'team') => void
+  setTeamTitle: (title: string) => void
+  setTeamDays: (days: 30 | 90 | 365) => void
   copy: () => void
   askToStop: () => void
   keep: () => void
@@ -36,7 +47,21 @@ export type ShareActions = {
 }
 
 /** The sheet as it is before anything is known. */
-export const NOTHING_ASKED: ShareSheet = { check: 'asking', link: null, tooLarge: false, doing: 'nothing', ready: false, trouble: null, copying: 'idle', stopping: false }
+export const NOTHING_ASKED: ShareSheet = {
+  check: 'asking',
+  link: null,
+  tooLarge: false,
+  doing: 'nothing',
+  ready: false,
+  trouble: null,
+  copying: 'idle',
+  stopping: false,
+  canTeam: false,
+  teamReady: false,
+  mode: 'link',
+  teamTitle: '',
+  teamDays: 90,
+}
 
 /** When a link stops working, in words: when it will, or that it has. */
 export function worksUntil(until: string, now: number = Date.now()): string {

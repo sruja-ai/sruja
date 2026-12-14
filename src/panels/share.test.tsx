@@ -9,12 +9,12 @@ import { worksUntil } from './share.ts'
  * is read from the markup; what it does when pressed is asked of the store, and is tried out there.
  */
 
-const actions = { make: () => undefined, copy: () => undefined, askToStop: () => undefined, keep: () => undefined, stop: () => undefined, download: () => undefined, close: () => undefined }
+const actions = { make: () => undefined, makeTeam: () => undefined, setMode: () => undefined, setTeamTitle: () => undefined, setTeamDays: () => undefined, copy: () => undefined, askToStop: () => undefined, keep: () => undefined, stop: () => undefined, download: () => undefined, close: () => undefined }
 const LINK = 'https://sruja-ai.github.io/#s=abcdefghijklmnop&k=kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk'
 const UNTIL = '2027-12-12T09:30:00.000Z'
 const NOW = Date.UTC(2026, 11, 12, 9)
 
-const standing: Sheet = { check: 'none', link: null, tooLarge: false, doing: 'nothing', ready: true, trouble: null, copying: 'idle', stopping: false }
+const standing: Sheet = { check: 'none', link: null, tooLarge: false, doing: 'nothing', ready: true, trouble: null, copying: 'idle', stopping: false, canTeam: true, teamReady: true, mode: 'link' as const }
 
 const draw = (sheet: Partial<Sheet>, withCheck = false) => renderToStaticMarkup(<ShareSheet sheet={{ ...standing, ...sheet }} actions={actions}>{withCheck ? <div data-the-check="" /> : undefined}</ShareSheet>)
 
@@ -53,8 +53,10 @@ describe('the sheet for sharing a diagram', () => {
     const said = words(draw({}))
 
     expect(said).toContain('Share a link')
-    expect(said).toContain('Anyone with the link can open this diagram as a copy of their own.')
-    expect(said).toContain('It is encrypted in this browser before it is sent: the key is in the link, and the server that keeps it cannot read it.')
+    expect(said).toContain('Anyone with the link')
+    expect(said).toContain('encrypted before it leaves this browser')
+    expect(said).toContain('Only my team')
+    expect(said).toContain('We can read that one')
   })
 
   it('offers to make a link before there is one', () => {
@@ -160,5 +162,33 @@ describe('the sheet for sharing a diagram', () => {
       ['Copy link', false],
       ['Stopping…', true],
     ])
+  })
+})
+
+
+describe('the two modes', () => {
+  it('are on offer only where Firebase is in the build', () => {
+    const withTeam = draw({ canTeam: true, teamReady: true, mode: 'link' })
+    expect(withTeam).toContain('Anyone with the link')
+    expect(withTeam).toContain('Only my team')
+    expect(withTeam).toContain('share-mode-team')
+
+    const without = draw({ canTeam: false, teamReady: false })
+    expect(without).not.toContain('Only my team')
+  })
+
+  it('turn team mode off for a personal account, and say why', () => {
+    const personal = draw({ canTeam: true, teamReady: false })
+    expect(personal).toContain('share-mode-team')
+    expect(personal).toContain('Personal accounts cannot')
+    expect(personal).toContain('disabled')
+  })
+
+  it('asks for a title and a lifetime when the mode is team', () => {
+    const team = draw({ canTeam: true, teamReady: true, mode: 'team', teamDays: 90 })
+    expect(team).toContain('share-title')
+    expect(team).toContain('share-days')
+    expect(team).toContain('90 days')
+    expect(team).toContain('90 days by default')
   })
 })
