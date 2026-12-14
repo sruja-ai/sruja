@@ -76,6 +76,7 @@ jobs:
             TURNSTILE_SECRET_KEY=turnstile-secret-key:latest
             LIMIT_HASH_KEY=limiter-hash-key:latest
           flags: |
+            --allow-unauthenticated
             --min-instances=0
             --max-instances=5
             --memory=256Mi
