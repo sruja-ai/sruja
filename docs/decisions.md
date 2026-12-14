@@ -274,6 +274,26 @@ The brief asked for the simplest option, recorded here.
   changes. A link that opens straight into present mode, which story 3.5 asks for, was left out with them
   until 14 December: it is built now, and [the decisions on examples](#canvas) say how.
 
+### Files elsewhere
+
+- **The browser stays first.** A diagram is still saved in this browser every 400 ms as you work, with
+  no Sruja account and no server change. A file on this computer or on Google Drive is a place to open
+  from and save back to, not a live sync store.
+- **Files are written only when asked.** Pressing Ctrl/Cmd+S, or choosing Save or Save to…, writes the
+  same bundle JSON that Download writes (`bundleText`). Nothing is written to a file behind your back,
+  and when the file has changed elsewhere since it was opened here, Save stops and offers to save over
+  it rather than overwriting quietly.
+- **Each diagram remembers its file apart from its model**, under `sruja:files`, as shares are kept
+  under `sruja:shares`. Removing a diagram drops its link; renaming keeps the link without renaming the
+  file. Local file handles live in memory only, so after a reload Save says the browser lost its way to
+  the file, drops the link, and points to "Save to…".
+- **No tokens are kept.** When Google Drive is used, the OAuth access token stays in memory only,
+  never in `localStorage`, `sessionStorage`, a URL or a log, and only the `drive.file` scope is asked
+  for.
+- **Drive's conflict check is a read before the write.** Before saving to Google Drive, Sruja reads the
+  file's `version` and stops if it moved. Drive v3 cannot make that check part of the `PATCH`, so a
+  write that lands between the read and the `PATCH` is not caught.
+
 ### Canvas
 
 - **One handle per block.** A connection attaches to the side of each block that faces the other, so

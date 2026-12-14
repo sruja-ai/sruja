@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Privacy · Sruja</title>
+    <!-- Served directly as a static page alongside 404.html, carrying a copy of the design tokens it uses. -->
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #15181e;
+        --ink-soft: #667085;
+        --canvas: #f5f6f8;
+        --panel: #ffffff;
+        --line: #e4e7ec;
+        --link: #3d5ad8;
+        --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          color-scheme: dark;
+          --ink: #eceef3;
+          --ink-soft: #9098a7;
+          --canvas: #14161b;
+          --panel: #1b1e25;
+          --line: #2a2f3a;
+          --link: #9aabf7;
+        }
+      }
+      body {
+        margin: 0;
+        background: var(--canvas);
+        color: var(--ink);
+        font: 15px/1.6 var(--font);
+      }
+      main {
+        max-width: 40rem;
+        margin: 0 auto;
+        padding: 3rem 1.5rem 4rem;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        margin-bottom: 2rem;
+      }
+      header img {
+        width: 36px;
+        height: 36px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 24px;
+        font-weight: 600;
+      }
+      h2 {
+        margin: 2rem 0 0.5rem;
+        font-size: 17px;
+        font-weight: 600;
+      }
+      p,
+      li {
+        color: var(--ink-soft);
+      }
+      p {
+        margin: 0 0 1rem;
+      }
+      ul {
+        margin: 0 0 1rem;
+        padding-left: 1.25rem;
+      }
+      li {
+        margin-bottom: 0.4rem;
+      }
+      code {
+        font-size: 0.9em;
+        color: var(--ink);
+      }
+      a {
+        color: var(--link);
+        font-weight: 500;
+      }
+      footer {
+        margin-top: 2.5rem;
+        padding-top: 1.25rem;
+        border-top: 1px solid var(--line);
+        font-size: 13px;
+        color: var(--ink-soft);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <a href="/"><img src="/favicon.svg" alt="Sruja" /></a>
+        <h1>Privacy policy</h1>
+      </header>
+
+      <p>
+        Sruja (<a href="https://sruja.ai">sruja.ai</a>) is a browser-only architecture diagram editor. There are no
+        Sruja accounts, no ads, and no analytics or tracking scripts.
+      </p>
+
+      <h2>What stays in your browser</h2>
+      <p>
+        Your diagrams, preferences, and links to files you opened are kept in your browser's local storage
+        (<code>sruja</code>, <code>sruja:files</code>, and <code>sruja:shares</code>). Undo history is kept in session
+        storage for the open tab. None of this is sent to Sruja.
+      </p>
+
+      <h2>Files on this computer</h2>
+      <p>
+        When you open or save a diagram file on your computer, your browser reads and writes that file directly on your
+        device. Sruja never sees the file or its path.
+      </p>
+
+      <h2>Google Drive (optional)</h2>
+      <p>
+        Google's scripts are loaded only if Google Drive is enabled on the site and you open the Diagrams menu, choose
+        Google Drive, or start the app with a diagram kept on Google Drive. If you sign in with Google:
+      </p>
+      <ul>
+        <li>
+          <strong>Scope requested:</strong> Sruja asks only for
+          <code>https://www.googleapis.com/auth/drive.file</code>, which limits access strictly to diagram files created
+          by Sruja or files you explicitly select through Google Picker. Sruja cannot list or read other files in your
+          Drive.
+        </li>
+        <li>
+          <strong>Direct browser-to-Google requests:</strong> All reads and writes go straight from your browser to
+          Google Drive APIs. No Sruja server receives your Google account details, access token, or Drive files.
+        </li>
+        <li>
+          <strong>In-memory tokens only:</strong> Your Google OAuth access token is held only in memory for the current
+          browser tab and is never written to <code>localStorage</code>, <code>sessionStorage</code>, cookies, URLs, or
+          logs. Closing or reloading the tab discards it.
+        </li>
+        <li>
+          <strong>How Google user data is used:</strong> Sruja reads and writes your chosen Drive diagram file solely so
+          you can open and save it back in the editor. Sruja does not sell, share, transfer, or use Google user data for
+          advertising or model training. Sruja's use of information received from Google APIs adheres to the
+          <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
+          including the Limited Use requirements.
+        </li>
+        <li>
+          <strong>Revoking access:</strong> You can remove Sruja's access at any time in your
+          <a href="https://myaccount.google.com/permissions">Google Account permissions</a>.
+        </li>
+      </ul>
+
+      <h2>Share links (optional)</h2>
+      <p>
+        If you explicitly create a share link, your browser encrypts the diagram with AES-GCM before sending the sealed
+        bytes to the share service. The decryption key stays in the link's <code>#</code> fragment, which browsers do
+        not send to servers, so the share service cannot read your diagram. Creating a share also loads Cloudflare
+        Turnstile (an anti-bot check that inspects browser signals), and because the share service runs on Cloudflare,
+        Cloudflare sees the sender's IP address for delivery and rate limiting. You can delete a share at any time from
+        the Share dialog; shares expire automatically after 365 days.
+      </p>
+
+      <h2>Contact and source code</h2>
+      <p>
+        Sruja is open source at <a href="https://github.com/sruja-ai/sruja">github.com/sruja-ai/sruja</a>. For privacy
+        questions or to report an issue, open an issue in that repository or see
+        <a href="https://github.com/sruja-ai/sruja/blob/main/SECURITY.md">SECURITY.md</a>.
+      </p>
+
+      <footer>
+        <p>Last updated: 14 December 2026 · <a href="/">Back to Sruja</a></p>
+      </footer>
+    </main>
+  </body>
+</html>

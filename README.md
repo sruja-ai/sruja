@@ -145,6 +145,26 @@ does not change yours.
 The site offers Share only where a share service is set up for it. Someone running their own copy of the app can
 put out their own: [sharing-deploy.md](docs/sharing-deploy.md) is the checklist of the six steps and every key, beside [`worker/README.md`](worker/README.md). While no service is named, Share is hidden and a diagram is kept in this browser only.
 
+## Google Drive
+
+A diagram stays in this browser first. When Google Drive is configured, the Diagrams menu also offers **Open from
+Google Drive…** and **Save to Google Drive…**, and `Ctrl/Cmd+S` saves back to the linked Drive file. Access tokens
+are kept in memory only and never written to browser storage.
+
+A page without the three Google variables set shows no Google Drive buttons. To turn it on for your own deployment
+or local copy:
+
+1. Create a Google Cloud project.
+2. Turn on the **Google Drive API** and the **Google Picker API**.
+3. Set up the OAuth consent screen: **External**, with only the `https://www.googleapis.com/auth/drive.file` scope,
+   and links to a privacy policy and home page.
+4. Create a **Web** OAuth client whose authorised JavaScript origins are the app's addresses and
+   `http://localhost:5173`.
+5. Create an API key restricted to the **Google Picker API** and to the app's HTTP referrers.
+6. Note the project number — that is the Picker app id.
+7. Put `VITE_GOOGLE_CLIENT_ID`, `VITE_GOOGLE_API_KEY` and `VITE_GOOGLE_APP_ID` in the repository's Actions
+   variables (`vars`), or in `.env.local` to try it locally.
+
 ## Packs
 
 Blocks, properties and rules all come from packs. Four ship with the app.

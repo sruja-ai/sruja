@@ -1,0 +1,28 @@
+/*
+ * The small contract every place a diagram file can be kept implements: open from its chooser, save
+ * back to a file already chosen, or save as a new one.
+ */
+
+export type ProviderId = 'local' | 'drive'
+
+/** Where a diagram's file is. `version` is what the provider last said about it: a lastModified time, or Drive's `version`. */
+export type FileRef = { provider: ProviderId; id: string; name: string; version: string | null }
+
+export type Problem = 'cancelled' | 'conflict' | 'gone' | 'notFound' | 'denied' | 'offline' | 'unknown'
+
+export type Opened = { ok: true; ref: FileRef; text: string } | { ok: false; problem: Problem }
+
+export type Written = { ok: true; ref: FileRef } | { ok: false; problem: Problem }
+
+/** `open` and `saveAs` show the provider's own chooser, so they are called straight from a click. */
+export type FileProvider = {
+  id: ProviderId
+  /** As said in a sentence: "this computer", "Google Drive". */
+  label: string
+  available: () => boolean
+  /** Whether this provider still holds the in-memory handle needed to write `ref` back. Omitted when refs survive a reload. */
+  holds?: (ref: FileRef) => boolean
+  open: () => Promise<Opened>
+  save: (ref: FileRef, text: string, force?: boolean) => Promise<Written>
+  saveAs: (suggested: string, text: string) => Promise<Written>
+}

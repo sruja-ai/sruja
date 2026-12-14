@@ -353,10 +353,10 @@ function onCommandKey(event: KeyboardEvent, key: string, flow: ReactFlowInstance
     return
   }
 
-  // Saving as a file works while typing too, and stops the browser saving the page instead.
+  // Saving works while typing too, and stops the browser saving the page instead.
   if (key === 's') {
     event.preventDefault()
-    useDiagrams.getState().saveAs()
+    void useDiagrams.getState().save()
     return
   }
 

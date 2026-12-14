@@ -1,7 +1,9 @@
-import { Check, ChevronDown, Copy, FileOutput, FolderOpen, ImageDown, Layers, Pencil, Plus, Trash } from 'lucide-react'
+import { Check, ChevronDown, Copy, FileOutput, FolderOpen, ImageDown, Layers, Pencil, Plus, Save, Trash } from 'lucide-react'
 import { useReactFlow } from '@xyflow/react'
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { openSample } from '../canvas/focus.ts'
+import { warmDrive } from '../io/files/driveProvider.ts'
+import { availableProviders, providerOf } from '../io/files/providers.ts'
 import { sharingOn } from '../io/share.ts'
 import { bundledExamples } from '../state/examples.ts'
 import type { Sample } from '../state/examples.ts'
@@ -10,7 +12,7 @@ import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
 import { SampleList } from './SampleList.tsx'
 import { IconButton } from './IconButton.tsx'
-import { whereKept } from './more.ts'
+import { CMD, whereKept } from './more.ts'
 import { usePopover } from './popover.ts'
 
 /** The name of the open diagram, and under it the diagrams kept in this browser. */
@@ -19,15 +21,22 @@ export function DiagramsMenu() {
   const name = useDiagrams((state) => state.name)
   const listing = useDiagrams((state) => state.listing)
   const openId = useDiagrams((state) => state.id)
+  const linkedFile = useDiagrams((state) => state.file)
   const fileInput = useRef<HTMLInputElement>(null)
   const flow = useReactFlow()
-  const { create, duplicate, importFile, saveAs } = useDiagrams.getState()
+  const { create, duplicate, importFile, openRemote, saveAs, saveRemoteAs } = useDiagrams.getState()
+  const providers = availableProviders()
+  const hasLocal = providers.some((provider) => provider.id === 'local')
+  const hasDrive = providers.some((provider) => provider.id === 'drive')
+  const remoteProviders = providers.filter((provider) => provider.id !== 'local')
+  const linked = linkedFile ? { name: linkedFile.name, label: providerOf(linkedFile.provider)?.label ?? linkedFile.provider } : null
   // The examples, listed once the bundled packs have been read.
   const [samples, setSamples] = useState<Sample[] | null>(null)
   useEffect(() => {
     if (!popover.open) return
+    if (hasDrive) warmDrive()
     void bundledExamples().then(setSamples)
-  }, [popover.open])
+  }, [popover.open, hasDrive])
 
   // Every action here is the last thing the menu does.
   const then = (action: () => void | Promise<unknown>) => {
@@ -80,10 +89,16 @@ export function DiagramsMenu() {
               <Layers size={16} aria-hidden="true" />
               New with the same packs
             </button>
-            <button type="button" className="diagrams__action" onClick={() => fileInput.current?.click()}>
+            <button type="button" className="diagrams__action" onClick={() => (hasLocal ? then(() => openRemote('local')) : fileInput.current?.click())}>
               <FolderOpen size={16} aria-hidden="true" />
               Open a file…
             </button>
+            {hasLocal && (
+              <button type="button" className="diagrams__action" onClick={() => then(() => saveRemoteAs('local'))}>
+                <Save size={16} aria-hidden="true" />
+                Save to a file…
+              </button>
+            )}
             <button type="button" className="diagrams__action" onClick={() => then(saveAs)}>
               <FileOutput size={16} aria-hidden="true" />
               Download
@@ -92,9 +107,23 @@ export function DiagramsMenu() {
               <ImageDown size={16} aria-hidden="true" />
               Export…
             </button>
+            {remoteProviders.map((provider) => (
+              <Fragment key={provider.id}>
+                <button type="button" className="diagrams__action diagrams__action--wide" onClick={() => then(() => openRemote(provider.id))}>
+                  <FolderOpen size={16} aria-hidden="true" />
+                  Open from {provider.label}…
+                </button>
+                <button type="button" className="diagrams__action diagrams__action--wide" onClick={() => then(() => saveRemoteAs(provider.id))}>
+                  <Save size={16} aria-hidden="true" />
+                  Save to {provider.label}…
+                </button>
+              </Fragment>
+            ))}
           </div>
 
-          <p className="popover__foot">A diagram file dropped anywhere on the page opens as a new diagram.</p>
+          <p className="popover__foot">
+            {linked ? `${CMD}+S saves to "${linked.name}" on ${linked.label}.` : 'A diagram file dropped anywhere on the page opens as a new diagram.'}
+          </p>
           <input
             id="diagram-file"
             ref={fileInput}

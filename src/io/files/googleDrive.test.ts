@@ -1,0 +1,166 @@
+import { describe, expect, it, vi } from 'vitest'
+import { createDriveFile, readDriveFile, updateDriveFile } from './googleDrive.ts'
+import type { DriveApi } from './googleDrive.ts'
+import type { FileRef } from './types.ts'
+
+type Recorded = { url: string; init: RequestInit | undefined }
+
+function fakeApi(
+  responses: Array<Response | (() => never)>,
+  options: { token?: () => Promise<string | null>; renew?: () => Promise<string | null> } = {},
+) {
+  const requests: Recorded[] = []
+  let index = 0
+  const fetchMock: typeof fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    requests.push({ url: String(input), init })
+    const next = responses[index++]
+    if (!next) throw new Error(`Unexpected fetch #${index}: ${String(input)}`)
+    if (typeof next === 'function') return next()
+    return next
+  })
+  const token = vi.fn(options.token ?? (async () => 'tok-1'))
+  const renew = vi.fn(options.renew ?? (async () => 'tok-2'))
+  const api: DriveApi = { fetch: fetchMock, token, renew }
+  return { api, requests, token, renew }
+}
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+const headerOf = (init: RequestInit | undefined, name: string): string | null => new Headers(init?.headers).get(name)
+
+describe('Google Drive reads and writes', () => {
+  it('reads metadata and content with a bearer token and returns version from metadata', async () => {
+    const { api, requests } = fakeApi([
+      json({ id: 'file-1', name: 'orders.json', version: '7', trashed: false }),
+      new Response('{"nodes":[]}', { status: 200 }),
+    ])
+
+    const opened = await readDriveFile(api, 'file-1')
+
+    expect(opened).toEqual({
+      ok: true,
+      ref: { provider: 'drive', id: 'file-1', name: 'orders.json', version: '7' },
+      text: '{"nodes":[]}',
+    })
+    expect(requests).toHaveLength(2)
+    expect(requests[0]?.url).toBe('https://www.googleapis.com/drive/v3/files/file-1?fields=id,name,version,trashed')
+    expect(headerOf(requests[0]?.init, 'Authorization')).toBe('Bearer tok-1')
+    expect(requests[1]?.url).toBe('https://www.googleapis.com/drive/v3/files/file-1?alt=media')
+    expect(headerOf(requests[1]?.init, 'Authorization')).toBe('Bearer tok-1')
+  })
+
+  it('creates a file with a multipart body whose metadata has mimeType application/json', async () => {
+    const { api, requests } = fakeApi([json({ id: 'new-9', name: 'orders.json', version: '1' })])
+
+    const written = await createDriveFile(api, 'orders.json', '{"version":1}')
+
+    expect(written).toEqual({
+      ok: true,
+      ref: { provider: 'drive', id: 'new-9', name: 'orders.json', version: '1' },
+    })
+    expect(requests).toHaveLength(1)
+    expect(requests[0]?.url).toBe('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,version')
+    expect(requests[0]?.init?.method).toBe('POST')
+    expect(headerOf(requests[0]?.init, 'Authorization')).toBe('Bearer tok-1')
+    const contentType = headerOf(requests[0]?.init, 'Content-Type') ?? ''
+    expect(contentType).toMatch(/^multipart\/related; boundary=/)
+    const body = String(requests[0]?.init?.body ?? '')
+    expect(body).toContain(JSON.stringify({ name: 'orders.json', mimeType: 'application/json' }))
+    expect(body).toContain('{"version":1}')
+  })
+
+  it('returns conflict without sending PATCH when version moved, and sends PATCH when force is true', async () => {
+    const ref: FileRef = { provider: 'drive', id: 'file-1', name: 'orders.json', version: '3' }
+
+    const first = fakeApi([json({ id: 'file-1', name: 'orders.json', version: '4', trashed: false })])
+    const blocked = await updateDriveFile(first.api, ref, '{"nodes":[1]}')
+    expect(blocked).toEqual({ ok: false, problem: 'conflict' })
+    expect(first.requests).toHaveLength(1)
+    expect(first.requests[0]?.init?.method ?? 'GET').toBe('GET')
+
+    const second = fakeApi([
+      json({ id: 'file-1', name: 'orders.json', version: '4', trashed: false }),
+      json({ id: 'file-1', name: 'orders.json', version: '5' }),
+    ])
+    const forced = await updateDriveFile(second.api, ref, '{"nodes":[1]}', true)
+    expect(forced).toEqual({
+      ok: true,
+      ref: { provider: 'drive', id: 'file-1', name: 'orders.json', version: '5' },
+    })
+    expect(second.requests).toHaveLength(2)
+    expect(second.requests[1]?.url).toBe('https://www.googleapis.com/upload/drive/v3/files/file-1?uploadType=media&fields=id,name,version')
+    expect(second.requests[1]?.init?.method).toBe('PATCH')
+    expect(second.requests[1]?.init?.body).toBe('{"nodes":[1]}')
+  })
+
+  it('renews once on 401 and retries the request with the new token', async () => {
+    const { api, requests, renew } = fakeApi([
+      new Response('expired', { status: 401 }),
+      json({ id: 'file-1', name: 'orders.json', version: '2', trashed: false }),
+      new Response('{"nodes":[]}', { status: 200 }),
+    ])
+
+    const opened = await readDriveFile(api, 'file-1')
+
+    expect(opened.ok).toBe(true)
+    expect(renew).toHaveBeenCalledOnce()
+    expect(requests).toHaveLength(3)
+    expect(headerOf(requests[0]?.init, 'Authorization')).toBe('Bearer tok-1')
+    expect(headerOf(requests[1]?.init, 'Authorization')).toBe('Bearer tok-2')
+  })
+
+  it('returns denied on two 401 responses in a row or when silent renewal yields null', async () => {
+    const two401 = fakeApi([new Response('expired', { status: 401 }), new Response('still expired', { status: 401 })])
+    expect(await readDriveFile(two401.api, 'file-1')).toEqual({ ok: false, problem: 'denied' })
+    expect(two401.renew).toHaveBeenCalledOnce()
+
+    const noRenew = fakeApi([new Response('expired', { status: 401 })], { renew: async () => null })
+    expect(await readDriveFile(noRenew.api, 'file-1')).toEqual({ ok: false, problem: 'denied' })
+  })
+
+  it('returns notFound on 404 and gone when metadata says trashed is true', async () => {
+    const missing = fakeApi([new Response('not found', { status: 404 })])
+    expect(await readDriveFile(missing.api, 'file-1')).toEqual({ ok: false, problem: 'notFound' })
+
+    const trashedRead = fakeApi([json({ id: 'file-1', name: 'orders.json', version: '2', trashed: true })])
+    expect(await readDriveFile(trashedRead.api, 'file-1')).toEqual({ ok: false, problem: 'gone' })
+
+    const trashedUpdate = fakeApi([json({ id: 'file-1', name: 'orders.json', version: '2', trashed: true })])
+    expect(
+      await updateDriveFile(trashedUpdate.api, { provider: 'drive', id: 'file-1', name: 'orders.json', version: '2' }, '{}'),
+    ).toEqual({ ok: false, problem: 'gone' })
+  })
+
+  it('returns offline when fetch throws TypeError', async () => {
+    const { api } = fakeApi([
+      () => {
+        throw new TypeError('Failed to fetch')
+      },
+    ])
+
+    expect(await readDriveFile(api, 'file-1')).toEqual({ ok: false, problem: 'offline' })
+  })
+
+  it('returns denied without sending a request when token gives null', async () => {
+    const { api, requests } = fakeApi([], { token: async () => null })
+
+    expect(await readDriveFile(api, 'file-1')).toEqual({ ok: false, problem: 'denied' })
+    expect(await createDriveFile(api, 'orders.json', '{}')).toEqual({ ok: false, problem: 'denied' })
+    expect(
+      await updateDriveFile(api, { provider: 'drive', id: 'file-1', name: 'orders.json', version: '1' }, '{}'),
+    ).toEqual({ ok: false, problem: 'denied' })
+    expect(requests).toHaveLength(0)
+  })
+
+  it('maps Drive 403 rate-limit reasons to offline and leaves other 403s as denied', async () => {
+    const userLimit = fakeApi([json({ error: { errors: [{ reason: 'userRateLimitExceeded' }] } }, 403)])
+    expect(await readDriveFile(userLimit.api, 'file-1')).toEqual({ ok: false, problem: 'offline' })
+
+    const rateLimit = fakeApi([json({ error: { errors: [{ reason: 'rateLimitExceeded' }] } }, 403)])
+    expect(await readDriveFile(rateLimit.api, 'file-1')).toEqual({ ok: false, problem: 'offline' })
+
+    const forbidden = fakeApi([json({ error: { errors: [{ reason: 'insufficientFilePermissions' }] } }, 403)])
+    expect(await readDriveFile(forbidden.api, 'file-1')).toEqual({ ok: false, problem: 'denied' })
+  })
+})

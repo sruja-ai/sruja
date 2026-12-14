@@ -1,7 +1,11 @@
 import { create } from 'zustand'
 import type { Viewport } from '@xyflow/react'
-import { downloadDiagram, downloadDiagrams, importDiagram, tellLeftOut } from '../io/importExport.ts'
+import { bundleText, downloadDiagram, downloadDiagrams, fileStem, importDiagram, tellLeftOut } from '../io/importExport.ts'
 import type { ImportResult } from '../io/importExport.ts'
+import { warmDrive } from '../io/files/driveProvider.ts'
+import { fileOf, forgetFile, noteFile } from '../io/files/links.ts'
+import { providerOf } from '../io/files/providers.ts'
+import type { FileProvider, FileRef, Problem, ProviderId } from '../io/files/types.ts'
 import { endShare, fetchShare, linkTo, newShareId, newShareWord, sendShare, whyNot } from '../io/share.ts'
 import type { Refusal, SharedLink } from '../io/share.ts'
 import { seal, unseal } from '../io/shareCrypto.ts'
@@ -92,12 +96,20 @@ export type DiagramsState = Start & {
   duplicate: () => Promise<void>
   /** Takes a diagram away, and with it every block's link to it. Removing the open one opens its neighbour, or a fresh one if it was the last. */
   remove: (id?: string) => Promise<void>
+  /** The file the open diagram is linked to, if any. Set by `show`, `openRemote`, `saveRemoteAs`, and cleared when the file is gone. */
+  file: FileRef | null
   /** Opens a diagram as a new one among the saved ones. */
   importModel: (model: Model, name: string) => Promise<void>
   /** Reads a .json file as a diagram, or as several when blocks in one open another. Says whether they could be opened. */
   importFile: (file: File) => Promise<boolean>
   /** Offers the open diagram as a file to download, with every diagram its blocks open. */
   saveAs: () => void
+  /** Shows the provider's chooser and opens what was chosen as new diagrams, as a file is opened. Says whether one was opened. */
+  openRemote: (provider: ProviderId) => Promise<boolean>
+  /** Writes the open diagram, with every diagram its blocks open, to a new file there, and links it. */
+  saveRemoteAs: (provider: ProviderId) => Promise<boolean>
+  /** Ctrl+S: to the linked file when there is one, and otherwise a download as before. `force` writes over a file changed elsewhere. */
+  save: (force?: boolean) => Promise<boolean>
   /**
    * Puts the open diagram on the share service, sealed in this browser: as a new share, or in place of the one this
    * diagram already has, so that its link stays the same. `proof` is what the service asked for, where it asks.
@@ -123,6 +135,35 @@ const NOTHING_SAVED: Saved = { version: 2, open: null, prefs: {}, diagrams: [] }
 
 const read = (): Saved => loadSaved(storage()).saved ?? NOTHING_SAVED
 
+function heldRef(diagramId: string, store: StorageLike): FileRef | null {
+  const ref = fileOf(diagramId, store)
+  if (!ref) return null
+  const provider = providerOf(ref.provider)
+  if (provider?.holds && !provider.holds(ref)) {
+    forgetFile(diagramId, store)
+    return null
+  }
+  return ref
+}
+
+/**
+ * The linked file that covers `id`, and the diagram (`owner`) that owns that link. A diagram with
+ * its own link returns itself; an inner diagram reached through a block inherits the first linked
+ * diagram whose bundle contains it, so saving writes the whole bundle back under its owner.
+ */
+export function linkedFileFor(saved: Saved, id: string, store: StorageLike): { owner: string; ref: FileRef } | null {
+  const own = heldRef(id, store)
+  if (own) return { owner: id, ref: own }
+  for (const diagram of saved.diagrams) {
+    if (diagram.id === id) continue
+    const ref = heldRef(diagram.id, store)
+    if (ref && linkedDiagrams(saved, diagram.id).some((item) => item.id === id)) {
+      return { owner: diagram.id, ref }
+    }
+  }
+  return null
+}
+
 function write(saved: Saved): void {
   // In the words of the save after a change, with the same action, so that where both have something to say there is one
   // message. About the browser and not about a diagram, so it is not taken away with the messages of the diagram on screen.
@@ -139,6 +180,10 @@ export function createDiagramsState(): DiagramsState {
   // Whether a diagram is being put on screen now, by a marker or by going back. The storage is read in that time, and
   // a second click on the same marker would otherwise be taken as opening it once more.
   let switching = false
+  // Whether a linked file is being written now, and whether another Ctrl+S arrived in the meantime.
+  let saving = false
+  let again = false
+  let againForce = false
 
   // Every lasting change saves what is on screen first, so the diagram being left is kept whole.
   // Should that save not have reached the storage yet (it can only start once the app is up),
@@ -182,6 +227,7 @@ export function createDiagramsState(): DiagramsState {
       viewport: arrival.whole ? null : viewToShow(diagram),
       listing: summariesOf(saved),
       trail,
+      file: linkedFileFor(saved, diagram.id, storage())?.ref ?? null,
     })
     write({ ...saved, open: diagram.id, trail })
   }
@@ -213,9 +259,9 @@ export function createDiagramsState(): DiagramsState {
     JSON.stringify({ diagrams: linkedDiagrams(settled(), current().id).map(({ id, name, model }) => ({ id, name, model })) })
 
   // A file of one diagram: it is named after the file, without the file's ending.
-  async function importOne(model: Model, file: File): Promise<string> {
-    await current().importModel(model, file.name.replace(/\.[^.]+$/, ''))
-    return `Opened "${file.name}": ${count(model.nodes.length, 'block')}, ${count(model.edges.length, 'connection')}.`
+  async function importOne(model: Model, source: string): Promise<string> {
+    await current().importModel(model, source.replace(/\.[^.]+$/, ''))
+    return `Opened "${source}": ${count(model.nodes.length, 'block')}, ${count(model.edges.length, 'connection')}.`
   }
 
   // A file that holds several diagrams has blocks in one opening another. Every diagram is given a
@@ -252,15 +298,78 @@ export function createDiagramsState(): DiagramsState {
     tellOverlapping(useDiagram.getState().model)
   }
 
+  async function importText(text: string, source: string): Promise<string | null> {
+    const result = await importDiagram(text)
+    if (!result.ok) {
+      useUi.getState().toast('error', `"${source}" is not a diagram this app can open. Nothing was changed.`, { detail: result.errors.slice(0, 4).join('\n') })
+      return null
+    }
+    const opened = result.others.length === 0 ? await importOne(result.model, source) : await importMany(result, source)
+    tellOpened(source, opened, result)
+    return current().id
+  }
+
+  function tellProblem(problem: Problem, provider: Pick<FileProvider, 'id' | 'label'>, doing: 'open' | 'save', ref?: FileRef): void {
+    const { id, label } = provider
+    if (problem === 'cancelled') return
+    if (doing === 'open') {
+      if (problem === 'gone' || problem === 'notFound') {
+        useUi.getState().toast('error', `That file is no longer on ${label}, or could not be found with the account signed in.`)
+        return
+      }
+      if (problem === 'denied') {
+        const message =
+          id === 'drive'
+            ? `${label} did not allow it, or its sign-in window was blocked. Allow pop-ups for this page and open again. Nothing was opened.`
+            : `${label} did not allow it. Nothing was opened.`
+        useUi.getState().toast('error', message)
+        return
+      }
+      useUi.getState().toast('error', `${label} could not be reached. The diagram is still kept in this browser.`)
+      return
+    }
+    const target = ref ? `"${ref.name}"` : 'That file'
+    if (problem === 'conflict' && ref) {
+      useUi.getState().toast('error', `"${ref.name}" was changed on ${label} after it was opened here.`, {
+        detail: 'Choose "Save to…" to keep both.',
+        action: { label: 'Save over it', run: () => void current().save(true) },
+      })
+      return
+    }
+    if (problem === 'gone') {
+      useUi.getState().toast('error', `${target} is no longer on ${label}, or this browser lost its way to it. Choose "Save to…" to keep the diagram there again.`)
+      return
+    }
+    if (problem === 'notFound') {
+      useUi.getState().toast('error', `${target} could not be found on ${label} with the account signed in. Sign in with the account that has it, or choose "Save to ${label}…" to keep a new copy there.`)
+      return
+    }
+    if (problem === 'denied') {
+      const message =
+        id === 'drive'
+          ? `${label} did not allow it, or its sign-in window was blocked. Allow pop-ups for this page and save again. The diagram is still kept in this browser.`
+          : `${label} did not allow it. Nothing was saved there, and the diagram is still kept in this browser.`
+      useUi.getState().toast('error', message)
+      return
+    }
+    useUi.getState().toast('error', `${label} could not be reached. The diagram is still kept in this browser.`)
+  }
+
   return {
     id: '',
     name: UNTITLED_DIAGRAM,
     viewport: null,
     listing: [],
     trail: [],
+    file: null,
     flush: () => undefined,
 
-    adopt: (start) => useDiagrams.setState({ ...start, trail: start.trail ?? [] }),
+    adopt: (start) => {
+      const file = linkedFileFor(read(), start.id, storage())?.ref ?? null
+      useDiagrams.setState({ ...start, trail: start.trail ?? [], file })
+      // Preload Google's scripts once at start-up when the open diagram is on Drive so Ctrl+S can sign in cleanly.
+      if (file?.provider === 'drive' && providerOf('drive')?.available()) warmDrive()
+    },
     setViewport: (viewport) => useDiagrams.setState({ viewport }),
 
     rename: (name) => {
@@ -358,8 +467,9 @@ export function createDiagramsState(): DiagramsState {
       const before = settled()
       const name = before.diagrams.find((diagram) => diagram.id === id)?.name
       const { saved: withoutIt, openNext } = without(before, id)
-      // What this browser knew of its link goes too. The share stays where it is until its time runs out.
+      // What this browser knew of its link and file goes too. The share and file stay where they are.
       forgetShare(id, storage())
+      forgetFile(id, storage())
       // No block anywhere goes on opening a diagram that is gone.
       const { saved, lost } = unlinked(withoutIt, id)
       // A diagram that was on the way to this one is no longer a way back, and neither is anything that was opened from it.
@@ -410,20 +520,95 @@ export function createDiagramsState(): DiagramsState {
         useUi.getState().toast('error', `"${file.name}" could not be read.`, { detail: 'The file could not be opened in this browser.' })
         return false
       }
-      const result = await importDiagram(text)
-      if (!result.ok) {
-        useUi.getState().toast('error', `"${file.name}" is not a diagram this app can open. Nothing was changed.`, { detail: result.errors.slice(0, 4).join('\n') })
-        return false
-      }
-
-      const opened = result.others.length === 0 ? await importOne(result.model, file) : await importMany(result, file.name)
-      tellOpened(file.name, opened, result)
-      return true
+      return (await importText(text, file.name)) !== null
     },
 
     saveAs: () => {
       const saved = settled()
       downloadDiagrams(linkedDiagrams(saved, current().id), current().name)
+    },
+
+    openRemote: async (providerId) => {
+      const provider = providerOf(providerId)
+      if (!provider) return false
+      const opened = await provider.open()
+      if (!opened.ok) {
+        tellProblem(opened.problem, provider, 'open')
+        return false
+      }
+      const mainId = await importText(opened.text, opened.ref.name)
+      if (mainId === null) return false
+      noteFile(mainId, opened.ref, storage())
+      if (current().id === mainId) useDiagrams.setState({ file: opened.ref })
+      return true
+    },
+
+    saveRemoteAs: async (providerId) => {
+      const provider = providerOf(providerId)
+      if (!provider) return false
+      const { id, name } = current()
+      const text = bundleText(linkedDiagrams(settled(), id))
+      const written = await provider.saveAs(fileStem(name), text)
+      if (!written.ok) {
+        tellProblem(written.problem, provider, 'save')
+        return false
+      }
+      noteFile(id, written.ref, storage())
+      if (current().id === id) useDiagrams.setState({ file: written.ref })
+      useUi.getState().toast('success', `Saved to "${written.ref.name}" on ${provider.label}.`)
+      return true
+    },
+
+    save: async (force = false) => {
+      if (saving) {
+        again = true
+        againForce = againForce || force
+        return false
+      }
+      saving = true
+      let nextForce = force
+      try {
+        while (true) {
+          const { id } = current()
+          const saved = settled()
+          const linked = linkedFileFor(saved, id, storage())
+          if (!linked) {
+            current().saveAs()
+            return true
+          }
+          const provider = providerOf(linked.ref.provider)
+          if (!provider || !provider.available()) {
+            const label = provider?.label ?? (linked.ref.provider === 'drive' ? 'Google Drive' : 'this computer')
+            current().saveAs()
+            useUi.getState().toast('info', `${label} is not set up on this page, so the diagram was downloaded instead.`)
+            return true
+          }
+          const text = bundleText(linkedDiagrams(saved, linked.owner))
+          const written = await provider.save(linked.ref, text, nextForce)
+          if (!written.ok) {
+            if (written.problem === 'gone') {
+              forgetFile(linked.owner, storage())
+              if (current().id === id) useDiagrams.setState({ file: null })
+            }
+            tellProblem(written.problem, provider, 'save', linked.ref)
+            return false
+          }
+          noteFile(linked.owner, written.ref, storage())
+          if (current().id === id) useDiagrams.setState({ file: written.ref })
+          if (again) {
+            again = false
+            nextForce = againForce
+            againForce = false
+            continue
+          }
+          useUi.getState().toast('success', `Saved to "${written.ref.name}" on ${provider.label}.`)
+          return true
+        }
+      } finally {
+        saving = false
+        again = false
+        againForce = false
+      }
     },
 
     toShare: () => {
