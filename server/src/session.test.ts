@@ -17,7 +17,7 @@ function fakeDeps(over: Partial<SessionDeps> = {}): SessionDeps & { claims: Map<
     verifyFirebase: async (bearer) => (bearer === FIREBASE_TOKEN ? { uid: 'user-1' } : null),
     verifyGoogle: async (token) => (token === GOOGLE_TOKEN ? { sub: 'google-sub-1', hd: 'example.com' } : null),
     findUser: async (uid) =>
-      uid === 'user-1' ? { providerData: [{ providerId: 'google.com', uid: 'google-sub-1' }, { providerId: 'phone', uid: '1' }] } : null,
+      uid === 'user-1' ? { providerData: [{ providerId: 'google.com', uid: 'google-sub-1' }, { providerId: 'phone', uid: '1' }], customClaims: {} } : null,
     setCustomClaims: async (uid, value) => {
       claims.set(uid, value)
     },
@@ -101,5 +101,22 @@ describe('POST /me/session', () => {
     await ask(FIREBASE_TOKEN, GOOGLE_TOKEN, deps)
 
     expect([...deps.claims.keys()]).toEqual(['user-1'])
+  })
+
+  it('keeps other custom claims and only moves hd', async () => {
+    const deps = fakeDeps({
+      findUser: async () => ({
+        providerData: [{ providerId: 'google.com', uid: 'google-sub-1' }],
+        customClaims: { role: 'reviewer', hd: 'old.example' },
+      }),
+    })
+
+    await ask(FIREBASE_TOKEN, GOOGLE_TOKEN, deps)
+    expect(deps.claims.get('user-1')).toEqual({ role: 'reviewer', hd: 'example.com' })
+
+    // A personal account clears hd and leaves the rest alone.
+    deps.verifyGoogle = async () => ({ sub: 'google-sub-1' })
+    await ask(FIREBASE_TOKEN, GOOGLE_TOKEN, deps)
+    expect(deps.claims.get('user-1')).toEqual({ role: 'reviewer' })
   })
 })

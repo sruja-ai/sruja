@@ -55,12 +55,12 @@
 
 **Files:** `server/src/service.ts`, `server/src/service.test.ts`
 
-- [ ] Add to `Env`: `verifyFirebase?(token: string): Promise<{ uid: string; hd?: string; authTime?: number } | null>`.
-- [ ] On PUT/DELETE, if `Authorization: Bearer <Firebase ID token>` is present and `verifyFirebase` is set, treat the caller as that user. Fail closed (401 `word`) when the token is present but does not verify.
-- [ ] **Team reads and writes need a fresh sign-in.** A Firebase refresh token keeps minting ID tokens with the old `hd` for as long as the session lasts; Google does not tell us the Workspace account was suspended. For `mode: 'team'` (create, open, update, stop) require `auth_time` within **7 days**. Older answers 401 `word` so the app asks them to sign in again, which re-runs `POST /me/session`. Anonymous `mode: 'link'` does not need this.
-- [ ] Rate limit: key is `uid:<uid>` when signed in, else the current address. Same 20/minute.
-- [ ] Turnstile: required only when the upload is **not** from a verified Firebase user. DELETE by word stays allowed without Turnstile (as today). A signed-in owner replace/stop does not need Turnstile.
-- [ ] Keep every existing anonymous behaviour and test green with no change to what they expect (add `verifyFirebase` on the fakes where needed). Test an old `auth_time` is refused on a team action.
+- [x] Add to `Env`: `verifyFirebase?(token: string): Promise<{ uid: string; hd?: string; authTime?: number } | null>`.
+- [x] On PUT/DELETE, if `Authorization: Bearer <Firebase ID token>` is present and `verifyFirebase` is set, treat the caller as that user. Fail closed (401 `word`) when the token is present but does not verify.
+- [x] **Team reads and writes need a fresh sign-in.** A Firebase refresh token keeps minting ID tokens with the old `hd` for as long as the session lasts; Google does not tell us the Workspace account was suspended. For `mode: 'team'` (create, open, update, stop) require `auth_time` within **7 days**. Older answers 401 `word` so the app asks them to sign in again, which re-runs `POST /me/session`. Anonymous `mode: 'link'` does not need this.
+- [x] Rate limit: key is `uid:<uid>` when signed in, else the current address. Same 20/minute.
+- [x] Turnstile: required only when the upload is **not** from a verified Firebase user. DELETE by word stays allowed without Turnstile (as today). A signed-in owner replace/stop does not need Turnstile.
+- [x] Keep every existing anonymous behaviour and test green with no change to what they expect (add `verifyFirebase` on the fakes where needed). Test an old `auth_time` is refused on a team action.
 
 ### Task 3: Firestore `shares/{id}`
 

@@ -39,7 +39,7 @@ if (!hashKey && !onlyThisMachine) {
 
 // Firebase's Google provider client id: the audience of the Google ID token the session takes. Not the Drive client.
 const googleClientId = process.env.GOOGLE_CLIENT_ID ?? ''
-const session = googleClientId ? sessionDeps(googleClientId, process.env.GOOGLE_CLIENT_SECRET) : null
+const session = googleClientId ? sessionDeps(googleClientId) : null
 
 const port = Number(process.env.PORT ?? 8080)
 const env: Omit<Env, 'clientAddress'> = {
@@ -92,12 +92,26 @@ const server = createServer((req, res) => {
         reply(404, { error: 'unknown' })
         return
       }
+      // Two tokens fit in a kilobyte. Cap the body well below Cloud Run's 32 MB so a large post cannot fill the
+      // instance the way a share's body is already guarded.
       const request = toRequest(req)
-      const body = (await request.json().catch(() => null)) as { googleIdToken?: string } | null
+      const raw = await request.arrayBuffer()
+      if (raw.byteLength > 16 * 1024) {
+        reply(413, { error: 'size' })
+        return
+      }
+      let body: { googleIdToken?: string } | null = null
+      try {
+        body = JSON.parse(new TextDecoder().decode(raw)) as { googleIdToken?: string } | null
+      } catch {
+        reply(400, { error: 'word' })
+        return
+      }
       const bearer = (request.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '') || null
       const back = await startSession({ bearer, googleIdToken: body?.googleIdToken }, session)
       if (!back.ok) {
-        reply(400, { error: back.error })
+        // A token that does not verify is 401; the word is the same one the share routes use.
+        reply(401, { error: back.error })
         return
       }
       reply(200, back.value)

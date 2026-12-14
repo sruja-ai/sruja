@@ -103,6 +103,7 @@ In the GitHub repository, under **Settings → Secrets and variables → Actions
 | Variable | `GCP_ARTIFACT_REPO` | `sruja-share` |
 | Variable | `ALLOWED_ORIGINS` | `https://sruja.ai,https://sruja-ai.github.io` |
 | Variable | `TURNSTILE_SITE_KEY` | the site key from step 4 |
+| Variable | `GOOGLE_CLIENT_ID` | OAuth client id of Firebase's Google provider (for `POST /me/session`) |
 
 ### 7. Put the service out, then tell the app
 

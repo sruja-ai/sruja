@@ -33,6 +33,11 @@ export type Env = {
    * deployed service before it is trusted.
    */
   clientAddress(request: Request): string
+  /**
+   * Who is sending `Authorization: Bearer <Firebase ID token>`, if anyone. `authTime` is the seconds since the epoch
+   * of their last sign-in. A token that does not verify (including a revoked one) is nothing.
+   */
+  verifyFirebase?: (token: string) => Promise<{ uid: string; hd?: string; authTime?: number } | null>
 }
 
 const CHECK = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
@@ -78,15 +83,20 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
     })
   }
 
-  // From here a share is replaced or taken away, which only its own word can do.
+  // From here a share is replaced or taken away. The word is the usual key; a signed-in owner may use their Firebase
+  // identity instead, for links they own. A token that is present and bad is a refusal, not anonymity.
+  const auth = await signedIn(request, env)
+  if (auth === 'refused') return reply(401, allowed, { error: 'word' })
+  const signed = auth === null ? null : auth
   const word = request.headers.get(EDIT_HEADER)
-  if (!word || !SHARE_WORD.test(word)) return reply(400, allowed, { error: 'word' })
-  const fingerprint = await digest(word)
+  const fingerprint = word && SHARE_WORD.test(word) ? await digest(word) : null
+  if (!signed && !fingerprint) return reply(400, allowed, { error: 'word' })
 
   if (request.method === 'DELETE') {
     const kept = await env.SHARES.head(name)
     if (!kept) return reply(404, allowed, { error: 'none' })
-    if (!same(kept.customMetadata.edit ?? '', fingerprint)) return reply(403, allowed, { error: 'word' })
+    const mine = signed && kept.customMetadata.owner === signed.uid
+    if (!mine && !(fingerprint && same(kept.customMetadata.edit ?? '', fingerprint))) return reply(403, allowed, { error: 'word' })
     await env.SHARES.delete(name)
     return reply(204, allowed)
   }
@@ -95,15 +105,20 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   // More than a share may hold is refused before it is read, on what the sender says is coming.
   if (Number(request.headers.get('Content-Length')) > SHARE_MAX_BYTES) return reply(413, allowed, { error: 'size' })
   const from = env.clientAddress(request)
-  if (env.UPLOADS && !(await env.UPLOADS.limit({ key: counted(from) })).success) return reply(429, allowed, { error: 'often' })
+  const limitKey = signed ? `uid:${signed.uid}` : counted(from)
+  if (env.UPLOADS && !(await env.UPLOADS.limit({ key: limitKey })).success) return reply(429, allowed, { error: 'often' })
 
   // The word is asked first. It costs one look in the bucket, where the check costs a question put to another service.
   const kept = await env.SHARES.head(name)
-  if (kept && !same(kept.customMetadata.edit ?? '', fingerprint)) return reply(403, allowed, { error: 'word' })
+  const mine = signed && kept?.customMetadata.owner === signed.uid
+  if (kept && !mine && !(fingerprint && same(kept.customMetadata.edit ?? '', fingerprint))) return reply(403, allowed, { error: 'word' })
 
   const site = env.TURNSTILE_SITE_KEY ?? ''
   const secret = env.TURNSTILE_SECRET_KEY ?? ''
-  if (site === '' || secret === '') {
+  // A signed-in owner is already shown to be a person; Turnstile is for anonymous uploads.
+  if (signed) {
+    // keep
+  } else if (site === '' || secret === '') {
     if (site !== secret) return reply(503, allowed, { error: 'setup' })
     // With no check a script can keep what it likes. That is no matter on this machine, where the service is tried, and nowhere else.
     if (!forThisMachine(env)) return reply(503, allowed, { error: 'setup' })
@@ -120,10 +135,38 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   const made = now()
   const expiresAt = new Date(made + daysIn(env) * DAY).toISOString()
   await env.SHARES.put(name, bytes.buffer, {
-    customMetadata: { edit: fingerprint, made: new Date(made).toISOString(), expires: expiresAt },
+    customMetadata: {
+      ...(fingerprint ? { edit: fingerprint } : {}),
+      ...(signed ? { owner: signed.uid } : {}),
+      made: new Date(made).toISOString(),
+      expires: expiresAt,
+    },
     httpMetadata: { contentType: 'application/octet-stream' },
   })
   return reply(kept ? 200 : 201, allowed, { id: name, expiresAt })
+}
+
+export type Who = { uid: string; hd?: string; authTime?: number }
+
+/**
+ * Who sent a Firebase ID token: their identity, nothing when no token was sent, or `'refused'` when a token was sent
+ * that will not verify (including one from a revoked or deleted account).
+ */
+async function signedIn(request: Request, env: Env): Promise<Who | 'refused' | null> {
+  const header = request.headers.get('Authorization') ?? ''
+  const token = /^Bearer\s+(.+)$/i.exec(header)?.[1]
+  if (!token) return null
+  if (!env.verifyFirebase) return 'refused'
+  return (await env.verifyFirebase(token)) ?? 'refused'
+}
+
+/**
+ * Team actions need a sign-in newer than seven days. A refresh token keeps minting ID tokens with the old `hd` for as
+ * long as the session lasts, and Google never tells us the Workspace account was suspended. Task 4 calls this on every
+ * team create, open, update and stop; anonymous links do not need it.
+ */
+export function signInIsFresh(who: Who, now: number): boolean {
+  return typeof who.authTime === 'number' && now - who.authTime * 1000 <= 7 * 24 * 60 * 60 * 1000
 }
 
 function allowedFrom(request: Request, env: Env): Allowed {

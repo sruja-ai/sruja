@@ -9,15 +9,21 @@ import type { SessionDeps } from './session.ts'
  */
 
 /** Builds the dependencies `startSession` needs. `googleClientId` is the OAuth client of Firebase's Google provider. */
-export function sessionDeps(googleClientId: string, googleClientSecret?: string): SessionDeps {
-  const client = new OAuth2Client(googleClientId, googleClientSecret)
+export function sessionDeps(googleClientId: string): SessionDeps {
+  // Checking an ID token needs only the client id. No client secret is used or stored here.
+  const client = new OAuth2Client(googleClientId)
   if (getApps().length === 0) initializeApp()
   const auth = getAuth()
   return {
     async verifyFirebase(bearer) {
       try {
-        const decoded = await auth.verifyIdToken(bearer)
-        return { uid: decoded.uid }
+        // `true` also checks the session was not revoked, so a disabled or deleted account loses access at once.
+        const decoded = await auth.verifyIdToken(bearer, true)
+        return {
+          uid: decoded.uid,
+          hd: typeof decoded.hd === 'string' ? decoded.hd : undefined,
+          authTime: decoded.auth_time,
+        }
       } catch {
         return null
       }
@@ -38,6 +44,7 @@ export function sessionDeps(googleClientId: string, googleClientSecret?: string)
         const user = await auth.getUser(uid)
         return {
           providerData: (user.providerData ?? []).map((one) => ({ providerId: one.providerId, uid: one.uid })),
+          customClaims: user.customClaims ?? {},
         }
       } catch {
         return null

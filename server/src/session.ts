@@ -23,8 +23,8 @@ export type SessionDeps = {
   /** What Google's ID token says, checked against the Firebase Google provider's client id. */
   verifyGoogle(googleIdToken: string): Promise<{ sub: string; hd?: string } | null>
   /** The Firebase user, or nothing when there is none. Never created here. */
-  findUser(uid: string): Promise<{ providerData: { providerId: string; uid: string }[] } | null>
-  setCustomClaims(uid: string, claims: { hd?: string }): Promise<void>
+  findUser(uid: string): Promise<{ providerData: { providerId: string; uid: string }[]; customClaims?: Record<string, unknown> } | null>
+  setCustomClaims(uid: string, claims: Record<string, unknown>): Promise<void>
 }
 
 export async function startSession(request: SessionRequest, deps: SessionDeps): Promise<SessionReply> {
@@ -41,10 +41,14 @@ export async function startSession(request: SessionRequest, deps: SessionDeps): 
   // The Google account must be the one Firebase already linked to this user. An email that looks right is not enough.
   const user = await deps.findUser(caller.uid)
   const linked = user?.providerData.find((one) => one.providerId === 'google.com')
-  if (!linked || linked.uid !== google.sub) return no()
+  if (!user || !linked || linked.uid !== google.sub) return no()
 
   const hd = typeof google.hd === 'string' && google.hd !== '' ? google.hd : undefined
-  await deps.setCustomClaims(caller.uid, hd ? { hd } : {})
+  // `setCustomUserClaims` replaces the whole map, so keep any claim added later and only move `hd`.
+  const kept = { ...(user.customClaims ?? {}) }
+  if (hd) kept.hd = hd
+  else delete kept.hd
+  await deps.setCustomClaims(caller.uid, kept)
   return { ok: true, value: { uid: caller.uid, hd: hd ?? null } }
 }
 
