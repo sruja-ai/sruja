@@ -1,0 +1,55 @@
+import { createServer } from 'node:http'
+import { Storage } from '@google-cloud/storage'
+import { Firestore } from '@google-cloud/firestore'
+import { answer } from './service.ts'
+import type { Env } from './service.ts'
+import { gcsStore } from './gcsStore.ts'
+import { firestoreLimiter } from './firestoreLimiter.ts'
+import { addressOf, toRequest, writeResponse } from './nodeAdapter.ts'
+
+/*
+ * The share service on Cloud Run: one process, one bucket, and the Firestore count that keeps one address to twenty
+ * shares a minute. Everything it does is asked of `answer`, which is tried out without any of this.
+ */
+
+const bucketName = process.env.BUCKET
+if (!bucketName) {
+  console.error('BUCKET is not set. Name the Cloud Storage bucket that holds sealed shares.')
+  process.exit(1)
+}
+
+const port = Number(process.env.PORT ?? 8080)
+const env: Omit<Env, 'clientAddress'> = {
+  SHARES: gcsStore(new Storage().bucket(bucketName)),
+  UPLOADS: firestoreLimiter(new Firestore()),
+  ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS ?? '',
+  SHARE_DAYS: process.env.SHARE_DAYS,
+  TURNSTILE_SITE_KEY: process.env.TURNSTILE_SITE_KEY,
+  TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY,
+}
+
+const server = createServer(async (req, res) => {
+  if (req.method === 'GET' && req.url === '/healthz') {
+    res.statusCode = 200
+    res.setHeader('Content-Type', 'text/plain')
+    res.end('ok')
+    return
+  }
+
+  // The address is taken from the Node request and given to the service as part of its world, not as a header the
+  // caller could name for themselves.
+  const from = addressOf(req)
+  const request = toRequest(req)
+  const response = await answer(request, { ...env, clientAddress: () => from })
+  await writeResponse(res, response)
+})
+
+server.listen(port, () => {
+  console.log(`share service on port ${port}`)
+})
+
+for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+  process.on(signal, () => {
+    server.close(() => process.exit(0))
+  })
+}

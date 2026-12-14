@@ -76,12 +76,12 @@
 
 **Files:** `server/src/main.ts`, `server/src/nodeAdapter.ts`, `server/src/nodeAdapter.test.ts`, `server/package.json`, `server/tsconfig.json`
 
-- [ ] `nodeAdapter.ts`: turn a Node `IncomingMessage` into a web `Request` (`body: Readable.toWeb(req)`, `duplex: 'half'`; no body for GET/HEAD/OPTIONS). Write the `Response` back by streaming its body. About 40 lines, no framework.
-- [ ] `clientAddress`: on Cloud Run, take the **right-most** entry of `X-Forwarded-For`. Google's front end appends the real client address there, and anything earlier can be set by the caller. Note in a comment that this has to be checked on the deployed service (Task 7).
-- [ ] `main.ts` reads config from the environment: `BUCKET`, `ALLOWED_ORIGINS`, `SHARE_DAYS`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` (from Secret Manager), and `PORT` (set by Cloud Run). If it is missing `BUCKET`, exit with a clear message.
-- [ ] Add `GET /healthz` → 200 `ok`, handled in `main.ts` before `answer()`.
-- [ ] Graceful shutdown on `SIGTERM`.
-- [ ] `server/package.json` scripts: `dev` (local, using the Firestore emulator and a local or test bucket), `test`, `typecheck`.
+- [x] `nodeAdapter.ts`: turn a Node `IncomingMessage` into a web `Request` (`body: Readable.toWeb(req)`, `duplex: 'half'`; no body for GET/HEAD/OPTIONS). Write the `Response` back by streaming its body. About 40 lines, no framework.
+- [x] `clientAddress`: on Cloud Run, take the **right-most** entry of `X-Forwarded-For`. Google's front end appends the real client address there, and anything earlier can be set by the caller. Note in a comment that this has to be checked on the deployed service (Task 7).
+- [x] `main.ts` reads config from the environment: `BUCKET`, `ALLOWED_ORIGINS`, `SHARE_DAYS`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` (from Secret Manager), and `PORT` (set by Cloud Run). If it is missing `BUCKET`, exit with a clear message.
+- [x] Add `GET /healthz` → 200 `ok`, handled in `main.ts` before `answer()`.
+- [x] Graceful shutdown on `SIGTERM`.
+- [x] `server/package.json` scripts: `dev` (local, using the Firestore emulator and a local or test bucket), `test`, `typecheck`.
 
 ### Task 5: Container and local run
 
