@@ -2,6 +2,7 @@ import { ArrowLeft, Ellipsis } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useReactFlow } from '@xyflow/react'
 import { openSample } from '../canvas/focus.ts'
+import { challengeSample } from '../challenges/open.ts'
 import { sharingOn } from '../io/share.ts'
 import { bundledExamples } from '../state/examples.ts'
 import type { Sample } from '../state/examples.ts'
@@ -9,22 +10,24 @@ import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import type { MorePage } from '../state/ui.ts'
 import { HelpSheet } from './HelpSheet.tsx'
+import { ChallengeList } from './ChallengeList.tsx'
 import { Popover } from './Popover.tsx'
 import { SampleList } from './SampleList.tsx'
 import { carryOut, moreItems } from './more.ts'
 import { usePopover } from './popover.ts'
 
-/** What each page is called for someone who cannot see it. The rows are the sheet itself; the other two are what they hold. */
-const PAGE_NAMES = { main: 'More', examples: 'Examples', shortcuts: 'Keyboard shortcuts' } satisfies Record<MorePage, string>
+/** What each page is called for someone who cannot see it. The rows are the sheet itself; the others are what they hold. */
+const PAGE_NAMES = { main: 'More', examples: 'Examples', challenges: 'Challenges', shortcuts: 'Keyboard shortcuts' } satisfies Record<MorePage, string>
 
 /**
  * The sheet under the top bar's More button: everything that was taken off the bar so that the bar stays quiet.
- * It has three pages: the rows, the examples, and the shortcuts, which the ? key opens as well.
+ * It has four pages: the rows, the examples, the challenges, and the shortcuts, which the ? key opens as well.
  */
 export function MoreMenu() {
   const page = useUi((state) => state.morePage)
   const flow = useReactFlow()
   const setPage = useUi((state) => state.setMorePage)
+  const cleared = useUi((state) => state.cleared)
   const open = page !== null
   const popover = usePopover(useMemo(() => ({ open, setOpen: (on: boolean) => setPage(on ? 'main' : null) }), [open, setPage]))
   const [samples, setSamples] = useState<Sample[] | null>(null)
@@ -59,6 +62,24 @@ export function MoreMenu() {
               }}
             />
           )}
+        </>
+      )}
+      {page === 'challenges' && (
+        <>
+          <button type="button" className="more__back" onClick={() => setPage('main')}>
+            <ArrowLeft size={14} aria-hidden="true" />
+            Back to more
+          </button>
+          <h2 className="popover__title">Challenges</h2>
+          <p className="popover__text">Fix a small system until the review has nothing left to ask, then read why it matters.</p>
+          {/* Opening one is the last thing the sheet does. */}
+          <ChallengeList
+            cleared={cleared}
+            onOpen={(challenge) => {
+              openSample(challengeSample(challenge), flow)
+              setPage(null)
+            }}
+          />
         </>
       )}
       {page === 'shortcuts' && <HelpSheet />}

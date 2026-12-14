@@ -58,6 +58,7 @@ export function bundledExamples(): Promise<Sample[]> {
  * Opens an example. An empty diagram that was never named has nothing in it to keep, so the
  * example takes its place and its name. Any other diagram is left as it is, and the example
  * opens as a new diagram beside it, with the packs it was drawn with switched on for it alone.
+ * One from a challenge opens on its Challenge tab; any other opens on the review.
  */
 export async function openExample(sample: Sample): Promise<'in place' | 'new'> {
   const diagram = useDiagram.getState()
@@ -69,12 +70,13 @@ export async function openExample(sample: Sample): Promise<'in place' | 'new'> {
     useUi.getState().clearToasts()
     useUi.getState().setReviewOpen([])
     useUi.getState().select({})
-    useUi.getState().setTab('review')
+    useUi.getState().setTab(sample.model.challenge ? 'challenge' : 'review')
     diagrams.rename(sample.name)
     return 'in place'
   }
 
   await diagrams.importModel(sample.model, sample.name)
+  useUi.getState().setTab(sample.model.challenge ? 'challenge' : 'review')
   useUi.getState().toast('success', `Opened "${sample.name}" as a new diagram.`)
   return 'new'
 }

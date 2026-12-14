@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { Point } from '../model/ops.ts'
 import type { Step } from '../model/types.ts'
 
-type Tab = 'properties' | 'review' | 'layers' | 'flows'
+type Tab = 'properties' | 'review' | 'challenge' | 'layers' | 'flows'
 /** How the app looks. "system" follows the setting of the computer. */
 export type Theme = 'system' | 'light' | 'dark' | 'projector'
 export type ResolvedTheme = Exclude<Theme, 'system'>
@@ -11,8 +11,8 @@ type Tone = 'info' | 'success' | 'error'
 /** What the pointer does on the canvas. */
 export type Tool = 'select' | 'hand' | 'connect' | 'box'
 
-/** A page of the sheet under the top bar's More button: its rows, the examples, or every shortcut. */
-export type MorePage = 'main' | 'examples' | 'shortcuts'
+/** A page of the sheet under the top bar's More button: its rows, the examples, the challenges, or every shortcut. */
+export type MorePage = 'main' | 'examples' | 'challenges' | 'shortcuts'
 
 /** A menu opened with a right click: where on the screen, and on what. */
 export type ContextMenu = { x: number; y: number; target: 'node' | 'edge' | 'pane' }
