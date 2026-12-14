@@ -5,7 +5,7 @@ import type { ImportResult } from '../io/importExport.ts'
 import { warmDrive } from '../io/files/driveProvider.ts'
 import { fileOf, forgetFile, noteFile } from '../io/files/links.ts'
 import { providerOf } from '../io/files/providers.ts'
-import type { FileRef, Problem, ProviderId } from '../io/files/types.ts'
+import type { FileProvider, FileRef, Problem, ProviderId } from '../io/files/types.ts'
 import { endShare, fetchShare, linkTo, newShareId, newShareWord, sendShare, whyNot } from '../io/share.ts'
 import type { Refusal, SharedLink } from '../io/share.ts'
 import { seal, unseal } from '../io/shareCrypto.ts'
@@ -309,7 +309,8 @@ export function createDiagramsState(): DiagramsState {
     return current().id
   }
 
-  function tellProblem(problem: Problem, label: string, doing: 'open' | 'save', ref?: FileRef): void {
+  function tellProblem(problem: Problem, provider: Pick<FileProvider, 'id' | 'label'>, doing: 'open' | 'save', ref?: FileRef): void {
+    const { id, label } = provider
     if (problem === 'cancelled') return
     if (doing === 'open') {
       if (problem === 'gone' || problem === 'notFound') {
@@ -340,7 +341,11 @@ export function createDiagramsState(): DiagramsState {
       return
     }
     if (problem === 'denied') {
-      useUi.getState().toast('error', `${label} did not allow it, or its sign-in window was blocked. Allow pop-ups for this page and save again. The diagram is still kept in this browser.`)
+      const message =
+        id === 'drive'
+          ? `${label} did not allow it, or its sign-in window was blocked. Allow pop-ups for this page and save again. The diagram is still kept in this browser.`
+          : `${label} did not allow it. Nothing was saved there, and the diagram is still kept in this browser.`
+      useUi.getState().toast('error', message)
       return
     }
     useUi.getState().toast('error', `${label} could not be reached. The diagram is still kept in this browser.`)
@@ -524,7 +529,7 @@ export function createDiagramsState(): DiagramsState {
       if (!provider) return false
       const opened = await provider.open()
       if (!opened.ok) {
-        tellProblem(opened.problem, provider.label, 'open')
+        tellProblem(opened.problem, provider, 'open')
         return false
       }
       const mainId = await importText(opened.text, opened.ref.name)
@@ -541,7 +546,7 @@ export function createDiagramsState(): DiagramsState {
       const text = bundleText(linkedDiagrams(settled(), id))
       const written = await provider.saveAs(fileStem(name), text)
       if (!written.ok) {
-        tellProblem(written.problem, provider.label, 'save')
+        tellProblem(written.problem, provider, 'save')
         return false
       }
       noteFile(id, written.ref, storage())
@@ -581,7 +586,7 @@ export function createDiagramsState(): DiagramsState {
               forgetFile(linked.owner, storage())
               if (current().id === id) useDiagrams.setState({ file: null })
             }
-            tellProblem(written.problem, provider.label, 'save', linked.ref)
+            tellProblem(written.problem, provider, 'save', linked.ref)
             return false
           }
           noteFile(linked.owner, written.ref, storage())

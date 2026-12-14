@@ -274,9 +274,7 @@ describe('opening and saving diagrams through a file provider', () => {
     local.saveMock.mockResolvedValueOnce({ ok: false, problem: 'denied' })
     useUi.getState().clearToasts()
     expect(await now().save()).toBe(false)
-    expect(useUi.getState().toasts.at(-1)?.message).toBe(
-      'this computer did not allow it, or its sign-in window was blocked. Allow pop-ups for this page and save again. The diagram is still kept in this browser.',
-    )
+    expect(useUi.getState().toasts.at(-1)?.message).toBe('this computer did not allow it. Nothing was saved there, and the diagram is still kept in this browser.')
 
     local.saveMock.mockResolvedValueOnce({ ok: false, problem: 'offline' })
     useUi.getState().clearToasts()
