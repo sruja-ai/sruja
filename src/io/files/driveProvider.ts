@@ -4,7 +4,7 @@ import { createDriveFile, readDriveFile, updateDriveFile } from './googleDrive.t
 import type { DriveApi } from './googleDrive.ts'
 import { loadPicker, pickDriveFile, pickDriveFolder } from './googlePicker.ts'
 import { GSI_SCRIPT, loadScript } from './scripts.ts'
-import type { FileProvider, FileRef, Opened, Written } from './types.ts'
+import type { FileProvider, FileRef, Opened, SaveAsOptions, Written } from './types.ts'
 
 /*
  * Google Drive file provider: browser sign-in via Google Identity Services, file selection via
@@ -71,15 +71,18 @@ export function driveProvider(config: DriveConfig | null = driveConfig(), page?:
       }
     },
 
-    async saveAs(suggested: string, text: string): Promise<Written> {
+    async saveAs(suggested: string, text: string, options?: SaveAsOptions): Promise<Written> {
       if (!config || !auth || !api) return { ok: false, problem: 'unknown' }
       const name = suggested.endsWith('.json') ? suggested : `${suggested}.json`
       try {
         const tok = await auth.token()
         if (tok === null) return { ok: false, problem: auth.closed() ? 'cancelled' : 'denied' }
-        const folder = await pickDriveFolder(config, tok)
-        if (!folder) return { ok: false, problem: 'cancelled' }
-        return await createDriveFile(api, name, text, folder.id)
+        if (options?.pickFolder) {
+          const folder = await pickDriveFolder(config, tok)
+          if (!folder) return { ok: false, problem: 'cancelled' }
+          return await createDriveFile(api, name, text, folder.id)
+        }
+        return await createDriveFile(api, name, text)
       } catch (error) {
         return { ok: false, problem: error instanceof TypeError ? 'offline' : 'unknown' }
       }

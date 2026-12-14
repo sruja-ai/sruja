@@ -539,4 +539,32 @@ describe('opening and saving diagrams through a file provider', () => {
     expect(local.saveMock.mock.calls[0]![2]).toBe(true)
     expect(local.saveMock.mock.calls[1]![2]).toBe(false)
   })
+
+  it('shows a folder-permission message without pop-up advice when Drive returns forbidden, and forwards saveAs options', async () => {
+    const saveAsSpy = vi.fn<FileProvider['saveAs']>(async () => ({ ok: false, problem: 'forbidden' }))
+    const openSpy = vi.fn<FileProvider['open']>(async () => ({ ok: false, problem: 'forbidden' }))
+    const drive: FileProvider = {
+      id: 'drive',
+      label: 'Google Drive',
+      available: () => true,
+      open: openSpy,
+      save: async () => ({ ok: false, problem: 'forbidden' }),
+      saveAs: saveAsSpy,
+    }
+    useProviders([local.provider, drive])
+    await now().importModel(model([node('svc1', 'service')]), 'Orders API')
+
+    useUi.getState().clearToasts()
+    expect(await now().saveRemoteAs('drive', { pickFolder: true, filename: 'custom-orders' })).toBe(false)
+    expect(saveAsSpy).toHaveBeenCalledWith('custom-orders', expect.any(String), { pickFolder: true })
+    const saveMsg = useUi.getState().toasts.at(-1)?.message ?? ''
+    expect(saveMsg).toBe('Google Drive does not let this account save there. Choose a folder you can edit, or save to My Drive instead. The diagram is still kept in this browser.')
+    expect(saveMsg).not.toContain('pop-up')
+
+    useUi.getState().clearToasts()
+    expect(await now().openRemote('drive')).toBe(false)
+    const openMsg = useUi.getState().toasts.at(-1)?.message ?? ''
+    expect(openMsg).toBe('Google Drive does not let this account open that file. Nothing was opened.')
+    expect(openMsg).not.toContain('pop-up')
+  })
 })

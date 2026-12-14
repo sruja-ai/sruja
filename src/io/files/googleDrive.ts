@@ -139,7 +139,7 @@ async function mapStatus(response: Response): Promise<CallResult> {
   if (response.status === 401) return { ok: false, problem: 'denied' }
   if (response.status === 403) {
     const reason = await errorReason(response)
-    return { ok: false, problem: reason && RATE_LIMIT_REASONS.has(reason) ? 'offline' : 'denied' }
+    return { ok: false, problem: reason && RATE_LIMIT_REASONS.has(reason) ? 'offline' : 'forbidden' }
   }
   if (response.status === 404) return { ok: false, problem: 'notFound' }
   return { ok: false, problem: 'unknown' }

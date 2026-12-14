@@ -8,11 +8,16 @@ export type ProviderId = 'local' | 'drive'
 /** Where a diagram's file is. `version` is what the provider last said about it: a lastModified time, or Drive's `version`. */
 export type FileRef = { provider: ProviderId; id: string; name: string; version: string | null }
 
-export type Problem = 'cancelled' | 'conflict' | 'gone' | 'notFound' | 'denied' | 'offline' | 'unknown'
+export type Problem = 'cancelled' | 'conflict' | 'gone' | 'notFound' | 'forbidden' | 'denied' | 'offline' | 'unknown'
 
 export type Opened = { ok: true; ref: FileRef; text: string } | { ok: false; problem: Problem }
 
 export type Written = { ok: true; ref: FileRef } | { ok: false; problem: Problem }
+
+export type SaveAsOptions = {
+  /** When true, ask the provider to open a folder chooser before creating the file. */
+  pickFolder?: boolean
+}
 
 /** `open` and `saveAs` show the provider's own chooser, so they are called straight from a click. */
 export type FileProvider = {
@@ -24,5 +29,5 @@ export type FileProvider = {
   holds?: (ref: FileRef) => boolean
   open: () => Promise<Opened>
   save: (ref: FileRef, text: string, force?: boolean) => Promise<Written>
-  saveAs: (suggested: string, text: string) => Promise<Written>
+  saveAs: (suggested: string, text: string, options?: SaveAsOptions) => Promise<Written>
 }

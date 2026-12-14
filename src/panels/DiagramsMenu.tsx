@@ -10,6 +10,7 @@ import type { Sample } from '../state/examples.ts'
 import type { DiagramSummary } from '../io/storage.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
+import { DriveSaveDialog } from './DriveSaveDialog.tsx'
 import { SampleList } from './SampleList.tsx'
 import { IconButton } from './IconButton.tsx'
 import { CMD, whereKept } from './more.ts'
@@ -30,6 +31,7 @@ export function DiagramsMenu() {
   const hasDrive = providers.some((provider) => provider.id === 'drive')
   const remoteProviders = providers.filter((provider) => provider.id !== 'local')
   const linked = linkedFile ? { name: linkedFile.name, label: providerOf(linkedFile.provider)?.label ?? linkedFile.provider } : null
+  const [driveSaveOpen, setDriveSaveOpen] = useState(false)
   // The examples, listed once the bundled packs have been read.
   const [samples, setSamples] = useState<Sample[] | null>(null)
   useEffect(() => {
@@ -113,7 +115,18 @@ export function DiagramsMenu() {
                   <FolderOpen size={16} aria-hidden="true" />
                   Open from {provider.label}…
                 </button>
-                <button type="button" className="diagrams__action diagrams__action--wide" onClick={() => then(() => saveRemoteAs(provider.id))}>
+                <button
+                  type="button"
+                  className="diagrams__action diagrams__action--wide"
+                  onClick={() => {
+                    if (provider.id === 'drive') {
+                      popover.close()
+                      setDriveSaveOpen(true)
+                    } else {
+                      then(() => saveRemoteAs(provider.id))
+                    }
+                  }}
+                >
                   <Save size={16} aria-hidden="true" />
                   Save to {provider.label}…
                 </button>
@@ -140,6 +153,8 @@ export function DiagramsMenu() {
           />
         </div>
       )}
+
+      {driveSaveOpen && <DriveSaveDialog onClose={() => setDriveSaveOpen(false)} />}
     </div>
   )
 }

@@ -9,7 +9,7 @@ import { GAPI_SCRIPT, loadScript } from './scripts.ts'
 const JSON_MIME = 'application/json'
 const FOLDER_MIME = 'application/vnd.google-apps.folder'
 
-type PickerDoc = { id?: string; name?: string }
+type PickerDoc = { id?: string; name?: string; mimeType?: string }
 
 type PickerCallbackData = {
   action?: string
@@ -94,7 +94,7 @@ function runPicker(
   config: DriveConfig,
   token: string,
   view: DocsView,
-  options: { title: string; selectableMimeTypes?: string },
+  options: { title: string; selectableMimeTypes?: string; rejectFolders?: boolean },
 ): Promise<{ id: string; name: string } | null> {
   const errorAction = picker.Action.ERROR ?? 'error'
   return new Promise((resolve, reject) => {
@@ -109,6 +109,10 @@ function runPicker(
       .setCallback((data) => {
         if (data.action === picker.Action.PICKED) {
           const chosen = data.docs?.[0]
+          if (options.rejectFolders && chosen?.mimeType === FOLDER_MIME) {
+            resolve(null)
+            return
+          }
           resolve(chosen?.id && chosen.name ? { id: chosen.id, name: chosen.name } : null)
         } else if (data.action === picker.Action.CANCEL) {
           resolve(null)
@@ -121,15 +125,18 @@ function runPicker(
   })
 }
 
-/** Shows the Google Picker for `.json` files (with folder browsing and Shared Drives) and returns the chosen file, or null if closed. */
+/** Shows the Google Picker for `.json` files (with folder browsing and Shared Drives when selection filtering is supported) and returns the chosen file, or null if closed. */
 export async function pickDriveFile(config: DriveConfig, token: string): Promise<{ id: string; name: string } | null> {
   const picker = await loadPicker()
-  const view = new picker.DocsView(picker.ViewId.DOCS).setMimeTypes(`${JSON_MIME},${FOLDER_MIME}`)
-  view.setIncludeFolders?.(true)
+  const probe = new picker.PickerBuilder()
+  const canFilterSelection = typeof probe.setSelectableMimeTypes === 'function'
+  const view = new picker.DocsView(picker.ViewId.DOCS).setMimeTypes(canFilterSelection ? `${JSON_MIME},${FOLDER_MIME}` : JSON_MIME)
+  if (canFilterSelection) view.setIncludeFolders?.(true)
   view.setEnableDrives?.(true)
   return runPicker(picker, config, token, view, {
     title: 'Open a diagram from Google Drive',
-    selectableMimeTypes: JSON_MIME,
+    selectableMimeTypes: canFilterSelection ? JSON_MIME : undefined,
+    rejectFolders: true,
   })
 }
 
