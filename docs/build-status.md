@@ -76,7 +76,9 @@ guidelines unless another section is named.
   touch.** A first visit is the canvas alone. Once the blocks panel is shown by hand it is a rail of
   icons with a button of its own to hide it, and a click on the rail adds a block without covering
   the canvas. Under 900 wide the rail shows no names and has no search, so a block can be found only
-  by its icon. At 414 wide and below the status line writes its items over each other. In the top
+  by its icon. The status line wrote its items over each other, at 500 wide and below and wherever
+  its contents were too long for the room: built since 13 December, and [the
+  decisions](decisions.md#panels) say how. In the top
   bar the buttons are 32 pixels high, and the links in the status line 17. None is fixed: each is a
   choice about phones, which the specification leaves an open question.
 - **Access:** a screen reader is told each block's name, and whether it is a block or a group, but

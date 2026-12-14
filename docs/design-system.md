@@ -119,6 +119,10 @@ sheets: below 1100 a panel nobody has decided about is put away, and at 1440 wid
 blocks panel is a rail of icons while the review panel is open, unless the person asks for the names
 (`src/state/layout.ts`).
 
+The status line asks about no width of its own. Where it is too short for its two sides, the second
+goes on to another row and stands at the right there, and a side too long for a row wraps what it
+holds. Where it fits on one row, it is as it was.
+
 ## Colour, shape, depth and motion
 
 - **Colour** is named by what it does: ink to write with, a surface to write on, a line, the accent,
