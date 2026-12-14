@@ -470,4 +470,34 @@ describe('opening and saving diagrams through a file provider', () => {
     expect(await now().openRemote('local')).toBe(false)
     expect(useUi.getState().toasts.at(-1)?.message).toBe('this computer did not allow it. Nothing was opened.')
   })
+
+  it('downloads and shows an info toast while keeping the link when the linked provider is unavailable', async () => {
+    const driveRef: FileRef = { provider: 'drive', id: 'd-file-unavail', name: 'orders.json', version: '2' }
+    const unavailableSave = vi.fn<(ref: FileRef, text: string, force?: boolean) => Promise<Written>>(async () => ({ ok: false, problem: 'unknown' }))
+    const unavailableDrive: FileProvider = {
+      id: 'drive',
+      label: 'Google Drive',
+      available: () => false,
+      open: async () => ({ ok: false, problem: 'unknown' }),
+      save: unavailableSave,
+      saveAs: async () => ({ ok: false, problem: 'unknown' }),
+    }
+    useProviders([local.provider, unavailableDrive])
+
+    await now().importModel(model([node('svc1', 'service')]), 'Orders')
+    const id = now().id
+    noteFile(id, driveRef, storage)
+    useDiagrams.setState({ file: driveRef })
+    useUi.getState().clearToasts()
+
+    expect(await now().save()).toBe(true)
+    expect(downloadDiagramsSpy).toHaveBeenCalledOnce()
+    expect(unavailableSave).not.toHaveBeenCalled()
+    expect(fileOf(id, storage)).toEqual(driveRef)
+    expect(now().file).toEqual(driveRef)
+    expect(useUi.getState().toasts.at(-1)).toMatchObject({
+      tone: 'info',
+      message: 'Google Drive is not set up on this page, so the diagram was downloaded instead.',
+    })
+  })
 })

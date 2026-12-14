@@ -568,7 +568,12 @@ export function createDiagramsState(): DiagramsState {
             return true
           }
           const provider = providerOf(linked.ref.provider)
-          if (!provider) return false
+          if (!provider || !provider.available()) {
+            const label = provider?.label ?? (linked.ref.provider === 'drive' ? 'Google Drive' : 'this computer')
+            current().saveAs()
+            useUi.getState().toast('info', `${label} is not set up on this page, so the diagram was downloaded instead.`)
+            return true
+          }
           const text = bundleText(linkedDiagrams(saved, linked.owner))
           const written = await provider.save(linked.ref, text, nextForce)
           if (!written.ok) {
