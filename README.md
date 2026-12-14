@@ -142,7 +142,7 @@ does not change yours.
 - **A link can open straight into a talk.** Put `?present=1` in it, before the `#`.
 
 The site offers Share only where a share service is set up for it. Someone running their own copy of the app can
-put out their own: [`worker/README.md`](worker/README.md) says how, in six steps.
+put out their own: [sharing-deploy.md](docs/sharing-deploy.md) is the checklist of the six steps and every key, beside [`worker/README.md`](worker/README.md). While no service is named, Share is hidden and a diagram is kept in this browser only.
 
 ## Packs
 
