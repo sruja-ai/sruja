@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { firebaseAuth, firebaseAuthIs } from '../io/firebaseAuth.ts'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { AuthApi } from '../io/firebaseAuth.ts'
 import { shareFetchIs, shareServiceIs } from '../io/share.ts'
 import { useDiagrams } from './diagrams.ts'
@@ -62,7 +62,8 @@ describe('a team link at startup', () => {
     })
     shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
       if (init?.method === 'GET' && String(url).includes('/s/')) {
-        expect(String(init.headers?.Authorization ?? (init.headers as Record<string, string>)?.authorization)).toContain('token')
+        const headers = new Headers(init?.headers)
+        expect(headers.get('Authorization')).toContain('token')
         return new Response(JSON.stringify({ diagram: MODEL, expiresAt: '2099-01-01T00:00:00.000Z', title: 'T' }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
