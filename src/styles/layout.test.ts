@@ -54,6 +54,16 @@ describe('the layout of the app shell', () => {
     expect(over('.canvas__minimap')).toMatch(/margin-right:\s*calc\(var\(--panel-w\) \+ var\(--space-16\)\);/)
   })
 
+  it('stands the tips of a first visit in a row of their own, above the panels and the canvas', () => {
+    // The shell's rows are held to one shape, for a reason the test of the style system keeps, so the tips take none of
+    // them: the body holds a row for them, and then the panels and the canvas. Nothing changes where no tips are shown.
+    expect(sheet).toMatch(/\.app__body:has\(> \.tips\)\s*\{[^}]*grid-template-rows:\s*auto minmax\(0, 1fr\);/)
+    expect(sheet).toMatch(/\n\.tips\s*\{[^}]*grid-column:\s*1 \/ -1;/)
+    // Where the review floats over the canvas it would cover the end of the bar, so there it starts under the tips.
+    const narrow = sheet?.slice(sheet.indexOf('@media (width < 900px)')) ?? ''
+    expect(narrow).toMatch(/\.app__body:has\(> \.tips\) \.inspector\s*\{[^}]*grid-row:\s*2;/)
+  })
+
   it('lets a suggestion\u2019s reason take a third line where the blocks panel is narrower', () => {
     // Why a block is suggested is the point of suggesting it. Two lines of the narrow panel hold about 36 characters.
     const lines = (clamp: number): string | undefined =>

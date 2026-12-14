@@ -142,6 +142,8 @@ export type UiState = {
   detail: DetailRequest | null
   /** The flow being presented. Nothing about it is saved or undone. */
   presenting: Presentation | null
+  /** Whether the tips for getting started stand over the canvas. Shown on a first visit, until they are put away. */
+  tips: boolean
   /** Whether the view moves to each step while presenting. */
   followCamera: boolean
   /** Whether the key to the diagram is shown on the canvas. Off until asked for: it takes room from the diagram. */
@@ -205,6 +207,7 @@ export type UiState = {
   setRecording: (on: boolean) => void
   setDetail: (request: DetailRequest | null) => void
   setPresenting: (presenting: Presentation | null) => void
+  setTips: (shown: boolean) => void
   setFollowCamera: (on: boolean) => void
   setLegendShown: (shown: boolean) => void
   setLegendInExport: (on: boolean) => void
@@ -263,6 +266,7 @@ export const useUi = create<UiState>()((set) => ({
   recording: false,
   detail: null,
   presenting: null,
+  tips: false,
   followCamera: true,
   legendShown: false,
   legendInExport: true,
@@ -333,6 +337,7 @@ export const useUi = create<UiState>()((set) => ({
   setRecording: (on) => set({ recording: on }),
   setDetail: (detail) => set({ detail }),
   setPresenting: (presenting) => set({ presenting }),
+  setTips: (tips) => set({ tips }),
   setFollowCamera: (on) => set({ followCamera: on }),
   setLegendShown: (legendShown) => set({ legendShown }),
   setLegendInExport: (legendInExport) => set({ legendInExport }),

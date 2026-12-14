@@ -12,7 +12,9 @@ import type { Start } from '../state/diagrams.ts'
 import { packRefsOf, tellLeftOut } from './importExport.ts'
 import { exampleLinkIn, talkAskedIn, withoutExample } from './exampleLink.ts'
 import { sharedLinkIn } from './share.ts'
-import { openExampleLink } from '../state/examples.ts'
+import { markTipsShown, tipsPutAway, tipsStillOpen } from './tips.ts'
+import { core } from '../packs/core/manifest.ts'
+import { examplesFor, openExample, openExampleLink } from '../state/examples.ts'
 import { adoptEarlierSave, blockCount, loadSaved, newDiagramId, pageStorage, previousSaved, saveSaved, serializeSaved, stashUnreadable, UNTITLED_DIAGRAM } from './storage.ts'
 import type { Prefs, Saved, StorageLike, Stop, StoredDiagram } from './storage.ts'
 import { UNREADABLE_KEY } from './storage.ts'
@@ -36,6 +38,8 @@ export async function followSharedLink(hash: string, clear: () => void): Promise
 export type Followed = {
   /** Whether a talk is to start once the diagram is on screen. */
   talk: boolean
+  /** Whether a link opened a diagram: then nothing of a first visit is to stand in its place. */
+  opened: boolean
 }
 
 /**
@@ -53,14 +57,41 @@ export async function followPageLinks(address: { hash: string; search: string },
     const before = useDiagrams.getState().id
     await followSharedLink(address.hash, () => takeOutOfAddress(withoutExample(address.search), false))
     // Not where nothing was opened: a talk would then start on the person's own diagram.
-    return { talk: talk && useDiagrams.getState().id !== before }
+    const opened = useDiagrams.getState().id !== before
+    return { talk: talk && opened, opened }
   }
   const example = exampleLinkIn(address.search)
-  if (!example) return { talk: false }
+  if (!example) return { talk: false, opened: false }
   const opened = await openExampleLink(example)
-  if (opened !== 'in place' && opened !== 'new') return { talk: false }
+  if (opened !== 'in place' && opened !== 'new') return { talk: false, opened: false }
   takeOutOfAddress(withoutExample(address.search), true)
-  return { talk: example.present }
+  return { talk: example.present, opened: true }
+}
+
+/**
+ * Whether this is a first visit: nothing saved here holds a diagram, and the tips were never put away in this browser.
+ * The second matters to someone who has removed every diagram of theirs since: they are not starting again.
+ */
+export function firstVisit(start: Startup, storage: StorageLike = pageStorage()): boolean {
+  return start.listing.length === 0 && !tipsPutAway(storage)
+}
+
+/**
+ * What a first visit gets, since 14 December. A small example stands in for the empty canvas, on its review, since the
+ * questions the app asks are what it is for. Where a link has already opened a diagram, that one stands. The review is
+ * brought up whatever the width of the window. Once shown, the tips stay open across reloads until they are put away,
+ * without touching the diagram or panels of a returning visit. Says whether the tips are to be shown.
+ */
+export async function welcome(first: boolean, linkOpenedDiagram: boolean, storage: StorageLike = pageStorage()): Promise<boolean> {
+  if (!first) return tipsStillOpen(storage)
+  if (!linkOpenedDiagram) {
+    // The core example alone, so that no pack is loaded for it as part of the first page load.
+    const [orders] = examplesFor([core])
+    if (orders) await openExample(orders)
+  }
+  useUi.getState().showReview()
+  markTipsShown(storage)
+  return true
 }
 
 const fresh = (prefs: Prefs = {}): Startup => ({ id: newDiagramId(), name: UNTITLED_DIAGRAM, viewport: null, listing: [], prefs })

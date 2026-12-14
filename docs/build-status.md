@@ -5,7 +5,7 @@ Against the stories in [the delivery plan](spec/01-overview-and-delivery-plan.md
 | Story | State |
 | --- | --- |
 | 1.1 to 1.7: foundation, model, canvas, inspector, undo and saving, the rule engine, the questions panel | Built. |
-| 1.8: polish and first use | Partly. The first screen is empty, with the example, each pack's sample diagram and starters one click away. Not built: the example on first launch, with a tip bar. |
+| 1.8: polish and first use | Built. On a first visit with no saved diagram, the order example opens on the Review tab with a dismissible bar of four tips (adding a block, connecting two, Review, and playing a scenario where something goes wrong) and a button to start from a blank canvas. Putting the tips away is remembered in browser storage, and a returning visitor opens their own diagram. |
 | 2.1 to 2.4 and 2.6: pack format, registry, palette and inspector from packs, the packs menu, the rule evaluator, the healthcare pack | Built. |
 | 2.5: context-aware palette | Built. With one block selected the palette lists likely next blocks, with the reason, at the end of its list, after the categories, which stay where they are; clicking adds one beside and joined to the selected block. Not at the top, as the specification says of the blocks used lately: [the decisions](decisions.md#panels) say why. |
 | 2.7: contributor guide | Partly. "Add a pack" above is the guide. There is no template folder and no command that checks a pack. |
@@ -45,7 +45,6 @@ guidelines unless another section is named.
 - **Questions:** an icon for each severity (today a word and a colour); a reason when a question is
   put aside; a cap on the markers; filtering by severity or pack. A question asked of several blocks
   is one card since 7 December; questions from different rules that read alike are not grouped.
-- **First use:** the example on first launch, with a tip bar.
 - **A design pass on four points from the second review of the interface (7 December)**, to be
   agreed with the second reviewer as the rest was before any is built: connections that route
   around blocks, or waypoints dragged by hand and the side a connection leaves chosen by hand;
