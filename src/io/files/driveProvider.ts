@@ -2,7 +2,7 @@ import { onThisMachine } from '../shareProtocol.ts'
 import { driveAuth } from './googleAuth.ts'
 import { createDriveFile, readDriveFile, updateDriveFile } from './googleDrive.ts'
 import type { DriveApi } from './googleDrive.ts'
-import { loadPicker, pickDriveFile } from './googlePicker.ts'
+import { loadPicker, pickDriveFile, pickDriveFolder } from './googlePicker.ts'
 import { GSI_SCRIPT, loadScript } from './scripts.ts'
 import type { FileProvider, FileRef, Opened, Written } from './types.ts'
 
@@ -72,12 +72,14 @@ export function driveProvider(config: DriveConfig | null = driveConfig(), page?:
     },
 
     async saveAs(suggested: string, text: string): Promise<Written> {
-      if (!auth || !api) return { ok: false, problem: 'unknown' }
+      if (!config || !auth || !api) return { ok: false, problem: 'unknown' }
       const name = suggested.endsWith('.json') ? suggested : `${suggested}.json`
       try {
         const tok = await auth.token()
         if (tok === null) return { ok: false, problem: auth.closed() ? 'cancelled' : 'denied' }
-        return await createDriveFile(api, name, text)
+        const folder = await pickDriveFolder(config, tok)
+        if (!folder) return { ok: false, problem: 'cancelled' }
+        return await createDriveFile(api, name, text, folder.id)
       } catch (error) {
         return { ok: false, problem: error instanceof TypeError ? 'offline' : 'unknown' }
       }

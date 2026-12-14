@@ -26,7 +26,7 @@ export async function readDriveFile(api: DriveApi, id: string): Promise<Opened> 
   if (!meta.ok) return meta
   if (meta.value.trashed) return { ok: false, problem: 'gone' }
 
-  const content = await call(api, `${DRIVE_FILES}/${encodeURIComponent(id)}?alt=media`)
+  const content = await call(api, `${DRIVE_FILES}/${encodeURIComponent(id)}?supportsAllDrives=true&alt=media`)
   if (!content.ok) return content
   try {
     const text = await content.response.text()
@@ -36,9 +36,11 @@ export async function readDriveFile(api: DriveApi, id: string): Promise<Opened> 
   }
 }
 
-/** Creates a new JSON diagram file in My Drive. */
-export async function createDriveFile(api: DriveApi, name: string, text: string): Promise<Written> {
-  const metadata = JSON.stringify({ name, mimeType: 'application/json' })
+/** Creates a new JSON diagram file in My Drive, or inside `parentId` when a folder was chosen. */
+export async function createDriveFile(api: DriveApi, name: string, text: string, parentId?: string): Promise<Written> {
+  const metadata = JSON.stringify(
+    parentId ? { name, mimeType: 'application/json', parents: [parentId] } : { name, mimeType: 'application/json' },
+  )
   const boundary = uniqueBoundary(metadata, text)
   const body =
     `--${boundary}\r\n` +
@@ -51,7 +53,7 @@ export async function createDriveFile(api: DriveApi, name: string, text: string)
     `${text}\r\n` +
     `--${boundary}--`
 
-  const created = await call(api, `${DRIVE_UPLOAD}?uploadType=multipart&fields=id,name,version`, {
+  const created = await call(api, `${DRIVE_UPLOAD}?uploadType=multipart&supportsAllDrives=true&fields=id,name,version`, {
     method: 'POST',
     headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
     body,
@@ -74,18 +76,22 @@ export async function updateDriveFile(api: DriveApi, ref: FileRef, text: string,
     return { ok: false, problem: 'conflict' }
   }
 
-  const updated = await call(api, `${DRIVE_UPLOAD}/${encodeURIComponent(ref.id)}?uploadType=media&fields=id,name,version`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json; charset=UTF-8' },
-    body: text,
-  })
+  const updated = await call(
+    api,
+    `${DRIVE_UPLOAD}/${encodeURIComponent(ref.id)}?uploadType=media&supportsAllDrives=true&fields=id,name,version`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+      body: text,
+    },
+  )
   if (!updated.ok) return updated
   const next = await parseMeta(updated.response)
   return next ? { ok: true, ref: toRef(next) } : { ok: false, problem: 'unknown' }
 }
 
 async function readMeta(api: DriveApi, id: string): Promise<{ ok: true; value: DriveMeta } | { ok: false; problem: Problem }> {
-  const res = await call(api, `${DRIVE_FILES}/${encodeURIComponent(id)}?fields=id,name,version,trashed`)
+  const res = await call(api, `${DRIVE_FILES}/${encodeURIComponent(id)}?supportsAllDrives=true&fields=id,name,version,trashed`)
   if (!res.ok) return res
   const meta = await parseMeta(res.response)
   return meta ? { ok: true, value: meta } : { ok: false, problem: 'unknown' }

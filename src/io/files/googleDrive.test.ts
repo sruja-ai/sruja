@@ -44,14 +44,17 @@ describe('Google Drive reads and writes', () => {
       text: '{"nodes":[]}',
     })
     expect(requests).toHaveLength(2)
-    expect(requests[0]?.url).toBe('https://www.googleapis.com/drive/v3/files/file-1?fields=id,name,version,trashed')
+    expect(requests[0]?.url).toBe('https://www.googleapis.com/drive/v3/files/file-1?supportsAllDrives=true&fields=id,name,version,trashed')
     expect(headerOf(requests[0]?.init, 'Authorization')).toBe('Bearer tok-1')
-    expect(requests[1]?.url).toBe('https://www.googleapis.com/drive/v3/files/file-1?alt=media')
+    expect(requests[1]?.url).toBe('https://www.googleapis.com/drive/v3/files/file-1?supportsAllDrives=true&alt=media')
     expect(headerOf(requests[1]?.init, 'Authorization')).toBe('Bearer tok-1')
   })
 
-  it('creates a file with a multipart body whose metadata has mimeType application/json', async () => {
-    const { api, requests } = fakeApi([json({ id: 'new-9', name: 'orders.json', version: '1' })])
+  it('creates a file with a multipart body whose metadata has mimeType application/json and optional parents folder', async () => {
+    const { api, requests } = fakeApi([
+      json({ id: 'new-9', name: 'orders.json', version: '1' }),
+      json({ id: 'new-10', name: 'orders.json', version: '1' }),
+    ])
 
     const written = await createDriveFile(api, 'orders.json', '{"version":1}')
 
@@ -60,7 +63,7 @@ describe('Google Drive reads and writes', () => {
       ref: { provider: 'drive', id: 'new-9', name: 'orders.json', version: '1' },
     })
     expect(requests).toHaveLength(1)
-    expect(requests[0]?.url).toBe('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,version')
+    expect(requests[0]?.url).toBe('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,name,version')
     expect(requests[0]?.init?.method).toBe('POST')
     expect(headerOf(requests[0]?.init, 'Authorization')).toBe('Bearer tok-1')
     const contentType = headerOf(requests[0]?.init, 'Content-Type') ?? ''
@@ -68,6 +71,15 @@ describe('Google Drive reads and writes', () => {
     const body = String(requests[0]?.init?.body ?? '')
     expect(body).toContain(JSON.stringify({ name: 'orders.json', mimeType: 'application/json' }))
     expect(body).toContain('{"version":1}')
+
+    const inFolder = await createDriveFile(api, 'orders.json', '{"version":1}', 'folder-42')
+    expect(inFolder).toEqual({
+      ok: true,
+      ref: { provider: 'drive', id: 'new-10', name: 'orders.json', version: '1' },
+    })
+    expect(String(requests[1]?.init?.body ?? '')).toContain(
+      JSON.stringify({ name: 'orders.json', mimeType: 'application/json', parents: ['folder-42'] }),
+    )
   })
 
   it('returns conflict without sending PATCH when version moved, and sends PATCH when force is true', async () => {
@@ -89,7 +101,7 @@ describe('Google Drive reads and writes', () => {
       ref: { provider: 'drive', id: 'file-1', name: 'orders.json', version: '5' },
     })
     expect(second.requests).toHaveLength(2)
-    expect(second.requests[1]?.url).toBe('https://www.googleapis.com/upload/drive/v3/files/file-1?uploadType=media&fields=id,name,version')
+    expect(second.requests[1]?.url).toBe('https://www.googleapis.com/upload/drive/v3/files/file-1?uploadType=media&supportsAllDrives=true&fields=id,name,version')
     expect(second.requests[1]?.init?.method).toBe('PATCH')
     expect(second.requests[1]?.init?.body).toBe('{"nodes":[1]}')
   })
