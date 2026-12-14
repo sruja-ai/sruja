@@ -498,4 +498,30 @@ describe('opening and saving diagrams through a file provider', () => {
       message: 'Google Drive is not set up on this page, so the diagram was downloaded instead.',
     })
   })
+
+  it('does not carry force from an in-flight Save over it onto a follow-up Ctrl+S', async () => {
+    const ref: FileRef = { provider: 'local', id: 'f1', name: 'orders.json', version: '100' }
+    local.openMock.mockResolvedValueOnce({ ok: true, ref, text: JSON.stringify(model([node('svc1', 'service')])) })
+    await now().openRemote('local')
+
+    let releaseFirst!: (result: Written) => void
+    const firstWrite = new Promise<Written>((resolve) => {
+      releaseFirst = resolve
+    })
+    local.saveMock
+      .mockImplementationOnce(() => firstWrite)
+      .mockResolvedValueOnce({ ok: false, problem: 'conflict' })
+
+    // First save is a forced overwrite ("Save over it"); a plain Ctrl+S arrives while it is in flight.
+    const first = now().save(true)
+    const second = now().save()
+    expect(await second).toBe(false)
+
+    releaseFirst({ ok: true, ref: { ...ref, version: '200' } })
+    expect(await first).toBe(false)
+
+    expect(local.saveMock).toHaveBeenCalledTimes(2)
+    expect(local.saveMock.mock.calls[0]![2]).toBe(true)
+    expect(local.saveMock.mock.calls[1]![2]).toBe(false)
+  })
 })

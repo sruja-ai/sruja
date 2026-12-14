@@ -593,7 +593,7 @@ export function createDiagramsState(): DiagramsState {
           if (current().id === id) useDiagrams.setState({ file: written.ref })
           if (again) {
             again = false
-            nextForce = againForce || nextForce
+            nextForce = againForce
             againForce = false
             continue
           }
