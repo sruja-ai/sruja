@@ -10,7 +10,7 @@ PUT /s/<name>       keeps sealed bytes, on a word that lets them be replaced    
 GET /s/<name>       gives them back to anyone who asks                            200, or 404
 DELETE /s/<name>    takes them away, on the same word                             204
 GET /config         says what it asks for and what it allows                     200
-GET /healthz        says the process is up (for Cloud Run)                       200
+GET /health         says the process is up (for Cloud Run)                       200
 ```
 
 `src/service.ts` is the whole of the protocol. It is plain TypeScript on the web `Request`/`Response` API and a small

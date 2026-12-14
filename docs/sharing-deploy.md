@@ -186,7 +186,7 @@ does not build the site by itself — after setting it, start a new build of `ma
 To check the service is alive:
 
 ```sh
-curl https://sruja-share-xxxxx-uc.a.run.app/healthz     # ok
+curl https://sruja-share-xxxxx-uc.a.run.app/health      # ok
 curl https://sruja-share-xxxxx-uc.a.run.app/config      # what it asks for and what it allows
 ```
 
@@ -203,7 +203,7 @@ cd server
 SHARE_SERVICE=https://sruja-share-xxxxx-uc.a.run.app BUCKET=sruja-shares-<project> npm run smoke
 ```
 
-That script covers `/healthz`, `/config`, the origin allow-list, the proof of a person, the size cap,
+That script covers `/health`, `/config`, the origin allow-list, the proof of a person, the size cap,
 the rate limit against a spoofed `X-Forwarded-For`, and that the bucket cannot be read without
 credentials. One check is left for a person, in a browser: make a link, open it in a private window,
 bring it up to date, stop it.
