@@ -117,8 +117,8 @@
 
       <h2>Google Drive (optional)</h2>
       <p>
-        Google's scripts are loaded only if Google Drive is enabled on the site and you choose Google Drive. If you sign
-        in with Google:
+        Google's scripts are loaded only if Google Drive is enabled on the site and you open the Diagrams menu, choose
+        Google Drive, or start the app with a diagram kept on Google Drive. If you sign in with Google:
       </p>
       <ul>
         <li>
@@ -153,8 +153,10 @@
       <p>
         If you explicitly create a share link, your browser encrypts the diagram with AES-GCM before sending the sealed
         bytes to the share service. The decryption key stays in the link's <code>#</code> fragment, which browsers do
-        not send to servers, so the share service cannot read your diagram. You can delete a share at any time from the
-        Share dialog; shares expire automatically after 365 days.
+        not send to servers, so the share service cannot read your diagram. Creating a share also loads Cloudflare
+        Turnstile (an anti-bot check that inspects browser signals), and because the share service runs on Cloudflare,
+        Cloudflare sees the sender's IP address for delivery and rate limiting. You can delete a share at any time from
+        the Share dialog; shares expire automatically after 365 days.
       </p>
 
       <h2>Contact and source code</h2>
