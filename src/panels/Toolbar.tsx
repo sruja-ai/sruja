@@ -1,9 +1,11 @@
-import { Eye, PanelRightClose, PanelRightOpen, Pencil, Play, Redo2, Undo2 } from 'lucide-react'
+import { Eye, PanelRightClose, PanelRightOpen, Pencil, Play, Redo2, Share2, Undo2 } from 'lucide-react'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
+import { sharingOn } from '../io/share.ts'
 import { usePhoneWindow } from '../state/layout.ts'
 import { playableOf, present } from '../state/playback.ts'
 import { useUi } from '../state/ui.ts'
+import { carryOut } from './more.ts'
 import { DiagramsMenu } from './DiagramsMenu.tsx'
 import { IconButton } from './IconButton.tsx'
 import { MoreMenu } from './MoreMenu.tsx'
@@ -11,8 +13,9 @@ import { PacksMenu } from './PacksMenu.tsx'
 
 /**
  * The bar across the top: the app, the open diagram, and what is wanted all the time: stepping back and forward,
- * the packs, presenting, and the review panel. Everything else is under More, so the bar stays quiet. The tools are
- * on the canvas itself. In view-friendly mode (default under 600px) editing buttons step aside behind one switch.
+ * the packs, sharing when the page can, presenting, and the review panel. Everything else is under More, so the bar
+ * stays quiet. The tools are on the canvas itself. In view-friendly mode (default under 600px) editing buttons step
+ * aside behind one switch.
  */
 export function Toolbar() {
   const canUndo = useDiagram((state) => state.history.past.length > 0)
@@ -23,7 +26,7 @@ export function Toolbar() {
   const phone = usePhoneWindow()
 
   return (
-    // The bar is told that the diagram is only being looked at, for under 600 wide its name and its four buttons share a row then.
+    // The bar is told that the diagram is only being looked at, for under 600 wide its name and its buttons share a row then.
     <header className={viewOnly ? 'topbar topbar--viewing' : 'topbar'}>
       <div className="topbar__brand">
         <Logo />
@@ -46,6 +49,12 @@ export function Toolbar() {
 
             <PacksMenu />
           </>
+        )}
+        {/* Share is the app's offer to a stranger: on the bar where the page has a service to share through. */}
+        {sharingOn() && (
+          <IconButton label="Share" onClick={() => carryOut('share')}>
+            <Share2 size={16} />
+          </IconButton>
         )}
         {/* With no scenario recorded there is nothing to play. The Flows tab is where one is recorded. */}
         {playable > 0 && (

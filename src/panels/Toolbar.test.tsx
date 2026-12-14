@@ -33,11 +33,11 @@ describe('the top bar', () => {
     useDiagram.setState(createInitialState(), true)
     await useDiagram.getState().open(full())
     useDiagrams.setState(createDiagramsState(), true)
-    useUi.setState({ morePage: null, paletteOpen: true, panelOpen: true, layersShown: true, theme: 'system', sharing: false })
+    useUi.setState({ morePage: null, paletteOpen: true, panelOpen: true, layersShown: true, theme: 'system', sharing: false, viewOnly: false })
     shareServiceIs('')
   })
 
-  it('has at most seven buttons, with everything a diagram can have on show', () => {
+  it('keeps the bar quiet, with everything a diagram can have on show', () => {
     const bar = barButtons(renderToStaticMarkup(<Toolbar />))
 
     expect(bar.length).toBeLessThanOrEqual(7)
@@ -71,6 +71,24 @@ describe('the top bar', () => {
     // With none, there is nothing to share through, and the row is not there to lead to nothing.
     shareServiceIs('')
     expect(rowLabels(renderToStaticMarkup(<Toolbar />))).not.toContain('Share')
+  })
+
+  it('offers Share on the bar when the page can share, between Packs and Present', () => {
+    shareServiceIs('https://share.example')
+
+    const bar = barButtons(renderToStaticMarkup(<Toolbar />))
+
+    expect(bar.indexOf('Share')).toBe(bar.indexOf('Packs') + 1)
+    expect(bar.indexOf('Share')).toBe(bar.indexOf('Present a scenario') - 1)
+  })
+
+  it('offers Share in view-friendly mode too, and not at all when the page cannot share', () => {
+    shareServiceIs('https://share.example')
+    useUi.setState({ viewOnly: true })
+    expect(barButtons(renderToStaticMarkup(<Toolbar />))).toContain('Share')
+
+    shareServiceIs('')
+    expect(barButtons(renderToStaticMarkup(<Toolbar />))).not.toContain('Share')
   })
 
   it('hides editing tools in view-friendly mode and offers a clear switch into editing', () => {

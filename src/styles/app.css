@@ -1742,10 +1742,11 @@ kbd {
     margin-left: auto;
   }
 
-  /* While the diagram is only looked at there are four buttons, and they go on the row of the name: the name takes what is
-     left of it and is cut short. The bar is told which it is by its class, and does not work it out for itself: WebKit, the
-     engine of Safari, does not count the room between the two when it decides whether they fit, and kept them on one row with
-     the name under the buttons. While the diagram is being drawn in there are seven, and they take a row of their own. */
+  /* While the diagram is only looked at there are four or five buttons (one more where the page can share), and they go
+     on the row of the name: the name takes what is left of it and is cut short. The bar is told which it is by its class,
+     and does not work it out for itself: WebKit, the engine of Safari, does not count the room between the two when it
+     decides whether they fit, and kept them on one row with the name under the buttons. While the diagram is being drawn
+     in there are seven or eight, and they take a row of their own. */
   .topbar--viewing {
     flex-wrap: nowrap;
   }
