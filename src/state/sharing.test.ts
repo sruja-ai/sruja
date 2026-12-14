@@ -16,9 +16,9 @@ import { useUndoStorage } from './undoKeeper.ts'
  * without a Worker, on a bucket that is a map (testing/shareService.ts), and reached without a line.
  */
 
-const PAGE = 'https://sruja.ai/'
+const PAGE = 'https://sruja-ai.github.io/'
 const orders = () => model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1', {}, 'e1')])
-const LINK = /^https:\/\/sruja\.ai\/#s=[A-Za-z0-9_-]{16}&k=[A-Za-z0-9_-]{43}$/
+const LINK = /^https:\/\/sruja-ai.github.io\/#s=[A-Za-z0-9_-]{16}&k=[A-Za-z0-9_-]{43}$/
 
 function fakeStorage(): StorageLike {
   const entries = new Map<string, string>()

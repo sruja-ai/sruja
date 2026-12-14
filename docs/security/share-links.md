@@ -7,12 +7,13 @@ service, and each is fixed in a pull request of its own. Nothing has been put ou
 
 ## What was reviewed
 
-- `worker/src/service.ts` and its tests, `worker/wrangler.jsonc` and `worker/README.md`.
+- `server/src/service.ts` and its tests (moved from `worker/src/` on 14 December), `server/src/gcsStore.ts`,
+  `server/src/firestoreLimiter.ts`, `server/src/nodeAdapter.ts`, `server/src/main.ts`, `server/README.md`.
 - The app's side: `src/io/share.ts`, `shareCrypto.ts`, `shareProtocol.ts`, `shareRecords.ts` and
   `personCheck.ts`, the sharing in `src/state/diagrams.ts`, `src/panels/ShareDialog.tsx`, and the
   following of a link in `src/App.tsx`.
-- Tried as well as read: in Node, on a bucket that is a map; and in Cloudflare's own runtime on this
-  machine, with `wrangler dev`, which puts nothing out.
+- Tried as well as read: in Node, on a bucket that is a map; in Cloudflare's own runtime on this
+  machine with `wrangler dev` (now removed); and against a container built from `server/Dockerfile`.
 
 ## How a link works
 
@@ -34,7 +35,7 @@ service, and each is fixed in a pull request of its own. Nothing has been put ou
   links out of the status bar carry `rel="noopener noreferrer"`. There is no analytics and no error
   reporting in `src`.
 - **A link preview cannot reach the sealed bytes.** A chat or mail program that looks at the link
-  asks for the page, `https://sruja.ai/`, and never for the service. Only the app's own code asks
+  asks for the page, `https://sruja-ai.github.io/`, and never for the service. Only the app's own code asks
   the service, and only with the name from after the `#`.
 - **Names and words.** A name is 12 random bytes and a word is 32. The word is never in a link. The
   service keeps its digest and compares in the same time whatever differs. Whoever has seen only a
@@ -46,14 +47,16 @@ service, and each is fixed in a pull request of its own. Nothing has been put ou
   check by check. The diagrams are given new ids, so a shared diagram cannot land on the record of a
   link this browser made. Nothing in a diagram is drawn as HTML, and the SVG export escapes.
 - **What the service keeps about a share**: the digest of its word, the day it was made and the day
-  it stops. No address, no user agent, and no log line in the Worker's code. The address a request
-  came from is used for the limit and handed to the check, and for nothing else.
+  it stops. No address, no user agent, and no log line in the service's code. The address a request
+  came from is used for the limit (hashed in Firestore, so no raw IP is kept) and handed to the
+  check, and for nothing else. On Cloud Run the real client is the right-most entry of
+  `X-Forwarded-For`, which Google's front end appends; what a caller named before it is ignored.
 
 ## What was found and fixed
 
 | | What was wrong | What is now | Pull request |
 | --- | --- | --- | --- |
-| 1 | With neither key of the check set, every put was kept from anywhere. The repository's own settings name `https://sruja.ai` and set no key, so a Worker put out before steps 3 and 4 of its README took what any script sent. | A put with no check is kept only where every page allowed is on this machine. Anywhere else it is refused as it is with half a check set up. | [#35](https://github.com/sruja-ai/sruja/pull/35) |
+| 1 | With neither key of the check set, every put was kept from anywhere. The repository's own settings name `https://sruja-ai.github.io` and set no key, so a Worker put out before steps 3 and 4 of its README took what any script sent. | A put with no check is kept only where every page allowed is on this machine. Anywhere else it is refused as it is with half a check set up. | [#35](https://github.com/sruja-ai/sruja/pull/35) |
 | 2 | A put was refused by size before being read only on what the sender said was coming. A sender that said nothing had it all read into the Worker's memory first: two and a half megabytes in the test, and up to 100 MB on the platform, against 128 MB for a Worker. | The body is read a piece at a time and counted. At the limit the rest of the request is cut off. | [#36](https://github.com/sruja-ai/sruja/pull/36) |
 | 3 | The limit of twenty puts a minute was counted on a whole address. A connection is given a whole stretch of the newer addresses, billions of them, so each put could come from a fresh one. | The stretch is what is counted. | [#37](https://github.com/sruja-ai/sruja/pull/37) |
 | 4 | Nothing was asked of what was put, beyond its size. The service was a store for any file under its own address. And what it gave back let a browser try to show it. | Only bytes shaped as a seal are kept. What is given back is an attachment that nothing may take for anything else, and none of the service's answers are left to a cache. | [#38](https://github.com/sruja-ai/sruja/pull/38) |
@@ -93,30 +96,30 @@ paint is at 5.2 and 5.9 seconds. Whoever follows such a link waits, and cannot t
 *Recommended:* a share may hold at most 2,000 blocks. Beyond that the sheet says so, as it does for
 size now.
 
-**5. What abuse can cost.** Nothing in a Worker counts puts over the whole service. The bound is the
-plan's: 100,000 requests a day on the free plan. If every one were a put of a full share, that is 51
-GB a day, 1.5 TB after a month and 18 TB after a year. To keep 1.5 TB is about $23 a month at the
-$0.015 a GB-month Cloudflare published on the day of the review, and 18 TB about $280. The price is
-$0.0185 from 1 January 2027. Writes beyond the first million are $4.50 a million, and reads $0.36 a
-million. Egress is free.
+**5. What abuse can cost.** Nothing in the service counts puts over the whole service. The bound is
+Cloud Run's: at most five instances, each answering at most eighty requests at a time, with a rate
+limit of twenty puts a minute per address (a stretch of the newer addresses counted as one). The
+bucket is private, so nothing is read except through the service. A lifecycle rule deletes each share
+after its year. Writes and storage on Cloud Storage and Firestore are metered; the scale this is
+meant for is a rounding error.
 
-Reaching the day's cap takes four addresses at twenty puts a minute, or one connection with many
-addresses before the third fix. With the check on, each put needs a token from the check. A browser
-has to get one, and a script driving browsers gets them still, more slowly.
+Reaching the day's cap takes four addresses at twenty puts a minute. With the check on, each put
+needs a token from the check. A browser has to get one, and a script driving browsers gets them
+still, more slowly.
 
-*Recommended:* two settings in the dashboard, written into the README as steps and not as a note:
-- A lifecycle rule on the bucket that deletes objects after 367 days. Without it a share nobody asks
-  for again is kept for good, since the service takes away an expired share only when it is asked
-  for.
+*Recommended:* two settings, written into the deploy checklist as steps and not as a note:
+- A lifecycle rule on the bucket that deletes objects after 367 days (`server/infra/setup.sh` makes
+  this). Without it a share nobody asks for again is kept for good, since the service takes away an
+  expired share only when it is asked for.
 - An alert on the bucket's storage and on its writes, at a tenth of the free amounts.
 
 **6. How long a link lives.** A year from the last time its share was made, by choice on 12
-December. If that is longer than was meant, `SHARE_DAYS` in `wrangler.jsonc` is the one setting.
+December. If that is longer than was meant, `SHARE_DAYS` is the one setting.
 
 ## Worth knowing, and not changed
 
 - **No `Referrer-Policy`, and no Content Security Policy, on the page.** No leak was found: browsers
-  never put what is after the `#` into `Referer`. The service is sent `Referer: https://sruja.ai/`,
+  never put what is after the `#` into `Referer`. The service is sent `Referer: https://sruja-ai.github.io/`,
   the page with no key. Both would be one line each, and a policy for the page is a change of its
   own, with the check's script and the canvas's styles to allow.
 - **A link that opens nothing stays in the address**, so it can be tried again. That was chosen, for
@@ -131,27 +134,31 @@ December. If that is longer than was meant, `SHARE_DAYS` in `wrangler.jsonc` is 
 - **The check's script runs in the page** of whoever makes a link, once the service asks for the
   check. It is Cloudflare's, from Cloudflare's own address, and it can read what any script on the
   page can.
-- **Cloudflare's edge keeps what it keeps of any request**: the address, the time, the path with the
-  share's name, and the size. The name alone opens nothing.
+- **Cloud Run's front end keeps what it keeps of any request**: the address, the time, the path with
+  the share's name, and the size. The name alone opens nothing. The address that reaches the rate
+  limit is the right-most `X-Forwarded-For` entry, which Google's front end appends.
 - **Addresses of the older kind written in the newer one are counted together** by the limit, as
-  `::ffff:203.0.113.7` is. Cloudflare gives an address of the older kind as it is, so this is not
-  met in practice. Where it was, it would limit more and not less.
+  `::ffff:203.0.113.7` is. Where it was, it would limit more and not less.
 
 ## What could not be told from the code
 
 - Whether the two keys of the check are set where the service is put out.
 - The bucket's settings: a lifecycle rule, whether versions are kept, whether it is public.
-- Whether Workers Logs are on, and what the edge keeps for how long.
+- What Cloud Run's front end keeps of a request, and for how long.
 - The headers GitHub Pages sends with the page.
 - Whether the check insists on a token being used once, and on the hostname it was made for.
+- Whether the right-most `X-Forwarded-For` entry really is the real client on the deployed service.
+  `server/scripts/smoke.ts` checks that a spoofed chain does not change the rate-limit key.
 
 ## Before the service is put out
 
-1. Steps 1 to 6 of [`worker/README.md`](../../worker/README.md#put-it-out). Since the first fix, a
-   Worker put out without the two keys keeps nothing and says why, so the order no longer matters.
+1. The owner-only steps in [`docs/sharing-deploy.md`](../sharing-deploy.md). Since the first fix, a
+   service put out without the two keys keeps nothing and says why, so the order no longer matters.
    That holds while no page of this machine is named in `ALLOWED_ORIGINS`: the rule goes by the
-   pages named and not by where a request comes from, so a Worker put out with only those named,
-   and no keys, would keep what a script sent. The repository's settings name `https://sruja.ai`
+   pages named and not by where a request comes from, so a service put out with only those named,
+   and no keys, would keep what a script sent. The repository's settings name `https://sruja-ai.github.io`
    alone.
-2. The lifecycle rule, and the alert.
+2. The lifecycle rule, and the alert. The lifecycle rule is in `server/infra/setup.sh`; the alert is
+   still for the owner.
 3. The six decisions above, or a decision to leave them.
+4. `server/scripts/smoke.ts` against the deployed address, and one round in a browser.

@@ -34,7 +34,7 @@ afterEach(() => {
 
 describe('the link of a share', () => {
   it('is this page, with the share and its key after the #, where no server sees them', () => {
-    expect(linkTo('https://sruja.ai/?utm=chat#old', { id: ID, key: KEY })).toBe(`https://sruja.ai/?utm=chat#s=${ID}&k=${KEY}`)
+    expect(linkTo('https://sruja-ai.github.io/?utm=chat#old', { id: ID, key: KEY })).toBe(`https://sruja-ai.github.io/?utm=chat#s=${ID}&k=${KEY}`)
     expect(linkTo('https://sruja-ai.github.io/sruja/index.html', { id: ID, key: KEY })).toBe(`https://sruja-ai.github.io/sruja/index.html#s=${ID}&k=${KEY}`)
   })
 
@@ -62,7 +62,7 @@ describe('the link of a share', () => {
 
 describe('whether a link can be offered at all', () => {
   it('is so where a share service is set up for this page', () => {
-    expect(sharingOn('https://sruja-share.example.workers.dev/')).toBe(true)
+    expect(sharingOn('https://sruja-share-xxxxx-uc.a.run.app/')).toBe(true)
     expect(sharingOn('http://127.0.0.1:8791')).toBe(true)
     expect(sharingOn('http://localhost:8791/')).toBe(true)
   })

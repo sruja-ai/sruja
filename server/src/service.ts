@@ -1,7 +1,7 @@
 import { EDIT_HEADER, PROOF_HEADER, SHARE_DAYS, SHARE_ID, SHARE_MAX_BYTES, SHARE_WORD, onThisMachine, shapedAsSeal } from '../../src/io/shareProtocol.ts'
 
 /*
- * The share service: one Worker in front of one bucket, and nothing else. It keeps sealed bytes under a name the
+ * The share service: one process in front of one bucket, and nothing else. It keeps sealed bytes under a name the
  * app chose, gives them to anyone who asks for that name, and lets them be replaced or taken away only on the word
  * the app made for them. It has no users and no list of what it holds, and it cannot read any of it.
  */
@@ -27,6 +27,12 @@ export type Env = {
    */
   TURNSTILE_SITE_KEY?: string
   TURNSTILE_SECRET_KEY?: string
+  /**
+   * The address a request came from, as the running platform sees it. On Cloud Run the front end appends the real
+   * client to the right end of `X-Forwarded-For`; anything earlier can be named by the caller. Checked against the
+   * deployed service before it is trusted.
+   */
+  clientAddress(request: Request): string
 }
 
 const CHECK = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
@@ -88,7 +94,7 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
 
   // More than a share may hold is refused before it is read, on what the sender says is coming.
   if (Number(request.headers.get('Content-Length')) > SHARE_MAX_BYTES) return reply(413, allowed, { error: 'size' })
-  const from = request.headers.get('CF-Connecting-IP') ?? ''
+  const from = env.clientAddress(request)
   if (env.UPLOADS && !(await env.UPLOADS.limit({ key: counted(from) })).success) return reply(429, allowed, { error: 'often' })
 
   // The word is asked first. It costs one look in the bucket, where the check costs a question put to another service.

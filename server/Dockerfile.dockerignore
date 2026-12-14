@@ -1,0 +1,12 @@
+# What a build of the share service does not need. Docker looks for this next to the Dockerfile when
+# the build is asked for with `-f server/Dockerfile` from the repository root.
+**/node_modules
+**/dist
+**/.git
+**/.claude
+**/.playwright-cli
+**/*.log
+worker
+docs
+examples
+public

@@ -1,0 +1,27 @@
+{
+  "name": "sruja-share",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "The share service of Sruja: one Cloud Run service in front of one Cloud Storage bucket.",
+  "license": "MIT OR Apache-2.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "node --watch src/main.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -p tsconfig.json",
+    "smoke": "node scripts/smoke.ts"
+  },
+  "dependencies": {
+    "@google-cloud/firestore": "^7.11.0",
+    "@google-cloud/storage": "^7.16.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "~7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
