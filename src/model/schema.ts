@@ -39,6 +39,10 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
         items: { type: 'string' },
         description: 'Review questions the user put aside, each written "ruleId:targetId".',
       },
+      challenge: {
+        type: 'string',
+        description: 'The id of the challenge the diagram was opened from. One this version does not know is kept as it is.',
+      },
       layers: {
         type: 'array',
         description:

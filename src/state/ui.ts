@@ -162,6 +162,8 @@ export type UiState = {
   /** The badge the pointer rests on or the keys hold, for its questions to be listed beside it. */
   questionTip: BadgeHover | null
   toasts: Toast[]
+  /** The ids of the challenges that were cleared, in the order they were. */
+  cleared: string[]
 
   /** Replaces the selection. Picking something opens its properties unless `keepTab` is set. */
   select: (selection: { nodes?: string[]; edges?: string[] }, options?: { keepTab?: boolean }) => void
@@ -227,11 +229,13 @@ export type UiState = {
   dismissToast: (id: number) => void
   /** Takes away every message but those about the browser itself. Another diagram is going on screen: what was said about this one goes with it. */
   clearToasts: () => void
+  /** Marks a challenge as cleared. Says whether it was not already marked. */
+  markCleared: (id: string) => boolean
 }
 
 let nextToastId = 1
 
-export const useUi = create<UiState>()((set) => ({
+export const useUi = create<UiState>()((set, get) => ({
   selected: { nodes: [], edges: [] },
   tab: 'review',
   paletteOpen: true,
@@ -272,6 +276,7 @@ export const useUi = create<UiState>()((set) => ({
   reviewFocus: null,
   questionTip: null,
   toasts: [],
+  cleared: [],
 
   select: (selection, options) =>
     set((state) => {
@@ -362,4 +367,9 @@ export const useUi = create<UiState>()((set) => ({
     }),
   dismissToast: (id) => set((state) => ({ toasts: state.toasts.filter((toast) => toast.id !== id) })),
   clearToasts: () => set((state) => ({ toasts: state.toasts.filter((toast) => toast.stays === true) })),
+  markCleared: (id) => {
+    if (get().cleared.includes(id)) return false
+    set((state) => ({ cleared: [...state.cleared, id] }))
+    return true
+  },
 }))

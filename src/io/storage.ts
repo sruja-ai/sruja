@@ -28,6 +28,8 @@ export type Prefs = {
   legendShown?: boolean
   legendInExport?: boolean
   miniMapShown?: boolean
+  /** The ids of the challenges that were cleared. */
+  cleared?: string[]
 }
 
 /** One diagram as it is kept between visits, with its name and where its view was left. */

@@ -77,6 +77,8 @@ export type Model = {
   layers?: Layer[]
   /** The stories the diagram tells, step by step. Left out when there are none. */
   flows?: Flow[]
+  /** The id of the challenge the diagram was opened from. A version that does not know it keeps it as it is. */
+  challenge?: string
   [key: string]: unknown
 }
 
