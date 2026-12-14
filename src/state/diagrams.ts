@@ -150,6 +150,8 @@ export function createDiagramsState(): DiagramsState {
   // Whether a diagram is being put on screen now, by a marker or by going back. The storage is read in that time, and
   // a second click on the same marker would otherwise be taken as opening it once more.
   let switching = false
+  // Whether a linked file is being written now, so two rapid Ctrl+S presses do not collide on the pre-write version.
+  let saving = false
 
   // Every lasting change saves what is on screen first, so the diagram being left is kept whole.
   // Should that save not have reached the storage yet (it can only start once the app is up),
@@ -500,22 +502,28 @@ export function createDiagramsState(): DiagramsState {
         current().saveAs()
         return true
       }
+      if (saving) return false
       const provider = providerOf(file.provider)
       if (!provider) return false
-      const text = bundleText(linkedDiagrams(settled(), id))
-      const written = await provider.save(file, text, force)
-      if (!written.ok) {
-        if (written.problem === 'gone') {
-          forgetFile(id, storage())
-          if (current().id === id) useDiagrams.setState({ file: null })
+      saving = true
+      try {
+        const text = bundleText(linkedDiagrams(settled(), id))
+        const written = await provider.save(file, text, force)
+        if (!written.ok) {
+          if (written.problem === 'gone') {
+            forgetFile(id, storage())
+            if (current().id === id) useDiagrams.setState({ file: null })
+          }
+          tellProblem(written.problem, provider.label, file)
+          return false
         }
-        tellProblem(written.problem, provider.label, file)
-        return false
+        noteFile(id, written.ref, storage())
+        if (current().id === id) useDiagrams.setState({ file: written.ref })
+        useUi.getState().toast('success', `Saved to "${written.ref.name}" on ${provider.label}.`)
+        return true
+      } finally {
+        saving = false
       }
-      noteFile(id, written.ref, storage())
-      if (current().id === id) useDiagrams.setState({ file: written.ref })
-      useUi.getState().toast('success', `Saved to "${written.ref.name}" on ${provider.label}.`)
-      return true
     },
 
     toShare: () => {

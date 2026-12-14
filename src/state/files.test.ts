@@ -292,4 +292,30 @@ describe('opening and saving diagrams through a file provider', () => {
 
     expect(now().file).toEqual(ref)
   })
+
+  it('ignores an overlapping save while one is already in flight instead of raising a false conflict', async () => {
+    const ref: FileRef = { provider: 'local', id: 'f1', name: 'orders.json', version: '100' }
+    local.openMock.mockResolvedValueOnce({ ok: true, ref, text: JSON.stringify(model([node('svc1', 'service')])) })
+    await now().openRemote('local')
+
+    let releaseFirst!: (result: Written) => void
+    const firstWrite = new Promise<Written>((resolve) => {
+      releaseFirst = resolve
+    })
+    local.saveMock
+      .mockImplementationOnce(() => firstWrite)
+      .mockResolvedValueOnce({ ok: false, problem: 'conflict' })
+
+    useUi.getState().clearToasts()
+    const first = now().save()
+    const second = now().save()
+
+    expect(await second).toBe(false)
+    expect(local.saveMock).toHaveBeenCalledTimes(1)
+
+    releaseFirst({ ok: true, ref: { ...ref, version: '200' } })
+    expect(await first).toBe(true)
+    expect(now().file?.version).toBe('200')
+    expect(useUi.getState().toasts.some((toast) => toast.tone === 'error')).toBe(false)
+  })
 })

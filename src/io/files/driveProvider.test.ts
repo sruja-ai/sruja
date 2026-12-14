@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { driveConfig, driveProvider } from './driveProvider.ts'
 import type { DriveConfig } from './driveProvider.ts'
+import { pickDriveFile } from './googlePicker.ts'
 import { loadScript } from './scripts.ts'
 import type { ScriptDoc } from './scripts.ts'
 
@@ -113,5 +114,65 @@ describe('on-demand script loading', () => {
     expect(appended).toHaveLength(2)
     appended[1]?.onload?.()
     await expect(second).resolves.toBeUndefined()
+  })
+})
+
+describe('Google Picker error and loaded events', () => {
+  const originalGoogle = (globalThis as { google?: unknown }).google
+
+  afterEach(() => {
+    ;(globalThis as { google?: unknown }).google = originalGoogle
+  })
+
+  function installFakePicker(events: Array<{ action: string; docs?: Array<{ id: string; name: string }> }>) {
+    ;(globalThis as { google?: unknown }).google = {
+      picker: {
+        ViewId: { DOCS: 'docs' },
+        Action: { PICKED: 'picked', CANCEL: 'cancel', ERROR: 'error', LOADED: 'loaded' },
+        DocsView: class {
+          setMimeTypes() {
+            return this
+          }
+        },
+        PickerBuilder: class {
+          private cb: ((data: { action: string; docs?: Array<{ id: string; name: string }> }) => void) | null = null
+          addView() {
+            return this
+          }
+          setOAuthToken() {
+            return this
+          }
+          setDeveloperKey() {
+            return this
+          }
+          setAppId() {
+            return this
+          }
+          setCallback(cb: (data: { action: string; docs?: Array<{ id: string; name: string }> }) => void) {
+            this.cb = cb
+            return this
+          }
+          build() {
+            return {
+              setVisible: () => {
+                for (const event of events) this.cb?.(event)
+              },
+            }
+          }
+        },
+      },
+    }
+  }
+
+  it('rejects when Google Picker reports an error action instead of hanging', async () => {
+    installFakePicker([{ action: 'error' }])
+
+    await expect(pickDriveFile(VALID_CONFIG, 'tok-1')).rejects.toThrow()
+  })
+
+  it('ignores non-terminal loaded events and resolves when a file is picked', async () => {
+    installFakePicker([{ action: 'loaded' }, { action: 'picked', docs: [{ id: 'f-9', name: 'orders.json' }] }])
+
+    await expect(pickDriveFile(VALID_CONFIG, 'tok-1')).resolves.toEqual({ id: 'f-9', name: 'orders.json' })
   })
 })

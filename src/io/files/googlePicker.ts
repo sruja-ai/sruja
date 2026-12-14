@@ -32,7 +32,7 @@ type PickerBuilder = {
 
 type GooglePickerApi = {
   ViewId: { DOCS: string }
-  Action: { PICKED: string; CANCEL: string }
+  Action: { PICKED: string; CANCEL: string; ERROR?: string }
   DocsView: new (viewId: string) => DocsView
   PickerBuilder: new () => PickerBuilder
 }
@@ -84,7 +84,8 @@ export function loadPicker(): Promise<GooglePickerApi> {
 /** Shows the Google Picker for `.json` files and returns the chosen file's id and name, or null if closed. */
 export async function pickDriveFile(config: DriveConfig, token: string): Promise<{ id: string; name: string } | null> {
   const picker = await loadPicker()
-  return new Promise((resolve) => {
+  const errorAction = picker.Action.ERROR ?? 'error'
+  return new Promise((resolve, reject) => {
     const view = new picker.DocsView(picker.ViewId.DOCS).setMimeTypes('application/json')
     const dialog = new picker.PickerBuilder()
       .addView(view)
@@ -97,6 +98,8 @@ export async function pickDriveFile(config: DriveConfig, token: string): Promise
           resolve(chosen?.id && chosen.name ? { id: chosen.id, name: chosen.name } : null)
         } else if (data.action === picker.Action.CANCEL) {
           resolve(null)
+        } else if (data.action === errorAction) {
+          reject(new Error('Google Picker could not open.'))
         }
       })
       .build()
