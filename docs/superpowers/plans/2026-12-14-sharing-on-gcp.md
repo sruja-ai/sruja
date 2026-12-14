@@ -55,22 +55,22 @@
 
 **Files:** `server/src/gcsStore.ts`, `server/src/gcsStore.test.ts`
 
-- [ ] Implement `ObjectStore` over one bucket with `@google-cloud/storage`:
+- [x] Implement `ObjectStore` over one bucket with `@google-cloud/storage`:
   - `put(key, bytes, { customMetadata })`: `file.save(Buffer.from(bytes), { resumable: false, contentType: 'application/octet-stream', metadata: { metadata: customMetadata, customTime: <now as ISO> } })`. `customTime` feeds the bucket's lifecycle rule.
   - `head(key)`: `file.getMetadata()`. Return `{ customMetadata: metadata.metadata ?? {} }`, or `null` on 404.
   - `get(key)`: metadata plus `file.download()`. Return `null` on 404.
   - `delete(key)`: `file.delete({ ignoreNotFound: true })`.
-- [ ] Objects are stored under `s/<id>`, never at the bucket root, so other prefixes stay free for Phase 2.
-- [ ] Unit-test with a fake `Bucket`/`File` (404 handling, metadata round-trip, `customTime` set on every put). Don't call real GCS in unit tests.
+- [x] Objects are stored under `s/<id>`, never at the bucket root, so other prefixes stay free for Phase 2.
+- [x] Unit-test with a fake `Bucket`/`File` (404 handling, metadata round-trip, `customTime` set on every put). Don't call real GCS in unit tests.
 
 ### Task 3: Firestore upload limiter
 
 **Files:** `server/src/firestoreLimiter.ts`, `server/src/firestoreLimiter.test.ts`
 
-- [ ] Keep the current rule: **20 shares per minute per address** (the address is already reduced to /64 for IPv6 by `counted()`).
-- [ ] One document per address per minute: `uploadCounts/{sha256(address)}-{minute}`. Hash the address so no raw IP is stored. Use a transaction to increment and compare against the limit. Set an `expireAt` field 2 minutes ahead.
-- [ ] If Firestore errors, **allow the upload** and log it. Turnstile still guards writes, and a limiter outage must not stop sharing.
-- [ ] Test against the Firestore emulator (`gcloud emulators firestore start`, or `firebase emulators:start --only firestore`). Skip the test when `FIRESTORE_EMULATOR_HOST` is not set, and say so in the test name.
+- [x] Keep the current rule: **20 shares per minute per address** (the address is already reduced to /64 for IPv6 by `counted()`).
+- [x] One document per address per minute: `uploadCounts/{sha256(address)}-{minute}`. Hash the address so no raw IP is stored. Use a transaction to increment and compare against the limit. Set an `expireAt` field 2 minutes ahead.
+- [x] If Firestore errors, **allow the upload** and log it. Turnstile still guards writes, and a limiter outage must not stop sharing.
+- [x] Test against the Firestore emulator (`gcloud emulators firestore start`, or `firebase emulators:start --only firestore`). Skip the test when `FIRESTORE_EMULATOR_HOST` is not set, and say so in the test name.
 
 ### Task 4: Node HTTP adapter and entry point
 
