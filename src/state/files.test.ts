@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { bundleText } from '../io/importExport.ts'
 import type { StorageLike } from '../io/storage.ts'
+import * as driveProviderMod from '../io/files/driveProvider.ts'
+import { updateDriveFile } from '../io/files/googleDrive.ts'
 import { fileOf, noteFile } from '../io/files/links.ts'
 import { useProviders } from '../io/files/providers.ts'
 import type { FileProvider, FileRef, Opened, Written } from '../io/files/types.ts'
@@ -271,7 +273,9 @@ describe('opening and saving diagrams through a file provider', () => {
     local.saveMock.mockResolvedValueOnce({ ok: false, problem: 'denied' })
     useUi.getState().clearToasts()
     expect(await now().save()).toBe(false)
-    expect(useUi.getState().toasts.at(-1)?.message).toBe('this computer did not allow it. Nothing was saved there, and the diagram is still kept in this browser.')
+    expect(useUi.getState().toasts.at(-1)?.message).toBe(
+      'this computer did not allow it, or its sign-in window was blocked. Allow pop-ups for this page and save again. The diagram is still kept in this browser.',
+    )
 
     local.saveMock.mockResolvedValueOnce({ ok: false, problem: 'offline' })
     useUi.getState().clearToasts()
@@ -354,5 +358,35 @@ describe('opening and saving diagrams through a file provider', () => {
     expect(fileOf(mainId, storage)).toEqual(updatedRef)
     expect(fileOf(innerId, storage)).toBeNull()
     expect(now().file).toEqual(updatedRef)
+  })
+
+  it('shows the denied pop-up toast when saving to Google Drive gets a null token, and warms Drive at start-up', async () => {
+    const driveRef: FileRef = { provider: 'drive', id: 'd-file-1', name: 'orders.json', version: '3' }
+    const drive: FileProvider = {
+      id: 'drive',
+      label: 'Google Drive',
+      available: () => true,
+      open: async () => ({ ok: true, ref: driveRef, text: JSON.stringify(model([node('svc1', 'service')])) }),
+      save: (ref, text, force) => updateDriveFile({ fetch: vi.fn(), token: async () => null, renew: async () => null }, ref, text, force),
+      saveAs: async () => ({ ok: false, problem: 'cancelled' }),
+    }
+    useProviders([local.provider, drive])
+
+    await now().openRemote('drive')
+    useUi.getState().clearToasts()
+
+    expect(await now().save()).toBe(false)
+    expect(useUi.getState().toasts.at(-1)).toMatchObject({
+      tone: 'error',
+      message: 'Google Drive did not allow it, or its sign-in window was blocked. Allow pop-ups for this page and save again. The diagram is still kept in this browser.',
+    })
+
+    const warmSpy = vi.spyOn(driveProviderMod, 'warmDrive').mockImplementation(() => undefined)
+    try {
+      now().adopt({ id: now().id, name: now().name, viewport: null, listing: now().listing })
+      expect(warmSpy).toHaveBeenCalledOnce()
+    } finally {
+      warmSpy.mockRestore()
+    }
   })
 })

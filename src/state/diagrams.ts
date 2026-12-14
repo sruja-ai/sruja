@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { Viewport } from '@xyflow/react'
 import { bundleText, downloadDiagram, downloadDiagrams, fileStem, importDiagram, tellLeftOut } from '../io/importExport.ts'
 import type { ImportResult } from '../io/importExport.ts'
+import { warmDrive } from '../io/files/driveProvider.ts'
 import { fileOf, forgetFile, noteFile } from '../io/files/links.ts'
 import { providerOf } from '../io/files/providers.ts'
 import type { FileRef, Problem, ProviderId } from '../io/files/types.ts'
@@ -309,7 +310,7 @@ export function createDiagramsState(): DiagramsState {
       return
     }
     if (problem === 'denied') {
-      useUi.getState().toast('error', `${label} did not allow it. Nothing was saved there, and the diagram is still kept in this browser.`)
+      useUi.getState().toast('error', `${label} did not allow it, or its sign-in window was blocked. Allow pop-ups for this page and save again. The diagram is still kept in this browser.`)
       return
     }
     useUi.getState().toast('error', `${label} could not be reached. The diagram is still kept in this browser.`)
@@ -324,7 +325,12 @@ export function createDiagramsState(): DiagramsState {
     file: null,
     flush: () => undefined,
 
-    adopt: (start) => useDiagrams.setState({ ...start, trail: start.trail ?? [], file: linkedFileFor(read(), start.id, storage())?.ref ?? null }),
+    adopt: (start) => {
+      const file = linkedFileFor(read(), start.id, storage())?.ref ?? null
+      useDiagrams.setState({ ...start, trail: start.trail ?? [], file })
+      // Preload Google's scripts once at start-up when the open diagram is on Drive so Ctrl+S can sign in cleanly.
+      if (file?.provider === 'drive' && providerOf('drive')?.available()) warmDrive()
+    },
     setViewport: (viewport) => useDiagrams.setState({ viewport }),
 
     rename: (name) => {

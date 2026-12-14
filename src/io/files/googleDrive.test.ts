@@ -142,14 +142,14 @@ describe('Google Drive reads and writes', () => {
     expect(await readDriveFile(api, 'file-1')).toEqual({ ok: false, problem: 'offline' })
   })
 
-  it('returns cancelled without sending a request when token gives null', async () => {
+  it('returns denied without sending a request when token gives null', async () => {
     const { api, requests } = fakeApi([], { token: async () => null })
 
-    expect(await readDriveFile(api, 'file-1')).toEqual({ ok: false, problem: 'cancelled' })
-    expect(await createDriveFile(api, 'orders.json', '{}')).toEqual({ ok: false, problem: 'cancelled' })
+    expect(await readDriveFile(api, 'file-1')).toEqual({ ok: false, problem: 'denied' })
+    expect(await createDriveFile(api, 'orders.json', '{}')).toEqual({ ok: false, problem: 'denied' })
     expect(
       await updateDriveFile(api, { provider: 'drive', id: 'file-1', name: 'orders.json', version: '1' }, '{}'),
-    ).toEqual({ ok: false, problem: 'cancelled' })
+    ).toEqual({ ok: false, problem: 'denied' })
     expect(requests).toHaveLength(0)
   })
 })

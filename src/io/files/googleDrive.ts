@@ -93,7 +93,7 @@ async function readMeta(api: DriveApi, id: string): Promise<{ ok: true; value: D
 
 async function call(api: DriveApi, url: string, init?: RequestInit): Promise<CallResult> {
   const token = await api.token()
-  if (token === null) return { ok: false, problem: 'cancelled' }
+  if (token === null) return { ok: false, problem: 'denied' }
 
   const first = await send(api.fetch, url, init, token)
   if (!first.ok) return first
