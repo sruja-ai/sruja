@@ -28,18 +28,20 @@ services you care about, and no default Firestore database yet (or one already i
 project that holds the Drive OAuth client is often that project. Check before you commit to it:
 
 ```sh
-gcloud firestore databases list --project=PROJECT_ID   # none, or Native mode
-gcloud run services list --project=PROJECT_ID          # nothing you would lose
+export PROJECT_ID=sruja-share   # or the id of the project you are reusing
+gcloud firestore databases list --project="$PROJECT_ID"   # none, or Native mode
+gcloud run services list --project="$PROJECT_ID"          # nothing you would lose
 ```
 
 If the first command offers to turn the Firestore API on, no one has used Firestore there — that
-passes. Do not reuse a project whose default database is in Datastore mode: it cannot be switched,
-and `setup.sh` would leave it that way.
+passes. Do not reuse a project whose default database is in Datastore mode: it cannot be switched.
+`setup.sh` would skip making the database, and the share service would run with no upload limit and
+no team links.
 
 ```sh
-gcloud projects create sruja-share --name="Sruja share"   # skip this line when reusing
-gcloud billing projects link PROJECT_ID --billing-account=XXXXXX-XXXXXX-XXXXXX
-gcloud config set project PROJECT_ID
+gcloud projects create "$PROJECT_ID" --name="Sruja share"   # skip this line when reusing
+gcloud billing projects link "$PROJECT_ID" --billing-account=XXXXXX-XXXXXX-XXXXXX   # skip when billing is already linked
+gcloud config set project "$PROJECT_ID"
 ```
 
 Use whatever project id you like. Everything below takes `PROJECT_ID` from that project.
