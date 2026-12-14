@@ -126,11 +126,29 @@ async function send(
   }
 }
 
-function mapStatus(response: Response): CallResult {
+const RATE_LIMIT_REASONS = new Set(['rateLimitExceeded', 'userRateLimitExceeded'])
+
+async function mapStatus(response: Response): Promise<CallResult> {
   if (response.ok) return { ok: true, response }
-  if (response.status === 401 || response.status === 403) return { ok: false, problem: 'denied' }
+  if (response.status === 401) return { ok: false, problem: 'denied' }
+  if (response.status === 403) {
+    const reason = await errorReason(response)
+    return { ok: false, problem: reason && RATE_LIMIT_REASONS.has(reason) ? 'offline' : 'denied' }
+  }
   if (response.status === 404) return { ok: false, problem: 'notFound' }
   return { ok: false, problem: 'unknown' }
+}
+
+async function errorReason(response: Response): Promise<string | null> {
+  let parsed: unknown
+  try {
+    parsed = await response.json()
+  } catch {
+    return null
+  }
+  if (!isBag(parsed) || !isBag(parsed.error) || !Array.isArray(parsed.error.errors)) return null
+  const first: unknown = parsed.error.errors[0]
+  return isBag(first) && isText(first.reason) ? first.reason : null
 }
 
 async function parseMeta(response: Response): Promise<DriveMeta | null> {

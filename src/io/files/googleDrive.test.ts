@@ -152,4 +152,15 @@ describe('Google Drive reads and writes', () => {
     ).toEqual({ ok: false, problem: 'denied' })
     expect(requests).toHaveLength(0)
   })
+
+  it('maps Drive 403 rate-limit reasons to offline and leaves other 403s as denied', async () => {
+    const userLimit = fakeApi([json({ error: { errors: [{ reason: 'userRateLimitExceeded' }] } }, 403)])
+    expect(await readDriveFile(userLimit.api, 'file-1')).toEqual({ ok: false, problem: 'offline' })
+
+    const rateLimit = fakeApi([json({ error: { errors: [{ reason: 'rateLimitExceeded' }] } }, 403)])
+    expect(await readDriveFile(rateLimit.api, 'file-1')).toEqual({ ok: false, problem: 'offline' })
+
+    const forbidden = fakeApi([json({ error: { errors: [{ reason: 'insufficientFilePermissions' }] } }, 403)])
+    expect(await readDriveFile(forbidden.api, 'file-1')).toEqual({ ok: false, problem: 'denied' })
+  })
 })
