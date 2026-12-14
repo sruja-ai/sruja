@@ -176,3 +176,39 @@ describe('Google Picker error and loaded events', () => {
     await expect(pickDriveFile(VALID_CONFIG, 'tok-1')).resolves.toEqual({ id: 'f-9', name: 'orders.json' })
   })
 })
+
+describe('Google Drive sign-in window dismissal vs blocked pop-up', () => {
+  const originalGoogle = (globalThis as { google?: unknown }).google
+
+  afterEach(() => {
+    ;(globalThis as { google?: unknown }).google = originalGoogle
+  })
+
+  function installFakeAuth(errorType: string) {
+    ;(globalThis as { google?: unknown }).google = {
+      accounts: {
+        oauth2: {
+          initTokenClient: (config: { error_callback?: (error: { type?: string }) => void }) => ({
+            requestAccessToken: () => {
+              config.error_callback?.({ type: errorType })
+            },
+          }),
+        },
+      },
+    }
+  }
+
+  it('returns cancelled when the person closes the sign-in window during Save to Google Drive', async () => {
+    installFakeAuth('popup_closed')
+    const provider = driveProvider(VALID_CONFIG, 'https://sruja.ai/')
+
+    expect(await provider.saveAs('orders', '{}')).toEqual({ ok: false, problem: 'cancelled' })
+  })
+
+  it('returns denied when the sign-in pop-up is blocked during Save to Google Drive', async () => {
+    installFakeAuth('popup_blocked')
+    const provider = driveProvider(VALID_CONFIG, 'https://sruja.ai/')
+
+    expect(await provider.saveAs('orders', '{}')).toEqual({ ok: false, problem: 'denied' })
+  })
+})

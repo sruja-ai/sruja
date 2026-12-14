@@ -51,7 +51,7 @@ export function driveProvider(config: DriveConfig | null = driveConfig(), page?:
       if (!config || !auth || !api) return { ok: false, problem: 'unknown' }
       try {
         const tok = await auth.token()
-        if (tok === null) return { ok: false, problem: 'cancelled' }
+        if (tok === null) return { ok: false, problem: auth.closed() ? 'cancelled' : 'denied' }
         const chosen = await pickDriveFile(config, tok)
         if (!chosen) return { ok: false, problem: 'cancelled' }
         return await readDriveFile(api, chosen.id)
@@ -61,18 +61,22 @@ export function driveProvider(config: DriveConfig | null = driveConfig(), page?:
     },
 
     async save(ref: FileRef, text: string, force = false): Promise<Written> {
-      if (!api) return { ok: false, problem: 'unknown' }
+      if (!auth || !api) return { ok: false, problem: 'unknown' }
       try {
-        return await updateDriveFile(api, ref, text, force)
+        const written = await updateDriveFile(api, ref, text, force)
+        if (!written.ok && written.problem === 'denied' && auth.closed()) return { ok: false, problem: 'cancelled' }
+        return written
       } catch (error) {
         return { ok: false, problem: error instanceof TypeError ? 'offline' : 'unknown' }
       }
     },
 
     async saveAs(suggested: string, text: string): Promise<Written> {
-      if (!api) return { ok: false, problem: 'unknown' }
+      if (!auth || !api) return { ok: false, problem: 'unknown' }
       const name = suggested.endsWith('.json') ? suggested : `${suggested}.json`
       try {
+        const tok = await auth.token()
+        if (tok === null) return { ok: false, problem: auth.closed() ? 'cancelled' : 'denied' }
         return await createDriveFile(api, name, text)
       } catch (error) {
         return { ok: false, problem: error instanceof TypeError ? 'offline' : 'unknown' }

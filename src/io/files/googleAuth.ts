@@ -17,6 +17,10 @@ type TokenResponse = {
   error?: string
 }
 
+type TokenError = {
+  type?: string
+}
+
 type TokenClient = {
   requestAccessToken: (overrideConfig?: { prompt?: string }) => void
 }
@@ -26,7 +30,7 @@ type GoogleOAuth2 = {
     client_id: string
     scope: string
     callback: (response: TokenResponse) => void
-    error_callback?: () => void
+    error_callback?: (error?: TokenError) => void
   }) => TokenClient
 }
 
@@ -35,11 +39,18 @@ function googleOAuth2(): GoogleOAuth2 | undefined {
 }
 
 /** Holds an in-memory Google Drive access token and renews it on demand. */
-export function driveAuth(config: DriveConfig): { token: () => Promise<string | null>; renew: () => Promise<string | null> } {
+export function driveAuth(config: DriveConfig): {
+  token: () => Promise<string | null>
+  renew: () => Promise<string | null>
+  /** True when the last sign-in attempt ended because the person closed the Google sign-in window. */
+  closed: () => boolean
+} {
   let held: { value: string; expiresAt: number } | null = null
+  let closedByPerson = false
 
   const ask = (oauth2: GoogleOAuth2, quiet: boolean): Promise<string | null> =>
     new Promise((resolve) => {
+      closedByPerson = false
       let settled = false
       const finish = (value: string | null) => {
         if (settled) return
@@ -50,6 +61,7 @@ export function driveAuth(config: DriveConfig): { token: () => Promise<string | 
         client_id: config.clientId,
         scope: DRIVE_FILE_SCOPE,
         callback: (response) => {
+          closedByPerson = false
           if (response.error || !response.access_token) {
             finish(null)
             return
@@ -59,7 +71,10 @@ export function driveAuth(config: DriveConfig): { token: () => Promise<string | 
           held = { value: response.access_token, expiresAt: Date.now() + ttlMs }
           finish(response.access_token)
         },
-        error_callback: () => finish(null),
+        error_callback: (error) => {
+          closedByPerson = error?.type === 'popup_closed'
+          finish(null)
+        },
       })
       client.requestAccessToken(quiet ? { prompt: '' } : {})
     })
@@ -77,12 +92,16 @@ export function driveAuth(config: DriveConfig): { token: () => Promise<string | 
 
   return {
     token: () => {
-      if (held && Date.now() < held.expiresAt - RENEW_BUFFER_MS) return Promise.resolve(held.value)
+      if (held && Date.now() < held.expiresAt - RENEW_BUFFER_MS) {
+        closedByPerson = false
+        return Promise.resolve(held.value)
+      }
       return request(false)
     },
     renew: () => {
       held = null
       return request(true)
     },
+    closed: () => closedByPerson,
   }
 }
