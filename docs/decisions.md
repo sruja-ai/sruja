@@ -240,6 +240,9 @@ The brief asked for the simplest option, recorded here.
 - **No tokens are kept.** When Google Drive is used, the OAuth access token stays in memory only,
   never in `localStorage`, `sessionStorage`, a URL or a log, and only the `drive.file` scope is asked
   for.
+- **Drive's conflict check is a read before the write.** Before saving to Google Drive, Sruja reads the
+  file's `version` and stops if it moved. Drive v3 cannot make that check part of the `PATCH`, so a
+  write that lands between the read and the `PATCH` is not caught.
 - **No `.drawio` import.** draw.io shapes do not say what kind of architecture block they stand for, so
   every block type would be a guess, and Sruja's review questions depend on block types.
 

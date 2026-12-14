@@ -1,0 +1,158 @@
+import { isBag, isText } from '../../model/guards.ts'
+import type { FileRef, Opened, Problem, Written } from './types.ts'
+
+/*
+ * Reading and writing diagram files on Google Drive through Drive REST v3. All network calls go
+ * through `DriveApi` so tests run against a fake `fetch` without Google scripts or credentials.
+ */
+
+const DRIVE_FILES = 'https://www.googleapis.com/drive/v3/files'
+const DRIVE_UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files'
+
+/** `token` gives the token held now, signing in if there is none; `renew` asks Google for a fresh one. Both give null when the person says no. */
+export type DriveApi = {
+  fetch: typeof fetch
+  token: () => Promise<string | null>
+  renew: () => Promise<string | null>
+}
+
+type CallResult = { ok: true; response: Response } | { ok: false; problem: Problem }
+
+type DriveMeta = { id: string; name: string; version: string | null; trashed: boolean }
+
+/** Reads a file's metadata and content from Google Drive. */
+export async function readDriveFile(api: DriveApi, id: string): Promise<Opened> {
+  const meta = await readMeta(api, id)
+  if (!meta.ok) return meta
+  if (meta.value.trashed) return { ok: false, problem: 'gone' }
+
+  const content = await call(api, `${DRIVE_FILES}/${encodeURIComponent(id)}?alt=media`)
+  if (!content.ok) return content
+  try {
+    const text = await content.response.text()
+    return { ok: true, ref: toRef(meta.value), text }
+  } catch {
+    return { ok: false, problem: 'unknown' }
+  }
+}
+
+/** Creates a new JSON diagram file in My Drive. */
+export async function createDriveFile(api: DriveApi, name: string, text: string): Promise<Written> {
+  const metadata = JSON.stringify({ name, mimeType: 'application/json' })
+  const boundary = uniqueBoundary(metadata, text)
+  const body =
+    `--${boundary}\r\n` +
+    'Content-Type: application/json; charset=UTF-8\r\n' +
+    '\r\n' +
+    `${metadata}\r\n` +
+    `--${boundary}\r\n` +
+    'Content-Type: application/json; charset=UTF-8\r\n' +
+    '\r\n' +
+    `${text}\r\n` +
+    `--${boundary}--`
+
+  const created = await call(api, `${DRIVE_UPLOAD}?uploadType=multipart&fields=id,name,version`, {
+    method: 'POST',
+    headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+    body,
+  })
+  if (!created.ok) return created
+  const meta = await parseMeta(created.response)
+  return meta ? { ok: true, ref: toRef(meta) } : { ok: false, problem: 'unknown' }
+}
+
+/**
+ * Updates an existing Google Drive file's content. Reads metadata first to see whether the file
+ * was trashed or its version moved. Drive v3 cannot make the version check part of the write, so
+ * a write that lands between this read and the PATCH is not caught.
+ */
+export async function updateDriveFile(api: DriveApi, ref: FileRef, text: string, force = false): Promise<Written> {
+  const meta = await readMeta(api, ref.id)
+  if (!meta.ok) return meta
+  if (meta.value.trashed) return { ok: false, problem: 'gone' }
+  if (!force && ref.version !== null && meta.value.version !== ref.version) {
+    return { ok: false, problem: 'conflict' }
+  }
+
+  const updated = await call(api, `${DRIVE_UPLOAD}/${encodeURIComponent(ref.id)}?uploadType=media&fields=id,name,version`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+    body: text,
+  })
+  if (!updated.ok) return updated
+  const next = await parseMeta(updated.response)
+  return next ? { ok: true, ref: toRef(next) } : { ok: false, problem: 'unknown' }
+}
+
+async function readMeta(api: DriveApi, id: string): Promise<{ ok: true; value: DriveMeta } | { ok: false; problem: Problem }> {
+  const res = await call(api, `${DRIVE_FILES}/${encodeURIComponent(id)}?fields=id,name,version,trashed`)
+  if (!res.ok) return res
+  const meta = await parseMeta(res.response)
+  return meta ? { ok: true, value: meta } : { ok: false, problem: 'unknown' }
+}
+
+async function call(api: DriveApi, url: string, init?: RequestInit): Promise<CallResult> {
+  const token = await api.token()
+  if (token === null) return { ok: false, problem: 'cancelled' }
+
+  const first = await send(api.fetch, url, init, token)
+  if (!first.ok) return first
+
+  if (first.response.status === 401) {
+    const fresh = await api.renew()
+    if (fresh === null) return { ok: false, problem: 'denied' }
+    const retried = await send(api.fetch, url, init, fresh)
+    if (!retried.ok) return retried
+    return mapStatus(retried.response)
+  }
+
+  return mapStatus(first.response)
+}
+
+async function send(
+  fetcher: typeof fetch,
+  url: string,
+  init: RequestInit | undefined,
+  token: string,
+): Promise<{ ok: true; response: Response } | { ok: false; problem: Problem }> {
+  const headers = new Headers(init?.headers)
+  headers.set('Authorization', `Bearer ${token}`)
+  try {
+    const response = await fetcher(url, { ...init, headers })
+    return { ok: true, response }
+  } catch (error) {
+    if (error instanceof TypeError) return { ok: false, problem: 'offline' }
+    return { ok: false, problem: 'unknown' }
+  }
+}
+
+function mapStatus(response: Response): CallResult {
+  if (response.ok) return { ok: true, response }
+  if (response.status === 401 || response.status === 403) return { ok: false, problem: 'denied' }
+  if (response.status === 404) return { ok: false, problem: 'gone' }
+  return { ok: false, problem: 'unknown' }
+}
+
+async function parseMeta(response: Response): Promise<DriveMeta | null> {
+  let parsed: unknown
+  try {
+    parsed = await response.json()
+  } catch {
+    return null
+  }
+  if (!isBag(parsed) || !isText(parsed.id) || !isText(parsed.name)) return null
+  const version = isText(parsed.version) ? parsed.version : typeof parsed.version === 'number' ? String(parsed.version) : null
+  return { id: parsed.id, name: parsed.name, version, trashed: parsed.trashed === true }
+}
+
+function toRef(meta: DriveMeta): FileRef {
+  return { provider: 'drive', id: meta.id, name: meta.name, version: meta.version }
+}
+
+function uniqueBoundary(metadata: string, text: string): string {
+  let candidate = `sruja-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+  while (metadata.includes(candidate) || text.includes(candidate)) {
+    candidate += Math.random().toString(36).slice(2, 6)
+  }
+  return candidate
+}
