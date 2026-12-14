@@ -74,7 +74,7 @@ export function localFileProvider(pickers: Pickers = globalThis as unknown as Pi
     async saveAs(suggested: string, text: string): Promise<Written> {
       if (typeof pickers.showSaveFilePicker !== 'function') return { ok: false, problem: 'unknown' }
       try {
-        const suggestedName = suggested.endsWith('.json') ? suggested : `${suggested}.json`
+        const suggestedName = /\.json$/i.test(suggested) ? suggested : `${suggested}.json`
         const handle = await pickers.showSaveFilePicker({ suggestedName, types: JSON_TYPES })
         await writeText(handle, text)
         const saved = await handle.getFile()

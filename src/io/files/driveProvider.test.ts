@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { driveConfig, driveProvider } from './driveProvider.ts'
 import type { DriveConfig } from './driveProvider.ts'
-import { pickDriveFile } from './googlePicker.ts'
+import { pickDriveFile, pickDriveFolder } from './googlePicker.ts'
 import { loadScript } from './scripts.ts'
 import type { ScriptDoc } from './scripts.ts'
 
@@ -117,20 +117,47 @@ describe('on-demand script loading', () => {
   })
 })
 
-describe('Google Picker error and loaded events', () => {
+describe('Google Picker error, folder browsing, and folder selection', () => {
   const originalGoogle = (globalThis as { google?: unknown }).google
+  const originalFetch = globalThis.fetch
 
   afterEach(() => {
     ;(globalThis as { google?: unknown }).google = originalGoogle
+    globalThis.fetch = originalFetch
   })
 
   function installFakePicker(events: Array<{ action: string; docs?: Array<{ id: string; name: string }> }>) {
+    const recorded: {
+      viewId?: string
+      mimeTypes?: string
+      includeFolders?: boolean
+      selectFolderEnabled?: boolean
+      enableDrives?: boolean
+      selectableMimeTypes?: string
+      title?: string
+    } = {}
     ;(globalThis as { google?: unknown }).google = {
       picker: {
-        ViewId: { DOCS: 'docs' },
+        ViewId: { DOCS: 'docs', FOLDERS: 'folders' },
         Action: { PICKED: 'picked', CANCEL: 'cancel', ERROR: 'error', LOADED: 'loaded' },
         DocsView: class {
-          setMimeTypes() {
+          constructor(viewId: string) {
+            recorded.viewId = viewId
+          }
+          setMimeTypes(value: string) {
+            recorded.mimeTypes = value
+            return this
+          }
+          setIncludeFolders(value: boolean) {
+            recorded.includeFolders = value
+            return this
+          }
+          setSelectFolderEnabled(value: boolean) {
+            recorded.selectFolderEnabled = value
+            return this
+          }
+          setEnableDrives(value: boolean) {
+            recorded.enableDrives = value
             return this
           }
         },
@@ -148,6 +175,14 @@ describe('Google Picker error and loaded events', () => {
           setAppId() {
             return this
           }
+          setSelectableMimeTypes(value: string) {
+            recorded.selectableMimeTypes = value
+            return this
+          }
+          setTitle(value: string) {
+            recorded.title = value
+            return this
+          }
           setCallback(cb: (data: { action: string; docs?: Array<{ id: string; name: string }> }) => void) {
             this.cb = cb
             return this
@@ -162,6 +197,7 @@ describe('Google Picker error and loaded events', () => {
         },
       },
     }
+    return recorded
   }
 
   it('rejects when Google Picker reports an error action instead of hanging', async () => {
@@ -170,10 +206,151 @@ describe('Google Picker error and loaded events', () => {
     await expect(pickDriveFile(VALID_CONFIG, 'tok-1')).rejects.toThrow()
   })
 
-  it('ignores non-terminal loaded events and resolves when a file is picked', async () => {
-    installFakePicker([{ action: 'loaded' }, { action: 'picked', docs: [{ id: 'f-9', name: 'orders.json' }] }])
+  it('enables folder browsing and Shared Drives when picking a JSON diagram file', async () => {
+    const recorded = installFakePicker([
+      { action: 'loaded' },
+      { action: 'picked', docs: [{ id: 'f-9', name: 'orders.json' }] },
+    ])
 
     await expect(pickDriveFile(VALID_CONFIG, 'tok-1')).resolves.toEqual({ id: 'f-9', name: 'orders.json' })
+    expect(recorded).toMatchObject({
+      viewId: 'docs',
+      mimeTypes: 'application/json,application/vnd.google-apps.folder',
+      includeFolders: true,
+      enableDrives: true,
+      selectableMimeTypes: 'application/json',
+    })
+  })
+
+  it('configures Google Picker to choose a destination folder on Drive', async () => {
+    const recorded = installFakePicker([{ action: 'picked', docs: [{ id: 'dir-7', name: 'Architectures' }] }])
+
+    await expect(pickDriveFolder(VALID_CONFIG, 'tok-1')).resolves.toEqual({ id: 'dir-7', name: 'Architectures' })
+    expect(recorded).toMatchObject({
+      viewId: 'folders',
+      mimeTypes: 'application/vnd.google-apps.folder',
+      includeFolders: true,
+      selectFolderEnabled: true,
+      enableDrives: true,
+    })
+  })
+
+  it('saves to My Drive root by default, and uses the folder picker when pickFolder is true', async () => {
+    const fetchSpy = vi.fn(async () => new Response(JSON.stringify({ id: 'new-1', name: 'orders.json', version: '1' }), { status: 200 }))
+    globalThis.fetch = fetchSpy as unknown as typeof fetch
+
+    const installAuth = () => {
+      ;(globalThis as { google?: Record<string, unknown> }).google = {
+        ...(globalThis as { google?: Record<string, unknown> }).google,
+        accounts: {
+          oauth2: {
+            initTokenClient: (config: { callback: (r: { access_token: string; expires_in: number }) => void }) => ({
+              requestAccessToken: () => config.callback({ access_token: 'tok-1', expires_in: 3600 }),
+            }),
+          },
+        },
+      }
+    }
+
+    const provider = driveProvider(VALID_CONFIG, 'https://sruja.ai/')
+
+    // Saving with no pickFolder option writes directly to My Drive root (no folder picker needed),
+    // and avoids doubling an uppercase .JSON extension.
+    installFakePicker([{ action: 'error' }])
+    installAuth()
+    const inRoot = await provider.saveAs('Orders.JSON', '{"nodes":[]}')
+    expect(inRoot).toEqual({ ok: true, ref: { provider: 'drive', id: 'new-1', name: 'orders.json', version: '1' } })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    const rootBody = String((fetchSpy.mock.calls[0] as unknown as [string, RequestInit])[1]?.body ?? '')
+    expect(rootBody).toContain(JSON.stringify({ name: 'Orders.JSON', mimeType: 'application/json' }))
+
+    // With pickFolder: true, closing the folder picker cancels without uploading.
+    installFakePicker([{ action: 'cancel' }])
+    installAuth()
+    const cancelled = await provider.saveAs('orders', '{"nodes":[]}', { pickFolder: true })
+    expect(cancelled).toEqual({ ok: false, problem: 'cancelled' })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+
+    // With pickFolder: true, picking a folder uploads the file with that folder as its parent.
+    installFakePicker([{ action: 'picked', docs: [{ id: 'dir-9', name: 'Diagrams' }] }])
+    installAuth()
+    const inFolder = await provider.saveAs('orders', '{"nodes":[]}', { pickFolder: true })
+    expect(inFolder).toEqual({ ok: true, ref: { provider: 'drive', id: 'new-1', name: 'orders.json', version: '1' } })
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+    const folderBody = String((fetchSpy.mock.calls[1] as unknown as [string, RequestInit])[1]?.body ?? '')
+    expect(folderBody).toContain(JSON.stringify({ name: 'orders.json', mimeType: 'application/json', parents: ['dir-9'] }))
+  })
+
+  it('falls back to JSON-only view and refuses folder docs when setSelectableMimeTypes is unavailable', async () => {
+    let seenMimeTypes: string | undefined
+    let includedFolders: boolean | undefined
+    ;(globalThis as { google?: unknown }).google = {
+      picker: {
+        ViewId: { DOCS: 'docs' },
+        Action: { PICKED: 'picked', CANCEL: 'cancel', ERROR: 'error' },
+        DocsView: class {
+          setMimeTypes(value: string) {
+            seenMimeTypes = value
+            return this
+          }
+          setIncludeFolders(value: boolean) {
+            includedFolders = value
+            return this
+          }
+        },
+        PickerBuilder: class {
+          private cb: ((data: { action: string; docs?: Array<{ id: string; name: string; mimeType?: string }> }) => void) | null = null
+          addView() {
+            return this
+          }
+          setOAuthToken() {
+            return this
+          }
+          setDeveloperKey() {
+            return this
+          }
+          setAppId() {
+            return this
+          }
+          setCallback(cb: (data: { action: string; docs?: Array<{ id: string; name: string; mimeType?: string }> }) => void) {
+            this.cb = cb
+            return this
+          }
+          build() {
+            return {
+              setVisible: () => {
+                this.cb?.({
+                  action: 'picked',
+                  docs: [{ id: 'dir-1', name: 'Shared folder', mimeType: 'application/vnd.google-apps.folder' }],
+                })
+              },
+            }
+          }
+        },
+      },
+    }
+
+    await expect(pickDriveFile(VALID_CONFIG, 'tok-1')).resolves.toEqual({
+      id: 'dir-1',
+      name: 'Shared folder',
+      isFolder: true,
+    })
+    expect(seenMimeTypes).toBe('application/json')
+    expect(includedFolders).toBeUndefined()
+
+    // Opening through driveProvider turns a picked folder into the 'folder' problem instead of silent cancel.
+    ;(globalThis as { google?: Record<string, unknown> }).google = {
+      ...(globalThis as { google?: Record<string, unknown> }).google,
+      accounts: {
+        oauth2: {
+          initTokenClient: (config: { callback: (r: { access_token: string; expires_in: number }) => void }) => ({
+            requestAccessToken: () => config.callback({ access_token: 'tok-1', expires_in: 3600 }),
+          }),
+        },
+      },
+    }
+    const provider = driveProvider(VALID_CONFIG, 'https://sruja.ai/')
+    expect(await provider.open()).toEqual({ ok: false, problem: 'folder' })
   })
 })
 

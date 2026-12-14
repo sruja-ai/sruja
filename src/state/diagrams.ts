@@ -5,7 +5,7 @@ import type { ImportResult } from '../io/importExport.ts'
 import { warmDrive } from '../io/files/driveProvider.ts'
 import { fileOf, forgetFile, noteFile } from '../io/files/links.ts'
 import { providerOf } from '../io/files/providers.ts'
-import type { FileProvider, FileRef, Problem, ProviderId } from '../io/files/types.ts'
+import type { FileProvider, FileRef, Problem, ProviderId, SaveAsOptions } from '../io/files/types.ts'
 import { endShare, fetchShare, linkTo, newShareId, newShareWord, sendShare, whyNot } from '../io/share.ts'
 import type { Refusal, SharedLink } from '../io/share.ts'
 import { seal, unseal } from '../io/shareCrypto.ts'
@@ -107,7 +107,7 @@ export type DiagramsState = Start & {
   /** Shows the provider's chooser and opens what was chosen as new diagrams, as a file is opened. Says whether one was opened. */
   openRemote: (provider: ProviderId) => Promise<boolean>
   /** Writes the open diagram, with every diagram its blocks open, to a new file there, and links it. */
-  saveRemoteAs: (provider: ProviderId) => Promise<boolean>
+  saveRemoteAs: (provider: ProviderId, options?: SaveAsOptions & { filename?: string }) => Promise<boolean>
   /** Ctrl+S: to the linked file when there is one, and otherwise a download as before. `force` writes over a file changed elsewhere. */
   save: (force?: boolean) => Promise<boolean>
   /**
@@ -325,6 +325,18 @@ export function createDiagramsState(): DiagramsState {
         useUi.getState().toast('error', message)
         return
       }
+      if (problem === 'folder') {
+        useUi.getState().toast('error', 'That is a folder, not a diagram file. Open a .json diagram file instead. Nothing was opened.')
+        return
+      }
+      if (problem === 'forbidden') {
+        const message =
+          id === 'drive'
+            ? `${label} does not let this account open that file. Nothing was opened.`
+            : `${label} did not allow it. Nothing was opened.`
+        useUi.getState().toast('error', message)
+        return
+      }
       useUi.getState().toast('error', `${label} could not be reached. The diagram is still kept in this browser.`)
       return
     }
@@ -348,6 +360,16 @@ export function createDiagramsState(): DiagramsState {
       const message =
         id === 'drive'
           ? `${label} did not allow it, or its sign-in window was blocked. Allow pop-ups for this page and save again. The diagram is still kept in this browser.`
+          : `${label} did not allow it. Nothing was saved there, and the diagram is still kept in this browser.`
+      useUi.getState().toast('error', message)
+      return
+    }
+    if (problem === 'forbidden') {
+      const message =
+        id === 'drive'
+          ? ref
+            ? `"${ref.name}" on ${label} cannot be changed by this account. Choose "Save to ${label}…" to keep a copy of your own. The diagram is still kept in this browser.`
+            : `${label} does not let this account save there. Choose a folder you can edit, or save to My Drive instead. The diagram is still kept in this browser.`
           : `${label} did not allow it. Nothing was saved there, and the diagram is still kept in this browser.`
       useUi.getState().toast('error', message)
       return
@@ -543,12 +565,14 @@ export function createDiagramsState(): DiagramsState {
       return true
     },
 
-    saveRemoteAs: async (providerId) => {
+    saveRemoteAs: async (providerId, options) => {
       const provider = providerOf(providerId)
       if (!provider) return false
       const { id, name } = current()
       const text = bundleText(linkedDiagrams(settled(), id))
-      const written = await provider.saveAs(fileStem(name), text)
+      const suggested = options?.filename?.trim() || fileStem(name)
+      const written =
+        options?.pickFolder !== undefined ? await provider.saveAs(suggested, text, { pickFolder: options.pickFolder }) : await provider.saveAs(suggested, text)
       if (!written.ok) {
         tellProblem(written.problem, provider, 'save')
         return false

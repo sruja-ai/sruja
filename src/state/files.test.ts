@@ -539,4 +539,50 @@ describe('opening and saving diagrams through a file provider', () => {
     expect(local.saveMock.mock.calls[0]![2]).toBe(true)
     expect(local.saveMock.mock.calls[1]![2]).toBe(false)
   })
+
+  it('shows a folder-permission message without pop-up advice when Drive returns forbidden, and forwards saveAs options', async () => {
+    const saveAsSpy = vi.fn<FileProvider['saveAs']>(async () => ({ ok: false, problem: 'forbidden' }))
+    const openSpy = vi.fn<FileProvider['open']>(async () => ({ ok: false, problem: 'forbidden' }))
+    const drive: FileProvider = {
+      id: 'drive',
+      label: 'Google Drive',
+      available: () => true,
+      open: openSpy,
+      save: async () => ({ ok: false, problem: 'forbidden' }),
+      saveAs: saveAsSpy,
+    }
+    useProviders([local.provider, drive])
+    await now().importModel(model([node('svc1', 'service')]), 'Orders API')
+
+    useUi.getState().clearToasts()
+    expect(await now().saveRemoteAs('drive', { pickFolder: true, filename: 'custom-orders' })).toBe(false)
+    expect(saveAsSpy).toHaveBeenCalledWith('custom-orders', expect.any(String), { pickFolder: true })
+    const saveMsg = useUi.getState().toasts.at(-1)?.message ?? ''
+    expect(saveMsg).toBe('Google Drive does not let this account save there. Choose a folder you can edit, or save to My Drive instead. The diagram is still kept in this browser.')
+    expect(saveMsg).not.toContain('pop-up')
+
+    useUi.getState().clearToasts()
+    expect(await now().openRemote('drive')).toBe(false)
+    const openMsg = useUi.getState().toasts.at(-1)?.message ?? ''
+    expect(openMsg).toBe('Google Drive does not let this account open that file. Nothing was opened.')
+    expect(openMsg).not.toContain('pop-up')
+
+    // Overwriting a read-only linked file via Ctrl+S says the file cannot be changed and suggests saving a copy.
+    const readOnlyRef: FileRef = { provider: 'drive', id: 'ro-1', name: 'shared.json', version: '1' }
+    noteFile(now().id, readOnlyRef, storage)
+    useDiagrams.setState({ file: readOnlyRef })
+    useUi.getState().clearToasts()
+    expect(await now().save()).toBe(false)
+    expect(useUi.getState().toasts.at(-1)?.message).toBe(
+      '"shared.json" on Google Drive cannot be changed by this account. Choose "Save to Google Drive…" to keep a copy of your own. The diagram is still kept in this browser.',
+    )
+
+    // Picking a folder instead of a file shows a plain message instead of silently doing nothing.
+    openSpy.mockResolvedValueOnce({ ok: false, problem: 'folder' })
+    useUi.getState().clearToasts()
+    expect(await now().openRemote('drive')).toBe(false)
+    expect(useUi.getState().toasts.at(-1)?.message).toBe(
+      'That is a folder, not a diagram file. Open a .json diagram file instead. Nothing was opened.',
+    )
+  })
 })
