@@ -83,7 +83,7 @@ export function exampleModel(packs: readonly PackManifest[]): Model {
  * Adds a block and gives it a name and properties. It is sized for the name and properties it ends
  * up with, not for the ones a new block of its type starts with. Returns the model and the block's id.
  */
-function place(model: Model, type: string, name: string, props: Props, at: Point, packs: readonly PackManifest[]): [Model, string] {
+export function place(model: Model, type: string, name: string, props: Props, at: Point, packs: readonly PackManifest[]): [Model, string] {
   const id = nextId(model, idPrefix(packs, type))
   const named = updateBlock(addBlock(model, type, at, packs), id, { name, props })
   return [resizeBlock(named, id, sizeFor(name, blockSummary(packs, type, props))), id]
