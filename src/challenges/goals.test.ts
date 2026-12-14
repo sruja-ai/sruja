@@ -48,6 +48,26 @@ describe('a quiet goal', () => {
 
     expect(about({ kind: 'quiet', label: '', ruleId: 'core-single-instance-service' }, putAside).met).toBe(false)
   })
+
+  it('is met once its rule only asks gently', () => {
+    const cached = model(
+      [node('svc1', 'service', { instances: 2 }), node('db1', 'database'), node('cache1', 'cache', { instances: 2, ttlSeconds: 300 })],
+      [edge('svc1', 'db1', { interaction: 'read-write' }), edge('svc1', 'cache1', { interaction: 'reads' })],
+    )
+    const without = model([node('svc1', 'service', { instances: 2 }), node('db1', 'database')], [edge('svc1', 'db1', { interaction: 'read-write' })])
+
+    // Beside a cache the rule still asks, gently, to check the cache takes these reads: the design has answered it.
+    expect(about({ kind: 'quiet', label: '', ruleId: 'core-db-no-cache' }, cached).met).toBe(true)
+    expect(about({ kind: 'quiet', label: '', ruleId: 'core-db-no-cache' }, without).met).toBe(false)
+  })
+
+  it('is not met by a rule that speaks only gently, which is never gentle about what it asks', () => {
+    const alone = model([node('svc1', 'service'), node('cache1', 'cache', { instances: 1 })], [edge('svc1', 'cache1')])
+    const two = model([node('svc1', 'service'), node('cache1', 'cache', { instances: 2 })], [edge('svc1', 'cache1')])
+
+    expect(about({ kind: 'quiet', label: '', ruleId: 'core-cache-one-instance' }, alone).met).toBe(false)
+    expect(about({ kind: 'quiet', label: '', ruleId: 'core-cache-one-instance' }, two).met).toBe(true)
+  })
 })
 
 describe('a hasBlock goal', () => {
