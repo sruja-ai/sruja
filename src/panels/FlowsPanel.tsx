@@ -134,6 +134,12 @@ function targetOf(nameOf: (id: string) => string, model: Model, step: Step): str
 function FlowEditor({ flow, model, recording }: { flow: Flow; model: Model; recording: boolean }) {
   // The name is typed here and saved when the typing is done, so one renaming is one undo step.
   const [draft, setDraft] = useState(flow.name)
+  const [followed, setFollowed] = useState(flow.name)
+  // The name changed from elsewhere, such as an undo: the draft follows it.
+  if (followed !== flow.name) {
+    setFollowed(flow.name)
+    setDraft(flow.name)
+  }
   const stepId = useUi((state) => state.stepId)
   const steps = useMemo(() => stepsOf(model, flow), [model, flow])
   const nameOf = nameOfIn(model)

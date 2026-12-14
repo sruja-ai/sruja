@@ -31,7 +31,7 @@ function sameOptions(a: readonly Option[], b: readonly Option[]): boolean {
 
 /** The value every item has, or mixed when they differ. Two lists match when they hold the same choices, in any order. */
 export function commonValue(values: readonly (JsonValue | undefined)[]): CommonValue {
-  const [first, ...others] = values
+  const [first, ...others] = values.map(unsetToUndefined)
   for (const other of others) {
     if (JSON.stringify(sorted(first)) !== JSON.stringify(sorted(other))) return { mixed: true }
   }
@@ -40,7 +40,13 @@ export function commonValue(values: readonly (JsonValue | undefined)[]): CommonV
 
 /** Whether something was stored for a property and it is not simply the default, so there is something to reset. */
 export function isSet(stored: JsonValue | undefined, fallback: JsonValue | undefined): boolean {
-  return stored !== undefined && JSON.stringify(sorted(stored)) !== JSON.stringify(sorted(fallback))
+  const value = unsetToUndefined(stored)
+  return value !== undefined && JSON.stringify(sorted(value)) !== JSON.stringify(sorted(unsetToUndefined(fallback)))
+}
+
+/** A cleared number is kept as `null` on the way out of a field; here that is the same as nothing stored. */
+function unsetToUndefined(value: JsonValue | undefined): JsonValue | undefined {
+  return value === null ? undefined : value
 }
 
 function sorted(value: JsonValue | undefined): JsonValue | undefined {

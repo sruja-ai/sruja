@@ -140,8 +140,11 @@ function SharedForm({ nodes, edges }: { nodes: readonly string[]; edges: readonl
   const fields = sharedFields(chosen.map((item) => item.fields))
   const { setProperties } = useDiagram.getState()
 
-  // An empty text means the property is not set, so it is taken away rather than stored as "".
-  const set = (key: string, value: JsonValue) => setProperties(nodes, edges, value === '' ? {} : { [key]: value }, value === '' ? [key] : [])
+  // An empty text or a cleared number means the property is not set, so it is taken away rather than stored as "" or null.
+  const set = (key: string, value: JsonValue) => {
+    const cleared = value === '' || value === null
+    setProperties(nodes, edges, cleared ? {} : { [key]: value }, cleared ? [key] : [])
+  }
 
   return (
     <form className="form" onSubmit={(event) => event.preventDefault()}>
@@ -191,9 +194,11 @@ function BlockForm({ id }: { id: string }) {
   // A group is shown in the colour of its kind, as it is on the canvas.
   const colour = group ? `var(--group-${groupKind(node)})` : (entry?.colour ?? 'var(--ink-400)')
 
-  // An empty text means the property is not set, so it is taken away rather than stored as "".
-  const set = (key: string, value: JsonValue) =>
-    updateBlock(id, value === '' ? { removeProps: [key] } : { props: { [key]: value } })
+  // An empty text or a cleared number means the property is not set, so it is taken away rather than stored as "" or null.
+  const set = (key: string, value: JsonValue) => {
+    const cleared = value === '' || value === null
+    updateBlock(id, cleared ? { removeProps: [key] } : { props: { [key]: value } })
+  }
 
   // A property left at its default is marked as such, and one that was changed can go back to it.
   const stateOf = (key: string): FieldState => ({
@@ -355,7 +360,10 @@ function LinkForm({ id }: { id: string }) {
   // A connection cannot join a block to itself, so the block at the other end is not offered, and neither is anything that cannot be joined, such as a note.
   const others = (not: string) => model.nodes.filter((node) => node.id !== not && joinsLikeBlock(node))
 
-  const set = (key: string, value: JsonValue) => updateConnection(id, value === '' ? {} : { [key]: value }, value === '' ? [key] : [])
+  const set = (key: string, value: JsonValue) => {
+    const cleared = value === '' || value === null
+    updateConnection(id, cleared ? {} : { [key]: value }, cleared ? [key] : [])
+  }
   const stateOf = (key: string): FieldState => ({
     automatic: defaults[key] !== undefined && !isSet(edge.props[key], defaults[key]),
     onReset: isSet(edge.props[key], defaults[key]) ? () => updateConnection(id, {}, [key]) : undefined,

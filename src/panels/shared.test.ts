@@ -49,6 +49,13 @@ describe('isSet', () => {
     expect(isSet(1, 1)).toBe(false)
     expect(isSet(undefined, undefined)).toBe(false)
   })
+
+  it('treats a cleared number left as null as nothing stored', () => {
+    expect(isSet(null, undefined)).toBe(false)
+    expect(isSet(null, 0)).toBe(false)
+    expect(isSet(null, null)).toBe(false)
+    expect(isSet(0, null)).toBe(true)
+  })
 })
 
 describe('commonValue', () => {
@@ -60,6 +67,12 @@ describe('commonValue', () => {
   it('is mixed when the items differ', () => {
     expect(commonValue([3, 4])).toEqual({ mixed: true })
     expect(commonValue([true, undefined])).toEqual({ mixed: true })
+  })
+
+  it('treats a cleared number left as null the same as nothing stored', () => {
+    expect(commonValue([null, undefined])).toEqual({ mixed: false, value: undefined })
+    expect(commonValue([null, null])).toEqual({ mixed: false, value: undefined })
+    expect(commonValue([null, 3])).toEqual({ mixed: true })
   })
 
   it('treats two lists with the same choices in another order as the same', () => {

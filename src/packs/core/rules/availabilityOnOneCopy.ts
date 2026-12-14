@@ -2,8 +2,8 @@ import type { Rule } from '../../../rules/types.ts'
 
 /**
  * A block that promises how much of the year it is up, and runs one copy: the promise is broken by every deploy, and by
- * every lost node for as long as it takes to notice and replace. What runs copies of a process is asked by its instances,
- * and what keeps data by its replicas — which include the one that takes the writes.
+ * every lost node for as long as it takes to notice and replace. What runs copies of a process is asked by its instances
+ * or its consumers, and what keeps data by its replicas or its copies — which include the one that takes the writes.
  */
 export const availabilityOnOneCopy: Rule = {
   id: 'core-availability-on-one-copy',
@@ -15,7 +15,7 @@ export const availabilityOnOneCopy: Rule = {
     const one = nodes.filter((node) => {
       const props = propsOf(node)
       if (props.availabilityTarget == null) return false
-      const copies = props.replicas ?? props.instances
+      const copies = props.replicas ?? props.instances ?? props.copies ?? props.consumers
       return copies !== undefined && copies === 1
     })
     return raise(one)

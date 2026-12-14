@@ -332,8 +332,8 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const openMenu = (event: Pick<MouseEvent, 'clientX' | 'clientY' | 'preventDefault'>, target: 'node' | 'edge' | 'pane', id?: string) => {
     event.preventDefault()
     const ui = useUi.getState()
-    // Nothing is changed while presenting.
-    if (ui.presenting) return
+    // Nothing is changed while presenting, or when the diagram is only looked at.
+    if (ui.presenting || ui.viewOnly) return
     if (id && !ui.selected[target === 'node' ? 'nodes' : 'edges'].includes(id)) ui.select({ nodes: target === 'node' ? [id] : [], edges: target === 'edge' ? [id] : [] })
     ui.setContextMenu({ x: event.clientX, y: event.clientY, target })
   }
@@ -354,7 +354,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       if (!isNote(thing)) recordBlock(node.id, event.shiftKey)
       return
     }
-    if (ui.tool !== 'connect') return
+    if (ui.tool !== 'connect' || ui.viewOnly) return
     connectClick(node.id)
   }
 

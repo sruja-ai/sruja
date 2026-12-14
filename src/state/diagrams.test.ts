@@ -109,6 +109,19 @@ describe('the diagrams kept in this browser', () => {
     expect(now().listing[0]?.name).toBe('Orders, second draft')
   })
 
+  it('renames the diagram named by id, not the one open', async () => {
+    await now().importModel(model([]), 'Orders')
+    await now().importModel(model([]), 'Lake')
+    const orders = now().listing.find((summary) => summary.name === 'Orders')!
+
+    now().rename('Orders, second draft', orders.id)
+
+    expect(now().name).toBe('Lake')
+    expect(savedNow().diagrams.find((diagram) => diagram.id === orders.id)?.name).toBe('Orders, second draft')
+    expect(savedNow().diagrams.find((diagram) => diagram.id === now().id)?.name).toBe('Lake')
+    expect(now().listing.find((summary) => summary.id === orders.id)?.name).toBe('Orders, second draft')
+  })
+
   it('adds a copy of the open diagram and opens the copy', async () => {
     await now().importModel(model([node('svc1', 'service', { instances: 3 })]), 'Orders')
     now().setViewport({ x: 5, y: 6, zoom: 0.7 })

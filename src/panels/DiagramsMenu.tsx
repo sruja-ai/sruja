@@ -179,7 +179,7 @@ function DiagramRow({ diagram, current, onDone }: { diagram: DiagramSummary; cur
           onFocus={(event) => event.currentTarget.select()}
           onBlur={(event) => {
             const name = event.target.value.trim()
-            if (!cancelled.current && name !== '' && name !== diagram.name) rename(name)
+            if (!cancelled.current && name !== '' && name !== diagram.name) rename(name, diagram.id)
             onDone()
           }}
           onKeyDown={(event) => {
@@ -188,7 +188,7 @@ function DiagramRow({ diagram, current, onDone }: { diagram: DiagramSummary; cur
             if (event.key === 'Enter') event.currentTarget.blur()
             if (event.key === 'Escape') {
               cancelled.current = true
-              event.currentTarget.blur()
+              setRenaming(false)
             }
           }}
         />
@@ -237,7 +237,13 @@ function DiagramRow({ diagram, current, onDone }: { diagram: DiagramSummary; cur
         <span className="diagrams__name">{diagram.name}</span>
         <span className="diagrams__when">{current ? 'Open now' : `Saved ${when(diagram.savedAt)}`}</span>
       </button>
-      <IconButton label={`Rename ${diagram.name}`} onClick={() => setRenaming(true)}>
+      <IconButton
+        label={`Rename ${diagram.name}`}
+        onClick={() => {
+          cancelled.current = false
+          setRenaming(true)
+        }}
+      >
         <Pencil size={14} />
       </IconButton>
       <IconButton label={`Delete ${diagram.name}`} onClick={() => setConfirming(true)}>
