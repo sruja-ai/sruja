@@ -221,8 +221,9 @@ The brief asked for the simplest option, recorded here.
   looks for `sitekey` and `callback`. No test could see it, since it takes Cloudflare's script. The names are
   Cloudflare's own now, in the one place they are used.
 - **Left out on purpose.** Compressing what is sent: a browser without `DecompressionStream` could then never
-  open a link, and 15 kB needs no compressing. A list of shares, an account, sending as the diagram changes, and
-  a link that opens straight into present mode, which story 3.5 asks for and is not built.
+  open a link, and 15 kB needs no compressing. A list of shares, an account, and sending as the diagram
+  changes. A link that opens straight into present mode, which story 3.5 asks for, was left out with them
+  until 14 December: it is built now, and [the decisions on examples](#canvas) say how.
 
 ### Canvas
 
@@ -254,6 +255,26 @@ The brief asked for the simplest option, recorded here.
   that are on, then the sample diagram of each pack that has one, and starters.
 - **Examples open as a new diagram**, unless the one open is empty and was never named, in which case
   the example takes its place and its name.
+- **An example can be opened from a link, since 14 December.** `?example=<id>` names one of the examples by
+  its id (`orders`, `component-booking`, `gcp-data-lake`), or one of the twenty drawings of the evaluation by
+  the name of its file, as `order-saga` is. Those twenty now ship with the app, each fetched the first time a
+  link asks for it and never as part of the first page load, and each is called in the app by its file name as
+  words: "Order saga". The example opens as any example does, beside the diagrams kept in the browser, so
+  nothing of the person's own is written over and nothing is asked. Once it has opened, the link comes out of
+  the address, so that a reload does not open another copy; whatever else the address had stays. A link that
+  names no example stays where it is and says so, and the start is the usual one.
+  The one time opening another diagram loses work is where the browser keeps nothing: the diagram on screen
+  lives in memory alone, and another takes its place for good. There a message that stays asks first, with the
+  way to open the example all the same. A page reached by a link has just loaded, so it cannot meet work of
+  that kind; the asking is for the opening itself, wherever it is set off from.
+- **A link can open straight into a talk, since 14 December.** `&present=1` on a link to an example, or on a
+  shared link before its `#`, starts the talk of the diagram at its first step. The screen is not asked for: a
+  page that has just loaded is never allowed it, since nothing was clicked, and the talk runs in the window.
+  For that talk, and for any talk the browser would not give the screen to, the bar has had a button that fills
+  the screen since the same day. It is not shown where the browser has no way to ask, as a phone's has not.
+  One that names a diagram with nothing to play opens it as it is, and says so. A link to a shared diagram
+  comes before a link to an example, and starts a talk only where its diagram opened: never on the person's
+  own.
 - **A selected connection is drawn in the accent colour with a halo.** A thin grey line was hard to
   pick out from the others.
 - **Nothing moves along a connection at rest.** The pulse that travelled along every synchronous

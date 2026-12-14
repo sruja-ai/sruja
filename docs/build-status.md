@@ -10,7 +10,7 @@ Against the stories in [the delivery plan](spec/01-overview-and-delivery-plan.md
 | 2.5: context-aware palette | Built. With one block selected the palette lists likely next blocks, with the reason, at the end of its list, after the categories, which stay where they are; clicking adds one beside and joined to the selected block. Not at the top, as the specification says of the blocks used lately: [the decisions](decisions.md#panels) say why. |
 | 2.7: contributor guide | Partly. "Add a pack" above is the guide. There is no template folder and no command that checks a pack. |
 | 2.8: review comments | Not built. |
-| 3.1 to 3.5: flows, presentation mode, failure variants, export and sharing | Built: the Flows tab, recording by clicking blocks, variants, presenting in full screen, and the diagram export (SVG, PNG, Mermaid). A share link is built (see the row for 12 December below), but not one that opens straight into present mode. Not built: a standalone HTML file of a flow. |
+| 3.1 to 3.5: flows, presentation mode, failure variants, export and sharing | Built: the Flows tab, recording by clicking blocks, variants, presenting in full screen, and the diagram export (SVG, PNG, Mermaid). A share link is built (see the row for 12 December below), and since 14 December a link with `&present=1` opens straight into a talk, in the window: to an example, or to a shared diagram. Also since 14 December: an example opens from a link, `?example=<id>`, among them each of the twenty drawings of the evaluation. Not built: a standalone HTML file of a flow. |
 | G.1: groups and layers | Built. Groups: drag in and out, wrap a selection, kinds, the group inspector, and a question before the contents of a group are deleted. Layers: bands, the Layers tab, a highlight, the inspector field. Not done: bands in exported pictures, and a link that crosses between layers marked for the rules. |
 | G.2: the GCP data lake palette | Built: 24 blocks, a starter with three zones, six layers, suggestions, six questions and a sample diagram. |
 | G.3: the data lake sample diagram and flows | Built. The sample opens in one click and carries five scenarios, one for when the pipeline stops. |
@@ -57,8 +57,7 @@ guidelines unless another section is named.
   the properties of what was picked. More canvas on a laptop screen is met since 13 December, by the
   fix plan: under 1100 wide both panels start put away, and the canvas has the window until a panel
   is shown by hand, and then it stays.
-- **Files:** a standalone HTML file of a flow; a link that opens straight into present mode, which story 3.5 asks
-  for. The link itself is built, and opens the diagram as the app always opens one. A picture asked
+- **Files:** a standalone HTML file of a flow. A picture asked
   for at three times is kept to 8192 pixels on a side, the most a canvas gives in Chrome and Firefox,
   so a wide drawing comes out at less than three times and the sheet does not say so.
 - **On a window narrow enough for the top bar to wrap, the sheet under More was pushed off the left of the
