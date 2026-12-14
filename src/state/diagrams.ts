@@ -318,7 +318,11 @@ export function createDiagramsState(): DiagramsState {
         return
       }
       if (problem === 'denied') {
-        useUi.getState().toast('error', `${label} did not allow it. Nothing was opened.`)
+        const message =
+          id === 'drive'
+            ? `${label} did not allow it, or its sign-in window was blocked. Allow pop-ups for this page and open again. Nothing was opened.`
+            : `${label} did not allow it. Nothing was opened.`
+        useUi.getState().toast('error', message)
         return
       }
       useUi.getState().toast('error', `${label} could not be reached. The diagram is still kept in this browser.`)

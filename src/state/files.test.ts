@@ -467,6 +467,21 @@ describe('opening and saving diagrams through a file provider', () => {
     useUi.getState().clearToasts()
     expect(await now().openRemote('local')).toBe(false)
     expect(useUi.getState().toasts.at(-1)?.message).toBe('this computer did not allow it. Nothing was opened.')
+
+    const blockedDrive: FileProvider = {
+      id: 'drive',
+      label: 'Google Drive',
+      available: () => true,
+      open: async () => ({ ok: false, problem: 'denied' }),
+      save: async () => ({ ok: false, problem: 'denied' }),
+      saveAs: async () => ({ ok: false, problem: 'denied' }),
+    }
+    useProviders([local.provider, blockedDrive])
+    useUi.getState().clearToasts()
+    expect(await now().openRemote('drive')).toBe(false)
+    expect(useUi.getState().toasts.at(-1)?.message).toBe(
+      'Google Drive did not allow it, or its sign-in window was blocked. Allow pop-ups for this page and open again. Nothing was opened.',
+    )
   })
 
   it('downloads and shows an info toast while keeping the link when the linked provider is unavailable', async () => {
