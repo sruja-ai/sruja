@@ -13,7 +13,7 @@ vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import
 // The panel is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
-import { ChallengePanel } from './ChallengePanel.tsx'
+import { ChallengePanel, noteCleared } from './ChallengePanel.tsx'
 import { Inspector } from './Inspector.tsx'
 
 /** How many times words are said in the markup. */
@@ -63,5 +63,24 @@ describe('the Inspector', () => {
     expect(first).toContain('id="tab-challenge"')
     expect(first).toContain(`tab__badge">${left}<`)
     expect(left).toBe(3)
+  })
+})
+
+describe('a challenge that is cleared', () => {
+  it('is remembered and said so once, at the moment its goals are met', () => {
+    const challenge = CHALLENGES[0]!
+    useUi.setState({ cleared: [], toasts: [] })
+
+    noteCleared(challenge, checkGoals(challenge, challenge.start(), [core]))
+    expect(useUi.getState().toasts).toEqual([])
+    expect(useUi.getState().cleared).toEqual([])
+
+    const states = checkGoals(challenge, solutions['one-of-everything']!(challenge.start()), [core])
+    noteCleared(challenge, states)
+    noteCleared(challenge, states)
+
+    expect(useUi.getState().toasts.map((toast) => toast.message)).toEqual(['Challenge cleared: One of everything.'])
+    expect(useUi.getState().cleared).toEqual(['one-of-everything'])
+    useUi.setState({ cleared: [], toasts: [] })
   })
 })

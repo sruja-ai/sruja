@@ -13,10 +13,23 @@ import { useUi } from '../state/ui.ts'
 export function useChallengeProgress(): { challenge: Challenge; states: GoalState[] } | null {
   const model = useDiagram((state) => state.model)
   const packs = useDiagram((state) => state.packs)
-  return useMemo(() => {
+  const progress = useMemo(() => {
     const challenge = challengeById(model.challenge)
     return challenge ? { challenge, states: checkGoals(challenge, model, packs) } : null
   }, [model, packs])
+
+  // Noted here, and not when the tab is next drawn: the moment the goals are met is the moment they are said so.
+  useEffect(() => {
+    if (progress) noteCleared(progress.challenge, progress.states)
+  }, [progress])
+
+  return progress
+}
+
+/** Remembers a challenge as cleared the first time every goal is met, and says so then and not again. */
+export function noteCleared(challenge: Challenge, states: readonly GoalState[]): void {
+  if (!allMet(states)) return
+  if (useUi.getState().markCleared(challenge.id)) useUi.getState().toast('success', `Challenge cleared: ${challenge.name}.`)
 }
 
 /** The challenge of the diagram on screen: what it is about, what is left to do, and why it matters once it is done. */
@@ -27,11 +40,6 @@ export function ChallengePanel() {
   const [hints, setHints] = useState<{ of: string; shown: number }>({ of: '', shown: 0 })
   const cleared = allMet(progress?.states ?? [])
   const shown = hints.of === (progress?.challenge.id ?? '') ? hints.shown : 0
-
-  useEffect(() => {
-    if (!progress || !cleared) return
-    if (useUi.getState().markCleared(progress.challenge.id)) useUi.getState().toast('success', `Challenge cleared: ${progress.challenge.name}.`)
-  }, [progress, cleared])
 
   if (!progress) return null
   const { challenge, states } = progress
