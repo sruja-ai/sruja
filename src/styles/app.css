@@ -687,6 +687,8 @@
   top: calc(100% + var(--space-8));
   right: 0;
   width: 340px;
+  /* However narrow the window, a sheet leaves a margin at each side of it. */
+  max-width: calc(100vw - var(--space-24));
   max-height: calc(100vh - 70px);
   overflow-y: auto;
   padding: var(--space-16) var(--space-18);
@@ -1644,6 +1646,12 @@ kbd {
     flex-wrap: wrap;
     gap: var(--space-4) var(--space-16);
     padding: var(--space-6) var(--space-12) var(--space-6) var(--space-16);
+  }
+
+  /* The actions stand at the right on the second row too, as the tools of a talk do, and not at the left where a line's only
+     thing is put. The sheet under More hangs from its button: from the middle of the window it began off the left of it. */
+  .topbar__actions {
+    margin-left: auto;
   }
 }
 

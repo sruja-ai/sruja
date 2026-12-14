@@ -2,8 +2,9 @@ import { ReactFlowProvider } from '@xyflow/react'
 import { useEffect, useState } from 'react'
 import { Canvas } from './canvas/Canvas.tsx'
 import { useShortcuts } from './canvas/keyboard.ts'
+import { exampleLinkIn } from './io/exampleLink.ts'
 import { sharedLinkIn } from './io/share.ts'
-import { followSharedLink, restore } from './io/startup.ts'
+import { followPageLinks, restore } from './io/startup.ts'
 import { DetailDialog } from './panels/DetailDialog.tsx'
 import { ExportDialog } from './panels/ExportDialog.tsx'
 import { Inspector } from './panels/Inspector.tsx'
@@ -15,6 +16,7 @@ import { Toasts } from './panels/Toasts.tsx'
 import { Toolbar } from './panels/Toolbar.tsx'
 import { useDiagrams } from './state/diagrams.ts'
 import { noRoomForPanels, useNoRoomForPanels } from './state/layout.ts'
+import { presentFromLink } from './state/playback.ts'
 import { useSaving } from './state/saving.ts'
 // On a line of its own, from the same sheet as the line it belongs beside: a branch that adds under that line, as one does
 // that opens an example from a link, then merges without a conflict.
@@ -34,9 +36,13 @@ import './panels/panels.css'
 const startup = restore()
 // Whether this page was reached by following a link to a shared diagram, read once for the same reason.
 const following = sharedLinkIn(window.location.hash) !== null
+// Whether it was reached by a link to an example (`?example=<id>`), read once for the same reason.
+const exampleAsked = exampleLinkIn(window.location.search)
 
 export function App() {
   const [ready, setReady] = useState(false)
+  // Whether a talk is to start as soon as the diagram a link opened is on screen.
+  const [talkOfLink, setTalkOfLink] = useState(false)
   const model = useDiagram((state) => state.model)
   const viewport = useDiagrams((state) => state.viewport)
   const openId = useDiagrams((state) => state.id)
@@ -65,14 +71,21 @@ export function App() {
       useUi.setState(uiPrefsOf(result.prefs, noRoomForPanels()))
       const { prefs: _preferences, ...open } = result
       useDiagrams.getState().adopt(open)
-      // A link that was followed is opened before anything is shown: its diagram is what the person came for.
-      if (following) await followSharedLink(window.location.hash, () => history.replaceState(history.state, '', location.pathname + location.search))
+      // A link that was followed is opened before anything is shown: its diagram is what the person came for. Once it has
+      // opened, it is taken out of the address, so that a reload does not open another copy of it.
+      const followed = await followPageLinks(window.location, (search, keepHash) => history.replaceState(history.state, '', location.pathname + search + (keepHash ? location.hash : '')))
+      setTalkOfLink(followed.talk)
       setReady(true)
     })
     return () => {
       live = false
     }
   }, [])
+
+  // A talk a link asked for starts once the canvas is on screen to show it.
+  useEffect(() => {
+    if (ready && talkOfLink) presentFromLink()
+  }, [ready, talkOfLink])
 
   useTheme(theme)
   useSaving(ready, model, viewport, prefs)
@@ -81,7 +94,7 @@ export function App() {
   if (!ready) {
     return (
       <div className="app app--loading">
-        <div className="app__loading">{following ? 'Opening the shared diagram…' : 'Restoring your diagram…'}</div>
+        <div className="app__loading">{following ? 'Opening the shared diagram…' : exampleAsked ? 'Opening the example…' : 'Restoring your diagram…'}</div>
         <Toasts />
       </div>
     )

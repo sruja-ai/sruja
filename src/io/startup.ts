@@ -10,7 +10,9 @@ import { useUi } from '../state/ui.ts'
 import { openOf, summariesOf, viewToShow, without } from './diagrams.ts'
 import type { Start } from '../state/diagrams.ts'
 import { packRefsOf, tellLeftOut } from './importExport.ts'
+import { exampleLinkIn, talkAskedIn, withoutExample } from './exampleLink.ts'
 import { sharedLinkIn } from './share.ts'
+import { openExampleLink } from '../state/examples.ts'
 import { adoptEarlierSave, blockCount, loadSaved, newDiagramId, pageStorage, previousSaved, saveSaved, serializeSaved, stashUnreadable, UNTITLED_DIAGRAM } from './storage.ts'
 import type { Prefs, Saved, StorageLike, Stop, StoredDiagram } from './storage.ts'
 import { UNREADABLE_KEY } from './storage.ts'
@@ -28,6 +30,37 @@ export async function followSharedLink(hash: string, clear: () => void): Promise
   if (!link) return false
   await useDiagrams.getState().openShared(link, clear)
   return true
+}
+
+/** What came of the links a page was reached by. */
+export type Followed = {
+  /** Whether a talk is to start once the diagram is on screen. */
+  talk: boolean
+}
+
+/**
+ * Follows the links a page was reached by, before anything is shown. A link to a shared diagram comes first, since its
+ * diagram is what the person came for; then a link to an example (`?example=<id>`). Each is taken out of the address by
+ * `takeOutOfAddress` once it has opened its diagram, so that a reload does not open another copy: the search it is given
+ * is what is left of the address's, and the hash is kept for an example and not for a shared diagram, whose key is left
+ * in no history. A link that opened nothing stays in the address, to be seen. One that asked for a talk (`&present=1`)
+ * says so, for the caller to start once the canvas is on screen.
+ */
+export async function followPageLinks(address: { hash: string; search: string }, takeOutOfAddress: (search: string, keepHash: boolean) => void): Promise<Followed> {
+  // Read before anything changes the address.
+  const talk = talkAskedIn(address.search)
+  if (sharedLinkIn(address.hash)) {
+    const before = useDiagrams.getState().id
+    await followSharedLink(address.hash, () => takeOutOfAddress(withoutExample(address.search), false))
+    // Not where nothing was opened: a talk would then start on the person's own diagram.
+    return { talk: talk && useDiagrams.getState().id !== before }
+  }
+  const example = exampleLinkIn(address.search)
+  if (!example) return { talk: false }
+  const opened = await openExampleLink(example)
+  if (opened !== 'in place' && opened !== 'new') return { talk: false }
+  takeOutOfAddress(withoutExample(address.search), true)
+  return { talk: example.present }
 }
 
 const fresh = (prefs: Prefs = {}): Startup => ({ id: newDiagramId(), name: UNTITLED_DIAGRAM, viewport: null, listing: [], prefs })

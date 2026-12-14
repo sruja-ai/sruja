@@ -270,8 +270,9 @@ The brief asked for the simplest option, recorded here.
   looks for `sitekey` and `callback`. No test could see it, since it takes Cloudflare's script. The names are
   Cloudflare's own now, in the one place they are used.
 - **Left out on purpose.** Compressing what is sent: a browser without `DecompressionStream` could then never
-  open a link, and 15 kB needs no compressing. A list of shares, an account, sending as the diagram changes, and
-  a link that opens straight into present mode, which story 3.5 asks for and is not built.
+  open a link, and 15 kB needs no compressing. A list of shares, an account, and sending as the diagram
+  changes. A link that opens straight into present mode, which story 3.5 asks for, was left out with them
+  until 14 December: it is built now, and [the decisions on examples](#canvas) say how.
 
 ### Canvas
 
@@ -303,6 +304,26 @@ The brief asked for the simplest option, recorded here.
   that are on, then the sample diagram of each pack that has one, and starters.
 - **Examples open as a new diagram**, unless the one open is empty and was never named, in which case
   the example takes its place and its name.
+- **An example can be opened from a link, since 14 December.** `?example=<id>` names one of the examples by
+  its id (`orders`, `component-booking`, `gcp-data-lake`), or one of the twenty drawings of the evaluation by
+  the name of its file, as `order-saga` is. Those twenty now ship with the app, each fetched the first time a
+  link asks for it and never as part of the first page load, and each is called in the app by its file name as
+  words: "Order saga". The example opens as any example does, beside the diagrams kept in the browser, so
+  nothing of the person's own is written over and nothing is asked. Once it has opened, the link comes out of
+  the address, so that a reload does not open another copy; whatever else the address had stays. A link that
+  names no example stays where it is and says so, and the start is the usual one.
+  The one time opening another diagram loses work is where the browser keeps nothing: the diagram on screen
+  lives in memory alone, and another takes its place for good. There a message that stays asks first, with the
+  way to open the example all the same. A page reached by a link has just loaded, so it cannot meet work of
+  that kind; the asking is for the opening itself, wherever it is set off from.
+- **A link can open straight into a talk, since 14 December.** `&present=1` on a link to an example, or on a
+  shared link before its `#`, starts the talk of the diagram at its first step. The screen is not asked for: a
+  page that has just loaded is never allowed it, since nothing was clicked, and the talk runs in the window.
+  For that talk, and for any talk the browser would not give the screen to, the bar has had a button that fills
+  the screen since the same day. It is not shown where the browser has no way to ask, as a phone's has not.
+  One that names a diagram with nothing to play opens it as it is, and says so. A link to a shared diagram
+  comes before a link to an example, and starts a talk only where its diagram opened: never on the person's
+  own.
 - **A selected connection is drawn in the accent colour with a halo.** A thin grey line was hard to
   pick out from the others.
 - **Nothing moves along a connection at rest.** The pulse that travelled along every synchronous
@@ -504,6 +525,16 @@ The brief asked for the simplest option, recorded here.
 - **Under 900 pixels wide the blocks panel is an icon rail and the review panel floats over the
   canvas.** Under 980 the toolbar wraps onto a second line. The play button and the small map move
   out from under the floating panel.
+- **The actions of the top bar stand at the right on its second row too, since 13 December.**
+  Under 980 the bar wraps, and a line's only thing is put at its start. So the actions began the
+  second row at the left, and in a window 390 wide the More button stood 187 from its right edge.
+  The sheet under More hangs from its button and is 340 wide: it began 137 off the left of the
+  window, and with it the names of every row, so that nothing under More could be reached on a
+  phone-sized window. The actions now stand at the right on that row, as the tools of a talk do,
+  and no sheet is wider than the window less a margin at each side, so it opens whole from 320
+  wide. The sheet under Packs and the list of diagrams are wider than the room under their
+  buttons, and in a window 390 wide the first still begins 56 off the left and the second ends 24
+  off the right: where a sheet opens in so narrow a window is left for the owner to say.
 - **A block brings its size as measured every time the canvas is drawn.** React Flow forgets what it
   measured of a block, and leaves its connections off, whenever a block is drawn again without a
   size, until a frame is drawn and it is measured anew. The size is the model's, so there is nothing
@@ -648,13 +679,24 @@ The brief asked for the simplest option, recorded here.
   bar; a frame that shows the whole diagram fits all of it. F turns following off. The first view is
   worked out from the canvas element as it is sized at that moment, because React Flow's own fit
   works from the size it noticed a frame before.
+- **A talk leaves the view as it found it, since 13 December.** The camera is the talk's while it is
+  on: where it goes is kept neither as the diagram's view nor taken for a move by hand. When the talk
+  ends the view is put back at once: the whole diagram, fitted again in the canvas as it is sized now
+  that the panels are back, where the view went on showing it, and the view as it was left where it
+  had been moved by hand. Until 13 December nothing was put back, and every move of the talk's camera
+  was kept as the diagram's view, so a diagram opened again, after a reload, on the step last shown.
+  The view was saved only where every block happened to be inside the talk's canvas at the step it
+  left: leaving "Place an order" in a window 1440 wide from its fifth step kept the view at 125 per
+  cent, with four of the seven blocks behind the review panel. It is put back at once and not in a
+  move of its own, because the window can still be coming back from full screen when the panels
+  return: a fit made for a canvas that changes size again leaves blocks off screen.
 - **A step with no line says so.** While presenting it reads "No caption written yet for this step."
   An unknown step kind in a file loads as a note, with a warning.
 - **Both examples carry scenarios.** The order example has two, "Place an order" and "The database
   is down". The data lake sample has five; "When the pipeline stops" branches after the third step,
   with the streaming job out of action.
 - **Not built:** auto-play with a speed setting; a loop; a transcript, or notes only the presenter
-  sees; a link to a single step; steps dragged to reorder; the view put back as it was on exit.
+  sees; a link to a single step; steps dragged to reorder.
 
 ### Another diagram
 
@@ -1016,6 +1058,15 @@ where it differs from the spec.
   nobody calls it. A service that keeps state is told apart at one instance too: the reason then
   says a replacement starts without it, and with more than one instance the question is about where
   the state goes.
+- **The only copy of a service that keeps state is given advice of its own, since 13 December.**
+  It used to be told, as a service without state is, to run at least two instances. A second copy of
+  a service that keeps state is no answer until its state reaches that copy and the two are kept
+  from both being active: on the live site a matching engine drawn with one instance was told only
+  to run at least two. The question stays the rule's own, so one put aside stays put aside. The
+  advice asks for the three things a second copy needs: how the state is replicated, who takes over,
+  and how two active copies are prevented. One that nothing calls is told the same, and still that
+  work which ends is drawn as a job. With a second copy, the question about where the state goes is
+  asked, as before.
 - **A client app that only reads a store is asked gently.** The question about a client reaching a
   store was asked as firmly of a line that only reads a database as of one that writes to it. A
   second look at the site, before it was called ready, drew a BI dashboard reading a warehouse and
