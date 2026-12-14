@@ -65,7 +65,7 @@ export function Inspector() {
 
   return (
     <aside className="inspector" aria-label="Details">
-      <div className="tabs" role="tablist" aria-label="Details sections" onKeyDown={onKeyDown}>
+      <div className="tabs quiet-scroll" role="tablist" aria-label="Details sections" onKeyDown={onKeyDown}>
         {tabs.map((item) => (
           <button
             key={item.id}

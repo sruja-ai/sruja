@@ -13,6 +13,8 @@
   /* A tooltip that reaches past the edge must not make the panel scroll sideways. */
   overflow-x: hidden;
   padding: var(--space-14) var(--space-16) var(--space-24);
+  /* The panel is as wide as it is: content inside it wraps or scrolls rather than pushing it wider. */
+  min-width: 0;
 }
 
 /* ---------- Tabs ---------- */
@@ -25,6 +27,9 @@
   border-radius: var(--radius-m);
   background: var(--panel-quiet);
   border: 1px solid var(--line);
+  /* Five tabs and a badge are wider than the panel: the row scrolls rather than pushes the panel past the window. */
+  min-width: 0;
+  overflow-x: auto;
 }
 
 .tab {

@@ -6,9 +6,9 @@ import { describe, expect, it } from 'vitest'
  */
 
 // Read at build time, so this test needs nothing from the file system.
-const [sheet] = Object.values(
-  import.meta.glob<string>(['./app.css'], { eager: true, query: '?raw', import: 'default' }),
-)
+const sheets = import.meta.glob<string>(['./app.css', '../panels/panels.css'], { eager: true, query: '?raw', import: 'default' })
+const sheet = Object.entries(sheets).find(([path]) => path.endsWith('app.css'))?.[1]
+const panels = Object.entries(sheets).find(([path]) => path.endsWith('panels.css'))?.[1] ?? ''
 
 const body = sheet?.match(/\.app__body\s*\{[^}]*\}/)?.[0] ?? ''
 
@@ -72,5 +72,13 @@ describe('the layout of the app shell', () => {
 
     expect(givenUp).toBeDefined()
     expect(guideHidden).toBeNull()
+  })
+})
+
+describe('the rows of the review panel', () => {
+  it('keep the tab row and the panel it sits in the width of the window, however many tabs there are', () => {
+    // Five tabs and a badge are wider than the panel: the row scrolls sideways rather than push the panel past the window.
+    expect(panels.match(/\.tabs\s*\{[^}]*overflow-x:\s*auto/)).not.toBeNull()
+    expect(panels.match(/\.inspector__body\s*\{[^}]*min-width:\s*0/)).not.toBeNull()
   })
 })
