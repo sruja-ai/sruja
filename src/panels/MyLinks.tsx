@@ -9,6 +9,60 @@ import type { MyShare } from '../io/share.ts'
  * stay under `sruja:shares` and are not listed here.
  */
 
+/** Google's mark, in its four colours, as its sign-in branding asks. Nothing in the app reads it; it is a picture. */
+function GoogleG() {
+  return (
+    <svg className="share__google-g" width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+      <path
+        fill="#EA4335"
+        d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+      />
+      <path
+        fill="#4285F4"
+        d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+      />
+      <path
+        fill="#34A853"
+        d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+      />
+    </svg>
+  )
+}
+
+/** What one link this person made reads as: its name, who may open it, until when, and the way to stop it. */
+export function LinkRows({
+  rows,
+  onOpen,
+  onStop,
+}: {
+  rows: readonly MyShare[]
+  onOpen?: (id: string) => void
+  onStop?: (one: MyShare) => void
+}) {
+  return (
+    <ul className="share__list">
+      {rows.map((one) => (
+        <li key={one.id} className="share__row">
+          <button type="button" className="text-button" onClick={() => onOpen?.(one.id)}>
+            {one.title || one.id}
+          </button>
+          <span className={one.mode === 'team' ? 'share__badge share__badge--team' : 'share__badge share__badge--anyone'}>
+            {one.mode === 'team' ? 'team' : 'anyone'}
+          </span>
+          <span className="share__row-until">until {one.expiresAt.slice(0, 10)}</span>
+          <button type="button" className="text-button" onClick={() => onStop?.(one)}>
+            Stop
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
   const [who, setWho] = useState<SignedIn | null>(() => firebaseAuth().current())
   const [rows, setRows] = useState<MyShare[]>([])
@@ -32,19 +86,28 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
 
   if (!firebaseAuth().available) return null
 
+  const stop = async (one: MyShare) => {
+    const token = await firebaseAuth().idToken()
+    if (!token) return
+    const back = one.mode === 'team' ? await endTeamShare(one.id, token) : await endOwnedShare(one.id, token)
+    setSaid(back.ok ? 'Stopped.' : whyNot(back.reason, 'stop'))
+    if (back.ok) await load()
+  }
+
   if (!who) {
     return (
       <div className="share__mine" data-testid="my-links-signed-out">
         <p className="dialog__text">Sign in to see the links you made on any device.</p>
         <button
           type="button"
-          className="text-button"
+          className="share__google"
           data-testid="sign-in"
           onClick={async () => {
             await firebaseAuth().signInWithGoogle()
             await load()
           }}
         >
+          <GoogleG />
           Sign in with Google
         </button>
       </div>
@@ -53,9 +116,9 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
 
   return (
     <div className="share__mine" data-testid="my-links">
-      <p className="dialog__text">
-        Signed in as {who.email ?? who.uid}
-        {who.hd ? ` (Workspace ${who.hd})` : ''}. Team links are stored so signed-in teammates can open them — we can read those.{' '}
+      <div className="share__account">
+        <span className="share__account-name">Signed in as {who.email ?? who.uid}</span>
+        {who.hd && <span className="share__badge share__badge--team">Workspace {who.hd}</span>}
         <button
           type="button"
           className="text-button"
@@ -66,35 +129,15 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
         >
           Sign out
         </button>
+      </div>
+      <p className="share__note">
+        Team links are stored so signed-in teammates can open them — we can read those. Anyone-with-the-link carries
+        only what the diagram itself carries.
       </p>
       {rows.length === 0 ? (
         <p className="share__note">No links yet.</p>
       ) : (
-        <ul className="share__list">
-          {rows.map((one) => (
-            <li key={one.id}>
-              <button type="button" className="text-button" onClick={() => onOpen?.(one.id)}>
-                {one.title || one.id}
-              </button>{' '}
-              <span className="share__note">
-                {one.mode === 'team' ? 'team' : 'anyone with the link'} · until {one.expiresAt.slice(0, 10)}
-              </span>{' '}
-              <button
-                type="button"
-                className="text-button"
-                onClick={async () => {
-                  const token = await firebaseAuth().idToken()
-                  if (!token) return
-                  const back = one.mode === 'team' ? await endTeamShare(one.id, token) : await endOwnedShare(one.id, token)
-                  setSaid(back.ok ? 'Stopped.' : whyNot(back.reason, 'stop'))
-                  if (back.ok) await load()
-                }}
-              >
-                Stop
-              </button>
-            </li>
-          ))}
-        </ul>
+        <LinkRows rows={rows} onOpen={onOpen} onStop={(one) => void stop(one)} />
       )}
       {said && (
         <p className="share__note" role="status">
