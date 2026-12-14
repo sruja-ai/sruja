@@ -18,6 +18,7 @@ import { examplesFor, openExample, openExampleLink } from '../state/examples.ts'
 import { adoptEarlierSave, blockCount, loadSaved, newDiagramId, pageStorage, previousSaved, saveSaved, serializeSaved, stashUnreadable, UNTITLED_DIAGRAM } from './storage.ts'
 import type { Prefs, Saved, StorageLike, Stop, StoredDiagram } from './storage.ts'
 import { UNREADABLE_KEY } from './storage.ts'
+import { presentFromLink } from '../state/playback.ts'
 
 /** What the app starts from: the open diagram, where its view was left, the list of diagrams, and a few preferences. */
 export type Startup = Start & { prefs: Prefs }
@@ -62,7 +63,14 @@ export async function followPageLinks(address: { hash: string; search: string },
   }
   const example = exampleLinkIn(address.search)
   if (!example) return { talk: false, opened: false }
-  const opened = await openExampleLink(example)
+  // Where the opening first has to be confirmed, this is what the link asked for once it is: its talk starts, and it comes
+  // out of the address, so a reload opens no second copy of it and does not ask again. The caller has already gone back
+  // from such a link by then, so nothing of this would happen without it.
+  const confirmed = () => {
+    takeOutOfAddress(withoutExample(address.search), true)
+    if (example.present) presentFromLink()
+  }
+  const opened = await openExampleLink(example, { confirmed })
   if (opened !== 'in place' && opened !== 'new') return { talk: false, opened: false }
   takeOutOfAddress(withoutExample(address.search), true)
   return { talk: example.present, opened: true }

@@ -93,7 +93,7 @@ export type LinkOpened = 'in place' | 'new' | 'not known' | 'kept'
  * Where this browser keeps nothing, the diagram on screen lives in memory alone, and another takes its place for good.
  * Then the person is asked first, by a message that stays, with the way to open the example all the same.
  */
-export async function openExampleLink(link: ExampleLink, { asked = false }: { asked?: boolean } = {}): Promise<LinkOpened> {
+export async function openExampleLink(link: ExampleLink, { asked = false, confirmed }: { asked?: boolean; confirmed?: () => void } = {}): Promise<LinkOpened> {
   const sample = (await bundledExamples()).find((candidate) => candidate.id === link.id)
   let found: Pick<Sample, 'name' | 'model'> | undefined
   if (sample) found = sample
@@ -112,13 +112,21 @@ export async function openExampleLink(link: ExampleLink, { asked = false }: { as
     found = { name: titleOf(link.id), model: result.model }
   }
 
+  // The asking is honest because of how the example is added: the diagram on screen was made this visit, and while the browser
+  // keeps nothing, its save does not hold — so it reaches no list of kept diagrams, and the example, added beside the kept
+  // ones, really does take its place for good. Should the open diagram ever reach the kept list before the example is added,
+  // this must ask less.
   const { model } = useDiagram.getState()
   if (!asked && useUi.getState().saved === 'unsaved' && (model.nodes.length > 0 || model.edges.length > 0)) {
     useUi.getState().toast('info', 'This diagram is not kept in this browser, so opening the example takes its place for good.', {
-      action: { label: `Open "${found.name}" all the same`, run: () => void openExampleLink(link, { asked: true }) },
+      action: { label: `Open "${found.name}" all the same`, run: () => void openExampleLink(link, { asked: true, confirmed }) },
       stays: true,
     })
     return 'kept'
   }
-  return openExample(found)
+  const where = await openExample(found)
+  // Opened by way of the person's confirmation: what the link asked to happen then — its talk, and its coming out of the
+  // address — is due now. Where no confirmation was needed, the caller does both itself, on the path it was still on.
+  if (asked) confirmed?.()
+  return where
 }

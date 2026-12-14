@@ -98,6 +98,21 @@ describe('a link to an example', () => {
     await vi.waitFor(() => expect(useDiagrams.getState().name).toBe('Maps'))
   })
 
+  it('does what the link asked once the opening it asked about is confirmed', async () => {
+    useDiagrams.getState().adopt({ id: 'd1', name: 'Work in progress', viewport: null, listing: [] })
+    await useDiagram.getState().open(model([node('svc1', 'service')]))
+    useUi.setState({ saved: 'unsaved' })
+    const confirmed = vi.fn()
+
+    expect(await openExampleLink({ id: 'maps', present: true }, { confirmed })).toBe('kept')
+    expect(confirmed).not.toHaveBeenCalled()
+
+    useUi.getState().toasts.at(-1)?.action?.run()
+    await vi.waitFor(() => expect(useDiagrams.getState().name).toBe('Maps'))
+    // The link's talk, and its coming out of the address, are the caller's, through this.
+    expect(confirmed).toHaveBeenCalledOnce()
+  })
+
   it('asks about nothing where the diagram on screen is empty, whatever is kept of it', async () => {
     useDiagrams.getState().adopt({ id: 'd1', name: 'Work in progress', viewport: null, listing: [] })
     useUi.setState({ saved: 'unsaved' })
