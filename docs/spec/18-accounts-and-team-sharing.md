@@ -48,10 +48,10 @@ makes it. There is no list of domains to configure: Sruja is used by many organi
 team link belongs to its maker's own. The domain comes from the `hd` (hosted domain) claim in Google's
 own verified ID token, never from the part of the email after `@`. Any email address can sit on a
 Google account, so an email suffix does not prove that someone belongs to a Workspace. The server
-copies the verified `hd` into a Firebase custom claim when someone signs in. It does this either with
-an Auth blocking function or by checking the Google ID token at `POST /me/session`, and the Phase 2
-plan picks one. A personal Google account has no `hd`, so it can sign in and own links but cannot
-make a team link; the app says why. Google Groups come later.
+copies the verified `hd` into a Firebase custom claim when someone signs in, by checking the Google
+ID token at `POST /me/session` (chosen over an Auth blocking function so this stays on the one
+Cloud Run service we already run). A personal Google account has no `hd`, so it can sign in and own
+links but cannot make a team link; the app says why. Google Groups come later.
 
 ### 2. Two kinds of link
 
