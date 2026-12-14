@@ -11,6 +11,7 @@ dist
 
 # Local settings: they may hold what is not to be shared.
 *.local
+local-assets/
 
 # What Cloudflare's tool keeps while the share service is run from here, and what it is told that is not public.
 worker/.wrangler/
