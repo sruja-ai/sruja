@@ -228,6 +228,12 @@ The brief asked for the simplest option, recorded here.
   were weighed. The whole diagram in the link was set aside as brittle. A store with sign-in would have needed
   accounts, and a recovery key once a diagram was sealed. GitHub gists would have needed a token from everyone
   who shared. A bucket and a small service need nothing from the person sharing.
+- **On 14 December the owner approved accounts and team-only links.** Firebase Auth stays beside Drive's Google
+  sign-in. A team link is **not** encrypted: the server keeps the diagram so a signed-in teammate in the maker's own
+  Google Workspace (the verified `hd` claim) can open it. Anonymous links stay sealed, with the key only in the link.
+  Team links last 90 days by default (30/90/365 on request). Turnstile is asked only of anonymous uploads. The Share
+  sheet says which mode is which, and that we can read a team link. See
+  [`spec 18`](spec/18-accounts-and-team-sharing.md) and [the security review](security/share-links.md#team-links).
 - **On 14 December the owner moved sharing to Google Cloud for the long term.** Accounts, "my links" on every
   device, team-only links, comments and server-side review all need a database and sign-in; Firebase gives those
   on the same platform. The Cloudflare Worker + R2 service was built but **never deployed**, so nothing was

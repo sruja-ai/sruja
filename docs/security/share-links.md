@@ -52,6 +52,27 @@ service, and each is fixed in a pull request of its own. Nothing has been put ou
   check, and for nothing else. On Cloud Run the real client is the right-most entry of
   `X-Forwarded-For`, which Google's front end appends; what a caller named before it is ignored.
 
+## Team links
+
+A **team** link is not sealed. The server stores the diagram as JSON so a signed-in teammate can open it without a
+key in the link. That is the mode: the person making it is told, in the Share sheet, "We can read that one."
+
+- **Who may open one.** Someone signed in to the **same Google Workspace domain** as the maker, taken from Google's
+  verified `hd` claim and copied onto their Firebase user at `POST /me/session`. Never from the part of the email
+  after `@`.
+- **How old the sign-in is.** Team create, open, update and stop need a sign-in newer than seven days. A refresh
+  token keeps minting ID tokens with the old `hd` for as long as the session lasts; Google does not tell us an account
+  was suspended. A 401 asks the person to sign in again, which re-runs `/me/session`.
+- **Wrong domain.** 403 `team`. No token at all: 404 `none` on a bare GET (so the link does not say it is a team link)
+  and a clear "Sign in to open this team link" when the app is already following one.
+- **Personal Google accounts** can own anonymous links and cannot make or open team links. The sheet says so.
+- **What is kept.** Title, maker, domain, lifetime (30/90/365 days, default 90) and the diagram JSON. No Google
+  access token is stored. Drive's token client is a separate sign-in and stays in memory only.
+- **Clients cannot write Firestore.** `server/firestore.rules` denies every read and write; only the Cloud Run
+  service account writes. The live rules must be checked in the Firebase console after deploy
+  (`docs/sharing-deploy.md`).
+- **A team id cannot steal a sealed share,** and a sealed put cannot replace a team record.
+
 ## What was found and fixed
 
 | | What was wrong | What is now | Pull request |

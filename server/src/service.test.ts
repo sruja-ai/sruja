@@ -837,3 +837,38 @@ describe('a team id and a sealed id cannot replace each other', () => {
     expect(records.get(id)?.mode).toBe('team')
   })
 })
+
+describe('an owned anonymous link with a My links record', () => {
+  it('can still be replaced by its word', async () => {
+    const id = 'ownedlink0000001'
+    const records = new Map<string, ShareRecord>()
+    const store = {
+      async get(rid: string) {
+        return records.get(rid) ?? null
+      },
+      async put(rid: string, record: Omit<ShareRecord, 'id'>) {
+        records.set(rid, { id: rid, ...record })
+      },
+      async delete(rid: string) {
+        records.delete(rid)
+      },
+      async listFor() {
+        return []
+      },
+    }
+    await put({}, { ...env, RECORDS: store as never }, `/s/${id}`)
+    // Task 5 writes this so the link shows under My links. It must not lock the word out.
+    records.set(id, {
+      id,
+      ownerUid: 'user-1',
+      mode: 'link',
+      title: 'Owned',
+      wordDigest: 'x',
+      createdAt: new Date(MADE),
+      updatedAt: new Date(MADE),
+      expiresAt: new Date(MADE + DAY),
+    })
+
+    expect((await put({}, { ...env, RECORDS: store as never }, `/s/${id}`)).status).toBe(200)
+  })
+})

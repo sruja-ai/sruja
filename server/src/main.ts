@@ -75,6 +75,57 @@ const server = createServer((req, res) => {
       return
     }
 
+    // My links: what this Firebase user made. List fields only; never a diagram body.
+    if (req.url === '/me/shares') {
+      const cors = corsFor(req)
+      const replyList = (status: number, body: Record<string, unknown>) => {
+        res.statusCode = status
+        for (const [name, value] of Object.entries({ ...keptFromShowing, ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })) {
+          res.setHeader(name, value)
+        }
+        res.end(JSON.stringify(body))
+      }
+      // A browser asks this before it may send Authorization.
+      if (req.method === 'OPTIONS') {
+        res.statusCode = 204
+        for (const [name, value] of Object.entries({
+          ...keptFromShowing,
+          ...cors,
+          'Access-Control-Allow-Methods': 'GET, OPTIONS',
+          'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+          'Access-Control-Max-Age': '86400',
+        })) {
+          res.setHeader(name, value)
+        }
+        res.end()
+        return
+      }
+      if (req.method !== 'GET' || !session) {
+        replyList(404, { error: 'unknown' })
+        return
+      }
+      const request = toRequest(req)
+      const bearer = (request.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
+      const who = bearer ? await session.verifyFirebase(bearer) : null
+      if (!who) {
+        replyList(401, { error: 'word' })
+        return
+      }
+      const all = env.RECORDS ? await env.RECORDS.listFor(who.uid) : []
+      // TTL can take a day; expired links are not listed.
+      const live = all.filter((one) => one.expiresAt.getTime() > Date.now())
+      replyList(200, {
+        shares: live.map((one) => ({
+          id: one.id,
+          title: one.title,
+          mode: one.mode,
+          expiresAt: one.expiresAt.toISOString(),
+          updatedAt: one.updatedAt.toISOString(),
+        })),
+      })
+      return
+    }
+
     // A browser asks what it may do before it sends the session post.
     if (req.url === '/me/session') {
       const cors = corsFor(req)

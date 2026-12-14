@@ -3,7 +3,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { personCheck } from '../io/personCheck.ts'
 import type { PersonCheck as CheckApi } from '../io/personCheck.ts'
-import { askShareService, linkTo, whyNot } from '../io/share.ts'
+import { askShareService, linkTo, newShareId, sendTeamShare, whyNot } from '../io/share.ts'
+import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { MyLinks } from './MyLinks.tsx'
 import { shareOf } from '../io/shareRecords.ts'
 import { copyText } from '../io/systemClipboard.ts'
 import { useDiagrams } from '../state/diagrams.ts'
@@ -51,11 +53,71 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
   return (
     <Dialog title="Share a link" onClose={actions.close}>
       <div className="share">
-        {!nothingToMake && (
-          <p className="dialog__text">
-            Anyone with the link can open this diagram as a copy of their own. It is encrypted in this browser before it is sent: the key is in the link, and the server
-            that keeps it cannot read it.
-          </p>
+        <MyLinks
+          onOpen={(id) => {
+            void copyText(linkTo(window.location.href, { id, key: null }))
+          }}
+        />
+        {!nothingToMake && sheet.canTeam && (
+          <div className="share__modes" role="radiogroup" aria-label="Who can open the link">
+            <label className="field">
+              <input
+                id="share-mode-link"
+                type="radio"
+                name="share-mode"
+                checked={sheet.mode === 'link'}
+                onChange={() => actions.setMode('link')}
+              />{' '}
+              <strong>Anyone with the link</strong> — encrypted before it leaves this browser. We cannot read it.
+            </label>
+            <label className="field">
+              <input
+                id="share-mode-team"
+                type="radio"
+                name="share-mode"
+                checked={sheet.mode === 'team'}
+                disabled={!sheet.teamReady}
+                onChange={() => actions.setMode('team')}
+              />{' '}
+              <strong>Only my team</strong> — stored so signed-in teammates can open it. We can read that one.
+              {!sheet.teamReady && (
+                <span className="share__note">
+                  {' '}
+                  Sign in with a Google Workspace account to make a team link. Personal accounts cannot.
+                </span>
+              )}
+            </label>
+          </div>
+        )}
+        {!nothingToMake && sheet.canTeam && sheet.mode === 'team' && (
+          <div className="share__team">
+            <label className="field">
+              <span className="field__label">Title</span>
+              <input
+                id="share-title"
+                className="text-input"
+                maxLength={200}
+                value={sheet.teamTitle ?? ''}
+                onChange={(event) => actions.setTeamTitle(event.target.value)}
+              />
+            </label>
+            <label className="field">
+              <span className="field__label">How long the link works</span>
+              <select
+                id="share-days"
+                className="text-input"
+                value={sheet.teamDays ?? 90}
+                onChange={(event) => actions.setTeamDays(Number(event.target.value) as 30 | 90 | 365)}
+              >
+                <option value={30}>30 days</option>
+                <option value={90}>90 days</option>
+                <option value={365}>365 days</option>
+              </select>
+            </label>
+            <p className="share__note">
+              Team links last 90 days by default. Your team is the Workspace you signed in to.
+            </p>
+          </div>
         )}
         {!nothingToMake && commentCount > 0 && (
           <p className="dialog__text">
@@ -180,6 +242,9 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
 function ShareForm() {
   const empty = useDiagram((state) => state.model.nodes.length === 0)
   const [sheet, setSheet] = useState<Sheet>(NOTHING_ASKED)
+  const [mode, setMode] = useState<'link' | 'team'>('link')
+  const [teamTitle, setTeamTitle] = useState('')
+  const [teamDays, setTeamDays] = useState<30 | 90 | 365>(90)
   // The proof that a person is here, where the service asks for one. It is good for one ask of the service.
   const [proof, setProof] = useState<string | null>(null)
   // Goes up by one each time a proof was used, so that the check is made again.
@@ -206,6 +271,11 @@ function ShareForm() {
         trouble: null,
         copying: 'idle',
         stopping: false,
+        canTeam: firebaseAuth().available,
+        teamReady: Boolean(firebaseAuth().current()?.hd),
+        mode,
+        teamTitle,
+        teamDays,
       })
     })
     return () => {
@@ -268,8 +338,43 @@ function ShareForm() {
     )
   }
 
+  const makeTeam = async (what: { title: string; days: 30 | 90 | 365 }) => {
+    const token = await firebaseAuth().idToken(true)
+    if (!token) {
+      setSheet((sheet) => ({ ...sheet, trouble: 'Sign in with a Google Workspace account to make a team link.' }))
+      return
+    }
+    setSheet((sheet) => ({ ...sheet, doing: 'sending', trouble: null }))
+    // The same packing as an anonymous link: the open diagram and every diagram its blocks open.
+    const packed = JSON.parse(useDiagrams.getState().toTeamJson()) as unknown
+    const id = newShareId()
+    const made = await sendTeamShare(id, { title: what.title, days: what.days, diagram: packed }, token)
+    setSheet((sheet) =>
+      made.ok
+        ? {
+            ...sheet,
+            doing: 'nothing',
+            // A team link has no key after `#`.
+            link: { url: linkTo(window.location.href, { id, key: null }), until: made.value.expiresAt, changed: false },
+            trouble: null,
+          }
+        : {
+            ...sheet,
+            doing: 'nothing',
+            trouble:
+              made.reason === 'word'
+                ? 'Your sign-in is too old for a team link. Sign in again, then try once more.'
+                : whyNot(made.reason, 'link'),
+          },
+    )
+  }
+
   const actions: ShareActions = {
-    make: () => void make(),
+    make: () => void (mode === 'team' ? makeTeam({ title: teamTitle || 'Team link', days: teamDays }) : make()),
+    makeTeam: (what) => void makeTeam(what),
+    setMode,
+    setTeamTitle: (title) => setTeamTitle(title),
+    setTeamDays: (days) => setTeamDays(days),
     copy: () => void copy(),
     askToStop: () => setSheet((sheet) => ({ ...sheet, stopping: true, trouble: null })),
     keep: () => setSheet((sheet) => ({ ...sheet, stopping: false })),

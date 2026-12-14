@@ -6,7 +6,8 @@ import { warmDrive } from '../io/files/driveProvider.ts'
 import { fileOf, forgetFile, noteFile } from '../io/files/links.ts'
 import { providerOf } from '../io/files/providers.ts'
 import type { FileProvider, FileRef, Problem, ProviderId, SaveAsOptions } from '../io/files/types.ts'
-import { endShare, fetchShare, linkTo, newShareId, newShareWord, sendShare, whyNot } from '../io/share.ts'
+import { endShare, fetchShare, fetchTeamShare, linkTo, newShareId, newShareWord, sendShare, whyNot } from '../io/share.ts'
+import { firebaseAuth } from '../io/firebaseAuth.ts'
 import type { Refusal, SharedLink } from '../io/share.ts'
 import { seal, unseal } from '../io/shareCrypto.ts'
 import { SHARE_MAX_BYTES } from '../io/shareProtocol.ts'
@@ -121,7 +122,9 @@ export type DiagramsState = Start & {
   /** What would be shared now: a mark of it, which changes with the diagram, and how large it is in bytes. */
   toShare: () => { of: string; size: number }
   /** Opens what a shared link holds, as new diagrams, and then calls `clear`: the link is taken out of the page's address. */
-  openShared: (link: SharedLink, clear: () => void) => Promise<void>
+  openShared: (link: SharedLink | { id: string; key: null }, clear: () => void) => Promise<void>
+  /** The open diagram and what it opens, as JSON — the same thing an anonymous link seals. */
+  toTeamJson: () => string
 }
 
 /** The storage the diagrams are kept in. Swapped for a stand-in by tests. */
@@ -672,8 +675,49 @@ export function createDiagramsState(): DiagramsState {
       return { ok: true }
     },
 
+    // The same packing as a downloaded file: one model alone, or several with their names.
+    toTeamJson: () => bundleText(linkedDiagrams(settled(), current().id)),
+
     openShared: async (link, clear) => {
       // Each is said here, where the person is waiting for a diagram: nothing else can say why none came.
+      if (link.key === null) {
+        const token = await firebaseAuth().idToken()
+        if (!token) {
+          // The link stays in the address: sign in, then the same open is tried again.
+          useUi.getState().toast('error', 'Sign in to open this team link.', {
+            stays: true,
+            action: {
+              label: 'Sign in',
+              run: () => {
+                void firebaseAuth().signInWithGoogle().then(async (who) => {
+                  if (!who) return
+                  await useDiagrams.getState().openShared(link, clear)
+                })
+              },
+            },
+          })
+          return
+        }
+        const fetched = await fetchTeamShare(link.id, token)
+        if (!fetched.ok) {
+          useUi.getState().toast(
+            'error',
+            fetched.reason === 'word'
+              ? 'Your sign-in is too old for this team link. Sign in again to open it.'
+              : whyNot(fetched.reason, 'open'),
+          )
+          return
+        }
+        const result = await importDiagram(JSON.stringify(fetched.value.diagram))
+        if (!result.ok) {
+          useUi.getState().toast('error', 'What was shared is not a diagram this app can open. Nothing was changed.', { detail: result.errors.slice(0, 4).join('\n') })
+          return
+        }
+        const title = result.name || UNTITLED_DIAGRAM
+        tellOpened(title, await importMany(result, title, ' from a shared link'), result)
+        clear()
+        return
+      }
       const fetched = await fetchShare(link.id)
       if (!fetched.ok) {
         useUi.getState().toast('error', whyNot(fetched.reason, 'open'))

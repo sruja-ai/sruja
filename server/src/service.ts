@@ -154,8 +154,9 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
     return reply(204, allowed)
   }
   if (request.method !== 'PUT') return reply(404, allowed, { error: 'unknown' })
-  // A team link lives in Firestore, not in the bucket. An anonymous put must not replace it.
-  if (record) return reply(403, allowed, { error: 'word' })
+  // A team link lives in Firestore, not in the bucket. An anonymous put must not replace it. An owned anonymous
+  // link may also have a `mode: 'link'` record for My links; that one is still sealed and replaceable by the word.
+  if (isTeam) return reply(403, allowed, { error: 'word' })
 
   const from = env.clientAddress(request)
   // One account and one address are both counted on a put, so a signed-in user cannot walk around the per-address limit.

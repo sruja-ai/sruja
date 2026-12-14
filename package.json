@@ -32,6 +32,7 @@
     "@xyflow/react": "^13.0.3",
     "ajv": "^8.20.0",
     "elkjs": "^0.12.2",
+    "firebase": "^13.5.0",
     "lucide-react": "^1.87.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

@@ -43,8 +43,8 @@ describe('the link of a share', () => {
     expect(sharedLinkIn(`#k=${KEY}&s=${ID}`)).toEqual({ id: ID, key: KEY })
   })
 
-  it('is not found in an address with something else there, or with a share that is not whole', () => {
-    for (const hash of ['', '#', '#old', `#s=${ID}`, `#k=${KEY}`, `#s=short&k=${KEY}`, `#s=${ID}&k=short`, `#s=${ID}&k=${KEY}more`]) {
+  it('is not found in an address with something else there, or with a share that is not whole. A team id alone is whole', () => {
+    for (const hash of ['', '#', '#old', `#k=${KEY}`, `#s=short&k=${KEY}`, `#s=${ID}&k=short`, `#s=${ID}&k=${KEY}more`, '#s=short']) {
       expect(sharedLinkIn(hash), hash).toBeNull()
     }
   })

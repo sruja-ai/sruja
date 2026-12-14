@@ -42,18 +42,27 @@ export const newShareId = (): string => freshLinkText(12)
 /** A new word for a share: thirty-two bytes, kept in this browser and sent only to the service. */
 export const newShareWord = (): string => freshLinkText(32)
 
-/** The link for a share: this page, with the share and its key after the #. Whatever followed the # is replaced. */
-export function linkTo(page: string, share: SharedLink): string {
+/**
+ * The link for a share: this page, with the share and its key after the #. A team link has no key: the server can read
+ * it. Whatever followed the # is replaced.
+ */
+export function linkTo(page: string, share: { id: string; key: string | null }): string {
   const { origin, pathname, search } = new URL(page)
-  return `${origin}${pathname}${search}#s=${share.id}&k=${share.key}`
+  return share.key ? `${origin}${pathname}${search}#s=${share.id}&k=${share.key}` : `${origin}${pathname}${search}#s=${share.id}`
 }
 
+/** What a page's address names after its #: sealed (`key` set) or team (`key` null). */
+export type OpenedLink = SharedLink | { id: string; key: null }
+
 /** The share a page's address names after its #, or null where it names none or one that is not whole. */
-export function sharedLinkIn(hash: string): SharedLink | null {
+export function sharedLinkIn(hash: string): OpenedLink | null {
   const asked = new URLSearchParams(hash.replace(/^#/, ''))
   const id = asked.get('s')
   const key = asked.get('k')
-  return id && key && SHARE_ID.test(id) && KEY_AS_LINK.test(key) ? { id, key } : null
+  if (!id || !SHARE_ID.test(id)) return null
+  // A team link is `#s=<id>` with no `k`.
+  if (key === null || key === '') return { id, key: null }
+  return KEY_AS_LINK.test(key) ? { id, key } : null
 }
 
 /** How the service says it kept or gave nothing. With `no-answer` nothing did; with `bad-answer` something did that will not read. */
@@ -68,6 +77,8 @@ export type Reply<T> = { ok: true; value: T } | { ok: false; reason: Refusal }
  * one that was being stopped. It is said in the words of what happened, and of what to do next.
  */
 export function whyNot(reason: Refusal, about: 'link' | 'open' | 'stop'): string {
+  if (reason === 'team') return 'This team link is for one Workspace. Sign in with that account to open it.'
+  if (reason === 'word' && about === 'open') return 'Your sign-in is too old for this team link. Sign in again to open it.'
   switch (reason) {
     case 'none':
       return about === 'open' ? 'This link opens nothing. The share may have run out, or been stopped.' : 'There was no share left to take away.'
@@ -87,8 +98,6 @@ export function whyNot(reason: Refusal, about: 'link' | 'open' | 'stop'): string
       return 'The share service is not set up completely. Whoever runs it needs to look at it.'
     case 'origin':
       return 'This page is not one the share service takes from.'
-    case 'team':
-      return 'This link is for the team it was made for. Open it while signed in to that Workspace, or ask for a link anyone can open.'
     default:
       return `The share service answered in a way this app cannot read. ${about === 'link' ? 'Nothing was kept' : 'Try again in a moment'}.`
   }
@@ -171,7 +180,9 @@ export async function endShare(id: string, word: string): Promise<Reply<undefine
   // Gone is what was wanted, so a share that is not there is as good as one taken away now.
   if (response.status === 404) return { ok: true, value: undefined }
   return response.ok ? { ok: true, value: undefined } : { ok: false, reason: await refusal(response) }
-}/** A team link: stored so signed-in teammates can open it. The server can read it; that is the mode. */
+}
+
+/** A team link: stored so signed-in teammates can open it. The server can read it; that is the mode. */
 export type TeamShare = {
   title: string
   days?: 30 | 90 | 365
@@ -226,4 +237,25 @@ export async function startShareSession(idToken: string, googleIdToken: string):
   const body = (await response.json().catch(() => null)) as { uid?: string; hd?: string | null; error?: Refusal } | null
   if (!response.ok || !body?.uid) return { ok: false, reason: body?.error ?? 'bad-answer' }
   return { ok: true, value: { uid: body.uid, hd: body.hd ?? null } }
+}
+
+
+export type MyShare = { id: string; title: string; mode: 'link' | 'team'; expiresAt: string; updatedAt: string }
+
+/** The shares this Firebase user made, on any device. Live ones only; list fields, never a diagram body. */
+export async function listMyShares(idToken: string): Promise<Reply<MyShare[]>> {
+  const response = await ask('/me/shares', { method: 'GET', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_ASK)
+  if (typeof response === 'string') return { ok: false, reason: response }
+  if (!response.ok) return { ok: false, reason: await refusal(response) }
+  const body = (await response.json().catch(() => null)) as { shares?: MyShare[] } | null
+  return Array.isArray(body?.shares) ? { ok: true, value: body.shares } : { ok: false, reason: 'bad-answer' }
+}
+
+
+/** Stops an owned share by Firebase identity, without its word. */
+export async function endOwnedShare(id: string, idToken: string): Promise<Reply<undefined>> {
+  const response = await ask(sharePath(id), { method: 'DELETE', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_READ)
+  if (typeof response === 'string') return { ok: false, reason: response }
+  if (response.status === 404) return { ok: true, value: undefined }
+  return response.ok ? { ok: true, value: undefined } : { ok: false, reason: await refusal(response) }
 }
