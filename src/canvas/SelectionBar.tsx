@@ -9,6 +9,7 @@ import {
   AlignVerticalSpaceAround,
   Group,
   SquareStack,
+  WandSparkles,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { Align, Spread } from '../model/arrange.ts'
@@ -66,6 +67,11 @@ export function SelectionBar() {
       {/* A busy area becomes one group that opens a diagram of its own, where its blocks keep their places. */}
       <IconButton label="Move what is selected to a new diagram. A group that opens it takes its place here." onClick={() => useUi.getState().setDetail({ kind: 'move', blocks: selected })}>
         <SquareStack size={16} />
+      </IconButton>
+      <span className="selection-bar__divider" />
+      {/* Laying what is selected out along their connections (spec 09): the sheet says what will move before anything does. */}
+      <IconButton label="Tidy what is selected. The sheet says what will move before anything does." onClick={() => useUi.getState().setTidying(true)}>
+        <WandSparkles size={16} />
       </IconButton>
     </div>
   )

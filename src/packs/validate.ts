@@ -46,6 +46,9 @@ function checkEntry(value: unknown, where: string, errors: string[]): void {
   for (const key of ['type', 'label', 'colour', 'category'] as const) text(value[key], `${where}.${key}`, errors)
   if (value.extends !== undefined) text(value.extends, `${where}.extends`, errors)
   if (value.summary !== undefined) text(value.summary, `${where}.summary`, errors)
+  if (value.docs !== undefined && !(isText(value.docs) && /^https:\/\/[^\s]+\.[^\s]+/.test(value.docs))) {
+    errors.push(`${where}.docs: must be an address of the web, beginning "https://"`)
+  }
   if (value.defaults !== undefined && !isRecord(value.defaults)) errors.push(`${where}.defaults: must be an object`)
   checkFields(value.props, `${where}.props`, errors)
 }

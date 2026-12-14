@@ -6,6 +6,7 @@ import { counted } from '../model/notes.ts'
 import { overlapsOf } from '../model/overlaps.ts'
 import { starters } from '../packs/gcpDataLake/starters.ts'
 import { dropIn } from './starters.ts'
+import { askedKey, mergeFindings } from '../rules/engine.ts'
 import { findingKey } from '../rules/types.ts'
 import { HISTORY_LIMIT } from './history.ts'
 import { createInitialState, useDiagram } from './store.ts'
@@ -158,6 +159,81 @@ describe('the diagram store', () => {
     now().undo()
     expect(now().model.nodes.map((n) => n.id)).toEqual(['svc1', 'db1'])
     expect(now().model.edges.map((e) => e.id)).toEqual(['e1'])
+  })
+
+  it('counts a question answered with a comment as no longer asked, and undo brings it back', () => {
+    now().addBlock('service', { x: 0, y: 0 })
+    now().addBlock('database', { x: 320, y: 0 })
+    now().addConnection('svc1', 'db1')
+    const asked = mergeFindings(now().findings)[0]!
+    const before = now().findings.map((f) => findingKey(f))
+
+    now().addComment(askedKey(asked), 'Asha', 'Because upstream retries cover it.')
+
+    expect(now().findings.map((f) => findingKey(f))).toEqual(before.filter((key) => !asked.findings.map(findingKey).includes(key)))
+
+    // The card knows the answer it shows, and takes that comment away by its id.
+    const answer = now().model.comments?.find((comment) => comment.target === askedKey(asked))
+    if (!answer) throw new Error('The answer was not kept.')
+    now().removeComment(answer.id)
+    expect(now().findings.map((f) => findingKey(f))).toEqual(before)
+  })
+
+  it('runs the rules and fills the palette with the blocks the drawing defines', async () => {
+    const defined = { ...now().model, blocks: [{ type: 'paymentService', label: 'Payment service', colour: '#4F6BED', category: 'Payments', extends: 'service', defaults: { instances: 1 } }] }
+    await now().open(defined)
+    now().addBlock('paymentService', { x: 0, y: 0 })
+    const balancer = now().addBlock('load-balancer', { x: 320, y: 0 })
+    now().addConnection(balancer, 'svc1')
+
+    // A block of the drawing's own kind is asked what the kind it extends is asked.
+    expect(now().findings.map((f) => f.ruleId)).toContain('core-single-instance-service')
+    expect(now().packs.some((pack) => pack.id === 'custom')).toBe(true)
+    // And the file still carries the packs it was drawn with, not the one made up for it.
+    expect(now().model.packs).toEqual([{ id: 'core', version: expect.any(String) }])
+  })
+
+  it('tidies the drawing in one undo step, and leaves a locked block where it was', async () => {
+    now().addBlock('load-balancer', { x: 0, y: 0 })
+    now().addBlock('service', { x: 40, y: 40 })
+    now().addBlock('database', { x: 80, y: 80 })
+    now().addConnection('svc1', 'db1')
+    now().addConnection('lb1', 'svc1')
+    now().updateBlock('db1', { locked: true })
+    const before = now().model.layout['db1']
+    const steps = now().history.past.length
+
+    await now().tidy('right')
+
+    expect(now().model.layout['db1']).toEqual(before)
+    expect(now().history.past.length).toBe(steps + 1)
+    const svc = now().model.layout['svc1']!
+    expect(svc.x).not.toBe(40) // it moved
+    expect(now().findings.length).toBeGreaterThan(0) // the rules still read it
+    now().undo()
+    expect(now().model.layout['svc1']).toEqual({ x: 40, y: 40, w: 200, h: 64 })
+  })
+
+  it('adds, changes and takes away a comment, one undo step each', () => {
+    now().addBlock('database', { x: 0, y: 0 })
+
+    const steps = now().history.past.length
+    now().addComment('db1', 'Asha', 'Do we need a read replica before launch?')
+    expect(now().model.comments).toEqual([{ id: 'c1', target: 'db1', author: 'Asha', at: now().model.comments?.[0]?.at, text: 'Do we need a read replica before launch?' }])
+    expect(now().history.past.length).toBe(steps + 1)
+
+    now().updateComment('c1', 'The vendor guarantees failover, so no.')
+    expect(now().model.comments?.[0]?.text).toBe('The vendor guarantees failover, so no.')
+    expect(now().history.past.length).toBe(steps + 2)
+
+    now().removeComment('c1')
+    expect('comments' in now().model).toBe(false)
+    expect(now().history.past.length).toBe(steps + 3)
+
+    now().undo()
+    now().undo()
+    now().undo()
+    expect('comments' in now().model).toBe(false)
   })
 
   it('undoes and redoes putting a question aside', () => {
@@ -897,5 +973,28 @@ describe('a note in the store', () => {
     now().addBlock('service', { x: 400, y: 0 })
 
     expect(counted(now().model.nodes)).toEqual({ blocks: 1, notes: 1 })
+  })
+})
+
+describe('the level of the diagram', () => {
+  it('is set as one change, and taken away as one', async () => {
+    useDiagram.setState(createInitialState(), true)
+    await useDiagram.getState().open(model([node('svc1', 'service'), node('db1', 'database')], []))
+
+    useDiagram.getState().setLevel('containers')
+    expect(useDiagram.getState().model.level).toBe('containers')
+
+    useDiagram.getState().setLevel(undefined)
+    expect('level' in useDiagram.getState().model).toBe(false)
+  })
+
+  it('can be stepped back through the undo', async () => {
+    useDiagram.setState(createInitialState(), true)
+    await useDiagram.getState().open(model([node('svc1', 'service')], []))
+
+    useDiagram.getState().setLevel('components')
+    useDiagram.getState().undo()
+
+    expect('level' in useDiagram.getState().model).toBe(false)
   })
 })

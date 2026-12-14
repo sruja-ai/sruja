@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { removeElements } from './ops.ts'
 import type { Flow, Model, Step } from './types.ts'
+import { core } from '../packs/core/manifest.ts'
 import { addFlow, addStep, duplicateFlow, flowsOf, intoStep, moveStep, readFlows, removeFlow, removeStep, renameFlow, repointBlocks, stepsOf, updateStep, whatIfStep } from './flows.ts'
 
 const hop = (id: string, edgeId: string): Step => ({ id, type: 'message', caption: 'A calls B', edge: edgeId })
@@ -365,5 +366,54 @@ describe('a step when what it names is now another block', () => {
     // A diagram with no scenarios at all is given back as it is.
     const bare = drawn()
     expect(repointBlocks(bare, new Map([['web', 'zone']]))).toBe(bare)
+  })
+})
+
+describe('the other drafts of what goes wrong from a step', () => {
+  const cacheDrawn = (): Model =>
+    model([node('web', 'client'), node('api', 'service'), node('db', 'database'), node('cache', 'cache')], [
+      edge('web', 'api'),
+      edge('api', 'db'),
+      edge('api', 'cache', { interaction: 'reads' }),
+    ])
+  const queued = (): Model =>
+    model([node('api', 'service'), node('queue', 'queue')], [edge('api', 'queue', { interaction: 'sends' })])
+
+  it('drafts a slow call for a step that travels a connection', () => {
+    expect(whatIfStep(cacheDrawn(), hop('s2', 'api->db'), 'is-slow', [core])).toEqual({
+      type: 'timeout',
+      caption: 'The call from api to db is slow.',
+      edge: 'api->db',
+    })
+    expect(whatIfStep(cacheDrawn(), note('s1'), 'is-slow', [core])).toBeUndefined()
+  })
+
+  it('drafts a cache with nothing in it, where the step reaches a block that reads one', () => {
+    expect(whatIfStep(cacheDrawn(), hop('s2', 'api->db'), 'cache-misses', [core])).toEqual({
+      type: 'fallback',
+      caption: 'The cache has nothing for api, so it asks the store.',
+      nodes: ['cache'],
+    })
+    // Nothing beside the block the flow is on: no cache to miss.
+    expect(whatIfStep(drawn(), hop('s2', 'api->db'), 'cache-misses', [core])).toBeUndefined()
+  })
+
+  it('drafts messages piling up on a queue the flow hands work to', () => {
+    expect(whatIfStep(queued(), hop('s1', 'api->queue'), 'messages-pile-up', [core])).toEqual({
+      type: 'note',
+      caption: 'Messages pile up on queue, and the work waits.',
+      nodes: ['queue'],
+    })
+    expect(whatIfStep(drawn(), hop('s2', 'api->db'), 'messages-pile-up', [core])).toBeUndefined()
+  })
+
+  it('drafts ten times the traffic where the flow starts, and nothing later on', () => {
+    expect(whatIfStep(cacheDrawn(), { id: 's1', type: 'intro', caption: 'A user opens the site.', nodes: ['web'] }, 'traffic-x10', [core])).toEqual({
+      type: 'note',
+      caption: 'Ten times the traffic arrives at web.',
+      nodes: ['web'],
+    })
+    // A step reached from another block is not where traffic comes in.
+    expect(whatIfStep(cacheDrawn(), hop('s2', 'api->db'), 'traffic-x10', [core])).toBeUndefined()
   })
 })

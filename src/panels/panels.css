@@ -85,6 +85,11 @@
   color: var(--ink-500);
 }
 
+/* The level of the diagram, set with nothing selected (spec 12), takes the width of the panel. */
+.empty-state__field {
+  width: 100%;
+}
+
 .empty-state__icon {
   width: var(--space-36);
   height: var(--space-36);
@@ -422,6 +427,157 @@ select.text-input {
   flex: none;
   margin-top: var(--space-2);
   color: var(--info);
+}
+
+/* The page of the provider that names a block, shown as a way to check what the block says (spec 13). */
+.form__docs {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-top: var(--space-2);
+  font-size: var(--text-s);
+  color: var(--accent);
+}
+
+.form__docs svg {
+  flex: none;
+}
+
+/* The drawing checked against policies (spec 04): the policies to choose from, then what each covers. */
+.policy {
+  display: grid;
+  gap: var(--space-12);
+}
+
+.policy__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--space-8);
+}
+
+.policy__pick {
+  padding: var(--space-8);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+}
+
+.policy__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.policy__name {
+  font-weight: var(--weight-semibold);
+  color: var(--ink-900);
+}
+
+.policy__meta {
+  margin-left: auto;
+  font-size: var(--text-s);
+  color: var(--ink-500);
+}
+
+.policy__about {
+  margin: var(--space-4) 0 0;
+  font-size: var(--text-m);
+  line-height: var(--leading-body);
+  color: var(--ink-700);
+}
+
+.policy__source {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-s);
+  color: var(--ink-500);
+}
+
+.policy__import {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.policy__fetch {
+  display: flex;
+  gap: var(--space-8);
+}
+
+.policy__fetch .text-input {
+  flex: 1;
+}
+
+.policy__said {
+  margin: 0;
+  font-size: var(--text-s);
+  color: var(--ink-500);
+}
+
+.policy__said--wrong {
+  color: var(--warn);
+}
+
+.policy__result {
+  display: grid;
+  gap: var(--space-8);
+  padding-top: var(--space-8);
+  border-top: 1px solid var(--line);
+}
+
+.policy__heading {
+  margin: 0;
+  font-size: var(--text-l);
+}
+
+.policy__coverage {
+  margin: 0;
+  font-size: var(--text-m);
+  color: var(--ink-700);
+}
+
+.policy__question {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-8);
+  border-left: 2px solid var(--accent);
+  background: var(--panel-quiet);
+  border-radius: 0 var(--radius-m) var(--radius-m) 0;
+}
+
+.policy__asked,
+.policy__why,
+.policy__fix {
+  margin: 0;
+  font-size: var(--text-m);
+  line-height: var(--leading-body);
+  color: var(--ink-900);
+}
+
+.policy__why,
+.policy__fix {
+  color: var(--ink-500);
+}
+
+.policy__set-aside {
+  display: flex;
+  gap: var(--space-8);
+}
+
+.policy__set-aside .text-input {
+  flex: 1;
+}
+
+.policy__aside-heading {
+  margin: 0;
+  font-size: var(--text-s);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-500);
+}
+
+.policy__aside-row {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-s);
+  color: var(--ink-500);
 }
 
 .form__notice.is-warning {
@@ -1876,6 +2032,29 @@ select.text-input {
   user-select: text;
 }
 
+/* The scenario drawn as a sequence (spec 12): the picture of lifelines over the Mermaid of it. */
+.sequence {
+  display: grid;
+  gap: var(--space-12);
+}
+
+.sequence__picture {
+  margin: 0;
+  display: grid;
+  place-items: center;
+  min-height: 160px;
+  padding: var(--space-8);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--canvas);
+  overflow: auto;
+}
+
+.sequence__picture img {
+  display: block;
+  max-width: 100%;
+}
+
 .export__note {
   min-width: 0;
   font-size: var(--text-m);
@@ -1968,4 +2147,306 @@ select.text-input {
   .present__tick--end {
     min-width: var(--space-44);
   }
+}
+
+/* ---------- Comments, at the end of what a block or a connection says about itself ---------- */
+
+.comments {
+  margin-top: var(--space-12);
+  padding-top: var(--space-12);
+  border-top: 1px solid var(--line);
+}
+
+.comments__heading {
+  margin: 0 0 var(--space-8);
+  font-size: var(--text-s);
+  font-weight: var(--weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-500);
+}
+
+.comments__list {
+  list-style: none;
+  margin: 0 0 var(--space-10);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+
+.comments__row {
+  padding: var(--space-8);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--panel-quiet);
+}
+
+.comments__meta {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  margin-bottom: var(--space-4);
+}
+
+.comments__author {
+  font-weight: var(--weight-semibold);
+  font-size: var(--text-s);
+}
+
+.comments__when {
+  font-size: var(--text-xs);
+  color: var(--ink-500);
+}
+
+.comments__words {
+  margin: 0;
+  font-size: var(--text-s);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.comments__actions {
+  display: flex;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.comments__add {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+/* ---------- Answers to questions, and the form that gives them ---------- */
+
+/* The Answer button stands beside the one that puts a question aside. */
+.finding__action--answer {
+  right: calc(var(--space-8) + var(--control-s) + var(--space-4));
+}
+
+.finding__answer {
+  margin: var(--space-8) 0 0;
+  padding: var(--space-8);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--panel-quiet);
+}
+
+.finding__answer-words {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-s);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.finding__answer-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  margin-top: var(--space-8);
+}
+
+.review__aside-heading {
+  margin: 0 0 var(--space-8);
+  font-size: var(--text-s);
+  font-weight: var(--weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-500);
+}
+
+/* ---------- Comparing two designs (story 7) ---------- */
+
+.compare__picker {
+  list-style: none;
+  margin: 0 0 var(--space-12);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.compare__choice {
+  width: 100%;
+  padding: var(--space-8) var(--space-10);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--panel);
+  text-align: left;
+  font-size: var(--text-s);
+}
+
+.compare__choice.is-picked,
+.compare__choice:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.compare__result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  margin-top: var(--space-12);
+}
+
+.compare__group-title {
+  margin: 0 0 var(--space-6);
+  font-size: var(--text-s);
+  font-weight: var(--weight-semibold);
+}
+
+.compare__group-count {
+  font-weight: var(--weight-regular);
+  color: var(--ink-500);
+}
+
+.compare__empty {
+  margin: 0;
+  font-size: var(--text-s);
+  color: var(--ink-500);
+}
+
+.compare__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.compare__row {
+  display: flex;
+  gap: var(--space-8);
+  font-size: var(--text-s);
+}
+
+.compare__severity {
+  flex: none;
+  font-weight: var(--weight-semibold);
+}
+
+.compare__severity.is-high {
+  color: var(--high);
+}
+
+.compare__severity.is-warn {
+  color: var(--warn);
+}
+
+.compare__severity.is-info {
+  color: var(--info);
+}
+
+.compare__about {
+  color: var(--ink-500);
+}
+
+/* ---------- The sheet before anything is tidied (spec 09) ---------- */
+
+.tidy__directions {
+  border: none;
+  margin: 0 0 var(--space-12);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.tidy__direction {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: baseline;
+  gap: var(--space-8);
+}
+
+.tidy__direction-label {
+  font-weight: var(--weight-medium);
+}
+
+.tidy__direction-hint {
+  font-size: var(--text-s);
+  color: var(--ink-500);
+}
+
+/* ---------- A system described in words ---------- */
+
+.describe__outline {
+  width: 100%;
+  font-family: var(--mono, monospace);
+  font-size: var(--text-s);
+  line-height: var(--leading-body);
+}
+
+/* ---------- The block types a drawing defines (spec 10) ---------- */
+
+.custom-blocks__list {
+  list-style: none;
+  margin: 0 0 var(--space-12);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.custom-blocks__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-6) var(--space-8);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  flex-wrap: wrap;
+}
+
+.custom-blocks__swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-s);
+  flex: none;
+}
+
+.custom-blocks__name {
+  font-weight: var(--weight-medium);
+}
+
+.custom-blocks__kind {
+  font-size: var(--text-s);
+  color: var(--ink-500);
+}
+
+.custom-blocks__actions {
+  display: flex;
+  gap: var(--space-4);
+  margin-left: auto;
+}
+
+.custom-blocks__ask {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  width: 100%;
+  font-size: var(--text-s);
+}
+
+.custom-blocks__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+
+.custom-blocks__prop {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-8);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+}
+
+.custom-blocks__save {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
 }

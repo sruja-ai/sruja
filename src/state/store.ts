@@ -3,8 +3,12 @@ import { copyOf } from '../model/clipboard.ts'
 import type { Clipboard, Pasted } from '../model/clipboard.ts'
 import { pasted } from '../model/clipboard.ts'
 import type { Layer, Model, Props, Step } from '../model/types.ts'
+import type { DiagramLevel } from '../model/levels.ts'
 import { emptyModel, idPrefix, nextId } from '../model/defaults.ts'
 import * as ops from '../model/ops.ts'
+import { tidyDiagram } from '../model/tidy.ts'
+import type { TidyDirection } from '../model/tidy.ts'
+import type { PaletteEntry } from '../packs/types.ts'
 import { alignBlocks, distributeBlocks, orderBlocks, setLocked } from '../model/arrange.ts'
 import { absoluteOf, canJoin, descendants, dropNode, groupSelection, storedOf } from '../model/groups.ts'
 import { NOTE_TYPE, isNote } from '../model/notes.ts'
@@ -17,7 +21,8 @@ import type { Align, Order, Spread } from '../model/arrange.ts'
 import { moveBlocks, resizeBlock, updateBlocks, updateConnections } from '../model/ops.ts'
 import type { BlockPatch, EdgePatch, Move, Point, Size } from '../model/ops.ts'
 import type { Finding } from '../rules/types.ts'
-import { runRules } from '../rules/engine.ts'
+import { askedKey, mergeFindings, runRules } from '../rules/engine.ts'
+import { findingKey } from '../rules/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { besidesCore, packRegistry } from '../packs/registry.ts'
 import type { Registry } from '../packs/registry.ts'
@@ -57,6 +62,18 @@ export type DiagramState = {
   removeWithContents: (nodeIds: readonly string[], edgeIds: readonly string[]) => void
   /** Puts a question aside or brings it back. A question asked of several blocks can be put aside whole. */
   setDismissed: (key: string | readonly string[], dismissed: boolean) => void
+  setDismissalNote: (key: string, note: string) => void
+  /** The level the diagram is drawn at, from C4 (spec 12). None of them: it is taken away. */
+  setLevel: (level: DiagramLevel | undefined) => void
+  addComment: (target: string, author: string, text: string, at?: string) => void
+  /** Lays the drawing out when the person asks for it (spec 09). One undo step. With a selection, only what is selected is laid out. */
+  tidy: (direction: TidyDirection, only?: readonly string[]) => Promise<void>
+  /** Defines a block type in the drawing (spec 10). One undo step. Says what went wrong, if it did. */
+  defineBlockType: (entry: PaletteEntry) => string[]
+  /** Takes a block type away: its blocks become plain blocks of the kind they extended, or go with it. One undo step. */
+  removeBlockType: (type: string, withBlocks: 'plain' | 'blocks') => void
+  updateComment: (id: string, text: string) => void
+  removeComment: (id: string) => void
   /** Draws a new group round the blocks named, and selects the group. Only the outermost blocks go into it. */
   group: (ids: readonly string[]) => void
   /** Takes the groups named away and leaves their contents where they are, one level up. The selection is left as it is. */
@@ -135,7 +152,24 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
   // Which packs a diagram runs with follows from the list it carries, so it is worked out afresh every time a model is set.
   const shown = (model: Model) => {
     const { packs } = registry.activeFor(model.packs)
-    return { model, packs, findings: runRules(model, packs) }
+    // The block types the drawing defines are a pack of their own, so the panel, the search, the
+    // inspector and the rules read them as they read any pack. The file's own list of packs is not
+    // touched: the pack made up here lives in the store alone.
+    const made = model.blocks !== undefined && model.blocks.length > 0
+      ? [{ id: 'custom', name: 'Custom blocks', version: '1.0.0', description: 'Block types this drawing defines.', palette: model.blocks, rules: [] } as PackManifest]
+      : []
+    // The rules read the pack made up for the drawing's own block types, beside the packs of the file.
+    const findings = runRules(model, [...packs, ...made])
+    // A question answered with a comment (spec 15) is no longer asked: its answer sits on its card and beside its block,
+    // and taking the answer away asks it again. Each finding is known by the card the review groups it into.
+    const answered = new Set((model.comments ?? []).map((comment) => comment.target))
+    if (answered.size === 0) return { model, packs: [...packs, ...made], findings }
+    const cardOf = new Map<string, string>()
+    for (const asked of mergeFindings(findings)) {
+      const key = askedKey(asked)
+      for (const finding of asked.findings) cardOf.set(findingKey(finding), key)
+    }
+    return { model, packs: [...packs, ...made], findings: findings.filter((finding) => !answered.has(cardOf.get(findingKey(finding)) ?? '')) }
   }
 
   // Every lasting change goes through here: the earlier model goes into history, and the rules are asked again.
@@ -201,6 +235,35 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     removeElements: (nodeIds, edgeIds) => change((model) => ops.removeElements(model, nodeIds, edgeIds)),
     removeWithContents: (nodeIds, edgeIds) => change((model) => ops.removeElements(model, [...nodeIds, ...nodeIds.flatMap((id) => descendants(model, id))], edgeIds)),
     setDismissed: (key, dismissed) => change((model) => ops.setDismissed(model, key, dismissed)),
+    setDismissalNote: (key, note) => change((model) => ops.setDismissalNote(model, key, note)),
+    setLevel: (level) => change((model) => ops.setLevel(model, level)),
+    addComment: (target, author, text, at) => change((model) => ops.addComment(model, target, author, text, at)),
+    tidy: async (direction, only) => {
+      // The places are laid over the drawing as it is by the time the library answers, so nothing
+      // edited while it runs is lost. One that could not be made is said, and the drawing is left alone.
+      const before = useDiagram.getState().model
+      let tidied: Model
+      try {
+        tidied = await tidyDiagram(before, direction, only === undefined ? {} : { only })
+      } catch {
+        useUi.getState().toast('error', 'The drawing could not be laid out. Nothing moved.')
+        return
+      }
+      const now = useDiagram.getState().model
+      // A block taken away while the library ran leaves no position behind: only what is still in
+      // the drawing is laid in from the places it worked out.
+      const still = new Set(now.nodes.map((node) => node.id))
+      const places = Object.fromEntries(Object.entries(tidied.layout).filter(([id]) => still.has(id)))
+      commit({ ...now, layout: { ...now.layout, ...places } })
+    },
+    defineBlockType: (entry) => {
+      const { model, warnings } = ops.defineBlockType(useDiagram.getState().model, entry)
+      commit(model)
+      return warnings
+    },
+    removeBlockType: (type, withBlocks) => change((model) => ops.removeBlockType(model, type, withBlocks)),
+    updateComment: (id, text) => change((model) => ops.updateComment(model, id, text)),
+    removeComment: (id) => change((model) => ops.removeComment(model, id)),
     copy: (nodeIds) => copyOf(useDiagram.getState().model, nodeIds),
     paste: (clipboard, at) => {
       const state = useDiagram.getState()

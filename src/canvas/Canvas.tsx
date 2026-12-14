@@ -35,6 +35,7 @@ import { ContextMenu } from './ContextMenu.tsx'
 import { QuickAdd } from './QuickAdd.tsx'
 import { QuestionTip } from './QuestionTip.tsx'
 import { SelectionBar } from './SelectionBar.tsx'
+import { ToolHint } from './ToolHint.tsx'
 import { SelectionFrame } from './SelectionFrame.tsx'
 import { connectClick } from './connectTool.ts'
 import { centreOfView, fitViewNow, FIT_ROOM, followFromOpening, fullyOnScreen, keepWhole, openSample, putViewBack, roomFor, showMoved, STEP_VIEW, START_VIEW, WHOLE_VIEW, withFootRoom, ZOOM_LIMITS } from './focus.ts'
@@ -120,6 +121,8 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       lit: spot?.lit,
       down: spot?.down,
       travelling: spot?.travelling,
+      // Which step is on show, so a connection's motion is begun again each time the step changes.
+      playing: spot ? (stage?.frame.step?.id ?? null) : null,
     }
   }, [model, layerFocus, stage])
   // What sits on top of something else is outlined, so it can be found and moved.
@@ -137,7 +140,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
     [model, pickedNodes, asked, marks, overlapping, packs],
   )
   const edges = useMemo(
-    () => toFlowEdges(model, pickedEdges, { dimmed: marks.edges, travelling: marks.travelling }, routes, asked),
+    () => toFlowEdges(model, pickedEdges, { dimmed: marks.edges, travelling: marks.travelling, playing: marks.playing }, routes, asked),
     [model, pickedEdges, marks, routes, asked],
   )
   // The words on the connections, and the piece of the canvas they may be cut out of the lines in.
@@ -522,6 +525,8 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       {recording && <RecordingBanner />}
       {/* The questions of a badge are listed beside it, over everything on the canvas. A talk shows the diagram and nothing else. */}
       {!presenting && <QuestionTip />}
+      {/* What the tool in use does next, floating over the canvas: the line under it keeps its one row. */}
+      {presenting ? null : <ToolHint />}
       {/* The way into a talk is on the canvas, but not while an audience is watching or a scenario is being recorded. */}
       {!presenting && !recording && <PlayButton />}
     </div>
@@ -596,6 +601,9 @@ export function EmptyCanvas() {
         }}
       >
         Load an example
+      </button>
+      <button type="button" className="button" onClick={() => useUi.getState().setDescribing(true)}>
+        Describe your system
       </button>
       {!paletteOpen && (
         <div className="canvas-empty__starters">

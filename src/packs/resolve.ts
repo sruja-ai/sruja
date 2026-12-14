@@ -86,6 +86,21 @@ export function suggestionsFor(packs: readonly PackManifest[], type: string): Ne
       seen.interaction ??= interaction
     } else found.set(to, { type: to, weight, reasons: [reason], ...(interaction === undefined ? {} : { interaction }) })
   }
+  // A block the drawing defines as a kind of another is offered wherever that other is offered: a
+  // payment service sits in the list beside the service it extends. The drawing's own types only —
+  // a pack's kinds of a block are offered where the pack says, not everywhere their base is.
+  for (const entry of packs.filter((pack) => pack.id === 'custom').flatMap((pack) => pack.palette ?? [])) {
+    if (entry.extends === undefined || !addable.has(entry.type) || !found.has(entry.extends)) continue
+    const said = found.get(entry.extends)!
+    const seen = found.get(entry.type)
+    if (seen) {
+      seen.weight += said.weight
+      for (const reason of said.reasons) if (!seen.reasons.includes(reason)) seen.reasons.push(reason)
+      seen.interaction ??= said.interaction
+    } else {
+      found.set(entry.type, { type: entry.type, weight: said.weight, reasons: said.reasons, ...(said.interaction === undefined ? {} : { interaction: said.interaction }) })
+    }
+  }
   return [...found.values()].toSorted((a, b) => b.weight - a.weight)
 }
 

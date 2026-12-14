@@ -9,8 +9,8 @@ import type { Flow, Model, Step, StepType } from './types.ts'
 /** The kinds of step that send a dot along a connection. A response sends it back the other way. */
 const TRAVELS = new Set<StepType>(['message', 'response', 'timeout', 'retry', 'fallback'])
 
-/** A connection a dot travels along while a step plays, and whether it travels back towards where it came from. */
-type Travel = { edge: string; back: boolean }
+/** How a dot travels along a connection while a step plays: there and back, stopping, trying again, or turning back at a breaker. */
+export type Travel = { edge: string; back: boolean; kind: 'call' | 'timeout' | 'retry' | 'breaker' }
 
 /** What is on screen for one step of a flow: what is lit, what is down, where a dot travels, and what is read. */
 export type Frame = {
@@ -75,7 +75,11 @@ export function frameOf(model: Pick<Model, 'flows' | 'nodes' | 'edges'>, flow: F
     if (!edge) continue
     lit.add(edge.from)
     lit.add(edge.to)
-    if (TRAVELS.has(part.type)) travelling.push({ edge: edge.id, back: part.type === 'response' })
+    if (TRAVELS.has(part.type)) {
+      // A timeout stops with its clock filling; a try again repeats; a fallback through a breaker turns back at once; everything else goes there and back.
+      const kind: Travel['kind'] = part.type === 'timeout' ? 'timeout' : part.type === 'retry' ? 'retry' : part.type === 'fallback' && edge.props.circuitBreaker === true ? 'breaker' : 'call'
+      travelling.push({ edge: edge.id, back: part.type === 'response', kind })
+    }
   }
 
   const actor = step.actor
@@ -108,13 +112,13 @@ export type Spot = {
   dimmedLinks: ReadonlySet<string>
   lit: ReadonlySet<string>
   down: ReadonlySet<string>
-  /** The connections a dot travels along, each with whether it goes back towards where it came from. */
-  travelling: ReadonlyMap<string, boolean>
+  /** The connections a dot travels along, each with how it travels: there and back, stopping, trying again, or turning back at a breaker. */
+  travelling: ReadonlyMap<string, Travel>
 }
 
 /** Works out what a frame asks of a diagram. When the whole diagram is shown, nothing is dimmed. */
 export function spotOf(model: Pick<Model, 'nodes' | 'edges'>, frame: Frame): Spot {
-  const travelling = new Map(frame.travelling.map((travel) => [travel.edge, travel.back]))
+  const travelling = new Map(frame.travelling.map((travel) => [travel.edge, travel]))
   if (frame.whole) return { dimmedBlocks: new Set(), dimmedLinks: new Set(), lit: frame.lit, down: frame.down, travelling }
 
   // A group is dimmed only when nothing inside it, or inside a group within it, is lit or down.

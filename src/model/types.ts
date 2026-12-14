@@ -1,3 +1,5 @@
+import type { PaletteEntry } from '../packs/types.ts'
+import type { DiagramLevel } from './levels.ts'
 /** A value that can live in the JSON file. */
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
 
@@ -64,6 +66,17 @@ export type Layer = { id: string; name: string; order: number; orientation: Laye
  * A key this version does not know is kept as it is, so a file written by a newer version loses
  * nothing here. That is also why a misspelt key is not a type error: the index signature allows it.
  */
+/** A comment pinned to something in the drawing: at most 500 words of it, with who wrote it and when. */
+export type Comment = {
+  id: string
+  /** What the comment is pinned to: a block's id, a connection's id, or a question's key. */
+  target: string
+  author: string
+  /** When it was written, as an ISO time. */
+  at: string
+  text: string
+}
+
 export type Model = {
   version: 1
   nodes: ModelNode[]
@@ -71,14 +84,22 @@ export type Model = {
   layout: Record<string, Layout>
   /** Dismissed findings, each written as "ruleId:targetId". */
   dismissed: string[]
+  /** Why each question was put aside, by the question's key. Left out until a reason is given. */
+  dismissalNotes?: Record<string, string>
   /** The packs the diagram was drawn with. Core is always active and comes first. */
   packs: PackRef[]
   /** The layers of the diagram, in the order their bands are drawn. Left out when there are none. */
   layers?: Layer[]
   /** The stories the diagram tells, step by step. Left out when there are none. */
   flows?: Flow[]
+  /** Words left beside the drawing, each pinned to a block, a connection or a question, with who wrote them and when. */
+  comments?: Comment[]
+  /** Block types this drawing defines, each a kind of a core type. Twenty at most. */
+  blocks?: PaletteEntry[]
   /** The id of the challenge the diagram was opened from. A version that does not know it keeps it as it is. */
   challenge?: string
+  /** The level the diagram is drawn at, from C4: the system in its surroundings, its containers, or the parts of one. Left out when it is none of them. */
+  level?: DiagramLevel
   [key: string]: unknown
 }
 

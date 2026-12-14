@@ -322,3 +322,19 @@ describe('extract', () => {
     expect(extract(busy(), ['nope'], made, from, [core])).toBeUndefined()
   })
 })
+
+describe('the level of a diagram begun for a block', () => {
+  const at = (level: Model['level']) => detailStart({ ...collector(), ...(level === undefined ? {} : { level }) }, 'sts', 'dparent', [core])
+
+  it('is the level below the one the diagram it comes from is drawn at', () => {
+    expect(at('containers').level).toBe('components')
+  })
+
+  it('is the component level when the diagram it comes from names no level', () => {
+    expect(at(undefined).level).toBe('components')
+  })
+
+  it('is none when the diagram it comes from is drawn at the component level: there is nothing below the parts of one process', () => {
+    expect('level' in at('components')).toBe(false)
+  })
+})

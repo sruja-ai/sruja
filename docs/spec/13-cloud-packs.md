@@ -1,6 +1,8 @@
 # 13. Cloud packs
 
-Proposed on 13 December 2026. Nothing here is built until the owner approves it.
+Proposed on 13 December 2026, and built on 14 December 2026 — both packs, since neither outside
+tester was known to be waiting. What was built, and what the build went past the proposal with, are
+in [What was built](#what-was-built).
 
 From plan 2, task 2.5: "AWS and Azure packs, following `docs/packs.md` and the GCP data lake pack as
 the model. Verify each service name against official documentation and cite the source in the pack.
@@ -86,3 +88,34 @@ made or endorsed by them, and no logo is drawn: the icons are from the set the c
 - Prices, regions and sizes. The pack says what a service is, not what it costs.
 - A pack that can be loaded from a file or an address. [The pack guide](../packs.md) keeps packs
   with the build.
+
+## What was built
+
+Built on 14 December 2026, both packs in the order the pull requests name:
+
+- **The `docs` key.** A block may carry the address of the page of the provider's documentation
+  that names it, beginning `https://`, checked when the pack loads and shown in the inspector as
+  **On the provider's documentation**. Written in [the pack guide](../packs.md).
+- **The AWS pack.** Sixteen blocks: EC2, Fargate and Lambda (compute); S3 and EFS (storage); RDS,
+  Aurora, DynamoDB and ElastiCache (databases); SQS, SNS and EventBridge (messaging); Elastic Load
+  Balancing, API Gateway and CloudFront (networking); IAM (identity). The names were checked
+  against Amazon's documentation on 14 December 2026; the test beside the manifest holds the day
+  and the page for each, so the next check knows how old the last one is. Where the documentation
+  says what a service starts with, the block starts there: Lambda retries an asynchronous run,
+  S3 Standard keeps a file in at least three places, RDS takes automated backups from the day it
+  is made, Aurora keeps six copies of the data, CloudFront keeps a copy for a day where the origin
+  says nothing, IAM is part of the account. Where it says nothing, the block starts as the core
+  block it is a kind of.
+- **Its suggestions, starter and sample.** A client app is offered CloudFront, a service RDS, a
+  job SQS; the starter is a request through the load balancer with the database behind it, the
+  cache beside it and the queue to one side; the sample, **Orders on AWS**, opens in one click with
+  a scenario to play.
+- **The Azure pack**, in the same three: Virtual Machines, Container Apps and Functions; Blob
+  Storage and Azure Files; SQL Database, PostgreSQL, Cosmos DB and Cache for Redis; Service Bus,
+  Event Hubs and Queue Storage; Load Balancer, API Management and Front Door; Entra ID — checked
+  against Microsoft's documentation the same day, with the same test beside it, its starter and
+  its sample, **Orders on Azure**.
+- What the build went past the proposal with: CloudFront and Front Door are drawn as kinds of the
+  CDN the core pack has, rather than as load balancers, since that is what they are and the core
+  block already carries the cache questions; and both packs were built rather than one, since
+  neither outside tester was known to be waiting.

@@ -1,6 +1,10 @@
 # 09. Tidy diagram
 
-Proposed on 13 December 2026. Nothing here is built until the owner approves it.
+Proposed on 13 December 2026, and built on 14 December 2026. What was built, and what was decided
+for the owner, are in [What was built](#what-was-built). The third pull request is delivered as the
+owner's first way — the lines keep their look, and the words on them are placed again over the new
+places. The second way, right angles along the library's routes, is still the owner's to judge, on
+pictures of the examples.
 
 From plan 2, task 2.1: "A 'Tidy diagram' action under More and in the selection bar. Left-to-right
 by default, top-to-bottom as an option. Locked blocks stay put. Groups and layer bands are
@@ -108,3 +112,29 @@ fetched the first time Tidy is used. The item says so for that moment.
 - Moving notes. Keeping a note beside the block it was put beside is a guess the app should not
   make.
 - Ports: saying which side of a block a line leaves and arrives.
+
+## What was built
+
+Built on 14 December 2026, as [the decisions record](../decisions.md) carries:
+
+- The owner's decisions 1 and 2 were taken as recommended: elkjs for the dependency, and the lines
+  keep their look (the second way is still proposed, and is the third pull request).
+- The layout itself (`src/model/tidy.ts`): a drawing in, places out, elk fetched the first time the
+  function is called — its own 1.4 MB chunk, and nothing of it in the first page load. A test for
+  each example asks for no overlaps, a locked block where it was, and every block in its group and
+  its band.
+- The action under More and in the selection bar, the sheet, and the one undo step.
+- Where the build reads the proposal differently: a layer is not given to the layout as a group.
+  The bands follow their blocks already, so laying the parent hierarchy out is enough, and a layer
+  would double every group. A block stays in its band all the same, which the acceptance test asks.
+- Also read differently: elk runs on the page, not in a worker of the app's own. The library's
+  bundled build lays a thousand blocks out in under a second, the fetch is the once-only cost, and
+  the worker wiring is left for drawings bigger than that.
+- The twenty pictures were not committed with the build; the tests carry the measures instead.
+- The third pull request, delivered the same day as the first way the owner took: after a tidy the
+  lines keep the look they had, drawn between the new places, and the words on them are worked out
+  again from the new places, so they sit on fewer lines and blocks than before. Nothing new was
+  needed for it — the places are the only thing the tidy changes, and the lines and their words are
+  worked out from the places each time the drawing is shown. What is still open is the second way,
+  right angles along the routes the library gives: it changes how every tidied diagram looks, and
+  the proposal asks for pictures of the examples for the owner to judge before it is built.

@@ -182,7 +182,6 @@ export async function endShare(id: string, word: string): Promise<Reply<undefine
   return response.ok ? { ok: true, value: undefined } : { ok: false, reason: await refusal(response) }
 }
 
-
 /** A team link: stored so signed-in teammates can open it. The server can read it; that is the mode. */
 export type TeamShare = {
   title: string
@@ -229,20 +228,17 @@ export async function endTeamShare(id: string, idToken: string): Promise<Reply<u
 
 /** Copies the Google `hd` claim onto this Firebase user. The app must refresh its ID token after this. */
 export async function startShareSession(idToken: string, googleIdToken: string): Promise<Reply<{ uid: string; hd: string | null }>> {
-  const response = await ask(
-    '/me/session',
-    {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ googleIdToken }),
-    },
-    WAIT_ASK,
-  )
-  if (typeof response === 'string') return { ok: false, reason: response }
-  if (!response.ok) return { ok: false, reason: await refusal(response) }
-  const body = (await response.json().catch(() => null)) as { uid?: string; hd?: string | null } | null
-  return body?.uid ? { ok: true, value: { uid: body.uid, hd: body.hd ?? null } } : { ok: false, reason: 'bad-answer' }
+  const response = await fetch(`${service}/me/session`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ googleIdToken }),
+  }).catch(() => null)
+  if (!response) return { ok: false, reason: 'no-answer' }
+  const body = (await response.json().catch(() => null)) as { uid?: string; hd?: string | null; error?: Refusal } | null
+  if (!response.ok || !body?.uid) return { ok: false, reason: body?.error ?? 'bad-answer' }
+  return { ok: true, value: { uid: body.uid, hd: body.hd ?? null } }
 }
+
 
 export type MyShare = { id: string; title: string; mode: 'link' | 'team'; expiresAt: string; updatedAt: string }
 

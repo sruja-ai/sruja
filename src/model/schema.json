@@ -14,6 +14,10 @@
       "const": 1,
       "description": "The format version. Only 1 exists."
     },
+    "level": {
+      "type": "string",
+      "description": "The level the diagram is drawn at, from C4: the system among the people and systems around it (\"system-context\"), the containers that make it up (\"containers\"), or the parts inside one container (\"components\"). Left out when it is none of them. Known levels: system-context, containers, components. One this version does not know is left out when the file is read, with a warning."
+    },
     "nodes": {
       "type": "array",
       "items": {
@@ -39,6 +43,155 @@
         "type": "string"
       },
       "description": "Review questions the user put aside, each written \"ruleId:targetId\"."
+    },
+    "dismissalNotes": {
+      "type": "object",
+      "description": "Why each question was put aside, by the question's key. A question whose every target is gone may leave its reason behind, where nothing reads it.",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "blocks": {
+      "type": "array",
+      "description": "Block types this drawing defines, each a kind of a core type, so the rules read it as they read that type. Twenty at most.",
+      "items": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The id of the block type, made from its name. Two kinds of block cannot share one."
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "What the block is called in the panel and on the canvas."
+          },
+          "icon": {
+            "type": "string",
+            "description": "The key of an icon the canvas knows how to draw. Left out when the block uses the icon of the kind it extends."
+          },
+          "colour": {
+            "type": "string",
+            "description": "One of the twelve colours the blocks use."
+          },
+          "category": {
+            "type": "string",
+            "description": "Where it sits in the blocks panel. A new name makes a category, after the core's."
+          },
+          "extends": {
+            "type": "string",
+            "description": "The core kind of block this is: the rules read it as they read that kind."
+          },
+          "defaults": {
+            "type": "object",
+            "description": "The properties it starts with, by key."
+          },
+          "props": {
+            "type": "array",
+            "maxItems": 8,
+            "description": "The properties of its own, up to eight. The key is made from the label.",
+            "items": {
+              "type": "object",
+              "required": [
+                "key",
+                "label",
+                "type"
+              ],
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "number",
+                    "boolean",
+                    "enum",
+                    "text"
+                  ]
+                },
+                "nullable": {
+                  "type": "boolean"
+                },
+                "options": {
+                  "type": "array",
+                  "maxItems": 8,
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "value",
+                      "label"
+                    ],
+                    "properties": {
+                      "value": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "comments": {
+      "type": "array",
+      "description": "Comments pinned to blocks, connections or questions, in the order they were written.",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "target",
+          "author",
+          "at",
+          "text"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Unique across the diagram's comments."
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "description": "What the comment is pinned to: a block's id, a connection's id, or a question's key. One that names nothing still there is kept, and listed apart as belonging to nothing."
+          },
+          "author": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Who wrote it. Nothing says an author is who they say."
+          },
+          "at": {
+            "type": "string",
+            "description": "When it was written, as an ISO time."
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "What it says, in up to 500 words."
+          }
+        },
+        "additionalProperties": false
+      }
     },
     "challenge": {
       "type": "string",
@@ -218,7 +371,7 @@
         },
         "type": {
           "type": "string",
-          "description": "What kind of block this is. Known types: service, database, fileStore, cache, queue, loadBalancer, user, client, externalSystem, job, group, note. \"group\" is a container for other blocks. Any other type loads as a generic block."
+          "description": "What kind of block this is. Known types: service, database, searchIndex, fileStore, cache, cdn, queue, eventLog, loadBalancer, apiGateway, user, softwareSystem, client, externalSystem, identityProvider, job, group, note. \"group\" is a container for other blocks. Any other type loads as a generic block."
         },
         "name": {
           "type": "string"
@@ -297,6 +450,25 @@
             ],
             "properties": {
               "type": {
+                "const": "searchIndex"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "$ref": "#/$defs/props-searchIndex"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
                 "const": "fileStore"
               }
             }
@@ -335,6 +507,25 @@
             ],
             "properties": {
               "type": {
+                "const": "cdn"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "$ref": "#/$defs/props-cdn"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
                 "const": "queue"
               }
             }
@@ -343,6 +534,25 @@
             "properties": {
               "props": {
                 "$ref": "#/$defs/props-queue"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "eventLog"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "$ref": "#/$defs/props-eventLog"
               }
             }
           }
@@ -373,6 +583,25 @@
             ],
             "properties": {
               "type": {
+                "const": "apiGateway"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "$ref": "#/$defs/props-apiGateway"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
                 "const": "user"
               }
             }
@@ -381,6 +610,25 @@
             "properties": {
               "props": {
                 "$ref": "#/$defs/props-user"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "softwareSystem"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "$ref": "#/$defs/props-softwareSystem"
               }
             }
           }
@@ -419,6 +667,25 @@
             "properties": {
               "props": {
                 "$ref": "#/$defs/props-externalSystem"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "identityProvider"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "$ref": "#/$defs/props-identityProvider"
               }
             }
           }
@@ -707,6 +974,55 @@
         }
       }
     },
+    "props-searchIndex": {
+      "type": "object",
+      "description": "Properties of this block or connection. A missing property takes the default for its type.",
+      "additionalProperties": true,
+      "properties": {
+        "replicas": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "backups": {
+          "type": "boolean"
+        },
+        "stateful": {
+          "type": "boolean"
+        },
+        "dataSizeGb": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "availabilityTarget": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "access": {
+          "type": "string",
+          "enum": [
+            "",
+            "open",
+            "account",
+            "internal"
+          ]
+        },
+        "tenancy": {
+          "type": "string",
+          "enum": [
+            "",
+            "single-tenant",
+            "multi-tenant"
+          ]
+        }
+      }
+    },
     "props-fileStore": {
       "type": "object",
       "description": "Properties of this block or connection. A missing property takes the default for its type.",
@@ -803,11 +1119,111 @@
         }
       }
     },
+    "props-cdn": {
+      "type": "object",
+      "description": "Properties of this block or connection. A missing property takes the default for its type.",
+      "additionalProperties": true,
+      "properties": {
+        "instances": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "ttlSeconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "dataSizeGb": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "availabilityTarget": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "access": {
+          "type": "string",
+          "enum": [
+            "",
+            "open",
+            "account",
+            "internal"
+          ]
+        },
+        "tenancy": {
+          "type": "string",
+          "enum": [
+            "",
+            "single-tenant",
+            "multi-tenant"
+          ]
+        }
+      }
+    },
     "props-queue": {
       "type": "object",
       "description": "Properties of this block or connection. A missing property takes the default for its type.",
       "additionalProperties": true,
       "properties": {
+        "consumers": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "deadLetter": {
+          "type": "boolean"
+        },
+        "dataSizeGb": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "availabilityTarget": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "access": {
+          "type": "string",
+          "enum": [
+            "",
+            "open",
+            "account",
+            "internal"
+          ]
+        }
+      }
+    },
+    "props-eventLog": {
+      "type": "object",
+      "description": "Properties of this block or connection. A missing property takes the default for its type.",
+      "additionalProperties": true,
+      "properties": {
+        "partitions": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "retentionDays": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "consumerGroups": {
+          "type": "integer",
+          "minimum": 1
+        },
         "consumers": {
           "type": "integer",
           "minimum": 1
@@ -867,7 +1283,54 @@
         }
       }
     },
+    "props-apiGateway": {
+      "type": "object",
+      "description": "Properties of this block or connection. A missing property takes the default for its type.",
+      "additionalProperties": true,
+      "properties": {
+        "instances": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "stateless": {
+          "type": "boolean"
+        },
+        "autoscaling": {
+          "type": "boolean"
+        },
+        "requestsPerSecond": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "availabilityTarget": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100
+        },
+        "access": {
+          "type": "string",
+          "enum": [
+            "",
+            "open",
+            "account",
+            "internal"
+          ]
+        }
+      }
+    },
     "props-user": {
+      "type": "object",
+      "description": "Properties of this block or connection. A missing property takes the default for its type.",
+      "additionalProperties": true,
+      "properties": {}
+    },
+    "props-softwareSystem": {
       "type": "object",
       "description": "Properties of this block or connection. A missing property takes the default for its type.",
       "additionalProperties": true,
@@ -880,6 +1343,16 @@
       "properties": {}
     },
     "props-externalSystem": {
+      "type": "object",
+      "description": "Properties of this block or connection. A missing property takes the default for its type.",
+      "additionalProperties": true,
+      "properties": {
+        "owned": {
+          "type": "boolean"
+        }
+      }
+    },
+    "props-identityProvider": {
       "type": "object",
       "description": "Properties of this block or connection. A missing property takes the default for its type.",
       "additionalProperties": true,

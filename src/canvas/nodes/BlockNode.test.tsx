@@ -72,3 +72,23 @@ describe('the count of questions on a block', () => {
     expect(block).toContain('leaveBadge(id)')
   })
 })
+
+describe('the mark of comments on a block', () => {
+  beforeEach(async () => {
+    useDiagram.setState(createInitialState(), true)
+    await useDiagram.getState().open(model([node('svc', 'service'), node('db', 'database')], [edge('svc', 'db')]))
+    useUi.setState({ questionTip: null })
+  })
+
+  it('marks a block that comments were left beside, and says how many', () => {
+    useDiagram.getState().addComment('db', 'Asha', 'Do we need a read replica before launch?')
+    useDiagram.getState().addComment('db', 'Dev', 'The vendor guarantees failover, so no.')
+
+    const said = drawn({ count: 0, severity: 'info' }, 'db')
+
+    expect(said).toContain('block__comments')
+    expect(said).toContain('2 comments. Open its properties to read them.')
+    // The block beside it, with none, carries no mark.
+    expect(drawn({ count: 0, severity: 'info' }, 'svc')).not.toContain('block__comments')
+  })
+})

@@ -2,6 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { EdgeProps } from '@xyflow/react'
 import { useUi } from '../../state/ui.ts'
+import { createInitialState, useDiagram } from '../../state/store.ts'
+import { edge, model, node } from '../../testing/fixtures.ts'
 import type { Route } from '../routing.ts'
 import type { LinkFlowEdge } from '../toFlow.ts'
 
@@ -85,5 +87,20 @@ describe('the count of questions on a connection', () => {
     expect(edge).toMatch(/if \(event\.key === 'Escape'\) useUi\.getState\(\)\.leaveBadge\(id\)/)
     expect(edge).toContain('restOnBadge(id, event.currentTarget)')
     expect(edge).toContain('leaveBadge(id)')
+  })
+})
+
+describe('the mark of comments on a connection', () => {
+  it('marks a connection that comments were left beside, and not one without', () => {
+    useDiagram.setState(createInitialState(), true)
+    useDiagram.getState().open(model([node('a', 'service'), node('b', 'database')], [edge('a', 'b', {}, 'ab')]))
+
+    expect(drawn(['sends'], true)).not.toContain('link__comments')
+
+    useDiagram.getState().addComment('ab', 'Asha', 'Do we need a read replica before launch?')
+
+    const said = drawn(['sends'], true)
+    expect(said).toContain('link__comments')
+    expect(said).toContain('1 comment. Open its properties to read them.')
   })
 })

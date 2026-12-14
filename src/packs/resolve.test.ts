@@ -10,12 +10,13 @@ describe('groupPalette', () => {
 
     expect(groups).toEqual([
       ['Compute', ['service', 'job']],
-      ['Data', ['database', 'fileStore', 'cache']],
-      ['Messaging', ['queue']],
-      ['Traffic', ['loadBalancer']],
+      ['Data', ['database', 'searchIndex', 'fileStore', 'cache', 'cdn']],
+      ['Messaging', ['queue', 'eventLog']],
+      ['Traffic', ['loadBalancer', 'apiGateway']],
       ['People', ['user']],
+      ['Systems', ['softwareSystem']],
       ['Clients', ['client']],
-      ['External', ['externalSystem']],
+      ['External', ['externalSystem', 'identityProvider']],
       ['Containers', ['group']],
       ['Annotations', ['note']],
     ])
@@ -26,20 +27,21 @@ describe('groupPalette', () => {
       ...core,
       id: 'extra',
       palette: [
-        { ...core.palette[1]!, type: 'archive', label: 'Archive', category: 'Data' },
-        { ...core.palette[0]!, type: 'cruncher', label: 'Cruncher', category: 'Compute' },
+        { ...core.palette.find((entry) => entry.type === 'database')!, type: 'archive', label: 'Archive', category: 'Data' },
+        { ...core.palette.find((entry) => entry.type === 'service')!, type: 'cruncher', label: 'Cruncher', category: 'Compute' },
       ],
       rules: [],
     }
 
     expect(groupPalette([core, extra]).map(([category, entries]) => [category, entries.map((entry) => entry.type)])).toEqual([
       ['Compute', ['service', 'job', 'cruncher']],
-      ['Data', ['database', 'fileStore', 'cache', 'archive']],
-      ['Messaging', ['queue']],
-      ['Traffic', ['loadBalancer']],
+      ['Data', ['database', 'searchIndex', 'fileStore', 'cache', 'cdn', 'archive']],
+      ['Messaging', ['queue', 'eventLog']],
+      ['Traffic', ['loadBalancer', 'apiGateway']],
       ['People', ['user']],
+      ['Systems', ['softwareSystem']],
       ['Clients', ['client']],
-      ['External', ['externalSystem']],
+      ['External', ['externalSystem', 'identityProvider']],
       ['Containers', ['group']],
       ['Annotations', ['note']],
     ])
@@ -135,5 +137,21 @@ describe('the other help a pack offers', () => {
     expect(offeredLayers([core, lake, help])).toEqual([{ id: 'raw', name: 'Raw', order: 0, orientation: 'column', packId: 'core' }])
     expect(startersOf([core, lake])).toEqual([])
     expect(examplesOf([core, lake])).toEqual([])
+  })
+})
+
+describe('a block the drawing defines, in the suggestions', () => {
+  it('is offered wherever the block it extends is offered', () => {
+    const own: PackManifest = {
+      ...core,
+      id: 'custom',
+      palette: [{ type: 'paymentService', label: 'Payment service', colour: '#4F6BED', category: 'Payments', extends: 'service' }],
+    }
+
+    const after = suggestionsFor([core, own], 'client').map((next) => next.type)
+
+    // Everything offered for a service is offered for the payment service beside it.
+    expect(after).toContain('paymentService')
+    expect(after.indexOf('paymentService')).toBe(after.indexOf('service') + 1)
   })
 })

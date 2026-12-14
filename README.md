@@ -52,6 +52,7 @@ Every package is here for one reason:
 | `@xyflow/react` (React Flow) | The canvas: pan, zoom, dragging, selection. Used as it is, not forked. |
 | `zustand` | The model as one plain object in a store, which makes undo a matter of keeping earlier copies. |
 | `ajv` | Checks an opened file against the schema built from the packs. Fetched only when a file is opened. |
+| `elkjs` | Lays a drawing out when the person asks for it ("Tidy diagram", spec 09). Chosen over dagre because it lays out blocks inside groups, gives each line a route and a place for its words, and crosses 39% fewer lines on the twenty examples; 467 KB gzipped, fetched the first time Tidy is used and never with the first page. |
 | `lucide-react` | One set of icons (ISC licence) for the toolbar, the blocks and the questions. |
 | `vite`, `vitest`, `@vitejs/plugin-react` | Build, tests and hot reload. |
 | `typescript` | The native compiler, 7.0.2. |
@@ -168,14 +169,16 @@ or local copy:
 
 ## Packs
 
-Blocks, properties and rules all come from packs. Four ship with the app.
+Blocks, properties and rules all come from packs. Six ship with the app.
 
 | Pack | What it adds |
 | --- | --- |
-| **Core cloud backend** | Always on. User, client app, service, job, database, file store, cache, queue, load balancer and external system, their properties, and thirty-four rules. |
+| **Core cloud backend** | Always on. User, client app, service, job, database, file store, cache, CDN, queue, event log, load balancer, API gateway, external system, identity provider and software system, their properties, and thirty-four rules. |
 | **Healthcare and DPDP compliance** | Two blocks (patient record store, model or analytics), properties about personal data on every block and connection, and ten rules. Switch it on under **Packs**. |
 | **GCP data lake** | 24 blocks in seven categories, six layers, a starter with three zones, likely-next suggestions, six questions and a sample diagram with five scenarios. Design prompts only: switch it on under **Packs**. |
 | **Component design** | The inside of one program: five blocks (component, interface, adapter, domain model, in-memory state), four layers, likely-next suggestions, six questions and a sample diagram. A service opens the diagram of its parts. Switch it on under **Packs**. |
+| **AWS** | Sixteen services for an ordinary system on Amazon Web Services: compute, storage, databases, messaging, networking and identity. Each name was checked against Amazon's documentation on 14 December 2026, and the page is beside the block. A starter and a sample diagram. Switch it on under **Packs**. |
+| **Azure** | The same sixteen for Microsoft Azure, each name checked against Microsoft's documentation on 14 December 2026, with the page beside the block. A starter and a sample diagram. Switch it on under **Packs**. |
 
 Switching a pack on or off is a change to the diagram like any other: it is saved with the diagram
 and it can be undone. Switching one off never removes a block. A block of a type the pack defined
@@ -183,7 +186,7 @@ stays, drawn as a plain block with a warning.
 
 ![A block's properties, with the section the healthcare pack adds](docs/images/pack-properties.png)
 
-How to write a pack is in [docs/packs.md](docs/packs.md), with the guidance-only note.
+How to write a pack is in [docs/packs.md](docs/packs.md), with the guidance-only note. How to write a policy — a rule pack that is only data — is in [docs/policies.md](docs/policies.md), and the ones the app ships with are under **More → Check against a policy**.
 
 ### What the core pack asks
 
@@ -265,7 +268,9 @@ src/
   model/     The diagram as plain JSON: its types, defaults, schema, validation, and the operations that change a diagram.
   rules/     The rule engine: what a rule and a finding are, and how a condition is evaluated. No rule lives here.
   packs/     Everything that can differ between domains.
-    core/             The built-in pack: ten blocks, the group, the note, their properties, and its thirty-four rules, one file each.
+    core/             The built-in pack: the common blocks of a system, the software system, the group, the note, their properties, and its thirty-four rules, one file each.
+    aws/              The AWS pack: sixteen services, each named as Amazon's documentation names it, with the page beside it, and a sample diagram.
+    azure/            The Azure pack: sixteen services, each named as Microsoft's documentation names it, with the page beside it, and a sample diagram.
     healthcareIndia/  The healthcare pack, and its tests.
     gcpDataLake/      The GCP data lake pack: its blocks, starter, suggestions, rules and sample diagram.
     componentDesign/ The Component design pack: its blocks, layers, suggestions, six questions and sample diagram.

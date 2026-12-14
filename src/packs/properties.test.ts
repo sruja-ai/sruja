@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { core } from './core/manifest.ts'
 import type { PackManifest } from './types.ts'
-import { defaultsOfEdge, defaultsOfNode, fieldsOfEdge, fieldsOfNode, sectionsOfEdge, sectionsOfNode } from './properties.ts'
+import { defaultsOfEdge, defaultsOfNode, fieldsOfEdge, fieldsOfNode, sectionKeyOf, sectionsOfEdge, sectionsOfNode } from './properties.ts'
 
 const CLASS = { value: 'none', label: 'None' }
 
@@ -83,8 +83,9 @@ describe('the sections of the form', () => {
   it('leaves out a pack that adds nothing, and carries its notice', () => {
     const sections = sectionsOfNode([core], 'service')
     expect(sections.map((section) => section.title)).toEqual(['Properties', 'Numbers'])
-    expect(sections[0]!.fields).toEqual(core.palette[0]!.props.filter((field) => field.section === undefined))
-    expect(sections[1]!.fields).toEqual(core.palette[0]!.props.filter((field) => field.section === 'Numbers'))
+    const serviceProps = core.palette.find((entry) => entry.type === 'service')!.props ?? []
+    expect(sections[0]!.fields).toEqual(serviceProps.filter((field) => field.section === undefined))
+    expect(sections[1]!.fields).toEqual(serviceProps.filter((field) => field.section === 'Numbers'))
     expect(sectionsOfNode(withPrivacy, 'mainframe')[0]).toMatchObject({ packId: 'privacy', notice: 'Guidance only.' })
   })
 
@@ -126,5 +127,21 @@ describe('the sections of the form', () => {
     ])
     // A call that waits is offered everything, and a form asked for without a line in mind is the whole one.
     expect(keys(line('call'))).toEqual(sectionsOfEdge(withPrivacy).map((section) => [section.title, section.fields.map((field) => field.key)]))
+  })
+})
+
+// The inspector draws one section per entry of its list, and keys each by what sectionKeyOf says. Core puts its own
+// fields and the numbers a block is sized with in two sections of the same pack, so a key of the pack alone names two
+// sections alike, and React warns of two children with the same key every time the panel is drawn.
+describe('sectionKeyOf', () => {
+  it('tells the sections of every kind of block apart, including the two core gives a sized block', () => {
+    for (const entry of core.palette) {
+      const keys = sectionsOfNode([core], entry.type).map(sectionKeyOf)
+      expect(keys, `sections of ${entry.type}`).toEqual([...new Set(keys)])
+    }
+    for (const entry of core.palette) {
+      const keys = sectionsOfEdge([core], { props: {}, from: entry.type, to: entry.type }).map(sectionKeyOf)
+      expect(keys, `connection sections beside ${entry.type}`).toEqual([...new Set(keys)])
+    }
   })
 })

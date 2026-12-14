@@ -41,6 +41,9 @@ export function ShareDialog() {
  */
 export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions: ShareActions; children?: ReactNode }) {
   const { link } = sheet
+  // The comments of the drawing go with the link, the file being what the link carries. A comment has a name in it,
+  // which is worth knowing before the link is sent to anyone.
+  const commentCount = useDiagram((state) => state.model.comments?.length ?? 0)
   const busy = sheet.doing !== 'nothing'
   // Nothing can be made where the diagram is too large or the service said nothing.
   const nothingToMake = sheet.tooLarge || sheet.check === 'no-answer'
@@ -115,6 +118,11 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
               Team links last 90 days by default. Your team is the Workspace you signed in to.
             </p>
           </div>
+        )}
+        {!nothingToMake && commentCount > 0 && (
+          <p className="dialog__text">
+            {commentCount} {commentCount === 1 ? 'comment goes' : 'comments go'} with the link. A comment carries the name of whoever wrote it.
+          </p>
         )}
 
         {sheet.tooLarge ? (

@@ -1,12 +1,13 @@
 # 14. Numbers on blocks and connections
 
-Proposed on 13 December 2026. Nothing here is built until the owner approves it.
+Proposed on 13 December 2026, and built on 14 December 2026. What was built, and where the build
+went past the proposal, are in [What was built](#what-was-built) at the end.
 
 From plan 2, task 2.6: "Optional fields: requests per second, data size, latency target,
 availability target. Then update 'ten times read traffic' to use the number when given, and add a
 question when a chain of latency targets exceeds the caller's target."
 
-## What there is now
+## What there was when the proposal was written
 
 - A connection has a timeout, and a rule already compares it, with the call's retries, to what its
   caller waits. It looks at one call and its caller, and no further.
@@ -83,3 +84,21 @@ when a path of calls behind it, each waiting for the next, already promise more 
 - Units other than these four. A number in another unit is changed before it is typed in.
 - A sum of requests per second along a line, from what several clients send.
 - Latency percentiles other than the 99th.
+
+## What was built
+
+Built on 14 December 2026, as [the decisions record](../decisions.md#the-numbers-the-door-and-the-tenants-since-14-december)
+says in full:
+
+- The four fields of the table, in the inspector under **Numbers**, each empty until it is given,
+  nothing on the canvas or in an exported picture. The owner's decisions 1 and 3 were taken as
+  proposed.
+- "Ten times read traffic" says the store's own number where it gives one, in what is read of the
+  question, at the strength it had.
+- The chain of latency targets, asked once per connection with a target, naming the longest path,
+  only where the numbers given already exceed.
+- Past the proposal: where the rate reaching a writer is given and the store's size is not, the
+  review asks how much data the store holds in time — the owner's decision 4, taken beyond "nothing
+  yet". The owner's decision 2, a chain of availability targets, is not built.
+- Also past the proposal: the timeout, the retries and the breaker are offered only on a call that
+  waits, and the door and tenancy questions of the same record were built beside the numbers.

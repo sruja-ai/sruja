@@ -14,7 +14,7 @@ vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import
 // The review is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
-import { Findings, QuestionTargets } from './Findings.tsx'
+import { FindingCard, Findings, QuestionTargets } from './Findings.tsx'
 
 /** Four data stores that hold personal data, with no retention period on any. The healthcare pack asks of each. */
 const fourStores = () =>
@@ -240,5 +240,100 @@ describe('the review', () => {
       'Bring the question about analytics back',
       'Bring the question about registry back',
     ])
+  })
+})
+
+describe('answering a question with a comment', () => {
+  /** One open question of a service something calls, and the diagram it belongs to. */
+  const openQuestion = async () => {
+    useDiagram.setState(createInitialState(), true)
+    await useDiagram.getState().open(model([node('lb1', 'load-balancer'), node('svc1', 'service')], [edge('lb1', 'svc1')]))
+    useUi.setState({ tool: 'select', selected: { nodes: [], edges: [] }, linkFrom: null, saved: 'idle', toasts: [] })
+    return mergeFindings(runRules(useDiagram.getState().model, [core]))[0]!
+  }
+
+  it('offers Answer beside putting a question aside', async () => {
+    const asked = await openQuestion()
+
+    const said = renderToStaticMarkup(<Findings />)
+
+    expect(said).toContain('Answer with a comment')
+    expect(said).toContain(asked.question)
+  })
+
+  it('takes the answered question out of the questions still open, and lists it under Answered with its answer', async () => {
+    const asked = await openQuestion()
+    useDiagram.getState().addComment(askedKey(asked), 'Asha', 'Accepted risk: the vendor guarantees failover.')
+
+    const said = renderToStaticMarkup(<Findings />)
+
+    expect(said).toContain('Answered')
+    expect(said).toContain('Accepted risk: the vendor guarantees failover.')
+    expect(said).toContain('Take the answer away')
+    // It is no longer among what is open.
+    const openPart = said.split('Answered')[0]!
+    expect(openPart).not.toContain(asked.question)
+  })
+
+  it('brings the question back when its answer is taken away', async () => {
+    const asked = await openQuestion()
+    useDiagram.getState().addComment(askedKey(asked), 'Asha', 'Accepted risk.')
+    const answer = useDiagram.getState().model.comments?.find((comment) => comment.target === askedKey(asked))
+    if (!answer) throw new Error('The answer was not kept.')
+
+    useDiagram.getState().removeComment(answer.id)
+
+    expect(renderToStaticMarkup(<Findings />)).toContain(asked.question)
+  })
+})
+
+describe('the design notes of the review', () => {
+  it('are offered from the review itself, where the questions they carry are', () => {
+    useDiagram.setState(createInitialState(), true)
+    useDiagram.getState().open(model([node('svc1', 'service')], []))
+    useUi.setState({ tool: 'select', selected: { nodes: [], edges: [] }, linkFrom: null, saved: 'idle', toasts: [] })
+
+    expect(renderToStaticMarkup(<Findings />)).toContain('Design notes')
+  })
+})
+
+describe('the reason a question was put aside', () => {
+  /** One open question of a service something calls, as the review groups it. */
+  const singleInstanceAsked = () => {
+    const m = model([node('lb1', 'load-balancer'), node('svc1', 'service')], [edge('lb1', 'svc1')])
+    const asked = mergeFindings(runRules(m, [core]))[0]
+    if (!asked) throw new Error('The core rules ask nothing of a service something calls.')
+    return asked
+  }
+
+  it('has a place on the card, kept with the diagram, and says the reason there', () => {
+    const asked = singleInstanceAsked()
+    useDiagram.setState(createInitialState(), true)
+    useDiagram.getState().open(model([node('lb1', 'load-balancer'), node('svc1', 'service')], [edge('lb1', 'svc1')]))
+    useDiagram.getState().setDismissed(asked.findings.map(findingKey), true)
+    useUi.setState({ tool: 'select', selected: { nodes: [], edges: [] }, linkFrom: null, saved: 'idle', toasts: [] })
+
+    const card = () =>
+      renderToStaticMarkup(<FindingCard asked={asked} about="Service 1" putAside open onToggle={() => undefined} nameOf={(id) => id} />)
+
+    const empty = card()
+    expect(empty).toContain('Why was this put aside?')
+    expect(empty).not.toContain('value="Accepted risk: traffic stays inside the cluster."')
+
+    useDiagram.getState().setDismissalNote(askedKey(asked), 'Accepted risk: traffic stays inside the cluster.')
+
+    expect(card()).toContain('value="Accepted risk: traffic stays inside the cluster."')
+    expect(useDiagram.getState().model.dismissalNotes?.[askedKey(asked)]).toBe('Accepted risk: traffic stays inside the cluster.')
+  })
+
+  it('leaves no reason behind in the model when it is emptied', () => {
+    const asked = singleInstanceAsked()
+    useDiagram.setState(createInitialState(), true)
+    useDiagram.getState().open(model([node('lb1', 'load-balancer'), node('svc1', 'service')], [edge('lb1', 'svc1')]))
+    useDiagram.getState().setDismissed(asked.findings.map(findingKey), true)
+    useDiagram.getState().setDismissalNote(askedKey(asked), 'Because upstream retries cover it.')
+    useDiagram.getState().setDismissalNote(askedKey(asked), '')
+
+    expect(useDiagram.getState().model.dismissalNotes?.[askedKey(asked)]).toBeUndefined()
   })
 })

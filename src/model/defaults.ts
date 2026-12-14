@@ -59,9 +59,10 @@ export function targetOf(key: string): string {
  * Ids that must not be given to anything new: those in use, and those something in the diagram
  * still refers to, such as a question dismissed for a block that is gone.
  */
-export function takenIds(model: Pick<Model, 'nodes' | 'edges' | 'dismissed'>): Set<string> {
+export function takenIds(model: Pick<Model, 'nodes' | 'edges' | 'dismissed' | 'comments'>): Set<string> {
   const taken = new Set([...model.nodes, ...model.edges].map((element) => element.id))
   for (const key of model.dismissed) taken.add(targetOf(key))
+  for (const comment of model.comments ?? []) taken.add(comment.id)
   return taken
 }
 

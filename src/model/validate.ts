@@ -6,7 +6,10 @@ import { readFlows } from './flows.ts'
 import { LAYER_ORIENTATIONS, sortedLayers } from './layers.ts'
 import { parentsFirst } from './groups.ts'
 import { buildModelSchema } from './schema.ts'
+import { DIAGRAM_LEVELS } from './levels.ts'
+import type { DiagramLevel } from './levels.ts'
 import type { Layer, Layout, LineStyle, Model, ModelEdge, ModelNode, PackRef, Props } from './types.ts'
+import type { PaletteEntry } from '../packs/types.ts'
 
 /** `warnings` say what was left out or moved for the diagram to hold together; the diagram itself is fine to use. */
 export type ParseResult = { ok: true; model: Model; warnings: string[] } | { ok: false; errors: string[] }
@@ -63,7 +66,11 @@ type LooseDiagram = {
   flows?: unknown
   layout?: Record<string, Layout>
   dismissed?: string[]
+  dismissalNotes?: Record<string, string>
+  blocks?: { type?: unknown; label?: unknown; colour?: unknown; category?: unknown; extends?: unknown; icon?: unknown; defaults?: unknown; props?: unknown }[]
+  comments?: { id: string; target: string; author: string; at: string; text: string }[]
   packs?: (PackRef & Record<string, unknown>)[]
+  level?: unknown
   [key: string]: unknown
 }
 
@@ -200,6 +207,27 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
   // A step that names a block or a connection that is not there loses that name, and each one is said.
   const flows = readFlows(diagram.flows, { nodes, edges: model.edges }, warnings)
   if (flows) model.flows = flows
+  // Why questions were put aside, when the file says.
+  if (diagram.dismissalNotes !== undefined) model.dismissalNotes = diagram.dismissalNotes
+  // The block types the drawing defines: the well-formed ones, twenty at most, and a word about the rest.
+  if (diagram.blocks !== undefined) {
+    const wellFormed = diagram.blocks.filter(
+      (one): one is PaletteEntry =>
+        typeof one.type === 'string' && typeof one.label === 'string' && typeof one.colour === 'string' && typeof one.category === 'string' && typeof one.extends === 'string',
+    )
+    const kept = new Set<unknown>(wellFormed)
+    for (const [at, one] of diagram.blocks.entries()) {
+      if (!kept.has(one)) warnings.push(`blocks[${at}]: "${String(one.type ?? one.label ?? '?')}" is not shaped like a block type, so it is left out`)
+    }
+    model.blocks = wellFormed.slice(0, 20)
+    if (wellFormed.length > 20) warnings.push(`blocks: only the first twenty are kept; ${wellFormed.length - 20} are left out`)
+  }
+  // The comments, as the file carries them. A comment whose target is gone stays: it is listed apart as belonging to nothing.
+  if (diagram.comments !== undefined) model.comments = diagram.comments
+  // The level the diagram is drawn at, when it names one this version knows.
+  const level = DIAGRAM_LEVELS.find((known) => known === diagram.level)
+  if (level !== undefined) model.level = level as DiagramLevel
+  else if (diagram.level !== undefined) warnings.push(`level: is "${String(diagram.level)}", which this version does not know, so it is left out`)
   // The canvas needs every group to come before the blocks inside it.
   model.nodes = parentsFirst(nodes)
 
@@ -208,7 +236,7 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
   return { ...model, ...newer }
 }
 
-const KNOWN_KEYS = new Set(['version', 'nodes', 'edges', 'layout', 'dismissed', 'packs', 'layers', 'flows'])
+const KNOWN_KEYS = new Set(['version', 'nodes', 'edges', 'layout', 'dismissed', 'dismissalNotes', 'comments', 'blocks', 'packs', 'layers', 'flows', 'level'])
 
 /** A layer with everything filled in: its place in the list when it says none, and drawn as a column when it says nothing. Keys this version does not know are kept. */
 function completeLayer({ order, orientation, ...rest }: LooseLayer, index: number): Layer {

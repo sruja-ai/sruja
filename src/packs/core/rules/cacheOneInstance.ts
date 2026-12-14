@@ -10,6 +10,7 @@ export const cacheOneInstance: Rule = {
   suggestion: 'Run more than one instance, so that losing one takes only part of the cache, or be sure the database can take the reads of one that has just been emptied.',
   evaluate: (context) =>
     context.raise(
-      context.nodes.filter((node) => context.isA(node, 'cache') && context.propsOf(node).instances === 1 && joined(context, node.id)),
+      // A CDN is in many places by what it is, so the question of one instance is not asked of it (spec 11).
+      context.nodes.filter((node) => context.isA(node, 'cache') && !context.isA(node, 'cdn') && context.propsOf(node).instances === 1 && joined(context, node.id)),
     ),
 }

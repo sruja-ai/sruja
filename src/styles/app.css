@@ -1316,6 +1316,17 @@ kbd {
   white-space: nowrap;
 }
 
+/* The level the diagram is drawn at, beside its name (spec 12): small, and in the quieter ink. */
+.topbar__level {
+  flex: none;
+  padding: 1px var(--space-6);
+  border-radius: var(--radius-s);
+  background: var(--panel-quiet);
+  color: var(--ink-500);
+  font-size: var(--text-s);
+  font-weight: var(--weight-medium);
+}
+
 .topbar__diagram svg {
   flex: none;
   color: var(--ink-400);

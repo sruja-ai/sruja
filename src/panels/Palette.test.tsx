@@ -21,7 +21,7 @@ vi.mock('../state/layout.ts', async (original) => ({
 
 import { Palette } from './Palette.tsx'
 
-const CATEGORIES = ['Compute', 'Data', 'Messaging', 'Traffic', 'People', 'Clients', 'External', 'Containers', 'Annotations']
+const CATEGORIES = ['Compute', 'Data', 'Messaging', 'Traffic', 'People', 'Systems', 'Clients', 'External', 'Containers', 'Annotations']
 
 /** The name of each group of the list, in the order they are drawn. */
 const groups = (html: string) => [...html.matchAll(/<h3 class="palette__category">([^<]*)<\/h3>/g)].map((match) => match[1])

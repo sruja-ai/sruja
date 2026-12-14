@@ -41,8 +41,15 @@ export type PaletteEntry = {
   /** What this kind of block does, such as "stores-data", so one rule can apply to every block that does it. */
   tags?: readonly string[]
   /** The properties a fresh block of this type starts with. */
-  defaults: Props
-  props: readonly PropField[]
+  /** Left out when the block takes the defaults of the one it extends. */
+  defaults?: Props
+  /** Left out when the block offers exactly what the one it extends offers. */
+  props?: readonly PropField[]
+  /**
+   * The address of the page of the provider's own documentation that names this service, shown in
+   * the inspector as a way to check what the block says. Left out for the blocks of our own.
+   */
+  docs?: string
 }
 
 /** The properties of connections, and what a fresh connection starts with. */
@@ -52,7 +59,8 @@ type PropertySchema = { defaults: Props; props: readonly PropField[] }
 export type PropertyExtension = {
   /** Block types, "node" for every block, or "edge" for every connection. */
   targets: readonly string[]
-  props: readonly PropField[]
+  /** Left out when the block offers exactly what the one it extends offers. */
+  props?: readonly PropField[]
 }
 
 /** A nudge towards the block that usually comes next, such as a cache after a database. It drives the suggestions in the blocks panel. */

@@ -1,3 +1,5 @@
+import { systemFromOutline } from '../model/fromOutline.ts'
+import { tidyDiagram } from '../model/tidy.ts'
 import { EXAMPLE_NAME, exampleModel } from '../io/example.ts'
 import { titleOf, drawingText } from '../io/drawings.ts'
 import type { ExampleLink } from '../io/exampleLink.ts'
@@ -48,13 +50,21 @@ let asked: Promise<Sample[]> | undefined
  * turn, whether or not that pack is switched on. The bundled packs are loaded the first time this
  * is asked for, and never as part of the first page load.
  */
+let read: Sample[] | undefined
+
 export function bundledExamples(): Promise<Sample[]> {
   asked ??= (async () => {
     await packRegistry.whenLoaded()
     const packs = (await packRegistry.list()).flatMap((entry) => (entry.pack ? [entry.pack] : []))
-    return examplesFor([core, ...packs.filter((pack) => pack.id !== core.id)])
+    read = examplesFor([core, ...packs.filter((pack) => pack.id !== core.id)])
+    return read
   })()
   return asked
+}
+
+/** The examples when they have been read already, without waiting: nothing until then. */
+export function bundledExamplesIfReady(): Sample[] | undefined {
+  return read
 }
 
 /**
@@ -82,6 +92,19 @@ export async function openExample(sample: Pick<Sample, 'name' | 'model'>): Promi
   useUi.getState().setTab(sample.model.challenge ? 'challenge' : 'review')
   useUi.getState().toast('success', `Opened "${sample.name}" as a new diagram.`)
   return 'new'
+}
+
+/**
+ * Draws the system described in words (story 1): an outline in, a tidied drawing out, opened the way
+ * an example is — in place of an empty diagram that was never named, and beside the rest otherwise.
+ * The first line of the outline is what the drawing is called.
+ */
+export async function openDescribed(outline: string): Promise<'in place' | 'new'> {
+  const built = systemFromOutline(outline, [core])
+  if (!built.ok) throw new Error(built.trouble)
+  const tidied = await tidyDiagram(built.model)
+  const firstLine = outline.split('\n').find((line) => line.trim() !== '')?.trim() ?? 'Described system'
+  return openExample({ name: firstLine, model: tidied })
 }
 
 /** What came of a link to an example. */

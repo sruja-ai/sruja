@@ -115,7 +115,7 @@ describe('the packs that ship with the app', () => {
   it('are all well-formed', async () => {
     const listed = await packRegistry.list()
 
-    expect(listed.map((pack) => pack.id)).toEqual(['core', 'component-design', 'gcp-data-lake', 'healthcare-india'])
+    expect(listed.map((pack) => pack.id)).toEqual(['core', 'aws', 'azure', 'component-design', 'gcp-data-lake', 'healthcare-india'])
     for (const pack of listed) expect(pack.problems, pack.id).toEqual([])
   })
 })

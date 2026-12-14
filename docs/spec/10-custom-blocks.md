@@ -1,6 +1,7 @@
 # 10. Custom blocks
 
-Proposed on 13 December 2026. Nothing here is built until the owner approves it.
+Proposed on 13 December 2026, and built on 14 December 2026. What was built, and one place where
+the build went past the proposal, are in [What was built](#what-was-built).
 
 From plan 2, task 2.2: "Let a user define a block type in the app: name, icon from the existing set,
 colour token, category, and simple properties (number, yes/no, choice). It maps to a core type
@@ -108,3 +109,25 @@ Mermaid has shapes of its own, so it writes the name and stops.
 
 - A block that is a kind of another custom block.
 - A rule of one's own, written in the app. The rules stay in packs.
+
+## What was built
+
+Built on 14 December 2026:
+
+- The file carries `blocks` after `packs` (spec 10), described in `src/model/schema.json` so an
+  assistant can define a block in a file. The schema asks only for the id of the type: a block that
+  is not well formed is left out when the file opens, with a word about which, and the drawing goes
+  on loading. Twenty are kept, and a word says the rest were not.
+- The drawing's own types are read as a pack made up for it, so the blocks panel, the search, the
+  inspector, the suggestions and every rule read them as they read any pack — and the file's own
+  list of packs is not touched.
+- "Likely next" offers the block wherever the kind it extends is offered.
+- The sheet under More lists the types, and defines one: a name (the id is made from it), the core
+  kind it extends, an icon, one of the twelve colours, a category, and properties of its own, up to
+  eight, each with a label and a kind. One undo step for defining, changing or taking away. Taking
+  one away that blocks on the canvas use asks: they go with it, or stay as plain blocks of the kind
+  they extended.
+- Where the build went past the proposal: a block type may carry neither defaults nor properties of
+  its own, taking both from what it extends.
+- The two choices left for later: the icons shown as they look in the picker, and the properties
+  editor's kinds beyond number, yes-or-no, a choice and words.

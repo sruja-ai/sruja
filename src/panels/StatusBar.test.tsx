@@ -36,16 +36,19 @@ describe('the status line', () => {
     expect(said).toContain('Space')
   })
 
-  it('keeps what it says while the connect tool is chosen', () => {
-    useUi.getState().setTool('connect')
+  // The hint of the tool in use floats over the canvas (canvas/ToolHint.tsx): a word of it here could stretch the line
+  // onto a second row, and stretch it is what moved every block on the canvas in the middle of a connect.
+  it('leaves the next click of the connect tool to the floating hint, so no word of it can stretch this line', () => {
+    useUi.setState({ tool: 'connect', linkFrom: 'svc1' })
 
-    expect(words(renderToStaticMarkup(<StatusBar />))).toContain('Connect: click the block the link starts from.')
+    expect(words(renderToStaticMarkup(<StatusBar />))).not.toContain('Link from Service 1')
+    expect(words(renderToStaticMarkup(<StatusBar />))).not.toContain('Connect: click the block the link starts from.')
   })
 
-  it('keeps what it says while the box tool is chosen', () => {
+  it('leaves the hint of the box tool to the floating one too', () => {
     useUi.getState().setTool('box')
 
-    expect(words(renderToStaticMarkup(<StatusBar />))).toContain('Box select: drag on empty canvas. Hold Space to pan.')
+    expect(words(renderToStaticMarkup(<StatusBar />))).not.toContain('Box select: drag on empty canvas.')
   })
 
   it('leads to the documentation and to the source, and to nowhere else', () => {
@@ -89,5 +92,14 @@ describe('the status line', () => {
     const button = renderToStaticMarkup(<StatusBar />).match(/<button\b[^>]*>\d+ questions?<\/button>/)?.[0]
 
     expect(button).toMatch(/title="[^"]+"/)
+  })
+
+  it('says where a save was kept, since only this browser holds it and clearing its site data clears the diagram with it', () => {
+    useUi.setState({ saved: 'saved' })
+
+    const said = renderToStaticMarkup(<StatusBar />)
+
+    expect(said).toContain('Saved in this browser')
+    expect(said).toMatch(/title="[^"]*(clear|Clear)[^"]*"/)
   })
 })

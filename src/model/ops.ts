@@ -6,8 +6,10 @@ import { startSizeOf } from './blockText.ts'
 import { forget } from './flows.ts'
 import { absoluteOf, addGroup, canJoin, descendants, dropNode, isGroup, storedOf } from './groups.ts'
 import { isNote } from './notes.ts'
+import type { DiagramLevel } from './levels.ts'
 import { coreRef, defaultConnectionProps, defaultProps, idPrefix, nextId, targetOf, uniqueName } from './defaults.ts'
-import type { LineStyle, Model, ModelEdge, ModelNode, PackRef, Props } from './types.ts'
+import type { PaletteEntry } from '../packs/types.ts'
+import type { Comment, LineStyle, Model, ModelEdge, ModelNode, PackRef, Props } from './types.ts'
 
 export type Point = { x: number; y: number }
 
@@ -302,6 +304,76 @@ export function setPackActive(model: Model, pack: PackRef | string, active: bool
 
 /** Records or clears the dismissal of one finding, by its "ruleId:targetId" key. */
 /** Puts one question aside or brings it back. Several keys, as for a question asked of several blocks, are one change. */
+/** A block type the drawing defines (spec 10). One that would share another's id is not added, and the
+    sheet says so. */
+export function defineBlockType(model: Model, entry: PaletteEntry): { model: Model; warnings: string[] } {
+  const defined = model.blocks ?? []
+  if (defined.some((one) => one.type === entry.type)) {
+    return { model, warnings: [`A block type called ${entry.type} is already defined, so the new one is not added.`] }
+  }
+  return { model: { ...model, blocks: [...defined, entry] }, warnings: [] }
+}
+
+/** A block type taken away: its blocks become plain blocks of the kind they extended, keeping their
+    names, connections and properties, or go with it. At most twenty can be defined, so the type is
+    never in the file twice. */
+export function removeBlockType(model: Model, type: string, withBlocks: 'plain' | 'blocks'): Model {
+  const defined = (model.blocks ?? []).filter((one) => one.type !== type)
+  const kind = model.blocks?.find((one) => one.type === type)?.extends
+  if (kind === undefined) return model
+  const withoutType = defined.length > 0 ? { ...model, blocks: defined } : (() => {
+    const { blocks: _gone, ...rest } = model
+    return rest
+  })()
+  if (withBlocks === 'plain') {
+    return { ...withoutType, nodes: withoutType.nodes.map((node) => (node.type === type ? { ...node, type: kind } : node)) }
+  }
+  const doomed = withoutType.nodes.filter((node) => node.type === type).map((node) => node.id)
+  return removeElements(withoutType, doomed, [])
+}
+
+/** A comment pinned to a block, a connection or a question, with who wrote it and when. One undo step for
+    adding it, one for changing it, one for taking it away — the store sees to that. */
+export function addComment(model: Model, target: string, author: string, text: string, at = new Date().toISOString()): Model {
+  const comment: Comment = { id: nextId(model, 'c'), target, author, at, text }
+  return { ...model, comments: [...(model.comments ?? []), comment] }
+}
+
+/** Only the words change: who wrote a comment and when it was written are what they were. */
+export function updateComment(model: Model, id: string, text: string): Model {
+  if (!(model.comments ?? []).some((comment) => comment.id === id)) return model
+  return { ...model, comments: (model.comments ?? []).map((comment) => (comment.id === id ? { ...comment, text } : comment)) }
+}
+
+/** A comment taken away is gone from the file. One whose target is gone, though, stays, until it is taken away by hand.
+    With the last one gone, the file says nothing of comments at all. */
+export function removeComment(model: Model, id: string): Model {
+  const kept = (model.comments ?? []).filter((comment) => comment.id !== id)
+  if (kept.length === (model.comments ?? []).length) return model
+  const { comments: _gone, ...rest } = model
+  return kept.length > 0 ? { ...rest, comments: kept } : rest
+}
+
+/** Why a question was put aside, by the question's key. One question has one reason. An empty reason is taken
+    away, so the file carries only what was said. The note stays when the question is brought back, so putting it
+    aside again does not ask for the same reason twice. */
+export function setDismissalNote(model: Model, key: string, note: string): Model {
+  const notes = { ...(model.dismissalNotes ?? {}) }
+  if (note.trim() === '') delete notes[key]
+  else notes[key] = note
+  return { ...model, dismissalNotes: notes }
+}
+
+/** The level the diagram is drawn at, from C4 (spec 12). None of them: the key is taken out of the file altogether. */
+export function setLevel(model: Model, level: DiagramLevel | undefined): Model {
+  if (level === undefined) {
+    if (model.level === undefined) return model
+    const { level: _gone, ...rest } = model
+    return rest
+  }
+  return model.level === level ? model : { ...model, level }
+}
+
 export function setDismissed(model: Model, key: string | readonly string[], dismissed: boolean): Model {
   const kept = new Set(model.dismissed)
   const changing = (typeof key === 'string' ? [key] : key).filter((one) => kept.has(one) !== dismissed)

@@ -308,8 +308,8 @@ function childrenOf(model: Model, parentId?: string): ModelNode[] {
   })
 }
 
-/** How the edge of a group is drawn for its kind: a network is dashed and a zone dotted, as on the canvas. */
-const GROUP_LINE: Record<GroupKind, string> = { region: '', zone: ' stroke-dasharray="2 6" stroke-linecap="round"', network: ' stroke-dasharray="7 5"', team: '', project: '', generic: ' stroke-dasharray="7 5"' }
+/** How the edge of a group is drawn for its kind: a network is dashed and a zone dotted, as on the canvas. A cluster runs blocks, like a region, and keeps a whole line. */
+const GROUP_LINE: Record<GroupKind, string> = { region: '', zone: ' stroke-dasharray="2 6" stroke-linecap="round"', cluster: '', network: ' stroke-dasharray="7 5"', team: '', project: '', generic: ' stroke-dasharray="7 5"' }
 
 /** The size of the word that says what kind of group it is, as on the canvas. */
 const GROUP_KIND_SIZE = 11

@@ -18,6 +18,11 @@ describe('what the More sheet offers', () => {
       'Challenges',
       'Download',
       'Export',
+        'Compare designs',
+        'Tidy diagram',
+        'Describe a system',
+        'Custom blocks',
+        'Check against a policy',
       'Share',
       'Select everything',
       'Keyboard shortcuts',
@@ -40,6 +45,7 @@ describe('what the More sheet offers', () => {
   })
 
   it('offers to share only where a page has a service to share through', () => {
+    expect(labels(moreItems(everything))).toContain('Compare designs')
     expect(labels(moreItems(everything))).toContain('Share')
 
     expect(labels(moreItems({ ...everything, canShare: false }))).not.toContain('Share')
@@ -106,6 +112,13 @@ describe('doing what a row of the More sheet says', () => {
     carryOut(row('examples').action)
 
     expect(useUi.getState().morePage).toBe('examples')
+  })
+
+  it('opens the sheet that checks the drawing against a policy', () => {
+    carryOut(row('policy').action)
+
+    expect(useUi.getState().checking).toBe(true)
+    expect(useUi.getState().morePage).toBe(null)
   })
 
   it('opens the challenges', () => {
@@ -175,5 +188,41 @@ describe('doing what a row of the More sheet says', () => {
     carryOut(row('theme:dark').action)
 
     expect(useUi.getState()).toMatchObject({ theme: 'dark', morePage: 'main' })
+  })
+})
+
+describe('comparing designs from the More sheet', () => {
+  it('opens the comparison sheet, and closes the More sheet so both designs can be seen', () => {
+    useUi.setState({ comparing: false, morePage: 'main' })
+
+    carryOut('compare')
+
+    expect(useUi.getState().comparing).toBe(true)
+    expect(useUi.getState().morePage).toBe(null)
+    useUi.setState({ comparing: false })
+  })
+})
+
+describe('tidying from the More sheet', () => {
+  it('opens the tidy sheet, and closes the More sheet so the drawing is in view', () => {
+    useUi.setState({ tidying: false, morePage: 'main' })
+
+    carryOut('tidy')
+
+    expect(useUi.getState().tidying).toBe(true)
+    expect(useUi.getState().morePage).toBe(null)
+    useUi.setState({ tidying: false })
+  })
+})
+
+describe('describing a system from the More sheet', () => {
+  it('opens the describe sheet, and closes the More sheet', () => {
+    useUi.setState({ describing: false, morePage: 'main' })
+
+    carryOut('describe')
+
+    expect(useUi.getState().describing).toBe(true)
+    expect(useUi.getState().morePage).toBe(null)
+    useUi.setState({ describing: false })
   })
 })

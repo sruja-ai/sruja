@@ -6,6 +6,12 @@ import { exampleLinkIn } from './io/exampleLink.ts'
 import { sharedLinkIn } from './io/share.ts'
 import { firstVisit, followPageLinks, restore, welcome } from './io/startup.ts'
 import { DetailDialog } from './panels/DetailDialog.tsx'
+import { CompareDialog } from './panels/CompareDialog.tsx'
+import { CustomBlocksSheet } from './panels/CustomBlocksSheet.tsx'
+import { DescribeSheet } from './panels/DescribeSheet.tsx'
+import { TidySheet } from './panels/TidySheet.tsx'
+import { SequenceSheet } from './panels/SequenceSheet.tsx'
+import { PolicySheet } from './panels/PolicySheet.tsx'
 import { ExportDialog } from './panels/ExportDialog.tsx'
 import { Inspector } from './panels/Inspector.tsx'
 import { ShareDialog } from './panels/ShareDialog.tsx'
@@ -125,6 +131,12 @@ export function App() {
         {presenting && <PresentBar />}
         <Shortcuts />
         {!presenting && <ExportDialog />}
+        {!presenting && <CompareDialog />}
+        {!presenting && <TidySheet />}
+        {!presenting && <SequenceSheet />}
+        {!presenting && <PolicySheet />}
+        {!presenting && <DescribeSheet />}
+        {!presenting && <CustomBlocksSheet />}
         {!presenting && <ShareDialog />}
         {!presenting && <DetailDialog />}
         <Toasts />

@@ -18,7 +18,7 @@ export const accessUnsaid: Rule = {
   evaluate: ({ nodes, edges, packs, isA, propsOf, raise }) => {
     const outside = (node: ModelNode) => isA(node, 'user') || isA(node, 'client') || (isA(node, 'externalSystem') && propsOf(node).owned !== true)
     // Only a block whose type has the field can answer: load balancers and jobs have no "Who may call it".
-    const canSayAccess = (node: ModelNode) => lineage(packs, node.type).some((entry) => entry.props.some((prop) => prop.key === 'access'))
+    const canSayAccess = (node: ModelNode) => lineage(packs, node.type).some((entry) => (entry.props ?? []).some((prop) => prop.key === 'access'))
     const byId = new Map(nodes.map((node) => [node.id, node]))
     const outgoings = new Map<string, ModelEdge[]>()
     for (const edge of edges) {

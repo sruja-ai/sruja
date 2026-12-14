@@ -1,5 +1,10 @@
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { createInitialState, useDiagram } from '../state/store.ts'
+import { model, node } from '../testing/fixtures.ts'
+// The sheet is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
+vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
+
 import { ShareSheet } from './ShareDialog.tsx'
 import type { ShareSheet as Sheet } from './share.ts'
 import { worksUntil } from './share.ts'
@@ -165,6 +170,26 @@ describe('the sheet for sharing a diagram', () => {
   })
 })
 
+describe('what the sheet says of the comments a link carries', () => {
+  it('says how many comments go with the link, and that a comment carries a name', () => {
+    useDiagram.setState(createInitialState(), true)
+    useDiagram.setState({ model: model([node('db1', 'database')], [], [], undefined) })
+    useDiagram.getState().addComment('db1', 'Asha', 'Do we need a read replica before launch?')
+    useDiagram.getState().addComment('db1', 'Dev', 'The vendor guarantees failover, so no.')
+
+    const said = words(draw({}))
+
+    expect(said).toContain('2 comments go with the link.')
+    expect(said).toContain('A comment carries the name of whoever wrote it.')
+  })
+
+  it('says nothing of comments where the diagram has none', () => {
+    useDiagram.setState(createInitialState(), true)
+    useDiagram.setState({ model: model([node('db1', 'database')]) })
+
+    expect(words(draw({}))).not.toContain('comments go with the link')
+  })
+})
 
 describe('the two modes', () => {
   it('are on offer only where Firebase is in the build', () => {

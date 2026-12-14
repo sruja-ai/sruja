@@ -15,6 +15,7 @@ describe('the preferences kept from one visit to the next', () => {
     legendInExport: true,
     miniMapShown: false,
     cleared: [],
+    author: '',
   }
 
   it('are as they are on a first visit, when nothing was kept', () => {
@@ -76,7 +77,7 @@ describe('the preferences kept from one visit to the next', () => {
     const kept = Object.keys(prefsOf({ ...decided, recent: [] })).sort()
 
     expect(Object.keys(uiPrefsOf(prefsOf(decided))).filter((name) => name !== 'panelsChosen').sort()).toEqual(kept)
-    expect(kept).toHaveLength(9)
+    expect(kept).toHaveLength(10)
   })
 })
 
@@ -84,7 +85,20 @@ describe('what is kept for one visit alone', () => {
   it('is the names asked for in a window that folds the blocks panel away: each visit starts with the panel following the window', () => {
     const kept = prefsOf({ ...useUi.getState(), paletteNamesByHand: true })
 
-    expect(Object.keys(kept)).toEqual(['theme', 'paletteOpen', 'panelOpen', 'paletteCompact', 'recent', 'legendShown', 'legendInExport', 'miniMapShown', 'cleared'])
+    expect(Object.keys(kept)).toEqual(['theme', 'paletteOpen', 'panelOpen', 'paletteCompact', 'recent', 'legendShown', 'legendInExport', 'miniMapShown', 'cleared', 'author'])
     expect(Object.keys(uiPrefsOf(kept))).not.toContain('paletteNamesByHand')
+  })
+})
+
+describe('the name of whoever comments', () => {
+  it('is kept between visits, and given back', () => {
+    useUi.setState({ author: 'Asha' })
+
+    const kept = prefsOf(useUi.getState())
+    expect(kept.author).toBe('Asha')
+
+    // And on the next visit, the name comes back with the rest.
+    useUi.setState(uiPrefsOf({ ...kept }, false))
+    expect(useUi.getState().author).toBe('Asha')
   })
 })

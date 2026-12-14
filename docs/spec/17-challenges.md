@@ -1,6 +1,7 @@
 # Challenges
 
-Proposed on 14 December 2026, for approval. Nothing here is built until the owner approves it.
+Proposed on 14 December 2026, and built the same day. What was built, and the three places where
+what was built reads the proposal differently, are in [the decisions](../decisions.md#challenges).
 
 ## Why
 

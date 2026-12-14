@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { edge, model, node } from '../testing/fixtures.ts'
-import type { Flow, Step } from './types.ts'
+import type { Flow, Model, Step } from './types.ts'
 import { frameOf } from './playback.ts'
 
 const hop = (id: string, edgeId: string, type: Step['type'] = 'message'): Step => ({ id, type, caption: `Step ${id}`, edge: edgeId })
@@ -43,7 +43,7 @@ describe('the frame of a step', () => {
       whole: false,
       lit: new Set(['web', 'api']),
       down: new Set(),
-      travelling: [{ edge: 'web->api', back: false }],
+      travelling: [{ edge: 'web->api', back: false, kind: 'call' }],
       caption: 'Step s2',
       into: null,
     })
@@ -51,7 +51,7 @@ describe('the frame of a step', () => {
   })
 
   it('sends the dot back towards where it came from for a response', () => {
-    expect(frameOf(m, browse, 3)).toMatchObject({ lit: new Set(['api', 'web']), travelling: [{ edge: 'api->web', back: true }] })
+    expect(frameOf(m, browse, 3)).toMatchObject({ lit: new Set(['api', 'web']), travelling: [{ edge: 'api->web', back: true, kind: 'call' }] })
   })
 
   it('sends no dot for a step that works on a block, and lights that block', () => {
@@ -106,7 +106,7 @@ describe('the frame of a step', () => {
   })
 
   it('marks the blocks that are down', () => {
-    expect(frameOf(m, browse, 4)).toMatchObject({ lit: new Set(['api', 'db']), down: new Set(['db']), travelling: [{ edge: 'api->db', back: false }] })
+    expect(frameOf(m, browse, 4)).toMatchObject({ lit: new Set(['api', 'db']), down: new Set(['db']), travelling: [{ edge: 'api->db', back: false, kind: 'timeout' }] })
   })
 
   it('plays the steps of a parallel group with their parent, each caption on its own line', () => {
@@ -117,7 +117,7 @@ describe('the frame of a step', () => {
 
     const frame = frameOf(m, flow, 0)
 
-    expect(frame).toMatchObject({ whole: false, lit: new Set(['web', 'api', 'db']), travelling: [{ edge: 'web->api', back: false }, { edge: 'api->db', back: false }] })
+    expect(frame).toMatchObject({ whole: false, lit: new Set(['web', 'api', 'db']), travelling: [{ edge: 'web->api', back: false, kind: 'call' }, { edge: 'api->db', back: false, kind: 'call' }] })
     expect(frame.caption).toBe('Step s1\nStep s2\nWrites the audit record.')
   })
 
@@ -143,5 +143,43 @@ describe('the frame of a step', () => {
     expect(frameOf(both, variant, 1)).toMatchObject({ index: 1, step: browse.steps[1] })
     expect(frameOf(both, variant, 3)).toMatchObject({ index: 3, whole: false, travelling: [{ edge: 'api->web', back: false }], caption: 'Step s7' })
     expect(frameOf(both, variant, 4)).toMatchObject({ index: 4, whole: true })
+  })
+})
+
+describe('how a dot travels, from the kind of step', () => {
+  const drawn = (): Model =>
+    model(
+      [node('web', 'client'), node('api', 'service'), node('db', 'database'), node('standby', 'externalSystem')],
+      [edge('web', 'api'), edge('api', 'db', { call: 'sync', circuitBreaker: true }), edge('api', 'standby', { call: 'sync', circuitBreaker: true })],
+    )
+  const flow = (steps: Step[]): Flow => ({ id: 'flow1', name: 'A talk', steps })
+
+  it('carries a dot that stops and a clock for a step that times out', () => {
+    const frame = frameOf(drawn(), flow([{ id: 's1', type: 'timeout', caption: 'The call times out.', edge: 'api->db' }]), 0)
+
+    expect(frame.travelling).toEqual([{ edge: 'api->db', back: false, kind: 'timeout' }])
+  })
+
+  it('carries a dot that repeats for a step that tries again', () => {
+    const frame = frameOf(drawn(), flow([{ id: 's1', type: 'retry', caption: 'It tries again.', edge: 'api->db' }]), 0)
+
+    expect(frame.travelling).toEqual([{ edge: 'api->db', back: false, kind: 'retry' }])
+  })
+
+  it('carries a dot that turns back for a fallback through a breaker, and a plain dot without one', () => {
+    const open = frameOf(drawn(), flow([{ id: 's1', type: 'fallback', caption: 'The breaker opens, and the standby takes it.', edge: 'api->standby' }]), 0)
+    expect(open.travelling).toEqual([{ edge: 'api->standby', back: false, kind: 'breaker' }])
+
+    const withoutBreaker = model([node('web', 'client'), node('api', 'service')], [edge('web', 'api', { call: 'sync' })])
+    const plain = frameOf(withoutBreaker, flow([{ id: 's1', type: 'fallback', caption: 'The other way.', edge: 'web->api' }]), 0)
+    expect(plain.travelling).toEqual([{ edge: 'web->api', back: false, kind: 'call' }])
+  })
+
+  it('carries a plain dot for a call and its answer, as it always did', () => {
+    const frame = frameOf(drawn(), flow([{ id: 's1', type: 'message', caption: 'Ask.', edge: 'web->api' }]), 0)
+    expect(frame.travelling).toEqual([{ edge: 'web->api', back: false, kind: 'call' }])
+
+    const answered = frameOf(drawn(), flow([{ id: 's1', type: 'response', caption: 'Answer.', edge: 'web->api' }]), 0)
+    expect(answered.travelling).toEqual([{ edge: 'web->api', back: true, kind: 'call' }])
   })
 })
