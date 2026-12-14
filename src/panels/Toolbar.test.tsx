@@ -73,6 +73,24 @@ describe('the top bar', () => {
     expect(rowLabels(renderToStaticMarkup(<Toolbar />))).not.toContain('Share')
   })
 
+  it('offers Share on the bar when the page can share, between Packs and Present', () => {
+    shareServiceIs('https://share.example')
+
+    const bar = barButtons(renderToStaticMarkup(<Toolbar />))
+
+    expect(bar.indexOf('Share')).toBe(bar.indexOf('Packs') + 1)
+    expect(bar.indexOf('Share')).toBe(bar.indexOf('Present a scenario') - 1)
+  })
+
+  it('offers Share in view-friendly mode too, and not at all when the page cannot share', () => {
+    shareServiceIs('https://share.example')
+    useUi.setState({ viewOnly: true })
+    expect(barButtons(renderToStaticMarkup(<Toolbar />))).toContain('Share')
+
+    shareServiceIs('')
+    expect(barButtons(renderToStaticMarkup(<Toolbar />))).not.toContain('Share')
+  })
+
   it('hides editing tools in view-friendly mode and offers a clear switch into editing', () => {
     useUi.setState({ viewOnly: true })
     const html = renderToStaticMarkup(<Toolbar />)
