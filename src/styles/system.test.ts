@@ -56,6 +56,8 @@ const BY_HAND: readonly (readonly [selector: string, what: string, length: strin
   ['.app:has(.selection-bar) .toasts', 'bottom', '2px', 'the border of the bar for a selection, which the messages stand above'],
   ['.layer-bands', 'z-index', '-1000', 'behind all that React Flow draws, which it numbers from a thousand'],
   ['.switch__knob', 'background', '#fff', 'a physical knob stays light on the off track and on the accent track, in every theme'],
+  ['.share__google', 'background', '#fff', "Google's sign-in branding keeps the button white in every theme"],
+  ['.share__google', 'color', '#1f1f1f', "Google's sign-in branding keeps the words dark on the white button"],
   ['.flows__kind', 'line-height', 'var(--control-m)', 'a label standing where a control would be, as tall as that control'],
   // The words on the canvas are measured in the model at these heights, and a test holds the two together.
   ['.block__name', 'line-height', '17px', 'measured in the model'],
