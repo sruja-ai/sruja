@@ -19,7 +19,7 @@ ACCOUNT="${ACCOUNT:-sruja-share}"
 REPO="${REPO:-sruja-share}"
 TURNSTILE_SECRET="${TURNSTILE_SECRET:-turnstile-secret-key}"
 DAYS="${SHARE_DAYS:-365}"
-ORIGINS="${ALLOWED_ORIGINS:-https://sruja.ai}"
+ORIGINS="${ALLOWED_ORIGINS:-https://sruja-ai.github.io}"
 # One day of slack beyond the year the service already enforces, so the bucket and the service agree.
 LIFECYCLE_DAYS=366
 
@@ -147,13 +147,13 @@ What is left for a person:
    GCP_SERVICE=${SERVICE}
    GCP_ARTIFACT_REPO=${REPO}
    SHARE_SERVICE_URL=https://${SERVICE}-xxxxx-uc.a.run.app   # after the first deploy prints the address
-   TURNSTILE_SITE_KEY=0x…   # the site key of the widget for sruja.ai
+   TURNSTILE_SITE_KEY=0x…   # the site key of the widget for sruja-ai.github.io
 
 3. In the GitHub repository, under Settings → Secrets and variables → Actions → Secrets, set:
    GCP_WORKLOAD_IDENTITY_PROVIDER=projects/…/locations/global/workloadIdentityPools/…/providers/…
    GCP_SERVICE_ACCOUNT=${SA}
    (Those two come from Workload Identity Federation for this repository. docs/sharing-deploy.md has the commands.)
 
-4. Optional: map share.sruja.ai to the Cloud Run service. Otherwise use the run.app address.
+4. Optional: map a custom domain to the Cloud Run service. Otherwise use the run.app address.
 
 NEXT

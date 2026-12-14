@@ -65,7 +65,7 @@ holds('a put from a page that was not named is refused', noOrigin.status === 403
 
 // No proof of a person is refused where a check is set up.
 if (said.turnstile) {
-  const noProof = await put({ headers: { Origin: 'https://sruja.ai' } })
+  const noProof = await put({ headers: { Origin: 'https://sruja-ai.github.io' } })
   holds('a put without the proof is refused', noProof.status === 403 && ((await noProof.json()) as { error: string }).error === 'proof')
 } else {
   console.log('note  no Turnstile site key is set up, so the proof check is not tried')

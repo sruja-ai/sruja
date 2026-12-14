@@ -47,7 +47,7 @@ It does **not** put any secret into a file. No service-account JSON key is made 
 ### 4. Make the Turnstile widget
 
 In [Cloudflare Turnstile](https://dash.cloudflare.com/?to=/:account/turnstile), add a widget for the
-hostname `sruja.ai`. It gives a site key and a secret key. Turnstile is the check that a person asked;
+hostname `sruja-ai.github.io`. It gives a site key and a secret key. Turnstile is the check that a person asked;
 it is the one thing between a script and the bucket.
 
 ### 5. Put the secret key in Secret Manager
@@ -121,10 +121,9 @@ curl https://sruja-share-xxxxx-uc.a.run.app/healthz     # ok
 curl https://sruja-share-xxxxx-uc.a.run.app/config      # what it asks for and what it allows
 ```
 
-### 8. Optional: map `share.sruja.ai`
+### 8. Optional: map a custom domain
 
-Map the custom domain to the Cloud Run service in the Cloud Run console, and point DNS at it.
-Otherwise use the `run.app` address.
+The live app origin is `https://sruja-ai.github.io`. A custom domain (for example `sruja.ai`) is **not** set up correctly as of 14 December — do not use it for `ALLOWED_ORIGINS` or Turnstile until the owner says it is live. A custom domain can still be mapped to the Cloud Run service later in the Cloud Run console. Until then use the `run.app` address for `SHARE_SERVICE_URL`.
 
 ## After it is out
 
@@ -168,5 +167,5 @@ the `ALLOWED_ORIGINS` variable the deploy workflow passes to Cloud Run, or with:
 
 ```sh
 gcloud run services update sruja-share --region="$REGION" --project="$PROJECT_ID" \
-  --update-env-vars="ALLOWED_ORIGINS=https://sruja.ai"
+  --update-env-vars="ALLOWED_ORIGINS=https://sruja-ai.github.io"
 ```

@@ -44,7 +44,7 @@ Keep each pull request to one change, and give it a title that says what that ch
 
 ## The site
 
-[sruja.ai](https://sruja.ai) is the latest commit on `main`. The workflow that checks every push and pull request, `.github/workflows/ci.yml`, builds the app after a push to `main` and publishes what it checked, if everything passed. There is one site and no staging site, so a change is live a few minutes after it is merged. It is static files served by GitHub Pages from this repository. The only thing that runs on a server is the share service, which is put out from `server/` onto Cloud Run and is told to the build by the `SHARE_SERVICE_URL` variable of the repository.
+[sruja-ai.github.io](https://sruja-ai.github.io) is the latest commit on `main`. The workflow that checks every push and pull request, `.github/workflows/ci.yml`, builds the app after a push to `main` and publishes what it checked, if everything passed. There is one site and no staging site, so a change is live a few minutes after it is merged. It is static files served by GitHub Pages from this repository. The only thing that runs on a server is the share service, which is put out from `server/` onto Cloud Run and is told to the build by the `SHARE_SERVICE_URL` variable of the repository.
 
 ## Licence
 

@@ -28,9 +28,9 @@
 - [ ] Create or choose a GCP project and turn on billing.
 - [ ] Pick **one region** for Cloud Run, the bucket and Firestore (all three in the same region).
 - [ ] Turn on APIs: Cloud Run, Cloud Storage, Firestore, Secret Manager, Artifact Registry, IAM Credentials.
-- [ ] Create the Turnstile widget for `sruja.ai` (Turnstile works off Cloudflare too) and put the secret key in Secret Manager.
+- [ ] Create the Turnstile widget for `sruja-ai.github.io` (Turnstile works off Cloudflare too) and put the secret key in Secret Manager.
 - [ ] Set up Workload Identity Federation for the GitHub repository, and set the repository variables the deploy workflow names.
-- [ ] Optional: map `share.sruja.ai` to the Cloud Run service. Otherwise use the `run.app` address.
+- [ ] Optional: map a custom domain to the Cloud Run service. Otherwise use the `run.app` address.
 - [ ] Set the repository variable `SHARE_SERVICE_URL` to the service address. Share then appears in the app on the next build.
 
 ---

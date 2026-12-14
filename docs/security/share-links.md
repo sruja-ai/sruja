@@ -35,7 +35,7 @@ service, and each is fixed in a pull request of its own. Nothing has been put ou
   links out of the status bar carry `rel="noopener noreferrer"`. There is no analytics and no error
   reporting in `src`.
 - **A link preview cannot reach the sealed bytes.** A chat or mail program that looks at the link
-  asks for the page, `https://sruja.ai/`, and never for the service. Only the app's own code asks
+  asks for the page, `https://sruja-ai.github.io/`, and never for the service. Only the app's own code asks
   the service, and only with the name from after the `#`.
 - **Names and words.** A name is 12 random bytes and a word is 32. The word is never in a link. The
   service keeps its digest and compares in the same time whatever differs. Whoever has seen only a
@@ -56,7 +56,7 @@ service, and each is fixed in a pull request of its own. Nothing has been put ou
 
 | | What was wrong | What is now | Pull request |
 | --- | --- | --- | --- |
-| 1 | With neither key of the check set, every put was kept from anywhere. The repository's own settings name `https://sruja.ai` and set no key, so a Worker put out before steps 3 and 4 of its README took what any script sent. | A put with no check is kept only where every page allowed is on this machine. Anywhere else it is refused as it is with half a check set up. | [#35](https://github.com/sruja-ai/sruja/pull/35) |
+| 1 | With neither key of the check set, every put was kept from anywhere. The repository's own settings name `https://sruja-ai.github.io` and set no key, so a Worker put out before steps 3 and 4 of its README took what any script sent. | A put with no check is kept only where every page allowed is on this machine. Anywhere else it is refused as it is with half a check set up. | [#35](https://github.com/sruja-ai/sruja/pull/35) |
 | 2 | A put was refused by size before being read only on what the sender said was coming. A sender that said nothing had it all read into the Worker's memory first: two and a half megabytes in the test, and up to 100 MB on the platform, against 128 MB for a Worker. | The body is read a piece at a time and counted. At the limit the rest of the request is cut off. | [#36](https://github.com/sruja-ai/sruja/pull/36) |
 | 3 | The limit of twenty puts a minute was counted on a whole address. A connection is given a whole stretch of the newer addresses, billions of them, so each put could come from a fresh one. | The stretch is what is counted. | [#37](https://github.com/sruja-ai/sruja/pull/37) |
 | 4 | Nothing was asked of what was put, beyond its size. The service was a store for any file under its own address. And what it gave back let a browser try to show it. | Only bytes shaped as a seal are kept. What is given back is an attachment that nothing may take for anything else, and none of the service's answers are left to a cache. | [#38](https://github.com/sruja-ai/sruja/pull/38) |
@@ -119,7 +119,7 @@ December. If that is longer than was meant, `SHARE_DAYS` is the one setting.
 ## Worth knowing, and not changed
 
 - **No `Referrer-Policy`, and no Content Security Policy, on the page.** No leak was found: browsers
-  never put what is after the `#` into `Referer`. The service is sent `Referer: https://sruja.ai/`,
+  never put what is after the `#` into `Referer`. The service is sent `Referer: https://sruja-ai.github.io/`,
   the page with no key. Both would be one line each, and a policy for the page is a change of its
   own, with the check's script and the canvas's styles to allow.
 - **A link that opens nothing stays in the address**, so it can be tried again. That was chosen, for
@@ -156,7 +156,7 @@ December. If that is longer than was meant, `SHARE_DAYS` is the one setting.
    service put out without the two keys keeps nothing and says why, so the order no longer matters.
    That holds while no page of this machine is named in `ALLOWED_ORIGINS`: the rule goes by the
    pages named and not by where a request comes from, so a service put out with only those named,
-   and no keys, would keep what a script sent. The repository's settings name `https://sruja.ai`
+   and no keys, would keep what a script sent. The repository's settings name `https://sruja-ai.github.io`
    alone.
 2. The lifecycle rule, and the alert. The lifecycle rule is in `server/infra/setup.sh`; the alert is
    still for the owner.

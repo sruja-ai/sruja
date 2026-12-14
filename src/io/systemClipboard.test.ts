@@ -87,8 +87,8 @@ describe('the system clipboard', () => {
         execCommand,
       })
 
-      expect(await copyText('https://sruja.ai/#s=abc')).toBe(true)
-      expect(area.value).toBe('https://sruja.ai/#s=abc')
+      expect(await copyText('https://sruja-ai.github.io/#s=abc')).toBe(true)
+      expect(area.value).toBe('https://sruja-ai.github.io/#s=abc')
       expect(execCommand).toHaveBeenCalledWith('copy')
       expect(area.remove).toHaveBeenCalledOnce()
     })

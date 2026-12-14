@@ -62,7 +62,7 @@ jobs:
           image: ${{ env.IMAGE }}
           env_vars: |
             BUCKET=${{ vars.GCP_BUCKET || format('sruja-shares-{0}', vars.GCP_PROJECT_ID) }}
-            ALLOWED_ORIGINS=${{ vars.ALLOWED_ORIGINS || 'https://sruja.ai' }}
+            ALLOWED_ORIGINS=${{ vars.ALLOWED_ORIGINS || 'https://sruja-ai.github.io' }}
             SHARE_DAYS=${{ vars.SHARE_DAYS || '365' }}
             TURNSTILE_SITE_KEY=${{ vars.TURNSTILE_SITE_KEY }}
           secrets: |

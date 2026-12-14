@@ -34,7 +34,7 @@ afterEach(() => {
 
 describe('the link of a share', () => {
   it('is this page, with the share and its key after the #, where no server sees them', () => {
-    expect(linkTo('https://sruja.ai/?utm=chat#old', { id: ID, key: KEY })).toBe(`https://sruja.ai/?utm=chat#s=${ID}&k=${KEY}`)
+    expect(linkTo('https://sruja-ai.github.io/?utm=chat#old', { id: ID, key: KEY })).toBe(`https://sruja-ai.github.io/?utm=chat#s=${ID}&k=${KEY}`)
     expect(linkTo('https://sruja-ai.github.io/sruja/index.html', { id: ID, key: KEY })).toBe(`https://sruja-ai.github.io/sruja/index.html#s=${ID}&k=${KEY}`)
   })
 
