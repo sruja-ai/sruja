@@ -132,8 +132,9 @@ does not change yours.
 
 - **Nothing is sent until you ask for a link.** The diagram is sealed in the browser with a key made for that
   link. The key is in the link, after its `#`, which a browser sends to no server.
+- **A server keeps an anonymous link sealed, and cannot read it.** A **team** link is stored so signed-in teammates in one Workspace can open it: the server can read that one, and the Share sheet says so.
 - **A server keeps the sealed diagram, and nothing else.** It is one small Cloud Run service in front of one
-  private bucket ([`server/`](server/README.md)). It has no users and cannot read a diagram. It can refuse to give one
+  private bucket ([`server/`](server/README.md)). For an anonymous link it keeps sealed bytes and cannot read them. For a team link it keeps the diagram so a signed-in teammate can open it. It can refuse to give one
   back, so a link is a way to share, and not a place to keep the only copy.
 - **What is shared is what a downloaded file holds**: the open diagram, and every diagram its blocks open, each
   with its name. It opens the way a file opens.

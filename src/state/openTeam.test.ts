@@ -36,9 +36,10 @@ describe('a team link at startup', () => {
 
   it('says to sign in when there is no token yet, not that the sign-in is too old', async () => {
     firebaseAuthIs(auth({ current: () => null, idToken: async () => null }))
-    const toasts: { message: string }[] = []
+    const toasts: { message: string; action?: { label: string; run: () => void } }[] = []
     useUi.subscribe((state) => {
-      toasts.push(...state.toasts.map((one) => ({ message: one.message })))
+      toasts.length = 0
+      toasts.push(...state.toasts.map((one) => ({ message: one.message, action: one.action })))
     })
 
     await useDiagrams.getState().openShared({ id: 'abcdefghijklmnop', key: null }, () => {})
@@ -46,6 +47,7 @@ describe('a team link at startup', () => {
     const said = toasts.map((one) => one.message).join(' ')
     expect(said).toContain('Sign in to open this team link')
     expect(said).not.toContain('too old')
+    expect(toasts.some((one) => one.action?.label === 'Sign in')).toBe(true)
   })
 
   it('opens when a token is there, and never says the sign-in is too old', async () => {
@@ -76,6 +78,38 @@ describe('a team link at startup', () => {
 
     expect(opened.join(' ')).not.toContain('too old')
     expect(opened.join(' ')).not.toContain('Sign in to open')
+  })
+
+  it('signs in and retries the same link when the button is pressed', async () => {
+    let signedIn = false
+    let token: string | null = null
+    firebaseAuthIs(
+      auth({
+        current: () => (signedIn ? { uid: 'user-1', email: 'a@example.com', hd: 'example.com' } : null),
+        idToken: async () => token,
+        async signInWithGoogle() {
+          signedIn = true
+          token = 'token'
+          return { uid: 'user-1', email: 'a@example.com', hd: 'example.com' }
+        },
+      }),
+    )
+    shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === 'GET' && String(url).includes('/s/')) {
+        return new Response(JSON.stringify({ diagram: MODEL, expiresAt: '2099-01-01T00:00:00.000Z', title: 'T' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
+    }) as unknown as typeof fetch)
+
+    await useDiagrams.getState().openShared({ id: 'abcdefghijklmnop', key: null }, () => {})
+    const first = useUi.getState().toasts.find((one) => one.action?.label === 'Sign in')
+    expect(first).toBeTruthy()
+    first!.action!.run()
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(signedIn).toBe(true)
   })
 
   it('says the sign-in is too old only when a token was sent and the service said 401', async () => {
