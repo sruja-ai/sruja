@@ -1,6 +1,7 @@
 # 11. Common blocks in core
 
-Proposed on 13 December 2026. Nothing here is built until the owner approves it.
+Proposed on 13 December 2026, and built on 14 December 2026. What was built, and what was decided
+for the owner, are in [What was built](#what-was-built).
 
 From plan 2, task 2.3: "API gateway, CDN, search index, event log (Kafka-style, with partitions and
 retention), and secrets or identity provider. Each needs sensible defaults, suggestions under
@@ -87,3 +88,25 @@ from the check above.
 - More blocks. After these five, the most often named in the twenty are an email, SMS or push
   provider (23 blocks in 11 drawings) and a payment provider (16 in 6). Both are an external system
   today, and may stay one.
+
+## What was built
+
+Built on 14 December 2026, one change for the five blocks together:
+
+- The owner's decisions were taken as proposed: the defaults of the table; an identity provider and
+  not a secrets store; no question of the event log's own for now.
+- The five kinds sit in the core pack, each a kind of the block the table names, so the rules read
+  them as they read the block they extend. Two rules leave the new kinds alone where the table says
+  the question is not asked: a CDN is not asked about one instance, and an event log is not asked
+  about messages that keep failing. Everything else the table says "not asked" about follows from
+  the starting defaults: an API gateway runs two instances, and a search index is made again from
+  other data.
+- "Likely next" offers each where the design says, by suggestions from the core pack.
+- The icons: an API gateway, a CDN and an event log have one each; a search index and an identity
+  provider carry the icons of the blocks they extend.
+- The check for noise is a test: every example and the trap drawing, with the blocks named for the
+  five swapped for them, are asked nothing new, and lose only what the table settles. The twenty
+  pictures were not committed; the test carries the measure instead.
+- Where the build went past the proposal: the palette entry now allows a block that carries neither
+  defaults nor properties of its own, taking both from what it extends — which is what the identity
+  provider is.

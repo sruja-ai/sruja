@@ -5,9 +5,11 @@ import { openSample } from '../canvas/focus.ts'
 import { warmDrive } from '../io/files/driveProvider.ts'
 import { availableProviders, providerOf } from '../io/files/providers.ts'
 import { sharingOn } from '../io/share.ts'
-import { bundledExamples } from '../state/examples.ts'
+import { bundledExamples, bundledExamplesIfReady } from '../state/examples.ts'
 import type { Sample } from '../state/examples.ts'
 import type { DiagramSummary } from '../io/storage.ts'
+import { LEVEL_LABEL } from '../model/levels.ts'
+import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
 import { DriveSaveDialog } from './DriveSaveDialog.tsx'
@@ -20,6 +22,7 @@ import { usePopover } from './popover.ts'
 export function DiagramsMenu() {
   const popover = usePopover()
   const name = useDiagrams((state) => state.name)
+  const level = useDiagram((state) => state.model.level)
   const listing = useDiagrams((state) => state.listing)
   const openId = useDiagrams((state) => state.id)
   const linkedFile = useDiagrams((state) => state.file)
@@ -32,8 +35,9 @@ export function DiagramsMenu() {
   const remoteProviders = providers.filter((provider) => provider.id !== 'local')
   const linked = linkedFile ? { name: linkedFile.name, label: providerOf(linkedFile.provider)?.label ?? linkedFile.provider } : null
   const [driveSaveOpen, setDriveSaveOpen] = useState(false)
-  // The examples, listed once the bundled packs have been read.
-  const [samples, setSamples] = useState<Sample[] | null>(null)
+  // The examples, once the bundled packs have been read: read already, drawn at once; still being read, drawn by the
+  // effect below the moment they arrive.
+  const [samples, setSamples] = useState<Sample[] | null>(() => bundledExamplesIfReady() ?? null)
   useEffect(() => {
     if (!popover.open) return
     if (hasDrive) warmDrive()
@@ -50,6 +54,8 @@ export function DiagramsMenu() {
     <div className={popover.open ? 'popover-anchor is-open' : 'popover-anchor'} ref={popover.root}>
       <button type="button" className="topbar__diagram" aria-haspopup="dialog" aria-expanded={popover.open} aria-label="Diagrams" onClick={popover.toggle}>
         <span className="topbar__diagram-name">{name}</span>
+        {/* The level the diagram is drawn at, from C4 (spec 12), when it is at one. */}
+        {level !== undefined && <span className="topbar__level">{LEVEL_LABEL[level]}</span>}
         <ChevronDown size={14} aria-hidden="true" />
       </button>
 
@@ -64,19 +70,10 @@ export function DiagramsMenu() {
             ))}
           </ul>
 
-          {samples && samples.length > 0 && (
-            <>
-              <h3 className="diagrams__heading">Examples</h3>
-              <SampleList
-                samples={samples}
-                onOpen={(sample) => {
-                  openSample(sample, flow)
-                  popover.close()
-                }}
-              />
-            </>
-          )}
-
+          {/* The actions stand above the examples on purpose. The examples are read while the menu is open, and the
+              block they make is drawn in late: under the actions, a late block moved every action down the moment it
+              arrived, and a click aimed at Duplicate landed on the sample that had just taken its place. Above them,
+              a late block moves nothing a click may be aimed at. */}
           <div className="diagrams__actions">
             <button type="button" className="diagrams__action" title="A new diagram starts with core alone" onClick={() => then(() => create())}>
               <Plus size={16} aria-hidden="true" />
@@ -133,6 +130,19 @@ export function DiagramsMenu() {
               </Fragment>
             ))}
           </div>
+
+          {samples && samples.length > 0 && (
+            <>
+              <h3 className="diagrams__heading">Examples</h3>
+              <SampleList
+                samples={samples}
+                onOpen={(sample) => {
+                  openSample(sample, flow)
+                  popover.close()
+                }}
+              />
+            </>
+          )}
 
           <p className="popover__foot">
             {linked ? `${CMD}+S saves to "${linked.name}" on ${linked.label}.` : 'A diagram file dropped anywhere on the page opens as a new diagram.'}

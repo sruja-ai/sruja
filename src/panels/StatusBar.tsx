@@ -39,8 +39,6 @@ export function StatusBar() {
   const saved = useUi((state) => state.saved)
   const tool = useUi((state) => state.tool)
   const legendShown = useUi((state) => state.legendShown)
-  const linkFrom = useUi((state) => state.linkFrom)
-  const linkFromName = useDiagram((state) => (linkFrom === null ? null : (state.model.nodes.find((node) => node.id === linkFrom)?.name ?? linkFrom)))
   const reviewShowing = useUi(showsReview)
   // Set when the keys open the review from the line, so that the focus follows once the review is on screen.
   const focusReview = useRef(false)
@@ -109,22 +107,12 @@ export function StatusBar() {
         )}
       </span>
 
-      {/* With the select tool or the hand, the line has room to teach the keys: the tools have no buttons on the canvas. */}
+      {/* With the select tool or the hand, the line has room to teach the keys: the tools have no buttons on the canvas.
+          What the other tools say floats over the canvas (canvas/ToolHint.tsx), since a word of it here would stretch
+          this line onto a second row and move every block on the canvas with it. */}
       {(tool === 'select' || tool === 'hand') && (
         <span className="statusbar__hint statusbar__hint--quiet">
           Shift+drag selects several · Space-drag pans · {toolShortcut('connect')} to connect
-        </span>
-      )}
-
-      {tool === 'connect' && (
-        <span className="statusbar__hint" role="status">
-          {linkFromName ? `Link from ${linkFromName}: click another block to join it, or choose one with the arrow keys and press Enter. Esc gives up.` : 'Connect: click the block the link starts from.'}
-        </span>
-      )}
-
-      {tool === 'box' && (
-        <span className="statusbar__hint" role="status">
-          Box select: drag on empty canvas. Hold Space to pan.
         </span>
       )}
 
@@ -197,9 +185,9 @@ function SavedLight({ state }: { state: SavedState }) {
     )
   }
   return (
-    <span className="statusbar__saved">
+    <span className="statusbar__saved" title="Kept in this browser's storage. Clearing the browser's site data for this page clears it — save a file or save to Drive to keep it elsewhere.">
       <CircleCheck size={12} aria-hidden="true" />
-      Saved
+      Saved in this browser
     </span>
   )
 }

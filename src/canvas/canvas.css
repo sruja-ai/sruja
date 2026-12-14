@@ -492,6 +492,11 @@ button.block__badge {
   border-style: dotted;
 }
 
+/* A cluster runs blocks, like a region: a whole line, and its own colour. */
+.group--cluster {
+  --group: var(--group-cluster);
+}
+
 .group--project {
   --group: var(--group-project);
 }
@@ -1118,6 +1123,32 @@ button.block__badge {
   display: none;
 }
 
+/* The mark of comments left beside a block: where the mark of notes stands, on the corner away from the count of questions. */
+.block__comments {
+  position: absolute;
+  left: -9px;
+  bottom: -9px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+  color: var(--accent-strong);
+  box-shadow:
+    0 0 0 2px var(--canvas),
+    var(--shadow-s);
+}
+
+.react-flow__node.selected .block__comments {
+  display: none;
+}
+
+/* The mark of comments beside a connection's words: a small dot to the left of them. */
+.link__comments circle {
+  fill: var(--accent-strong);
+}
+
 /* The mark on a block or a group that opens another diagram: quiet, and lit under the pointer. */
 .opens-marker {
   display: grid;
@@ -1219,6 +1250,27 @@ button.block__badge {
 .selection-bar .icon-button::after {
   top: auto;
   bottom: calc(100% + var(--space-6));
+}
+
+/*
+ * What the tool in use does next, floating over the canvas where the work happens. The line under the canvas keeps its
+ * one row whatever the hint says, and the hint itself takes no pointer events, so it never stands between the tool and
+ * the click it describes. Long words wrap inside the hint, which moves nothing.
+ */
+.tool-hint {
+  position: absolute;
+  left: 50%;
+  bottom: var(--space-20);
+  translate: -50% 0;
+  z-index: 6;
+  max-width: min(560px, calc(100% - 4 * var(--space-24)));
+  padding: var(--space-4) var(--space-10);
+  border-radius: var(--radius-m);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: var(--text-s);
+  text-align: center;
+  pointer-events: none;
 }
 
 /* ---------- The menu ---------- */
@@ -1540,6 +1592,53 @@ button.block__badge {
   stroke-width: 2.5;
 }
 
+/* The clock that fills while a step times out, the break a breaker opens, and the word that says a step tries again. All
+    hang beside the words on the connection, which are the middle of the line. */
+.link__clock circle {
+  fill: var(--panel);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+
+.link__clock-hand {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.link__clock-fill {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  animation: clock-fills 1.6s linear both;
+}
+
+@keyframes clock-fills {
+  from {
+    stroke-dasharray: 0 60;
+  }
+  to {
+    stroke-dasharray: 15 45;
+  }
+}
+
+.link__break path {
+  stroke: var(--warn);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.link__again text {
+  font-size: 10px;
+  font-weight: var(--weight-semibold);
+  fill: var(--accent);
+  paint-order: stroke;
+  stroke: var(--panel);
+  stroke-width: 3;
+}
+
 /* ---------- Recording: what a click on the canvas does ---------- */
 
 .canvas--recording .react-flow__pane,
@@ -1645,9 +1744,14 @@ button.block__badge {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  /* A reader who has asked for less motion sees the connection lit instead of a dot travelling along it. */
+  /* A reader who has asked for less motion sees the connection lit instead of a dot travelling along it. The marks that
+      hang beside the words stay: they say their meaning without anything moving. The filling clock does not fill. */
   .link__dot {
     display: none;
+  }
+
+  .link__clock-fill {
+    animation: none;
   }
 
   .canvas-banner__dot {

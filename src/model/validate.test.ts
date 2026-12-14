@@ -15,6 +15,65 @@ const minimal = () => ({ version: 1, nodes: [{ id: 'a', type: 'service', name: '
 
 const CORE = { id: 'core', version: '1.0.0' }
 
+describe('the blocks a file defines', () => {
+  const block = { type: 'paymentService', label: 'Payment service', icon: 'service', colour: '#4F6BED', category: 'Payments', extends: 'service', defaults: {}, props: [{ key: 'fallsBack', label: 'Falls back', type: 'boolean' }] }
+
+  it('keeps the blocks a file defines, so the drawing is its pack', async () => {
+    const defined = { ...diagram(), blocks: [block] }
+
+    expect(await parseModel(defined, [core])).toEqual({ ok: true, model: { ...defined, packs: [CORE] }, warnings: [] })
+  })
+
+  it('leaves the blocks out of a file that defines none', async () => {
+    const result = await parseModel(diagram(), [core])
+
+    expect(result.ok && 'blocks' in result.model).toBe(false)
+  })
+
+  it('leaves out a block that is not well formed, and says which', async () => {
+    const broken = { ...diagram(), blocks: [{ type: 'noLabel' }] }
+    const result = await parseModel(broken, [core])
+
+    expect(result.ok && result.model.blocks).toEqual([])
+    expect(result.ok && result.warnings.join(' ')).toContain('blocks[0]')
+  })
+
+  it('keeps twenty at most, and says the rest were left out', async () => {
+    const many = { ...diagram(), blocks: Array.from({ length: 23 }, (_, at) => ({ ...block, type: `block${at}` })) }
+    const result = await parseModel(many, [core])
+
+    expect(result.ok && result.model.blocks).toHaveLength(20)
+    expect(result.ok && result.warnings.join(' ')).toContain('3')
+  })
+})
+
+describe('the comments a file carries', () => {
+  const comment = { id: 'c1', target: 'db1', author: 'Asha', at: '2026-12-13T10:15:00Z', text: 'Do we need a read replica before launch?' }
+
+  it('keeps the comments a file carries, with everything they say', async () => {
+    const commented = { ...diagram(), comments: [comment] }
+
+    expect(await parseModel(commented, [core])).toEqual({ ok: true, model: { ...commented, packs: [CORE] }, warnings: [] })
+  })
+
+  it('leaves the comments out of a file that has none', async () => {
+    const result = await parseModel(diagram(), [core])
+
+    expect(result.ok && 'comments' in result.model).toBe(false)
+  })
+
+  it('refuses a comment with no words, none to pin to, or more words than a comment holds', async () => {
+    const noText = { ...diagram(), comments: [{ id: 'c1', target: 'db1', author: 'Asha', at: '2026-12-13T10:15:00Z' }] }
+    expect(await parseModel(noText, [core])).toMatchObject({ ok: false })
+
+    const noTarget = { ...diagram(), comments: [{ id: 'c1', author: 'Asha', at: '2026-12-13T10:15:00Z', text: 'Words.' }] }
+    expect(await parseModel(noTarget, [core])).toMatchObject({ ok: false })
+
+    const long = { ...diagram(), comments: [{ id: 'c1', target: 'db1', author: 'Asha', at: '2026-12-13T10:15:00Z', text: 'x'.repeat(501) }] }
+    expect(await parseModel(long, [core])).toMatchObject({ ok: false })
+  })
+})
+
 describe('parseModel', () => {
   it('accepts a well-formed diagram and hands it back with core listed among its packs', async () => {
     expect(await parseModel(diagram(), [core])).toEqual({ ok: true, model: { ...diagram(), packs: [CORE] }, warnings: [] })
@@ -382,5 +441,28 @@ describe('the flows in a file', () => {
     const again = await parseModel(JSON.parse(JSON.stringify(first.ok ? first.model : null)), [core])
 
     expect(again).toEqual(first)
+  })
+})
+
+describe('the level a diagram is drawn at', () => {
+  it('keeps the level the file names', async () => {
+    const at = { ...diagram(), level: 'containers' }
+
+    expect(await parseModel(at, [core])).toEqual({ ok: true, model: { ...at, packs: [CORE] }, warnings: [] })
+  })
+
+  it('leaves a level this version does not know out, and says so', async () => {
+    const newer = { ...diagram(), level: 'service-map' }
+
+    const result = await parseModel(newer, [core])
+
+    expect(result.ok && result.model.level).toBeUndefined()
+    expect(result.ok && result.warnings).toEqual(['level: is "service-map", which this version does not know, so it is left out'])
+  })
+
+  it('leaves the level out of a file that names none', async () => {
+    const opened = await parseModel(minimal(), [core])
+
+    expect(opened.ok && 'level' in opened.model).toBe(false)
   })
 })

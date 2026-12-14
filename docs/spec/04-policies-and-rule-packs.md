@@ -158,7 +158,9 @@ A custom palette is just a pack with block types and no rules. A user adds a blo
 
 ## Optional JSON policies and coverage
 
-**Status:** new idea, not yet scheduled. Do not build it before the rule pack format (Phase 2) exists.
+**Status:** proposed on 13 December 2026, and built on 14 December 2026 — the pack format it waits
+for exists, and the owner asked for it. What was built is in [What was built](#what-was-built); the
+format as it is now is written in [docs/policies.md](../policies.md).
 
 A policy is a rule pack that is only data. A user can run a diagram against one or more policies and see coverage with suggestions. The feature is entirely optional: drawing, flows and the built-in rules work without it.
 
@@ -221,6 +223,31 @@ A policy is a rule pack that is only data. A user can run a diagram against one 
 - How is coverage counted when a check does not apply to any block?
 - The healthcare pack says never to show a score. Is a count such as "7 of 10 addressed" acceptable there?
 - Is loading from a URL or npm needed at first, or is file import enough?
+
+## What was built
+
+Built on 14 December 2026, the acceptance criteria as proposed:
+
+- **A policy reads clean or not at all.** `src/io/policy.ts` reads a policy against schema version
+  1 and says each problem in plain words. A rule that carries code — an `evaluate` key — is
+  refused, with a word about it: a policy is only data, and nothing in it runs.
+- **It runs with no change to the code.** The policy becomes a pack with no palette, and the
+  engine every pack uses runs its checks; findings carry the policy's id.
+- **The sources proposed are there.** Two standard policies — DPDP basics and Reliability basics —
+  are JSON files under `src/packs/policies/`, listed in the index and accepted by pull request.
+  A file import keeps a private policy in the browser, and an address is fetched and read as text.
+- **The picker says what each policy is**: name, description, maintainer, version, source and
+  check count. **Check against a policy** is under More.
+- **Coverage is advisory.** Per policy: how many checks the drawing addresses as it stands, and
+  each check with something to answer, with why it matters and a suggested fix, in the names of
+  the drawing. A check that is not for this drawing is put to one side, with a written reason, and
+  can be brought back. No score out of a total is drawn anywhere: the sheet says how many of its
+  checks the drawing addresses, in words.
+- **Removing a policy removes its findings and keeps the diagram**: what the sheet says is worked
+  out from the drawing each time, and nothing of it is kept in the file.
+- The two open questions were answered as the proposal leans: a count of checks addressed is said
+  in words, since a score out of a total reads as a grade; and loading from a URL is there, since
+  it is one `fetch` and the file import was not enough to share a policy.
 
 ## Review comments
 

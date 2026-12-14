@@ -3,6 +3,7 @@ import type { EdgeProps } from '@xyflow/react'
 import { useContext } from 'react'
 import type { FocusEvent, PointerEvent } from 'react'
 import { useUi } from '../../state/ui.ts'
+import { useDiagram } from '../../state/store.ts'
 import { pressBadge } from '../focus.ts'
 import { WORDS } from '../routing.ts'
 import type { LinkFlowEdge } from '../toFlow.ts'
@@ -35,6 +36,9 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
   const cut = useContext(LinkWords)
   // Whether the questions of the badge are listed beside it just now.
   const listed = useUi((state) => state.questionTip?.target === id)
+  // How many comments were left beside this connection, for the mark beside its words.
+  // How many comments were left beside this connection, for the mark beside its words.
+  const comments = useDiagram((state) => (state.model.comments ?? []).filter((comment) => comment.target === id).length)
   // A connection whose block is missing, or has not been given a size yet, has no line to draw.
   if (!data?.route) return null
   const { d, label, lines, whole, badge } = data.route
@@ -54,11 +58,23 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
         {/* A wide, invisible line over the path, so a pointer can pick the connection without landing exactly on a hairline. */}
         <path className="link__hit" d={d} style={{ strokeWidth: pickWidth }} />
         {/* A step of a flow sends a dot along this connection: filled on the way out, hollow on the way back. It follows the line
-            itself, so it stays on course when the view moves. A reader who has asked for less motion sees the line lit instead. */}
+            itself, so it stays on course when the view moves. A reader who has asked for less motion sees the line lit instead.
+            A step that times out stops the dot part of the way along, with its clock filling beside it; one that tries again
+            repeats; one that turns back at a breaker goes out and is sent back at once, with the break marked on the line. */}
         {data.going && (
           <circle className={data.going === 'back' ? 'link__dot link__dot--back' : 'link__dot'} r={5}>
-            {/* Going back, the dot runs the line from its end to its start. */}
-            <animateMotion dur="1.6s" repeatCount="indefinite" path={d} {...(data.going === 'back' ? { keyPoints: '1;0', keyTimes: '0;1', calcMode: 'linear' } : {})} />
+            {/* Going back, the dot runs the line from its end to its start. A step that times out stops part of the way along, with
+                its clock filling beside the words. Trying again, the dot goes out, comes back a little, and goes once more. A step
+                that turns back at a breaker goes out and is sent back at once, with the break marked beside the words. */}
+            <animateMotion
+              dur="1.6s"
+              repeatCount={data.going === 'timeout' ? 1 : 'indefinite'}
+              path={d}
+              {...(data.going === 'timeout' ? { keyPoints: '0;0.62', keyTimes: '0;1', calcMode: 'linear', fill: 'freeze' } : {})}
+              {...(data.going === 'back' ? { keyPoints: '1;0', keyTimes: '0;1', calcMode: 'linear' } : {})}
+              {...(data.going === 'retry' ? { keyPoints: '0;1;0.85;1', keyTimes: '0;0.55;0.7;1', calcMode: 'linear' } : {})}
+              {...(data.going === 'breaker' ? { keyPoints: '0;0.62;0.62;0', keyTimes: '0;0.45;0.55;1', calcMode: 'linear' } : {})}
+            />
           </circle>
         )}
       </g>
@@ -79,6 +95,33 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
                   </tspan>
                 ))}
           </text>
+          {/* A step that times out hangs its filling clock above the words; one that turns back at a breaker hangs the break there;
+              one that tries again says so under them. They sit where the words are, which is the middle of the line. */}
+          {data.going === 'timeout' && (
+            <g className="link__clock" transform="translate(0 -22)" aria-hidden="true">
+              <circle r="9" />
+              <path className="link__clock-hand" d="M0 -5L0 0L4 0" />
+              <path className="link__clock-fill" d="M0 -9A9 9 0 0 1 9 0" />
+            </g>
+          )}
+          {data.going === 'breaker' && (
+            <g className="link__break" transform="translate(0 -22)" aria-hidden="true">
+              <path d="M-6 3L6 -3" />
+              <path d="M-6 8L6 2" />
+            </g>
+          )}
+          {data.going === 'retry' && (
+            <g className="link__again" transform="translate(0 24)" aria-hidden="true">
+              <text textAnchor="middle">again</text>
+            </g>
+          )}
+          {/* Words left beside the connection are read in its properties. The mark says they are there, and how many. */}
+          {comments > 0 && (
+            <g className="link__comments" role="img" aria-label={`${comments} comment${comments === 1 ? '' : 's'}. Open its properties to read them.`}>
+              <title>{`${comments} comment${comments === 1 ? '' : 's'}. Open its properties to read them.`}</title>
+              <circle cx={-label.w / 2 - 10} cy={0} r={4} />
+            </g>
+          )}
         </g>
       )}
       {/* The count of open questions is a button, as a block's is: a press takes it to the review, and its questions are listed beside it while the pointer rests on it or the keys hold it (QuestionTip.tsx). */}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { absoluteOf, addGroup, blocksInside, descendants, dropNode, groupAt, groupKind, groupSelection, joinsLikeBlock, parentsFirst, rectOf, regionOf, storedOf } from './groups.ts'
+import { GROUP_KINDS, GROUP_KIND_LABEL, absoluteOf, addGroup, blocksInside, descendants, dropNode, groupAt, groupKind, groupSelection, joinsLikeBlock, parentsFirst, rectOf, regionOf, storedOf } from './groups.ts'
 import type { Model, ModelNode } from './types.ts'
 
 /* A zone holding a database and, deeper in, its own small group; a service outside it. */
@@ -278,5 +278,14 @@ describe('joinsLikeBlock', () => {
     expect(joinsLikeBlock({ ...node('sources', 'group', { kind: 'generic' }), opens: 'the-other' })).toBe(true)
     // A frame for other blocks is not joined itself.
     expect(joinsLikeBlock(node('zone-raw', 'group', { kind: 'zone' }))).toBe(false)
+  })
+})
+
+describe('the kinds of group', () => {
+  it('include the cluster a deployment view draws blocks inside (spec 12)', () => {
+    expect(groupKind(node('c', 'group', { kind: 'cluster' }))).toBe('cluster')
+    expect(GROUP_KIND_LABEL.cluster).toBe('Cluster')
+    // A cluster holds blocks to run them, like a region: its edge is a whole line.
+    expect(GROUP_KINDS).toContain('cluster')
   })
 })

@@ -10,6 +10,8 @@ export const queueNoDeadLetter: Rule = {
   suggestion: 'Move messages that fail too often to a dead-letter queue, and say who looks there.',
   evaluate: (context) =>
     context.raise(
-      context.nodes.filter((node) => context.isA(node, 'queue') && context.propsOf(node).deadLetter !== true && takenFrom(context, node.id)),
+      // An event log keeps what happened and a reader that fails stays where it is, reading again: the question of
+      // messages that keep failing is not asked of it (spec 11).
+      context.nodes.filter((node) => context.isA(node, 'queue') && !context.isA(node, 'eventLog') && context.propsOf(node).deadLetter !== true && takenFrom(context, node.id)),
     ),
 }

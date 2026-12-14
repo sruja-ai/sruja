@@ -1,8 +1,9 @@
-import { ArrowDown, ArrowUp, Circle, Copy, GitBranch, Play, Plus, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Circle, Copy, GitBranch, Play, Plus, Rows3, Trash2, X } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
 import { OpensIcon } from '../canvas/icons.tsx'
 import { flowsOf, STEP_TYPES, stepsOf, whatIfStep } from '../model/flows.ts'
+import type { WhatIfPreset } from '../model/flows.ts'
 import type { DiagramSummary } from '../io/storage.ts'
 import type { Flow, Model, Step, StepType } from '../model/types.ts'
 import { throughBlock } from '../model/playback.ts'
@@ -180,6 +181,10 @@ function FlowEditor({ flow, model, recording }: { flow: Flow; model: Model; reco
           <IconButton label="Present this scenario" disabled={steps.length === 0} onClick={() => present(flow.id)}>
             <Play size={16} />
           </IconButton>
+          {/* The sequence is read from the steps each time the sheet opens, so it cannot disagree with them (spec 12). */}
+          <IconButton label="Show as a sequence" disabled={steps.length === 0} onClick={() => useUi.getState().setSequencing(true)}>
+            <Rows3 size={16} />
+          </IconButton>
           <IconButton label="Make a variant: the same steps, then a different ending" onClick={branch}>
             <GitBranch size={16} />
           </IconButton>
@@ -239,11 +244,22 @@ function FlowEditor({ flow, model, recording }: { flow: Flow; model: Model; reco
   )
 }
 
+/** The drafts of what goes wrong, with what each is called where it is offered. Only the ones that fit the step are offered. */
+const DRAFTS: readonly { preset: WhatIfPreset; label: string }[] = [
+  { preset: 'times-out', label: 'The call times out' },
+  { preset: 'is-down', label: 'The block it reaches is down' },
+  { preset: 'is-slow', label: 'The call is slow' },
+  { preset: 'cache-misses', label: 'The cache has nothing for it' },
+  { preset: 'messages-pile-up', label: 'Messages pile up on the queue' },
+  { preset: 'traffic-x10', label: 'Ten times the traffic' },
+]
+
 /** A variant with nothing of its own yet: what happens instead is recorded, or drafted in one click. */
 function Otherwise({ model, base, flowId, lastShared }: { model: Model; base: Flow; flowId: string; lastShared: Step | undefined }) {
-  const drafts = (['times-out', 'is-down'] as const).flatMap((preset) => {
-    const step = whatIfStep(model, lastShared, preset)
-    return step ? [{ preset, step }] : []
+  const packs = useDiagram((state) => state.packs)
+  const drafts = DRAFTS.flatMap(({ preset, label }) => {
+    const step = whatIfStep(model, lastShared, preset, packs)
+    return step ? [{ preset, label, step }] : []
   })
   const addDraft = (step: Omit<Step, 'id'>) => useUi.getState().setStep(useDiagram.getState().addStep(flowId, step))
 
@@ -256,9 +272,9 @@ function Otherwise({ model, base, flowId, lastShared }: { model: Model; base: Fl
         <Circle size={14} aria-hidden="true" />
         Record what happens instead
       </button>
-      {drafts.map(({ preset, step }) => (
+      {drafts.map(({ preset, label, step }) => (
         <button key={preset} type="button" className="button" onClick={() => addDraft(step)}>
-          {preset === 'times-out' ? 'The call times out' : 'The block it reaches is down'}
+          {label}
         </button>
       ))}
     </div>

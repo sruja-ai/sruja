@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { Point } from '../model/ops.ts'
 import type { Step } from '../model/types.ts'
+import type { Policy } from '../io/policy.ts'
 
 type Tab = 'properties' | 'review' | 'challenge' | 'layers' | 'flows'
 /** How the app looks. "system" follows the setting of the computer. */
@@ -117,6 +118,24 @@ export type UiState = {
   quickAdd: QuickAdd | null
   /** Whether the sheet for exporting the diagram is open. */
   exporting: boolean
+  /** Whether the sheet for comparing the open design with another is open. */
+  comparing: boolean
+  /** Whether the sheet for tidying the drawing is open. */
+  tidying: boolean
+  /** Whether the sheet for describing a system in words is open. */
+  describing: boolean
+  /** Whether the sheet for the block types the drawing defines is open. */
+  customBlocks: boolean
+  /** Whether the sheet that shows a scenario as a sequence is open, for the flow open in the Flows tab. */
+  sequencing: boolean
+  /** Whether the sheet that checks the drawing against policies is open. */
+  checking: boolean
+  /** The ids of the policies chosen in that sheet: the standard ones, and any imported here. */
+  checkedPolicies: readonly string[]
+  /** Policies read from a file or an address in this visit, kept until the page is left. */
+  importedPolicies: readonly Policy[]
+  /** Why a check of a policy is not for this drawing, by "policyId:ruleId". Left out while nothing is said. */
+  policyAside: Record<string, string>
   /** Whether the sheet for sharing the diagram by a link is open. */
   sharing: boolean
   /** The block type being dragged from the palette, if any. */
@@ -152,6 +171,8 @@ export type UiState = {
   followCamera: boolean
   /** Whether the key to the diagram is shown on the canvas. Off until asked for: it takes room from the diagram. */
   legendShown: boolean
+  /** The name the last comment was written under, remembered so it is typed once. */
+  author: string
   /** Whether a picture that is exported carries the key to the diagram under it. */
   legendInExport: boolean
   /** Whether the small map of the diagram is drawn in the corner of the canvas. Off until asked for. */
@@ -204,6 +225,18 @@ export type UiState = {
   noteUsed: (type: string) => void
   setQuickAdd: (request: QuickAdd | null) => void
   setExporting: (open: boolean) => void
+  setComparing: (open: boolean) => void
+  setTidying: (open: boolean) => void
+  setDescribing: (open: boolean) => void
+  setCustomBlocks: (open: boolean) => void
+  setSequencing: (open: boolean) => void
+  setChecking: (open: boolean) => void
+  /** Chooses a policy to check the drawing against, or leaves it out. Its findings follow. */
+  setCheckedPolicies: (ids: readonly string[]) => void
+  /** Adds policies read from a file or an address, already chosen. */
+  setImportedPolicies: (policies: readonly Policy[]) => void
+  /** Says why a check is not for this drawing. No reason given: it is not put aside. */
+  setPolicyAside: (key: string, reason: string) => void
   setSharing: (open: boolean) => void
   setDragging: (type: string | null) => void
   setGroupOver: (id: string | null) => void
@@ -220,6 +253,7 @@ export type UiState = {
   setTips: (shown: boolean) => void
   setFollowCamera: (on: boolean) => void
   setLegendShown: (shown: boolean) => void
+  setAuthor: (author: string) => void
   setLegendInExport: (on: boolean) => void
   setMiniMapShown: (shown: boolean) => void
   /** Says whether the view goes on showing the whole diagram as the canvas changes size. */
@@ -265,6 +299,15 @@ export const useUi = create<UiState>()((set, get) => ({
   recent: [],
   quickAdd: null,
   exporting: false,
+  comparing: false,
+  tidying: false,
+  describing: false,
+  customBlocks: false,
+  sequencing: false,
+  checking: false,
+  checkedPolicies: [],
+  importedPolicies: [],
+  policyAside: {},
   sharing: false,
   dragging: null,
   groupOver: null,
@@ -283,6 +326,7 @@ export const useUi = create<UiState>()((set, get) => ({
   tips: false,
   followCamera: true,
   legendShown: false,
+  author: '',
   legendInExport: true,
   miniMapShown: false,
   viewFollows: true,
@@ -340,6 +384,21 @@ export const useUi = create<UiState>()((set, get) => ({
   noteUsed: (type) => set((state) => ({ recent: [type, ...state.recent.filter((used) => used !== type)].slice(0, RECENT_LIMIT) })),
   setQuickAdd: (quickAdd) => set({ quickAdd }),
   setExporting: (exporting) => set({ exporting }),
+  setComparing: (comparing) => set({ comparing }),
+  setTidying: (tidying) => set({ tidying }),
+  setDescribing: (describing) => set({ describing }),
+  setCustomBlocks: (customBlocks) => set({ customBlocks }),
+  setSequencing: (sequencing) => set({ sequencing }),
+  setChecking: (checking) => set({ checking }),
+  setCheckedPolicies: (checkedPolicies) => set({ checkedPolicies: [...checkedPolicies] }),
+  setImportedPolicies: (importedPolicies) => set({ importedPolicies: [...importedPolicies] }),
+  setPolicyAside: (key, reason) =>
+    set((state) => {
+      const aside = { ...state.policyAside }
+      if (reason.trim() === '') delete aside[key]
+      else aside[key] = reason.trim()
+      return { policyAside: aside }
+    }),
   setSharing: (sharing) => set({ sharing }),
   setDragging: (type) => set({ dragging: type }),
   setGroupOver: (groupOver) => set({ groupOver }),
@@ -357,6 +416,7 @@ export const useUi = create<UiState>()((set, get) => ({
   setTips: (tips) => set({ tips }),
   setFollowCamera: (on) => set({ followCamera: on }),
   setLegendShown: (legendShown) => set({ legendShown }),
+  setAuthor: (author) => set({ author }),
   setLegendInExport: (legendInExport) => set({ legendInExport }),
   setMiniMapShown: (miniMapShown) => set({ miniMapShown }),
   setViewFollows: (viewFollows) => set({ viewFollows }),

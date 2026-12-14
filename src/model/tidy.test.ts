@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest'
+import { manifest as componentDesign } from '../packs/componentDesign/manifest.ts'
+import { core } from '../packs/core/manifest.ts'
+import { manifest as gcpDataLake } from '../packs/gcpDataLake/manifest.ts'
+import { manifest as healthcareIndia } from '../packs/healthcareIndia/manifest.ts'
+import type { PackManifest } from '../packs/types.ts'
+import { edge, model, node } from '../testing/fixtures.ts'
+import { absoluteOf, rectOf } from './groups.ts'
+import { overlapsOf } from './overlaps.ts'
+import { tidyDiagram } from './tidy.ts'
+
+const ALL_PACKS: readonly PackManifest[] = [core, gcpDataLake, healthcareIndia, componentDesign]
+
+/** A small order system, drawn askew: the three blocks sit on top of each other. */
+const askew = () => {
+  const m = model(
+    [node('lb1', 'load-balancer'), node('svc1', 'service'), { ...node('db1', 'database'), name: 'Orders DB' }],
+    [edge('lb1', 'svc1'), edge('svc1', 'db1', { interaction: 'read-write' })],
+  )
+  return { ...m, layout: { lb1: { x: 100, y: 100, w: 200, h: 64 }, svc1: { x: 110, y: 110, w: 200, h: 64 }, db1: { x: 120, y: 120, w: 200, h: 64 } } }
+}
+
+describe('tidying a drawing', () => {
+  it('lays the blocks out left to right along their connections, with nothing on top of anything', async () => {
+    const tidied = (await tidyDiagram(askew(), 'right')) as Awaited<ReturnType<typeof tidyDiagram>> & ReturnType<typeof model>
+
+    expect(overlapsOf(tidied)).toEqual([])
+    const lb = absoluteOf(tidied, 'lb1')
+    const svc = absoluteOf(tidied, 'svc1')
+    const db = absoluteOf(tidied, 'db1')
+    expect(svc.x).toBeGreaterThan(lb.x)
+    expect(db.x).toBeGreaterThan(svc.x)
+  })
+
+  it('lays top to bottom when that is the direction asked for', async () => {
+    const tidied = (await tidyDiagram(askew(), 'down')) as Awaited<ReturnType<typeof tidyDiagram>> & ReturnType<typeof model>
+
+    expect(overlapsOf(tidied)).toEqual([])
+    const lb = absoluteOf(tidied, 'lb1')
+    const svc = absoluteOf(tidied, 'svc1')
+    expect(absoluteOf(tidied, 'db1').y).toBeGreaterThan(svc.y)
+    expect(svc.y).toBeGreaterThan(lb.y)
+  })
+
+  it('leaves a locked block, and everything in it, where it was', async () => {
+    const m = { ...askew(), nodes: askew().nodes.map((n) => (n.id === 'db1' ? { ...n, locked: true } : n)) }
+    const before = m.layout['db1']
+
+    const tidied = (await tidyDiagram(m, 'right')) as Awaited<ReturnType<typeof tidyDiagram>> & ReturnType<typeof model>
+
+    expect(tidied.layout['db1']).toEqual(before)
+    expect(overlapsOf(tidied)).toEqual([])
+  })
+
+  it('keeps a group around its members, sized to hold them, and keeps members of their band', async () => {
+    const base = askew()
+    const group = { ...node('grp1', 'group'), name: 'The orders zone' }
+    const m: ReturnType<typeof model> = {
+      ...base,
+      nodes: [group, { ...base.nodes[1]!, parent: 'grp1' }, { ...base.nodes[2]!, parent: 'grp1', layer: 'storage' }, base.nodes[0]!],
+      layers: [{ id: 'storage', name: 'Storage', order: 0, orientation: 'column' as const }],
+    }
+
+    const tidied = (await tidyDiagram(m, 'right')) as Awaited<ReturnType<typeof tidyDiagram>> & ReturnType<typeof model>
+
+    // Membership and band are the drawing's, not the layout's: neither is touched.
+    expect(tidied.nodes.find((n) => n.id === 'svc1')?.parent).toBe('grp1')
+    expect(tidied.nodes.find((n) => n.id === 'db1')?.layer).toBe('storage')
+    expect(tidied.layers).toEqual(m.layers)
+    // The group still covers what it holds, with room to spare.
+    const covered = rectOf(tidied, 'grp1')
+    const inside = rectOf(tidied, 'svc1')
+    const alsoInside = rectOf(tidied, 'db1')
+    expect(covered.x).toBeLessThanOrEqual(inside.x)
+    expect(covered.y).toBeLessThanOrEqual(inside.y)
+    expect(covered.x + covered.w).toBeGreaterThanOrEqual(inside.x + inside.w)
+    expect(covered.y + covered.h).toBeGreaterThanOrEqual(inside.y + inside.h)
+    expect(covered.x + covered.w).toBeGreaterThanOrEqual(alsoInside.x + alsoInside.w)
+    expect(overlapsOf(tidied)).toEqual([])
+  })
+
+  it('leaves a note where it was put', async () => {
+    const base = askew()
+    const m: ReturnType<typeof model> = { ...base, nodes: [...base.nodes, { ...node('note1', 'note'), name: 'Read me' }] }
+    const before = m.layout['note1'] ?? { x: 0, y: 0 }
+
+    const tidied = (await tidyDiagram(m, 'right')) as Awaited<ReturnType<typeof tidyDiagram>> & ReturnType<typeof model>
+
+    expect(absoluteOf(tidied, 'note1')).toEqual(absoluteOf(m, 'note1'))
+    expect(before).toBeDefined()
+  })
+
+  it('tidies each of the twenty examples with nothing on top of anything, and locked blocks where they were', async () => {
+    const files = import.meta.glob('../../examples/*.json', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>
+    const drawings = Object.entries(files).filter(([name]) => !name.endsWith('trap'))
+    expect(drawings.length).toBeGreaterThanOrEqual(20)
+
+    for (const [name, text] of drawings) {
+      const { parseModel } = await import('./validate.ts')
+      const opened = await parseModel(JSON.parse(text), ALL_PACKS)
+      expect(opened.ok, name).toBe(true)
+      if (!opened.ok) continue
+      const drawing = opened.model
+      const lockedBefore = Object.fromEntries(
+        drawing.nodes.filter((n) => n.locked).map((n) => [n.id, drawing.layout[n.id]]),
+      )
+      const parentsBefore = Object.fromEntries(drawing.nodes.map((n) => [n.id, n.parent]))
+      const layersBefore = Object.fromEntries(drawing.nodes.map((n) => [n.id, n.layer]))
+
+      const tidied = (await tidyDiagram(drawing, 'right')) as Awaited<ReturnType<typeof tidyDiagram>> & ReturnType<typeof model>
+
+      expect(overlapsOf(tidied).length, `${name}: overlaps`).toBe(0)
+      for (const [id, at] of Object.entries(lockedBefore)) {
+        expect(tidied.layout[id], `${name}: locked ${id}`).toEqual(at)
+      }
+      for (const n of tidied.nodes) {
+        expect(n.parent, `${name}: parent of ${n.id}`).toBe(parentsBefore[n.id])
+        expect(n.layer, `${name}: layer of ${n.id}`).toBe(layersBefore[n.id])
+      }
+    }
+  })
+})

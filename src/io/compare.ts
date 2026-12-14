@@ -1,0 +1,51 @@
+import type { PackManifest } from '../packs/types.ts'
+import type { Model } from '../model/types.ts'
+import { askedKey, mergeFindings, runRules } from '../rules/engine.ts'
+import type { Asked } from '../rules/engine.ts'
+
+/**
+ * The case for a change, said by the review itself (story 7): the questions the proposed design
+ * settles, the ones both designs are asked, and the ones the change adds. Two drawings, one review,
+ * side by side.
+ *
+ * Questions are matched by their key — the rule that asks, how seriously, and in what words — so a
+ * question that reads the same in both designs counts as asked by both, whatever its target.
+ */
+
+/** What a question is about, in the names of the drawing: one name, or several, or the two ends of a connection. */
+export function aboutOf(model: Model, asked: Asked): string {
+  const said = asked.findings.map((finding) => {
+    const block = model.nodes.find((node) => node.id === finding.targetId)
+    if (block) return block.name
+    const connection = model.edges.find((edge) => edge.id === finding.targetId)
+    if (connection) {
+      const from = model.nodes.find((node) => node.id === connection.from)?.name ?? connection.from
+      const to = model.nodes.find((node) => node.id === connection.to)?.name ?? connection.to
+      return `${from} → ${to}`
+    }
+    return finding.targetId
+  })
+  return said.join(', ')
+}
+
+export type DesignComparison = {
+  /** Questions this design is asked and the other is not: what the change settles. */
+  settled: Asked[]
+  /** Questions both designs are asked. */
+  kept: Asked[]
+  /** Questions the other design is asked and this one is not: what the change takes on. */
+  added: Asked[]
+}
+
+export function compareDesigns(mine: Model, other: Model, packs: readonly PackManifest[]): DesignComparison {
+  const keysOf = (list: readonly Asked[]) => new Set(list.map(askedKey))
+  const mineAsked = mergeFindings(runRules(mine, packs))
+  const otherAsked = mergeFindings(runRules(other, packs))
+  const otherKeys = keysOf(otherAsked)
+  const mineKeys = keysOf(mineAsked)
+  return {
+    settled: mineAsked.filter((question) => !otherKeys.has(askedKey(question))),
+    kept: mineAsked.filter((question) => otherKeys.has(askedKey(question))),
+    added: otherAsked.filter((question) => !mineKeys.has(askedKey(question))),
+  }
+}

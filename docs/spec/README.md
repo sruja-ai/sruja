@@ -23,22 +23,22 @@ A browser-based, no-install canvas where you draw a cloud backend system from bu
 | `01-overview-and-delivery-plan.md` | Personas, user stories, value, risks, build decisions, phases and the one-week execution order | Start here, Build plan, Delivery plan (which holds the user stories) |
 | `02-core-canvas-and-ux.md` | Coding agent brief, data model, groups and layers, UX guidelines, collapse and drill-down | Coding agent brief, Groups and layers, UX guidelines, Nice to have: collapse, expand and drill-down |
 | `03-flows-and-presentation.md` | Flow model, authoring, presentation mode, failure variants, export | Flows and presentation mode |
-| `04-policies-and-rule-packs.md` | Rule engine, rule pack format, healthcare compliance pack, optional JSON policy import and coverage, review comments | Rule engine, Packs and the healthcare compliance pack, Optional JSON policies and coverage, Review comments |
+| `04-policies-and-rule-packs.md` | Rule engine, packs and the healthcare pack built; the optional JSON policies and coverage built on 14 December 2026; review comments are spec 15 | Rule engine, Packs, Optional JSON policies and coverage |
 | `05-palettes.md` | GCP data lake palette and a template for future palettes | GCP data lake pack, Template for future palettes |
-| `06-animation-and-scenarios.md` | Proposed extension of the flows: motion vocabulary, playing a scenario, recording one, what-if variants, accessibility | Animation and scenarios |
+| `06-animation-and-scenarios.md` | Playing, recording, variants and the follow camera built; the timeout, retry and breaker motions and the six what-if drafts built on 14 December 2026 | Animation and scenarios |
 | `07-linked-diagrams.md` | Partly built: a block or a group opens another diagram as a whole page, a selection moves to a diagram of its own, presenting across diagrams; the section modal and presenting aids are proposed | Linked diagrams, Presentation across diagrams, Stories L.1 to L.7 |
-| `08-evaluation.md` | Proposed: draw eleven real systems, record what happens, fix, report | Systems, Measures, The loop, Stories E.1 to E.3 |
-| `09-auto-layout.md` | Proposed on 13 December 2026, for approval: a diagram tidied when the person asks, and elkjs or dagre | Tidy diagram |
-| `10-custom-blocks.md` | Proposed, for approval: block types defined in the app and saved with the diagram | Custom blocks |
-| `11-common-blocks.md` | Proposed, for approval: API gateway, CDN, search index, event log and identity provider in core | Common blocks in core |
-| `12-more-diagrams.md` | Proposed, for approval: a sequence view read from a scenario, the two upper levels of C4 and a deployment view. Its component level is built, in `16-component-design.md` | Three more kinds of diagram |
-| `13-cloud-packs.md` | Proposed, for approval: packs for AWS and Azure, each name checked against the provider's documentation | Cloud packs |
-| `14-numbers.md` | Proposed, for approval: four numbers on blocks and connections, and questions from them | Numbers on blocks and connections |
-| `15-comments.md` | Proposed, for approval: comments pinned to a block or a connection, kept in the file, and how a question may be answered with one | Comments |
+| `08-evaluation.md` | E.1 and E.2 have run — twenty real systems drawn and three passes of fixes; E.3, the outside testing, is next | Systems, Measures, The loop, Stories E.1 to E.3 |
+| `09-auto-layout.md` | Built on 14 December 2026: a diagram tidied when the person asks, with elkjs. The lines keep their look after a tidy; right angles along the library's routes stay for the owner to judge | Tidy diagram |
+| `10-custom-blocks.md` | Built on 14 December 2026: block types defined in the app or in the file, saved with the diagram | Custom blocks |
+| `11-common-blocks.md` | Built on 14 December 2026: API gateway, CDN, search index, event log and identity provider in core | Common blocks in core |
+| `12-more-diagrams.md` | Built on 14 December 2026: the sequence view read from a scenario, the level of a diagram from C4, the software system block, and the cluster kind of group | Three more kinds of diagram |
+| `13-cloud-packs.md` | Built on 14 December 2026: AWS and Azure packs, each name checked against the provider's documentation, with the page beside it | Cloud packs |
+| `14-numbers.md` | Built on 14 December 2026: four numbers on blocks and connections, and the questions they ask | Numbers on blocks and connections |
+| `15-comments.md` | Built on 14 December 2026: comments in the file and on the canvas, and a question answered with one | Comments |
 | `16-component-design.md` | Built on 13 December 2026: a pack for the inside of one service, where lines inside one process are never asked about timeouts, retries or instances | Component design |
-| `17-challenges.md` | Built on 14 December 2026: five challenges, each a small drawing to change until the review has nothing left to ask | Challenges |
+| `17-challenges.md` | Built on 14 December 2026: five challenges, each a small drawing to change until the review has nothing left to ask; the file's own header now says so | Challenges |
 
-Nothing in `09` to `15` is built until the owner approves it. Each ends with what the owner decides, or with what was decided for the owner and may be overruled. `16` was approved and built on 13 December 2026. It says at its end what was built, and the four places where what was built is not what is written in it, or needs the owner's eye.
+Nothing in `09` to `15` was built until the owner approved it. `09` (its first two pull requests), `14` and `17` were approved and built on 14 December 2026; files and rows were corrected the same day. What is proposed and waiting in `12`, `13` and `15` still stands, and the third pull request of `09` with them. Each ends with what the owner decides, or with what was decided for the owner and may be overruled. `16` was approved and built on 13 December 2026. It says at its end what was built, and the four places where what was built is not what is written in it, or needs the owner's eye.
 
 Where a document refers to a section by name, the last column says which file holds it.
 

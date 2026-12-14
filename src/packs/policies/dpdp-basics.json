@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "id": "dpdp-basics",
+  "name": "DPDP basics",
+  "version": "0.1.0",
+  "maintainer": "sruja",
+  "description": "Design questions about personal data, in the words of India's Digital Personal Data Protection Act. Guidance only, and not legal advice.",
+  "rules": [
+    {
+      "id": "dpdp-no-retention-period",
+      "severity": "warn",
+      "appliesTo": ["database", "fileStore", "cache"],
+      "when": { "prop": "retentionDays", "isEmpty": true },
+      "question": "When is this data deleted, and who decides?",
+      "why": "Data kept without a limit grows in value and in exposure, and a store that holds it for longer than its use asks for is harder to account for.",
+      "suggestion": "Set a retention period on this store, and say who decides when it changes."
+    },
+    {
+      "id": "dpdp-no-deletion-path",
+      "severity": "warn",
+      "appliesTo": ["database", "fileStore"],
+      "when": { "prop": "deletionSupported", "eq": false },
+      "question": "How would an erasure request be fulfilled here?",
+      "why": "A person can ask for their data to be erased. A store that cannot delete on request leaves the answer to work done by hand.",
+      "suggestion": "Say how deletion is carried out here, or mark the store as supporting it."
+    },
+    {
+      "id": "dpdp-unknown-consent-basis",
+      "severity": "warn",
+      "appliesTo": ["edge"],
+      "when": { "prop": "consentBasis", "eq": "unknown" },
+      "question": "Where is consent captured for what this connection carries?",
+      "why": "Processing personal data generally needs a lawful basis. One that is not known cannot be shown to anyone who asks.",
+      "suggestion": "Name the basis for this flow: consent, legitimate use, or something else you can point to."
+    },
+    {
+      "id": "dpdp-unencrypted-in-transit",
+      "severity": "high",
+      "appliesTo": ["edge"],
+      "when": { "all": [{ "prop": "dataCarried", "isEmpty": false }, { "prop": "encryptedInTransit", "eq": false }] },
+      "question": "Can this data be read on the wire?",
+      "why": "Personal data that travels without encryption can be read by anything between the two ends.",
+      "suggestion": "Encrypt the connection, or carry the data over one that already is."
+    },
+    {
+      "id": "dpdp-cross-border-transfer",
+      "severity": "warn",
+      "appliesTo": ["edge"],
+      "when": { "prop": "crossBorder", "eq": true },
+      "question": "Is this transfer permitted, and under what condition?",
+      "why": "Data that crosses a border is asked about by more than one law at once, and the answer differs by where each end stands.",
+      "suggestion": "Record the condition the transfer relies on, with the person who confirmed it."
+    }
+  ]
+}

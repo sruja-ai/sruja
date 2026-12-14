@@ -7,7 +7,8 @@ const packs = [core, healthcare]
 
 describe('finding a block', () => {
   it('lists every block when nothing is typed', () => {
-    expect(searchPalette(packs, '')).toHaveLength(14)
+    // Five common blocks (spec 11) and the software system (spec 12) joined the twelve that were there, and the group and the note.
+    expect(searchPalette(packs, '')).toHaveLength(20)
   })
 
   it('finds the note by what it is, so that it can be added by typing on the canvas', () => {
@@ -27,12 +28,13 @@ describe('finding a block', () => {
   })
 
   it('finds the group by the name of any kind it can be, since a person looks for what they want to draw', () => {
-    for (const kind of ['region', 'zone', 'project', 'network', 'team']) expect(searchPalette([core], kind).map((entry) => entry.type), kind).toContain('group')
+    for (const kind of ['region', 'zone', 'cluster', 'project', 'network', 'team']) expect(searchPalette([core], kind).map((entry) => entry.type), kind).toContain('group')
   })
 
   it('puts a block whose name begins with what was typed before ones that only hold it further in', () => {
-    // Queue begins with q. Service, Load balancer and Note hold it in what they are for, in the palette's order.
-    expect(searchPalette([core], 'q').map((entry) => entry.type)).toEqual(['queue', 'service', 'loadBalancer', 'note'])
+    // Queue begins with q. Service, Load balancer and Note hold it in what they are for, in the palette's order;
+    // the gateway's description says requests, which holds a q too.
+    expect(searchPalette([core], 'q').map((entry) => entry.type)).toEqual(['queue', 'service', 'loadBalancer', 'apiGateway', 'note'])
     // A word of "Load balancer" begins with ba; "Database" only holds it; "File store" only in what it is for.
     expect(searchPalette([core], 'ba').map((entry) => entry.type)).toEqual(['loadBalancer', 'database', 'fileStore'])
   })
@@ -44,11 +46,11 @@ describe('the palette groups', () => {
     const groups = groupPalette(packs, ['queue', 'database'])
 
     expect(groups.at(-1)).toEqual(['Recently used', [expect.objectContaining({ type: 'queue' }), expect.objectContaining({ type: 'database' })]])
-    expect(groups.slice(0, -1).map(([category]) => category)).toEqual(['Compute', 'Data', 'Messaging', 'Traffic', 'People', 'Clients', 'External', 'Containers', 'Annotations'])
+    expect(groups.slice(0, -1).map(([category]) => category)).toEqual(['Compute', 'Data', 'Messaging', 'Traffic', 'People', 'Systems', 'Clients', 'External', 'Containers', 'Annotations'])
   })
 
   it('leaves the group out when nothing was used lately, or when what was used is no longer in a pack', () => {
-    const every = ['Compute', 'Data', 'Messaging', 'Traffic', 'People', 'Clients', 'External', 'Containers', 'Annotations']
+    const every = ['Compute', 'Data', 'Messaging', 'Traffic', 'People', 'Systems', 'Clients', 'External', 'Containers', 'Annotations']
     expect(groupPalette(packs, []).map(([category]) => category)).toEqual(every)
     expect(groupPalette(packs, ['gone-away']).map(([category]) => category)).toEqual(every)
   })

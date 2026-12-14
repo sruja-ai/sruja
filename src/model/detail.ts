@@ -1,5 +1,6 @@
 import { freshId, GROUP_PREFIX, idPrefix, nextId, takenIds, targetOf } from './defaults.ts'
 import { forget, repointBlocks, repointEdges } from './flows.ts'
+import { belowOf } from './levels.ts'
 import { absoluteOf, boundsOf, descendants, isGroup, rectOf, storedOf } from './groups.ts'
 import type { Rect } from './groups.ts'
 import type { Layout, Model, ModelEdge, ModelNode } from './types.ts'
@@ -69,6 +70,9 @@ export function detailStart(parent: Model, blockId: string, parentId: string, pa
 
   const model: Model = { version: 1, nodes: [frame, ...left.map((one) => one.node), ...right.map((one) => one.node)], edges: [], layout, dismissed: [], packs: parent.packs }
   if (parent.layers) model.layers = parent.layers
+  // The diagram of a block's parts is drawn at the level below the one this diagram is drawn at (spec 12).
+  const level = belowOf(parent.level)
+  if (level !== undefined) model.level = level
   return model
 }
 

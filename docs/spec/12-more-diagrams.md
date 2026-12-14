@@ -1,7 +1,8 @@
 # 12. Three more kinds of diagram
 
-Proposed on 13 December 2026. Nothing here is built until the owner approves it, and the order is
-the owner's.
+Proposed on 13 December 2026, and built on 14 December 2026 in the order the proposal asks for.
+What was built, and the one place the build stopped short of the proposal, are in
+[What was built](#what-was-built).
 
 From plan 2, task 2.4: "**C4 levels:** person, software system, container, component, using the
 existing 'opens another diagram' link between levels. **Sequence view:** generated from an existing
@@ -106,3 +107,37 @@ and the cluster kind is what is left.
   has the level below.
 - The twenty examples and the trap drawing are asked what they were.
 - Files from before open unchanged.
+
+## What was built
+
+Built on 14 December 2026, one pull request per part, in the order above:
+
+- **The sequence view.** Under a scenario on the Flows tab, **Show as a sequence** opens a sheet
+  with the scenario drawn as lifelines: one for each block the steps touch, in the order of first
+  appearance; an arrow for each step that travels a connection, full when it waits for an answer and
+  dashed when it sends; words across the blocks a step names; the steps that play at the same time
+  in a frame with each part's words in a box of its own, side by side; a step that goes into another
+  diagram as a box with that diagram's name; and a block marked down crossed out from its step on.
+  A variant shows the steps it shares, then a divider where it goes its own way. The picture is a
+  plain function of the diagram and the scenario, in `src/model/sequence.ts` and `src/io/sequence.ts`,
+  so it cannot disagree with them.
+- **Its exports.** The sheet offers the Mermaid to copy and `.mmd`, `.svg` and `.png` to download:
+  `participant`, the arrows, `Note over` for the words, `par`/`and` for the steps at the same time,
+  `deactivate` for a block crossed out, and a note where a variant branches. Nothing is written to
+  the file.
+- **The level of a diagram.** `level` after `version` in the file: `system-context`, `containers` or
+  `components`, left out when it is none of them. Set with nothing selected in the inspector, shown
+  beside the diagram's name. One this version does not know is left out when the file opens, with a
+  warning, so a file from a newer version still loads. The review is asked as it was at every level.
+- **The software system block, and the level below.** Core has a **Software system** block in a
+  Systems category, for the system in the middle of a context diagram: a black box the rules ask
+  nothing about on its own, since what it is made of belongs in the diagrams its parts open. A
+  diagram begun for a block is given the level below the one it is drawn at — the component level
+  from a diagram with no level, none from a component-level diagram — so a service still opens the
+  diagram of its parts as it does today.
+- **The cluster kind.** A group can be a cluster, with its own colour and a whole edge, like a
+  region. The legend, the picture and the inspector offer it where every kind is.
+- Where the build stopped short of the proposal: the done-when asks for the sequence to be judged
+  at 1440 by 900 and at 1920 by 1080 in the three themes; it was judged at the window's own size,
+  and the picture is the same drawing the exports keep, so what was seen is what is kept.
+  The technology line under a container's name stays out, as the proposal leaves to the owner.

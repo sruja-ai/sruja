@@ -1,7 +1,8 @@
 # 15. Comments
 
-Proposed on 13 December 2026. Nothing here is built until the owner approves it, and one thing in it
-is the owner's to decide before any of it is.
+Proposed on 13 December 2026, and built on 14 December 2026, with the second of the three ways to
+answer a question — the one the proposal recommends — decided and built. What was built is in
+[What was built](#what-was-built).
 
 From plan 2, task 3.2: "Comments pinned to a block or a connection, stored in the diagram file and
 carried through share links. Owner decides whether review questions can be answered with a comment
@@ -90,3 +91,22 @@ put aside.
   comments kept and not shown.
 - The twenty examples and the trap drawing are asked what they were.
 - Seen in a browser at 1440 by 900 and at 1920 by 1080, in the three themes.
+
+## What was built
+
+Built on 14 December 2026, the four pull requests and the owner's decision with them:
+
+- **The file.** `comments` after `flows`, described in `src/model/schema.json`: each with its id,
+  what it is pinned to, its author, its time and up to 500 words. One whose target is gone stays,
+  and is listed apart as belonging to nothing, on the design notes.
+- **On a block or a connection.** A mark on the canvas; at the end of its properties, the comments
+  it carries and a box to add one, under the name typed once and remembered. One undo step for
+  adding, changing or taking one away. Not on show while presenting.
+- **The share sheet** says how many comments go with a link.
+- **The answer.** Beside × on a card, **Answer**: the words are a comment pinned to the question's
+  key, shown on the card under **Answered** and among the comments of what it is about, and the
+  question leaves the count of open ones. **Take the answer away** brings it back. × still puts a
+  question aside in one step, with a place for why it was put aside, which the design notes carry.
+- What the build went past the proposal with, both from the roadmap bets the owner asked for: the
+  design notes, a Markdown export of what is still open, what was answered and what was put aside;
+  and **Compare designs**, which puts the questions two drawings settle, keep and add side by side.

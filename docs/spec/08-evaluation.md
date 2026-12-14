@@ -1,6 +1,8 @@
 # Evaluation with real systems
 
-Status: proposed. Run it as the tool grows, and whenever a story in `07-linked-diagrams.md` is finished.
+Status: E.1 and E.2 have run — twenty real systems drawn, three passes of fixes recorded in
+[the evaluation folder](../evaluation/SUMMARY.md). E.3, the testing by engineers who did not build
+it, has not run. Run the loop as the tool grows, and whenever a story in `07-linked-diagrams.md` is finished.
 
 ## Purpose
 

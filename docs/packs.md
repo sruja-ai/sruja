@@ -3,6 +3,25 @@
 Blocks, properties and rules all come from packs. The four that ship with the app are described in
 the [README](../README.md#packs). This is how another is written, and what the guidance is for.
 
+## The blocks of the core pack
+
+| Block | Is a kind of | What it starts with | Where it sits |
+| --- | --- | --- | --- |
+| Service | — | One instance, stateless | Compute |
+| Database | — | One replica, no backups, cannot be made again | Data |
+| File store | — | Three copies, can be made again | Data |
+| Cache | — | Three instances, TTL 300s | Data |
+| Queue | — | Two consumers, no dead-letter queue | Messaging |
+| Event log | Queue | Three partitions, kept seven days, one group of readers | Messaging |
+| Load balancer | — | Two instances | Traffic |
+| API gateway | Service | Two instances | Traffic |
+| User | — | — | People |
+| Client app | — | — | Clients |
+| External system | — | Run by others | External |
+| Identity provider | External system | Run by others | External |
+| Job | — | Restarted when it stops | Compute |
+| Group, Note | — | — | Containers, Annotations |
+
 ## Add a pack
 
 1. Create a folder under `src/packs/` with a `manifest.ts` that exports `manifest`. That is all: the
@@ -65,6 +84,10 @@ Things to know when writing a pack:
 
 - `extends` makes a block a special kind of another one. A patient record store extends `database`,
   so it has a database's properties, shape and rules.
+- `docs` on a block is the address of the page of the provider's own documentation that names the
+  service, beginning `https://`. It is checked when the pack loads, shown in the inspector as **On
+  the provider's documentation**, and is how a pack keeps its service names honest: a test beside
+  the manifest holds the day each name was last checked against its page.
 - `tags` say what a block does, such as `stores-data` or `short-lived`, so one rule can apply to
   every block that does it.
 - Core asks a question about each property of its blocks and connections that leaves something

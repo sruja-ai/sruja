@@ -11,6 +11,11 @@ import { useUi } from '../state/ui.ts'
 export type MoreAction =
   | 'examples'
   | 'challenges'
+  | 'compare'
+  | 'tidy'
+  | 'describe'
+  | 'custom-blocks'
+  | 'policy'
   | 'download'
   | 'export'
   | 'share'
@@ -85,6 +90,11 @@ export function moreItems(view: MoreView): MoreSection[] {
         { label: 'Challenges', action: 'challenges', hint: 'Fix a small design until its questions stop' },
         saveItem,
         { label: 'Export', action: 'export', hint: 'A picture, or Mermaid text' },
+        { label: 'Compare designs', action: 'compare', hint: 'What a change settles, keeps and adds' },
+        { label: 'Tidy diagram', action: 'tidy', hint: 'Lay it out left to right, along its connections' },
+        { label: 'Describe a system', action: 'describe', hint: 'A starter drawing from an outline' },
+        { label: 'Custom blocks', action: 'custom-blocks', hint: 'Block types this drawing defines' },
+        { label: 'Check against a policy', action: 'policy', hint: 'Questions from a policy, and what it does not reach' },
         // Only where a link can be made: a page without a share service has nothing to offer.
         ...(view.canShare ? [{ label: 'Share', action: 'share' as const, hint: 'A link anyone can open' }] : []),
         { label: 'Select everything', action: 'select-all', shortcut: `${CMD}+A` },
@@ -120,6 +130,31 @@ export function carryOut(action: MoreAction): void {
   }
   if (action === 'challenges') {
     ui.setMorePage('challenges')
+    return
+  }
+  if (action === 'compare') {
+    ui.setComparing(true)
+    ui.setMorePage(null)
+    return
+  }
+  if (action === 'tidy') {
+    ui.setTidying(true)
+    ui.setMorePage(null)
+    return
+  }
+  if (action === 'describe') {
+    ui.setDescribing(true)
+    ui.setMorePage(null)
+    return
+  }
+  if (action === 'custom-blocks') {
+    ui.setCustomBlocks(true)
+    ui.setMorePage(null)
+    return
+  }
+  if (action === 'policy') {
+    ui.setChecking(true)
+    ui.setMorePage(null)
     return
   }
   if (action === 'help') {

@@ -2,7 +2,10 @@
 
 Animated scenarios are the feature to lead with: draw once, press play, then ask "what if this fails?" and watch the answer.
 
-This file extends `03-flows-and-presentation.md`. Everything here is **proposed**. Where it differs from file 03, agree the change before building. Research checked on 5 December 2026.
+This file extends `03-flows-and-presentation.md`. Playing, recording, variants with a base flow,
+what-if presets and the follow camera are built, as [03](03-flows-and-presentation.md) describes.
+The parts built on 14 December 2026 are in [What was built](#what-was-built). Research checked on
+5 December 2026.
 
 ## Why it matters
 
@@ -172,3 +175,25 @@ File 03 defines a variant as a copy of a flow. A copy drifts when the original c
 - Is branching during playback needed, or is switching scenarios enough?
 - Should captions be drafted automatically, or left blank?
 - Which export matters first: standalone HTML or video?
+
+## What was built
+
+Built on 14 December 2026, the parts of the motion vocabulary and the what-if presets that were
+still missing:
+
+- **Three more motions, from the vocabulary table.** A step that times out stops its dot part of
+  the way along the connection, with a clock that fills above the words. A step that tries again
+  repeats, and says **again** under the words. A fallback through a connection with a circuit
+  breaker sends the dot out and back at once, with the break marked beside the words. All three
+  hang where the words on the connection are, which is the middle of the line, and they stay under
+  reduced motion: the clock simply does not fill, since nothing else about them moves.
+- **The four missing what-if drafts.** Beside *the call times out* and *the block is down*, the
+  editor of a variant now drafts, where they fit the step: **the call is slow**; **the cache has
+  nothing for it**, found beside either end of the call; **messages pile up on the queue**, where
+  the step hands work to one; and **ten times the traffic**, where the flow starts, a marker only
+  with no numbers worked out, as the proposal says. A draft is offered only where it fits, and
+  what happens next is still left for the author to write.
+- **Left out, and why.** The counter on a queue and the cache's tick and cross need a step that
+  says the count or the hit and miss, which a step has no place to say yet; the slow call rides
+  the timeout motion until a step kind of its own is agreed. They come back when the file has a
+  place for them.

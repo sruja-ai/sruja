@@ -7,6 +7,7 @@ import {
   Brain,
   BrainCircuit,
   Building2,
+  Boxes,
   Cable,
   CalendarClock,
   ChartColumn,
@@ -55,8 +56,15 @@ export const icons: Record<string, LucideIcon> = {
   queue: Rows3,
   // A load balancer spreads what arrives over several copies of a service: one way in, and a node for each.
   loadBalancer: Network,
+  apiGateway: Cable,
+  cdn: Globe,
+  eventLog: BookMarked,
   externalSystem: Globe,
   user: UserRound,
+  // The whole system being drawn, at the context level: several boxes, standing for its parts.
+  softwareSystem: Boxes,
+  // A container run for you, with no server of your own to name.
+  server: Server,
   client: AppWindow,
   // Work that starts from a clock and ends when it is done.
   job: Timer,

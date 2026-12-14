@@ -7,16 +7,22 @@ import { emptyModel, nextId } from './defaults.ts'
 import { addGroup } from './groups.ts'
 import {
   addBlock,
+  addComment,
   addConnection,
   moveBlocks,
   removeElements,
+  removeComment,
   removeGroup,
   resizeBlock,
+  defineBlockType,
+  removeBlockType,
+  setDismissalNote,
   setDismissed,
   setPackActive,
   ungroup,
   updateBlock,
   updateBlocks,
+  updateComment,
   updateConnection,
   updateConnections,
   updateEdge,
@@ -214,12 +220,73 @@ describe('updateConnections', () => {
   })
 })
 
+describe('block types a drawing defines', () => {
+  const entry = { type: 'paymentService', label: 'Payment service', colour: '#4F6BED', category: 'Payments', extends: 'service', defaults: { instances: 1 } }
+
+  it('defines a block type with an id of its own shape, and two of one name do not share it', () => {
+    const first = defineBlockType(model([]), entry)
+    expect(first.model.blocks?.map((b) => b.type)).toEqual(['paymentService'])
+
+    const second = defineBlockType(first.model, { ...entry, type: 'paymentService' })
+    expect(second.model.blocks?.map((b) => b.type)).toEqual(['paymentService'])
+    expect(second.warnings).toEqual(['A block type called paymentService is already defined, so the new one is not added.'])
+  })
+
+  it('takes a block type away, turning its blocks into the kind they extend, or taking them away with it', () => {
+    const defined = { ...model([node('pay1', 'paymentService'), node('svc1', 'service')], [edge('pay1', 'svc1')]), blocks: [entry] }
+
+    const plain = removeBlockType(defined, 'paymentService', 'plain')
+    expect(plain.blocks).toBeUndefined()
+    expect(plain.nodes.find((n) => n.id === 'pay1')?.type).toBe('service')
+    expect(plain.edges.map((e) => `${e.from}->${e.to}`)).toEqual(['pay1->svc1'])
+
+    const gone = removeBlockType(defined, 'paymentService', 'blocks')
+    expect(gone.blocks).toBeUndefined()
+    expect(gone.nodes.map((n) => n.id)).toEqual(['svc1'])
+    expect(gone.edges).toEqual([])
+  })
+})
+
+describe('comments', () => {
+  it('adds a comment beside a block, with who wrote it and when, and an id of its own', () => {
+    const m = model([node('db1', 'database')])
+
+    const added = addComment(m, 'db1', 'Asha', 'Do we need a read replica before launch?', '2026-12-13T10:15:00Z')
+    expect(added.comments).toEqual([{ id: 'c1', target: 'db1', author: 'Asha', at: '2026-12-13T10:15:00Z', text: 'Do we need a read replica before launch?' }])
+
+    // Without a time given, it takes the moment it is made.
+    expect(typeof addComment(m, 'db1', 'Asha', 'Words.').comments?.[0]?.at).toBe('string')
+  })
+
+  it('changes only the words of the comment named, and keeps who wrote it and when', () => {
+    const m = addComment(model([node('db1', 'database')]), 'db1', 'Asha', 'First words.', '2026-12-13T10:15:00Z')
+
+    const changed = updateComment(m, 'c1', 'Do we need a read replica before launch?')
+
+    expect(changed.comments).toEqual([{ id: 'c1', target: 'db1', author: 'Asha', at: '2026-12-13T10:15:00Z', text: 'Do we need a read replica before launch?' }])
+    expect(updateComment(m, 'no-such-comment', 'Words.')).toBe(m)
+  })
+
+  it('takes a comment away, and takes no notice of one that is not there', () => {
+    const m = addComment(model([node('db1', 'database')]), 'db1', 'Asha', 'Words.', '2026-12-13T10:15:00Z')
+
+    expect(removeComment(m, 'c1').comments).toBeUndefined()
+    expect(removeComment(m, 'no-such-comment')).toBe(m)
+  })
+})
+
 describe('nextId', () => {
   it('gives an id that nothing in the diagram refers to, not even a dismissed question', () => {
     const before = model([node('svc1', 'service')], [], ['core-no-timeout:svc3'])
 
     expect(nextId(before, 'svc')).toBe('svc2')
     expect(nextId(model([], [], ['core-no-timeout:svc1']), 'svc')).toBe('svc2')
+  })
+
+  it('gives a comment an id the comments in the file do not already carry', () => {
+    const commented = { ...model([node('svc1', 'service')]), comments: [{ id: 'c1', target: 'svc1', author: 'Asha', at: '2026-12-13T10:15:00Z', text: 'Words.' }] }
+
+    expect(nextId(commented, 'c')).toBe('c2')
   })
 })
 
@@ -479,5 +546,28 @@ describe('updateEdge', () => {
 describe('emptyModel', () => {
   it('is a valid diagram with nothing in it but the pack that is always on', () => {
     expect(emptyModel()).toEqual({ version: 1, nodes: [], edges: [], layout: {}, dismissed: [], packs: [{ id: 'core', version: '1.0.0' }] })
+  })
+})
+
+describe('setDismissalNote', () => {
+  it('keeps one reason beside the question it was given to, and takes it away when it is emptied', () => {
+    const m = model([node('svc1', 'service')], [], ['core-single-instance-service:svc1'])
+
+    const noted = setDismissalNote(m, 'core-single-instance-service:svc1', 'Accepted risk: traffic stays inside the cluster.')
+    expect(noted.dismissalNotes).toEqual({ 'core-single-instance-service:svc1': 'Accepted risk: traffic stays inside the cluster.' })
+
+    const second = setDismissalNote(noted, 'core-cache-no-expiry:cache1', 'Warming happens at deploy time.')
+    expect(second.dismissalNotes).toEqual({
+      'core-single-instance-service:svc1': 'Accepted risk: traffic stays inside the cluster.',
+      'core-cache-no-expiry:cache1': 'Warming happens at deploy time.',
+    })
+
+    const emptied = setDismissalNote(second, 'core-single-instance-service:svc1', '   ')
+    expect(emptied.dismissalNotes).toEqual({ 'core-cache-no-expiry:cache1': 'Warming happens at deploy time.' })
+
+    // A diagram that has no notes yet takes its first one.
+    expect(setDismissalNote(m, 'core-cache-no-expiry:cache1', 'Warming happens at deploy time.').dismissalNotes).toEqual({
+      'core-cache-no-expiry:cache1': 'Warming happens at deploy time.',
+    })
   })
 })

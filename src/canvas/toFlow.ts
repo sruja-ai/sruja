@@ -3,6 +3,7 @@ import type { Edge, Node } from '@xyflow/react'
 import { callOf, describeConnection, wordsOf } from '../model/connections.ts'
 import { depthOf, kindOf, parentsFirst, storedOf } from '../model/groups.ts'
 import { lineOf } from '../model/lines.ts'
+import type { Travel } from '../model/playback.ts'
 import type { LineStyle, Model } from '../model/types.ts'
 import { typeLabel } from '../packs/resolve.ts'
 import type { PackManifest } from '../packs/types.ts'
@@ -20,7 +21,7 @@ import type { Route } from './routing.ts'
 type Questions = { count: number; severity: Severity }
 
 /** Which way a connection carries a dot for the step on show: out towards its target, or back towards its source. */
-type Going = 'forth' | 'back'
+type Going = 'call' | 'back' | 'timeout' | 'retry' | 'breaker'
 
 export type BlockFlowNode = Node<{ questions: Questions | null }, 'block'>
 /** A group carries nothing of its own: it reads its name and kind from the diagram store, as a block does. */
@@ -60,7 +61,7 @@ export type LinkMarks = {
   /** By id: outside the highlighted layer, or not part of the step on show. */
   dimmed?: ReadonlySet<string>
   /** The connections carrying a dot for the step on show, each with whether it goes back. */
-  travelling?: ReadonlyMap<string, boolean>
+  travelling?: ReadonlyMap<string, Travel>
 }
 
 export function toFlowNodes(model: Model, selected: ReadonlySet<string>, findings: readonly Finding[] = [], marks: NodeMarks = {}, packs: readonly PackManifest[] = []): DiagramFlowNode[] {
@@ -131,7 +132,8 @@ export function toFlowEdges(
     const dimmed = marks.dimmed?.has(edge.id) === true
     const carries = marks.travelling?.get(edge.id)
     const asked = questions.get(edge.id)
-    const classNames = [dimmed ? 'is-dimmed' : null, carries === undefined ? null : 'is-travelling', carries === true ? 'is-travelling-back' : null]
+    const going = carries === undefined ? undefined : carries.back ? 'back' : carries.kind
+    const classNames = [dimmed ? 'is-dimmed' : null, going === undefined ? null : 'is-travelling', going === 'back' ? 'is-travelling-back' : null]
     // React Flow turns this into an arrowhead at the end of the line, in the colour given. A connection carrying a dot back
     // the other way has its arrowhead at the start instead, pointing the way the dot goes.
     const arrow = { type: MarkerType.ArrowClosed, width: 16, height: 16 }
@@ -144,8 +146,8 @@ export function toFlowEdges(
       selected: isSelected,
       ...(classNames.filter(Boolean).length === 0 ? {} : { className: classNames.filter(Boolean).join(' ') }),
       // A dimmed connection loses its arrowhead: it is drawn apart from the line and would stay at full strength.
-      markerEnd: dimmed || carries === true ? undefined : { ...arrow, color: colour },
-      ...(carries === true ? { markerStart: { ...arrow, color: colour, orient: 'auto-start-reverse' } } : {}),
+      markerEnd: dimmed || going === 'back' ? undefined : { ...arrow, color: colour },
+      ...(going === 'back' ? { markerStart: { ...arrow, color: colour, orient: 'auto-start-reverse' } } : {}),
       // For screen readers: what it joins, said as a sentence in the names on the canvas, and how many open questions there are about it.
       ariaLabel: `Connection: ${describeConnection(edge, nameOf(edge.from), nameOf(edge.to))}${asked ? `, ${asked.count} open ${asked.count === 1 ? 'question' : 'questions'}` : ''}`,
       data: {
@@ -155,7 +157,7 @@ export function toFlowEdges(
         derived: !edge.label?.trim(),
         route: routes.get(edge.id) ?? null,
         questions: asked ?? null,
-        ...(carries === undefined ? {} : { going: carries ? 'back' : 'forth' }),
+        ...(going === undefined ? {} : { going }),
       },
     }
   })

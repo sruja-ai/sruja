@@ -50,6 +50,7 @@
 
   /* Groups: one colour for each thing a group can stand for */
   --group-region: #0d8096;
+  --group-cluster: #117a8b;
   --group-zone: #2f9e6e;
   --group-project: #4f6bed;
   --group-network: #7a5af8;
@@ -215,6 +216,7 @@
   --link-arrow: #6a7383;
 
   --group-region: #4fc3d9;
+  --group-cluster: #56c8d8;
   --group-zone: #4cc08c;
   --group-project: #8fa4f6;
   --group-network: #a48ffb;
@@ -271,6 +273,7 @@
   --link-dash: 9 7;
 
   --group-region: #0b6a80;
+  --group-cluster: #08758a;
   --group-zone: #1f7a52;
   --group-project: #2445c9;
   --group-network: #5b3fd1;

@@ -18,7 +18,7 @@ const colours: ExportColours = {
   accent: '#4f6bed',
   accentSoft: '#edf1fe',
   font: 'sans-serif',
-  groups: { region: '#0d8096', zone: '#2f9e6e', project: '#4f6bed', network: '#7a5af8', team: '#d98e04', generic: '#64748b' },
+  groups: { region: '#0d8096', zone: '#2f9e6e', cluster: '#117a8b', project: '#4f6bed', network: '#7a5af8', team: '#d98e04', generic: '#64748b' },
 }
 
 /** A tag that is well formed: a name, then attributes that are each a name and a value in double quotes. */
@@ -447,5 +447,17 @@ describe('svgOf', () => {
     expect(svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg" viewBox=')).toBe(true)
     expect(svg).toContain('width="640" height="400"')
     expect(svg.trim().endsWith('</svg>')).toBe(true)
+  })
+})
+
+describe('the kinds of group in the picture', () => {
+  it('say CLUSTER of a cluster, and draw its edge as a whole line, as on the canvas', () => {
+    const cluster = model([{ ...node('prod', 'group'), name: 'Prod cluster', props: { kind: 'cluster' } }])
+    cluster.layout.prod = { x: -20, y: -20, w: 260, h: 104 }
+
+    const svg = svgOf(cluster, packs, { look: 'light', scale: 1 }, { ...colours, groups: { ...colours.groups, cluster: '#0d8096' } })
+
+    expect(svg).toContain('>CLUSTER</text>')
+    expect(svg).not.toContain('stroke-dasharray')
   })
 })

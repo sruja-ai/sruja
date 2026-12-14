@@ -7,12 +7,16 @@ import { overlappingIds, separateOverlaps } from '../model/overlaps.ts'
 import { askedKey, groupFindings, mergeFindings, runRules } from '../rules/engine.ts'
 import type { Asked } from '../rules/engine.ts'
 import { findingKey } from '../rules/types.ts'
+import type { Comment } from '../model/types.ts'
 import type { Finding, Severity } from '../rules/types.ts'
 import { severityLabel } from '../rules/severity.ts'
 import { useDiagram } from '../state/store.ts'
+import { useDiagrams } from '../state/diagrams.ts'
+import { downloadDesignNotes } from '../io/designNotes.ts'
 import { moveApart, useOverlaps } from '../state/overlaps.ts'
 import { useUi } from '../state/ui.ts'
 import { LIMITS } from './reviewLimits.ts'
+import { TextAreaField, TextField } from './fields.tsx'
 
 /** How long the cards a badge on the canvas stands for stay marked. */
 const MARK_HOLDS = 5000
@@ -33,11 +37,28 @@ export function Findings() {
   // What a badge on the canvas was pressed for, while its cards are marked.
   const focus = useUi((state) => state.reviewFocus)
 
-  // The store keeps the open questions. The ones put aside are worked out here, only to offer them back.
-  const putAside = useMemo(() => {
+  // The store keeps the open questions. The ones put aside are worked out here, only to offer them back, and the ones
+  // answered with a comment (spec 15) are gathered to show what was answered. Each finding is known by the card the
+  // review groups it into, which is the key an answer is kept under.
+  // The store keeps the open questions. The ones put aside are worked out here, only to offer them back, and the ones
+  // answered with a comment (spec 15) are gathered to show what was answered. Each finding is known by the card the
+  // review groups it into, which is the key an answer is kept under.
+  const { putAside, answered } = useMemo(() => {
     const dismissed = new Set(model.dismissed)
-    return runRules(model, packs, { includeDismissed: true }).filter((finding) => dismissed.has(findingKey(finding)))
+    const answeredKeys = new Set((model.comments ?? []).map((comment) => comment.target))
+    const included = runRules(model, packs, { includeDismissed: true })
+    const cardOf = new Map<string, string>()
+    for (const asked of mergeFindings(included)) {
+      const key = askedKey(asked)
+      for (const finding of asked.findings) cardOf.set(findingKey(finding), key)
+    }
+    return {
+      putAside: included.filter((finding) => dismissed.has(findingKey(finding))),
+      answered: included.filter((finding) => !dismissed.has(findingKey(finding)) && answeredKeys.has(cardOf.get(findingKey(finding)) ?? '')),
+    }
   }, [model, packs])
+  // The answer of a question, when there is one.
+  const answerOf = (asked: Asked): Comment | undefined => (model.comments ?? []).find((comment) => comment.target === askedKey(asked))
   const groups = useMemo(() => groupFindings(open, packs), [open, packs])
   // Blocks on top of each other are not a question about the design, but they hide it. Those that stay put cannot be moved.
   const overlapped = useMemo(() => [...overlappingIds(overlaps)], [overlaps])
@@ -90,6 +111,16 @@ export function Findings() {
             <SeverityCount severity="info" count={counts.info} />
           </p>
         )}
+        {/* What someone takes to the design meeting: the questions, what was set aside and why, and what the
+            review leaves to the room. It is offered here, where the questions it carries are. */}
+        <button
+          type="button"
+          className="link-button"
+          title="The questions, and what was put aside and why, as a Markdown file"
+          onClick={() => downloadDesignNotes(useDiagram.getState().model, useDiagram.getState().packs, useDiagrams.getState().name)}
+        >
+          Design notes
+        </button>
       </header>
 
       {overlapped.length > 0 && <OverlapNote count={overlapped.length} ids={overlapped} fixable={fixable} />}
@@ -129,6 +160,26 @@ export function Findings() {
           </ul>
         </section>
       ))}
+
+      {answered.length > 0 && (
+        <section className="review__aside review__answered" aria-label="Answered">
+          <h3 className="review__aside-heading">Answered</h3>
+          <ul className="review__list">
+            {mergeFindings(answered).map((asked) => (
+              <FindingCard
+                key={keyOf(asked)}
+                open={reviewOpen.includes(keyOf(asked))}
+                onToggle={() => useUi.getState().setReviewOpen(toggled(reviewOpen, keyOf(asked)))}
+                asked={asked}
+                about={aboutOf(asked)}
+                pack={packs.length > 1 ? packOf(asked.findings[0]!) : undefined}
+                nameOf={nameOf}
+                answer={answerOf(asked)}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
 
       {putAside.length > 0 && (
         <section className="review__aside">
@@ -250,7 +301,7 @@ function EmptyReview({ text }: { text: string }) {
   )
 }
 
-function FindingCard({
+export function FindingCard({
   open,
   onToggle,
   asked,
@@ -260,6 +311,7 @@ function FindingCard({
   nameOf,
   marked = false,
   markedRow,
+  answer,
 }: {
   /** Whether the list of what it is about is open. */
   open: boolean
@@ -274,20 +326,40 @@ function FindingCard({
   marked?: boolean
   /** What that badge is on, when the question is about several things: its row is the one marked. */
   markedRow?: string
+  /** The comment that answers this question, when there is one. */
+  answer?: Comment
 }) {
   const flow = useReactFlow()
   const model = useDiagram((state) => state.model)
+  // Why it was put aside: one reason per question, kept with the diagram and said in the design notes.
+  const note = useDiagram((state) => state.model.dismissalNotes?.[askedKey(asked)] ?? '')
   // A question asked of several things opens to list them. One put aside starts open, so each can be brought back.
   const several = asked.findings.length > 1
   const shown = putAside || open
-  const { setDismissed } = useDiagram.getState()
+  const { setDismissed, setDismissalNote, addComment, removeComment } = useDiagram.getState()
   const { toast } = useUi.getState()
+  // The answer being written: opened by the Answer button, kept until it is given or given up.
+  const [answering, setAnswering] = useState(false)
+  const [answerWords, setAnswerWords] = useState('')
+  const remembered = useUi((state) => state.author)
+  const [answerWho, setAnswerWho] = useState(remembered)
   const keys = asked.findings.map(findingKey)
   // What the question is about that is picked on the canvas, if any. The review stays open while it is shown there, so the
   // way to its properties is offered from the card.
   const picked = useUi((state) =>
     asked.findings.find((finding) => state.selected.nodes.includes(finding.targetId) || state.selected.edges.includes(finding.targetId)),
   )
+
+  // The words answer the question: they are kept as a comment pinned to it, so the question leaves
+  // the open ones, sits under Answered, and its answer goes with the file and a link.
+  const saveAnswer = () => {
+    const said = answerWords.trim()
+    if (said === '') return
+    addComment(askedKey(asked), answerWho.trim() === '' ? 'Someone' : answerWho.trim(), said)
+    useUi.getState().setAuthor(answerWho.trim())
+    setAnswering(false)
+    setAnswerWords('')
+  }
 
   // Putting the whole question aside is one step, so one undo brings the whole of it back.
   const putAsideAll = () => {
@@ -337,31 +409,75 @@ function FindingCard({
         )}
       </button>
       {several && shown && <QuestionTargets asked={asked} nameOf={nameOf} putAside={putAside} marked={marked ? markedRow : undefined} />}
+      {putAside && (
+        <TextField
+          label="Why was this put aside?"
+          value={note}
+          placeholder="The answer that kept it, for the design notes"
+          onChange={(said) => setDismissalNote(askedKey(asked), said)}
+        />
+      )}
       {picked && (
         <button type="button" className="link-button finding__open" onClick={() => useUi.getState().setTab('properties')}>
           Open the properties of {nameOf(picked.targetId)}
         </button>
       )}
-      {putAside ? (
-        <button
-          type="button"
-          className="finding__action"
-          aria-label={several ? `Bring these ${asked.findings.length} questions back` : 'Bring this question back'}
-          title="Bring back"
-          onClick={() => setDismissed(keys, false)}
-        >
-          <RotateCcw size={14} />
-        </button>
+      {answer ? (
+        <div className="finding__answer">
+          <p className="finding__answer-words">{answer.text}</p>
+          <span className="comments__meta">
+            <span className="comments__author">{answer.author}</span>
+            <span className="comments__when">{answer.at}</span>
+          </span>
+          <button type="button" className="link-button" onClick={() => removeComment(answer.id)}>
+            Take the answer away
+          </button>
+        </div>
       ) : (
-        <button
-          type="button"
-          className="finding__action"
-          aria-label={several ? `Put these ${asked.findings.length} questions aside` : 'Put this question aside'}
-          title={several ? 'Put aside, for every block' : 'Put aside'}
-          onClick={putAsideAll}
-        >
-          <X size={14} />
-        </button>
+        <>
+          {answering && !putAside && (
+            <div className="finding__answer-form">
+              <TextAreaField label="The answer" value={answerWords} placeholder="The decision, for the design notes" onChange={setAnswerWords} />
+              <TextField label="Your name" value={answerWho} placeholder="Who is answering" onChange={setAnswerWho} />
+              <button type="button" className="link-button" onClick={saveAnswer}>
+                Answer with these words
+              </button>
+            </div>
+          )}
+          {putAside ? (
+            <button
+              type="button"
+              className="finding__action"
+              aria-label={several ? `Bring these ${asked.findings.length} questions back` : 'Bring this question back'}
+              title="Bring back"
+              onClick={() => setDismissed(keys, false)}
+            >
+              <RotateCcw size={14} />
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="finding__action finding__action--answer"
+                aria-label={several ? 'Answer these with a comment' : 'Answer with a comment'}
+                title="Answer"
+                aria-expanded={answering}
+                onClick={() => setAnswering(!answering)}
+              >
+                <MessageCircleQuestionMark size={14} />
+              </button>
+              <button
+                type="button"
+                className="finding__action"
+                aria-label={several ? `Put these ${asked.findings.length} questions aside` : 'Put this question aside'}
+                title={several ? 'Put aside, for every block' : 'Put aside'}
+                onClick={putAsideAll}
+              >
+                <X size={14} />
+              </button>
+            </>
+          )}
+        </>
       )}
     </li>
   )

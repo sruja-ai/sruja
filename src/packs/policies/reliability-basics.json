@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "id": "reliability-basics",
+  "name": "Reliability basics",
+  "version": "0.1.0",
+  "maintainer": "sruja",
+  "description": "The questions a design review usually asks first about a system that has to stay up. Guidance only.",
+  "rules": [
+    {
+      "id": "rel-one-instance",
+      "severity": "high",
+      "appliesTo": ["service"],
+      "when": { "prop": "instances", "eq": 1 },
+      "question": "What happens when this one instance is down?",
+      "why": "One copy of a service is one thing that can take the whole system with it, and it will restart at the least convenient moment.",
+      "suggestion": "Run at least two copies behind the load balancer, or say why one is enough."
+    },
+    {
+      "id": "rel-no-replica",
+      "severity": "high",
+      "appliesTo": ["database"],
+      "when": { "prop": "replicas", "eq": 1 },
+      "question": "What happens if the primary fails?",
+      "why": "A store with one copy of the data is down for as long as the copy is, and loses whatever was not written out.",
+      "suggestion": "Keep the data in more than one place, or say where it is made again from."
+    },
+    {
+      "id": "rel-no-timeout",
+      "severity": "high",
+      "appliesTo": ["edge"],
+      "when": { "all": [{ "prop": "call", "eq": "sync" }, { "prop": "timeoutMs", "eq": null }] },
+      "question": "What happens when the downstream hangs?",
+      "why": "A call that waits with no limit holds its workers, its connections and its callers for as long as the other end takes.",
+      "suggestion": "Set a timeout shorter than your own caller waits, and decide what is returned when it trips."
+    },
+    {
+      "id": "rel-no-backups",
+      "severity": "warn",
+      "appliesTo": ["database", "fileStore"],
+      "when": { "prop": "backups", "eq": false },
+      "question": "If this store is lost or corrupted, what is restored from?",
+      "why": "Replication protects against one copy going away. Backups protect against what is written to every copy, such as a mistake or an intruder.",
+      "suggestion": "Take scheduled backups that are kept apart from the store, or say where the data is made again from."
+    },
+    {
+      "id": "rel-no-dead-letter",
+      "severity": "warn",
+      "appliesTo": ["queue"],
+      "when": { "prop": "deadLetter", "eq": false },
+      "question": "Where does a message go that keeps failing?",
+      "why": "A message that cannot be handled is tried again and again, and the queue behind it grows until the workers are the only thing that is slow.",
+      "suggestion": "Move messages that keep failing to a dead-letter queue, and say who reads it."
+    },
+    {
+      "id": "rel-cache-without-expiry",
+      "severity": "info",
+      "appliesTo": ["cache"],
+      "when": { "prop": "ttlSeconds", "eq": null },
+      "question": "When does an entry in this cache stop being true?",
+      "why": "A cache that holds an entry for good holds it after the real answer has changed, and the older the data, the harder the disagreement is to find.",
+      "suggestion": "Give entries a time to live, or say what keeps them from going stale."
+    }
+  ]
+}

@@ -12,15 +12,15 @@ import type { PackManifest, PropField, PropertyExtension } from './types.ts'
 
 /** Every property of a block type: its own, those of the block it extends, and what packs add to it. */
 export function fieldsOfNode(packs: readonly PackManifest[], type: string): PropField[] {
-  const own = lineage(packs, type).flatMap((entry) => entry.props)
-  const added = packs.flatMap((pack) => extensionsForNode(packs, pack, type).flatMap((extension) => extension.props))
+  const own = lineage(packs, type).flatMap((entry) => entry.props ?? [])
+  const added = packs.flatMap((pack) => extensionsForNode(packs, pack, type).flatMap((extension) => extension.props ?? []))
   return uniqueFields([...own, ...added])
 }
 
 /** Every property of a connection: the ones the packs define for connections, and what they add to every connection. */
 export function fieldsOfEdge(packs: readonly PackManifest[]): PropField[] {
   const own = packs.flatMap((pack) => pack.edges?.props ?? [])
-  const added = packs.flatMap((pack) => extensionsForEdge(pack).flatMap((extension) => extension.props))
+  const added = packs.flatMap((pack) => extensionsForEdge(pack).flatMap((extension) => extension.props ?? []))
   return uniqueFields([...own, ...added])
 }
 
@@ -42,10 +42,16 @@ export function defaultsOfEdge(packs: readonly PackManifest[]): Props {
 /** One titled group of properties in the inspector. */
 export type PropertySection = { packId: string; title: string; fields: readonly PropField[]; notice?: string }
 
+/** What a list of sections keys a section by. One pack may stand behind two sections of a form — core's own fields and
+    the numbers a block is sized with are two sections of the one pack — so the title stands beside the pack in the key. */
+export function sectionKeyOf(section: PropertySection): string {
+  return `${section.packId}:${section.title}`
+}
+
 /** The form of a block type: its own properties, then one section for each pack that adds to it. */
 export function sectionsOfNode(packs: readonly PackManifest[], type: string): PropertySection[] {
-  const own = lineage(packs, type).flatMap((entry) => entry.props)
-  const added = packs.map((pack) => ({ pack, fields: extensionsForNode(packs, pack, type).flatMap((extension) => extension.props) }))
+  const own = lineage(packs, type).flatMap((entry) => entry.props ?? [])
+  const added = packs.map((pack) => ({ pack, fields: extensionsForNode(packs, pack, type).flatMap((extension) => extension.props ?? []) }))
   return sections(own, 'Properties', added)
 }
 
@@ -62,7 +68,7 @@ const NOT_INSIDE_A_PROGRAM = new Set(['protocol', 'timeoutMs', 'retries', 'circu
  */
 export function sectionsOfEdge(packs: readonly PackManifest[], edge?: Pick<ModelEdge, 'props' | 'from' | 'to'>, model?: Pick<Model, 'nodes'>): PropertySection[] {
   const own = packs.flatMap((pack) => pack.edges?.props ?? [])
-  const added = packs.map((pack) => ({ pack, fields: extensionsForEdge(pack).flatMap((extension) => extension.props) }))
+  const added = packs.map((pack) => ({ pack, fields: extensionsForEdge(pack).flatMap((extension) => extension.props ?? []) }))
   const whole = sections(own, 'What the connection does', added)
   if (edge === undefined) return whole
   const offered = insideAProgram(packs, edge, model)

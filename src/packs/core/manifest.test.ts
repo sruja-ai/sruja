@@ -130,18 +130,39 @@ describe('what comes after a block', () => {
   it('is offered for every block a line can start from, and the likeliest comes first', () => {
     const after = (type: string) => suggestionsFor([core], type).map((next) => next.type)
 
-    expect(after('client')).toEqual(['loadBalancer', 'service'])
+    expect(after('client')).toEqual(['apiGateway', 'loadBalancer', 'identityProvider', 'service'])
     expect(after('loadBalancer')).toEqual(['service'])
-    expect(after('service')).toEqual(['database', 'cache', 'queue', 'externalSystem'])
+    // The common blocks (spec 11) are offered where the design says: an index to read from and a log
+    // to write to after a service, and the services that take from the log after it.
+    expect(after('service')).toEqual(['database', 'cache', 'queue', 'searchIndex', 'eventLog', 'externalSystem'])
     expect(after('queue')).toEqual(['service', 'job'])
     expect(after('job')).toEqual(['database', 'fileStore', 'queue'])
-    // Nothing comes after a store or a system run by someone else.
-    for (const end of ['database', 'cache', 'fileStore', 'externalSystem']) expect(after(end)).toEqual([])
+    // A gateway is a kind of service, so it is offered everything a service is, and what comes after it.
+    expect(after('apiGateway')).toEqual(['database', 'cache', 'queue', 'service', 'identityProvider', 'searchIndex', 'eventLog', 'externalSystem'])
+    expect(after('eventLog')).toEqual(['service', 'job'])
+    // Nothing comes after a store or a system run by someone else, nor after the kinds of them.
+    for (const end of ['database', 'cache', 'fileStore', 'externalSystem', 'searchIndex', 'cdn', 'identityProvider']) expect(after(end)).toEqual([])
   })
 
   it('says what the new line does where that is not a call', () => {
     const said = Object.fromEntries(suggestionsFor([core], 'service').map((next) => [next.type, next.interaction]))
-    expect(said).toEqual({ database: undefined, cache: 'reads', queue: 'sends', externalSystem: undefined })
+    expect(said).toEqual({ database: undefined, cache: 'reads', queue: 'sends', searchIndex: 'reads', eventLog: 'sends', externalSystem: undefined })
     expect(suggestionsFor([core], 'queue').map((next) => next.interaction)).toEqual(['takes', 'takes'])
+  })
+})
+
+describe('the software system block', () => {
+  const system = core.palette.find((entry) => entry.type === 'softwareSystem')
+
+  it('is the system in the middle of a context diagram, with nothing of its own to ask about', () => {
+    expect(system).toMatchObject({ category: 'Systems', defaults: {}, props: [] })
+    expect(defaultProps([core], 'softwareSystem')).toEqual({})
+    // A black box: what it is made of is drawn in the diagrams its parts open, so the questions are about what feeds it and what it feeds.
+    expect(coreFindings(model([node('ours', 'softwareSystem')], []))).toEqual([])
+    expect(isKindOf([core], 'softwareSystem', 'service')).toBe(false)
+  })
+
+  it('is found by what someone would type', () => {
+    for (const word of ['system', 'software']) expect(searchPalette([core], word).map((entry) => entry.type)).toContain('softwareSystem')
   })
 })

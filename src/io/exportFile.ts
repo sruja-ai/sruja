@@ -1,9 +1,11 @@
 import { GROUP_KINDS } from '../model/groups.ts'
 import type { GroupKind } from '../model/groups.ts'
-import type { Model } from '../model/types.ts'
+import type { Flow, Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { mermaidOf, svgOf } from './exports.ts'
 import type { ExportColours, ExportOptions } from './exports.ts'
+import { mermaidSequenceOf, sequenceSvgOf } from './sequence.ts'
+import type { SequenceNames } from './sequence.ts'
 import { downloadBlob, fileStem } from './importExport.ts'
 
 /*
@@ -23,6 +25,9 @@ const PIXEL_LIMIT = 8192
 
 /** The colours and the lettering of a theme, read from the design tokens. "current" is the theme now in use. */
 export function coloursOf(theme: 'light' | 'dark' | 'current'): ExportColours {
+  // Where there is no browser to read the tokens from — a page drawn without one, as the tests draw
+  // each sheet — the light theme's colours stand in, so a picture is still made.
+  if (typeof document === 'undefined') return FALLBACK_COLOURS
   // A hidden element carrying the theme's attribute is enough: the tokens are declared for any element with it.
   const probe = document.createElement('div')
   probe.style.display = 'none'
@@ -47,6 +52,21 @@ export function coloursOf(theme: 'light' | 'dark' | 'current'): ExportColours {
   return colours
 }
 
+/** The light theme's colours, for a picture drawn where no browser has said what its theme is. */
+const FALLBACK_COLOURS: ExportColours = {
+  canvas: '#f7f7f5',
+  panel: '#ffffff',
+  ink: '#1c1c1a',
+  inkSoft: '#6b6b66',
+  linkWords: '#444440',
+  line: '#d0cfcb',
+  link: '#0b6a80',
+  accent: '#0b6a80',
+  accentSoft: '#e6f2f5',
+  font: 'system-ui, sans-serif',
+  groups: Object.fromEntries(GROUP_KINDS.map((kind) => [kind, '#0d8096'])) as Record<GroupKind, string>,
+}
+
 /** Offers the diagram as a file in the format asked for. */
 export async function exportDiagram(
   model: Model,
@@ -66,6 +86,29 @@ export async function exportDiagram(
   // A transparent picture is coloured like the theme now in use, with nothing painted behind it.
   const colours = coloursOf(options.look === 'transparent' ? 'current' : options.look)
   const svg = svgOf(model, packs, { ...options, scale: format === 'png' ? 1 : options.scale }, colours)
+  if (format === 'svg') {
+    downloadBlob(new Blob([svg], { type: TYPES.svg }), filename)
+    return
+  }
+  downloadBlob(await pngFrom(svg, options.scale), filename)
+}
+
+/** Offers a scenario's sequence as a file: the Mermaid text, or the picture of lifelines as an SVG or a PNG. */
+export async function exportSequence(
+  model: Model,
+  flow: Flow,
+  format: ExportFormat,
+  options: ExportOptions,
+  name?: string,
+  names?: SequenceNames,
+): Promise<void> {
+  const filename = `${fileStem(name)}-sequence.${EXTENSIONS[format]}`
+  if (format === 'mermaid') {
+    downloadBlob(new Blob([mermaidSequenceOf(model, flow, names)], { type: TYPES.mermaid }), filename)
+    return
+  }
+  const colours = coloursOf(options.look === 'transparent' ? 'current' : options.look)
+  const svg = sequenceSvgOf(model, flow, { ...options, scale: 1, names: names ?? { block: (id) => id, diagram: () => '' } }, colours)
   if (format === 'svg') {
     downloadBlob(new Blob([svg], { type: TYPES.svg }), filename)
     return

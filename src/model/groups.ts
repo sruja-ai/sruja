@@ -15,11 +15,11 @@ export type Rect = { x: number; y: number; w: number; h: number }
 /**
  * What a group stands for, from the widest to the plainest. Each kind has its own colour, and its own name for a new group.
  */
-export const GROUP_KINDS = ['region', 'zone', 'project', 'network', 'team', 'generic'] as const
+export const GROUP_KINDS = ['region', 'zone', 'cluster', 'project', 'network', 'team', 'generic'] as const
 export type GroupKind = (typeof GROUP_KINDS)[number]
 
 /** What each kind is called, which is also the name a new group of that kind starts with. */
-export const GROUP_KIND_LABEL: Record<GroupKind, string> = { region: 'Region', zone: 'Zone', project: 'Project', network: 'Network', team: 'Team', generic: 'Group' }
+export const GROUP_KIND_LABEL: Record<GroupKind, string> = { region: 'Region', zone: 'Zone', cluster: 'Cluster', project: 'Project', network: 'Network', team: 'Team', generic: 'Group' }
 
 /** The size a group's name is drawn at. The name is measured at it to fit the group's top edge, so the canvas and an exported picture break it the same way. */
 export const GROUP_NAME_SIZE = 12

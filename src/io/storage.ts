@@ -30,6 +30,8 @@ export type Prefs = {
   miniMapShown?: boolean
   /** The ids of the challenges that were cleared. */
   cleared?: string[]
+  /** The name the last comment was written under, so it is typed once. */
+  author?: string
 }
 
 /** One diagram as it is kept between visits, with its name and where its view was left. */

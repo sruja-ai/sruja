@@ -1,5 +1,8 @@
 import { describeConnection } from './connections.ts'
 import { isBag, isText } from './guards.ts'
+import { isNote } from './notes.ts'
+import { isKindOf } from '../packs/resolve.ts'
+import type { PackManifest } from '../packs/types.ts'
 import type { Flow, Model, Step, StepType } from './types.ts'
 
 /*
@@ -177,19 +180,56 @@ export function addVariant(model: Model, id: string, branchAfter?: string): Mode
   return { ...model, flows: [...flows, variant] }
 }
 
+/** What can be drafted to go wrong from a step. Each preset fits some steps and not others. */
+export type WhatIfPreset = 'times-out' | 'is-down' | 'is-slow' | 'cache-misses' | 'messages-pile-up' | 'traffic-x10'
+
+/** Where the traffic comes in: a block nothing feeds, such as a person or an app on their device. */
+function isEntryPoint(model: Pick<Model, 'nodes' | 'edges'>, id: string): boolean {
+  return !model.edges.some((edge) => edge.to === id && model.nodes.some((node) => node.id === edge.from && !isNote(node)))
+}
+
 /**
- * The draft for something going wrong after a step: its call times out, or the block it gets to is
- * down. Nothing when the step travels along no connection. The line says what went wrong, in the
- * words a recorded step is given; what happens next is left for the author to write.
+ * The draft for something going wrong after a step. Each preset fits some steps and not others;
+ * nothing where it fits none. The line says what went wrong, in the words a recorded step is
+ * given; what happens next is left for the author to write.
  */
-export function whatIfStep(model: Pick<Model, 'nodes' | 'edges'>, step: Step | undefined, preset: 'times-out' | 'is-down'): Omit<Step, 'id'> | undefined {
-  const edge = step?.edge === undefined ? undefined : model.edges.find((own) => own.id === step.edge)
-  if (!step || !edge) return undefined
+export function whatIfStep(model: Pick<Model, 'nodes' | 'edges'>, step: Step | undefined, preset: WhatIfPreset, packs: readonly PackManifest[] = []): Omit<Step, 'id'> | undefined {
+  if (!step) return undefined
   const nameOf = (id: string) => model.nodes.find((node) => node.id === id)?.name ?? id
-  // The call is the connection the step takes, the way the step runs along it: a response goes back.
+  const edge = step.edge === undefined ? undefined : model.edges.find((own) => own.id === step.edge)
+  // The block the flow is on now: where the call lands, or the last block the step lit.
+  const arrival = edge ? (step.type === 'response' ? edge.from : edge.to) : (step.nodes ?? []).filter((id) => model.nodes.some((node) => node.id === id && !isNote(node))).at(-1)
+
+  if (preset === 'cache-misses' || preset === 'messages-pile-up') {
+    if (arrival === undefined) return undefined
+    const wanted = preset === 'cache-misses' ? 'cache' : 'queue'
+    // A cache stands beside the caller as often as beside the store, so either end of the call is looked at.
+    const beside = preset === 'cache-misses' && edge ? [edge.from, edge.to, arrival] : [arrival]
+    const near =
+      model.nodes.find((node) => node.id === arrival && !isNote(node) && isKindOf(packs, node.type, wanted)) ??
+      model.nodes.find(
+        (node) =>
+          !isNote(node) &&
+          isKindOf(packs, node.type, wanted) &&
+          beside.some((where) => model.edges.some((own) => (own.from === where && own.to === node.id) || (own.to === where && own.from === node.id))),
+      )
+    if (near === undefined) return undefined
+    if (preset === 'cache-misses') {
+      return { type: 'fallback', caption: `The cache has nothing for ${nameOf(beside[0] ?? arrival)}, so it asks the store.`, nodes: [near.id] }
+    }
+    return { type: 'note', caption: `Messages pile up on ${nameOf(near.id)}, and the work waits.`, nodes: [near.id] }
+  }
+
+  if (preset === 'traffic-x10') {
+    if (arrival === undefined || !isEntryPoint(model, arrival)) return undefined
+    return { type: 'note', caption: `Ten times the traffic arrives at ${nameOf(arrival)}.`, nodes: [arrival] }
+  }
+
+  if (!edge) return undefined
   const from = step.type === 'response' ? edge.to : edge.from
   const to = step.type === 'response' ? edge.from : edge.to
   if (preset === 'times-out') return { type: 'timeout', caption: `The call from ${nameOf(from)} to ${nameOf(to)} times out.`, edge: edge.id }
+  if (preset === 'is-slow') return { type: 'timeout', caption: `The call from ${nameOf(from)} to ${nameOf(to)} is slow.`, edge: edge.id }
   return { type: 'timeout', caption: `${nameOf(to)} is down.`, edge: edge.id, failedNodes: [to] }
 }
 

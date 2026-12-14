@@ -118,3 +118,20 @@ describe('validateManifest', () => {
   })
 })
 
+
+describe('the address of a block on the documentation of its provider', () => {
+  const documented = { ...vault, docs: 'https://docs.aws.amazon.com/lambda/' }
+
+  it('is kept on a block that names it', () => {
+    expect(problems({ ...whole, palette: [documented] })).toEqual([])
+  })
+
+  it('is optional, as it is on every block the packs before this one', () => {
+    expect(problems({ ...whole, palette: [vault] })).toEqual([])
+  })
+
+  it('must be an address of the web, reached securely', () => {
+    expect(problems({ ...whole, palette: [{ ...vault, docs: 'not an address' }] })).toEqual(['palette[0].docs: must be an address of the web, beginning "https://"'])
+    expect(problems({ ...whole, palette: [{ ...vault, docs: 'http://docs.example.com/x' }] })).toEqual(['palette[0].docs: must be an address of the web, beginning "https://"'])
+  })
+})

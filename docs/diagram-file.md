@@ -19,12 +19,24 @@ again unchanged. This is its shape, key by key.
   ],
   "layout": { "user1": { "x": 40, "y": 180, "w": 200, "h": 64 }, "app1": { "x": 320, "y": 180, "w": 200, "h": 64 }, "svc1": { "x": 600, "y": 180, "w": 200, "h": 64 }, "db1": { "x": 880, "y": 180, "w": 200, "h": 64 }, "note1": { "x": 320, "y": 320, "w": 200, "h": 64 } },
   "dismissed": ["core-no-timeout:e1"],
+  "dismissalNotes": { "core-no-timeout:consider:A synchronous call with no timeout waits as long as the downstream takes to answer.:Set a timeout on this connection that is shorter than your own caller waits, and decide what you return when it trips.": "Accepted risk: internal only" },
+  "comments": [{ "id": "c1", "target": "db1", "author": "Asha", "at": "2026-12-13T10:15:00Z", "text": "Do we need a read replica before launch?" }],
   "packs": [{ "id": "core", "version": "1.0.0" }, { "id": "healthcare-india", "version": "0.1.0" }]
 }
 ```
 
 - `nodes` and `edges` say what the system is. `layout` says where each block sits, so a reload puts
   everything back where it was.
+- `dismissed` lists the review questions the user put aside, each written "ruleId:targetId".
+  `dismissalNotes` says why each was put aside, by the question's key, where a reason was given.
+- `blocks` lists the block types this drawing defines (spec 10), each a kind of a core type with a
+  label, an icon, one of the twelve colours, a category, and properties of its own, up to eight.
+  Twenty at most: the rest are left out when the file opens, with a word about which. A file opened
+  where the types are not defined draws them as plain blocks, with the warning there already is.
+- `comments` carries the words left beside the drawing, each pinned to a block, a connection or a
+  question by its `target`, with who wrote it and when. A comment whose target is gone stays, and is
+  listed apart as belonging to nothing. A comment carries its author's name — worth knowing before a
+  link is sent.
 - `props` is open. Which properties a block or a connection has, their types and their defaults come
   from the pack that defines them. `src/model/schema.json` is the schema for the core pack alone,
   for editors and assistants: its blocks are `user`, `client`, `service`, `job`, `database`,
@@ -69,6 +81,12 @@ again unchanged. This is its shape, key by key.
   `"one-of-everything"`. It is a name only, kept so that the Challenge tab comes back after a
   reload, a download and an upload. One this version does not know is kept as it is: the diagram
   opens as any other, with no Challenge tab.
+- `level` is optional: the level the diagram is drawn at, from C4. `system-context` is the system
+  among the people and systems around it, `containers` is the containers that make it up, and
+  `components` is the parts inside one container, which the Component design pack draws. Left out
+  when the diagram is drawn at none of them. It is set with nothing selected in the inspector, and
+  shown beside the diagram's name. A diagram begun for a block is given the level below. One this
+  version does not know is left out when the file opens, with a warning.
 - A connection can also carry `label`, a few words shown on it, and `line`, how it is drawn:
   `straight`, `curved` or `angled`. The usual way, `smooth`, is left out. With no `label`, what the
   connection says it does and how it is carried are shown instead.
@@ -85,7 +103,7 @@ again unchanged. This is its shape, key by key.
   A block belongs to one through `"layer": "storage"`. A `layer` that is not in the list opens with a
   warning and is ignored.
 - A group is a block of type `group`. Its `props.kind` says what it stands for: `region`, `zone`,
-  `project`, `network`, `team` or `generic`. A block sits inside a group when it names it in `parent`, and its
+  `cluster`, `project`, `network`, `team` or `generic`. A block sits inside a group when it names it in `parent`, and its
   position is then relative to that group, for example
   `{ "id": "zone-raw", "type": "group", "name": "Raw zone", "props": { "kind": "zone" } }` followed
   by `{ "id": "svc1", …, "parent": "zone-raw" }`. Groups come before the blocks inside them.
@@ -113,4 +131,6 @@ again unchanged. This is its shape, key by key.
   names a block or a connection the file does not have keeps its line
   and loses that name, with a warning, and a kind this version does not know opens as a `note`.
   A variant is a flow with `base`, the flow it varies, and `branchAfter`, the last step it shares.
-  It plays the base's steps up to that one, then its own.
+  It plays the base's steps up to that one, then its own. A scenario can be shown as a sequence of
+  lifelines, under **Show as a sequence** on the Flows tab: the sequence is read from the steps each
+  time it is shown or kept as Mermaid, an SVG or a PNG, and nothing of it is written to the file.

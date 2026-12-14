@@ -1,4 +1,4 @@
-import { ArrowUpDown, CircleExclamationPoint, Lock, LockOpen, SquareStack, Trash, Ungroup } from 'lucide-react'
+import { ArrowUpDown, CircleExclamationPoint, ExternalLink, Lock, LockOpen, SquareStack, Trash, Ungroup } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import { useReactFlow } from '@xyflow/react'
 import { BlockIcon } from '../canvas/icons.tsx'
@@ -7,6 +7,8 @@ import { requestRemoval } from '../canvas/remove.ts'
 import { describeConnection, interactionOf } from '../model/connections.ts'
 import { DEFAULT_INTERACTION } from '../model/connections.ts'
 import { sortedLayers } from '../model/layers.ts'
+import { DIAGRAM_LEVELS, LEVEL_LABEL } from '../model/levels.ts'
+import type { DiagramLevel } from '../model/levels.ts'
 import { blocksInside, GROUP_KINDS, GROUP_KIND_LABEL, groupKind, isGroup, joinsLikeBlock } from '../model/groups.ts'
 import { isNote } from '../model/notes.ts'
 import { DEFAULT_LINE, LINE_STYLES, lineOf } from '../model/lines.ts'
@@ -19,6 +21,7 @@ import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { FormSection, PropertyField, TextAreaField, TextField } from './fields.tsx'
+import { CommentsSection } from './CommentsSection.tsx'
 import type { FieldState } from './fields.tsx'
 import { ChallengePanel } from './ChallengePanel.tsx'
 import { useChallengeProgress } from './challengeProgress.ts'
@@ -122,7 +125,37 @@ function Properties() {
       </span>
       <h2 className="empty-state__title">Nothing selected</h2>
       <p className="empty-state__text">Select a block or a connection on the canvas to see and change its properties. Double-click a block, or press Enter, to rename it.</p>
+      <LevelForm />
     </div>
+  )
+}
+
+/**
+ * The level the diagram is drawn at, from C4 (spec 12). Set with nothing selected: it is about the
+ * whole drawing, and is written in the file with it and shown beside its name.
+ */
+function LevelForm() {
+  const level = useDiagram((state) => state.model.level)
+  const { setLevel } = useDiagram.getState()
+
+  return (
+    <label className="field empty-state__field">
+      <span className="field__label">Level of the diagram</span>
+      <select
+        id="diagram-level"
+        className="text-input"
+        value={level ?? ''}
+        onChange={(event) => setLevel(event.target.value === '' ? undefined : (event.target.value as DiagramLevel))}
+      >
+        <option value="">None of them</option>
+        {DIAGRAM_LEVELS.map((one) => (
+          <option key={one} value={one}>
+            {LEVEL_LABEL[one]}
+          </option>
+        ))}
+      </select>
+      <span className="field__hint">From C4: the system among what is around it, the containers that make it up, or the parts inside one container.</span>
+    </label>
   )
 }
 
@@ -234,6 +267,15 @@ function BlockForm({ id }: { id: string }) {
         </p>
       )}
 
+      {/* The page of the provider's own documentation that names this service, for a check of what the block says (spec 13). */}
+      {entry?.docs !== undefined && !group && (
+        <a className="form__docs" href={entry.docs} target="_blank" rel="noopener noreferrer">
+          On the provider’s documentation
+          <ExternalLink size={12} aria-hidden="true" />
+          <span className="visually-hidden">(opens in a new tab)</span>
+        </a>
+      )}
+
       <TextField label="Name" value={node.name} onChange={(name) => updateBlock(id, { name })} />
       <TextAreaField
         label="Notes"
@@ -291,6 +333,8 @@ function BlockForm({ id }: { id: string }) {
           {section.notice && <p className="form__notice">{section.notice}</p>}
         </FormSection>
       ))}
+
+      <CommentsSection target={id} about={id} />
 
       <DeleteButton label={group ? 'Delete group' : 'Delete block'} onDelete={() => requestRemoval([id], [])} />
     </form>
@@ -429,6 +473,8 @@ function LinkForm({ id }: { id: string }) {
               state={stateOf(field.key)}
             />
           ))}
+
+      <CommentsSection target={edge.id} about={edge.id} />
           {section.notice && <p className="form__notice">{section.notice}</p>}
         </FormSection>
       ))}

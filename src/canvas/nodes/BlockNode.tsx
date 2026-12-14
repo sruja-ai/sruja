@@ -1,4 +1,4 @@
-import { CircleExclamationPoint, Lock, StickyNote } from 'lucide-react'
+import { CircleExclamationPoint, Lock, MessageCircle, StickyNote } from 'lucide-react'
 import { Handle, NodeResizer, Position, useConnection } from '@xyflow/react'
 import type { NodeProps } from '@xyflow/react'
 import { useMemo } from 'react'
@@ -24,6 +24,9 @@ import { useHeightFollow } from './useHeightFollow.ts'
  */
 export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
   const node = useDiagram((state) => state.model.nodes.find((candidate) => candidate.id === id))
+  // How many comments were left beside this block, for the mark that says they are there.
+  // How many comments were left beside this block, for the mark that says they are there.
+  const comments = useDiagram((state) => (state.model.comments ?? []).filter((comment) => comment.target === id).length)
   const packs = useDiagram((state) => state.packs)
   const width = useDiagram((state) => state.model.layout[id]?.w ?? DEFAULT_SIZE.w)
   const height = useDiagram((state) => state.model.layout[id]?.h)
@@ -146,6 +149,13 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
         <span className="block__note" title={node.notes}>
           <StickyNote size={10} aria-hidden="true" />
           <span className="visually-hidden">Has notes</span>
+        </span>
+      )}
+      {/* Words left beside the block are read in its properties. The mark says they are there, and how many. */}
+      {comments > 0 && (
+        <span className="block__comments" title={`${comments} comment${comments === 1 ? '' : 's'}. Open its properties to read them.`}>
+          <MessageCircle size={10} aria-hidden="true" />
+          <span className="visually-hidden">{`${comments} comment${comments === 1 ? '' : 's'}. Open its properties to read them.`}</span>
         </span>
       )}
       {/* The count of questions is a button: a press takes it to the review, and while the pointer rests on it or the keys hold it, its questions are listed beside it (QuestionTip.tsx). */}

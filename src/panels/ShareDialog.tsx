@@ -39,6 +39,9 @@ export function ShareDialog() {
  */
 export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions: ShareActions; children?: ReactNode }) {
   const { link } = sheet
+  // The comments of the drawing go with the link, the file being what the link carries. A comment has a name in it,
+  // which is worth knowing before the link is sent to anyone.
+  const commentCount = useDiagram((state) => state.model.comments?.length ?? 0)
   const busy = sheet.doing !== 'nothing'
   // Nothing can be made where the diagram is too large or the service said nothing.
   const nothingToMake = sheet.tooLarge || sheet.check === 'no-answer'
@@ -52,6 +55,11 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
           <p className="dialog__text">
             Anyone with the link can open this diagram as a copy of their own. It is encrypted in this browser before it is sent: the key is in the link, and the server
             that keeps it cannot read it.
+          </p>
+        )}
+        {!nothingToMake && commentCount > 0 && (
+          <p className="dialog__text">
+            {commentCount} {commentCount === 1 ? 'comment goes' : 'comments go'} with the link. A comment carries the name of whoever wrote it.
           </p>
         )}
 

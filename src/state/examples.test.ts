@@ -5,7 +5,7 @@ import { core } from '../packs/core/manifest.ts'
 import { manifest as componentDesign } from '../packs/componentDesign/manifest.ts'
 import { manifest as gcpDataLake } from '../packs/gcpDataLake/manifest.ts'
 import { model, node } from '../testing/fixtures.ts'
-import { bundledExamples, examplesFor, openExample } from './examples.ts'
+import { bundledExamples, examplesFor, openDescribed, openExample } from './examples.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
@@ -49,9 +49,11 @@ describe('the examples', () => {
   it('list, between them, every bundled pack that has a sample, switched on or not', async () => {
     const samples = await bundledExamples()
 
-    expect(samples.map((sample) => sample.id)).toEqual(['orders', 'component-booking', 'gcp-data-lake'])
-    expect(samples[1]?.model.packs.map((ref) => ref.id)).toEqual(['core', 'component-design'])
-    expect(samples[2]?.model.packs.map((ref) => ref.id)).toEqual(['core', 'gcp-data-lake'])
+    expect(samples.map((sample) => sample.id)).toEqual(['orders', 'aws-orders', 'azure-orders', 'component-booking', 'gcp-data-lake'])
+    expect(samples[1]?.model.packs.map((ref) => ref.id)).toEqual(['core', 'aws'])
+    expect(samples[2]?.model.packs.map((ref) => ref.id)).toEqual(['core', 'azure'])
+    expect(samples[3]?.model.packs.map((ref) => ref.id)).toEqual(['core', 'component-design'])
+    expect(samples[4]?.model.packs.map((ref) => ref.id)).toEqual(['core', 'gcp-data-lake'])
   })
 })
 
@@ -101,5 +103,24 @@ describe('opening an example', () => {
 
     expect(await openExample(lake)).toBe('new')
     expect(useDiagrams.getState().listing.map((diagram) => diagram.name)).toEqual(['Mine, even though empty', lake.name])
+  })
+})
+
+describe('a system described in words', () => {
+  it('is drawn, laid out, and opened in place of an empty diagram that was never named', async () => {
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
+    await useDiagram.getState().open(model([]))
+
+    const said = await openDescribed(['Orders API', '  Orders DB'].join('\n'))
+
+    expect(said).toBe('in place')
+    expect(useDiagram.getState().model.nodes.map((n) => n.type)).toEqual(['service', 'database'])
+    expect(useDiagram.getState().model.edges.map((e) => `${e.from}->${e.to}`)).toEqual(['svc1->db1'])
+    // The layout is tidy's: the two blocks do not sit on top of each other.
+    const svc = useDiagram.getState().model.layout['svc1']!
+    const db = useDiagram.getState().model.layout['db1']!
+    expect(db.x).toBeGreaterThan(svc.x)
+    expect(useDiagrams.getState().name).toBe('Orders API')
   })
 })
