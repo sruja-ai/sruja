@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeShareService } from '../../src/testing/shareService.ts'
 import { answer, signInIsFresh } from './service.ts'
 import type { Env } from './service.ts'
+import type { ShareRecord } from './shareRecords.ts'
 
 /*
  * The service is tried out on a bucket that is a map (testing/shareService.ts), the way a browser tries it: with
@@ -667,5 +668,110 @@ describe('the way the server is built', () => {
     const wired: Env = { ...without, verifyFirebase: async () => ({ uid: 'user-1', signInProvider: 'google.com', authTime: Math.floor(MADE / 1000) }) }
     expect((await put({ headers: { Authorization: 'Bearer firebase' } }, wired)).status).toBe(201)
     expect(store.get(ID)?.customMetadata.owner).toBe('user-1')
+  })
+})
+
+describe('a team link', () => {
+  const made = MADE
+  const who = {
+    uid: 'user-1',
+    hd: 'example.com',
+    authTime: Math.floor(made / 1000),
+    signInProvider: 'google.com' as const,
+  }
+  const records = new Map<string, ShareRecord>()
+  const store = {
+    async get(id: string) {
+      return records.get(id) ?? null
+    },
+    async put(id: string, record: Omit<ShareRecord, 'id'>) {
+      records.set(id, { id, ...record })
+    },
+    async delete(id: string) {
+      records.delete(id)
+    },
+    async listFor(ownerUid: string) {
+      return [...records.values()].filter((one) => one.ownerUid === ownerUid)
+    },
+  }
+  const as = (over: Partial<typeof who> = {}): Env => ({
+    ...env,
+    RECORDS: store as never,
+    verifyFirebase: async () => ({ ...who, ...over }),
+    ALLOWED_ORIGINS: 'https://sruja.ai',
+    TURNSTILE_SITE_KEY: '0x4AAA',
+    TURNSTILE_SECRET_KEY: '0x4BBB',
+  })
+  const teamPut = (body: unknown, settings: Env, method: 'PUT' | 'GET' | 'DELETE' = 'PUT', id = ID) =>
+    answer(
+      new Request(`https://share.example/s/${id}`, {
+        method,
+        headers: { Authorization: 'Bearer firebase', 'Content-Type': 'application/json', Origin: 'https://sruja.ai' },
+        body: method === 'PUT' ? JSON.stringify(body) : undefined,
+      }),
+      settings,
+      () => made,
+    )
+
+  it('is made by a signed-in Workspace user and given a year or chosen life', async () => {
+    const id = 'teamcreate000001'
+    const back = await teamPut({ title: 'Checkout', diagram: { blocks: [] }, days: 90 }, as(), 'PUT', id)
+
+    expect(back.status).toBe(201)
+    expect(await back.json()).toMatchObject({ id, mode: 'team', expiresAt: new Date(made + 90 * DAY).toISOString() })
+    expect(records.get(id)?.teamDomain).toBe('example.com')
+    expect(JSON.parse(records.get(id)!.diagramJson!)).toEqual({ blocks: [] })
+  })
+
+  it('is refused for a personal account, with the word team', async () => {
+    const back = await teamPut({ diagram: {} }, as({ hd: undefined }), 'PUT', 'teampersonal0001')
+
+    expect(back.status).toBe(403)
+    expect(await back.json()).toEqual({ error: 'team' })
+  })
+
+  it('is opened only in the maker’s own Workspace, with a fresh sign-in', async () => {
+    const id = 'teamopen00000001'
+    await teamPut({ title: 'Checkout', diagram: { name: 'x' } }, as(), 'PUT', id)
+
+    const mine = await teamPut(null, as(), 'GET', id)
+    expect(mine.status).toBe(200)
+    expect(await mine.json()).toMatchObject({ diagram: { name: 'x' }, mode: 'team' })
+
+    const other = await teamPut(null, as({ hd: 'other.example' }), 'GET', id)
+    expect(other.status).toBe(403)
+    expect(await other.json()).toEqual({ error: 'team' })
+
+    const stale = await teamPut(null, as({ authTime: Math.floor((made - 8 * DAY) / 1000) }), 'GET', id)
+    expect(stale.status).toBe(401)
+    expect(await stale.json()).toEqual({ error: 'word' })
+
+    const none = await teamPut(null, as(), 'DELETE', id)
+    expect(none.status).toBe(204)
+    expect(records.has(id)).toBe(false)
+  })
+
+  it('is gone when its time is up, even if TTL has not run', async () => {
+    const id = 'teamgone00000001'
+    await teamPut({ title: 'Old', diagram: {} }, as(), 'PUT', id)
+    records.set(id, { ...records.get(id)!, expiresAt: new Date(MADE - 1000) })
+
+    const back = await teamPut(null, as(), 'GET', id)
+    expect(back.status).toBe(404)
+    expect(await back.json()).toEqual({ error: 'none' })
+  })
+
+  it('will not hold more than one share may hold of diagram', async () => {
+    const big = 'x'.repeat(512 * 1024)
+    const back = await teamPut({ title: 'Big', diagram: { big } }, as(), 'PUT', 'teambig000000001')
+
+    expect(back.status).toBe(413)
+  })
+
+  it('is stopped only by its owner', async () => {
+    const id = 'teamowner0000001'
+    await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
+    expect((await teamPut(null, as({ uid: 'user-2' }), 'DELETE', id)).status).toBe(403)
+    expect((await teamPut(null, as(), 'DELETE', id)).status).toBe(204)
   })
 })

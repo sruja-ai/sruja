@@ -9,6 +9,7 @@ import { firestoreLimiter } from './firestoreLimiter.ts'
 import { addressOf, toRequest, writeResponse } from './nodeAdapter.ts'
 import { readToLimit } from './service.ts'
 import { startSession } from './session.ts'
+import { shareRecords } from './shareRecords.ts'
 import { sessionDeps } from './firebaseSession.ts'
 
 /*
@@ -52,6 +53,7 @@ const env: Omit<Env, 'clientAddress'> = {
   TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY,
   // Without this the owner path never runs: every Authorization is refused.
   verifyFirebase: session?.verifyFirebase,
+  RECORDS: shareRecords(new Firestore()),
 }
 
 /** On everything the service gives, so nothing it gives is taken for a page. */

@@ -77,16 +77,16 @@
 
 **Files:** `server/src/service.ts` (routes), `server/src/service.test.ts`
 
-- [ ] `PUT /s/<id>` with `Authorization` and `Content-Type: application/json` body `{ title, teamDomain?, days?, diagram }` and **no** `X-Sruja-Edit`:
+- [x] `PUT /s/<id>` with `Authorization` and `Content-Type: application/json` body `{ title, teamDomain?, days?, diagram }` and **no** `X-Sruja-Edit`:
   - Requires a verified Firebase user with `hd`. Personal accounts get 403 `origin` (reuse a word the app already knows) or a new word `team` — **prefer a new error word `team`** and say so in the protocol file so the app can explain it.
   - `teamDomain` is forced to the caller's `hd`. A body that names another domain is refused.
   - `days` is 30, 90 or 365; default 90. Every update resets `expiresAt`.
   - Response `{ id, expiresAt, mode: 'team' }`.
-- [ ] `GET /s/<id>`:
+- [x] `GET /s/<id>`:
   - Anonymous or `mode: 'link'`: today's sealed bytes, unchanged.
   - `mode: 'team'`: requires `Authorization`; `hd` must equal `teamDomain`. Else 401 `word`. Body is the diagram JSON with `Content-Type: application/json` and `Cache-Control: no-store`.
-- [ ] `DELETE /s/<id>` with Firebase token: owner only (uid match) for both modes. The word path continues for `mode: 'link'`.
-- [ ] Wire protocol file (`src/io/shareProtocol.ts`) documents `team` and the team routes. The app side in `src/io/share.ts` is extended, not rewritten.
+- [x] `DELETE /s/<id>` with Firebase token: owner only (uid match) for both modes. The word path continues for `mode: 'link'`.
+- [x] Wire protocol file (`src/io/shareProtocol.ts`) documents `team` and the team routes. The app side in `src/io/share.ts` is extended, not rewritten.
 
 ### Task 5: My links and the app UI
 
