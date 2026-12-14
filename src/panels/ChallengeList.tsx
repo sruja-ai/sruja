@@ -10,7 +10,12 @@ export function ChallengeList({ cleared, onOpen }: { cleared: readonly string[];
           <button type="button" className="sample__open" onClick={() => onOpen(challenge)}>
             <span className="sample__name">
               {index + 1}. {challenge.name}
-              {cleared.includes(challenge.id) && <span className="challenge__cleared">Cleared</span>}
+              {cleared.includes(challenge.id) && (
+                <>
+                  {' '}
+                  <span className="challenge__cleared">Cleared</span>
+                </>
+              )}
             </span>
             <span className="sample__detail">{challenge.learn.join(' · ')}</span>
           </button>
