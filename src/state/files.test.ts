@@ -298,7 +298,7 @@ describe('opening and saving diagrams through a file provider', () => {
     expect(now().file).toEqual(ref)
   })
 
-  it('ignores an overlapping save while one is already in flight instead of raising a false conflict', async () => {
+  it('saves once more with the newer text when Ctrl+S arrives during an in-flight save, and shows one toast', async () => {
     const ref: FileRef = { provider: 'local', id: 'f1', name: 'orders.json', version: '100' }
     local.openMock.mockResolvedValueOnce({ ok: true, ref, text: JSON.stringify(model([node('svc1', 'service')])) })
     await now().openRemote('local')
@@ -309,19 +309,31 @@ describe('opening and saving diagrams through a file provider', () => {
     })
     local.saveMock
       .mockImplementationOnce(() => firstWrite)
-      .mockResolvedValueOnce({ ok: false, problem: 'conflict' })
+      .mockResolvedValueOnce({ ok: true, ref: { ...ref, version: '300' } })
 
     useUi.getState().clearToasts()
     const first = now().save()
-    const second = now().save()
+    expect(local.saveMock).toHaveBeenCalledTimes(1)
 
+    // Edit the diagram while the first save is still in flight, then press Ctrl+S again.
+    useDiagram.getState().addBlock('database', { x: 400, y: 100 })
+    const second = now().save()
     expect(await second).toBe(false)
     expect(local.saveMock).toHaveBeenCalledTimes(1)
 
     releaseFirst({ ok: true, ref: { ...ref, version: '200' } })
     expect(await first).toBe(true)
-    expect(now().file?.version).toBe('200')
-    expect(useUi.getState().toasts.some((toast) => toast.tone === 'error')).toBe(false)
+
+    expect(local.saveMock).toHaveBeenCalledTimes(2)
+    const [, firstText] = local.saveMock.mock.calls[0]!
+    const [secondRef, secondText] = local.saveMock.mock.calls[1]!
+    expect(secondRef.version).toBe('200')
+    expect(secondText).not.toBe(firstText)
+    expect(JSON.parse(secondText).nodes).toHaveLength(2)
+    expect(now().file?.version).toBe('300')
+    const savedToasts = useUi.getState().toasts.filter((toast) => toast.tone === 'success')
+    expect(savedToasts).toHaveLength(1)
+    expect(savedToasts[0]?.message).toBe('Saved to "orders.json" on this computer.')
   })
 
   it('saves the whole bundle to its linked file when Ctrl+S is pressed inside an inner diagram', async () => {

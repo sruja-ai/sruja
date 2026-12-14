@@ -180,8 +180,10 @@ export function createDiagramsState(): DiagramsState {
   // Whether a diagram is being put on screen now, by a marker or by going back. The storage is read in that time, and
   // a second click on the same marker would otherwise be taken as opening it once more.
   let switching = false
-  // Whether a linked file is being written now, so two rapid Ctrl+S presses do not collide on the pre-write version.
+  // Whether a linked file is being written now, and whether another Ctrl+S arrived in the meantime.
   let saving = false
+  let again = false
+  let againForce = false
 
   // Every lasting change saves what is on screen first, so the diagram being left is kept whole.
   // Should that save not have reached the storage yet (it can only start once the app is up),
@@ -549,34 +551,49 @@ export function createDiagramsState(): DiagramsState {
     },
 
     save: async (force = false) => {
-      const { id } = current()
-      const saved = settled()
-      const linked = linkedFileFor(saved, id, storage())
-      if (!linked) {
-        current().saveAs()
-        return true
+      if (saving) {
+        again = true
+        againForce = againForce || force
+        return false
       }
-      if (saving) return false
-      const provider = providerOf(linked.ref.provider)
-      if (!provider) return false
       saving = true
+      let nextForce = force
       try {
-        const text = bundleText(linkedDiagrams(saved, linked.owner))
-        const written = await provider.save(linked.ref, text, force)
-        if (!written.ok) {
-          if (written.problem === 'gone') {
-            forgetFile(linked.owner, storage())
-            if (current().id === id) useDiagrams.setState({ file: null })
+        while (true) {
+          const { id } = current()
+          const saved = settled()
+          const linked = linkedFileFor(saved, id, storage())
+          if (!linked) {
+            current().saveAs()
+            return true
           }
-          tellProblem(written.problem, provider.label, 'save', linked.ref)
-          return false
+          const provider = providerOf(linked.ref.provider)
+          if (!provider) return false
+          const text = bundleText(linkedDiagrams(saved, linked.owner))
+          const written = await provider.save(linked.ref, text, nextForce)
+          if (!written.ok) {
+            if (written.problem === 'gone') {
+              forgetFile(linked.owner, storage())
+              if (current().id === id) useDiagrams.setState({ file: null })
+            }
+            tellProblem(written.problem, provider.label, 'save', linked.ref)
+            return false
+          }
+          noteFile(linked.owner, written.ref, storage())
+          if (current().id === id) useDiagrams.setState({ file: written.ref })
+          if (again) {
+            again = false
+            nextForce = againForce || nextForce
+            againForce = false
+            continue
+          }
+          useUi.getState().toast('success', `Saved to "${written.ref.name}" on ${provider.label}.`)
+          return true
         }
-        noteFile(linked.owner, written.ref, storage())
-        if (current().id === id) useDiagrams.setState({ file: written.ref })
-        useUi.getState().toast('success', `Saved to "${written.ref.name}" on ${provider.label}.`)
-        return true
       } finally {
         saving = false
+        again = false
+        againForce = false
       }
     },
 
