@@ -1159,6 +1159,32 @@ where it differs from the spec.
   they are said of the messages themselves. A stream keeps its timeout, which says how long it may
   send nothing, and is no longer offered the retries and the breaker. The rules that read those
   fields are unchanged: a file that says them anyway is still read.
+### Challenges
+
+- **A question put aside still counts as asked, so it never clears a goal on its own.** The check
+  includes the questions that were put aside. Putting a question aside is a way to set it down for
+  now, not an answer to it: a challenge is cleared by changing the design, and a drawing that has
+  its questions in a pile of things to look at later has not finished. The same reading is what the
+  review means by a put aside question: it is still there to be brought back.
+- **A goal is met once its rule only asks gently.** Some rules go on asking softly even where the
+  design has answered them: "what happens at ten times read traffic?" is still asked, gently, of a
+  database that a service reads through a cache, to say check that the cache takes these reads. A
+  goal that waited for the rule to fall silent would teach that a service with a cache never reads
+  its database, where the usual setup reads it on every miss. So a quiet goal is met when what is
+  left of the rule's asking is its gentlest voice: an Info question, from a rule that speaks more
+  strongly elsewhere. A rule that speaks only at Info, such as the one about a cache's copies, is
+  never gentle about what it asks, so its question counts like any other.
+- **Some goals ask for what must stay in the drawing, so that taking the subject away does not
+  clear the challenge.** A has goal waits for a block of a kind, or a connection between two kinds,
+  and it is what keeps the lesson in the drawing while the quiet goals do their work. A challenge
+  about safe retries cannot be cleared by taking the retries away or the connection away; one about
+  caching cannot be cleared by deleting the database and drawing only a cache. Without them, every
+  quiet goal is met the moment the blocks are deleted, since no rule has anything left to ask.
+- **Which challenges were cleared is kept with the other preferences, not in the diagram.** It is
+  about the person, not the drawing: the same file can be downloaded, shared and opened by someone
+  else, and it says what the system is, not who has worked on it. The mark travels with the
+  browser, as the theme and the panels do. Undoing a change after a challenge is cleared shows its
+  goals as Not yet again, and the mark stays: going back to look at a design does not unlearn it.
 
 ### Packs
 

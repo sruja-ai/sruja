@@ -279,3 +279,12 @@ describe('the layout of the app shell', () => {
     expect(sheet?.match(/\.popover\s*\{[^}]*max-width:\s*calc\(100vw - var\(--space-24\)\);/)?.[0]).toBeDefined()
   })
 })
+
+describe('the rows of the review panel', () => {
+  it('keep the tab row and the panel it sits in the width of the window, however many tabs there are', () => {
+    // Five tabs and a badge are wider than the panel: the row scrolls sideways rather than push the panel past the window.
+    const panels = allSheets['../panels/panels.css'] ?? ''
+    expect(ruleOf(panels, '.tabs')).toMatch(/overflow-x:\s*auto/)
+    expect(ruleOf(panels, '.inspector__body')).toMatch(/min-width:\s*0/)
+  })
+})

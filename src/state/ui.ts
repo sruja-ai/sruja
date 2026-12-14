@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { Point } from '../model/ops.ts'
 import type { Step } from '../model/types.ts'
 
-type Tab = 'properties' | 'review' | 'layers' | 'flows'
+type Tab = 'properties' | 'review' | 'challenge' | 'layers' | 'flows'
 /** How the app looks. "system" follows the setting of the computer. */
 export type Theme = 'system' | 'light' | 'dark' | 'projector'
 export type ResolvedTheme = Exclude<Theme, 'system'>
@@ -11,8 +11,8 @@ type Tone = 'info' | 'success' | 'error'
 /** What the pointer does on the canvas. */
 export type Tool = 'select' | 'hand' | 'connect' | 'box'
 
-/** A page of the sheet under the top bar's More button: its rows, the examples, or every shortcut. */
-export type MorePage = 'main' | 'examples' | 'shortcuts'
+/** A page of the sheet under the top bar's More button: its rows, the examples, the challenges, or every shortcut. */
+export type MorePage = 'main' | 'examples' | 'challenges' | 'shortcuts'
 
 /** A menu opened with a right click: where on the screen, and on what. */
 export type ContextMenu = { x: number; y: number; target: 'node' | 'edge' | 'pane' }
@@ -168,6 +168,8 @@ export type UiState = {
   /** The badge the pointer rests on or the keys hold, for its questions to be listed beside it. */
   questionTip: BadgeHover | null
   toasts: Toast[]
+  /** The ids of the challenges that were cleared, in the order they were. */
+  cleared: string[]
 
   /** Replaces the selection. Picking something opens its properties unless `keepTab` is set. */
   select: (selection: { nodes?: string[]; edges?: string[] }, options?: { keepTab?: boolean }) => void
@@ -238,11 +240,13 @@ export type UiState = {
   dismissToast: (id: number) => void
   /** Takes away every message but those about the browser itself. Another diagram is going on screen: what was said about this one goes with it. */
   clearToasts: () => void
+  /** Marks a challenge as cleared. Says whether it was not already marked. */
+  markCleared: (id: string) => boolean
 }
 
 let nextToastId = 1
 
-export const useUi = create<UiState>()((set) => ({
+export const useUi = create<UiState>()((set, get) => ({
   selected: { nodes: [], edges: [] },
   tab: 'review',
   paletteOpen: true,
@@ -286,6 +290,7 @@ export const useUi = create<UiState>()((set) => ({
   reviewFocus: null,
   questionTip: null,
   toasts: [],
+  cleared: [],
 
   select: (selection, options) =>
     set((state) => {
@@ -379,4 +384,9 @@ export const useUi = create<UiState>()((set) => ({
     }),
   dismissToast: (id) => set((state) => ({ toasts: state.toasts.filter((toast) => toast.id !== id) })),
   clearToasts: () => set((state) => ({ toasts: state.toasts.filter((toast) => toast.stays === true) })),
+  markCleared: (id) => {
+    if (get().cleared.includes(id)) return false
+    set((state) => ({ cleared: [...state.cleared, id] }))
+    return true
+  },
 }))

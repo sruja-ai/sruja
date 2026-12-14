@@ -65,6 +65,10 @@ again unchanged. This is its shape, key by key.
   about by no rule. It can have a `parent` group and a place in `layout`, like any block.
 - `packs` lists core first, then every other pack the diagram was drawn with. A listed pack that is
   not installed shows its blocks as plain ones.
+- `challenge` is optional: the id of the challenge the diagram was opened from, such as
+  `"one-of-everything"`. It is a name only, kept so that the Challenge tab comes back after a
+  reload, a download and an upload. One this version does not know is kept as it is: the diagram
+  opens as any other, with no Challenge tab.
 - A connection can also carry `label`, a few words shown on it, and `line`, how it is drawn:
   `straight`, `curved` or `angled`. The usual way, `smooth`, is left out. With no `label`, what the
   connection says it does and how it is carried are shown instead.

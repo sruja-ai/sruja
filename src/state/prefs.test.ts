@@ -14,6 +14,7 @@ describe('the preferences kept from one visit to the next', () => {
     legendShown: false,
     legendInExport: true,
     miniMapShown: false,
+    cleared: [],
   }
 
   it('are as they are on a first visit, when nothing was kept', () => {
@@ -48,13 +49,34 @@ describe('the preferences kept from one visit to the next', () => {
     expect(uiPrefsOf(kept)).toMatchObject({ theme: 'dark', legendShown: true, miniMapShown: true, recent: ['database'] })
   })
 
+  it('keep which challenges were cleared, and read them back', () => {
+    const kept = prefsOf({ ...useUi.getState(), cleared: ['one-of-everything'] })
+
+    expect(uiPrefsOf(kept).cleared).toEqual(['one-of-everything'])
+    expect(uiPrefsOf({}).cleared).toEqual([])
+  })
+
+  it('read back a cleared list that was damaged in storage without breaking: a wrong shape is empty, and only names are kept', () => {
+    expect(uiPrefsOf({ cleared: 'oops' as never }).cleared).toEqual([])
+    expect(uiPrefsOf({ cleared: ['a', 3, 'b'] as never }).cleared).toEqual(['a', 'b'])
+  })
+
+  it('remember a challenge as cleared once, and say so only the first time', () => {
+    useUi.setState({ cleared: [] })
+
+    expect(useUi.getState().markCleared('a')).toBe(true)
+    expect(useUi.getState().markCleared('a')).toBe(false)
+    expect(useUi.getState().cleared).toEqual(['a'])
+    useUi.setState({ cleared: [] })
+  })
+
   it('goes both ways for every one of them, so none is kept without being read back, or the other way round', () => {
     // Once both panels have been decided by hand. Whether they have is read back from what was kept, not kept itself.
     const decided = { ...useUi.getState(), panelsChosen: { palette: true, panel: true } }
     const kept = Object.keys(prefsOf({ ...decided, recent: [] })).sort()
 
     expect(Object.keys(uiPrefsOf(prefsOf(decided))).filter((name) => name !== 'panelsChosen').sort()).toEqual(kept)
-    expect(kept).toHaveLength(8)
+    expect(kept).toHaveLength(9)
   })
 })
 
@@ -62,7 +84,7 @@ describe('what is kept for one visit alone', () => {
   it('is the names asked for in a window that folds the blocks panel away: each visit starts with the panel following the window', () => {
     const kept = prefsOf({ ...useUi.getState(), paletteNamesByHand: true })
 
-    expect(Object.keys(kept)).toEqual(['theme', 'paletteOpen', 'panelOpen', 'paletteCompact', 'recent', 'legendShown', 'legendInExport', 'miniMapShown'])
+    expect(Object.keys(kept)).toEqual(['theme', 'paletteOpen', 'panelOpen', 'paletteCompact', 'recent', 'legendShown', 'legendInExport', 'miniMapShown', 'cleared'])
     expect(Object.keys(uiPrefsOf(kept))).not.toContain('paletteNamesByHand')
   })
 })

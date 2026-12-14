@@ -45,6 +45,13 @@ describe('parseModel', () => {
     expect(await parseModel(newer, [core])).toEqual({ ok: true, model: { ...newer, packs: [CORE] }, warnings: [] })
   })
 
+  it('keeps the challenge a diagram names, known or not', async () => {
+    const named = { ...diagram(), challenge: 'from-the-future' }
+
+    expect(await parseModel(named, [core])).toEqual({ ok: true, model: { ...named, packs: [CORE] }, warnings: [] })
+    expect(await parseModel({ ...diagram(), challenge: 'one-of-everything' }, [core])).toMatchObject({ ok: true, model: { challenge: 'one-of-everything' } })
+  })
+
   it('keeps a block\'s group, layer and lock', async () => {
     const layers = [{ id: 'ingestion', name: 'Ingestion', order: 1, orientation: 'column' }]
     const grouped = { ...diagram(), layers, nodes: [node('zone-raw', 'group'), { ...node('svc1', 'service'), parent: 'zone-raw', layer: 'ingestion', locked: true }, node('db1', 'database')] }

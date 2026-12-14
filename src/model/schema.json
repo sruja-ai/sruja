@@ -40,6 +40,10 @@
       },
       "description": "Review questions the user put aside, each written \"ruleId:targetId\"."
     },
+    "challenge": {
+      "type": "string",
+      "description": "The id of the challenge the diagram was opened from. One this version does not know is kept as it is."
+    },
     "layers": {
       "type": "array",
       "description": "The stages or concerns of the diagram, such as ingestion, storage and processing, each drawn as a band behind the blocks. A block belongs to one through its \"layer\".",
