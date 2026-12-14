@@ -1,8 +1,8 @@
-import { ChevronLeft, ChevronRight, CornerUpLeft, Crosshair, Maximize, X } from 'lucide-react'
-import { useMemo } from 'react'
+import { ChevronLeft, ChevronRight, CornerUpLeft, Crosshair, Expand, Maximize, X } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
 import { useReactFlow } from '@xyflow/react'
 import { flowsOf, stepsOf } from '../model/flows.ts'
-import { cameraTime, goToStep, leaveDiagram, presentFlow, stageWhileAway, stepPresentation, stopPresenting, useStage } from '../state/playback.ts'
+import { cameraTime, fillScreen, goToStep, leaveDiagram, presentFlow, stageWhileAway, stepPresentation, stopPresenting, useStage } from '../state/playback.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { roomFor, WHOLE_VIEW } from '../canvas/focus.ts'
 import { useDiagram } from '../state/store.ts'
@@ -35,6 +35,16 @@ export function PresentBar() {
   const frame = stage?.frame
   // After the last step the whole diagram is shown, and the scenario is over.
   const ended = frame?.step === undefined && index >= count
+
+  // A talk started from a link, or one the browser would not give the screen to, runs in the window. The bar is its way to
+  // the screen, where the browser has one to ask for: a phone's has not.
+  const canFill = typeof document !== 'undefined' && typeof document.documentElement.requestFullscreen === 'function'
+  const [filling, setFilling] = useState(() => typeof document !== 'undefined' && document.fullscreenElement !== null)
+  useEffect(() => {
+    const told = () => setFilling(document.fullscreenElement !== null)
+    document.addEventListener('fullscreenchange', told)
+    return () => document.removeEventListener('fullscreenchange', told)
+  }, [])
 
   // What is read when the step says nothing: it is past the end, or its caption is still to be written.
   const caption = frame?.caption || (ended ? `The end of "${stage?.flow.name ?? ''}".` : 'No caption written yet for this step.')
@@ -75,6 +85,11 @@ export function PresentBar() {
           <IconButton label="Show the whole diagram" onClick={() => void flow.fitView({ ...roomFor(WHOLE_VIEW), duration: cameraTime(300) })}>
             <Maximize size={16} />
           </IconButton>
+          {canFill && !filling && (
+            <IconButton label="Fill the screen" onClick={fillScreen}>
+              <Expand size={16} />
+            </IconButton>
+          )}
           <IconButton label="Stop presenting" shortcut="Esc" onClick={stopPresenting}>
             <X size={16} />
           </IconButton>

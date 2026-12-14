@@ -104,17 +104,13 @@ export function cameraTime(milliseconds: number): number {
   return prefersReducedMotion() ? 0 : milliseconds
 }
 
-/**
- * Starts presenting at the first step of a flow: the one named, or else the one open in the Flows
- * tab, or else the first with something to play. The page asks to fill the screen; when that is
- * not allowed, the presentation still runs in the window.
- */
-export function present(flowId?: string): void {
-  const model = useDiagram.getState().model
-  const flow = (flowId === undefined ? undefined : flowWith(model, flowId)) ?? flowWith(model, useUi.getState().flowId) ?? playableOf(model)[0]
-  if (!flow || stepsOf(model, flow).length === 0) return
+/** The flow a talk starts on: the one named, or else the one open in the Flows tab, or else the first with something to play. */
+function flowToTalk(model: Model, flowId?: string): Flow | undefined {
+  return (flowId === undefined ? undefined : flowWith(model, flowId)) ?? flowWith(model, useUi.getState().flowId) ?? playableOf(model)[0]
+}
 
-  // Whatever was open over the diagram is closed: the audience sees the diagram and the caption.
+/** Puts the talk of a flow on screen at its first step, and whatever was open over the diagram away: the audience sees the diagram. */
+function startTalk(flow: Flow): void {
   useUi.setState({
     presenting: { flowId: flow.id, index: 0, away: null },
     flowId: flow.id,
@@ -126,8 +122,41 @@ export function present(flowId?: string): void {
     removing: null,
     morePage: null,
   })
-  const fullscreen = document.documentElement.requestFullscreen?.()
-  if (fullscreen) void fullscreen.catch(() => undefined)
+}
+
+/** Asks for the whole screen for a talk. Where it is not allowed, or a browser has no way to ask, nothing happens. */
+export function fillScreen(): void {
+  const asked = typeof document === 'undefined' ? undefined : document.documentElement.requestFullscreen?.()
+  if (asked) void asked.catch(() => undefined)
+}
+
+/**
+ * Starts presenting at the first step of a flow. The page asks to fill the screen; when that is
+ * not allowed, the presentation still runs in the window, and its bar has the way to the screen.
+ */
+export function present(flowId?: string): void {
+  const model = useDiagram.getState().model
+  const flow = flowToTalk(model, flowId)
+  if (!flow || stepsOf(model, flow).length === 0) return
+
+  startTalk(flow)
+  fillScreen()
+}
+
+/**
+ * Starts a talk for a link that asked to open straight into one: to an example, or to a shared diagram. A diagram with
+ * nothing to play is left as it is, and that is said: nobody is left waiting for a talk that does not start. The screen is
+ * not asked for: a page that has just loaded is never allowed it, since nothing was clicked. The talk runs in the window,
+ * and its bar has the way to the screen.
+ */
+export function presentFromLink(): void {
+  const model = useDiagram.getState().model
+  const flow = flowToTalk(model)
+  if (!flow || stepsOf(model, flow).length === 0) {
+    useUi.getState().toast('info', 'This diagram has no flow to play, so it is shown as it is.')
+    return
+  }
+  startTalk(flow)
 }
 
 /** Carries on presenting another flow, from its first step. The view is left where it is, so the difference shows. */

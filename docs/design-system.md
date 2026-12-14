@@ -72,6 +72,13 @@ A button with words in it is `--control-l` tall and has 14 on each side of its w
 compact one). An icon button of `--control-l` holds a 16-pixel icon, and one of `--control-s` a
 14-pixel icon.
 
+Where a finger is the pointer (`@media (pointer: coarse)` in `tokens.css`), all three are 44, since
+a target smaller than that is hard to hit. The few things that are no height of a control are made
+44 in the sheet that draws them, in a block for the pointer at its end. Such a block asks about the
+pointer and about no width, so a laptop with a mouse is as it was. What is drawn on the canvas is
+drawn at its zoom, so there a target is 44 on the screen divided by it: the canvas tells the sheets
+its zoom as `--zoom`.
+
 ## Icons
 
 One set, [Lucide](https://lucide.dev). Four sizes, and where each is drawn:
@@ -103,21 +110,26 @@ others. A part that makes a layer of its own, as a dialog does, counts from 0 in
 
 ## The width of the window
 
-Four widths, each asked about in the same way, as the width the window is below.
+Five widths, each asked about in the same way, as the width the window is below.
 
 | Rule | What changes below it |
 | --- | --- |
 | `@media (width < 1180px)` | The wordmark leaves the bar, and so does the quiet hint in the status bar. |
-| `@media (width < 980px)` | The panels are slimmer (`--palette-w`, `--panel-w`), the tabs have less around each, and the bar's actions go on to a second row. |
+| `@media (width < 980px)` | The panels are slimmer (`--palette-w`, `--panel-w`), the tabs have less around each, and the bar's actions go on to a second row, where they stand at the right. |
 | `@media (width < 900px)` | There is no room for two panels: the blocks panel becomes a rail of icons, and the review panel floats over the canvas. |
 | `@media (width < 720px)` | The status bar leaves out the packs, the presenting bar its keys, and the export sheet is one column. |
+| `@media (width < 600px)` | A phone. Each sheet of the bar is the window less a margin at each side; the review is the window wide; and while the diagram is only looked at, the name of it is cut short to share a row with four buttons. |
 
 A rule about the width cannot read a token, so the widths are written out where they are used. The
-test holds them to these four. The canvas has one of its own, for its own width rather than the
+test holds them to these five. The canvas has one of its own, for its own width rather than the
 window's: below 560 the small map is hidden. The app asks about one more, in its code and not in the
 sheets: below 1100 a panel nobody has decided about is put away, and at 1440 wide and narrower the
 blocks panel is a rail of icons while the review panel is open, unless the person asks for the names
 (`src/state/layout.ts`).
+
+The status line asks about no width of its own. Where it is too short for its two sides, the second
+goes on to another row and stands at the right there, and a side too long for a row wraps what it
+holds. Where it fits on one row, it is as it was.
 
 ## Colour, shape, depth and motion
 
