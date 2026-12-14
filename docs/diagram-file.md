@@ -45,11 +45,30 @@ again unchanged. This is its shape, key by key.
   does not wait is drawn dashed.
 - A connection can say it is `idempotent`: that arriving twice does the same as once. Nothing is
   stored for it until someone says so, so a connection that does not say it has no such key.
+- A block can carry the numbers it is sized with, and what it asks of whoever reaches it. Each is
+  optional and nothing is stored until it is given, as with `idempotent`:
+  - `requestsPerSecond`, a whole number — what reaches the block at the peak it is sized for.
+  - `dataSizeGb`, a number — how much a store holds, in gigabytes, once it has grown.
+  - `availabilityTarget`, a number to three decimals — how much of the year the block is up: `99.9`.
+  - `access`, `open`, `account` or `internal` — anyone, a signed-in account, or only parts of this
+    system.
+  - `tenancy` on a store, `single-tenant` or `multi-tenant` — whether the data here is kept apart
+    per customer.
+  A connection can carry `latencyTargetMs`, a number — what the call takes at the 99th percentile,
+  everything it waits for included. The review reads these: the rate against one instance, a chain
+  of latency targets that promises more than its head, an availability target on one copy, a door
+  whose access is unsaid, a store open to anyone, and the tenancy of a store several services
+  write. The timeout, the retries and the breaker are asked of a call that waits, and of nothing
+  else; a stream keeps its timeout, which says how long it may send nothing.
 - A block of type `note` is words beside the diagram, and its `name` is its text. Line breaks in it
   (`\n`) are kept. A note is drawn in the picture, left out of Mermaid, joined to nothing, and asked
   about by no rule. It can have a `parent` group and a place in `layout`, like any block.
 - `packs` lists core first, then every other pack the diagram was drawn with. A listed pack that is
   not installed shows its blocks as plain ones.
+- `challenge` is optional: the id of the challenge the diagram was opened from, such as
+  `"one-of-everything"`. It is a name only, kept so that the Challenge tab comes back after a
+  reload, a download and an upload. One this version does not know is kept as it is: the diagram
+  opens as any other, with no Challenge tab.
 - A connection can also carry `label`, a few words shown on it, and `line`, how it is drawn:
   `straight`, `curved` or `angled`. The usual way, `smooth`, is left out. With no `label`, what the
   connection says it does and how it is carried are shown instead.

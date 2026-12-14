@@ -5,6 +5,7 @@ import { appliesToBlock, hasTag, isInsideAProgram, isKindOf } from '../packs/res
 import { defaultsOfEdge, defaultsOfNode } from '../packs/properties.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { test } from './conditions.ts'
+import type { Condition } from './conditions.ts'
 import type { ConditionRule } from './types.ts'
 import { findingKey } from './types.ts'
 import type { Finding, Rule, RuleContext, Severity, Target } from './types.ts'
@@ -147,12 +148,22 @@ function sharedContext(model: Model, packs: readonly PackManifest[]): Omit<RuleC
     model,
     nodes,
     edges,
+    packs,
     propsOf: propsWithDefaults(packs),
     isA: (node, type) => isKindOf(packs, node.type, type),
     isTagged: (node, tag) => hasTag(packs, node, tag),
     incomingTo: (nodeId) => incoming.get(nodeId) ?? [],
     outgoingFrom: (nodeId) => outgoing.get(nodeId) ?? [],
   }
+}
+
+/**
+ * The blocks and connections that a rule written as data would ask about: those `appliesTo` names
+ * and that match `when`. A challenge asks what is drawn with this, without asking a rule at all.
+ */
+export function matchingTargets(model: Model, packs: readonly PackManifest[], appliesTo: readonly string[], when?: Condition): Target[] {
+  const context: RuleContext = { ...sharedContext(model, packs), raise: () => [] }
+  return ruleTargets({ appliesTo } as ConditionRule, packs, context).filter((target) => when === undefined || test(when, target, context))
 }
 
 /** The blocks and connections a data-written rule names. Blocks come first, then connections. */

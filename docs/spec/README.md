@@ -36,6 +36,7 @@ A browser-based, no-install canvas where you draw a cloud backend system from bu
 | `14-numbers.md` | Proposed, for approval: four numbers on blocks and connections, and questions from them | Numbers on blocks and connections |
 | `15-comments.md` | Proposed, for approval: comments pinned to a block or a connection, kept in the file, and how a question may be answered with one | Comments |
 | `16-component-design.md` | Built on 13 December 2026: a pack for the inside of one service, where lines inside one process are never asked about timeouts, retries or instances | Component design |
+| `17-challenges.md` | Built on 14 December 2026: five challenges, each a small drawing to change until the review has nothing left to ask | Challenges |
 
 Nothing in `09` to `15` is built until the owner approves it. Each ends with what the owner decides, or with what was decided for the owner and may be overruled. `16` was approved and built on 13 December 2026. It says at its end what was built, and the four places where what was built is not what is written in it, or needs the owner's eye.
 

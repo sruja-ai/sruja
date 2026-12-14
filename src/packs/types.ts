@@ -6,7 +6,7 @@ import type { Rule } from '../rules/types.ts'
 
 export type Option = { value: string; label: string }
 
-type FieldBase = { key: string; label: string; hint?: string; default?: JsonValue }
+type FieldBase = { key: string; label: string; hint?: string; default?: JsonValue; /** A heading of its own in the inspector, such as Numbers, where the fields a block is sized with stand apart from its own. */ section?: string }
 
 /**
  * One property of a block or a connection, and how the inspector should edit it.

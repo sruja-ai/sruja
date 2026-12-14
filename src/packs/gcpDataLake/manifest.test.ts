@@ -240,6 +240,8 @@ describe('the sample diagram', () => {
     expect(runRules(sample, packs).filter((finding) => finding.packId === core.id).map((f) => `${f.ruleId}:${f.targetId}`)).toEqual([
       'core-single-instance-service:composer',
       'core-queue-no-dead-letter:pubsub',
+      // The person reaches the token service directly, and nothing says who it lets in: the door question, new on 14 December.
+      'core-access-unsaid:sts',
     ])
     expect(asked(sample)).toEqual([
       'dl-storage-keys-with-platform:cs-raw',

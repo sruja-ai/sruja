@@ -6,8 +6,10 @@ import { fitWhole, fullyOnScreen, withFootRoom, FIT_ROOM, ZOOM_LIMITS } from './
 import { copiedInTab } from '../state/copied.ts'
 import { openSelected, present, stepPresentation, stopPresenting } from '../state/playback.ts'
 import { useDiagrams } from '../state/diagrams.ts'
+import { joinsLikeBlock } from '../model/groups.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { connectClick } from './connectTool.ts'
 import { openContextMenuAtSelection } from './openMenu.ts'
 import { requestRemoval } from './remove.ts'
 import { TYPING_GAP, TOOL_KEYS, arrowsAreFor, keyWhileHeld, shiftCountsFor } from './toolKeys.ts'
@@ -70,6 +72,18 @@ export function editsTheDiagram(event: { key: string; shiftKey: boolean }): bool
   return key.length === 1 && key !== ' '
 }
 
+/** In the connect tool, the arrows carry the choice to the next block that can be joined, and back: the link is picked from the keyboard. */
+function chooseJoinable(direction: { dx: number; dy: number }): void {
+  const { model } = useDiagram.getState()
+  const joinables = model.nodes.filter((node) => joinsLikeBlock(node))
+  if (joinables.length === 0) return
+  const at = joinables.findIndex((node) => node.id === useUi.getState().selected.nodes[0])
+  // Forward for right and down, back for left and up; from nothing, the first when going forward and the last when going back.
+  const step = direction.dx + direction.dy >= 0 ? 1 : -1
+  const next = at < 0 ? (step === 1 ? 0 : joinables.length - 1) : (at + step + joinables.length) % joinables.length
+  useUi.getState().select({ nodes: [joinables[next]!.id] }, { keepTab: true })
+}
+
 /**
  * The keys that work anywhere on the page. They are caught on the way down, before a block or the
  * canvas sees them, so one key never does two things. A letter on its own always searches for a
@@ -113,6 +127,16 @@ export function useShortcuts(): void {
       if (ui.contextMenu || ui.exporting || ui.removing || ui.detail) return
       // While the diagram is only looked at, no key changes it. The keys that move the view and open a sheet go on.
       if (ui.viewOnly && editsTheDiagram(event)) return
+      // In the connect tool, Enter makes the press a click would: the first one starts the link from the block chosen, and
+      // the next, on another block, joins the two. A rename is reached again by the tool's Escape and a fresh Enter.
+      if (ui.tool === 'connect' && (key === 'Enter' || key === 'F2')) {
+        const { nodes, edges } = ui.selected
+        const [only] = nodes
+        if (only === undefined || nodes.length !== 1 || edges.length !== 0 || event.repeat || isControl(event.target)) return
+        event.preventDefault()
+        connectClick(only)
+        return
+      }
       if (key === 'Enter' || key === 'F2') {
         // Enter on a button, a menu item or a tab is for that control.
         const { nodes, edges } = ui.selected
@@ -125,7 +149,14 @@ export function useShortcuts(): void {
       const direction = ARROWS[key]
       if (direction) {
         // On a tab, a menu item, a radio or an option the key moves that instead, and is left to it.
-        if (!arrowsAreFor(event.target instanceof Element ? event.target : null)) nudge(event, direction)
+        if (arrowsAreFor(event.target instanceof Element ? event.target : null)) return
+        // In the connect tool the arrows carry the choice, and move no block: the link is being picked, not placed.
+        if (ui.tool === 'connect') {
+          event.preventDefault()
+          chooseJoinable(direction)
+          return
+        }
+        nudge(event, direction)
         return
       }
       if (key === 'Escape') {

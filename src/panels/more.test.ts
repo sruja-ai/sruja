@@ -15,6 +15,7 @@ describe('what the More sheet offers', () => {
   it('holds everything that was taken off the top bar', () => {
     expect(labels(moreItems(everything))).toEqual([
       'Examples',
+      'Challenges',
       'Download',
       'Export',
       'Share',
@@ -105,6 +106,12 @@ describe('doing what a row of the More sheet says', () => {
     carryOut(row('examples').action)
 
     expect(useUi.getState().morePage).toBe('examples')
+  })
+
+  it('opens the challenges', () => {
+    carryOut(row('challenges').action)
+
+    expect(useUi.getState().morePage).toBe('challenges')
   })
 
   it('opens the shortcuts, as the ? key does', () => {

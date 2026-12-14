@@ -1,5 +1,5 @@
 import { INTERACTIONS, PROTOCOLS } from '../../model/connections.ts'
-import type { PackManifest } from '../types.ts'
+import type { PackManifest, PropField } from '../types.ts'
 import { cacheNoExpiry } from './rules/cacheNoExpiry.ts'
 import { cacheOneInstance } from './rules/cacheOneInstance.ts'
 import { callLoop } from './rules/callLoop.ts'
@@ -14,6 +14,15 @@ import { jobNotRestartable } from './rules/jobNotRestartable.ts'
 import { jobUnwatched } from './rules/jobUnwatched.ts'
 import { loadBalancerOneInstance } from './rules/loadBalancerOneInstance.ts'
 import { noTimeout } from './rules/noTimeout.ts'
+import { accessUnsaid } from './rules/accessUnsaid.ts'
+import { availabilityOnOneCopy } from './rules/availabilityOnOneCopy.ts'
+import { dataSizeFollowsRate } from './rules/dataSizeFollowsRate.ts'
+import { internalReachedFromOutside } from './rules/internalReachedFromOutside.ts'
+import { latencyBudgetChain } from './rules/latencyBudgetChain.ts'
+import { multiTenantShared } from './rules/multiTenantShared.ts'
+import { openStore } from './rules/openStore.ts'
+import { rateOnOneInstance } from './rules/rateOnOneInstance.ts'
+import { tenancyUnsaidWhereShared } from './rules/tenancyUnsaidWhereShared.ts'
 import { regionStandby } from './rules/regionStandby.ts'
 import { retryAmplification } from './rules/retryAmplification.ts'
 import { sharedDatabase } from './rules/sharedDatabase.ts'
@@ -31,6 +40,18 @@ import { timeoutBudget } from './rules/timeoutBudget.ts'
  * that stands beside them, and the rules that ask the questions a design review should raise. It
  * is always on.
  */
+/**
+ * The numbers a block is sized with (spec 14), each empty until it is given, and nothing stored while it is not. They sit
+ * in the inspector under Numbers, after the block's own fields. The canvas is unchanged: no number is written on a block.
+ */
+const RATE: PropField = { key: 'requestsPerSecond', label: 'Requests per second', type: 'number', min: 0, step: 100, nullable: true, section: 'Numbers', hint: 'What reaches this block at the peak it is sized for. Empty until a number is known.' }
+const SIZE: PropField = { key: 'dataSizeGb', label: 'Data size (GB)', type: 'number', min: 0, step: 10, nullable: true, section: 'Numbers', hint: 'How much it holds, in gigabytes, once it has grown.' }
+const AVAILABILITY: PropField = { key: 'availabilityTarget', label: 'Availability target (%)', type: 'number', min: 0, max: 100, step: 0.001, nullable: true, section: 'Numbers', hint: 'How much of the time it is up over a year, to three decimals: 99.9.' }
+/** What a block requires of whoever reaches it. Empty until it is decided, like the numbers. */
+const ACCESS: PropField = { key: 'access', label: 'Who may call it', type: 'enum', options: [{ value: '', label: 'Not said' }, { value: 'open', label: 'Anyone' }, { value: 'account', label: 'A signed-in account' }, { value: 'internal', label: 'The system only' }], hint: 'What this block asks of whoever reaches it: anyone, a signed-in account, or only parts of this system. Empty until you have decided.' }
+/** Whether the data in a store is held apart per tenant. Empty until it is decided. */
+const TENANCY: PropField = { key: 'tenancy', label: 'Tenancy', type: 'enum', options: [{ value: '', label: 'Not said' }, { value: 'single-tenant', label: 'One tenant' }, { value: 'multi-tenant', label: 'Many tenants' }], hint: 'Whether the data here is kept apart per customer, or held together. Empty until you have decided.' }
+
 /** Core has every part a pack can have, so code that is about core can use them without checking. */
 export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges' | 'rules'>> = {
   id: 'core',
@@ -53,6 +74,9 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
         { key: 'instances', label: 'Instances', type: 'number', min: 1, step: 1, hint: 'How many copies run at the same time.' },
         { key: 'stateless', label: 'Stateless', type: 'boolean', hint: 'No session or local data that a restart would lose.' },
         { key: 'autoscaling', label: 'Autoscaling', type: 'boolean', hint: 'Adds and removes copies with demand.' },
+        RATE,
+        AVAILABILITY,
+        ACCESS,
       ],
     },
     {
@@ -69,6 +93,10 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
         { key: 'backups', label: 'Backups', type: 'boolean', hint: 'Restorable backups are taken on a schedule.' },
         // Read the other way round from a file store's "Can be made again", because its default is the usual case for a database.
         { key: 'stateful', label: 'Cannot be made again', type: 'boolean', hint: 'Its data would be lost with it. Untick it for a store built from other data that can be built again: an index, scores, live traffic.' },
+        SIZE,
+        AVAILABILITY,
+        ACCESS,
+        TENANCY,
       ],
     },
     {
@@ -83,6 +111,10 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
       props: [
         { key: 'copies', label: 'Copies', type: 'number', min: 1, step: 1, hint: 'How many copies of each file are kept, and in how many places.' },
         { key: 'rebuildable', label: 'Can be made again', type: 'boolean', hint: 'Made from other data, and made again if lost: a video from its original, a report from a database.' },
+        SIZE,
+        AVAILABILITY,
+        ACCESS,
+        TENANCY,
       ],
     },
     {
@@ -97,6 +129,10 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
       props: [
         { key: 'instances', label: 'Instances', type: 'number', min: 1, step: 1, hint: 'How many copies run at the same time.' },
         { key: 'ttlSeconds', label: 'Time to live (seconds)', type: 'number', min: 1, step: 1, nullable: true, hint: 'How long an entry stays before it expires. Empty means no expiry.' },
+        SIZE,
+        AVAILABILITY,
+        ACCESS,
+        TENANCY,
       ],
     },
     {
@@ -111,6 +147,9 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
       props: [
         { key: 'consumers', label: 'Consumers', type: 'number', min: 1, step: 1, hint: 'How many workers take messages off the queue.' },
         { key: 'deadLetter', label: 'Dead-letter queue', type: 'boolean', hint: 'Messages that keep failing are moved aside instead of retried forever.' },
+        SIZE,
+        AVAILABILITY,
+        ACCESS,
       ],
     },
     {
@@ -122,7 +161,7 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
       category: 'Traffic',
       tags: ['compute'],
       defaults: { instances: 2 },
-      props: [{ key: 'instances', label: 'Instances', type: 'number', min: 1, step: 1, hint: 'How many copies run at the same time.' }],
+      props: [{ key: 'instances', label: 'Instances', type: 'number', min: 1, step: 1, hint: 'How many copies run at the same time.' }, RATE, AVAILABILITY],
     },
     {
       type: 'user',
@@ -217,6 +256,7 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
       },
       // Empty is not a decision to wait for good: the question about hanging is gentle until a timeout is chosen, and firm at 0.
       { key: 'timeoutMs', label: 'Timeout (ms)', type: 'number', min: 0, step: 100, nullable: true, hint: 'How long the caller waits before giving up; on a stream, how long it may send nothing. Leave it empty until you have decided. 0 means no timeout at all.' },
+      { key: 'latencyTargetMs', label: 'Latency target (ms)', type: 'number', min: 0, step: 50, nullable: true, section: 'Numbers', hint: 'What this call takes at the 99th percentile, everything it waits for included. Empty until you have decided.' },
       { key: 'retries', label: 'Retries', type: 'number', min: 0, step: 1, hint: 'How many times a failed call is tried again.' },
       { key: 'circuitBreaker', label: 'Circuit breaker', type: 'boolean', hint: 'Calls stop early when the dependency is failing.' },
       // Unset until it is said. Nothing is stored for a connection until someone says it is safe to repeat.
@@ -245,6 +285,15 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
     cacheOneInstance,
     queueSingleConsumer,
     queueNoDeadLetter,
+    rateOnOneInstance,
+    latencyBudgetChain,
+    availabilityOnOneCopy,
+    accessUnsaid,
+    internalReachedFromOutside,
+    openStore,
+    multiTenantShared,
+    tenancyUnsaidWhereShared,
+    dataSizeFollowsRate,
     jobNotRestartable,
     jobUnwatched,
     retryWithoutBreaker,

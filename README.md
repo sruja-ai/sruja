@@ -64,7 +64,7 @@ Every package is here for one reason:
 | To | Do this |
 | --- | --- |
 | Add a block | Drag it from the left panel, click it, or start typing anywhere on the canvas to search for it. One that is clicked or typed lands in the middle of the view, joined to nothing. To add one joined to another, take it from **Likely next**, or drag from the other block's dot. |
-| Connect two blocks | Drag from the dot on a block's right edge and drop anywhere on the other block. Let go on empty canvas to add a block right there, joined to the first. Or press `Shift+L` and click one block, then another. |
+| Connect two blocks | Drag from the dot on a block's right edge and drop anywhere on the other block. Let go on empty canvas to add a block right there, joined to the first. Or press `Shift+L` and click one block, then another — or, with the connect tool chosen, pick the blocks with the arrow keys and press Enter, which joins the two without a mouse. |
 | Change a connection's ends or look | Click it. Under Joins pick another block or swap the two ends; under Appearance choose how the line runs and give it a label. |
 | Say what a connection does | Click it. Under What it does, choose whether it calls and waits for an answer, sends a message or an event, takes them, reads, writes, reads and writes, streams, is a use, depends on the other, or implements it. A sentence under Joins says what the arrow means, and the same is written on the line unless you give the connection a label. Protocol says how it is carried. A line that does not wait is drawn dashed. A line that depends on the other, or implements it, has no timeout or protocol to choose, since nothing travels on it. Where the gap between the blocks is narrower than the words, they go on more lines, or stand over the two blocks. |
 | Say a connection is safe to repeat | Click it and switch on Safe to repeat where arriving twice does the same as once. A connection that retries is asked what happens if it goes through twice until you do, unless it only reads or takes. |
@@ -107,6 +107,7 @@ Every package is here for one reason:
 | Start from an example | On a first visit with no saved diagram, the order example opens on the Review tab with a dismissible bar of four tips and a **Start from a blank canvas** button. Examples are also under **More** (top right), the diagrams list, or an empty canvas: the order example, and the sample diagram of each pack that has one. Each opens as a new diagram, or takes the place of an empty, unnamed one. |
 | Send someone straight to an example | A link. `https://sruja.ai/?example=orders` opens the order example. `?example=order-saga` opens any of the twenty drawings of [the evaluation](docs/evaluation/SUMMARY.md), each by the name of its file in `examples/`. It opens beside what the person has kept, never over it, and the link then leaves the address, so a reload opens no second copy. A name that is no example gets a short message, and the normal start. |
 | Send someone straight into a talk | Add `&present=1` to a link to an example, or to a shared link, before its `#`. The talk starts at the first step, in the window: a page that has just loaded is never given the whole screen. The bar has the button that fills it. |
+| Learn by fixing a design | Challenges under **More** (top right). Change the diagram until every goal says Done, then read why it matters. |
 | Walk an audience through the diagram | The Flows tab on the right: Record a scenario, then click blocks on the canvas in the order things happen. Each click becomes a step with a line to edit. Hold Shift for a step that happens at the same time as the last. |
 | Show what happens when a step goes wrong | Choose a step and press "What if something goes wrong from here?". The new scenario plays the same steps up to there, then its own: record them, or start from "The call times out" or "The block it reaches is down". |
 | Present | The play button in the top bar, the one on the canvas, or Ctrl/Cmd+Enter. The screen fills with the diagram and a caption bar: click, Space or → goes on, ← goes back, the marks along the bottom jump to a step, and Esc leaves. F stops the view following each step. While presenting, no message and no question count is on show; what was unread is there again afterwards, and the view is as it was before the talk. |
@@ -142,7 +143,7 @@ does not change yours.
 - **A link can open straight into a talk.** Put `?present=1` in it, before the `#`.
 
 The site offers Share only where a share service is set up for it. Someone running their own copy of the app can
-put out their own: [`worker/README.md`](worker/README.md) says how, in six steps.
+put out their own: [sharing-deploy.md](docs/sharing-deploy.md) is the checklist of the six steps and every key, beside [`worker/README.md`](worker/README.md). While no service is named, Share is hidden and a diagram is kept in this browser only.
 
 ## Google Drive
 
@@ -170,7 +171,7 @@ Blocks, properties and rules all come from packs. Four ship with the app.
 
 | Pack | What it adds |
 | --- | --- |
-| **Core cloud backend** | Always on. User, client app, service, job, database, file store, cache, queue, load balancer and external system, their properties, and twenty-five rules. |
+| **Core cloud backend** | Always on. User, client app, service, job, database, file store, cache, queue, load balancer and external system, their properties, and thirty-four rules. |
 | **Healthcare and DPDP compliance** | Two blocks (patient record store, model or analytics), properties about personal data on every block and connection, and ten rules. Switch it on under **Packs**. |
 | **GCP data lake** | 24 blocks in seven categories, six layers, a starter with three zones, likely-next suggestions, six questions and a sample diagram with five scenarios. Design prompts only: switch it on under **Packs**. |
 | **Component design** | The inside of one program: five blocks (component, interface, adapter, domain model, in-memory state), four layers, likely-next suggestions, six questions and a sample diagram. A service opens the diagram of its parts. Switch it on under **Packs**. |
@@ -185,7 +186,7 @@ How to write a pack is in [docs/packs.md](docs/packs.md), with the guidance-only
 
 ### What the core pack asks
 
-Thirty-four questions, from twenty-five rules: seven of the rules are each asked at two strengths, and one at three. Each is
+Forty-three questions, from thirty-four rules, and nine of them are new on 14 December. Seven of the rules are each asked at two strengths, and one at three. Each is
 asked only where its condition holds, and each stops when the design says otherwise.
 A cache, a queue or a job that nothing is joined to is asked nothing.
 
@@ -225,6 +226,15 @@ A cache, a queue or a job that nothing is joined to is asked nothing.
 | Consider | What happens if this call takes longer than its caller waits? | A call from a service or a job whose timeout, times its retries plus one, is more than the longest timeout any caller gives that block. Not asked where either time is empty or 0. |
 | Info | What happens if this call takes longer than its caller waits? | The same, where the call outlasts only the least patient of several callers: nothing in the drawing says whose requests reach it. |
 | Consider | What happens when retries stack on retries? | A line that retries where, along a path of calls that wait, the tries of each line multiplied together come to more than four. Asked even with a circuit breaker set and the line safe to repeat. |
+| High | What happens when the peak arrives and it has one instance? | A block that says how many requests a second it takes, and runs one copy. Asked gently where autoscaling is on, since what it holds itself to is then the question. |
+| Consider | What happens when the calls behind this take all they promise? | A connection with a latency target, where a path of calls behind it, each waiting for the next, already promises more in sum than it does. Only calls that wait are followed, and only the targets that are given are added. Asked once, naming the path that is longest. |
+| High | How does it meet its availability target with one copy? | A block that says how much of the year it is up, and keeps data in one replica or runs in one instance. |
+| Consider | Who is allowed to call this? | A block that a person or a client app reaches directly, where nothing says who it lets in. |
+| High | How do people outside reach what takes the system only? | A block that says only the system may call it, reached directly by a person or a client app. |
+| High | What stops anyone writing to this store? | A store that says anyone may call it, and that something is joined to. |
+| High | How does one tenant’s data stay apart from another’s? | A store drawn for many tenants, written by more than one service. |
+| Consider | Is this store for one tenant or many? | A store that more than one service writes to, where the tenancy is not said. |
+| Consider | How much data does this hold in time? | A store that a block with a decided rate writes to, where the size is not said. |
 
 The question about hanging is not asked of a line that starts at a person, a client app, a load
 balancer or a system run by someone else: nothing of the system waits behind them. The one about a
@@ -254,7 +264,7 @@ src/
   model/     The diagram as plain JSON: its types, defaults, schema, validation, and the operations that change a diagram.
   rules/     The rule engine: what a rule and a finding are, and how a condition is evaluated. No rule lives here.
   packs/     Everything that can differ between domains.
-    core/             The built-in pack: ten blocks, the group, the note, their properties, and its twenty-five rules, one file each.
+    core/             The built-in pack: ten blocks, the group, the note, their properties, and its thirty-four rules, one file each.
     healthcareIndia/  The healthcare pack, and its tests.
     gcpDataLake/      The GCP data lake pack: its blocks, starter, suggestions, rules and sample diagram.
     componentDesign/ The Component design pack: its blocks, layers, suggestions, six questions and sample diagram.

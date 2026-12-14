@@ -10,6 +10,7 @@ import { useUi } from '../state/ui.ts'
 
 export type MoreAction =
   | 'examples'
+  | 'challenges'
   | 'download'
   | 'export'
   | 'share'
@@ -81,6 +82,7 @@ export function moreItems(view: MoreView): MoreSection[] {
     {
       items: [
         { label: 'Examples', action: 'examples' },
+        { label: 'Challenges', action: 'challenges', hint: 'Fix a small design until its questions stop' },
         saveItem,
         { label: 'Export', action: 'export', hint: 'A picture, or Mermaid text' },
         // Only where a link can be made: a page without a share service has nothing to offer.
@@ -114,6 +116,10 @@ export function carryOut(action: MoreAction): void {
   const ui = useUi.getState()
   if (action === 'examples') {
     ui.setMorePage('examples')
+    return
+  }
+  if (action === 'challenges') {
+    ui.setMorePage('challenges')
     return
   }
   if (action === 'help') {

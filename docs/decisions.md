@@ -582,6 +582,12 @@ The brief asked for the simplest option, recorded here.
 - **An id is never given to a new block while anything in the diagram still refers to it**, such as
   a question put aside for a block that is gone.
 
+- **The page has one heading of the first level, hidden, since 14 December.** Everything on the page is a part of the one app, so the heading says its name alone. It is its own element rather than the wordmark's, since the wordmark leaves the bar under 1180 wide — and a heading that is `display: none` is heard by no screen reader — and the bar is put away while a talk is on. It is hidden the usual way, for the eye alone.
+
+- **A block's label names it and its type, since 14 December.** A screen reader on a block hears “Orders API, Service, block” — the name, the type as the palette names it (or the type's name in words where no pack is active), whether it is a block or a group, and what else is asked of it. Until then the type was missing, and the palette's own words were the only place it was said.
+
+- **In the connect tool, the keys join two blocks, since 14 December.** Shift+L chooses the tool; the arrow keys then carry the choice from block to block — they move no block, for the link is being picked, not placed — and Enter makes the press a click would: the first one starts the link from the block chosen, the next, on another block, joins the two. The clicks themselves are unchanged, and the status line says both ways while the link waits. Escape gives the tool up, as it did.
+
 ### Groups
 
 - **The group a dragged block lands in is decided by the middle of the block, not the pointer.** The
@@ -1138,6 +1144,67 @@ where it differs from the spec.
 - **A retried connection is asked whether it is safe to repeat**, unless it is a read or a take. On
   the drawings as they were first made it was the most asked question of all: fourteen findings in
   the order saga, on the lines that retry a charge, a reservation or a refund. They share one card.
+
+#### The numbers, the door and the tenants, since 14 December
+
+- **Four numbers, each empty until it is given (spec 14).** A block can say the requests a second
+  it is sized for, the gigabytes it holds, and how much of the year it is up to three decimals; a
+  connection can say what it takes at the 99th percentile, everything it waits for included. They
+  sit in the inspector under **Numbers**, after the block's or the connection's own fields, and
+  nothing is stored until one is given, as with safe to repeat. The canvas and the picture are
+  unchanged: no number is written on a block. Where no pack is active to name a type, the label of
+  the type is said in words from its own name.
+- **A chain of latency targets is asked once, naming the longest path.** Only a call that waits is
+  followed, and only the targets that are given are added, so a path is asked about only when the
+  numbers known already exceed: it cannot be asked by mistake. The question itself stays the rule's
+  own, so a question put aside stays put aside; the amounts are said in what is read of it.
+- **"Ten times read traffic" says the store's own number where it gives one**, in what is read of
+  the question, at the strength it had. The question's words stay, for the sake of the ones put
+  aside.
+- **The door questions.** Who a block lets in — anyone, a signed-in account, the system only — is
+  empty until it is decided. Where a person or a client app reaches a block directly and nothing
+  says, the review asks gently who is allowed; where the block takes the system only, it asks how
+  the outside reaches it; and a store that says anyone may call it is asked what stops a stranger
+  writing. The person's own app is not a door, and neither is a system run by someone else; and a
+  block inside one program is not asked, for the person is using the program from within.
+- **The tenants.** A store can say whether it holds one tenant or many. Where several services
+  write a multi-tenant store, the review asks how one tenant's data stays apart from another's;
+  where several write and the tenancy is unsaid, it asks which the store is — a follow-up, so a
+  shared store is not left unasked because nobody has drawn a tenant on it yet.
+- **A decided number leads to what it decides.** Where the rate reaching a writer is given and the
+  size of the store it writes is not, the review asks how much data the store holds in time.
+- **The timeout, the retries and the breaker are offered only on a call that waits.** A line that
+  only sends or takes, and a person's use of their own app, wait for nothing, so nothing about
+  waiting is decided on them; how it is carried and whether arriving twice does the same stay, for
+  they are said of the messages themselves. A stream keeps its timeout, which says how long it may
+  send nothing, and is no longer offered the retries and the breaker. The rules that read those
+  fields are unchanged: a file that says them anyway is still read.
+### Challenges
+
+- **A question put aside still counts as asked, so it never clears a goal on its own.** The check
+  includes the questions that were put aside. Putting a question aside is a way to set it down for
+  now, not an answer to it: a challenge is cleared by changing the design, and a drawing that has
+  its questions in a pile of things to look at later has not finished. The same reading is what the
+  review means by a put aside question: it is still there to be brought back.
+- **A goal is met once its rule only asks gently.** Some rules go on asking softly even where the
+  design has answered them: "what happens at ten times read traffic?" is still asked, gently, of a
+  database that a service reads through a cache, to say check that the cache takes these reads. A
+  goal that waited for the rule to fall silent would teach that a service with a cache never reads
+  its database, where the usual setup reads it on every miss. So a quiet goal is met when what is
+  left of the rule's asking is its gentlest voice: an Info question, from a rule that speaks more
+  strongly elsewhere. A rule that speaks only at Info, such as the one about a cache's copies, is
+  never gentle about what it asks, so its question counts like any other.
+- **Some goals ask for what must stay in the drawing, so that taking the subject away does not
+  clear the challenge.** A has goal waits for a block of a kind, or a connection between two kinds,
+  and it is what keeps the lesson in the drawing while the quiet goals do their work. A challenge
+  about safe retries cannot be cleared by taking the retries away or the connection away; one about
+  caching cannot be cleared by deleting the database and drawing only a cache. Without them, every
+  quiet goal is met the moment the blocks are deleted, since no rule has anything left to ask.
+- **Which challenges were cleared is kept with the other preferences, not in the diagram.** It is
+  about the person, not the drawing: the same file can be downloaded, shared and opened by someone
+  else, and it says what the system is, not who has worked on it. The mark travels with the
+  browser, as the theme and the panels do. Undoing a change after a challenge is cleared shows its
+  goals as Not yet again, and the mark stays: going back to look at a design does not unlearn it.
 
 ### Packs
 
