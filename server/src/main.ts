@@ -68,7 +68,9 @@ function corsFor(req: { headers: { origin?: string | string[] } }): Record<strin
 
 const server = createServer((req, res) => {
   void (async () => {
-    if (req.method === 'GET' && req.url === '/healthz') {
+    // Not /healthz: Cloud Run's front end answers paths ending in .z itself on run.app URLs
+    // (a bare Google 404 that never reaches the container), so the health path ends in .health.
+    if (req.method === 'GET' && req.url === '/health') {
       res.statusCode = 200
       res.setHeader('Content-Type', 'text/plain')
       res.end('ok')

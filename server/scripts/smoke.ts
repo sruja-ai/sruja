@@ -48,8 +48,8 @@ const put = (init: RequestInit = {}, path = `/s/${ID}`) => {
 console.log(`Checking ${service}\n`)
 
 // The process is up, and it says what it asks for.
-const health = await ask('/healthz')
-holds('/healthz answers', health.status === 200 && (await health.text()) === 'ok')
+const health = await ask('/health')
+holds('/health answers', health.status === 200 && (await health.text()) === 'ok')
 
 const config = await ask('/config')
 const said = (await config.json()) as { turnstile: string | null; maxBytes: number; days: number }
