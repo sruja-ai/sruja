@@ -307,8 +307,21 @@ export function createDiagramsState(): DiagramsState {
     return current().id
   }
 
-  function tellProblem(problem: Problem, label: string, ref?: FileRef): void {
+  function tellProblem(problem: Problem, label: string, doing: 'open' | 'save', ref?: FileRef): void {
     if (problem === 'cancelled') return
+    if (doing === 'open') {
+      if (problem === 'gone' || problem === 'notFound') {
+        useUi.getState().toast('error', `That file is no longer on ${label}, or could not be found with the account signed in.`)
+        return
+      }
+      if (problem === 'denied') {
+        useUi.getState().toast('error', `${label} did not allow it. Nothing was opened.`)
+        return
+      }
+      useUi.getState().toast('error', `${label} could not be reached. The diagram is still kept in this browser.`)
+      return
+    }
+    const target = ref ? `"${ref.name}"` : 'That file'
     if (problem === 'conflict' && ref) {
       useUi.getState().toast('error', `"${ref.name}" was changed on ${label} after it was opened here.`, {
         detail: 'Choose "Save to…" to keep both.',
@@ -316,12 +329,12 @@ export function createDiagramsState(): DiagramsState {
       })
       return
     }
-    if (problem === 'gone' && ref) {
-      useUi.getState().toast('error', `"${ref.name}" is no longer on ${label}, or this browser lost its way to it. Choose "Save to…" to keep the diagram there again.`)
+    if (problem === 'gone') {
+      useUi.getState().toast('error', `${target} is no longer on ${label}, or this browser lost its way to it. Choose "Save to…" to keep the diagram there again.`)
       return
     }
-    if (problem === 'notFound' && ref) {
-      useUi.getState().toast('error', `"${ref.name}" could not be found on ${label} with the account signed in. Sign in with the account that has it, or choose "Save to ${label}…" to keep a new copy there.`)
+    if (problem === 'notFound') {
+      useUi.getState().toast('error', `${target} could not be found on ${label} with the account signed in. Sign in with the account that has it, or choose "Save to ${label}…" to keep a new copy there.`)
       return
     }
     if (problem === 'denied') {
@@ -509,7 +522,7 @@ export function createDiagramsState(): DiagramsState {
       if (!provider) return false
       const opened = await provider.open()
       if (!opened.ok) {
-        tellProblem(opened.problem, provider.label)
+        tellProblem(opened.problem, provider.label, 'open')
         return false
       }
       const mainId = await importText(opened.text, opened.ref.name)
@@ -526,7 +539,7 @@ export function createDiagramsState(): DiagramsState {
       const text = bundleText(linkedDiagrams(settled(), id))
       const written = await provider.saveAs(fileStem(name), text)
       if (!written.ok) {
-        tellProblem(written.problem, provider.label)
+        tellProblem(written.problem, provider.label, 'save')
         return false
       }
       noteFile(id, written.ref, storage())
@@ -555,7 +568,7 @@ export function createDiagramsState(): DiagramsState {
             forgetFile(linked.owner, storage())
             if (current().id === id) useDiagrams.setState({ file: null })
           }
-          tellProblem(written.problem, provider.label, linked.ref)
+          tellProblem(written.problem, provider.label, 'save', linked.ref)
           return false
         }
         noteFile(linked.owner, written.ref, storage())

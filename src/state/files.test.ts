@@ -441,4 +441,21 @@ describe('opening and saving diagrams through a file provider', () => {
     expect(now().file).toBeNull()
     expect(fileOf(firstId, storage)).toBeNull()
   })
+
+  it('uses open-specific wording when openRemote hits gone, notFound, or denied', async () => {
+    local.openMock.mockResolvedValueOnce({ ok: false, problem: 'gone' })
+    useUi.getState().clearToasts()
+    expect(await now().openRemote('local')).toBe(false)
+    expect(useUi.getState().toasts.at(-1)?.message).toBe('That file is no longer on this computer, or could not be found with the account signed in.')
+
+    local.openMock.mockResolvedValueOnce({ ok: false, problem: 'notFound' })
+    useUi.getState().clearToasts()
+    expect(await now().openRemote('local')).toBe(false)
+    expect(useUi.getState().toasts.at(-1)?.message).toBe('That file is no longer on this computer, or could not be found with the account signed in.')
+
+    local.openMock.mockResolvedValueOnce({ ok: false, problem: 'denied' })
+    useUi.getState().clearToasts()
+    expect(await now().openRemote('local')).toBe(false)
+    expect(useUi.getState().toasts.at(-1)?.message).toBe('this computer did not allow it. Nothing was opened.')
+  })
 })
