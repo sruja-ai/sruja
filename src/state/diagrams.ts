@@ -685,6 +685,7 @@ export function createDiagramsState(): DiagramsState {
         if (!token) {
           // The link stays in the address: sign in, then the same open is tried again.
           useUi.getState().toast('error', 'Sign in to open this team link.', {
+            stays: true,
             action: {
               label: 'Sign in',
               run: () => {
