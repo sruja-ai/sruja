@@ -4,6 +4,8 @@ import { callOf, describeConnection, wordsOf } from '../model/connections.ts'
 import { depthOf, kindOf, parentsFirst, storedOf } from '../model/groups.ts'
 import { lineOf } from '../model/lines.ts'
 import type { LineStyle, Model } from '../model/types.ts'
+import { typeLabel } from '../packs/resolve.ts'
+import type { PackManifest } from '../packs/types.ts'
 import type { Finding, Severity } from '../rules/types.ts'
 import { routesOf } from './routing.ts'
 import type { Route } from './routing.ts'
@@ -61,7 +63,7 @@ export type LinkMarks = {
   travelling?: ReadonlyMap<string, boolean>
 }
 
-export function toFlowNodes(model: Model, selected: ReadonlySet<string>, findings: readonly Finding[] = [], marks: NodeMarks = {}): DiagramFlowNode[] {
+export function toFlowNodes(model: Model, selected: ReadonlySet<string>, findings: readonly Finding[] = [], marks: NodeMarks = {}, packs: readonly PackManifest[] = []): DiagramFlowNode[] {
   const questions = questionsByTarget(findings)
   // Groups sit behind everything else, and a group inside another one behind that.
   const depth = new Map<string, number>()
@@ -86,8 +88,8 @@ export function toFlowNodes(model: Model, selected: ReadonlySet<string>, finding
       selected: selected.has(node.id),
       // A locked block stays where it is put. Any other one follows the "nodesDraggable" setting of the canvas.
       draggable: node.locked ? false : undefined,
-      // For screen readers: the name, what it is, how many open questions it carries, when it has notes, and when a step shows it as out of action. A note's words are capped, as they may run on.
-      ariaLabel: `${kind === 'note' ? spoken(node.name) : node.name}, ${kind}${asked ? `, ${asked.count} open ${asked.count === 1 ? 'question' : 'questions'}` : ''}${node.notes ? ', with notes' : ''}${down ? ', out of action' : ''}`,
+      // For screen readers: the name, what kind of thing it is — for a block, its type, as the palette names it — how many open questions it carries, when it has notes, and when a step shows it as out of action. A note's words are capped, as they may run on.
+      ariaLabel: `${kind === 'note' ? spoken(node.name) : node.name}, ${kind === 'block' ? `${typeLabel(packs, node.type)}, ` : ''}${kind}${asked ? `, ${asked.count} open ${asked.count === 1 ? 'question' : 'questions'}` : ''}${node.notes ? ', with notes' : ''}${down ? ', out of action' : ''}`,
       // A block inside a group is placed relative to that group.
       ...(node.parent === undefined ? {} : { parentId: node.parent }),
     }

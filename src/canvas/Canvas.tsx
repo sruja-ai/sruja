@@ -133,8 +133,8 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   // diagram, and not again when only the selection changes.
   const routes = useMemo(() => routesOf(model, askedLinks), [model, askedLinks])
   const nodes = useMemo(
-    () => toFlowNodes(model, pickedNodes, asked, { dimmed: marks.nodes, overlapping, lit: marks.lit, down: marks.down }),
-    [model, pickedNodes, asked, marks, overlapping],
+    () => toFlowNodes(model, pickedNodes, asked, { dimmed: marks.nodes, overlapping, lit: marks.lit, down: marks.down }, packs),
+    [model, pickedNodes, asked, marks, overlapping, packs],
   )
   const edges = useMemo(
     () => toFlowEdges(model, pickedEdges, { dimmed: marks.edges, travelling: marks.travelling }, routes, asked),

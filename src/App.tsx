@@ -107,6 +107,9 @@ export function App() {
   return (
     <ReactFlowProvider>
       <div className={presenting ? 'app app--presenting' : 'app'}>
+        {/* The heading of the page, for a screen reader: everything else on it is a part of the one app. It is its own, since
+            the wordmark leaves the bar in a narrow window and the bar is put away while a talk is on. */}
+        <h1 className="visually-hidden">Sruja</h1>
         {!presenting && <Toolbar />}
         <div className="app__body">
           {!presenting && tips && <Tips />}

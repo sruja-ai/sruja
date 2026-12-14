@@ -562,6 +562,12 @@ The brief asked for the simplest option, recorded here.
 - **An id is never given to a new block while anything in the diagram still refers to it**, such as
   a question put aside for a block that is gone.
 
+- **The page has one heading of the first level, hidden, since 14 December.** Everything on the page is a part of the one app, so the heading says its name alone. It is its own element rather than the wordmark's, since the wordmark leaves the bar under 1180 wide — and a heading that is `display: none` is heard by no screen reader — and the bar is put away while a talk is on. It is hidden the usual way, for the eye alone.
+
+- **A block's label names it and its type, since 14 December.** A screen reader on a block hears “Orders API, Service, block” — the name, the type as the palette names it (or the type's name in words where no pack is active), whether it is a block or a group, and what else is asked of it. Until then the type was missing, and the palette's own words were the only place it was said.
+
+- **In the connect tool, the keys join two blocks, since 14 December.** Shift+L chooses the tool; the arrow keys then carry the choice from block to block — they move no block, for the link is being picked, not placed — and Enter makes the press a click would: the first one starts the link from the block chosen, the next, on another block, joins the two. The clicks themselves are unchanged, and the status line says both ways while the link waits. Escape gives the tool up, as it did.
+
 ### Groups
 
 - **The group a dragged block lands in is decided by the middle of the block, not the pointer.** The

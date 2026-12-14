@@ -19,8 +19,8 @@ const question = (targetId: string, severity: Severity): Finding => ({
 describe('toFlowNodes', () => {
   it('puts each block where its layout says, at its size', () => {
     expect(toFlowNodes(diagram, new Set())).toEqual([
-      { id: 'svc', type: 'block', position: { x: 0, y: 0 }, width: 200, height: 64, measured: { width: 200, height: 64 }, style: { width: 200, height: 64 }, selected: false, draggable: undefined, ariaLabel: 'svc, block', data: { questions: null } },
-      { id: 'db', type: 'block', position: { x: 320, y: 140 }, width: 160, height: 80, measured: { width: 160, height: 80 }, style: { width: 160, height: 80 }, selected: false, draggable: undefined, ariaLabel: 'db, block', data: { questions: null } },
+      { id: 'svc', type: 'block', position: { x: 0, y: 0 }, width: 200, height: 64, measured: { width: 200, height: 64 }, style: { width: 200, height: 64 }, selected: false, draggable: undefined, ariaLabel: 'svc, Service, block', data: { questions: null } },
+      { id: 'db', type: 'block', position: { x: 320, y: 140 }, width: 160, height: 80, measured: { width: 160, height: 80 }, style: { width: 160, height: 80 }, selected: false, draggable: undefined, ariaLabel: 'db, Database, block', data: { questions: null } },
     ])
   })
 
@@ -93,7 +93,7 @@ describe('toFlowNodes', () => {
 
     expect(toFlowNodes(diagram, new Set(), findings).map((n) => n.data.questions)).toEqual([null, { count: 3, severity: 'high' }])
     // What the canvas says of a block includes it, so it is had without seeing the badge.
-    expect(toFlowNodes(diagram, new Set(), findings).map((n) => n.ariaLabel)).toEqual(['svc, block', 'db, block, 3 open questions'])
+    expect(toFlowNodes(diagram, new Set(), findings).map((n) => n.ariaLabel)).toEqual(['svc, Service, block', 'db, Database, block, 3 open questions'])
   })
 
   it('gives a block with no saved position the default size at the origin', () => {

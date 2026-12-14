@@ -34,6 +34,12 @@ describe('what a key does on the canvas', () => {
       expect(pressed('O', true)).toBe(false)
     })
 
+    it('in the connect tool, Enter picks the chosen block and the arrows choose one, so two blocks are joined without a mouse', () => {
+      // Enter goes through the same two presses a click makes (connectTool.ts), before it is read as a rename.
+      expect(keys).toMatch(/if \(ui\.tool === 'connect' && \(key === 'Enter' \|\| key === 'F2'\)\) \{[\s\S]*?connectClick\(only\)/)
+      expect(keys).toMatch(/if \(ui\.tool === 'connect'\) \{[\s\S]{0,220}?chooseJoinable\(direction\)/)
+    })
+
     it('is asked of each key in the handler before any of them is read', () => {
       expect(keys).toMatch(/if \(ui\.viewOnly && editsTheDiagram\(event\)\) return/)
       // A chord may copy, and may not cut, double or group.
