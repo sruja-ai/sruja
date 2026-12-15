@@ -11,8 +11,9 @@ import { describe, expect, it } from 'vitest'
  * that only feeds something after it (a filter counted to its length) answers a number, and one under
  * `useShallow` is compared shallowly — those stand today in CommentsSection, BlockNode and FlowEdge,
  * and `useShallow` is the safe form, not the flagged one. Selectors are kept to one line, which is
- * what this reads. Every store hook is watched (Diagram, Diagrams, Ui), under any parameter name, in
- * sources and tests alike — the tests quote nothing here, so there is nothing to leave out.
+ * what this reads. Every store hook is watched (Diagram, Diagrams, Ui), under any parameter name.
+ * The sources are read, not the test files: a test quotes a selector in order to check something
+ * about it, so the shapes this guard flags are exactly what a test may hold.
  */
 
 const sources = import.meta.glob<string>(['./**/*.ts', './**/*.tsx', '!./**/*.test.ts', '!./**/*.test.tsx'], {
