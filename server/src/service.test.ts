@@ -1041,6 +1041,44 @@ describe('a team link', () => {
     expect(await back.json()).toEqual({ error: 'none' })
   })
 
+  it('a watch or a channel path asked with no sign-in says none, and looks at nothing', async () => {
+    const id = 'teamtokenless001'
+    await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
+    const looks: string[] = []
+    const counted: Env = {
+      ...as(),
+      RECORDS: {
+        ...store,
+        async get(rid: string) {
+          looks.push(rid)
+          return store.get(rid)
+        },
+      } as never,
+    }
+
+    // A write with no Authorization used to be looked up and answered 401 on a live team link against 404 on a
+    // name nothing was kept under — an id one can test the existence of without signing in.
+    const watch = await answer(new Request(`https://share.example/s/${id}/watch`, { method: 'PUT' }), counted, () => made)
+    expect(watch.status).toBe(404)
+    expect(await watch.json()).toEqual({ error: 'none' })
+
+    const channel = await answer(
+      new Request(`https://share.example/s/${id}/hooks`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: 'https://hooks.slack.com/services/ABCD/wxyz' }),
+      }),
+      counted,
+      () => made,
+    )
+    expect(channel.status).toBe(404)
+    expect(await channel.json()).toEqual({ error: 'none' })
+
+    // Both were refused before any look in Firestore, and no channel was wired by either ask.
+    expect(looks).toEqual([])
+    expect(await store.hooks(id)).toEqual([])
+  })
+
   it('versions lists every version without a diagram body', async () => {
     const id = 'teamhist00000001'
     await teamPut({ title: 'Checkout', diagram: { name: 'first' }, note: 'first' }, as(), 'PUT', id)

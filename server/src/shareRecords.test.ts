@@ -110,6 +110,25 @@ describe(`share records ${noted}`, () => {
     await store.delete(id)
     await db.terminate()
   })
+
+  it.runIf(on)('two publishes standing on the same version let one through and tell the other stale', async () => {
+    const db = new Firestore({ projectId: 'sruja-share-test' })
+    const store = shareRecords(db)
+    const id = `race-${Date.now()}`
+    await store.publishVersion(id, aPublish(1), null, 20)
+
+    // Both transactions read, check and write from the same previousN. The first moves the link to version 2; the
+    // second, asked the same thing, reads the link inside its own transaction, finds version 2 where it stood on
+    // 1, and is told stale rather than writing a second version 2 over the first.
+    const first = await store.publishVersion(id, aPublish(2), 1, 20)
+    const second = await store.publishVersion(id, aPublish(2, { diagramJson: JSON.stringify({ name: 'racing', blocks: [] }) }), 1, 20)
+
+    expect(first).toBe('ok')
+    expect(second).toBe('stale')
+    expect((await store.get(id))?.version).toBe(2)
+    expect((await store.versions(id)).map((one) => one.n)).toEqual([1, 2])
+    await db.terminate()
+  })
 })
 
 /*
@@ -165,7 +184,8 @@ function aPublish(version: number, over: Partial<Omit<ShareRecord, 'id'>> = {}):
   }
 }
 
-function aFakeDb(): ShareDb {
+/** A fake db. `txGot` — when given — collects the whole path of every doc a transaction read through `tx.get`. */
+function aFakeDb(txGot?: string[]): ShareDb {
   const docs = new Map<string, Record<string, unknown>>()
   /** Every document of one collection path, keyed by its last path segment. */
   const under = (path: string) =>
@@ -255,6 +275,14 @@ function aFakeDb(): ShareDb {
     },
     async runTransaction(fn) {
       return fn({
+        // Reads go through here like the writes do: the fake applies the writes to `docs` at once, so a read in the
+        // same transaction sees what an earlier write in it put down — the way a transaction reads its own writes.
+        get: async (doc) => {
+          const key = (doc as FakeDoc).key
+          txGot?.push(key)
+          const data = docs.get(key)
+          return data === undefined ? { exists: false } : { exists: true, data: () => data }
+        },
         set: async (doc, data) => {
           docs.set((doc as FakeDoc).key, data)
         },
@@ -337,6 +365,43 @@ describe('share records against a fake db', () => {
     expect(said).toBe('stale')
     expect((await store.get(id))?.diagramJson).toBe(aPublish(2).diagramJson)
     expect((await store.versions(id)).map((one) => one.n)).toEqual([1, 2])
+  })
+
+  it('a publish reads the link through the transaction, on the doc it writes', async () => {
+    const gotInTx: string[] = []
+    const store = shareRecords(aFakeDb(gotInTx))
+    const id = 'team-1'
+
+    await store.publishVersion(id, aPublish(1), null, 20)
+
+    // The read that decides ok or stale went through tx.get on the link doc itself: only a read the transaction
+    // made is checked against what else wrote while this one ran.
+    expect(gotInTx).toEqual([`shares/${id}`])
+  })
+
+  it('the last-seen bookkeeping reads its doc through the transaction too', async () => {
+    const gotInTx: string[] = []
+    const store = shareRecords(aFakeDb(gotInTx))
+    const id = 'team-1'
+    await store.watch(id, { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
+
+    await store.setLastSeen(id, 'user-2', 4)
+
+    expect(gotInTx).toEqual([`shares/${id}/watchers/user-2`])
+  })
+
+  it('a tx.get in one transaction sees what an earlier tx.set in it wrote', async () => {
+    const db = aFakeDb()
+    const doc = db.collection('shares').doc('team-1')
+
+    const seen = await db.runTransaction(async (tx) => {
+      await tx.set(doc, { version: 5 })
+      const now = await tx.get(doc)
+      const data = now.data?.() ?? {}
+      return { exists: now.exists, version: data.version }
+    })
+
+    expect(seen).toEqual({ exists: true, version: 5 })
   })
 
   it('a first make is told stale where a link is already there', async () => {

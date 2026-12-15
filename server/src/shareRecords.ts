@@ -53,8 +53,13 @@ export type ShareDb = {
       get(): Promise<{ docs: { id: string; data: () => Record<string, unknown>; ref: { parent: { parent: { id: string } } } }[] }>
     }
   }
-  /** Every write in `fn` lands together or not at all, and what `fn` says comes back. The ops take the same doc objects `collection().doc()` returns. */
-  runTransaction<T>(fn: (tx: { set(doc: ShareDoc, data: Record<string, unknown>): Promise<unknown>; delete(doc: ShareDoc): Promise<unknown> }) => Promise<T>): Promise<T>
+  /**
+   * Every read and write in `fn` lands together or not at all, and what `fn` says comes back. Only a read taken
+   * through `tx.get` joins the transaction — a plain `doc.get()` beside it is not checked against what else wrote
+   * while `fn` ran, so two callers could both find the check true and both write. The ops take the same doc objects
+   * `collection().doc()` returns.
+   */
+  runTransaction<T>(fn: (tx: { get(doc: ShareDoc): Promise<{ exists: boolean; data?: () => Record<string, unknown> | undefined }>; set(doc: ShareDoc, data: Record<string, unknown>): Promise<unknown>; delete(doc: ShareDoc): Promise<unknown> }) => Promise<T>): Promise<T>
 }
 
 const COLLECTION = 'shares'
@@ -90,7 +95,9 @@ export function shareRecords(db: Firestore | ShareDb): ShareStore {
   const adjustIfKept = async (at: { name: string; sub: string; doc: string }, apply: (data: Record<string, unknown>) => Record<string, unknown>): Promise<boolean> =>
     dbr.runTransaction(async (tx) => {
       const doc = under(at.name, at.sub, at.doc)
-      const kept = await doc.get()
+      // The doc is read through the transaction, like the publish below reads its link: a read beside the
+      // transaction is not checked against what else wrote, so a doc removed while this ran could be brought back.
+      const kept = await tx.get(doc)
       if (!kept.exists) return false
       await tx.set(doc, apply(kept.data?.() ?? {}))
       return true
@@ -124,8 +131,10 @@ export function shareRecords(db: Firestore | ShareDb): ShareStore {
     },
     async publishVersion(id, record, previousN, keep) {
       return dbr.runTransaction(async (tx) => {
+        // The link is read through the transaction: only a read tx.get makes is checked against what else wrote
+        // while this one ran, so two publishes standing on the same version cannot both go through.
         const doc = at(id)
-        const kept = await doc.get()
+        const kept = await tx.get(doc)
         const live = kept.exists ? Number((kept.data?.() ?? {}).version ?? 1) : null
         // What this publish stood on must still be the live version here, inside the transaction: two publishes that
         // read the same version both name it, and only the first to run finds it standing. A first make needs the

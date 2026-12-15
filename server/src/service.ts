@@ -81,6 +81,15 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   // A browser is written through only from a page that was named. A request from nowhere in particular is not one.
   if (request.method !== 'GET' && request.headers.has('Origin') && !allowed) return reply(403, null, { error: 'origin' })
 
+  // The team's small answers do not tell someone without a sign-in which ids are real. A watch, a channel or a
+  // numbered version asked with no Authorization at all is answered as a name nothing was kept under, before any
+  // look in Firestore — a write without a token would otherwise cost 401 on a live team link against 404 on an id
+  // that is not there. The bare gets of head and the version list are answered that way further down, each with
+  // their own look (or none).
+  if ((sub === 'watch' || sub === 'hooks' || old !== null || hookN !== null) && !request.headers.has('Authorization')) {
+    return reply(404, allowed, { error: 'none' })
+  }
+
   // Team links live in Firestore and are read by the server. Look the id up only when this request could be one:
   // it carries a Firebase token, or a JSON body. An anonymous sealed share never costs a Firestore read.
   // Writes always look in Firestore so an anonymous put cannot hide a team link. A get only looks when a token is
