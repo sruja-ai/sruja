@@ -1,0 +1,34 @@
+# Non-blocking WebKit smoke check: runs after pushes to main (and on demand) so WebKit install/runs
+# never slow down or block pull requests or site publishing.
+name: WebKit smoke
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  npm_config_cache: /tmp/.npm
+
+jobs:
+  webkit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Matches `playwright-core` in package-lock.json so WebKit and all Ubuntu OS deps are pre-installed.
+    container: mcr.microsoft.com/playwright:v1.66.0-noble
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      - run: npm run build
+      - run: npm run smoke:webkit
