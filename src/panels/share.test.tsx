@@ -314,27 +314,37 @@ describe('the owner\u2019s publish of the next version', () => {
     expect(says(draw({}))).not.toContain('Publish update')
   })
 
+  it('titles the sheet Publish update to the link title when an existing team link is open', () => {
+    expect(inTeamMode({ team: TEAM_LINK, teamTitle: 'Orders platform' })).toContain('Publish update to Orders platform')
+    expect(inTeamMode({ team: TEAM_LINK, teamTitle: '' })).toContain('Publish update')
+    expect(inTeamMode({ teamTitle: 'Orders platform' })).toContain('Share a link')
+  })
+
   it('asks what changed, in a line, and holds the note to 140 letters', () => {
     const html = inTeamMode({ team: TEAM_LINK })
 
+    expect(html).toContain('What changed, in a line')
     expect(html).toContain('id="share-note"')
     expect(html).toMatch(/maxlength="140"/i)
-    expect(html).toContain('placeholder="What changed, in a line"')
+    expect(html).toContain('placeholder="e.g. Payments now writes to the outbox."')
     expect(inTeamMode()).not.toContain('id="share-note"')
   })
 
   it('repeats how long a link lasts, and that publishing restarts it', () => {
     expect(words(inTeamMode({ team: TEAM_LINK }))).toContain('Team links last 90 days by default. Publishing restarts that.')
+    expect(words(inTeamMode({ team: TEAM_LINK, teamDays: 30 }))).toContain('Works for 30 days. Publishing restarts that.')
+    expect(words(inTeamMode({ team: TEAM_LINK, teamDays: 365 }))).toContain('Works for 365 days. Publishing restarts that.')
     // The first make says what it always said.
     expect(words(inTeamMode())).toContain('Team links last 90 days by default. Your team is the Workspace you signed in to.')
   })
 
-  it('shows what the team will be told, one change to a line, once it is worked out', () => {
+  it('shows what watchers will be told, one change to a line, once it is worked out', () => {
     const told = inTeamMode({ team: { ...TEAM_LINK, summary: '+ queue (queue)\n1 settled · 0 new' } })
 
     expect(told).toContain('<li>+ queue (queue)</li>')
     expect(told).toContain('<li>1 settled · 0 new</li>')
-    expect(words(told)).toContain('What your team will be told')
+    expect(words(told)).toContain('Watchers will be told:')
+    expect(words(told)).not.toContain('What your team will be told')
     // Nothing is promised where nothing has been worked out yet.
     expect(inTeamMode({ team: TEAM_LINK })).not.toContain('share__summary')
   })

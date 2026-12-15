@@ -1239,9 +1239,8 @@ describe('a team link', () => {
 
     const rows = await watchingList(store, reader.uid, MADE)
     expect(rows.map((one) => one.id)).toEqual([id, older])
-    // The row says what changed — the summary — not the note.
-    expect(rows[0]).toEqual({ id, title: 'Checkout', latestVersion: 2, lastSeenVersion: 1, summary, publishedAt: new Date(made).toISOString() })
-    expect(rows[0]).not.toHaveProperty('note')
+    // The row carries both the summary and the note when present.
+    expect(rows[0]).toEqual({ id, title: 'Checkout', latestVersion: 2, lastSeenVersion: 1, note, summary, publishedAt: new Date(made).toISOString() })
 
     // Opening the link counts the newest version as seen.
     await teamPut(null, as(reader), 'GET', id)
@@ -1440,10 +1439,10 @@ describe('a team link', () => {
     await settled()
     expect(told).toHaveLength(1)
     expect(told[0]!.url).toBe('https://hooks.slack.com/services/ABCD/wxyz')
-    expect(told[0]!.text).toContain('— version 2 by maker@example.com')
+    expect(told[0]!.text).toContain('— v2 by maker@example.com')
     expect(told[0]!.text).toContain(note)
     expect(told[0]!.text).toContain('Checkout flow: one look')
-    expect(told[0]!.text.endsWith(`https://sruja.ai/#s=${id}`)).toBe(true)
+    expect(told[0]!.text.endsWith(`Open where it changed: https://sruja.ai/#s=${id}`)).toBe(true)
   })
 
   it('keeps a landing sent with a publish and gives it back with the head, the history, the version and the Watching row', async () => {
@@ -1502,7 +1501,7 @@ describe('a team link', () => {
     await settled()
 
     expect(told).toHaveLength(1)
-    expect(told[0]!.text.split('\n').at(-1)).toBe(noticeLink('https://sruja.ai', id, landing))
+    expect(told[0]!.text.split('\n').at(-1)).toBe(`Open where it changed: ${noticeLink('https://sruja.ai', id, landing)}`)
   })
 })
 
@@ -1546,17 +1545,17 @@ describe('what a channel is told', () => {
       link: 'https://sruja.ai/#s=teamhook000001',
     })
     const lines = said.split('\n')
-    expect(lines[0]).toBe('Checkout — version 7 by maker@example.com')
+    expect(lines[0]).toBe('Checkout — v7 by maker@example.com')
     expect(lines[1]).toBe('Payments now writes to the outbox')
     expect(lines.slice(2, 22)).toEqual(Array.from({ length: 20 }, (_, at) => `line ${at + 1}`))
     expect(lines[22]).toBe('and 3 more changes')
-    expect(lines[23]).toBe('https://sruja.ai/#s=teamhook000001')
+    expect(lines[23]).toBe('Open where it changed: https://sruja.ai/#s=teamhook000001')
     expect(lines).toHaveLength(24)
   })
 
   it('says nothing where there is nothing to say', () => {
     const said = hookMessage({ title: 'Checkout', version: 1, by: 'maker@example.com', note: '', summary: '', link: 'https://sruja.ai/#s=teamhook000001' })
-    expect(said.split('\n')).toEqual(['Checkout — version 1 by maker@example.com', 'https://sruja.ai/#s=teamhook000001'])
+    expect(said.split('\n')).toEqual(['Checkout — v1 by maker@example.com', 'Open where it changed: https://sruja.ai/#s=teamhook000001'])
   })
 })
 

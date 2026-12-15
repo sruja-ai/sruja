@@ -463,12 +463,12 @@ function landingOf(raw: unknown): Landing | undefined {
  * twenty lines, then a count of the rest — and the link to open the version at, last.
  */
 export function hookMessage(input: { title: string; version: number; by: string; note: string; summary: string; link: string }): string {
-  const lines = [`${input.title} — version ${input.version} by ${input.by}`]
+  const lines = [`${input.title} — v${input.version} by ${input.by}`]
   if (input.note !== '') lines.push(input.note)
   const said = input.summary === '' ? [] : input.summary.split('\n')
   lines.push(...said.slice(0, 20))
   if (said.length > 20) lines.push(`and ${said.length - 20} more changes`)
-  lines.push(input.link)
+  lines.push(`Open where it changed: ${input.link}`)
   return lines.join('\n')
 }
 
@@ -707,7 +707,7 @@ async function notifyHooks(env: Env, name: string, said: { title: string; versio
 }
 
 /** One row of the Watching list: what a watcher needs, and never a diagram body. */
-export type WatchingRow = { id: string; title: string; latestVersion: number; lastSeenVersion: number; summary: string; publishedAt: string; landing?: Landing }
+export type WatchingRow = { id: string; title: string; latestVersion: number; lastSeenVersion: number; note?: string; summary: string; publishedAt: string; landing?: Landing }
 
 /**
  * The list behind `GET /me/watching`: every live team link this person watches, the newest publish first. A watcher
@@ -724,6 +724,7 @@ export async function watchingList(records: ShareStore, uid: string, at: number)
       title: record.title,
       latestVersion: record.version ?? 1,
       lastSeenVersion: one.watcher.lastSeenVersion,
+      ...(record.note ? { note: record.note } : {}),
       summary: record.summary ?? '',
       publishedAt: record.publishedAt?.toISOString() ?? '',
       ...(record.landing !== undefined ? { landing: record.landing } : {}),

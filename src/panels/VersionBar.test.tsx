@@ -52,7 +52,7 @@ describe('the newer-version bar', () => {
 
     expect(said).toContain('A newer version, 9, was published on')
     expect(said).toContain('Payments now writes to the outbox')
-    expect(said).toContain('Open it beside this one')
+    expect(said).toContain('Open where it changed')
   })
 
   it('is not there when the copy is the latest', () => {

@@ -144,10 +144,14 @@ export function App() {
           </main>
           {!presenting && <Inspector />}
         </div>
-        {/* What a copy of a team link is told of a newer version, on a line of its own above the line of status. Started
-            afresh for each diagram, like the canvas: what was known of the last one's link is not this one's. */}
-        {!presenting && <VersionBarFor key={openId} />}
-        {!presenting && <StatusBar />}
+        {/* What a copy of a team link is told of a newer version, stacked directly over the line of status inside the
+            shell's footer track so the canvas body always shrinks above both. */}
+        {!presenting && (
+          <div className="app__foot">
+            <VersionBarFor key={openId} />
+            <StatusBar />
+          </div>
+        )}
         {presenting && <PresentBar />}
         <Shortcuts />
         {!presenting && <ExportDialog />}

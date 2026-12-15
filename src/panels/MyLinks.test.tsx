@@ -155,22 +155,29 @@ describe('the watched links', () => {
     expect(said).toContain('share__list')
     expect(said).toContain('Orders platform')
     expect(said).toContain('Deploy plan')
-    expect(said).toContain('version 9')
-    expect(said).toContain('version 3')
+    expect(said).toContain('v9')
+    expect(said).toContain('v3')
+    expect(said).not.toContain('version 9')
   })
 
-  it('marks the link that is behind with a dot and the summary it came with, and the seen ones with neither', () => {
+  it('marks the link that is behind with a dot and the middot-joined note and summary it came with, and the seen ones with neither', () => {
     const said = renderToStaticMarkup(
       <WatchingRows
         rows={[
-          watched({ title: 'Orders platform', latestVersion: 9, lastSeenVersion: 7, summary: '+ Outbox (queue)' }),
+          watched({
+            title: 'Orders platform',
+            latestVersion: 9,
+            lastSeenVersion: 7,
+            note: 'Payments now writes to the outbox.',
+            summary: '+ Outbox (queue)\n+ Orders API → Outbox',
+          }),
           watched({ id: 'bbcdefghijklmnop', title: 'Deploy plan', latestVersion: 3, lastSeenVersion: 3, summary: '+ A replica for the sale' }),
         ]}
       />,
     )
 
     expect((said.match(/share__dot/g) ?? []).length).toBe(1)
-    expect(said).toContain('+ Outbox (queue)')
+    expect(said).toContain('Payments now writes to the outbox. · + Outbox (queue) · + Orders API → Outbox')
     expect(said).not.toContain('+ A replica for the sale')
   })
 
