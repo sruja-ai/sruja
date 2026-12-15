@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
+import { packRegistry, packsOfModel } from '../packs/registry.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { aboutOf, compareDesigns } from './compare.ts'
 
@@ -25,7 +26,7 @@ describe('comparing two designs', () => {
   })
 
   it('puts the questions the other design settles apart from the ones it keeps and adds', () => {
-    const said = compareDesigns(mine(), other(), [core])
+    const said = compareDesigns(mine(), other(), [core], [core])
 
     // The replicas question the proposed design answers is settled; the question about the data it
     // holds, which only the sized service raises, is added by the change.
@@ -41,7 +42,7 @@ describe('comparing two designs', () => {
   })
 
   it('counts nothing to settle or add where the designs are the same', () => {
-    const same = compareDesigns(mine(), mine(), [core])
+    const same = compareDesigns(mine(), mine(), [core], [core])
 
     expect(same.settled).toEqual([])
     expect(same.added).toEqual([])
@@ -49,10 +50,34 @@ describe('comparing two designs', () => {
   })
 
   it('says what each settled question is about, in the names of the drawing', () => {
-    const said = compareDesigns(mine(), other(), [core])
+    const said = compareDesigns(mine(), other(), [core], [core])
 
     expect(said.settled.map((q) => q.question)).toContain('What happens if the primary fails?')
     const failed = said.settled.find((q) => q.ruleId === 'core-db-no-replica')!
     expect(aboutOf(mine(), failed)).toBe('Orders DB')
+  })
+
+  // Each design is asked what its own packs make of it, as it would be asked with the drawing open: a block of
+  // another pack is a kind of what it extends only while that pack is read, and a review run without it asks
+  // nothing of the block at all.
+  it('asks each design with the packs that design reads', async () => {
+    // The packs ship in the build and are read the first time the registry needs one.
+    await packRegistry.whenLoaded()
+    // The proposed design was drawn with AWS's pack on: its container block is Fargate, a kind of service only
+    // while the pack is read. This one stays with core alone.
+    const cloud = () =>
+      model(
+        [node('client1', 'client'), node('svc1', 'fargate'), { ...node('db1', 'database'), name: 'Orders DB' }],
+        [edge('client1', 'svc1'), edge('svc1', 'db1', { interaction: 'read-write' })],
+        [],
+        [{ id: 'aws', version: '0.1.0' }],
+      )
+
+    const said = compareDesigns(mine(), cloud(), [core], packsOfModel(cloud()))
+
+    // The one-instance question is asked of both designs — of the service here, of Fargate there — so it is kept,
+    // and not counted as settled by a review that could not read the other design's blocks.
+    expect(said.settled.map((q) => q.ruleId)).not.toContain('core-single-instance-service')
+    expect(said.kept.map((q) => q.ruleId)).toContain('core-single-instance-service')
   })
 })

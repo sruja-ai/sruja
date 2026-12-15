@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { aboutOf, compareDesigns } from '../io/compare.ts'
 import { loadSaved, pageStorage } from '../io/storage.ts'
 import type { Model } from '../model/types.ts'
+import { packsOfModel } from '../packs/registry.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { severityLabel } from '../rules/severity.ts'
 import { askedKey } from '../rules/engine.ts'
@@ -97,7 +98,9 @@ function ComparisonGroup({ title, asked, names, empty }: { title: string; asked:
 }
 
 export function ComparisonResult({ mine, other, packs, otherName }: { mine: Model; other: Model; packs: readonly PackManifest[]; otherName: string }) {
-  const said = useMemo(() => compareDesigns(mine, other, packs), [mine, other, packs])
+  // The other design is asked with the packs it reads — those of its list, and one made up for the block types it
+  // defines — so a block of a pack this drawing does not use is still asked what it is.
+  const said = useMemo(() => compareDesigns(mine, other, packs, packsOfModel(other)), [mine, other, packs])
   const at = useRef<HTMLDivElement>(null)
   // The result is drawn below the list, out of sight once the list fills the sheet: a pick brings it into view, and
   // puts the focus on its first heading, so what the change means is said where one is looking.

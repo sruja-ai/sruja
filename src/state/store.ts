@@ -24,7 +24,7 @@ import type { Finding } from '../rules/types.ts'
 import { askedKey, mergeFindings, runRules } from '../rules/engine.ts'
 import { findingKey } from '../rules/types.ts'
 import type { PackManifest } from '../packs/types.ts'
-import { besidesCore, packRegistry } from '../packs/registry.ts'
+import { besidesCore, packRegistry, packsOfModel } from '../packs/registry.ts'
 import type { Registry } from '../packs/registry.ts'
 import { emptyHistory, record, redo, undo } from './history.ts'
 import { useUi } from './ui.ts'
@@ -151,25 +151,19 @@ export type DiagramState = {
 export function createInitialState(registry: Registry = packRegistry): DiagramState {
   // Which packs a diagram runs with follows from the list it carries, so it is worked out afresh every time a model is set.
   const shown = (model: Model) => {
-    const { packs } = registry.activeFor(model.packs)
-    // The block types the drawing defines are a pack of their own, so the panel, the search, the
-    // inspector and the rules read them as they read any pack. The file's own list of packs is not
-    // touched: the pack made up here lives in the store alone.
-    const made = model.blocks !== undefined && model.blocks.length > 0
-      ? [{ id: 'custom', name: 'Custom blocks', version: '1.0.0', description: 'Block types this drawing defines.', palette: model.blocks, rules: [] } as PackManifest]
-      : []
+    const packs = packsOfModel(model, registry)
     // The rules read the pack made up for the drawing's own block types, beside the packs of the file.
-    const findings = runRules(model, [...packs, ...made])
+    const findings = runRules(model, packs)
     // A question answered with a comment (spec 15) is no longer asked: its answer sits on its card and beside its block,
     // and taking the answer away asks it again. Each finding is known by the card the review groups it into.
     const answered = new Set((model.comments ?? []).map((comment) => comment.target))
-    if (answered.size === 0) return { model, packs: [...packs, ...made], findings }
+    if (answered.size === 0) return { model, packs, findings }
     const cardOf = new Map<string, string>()
     for (const asked of mergeFindings(findings)) {
       const key = askedKey(asked)
       for (const finding of asked.findings) cardOf.set(findingKey(finding), key)
     }
-    return { model, packs: [...packs, ...made], findings: findings.filter((finding) => !answered.has(cardOf.get(findingKey(finding)) ?? '')) }
+    return { model, packs, findings: findings.filter((finding) => !answered.has(cardOf.get(findingKey(finding)) ?? '')) }
   }
 
   // Every lasting change goes through here: the earlier model goes into history, and the rules are asked again.

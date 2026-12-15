@@ -40,10 +40,12 @@ export type DesignComparison = {
   added: Asked[]
 }
 
-export function compareDesigns(mine: Model, other: Model, packs: readonly PackManifest[]): DesignComparison {
+export function compareDesigns(mine: Model, other: Model, minePacks: readonly PackManifest[], otherPacks: readonly PackManifest[]): DesignComparison {
   const keysOf = (list: readonly Asked[]) => new Set(list.map(askedKey))
-  const mineAsked = mergeFindings(runRules(mine, packs))
-  const otherAsked = mergeFindings(runRules(other, packs))
+  // Each design is asked what its own packs make of it, as it would be asked with the drawing open: a block of a
+  // pack this design does not read is a kind of nothing, and a review run without the pack asks nothing of it.
+  const mineAsked = mergeFindings(runRules(mine, minePacks))
+  const otherAsked = mergeFindings(runRules(other, otherPacks))
   const otherKeys = keysOf(otherAsked)
   const mineKeys = keysOf(mineAsked)
   return {
