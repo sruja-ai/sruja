@@ -25,6 +25,8 @@
     "test:watch": "vitest",
     "check": "npm run lint && npm run typecheck && npm run test && npm run build",
     "smoke:webkit": "node scripts/smoke-webkit.mjs",
+    "smoke:chromium": "SMOKE_BROWSER=chromium node scripts/smoke-webkit.mjs",
+    "smoke:firefox": "SMOKE_BROWSER=firefox node scripts/smoke-webkit.mjs",
     "schema": "node scripts/write-schema.ts",
     "icons": "node scripts/write-icons.mjs"
   },

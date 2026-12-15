@@ -1,17 +1,21 @@
 /*
- * A smoke test in WebKit, the engine of Safari: it serves what was built into dist/, opens the app in it at the width of a
- * laptop and at the width and touch of a phone, opens an example, and looks for what would make the app unusable there: a
- * page that goes wrong, an example that does not open, a sheet, the review or the bar standing outside the window, or a control
- * on a phone too small for a finger. It is a look at the surface and not a test of behaviour: those are the unit tests.
+ * A smoke test in the browser `SMOKE_BROWSER` names (WebKit, the engine of Safari, when it names nothing): it serves what
+ * was built into dist/, opens the app in it at the width of a laptop and at the width and touch of a phone, opens an
+ * example, walks Back and Forward between the diagrams of it, opens a copied link to a block in a private window, and
+ * looks for what would make the app unusable there: a page that goes wrong, an example that does not open, a sheet, the
+ * review or the bar standing outside the window, or a control on a phone too small for a finger. It is a look at the
+ * surface and not a test of behaviour: those are the unit tests.
  *
- * Run `npm run build` first, then `npm run smoke:webkit`. The browser is the one Playwright keeps: `npx playwright install webkit`.
+ * Run `npm run build` first, then `npm run smoke:webkit` or `npm run smoke:chromium` or `npm run smoke:firefox`. The
+ * browser is the one Playwright keeps: `npx playwright install webkit chromium firefox`.
  */
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { mkdtemp, readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
-import { extname, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+import { extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { webkit } from 'playwright'
+import { chromium, firefox, webkit } from 'playwright'
 
 const DIST = resolve(fileURLToPath(new URL('../dist', import.meta.url)))
 
@@ -73,16 +77,37 @@ async function outside(page) {
   return (await standing(page)).filter((box) => box.left < -0.5 || box.right > width + 0.5 || box.foot > height + 0.5)
 }
 
-/** Every control of the bar, of the line under the canvas and of the tips of a first visit, with how wide and how tall it is on screen. */
+/** Every control of the bar, of the line under the canvas and of the tips of a first visit, with how wide and how tall it is on
+ * screen. The breadcrumb strip is left out: its names and the link to here under the last one are text by the design that
+ * added the link (panels.css: "small like the level label", spec 19, N.2b), not controls that work the diagram. */
 const controls = (page) =>
   page.evaluate(() =>
     [...document.querySelectorAll('.topbar button, .topbar a, .statusbar button, .statusbar a, .tips button, .react-flow__controls-button, .canvas-play')]
+      .filter((element) => element.closest('.topbar__trail') === null)
       .filter((element) => element.getBoundingClientRect().width > 0 && getComputedStyle(element).visibility !== 'hidden')
       .map((element) => ({ what: element.getAttribute('aria-label') ?? element.textContent.trim(), wide: element.getBoundingClientRect().width, tall: element.getBoundingClientRect().height })),
   )
 
+// The engine the run speaks, and the name of it that every line of the summary says.
+const ENGINES = { chromium, firefox, webkit }
+const LABELS = { chromium: 'Chromium', firefox: 'Firefox', webkit: 'WebKit' }
+const BROWSER = process.env.SMOKE_BROWSER ?? 'webkit'
+const engine = ENGINES[BROWSER]
+assert(engine, `SMOKE_BROWSER names no engine this smoke speaks: "${BROWSER}" (speak chromium, firefox or webkit)`)
+const LABEL = LABELS[BROWSER]
+
 const { server, url } = await serve()
-const browser = await webkit.launch()
+
+/** Launches the run's engine. Firefox on a Mac of the newest round (macOS 27) is kept out of the folder it would read in
+ * Application Support and quits before drawing anything ("Could not find profile folder"); pointing CoreFoundation's home
+ * at an empty directory of its own lets it start (microsoft/playwright#42768). Linux, where CI runs, needs none of this,
+ * and an environment that names a home of its own is left as it stands. */
+function launchBrowser() {
+  if (engine !== firefox || process.env.CFFIXED_USER_HOME !== undefined) return engine.launch()
+  return mkdtemp(join(tmpdir(), 'smoke-firefox-home-')).then((home) => engine.launch({ env: { ...process.env, CFFIXED_USER_HOME: home } }))
+}
+
+const browser = await launchBrowser()
 try {
   // A laptop: the example is open, and nothing stands outside the window.
   const laptop = await browser.newPage({ viewport: { width: 1440, height: 900 } })
@@ -91,15 +116,17 @@ try {
   assert((await laptop.locator('.react-flow__node').count()) >= 7, 'the example did not open')
   assert.equal(await laptop.locator('.inspector').isVisible(), true, 'the review is not on show')
   assert((await outside(laptop)).length === 0, `something stands outside the window: ${JSON.stringify(await outside(laptop))}`)
-  console.log(`WebKit, 1440 by 900: the example is open with ${await laptop.locator('.react-flow__node').count()} blocks, and nothing stands outside the window.`)
+  console.log(`${LABEL}, 1440 by 900: the example is open with ${await laptop.locator('.react-flow__node').count()} blocks, and nothing stands outside the window.`)
   await laptop.close()
 
   // A phone: 375 wide, touched. The example is opened by a link where the app has links to examples, as a first visit does.
-  const phone = await browser.newPage({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true })
+  // Firefox's engine has no mobile emulation for the page to say itself a phone (`isMobile`): the touch is asked for
+  // alone there, and what a finger can be counted on to hit is asked of the bar just the same.
+  const phone = await browser.newPage({ viewport: { width: 375, height: 812 }, hasTouch: true, ...(BROWSER === 'firefox' ? {} : { isMobile: true }) })
   const mistaken = await arrived(phone, `${url}?example=orders`)
   assert(mistaken.length === 0, `the page went wrong: ${mistaken.join(' | ')}`)
   assert((await phone.locator('.react-flow__node').count()) >= 7, 'the example did not open on a phone')
-  assert.equal(await phone.evaluate(() => matchMedia('(pointer: coarse)').matches), true, 'the page does not see a finger as its pointer')
+  if (BROWSER !== 'firefox') assert.equal(await phone.evaluate(() => matchMedia('(pointer: coarse)').matches), true, 'the page does not see a finger as its pointer')
   assert((await outside(phone)).length === 0, `something stands outside the window: ${JSON.stringify(await outside(phone))}`)
 
   // While the diagram is only looked at, the bar is one row and its controls are a finger's size.
@@ -140,7 +167,7 @@ try {
   assert.equal(await phone.getByRole('tab', { name: /Review/ }).getAttribute('aria-selected'), 'true', 'the review is not on its questions')
   await phone.locator('.inspector').getByText('What happens when the', { exact: false }).first().waitFor()
   assert((await outside(phone)).length === 0, `something stands outside the window: ${JSON.stringify(await outside(phone))}`)
-  console.log('WebKit, 375 by 812 with touch: the example opened, the bar and the line under the canvas are a finger\u2019s size, each sheet is inside the window, and the review is the width of it.')
+  console.log(`${LABEL}, 375 by 812 with touch: the example opened, the bar and the line under the canvas are a finger\u2019s size, each sheet is inside the window, and the review is the width of it.`)
 
   // Back and Forward walk the diagrams visited (spec 19, N.2b). Going into a marker and pressing
   // the browser's Back lands on the diagram that opened it, with the block chosen.
@@ -160,11 +187,40 @@ try {
     await history.waitForTimeout(400)
     // The address does not change for these moves: a reload would still open the same diagram.
     assert.equal(await history.evaluate(() => location.search), '', 'a move between diagrams changed the address')
-    console.log(`WebKit, 1440 by 900: Back and Forward walked the diagrams visited (${inChild > 0 ? 'trail shown' : 'no trail'}; ${backOnParent} blocks after Back).`)
+    console.log(`${LABEL}, 1440 by 900: Back and Forward walked the diagrams visited (${inChild > 0 ? 'trail shown' : 'no trail'}; ${backOnParent} blocks after Back).`)
+
+    // A copied link to here, opened in a private window (spec 19, N.2b). The build this smoke serves has
+    // no share service, so the app's own "Copy link to here" has no link to copy and offers the Share
+    // sheet instead; the smoke builds the example-link form the app itself honours, with the same values
+    // the app's own handler would name: the diagram by the id the example's file gives it (the `apiId` of
+    // ordersBundle, src/io/example.ts), the block by the id on the canvas (`data-id`), which a block keeps
+    // when the example is opened. No clipboard is read and no storage of the first page is asked: the link
+    // is opened in a fresh context, which shares nothing with the walk's — what a private window is.
+    const walkName = (await history.locator('.topbar__crumb--here .topbar__crumb-name').textContent()) ?? ''
+    const blockId = await history.locator('.react-flow__node', { hasText: 'Checkout handler' }).first().getAttribute('data-id')
+    assert(blockId, 'the block to name in the copied link had no id on the canvas')
+    const copied = `${url}?example=orders&d=orders-api&b=${encodeURIComponent(blockId)}`
+    const private_ = await browser.newContext()
+    const linked = await private_.newPage({ viewport: { width: 1440, height: 900 } })
+    const poorly = []
+    linked.on('pageerror', (error) => poorly.push(error.message))
+    await linked.goto(copied, { waitUntil: 'load' })
+    await linked.locator('.topbar').waitFor()
+    // The landing is waited on where it lands: the block the link named stands chosen on the canvas.
+    const chosen = linked.locator(`.react-flow__node.selected[data-id="${blockId}"]`)
+    await chosen.waitFor()
+    assert.equal(await linked.locator('.topbar__crumb--here .topbar__crumb-name').textContent(), walkName, 'the private window did not land on the diagram the link named')
+    assert.equal(await chosen.count(), 1, 'the block the link named is not the one chosen in the private window')
+    // The app takes a link it honoured out of the address, so the landing came from the link and a reload opens no second copy.
+    assert.equal(await linked.evaluate(() => location.search), '', 'the link stayed in the private window\u2019s address after it was honoured')
+    assert(poorly.length === 0, `the page went wrong: ${poorly.join(' | ')}`)
+    console.log(`${LABEL}, 1440 by 900: a copied link to here, opened in a private window, landed on \u201c${walkName}\u201d with the block chosen.`)
+    await private_.close()
   } else {
-    console.log('WebKit, 1440 by 900: no marker in the example to walk into; history not tried.')
+    console.log(`${LABEL}, 1440 by 900: no marker in the example to walk into; history and the private window not tried.`)
   }
   await history.close()
+  console.log(`${LABEL}: all the checks held \u2014 the example open at the size of a laptop, a phone\u2019s touch, Back and Forward, and a copied link to here in a private window.`)
 } finally {
   await browser.close()
   await new Promise((done) => server.close(done))
