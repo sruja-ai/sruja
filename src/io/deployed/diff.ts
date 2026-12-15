@@ -1,11 +1,13 @@
-import { nextId, defaultProps, defaultConnectionProps } from '../../model/defaults.ts'
+import { nextId, defaultProps, defaultConnectionProps, idPrefix } from '../../model/defaults.ts'
 import { isGroup } from '../../model/groups.ts'
 import { isNote } from '../../model/notes.ts'
+import { isStandIn } from '../../model/standIn.ts'
 import { removeElements } from '../../model/ops.ts'
 import { sizeFor } from '../../model/blockText.ts'
 import { blockSummary } from '../../model/summary.ts'
 import type { Model, ModelEdge, ModelNode } from '../../model/types.ts'
-import { idPrefix } from '../../model/defaults.ts'
+import { core } from '../../packs/core/manifest.ts'
+import { isKindOf } from '../../packs/resolve.ts'
 import type { PackManifest } from '../../packs/types.ts'
 
 export type DeployedEdgeDiff = {
@@ -39,9 +41,16 @@ export function normalizeResourceName(name: string): string {
 /**
  * Compares `current` diagram with a `deployed` model (spec 19, N.6).
  * Matches strictly by normalized name (tie-breaking by kind); never guesses a rename.
+ * People, client apps, external systems, groups, notes and stand-ins are excluded from `missingNodes`
+ * because compose/Kubernetes/Terraform files never list them.
  */
-export function diffDeployed(current: Model, deployed: Model): DeployedDiff {
-  const candidates = current.nodes.filter((node) => !isNote(node) && !isGroup(node))
+export function diffDeployed(current: Model, deployed: Model, packs: readonly PackManifest[] = [core]): DeployedDiff {
+  const isOutsideOrStandIn = (node: ModelNode) =>
+    isStandIn(node) ||
+    isKindOf(packs, node.type, 'user') ||
+    isKindOf(packs, node.type, 'client') ||
+    isKindOf(packs, node.type, 'externalSystem')
+  const candidates = current.nodes.filter((node) => !isNote(node) && !isGroup(node) && !isOutsideOrStandIn(node))
   const claimedCurrent = new Set<string>()
   const matched: { current: ModelNode; deployed: ModelNode }[] = []
   const deployedToCurrent = new Map<string, ModelNode>()
@@ -132,11 +141,12 @@ export function applyDeployedChanges(
   let next: Model = current
   const depToNewId = new Map<string, string>()
 
-  const knownPacks = new Set(packs.map((pack) => pack.id))
   const ensurePacks = [...current.packs]
-  for (const pack of packs) {
-    if (!ensurePacks.some((ref) => ref.id === pack.id)) {
-      ensurePacks.push({ id: pack.id, version: pack.version })
+  const addPackForType = (type: string) => {
+    for (const pack of packs) {
+      if (pack.palette?.some((entry) => entry.type === type) && !ensurePacks.some((ref) => ref.id === pack.id)) {
+        ensurePacks.push({ id: pack.id, version: pack.version })
+      }
     }
   }
 
@@ -151,7 +161,8 @@ export function applyDeployedChanges(
     if (!accepted.addNodes?.has(dep.id)) continue
     const id = nextId({ ...next, nodes: [...next.nodes, ...addedNodes] }, idPrefix(packs, dep.type))
     const props = { ...defaultProps(packs, dep.type), ...dep.props }
-    const type = knownPacks.size > 0 && packs.some((p) => p.palette?.some((e) => e.type === dep.type)) ? dep.type : dep.type
+    const type = dep.type
+    addPackForType(type)
     addedNodes.push({ id, type, name: dep.name, props })
     const size = sizeFor(dep.name, blockSummary(packs, type, props))
     nextLayout[id] = { x: startX, y: cursorY, w: size.w, h: size.h }

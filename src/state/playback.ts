@@ -453,6 +453,14 @@ async function recordInto(blockId: string): Promise<void> {
 
   const opens = currentModel.nodes.find((node) => node.id === blockId)?.opens
   const target = opens === undefined ? undefined : diagrams.listing.find((own) => own.id === opens)
+  // A marker that opens nothing kept here, or one that opens the diagram already on screen, records nothing: the click does nothing on screen either.
+  if (!target || target.id === currentId) return
+  // A marker that leads back up the way here (a diagram above on the trail) is the way out of the visit, not a way into
+  // another diagram: it is recorded as the leaving, the way Back up records it — all the way to the diagram it opens.
+  if (diagrams.trail.some((stop) => stop.diagram === target.id)) {
+    await recordBackUp(target.id)
+    return
+  }
 
   if (away) {
     const next = appendStep(homeModel, flow.id, intoStep(currentModel, blockId, currentId))
@@ -462,7 +470,6 @@ async function recordInto(blockId: string): Promise<void> {
     ui.setStep(useDiagram.getState().addStep(flow.id, intoStep(currentModel, blockId)))
   }
 
-  if (!target) return
   const fromName = diagrams.name
   const opened = await diagrams.openFrom(blockId, { keepRecording: true })
   if (!opened) return
@@ -475,8 +482,12 @@ async function recordInto(blockId: string): Promise<void> {
   )
 }
 
-/** Ends the current child-diagram visit while recording, marking the leaving step with `out` and stepping back up. */
-export async function recordBackUp(): Promise<void> {
+/**
+ * Ends the current child-diagram visit while recording, marking the leaving step with `out` and stepping back up: one
+ * level, or to the diagram named, when a marker opens one further up the way. A step whose diagram is the scenario's
+ * own clears the whole visit, so what playback reads still agrees with the way here.
+ */
+export async function recordBackUp(to?: string): Promise<void> {
   const ui = useUi.getState()
   const ctx = ui.recordingContext
   if (!ui.recording || !ctx || ctx.stack.length === 0) return
@@ -492,7 +503,10 @@ export async function recordBackUp(): Promise<void> {
     }
   }
 
-  const nextStack = ctx.stack.slice(0, -1)
+  // The visits this leaving ends: everything past the one named, or the deepest one. A diagram above that is no visit
+  // on the stack is the scenario's own, so every visit ends.
+  const at = to === undefined ? ctx.stack.length - 1 : ctx.stack.findIndex((visit) => visit.diagramId === to)
+  const nextStack = at < 0 ? [] : ctx.stack.slice(0, to === undefined ? at : at + 1)
   const targetId = nextStack.at(-1)?.diagramId ?? ctx.homeId
   await diagrams.back(targetId, { keepRecording: true })
   useUi.getState().setRecordingContext(nextStack.length === 0 ? null : { ...ctx, stack: nextStack })
@@ -508,6 +522,20 @@ export async function stopRecording(): Promise<void> {
   useUi.getState().setRecording(false)
   useUi.getState().setRecordingContext(null)
   useUi.getState().setStep(null)
+}
+
+/**
+ * A step drafted in the Flows tab while recording: it goes to the scenario where it lives, which
+ * while the recording is inside a child diagram is the model at home, not the diagram on screen.
+ * Says the id of the step added, when the scenario was known.
+ */
+export function recordDraftStep(flowId: string, step: Omit<Step, 'id'>): string | null {
+  const { model: homeModel, away } = recordingHomeModel()
+  if (!away) return useDiagram.getState().addStep(flowId, step)
+  const flow = flowsOf(homeModel).find((own) => own.id === flowId)
+  if (!flow) return null
+  const next = updateRecordingHomeModel((m) => appendStep(m, flowId, step))
+  return next === null ? null : newestStepId(flow, next, flowId)
 }
 
 /**

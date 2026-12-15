@@ -76,4 +76,148 @@ describe('Terraform plan/state JSON reader (spec 19, N.6)', () => {
     expect(res.model.nodes).toHaveLength(500)
     expect(elapsed).toBeLessThan(2000)
   })
+
+  it('leaves data sources out: read-only lookups are not deployed infrastructure', () => {
+    const json = JSON.stringify({
+      format_version: '1.2',
+      planned_values: {
+        root_module: {
+          resources: [
+            { address: 'aws_db_instance.orders', mode: 'managed', type: 'aws_db_instance', name: 'orders', values: { name: 'orders-db' } },
+            { address: 'data.aws_iam_policy_document.orders', mode: 'data', type: 'aws_iam_policy_document', name: 'orders' },
+          ],
+        },
+      },
+    })
+    const res = readTerraform(json, [core, aws])
+    expect(res.ok).toBe(true)
+    if (!res.ok) return
+    expect(res.model.nodes.map((n) => n.name)).toEqual(['orders-db'])
+  })
+
+  it('leaves data sources out of raw state too', () => {
+    const json = JSON.stringify({
+      version: 4,
+      terraform_version: '1.9.0',
+      resources: [
+        {
+          mode: 'managed',
+          type: 'aws_db_instance',
+          name: 'orders',
+          instances: [{ index_key: 0, attributes: { name: 'orders-db' } }],
+        },
+        {
+          mode: 'data',
+          type: 'aws_region',
+          name: 'here',
+          instances: [{ attributes: { name: 'eu-west-1' } }],
+        },
+      ],
+    })
+    const res = readTerraform(json, [core, aws])
+    expect(res.ok).toBe(true)
+    if (!res.ok) return
+    expect(res.model.nodes.map((n) => n.name)).toEqual(['orders-db'])
+  })
+
+  it('connects counted resources through the base address a reference names', () => {
+    const json = JSON.stringify({
+      format_version: '1.2',
+      planned_values: {
+        root_module: {
+          resources: [
+            { address: 'aws_instance.web[0]', type: 'aws_instance', name: 'web', values: { name: 'web-a' } },
+            { address: 'aws_instance.web[1]', type: 'aws_instance', name: 'web', values: { name: 'web-b' } },
+            { address: 'aws_sqs_queue.jobs[0]', type: 'aws_sqs_queue', name: 'jobs', values: { name: 'jobs-0' } },
+          ],
+        },
+      },
+      configuration: {
+        root_module: {
+          resources: [
+            {
+              address: 'aws_instance.web',
+              expressions: { user_data: [{ references: ['aws_sqs_queue.jobs'] }] },
+            },
+          ],
+        },
+      },
+    })
+    const res = readTerraform(json, [core, aws])
+    expect(res.ok).toBe(true)
+    if (!res.ok) return
+
+    const byName = new Map(res.model.nodes.map((n) => [n.name, n]))
+    expect([...byName.keys()].toSorted()).toEqual(['jobs-0', 'web-a', 'web-b'])
+    const nameOf = (id: string) => res.model.nodes.find((n) => n.id === id)?.name
+    const pairs = res.model.edges.map((e) => [nameOf(e.from), nameOf(e.to)])
+    expect(pairs).toContainEqual(['web-a', 'jobs-0'])
+    expect(pairs).toContainEqual(['web-b', 'jobs-0'])
+  })
+
+  it('expands counted instances of raw state and reads their dependencies', () => {
+    const json = JSON.stringify({
+      version: 4,
+      terraform_version: '1.9.0',
+      resources: [
+        {
+          mode: 'managed',
+          type: 'aws_instance',
+          name: 'web',
+          instances: [
+            { index_key: 0, attributes: { name: 'web-a' }, dependencies: ['aws_sqs_queue.jobs'] },
+            { index_key: 1, attributes: { name: 'web-b' }, dependencies: ['aws_sqs_queue.jobs'] },
+          ],
+        },
+        {
+          mode: 'managed',
+          type: 'aws_sqs_queue',
+          name: 'jobs',
+          instances: [{ index_key: 0, attributes: { name: 'jobs-0' } }],
+        },
+      ],
+    })
+    const res = readTerraform(json, [core, aws])
+    expect(res.ok).toBe(true)
+    if (!res.ok) return
+    expect(res.model.nodes).toHaveLength(3)
+    expect(res.model.edges).toHaveLength(2)
+  })
+
+  it('connects resources of a counted module, whose index stands inside the address', () => {
+    const json = JSON.stringify({
+      format_version: '1.2',
+      planned_values: {
+        root_module: {
+          resources: [
+            { address: 'module.m[0].aws_s3_bucket.b', type: 'aws_s3_bucket', name: 'b', values: { bucket: 'lake-raw' } },
+            { address: 'module.m[0].aws_lambda_function.fn', type: 'aws_lambda_function', name: 'fn', values: { function_name: 'ingest' } },
+          ],
+        },
+      },
+      configuration: {
+        root_module: {
+          module_calls: {
+            m: {
+              module: {
+                resources: [
+                  {
+                    address: 'aws_lambda_function.fn',
+                    expressions: { filename: [{ references: ['aws_s3_bucket.b.bucket'] }] },
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+    })
+    const res = readTerraform(json, [core, aws])
+    expect(res.ok).toBe(true)
+    if (!res.ok) return
+
+    const nameOf = (id: string) => res.model.nodes.find((n) => n.id === id)?.name
+    const pairs = res.model.edges.map((e) => [nameOf(e.from), nameOf(e.to)])
+    expect(pairs).toContainEqual(['ingest', 'lake-raw'])
+  })
 })

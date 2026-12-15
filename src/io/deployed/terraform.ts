@@ -114,6 +114,7 @@ export function readTerraform(text: string, availablePacks: readonly PackManifes
   const blocks: DraftBlock[] = []
   const links: DraftLink[] = []
   const knownAddresses = new Set<string>()
+  const baseToAddresses = new Map<string, string[]>()
   const usedPacks = new Set<string>(['core'])
   const packMap = new Map(availablePacks.map((pack) => [pack.id, pack]))
 
@@ -127,15 +128,22 @@ export function readTerraform(text: string, availablePacks: readonly PackManifes
     const displayName = resourceDisplayName(res)
     blocks.push({ key: res.address, name: displayName, type: blockType })
     knownAddresses.add(res.address)
+    const base = baseAddress(res.address)
+    const list = baseToAddresses.get(base)
+    if (list) list.push(res.address)
+    else baseToAddresses.set(base, [res.address])
   }
 
   // Also collect references from configuration.root_module.resources expressions/depends_on if present.
   const deps = collectDependencies(root)
   for (const res of resources) {
     if (!knownAddresses.has(res.address)) continue
-    for (const dep of [...(res.depends_on ?? []), ...(deps.get(res.address) ?? [])]) {
-      if (knownAddresses.has(dep) && dep !== res.address) {
-        links.push({ from: res.address, to: dep })
+    const base = baseAddress(res.address)
+    const rawDeps = [...(res.depends_on ?? []), ...(deps.get(res.address) ?? []), ...(base !== res.address ? (deps.get(base) ?? []) : [])]
+    for (const dep of rawDeps) {
+      const targets = knownAddresses.has(dep) ? [dep] : (baseToAddresses.get(baseAddress(dep)) ?? [])
+      for (const target of targets) {
+        if (target !== res.address) links.push({ from: res.address, to: target })
       }
     }
   }
@@ -163,6 +171,7 @@ function collectResources(root: Record<string, unknown>): TfResource[] {
       for (const r of m.resources) {
         if (!r || typeof r !== 'object') continue
         const rec = r as Record<string, unknown>
+        if (rec.mode === 'data') continue
         if (typeof rec.type !== 'string') continue
         const address = typeof rec.address === 'string' ? rec.address : `${rec.type}.${String(rec.name ?? '')}`
         out.push({
@@ -188,6 +197,7 @@ function collectResources(root: Record<string, unknown>): TfResource[] {
     for (const rc of root.resource_changes) {
       if (!rc || typeof rc !== 'object') continue
       const rec = rc as Record<string, unknown>
+      if (rec.mode === 'data') continue
       const change = rec.change && typeof rec.change === 'object' ? (rec.change as Record<string, unknown>) : undefined
       const actions = Array.isArray(change?.actions) ? change.actions : []
       if (actions.length === 1 && actions[0] === 'delete') continue
@@ -207,16 +217,20 @@ function collectResources(root: Record<string, unknown>): TfResource[] {
     for (const r of root.resources) {
       if (!r || typeof r !== 'object') continue
       const rec = r as Record<string, unknown>
+      if (rec.mode === 'data') continue
       if (typeof rec.type !== 'string' || typeof rec.name !== 'string') continue
       const instances = Array.isArray(rec.instances) ? rec.instances : []
-      const first = instances[0] && typeof instances[0] === 'object' ? (instances[0] as Record<string, unknown>) : undefined
-      out.push({
-        address: `${rec.type}.${rec.name}`,
-        type: rec.type,
-        name: rec.name,
-        values: first?.attributes && typeof first.attributes === 'object' ? (first.attributes as Record<string, unknown>) : undefined,
-        depends_on: Array.isArray(first?.dependencies) ? first.dependencies.filter((d): d is string => typeof d === 'string') : undefined,
-      })
+      for (const inst of instances.length > 0 ? instances : [undefined]) {
+        const entry = inst && typeof inst === 'object' ? (inst as Record<string, unknown>) : undefined
+        const indexSuffix = entry?.index_key !== undefined ? `[${typeof entry.index_key === 'string' ? JSON.stringify(entry.index_key) : String(entry.index_key)}]` : ''
+        out.push({
+          address: `${rec.type}.${rec.name}${indexSuffix}`,
+          type: rec.type,
+          name: `${rec.name}${indexSuffix}`,
+          values: entry?.attributes && typeof entry.attributes === 'object' ? (entry.attributes as Record<string, unknown>) : undefined,
+          depends_on: Array.isArray(entry?.dependencies) ? entry.dependencies.filter((d): d is string => typeof d === 'string') : undefined,
+        })
+      }
     }
   }
 
@@ -281,13 +295,20 @@ function collectRefs(node: unknown, out: Set<string>, prefix: string): void {
   for (const val of Object.values(rec)) collectRefs(val, out, prefix)
 }
 
+function baseAddress(address: string): string {
+  // Every index goes, wherever it stands: a resource in a counted module carries its index in the
+  // middle (`module.m[0].aws_s3_bucket.b`), while a configuration reference never carries one.
+  return address.replace(/\[[^\]]+\]/g, '')
+}
+
 function resourceDisplayName(res: TfResource): string {
   const v = res.values ?? {}
   for (const key of ['name', 'function_name', 'bucket', 'identifier', 'cluster_identifier', 'dataset_id', 'stream_id', 'domain_name']) {
     const val = v[key]
     if (typeof val === 'string' && val.trim() !== '') return val.trim()
   }
-  return res.name
+  const suffix = res.address.match(/(\[[^\]]+\])$/)?.[1] ?? ''
+  return suffix && !res.name.endsWith(suffix) ? `${res.name}${suffix}` : res.name
 }
 
 function coreFallback(type: string): string {

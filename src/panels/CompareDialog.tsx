@@ -102,6 +102,7 @@ function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly PackMan
   const fileInput = useRef<HTMLInputElement>(null)
   const [filename, setFilename] = useState('')
   const [deployed, setDeployed] = useState<Model | null>(null)
+  const [deployedPacks, setDeployedPacks] = useState<readonly PackManifest[]>([])
   const [error, setError] = useState<string | null>(null)
   const [warnings, setWarnings] = useState<string[]>([])
 
@@ -111,18 +112,25 @@ function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly PackMan
     const text = await file.text()
     await packRegistry.whenLoaded()
     const allPacks = (await packRegistry.list()).flatMap((entry) => (entry.pack ? [entry.pack] : []))
-    const res = readDeployedFile(text, file.name, [core, ...allPacks.filter((p) => p.id !== core.id)])
+    const known = [core, ...allPacks.filter((p) => p.id !== core.id)]
+    const res = readDeployedFile(text, file.name, known)
     if (!res.ok) {
       setDeployed(null)
+      setDeployedPacks([])
       setError(res.error)
       return
     }
     setFilename(file.name)
     setDeployed(res.model)
+    setDeployedPacks(known.filter((pack) => res.model.packs.some((ref) => ref.id === pack.id)))
     setWarnings(res.warnings)
   }
 
-  const diff = useMemo(() => (deployed ? diffDeployed(mine, deployed) : null), [mine, deployed])
+  const applyPacks = useMemo(
+    () => [...packs, ...deployedPacks.filter((pack) => !packs.some((own) => own.id === pack.id))],
+    [packs, deployedPacks],
+  )
+  const diff = useMemo(() => (deployed ? diffDeployed(mine, deployed, applyPacks) : null), [mine, deployed, applyPacks])
   const hasChanges = diff ? diff.addedNodes.length + diff.addedEdges.length + diff.missingNodes.length + diff.missingEdges.length > 0 : false
 
   const acceptAll = () => {
@@ -136,7 +144,7 @@ function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly PackMan
         removeNodes: new Set(diff.missingNodes.map((n) => n.id)),
         removeEdges: new Set(diff.missingEdges.map((e) => e.edge.id)),
       },
-      packs,
+      applyPacks,
     )
     void useDiagram.getState().replace(next)
   }
@@ -200,7 +208,7 @@ function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly PackMan
                         <button
                           type="button"
                           className="button"
-                          onClick={() => void useDiagram.getState().replace(applyDeployedChanges(mine, diff, { addNodes: new Set([n.id]) }, packs))}
+                          onClick={() => void useDiagram.getState().replace(applyDeployedChanges(mine, diff, { addNodes: new Set([n.id]) }, applyPacks))}
                         >
                           Add
                         </button>
@@ -215,7 +223,7 @@ function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly PackMan
                           <button
                             type="button"
                             className="button"
-                            onClick={() => void useDiagram.getState().replace(applyDeployedChanges(mine, diff, { addEdges: new Set([item.edge.id]) }, packs))}
+                            onClick={() => void useDiagram.getState().replace(applyDeployedChanges(mine, diff, { addEdges: new Set([item.edge.id]) }, applyPacks))}
                           >
                             Add
                           </button>
@@ -240,7 +248,7 @@ function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly PackMan
                         <button
                           type="button"
                           className="button"
-                          onClick={() => void useDiagram.getState().replace(applyDeployedChanges(mine, diff, { removeNodes: new Set([n.id]) }, packs))}
+                          onClick={() => void useDiagram.getState().replace(applyDeployedChanges(mine, diff, { removeNodes: new Set([n.id]) }, applyPacks))}
                         >
                           Remove
                         </button>
@@ -254,7 +262,7 @@ function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly PackMan
                         <button
                           type="button"
                           className="button"
-                          onClick={() => void useDiagram.getState().replace(applyDeployedChanges(mine, diff, { removeEdges: new Set([item.edge.id]) }, packs))}
+                          onClick={() => void useDiagram.getState().replace(applyDeployedChanges(mine, diff, { removeEdges: new Set([item.edge.id]) }, applyPacks))}
                         >
                           Remove
                         </button>

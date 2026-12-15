@@ -33,7 +33,7 @@ export function readKubernetes(text: string): DeployedReadResult {
   }
   const workloads: Workload[] = []
   const workloadNames = new Set<string>()
-  const services: { key: string; name: string; serviceName: string; selector: Record<string, string>; isDoor: boolean }[] = []
+  const services: { key: string; name: string; serviceName: string; selector: Record<string, string>; svcType: string }[] = []
   const ingresses: { key: string; name: string; backends: string[] }[] = []
 
   for (const res of resources) {
@@ -79,9 +79,8 @@ export function readKubernetes(text: string): DeployedReadResult {
     if (kind === 'Service') {
       const svcType = typeof spec.type === 'string' ? spec.type : 'ClusterIP'
       const selector = stringMap(spec.selector)
-      const isDoor = svcType === 'LoadBalancer' || svcType === 'NodePort' || !workloadNames.has(name)
       const key = `service:${name}`
-      services.push({ key, name, serviceName: name, selector, isDoor })
+      services.push({ key, name, serviceName: name, selector, svcType })
       continue
     }
 
@@ -93,12 +92,12 @@ export function readKubernetes(text: string): DeployedReadResult {
     }
   }
 
-  const serviceByName = new Map<string, (typeof services)[number]>()
+  const serviceByName = new Map<string, (typeof services)[number] & { isDoor: boolean }>()
   for (const svc of services) {
-    // Re-evaluate door status after all workloads have been collected (Services often appear before Deployments in manifests).
-    const svcIsDoor = svc.isDoor && !workloadNames.has(svc.serviceName) ? true : svc.isDoor && svc.serviceName !== '' ? svc.isDoor : false
     const matchedWorkloads = matchSelector(workloads, svc.selector)
-    const createDoor = svcIsDoor || matchedWorkloads.length === 0 || !matchedWorkloads.some((w) => w.name === svc.serviceName)
+    const explicitDoor = svc.svcType === 'LoadBalancer' || svc.svcType === 'NodePort'
+    const sameNameWorkload = matchedWorkloads.some((w) => w.name === svc.serviceName)
+    const createDoor = explicitDoor || matchedWorkloads.length === 0 || !sameNameWorkload
     if (createDoor) {
       blocks.push({ key: svc.key, name: svc.name, type: 'loadBalancer' })
       for (const target of matchedWorkloads) {

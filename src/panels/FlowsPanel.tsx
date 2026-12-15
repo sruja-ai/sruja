@@ -7,7 +7,7 @@ import type { WhatIfPreset } from '../model/flows.ts'
 import type { DiagramSummary } from '../io/storage.ts'
 import type { Flow, Model, Step, StepType } from '../model/types.ts'
 import { throughBlock } from '../model/playback.ts'
-import { openFlowOf, present, recordBackUp, stopRecording, updateRecordingHomeModel } from '../state/playback.ts'
+import { openFlowOf, present, recordBackUp, recordDraftStep, recordingHomeModel, stopRecording, updateRecordingHomeModel } from '../state/playback.ts'
 import { diagramsKept, useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -46,11 +46,14 @@ export function FlowsPanel() {
   const recording = useUi((state) => state.recording)
   const recordingContext = useUi((state) => state.recordingContext)
 
-  const away = recording && recordingContext !== null && recordingContext.stack.length > 0 && recordingContext.homeId !== openId
+  // The same test the recording code applies (recordingHomeModel), so the two never disagree about
+  // where an edit goes: the scenario at home is edited only while this diagram sits away from it and
+  // the home one is still kept in this browser.
+  const away = recording && recordingContext !== null && recordingHomeModel().away
   const kept = useMemo(() => diagramsKept(), [listing, liveModel, openId])
   const model = useMemo(() => {
     if (!away) return liveModel
-    return kept.find((own) => own.id === recordingContext.homeId)?.model ?? liveModel
+    return kept.find((own) => own.id === recordingContext?.homeId)?.model ?? liveModel
   }, [away, liveModel, kept, recordingContext])
 
   const flows = useMemo(() => flowsOf(model), [model])
@@ -341,7 +344,11 @@ function Otherwise({ model, base, flowId, lastShared }: { model: Model; base: Fl
     const step = whatIfStep(model, lastShared, preset, packs)
     return step ? [{ preset, label, step }] : []
   })
-  const addDraft = (step: Omit<Step, 'id'>) => useUi.getState().setStep(useDiagram.getState().addStep(flowId, step))
+  // The draft goes to the scenario where it lives: while recording inside a child diagram, that is the model at home.
+  const addDraft = (step: Omit<Step, 'id'>) => {
+    const id = recordDraftStep(flowId, step)
+    if (id !== null) useUi.getState().setStep(id)
+  }
 
   return (
     <div className="empty-state flows__empty">

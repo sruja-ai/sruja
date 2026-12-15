@@ -180,7 +180,10 @@ export async function openDescribedDeployed(text: string, filename = '', name?: 
   if (!read.ok) throw new Error(read.error)
   const tidied = await tidyDiagram(read.model)
   const stem = filename.replace(/\.[^.]+$/, '').trim()
-  return openExample({ name: name?.trim() || stem || 'Deployed system', model: tidied })
+  const opened = await openExample({ name: name?.trim() || stem || 'Deployed system', model: tidied })
+  // What the reader left out is said once the drawing is on screen: said earlier, the messages of the diagram gone before would take them.
+  for (const warning of read.warnings) useUi.getState().toast('info', warning)
+  return opened
 }
 
 /** What came of a link to an example. */

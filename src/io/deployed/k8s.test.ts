@@ -103,4 +103,42 @@ describe('Kubernetes manifest reader (spec 19, N.6)', () => {
     expect(res.model.nodes).toHaveLength(500)
     expect(elapsed).toBeLessThan(2000)
   })
+
+  it('a same-named Service is no extra door, whichever order the documents come in', () => {
+    const workload = `
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders-api
+spec:
+  selector:
+    matchLabels:
+      app: orders-api
+  template:
+    metadata:
+      labels:
+        app: orders-api
+    spec:
+      containers:
+        - name: api
+          image: ghcr.io/org/orders-api:1.2.0
+`
+    const service = `
+apiVersion: v1
+kind: Service
+metadata:
+  name: orders-api
+spec:
+  type: ClusterIP
+  selector:
+    app: orders-api
+`
+    const serviceFirst = readKubernetes(service + '\n---\n' + workload)
+    const workloadFirst = readKubernetes(workload + '\n---\n' + service)
+    for (const res of [serviceFirst, workloadFirst]) {
+      expect(res.ok).toBe(true)
+      if (!res.ok) continue
+      expect(res.model.nodes.map((n) => n.type)).toEqual(['service'])
+    }
+  })
 })

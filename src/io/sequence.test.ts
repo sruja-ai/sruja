@@ -180,7 +180,26 @@ describe('a cross-level sequence with diagram bands', () => {
     expect(svg).toContain('Order writer')
 
     const mmd = mermaidSequenceOf(bundle.model, flow, multiNames, scope)
-    expect(mmd).toContain('box Orders system example')
-    expect(mmd).toContain('box Orders API, inside')
+    expect(mmd).toContain('box transparent Orders system example')
+    expect(mmd).toContain('box transparent Orders API, inside')
+  })
+
+  it('never reads a colour word at the front of a diagram name as the box colour', () => {
+    const bundle = ordersBundle([core])
+    const api = bundle.others[0]!
+    const flow = bundle.model.flows!.find((f) => f.name === 'A checkout, all the way down')!
+    const diagrams = new Map([
+      [bundle.id, bundle.model],
+      [api.id, api.model],
+    ])
+    const scope = { homeId: bundle.id, diagrams }
+    const redNames = {
+      block: (id: string, diagramId?: string) => diagrams.get(diagramId ?? bundle.id)?.nodes.find((n) => n.id === id)?.name ?? id,
+      diagram: (id: string) => (id === bundle.id ? 'Red team services' : id === api.id ? api.name : id),
+    }
+
+    const mmd = mermaidSequenceOf(bundle.model, flow, redNames, scope)
+    expect(mmd).toContain('box transparent Red team services')
+    expect(mmd).not.toMatch(/^box Red /m)
   })
 })

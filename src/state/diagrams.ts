@@ -677,6 +677,16 @@ export function createDiagramsState(): DiagramsState {
       const before = settled()
       const name = before.diagrams.find((diagram) => diagram.id === id)?.name
       const { saved: withoutIt, openNext } = without(before, id)
+      // A diagram going away ends a recording that lives in it or runs through it: its scenario has nowhere to go on.
+      const recorder = useUi.getState()
+      if (
+        recorder.recording &&
+        recorder.recordingContext &&
+        (recorder.recordingContext.homeId === id || recorder.recordingContext.stack.some((visit) => visit.diagramId === id))
+      ) {
+        recorder.setRecording(false)
+        recorder.setStep(null)
+      }
       // What this browser knew of its link and file goes too. The share and file stay where they are.
       forgetShare(id, storage())
       forgetFile(id, storage())

@@ -310,7 +310,9 @@ export function mermaidSequenceOf(
 
   if (seen.bands.length > 1) {
     for (const band of seen.bands) {
-      lines.push(`box ${mermaidWords(names.diagram(band.diagramId) || band.diagramId)}`)
+      // `transparent` first, so Mermaid never reads a leading word of the diagram's name — "Red" in
+      // "Red team services" — as the box's colour and leaves it out of the name.
+      lines.push(`box transparent ${mermaidWords(names.diagram(band.diagramId) || band.diagramId)}`)
       for (const id of band.participants) {
         const info = seen.lifelines.get(id)
         lines.push(`participant ${alias.get(id)} as ${mermaidWords(names.block(info?.blockId ?? id, info?.diagramId))}`)
