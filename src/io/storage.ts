@@ -38,6 +38,8 @@ export type Prefs = {
   seenDiagrams?: string[]
   /** Whether the tour has already been offered here, so it is not asked twice. */
   tourOffered?: boolean
+  /** Ids a file gave its diagrams when it was last opened, mapped to the ids this browser gave them. */
+  fileIds?: Record<string, string>
 }
 
 /** One diagram as it is kept between visits, with its name and where its view was left. */

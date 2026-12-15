@@ -91,7 +91,7 @@ export type UiState = {
   /** Whether the left panel shows the blocks or the system map. */
   paletteTab: 'blocks' | 'map'
   /** The tour offered to a newcomer, if one is on. */
-  tour: { steps: { id: string; name: string; caption: string }[]; at: number } | null
+  tour: { steps: { id: string; name: string; caption: string }[]; at: number; started: boolean } | null
   /** Whether the tour has already been offered here. */
   tourOffered: boolean
   /** Diagrams of a system opened in this browser, so the map can mark those not yet seen. */

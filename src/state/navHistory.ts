@@ -28,14 +28,20 @@ export function isPlacing(): boolean {
   return placing
 }
 
-/** Puts a diagram on the browser's history. A move the browser asked for is not written again. */
-export function remember(entry: NavEntry): void {
+/**
+ * Puts a diagram on the browser's history. A move the browser asked for is not written again.
+ * `replace` stands the entry in the place of the one the page is on, so the first Back after a
+ * reload is a real step and not a no-op.
+ */
+export function remember(entry: NavEntry, replace = false): void {
   if (placing) {
     placing = false
     return
   }
   try {
-    history.pushState({ id: entry.id, trail: entry.trail, pick: entry.pick ?? null }, '')
+    const state = { id: entry.id, trail: entry.trail, pick: entry.pick ?? null }
+    if (replace) history.replaceState(state, '')
+    else history.pushState(state, '')
   } catch {
     // A browser that refuses history still works; only Back and Forward through diagrams are lost.
   }

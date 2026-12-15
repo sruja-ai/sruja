@@ -1,4 +1,5 @@
 import { Eye, PanelRightClose, PanelRightOpen, Pencil, Play, Redo2, Share2, Undo2 } from 'lucide-react'
+import { useMemo } from 'react'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
@@ -89,10 +90,17 @@ function Trail() {
   const trail = useDiagrams((state) => state.trail)
   const openId = useDiagrams((state) => state.id)
   const level = useDiagram((state) => state.model.level)
-  if (trail.length === 0) return null
-
   // Each level's C4 label sits under its name, so the bar says both where and how deep (spec 19, N.2b).
-  const levelOf = (id: string) => (id === openId ? level : loadSaved().saved?.diagrams.find((diagram) => diagram.id === id)?.model.level)
+  // The kept diagrams are read once here, not once per crumb.
+  const levels = useMemo(() => {
+    const map = new Map<string, string | undefined>()
+    for (const diagram of loadSaved().saved?.diagrams ?? []) map.set(diagram.id, diagram.model.level)
+    map.set(openId, level)
+    return map
+  }, [openId, level, trail])
+  const levelOf = (id: string) => levels.get(id)
+
+  if (trail.length === 0) return null
 
   return (
     <nav className="topbar__trail" aria-label="Diagrams above this one">
@@ -102,7 +110,7 @@ function Trail() {
           <span key={stop.diagram} className="topbar__stop">
             <button type="button" className="topbar__crumb" title={`Back to "${stop.name}"`} onClick={() => void useDiagrams.getState().back(stop.diagram)}>
               <span className="topbar__crumb-name">{stop.name}</span>
-              {at !== undefined && <span className="topbar__crumb-level">{LEVEL_LABEL[at]}</span>}
+              {at !== undefined && <span className="topbar__crumb-level">{LEVEL_LABEL[at as keyof typeof LEVEL_LABEL]}</span>}
             </button>
             <span className="topbar__crumb-arrow" aria-hidden="true">
               ›

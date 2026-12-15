@@ -2,7 +2,7 @@ import { parseModel } from '../model/validate.ts'
 import type { Model } from '../model/types.ts'
 import { besidesCore, describeLeftOut, packRegistry } from '../packs/registry.ts'
 import type { LeftOut, Registry } from '../packs/registry.ts'
-import { useDiagrams } from '../state/diagrams.ts'
+import { localIdOf, useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { tellOverlapping } from '../state/overlaps.ts'
 import { keptUndo } from '../state/undoKeeper.ts'
@@ -51,11 +51,6 @@ export type Followed = {
  * in no history. A link that opened nothing stays in the address, to be seen. One that asked for a talk (`&present=1`)
  * says so, for the caller to start once the canvas is on screen.
  */
-/** A listing row whose name is the one asked for. */
-function oneNameMatch(name: string, listing: { id: string; name: string }[]): number {
-  return listing.findIndex((one) => one.name === name)
-}
-
 export async function followPageLinks(address: { hash: string; search: string }, takeOutOfAddress: (search: string, keepHash: boolean) => void): Promise<Followed> {
   // Read before anything changes the address.
   const talk = talkAskedIn(address.search)
@@ -67,16 +62,18 @@ export async function followPageLinks(address: { hash: string; search: string },
     // A share link may name one diagram of the file and one block on it (`&d=`, `&b=`): land there.
     const here = hereIn(address.hash)
     if (opened && here) {
-      // Ids in a shared file are given anew when it opens; the name of the diagram is the surest match,
-      // and the id in the file is matched against what the file held after it was opened.
+      // `d` names the diagram by its id in the shared file; opening gave each a new id (N.2b).
+      const id = localIdOf(here.diagram)
       const listing = useDiagrams.getState().listing
-      const wanted = listing.find((one) => one.id === here.diagram) ?? listing[oneNameMatch(here.diagram, listing)]
-      const id = wanted?.id ?? listing.find((one) => one.name === here.diagram)?.id
-      if (id && id !== useDiagrams.getState().id) await useDiagrams.getState().open(id)
-      if (here.block) {
-        const model = useDiagram.getState().model
-        if (model.nodes.some((node) => node.id === here.block)) useUi.getState().select({ nodes: [here.block] })
-        else useUi.getState().toast('info', 'That block is not in the diagram the link named.')
+      if (!listing.some((one) => one.id === id)) {
+        useUi.getState().toast('info', 'That diagram is not in the link that was opened.')
+      } else {
+        if (id !== useDiagrams.getState().id) await useDiagrams.getState().open(id)
+        if (here.block) {
+          const model = useDiagram.getState().model
+          if (model.nodes.some((node) => node.id === here.block)) useUi.getState().select({ nodes: [here.block] })
+          else useUi.getState().toast('info', 'That block is not in the diagram the link named.')
+        }
       }
     }
     return { talk: talk && opened, opened }

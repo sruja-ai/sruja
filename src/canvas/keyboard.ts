@@ -142,6 +142,13 @@ export function useShortcuts(): void {
       }
       // While a name is being typed on the canvas, every other key is for that name, wherever the focus has gone.
       if (useUi.getState().renaming !== null) return
+      // Alt and an arrow walks the diagrams visited, as the browser's own Back and Forward do.
+      // It is read here, before the nudge of the arrows below, which would move the block instead.
+      if (event.altKey && !event.metaKey && !event.ctrlKey && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+        event.preventDefault()
+        useDiagrams.getState().historyStep(key === 'ArrowRight')
+        return
+      }
       if (event.altKey || event.isComposing || isTyping(event.target)) return
 
       const ui = useUi.getState()
@@ -202,12 +209,6 @@ export function useShortcuts(): void {
       if (key === '\\') {
         event.preventDefault()
         ui.toggleAllPanels()
-        return
-      }
-      // Alt and an arrow walks the diagrams the person has been in, as the browser's own Back and Forward do.
-      if (event.altKey && !event.metaKey && !event.ctrlKey && (key === 'ArrowLeft' || key === 'ArrowRight')) {
-        event.preventDefault()
-        useDiagrams.getState().historyStep(key === 'ArrowRight')
         return
       }
       // With Shift a letter chooses a tool or starts a name. A zoom key is the same with Shift as without, on a keyboard that
