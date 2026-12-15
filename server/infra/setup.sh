@@ -79,7 +79,7 @@ JSON
 gcloud storage buckets update "gs://${BUCKET}" --project="${PROJECT_ID}" --lifecycle-file="${lifecycle}"
 rm -f "${lifecycle}"
 
-say "Firestore in Native mode, with a TTL on uploadCounts.expireAt, shares.expiresAt, versions.expiresAt, watchers.expiresAt and hooks.expiresAt"
+say "Firestore in Native mode, with a TTL on uploadCounts.expireAt, shares.expiresAt, versions.expiresAt, watchers.expiresAt and hooks.expiresAt, and an index on watchers.uid"
 if gcloud firestore databases describe --database='(default)' --project="${PROJECT_ID}" >/dev/null 2>&1; then
   echo "already there"
 else
@@ -116,6 +116,14 @@ gcloud firestore fields ttls update expiresAt \
 gcloud firestore fields ttls update expiresAt \
   --collection-group=hooks \
   --enable-ttl \
+  --project="${PROJECT_ID}" \
+  --async || true
+# The watching list asks across every link's watchers at once — a collection-group query, which Firestore answers
+# only with a single-field index made at collection-group scope: the automatic ones cover one collection at a time.
+# Without it, `GET /me/watching` says nothing.
+gcloud firestore indexes fields update uid \
+  --collection-group=watchers \
+  --index \
   --project="${PROJECT_ID}" \
   --async || true
 # The team diagram is one JSON string and must not be indexed field-by-field (Firestore allows at most 40,000 index

@@ -28,7 +28,9 @@ asks for a Firebase sign-in from the link's own Workspace: with no token, a bare
 nothing was kept under; a token that is not one or has run out is 401; a sign-in from another Workspace is
 403 `team`; and the channels are the owner's alone. Each version, watcher doc and channel doc is given the expiry its link had at its own
 moment, and the Firestore setup turns the TTL policy on `versions.expiresAt`, `watchers.expiresAt` and
-`hooks.expiresAt`, so a history goes away when its link does.
+`hooks.expiresAt`, so a history goes away when its link does. The watching list asks across every link's watchers at
+once, so the setup also makes an index for `watchers.uid` — run `server/infra/setup.sh` again on a project that
+already exists to have it made.
 
 ## What it refuses
 
