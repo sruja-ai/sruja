@@ -307,6 +307,52 @@ export async function removeChannel(what: { id: string; n: number; hooks: TeamHo
   say(heard.ok ? { ...what.hooks, list: heard.value, trouble: null } : { ...what.hooks, trouble: whyNot(heard.reason, 'publish') })
 }
 
+/** The URL Copy link puts on the clipboard for the active mode, or null when that mode has no link yet. */
+export function activeUrlOf(sheet: Pick<Sheet, 'mode' | 'link' | 'team'>): string | null {
+  return sheet.mode === 'team' ? (sheet.team?.url ?? null) : (sheet.link?.url ?? null)
+}
+
+/** Updates the sheet after a team link is made, keeping any existing public link untouched. */
+export function madeTeamSheet(sheet: Sheet, own: TeamPublish): Sheet {
+  return { ...sheet, doing: 'nothing', team: own, hooks: emptyHooks(), trouble: null }
+}
+
+/** Stops the active mode's link (team or public) without touching the other mode's link. */
+export async function stopActiveShare(
+  what: { mode: 'link' | 'team'; diagramId: string; teamId: string | null },
+  apply: (update: (sheet: Sheet) => Sheet) => void,
+  onTeamStopped?: () => void,
+  storage: StorageLike = pageStorage(),
+): Promise<void> {
+  if (what.mode === 'team') {
+    if (!what.teamId) return
+    apply((sheet) => ({ ...sheet, doing: 'ending', stopping: false, trouble: null }))
+    const token = await firebaseAuth().idToken()
+    if (!token) {
+      apply((sheet) => ({ ...sheet, doing: 'nothing', trouble: SIGN_IN_FIRST }))
+      return
+    }
+    const ended = await endTeamShare(what.teamId, token)
+    if (!ended.ok) {
+      apply((sheet) => ({
+        ...sheet,
+        doing: 'nothing',
+        trouble: ended.reason === 'word' ? 'Your sign-in is too old for a team link. Sign in again, then try once more.' : whyNot(ended.reason, 'stop'),
+      }))
+      return
+    }
+    forgetOrigin(what.diagramId, storage)
+    onTeamStopped?.()
+    apply((sheet) => ({ ...sheet, doing: 'nothing', team: undefined, hooks: undefined, copying: 'idle' }))
+    return
+  }
+  apply((sheet) => ({ ...sheet, doing: 'ending', stopping: false, trouble: null }))
+  const ended = await useDiagrams.getState().stopSharing()
+  apply((sheet) =>
+    ended.ok ? { ...sheet, doing: 'nothing', link: null, copying: 'idle' } : { ...sheet, doing: 'nothing', trouble: whyNot(ended.reason, 'stop') },
+  )
+}
+
 export function ShareDialog() {
   const open = useUi((state) => state.sharing)
   // Each time it opens, it starts again from what is known now.
@@ -538,7 +584,9 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
             )}
             {sheet.stopping ? (
               <p className="share__note" role="status">
-                Stop this link? Anyone who has it will no longer be able to open the diagram.
+                {isTeam
+                  ? 'Stop this team link? Teammates and watchers will no longer be able to open it.'
+                  : 'Stop this link? Anyone who has it will no longer be able to open the diagram.'}
               </p>
             ) : (
               !isTeam && (
@@ -778,39 +826,13 @@ function ShareForm() {
     )
   }
 
-  const stop = async () => {
-    if (mode === 'team') {
-      const id = teamId.current
-      if (!id) return
-      setSheet((sheet) => ({ ...sheet, doing: 'ending', stopping: false, trouble: null }))
-      const token = await firebaseAuth().idToken()
-      if (!token) {
-        setSheet((sheet) => ({ ...sheet, doing: 'nothing', trouble: SIGN_IN_FIRST }))
-        return
-      }
-      const ended = await endTeamShare(id, token)
-      if (!ended.ok) {
-        setSheet((sheet) => ({
-          ...sheet,
-          doing: 'nothing',
-          trouble: ended.reason === 'word' ? 'Your sign-in is too old for a team link. Sign in again, then try once more.' : whyNot(ended.reason, 'stop'),
-        }))
-        return
-      }
-      forgetOrigin(diagram.current)
+  const stop = () =>
+    stopActiveShare({ mode, diagramId: diagram.current, teamId: teamId.current }, setSheet, () => {
       teamId.current = null
-      setSheet((sheet) => ({ ...sheet, doing: 'nothing', team: undefined, hooks: undefined, copying: 'idle' }))
-      return
-    }
-    setSheet((sheet) => ({ ...sheet, doing: 'ending', stopping: false, trouble: null }))
-    const ended = await useDiagrams.getState().stopSharing()
-    setSheet((sheet) =>
-      ended.ok ? { ...sheet, doing: 'nothing', link: null, copying: 'idle' } : { ...sheet, doing: 'nothing', trouble: whyNot(ended.reason, 'stop') },
-    )
-  }
+    })
 
   const copy = async () => {
-    const url = mode === 'team' ? sheet.team?.url : sheet.link?.url
+    const url = activeUrlOf({ mode, link: sheet.link, team: sheet.team })
     if (!url) return
     const ok = await copyText(url)
     setSheet((sheet) => ({ ...sheet, copying: ok ? 'copied' : 'refused' }))
@@ -857,14 +879,7 @@ function ShareForm() {
         note: '',
         summary: null,
       }
-      setSheet((sheet) => ({
-        ...sheet,
-        doing: 'nothing',
-        team: own,
-        // The channels block is there from the first moment, whatever the fetch that follows hears back.
-        hooks: emptyHooks(),
-        trouble: null,
-      }))
+      setSheet((sheet) => madeTeamSheet(sheet, own))
       // The channels block shows with the link: what channels it has is heard now, once.
       void loadTeamHooks(id, onHooks)
       return

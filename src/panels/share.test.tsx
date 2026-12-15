@@ -1,18 +1,18 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
-import { firebaseAuthIs } from '../io/firebaseAuth.ts'
+import { firebaseAuth, firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { AuthApi } from '../io/firebaseAuth.ts'
 import { shareFetchIs, shareServiceIs } from '../io/share.ts'
 import type { StorageLike } from '../io/storage.ts'
 import { createDiagramsState, useDiagrams } from '../state/diagrams.ts'
-import { TEAM_LINKS_KEY, originOf, restoredTeamState, setTeamLinkRecord, teamLinkRecordOf } from '../state/teamLinks.ts'
+import { TEAM_LINKS_KEY, originOf, restoredTeamState, setOrigin, setTeamLinkRecord, teamLinkRecordOf } from '../state/teamLinks.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 // The sheet is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
-import { ShareSheet, withAuth, publishTeamUpdate, reloadLatestTeam, loadTeamHooks, addChannel, removeChannel, testChannel } from './ShareDialog.tsx'
+import { ShareSheet, activeUrlOf, madeTeamSheet, stopActiveShare, withAuth, publishTeamUpdate, reloadLatestTeam, loadTeamHooks, addChannel, removeChannel, testChannel } from './ShareDialog.tsx'
 import type { ShareSheet as Sheet, TeamHooks } from './share.ts'
 import { worksUntil } from './share.ts'
 
@@ -384,13 +384,87 @@ describe('keeping public and team links apart in the sheet', () => {
     ])
   })
 
-  it('copies and stops the active mode link, and makeTeam does not overwrite the public link', () => {
-    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
+  it('says teammates and watchers lose a stopped team link', () => {
+    const html = inTeamMode({ team: TEAM_LINK, stopping: true })
 
-    expect(dialog).toMatch(/mode === 'team' \? sheet\.team\?\.url : sheet\.link\?\.url/)
-    expect(dialog).toMatch(/endTeamShare\(id, token\)/)
-    expect(dialog).toMatch(/forgetOrigin\(diagram\.current\)/)
-    expect(dialog).not.toMatch(/link: \{ url: own\.url, until: made\.value\.expiresAt, changed: false \}/)
+    expect(words(html)).toContain('Stop this team link? Teammates and watchers will no longer be able to open it.')
+  })
+
+  it('picks the active URL for Copy link and keeps the public link when a team link is made', () => {
+    const both: Sheet = { ...standing, canTeam: true, teamReady: true, mode: 'team', link: publicLink, team: TEAM_LINK }
+    expect(activeUrlOf(both)).toBe(TEAM_URL)
+    expect(activeUrlOf({ ...both, mode: 'link' })).toBe(LINK)
+    expect(activeUrlOf({ ...standing, mode: 'team', link: publicLink })).toBeNull()
+
+    const afterMake = madeTeamSheet({ ...standing, mode: 'team', link: publicLink }, TEAM_LINK)
+    expect(afterMake.link).toEqual(publicLink)
+    expect(afterMake.team).toEqual(TEAM_LINK)
+  })
+
+  it('stops only the team link in team mode, and only the public link in Anyone mode', async () => {
+    const entries = new Map<string, string>()
+    const mem: StorageLike = {
+      getItem: (key) => entries.get(key) ?? null,
+      setItem: (key, value) => void entries.set(key, value),
+      removeItem: (key) => void entries.delete(key),
+    }
+    const previousAuth = firebaseAuth()
+    shareServiceIs('https://share.example')
+    firebaseAuthIs({
+      available: true,
+      async signInWithGoogle() {
+        return null
+      },
+      async signOut() {},
+      current: () => ({ uid: 'user-1', email: 'a@example.com', hd: 'example.com' }),
+      async idToken() {
+        return 'a-token'
+      },
+      whenChanged: () => () => {},
+    })
+    const deleted: string[] = []
+    shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === 'DELETE') deleted.push(String(url))
+      return new Response(null, { status: 204 })
+    }) as unknown as typeof fetch)
+
+    try {
+      setOrigin('diag-1', { share: TEAM_ID, version: 1 }, mem)
+      let current: Sheet = { ...standing, canTeam: true, teamReady: true, mode: 'team', link: publicLink, team: TEAM_LINK, hooks: { list: [], adding: false, url: '', trouble: null } }
+      let clearedTeam = false
+      await stopActiveShare(
+        { mode: 'team', diagramId: 'diag-1', teamId: TEAM_ID },
+        (update) => {
+          current = update(current)
+        },
+        () => {
+          clearedTeam = true
+        },
+        mem,
+      )
+
+      expect(deleted).toEqual([`https://share.example/s/${TEAM_ID}`])
+      expect(clearedTeam).toBe(true)
+      expect(originOf('diag-1', mem)).toBeNull()
+      expect(current.team).toBeUndefined()
+      expect(current.hooks).toBeUndefined()
+      expect(current.link).toEqual(publicLink)
+
+      const stopPublic = vi.spyOn(useDiagrams.getState(), 'stopSharing').mockResolvedValue({ ok: true })
+      current = { ...standing, mode: 'link', link: publicLink, team: TEAM_LINK }
+      await stopActiveShare({ mode: 'link', diagramId: 'diag-1', teamId: TEAM_ID }, (update) => {
+        current = update(current)
+      })
+
+      expect(stopPublic).toHaveBeenCalledOnce()
+      expect(current.link).toBeNull()
+      expect(current.team).toEqual(TEAM_LINK)
+    } finally {
+      vi.restoreAllMocks()
+      firebaseAuthIs(previousAuth)
+      shareServiceIs(null)
+      shareFetchIs(fetch)
+    }
   })
 })
 
