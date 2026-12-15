@@ -2,6 +2,7 @@ import type { Viewport } from '@xyflow/react'
 import { useCallback, useEffect, useRef } from 'react'
 import { downloadDiagram } from '../io/importExport.ts'
 import { storedDiagram, upsert } from '../io/diagrams.ts'
+import { guardTree } from './diagrams.ts'
 import { DEFAULT_VIEWPORT, NOT_KEPT, loadSaved, pageStorage, saveSaved } from '../io/storage.ts'
 import type { Prefs, Saved, StorageLike } from '../io/storage.ts'
 import type { Model } from '../model/types.ts'
@@ -40,6 +41,19 @@ export function saveOpen(latest: { model: Model; viewport: Viewport | null; pref
   // The systems stand as they were kept here; what the open diagram's place in them is comes with the store's own wiring.
   const base: Saved = kept ? { ...kept, open: id, prefs } : { version: 3, open: id, prefs, diagrams: [], systems: {} }
   const saved = upsert(base, current)
+  // A save that would leave a tree that does not stand (a block gone that a diagram is the inside
+  // of, until the change makes deleting it ask) is not written: what is kept stays as it was, so
+  // nothing else is lost with it.
+  const guarded = guardTree(saved)
+  if (guarded === null) {
+    const ui = useUi.getState()
+    ui.setSaved('unsaved')
+    ui.toast('error', NOT_KEPT, {
+      action: { label: 'Download it', run: () => downloadDiagram(useDiagram.getState().model, useDiagrams.getState().name) },
+      stays: true,
+    })
+    return
+  }
 
   const ui = useUi.getState()
   // Panning, zooming and preferences are saved too, but quietly: only a change to the diagram, or which one is open,
@@ -48,7 +62,7 @@ export function saveOpen(latest: { model: Model; viewport: Viewport | null; pref
   if (shown !== lastSaved) ui.setSaved('saving')
   lastSaved = shown
 
-  if (saveSaved(saved, storage)) {
+  if (saveSaved(guarded, storage)) {
     // Everything on screen is kept now, so a message still on show that says otherwise is taken away.
     const told = ui.toasts.find(isNotKept)
     if (told) ui.dismissToast(told.id)

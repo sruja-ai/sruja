@@ -22,6 +22,7 @@ import {
   newSystem,
   storedDiagram,
   summariesOf,
+  systemsCovering,
   uniqueDiagramName,
   unlinked,
   upsert,
@@ -294,6 +295,7 @@ export function guardTree(saved: Saved): Saved | null {
   const problems = treeProblems(saved)
   if (problems.length === 0) return saved
   console.error('A change would have left the diagrams in a state that cannot be kept, so it was refused.', problems.map((problem) => problem.detail).join(' '))
+  useUi.getState().toast('error', 'That change would have left the diagrams in a state that cannot be kept, so it was not saved.')
   return null
 }
 
@@ -348,16 +350,12 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
     const root = diagrams.find((own) => own.id === rootId)
     systems[rootId] = { id: rootId, name: root?.name ?? rootId, rootDiagramId: rootId, createdAt: now, updatedAt: now }
   }
+  // The old opens field stays beside the new parents: recorded scenario steps still read it.
   return {
     diagrams: diagrams.map((diagram) => ({
       ...diagram,
       systemId: rootOf.get(diagram.id)!,
       parent: parentByDiagram.get(diagram.id) ?? null,
-      model: { ...diagram.model, nodes: diagram.model.nodes.map((node) => {
-        if (!('opens' in node)) return node
-        const { opens: _gone, ...rest } = node as typeof node & { opens?: unknown }
-        return rest
-      }) },
     })),
     systems,
   }
@@ -481,7 +479,7 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
     const followed = followedDiagrams(linked)
     return JSON.stringify({
       version: 2,
-      systems: Object.values(saved.systems).filter((system) => followed.some((diagram) => diagram.systemId === system.id)),
+      systems: systemsCovering(followed, Object.values(saved.systems)),
       diagrams: followed.map(({ id, name, systemId, parent, model }) => ({ id, name, systemId, parent, model })),
     })
   }
@@ -519,7 +517,8 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
     const carries = (result.systems?.length ?? 0) > 0
     const arranged = carries
       ? {
-          diagrams: fresh.map((diagram) => ({ ...diagram, systemId: diagram.systemId })),
+          // The system's id and the diagrams' places move to the ids this browser gave, exactly together.
+          diagrams: fresh.map((diagram) => ({ ...diagram, systemId: ids.get(diagram.systemId) ?? diagram.systemId })),
           systems: Object.fromEntries((result.systems ?? []).map((system) => [ids.get(system.id) ?? system.id, { ...system, id: ids.get(system.id) ?? system.id, rootDiagramId: ids.get(system.rootDiagramId) ?? system.rootDiagramId }])),
         }
       : intoSystems(fresh)
@@ -788,12 +787,22 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
           }
         }
       }
+      // The names of the moved tree stand alone in the system they join, as any diagram's must.
+      const taken = saved.diagrams.filter((diagram) => !moving.includes(diagram.id) && diagram.systemId === parent.systemId).map((diagram) => diagram.name)
+      const names = new Map<string, string>()
+      for (const id of moving) {
+        const diagram = saved.diagrams.find((own) => own.id === id)
+        if (diagram === undefined) continue
+        const name = uniqueNameInSystem(diagram.name, taken)
+        names.set(id, name)
+        taken.push(name)
+      }
       const next: Saved = {
         ...saved,
         systems,
         diagrams: saved.diagrams.map((diagram) => {
-          if (diagram.id === child.id) return { ...diagram, systemId: parent.systemId, parent: { diagramId: parentDiagramId, blockId } }
-          if (moving.includes(diagram.id)) return { ...diagram, systemId: parent.systemId }
+          if (diagram.id === child.id) return { ...diagram, systemId: parent.systemId, parent: { diagramId: parentDiagramId, blockId }, ...(names.get(diagram.id) !== undefined ? { name: names.get(diagram.id)! } : {}) }
+          if (moving.includes(diagram.id)) return { ...diagram, systemId: parent.systemId, ...(names.get(diagram.id) !== undefined ? { name: names.get(diagram.id)! } : {}) }
           return diagram
         }),
       }
@@ -820,16 +829,22 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
       }
       const home = saved.diagrams.find((own) => own.id === from.id)
       const id = newDiagramId()
-      const started = detailStart(diagram.model, blockId, from.id, diagram.packs, { around: withAround })
+      // The old opens field is written too, beside the parent the child keeps: recorded scenario
+      // steps read it, until the reading changes in a later change. It is a change to this diagram
+      // like any other, so it can be taken back.
+      diagram.updateBlock(blockId, { opens: id })
+      // Settled again, so what is kept holds the link just written, beside the child that carries its parent.
+      const savedWithLink = settled()
+      const started = detailStart(useDiagram.getState().model, blockId, from.id, diagram.packs, { around: withAround })
       // The new diagram is the inside of this block of this diagram: that is the whole of the link, so a link can
       // never point anywhere else (the change, systems).
       const made = storedDiagram(started, DEFAULT_VIEWPORT, {
         id,
-        name: uniqueDiagramName(saved, name.trim() || block.name),
+        name: uniqueDiagramName(savedWithLink, name.trim() || block.name),
         systemId: home?.systemId ?? '',
         parent: { diagramId: from.id, blockId },
       })
-      await show(started, made, upsert(saved, made), { trail: [...from.trail, { diagram: from.id, name: from.name, block: blockId }], whole: true })
+      await show(started, made, upsert(savedWithLink, made), { trail: [...from.trail, { diagram: from.id, name: from.name, block: blockId }], whole: true })
     },
 
     move: async (nodeIds, name) => {
@@ -993,7 +1008,8 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
 
     saveAs: () => {
       const saved = settled()
-      downloadDiagrams(followedDiagrams(linkedDiagrams(saved, current().id)), current().name, Object.values(saved.systems))
+      const linked = linkedDiagrams(saved, current().id)
+      downloadDiagrams(followedDiagrams(linked), current().name, systemsCovering(linked, Object.values(saved.systems)))
     },
 
     openRemote: async (providerId) => {
@@ -1016,7 +1032,8 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
       if (!provider) return false
       const { id, name } = current()
       const saved = settled()
-      const text = bundleText(followedDiagrams(linkedDiagrams(saved, id)), Object.values(saved.systems))
+      const linked = linkedDiagrams(saved, id)
+      const text = bundleText(followedDiagrams(linked), systemsCovering(linked, Object.values(saved.systems)))
       const suggested = options?.filename?.trim() || fileStem(name)
       const saveOptions: SaveAsOptions = {}
       if (options?.pickFolder !== undefined) saveOptions.pickFolder = options.pickFolder
@@ -1057,7 +1074,8 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
             useUi.getState().toast('info', `${label} is not set up on this page, so the diagram was downloaded instead.`)
             return true
           }
-          const text = bundleText(followedDiagrams(linkedDiagrams(saved, linked.owner)), Object.values(saved.systems))
+          const ownerLinked = linkedDiagrams(saved, linked.owner)
+          const text = bundleText(followedDiagrams(ownerLinked), systemsCovering(ownerLinked, Object.values(saved.systems)))
           const written = await provider.save(linked.ref, text, nextForce)
           if (!written.ok) {
             if (written.problem === 'gone') {

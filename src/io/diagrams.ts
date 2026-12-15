@@ -101,6 +101,11 @@ export function newSystem(saved: Saved, packs: Model['packs'], name?: string): {
   return { saved: upsert({ ...saved, systems: { ...saved.systems, [systemId]: system } }, diagram), system, diagram }
 }
 
+/** The systems any of these diagrams belong to, in the order they are kept. A system none of them holds is not carried. */
+export function systemsCovering(diagrams: readonly StoredDiagram[], systems: readonly SystemRecord[]): SystemRecord[] {
+  return systems.filter((system) => diagrams.some((diagram) => diagram.systemId === system.id))
+}
+
 /** The name asked for, with " (2)", " (3)" and so on added until no other diagram has it. */
 export function uniqueDiagramName(saved: Saved, wanted: string, exceptId?: string): string {
   const name = wanted.trim() || UNTITLED_DIAGRAM

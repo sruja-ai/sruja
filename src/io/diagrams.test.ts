@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { model, node } from '../testing/fixtures.ts'
+import { model, node, systemRecord } from '../testing/fixtures.ts'
 import { DEFAULT_VIEWPORT } from './storage.ts'
 import type { Saved, StoredDiagram } from './storage.ts'
-import { duplicated, linkedDiagrams, openOf, reidentified, renamed, storedDiagram, summariesOf, unlinked, uniqueDiagramName, upsert, viewToShow, without } from './diagrams.ts'
+import { duplicated, linkedDiagrams, openOf, reidentified, renamed, storedDiagram, summariesOf, systemsCovering, unlinked, uniqueDiagramName, upsert, viewToShow, without } from './diagrams.ts'
 
 const orders: StoredDiagram = { id: 'd1', name: 'Orders', model: model([node('svc1', 'service')]), viewport: { x: 120, y: -40, zoom: 0.75 }, savedAt: 10, systemId: '', parent: null }
 const lake: StoredDiagram = { id: 'd2', name: 'Data lake', model: model([node('db1', 'database')]), viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 20, systemId: '', parent: null }
@@ -87,6 +87,19 @@ describe('the diagrams kept in this browser', () => {
     expect(uniqueDiagramName(saved, 'Data lake')).toBe('Data lake (2)')
     expect(uniqueDiagramName(saved, 'Orders', 'd1')).toBe('Orders')
     expect(uniqueDiagramName(saved, '   ')).toBe('Untitled diagram')
+  })
+})
+
+describe('the systems a bundle carries', () => {
+  it('carries only the systems the diagrams belong to, and not the rest of the browser', () => {
+    const kept = systemsCovering(
+      [{ ...orders, systemId: 's1', parent: null }],
+      [
+        systemRecord('s1', 'Orders system', 'd1'),
+        systemRecord('s2', 'Chat system', 'zz'),
+      ],
+    )
+    expect(kept.map((system) => system.id)).toEqual(['s1'])
   })
 })
 

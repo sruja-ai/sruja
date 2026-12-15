@@ -87,13 +87,13 @@ describe('the migration into systems', () => {
     expect(report.dropped).toEqual([])
   })
 
-  it('takes the old opens field off every block', () => {
+  it('keeps the old opens field beside the new parents, so recorded scenario steps still find their way in', () => {
     const a = stored('a', 'A', [link('x', 'service', 'b')])
     const b = stored('b', 'B', [node('y', 'service')])
 
     const { saved } = migrateToSystems(savedV2([a, b]))
 
-    for (const diagram of saved.diagrams) for (const one of diagram.model.nodes) expect('opens' in one).toBe(false)
+    expect(saved.diagrams.find((one) => one.id === 'a')?.model.nodes[0]?.opens).toBe('b')
   })
 
   it('gives a diagram that opens nothing a system of its own, and says so in the report', () => {

@@ -14,8 +14,8 @@ import { childOfBlock, descendantIds, treeProblems } from '../io/systems.ts'
 import { guardTree } from './diagrams.ts'
 import { useUi } from './ui.ts'
 import { createDiagramsState, diagramsWithLive, useDiagrams, useDiagramStorage } from './diagrams.ts'
-import { createInitialState, useDiagram } from './store.ts'
 import { saveOpen } from './saving.ts'
+import { createInitialState, useDiagram } from './store.ts'
 import { keepUndo, useUndoStorage } from './undoKeeper.ts'
 
 function fakeStorage(): StorageLike {
@@ -603,7 +603,8 @@ describe('a file that holds several diagrams', () => {
     const inside = savedNow().diagrams.find((diagram) => diagram.name === 'Detail')!
     expect(inside.parent).toEqual({ diagramId: importedDiagram.id, blockId: 'svc1' })
     expect(inside.systemId).toBe(importedDiagram.systemId)
-    expect(useDiagram.getState().model.nodes[0]?.opens).toBeUndefined()
+    // The old field comes along, re-pointed to the ids this browser gave, so recorded steps still read it.
+    expect(useDiagram.getState().model.nodes[0]?.opens).toBe(inside.id)
 
     expect(await now().openFrom('svc1')).toBe(true)
     expect(now().name).toBe('Detail')
@@ -939,7 +940,7 @@ describe('systems of diagrams', () => {
     expect(now().id).toBe(root.id)
   })
 
-  it('hangs the diagram a zoom makes under the block zoomed into, in the same system, with no opens written', async () => {
+  it('hangs the diagram a zoom makes under the block zoomed into, in the same system, with the old field beside the parent', async () => {
     seed('s1', 'Orders system', ['svc1'])
     await now().adopt({ id: 's1', name: 'Orders system', viewport: null, listing: summariesOf(savedNow()) })
     await useDiagram.getState().open(savedNow().diagrams[0]!.model)
@@ -952,7 +953,8 @@ describe('systems of diagrams', () => {
     expect(child.systemId).toBe('s1')
     expect(child.parent).toEqual({ diagramId: 's1', blockId: 'svc1' })
     expect(child.name).toBe('Svc one, inside')
-    for (const diagram of kept.diagrams) for (const one of diagram.model.nodes) expect('opens' in one).toBe(false)
+    // The old field is written beside the parent, so recorded scenario steps still find their way in.
+    expect(kept.diagrams.find((diagram) => diagram.id === 's1')?.model.nodes[0]?.opens).toBe(child.id)
     expect(now().id).toBe(child.id)
     // The way back remembers the block that was zoomed into.
     expect(now().trail).toEqual([{ diagram: 's1', name: 'Orders system', block: 'svc1' }])
@@ -1065,7 +1067,8 @@ describe('systems of diagrams', () => {
     expect(inside.parent).toEqual({ diagramId: top.id, blockId: 'x' })
     expect(inside.systemId).toBe(top.systemId)
     expect(kept.systems[top.systemId]?.rootDiagramId).toBe(top.id)
-    for (const diagram of kept.diagrams) for (const one of diagram.model.nodes) expect('opens' in one).toBe(false)
+    // The old field comes along re-pointed, so recorded scenario steps still read it.
+    expect(top.model.nodes[0]?.opens).toBe(inside.id)
   })
 
   it('keeps a diagram\'s place in its tree when what is on screen is written over what is kept', async () => {
@@ -1114,6 +1117,85 @@ describe('systems of diagrams', () => {
     expect(moved.systemId).toBe('s1')
     expect(kept.systems[lone.systemId]).toBeUndefined()
     expect(treeProblems(kept)).toEqual([])
+  })
+
+  it('keeps what is saved when the autosave would leave a tree that does not stand', async () => {
+    seed('s1', 'Orders system', ['svc1'])
+    await now().adopt({ id: 's1', name: 'Orders system', viewport: null, listing: summariesOf(savedNow()) })
+    await useDiagram.getState().open(savedNow().diagrams[0]!.model)
+    await now().startDetail('svc1', 'Svc one, inside', false)
+    await now().back()
+    const before = savedNow()
+    // The block someone zoomed into is deleted on screen, as the Delete key does.
+    await useDiagram.getState().removeElements(['svc1'], [])
+
+    saveOpen({ model: useDiagram.getState().model, viewport: null, prefs: {} }, storage)
+
+    // The save that does not stand is not written: what was kept stays exactly as it was.
+    expect(savedNow()).toEqual(before)
+    expect(treeProblems(savedNow())).toEqual([])
+  })
+
+
+
+  it('keeps the tree of a file whose system is named after its top diagram, under the ids this browser gives', async () => {
+    const sys = systemRecord('d1', 'Orders system', 'd1')
+    const text = JSON.stringify({
+      version: 2,
+      systems: [sys],
+      diagrams: [
+        { id: 'd1', name: 'Orders', systemId: 'd1', parent: null, model: model([{ ...node('svc1', 'service'), opens: 'd2' }]) },
+        { id: 'd2', name: 'Orders inside', systemId: 'd1', parent: { diagramId: 'd1', blockId: 'svc1' }, model: model([node('db1', 'database')]) },
+      ],
+    })
+    const file = { name: 'orders.json', text: async () => text } as unknown as File
+
+    expect(await now().importFile(file)).toBe(true)
+
+    const kept = savedNow()
+    expect(treeProblems(kept)).toEqual([])
+    const root = kept.diagrams.find((diagram) => diagram.name === 'Orders')!
+    const inside = kept.diagrams.find((diagram) => diagram.name === 'Orders inside')!
+    expect(inside.systemId).toBe(root.systemId)
+    expect(inside.parent?.diagramId).toBe(root.id)
+    expect(kept.systems[root.systemId]?.rootDiagramId).toBe(root.id)
+  })
+
+  it('makes the names of a tree moved under a block stand alone in the system it joins', async () => {
+    seed('s1', 'Orders system', ['svc1', 'svc2'])
+    await now().adopt({ id: 's1', name: 'Orders system', viewport: null, listing: summariesOf(savedNow()) })
+    // The system's root is renamed to match a diagram that stands alone, so the move collides by name.
+    await now().rename('Lone B', 's1')
+    await now().importModel(model([node('x1', 'service')]), 'Lone A')
+    const first = savedNow().diagrams.find((diagram) => diagram.name === 'Lone A')!
+    await now().importModel(model([node('x2', 'service')]), 'Lone B')
+    const second = savedNow().diagrams.find((diagram) => diagram.name === 'Lone B' && diagram.id !== 's1')!
+
+    await now().setChildBlock(first.id, 's1', 'svc1')
+    await now().setChildBlock(second.id, 's1', 'svc2')
+
+    const kept = savedNow()
+    expect(treeProblems(kept)).toEqual([])
+    const moved = kept.diagrams.filter((diagram) => diagram.parent?.diagramId === 's1')
+    expect(moved).toHaveLength(2)
+    expect(new Set(moved.map((diagram) => diagram.name.toLowerCase())).size).toBe(moved.length)
+    expect(moved.map((diagram) => diagram.name).sort()).toEqual(['Lone A', 'Lone B (2)'])
+    expect(moved.every((diagram) => diagram.systemId === 's1')).toBe(true)
+  })
+
+  it('says so, out loud, when a change is refused for leaving a tree that does not stand', async () => {
+    seed('s1', 'Orders system', ['svc1'])
+    await now().adopt({ id: 's1', name: 'Orders system', viewport: null, listing: summariesOf(savedNow()) })
+    await now().importModel(model([node('x1', 'service')]), 'Lone')
+    const lone = savedNow().diagrams.find((diagram) => diagram.name === 'Lone')!
+    const told = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+
+    // A move under a block the parent diagram does not have cannot stand.
+    await now().setChildBlock(lone.id, 's1', 'nope')
+
+    told.mockRestore()
+    expect(useUi.getState().toasts.some((toast) => toast.message.includes('was not saved'))).toBe(true)
+    expect(savedNow().diagrams.find((diagram) => diagram.id === lone.id)?.parent).toBeNull()
   })
 
   it('refuses to keep a tree that does not stand, and says so', () => {

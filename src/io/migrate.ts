@@ -163,14 +163,9 @@ export function migrateToSystems(previous: SavedV2): { saved: Saved; report: Mig
   const diagrams = previous.diagrams
   const { parentByDiagram, dropped } = resolveOpens(diagrams)
 
-  // The old field has said its say; off every block it comes (the change, step 6).
-  const bare = diagrams.map((diagram) => ({
-    ...diagram,
-    model: { ...diagram.model, nodes: diagram.model.nodes.map((node) => {
-      const { opens: _gone, ...rest } = node as typeof node & { opens?: unknown }
-      return rest
-    }) },
-  }))
+  // The old field stays beside the new parents for now: recorded scenario steps still read it, and
+  // it comes off with the rest of the opens reading in a later change (the change, step 6, deferred).
+  const bare = diagrams
 
   // One system per diagram nothing opens, named after it; the system keeps the id of its root, so a second run of the
   // same store gives the same ids.
