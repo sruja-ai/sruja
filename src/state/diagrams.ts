@@ -130,8 +130,11 @@ export type DiagramsState = Start & {
   updateStoredModel: (id: string, model: Model) => void
   /** Opens a diagram as a new one among the saved ones. */
   importModel: (model: Model, name: string) => Promise<void>
-  /** Opens a multi-diagram bundle (such as a multi-level example), optionally replacing an empty untitled diagram in place. */
-  openBundle: (entries: readonly { id: string; name: string; model: Model }[], options?: { replaceId?: string }) => Promise<void>
+  /** Opens a multi-diagram bundle (such as a multi-level example), optionally replacing an empty untitled diagram in place. A bundle written with systems carries them and each diagram's place. */
+  openBundle: (
+    entries: readonly { id: string; name: string; model: Model; systemId?: string; parent?: { diagramId: string; blockId: string } | null }[],
+    options?: { replaceId?: string; systems?: readonly SystemRecord[] },
+  ) => Promise<void>
   /** Reads a .json file as a diagram, or as several when blocks in one open another. Says whether they could be opened. */
   importFile: (file: File) => Promise<boolean>
   /** Offers the open diagram as a file to download, with every diagram its blocks open. */
@@ -467,9 +470,14 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
   // What a downloaded file holds, each diagram with its name: the open diagram, and every diagram its blocks open.
   // A share is put on the service as this, and sealed as it is.
   const sharedText = (): string => {
-    const linked = linkedDiagrams(settled(), current().id)
+    const saved = settled()
+    const linked = linkedDiagrams(saved, current().id)
     const followed = followedDiagrams(linked)
-    return JSON.stringify({ diagrams: followed.map(({ id, name, model }) => ({ id, name, model })) })
+    return JSON.stringify({
+      version: 2,
+      systems: Object.values(saved.systems).filter((system) => followed.some((diagram) => diagram.systemId === system.id)),
+      diagrams: followed.map(({ id, name, systemId, parent, model }) => ({ id, name, systemId, parent, model })),
+    })
   }
 
   /** The same diagrams, with every stand-in and cross-diagram step brought up to date against the others in the set. */
@@ -496,11 +504,19 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
   // what is kept here and the links still hold. The diagrams keep the names they were saved with.
   // A share is put on the service in this shape, so it is opened the same way, from wherever it came.
   async function importMany(result: Extract<ImportResult, { ok: true }>, filename: string, from = ''): Promise<string> {
-    const entries = [{ id: result.id, name: result.name, model: result.model }, ...result.others]
-    const asSaved = entries.map((entry) => storedDiagram(entry.model, DEFAULT_VIEWPORT, { id: entry.id, name: entry.name }))
+    const entries = [{ id: result.id, name: result.name, model: result.model, systemId: result.systems?.length ? result.systems[0]?.id : undefined, parent: null }, ...result.others]
+    const asSaved = entries.map((entry) => storedDiagram(entry.model, DEFAULT_VIEWPORT, { id: entry.id, name: entry.name, systemId: entry.systemId, parent: entry.parent }))
     const ids = new Map(entries.map((entry) => [entry.id, newDiagramId()] as const))
-    // The links between them become the tree of a system, so what is opened stands on its own.
-    const arranged = intoSystems(reidentified(asSaved, ids))
+    const fresh = reidentified(asSaved, ids)
+    // A file written with systems keeps them, under the ids this browser gave; one from before
+    // systems has its tree read out of the opens links between its diagrams.
+    const carries = (result.systems?.length ?? 0) > 0
+    const arranged = carries
+      ? {
+          diagrams: fresh.map((diagram) => ({ ...diagram, systemId: diagram.systemId })),
+          systems: Object.fromEntries((result.systems ?? []).map((system) => [ids.get(system.id) ?? system.id, { ...system, id: ids.get(system.id) ?? system.id, rootDiagramId: ids.get(system.rootDiagramId) ?? system.rootDiagramId }])),
+        }
+      : intoSystems(fresh)
     // Stand-ins in the set follow their originals once every diagram has its new id.
     const linked = followedDiagrams(arranged.diagrams)
     let saved = settled()
@@ -927,9 +943,19 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
 
     openBundle: async (entries, options) => {
       if (entries.length === 0) return
-      const asSaved = entries.map((entry) => storedDiagram(entry.model, DEFAULT_VIEWPORT, { id: entry.id, name: entry.name }))
+      const asSaved = entries.map((entry) => storedDiagram(entry.model, DEFAULT_VIEWPORT, { id: entry.id, name: entry.name, systemId: entry.systemId, parent: entry.parent }))
       const ids = new Map(entries.map((entry, index) => [entry.id, index === 0 && options?.replaceId ? options.replaceId : newDiagramId()] as const))
-      const arranged = intoSystems(reidentified(asSaved, ids))
+      const carries = entries.some((entry) => entry.systemId !== undefined)
+      const arranged = carries
+        ? {
+            diagrams: reidentified(asSaved, ids).map((diagram) => ({ ...diagram, systemId: ids.get(diagram.systemId) ?? diagram.systemId })),
+            systems: Object.fromEntries(
+              (options?.systems ?? [])
+                .map((system) => ({ ...system, id: ids.get(system.id) ?? system.id, rootDiagramId: ids.get(system.rootDiagramId) ?? system.rootDiagramId }))
+                .map((system) => [system.id, system]),
+            ),
+          }
+        : intoSystems(reidentified(asSaved, ids))
       const linked = followedDiagrams(arranged.diagrams)
       let saved = options?.replaceId ? without(settled(), options.replaceId).saved : settled()
       saved = { ...saved, systems: { ...saved.systems, ...arranged.systems } }
@@ -961,7 +987,7 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
 
     saveAs: () => {
       const saved = settled()
-      downloadDiagrams(followedDiagrams(linkedDiagrams(saved, current().id)), current().name)
+      downloadDiagrams(followedDiagrams(linkedDiagrams(saved, current().id)), current().name, Object.values(saved.systems))
     },
 
     openRemote: async (providerId) => {
@@ -983,7 +1009,8 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
       const provider = providerOf(providerId)
       if (!provider) return false
       const { id, name } = current()
-      const text = bundleText(followedDiagrams(linkedDiagrams(settled(), id)))
+      const saved = settled()
+      const text = bundleText(followedDiagrams(linkedDiagrams(saved, id)), Object.values(saved.systems))
       const suggested = options?.filename?.trim() || fileStem(name)
       const saveOptions: SaveAsOptions = {}
       if (options?.pickFolder !== undefined) saveOptions.pickFolder = options.pickFolder
@@ -1024,7 +1051,7 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
             useUi.getState().toast('info', `${label} is not set up on this page, so the diagram was downloaded instead.`)
             return true
           }
-          const text = bundleText(followedDiagrams(linkedDiagrams(saved, linked.owner)))
+          const text = bundleText(followedDiagrams(linkedDiagrams(saved, linked.owner)), Object.values(saved.systems))
           const written = await provider.save(linked.ref, text, nextForce)
           if (!written.ok) {
             if (written.problem === 'gone') {

@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { seal } from '../io/shareCrypto.ts'
 import { shareFetchIs, shareServiceIs, sharedLinkIn } from '../io/share.ts'
 import { shareOf } from '../io/shareRecords.ts'
+import { loadSaved } from '../io/storage.ts'
+import type { StoredDiagram } from '../io/storage.ts'
 import type { StorageLike } from '../io/storage.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { fakeShareService } from '../testing/shareService.ts'
@@ -133,7 +135,13 @@ describe('making a link to the open diagram', () => {
     await now().openShared(sharedLinkIn(new URL(linkOf(made)).hash)!, clear)
 
     expect(now().listing.map((diagram) => diagram.name)).toEqual(['Orders', 'Orders inside'])
-    // Both diagrams arrive, each a system of its own for now; the tree itself travels with the bundle format's next shape.
+    // The tree travels with the share: the inside one hangs from the same block, under new ids.
+    const kept = loadSaved(storage).saved!
+    const orders = kept.diagrams.find((diagram: StoredDiagram) => diagram.name === 'Orders')!
+    const inside = kept.diagrams.find((diagram: StoredDiagram) => diagram.name === 'Orders inside')!
+    expect(inside.parent).toEqual({ diagramId: orders.id, blockId: 'svc1' })
+    expect(inside.systemId).toBe(orders.systemId)
+    expect(kept.systems[orders.systemId]?.rootDiagramId).toBe(orders.id)
   })
 
   it('keeps the same link when the diagram is shared again after a change', async () => {

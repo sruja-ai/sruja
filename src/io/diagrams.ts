@@ -175,6 +175,8 @@ export function reidentified(diagrams: readonly StoredDiagram[], ids: ReadonlyMa
   return diagrams.map((diagram) => ({
     ...diagram,
     id: ids.get(diagram.id) ?? diagram.id,
+    // The place in its system travels with the new ids as well (the change, systems).
+    ...(diagram.parent === null ? {} : { parent: { diagramId: ids.get(diagram.parent.diagramId) ?? diagram.parent.diagramId, blockId: diagram.parent.blockId } }),
     model: {
       ...diagram.model,
       nodes: diagram.model.nodes.map((node) => {
