@@ -5,7 +5,8 @@
  *   SHARE_SERVICE=https://sruja-share-xxxxx-uc.a.run.app node --experimental-strip-types scripts/smoke.ts
  *
  * A check that holds prints a line and the next one runs. A check that does not hold stops the script with a message.
- * One check — a link in a browser — cannot be done here and is listed at the end for a person.
+ * The checks that need a signed-in person — most of the team section, since the script holds no Firebase account —
+ * are listed at the end for a person.
  */
 
 const service = (process.env.SHARE_SERVICE ?? '').replace(/\/$/, '')
@@ -108,6 +109,20 @@ const teamId = 'teamsmoke0000001'
 const noToken = await ask(`/s/${teamId}`)
 holds('a bare get of a team id says none (it does not leak that it is a team link)', noToken.status === 404)
 
+// The head and the history of a team link give the same answer to someone with no sign-in at all: none, like a name
+// nothing was kept under, so neither path says a team link is there.
+const noTokenHead = await ask(`/s/${teamId}/head`)
+holds(
+  'a bare get of a team head says none (it does not leak that it is a team link)',
+  noTokenHead.status === 404 && ((await noTokenHead.json()) as { error: string }).error === 'none',
+)
+
+const noTokenVersions = await ask(`/s/${teamId}/versions`)
+holds(
+  'a bare get of a team history says none (it does not leak that it is a team link)',
+  noTokenVersions.status === 404 && ((await noTokenVersions.json()) as { error: string }).error === 'none',
+)
+
 // A get with a bad token looks like an anonymous get (404). A team put is the path that must refuse the token.
 const badToken = await ask(`/s/${teamId}`, {
   method: 'PUT',
@@ -132,7 +147,15 @@ Still for a person, in a browser:
   2. Make a sealed link under More → Share. Open it in a private window. Bring it up to date. Stop it.
   3. Sign in with a Workspace account. Make a team link (90 days).
   4. Open that team link in another browser signed in to the **same** Workspace. It must open.
-  5. Open it signed in to a **different** Workspace. It must say the team is for one Workspace (403 team).
+  5. Open it signed in to a **different** Workspace. It must say the team is for one Workspace (403 team). From that
+     browser, ask for the head and the history of the link (GET /s/<id>/head, GET /s/<id>/versions) and ask to watch
+     it (PUT /s/<id>/watch). Each must say the same (403 team).
   6. Open it signed out. It must say to sign in, not that the sign-in is too old.
-  7. Stop the team link. The second browser must no longer open it.
+  7. Publish the team link again from a second browser while the first still shows the version before. The first must
+     be told someone published a newer version (409 version), not quietly replace it.
+  8. Sign in as a teammate of the same Workspace who is not the maker, open the link, and offer a channel under
+     **Tell a channel** (PUT /s/<id>/hooks). It must be refused: the channels are the maker's alone (403).
+  9. As the maker, offer a channel on https://evil.example/x. It must be refused: only the incoming-webhook hosts of
+     the named chat services are taken (400).
+ 10. Stop the team link. The second browser must no longer open it.
 `)

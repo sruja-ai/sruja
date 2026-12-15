@@ -17,6 +17,18 @@ GET /health         says the process is up (for Cloud Run)                      
 `ObjectStore` interface. `src/gcsStore.ts` is the bucket, `src/firestoreLimiter.ts` is the count of shares per minute,
 `src/nodeAdapter.ts` and `src/main.ts` put it on Node for Cloud Run. Tests run with `npm test` in this folder.
 
+Team links are the one kind of share the service can read: a link told to a Workspace keeps the diagram itself, so it
+can keep a history. `PUT /s/<name>` publishes a version, and will not replace one it was not shown (the `If-Match`
+header names the version that is live now; otherwise 409 `version`); `GET /s/<name>/head` says which version is live;
+`GET /s/<name>/versions` lists the history with no diagram bodies in it; `GET /s/<name>/versions/<n>` gives one
+version back; `PUT` and `DELETE /s/<name>/watch` follow a link and leave it; `GET /me/watching` lists every live team
+link the person watches; and under `PUT /s/<name>/hooks` the link's owner wires the chat channels a publish is told
+on, taken only from the incoming-webhook hosts of Google Chat, Slack, Teams and Logic Apps. Every one of these paths
+asks for a Firebase sign-in from the link's own Workspace: with no token, a bare read is 404 `none`, like a name
+nothing was kept under; a token that is not one or has run out is 401; a sign-in from another Workspace is
+403 `team`; and the channels are the owner's alone. Each version is given the expiry of its link, and the Firestore
+setup turns the TTL policy on `versions.expiresAt`, so a history goes away when its link does.
+
 ## What it refuses
 
 | When | It answers |

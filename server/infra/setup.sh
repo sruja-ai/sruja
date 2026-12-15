@@ -79,7 +79,7 @@ JSON
 gcloud storage buckets update "gs://${BUCKET}" --project="${PROJECT_ID}" --lifecycle-file="${lifecycle}"
 rm -f "${lifecycle}"
 
-say "Firestore in Native mode, with a TTL on uploadCounts.expireAt and shares.expiresAt"
+say "Firestore in Native mode, with a TTL on uploadCounts.expireAt, shares.expiresAt and versions.expiresAt"
 if gcloud firestore databases describe --database='(default)' --project="${PROJECT_ID}" >/dev/null 2>&1; then
   echo "already there"
 else
@@ -95,6 +95,13 @@ gcloud firestore fields ttls update expireAt \
 # the rate limiter's `expireAt`. A TTL that names a field nobody writes never deletes anything.
 gcloud firestore fields ttls update expiresAt \
   --collection-group=shares \
+  --enable-ttl \
+  --project="${PROJECT_ID}" \
+  --async || true
+# Every kept version of a team link carries the expiry of its link — a version stops when its link stops — so the
+# history goes away with it. The versions live under the link's document, hence the collection group.
+gcloud firestore fields ttls update expiresAt \
+  --collection-group=versions \
   --enable-ttl \
   --project="${PROJECT_ID}" \
   --async || true

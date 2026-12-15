@@ -21,7 +21,7 @@ import type { Hook, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamVersio
  * answer gives back — and how many publishes in a row the channel has missed.
  *
  * `expiresAt` is written as a Timestamp — a string is ignored by the TTL policy and the document would stay forever.
- * The policy watches `expiresAt` on collection `shares` (see `setup.sh`).
+ * The policy watches `expiresAt` on collection `shares` and on the `versions` collection group (see `setup.sh`).
  */
 
 /** One document handle: the only face of `collection().doc()` the store needs. */
@@ -111,8 +111,8 @@ export function shareRecords(db: Firestore | ShareDb): ShareStore {
     },
     async deleteTeam(id) {
       // The history goes first, so the link never outlives its versions. The watchers and the chat channels go with
-      // them: the TTL policy takes only the link doc, never a subcollection, and a watcher doc left behind would put
-      // its person back on a link that is made again under the same id.
+      // them: the TTL policy takes only the docs that carry the expiry — never a watcher or a channel — and a
+      // watcher doc left behind would put its person back on a link that is made again under the same id.
       for (const one of await readVersions(id)) {
         await versionsAt(id).doc(String(one.n)).delete()
       }
@@ -212,7 +212,7 @@ function toVersionData(version: TeamVersion): Record<string, unknown> {
     publishedAt: version.publishedAt,
     publishedBy: version.publishedBy,
     // A version stops with its link: this is copied from the link at publish time, so the service can refuse an
-    // expired version. The TTL policy watches only collection `shares`, never this subcollection.
+    // expired version, and the TTL policy on this collection group takes the history when the link is gone.
     expiresAt: version.expiresAt,
   }
 }
