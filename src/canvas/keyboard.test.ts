@@ -50,4 +50,8 @@ describe('what a key does on the canvas', () => {
       expect(keys).toMatch(/if \(useUi\.getState\(\)\.viewOnly\) return\n\s+const clipboard/)
     })
   })
+
+  it('ignores Ctrl/Cmd+K while presenting or when another sheet is already open', () => {
+    expect(keys).toMatch(/if \(key === 'k'\) \{[\s\S]*?if \(useUi\.getState\(\)\.presenting\) return[\s\S]*?if \(!useUi\.getState\(\)\.searchOpen && aSheetIsOpen\(\)\) return/)
+  })
 })

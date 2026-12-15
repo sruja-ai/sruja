@@ -90,6 +90,10 @@ export type UiState = {
   paletteOpen: boolean
   /** Whether the left panel shows the blocks or the system map. */
   paletteTab: 'blocks' | 'map'
+  /** Whether the system search (`Ctrl/Cmd+K`) is open. */
+  searchOpen: boolean
+  /** Opens or closes the system search (`Ctrl/Cmd+K`). */
+  setSearchOpen: (open: boolean) => void
   /** The tour offered to a newcomer, if one is on. */
   tour: { steps: { id: string; name: string; caption: string }[]; at: number; started: boolean } | null
   /** Whether the tour has already been offered here. */
@@ -160,6 +164,8 @@ export type UiState = {
   removing: { nodes: string[]; edges: string[] } | null
   /** Blocks a change has just moved. The canvas brings them into view when any of them is off screen. */
   showRequest: readonly string[] | null
+  /** A block chosen from search or "Appears in", waiting for the canvas to draw it and bring it into view. */
+  focusRequest: { diagramId: string; blockId: string } | null
   /** The flow open in the Flows tab, and the step chosen there, if any. The canvas shows that step. */
   flowId: string | null
   stepId: string | null
@@ -257,6 +263,7 @@ export type UiState = {
   setLayerFocus: (id: string | null) => void
   setRemoving: (request: { nodes: string[]; edges: string[] } | null) => void
   setShowRequest: (ids: readonly string[] | null) => void
+  setFocusRequest: (request: { diagramId: string; blockId: string } | null) => void
   setFlow: (id: string | null) => void
   setStep: (id: string | null) => void
   setRecording: (on: boolean) => void
@@ -307,6 +314,7 @@ export const useUi = create<UiState>()((set, get) => ({
   linkFrom: null,
   saved: 'idle',
   paletteTab: 'blocks',
+  searchOpen: false,
   tour: null,
   tourOffered: false,
   seenDiagrams: [],
@@ -332,6 +340,7 @@ export const useUi = create<UiState>()((set, get) => ({
   layerFocus: null,
   removing: null,
   showRequest: null,
+  focusRequest: null,
   flowId: null,
   stepId: null,
   recording: false,
@@ -397,6 +406,7 @@ export const useUi = create<UiState>()((set, get) => ({
   setSaved: (saved) => set({ saved }),
   togglePaletteCompact: () => set((state) => ({ paletteCompact: !state.paletteCompact })),
   setPaletteTab: (paletteTab) => set({ paletteTab }),
+  setSearchOpen: (searchOpen) => set((state) => ({ searchOpen: state.presenting ? false : searchOpen })),
   markSeen: (id) => set((state) => (state.seenDiagrams.includes(id) ? state : { seenDiagrams: [...state.seenDiagrams, id] })),
   setPaletteNamesByHand: (paletteNamesByHand) => set({ paletteNamesByHand }),
   noteUsed: (type) => set((state) => ({ recent: [type, ...state.recent.filter((used) => used !== type)].slice(0, RECENT_LIMIT) })),
@@ -425,6 +435,7 @@ export const useUi = create<UiState>()((set, get) => ({
   setLayerFocus: (layerFocus) => set({ layerFocus }),
   setRemoving: (removing) => set({ removing }),
   setShowRequest: (showRequest) => set({ showRequest }),
+  setFocusRequest: (focusRequest) => set({ focusRequest }),
   // Another flow open means no step of the old one is chosen, and nothing is being recorded into it.
   setFlow: (id) => set({ flowId: id, stepId: null, recording: false }),
   setStep: (id) => set({ stepId: id }),

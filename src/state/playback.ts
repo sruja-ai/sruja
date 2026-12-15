@@ -121,6 +121,7 @@ function startTalk(flow: Flow): void {
     exporting: false,
     removing: null,
     morePage: null,
+    searchOpen: false,
   })
 }
 
@@ -344,4 +345,18 @@ export function recordBlock(blockId: string, together = false): void {
   // The new step sets off where the last one did, so the two are one hop each.
   const beforeLast = { id: flow.id, name: flow.name, steps: steps.slice(0, -1) }
   setStep(diagram.addParallelStep(flow.id, last.id, recordedStep(diagram.model, beforeLast, blockId)))
+}
+
+/**
+ * Opens a diagram and chooses a block in it, as a search result or "Appears in" link asks (spec 19, N.3):
+ * the diagram goes on screen, the block is selected, and the canvas brings it into view once drawn.
+ */
+export async function openSearchHit(hit: { diagramId: string; blockId: string }): Promise<void> {
+  const diagrams = useDiagrams.getState()
+  if (hit.diagramId !== diagrams.id) await diagrams.open(hit.diagramId)
+  if (useDiagrams.getState().id !== hit.diagramId) return
+  const model = useDiagram.getState().model
+  if (!model.nodes.some((node) => node.id === hit.blockId)) return
+  useUi.getState().select({ nodes: [hit.blockId] })
+  useUi.getState().setFocusRequest({ diagramId: hit.diagramId, blockId: hit.blockId })
 }

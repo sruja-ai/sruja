@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { factsOf, openQuestionsOf, systemsOf, systemMapOf, topOf } from './systemMap.ts'
+import { factsOf, openQuestionsOf, systemDiagrams, systemsOf, systemMapOf, topOf } from './systemMap.ts'
 import type { StoredDiagram } from './storage.ts'
 import { DEFAULT_VIEWPORT } from './storage.ts'
 import { core } from '../packs/core/manifest.ts'
@@ -78,6 +78,9 @@ describe('the system map', () => {
     expect(map.unlinked.map((row) => row.id)).toEqual(['other'])
     expect(topOf(diagrams, 'child')).toBe('top')
     expect(topOf(diagrams, 'other')).toBe('other')
+    expect(systemDiagrams(diagrams, 'child').map((one) => one.id)).toEqual(['top', 'child'])
+    expect(systemDiagrams(diagrams, 'other').map((one) => one.id)).toEqual(['other'])
+    expect(systemDiagrams(diagrams, 'missing')).toEqual([])
   })
 
   it('groups the diagrams list by system, with the top first', () => {

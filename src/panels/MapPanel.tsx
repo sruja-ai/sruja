@@ -7,7 +7,7 @@ import type { MapRow } from '../io/systemMap.ts'
 import { packRegistry } from '../packs/registry.ts'
 import type { Model } from '../model/types.ts'
 import type { StoredDiagram } from '../io/storage.ts'
-import { useDiagrams, diagramsKept, recentDiagrams } from '../state/diagrams.ts'
+import { useDiagrams, diagramsKept, diagramsWithLive, recentDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 
@@ -235,10 +235,5 @@ function flatten(roots: readonly MapRow[], unlinked: readonly MapRow[], folded: 
   roots.forEach((root, index) => walk(root, 0, null, `${index}:${root.id}`))
   for (const row of unlinked) out.push({ row, depth: 0, parent: null, inTree: false, path: `unlinked:${row.id}` })
   return out
-}
-
-/** The diagrams kept here, with the one on screen asked with its live model so its count matches the review. */
-function diagramsWithLive(openId: string, open: Model, diagrams: readonly StoredDiagram[]): StoredDiagram[] {
-  return diagrams.map((diagram) => (diagram.id === openId ? { ...diagram, model: open } : diagram))
 }
 

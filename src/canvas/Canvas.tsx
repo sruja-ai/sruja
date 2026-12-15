@@ -1,4 +1,4 @@
-import { Background, BackgroundVariant, Controls, MiniMap, ReactFlow, useReactFlow } from '@xyflow/react'
+import { Background, BackgroundVariant, Controls, MiniMap, ReactFlow, useNodesInitialized, useReactFlow } from '@xyflow/react'
 import type { Connection, FitViewOptions, NodeChangeset, EdgeChangeset, OnConnect, OnConnectEnd, Viewport } from '@xyflow/react'
 import { Play } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -38,7 +38,7 @@ import { SelectionBar } from './SelectionBar.tsx'
 import { ToolHint } from './ToolHint.tsx'
 import { SelectionFrame } from './SelectionFrame.tsx'
 import { connectClick } from './connectTool.ts'
-import { centreOfView, fitViewNow, FIT_ROOM, followFromOpening, fullyOnScreen, keepWhole, openSample, putViewBack, roomFor, showMoved, STEP_VIEW, START_VIEW, WHOLE_VIEW, withFootRoom, ZOOM_LIMITS } from './focus.ts'
+import { centreOfView, fitViewNow, FIT_ROOM, followFromOpening, fullyOnScreen, keepWhole, openSample, putViewBack, roomFor, showBlock, showMoved, STEP_VIEW, START_VIEW, WHOLE_VIEW, withFootRoom, ZOOM_LIMITS } from './focus.ts'
 import { toFlowEdges, toFlowNodes } from './toFlow.ts'
 import type { DiagramFlowNode, LinkFlowEdge } from './toFlow.ts'
 import { LinkWords } from './edges/linkWords.ts'
@@ -92,6 +92,8 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const tool = useUi((state) => state.tool)
   const layerFocus = useUi((state) => state.layerFocus)
   const showRequest = useUi((state) => state.showRequest)
+  const focusRequest = useUi((state) => state.focusRequest)
+  const nodesInitialized = useNodesInitialized()
   const recording = useUi((state) => state.recording)
   const viewOnly = useUi((state) => state.viewOnly)
   const presenting = useUi((state) => state.presenting)
@@ -162,6 +164,20 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   useEffect(() => {
     if (showRequest) showMoved(flow, showRequest)
   }, [showRequest, flow])
+
+  // A block chosen from search or "Appears in" waits until the diagram's blocks are drawn and
+  // measured before moving the view to it.
+  useEffect(() => {
+    if (!focusRequest || !nodesInitialized) return
+    const frame = requestAnimationFrame(() => {
+      const current = useUi.getState().focusRequest
+      if (!current || current.diagramId !== useDiagrams.getState().id) return
+      if (!flow.getNode(current.blockId)) return
+      useUi.getState().setFocusRequest(null)
+      showBlock(flow, current.blockId, cameraTime(250))
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [focusRequest, nodesInitialized, flow])
 
   // What the diagram opened on, for the moment its canvas is first drawn. Whether the view then goes on following the whole
   // diagram is decided there (followFromOpening), once: the canvas is started afresh for each diagram.
@@ -400,6 +416,8 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   // button is given it too, for left to itself that button fits with the canvas library's room, 5 per cent, which is less, takes
   // no account of what stands at the foot, and laid the top of a tall diagram under the play pill.
   const fitOptions: FitViewOptions = presenting ? roomFor(WHOLE_VIEW) : { padding: withFootRoom(FIT_ROOM), maxZoom: 1 }
+  // Kept stable across re-renders so React Flow's StoreUpdater never clobbers a queued fitView({ nodes }) call.
+  const [initialFitOptions] = useState<FitViewOptions>(() => fitOptions)
 
   // A move of the view that has ended is kept as the diagram's view. One made by hand also ends the view following the whole
   // diagram: a drag and a turn of the wheel bring an event of their own, where a move made by code brings none. While a talk is on
@@ -448,7 +466,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           defaultViewport={defaultViewport}
           fitView={!wasSaved && model.nodes.length > 0}
           // A diagram arrived at through a block while presenting is shown whole, with the room the caption bar needs.
-          fitViewOptions={fitOptions}
+          fitViewOptions={initialFitOptions}
           minZoom={ZOOM_LIMITS.min}
           maxZoom={ZOOM_LIMITS.max}
           deleteKeyCode={presenting || viewOnly ? null : ['Backspace', 'Delete']}

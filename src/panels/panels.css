@@ -2770,7 +2770,7 @@ select.text-input {
 
 .peek-card {
   position: absolute;
-  z-index: 5;
+  z-index: var(--z-tooltip);
   top: calc(100% + var(--space-6));
   inset-inline-start: 0;
   width: 200px;
@@ -2952,4 +2952,113 @@ select.text-input {
     animation-duration: 140ms;
     transform: none;
   }
+}
+
+
+/* ---------- N.3: search the whole system ---------- */
+
+.search-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-dialog);
+  display: flex;
+  justify-content: center;
+  padding-top: 12vh;
+  background: color-mix(in srgb, var(--ink-900) 30%, transparent);
+}
+
+.search-dialog__panel {
+  width: min(520px, calc(100vw - 32px));
+  max-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-12);
+  border-radius: var(--radius-m);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: var(--shadow-m);
+  overflow: auto;
+}
+
+.search-dialog__box {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-12);
+  border-radius: var(--radius-s);
+  border: 1px solid var(--line);
+  background: var(--panel-quiet);
+  color: var(--ink-500);
+}
+
+.search-dialog__box input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-900);
+  font-size: var(--text-m);
+  outline: none;
+}
+
+.search-dialog__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.search-dialog__hit {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: var(--space-36);
+  padding: var(--space-4) var(--space-8);
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--ink-900);
+  text-align: start;
+  cursor: pointer;
+}
+
+.search-dialog__hit.is-active,
+.search-dialog__hit:hover {
+  background: var(--accent-soft);
+  border-color: var(--line);
+}
+
+.search-dialog__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--weight-semibold);
+}
+
+.search-dialog__where {
+  flex: none;
+  font-size: var(--text-xs);
+  color: var(--ink-500);
+}
+
+.search-dialog__more {
+  margin: 0;
+  padding: var(--space-4) var(--space-8) 0;
+  font-size: var(--text-xs);
+  color: var(--ink-500);
+}
+
+.appears-in {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
 }

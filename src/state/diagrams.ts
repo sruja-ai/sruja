@@ -168,6 +168,22 @@ export function diagramsKept(): StoredDiagram[] {
   return read().diagrams
 }
 
+/**
+ * The diagrams kept here, with the one on screen replaced by its live model so views that read the
+ * whole system see edits before the next autosave.
+ */
+export function diagramsWithLive(openId: string, open: Model, diagrams: readonly StoredDiagram[], openName?: string): StoredDiagram[] {
+  if (openId === '') return [...diagrams]
+  let found = false
+  const next = diagrams.map((diagram) => {
+    if (diagram.id !== openId) return diagram
+    found = true
+    return { ...diagram, ...(openName !== undefined ? { name: openName } : {}), model: open }
+  })
+  if (!found) next.push(storedDiagram(open, DEFAULT_VIEWPORT, { id: openId, name: openName ?? UNTITLED_DIAGRAM }))
+  return next
+}
+
 /** The last diagrams of this system that were on show, newest first. */
 export function recentDiagrams(): string[] {
   return recentOf(read())
@@ -291,6 +307,7 @@ export function createDiagramsState(): DiagramsState {
     // same ids: it would open with blocks lit that nobody chose there, and clicks would go into its scenario.
     useUi.getState().setStep(null)
     useUi.getState().setRecording(false)
+    useUi.getState().setFocusRequest(null)
     await useDiagram.getState().open(model, keptUndo(diagram.id))
     const ui = useUi.getState()
     // Going back to the block that opened another diagram lands on it, chosen, so its properties open as they do for any block chosen.
