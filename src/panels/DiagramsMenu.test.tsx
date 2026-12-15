@@ -26,10 +26,12 @@ function fakeProvider(id: ProviderId, label: string, isAvailable: boolean): File
 }
 
 const buttons = (html: string) =>
-  [...html.matchAll(/<button\b[^>]*class="diagrams__action[^"]*"[^>]*>(.*?)<\/button>/g)].map(([, inner]) => (inner ?? '').replace(/<[^>]+>/g, ''))
+  [...html.matchAll(/<button\b[^>]*class="diagrams__action[^"]*"[^>]*>(.*?)<\/button>/g)].map(([, inner]) => (inner ?? '').split(/<[^>]+>/).join(''))
 
+// The foot is the page's own rendering of words this test names itself, and the only mark the markup
+// writes otherwise is the quote. Reading it back is not a cleaning of anything.
 const foot = (html: string) =>
-  (html.match(/<p class="popover__foot">(.*?)<\/p>/)?.[1] ?? '').replace(/&quot;/g, '"')
+  (html.match(/<p class="popover__foot">(.*?)<\/p>/)?.[1] ?? '').split('&quot;').join('"')
 
 beforeEach(() => {
   useDiagrams.setState(createDiagramsState(), true)

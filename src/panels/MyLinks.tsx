@@ -67,6 +67,8 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
   const [who, setWho] = useState<SignedIn | null>(() => firebaseAuth().current())
   const [rows, setRows] = useState<MyShare[]>([])
   const [said, setSaid] = useState<string | null>(null)
+  // Whether a try of the sign-in stands: while it does, the press is held, so two tries are not asked of the popup at once.
+  const [trying, setTrying] = useState(false)
 
   useEffect(() => firebaseAuth().whenChanged(setWho), [])
 
@@ -92,6 +94,20 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
     const back = one.mode === 'team' ? await endTeamShare(one.id, token) : await endOwnedShare(one.id, token)
     setSaid(back.ok ? 'Stopped.' : whyNot(back.reason, 'stop'))
     if (back.ok) await load()
+  }
+
+  // The confirm of the Workspace did not go through at the last sign-in: sign in once more, and the links are read
+  // back for whoever is in then. What is said of it is driven by who is in, so a try that works clears the saying —
+  // and one that lands where the last did says so, where the press was made.
+  const tryAgain = async () => {
+    setTrying(true)
+    try {
+      const after = await firebaseAuth().signInWithGoogle()
+      await load()
+      setSaid(after?.sessionFailed ? 'We tried again, and the Workspace still could not be confirmed. You can try once more.' : null)
+    } finally {
+      setTrying(false)
+    }
   }
 
   if (!who) {
@@ -130,6 +146,15 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
           Sign out
         </button>
       </div>
+      {/* Where the claims still know the Workspace, team links work with it: no doubt is said. */}
+      {who.sessionFailed && !who.hd && (
+        <p className="share__note is-warning" role="status">
+          We signed you in, but could not confirm your Workspace just now, so team links stay off.{' '}
+          <button type="button" className="text-button" disabled={trying} onClick={() => void tryAgain()}>
+            {trying ? 'Trying…' : 'Try again'}
+          </button>
+        </p>
+      )}
       <p className="share__note">
         Team links are stored so signed-in teammates can open them — we can read those. Anyone-with-the-link carries
         only what the diagram itself carries.

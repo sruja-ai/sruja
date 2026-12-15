@@ -1,5 +1,7 @@
 import type { PackManifest } from '../packs/types.ts'
 import type { Model } from '../model/types.ts'
+import { packRegistry, packsOfModel } from '../packs/registry.ts'
+import type { Registry } from '../packs/registry.ts'
 import { askedKey, mergeFindings, runRules } from '../rules/engine.ts'
 import type { Asked } from '../rules/engine.ts'
 
@@ -9,7 +11,10 @@ import type { Asked } from '../rules/engine.ts'
  * side by side.
  *
  * Questions are matched by their key — the rule that asks, how seriously, and in what words — so a
- * question that reads the same in both designs counts as asked by both, whatever its target.
+ * question that reads the same in both designs counts as asked by both, whatever its target. The
+ * two drawings need not share how their blocks were numbered: each question is named from the
+ * design the review asked it of, so an id that both drawings gave to different blocks is no
+ * confusion.
  */
 
 /** What a question is about, in the names of the drawing: one name, or several, or the two ends of a connection. */
@@ -37,10 +42,18 @@ export type DesignComparison = {
   added: Asked[]
 }
 
-export function compareDesigns(mine: Model, other: Model, packs: readonly PackManifest[]): DesignComparison {
+/** What the other design runs: its packs, read after the packs of the build have been. The packs ship with the app and are read the first time something asks for one — asking here, so a design is read as it lists its packs however the drawing on screen was opened. */
+export async function otherPacksOf(model: Model, registry: Registry = packRegistry): Promise<readonly PackManifest[]> {
+  await registry.whenLoaded()
+  return packsOfModel(model, registry)
+}
+
+export function compareDesigns(mine: Model, other: Model, minePacks: readonly PackManifest[], otherPacks: readonly PackManifest[]): DesignComparison {
   const keysOf = (list: readonly Asked[]) => new Set(list.map(askedKey))
-  const mineAsked = mergeFindings(runRules(mine, packs))
-  const otherAsked = mergeFindings(runRules(other, packs))
+  // Each design is asked what its own packs make of it, as it would be asked with the drawing open: a block of a
+  // pack this design does not read is a kind of nothing, and a review run without the pack asks nothing of it.
+  const mineAsked = mergeFindings(runRules(mine, minePacks))
+  const otherAsked = mergeFindings(runRules(other, otherPacks))
   const otherKeys = keysOf(otherAsked)
   const mineKeys = keysOf(mineAsked)
   return {

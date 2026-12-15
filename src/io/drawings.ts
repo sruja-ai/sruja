@@ -11,9 +11,14 @@ export const drawingIds: readonly string[] = Object.keys(files)
   .map((path) => path.slice(path.lastIndexOf('/') + 1, -'.json'.length))
   .sort()
 
+/** The words the name of a drawing shipped here is made of: lower-case letters, digits, and the dash that joins them. */
+const IS_A_FILE_NAME = /^[a-z0-9-]+$/
+
 /** The text of a drawing as its file holds it, or nothing where no drawing shipped here has that name. */
 export async function drawingText(id: string): Promise<string | null> {
-  // The name is only ever looked up among the files that are shipped: it can name nothing else.
+  // The name comes from a link, and is held to the words these files are called by before it picks one: a name of
+  // other words is not a drawing here, whatever it reads like.
+  if (!IS_A_FILE_NAME.test(id)) return null
   const file = files[`../../examples/${id}.json`]
   if (!file) return null
   return JSON.stringify(await file())

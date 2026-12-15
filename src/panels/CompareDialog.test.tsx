@@ -43,6 +43,57 @@ describe('the comparison of two designs', () => {
     expect(said).toContain('Orders DB')
   })
 
+  it('says each question in the names of the design the review asked it of, even when the drawings gave their blocks the same ids', () => {
+    // Two designs drawn separately: nextId gave both a svc1 and a db1, and they name different things.
+    const drawnApart = model(
+      [{ ...node('svc1', 'service'), name: 'Orders API' }, { ...node('db1', 'database'), name: 'Orders DB' }],
+      [edge('svc1', 'db1', { interaction: 'read-write' })],
+    )
+    const apart = model(
+      [{ ...node('svc1', 'service'), name: 'Peak handler', props: { requestsPerSecond: 1200 } }, { ...node('db1', 'database'), name: 'Archive store' }],
+      [edge('svc1', 'db1')],
+    )
+
+    const said = renderToStaticMarkup(<ComparisonResult mine={drawnApart} other={apart} packs={[core]} otherName="Drawn apart" />)
+
+    // The peak question is the other design's, asked of its svc1: it is said in the Peak handler's name, not the Orders API that happens to hold the same id here.
+    expect(said).toContain('Peak handler')
+    // What both designs are asked, and what this one is asked alone, is still said in this design's names.
+    expect(said).toContain('Orders API')
+    expect(said).toContain('Orders DB')
+  })
+
+  // Bringing the result into view is done in a page, which a server that draws a page once has none of. So it is
+  // read from the source, as the review's cards are. The sheet itself is the one that scrolls, so the picker that a
+  // long list fills is held to a height of its own in the style sheet.
+  it('brings the result into view when a design is picked, and keeps the picker to a height of its own', () => {
+    const [dialog] = Object.values(import.meta.glob<string>('./CompareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
+    const [sheet] = Object.values(import.meta.glob<string>('./panels.css', { eager: true, query: '?raw', import: 'default' }))
+
+    // The result is drawn below the list, out of view once the list fills the sheet: a pick brings it into view...
+    expect(dialog).toMatch(/scrollIntoView\(\{ block: 'nearest' \}\)/)
+    // ...and the focus stays where it was, in the list: whoever picked with the keys keeps their place in it.
+    expect(dialog).not.toMatch(/querySelector<HTMLElement>\('\.compare__group-title'\)\?\.focus\(\)/)
+    expect(dialog).not.toContain('tabIndex={-1}')
+    // Each pick of its own is brought into view, not only the first.
+    expect(dialog).toMatch(/key=\{picked\.id\}/)
+    // The list of diagrams scrolls on its own, so a long one does not push the result out of the sheet.
+    expect(sheet).toMatch(/\.compare__picker\s*\{[^}]*?max-height:[^}]*?overflow-y:\s*auto/s)
+  })
+
+  // Whether the packs of the build have been read is a matter of what happened before the sheet was
+  // opened, which a page drawn once cannot show. So the asking is read from the source: the result
+  // reads the other design's packs after the packs of the build are in, and says the comparison again.
+  it('asks for the packs of the build before it says what the other design runs', () => {
+    const [dialog] = Object.values(import.meta.glob<string>('./CompareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    expect(dialog).toMatch(/otherPacksOf\(other\)/)
+    expect(dialog).toMatch(/setOtherPacks\(read\)/)
+    // A read of the packs that comes to nothing is held, so the page is not shaken by it: the comparison
+    // stands on what it can name, which is core alone.
+    expect(dialog).toMatch(/otherPacksOf\(other\)[\s\S]{0,180}\.catch\(/)
+  })
+
   it('is not on show until it is asked for', () => {
     useUi.setState({ comparing: false })
 

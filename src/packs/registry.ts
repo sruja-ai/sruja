@@ -1,5 +1,5 @@
 import { isBag, isText } from '../model/guards.ts'
-import type { PackRef } from '../model/types.ts'
+import type { Model, PackRef } from '../model/types.ts'
 import { core } from './core/manifest.ts'
 import type { PackManifest } from './types.ts'
 import { validateManifest } from './validate.ts'
@@ -138,3 +138,16 @@ async function loadAll(folders: readonly Bundled[]): Promise<BundledPack[]> {
 
 /** The packs that ship with the app. */
 export const packRegistry = createRegistry()
+
+/**
+ * The packs a model runs with: core and every pack of its list that can be used, and one made up for the block types
+ * the drawing defines, so the panel, the inspector and the rules read those as they read any pack. What a model needs
+ * before its review can be asked of it anywhere — the same packs follow it into a comparison.
+ */
+export function packsOfModel(model: Model, registry: Registry = packRegistry): PackManifest[] {
+  const { packs } = registry.activeFor(model.packs)
+  const made = model.blocks !== undefined && model.blocks.length > 0
+    ? [{ id: 'custom', name: 'Custom blocks', version: '1.0.0', description: 'Block types this drawing defines.', palette: model.blocks, rules: [] } as PackManifest]
+    : []
+  return [...packs, ...made]
+}

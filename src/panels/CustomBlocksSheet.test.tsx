@@ -55,3 +55,17 @@ describe('the id of a block type, from its name', () => {
     expect(typeIdOf('')).toBe('custom')
   })
 })
+
+// The list of types is read from the store as it is drawn. A page drawn once cannot show what a browser does when the
+// reading hands back a different answer each time it is asked — the sheet is drawn again and again until React gives
+// up, and the page goes blank. So the reading is held to the source, as the canvas's other chrome is.
+describe('what the sheet reads of the drawing', () => {
+  it('reads the types from a snapshot that does not change under it', () => {
+    const [sheet] = Object.values(import.meta.glob<string>('./CustomBlocksSheet.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    // A fresh `[]` made at each read is a different answer each time, however few the types. The drawing with none
+    // defined must be read as the same standing empty list, and not a new one each time.
+    expect(sheet).not.toMatch(/state\.model\.blocks \?\? \[\]/)
+    expect(sheet).toMatch(/state\.model\.blocks \?\? NO_BLOCKS/)
+  })
+})

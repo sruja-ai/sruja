@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { aboutOf, compareDesigns } from '../io/compare.ts'
 import { loadSaved, pageStorage } from '../io/storage.ts'
+import { otherPacksOf } from '../io/compare.ts'
 import type { Model } from '../model/types.ts'
+import { packsOfModel } from '../packs/registry.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { severityLabel } from '../rules/severity.ts'
 import { askedKey } from '../rules/engine.ts'
@@ -61,7 +63,8 @@ function CompareForm() {
                 </li>
               ))}
             </ul>
-            {picked && other && <ComparisonResult mine={mine} other={other} packs={packs} otherName={picked.name} />}
+            {/* A pick of its own is a result of its own: brought into view from the first, and again for the next pick. */}
+            {picked && other && <ComparisonResult key={picked.id} mine={mine} other={other} packs={packs} otherName={picked.name} />}
           </>
         )}
       </div>
@@ -69,8 +72,8 @@ function CompareForm() {
   )
 }
 
-/** One group of the comparison: its heading says what the group means for the change. */
-function ComparisonGroup({ title, asked, mine, empty }: { title: string; asked: readonly Asked[]; mine: Model; empty: string }) {
+/** One group of the comparison: its heading says what the group means for the change, and its questions are said in the names of the design the review asked them of — this one for what it settles and keeps, the other for what it adds. */
+function ComparisonGroup({ title, asked, names, empty }: { title: string; asked: readonly Asked[]; names: Model; empty: string }) {
   return (
     <section className="compare__group" aria-label={title}>
       <h3 className="compare__group-title">
@@ -85,7 +88,7 @@ function ComparisonGroup({ title, asked, mine, empty }: { title: string; asked: 
               <span className={`compare__severity is-${question.severity}`}>{severityLabel(question.severity)}</span>
               <span className="compare__question">
                 {question.question}
-                <span className="compare__about"> — {aboutOf(mine, question)}</span>
+                <span className="compare__about"> — {aboutOf(names, question)}</span>
               </span>
             </li>
           ))}
@@ -96,12 +99,37 @@ function ComparisonGroup({ title, asked, mine, empty }: { title: string; asked: 
 }
 
 export function ComparisonResult({ mine, other, packs, otherName }: { mine: Model; other: Model; packs: readonly PackManifest[]; otherName: string }) {
-  const said = useMemo(() => compareDesigns(mine, other, packs), [mine, other, packs])
+  // The other design is asked with the packs it reads — those of its list, and one made up for the block types it
+  // defines. The packs of the build are read the first time something asks for one, so they are asked for here: the
+  // drawing on screen may never have asked, and the other design is still read as it lists its packs.
+  const [otherPacks, setOtherPacks] = useState<readonly PackManifest[]>(() => packsOfModel(other))
+  useEffect(() => {
+    let live = true
+    void otherPacksOf(other)
+      .then((read) => {
+        if (live) setOtherPacks(read)
+      })
+      .catch(() => {
+        // The packs of the build could not be read: the comparison stands on what this drawing can name, which is core alone.
+      })
+    return () => {
+      live = false
+    }
+  }, [other])
+  const said = useMemo(() => compareDesigns(mine, other, packs, otherPacks), [mine, other, packs, otherPacks])
+  const at = useRef<HTMLDivElement>(null)
+  // The result is drawn below the list, out of sight once the list fills the sheet: a pick brings it into view,
+  // and the focus stays in the list, so whoever picked with the keys keeps their place in it.
+  useEffect(() => {
+    const shown = at.current
+    if (!shown) return
+    shown.scrollIntoView({ block: 'nearest' })
+  }, [])
   return (
-    <div className="compare__result">
-      <ComparisonGroup title={`Settled by ${otherName}`} asked={said.settled} mine={mine} empty="Nothing is settled: every question this design is asked, the other is asked too." />
-      <ComparisonGroup title="Asked by both designs" asked={said.kept} mine={mine} empty="The change answers none of the questions that stay." />
-      <ComparisonGroup title={`Added by ${otherName}`} asked={said.added} mine={mine} empty="The change asks nothing new." />
+    <div className="compare__result" ref={at}>
+      <ComparisonGroup title={`Settled by ${otherName}`} asked={said.settled} names={mine} empty="Nothing is settled: every question this design is asked, the other is asked too." />
+      <ComparisonGroup title="Asked by both designs" asked={said.kept} names={mine} empty="The change answers none of the questions that stay." />
+      <ComparisonGroup title={`Added by ${otherName}`} asked={said.added} names={other} empty="The change asks nothing new." />
     </div>
   )
 }

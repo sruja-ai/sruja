@@ -23,15 +23,15 @@ const standing: Sheet = { check: 'none', link: null, tooLarge: false, doing: 'no
 
 const draw = (sheet: Partial<Sheet>, withCheck = false) => renderToStaticMarkup(<ShareSheet sheet={{ ...standing, ...sheet }} actions={actions}>{withCheck ? <div data-the-check="" /> : undefined}</ShareSheet>)
 
-/** The words of the sheet, as one would read them, and what it offers. */
+/** The words of the sheet, as one would read them: what stands between its tags, each button on a line of its own. Nothing here is cleaned for use — it is only read. */
 const words = (html: string) =>
   html
-    .replace(/<button\b[^>]*>/g, '\n')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&#x27;/g, "'")
+    .split(/<button\b[^>]*>/)
+    .join('\n')
+    .split(/<[^>]+>/)
+    .join(' ')
     .replace(/[ \t]+/g, ' ')
-const offered = (html: string) => [...html.slice(html.indexOf('class="dialog__actions"')).matchAll(/<button\b([^>]*)>(.*?)<\/button>/g)].map(([, attributes, inside]) => [(inside ?? '').replace(/<[^>]+>/g, ''), /\bdisabled=""/.test(attributes ?? '')] as [string, boolean])
+const offered = (html: string) => [...html.slice(html.indexOf('class="dialog__actions"')).matchAll(/<button\b([^>]*)>(.*?)<\/button>/g)].map(([, attributes, inside]) => [(inside ?? '').split(/<[^>]+>/).join(''), /\bdisabled=""/.test(attributes ?? '')] as [string, boolean])
 
 /** What the sheet offers, by what it says on its buttons. */
 const says = (html: string) => offered(html).map(([text]) => text)
@@ -59,7 +59,7 @@ describe('the sheet for sharing a diagram', () => {
 
     expect(said).toContain('Share a link')
     expect(said).toContain('Anyone with the link')
-    expect(said).toContain('encrypted before it leaves this browser')
+    expect(said).toContain('Encrypted before it leaves this browser')
     expect(said).toContain('Only my team')
     expect(said).toContain('We can read that one')
   })
@@ -88,7 +88,7 @@ describe('the sheet for sharing a diagram', () => {
   it('shows a link once made, and offers to copy it', () => {
     const html = draw({ link: { url: LINK, until: UNTIL, changed: false } })
 
-    expect(html).toContain(`value="${LINK.replace('&', '&amp;')}"`)
+    expect(html).toContain(`value="${LINK.replace(/&/g, '&amp;')}"`)
     expect(offered(html)).toEqual([
       ['Stop sharing', false],
       ['Copy link', false],
@@ -209,12 +209,40 @@ describe('the two modes', () => {
     expect(personal).toContain('disabled')
   })
 
+  // A Workspace whose confirm did not go through is not a personal account: what is said under the
+  // choice is what became of the confirm, and where the try again stands.
+  it('say what became of a confirm that did not go through, and not that personal accounts cannot', () => {
+    const unsure = draw({ canTeam: true, teamReady: false, workspaceUnsure: true })
+    expect(unsure).toContain('could not confirm your Workspace')
+    expect(unsure).not.toContain('Personal accounts cannot')
+  })
+
   it('asks for a title and a lifetime when the mode is team', () => {
     const team = draw({ canTeam: true, teamReady: true, mode: 'team', teamDays: 90 })
     expect(team).toContain('share-title')
     expect(team).toContain('share-days')
     expect(team).toContain('90 days')
     expect(team).toContain('90 days by default')
+  })
+
+  // A choice is not a field of its own: the round choice stands at the left and its words beside it, the name on one
+  // line and what it means under it, with no dash of its own. How it is laid out is in the sheet, read as text.
+  it('stand as a row, the choice at the left and its words beside it, and say what they mean without a dash', () => {
+    const [sheet] = Object.values(import.meta.glob<string>('./panels.css', { eager: true, query: '?raw', import: 'default' }))
+    const withTeam = draw({ canTeam: true, teamReady: true, mode: 'link' })
+
+    // The class of a field is the one that stacks a label over its control; a choice is laid out its own way.
+    expect(withTeam).not.toMatch(/<label class="field"/)
+    expect(withTeam).toContain('class="share__mode"')
+    expect(withTeam).toMatch(/share__mode-words/)
+    // What a choice means is said in its own words, and not as a tail hung on its name with a dash.
+    const said = words(withTeam)
+    expect(said).not.toMatch(/— (e|E)ncrypted/)
+    expect(said).not.toMatch(/— (s|S)tored/)
+
+    // The choice is a row: the radio at the left, and the words a column of their own beside it.
+    expect(sheet).toMatch(/\.share__mode\s*\{[^}]*?flex-direction:\s*row/s)
+    expect(sheet).toMatch(/\.share__mode-words\s*\{[^}]*?flex-direction:\s*column/s)
   })
 })
 
@@ -231,5 +259,22 @@ describe('following the sign-in', () => {
     expect(withAuth(sheet, { hd: null }, true).teamReady).toBe(false)
     expect(withAuth(sheet, null, true).teamReady).toBe(false)
     expect(withAuth(sheet, { hd: 'example.com' }, false).canTeam).toBe(false)
+  })
+
+  it('says where the confirm did not go through, and not where the claims know the Workspace', () => {
+    const sheet = { ...standing, canTeam: true, teamReady: false }
+    expect(withAuth(sheet, { hd: null, sessionFailed: true }, true).workspaceUnsure).toBe(true)
+    // A Workspace the claims still know is not doubted: team links work with it.
+    expect(withAuth(sheet, { hd: 'example.com', sessionFailed: true }, true).workspaceUnsure).toBe(false)
+    expect(withAuth(sheet, { hd: null }, true).workspaceUnsure).toBe(false)
+  })
+
+  // How the sheet comes to hear of a sign-in at all — the sheet may be open before Firebase has brought the user
+  // back — happens in a page, which a server that draws one once has none of. So the wiring is read from the source,
+  // as the review's cards are: the sheet subscribes, and every change of who is in is put through `withAuth`.
+  it('is followed while the sheet stands open, not only when it opens', () => {
+    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    expect(dialog).toMatch(/firebaseAuth\(\)\.whenChanged\(\(who\) =>[\s\S]*?withAuth\(sheet, who, firebaseAuth\(\)\.available\)/)
   })
 })
