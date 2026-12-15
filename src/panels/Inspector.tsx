@@ -473,11 +473,11 @@ function LinkForm({ id }: { id: string }) {
               state={stateOf(field.key)}
             />
           ))}
-
-      <CommentsSection target={edge.id} about={edge.id} />
           {section.notice && <p className="form__notice">{section.notice}</p>}
         </FormSection>
       ))}
+
+      <CommentsSection target={edge.id} about={edge.id} />
 
       <FormSection title="Appearance">
         <PropertyField
