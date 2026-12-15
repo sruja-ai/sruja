@@ -10,7 +10,7 @@ import { useUi } from '../state/ui.ts'
 import { storedDiagram, upsert } from './diagrams.ts'
 import { DEFAULT_VIEWPORT, PREVIOUS_KEY, STORAGE_KEY, UNREADABLE_KEY, parseSaved, serializeSaved } from './storage.ts'
 import type { Prefs, Saved, StorageLike, StoredDiagram } from './storage.ts'
-import { firstVisit, followPageLinks, followSharedLink, restore, welcome } from './startup.ts'
+import { firstVisit, followPageLinks, followSharedLink, landAt, restore, welcome } from './startup.ts'
 import { putTipsAway } from './tips.ts'
 import { refusePageStorage } from '../testing/pageStorage.ts'
 
@@ -381,6 +381,52 @@ describe('the links a page was reached by', () => {
     vi.spyOn(useDiagrams.getState(), 'openShared').mockResolvedValue(undefined)
 
     expect(await followPageLinks({ hash: `#s=abcdefghijklmnop&k=${'k'.repeat(43)}`, search: '?present=1' }, taken)).toEqual({ talk: false, opened: false })
+  })
+})
+
+describe('landing on a diagram and block', () => {
+  it('lands on the diagram and selects the block a landing names', async () => {
+    const bundle = JSON.stringify({
+      diagrams: [
+        { id: 'file-top', name: 'Top', model: model([{ ...node('api', 'service'), opens: 'file-leaf' }]) },
+        { id: 'file-leaf', name: 'Leaf', model: model([node('queue1', 'queue')]) },
+      ],
+    })
+    await useDiagrams.getState().openBundle(JSON.parse(bundle).diagrams)
+
+    await landAt({ diagram: 'file-leaf', block: 'queue1' })
+
+    expect(useDiagrams.getState().name).toContain('Leaf')
+    expect(useUi.getState().selected.nodes).toEqual(['queue1'])
+    expect(useUi.getState().toasts).toEqual([])
+  })
+
+  it('lands on the diagram with nothing selected, and says so, when the block is gone', async () => {
+    await useDiagrams.getState().openBundle([{ id: 'file-top', name: 'Top', model: model([node('api', 'service')]) }])
+
+    await landAt({ diagram: 'file-top', block: 'gone' })
+
+    expect(useUi.getState().selected.nodes).toEqual([])
+    expect(useUi.getState().toasts.map((toast) => toast.message)).toContain('That block is not in the diagram the link named.')
+  })
+
+  it('follows a page link to its landing as before', async () => {
+    const bundle = [
+      { id: 'file-top', name: 'Top', model: model([{ ...node('api', 'service'), opens: 'file-leaf' }]) },
+      { id: 'file-leaf', name: 'Leaf', model: model([node('queue1', 'queue')]) },
+    ]
+    vi.spyOn(useDiagrams.getState(), 'openShared').mockImplementation(async (_link, clear) => {
+      await useDiagrams.getState().openBundle(bundle)
+      clear()
+    })
+    const taken = vi.fn()
+
+    expect(await followPageLinks({ hash: `#s=abcdefghijklmnop&k=${'k'.repeat(43)}&d=file-leaf&b=queue1`, search: '' }, taken)).toEqual({
+      talk: false,
+      opened: true,
+    })
+    expect(useDiagrams.getState().name).toContain('Leaf')
+    expect(useUi.getState().selected.nodes).toEqual(['queue1'])
   })
 })
 

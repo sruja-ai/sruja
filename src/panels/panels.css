@@ -3243,6 +3243,13 @@ select.text-input {
   margin-bottom: var(--space-6);
 }
 
+.map-panel__filter .chip {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .map-tree__row.is-stale .map-tree__name,
 .map-tree__row.is-stale .map-tree__icon {
   color: var(--warn);

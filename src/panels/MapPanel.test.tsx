@@ -76,19 +76,43 @@ describe('the Map tab', () => {
     expect(html).toContain('Open a diagram')
   })
 
-  it('offers an owner filter when blocks carry About owner metadata', () => {
+  it('offers owner filter chips when blocks carry About owner metadata', () => {
     const diagrams = [
       {
         id: 'top',
         name: 'Platform',
-        model: { ...model([{ ...node('a', 'service'), about: { owner: 'Checkout team' } }]), level: 'system-context' as const },
+        model: { ...model([{ ...node('a', 'service'), opens: 'leaf', about: { owner: 'Payments team' } }]), level: 'system-context' as const },
+        viewport: DEFAULT_VIEWPORT,
+        savedAt: 1,
+      },
+      {
+        id: 'leaf',
+        name: 'Checkout',
+        model: { ...model([{ ...node('b', 'service'), about: { owner: 'Checkout team' } }]), level: 'containers' as const },
+        viewport: DEFAULT_VIEWPORT,
+        savedAt: 2,
+      },
+    ]
+    const html = renderToStaticMarkup(<MapPanel diagrams={diagrams} focus="top" />)
+    expect(html).toMatch(/role="group"[^>]*aria-label="Filter map by owner"/)
+    expect(html).not.toContain('<' + 'select')
+    expect(html).toMatch(/aria-pressed="true"[^>]*>All</)
+    expect(html.indexOf('>All<')).toBeLessThan(html.indexOf('>Checkout team<'))
+    expect(html.indexOf('>Checkout team<')).toBeLessThan(html.indexOf('>Payments team<'))
+    expect(html.match(/aria-pressed="false"/g)).toHaveLength(2)
+  })
+
+  it('shows no owner chips when no block has an owner', () => {
+    const diagrams = [
+      {
+        id: 'top',
+        name: 'Platform',
+        model: { ...model([node('a', 'service')]), level: 'system-context' as const },
         viewport: DEFAULT_VIEWPORT,
         savedAt: 1,
       },
     ]
-    const html = renderToStaticMarkup(<MapPanel diagrams={diagrams} focus="top" />)
-    expect(html).toContain('Filter map by owner')
-    expect(html).toContain('Owner: Checkout team')
+    expect(renderToStaticMarkup(<MapPanel diagrams={diagrams} focus="top" />)).not.toContain('Filter map by owner')
   })
 
   it('marks diagrams not checked for 90 days in amber', () => {

@@ -1,3 +1,4 @@
+import type { Landing } from './compare.ts'
 import { KEY_AS_LINK, freshLinkText } from './shareCrypto.ts'
 import { EDIT_HEADER, PROOF_HEADER, SHARE_ID, VERSION_HEADER, onThisMachine, sharePath } from './shareProtocol.ts'
 
@@ -216,6 +217,16 @@ export type TeamShare = {
 
 export type TeamLink = { id: string; expiresAt: string; mode: 'team'; title: string }
 
+/** Reads a `{ diagram, block? }` landing from an untrusted reply, dropping anything malformed. */
+function readLanding(raw: unknown): Landing | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const { diagram, block } = raw as { diagram?: unknown; block?: unknown }
+  if (typeof diagram !== 'string' || diagram === '') return undefined
+  if (block === undefined) return { diagram }
+  if (typeof block !== 'string' || block === '') return undefined
+  return { diagram, block }
+}
+
 /**
  * Puts or replaces a team share: every publish is a version. `lastSeen` is the version this page last saw; where it
  * has seen none (a first make) it is null and no version is named. A publish that says an older one is refused with
@@ -223,7 +234,7 @@ export type TeamLink = { id: string; expiresAt: string; mode: 'team'; title: str
  */
 export async function sendTeamShare(
   id: string,
-  share: TeamShare & { note: string; summary: string; lastSeen: number | null },
+  share: TeamShare & { note: string; summary: string; lastSeen: number | null; landing?: Landing },
   idToken: string,
 ): Promise<Reply<TeamLink & { version?: number; publishedAt?: string }>> {
   const response = await ask(
@@ -236,7 +247,14 @@ export async function sendTeamShare(
         'Content-Type': 'application/json',
         ...(share.lastSeen !== null ? { [VERSION_HEADER]: String(share.lastSeen) } : {}),
       },
-      body: JSON.stringify({ title: share.title, days: share.days, diagram: share.diagram, note: share.note, summary: share.summary }),
+      body: JSON.stringify({
+        title: share.title,
+        days: share.days,
+        diagram: share.diagram,
+        note: share.note,
+        summary: share.summary,
+        ...(share.landing !== undefined ? { landing: share.landing } : {}),
+      }),
     },
     WAIT_SEND,
   )
@@ -273,7 +291,7 @@ export async function endTeamShare(id: string, idToken: string): Promise<Reply<u
 }
 
 /** The head of a team link: the newest version's number, when it was published, and the note it went out with. */
-export type TeamHead = { version: number; publishedAt: string; note: string }
+export type TeamHead = { version: number; publishedAt: string; note: string; landing?: Landing }
 
 /** Asks how far a team link has come, without carrying its diagram. */
 export async function fetchTeamHead(id: string, idToken: string): Promise<Reply<TeamHead>> {
@@ -281,13 +299,13 @@ export async function fetchTeamHead(id: string, idToken: string): Promise<Reply<
   if (typeof response === 'string') return { ok: false, reason: response }
   if (!response.ok) return { ok: false, reason: await refusal(response) }
   const said = (await response.json().catch(() => null)) as Partial<TeamHead> | null
-  return said && typeof said.version === 'number' && typeof said.publishedAt === 'string'
-    ? { ok: true, value: { version: said.version, publishedAt: said.publishedAt, note: said.note ?? '' } }
-    : { ok: false, reason: 'bad-answer' }
+  if (!said || typeof said.version !== 'number' || typeof said.publishedAt !== 'string') return { ok: false, reason: 'bad-answer' }
+  const landing = readLanding(said.landing)
+  return { ok: true, value: { version: said.version, publishedAt: said.publishedAt, note: said.note ?? '', ...(landing !== undefined ? { landing } : {}) } }
 }
 
 /** One row of a team link's history: who published it, when, and what changed, as it was said at the publish. */
-export type TeamVersionInfo = { n: number; publishedAt: string; publishedBy: string; note: string; summary: string }
+export type TeamVersionInfo = { n: number; publishedAt: string; publishedBy: string; note: string; summary: string; landing?: Landing }
 
 /** The publish history of a team link, oldest first — version 1 at the head. List fields, never a diagram body. */
 export async function fetchTeamVersions(id: string, idToken: string): Promise<Reply<TeamVersionInfo[]>> {
@@ -295,7 +313,15 @@ export async function fetchTeamVersions(id: string, idToken: string): Promise<Re
   if (typeof response === 'string') return { ok: false, reason: response }
   if (!response.ok) return { ok: false, reason: await refusal(response) }
   const body = (await response.json().catch(() => null)) as { versions?: TeamVersionInfo[] } | null
-  return Array.isArray(body?.versions) ? { ok: true, value: body.versions } : { ok: false, reason: 'bad-answer' }
+  if (!Array.isArray(body?.versions)) return { ok: false, reason: 'bad-answer' }
+  return {
+    ok: true,
+    value: body.versions.map((entry) => {
+      const { landing: rawLanding, ...rest } = entry
+      const landing = readLanding(rawLanding)
+      return landing !== undefined ? { ...rest, landing } : rest
+    }),
+  }
 }
 
 /** Opens one version of a team link as it was, diagram and all. */
@@ -303,23 +329,24 @@ export async function fetchTeamVersion(
   id: string,
   n: number,
   idToken: string,
-): Promise<Reply<{ diagram: unknown; note: string; publishedAt: string; publishedBy: string; summary: string }>> {
+): Promise<Reply<{ diagram: unknown; note: string; publishedAt: string; publishedBy: string; summary: string; landing?: Landing }>> {
   const response = await ask(`${sharePath(id)}/versions/${n}`, { method: 'GET', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_READ)
   if (typeof response === 'string') return { ok: false, reason: response }
   if (!response.ok) return { ok: false, reason: await refusal(response) }
-  const said = (await response.json().catch(() => null)) as { diagram?: unknown; note?: string; publishedAt?: string; publishedBy?: string; summary?: string } | null
-  return said && typeof said.publishedAt === 'string' && typeof said.publishedBy === 'string'
-    ? {
-        ok: true,
-        value: {
-          diagram: said.diagram ?? null,
-          note: said.note ?? '',
-          publishedAt: said.publishedAt,
-          publishedBy: said.publishedBy,
-          summary: said.summary ?? '',
-        },
-      }
-    : { ok: false, reason: 'bad-answer' }
+  const said = (await response.json().catch(() => null)) as { diagram?: unknown; note?: string; publishedAt?: string; publishedBy?: string; summary?: string; landing?: unknown } | null
+  if (!said || typeof said.publishedAt !== 'string' || typeof said.publishedBy !== 'string') return { ok: false, reason: 'bad-answer' }
+  const landing = readLanding(said.landing)
+  return {
+    ok: true,
+    value: {
+      diagram: said.diagram ?? null,
+      note: said.note ?? '',
+      publishedAt: said.publishedAt,
+      publishedBy: said.publishedBy,
+      summary: said.summary ?? '',
+      ...(landing !== undefined ? { landing } : {}),
+    },
+  }
 }
 
 /** Starts watching a team link, so its publishes are listed for this person until they stop. */
@@ -337,7 +364,7 @@ export async function unwatchTeam(id: string, idToken: string): Promise<Reply<un
 }
 
 /** One team link this person watches: how far it has come, how far they have seen, and what changed in the version they have not. */
-export type Watching = { id: string; title: string; latestVersion: number; lastSeenVersion: number; summary: string; publishedAt: string }
+export type Watching = { id: string; title: string; latestVersion: number; lastSeenVersion: number; summary: string; publishedAt: string; landing?: Landing }
 
 /** The team links this person watches, newest publish first. */
 export async function listWatching(idToken: string): Promise<Reply<Watching[]>> {
@@ -345,7 +372,15 @@ export async function listWatching(idToken: string): Promise<Reply<Watching[]>> 
   if (typeof response === 'string') return { ok: false, reason: response }
   if (!response.ok) return { ok: false, reason: await refusal(response) }
   const body = (await response.json().catch(() => null)) as { watching?: Watching[] } | null
-  return Array.isArray(body?.watching) ? { ok: true, value: body.watching } : { ok: false, reason: 'bad-answer' }
+  if (!Array.isArray(body?.watching)) return { ok: false, reason: 'bad-answer' }
+  return {
+    ok: true,
+    value: body.watching.map((entry) => {
+      const { landing: rawLanding, ...rest } = entry
+      const landing = readLanding(rawLanding)
+      return landing !== undefined ? { ...rest, landing } : rest
+    }),
+  }
 }
 
 /** One channel a team link is told on: where, in its last four characters only, and how it has been doing. */

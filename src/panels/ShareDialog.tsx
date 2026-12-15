@@ -3,8 +3,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { personCheck } from '../io/personCheck.ts'
 import type { PersonCheck as CheckApi } from '../io/personCheck.ts'
-import { compareDesigns, diffDesigns, otherPacksOf, summarizeChanges } from '../io/compare.ts'
-import { addTeamHook, fetchTeamHead, fetchTeamShare, fetchTeamVersion, askShareService, linkTo, listTeamHooks, listWatching, newShareId, removeTeamHook, sendTeamShare, testTeamHook, unwatchTeam, watchTeam, whyNot } from '../io/share.ts'
+import { compareDesigns, diffDesigns, landingBlockOf, otherPacksOf, summarizeChanges } from '../io/compare.ts'
+import type { Landing } from '../io/compare.ts'
+import { addTeamHook, endTeamShare, fetchTeamHead, fetchTeamShare, fetchTeamVersion, askShareService, linkTo, listTeamHooks, listWatching, newShareId, removeTeamHook, sendTeamShare, testTeamHook, unwatchTeam, watchTeam, whyNot } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
 import { isBag as isRecord } from '../model/guards.ts'
@@ -15,7 +16,7 @@ import { shareOf } from '../io/shareRecords.ts'
 import { copyText } from '../io/systemClipboard.ts'
 import { pageStorage } from '../io/storage.ts'
 import type { StorageLike } from '../io/storage.ts'
-import { restoredTeamState, setOrigin, setTeamLinkRecord, teamLinkRecordOf, originOf } from '../state/teamLinks.ts'
+import { restoredTeamState, setOrigin, forgetOrigin, setTeamLinkRecord, teamLinkRecordOf, originOf } from '../state/teamLinks.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { resolvedTheme, systemPrefersDark } from '../state/theme.ts'
 import { useDiagram } from '../state/store.ts'
@@ -69,6 +70,11 @@ const mainModelOf = (parsed: unknown): Model => {
   return (first ?? emptyModel()) as Model
 }
 
+const mainDiagramIdOf = (parsed: unknown, fallback: string): string => {
+  const diagrams = isRecord(parsed) ? parsed.diagrams : undefined
+  return Array.isArray(diagrams) && isRecord(diagrams[0]) && typeof diagrams[0].id === 'string' && diagrams[0].id !== '' ? diagrams[0].id : fallback
+}
+
 /** How the sheet hears of a publish as it goes along: the team block as it now stands, and why an ask came to nothing, where it did. */
 export type TeamSaid = (team: TeamPublish, trouble?: string | null) => void
 
@@ -116,7 +122,8 @@ export async function publishTeamUpdate(
 
     // The change is said from the drawing as it went out to the drawing as it stands, both read as the team link reads.
     const teamJson = useDiagrams.getState().toTeamJson()
-    const after = mainModelOf(JSON.parse(teamJson))
+    const parsedTeam = JSON.parse(teamJson) as unknown
+    const after = mainModelOf(parsedTeam)
     const base = record === null ? after : mainModelOf(JSON.parse(record.diagramJson))
     const packs = await otherPacksOf(after)
     // A connection that went, or one whose ends moved, is named from the drawing it stands in first, then from the
@@ -129,19 +136,44 @@ export async function publishTeamUpdate(
     const inAfter = named(after)
     const inBase = named(base)
     const names = (id: string) => inAfter(id) || inBase(id)
-    const summary = summarizeChanges(diffDesigns(base, after), compareDesigns(base, after, packs, packs), names).join('\n')
+    const diff = diffDesigns(base, after)
+    const summary = summarizeChanges(diff, compareDesigns(base, after, packs, packs), names).join('\n')
+    const block = landingBlockOf(diff)
+    const structural = block !== null || diff.blocksRemoved.length > 0 || diff.connectionsRemoved.length > 0
+    const landing: Landing | undefined = structural ? { diagram: mainDiagramIdOf(parsedTeam, what.diagramId), ...(block ? { block } : {}) } : undefined
     // What the watchers will be told stands on the sheet before the send goes out.
     say({ ...what.team, publishing: true, conflict: false, summary })
 
     const made = await sendTeamShare(
       what.id,
-      { title: what.title, days: what.days, diagram: JSON.parse(teamJson), note: what.note, summary, lastSeen: record?.version ?? null },
+      {
+        title: what.title,
+        days: what.days,
+        diagram: parsedTeam,
+        note: what.note,
+        summary,
+        lastSeen: record?.version ?? null,
+        ...(landing !== undefined ? { landing } : {}),
+      },
       token,
     )
     if (made.ok) {
       const version = made.value.version ?? (record?.version ?? 0) + 1
       // The record keeps the title and lifetime this publish went out under, so the sheet that opens next sends them again.
-      setTeamLinkRecord(what.id, { version, note: what.note, summary, diagramJson: teamJson, publishedAt: made.value.publishedAt ?? new Date().toISOString(), title: what.title, days: what.days }, storage)
+      setTeamLinkRecord(
+        what.id,
+        {
+          version,
+          note: what.note,
+          summary,
+          ...(landing !== undefined ? { landing } : {}),
+          diagramJson: teamJson,
+          publishedAt: made.value.publishedAt ?? new Date().toISOString(),
+          title: what.title,
+          days: what.days,
+        },
+        storage,
+      )
       setOrigin(what.diagramId, { share: what.id, version }, storage)
       // The trouble said of an earlier try is cleared with the success, so a stale reason never outlives it.
       say({ ...what.team, until: made.value.expiresAt, version, publishing: false, conflict: false, note: what.note, summary }, null)
@@ -275,6 +307,52 @@ export async function removeChannel(what: { id: string; n: number; hooks: TeamHo
   say(heard.ok ? { ...what.hooks, list: heard.value, trouble: null } : { ...what.hooks, trouble: whyNot(heard.reason, 'publish') })
 }
 
+/** The URL Copy link puts on the clipboard for the active mode, or null when that mode has no link yet. */
+export function activeUrlOf(sheet: Pick<Sheet, 'mode' | 'link' | 'team'>): string | null {
+  return sheet.mode === 'team' ? (sheet.team?.url ?? null) : (sheet.link?.url ?? null)
+}
+
+/** Updates the sheet after a team link is made, keeping any existing public link untouched. */
+export function madeTeamSheet(sheet: Sheet, own: TeamPublish): Sheet {
+  return { ...sheet, doing: 'nothing', team: own, hooks: emptyHooks(), trouble: null }
+}
+
+/** Stops the active mode's link (team or public) without touching the other mode's link. */
+export async function stopActiveShare(
+  what: { mode: 'link' | 'team'; diagramId: string; teamId: string | null },
+  apply: (update: (sheet: Sheet) => Sheet) => void,
+  onTeamStopped?: () => void,
+  storage: StorageLike = pageStorage(),
+): Promise<void> {
+  if (what.mode === 'team') {
+    if (!what.teamId) return
+    apply((sheet) => ({ ...sheet, doing: 'ending', stopping: false, trouble: null }))
+    const token = await firebaseAuth().idToken()
+    if (!token) {
+      apply((sheet) => ({ ...sheet, doing: 'nothing', trouble: SIGN_IN_FIRST }))
+      return
+    }
+    const ended = await endTeamShare(what.teamId, token)
+    if (!ended.ok) {
+      apply((sheet) => ({
+        ...sheet,
+        doing: 'nothing',
+        trouble: ended.reason === 'word' ? 'Your sign-in is too old for a team link. Sign in again, then try once more.' : whyNot(ended.reason, 'stop'),
+      }))
+      return
+    }
+    forgetOrigin(what.diagramId, storage)
+    onTeamStopped?.()
+    apply((sheet) => ({ ...sheet, doing: 'nothing', team: undefined, hooks: undefined, copying: 'idle' }))
+    return
+  }
+  apply((sheet) => ({ ...sheet, doing: 'ending', stopping: false, trouble: null }))
+  const ended = await useDiagrams.getState().stopSharing()
+  apply((sheet) =>
+    ended.ok ? { ...sheet, doing: 'nothing', link: null, copying: 'idle' } : { ...sheet, doing: 'nothing', trouble: whyNot(ended.reason, 'stop') },
+  )
+}
+
 export function ShareDialog() {
   const open = useUi((state) => state.sharing)
   // Each time it opens, it starts again from what is known now.
@@ -288,16 +366,19 @@ export function ShareDialog() {
  */
 export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions: ShareActions; children?: ReactNode }) {
   const { link } = sheet
+  const isTeam = sheet.mode === 'team'
   // The comments of the drawing go with the link, the file being what the link carries. A comment has a name in it,
   // which is worth knowing before the link is sent to anyone.
   const commentCount = useDiagram((state) => state.model.comments?.length ?? 0)
   const busy = sheet.doing !== 'nothing'
   // Nothing can be made where the diagram is too large or the service said nothing.
   const nothingToMake = sheet.tooLarge || sheet.check === 'no-answer'
-  // A proof is wanted only for a link that is about to be made, or brought up to date.
-  const upToDate = link !== null && !link.changed
+  // A proof is wanted only for an anonymous link that is about to be made, or brought up to date.
+  const upToDate = !isTeam && link !== null && !link.changed
   // The team link of this sheet's own, in team mode: there the next version is published from.
-  const own = sheet.mode === 'team' ? (sheet.team ?? null) : null
+  const own = isTeam ? (sheet.team ?? null) : null
+  // The link the active mode acts on (Copy link, Stop sharing): never the public link while in team mode, or vice versa.
+  const active = isTeam ? own : link
   const lines = own?.summary?.split('\n').filter((line) => line !== '') ?? []
 
   return (
@@ -370,7 +451,7 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
                 <option value={365}>365 days</option>
               </select>
             </label>
-            {own && !link && (
+            {own && (
               <label className="field">
                 <span className="field__label">The link</span>
                 <input id="share-team-link" className="text-input share__link" readOnly value={own.url} onFocus={(event) => event.currentTarget.select()} />
@@ -494,7 +575,7 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
           </p>
         ) : (
           <>
-            {link && (
+            {!isTeam && link && (
               <label className="field">
                 <span className="field__label">The link</span>
                 {/* Selected as a whole on focus, so the usual keys copy it where the browser will not be asked to. */}
@@ -503,15 +584,19 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
             )}
             {sheet.stopping ? (
               <p className="share__note" role="status">
-                Stop this link? Anyone who has it will no longer be able to open the diagram.
+                {isTeam
+                  ? 'Stop this team link? Teammates and watchers will no longer be able to open it.'
+                  : 'Stop this link? Anyone who has it will no longer be able to open the diagram.'}
               </p>
             ) : (
-              <>
-                {link && <p className="share__note">{worksUntil(link.until)}</p>}
-                {/* Apart from when the link works until, and in the colour of something to see to. */}
-                {link?.changed && <p className="share__note is-warning">The diagram has changed since this link was made.</p>}
-                {asksPerson(sheet.check) && !upToDate && children}
-              </>
+              !isTeam && (
+                <>
+                  {link && <p className="share__note">{worksUntil(link.until)}</p>}
+                  {/* Apart from when the link works until, and in the colour of something to see to. */}
+                  {link?.changed && <p className="share__note is-warning">The diagram has changed since this link was made.</p>}
+                  {asksPerson(sheet.check) && !upToDate && children}
+                </>
+              )
             )}
             {sheet.trouble && (
               <p className="share__note is-warning" role="status">
@@ -534,7 +619,7 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
             </>
           ) : (
             <>
-              {link && (
+              {active && (
                 <button type="button" className="button" disabled={busy} onClick={actions.askToStop}>
                   Stop sharing
                 </button>
@@ -546,7 +631,7 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
                   Download the file
                 </button>
               )}
-              {link && (
+              {active && (
                 <button type="button" className="button" onClick={actions.copy}>
                   {sheet.copying === 'copied' ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
                   {sheet.copying === 'copied' ? 'Copied' : 'Copy link'}
@@ -558,11 +643,21 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
                 </button>
               ) : (
                 <>
-                  {/* How to leave: with nothing to make, "Close"; with a link that is up to date, "Done"; with none yet, "Cancel". */}
+                  {/* How to leave: with nothing to make, "Close"; with an existing team link, "Close"; with an up-to-date public link, "Done"; with none in the active mode, "Cancel". */}
                   {nothingToMake ? (
                     <button type="button" className="button" onClick={actions.close}>
                       Close
                     </button>
+                  ) : isTeam ? (
+                    own ? (
+                      <button type="button" className="button" onClick={actions.close}>
+                        Close
+                      </button>
+                    ) : (
+                      <button type="button" className="button" disabled={busy} onClick={actions.close}>
+                        Cancel
+                      </button>
+                    )
                   ) : link ? (
                     upToDate && (
                       <button type="button" className="button" onClick={actions.close}>
@@ -575,9 +670,9 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
                     </button>
                   )}
                   {!nothingToMake && !upToDate && !own && (
-                    <button type="button" className="button button--primary" disabled={busy || !sheet.ready} onClick={actions.make}>
+                    <button type="button" className="button button--primary" disabled={busy || !(isTeam ? sheet.teamReady : sheet.ready)} onClick={actions.make}>
                       <Link size={14} aria-hidden="true" />
-                      {sheet.doing === 'sending' ? 'Sending…' : link ? 'Update link' : 'Make a link'}
+                      {sheet.doing === 'sending' ? 'Sending…' : !isTeam && link ? 'Update link' : 'Make a link'}
                     </button>
                   )}
                   {own && (
@@ -646,7 +741,10 @@ function ShareForm() {
         home && own
           ? { url: linkTo(window.location.href, { id: home.share, key: null }), until: own.publishedAt, version: own.version, publishing: false, conflict: false, note: '', summary: null }
           : null
-      if (restored && home) teamId.current = home.share
+      if (restored && home) {
+        teamId.current = home.share
+        setMode('team')
+      }
       setSheet({
         check: asked.value.turnstile ?? 'none',
         link: had ? { url: linkTo(window.location.href, had), until: had.expiresAt, changed: had.of !== now.of } : null,
@@ -658,7 +756,7 @@ function ShareForm() {
         stopping: false,
         canTeam: firebaseAuth().available,
         teamReady: Boolean(firebaseAuth().current()?.hd),
-        mode,
+        mode: restored && home ? 'team' : 'link',
         teamTitle: again.title,
         teamDays: again.days,
         team: restored ?? undefined,
@@ -728,17 +826,15 @@ function ShareForm() {
     )
   }
 
-  const stop = async () => {
-    setSheet((sheet) => ({ ...sheet, doing: 'ending', stopping: false, trouble: null }))
-    const ended = await useDiagrams.getState().stopSharing()
-    setSheet((sheet) =>
-      ended.ok ? { ...sheet, doing: 'nothing', link: null, copying: 'idle' } : { ...sheet, doing: 'nothing', trouble: whyNot(ended.reason, 'stop') },
-    )
-  }
+  const stop = () =>
+    stopActiveShare({ mode, diagramId: diagram.current, teamId: teamId.current }, setSheet, () => {
+      teamId.current = null
+    })
 
   const copy = async () => {
-    if (!sheet.link) return
-    const ok = await copyText(sheet.link.url)
+    const url = activeUrlOf({ mode, link: sheet.link, team: sheet.team })
+    if (!url) return
+    const ok = await copyText(url)
     setSheet((sheet) => ({ ...sheet, copying: ok ? 'copied' : 'refused' }))
   }
 
@@ -783,16 +879,7 @@ function ShareForm() {
         note: '',
         summary: null,
       }
-      setSheet((sheet) => ({
-        ...sheet,
-        doing: 'nothing',
-        // A team link has no key after `#`.
-        link: { url: own.url, until: made.value.expiresAt, changed: false },
-        team: own,
-        // The channels block is there from the first moment, whatever the fetch that follows hears back.
-        hooks: emptyHooks(),
-        trouble: null,
-      }))
+      setSheet((sheet) => madeTeamSheet(sheet, own))
       // The channels block shows with the link: what channels it has is heard now, once.
       void loadTeamHooks(id, onHooks)
       return
@@ -845,7 +932,10 @@ function ShareForm() {
   const actions: ShareActions = {
     make: () => void (mode === 'team' ? makeTeam({ title: teamTitle || 'Team link', days: teamDays }) : make()),
     makeTeam: (what) => void makeTeam(what),
-    setMode,
+    setMode: (next) => {
+      setMode(next)
+      setSheet((current) => ({ ...current, mode: next, stopping: false, copying: 'idle', trouble: null }))
+    },
     setTeamTitle: (title) => setTeamTitle(title),
     setTeamDays: (days) => setTeamDays(days),
     setTeamNote: (note) =>
@@ -873,7 +963,7 @@ function ShareForm() {
 
   return (
     <ShareSheet
-      sheet={{ ...sheet, ready: sheet.check !== 'asking' && (asksPerson(sheet.check) ? proof !== null : true) }}
+      sheet={{ ...sheet, mode, teamTitle, teamDays, ready: sheet.check !== 'asking' && (asksPerson(sheet.check) ? proof !== null : true) }}
       actions={actions}
     >
       {asksPerson(sheet.check) && <PersonCheck site={sheet.check} onProof={onProof} askAgain={asks} />}

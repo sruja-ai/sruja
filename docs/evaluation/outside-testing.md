@@ -146,8 +146,41 @@ One row for each tester, filled in from the sheets.
 
 On a system of at least three levels the tester has never seen, 15 minutes in all (done when four of five testers answer all five, unaided, inside the time; record the time to each answer and every wrong turn). The material is the payments platform the app ships for exactly this: open `?example=payments-platform` and leave it in front of the tester — a file of four diagrams, from the system in its surroundings down into the card network adapter, whose payment service says who owns it and where its runbook is, and whose diagrams were checked on four different days:
 
+For the orders example:
+
 1. Which store does checkout write to?
 2. Who owns the payment service, and where is its runbook?
 3. Follow an order from the user's tap to the confirmation email. Which steps do not wait for an answer?
 4. Which diagram has not been checked for the longest?
 5. Starting from the top, reach the database behind payments, then come back to the top, using only what is on screen.
+
+### On the Samvit platform (Tanuh's internal pilot)
+
+The first real round runs on Tanuh's own oral-screening platform, mapped three levels deep and kept as a private team link (it is not in this repository). Each question tests the same skill as the one above it in the orders set:
+
+1. When a screening reaches the high-risk service, which store is the case written to first?
+2. Which team owns the high-risk scorer, and where is its runbook?
+3. Follow one oral screening from the health worker's phone to its high-risk score. Which steps do not wait for an answer?
+4. Which diagram has not been checked for the longest?
+5. Starting from the top, reach the part of the phone app that runs the AI model, then come back to the top, using only what is on screen.
+
+The answers are kept beside the map, not here. Testers come from inside Tanuh but outside the Samvit team, so knowing the system cannot stand in for finding the way. The person running the round records the time to each answer and every wrong turn in the table below, one row per tester.
+
+| Tester | Q1 | Q2 | Q3 | Q4 | Q5 | Wrong turns | Unaided? |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | | | | | | | |
+| 2 | | | | | | | |
+| 3 | | | | | | | |
+| 4 | | | | | | | |
+| 5 | | | | | | | |
+
+## Watching (spec 20)
+
+Measured on the same pilot, from the first publish of a team link:
+
+- **Team links published more than once.** If owners never publish an update, watching has nothing to say.
+- **Watchers per team link**, beyond the owner.
+- **Notices opened:** links followed from a chat post or the Watching list, against notices sent.
+- **Unsubscribes, and chat channels switched off.** More than one in ten means the notices are noise.
+
+After two weeks, ask each pilot team: did anyone learn of a change to a system they depend on from Sruja, before it surprised them?

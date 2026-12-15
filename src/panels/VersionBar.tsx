@@ -1,8 +1,10 @@
 import { Bell, BellRing, History } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import type { Landing } from '../io/compare.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { fetchTeamHead, fetchTeamVersion, fetchTeamVersions, listWatching, unwatchTeam, watchTeam, whyNot } from '../io/share.ts'
 import type { TeamHead, TeamVersionInfo } from '../io/share.ts'
+import { landAt } from '../io/startup.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { originOf } from '../state/teamLinks.ts'
 import type { Origin } from '../state/teamLinks.ts'
@@ -125,6 +127,26 @@ export function VersionRows({ versions, onOpen }: { versions: readonly TeamVersi
 }
 
 /**
+ * Opens one version of a team link beside what is on screen and, when the version (or its head/history
+ * row) names a landing, goes to the changed diagram and selects the changed block.
+ */
+export async function openVersionAt(share: string, n: number, fallbackLanding?: Landing): Promise<void> {
+  const token = await firebaseAuth().idToken()
+  if (!token) {
+    useUi.getState().toast('error', 'Sign in to open a version of this team link.')
+    return
+  }
+  const fetched = await fetchTeamVersion(share, n, token)
+  if (!fetched.ok) {
+    useUi.getState().toast('error', whyNot(fetched.reason, 'open'))
+    return
+  }
+  const opened = await useDiagrams.getState().openTeamVersion(share, n, JSON.stringify(fetched.value.diagram))
+  const landing = fetched.value.landing ?? fallbackLanding
+  if (opened && landing) await landAt(landing)
+}
+
+/**
  * The bar's parent: it follows the open diagram, reads the link the diagram came from, and asks that link how far it
  * has come — once as the diagram arrives, and again whenever the page comes back, a minute at least between asks, and
  * only where someone is signed in, since a head ask wants a token. Its controls open the latest beside the copy,
@@ -194,21 +216,9 @@ export function VersionBarFor() {
 
   // The latest and any one version go the same way: fetched, then opened as new diagrams by the store, the way a
   // shared link opens — nothing this browser has changed is written over, and the copy remembers the version it holds.
-  const openAt = (n: number) => {
+  const openAt = (n: number, fallbackLanding?: Landing) => {
     if (origin === null) return
-    void (async () => {
-      const token = await firebaseAuth().idToken()
-      if (!token) {
-        useUi.getState().toast('error', 'Sign in to open a version of this team link.')
-        return
-      }
-      const fetched = await fetchTeamVersion(origin.share, n, token)
-      if (!fetched.ok) {
-        useUi.getState().toast('error', whyNot(fetched.reason, 'open'))
-        return
-      }
-      await useDiagrams.getState().openTeamVersion(origin.share, n, JSON.stringify(fetched.value.diagram))
-    })()
+    void openVersionAt(origin.share, n, fallbackLanding)
   }
 
   const showHistory = () => {
@@ -256,11 +266,11 @@ export function VersionBarFor() {
       watching={watching}
       versions={versions}
       openLatest={() => {
-        if (head !== null) openAt(head.version)
+        if (head !== null) openAt(head.version, head.landing)
       }}
       showHistory={showHistory}
       toggleWatch={toggleWatch}
-      openVersion={(n) => openAt(n)}
+      openVersion={(n) => openAt(n, versions?.find((one) => one.n === n)?.landing)}
       closeHistory={() => setVersions(null)}
     />
   )
