@@ -69,7 +69,8 @@ found is part of what is being found out.
 
 > Open **More**, and under **Advanced** choose **Review stats**. Press **Download the counts as a
 > JSON file**, and send the file to me however you send files. The counts were made in your browser
-> and sent nowhere else; the file is the only copy.
+> and sent nowhere else; the file is the only copy. Download before you reload or close the tab: how
+> many questions a change settled is counted while the page is open, and a reload starts it again.
 
 ## The form
 

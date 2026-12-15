@@ -12,61 +12,118 @@ import type { Model, ModelEdge, ModelNode } from './types.ts'
  * chart from a page that says other things too still gives what it has.
  */
 
-/** One box: an id, and a label in the marks it is wrapped in — square, round or curly — or nothing but the id. */
-const BOX = /^([A-Za-z0-9_-]+)\s*(?:\[\s*"?(.*?)"?\s*\]|\(\s*"?(.*?)"?\s*\)|\{\s*"?(.*?)"?\s*\})?$/
+/**
+ * One box: an id, and a label in the marks of any shape a flowchart draws — `[ ]`, `( )`, `{ }`, `(( ))`, `[( )]`,
+ * `{{ }}`, `>  ]`, `[/ /]` and the rest — or nothing but the id. The label is said in quotes, or without any mark of a
+ * shape inside it: so a piece that is not one box, such as two boxes with a link not read between them, is no box at
+ * all, and is left out rather than made into a block with a name nobody wrote.
+ */
+const BOX = /^([A-Za-z0-9_-]+)\s*(?:[[({>]{1,3}[/\\]?\s*(?:"([^"]*)"|([^"[\](){}]*?))\s*[/\\]?[\])}]{1,3})?$/
+
+/** The first line of a flowchart: its word and its direction. What follows on the same line is read like any other line. */
+const HEADER = /^(?:flowchart|graph)(?:\s+(?:TB|TD|BT|RL|LR))?(?=\s|$)/i
+
+/** The first words of the other kinds of Mermaid diagram: none of them is a flowchart, and none is read as one. */
+const OTHER = /^(?:sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|pie|journey|gitGraph|mindmap|timeline|quadrantChart|requirementDiagram|C4\w*|sankey|xychart|block-beta|packet|architecture|kanban)\b/
 
 /** The lines that say nothing about shapes or links. */
-const NOT_OURS = /^(flowchart|graph)\b|^end\s*$|^subgraph\b|^classDef\b|^class\b|^style\b|^linkStyle\b|^click\b|^direction\b/i
+const NOT_OURS = /^end\s*$|^subgraph\b|^classDef\b|^class\b|^style\b|^linkStyle\b|^click\b|^direction\b|^accTitle\b|^accDescr\b/i
 
-/** An arrow, with what it says between its marks, if anything. */
-const ARROW = /(?:-{2,3}>|={2,3}>|-\.-{1,2}>|-{3})\s*(?:\|([^|]*)\|)?/g
+/**
+ * A link between boxes, with what it says, if anything: between pipes after it (`-->|calls|`), or inside it
+ * (`-- calls -->`, `== calls ==>`, `-. calls .->`). Every link a flowchart draws is one: arrows, lines, dotted and
+ * thick ones, either way round, and the ones ending in a circle or a cross.
+ */
+const LINK = /\s*(?:(?:--|==|-\.)\s+([^|\s][^|]*?)\s+(?:-{2,}>|={2,}>|\.-*->|-{3,}|={3,}|\.-)|(?:<|(?<=\s)[ox])?(?:-{2,}|={2,}|-\.+-)(?:>|[ox](?=\s|$)|-|=)?)\s*(?:\|([^|]*)\|)?\s*/g
 
 /** What a line says, once its words are heard. */
 type Said = { boxes: { id: string; label?: string }[]; arrows: { from: string; to: string; label?: string }[] }
 
-function lineOf(raw: string): Said {
-  const line = raw.replace(/%%.*$/, '').trim()
-  if (line === '' || NOT_OURS.test(line)) return { boxes: [], arrows: [] }
-  const boxes: Said['boxes'] = []
-  const arrows: Said['arrows'] = []
-  if (ARROW.test(line)) {
-    ARROW.lastIndex = 0
-    // Each arrow joins what is said before it to what is said after it, and says it on the connection.
-    // A split by the arrow keeps only its label, so the pieces stand: box, label, box, label, box…
-    const pieces = line.split(ARROW)
-    const parts = pieces.filter((_, at) => at % 2 === 0)
-    const labels = pieces.filter((_, at) => at % 2 === 1)
-    for (let at = 0; at + 1 < parts.length; at++) {
-      const before = boxOf(parts[at]!)
-      const after = boxOf(parts[at + 1]!)
-      const label = labels[at]?.trim()
-      if (before && after && before.id !== after.id) arrows.push({ from: before.id, to: after.id, label: label || undefined })
-    }
-    for (const part of parts) {
-      const box = boxOf(part)
-      if (box) boxes.push(box)
-    }
-    return { boxes, arrows }
+/** Where in a text each character stands outside every mark of a shape and every quote: only there do links, `&` and `;` part what is said. */
+function outside(text: string): boolean[] {
+  const at: boolean[] = []
+  let depth = 0
+  let quoted = false
+  for (const char of text) {
+    if (char === '"') quoted = !quoted
+    else if (!quoted && '[({'.includes(char)) depth++
+    // The box of a flag opens with `>` and closes with `]`; a closing mark with nothing open is the end of such a box.
+    else if (!quoted && '])}'.includes(char)) depth = Math.max(0, depth - 1)
+    at.push(depth === 0 && !quoted && !'])}"'.includes(char))
   }
-  const box = boxOf(line)
-  if (box) boxes.push(box)
-  return { boxes, arrows }
+  return at
+}
+
+/** Splits a text on a mark, where the mark stands outside every shape and quote. */
+function splitOutside(text: string, mark: string): string[] {
+  const free = outside(text)
+  const pieces: string[] = []
+  let from = 0
+  for (let at = 0; at < text.length; at++) {
+    if (text[at] === mark && free[at]) {
+      pieces.push(text.slice(from, at))
+      from = at + 1
+    }
+  }
+  pieces.push(text.slice(from))
+  return pieces
+}
+
+function unquoted(text: string | undefined): string | undefined {
+  const said = text?.trim().replace(/^"(.*)"$/, '$1').trim()
+  return said || undefined
+}
+
+function lineOf(raw: string): Said {
+  const line = raw.trim().replace(HEADER, '').trim()
+  if (line === '' || NOT_OURS.test(line)) return { boxes: [], arrows: [] }
+  // Each link joins what is said before it to what is said after it, and says its words on the connection.
+  const free = outside(line)
+  const parts: string[] = []
+  const labels: (string | undefined)[] = []
+  let from = 0
+  for (const link of line.matchAll(LINK)) {
+    const start = link.index + link[0].length - link[0].trimStart().length
+    if (!free[start]) continue
+    parts.push(line.slice(from, link.index))
+    labels.push(unquoted(link[1] ?? link[2]))
+    from = link.index + link[0].length
+  }
+  parts.push(line.slice(from))
+  // `A --> B & C` is a link to each of them.
+  const groups = parts.map((part) => splitOutside(part, '&').map(boxOf).filter((box) => box !== undefined))
+  const arrows: Said['arrows'] = []
+  for (let at = 0; at + 1 < groups.length; at++) {
+    for (const before of groups[at]!) {
+      for (const after of groups[at + 1]!) {
+        if (before.id !== after.id) arrows.push({ from: before.id, to: after.id, label: labels[at] })
+      }
+    }
+  }
+  return { boxes: groups.flat(), arrows }
 }
 
 function boxOf(segment: string): { id: string; label?: string } | undefined {
-  const said = BOX.exec(segment.trim())
+  // A class put on a box (`a[Orders API]:::hot`) says how it looks, not what it is.
+  const said = BOX.exec(segment.trim().replace(/:::[\w-]+$/, ''))
   if (!said) return undefined
-  const label = said[2] ?? said[3] ?? said[4] ?? said[5]
+  const label = said[2] ?? said[3]
   return { id: said[1]!, label: label?.trim() || undefined }
 }
 
-/** What the whole text says: each box in the order it is first said, and each arrow between them. */
-function saidOf(text: string): Said {
+/** What the whole text says: each box in the order it is first said, and each arrow between them. A text that is another kind of Mermaid diagram says it is one. */
+function saidOf(text: string): Said & { other?: string } {
   const boxes: Said['boxes'] = []
   const arrows: Said['arrows'] = []
   const said = new Map<string, { id: string; label?: string }>()
-  for (const raw of text.split('\n')) {
-    for (const one of lineOf(raw).boxes) {
+  // A line can hold several statements, each ended by `;`, and a comment runs to the end of its line.
+  const statements = text.split('\n').flatMap((raw) => splitOutside(raw.replace(/%%.*$/, ''), ';'))
+  const first = statements.map((one) => one.trim()).find((one) => one !== '')
+  const other = first !== undefined ? OTHER.exec(first)?.[0] : undefined
+  if (other) return { boxes, arrows, other }
+  for (const statement of statements) {
+    const line = lineOf(statement)
+    for (const one of line.boxes) {
       if (!said.has(one.id)) {
         said.set(one.id, one)
         boxes.push(one)
@@ -74,17 +131,7 @@ function saidOf(text: string): Said {
         said.get(one.id)!.label = one.label
       }
     }
-    for (const arrow of lineOf(raw).arrows) {
-      // An id said only in an arrow is a box all the same, said without a label of its own.
-      for (const end of [arrow.from, arrow.to]) {
-        if (!said.has(end)) {
-          const box = { id: end, label: undefined as string | undefined }
-          said.set(end, box)
-          boxes.push(box)
-        }
-      }
-      arrows.push(arrow)
-    }
+    arrows.push(...line.arrows)
   }
   return { boxes, arrows }
 }
@@ -101,6 +148,9 @@ export function mermaidKinds(text: string): { name: string; kind: string; depth:
  */
 export function systemFromMermaid(text: string, packs: readonly PackManifest[], overrides: readonly string[] = []): OutlineOutcome {
   const said = saidOf(text)
+  if (said.other) {
+    return { ok: false, trouble: `This is a Mermaid ${said.other}, and only a flowchart can be drawn: one that starts flowchart or graph, with boxes and the arrows between them.` }
+  }
   if (said.boxes.length === 0) {
     return { ok: false, trouble: 'The text holds no box yet. Write each box in its own marks — Orders API — and put an arrow between the boxes.' }
   }

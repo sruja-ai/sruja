@@ -89,6 +89,77 @@ describe('a drawing from a Mermaid flowchart', () => {
   })
 })
 
+describe('a flowchart as it is found on other pages', () => {
+  /** What a text draws, said short: each block's name and kind, and each connection by name, with its words. */
+  const drawn = (text: string) => {
+    const built = systemFromMermaid(text, [core])
+    if (!built.ok) return built.trouble
+    const name = (id: string) => built.model.nodes.find((n) => n.id === id)!.name
+    return {
+      blocks: built.model.nodes.map((n) => `${n.name}:${n.type}`),
+      links: built.model.edges.map((e) => `${name(e.from)}->${name(e.to)}${e.label ? ` (${e.label})` : ''}`),
+    }
+  }
+
+  /** Only the connections a text draws, or what it says when it draws nothing. */
+  const linksOf = (text: string) => {
+    const said = drawn(text)
+    return typeof said === 'string' ? said : said.links
+  }
+
+  it('reads every link a flowchart draws, and never makes a block of two boxes and a link between them', () => {
+    for (const link of ['-->', '---', '==>', '===', '-.->', '-.-', '<-->', '--o', '--x', '---->']) {
+      expect(drawn(`A[Web app] ${link} B[Orders API]`), link).toEqual({ blocks: ['Web app:client', 'Orders API:service'], links: ['Web app->Orders API'] })
+    }
+  })
+
+  it('leaves out a piece it cannot read, rather than draw a block nobody named', () => {
+    expect(drawn(['A[Web app]', 'A ~~> B[Orders API]', 'A --> C[Cache]'].join('\n'))).toEqual({ blocks: ['Web app:client', 'Cache:cache'], links: ['Web app->Cache'] })
+  })
+
+  it('links to each box joined by &', () => {
+    expect(drawn('A[Web app] --> B[Orders API] & C[Cache]')).toEqual({
+      blocks: ['Web app:client', 'Orders API:service', 'Cache:cache'],
+      links: ['Web app->Orders API', 'Web app->Cache'],
+    })
+  })
+
+  it('reads statements ended by ;, and a whole chart said on one line', () => {
+    expect(drawn(['graph TD;', ' A[Web app]-->B[Orders API];', ' B-->C[(Orders DB)];'].join('\n'))).toEqual({
+      blocks: ['Web app:client', 'Orders API:service', 'Orders DB:database'],
+      links: ['Web app->Orders API', 'Orders API->Orders DB'],
+    })
+    expect(drawn('graph TD; A-->B; B-->C')).toEqual({ blocks: ['A:service', 'B:service', 'C:service'], links: ['A->B', 'B->C'] })
+  })
+
+  it('writes the words said inside a link, or in quotes between pipes, on the connection', () => {
+    expect(drawn('A[Web app] -- calls --> B[Orders API]')).toEqual({ blocks: ['Web app:client', 'Orders API:service'], links: ['Web app->Orders API (calls)'] })
+    expect(linksOf('A[Orders API] == writes ==> B[Orders DB]')).toEqual(['Orders API->Orders DB (writes)'])
+    expect(linksOf('A[Orders API] -. publishes .-> B[Events queue]')).toEqual(['Orders API->Events queue (publishes)'])
+    expect(linksOf('A[Web app] -->|"calls (sync)"| B[Orders API]')).toEqual(['Web app->Orders API (calls (sync))'])
+  })
+
+  it('reads every shape a box is drawn in, without its marks in the name', () => {
+    expect(drawn(['U((Users))', 'D[(Postgres)]', 'K{{Kafka}}', 'S>Stripe]', 'P[/Payments service/]', 'R([Redis])', 'U --> S'].join('\n'))).toEqual({
+      blocks: ['Users:service', 'Postgres:database', 'Kafka:queue', 'Stripe:externalSystem', 'Payments service:service', 'Redis:cache'],
+      links: ['Users->Stripe'],
+    })
+  })
+
+  it('does not part a label at a link, & or ; said inside it', () => {
+    expect(drawn('A["Web & mobile; --> both"] --> B[Orders API]')).toEqual({ blocks: ['Web & mobile; --> both:client', 'Orders API:service'], links: ['Web & mobile; --> both->Orders API'] })
+  })
+
+  it('reads a box with a class put on it', () => {
+    expect(linksOf('A[Orders API]:::hot --> B[Orders DB]')).toEqual(['Orders API->Orders DB'])
+  })
+
+  it('says so when the text is another kind of Mermaid diagram', () => {
+    expect(drawn(['sequenceDiagram', '  Alice->>Bob: Hello'].join('\n'))).toMatch(/Mermaid sequenceDiagram, and only a flowchart/)
+    expect(mermaidKinds(['%% a note', 'classDiagram', '  Animal <|-- Duck'].join('\n'))).toEqual([])
+  })
+})
+
 describe('what the sheet shows for a flowchart', () => {
   it('lists each box in the order it is said, with the kind guessed for it', () => {
     expect(mermaidKinds(['flowchart TD', '  gate[API gateway]', '  pay[Payments service]'].join('\n'))).toEqual([

@@ -36,31 +36,43 @@ export function statsOfDiagram(model: Model, packs: readonly PackManifest[]): { 
   return { raised: raised.size, putAside: raised.size - open }
 }
 
-/** What a change settled, per diagram, while this page has been open: a question that was open at the diagram's last change and is gone now, and not put aside. */
-const settled = new Map<string, number>()
-const openBefore = new Map<string, Set<string>>()
+/**
+ * What a change settled, per diagram, while this page has been open: each question that was open before a change of
+ * the diagram and is gone after it, and not put aside. A question is one question however often it goes and comes
+ * back — an undo brings it back, a redo settles it again, and it is still counted once — so what is kept is the
+ * questions themselves, and one that comes back is taken out again.
+ */
+const settled = new Map<string, Set<string>>()
+/** What the diagram on screen asked at its last change: what the next change is read against. Nothing until a diagram is seen. */
+let asking: Set<string> | undefined
 
-/** Reads one change of a diagram: what it asks now, against what it asked at the change before. */
+/** Reads one change of the diagram on screen: what it asks now, against what it asked at the change before. */
 export function observeModel(id: string, model: Model, packs: readonly PackManifest[]): void {
   const now = raisedOf(model, packs)
-  const before = openBefore.get(id)
-  if (before) {
-    let gone = 0
-    for (const key of before) if (!now.has(key)) gone++
-    if (gone > 0) settled.set(id, (settled.get(id) ?? 0) + gone)
+  if (asking) {
+    const kept = settled.get(id) ?? new Set<string>()
+    for (const key of asking) if (!now.has(key)) kept.add(key)
+    for (const key of now) kept.delete(key)
+    if (kept.size > 0) settled.set(id, kept)
+    else settled.delete(id)
   }
-  openBefore.set(id, now)
+  asking = now
+}
+
+/** Reads a diagram put on screen — another one opened, not a change of this one — so the next change is read against it, and nothing is counted. */
+export function observeOpened(model: Model, packs: readonly PackManifest[]): void {
+  asking = raisedOf(model, packs)
 }
 
 /** What this session has seen settle for a diagram. A diagram never opened here says nothing was settled in it: the session cannot know. */
 export function resolvedOf(id: string): number {
-  return settled.get(id) ?? 0
+  return settled.get(id)?.size ?? 0
 }
 
 /** Forgets what this session has seen: one test's counts are not another's. */
 export function resetResolved(): void {
   settled.clear()
-  openBefore.clear()
+  asking = undefined
 }
 
 /** The counts of every diagram kept here, per diagram and in total. Each diagram is asked with the packs it runs with. */
@@ -87,10 +99,21 @@ export function downloadReviewStats(diagrams: readonly StoredDiagram[], packsOf:
   downloadBlob(new Blob([`${JSON.stringify(said, null, 2)}\n`], { type: 'application/json' }), `review-stats-${stamp}.json`)
 }
 
-/** Reads the open diagram's every change, from the moment this is called: this is what counts what a change settles. */
+/**
+ * Reads the open diagram's every change, from the moment this is called: this is what counts what a change settles.
+ *
+ * A change of the diagram on screen — an edit, an undo, a redo — always leaves the model it replaces at one end of the
+ * history: the last step back, or the first step forward. A model with no history that holds the one before is another
+ * diagram put on screen, and opening one is no change of the diagram that was there. It is read as opened, and nothing
+ * is counted: the list of diagrams names the new one only after it is on screen, so it cannot be told apart by its id.
+ */
 export function observeOpenDiagram(): () => void {
+  const start = useDiagram.getState()
+  observeOpened(start.model, start.packs)
   return useDiagram.subscribe((state, before) => {
     if (state.model === before.model) return
-    observeModel(useDiagrams.getState().id, state.model, state.packs)
+    const changed = state.history === before.history || state.history.past.at(-1) === before.model || state.history.future[0] === before.model
+    if (changed) observeModel(useDiagrams.getState().id, state.model, state.packs)
+    else observeOpened(state.model, state.packs)
   })
 }

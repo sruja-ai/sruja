@@ -90,7 +90,7 @@ export function moreItems(view: MoreView): MoreSection[] {
     {
       items: [
         { label: 'Examples', action: 'examples' },
-        { label: 'Describe a system', action: 'describe', hint: 'A starter drawing from an outline' },
+        { label: 'Describe a system', action: 'describe', hint: 'A starter drawing from an outline or a Mermaid flowchart' },
         saveItem,
         { label: 'Export', action: 'export', hint: 'A picture, or Mermaid text' },
         // Only where a link can be made: a page without a share service has nothing to offer.

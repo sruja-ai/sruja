@@ -860,8 +860,11 @@ where it differs from the spec.
 
 - **A flowchart pasted in Mermaid's words is read leniently, and no dependency came in for it.**
   Teams already hold drawings in Mermaid, and "Describe your system" takes them on a second tab,
-  Paste Mermaid: boxes in their marks — square, round, curly — become blocks, arrows between them
-  become connections, and what an arrow says between its marks is written on the connection. The
+  Paste Mermaid: boxes in the marks of any shape a flowchart draws become blocks, every link between
+  them — arrows, lines, dotted and thick ones, `&` to several — becomes a connection, and what a link
+  says, between pipes or inside it, is written on the connection. Statements ended by `;` are read
+  as lines. A piece that is not one box is left out rather than drawn as a block nobody named, and
+  another kind of Mermaid diagram (a sequence, a class diagram) is said to be one, not read as boxes. The
   kinds are guessed by the same words an outline is guessed by, shown first in the same list to
   change. What a flowchart says that a diagram cannot draw — directions, styles, classes, the
   clicking of a box — is left out, and a line that cannot be read is passed over, so a chart copied
@@ -875,7 +878,9 @@ where it differs from the spec.
   in the pilot). Nothing calls out: a question put aside stays in what was asked, and both are read
   from each diagram as it is kept. What a change settled can only be seen while it happens — a
   question open at the diagram's last change and gone now, with nothing of it put aside — so it is
-  counted as the diagram changes and kept for the session alone: a diagram never opened here says
+  counted as the diagram changes and kept for the session alone: a question is counted once however
+  often an undo brings it back and a redo settles it again, and one brought back and left open is
+  not settled; opening another diagram is no change of either; a diagram never opened here says
   nothing settled in it, and a diagram replaced whole, as when an example is opened in its place,
   counts its old questions as settled. The noise of a pilot is read from what was put aside against
   what was asked, which a replacement does not touch.
