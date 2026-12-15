@@ -137,7 +137,8 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
           Sign out
         </button>
       </div>
-      {who.sessionFailed && (
+      {/* Where the claims still know the Workspace, team links work with it: no doubt is said. */}
+      {who.sessionFailed && !who.hd && (
         <p className="share__note is-warning" role="status">
           We signed you in, but could not confirm your Workspace just now, so team links stay off.{' '}
           <button type="button" className="text-button" onClick={() => void tryAgain()}>

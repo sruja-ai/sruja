@@ -209,6 +209,14 @@ describe('the two modes', () => {
     expect(personal).toContain('disabled')
   })
 
+  // A Workspace whose confirm did not go through is not a personal account: what is said under the
+  // choice is what became of the confirm, and where the try again stands.
+  it('say what became of the confirm where it failed, and not that personal accounts cannot', () => {
+    const unsure = draw({ canTeam: true, teamReady: false, workspaceUnsure: true })
+    expect(unsure).toContain('could not confirm your Workspace')
+    expect(unsure).not.toContain('Personal accounts cannot')
+  })
+
   it('asks for a title and a lifetime when the mode is team', () => {
     const team = draw({ canTeam: true, teamReady: true, mode: 'team', teamDays: 90 })
     expect(team).toContain('share-title')
@@ -251,6 +259,14 @@ describe('following the sign-in', () => {
     expect(withAuth(sheet, { hd: null }, true).teamReady).toBe(false)
     expect(withAuth(sheet, null, true).teamReady).toBe(false)
     expect(withAuth(sheet, { hd: 'example.com' }, false).canTeam).toBe(false)
+  })
+
+  it('says the confirm failed where the sign-in says so, and not where the claims know the Workspace', () => {
+    const sheet = { ...standing, canTeam: true, teamReady: false }
+    expect(withAuth(sheet, { hd: null, sessionFailed: true }, true).workspaceUnsure).toBe(true)
+    // A Workspace the claims still know is not doubted: team links work with it.
+    expect(withAuth(sheet, { hd: 'example.com', sessionFailed: true }, true).workspaceUnsure).toBe(false)
+    expect(withAuth(sheet, { hd: null }, true).workspaceUnsure).toBe(false)
   })
 
   // How the sheet comes to hear of a sign-in at all — the sheet may be open before Firebase has brought the user

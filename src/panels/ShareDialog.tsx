@@ -28,11 +28,12 @@ const COPIED_FOR = 2000
 
 /**
  * What the sheet knows of the sign-in, brought up to date with who is in now. A Workspace account (it has an `hd`)
- * unlocks team links; a personal one, or no one, does not. The sheet is followed like this wherever the sign-in changes
- * under it — the person may sign in from inside this very sheet, in My links.
+ * unlocks team links; a personal one, or no one, does not. A sign-in whose confirm left the Workspace untrusted is
+ * said differently under the choice: not as if the account were personal. The sheet is followed like this wherever
+ * the sign-in changes under it — the person may sign in from inside this very sheet, in My links.
  */
-export function withAuth(sheet: Sheet, who: Pick<SignedIn, 'hd'> | null, available: boolean): Sheet {
-  return { ...sheet, canTeam: available, teamReady: Boolean(who?.hd) }
+export function withAuth(sheet: Sheet, who: Pick<SignedIn, 'hd' | 'sessionFailed'> | null, available: boolean): Sheet {
+  return { ...sheet, canTeam: available, teamReady: Boolean(who?.hd), workspaceUnsure: who?.sessionFailed === true && !who.hd }
 }
 
 /** Whether the service asks for the proof of a person before it keeps a share. */
@@ -95,7 +96,10 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
               <span className="share__mode-words">
                 <strong>Only my team</strong>
                 <span>Stored so signed-in teammates can open it. We can read that one.</span>
-                {!sheet.teamReady && (
+                {!sheet.teamReady && sheet.workspaceUnsure && (
+                  <span className="share__note">We signed you in, but could not confirm your Workspace just now, so team links stay off. Try signing in again above.</span>
+                )}
+                {!sheet.teamReady && !sheet.workspaceUnsure && (
                   <span className="share__note">Sign in with a Google Workspace account to make a team link. Personal accounts cannot.</span>
                 )}
               </span>

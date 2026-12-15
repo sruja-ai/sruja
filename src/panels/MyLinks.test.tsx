@@ -99,6 +99,13 @@ describe('My links', () => {
     expect(renderToStaticMarkup(<MyLinks />)).not.toContain('could not confirm your Workspace')
   })
 
+  // Where the claims still know the Workspace, team links work with it: no doubt is said, whatever the
+  // last sign-in went through.
+  it('says no doubt where the claims know the Workspace', () => {
+    firebaseAuthIs(as({ current: () => ({ uid: 'user-1', email: 'a@example.com', hd: 'example.com', sessionFailed: true }) }))
+    expect(renderToStaticMarkup(<MyLinks />)).not.toContain('could not confirm your Workspace')
+  })
+
   // Pressing the try again, and the mark the auth leaves when a session would not start, are done in a page the
   // moment it happens. A server that draws a page once has none of that, so it is read from the sources, as the
   // review's cards are.
