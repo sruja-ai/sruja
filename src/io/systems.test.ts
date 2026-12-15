@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
-import { treeProblems } from './systems.ts'
+import { childOfBlock, childrenOf, descendantIds, pathOf, treeProblems, uniqueNameInSystem } from './systems.ts'
 import type { Saved } from './storage.ts'
 
 const system = systemRecord('s1', 'Orders system', 'top')
@@ -105,5 +105,59 @@ describe('the tree checker', () => {
     expect(treeProblems(savedWith([top, lake1, lake2], { systems: { s1: system } }))).toEqual([
       { rule: 7, ids: ['lake1', 'lake2'], detail: expect.any(String) },
     ])
+  })
+})
+
+describe('the shape of a tree, read from the parents', () => {
+  /** The parent's blocks are laid out so that reading order is: the high one, the one to its right, then the low one. */
+  const parent = (): ReturnType<typeof stored> =>
+    stored(
+      'top',
+      'Orders system',
+      [node('b-high', 'service'), node('b-right', 'service'), node('b-low', 'service')],
+      {
+        systemId: 's1',
+        model: {
+          ...stored('x', 'x', []).model,
+          layout: { 'b-high': { x: 0, y: 0, w: 200, h: 64 }, 'b-right': { x: 300, y: 0, w: 200, h: 64 }, 'b-low': { x: 0, y: 200, w: 200, h: 64 } },
+        },
+      },
+    )
+  const tree = (): ReturnType<typeof stored>[] => {
+    const root = parent()
+    const mid = stored('mid', 'The high one, inside', [node('m', 'service')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'b-high' } })
+    const right = stored('right', 'The right one, inside', [node('r', 'service')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'b-right' } })
+    const low = stored('low', 'The low one, inside', [node('l', 'service')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'b-low' } })
+    const deep = stored('deep', 'The middle, inside', [node('d', 'service')], { systemId: 's1', parent: { diagramId: 'mid', blockId: 'm' } })
+    return [root, mid, right, low, deep]
+  }
+
+  it('lists the children in the order of the blocks they hang from: top to bottom, then left to right', () => {
+    expect(childrenOf('top', tree()).map((diagram) => diagram.id)).toEqual(['mid', 'right', 'low'])
+  })
+
+  it('says the way from the root to a diagram', () => {
+    expect(pathOf('deep', tree()).map((diagram) => diagram.id)).toEqual(['top', 'mid', 'deep'])
+    expect(pathOf('top', tree()).map((diagram) => diagram.id)).toEqual(['top'])
+    expect(pathOf('ghost', tree())).toEqual([])
+  })
+
+  it('finds the diagram a block is the inside of, and finds none when the block has no inside', () => {
+    expect(childOfBlock('top', 'b-low', tree())?.id).toBe('low')
+    expect(childOfBlock('top', 'nothing', tree())).toBeUndefined()
+    expect(childOfBlock('mid', 'm', tree())?.id).toBe('deep')
+  })
+
+  it('lists everything beneath a diagram, each subtree before moving on', () => {
+    expect(descendantIds('top', tree())).toEqual(['mid', 'deep', 'right', 'low'])
+    expect(descendantIds('mid', tree())).toEqual(['deep'])
+    expect(descendantIds('deep', tree())).toEqual([])
+  })
+
+  it('gives a name that no diagram of the system has yet, adding " (2)" and so on when it must', () => {
+    expect(uniqueNameInSystem('Payment API', [])).toBe('Payment API')
+    expect(uniqueNameInSystem('Payment API', ['payment api'])).toBe('Payment API (2)')
+    expect(uniqueNameInSystem('Payment API', ['payment api', 'payment api (2)'])).toBe('Payment API (3)')
+    expect(uniqueNameInSystem('Payment API', ['other'])).toBe('Payment API')
   })
 })

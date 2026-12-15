@@ -114,3 +114,63 @@ export function treeProblems(saved: Saved): TreeProblem[] {
 
   return problems
 }
+
+/** Where a block stands on the canvas, when the diagram says. A block with no place stands last. */
+const positionOf = (parent: StoredDiagram | undefined, blockId: string): { x: number; y: number } => {
+  const place = parent?.model.layout[blockId]
+  return place === undefined ? { x: Number.MAX_SAFE_INTEGER, y: Number.MAX_SAFE_INTEGER } : { x: place.x, y: place.y }
+}
+
+/** The children of a diagram, in the order of the blocks they hang from: top to bottom, then left to right. */
+export function childrenOf(diagramId: string, diagrams: readonly StoredDiagram[]): StoredDiagram[] {
+  const parent = diagrams.find((diagram) => diagram.id === diagramId)
+  return diagrams
+    .filter((diagram) => diagram.parent?.diagramId === diagramId)
+    .sort((one, other) => {
+      const a = positionOf(parent, one.parent!.blockId)
+      const b = positionOf(parent, other.parent!.blockId)
+      return a.y - b.y || a.x - b.x
+    })
+}
+
+/** The diagram a block is the inside of, when there is one. */
+export function childOfBlock(diagramId: string, blockId: string, diagrams: readonly StoredDiagram[]): StoredDiagram | undefined {
+  return diagrams.find((diagram) => diagram.parent?.diagramId === diagramId && diagram.parent.blockId === blockId)
+}
+
+/** The way from the root to a diagram, root first. A diagram that is not kept has no way. */
+export function pathOf(diagramId: string, diagrams: readonly StoredDiagram[]): StoredDiagram[] {
+  const byId = new Map(diagrams.map((diagram) => [diagram.id, diagram]))
+  const way: StoredDiagram[] = []
+  let current = byId.get(diagramId)
+  let steps = 0
+  while (current !== undefined && steps <= diagrams.length) {
+    way.unshift(current)
+    current = current.parent === null ? undefined : byId.get(current.parent.diagramId)
+    steps++
+  }
+  return way
+}
+
+/** Everything beneath a diagram, each subtree told whole before moving on. */
+export function descendantIds(diagramId: string, diagrams: readonly StoredDiagram[]): string[] {
+  const ids: string[] = []
+  const walk = (id: string): void => {
+    for (const child of childrenOf(id, diagrams)) {
+      ids.push(child.id)
+      walk(child.id)
+    }
+  }
+  walk(diagramId)
+  return ids
+}
+
+/** The name asked for, with " (2)", " (3)" and so on added until no diagram of the system has it, whatever the case. */
+export function uniqueNameInSystem(name: string, taken: readonly string[]): string {
+  const lowered = new Set(taken.map((one) => one.toLowerCase()))
+  if (!lowered.has(name.toLowerCase())) return name
+  for (let n = 2; ; n++) {
+    const candidate = `${name} (${n})`
+    if (!lowered.has(candidate.toLowerCase())) return candidate
+  }
+}
