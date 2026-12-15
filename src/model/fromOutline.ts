@@ -1,4 +1,5 @@
 import type { PackManifest } from '../packs/types.ts'
+import { freshConnectionProps } from './connectionDefaults.ts'
 import { idPrefix, nextId } from './defaults.ts'
 import type { Model, ModelEdge, ModelNode } from './types.ts'
 
@@ -118,7 +119,7 @@ export function systemFromOutline(text: string, packs: readonly PackManifest[], 
   const nodes: ModelNode[] = []
   const edges: ModelEdge[] = []
   // The last thing said at each depth: a deeper line hands its work to the line above it.
-  const stack: { depth: number; id: string; name: string }[] = []
+  const stack: { depth: number; id: string; name: string; type: string }[] = []
 
   lines.forEach(({ line, said }, at) => {
     const depth = depthOf(line)
@@ -132,8 +133,10 @@ export function systemFromOutline(text: string, packs: readonly PackManifest[], 
     while (taken.has(name)) name = `${said} (${withNumber++})`
     nodes.push({ id, type: kind, name, props: {} })
     const above = [...stack].reverse().find((one) => one.depth < depth)
-    if (above) edges.push({ id: `${above.id}->${id}`, from: above.id, to: id, props: {} })
-    stack.push({ depth, id, name })
+    // A line says of its two ends what a line drawn by hand between the same kinds would say:
+    // a queue is sent to, a cache read from, and a store left for the person to decide.
+    if (above) edges.push({ id: `${above.id}->${id}`, from: above.id, to: id, props: freshConnectionProps(packs, above.type, kind) })
+    stack.push({ depth, id, name, type: kind })
   })
 
   const model: Model = { version: 1, nodes, edges, layout: {}, dismissed: [], packs: [{ id: 'core', version: corePackVersion(packs) }] }

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
+import { callOf, interactionOf } from './connections.ts'
 import { kindOfWord, outlineKinds, systemFromOutline } from './fromOutline.ts'
+import { addConnection, updateConnection } from './ops.ts'
+import { askedBy, coreFindings, model, node } from '../testing/fixtures.ts'
+import type { Model } from './types.ts'
 
 /**
  * A system described in words, as a starter drawing: the lines of an outline, each deeper line the
@@ -121,6 +125,83 @@ describe('a system from an outline', () => {
 
   it('says so when the outline says nothing', () => {
     expect(systemFromOutline('   \n', [core]).ok).toBe(false)
+  })
+})
+
+describe('what a fresh line says, before anyone has said', () => {
+  const described = (kind: string, name: string) => systemFromOutline(['Checkout API', `  ${name}`].join('\n'), [core], ['', kind])
+
+  it('says of a service handing work to a queue what a line drawn by hand says', () => {
+    const built = described('', 'Kafka')
+    expect(built.ok).toBe(true)
+    if (!built.ok) return
+    const drawn = addConnection(model([node('svc', 'service'), node('queue', 'queue')]), 'svc', 'queue', [core])
+    const said = built.model.edges[0]
+    expect(interactionOf(said!)).toBe('sends')
+    expect(callOf(said!)).toBe('async')
+    expect(said?.props).toEqual(drawn.edges.find((edge) => edge.to === 'queue')?.props)
+  })
+
+  it('says a service reads the cache it keeps its answers in, as a hand-drawn line does', () => {
+    const built = described('', 'Redis')
+    expect(built.ok).toBe(true)
+    if (!built.ok) return
+    const drawn = addConnection(model([node('svc', 'service'), node('cache', 'cache')]), 'svc', 'cache', [core])
+    const said = built.model.edges[0]
+    expect(interactionOf(said!)).toBe('reads')
+    expect(said?.props).toEqual(drawn.edges.find((edge) => edge.to === 'cache')?.props)
+  })
+
+  it('leaves a line to a store saying only a call, until the person says what it does', () => {
+    // A name alone cannot establish a write: the outline must not decide one, any more than a hand-drawn line does.
+    const built = described('', 'Payments DB')
+    expect(built.ok).toBe(true)
+    if (!built.ok) return
+    const drawn = addConnection(model([node('svc', 'service'), node('db', 'database')]), 'svc', 'db', [core])
+    const said = built.model.edges[0]
+    expect(interactionOf(said!)).toBe('call')
+    expect(said?.props).toEqual(drawn.edges.find((edge) => edge.to === 'db')?.props)
+  })
+
+  it('keeps a line to the outside a call that waits', () => {
+    const built = described('', 'Stripe')
+    expect(built.ok).toBe(true)
+    if (!built.ok) return
+    const drawn = addConnection(model([node('svc', 'service'), node('ext', 'externalSystem')]), 'svc', 'ext', [core])
+    const said = built.model.edges[0]
+    expect(interactionOf(said!)).toBe('call')
+    expect(callOf(said!)).toBe('sync')
+    expect(said?.props).toEqual(drawn.edges.find((edge) => edge.to === 'ext')?.props)
+  })
+})
+
+describe('what the review asks of a described system', () => {
+  const checkout = ['Checkout API', '  Payments DB', '  Redis', '  Stripe', '  Kafka'].join('\n')
+
+  it('asks what it would ask of the same blocks joined by hand', () => {
+    const built = systemFromOutline(checkout, [core])
+    expect(built.ok).toBe(true)
+    if (!built.ok) return
+    let drawn = model([node('api', 'service'), node('db', 'database'), node('cache', 'cache'), node('ext', 'externalSystem'), node('queue', 'queue')])
+    for (const to of ['db', 'cache', 'ext', 'queue']) drawn = addConnection(drawn, 'api', to, [core])
+    // What was asked, of what kind of thing: the ids of the two drawings differ, the questions and their targets do not.
+    const asked = (m: Model) =>
+      coreFindings(m)
+        .map((f) => `${f.ruleId}@${m.nodes.find((n) => n.id === f.targetId)?.type ?? 'connection'}`)
+        .sort()
+    expect(asked(built.model)).toEqual(asked(drawn))
+  })
+
+  it('asks the dual-write question once the person says the store line writes, and not while it is unset or reads', () => {
+    const built = systemFromOutline(['Checkout API', '  Payments DB', '  Kafka'].join('\n'), [core])
+    expect(built.ok).toBe(true)
+    if (!built.ok) return
+    // The outline alone decides nothing about the store, so the question waits.
+    expect(askedBy('core-dual-write', built.model)).toEqual([])
+    const writes = updateConnection(built.model, 'svc1->db1', { interaction: 'writes' })
+    expect(askedBy('core-dual-write', writes).map((f) => f.targetId)).toEqual(['svc1'])
+    const reads = updateConnection(built.model, 'svc1->db1', { interaction: 'reads' })
+    expect(askedBy('core-dual-write', reads)).toEqual([])
   })
 })
 
