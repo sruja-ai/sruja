@@ -3,7 +3,7 @@ import { edge, model, node } from '../testing/fixtures.ts'
 import { removeElements } from './ops.ts'
 import type { Flow, Model, Step } from './types.ts'
 import { core } from '../packs/core/manifest.ts'
-import { addFlow, addStep, duplicateFlow, flowsOf, intoStep, moveStep, readFlows, removeFlow, removeStep, renameFlow, repointBlocks, stepsOf, updateStep, whatIfStep } from './flows.ts'
+import { addFlow, addStep, dropDiagramSteps, duplicateFlow, endOfIn, flowsOf, intoStep, moveStep, readFlows, recordedStepIn, removeFlow, removeStep, renameFlow, repointBlocks, repointEdges, retainDiagramMarks, stepsOf, updateStep, whatIfStep } from './flows.ts'
 
 const hop = (id: string, edgeId: string): Step => ({ id, type: 'message', caption: 'A calls B', edge: edgeId })
 const note = (id: string, caption = 'Something happens'): Step => ({ id, type: 'note', caption })
@@ -306,6 +306,93 @@ describe('the flows of a file', () => {
     expect(intoStep(model([]), 'ghost')).toEqual({ type: 'process', caption: 'Inside ghost.', nodes: ['ghost'], into: true })
   })
 
+  it('keeps diagram and out on steps, validates foreign steps against their own diagram, and strips marks when a diagram is missing', () => {
+    const child = model([node('handler', 'service'), node('store', 'database')], [edge('handler', 'store')])
+    const around = (id: string) => (id === 'child' ? child : undefined)
+
+    const warnings: string[] = []
+    const flows = readFlows(
+      [
+        {
+          id: 'flow1',
+          name: 'Across',
+          steps: [
+            { id: 's1', type: 'process', caption: 'Into API.', nodes: ['api'], into: true },
+            { id: 's2', type: 'message', caption: 'Handler writes store.', diagram: 'child', edge: 'handler->store', nodes: ['handler', 'ghost'] },
+            { id: 's3', type: 'note', caption: 'Missing diagram step.', diagram: 'gone', nodes: ['handler'], edge: 'handler->store', into: true },
+            { id: 's4', type: 'message', caption: 'Back out.', edge: 'web->api', out: true },
+            { id: 's5', type: 'note', caption: 'Bad out.', out: 'yes' },
+          ],
+        },
+      ],
+      m,
+      warnings,
+      { around },
+    )
+
+    expect(flows).toEqual([
+      {
+        id: 'flow1',
+        name: 'Across',
+        steps: [
+          { id: 's1', type: 'process', caption: 'Into API.', nodes: ['api'], into: true },
+          { id: 's2', type: 'message', caption: 'Handler writes store.', diagram: 'child', edge: 'handler->store', nodes: ['handler'] },
+          { id: 's3', type: 'note', caption: 'Missing diagram step.' },
+          { id: 's4', type: 'message', caption: 'Back out.', edge: 'web->api', out: true },
+          { id: 's5', type: 'note', caption: 'Bad out.' },
+        ],
+      },
+    ])
+    expect(warnings).toEqual([
+      'flows[0].steps[1]: names "ghost", which is not a block in the diagram, so it is left out',
+      'flows[0].steps[2]: belongs to "gone", which is not a diagram in the file, so its marks are left out',
+      'flows[0].steps[4]: "out" is not true or false, so it is left out',
+    ])
+  })
+
+  it('continues recording in a diagram from the last step in that diagram even after visiting a child diagram', () => {
+    const child = model([node('h', 'service')], [])
+    const flow: Flow = {
+      id: 'flow1',
+      name: 'Across',
+      steps: [
+        { id: 's1', type: 'process', caption: 'Inside API.', nodes: ['web'], into: true },
+        { id: 's2', type: 'process', caption: 'Inside child.', diagram: 'child', nodes: ['h'] },
+      ],
+    }
+    const home = { ...m, flows: [flow] }
+
+    expect(endOfIn(home, flow, child, 'child')).toBe('h')
+    expect(endOfIn(home, flow, m, undefined)).toBe('web')
+    expect(recordedStepIn(home, flow, m, 'api')).toEqual({
+      type: 'message',
+      caption: 'web calls api and waits',
+      edge: 'web->api',
+    })
+    expect(recordedStepIn(home, flow, child, 'h', 'child')).toEqual({
+      type: 'process',
+      caption: 'h',
+      diagram: 'child',
+      nodes: ['h'],
+    })
+  })
+
+  it('does not remove or repoint marks on steps that belong to another diagram', () => {
+    const flow: Flow = {
+      id: 'flow1',
+      name: 'Across',
+      steps: [
+        { id: 's1', type: 'message', caption: 'Home.', edge: 'web->api', nodes: ['web'] },
+        { id: 's2', type: 'message', caption: 'Child shares id.', diagram: 'child', edge: 'web->api', nodes: ['web'], failedNodes: ['api'] },
+      ],
+    }
+    const home: Model = { ...m, flows: [flow] }
+
+    expect(removeElements(home, ['web'], ['web->api']).flows?.[0]?.steps[1]).toEqual(flow.steps[1])
+    expect(repointBlocks(home, new Map([['web', 'zone']])).flows?.[0]?.steps[1]).toEqual(flow.steps[1])
+    expect(repointEdges(home, new Map([['web->api', 'new-edge']])).flows?.[0]?.steps[1]).toEqual(flow.steps[1])
+  })
+
   it('keep whether a step goes into the diagram a block opens, and say so when it is not clear', () => {
     const step = { id: 's1', type: 'note', caption: 'Inside.', nodes: ['api'] }
     expect(read([{ id: 'flow1', name: 'Inside', steps: [{ ...step, into: true }, { ...step, id: 's2', into: false }] }])).toEqual({
@@ -415,5 +502,90 @@ describe('the other drafts of what goes wrong from a step', () => {
     })
     // A step reached from another block is not where traffic comes in.
     expect(whatIfStep(cacheDrawn(), hop('s2', 'api->db'), 'traffic-x10', [core])).toBeUndefined()
+  })
+})
+
+describe('cross-diagram step helpers', () => {
+  it('starts a standalone step when the latest step in that diagram lit nothing, such as a note', () => {
+    const child = model([node('a', 'service'), node('b', 'database')], [edge('a', 'b')])
+    const home: Pick<Model, 'flows'> = {
+      flows: [
+        {
+          id: 'f1',
+          name: 'Across',
+          steps: [
+            { id: 's1', type: 'process', caption: 'In child.', diagram: 'child', nodes: ['a'] },
+            { id: 's2', type: 'note', caption: 'Pause here.', diagram: 'child' },
+          ],
+        },
+      ],
+    }
+
+    expect(endOfIn(home, home.flows![0]!, child, 'child')).toBeUndefined()
+    expect(recordedStepIn(home, home.flows![0]!, child, 'b', 'child')).toEqual({
+      type: 'process',
+      caption: 'b',
+      nodes: ['b'],
+      diagram: 'child',
+    })
+
+    // A parallel part with no diagram belongs to the scenario's own diagram, not the parent step's diagram.
+    const mixedHome: Pick<Model, 'flows'> = {
+      flows: [
+        {
+          id: 'f1',
+          name: 'Across',
+          steps: [
+            {
+              id: 's1',
+              type: 'note',
+              caption: 'Parent note.',
+              diagram: 'child',
+              parallel: [{ id: 'p1', type: 'process', caption: 'In home.', nodes: ['a'] }],
+            },
+          ],
+        },
+      ],
+    }
+    expect(endOfIn(mixedHome, mixedHome.flows![0]!, child, 'child')).toBeUndefined()
+  })
+
+  it('preserves step.diagram and marks on a single-diagram read without around', () => {
+    const warnings: string[] = []
+    const parsed = readFlows(
+      [{ id: 'f1', name: 'Across', steps: [{ id: 's1', type: 'process', caption: 'In child', diagram: 'child', nodes: ['db1'], edge: 'a->b', into: true }] }],
+      drawn(),
+      warnings,
+    )
+
+    expect(warnings).toEqual([])
+    expect(parsed?.[0]?.steps[0]).toMatchObject({
+      diagram: 'child',
+      nodes: ['db1'],
+      edge: 'a->b',
+      into: true,
+    })
+  })
+
+  it('drops removed diagrams and removed target marks from cross-diagram steps', () => {
+    const m: Model = {
+      ...drawn(),
+      flows: [
+        {
+          id: 'f1',
+          name: 'Across',
+          steps: [
+            { id: 's1', type: 'message', caption: 'Call inside', diagram: 'child', nodes: ['kept', 'gone'], edge: 'kept->gone' },
+            { id: 's2', type: 'process', caption: 'In deleted', diagram: 'deleted', nodes: ['x'], into: true },
+          ],
+        },
+      ],
+    }
+    const childAfter = model([node('kept', 'service')], [])
+    const pruned = retainDiagramMarks(m, 'child', childAfter)
+    expect(pruned.flows?.[0]?.steps[0]).toEqual({ id: 's1', type: 'message', caption: 'Call inside', diagram: 'child', nodes: ['kept'] })
+
+    const dropped = dropDiagramSteps(pruned, 'deleted')
+    expect(dropped.flows?.[0]?.steps[1]).toEqual({ id: 's2', type: 'process', caption: 'In deleted' })
   })
 })

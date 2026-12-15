@@ -34,6 +34,7 @@ import { detailStart, extract } from '../model/detail.ts'
 import { beginBrowserMove, entryOf, remember } from './navHistory.ts'
 import { playMove } from './navMove.ts'
 import { isStandIn, originalOf, standInRef, followingAll } from '../model/standIn.ts'
+import { retainDiagramMarks } from '../model/flows.ts'
 import { emptyModel } from '../model/defaults.ts'
 import type { Model } from '../model/types.ts'
 import { useDiagram } from './store.ts'
@@ -365,10 +366,16 @@ export function createDiagramsState(): DiagramsState {
     return JSON.stringify({ diagrams: followed.map(({ id, name, model }) => ({ id, name, model })) })
   }
 
-  /** The same diagrams, with every stand-in brought up to date against the others in the set. */
+  /** The same diagrams, with every stand-in and cross-diagram step brought up to date against the others in the set. */
   function followedDiagrams(diagrams: readonly StoredDiagram[]): StoredDiagram[] {
     const around = (id: string) => diagrams.find((own) => own.id === id)?.model
-    return diagrams.map((diagram) => ({ ...diagram, model: followingAll(diagram.model, around) }))
+    return diagrams.map((diagram) => {
+      let model = followingAll(diagram.model, around)
+      for (const other of diagrams) {
+        if (other.id !== diagram.id) model = retainDiagramMarks(model, other.id, other.model)
+      }
+      return model === diagram.model ? diagram : { ...diagram, model }
+    })
   }
 
   // A file of one diagram: it is named after the file, without the file's ending.

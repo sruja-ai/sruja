@@ -1,6 +1,7 @@
 import { DEFAULT_VIEWPORT, UNTITLED_DIAGRAM, newDiagramId } from './storage.ts'
 import type { DiagramSummary, Saved, StoredDiagram } from './storage.ts'
-import type { Model } from '../model/types.ts'
+import type { Model, Step } from '../model/types.ts'
+import { dropDiagramSteps } from '../model/flows.ts'
 import { isRef } from '../model/standIn.ts'
 import type { Viewport } from '@xyflow/react'
 
@@ -100,29 +101,41 @@ export function linkedDiagrams(saved: Saved, id: string): StoredDiagram[] {
   return found
 }
 
-/** Takes away, from every other diagram, that a block opens the one named. `lost` is how many blocks did. */
+/** Takes away, from every other diagram, links and flow marks pointing at the diagram named. `lost` is how many blocks opened it. */
 export function unlinked(saved: Saved, id: string): { saved: Saved; lost: number } {
   let lost = 0
+  let changed = false
   const diagrams = saved.diagrams.map((diagram) => {
-    if (diagram.id === id || !diagram.model.nodes.some((node) => node.opens === id)) return diagram
-    lost += diagram.model.nodes.filter((node) => node.opens === id).length
-    return {
-      ...diagram,
-      model: {
-        ...diagram.model,
-        nodes: diagram.model.nodes.map((node) => {
+    if (diagram.id === id) return diagram
+    const opensLost = diagram.model.nodes.filter((node) => node.opens === id).length
+    let model = diagram.model
+    if (opensLost > 0) {
+      lost += opensLost
+      model = {
+        ...model,
+        nodes: model.nodes.map((node) => {
           if (node.opens !== id) return node
           const { opens: _gone, ...rest } = node
           return rest
         }),
-      },
+      }
     }
+    model = dropDiagramSteps(model, id)
+    if (model === diagram.model) return diagram
+    changed = true
+    return { ...diagram, model }
   })
-  return lost === 0 ? { saved, lost } : { saved: { ...saved, diagrams }, lost }
+  return !changed ? { saved, lost } : { saved: { ...saved, diagrams }, lost }
 }
 
-/** The same diagrams under new ids, with every block that opens one of them opening its new id. */
+/** The same diagrams under new ids, with every link and cross-diagram step updated to its new id. */
 export function reidentified(diagrams: readonly StoredDiagram[], ids: ReadonlyMap<string, string>): StoredDiagram[] {
+  const repointStep = (step: Step): Step => {
+    const diagram = step.diagram !== undefined ? (ids.get(step.diagram) ?? step.diagram) : undefined
+    const parallel = step.parallel?.map(repointStep)
+    if (diagram === step.diagram && parallel === step.parallel) return step
+    return { ...step, ...(diagram === undefined ? {} : { diagram }), ...(parallel ? { parallel } : {}) }
+  }
   return diagrams.map((diagram) => ({
     ...diagram,
     id: ids.get(diagram.id) ?? diagram.id,
@@ -134,6 +147,9 @@ export function reidentified(diagrams: readonly StoredDiagram[], ids: ReadonlyMa
         if (isRef(next.standIn)) next = { ...next, standIn: { diagram: ids.get(next.standIn.diagram) ?? next.standIn.diagram, block: next.standIn.block } }
         return next
       }),
+      ...(diagram.model.flows
+        ? { flows: diagram.model.flows.map((flow) => ({ ...flow, steps: flow.steps.map(repointStep) })) }
+        : {}),
     },
   }))
 }

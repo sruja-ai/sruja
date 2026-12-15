@@ -175,7 +175,9 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
           nodes: { type: 'array', items: { type: 'string', minLength: 1 }, description: 'The ids of the blocks lit up during the step.' },
           failedNodes: { type: 'array', items: { type: 'string', minLength: 1 }, description: 'The ids of the blocks shown as out of action.' },
           parallel: { type: 'array', items: { $ref: '#/$defs/step' }, description: 'Steps that play at the same time as this one.' },
-          into: { type: 'boolean', description: 'The step goes into the diagram opened by a block it lights. The step after it is back in this diagram.' },
+          diagram: { type: 'string', minLength: 1, description: 'The id of the diagram this step belongs to, when it is not the scenario\'s own.' },
+          into: { type: 'boolean', description: 'The step goes into the diagram opened by a block it lights.' },
+          out: { type: 'boolean', description: 'The step comes back up one level, to the diagram above.' },
         },
       },
       block: {

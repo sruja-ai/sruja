@@ -767,4 +767,49 @@ describe('the tab that is open after another diagram goes on screen', () => {
 
     expect(openTab()).toBe('properties')
   })
+
+  it('keeps cross-diagram marks across autosave and undo, while pruning stale marks on bundle export', async () => {
+    const childModel = model([node('svc', 'service'), node('db', 'database')], [edge('svc', 'db')])
+    const parentModel = {
+      ...model([{ ...node('gw', 'service'), opens: 'child' }]),
+      flows: [
+        {
+          id: 'f1',
+          name: 'Across',
+          steps: [{ id: 's1', type: 'message' as const, caption: 'In child', diagram: 'child', nodes: ['svc', 'db'], edge: 'svc->db' }],
+        },
+      ],
+    }
+    const parent: StoredDiagram = { id: 'parent', name: 'Parent', model: parentModel, viewport: DEFAULT_VIEWPORT, savedAt: 1 }
+    const child: StoredDiagram = { id: 'child', name: 'Child', model: childModel, viewport: DEFAULT_VIEWPORT, savedAt: 2 }
+    saveSaved({ version: 2, open: 'child', prefs: {}, diagrams: [parent, child] }, storage)
+    await now().open('child')
+
+    useDiagram.getState().removeElements(['db'], [])
+    saveOpen({ model: useDiagram.getState().model, viewport: DEFAULT_VIEWPORT, prefs: {} }, storage)
+    // Deleting and autosaving in child does not strip parent's marks so undo restores everything.
+    expect(savedNow().diagrams.find((diagram) => diagram.id === 'parent')?.model.flows?.[0]?.steps[0]).toEqual({
+      id: 's1',
+      type: 'message',
+      caption: 'In child',
+      diagram: 'child',
+      nodes: ['svc', 'db'],
+      edge: 'svc->db',
+    })
+
+    useDiagram.getState().undo()
+    expect(useDiagram.getState().model.nodes.some((block) => block.id === 'db')).toBe(true)
+
+    // Exporting a bundle omits deleted child targets from the exported parent without overwriting saved state.
+    useDiagram.getState().removeElements(['db'], [])
+    await now().open('parent')
+    const exported = JSON.parse(now().toTeamJson()) as { diagrams: StoredDiagram[] }
+    expect(exported.diagrams[0]?.model.flows?.[0]?.steps[0]).toEqual({
+      id: 's1',
+      type: 'message',
+      caption: 'In child',
+      diagram: 'child',
+      nodes: ['svc'],
+    })
+  })
 })

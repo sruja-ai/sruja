@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { edge, model, node } from '../testing/fixtures.ts'
 import type { Flow, Model, Step } from './types.ts'
-import { frameOf } from './playback.ts'
+import { frameAt, frameOf, MAX_INTO_DEPTH, traceOf } from './playback.ts'
 
 const hop = (id: string, edgeId: string, type: Step['type'] = 'message'): Step => ({ id, type, caption: `Step ${id}`, edge: edgeId })
 
@@ -181,5 +181,145 @@ describe('how a dot travels, from the kind of step', () => {
 
     const answered = frameOf(drawn(), flow([{ id: 's1', type: 'response', caption: 'Answer.', edge: 'web->api' }]), 0)
     expect(answered.travelling).toEqual([{ edge: 'web->api', back: true, kind: 'call' }])
+  })
+})
+
+describe('multi-level trace across diagrams', () => {
+  const d0 = model([{ ...node('gw', 'service'), opens: 'd1' }, node('q', 'queue')], [edge('gw', 'q')])
+  const d1 = model([{ ...node('api', 'service'), opens: 'd2' }, node('c1', 'cache')], [edge('api', 'c1')])
+  const d2 = model([{ ...node('repo', 'service'), opens: 'd3' }, node('db', 'database')], [edge('repo', 'db')])
+  const d3 = model([{ ...node('pool', 'service'), opens: 'd4' }, node('conn', 'database')], [edge('pool', 'conn')])
+  const d4 = model([node('leaf', 'service')], [])
+
+  const diagrams = new Map<string, Model>([
+    ['d0', d0],
+    ['d1', d1],
+    ['d2', d2],
+    ['d3', d3],
+    ['d4', d4],
+  ])
+
+  const deepFlow: Flow = {
+    id: 'deep',
+    name: 'All the way down',
+    steps: [
+      { id: 's1', type: 'process', caption: 'Into d1', nodes: ['gw'], into: true },
+      { id: 's2', type: 'message', caption: 'In d1', diagram: 'd1', edge: 'api->c1' },
+      { id: 's3', type: 'process', caption: 'Into d2', diagram: 'd1', nodes: ['api'], into: true },
+      { id: 's4', type: 'message', caption: 'In d2', diagram: 'd2', edge: 'repo->db' },
+      { id: 's5', type: 'process', caption: 'Into d3', diagram: 'd2', nodes: ['repo'], into: true },
+      { id: 's6', type: 'message', caption: 'In d3', diagram: 'd3', edge: 'pool->conn' },
+      { id: 's7', type: 'process', caption: 'Past depth three', diagram: 'd3', nodes: ['pool'], into: true },
+      { id: 's8', type: 'message', caption: 'Out to d2', diagram: 'd2', edge: 'repo->db', out: true },
+      { id: 's9', type: 'message', caption: 'Out to d0', edge: 'gw->q', out: true },
+    ],
+  }
+
+  it('tracks depth up to three, caps further into, and returns via out', () => {
+    expect(MAX_INTO_DEPTH).toBe(3)
+    const places = traceOf('d0', deepFlow.steps, diagrams)
+
+    expect(places.map((place) => [place.diagramId, place.depth])).toEqual([
+      ['d0', 0],
+      ['d1', 1],
+      ['d1', 1],
+      ['d2', 2],
+      ['d2', 2],
+      ['d3', 3],
+      ['d3', 3],
+      ['d2', 2],
+      ['d0', 0],
+    ])
+    // Depth 3 cannot go into d4.
+    expect(places[6]?.into).toBeNull()
+    expect(frameAt('d0', diagrams, deepFlow, 6).into).toBeNull()
+    // Depth 2 resolves its own edge and trail.
+    expect(frameAt('d0', diagrams, deepFlow, 3)).toMatchObject({
+      diagramId: 'd2',
+      depth: 2,
+      lit: new Set(['repo', 'db']),
+      travelling: [{ edge: 'repo->db', back: false, kind: 'call' }],
+      trail: [
+        { diagram: 'd0', block: 'gw' },
+        { diagram: 'd1', block: 'api' },
+      ],
+    })
+    // Returning to d0 resolves against d0.
+    expect(frameAt('d0', diagrams, deepFlow, 8)).toMatchObject({
+      diagramId: 'd0',
+      depth: 0,
+      lit: new Set(['gw', 'q']),
+      trail: [],
+    })
+  })
+
+  it('also pops when out is marked on the leaving child step', () => {
+    const leavingFlow: Flow = {
+      id: 'leave',
+      name: 'Leave from child',
+      steps: [
+        { id: 's1', type: 'process', caption: 'Into d1', nodes: ['gw'], into: true },
+        { id: 's2', type: 'message', caption: 'In d1, leaving', diagram: 'd1', edge: 'api->c1', out: true },
+        { id: 's3', type: 'message', caption: 'Back in d0', edge: 'gw->q' },
+      ],
+    }
+
+    const places = traceOf('d0', leavingFlow.steps, diagrams)
+    expect(places.map((place) => [place.diagramId, place.depth])).toEqual([
+      ['d0', 0],
+      ['d1', 1],
+      ['d0', 0],
+    ])
+  })
+
+  it('keeps words and strips marks when a diagram is missing during playback', () => {
+    const withoutD2 = new Map(diagrams)
+    withoutD2.delete('d2')
+
+    const frame = frameAt('d0', withoutD2, deepFlow, 3)
+    expect(frame).toMatchObject({
+      diagramId: 'd2',
+      missingDiagram: 'd2',
+      caption: 'In d2',
+      whole: true,
+      into: null,
+    })
+    expect(frame.lit.size).toBe(0)
+    expect(frame.travelling).toEqual([])
+  })
+
+  it('places sibling diagrams under their shared parent in the breadcrumb', () => {
+    const parent = model([{ ...node('a', 'service'), opens: 'sibA' }, { ...node('b', 'service'), opens: 'sibB' }], [])
+    const sibA = model([node('leafA', 'service')], [])
+    const sibB = model([node('leafB', 'service')], [])
+    const siblingMap = new Map<string, Model>([
+      ['parent', parent],
+      ['sibA', sibA],
+      ['sibB', sibB],
+    ])
+    const across: Step[] = [
+      { id: 's1', type: 'process', caption: 'Into A', nodes: ['a'], into: true },
+      { id: 's2', type: 'process', caption: 'In A', diagram: 'sibA', nodes: ['leafA'] },
+      { id: 's3', type: 'process', caption: 'In B', diagram: 'sibB', nodes: ['leafB'] },
+    ]
+
+    const places = traceOf('parent', across, siblingMap)
+    expect(places.map((place) => ({ diagramId: place.diagramId, depth: place.depth, trail: place.trail }))).toEqual([
+      { diagramId: 'parent', depth: 0, trail: [] },
+      { diagramId: 'sibA', depth: 1, trail: [{ diagram: 'parent', block: 'a' }] },
+      { diagramId: 'sibB', depth: 1, trail: [{ diagram: 'parent', block: 'b' }] },
+    ])
+  })
+
+  it('ignores foreign-diagram marks when playing a single diagram via frameOf', () => {
+    const home = model([node('db1', 'database')], [])
+    const scenario: Flow = {
+      id: 'f',
+      name: 'Cross',
+      steps: [{ id: 's1', type: 'process', caption: 'In child', diagram: 'child', nodes: ['db1'] }],
+    }
+
+    const frame = frameOf(home, scenario, 0)
+    expect(frame.lit.size).toBe(0)
   })
 })

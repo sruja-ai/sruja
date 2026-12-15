@@ -105,7 +105,9 @@ describe('buildModelSchema', () => {
 
   it('says a block can open another diagram, and a step can go into one', () => {
     expect(schema.$defs.block.properties.opens.type).toBe('string')
+    expect(schema.$defs.step.properties.diagram.type).toBe('string')
     expect(schema.$defs.step.properties.into.type).toBe('boolean')
+    expect(schema.$defs.step.properties.out.type).toBe('boolean')
     expect(schema.$defs.block.properties.standIn.anyOf?.map((one: { type?: string }) => one.type)).toEqual(['boolean', 'object'])
   })
 

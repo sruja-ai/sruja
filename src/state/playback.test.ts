@@ -399,3 +399,63 @@ describe('opening a block from search or Appears in', () => {
     expect(useUi.getState().searchOpen).toBe(false)
   })
 })
+
+describe('multi-level steps during preview and presentation', () => {
+  it('resolves child-diagram steps without lighting matching ids on the home diagram', async () => {
+    const child = {
+      id: 'detail',
+      name: 'Detail',
+      model: model([node('db1', 'database'), node('svc', 'service')], [edge('svc', 'db1')]),
+      viewport: DEFAULT_VIEWPORT,
+      savedAt: 2,
+    }
+    const homeModel: ReturnType<typeof model> = {
+      ...model([{ ...node('svc1', 'service'), opens: 'detail' }, node('db1', 'database')]),
+      flows: [
+        {
+          id: 'flow',
+          name: 'Across',
+          steps: [
+            { id: 's1', type: 'process', caption: 'Go inside.', nodes: ['svc1'], into: true },
+            { id: 's2', type: 'process', caption: 'In detail db.', diagram: 'detail', nodes: ['db1'] },
+            { id: 's3', type: 'message', caption: 'Call detail db.', diagram: 'detail', edge: 'svc->db1' },
+            { id: 's4', type: 'process', caption: 'Back home.', nodes: ['db1'] },
+          ],
+        },
+      ],
+    }
+    const home = { id: 'lake', name: 'Lake', model: homeModel, viewport: DEFAULT_VIEWPORT, savedAt: 1 }
+    saveSaved({ version: 2, open: 'lake', prefs: {}, diagrams: [home, child] }, storage)
+    await useDiagram.getState().open(homeModel)
+    useDiagrams.getState().adopt({ id: 'lake', name: 'Lake', viewport: null, listing: [{ id: 'lake', name: 'Lake', savedAt: 1 }, { id: 'detail', name: 'Detail', savedAt: 2 }] })
+
+    const kept = new Set(['lake', 'detail'])
+    const map = new Map([
+      ['lake', homeModel],
+      ['detail', child.model],
+    ])
+    // Previewing a child step while viewing home must not light homonymous "db1" on home.
+    const onHome = stageOf(homeModel, { flowId: 'flow', stepId: 's2', presenting: null }, kept, { openId: 'lake', diagrams: map })
+    expect(onHome?.frame.lit.size).toBe(0)
+    expect(onHome?.frame.whole).toBe(true)
+
+    // Presenting stays inside the child across s2 and s3, lights its blocks/edge, then returns home on s4.
+    useUi.setState({ presenting: { flowId: 'flow', index: 0, away: null } })
+    await enterDiagram('svc1', 'step')
+    expect(diagrams().id).toBe('detail')
+
+    await stepPresentation('next')
+    expect(diagrams().id).toBe('detail')
+    expect(presenting()?.index).toBe(1)
+    const inChild = stageOf(child.model, { flowId: null, stepId: null, presenting: presenting() }, kept, { openId: 'detail', diagrams: map })
+    expect(inChild?.frame.lit).toEqual(new Set(['db1']))
+
+    await stepPresentation('next')
+    expect(diagrams().id).toBe('detail')
+    expect(presenting()?.index).toBe(2)
+
+    await stepPresentation('next')
+    expect(diagrams().id).toBe('lake')
+    expect(presenting()).toEqual({ flowId: 'flow', index: 3, away: null })
+  })
+})

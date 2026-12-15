@@ -130,6 +130,39 @@ describe('a file that holds several diagrams', () => {
 
     expect(result.ok && result.warnings).toEqual(['edges[0]: connects to "ghost", which is not a block, so the connection is left out', 'Ingestion detail: edges[0]: connects to "ghost", which is not a block, so the connection is left out'])
   })
+
+  it('validates cross-diagram flow steps across the diagrams in a bundle and warns when a diagram is missing', async () => {
+    const main = {
+      ...lake,
+      model: {
+        ...lake.model,
+        flows: [
+          {
+            id: 'f1',
+            name: 'Across',
+            steps: [
+              { id: 's1', type: 'process', caption: 'Into detail.', nodes: ['svc1'], into: true },
+              { id: 's2', type: 'note', caption: 'In detail.', diagram: 'd2', nodes: ['db1'] },
+              { id: 's3', type: 'note', caption: 'Gone.', diagram: 'missing', nodes: ['db1'], into: true },
+              { id: 's4', type: 'note', caption: 'Back.', out: true },
+            ],
+          },
+        ],
+      },
+    }
+
+    const result = await importDiagram(saved([main, detail]), coreOnly)
+
+    expect(result.ok && result.model.flows?.[0]?.steps).toEqual([
+      { id: 's1', type: 'process', caption: 'Into detail.', nodes: ['svc1'], into: true },
+      { id: 's2', type: 'note', caption: 'In detail.', diagram: 'd2', nodes: ['db1'] },
+      { id: 's3', type: 'note', caption: 'Gone.' },
+      { id: 's4', type: 'note', caption: 'Back.', out: true },
+    ])
+    expect(result.ok && result.warnings).toEqual([
+      'flows[0].steps[2]: belongs to "missing", which is not a diagram in the file, so its marks are left out',
+    ])
+  })
 })
 
 describe('diagramFilename', () => {
