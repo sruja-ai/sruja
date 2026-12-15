@@ -98,25 +98,32 @@ describe('tidying a drawing', () => {
 
     for (const [name, text] of drawings) {
       const { parseModel } = await import('./validate.ts')
-      const opened = await parseModel(JSON.parse(text), ALL_PACKS)
-      expect(opened.ok, name).toBe(true)
-      if (!opened.ok) continue
-      const drawing = opened.model
-      const lockedBefore = Object.fromEntries(
-        drawing.nodes.filter((n) => n.locked).map((n) => [n.id, drawing.layout[n.id]]),
-      )
-      const parentsBefore = Object.fromEntries(drawing.nodes.map((n) => [n.id, n.parent]))
-      const layersBefore = Object.fromEntries(drawing.nodes.map((n) => [n.id, n.layer]))
+      // A file of several diagrams holds one under each name below; every one of them is tidied.
+      const parsed: unknown = JSON.parse(text)
+      const bundle = (parsed as { diagrams?: { model?: unknown }[] }).diagrams
+      const models = Array.isArray(bundle) ? bundle.map((entry) => entry.model) : [parsed]
+      for (const [at, one] of models.entries()) {
+        const where = models.length === 1 ? name : `${name}, diagram ${at + 1}`
+        const opened = await parseModel(one, ALL_PACKS)
+        expect(opened.ok, where).toBe(true)
+        if (!opened.ok) continue
+        const drawing = opened.model
+        const lockedBefore = Object.fromEntries(
+          drawing.nodes.filter((n) => n.locked).map((n) => [n.id, drawing.layout[n.id]]),
+        )
+        const parentsBefore = Object.fromEntries(drawing.nodes.map((n) => [n.id, n.parent]))
+        const layersBefore = Object.fromEntries(drawing.nodes.map((n) => [n.id, n.layer]))
 
-      const tidied = (await tidyDiagram(drawing, 'right')) as Awaited<ReturnType<typeof tidyDiagram>> & ReturnType<typeof model>
+        const tidied = (await tidyDiagram(drawing, 'right')) as Awaited<ReturnType<typeof tidyDiagram>> & ReturnType<typeof model>
 
-      expect(overlapsOf(tidied).length, `${name}: overlaps`).toBe(0)
-      for (const [id, at] of Object.entries(lockedBefore)) {
-        expect(tidied.layout[id], `${name}: locked ${id}`).toEqual(at)
-      }
-      for (const n of tidied.nodes) {
-        expect(n.parent, `${name}: parent of ${n.id}`).toBe(parentsBefore[n.id])
-        expect(n.layer, `${name}: layer of ${n.id}`).toBe(layersBefore[n.id])
+        expect(overlapsOf(tidied).length, `${where}: overlaps`).toBe(0)
+        for (const [id, at] of Object.entries(lockedBefore)) {
+          expect(tidied.layout[id], `${where}: locked ${id}`).toEqual(at)
+        }
+        for (const n of tidied.nodes) {
+          expect(n.parent, `${where}: parent of ${n.id}`).toBe(parentsBefore[n.id])
+          expect(n.layer, `${where}: layer of ${n.id}`).toBe(layersBefore[n.id])
+        }
       }
     }
   })
