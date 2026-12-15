@@ -1,6 +1,8 @@
 import { DEFAULT_VIEWPORT, UNTITLED_DIAGRAM, newDiagramId } from './storage.ts'
 import type { DiagramSummary, Saved, StoredDiagram } from './storage.ts'
 import type { Model, Step } from '../model/types.ts'
+import { dropDiagramSteps, retainDiagramMarks } from '../model/flows.ts'
+import type { FlowScope } from '../model/flows.ts'
 import { isRef } from '../model/standIn.ts'
 import type { Viewport } from '@xyflow/react'
 
@@ -100,25 +102,44 @@ export function linkedDiagrams(saved: Saved, id: string): StoredDiagram[] {
   return found
 }
 
-/** Takes away, from every other diagram, that a block opens the one named. `lost` is how many blocks did. */
+/** Takes away, from every other diagram, links and flow marks pointing at the diagram named. `lost` is how many blocks opened it. */
 export function unlinked(saved: Saved, id: string): { saved: Saved; lost: number } {
   let lost = 0
+  let changed = false
   const diagrams = saved.diagrams.map((diagram) => {
-    if (diagram.id === id || !diagram.model.nodes.some((node) => node.opens === id)) return diagram
-    lost += diagram.model.nodes.filter((node) => node.opens === id).length
-    return {
-      ...diagram,
-      model: {
-        ...diagram.model,
-        nodes: diagram.model.nodes.map((node) => {
+    if (diagram.id === id) return diagram
+    const opensLost = diagram.model.nodes.filter((node) => node.opens === id).length
+    let model = diagram.model
+    if (opensLost > 0) {
+      lost += opensLost
+      model = {
+        ...model,
+        nodes: model.nodes.map((node) => {
           if (node.opens !== id) return node
           const { opens: _gone, ...rest } = node
           return rest
         }),
-      },
+      }
     }
+    model = dropDiagramSteps(model, id)
+    if (model === diagram.model) return diagram
+    changed = true
+    return { ...diagram, model }
   })
-  return lost === 0 ? { saved, lost } : { saved: { ...saved, diagrams }, lost }
+  return !changed ? { saved, lost } : { saved: { ...saved, diagrams }, lost }
+}
+
+/** Drops marks in other diagrams' flows that point to blocks or connections no longer in `id`. */
+export function pruneDiagramSteps(saved: Saved, id: string, scope: FlowScope): Saved {
+  let changed = false
+  const diagrams = saved.diagrams.map((diagram) => {
+    if (diagram.id === id) return diagram
+    const model = retainDiagramMarks(diagram.model, id, scope)
+    if (model === diagram.model) return diagram
+    changed = true
+    return { ...diagram, model }
+  })
+  return changed ? { ...saved, diagrams } : saved
 }
 
 /** The same diagrams under new ids, with every link and cross-diagram step updated to its new id. */

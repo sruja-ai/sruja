@@ -151,7 +151,8 @@ async function restoreSaved(storage: StorageLike, registry: Registry): Promise<S
       // Nothing is left to open: start with an empty diagram, and the preferences as they were.
       if (!pick) return { ...fresh(saved.prefs), listing: summariesOf(remaining) }
 
-      const checked = await check(pick, registry)
+      const around = (id: string) => remaining.diagrams.find((diagram) => diagram.id === id)?.model
+      const checked = await check(pick, registry, around)
       if (checked.ok) {
         // The steps kept with the tab for this diagram come back with it, so a reload takes nothing back.
         await useDiagram.getState().open(checked.model, keptUndo(pick.id))
@@ -201,9 +202,11 @@ function wayBackTo(saved: Saved, open: string): Stop[] | undefined {
  */
 async function offerKeptSave(storage: StorageLike, registry: Registry): Promise<void> {
   if (blockCount(loadSaved(storage)) > 0) return
-  const kept = previousSaved(storage).saved?.diagrams.find((diagram) => diagram.model.nodes.length > 0)
+  const previous = previousSaved(storage).saved
+  const kept = previous?.diagrams.find((diagram) => diagram.model.nodes.length > 0)
   if (!kept) return
-  const checked = await check(kept, registry)
+  const around = (id: string) => previous?.diagrams.find((diagram) => diagram.id === id)?.model
+  const checked = await check(kept, registry, around)
   if (!checked.ok) return
 
   useUi.getState().toast('info', `Nothing saved here holds any blocks, but an earlier save of "${kept.name}" is kept, with ${count(kept.model.nodes.length, 'block')} in it.`, {
@@ -212,12 +215,16 @@ async function offerKeptSave(storage: StorageLike, registry: Registry): Promise<
 }
 
 /** Checks one saved diagram the way a file is checked, loading the packs it lists first. */
-async function check(diagram: StoredDiagram, registry: Registry): Promise<{ ok: true; model: Model; leftOut: LeftOut[]; warnings: string[] } | { ok: false; errors: string[] }> {
+async function check(
+  diagram: StoredDiagram,
+  registry: Registry,
+  around?: (id: string) => Pick<Model, 'nodes' | 'edges'> | undefined,
+): Promise<{ ok: true; model: Model; leftOut: LeftOut[]; warnings: string[] } | { ok: false; errors: string[] }> {
   const listed = packRefsOf(diagram.model)
   // The bundled packs are fetched only when the diagram uses one besides core, which is always on.
   if (besidesCore(listed).length > 0) await registry.whenLoaded()
   const active = registry.activeFor(listed)
-  const result = await parseModel(diagram.model, active.packs)
+  const result = await parseModel(diagram.model, active.packs, around ? { around } : undefined)
   return result.ok ? { ok: true, model: result.model, leftOut: active.leftOut, warnings: result.warnings } : result
 }
 

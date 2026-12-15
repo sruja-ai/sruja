@@ -298,10 +298,13 @@ export function endOfIn(homeModel: Pick<Model, 'flows'>, flow: Flow, targetModel
   for (let at = steps.length - 1; at >= 0; at--) {
     const step = steps[at]!
     if (step.diagram !== diagramId) continue
+    // Only the latest step in this diagram counts: if it lit nothing (such as a note), start fresh.
     for (const part of [step, ...(step.parallel ?? []).reverse()]) {
+      if ((part.diagram ?? step.diagram) !== diagramId) continue
       const arrival = arrivedAt(targetModel, part)
       if (arrival !== undefined) return arrival
     }
+    return undefined
   }
   return undefined
 }
@@ -349,14 +352,14 @@ export function intoStep(model: Pick<Model, 'nodes'>, blockId: string): Omit<Ste
  * Takes blocks and connections that are being removed out of every step that names them. A step
  * keeps its caption and its kind, and only loses what pointed at what is gone.
  */
-export function forget(model: Model, nodeIds: readonly string[], edgeIds: readonly string[]): Model {
+export function forget(model: Model, nodeIds: readonly string[], edgeIds: readonly string[], diagramId?: string): Model {
   if (model.flows === undefined || (nodeIds.length === 0 && edgeIds.length === 0)) return model
   const blocks = new Set(nodeIds)
   const connections = new Set(edgeIds)
 
   const forgetIn = (step: Step): Step => {
     const parallel = step.parallel?.map(forgetIn)
-    if (step.diagram !== undefined) {
+    if (step.diagram !== diagramId) {
       return parallel ? { ...step, parallel } : step
     }
     const next: Step = { ...step }
@@ -371,6 +374,78 @@ export function forget(model: Model, nodeIds: readonly string[], edgeIds: readon
   }
 
   return { ...model, flows: model.flows.map((flow) => ({ ...flow, steps: flow.steps.map(forgetIn) })) }
+}
+
+/** Strips marks and diagram pointer from every step pointing into a diagram that was removed. */
+export function dropDiagramSteps(model: Model, diagramId: string): Model {
+  if (model.flows === undefined) return model
+  let changed = false
+
+  const clean = (step: Step): Step => {
+    const parallel = step.parallel?.map(clean)
+    const parallelChanged = parallel !== undefined && parallel.some((own, at) => own !== step.parallel![at])
+    if (step.diagram !== diagramId) {
+      if (!parallelChanged) return step
+      changed = true
+      return { ...step, parallel }
+    }
+    changed = true
+    const { nodes: _n, failedNodes: _f, edge: _e, diagram: _d, into: _i, ...base } = step
+    return parallel ? { ...base, parallel } : base
+  }
+
+  const flows = model.flows.map((flow) => {
+    const steps = flow.steps.map(clean)
+    return steps.some((step, at) => step !== flow.steps[at]) ? { ...flow, steps } : flow
+  })
+  return changed ? { ...model, flows } : model
+}
+
+/**
+ * Removes marks on steps pointing at `diagramId` for blocks or connections no longer in `scope`.
+ * Returns `model` unchanged when every mark is still there.
+ */
+export function retainDiagramMarks(model: Model, diagramId: string, scope: FlowScope): Model {
+  if (model.flows === undefined) return model
+  const blocks = new Set(scope.nodes.map((node) => node.id))
+  const connections = new Set(scope.edges.map((edge) => edge.id))
+  let changed = false
+
+  const retainIn = (step: Step): Step => {
+    const parallel = step.parallel?.map(retainIn)
+    const parallelChanged = parallel !== undefined && parallel.some((own, at) => own !== step.parallel![at])
+    if (step.diagram !== diagramId) {
+      if (!parallelChanged) return step
+      changed = true
+      return { ...step, parallel }
+    }
+    const nodes = step.nodes?.filter((id) => blocks.has(id))
+    const failedNodes = step.failedNodes?.filter((id) => blocks.has(id))
+    const dropEdge = step.edge !== undefined && !connections.has(step.edge)
+    const nodesChanged = nodes !== undefined && nodes.length !== step.nodes!.length
+    const wrongChanged = failedNodes !== undefined && failedNodes.length !== step.failedNodes!.length
+    if (!nodesChanged && !wrongChanged && !dropEdge && !parallelChanged) return step
+
+    changed = true
+    const next: Step = { ...step }
+    if (nodesChanged) {
+      if (nodes.length > 0) next.nodes = nodes
+      else delete next.nodes
+    }
+    if (wrongChanged) {
+      if (failedNodes.length > 0) next.failedNodes = failedNodes
+      else delete next.failedNodes
+    }
+    if (dropEdge) delete next.edge
+    if (parallel) next.parallel = parallel
+    return next
+  }
+
+  const flows = model.flows.map((flow) => {
+    const steps = flow.steps.map(retainIn)
+    return steps.some((step, at) => step !== flow.steps[at]) ? { ...flow, steps } : flow
+  })
+  return changed ? { ...model, flows } : model
 }
 
 /**
@@ -516,8 +591,12 @@ function readSteps(value: unknown[], where: string, ids: Set<string>, home: Scop
     } else if (!isText(diagram) || diagram === '') {
       warnings.push(`${at}: "diagram" is not a string, so it is left out`)
       applyStepMarks(step, { nodes, failedNodes, edge }, home, at, warnings)
+    } else if (around === undefined) {
+      // A single-diagram read has no other diagrams to check against, so keep foreign marks as they are.
+      step.diagram = diagram
+      preserveStepMarks(step, { nodes, failedNodes, edge })
     } else {
-      const target = around?.(diagram)
+      const target = around(diagram)
       if (target === 'defer') {
         step.diagram = diagram
         if (nodes !== undefined) step.nodes = nodes as string[]
@@ -583,6 +662,19 @@ export function resolveFlowDiagrams(model: Model, around: (id: string) => FlowSc
     steps: flow.steps.map((step, stepIndex) => resolveStep(step, `flows[${flowIndex}].steps[${stepIndex}]`)),
   }))
   return { ...model, flows }
+}
+
+function preserveStepMarks(step: Step, raw: { nodes: unknown; failedNodes: unknown; edge: unknown }): void {
+  const textIds = (value: unknown): string[] | undefined => {
+    if (!Array.isArray(value)) return undefined
+    const kept = value.filter((id): id is string => isText(id) && id !== '')
+    return kept.length > 0 ? kept : undefined
+  }
+  const lit = textIds(raw.nodes)
+  if (lit) step.nodes = lit
+  const down = textIds(raw.failedNodes)
+  if (down) step.failedNodes = down
+  if (isText(raw.edge) && raw.edge !== '') step.edge = raw.edge
 }
 
 function applyStepMarks(step: Step, raw: { nodes: unknown; failedNodes: unknown; edge: unknown }, scope: ScopeSets, at: string, warnings: string[]): void {

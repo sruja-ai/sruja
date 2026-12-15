@@ -1,7 +1,7 @@
 import type { Viewport } from '@xyflow/react'
 import { useCallback, useEffect, useRef } from 'react'
 import { downloadDiagram } from '../io/importExport.ts'
-import { storedDiagram, upsert } from '../io/diagrams.ts'
+import { pruneDiagramSteps, storedDiagram, upsert } from '../io/diagrams.ts'
 import { DEFAULT_VIEWPORT, NOT_KEPT, loadSaved, pageStorage, saveSaved } from '../io/storage.ts'
 import type { Prefs, Saved, StorageLike } from '../io/storage.ts'
 import type { Model } from '../model/types.ts'
@@ -36,7 +36,7 @@ export function saveOpen(latest: { model: Model; viewport: Viewport | null; pref
   // save and must not be thrown away every time the diagram is written (spec 19, N.2b).
   const prefs = { ...kept?.prefs, ...latest.prefs, recentDiagrams: kept?.prefs?.recentDiagrams, seenDiagrams: kept?.prefs?.seenDiagrams ?? latest.prefs.seenDiagrams }
   const base: Saved = kept ? { ...kept, open: id, prefs } : { version: 2, open: id, prefs, diagrams: [] }
-  const saved = upsert(base, current)
+  const saved = pruneDiagramSteps(upsert(base, current), id, latest.model)
 
   const ui = useUi.getState()
   // Panning, zooming and preferences are saved too, but quietly: only a change to the diagram, or which one is open,

@@ -240,8 +240,8 @@ describe('multi-level trace across diagrams', () => {
       lit: new Set(['repo', 'db']),
       travelling: [{ edge: 'repo->db', back: false, kind: 'call' }],
       trail: [
-        { diagram: 'd1', block: 'gw' },
-        { diagram: 'd2', block: 'api' },
+        { diagram: 'd0', block: 'gw' },
+        { diagram: 'd1', block: 'api' },
       ],
     })
     // Returning to d0 resolves against d0.
@@ -286,5 +286,40 @@ describe('multi-level trace across diagrams', () => {
     })
     expect(frame.lit.size).toBe(0)
     expect(frame.travelling).toEqual([])
+  })
+
+  it('places sibling diagrams under their shared parent in the breadcrumb', () => {
+    const parent = model([{ ...node('a', 'service'), opens: 'sibA' }, { ...node('b', 'service'), opens: 'sibB' }], [])
+    const sibA = model([node('leafA', 'service')], [])
+    const sibB = model([node('leafB', 'service')], [])
+    const siblingMap = new Map<string, Model>([
+      ['parent', parent],
+      ['sibA', sibA],
+      ['sibB', sibB],
+    ])
+    const across: Step[] = [
+      { id: 's1', type: 'process', caption: 'Into A', nodes: ['a'], into: true },
+      { id: 's2', type: 'process', caption: 'In A', diagram: 'sibA', nodes: ['leafA'] },
+      { id: 's3', type: 'process', caption: 'In B', diagram: 'sibB', nodes: ['leafB'] },
+    ]
+
+    const places = traceOf('parent', across, siblingMap)
+    expect(places.map((place) => ({ diagramId: place.diagramId, depth: place.depth, trail: place.trail }))).toEqual([
+      { diagramId: 'parent', depth: 0, trail: [] },
+      { diagramId: 'sibA', depth: 1, trail: [{ diagram: 'parent', block: 'a' }] },
+      { diagramId: 'sibB', depth: 1, trail: [{ diagram: 'parent', block: 'b' }] },
+    ])
+  })
+
+  it('ignores foreign-diagram marks when playing a single diagram via frameOf', () => {
+    const home = model([node('db1', 'database')], [])
+    const scenario: Flow = {
+      id: 'f',
+      name: 'Cross',
+      steps: [{ id: 's1', type: 'process', caption: 'In child', diagram: 'child', nodes: ['db1'] }],
+    }
+
+    const frame = frameOf(home, scenario, 0)
+    expect(frame.lit.size).toBe(0)
   })
 })

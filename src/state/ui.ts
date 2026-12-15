@@ -34,6 +34,8 @@ export type QuickAdd = {
 
 /** Where a presentation has gone from its own diagram: into one that a block opens. */
 export type Away = {
+  /** The diagram the scenario belongs to, when known. */
+  homeId?: string
   /** The steps of the flow, which belong to a diagram that is not on screen. */
   steps: Step[]
   /** What the flow is called, for the audience. */

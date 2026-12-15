@@ -16,6 +16,7 @@ import type { ShareRecord } from '../io/shareRecords.ts'
 import {
   duplicated,
   linkedDiagrams,
+  pruneDiagramSteps,
   renamed,
   reidentified,
   storedDiagram,
@@ -275,8 +276,9 @@ export function createDiagramsState(): DiagramsState {
     const { flush, id, name, viewport } = current()
     flush()
     if (id === '') return read()
+    const live = useDiagram.getState().model
     // Written here as well, not only by that save, so what is kept is what is on screen right now.
-    const kept = upsert(read(), storedDiagram(useDiagram.getState().model, viewport, { id, name }))
+    const kept = pruneDiagramSteps(upsert(read(), storedDiagram(live, viewport, { id, name })), id, live)
     write(kept)
     return kept
   }
