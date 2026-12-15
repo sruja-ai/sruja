@@ -16,6 +16,7 @@ import { dropIn } from '../state/starters.ts'
 import { useUi } from '../state/ui.ts'
 import { IconButton } from './IconButton.tsx'
 import { MapPanel } from './MapPanel.tsx'
+import { MapRail } from './MapRail.tsx'
 
 /**
  * The block types of the active packs. Drag one onto the canvas, or click to add it in the middle
@@ -42,6 +43,8 @@ export function Palette() {
   const folded = tight && panelOpen && !compact && !namesByHand
   // With its names, because the person asked for them in a window that would fold them away.
   const unfolded = tight && panelOpen && !compact && namesByHand
+  // The Map tab, down to icons, is not the blocks column narrowed but a rail of the way down.
+  const rail = paletteTab === 'map' && iconsOnly
   const recent = useUi((state) => state.recent)
   const selected = useUi((state) => state.selected.nodes)
   const flow = useReactFlow()
@@ -117,16 +120,16 @@ export function Palette() {
   }
 
   return (
-    <aside ref={list} className={iconsOnly ? 'palette palette--compact' : 'palette'} aria-label={paletteTab === 'map' ? 'System map' : 'Blocks'}>
+    <aside ref={list} className={rail ? 'palette palette--rail' : iconsOnly ? 'palette palette--compact' : 'palette'} aria-label={paletteTab === 'map' ? 'System map' : 'Blocks'}>
       <header ref={header} className="palette__header">
         <div className="tabs quiet-scroll palette__tabs" role="tablist" aria-label="Left panel sections">
           <button type="button" role="tab" id="palette-tab-blocks" aria-selected={paletteTab === 'blocks'} className={paletteTab === 'blocks' ? 'tab is-active' : 'tab'} onClick={() => useUi.getState().setPaletteTab('blocks')}>
             <GripVertical size={14} aria-hidden="true" />
-            Blocks
+            <span className="palette__tab-text">Blocks</span>
           </button>
           <button type="button" role="tab" id="palette-tab-map" aria-selected={paletteTab === 'map'} className={paletteTab === 'map' ? 'tab is-active' : 'tab'} onClick={() => useUi.getState().setPaletteTab('map')}>
             <MapIcon size={14} aria-hidden="true" />
-            Map
+            <span className="palette__tab-text">Map</span>
           </button>
         </div>
         <div className="palette__bar">
@@ -159,7 +162,11 @@ export function Palette() {
       </header>
 
       {paletteTab === 'map' ? (
-        <MapPanel />
+        rail ? (
+          <MapRail onExpand={pressHeader} />
+        ) : (
+          <MapPanel />
+        )
       ) : searching ? (
         matches.length === 0 ? (
           <p className="palette__empty" role="status">
