@@ -5,6 +5,7 @@ import { core } from '../packs/core/manifest.ts'
 import { openDescribed } from '../state/examples.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
+import { withKindAt } from './describeKinds.ts'
 
 /**
  * A system described in words, as a starter drawing (story 1): an outline where each deeper line is
@@ -21,17 +22,6 @@ const KINDS = core.palette.filter((entry) => entry.type !== 'note' && entry.type
 
 /** The mark that shows how deep a line sits, said once for each step. */
 const KIND_MARK = '· '
-
-/**
- * The kinds said so far, with the one at `at` said. The list grows to reach the line, for a person
- * who answers the last line first: mapping over what was there could not fill what was not.
- */
-export function withKindAt(overrides: readonly string[], at: number, kind: string): string[] {
-  const next = overrides.slice()
-  while (next.length <= at) next.push('')
-  next[at] = kind
-  return next
-}
 
 export function DescribeSheet() {
   const open = useUi((state) => state.describing)

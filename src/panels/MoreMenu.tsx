@@ -104,34 +104,64 @@ function MoreRows() {
     canShare: sharingOn(),
     file,
   })
+  // The advanced rows start put away, and stay as they are while the sheet is open.
+  const [advancedOpen, setAdvancedOpen] = useState(false)
 
   return (
     <>
       <h2 className="popover__title">More</h2>
-      {sections.map((section) => (
-        <section key={section.title ?? 'actions'} aria-label={section.title}>
-          {section.title && <h3 className="help__heading">{section.title}</h3>}
-          <ul className={section.choices ? 'menu' : 'more'} role={section.choices ? 'radiogroup' : undefined} aria-label={section.title}>
-            {section.items.map((item) => (
-              <li key={item.action}>
-                <button
-                  type="button"
-                  role={section.choices ? 'radio' : undefined}
-                  aria-checked={section.choices ? item.chosen === true : undefined}
-                  className={section.choices ? `menu__option${item.chosen ? ' is-chosen' : ''}` : 'more__row'}
-                  onClick={() => carryOut(item.action)}
-                >
-                  <span className="more__text">
-                    <span className="menu__label">{item.label}</span>
-                    {item.hint && <span className="menu__hint">{item.hint}</span>}
-                  </span>
-                  {item.shortcut && <Keys shortcut={item.shortcut} />}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+      {sections.map((section) =>
+        section.advanced ? (
+          <section key={section.title ?? 'actions'} aria-label={section.title}>
+            <button
+              type="button"
+              className="more__advanced"
+              aria-expanded={advancedOpen}
+              onClick={() => setAdvancedOpen((open) => !open)}
+            >
+              {section.title}
+            </button>
+            {advancedOpen && (
+              <ul className="more" aria-label={section.title}>
+                {section.items.map((item) => (
+                  <li key={item.action}>
+                    <button type="button" className="more__row" onClick={() => carryOut(item.action)}>
+                      <span className="more__text">
+                        <span className="menu__label">{item.label}</span>
+                        {item.hint && <span className="menu__hint">{item.hint}</span>}
+                      </span>
+                      {item.shortcut && <Keys shortcut={item.shortcut} />}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        ) : (
+          <section key={section.title ?? 'actions'} aria-label={section.title}>
+            {section.title && <h3 className="help__heading">{section.title}</h3>}
+            <ul className={section.choices ? 'menu' : 'more'} role={section.choices ? 'radiogroup' : undefined} aria-label={section.title}>
+              {section.items.map((item) => (
+                <li key={item.action}>
+                  <button
+                    type="button"
+                    role={section.choices ? 'radio' : undefined}
+                    aria-checked={section.choices ? item.chosen === true : undefined}
+                    className={section.choices ? `menu__option${item.chosen ? ' is-chosen' : ''}` : 'more__row'}
+                    onClick={() => carryOut(item.action)}
+                  >
+                    <span className="more__text">
+                      <span className="menu__label">{item.label}</span>
+                      {item.hint && <span className="menu__hint">{item.hint}</span>}
+                    </span>
+                    {item.shortcut && <Keys shortcut={item.shortcut} />}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ),
+      )}
     </>
   )
 }

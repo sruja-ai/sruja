@@ -894,6 +894,41 @@
   background: var(--panel-quiet);
 }
 
+/* The heading of the rows put away: it reads like a heading of the sheet, and says whether it is open. */
+.more__advanced {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  width: 100%;
+  padding: var(--space-6) var(--space-10);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  text-align: left;
+  font-size: var(--text-s);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-500);
+}
+
+.more__advanced:hover,
+.more__advanced:focus-visible {
+  background: var(--panel-quiet);
+}
+
+.more__advanced::after {
+  content: '';
+  width: var(--space-2);
+  height: var(--space-2);
+  margin-left: var(--space-2);
+  border-right: 1px solid var(--line-strong);
+  border-bottom: 1px solid var(--line-strong);
+  transform: rotate(-45deg);
+}
+
+.more__advanced[aria-expanded='true']::after {
+  transform: rotate(45deg);
+}
+
 /* The words of a row, one under the other when there are more: the name, then a few words on what it does. */
 .more__text {
   display: flex;

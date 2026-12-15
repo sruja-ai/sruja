@@ -858,6 +858,15 @@ where it differs from the spec.
 
 ### Panels
 
+- **The More sheet starts with the four that a first visit has no call for put away.** Compare
+  designs, Custom blocks, Check against a policy and Challenges sit under an Advanced heading,
+  closed until it is pressed, and the everyday rows — Examples, Describe a system, Download,
+  Export, Share, Tidy diagram, Select everything, Keyboard shortcuts — are what the sheet opens
+  with. Nothing is taken away: the rows are behind the heading, every key still does what it did,
+  and the rows keep their shortcuts beside them. The sheet was one list of twenty where the four at
+  the top read as if they were all equally needed; a first-timer scanning it had to wade past them
+  to reach Download. The README's guide is cut the same way: ten rows of Getting started, the rest
+  under Everything you can do, and the status bar's Documentation link follows the new heading.
 - **A described system shows its guessed kinds before anything is drawn, and is called what the
   person names it.** The guesser is words, and words are wrong often enough that a kind should be
   looked at while changing it is still one press of a dropdown: Draw it shows one row per line of

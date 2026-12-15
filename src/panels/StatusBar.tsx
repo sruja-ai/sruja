@@ -16,7 +16,7 @@ import type { SavedState, UiState } from '../state/ui.ts'
  */
 const REPOSITORY = {
   /** The README's guide to using the app. */
-  documentation: 'https://github.com/sruja-ai/sruja#use-it',
+  documentation: 'https://github.com/sruja-ai/sruja#getting-started',
   source: 'https://github.com/sruja-ai/sruja',
 } as const
 
