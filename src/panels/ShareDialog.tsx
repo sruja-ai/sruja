@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { personCheck } from '../io/personCheck.ts'
 import type { PersonCheck as CheckApi } from '../io/personCheck.ts'
-import { compareDesigns, diffDesigns, otherPacksOf, summarizeChanges } from '../io/compare.ts'
+import { compareDesigns, diffDesigns, landingBlockOf, otherPacksOf, summarizeChanges } from '../io/compare.ts'
+import type { Landing } from '../io/compare.ts'
 import { addTeamHook, fetchTeamHead, fetchTeamShare, fetchTeamVersion, askShareService, linkTo, listTeamHooks, listWatching, newShareId, removeTeamHook, sendTeamShare, testTeamHook, unwatchTeam, watchTeam, whyNot } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
@@ -69,6 +70,11 @@ const mainModelOf = (parsed: unknown): Model => {
   return (first ?? emptyModel()) as Model
 }
 
+const mainDiagramIdOf = (parsed: unknown, fallback: string): string => {
+  const diagrams = isRecord(parsed) ? parsed.diagrams : undefined
+  return Array.isArray(diagrams) && isRecord(diagrams[0]) && typeof diagrams[0].id === 'string' && diagrams[0].id !== '' ? diagrams[0].id : fallback
+}
+
 /** How the sheet hears of a publish as it goes along: the team block as it now stands, and why an ask came to nothing, where it did. */
 export type TeamSaid = (team: TeamPublish, trouble?: string | null) => void
 
@@ -116,7 +122,8 @@ export async function publishTeamUpdate(
 
     // The change is said from the drawing as it went out to the drawing as it stands, both read as the team link reads.
     const teamJson = useDiagrams.getState().toTeamJson()
-    const after = mainModelOf(JSON.parse(teamJson))
+    const parsedTeam = JSON.parse(teamJson) as unknown
+    const after = mainModelOf(parsedTeam)
     const base = record === null ? after : mainModelOf(JSON.parse(record.diagramJson))
     const packs = await otherPacksOf(after)
     // A connection that went, or one whose ends moved, is named from the drawing it stands in first, then from the
@@ -129,19 +136,44 @@ export async function publishTeamUpdate(
     const inAfter = named(after)
     const inBase = named(base)
     const names = (id: string) => inAfter(id) || inBase(id)
-    const summary = summarizeChanges(diffDesigns(base, after), compareDesigns(base, after, packs, packs), names).join('\n')
+    const diff = diffDesigns(base, after)
+    const summary = summarizeChanges(diff, compareDesigns(base, after, packs, packs), names).join('\n')
+    const block = landingBlockOf(diff)
+    const structural = block !== null || diff.blocksRemoved.length > 0 || diff.connectionsRemoved.length > 0
+    const landing: Landing | undefined = structural ? { diagram: mainDiagramIdOf(parsedTeam, what.diagramId), ...(block ? { block } : {}) } : undefined
     // What the watchers will be told stands on the sheet before the send goes out.
     say({ ...what.team, publishing: true, conflict: false, summary })
 
     const made = await sendTeamShare(
       what.id,
-      { title: what.title, days: what.days, diagram: JSON.parse(teamJson), note: what.note, summary, lastSeen: record?.version ?? null },
+      {
+        title: what.title,
+        days: what.days,
+        diagram: parsedTeam,
+        note: what.note,
+        summary,
+        lastSeen: record?.version ?? null,
+        ...(landing !== undefined ? { landing } : {}),
+      },
       token,
     )
     if (made.ok) {
       const version = made.value.version ?? (record?.version ?? 0) + 1
       // The record keeps the title and lifetime this publish went out under, so the sheet that opens next sends them again.
-      setTeamLinkRecord(what.id, { version, note: what.note, summary, diagramJson: teamJson, publishedAt: made.value.publishedAt ?? new Date().toISOString(), title: what.title, days: what.days }, storage)
+      setTeamLinkRecord(
+        what.id,
+        {
+          version,
+          note: what.note,
+          summary,
+          ...(landing !== undefined ? { landing } : {}),
+          diagramJson: teamJson,
+          publishedAt: made.value.publishedAt ?? new Date().toISOString(),
+          title: what.title,
+          days: what.days,
+        },
+        storage,
+      )
       setOrigin(what.diagramId, { share: what.id, version }, storage)
       // The trouble said of an earlier try is cleared with the success, so a stale reason never outlives it.
       say({ ...what.team, until: made.value.expiresAt, version, publishing: false, conflict: false, note: what.note, summary }, null)

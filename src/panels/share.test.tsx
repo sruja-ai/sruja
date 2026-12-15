@@ -841,6 +841,44 @@ describe('the publish flow', () => {
     expect(last()?.trouble).toContain('could not be read')
     expect(puts).toEqual([])
   })
+
+  it('publishes the landing of the first added block on the main diagram', async () => {
+    const diagramId = await openOrders()
+    const mainDiagramId = (JSON.parse(useDiagrams.getState().toTeamJson()) as { diagrams?: { id: string }[] }).diagrams?.[0]?.id ?? diagramId
+    const sent: { body?: Record<string, unknown> } = {}
+    shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === 'PUT' && String(url).endsWith(`/s/${TEAM_ID}`)) {
+        sent.body = JSON.parse(String(init.body)) as Record<string, unknown>
+        return new Response(JSON.stringify({ id: TEAM_ID, expiresAt: UNTIL, version: 2, publishedAt: '2026-12-15T09:31:00.000Z' }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
+    }) as unknown as typeof fetch)
+
+    await publishTeamUpdate({ id: TEAM_ID, diagramId, title: 'Orders', days: 90, note: 'Add queue', team: { ...TEAM_LINK } }, hear, storage)
+
+    expect(sent.body?.landing).toEqual({ diagram: mainDiagramId, block: 'queue1' })
+    expect(teamLinkRecordOf(TEAM_ID, storage)?.landing).toEqual({ diagram: mainDiagramId, block: 'queue1' })
+  })
+
+  it('publishes no landing when nothing structural changed', async () => {
+    const diagramId = await openOrders()
+    // Put the exact queued drawing back into the stored record, and move only a position on canvas.
+    setTeamLinkRecord(TEAM_ID, { version: 1, note: '', summary: '', diagramJson: asBundle(queuedDrawing()), publishedAt: '2026-12-15T09:00:00.000Z', title: 'Orders', days: 90 }, storage)
+    await useDiagram.getState().replace({ ...queuedDrawing(), layout: { svc1: { x: 400, y: 200, w: 180, h: 64 } } })
+    const sent: { body?: Record<string, unknown> } = {}
+    shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === 'PUT' && String(url).endsWith(`/s/${TEAM_ID}`)) {
+        sent.body = JSON.parse(String(init.body)) as Record<string, unknown>
+        return new Response(JSON.stringify({ id: TEAM_ID, expiresAt: UNTIL, version: 2, publishedAt: '2026-12-15T09:31:00.000Z' }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
+    }) as unknown as typeof fetch)
+
+    await publishTeamUpdate({ id: TEAM_ID, diagramId, title: 'Orders', days: 90, note: 'Tidied layout', team: { ...TEAM_LINK } }, hear, storage)
+
+    expect(sent.body).not.toHaveProperty('landing')
+    expect(teamLinkRecordOf(TEAM_ID, storage)).not.toHaveProperty('landing')
+  })
 })
 
 /**
