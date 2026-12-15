@@ -90,6 +90,10 @@ export type UiState = {
   paletteOpen: boolean
   /** Whether the left panel shows the blocks or the system map. */
   paletteTab: 'blocks' | 'map'
+  /** Whether the system search (`Ctrl/Cmd+K`) is open. */
+  searchOpen: boolean
+  /** Opens a diagram and chooses a block in it, as a search result asks. */
+  setSearchOpen: (open: boolean) => void
   /** The tour offered to a newcomer, if one is on. */
   tour: { steps: { id: string; name: string; caption: string }[]; at: number; started: boolean } | null
   /** Whether the tour has already been offered here. */
@@ -307,6 +311,7 @@ export const useUi = create<UiState>()((set, get) => ({
   linkFrom: null,
   saved: 'idle',
   paletteTab: 'blocks',
+  searchOpen: false,
   tour: null,
   tourOffered: false,
   seenDiagrams: [],
@@ -397,6 +402,7 @@ export const useUi = create<UiState>()((set, get) => ({
   setSaved: (saved) => set({ saved }),
   togglePaletteCompact: () => set((state) => ({ paletteCompact: !state.paletteCompact })),
   setPaletteTab: (paletteTab) => set({ paletteTab }),
+  setSearchOpen: (searchOpen) => set({ searchOpen }),
   markSeen: (id) => set((state) => (state.seenDiagrams.includes(id) ? state : { seenDiagrams: [...state.seenDiagrams, id] })),
   setPaletteNamesByHand: (paletteNamesByHand) => set({ paletteNamesByHand }),
   noteUsed: (type) => set((state) => ({ recent: [type, ...state.recent.filter((used) => used !== type)].slice(0, RECENT_LIMIT) })),

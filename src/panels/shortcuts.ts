@@ -73,6 +73,7 @@ export const SHORTCUTS: readonly ShortcutGroup[] = [
       { chords: [['Shift', 'click']], action: 'Add to the selection, or take out of it' },
       { chords: [['Drag']], action: 'Drop a block on a group to put it inside, or off the group to take it out' },
       { chords: [['Enter'], ['F2']], action: 'Rename the block that is selected, or write in a note' },
+      { chords: [[CMD, 'K']], action: 'Search the whole system for a block' },
       { chords: [['Shift', 'O']], action: 'Open the diagram the selected block opens, when it has a marker' },
       { chords: [['Shift', 'U']], action: 'Go up one level, to the diagram this one was opened from' },
       { chords: [['Shift', 'M']], action: 'Show or hide the system map' },

@@ -19,6 +19,8 @@ import { iconOf, paletteEntry, typeLabel } from '../packs/resolve.ts'
 import type { PropField } from '../packs/types.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { isStandIn } from '../model/standIn.ts'
+import { appearsIn } from '../io/systemSearch.ts'
+import { diagramsKept } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { FormSection, PropertyField, TextAreaField, TextField } from './fields.tsx'
@@ -303,6 +305,7 @@ function BlockForm({ id }: { id: string }) {
       )}
 
       <OpensField id={id} opens={node.opens} standIn={isStandIn(node)} listing={listing} current={openId} thing={group ? 'group' : 'block'} />
+      <AppearsIn blockId={id} diagramId={openId} />
 
       {group && (
         <FormSection title="Group">
@@ -497,6 +500,37 @@ function LinkForm({ id }: { id: string }) {
 }
 
 /** The value of the choice in the list that starts a new diagram, which is no diagram's id. */
+/**
+ * Every diagram where this block is drawn (spec 19, N.3): the original, and every stand-in that
+ * follows it. Each is a link that opens that diagram with the block chosen.
+ */
+function AppearsIn({ blockId, diagramId }: { blockId: string; diagramId: string }) {
+  const where = appearsIn(diagramsKept(), { diagramId, blockId })
+  if (where.length <= 1) return null
+  return (
+    <FormSection title="Appears in">
+      <ul className="appears-in">
+        {where.map((hit) => (
+          <li key={`${hit.diagramId}:${hit.blockId}`}>
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => {
+                if (hit.diagramId !== diagramId) void useDiagrams.getState().open(hit.diagramId)
+                useUi.getState().select({ nodes: [hit.blockId] })
+              }}
+            >
+              {hit.diagramName}
+              {hit.level !== undefined ? ` · ${hit.level}` : ''}
+              {hit.kind === 'stand-in' ? ' · stand-in' : ''}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </FormSection>
+  )
+}
+
 const START_A_DIAGRAM = 'start-a-diagram'
 
 /**

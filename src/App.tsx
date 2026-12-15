@@ -15,6 +15,7 @@ import { PolicySheet } from './panels/PolicySheet.tsx'
 import { ExportDialog } from './panels/ExportDialog.tsx'
 import { Inspector } from './panels/Inspector.tsx'
 import { ShareDialog } from './panels/ShareDialog.tsx'
+import { SearchDialog } from './panels/SearchDialog.tsx'
 import { Palette } from './panels/Palette.tsx'
 import { PresentBar } from './panels/PresentBar.tsx'
 import { StatusBar } from './panels/StatusBar.tsx'
@@ -153,6 +154,7 @@ export function App() {
         {!presenting && <DescribeSheet />}
         {!presenting && <CustomBlocksSheet />}
         {!presenting && <ShareDialog />}
+        {!presenting && <SearchDialog />}
         {!presenting && <DetailDialog />}
         <Toasts />
       </div>

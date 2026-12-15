@@ -395,6 +395,13 @@ function onCommandKey(event: KeyboardEvent, key: string, flow: ReactFlowInstance
     return
   }
 
+  // Ctrl/Cmd+K searches the whole system (spec 19, N.3).
+  if (key === 'k') {
+    event.preventDefault()
+    useUi.getState().setSearchOpen(true)
+    return
+  }
+
   // While a sheet, a menu or a dialog is in front it has the keys: a chord pressed there changes nothing behind it.
   if (isTyping(event.target) || useUi.getState().renaming !== null || aSheetIsOpen()) return
   const { selected, viewOnly } = useUi.getState()
