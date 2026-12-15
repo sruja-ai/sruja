@@ -637,6 +637,7 @@ describe('the publish flow', () => {
 
     expect(dialog).toMatch(/restoredTeamState\(own\)/)
     expect(dialog).toMatch(/note: what\.note, summary \}, null\)/)
+    expect(dialog).toMatch(/sheet=\{\{ \.\.\.sheet, mode, teamTitle, teamDays,/)
   })
 
   it('says when another publish got there first, and keeps what was known for the reload', async () => {

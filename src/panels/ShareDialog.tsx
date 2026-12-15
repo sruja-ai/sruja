@@ -678,7 +678,10 @@ function ShareForm() {
         home && own
           ? { url: linkTo(window.location.href, { id: home.share, key: null }), until: own.publishedAt, version: own.version, publishing: false, conflict: false, note: '', summary: null }
           : null
-      if (restored && home) teamId.current = home.share
+      if (restored && home) {
+        teamId.current = home.share
+        setMode('team')
+      }
       setSheet({
         check: asked.value.turnstile ?? 'none',
         link: had ? { url: linkTo(window.location.href, had), until: had.expiresAt, changed: had.of !== now.of } : null,
@@ -905,7 +908,7 @@ function ShareForm() {
 
   return (
     <ShareSheet
-      sheet={{ ...sheet, ready: sheet.check !== 'asking' && (asksPerson(sheet.check) ? proof !== null : true) }}
+      sheet={{ ...sheet, mode, teamTitle, teamDays, ready: sheet.check !== 'asking' && (asksPerson(sheet.check) ? proof !== null : true) }}
       actions={actions}
     >
       {asksPerson(sheet.check) && <PersonCheck site={sheet.check} onProof={onProof} askAgain={asks} />}
