@@ -31,6 +31,7 @@ import type { DiagramSummary, Saved, StorageLike, StoredDiagram } from '../io/st
 import type { Stop } from '../io/storage.ts'
 import { describeLeftOut } from '../packs/registry.ts'
 import { detailStart, extract } from '../model/detail.ts'
+import { isStandIn, originalOf, standInRef, followingAll } from '../model/standIn.ts'
 import { emptyModel } from '../model/defaults.ts'
 import type { Model } from '../model/types.ts'
 import { useDiagram } from './store.ts'
@@ -74,6 +75,8 @@ type Arrival = {
 export type DiagramsState = Start & {
   /** The diagrams above the open one, the outermost first. */
   trail: Stop[]
+  /** Blocks that stand for one that is no longer drawn where they say it is. */
+  missingOriginals: string[]
   /** Saves what is on screen now. The saving hook puts the real one in place. */
   flush: () => void
   adopt: (start: Start) => void
@@ -203,6 +206,17 @@ export function createDiagramsState(): DiagramsState {
 
   // Puts a diagram on screen. One arrived at through a block is shown whole; one opened from the list is where its view was left.
   const show = async (model: Model, diagram: StoredDiagram, saved: Saved, arrival: Arrival = {}) => {
+    // A stand-in names the block it stands for and takes its name and type, so every child agrees with
+    // the original after a reload, a download and upload, or a share. An old `standIn: true` is
+    // upgraded here too, once, when its diagram is opened.
+    const around = (id: string) => saved.diagrams.find((own) => own.id === id)?.model
+    const followed = followingAll(model, around)
+    if (followed !== model) {
+      model = followed
+      diagram = { ...diagram, model: followed }
+      saved = upsert({ ...saved, open: saved.open }, diagram)
+    }
+    const missingOriginals = model.nodes.filter((node) => isStandIn(node) && standInRef(node) !== undefined && originalOf(node, around) === undefined).map((node) => node.id)
     // Another diagram goes on screen: what was said about the one leaving goes with it, and so are the review lists left open
     // in it, since its blocks are not this one's. What is said from here on is about the new one.
     useUi.getState().clearToasts()
@@ -230,6 +244,7 @@ export function createDiagramsState(): DiagramsState {
       viewport: arrival.whole ? null : viewToShow(diagram),
       listing: summariesOf(saved),
       trail,
+      missingOriginals,
       file: linkedFileFor(saved, diagram.id, storage())?.ref ?? null,
     })
     write({ ...saved, open: diagram.id, trail })
@@ -258,8 +273,17 @@ export function createDiagramsState(): DiagramsState {
 
   // What a downloaded file holds, each diagram with its name: the open diagram, and every diagram its blocks open.
   // A share is put on the service as this, and sealed as it is.
-  const sharedText = (): string =>
-    JSON.stringify({ diagrams: linkedDiagrams(settled(), current().id).map(({ id, name, model }) => ({ id, name, model })) })
+  const sharedText = (): string => {
+    const linked = linkedDiagrams(settled(), current().id)
+    const followed = followedDiagrams(linked)
+    return JSON.stringify({ diagrams: followed.map(({ id, name, model }) => ({ id, name, model })) })
+  }
+
+  /** The same diagrams, with every stand-in brought up to date against the others in the set. */
+  function followedDiagrams(diagrams: readonly StoredDiagram[]): StoredDiagram[] {
+    const around = (id: string) => diagrams.find((own) => own.id === id)?.model
+    return diagrams.map((diagram) => ({ ...diagram, model: followingAll(diagram.model, around) }))
+  }
 
   // A file of one diagram: it is named after the file, without the file's ending.
   async function importOne(model: Model, source: string): Promise<string> {
@@ -275,9 +299,11 @@ export function createDiagramsState(): DiagramsState {
     const entries = [{ id: result.id, name: result.name, model: result.model }, ...result.others]
     const asSaved = entries.map((entry) => storedDiagram(entry.model, DEFAULT_VIEWPORT, { id: entry.id, name: entry.name }))
     const fresh = reidentified(asSaved, new Map(entries.map((entry) => [entry.id, newDiagramId()])))
+    // Stand-ins in the set follow their originals once every diagram has its new id.
+    const linked = followedDiagrams(fresh)
     let saved = settled()
     const made: StoredDiagram[] = []
-    for (const diagram of fresh) {
+    for (const diagram of linked) {
       const named = { ...diagram, name: uniqueDiagramName(saved, diagram.name) }
       saved = upsert(saved, named)
       made.push(named)
@@ -386,12 +412,13 @@ export function createDiagramsState(): DiagramsState {
     viewport: null,
     listing: [],
     trail: [],
+    missingOriginals: [],
     file: null,
     flush: () => undefined,
 
     adopt: (start) => {
       const file = linkedFileFor(read(), start.id, storage())?.ref ?? null
-      useDiagrams.setState({ ...start, trail: start.trail ?? [], file })
+      useDiagrams.setState({ ...start, trail: start.trail ?? [], missingOriginals: [], file })
       // Preload Google's scripts once at start-up when the open diagram is on Drive so Ctrl+S can sign in cleanly.
       if (file?.provider === 'drive' && providerOf('drive')?.available()) warmDrive()
     },
@@ -551,7 +578,7 @@ export function createDiagramsState(): DiagramsState {
 
     saveAs: () => {
       const saved = settled()
-      downloadDiagrams(linkedDiagrams(saved, current().id), current().name)
+      downloadDiagrams(followedDiagrams(linkedDiagrams(saved, current().id)), current().name)
     },
 
     openRemote: async (providerId) => {
@@ -573,7 +600,7 @@ export function createDiagramsState(): DiagramsState {
       const provider = providerOf(providerId)
       if (!provider) return false
       const { id, name } = current()
-      const text = bundleText(linkedDiagrams(settled(), id))
+      const text = bundleText(followedDiagrams(linkedDiagrams(settled(), id)))
       const suggested = options?.filename?.trim() || fileStem(name)
       const saveOptions: SaveAsOptions = {}
       if (options?.pickFolder !== undefined) saveOptions.pickFolder = options.pickFolder
@@ -614,7 +641,7 @@ export function createDiagramsState(): DiagramsState {
             useUi.getState().toast('info', `${label} is not set up on this page, so the diagram was downloaded instead.`)
             return true
           }
-          const text = bundleText(linkedDiagrams(saved, linked.owner))
+          const text = bundleText(followedDiagrams(linkedDiagrams(saved, linked.owner)))
           const written = await provider.save(linked.ref, text, nextForce)
           if (!written.ok) {
             if (written.problem === 'gone') {
@@ -676,7 +703,7 @@ export function createDiagramsState(): DiagramsState {
     },
 
     // The same packing as a downloaded file: one model alone, or several with their names.
-    toTeamJson: () => bundleText(linkedDiagrams(settled(), current().id)),
+    toTeamJson: () => bundleText(followedDiagrams(linkedDiagrams(settled(), current().id))),
 
     openShared: async (link, clear) => {
       // Each is said here, where the person is waiting for a diagram: nothing else can say why none came.

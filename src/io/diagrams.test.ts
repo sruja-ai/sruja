@@ -133,4 +133,22 @@ describe('diagrams that open one another', () => {
     // One that opens a diagram that is not among them goes on naming it.
     expect(reidentified([withLinks.diagrams[0]!], new Map())[0]?.model.nodes[0]?.opens).toBe('d2')
   })
+
+  it('have every stand-in point at the new id of the diagram where its original is drawn', () => {
+    const detail = {
+      ...withLinks.diagrams[1]!,
+      model: {
+        ...withLinks.diagrams[1]!.model,
+        nodes: [
+          { id: 's1', type: 'service', name: 'Orders API', props: {}, opens: 'd1', standIn: { diagram: 'd1', block: 'svc1' } },
+          { id: 's2', type: 'service', name: 'CRM', props: {}, opens: 'd1', standIn: true },
+        ],
+      },
+    }
+    const [, renamed] = reidentified([withLinks.diagrams[0]!, detail], new Map([['d1', 'n1'], ['d2', 'n2']]))
+
+    expect(renamed?.model.nodes[0]?.standIn).toEqual({ diagram: 'n1', block: 'svc1' })
+    // The old form names no original to point.
+    expect(renamed?.model.nodes[1]?.standIn).toBe(true)
+  })
 })

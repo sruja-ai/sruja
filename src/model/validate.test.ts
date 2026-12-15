@@ -130,6 +130,26 @@ describe('parseModel', () => {
     expect(result.ok && result.model.nodes[0]).toEqual(node('svc1', 'service'))
   })
 
+  it('keeps which block a stand-in stands for, in which diagram', async () => {
+    const result = await parseModel(
+      {
+        ...diagram(),
+        nodes: [node('svc1', 'service'), { ...node('db1', 'database'), standIn: { diagram: 'd_top', block: 'api' } }],
+      },
+      [core],
+    )
+
+    expect(result.ok && result.model.nodes.find((block) => block.id === 'db1')?.standIn).toEqual({ diagram: 'd_top', block: 'api' })
+  })
+
+  it('refuses a stand-in that does not name both the diagram and the block', async () => {
+    const withoutBlock = await parseModel({ ...diagram(), nodes: [{ ...node('db1', 'database'), standIn: { diagram: 'd_top' } }] }, [core])
+    const withANumber = await parseModel({ ...diagram(), nodes: [{ ...node('db1', 'database'), standIn: { diagram: 'd_top', block: 7 } }] }, [core])
+
+    expect(withoutBlock.ok).toBe(false)
+    expect(withANumber.ok).toBe(false)
+  })
+
   it('keeps which diagram a block opens', async () => {
     const linked = { ...diagram(), nodes: [node('svc1', 'service'), { ...node('db1', 'database'), opens: 'dk2j4' }] }
 

@@ -1,6 +1,7 @@
 import { DEFAULT_VIEWPORT, UNTITLED_DIAGRAM, newDiagramId } from './storage.ts'
 import type { DiagramSummary, Saved, StoredDiagram } from './storage.ts'
 import type { Model } from '../model/types.ts'
+import { isRef } from '../model/standIn.ts'
 import type { Viewport } from '@xyflow/react'
 
 /*
@@ -125,6 +126,14 @@ export function reidentified(diagrams: readonly StoredDiagram[], ids: ReadonlyMa
   return diagrams.map((diagram) => ({
     ...diagram,
     id: ids.get(diagram.id) ?? diagram.id,
-    model: { ...diagram.model, nodes: diagram.model.nodes.map((node) => (node.opens === undefined ? node : { ...node, opens: ids.get(node.opens) ?? node.opens })) },
+    model: {
+      ...diagram.model,
+      nodes: diagram.model.nodes.map((node) => {
+        let next = node
+        if (next.opens !== undefined) next = { ...next, opens: ids.get(next.opens) ?? next.opens }
+        if (isRef(next.standIn)) next = { ...next, standIn: { diagram: ids.get(next.standIn.diagram) ?? next.standIn.diagram, block: next.standIn.block } }
+        return next
+      }),
+    },
   }))
 }
