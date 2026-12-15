@@ -1,5 +1,5 @@
 import type { Firestore, Timestamp } from '@google-cloud/firestore'
-import type { Hook, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamPublish, TeamVersion, Watcher } from './records.ts'
+import type { Hook, Landing, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamPublish, TeamVersion, Watcher } from './records.ts'
 
 /*
  * `shares/{id}` is what the service knows about a share that is more than sealed bytes: who owns it, whether it is a
@@ -218,6 +218,7 @@ function toData(record: Omit<ShareRecord, 'id'>): Record<string, unknown> {
     ...(record.version !== undefined ? { version: record.version } : {}),
     ...(record.note !== undefined ? { note: record.note } : {}),
     ...(record.summary !== undefined ? { summary: record.summary } : {}),
+    ...(record.landing !== undefined ? { landing: record.landing } : {}),
     ...(record.publishedAt !== undefined ? { publishedAt: record.publishedAt } : {}),
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
@@ -227,6 +228,7 @@ function toData(record: Omit<ShareRecord, 'id'>): Record<string, unknown> {
 }
 
 function fromData(id: string, data: Record<string, unknown>): ShareRecord {
+  const landing = readLanding(data.landing)
   return {
     id,
     ownerUid: String(data.ownerUid ?? ''),
@@ -240,6 +242,7 @@ function fromData(id: string, data: Record<string, unknown>): ShareRecord {
     ...(typeof data.version === 'number' ? { version: data.version } : {}),
     ...(typeof data.note === 'string' ? { note: data.note } : {}),
     ...(typeof data.summary === 'string' ? { summary: data.summary } : {}),
+    ...(landing !== undefined ? { landing } : {}),
     ...(data.publishedAt !== undefined ? { publishedAt: when(data.publishedAt) } : {}),
     createdAt: when(data.createdAt),
     updatedAt: when(data.updatedAt),
@@ -253,6 +256,7 @@ function toVersionData(version: TeamVersion): Record<string, unknown> {
     diagramJson: version.diagramJson,
     note: version.note,
     summary: version.summary,
+    ...(version.landing !== undefined ? { landing: version.landing } : {}),
     publishedAt: version.publishedAt,
     publishedBy: version.publishedBy,
     // A version stops with its link: this is copied from the link at publish time, so the service can refuse an
@@ -262,11 +266,13 @@ function toVersionData(version: TeamVersion): Record<string, unknown> {
 }
 
 function fromVersionData(data: Record<string, unknown>): TeamVersion {
+  const landing = readLanding(data.landing)
   return {
     n: Number(data.n ?? 0),
     diagramJson: String(data.diagramJson ?? ''),
     note: String(data.note ?? ''),
     summary: String(data.summary ?? ''),
+    ...(landing !== undefined ? { landing } : {}),
     publishedAt: when(data.publishedAt),
     publishedBy: String(data.publishedBy ?? ''),
     expiresAt: when(data.expiresAt),
@@ -280,10 +286,20 @@ function versionDataOf(record: TeamPublish): TeamVersion {
     diagramJson: record.diagramJson ?? '',
     note: record.note ?? '',
     summary: record.summary ?? '',
+    ...(record.landing !== undefined ? { landing: record.landing } : {}),
     publishedAt: record.publishedAt ?? record.updatedAt,
     publishedBy: record.publishedBy,
     expiresAt: record.expiresAt,
   }
+}
+
+function readLanding(value: unknown): Landing | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const { diagram, block } = value as { diagram?: unknown; block?: unknown }
+  if (typeof diagram !== 'string' || diagram === '') return undefined
+  if (block === undefined) return { diagram }
+  if (typeof block !== 'string' || block === '') return undefined
+  return { diagram, block }
 }
 
 function toWatcherData(watcher: Watcher): Record<string, unknown> {

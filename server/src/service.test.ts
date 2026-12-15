@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeShareService } from '../../src/testing/shareService.ts'
 import { VERSION_HEADER } from '../../src/io/shareProtocol.ts'
-import { answer, hookHostOk, hookMessage, signInIsFresh, watchingList } from './service.ts'
+import { answer, hookHostOk, hookMessage, noticeLink, signInIsFresh, watchingList } from './service.ts'
 import type { Env } from './service.ts'
 import type { Hook, ShareRecord, TeamVersion, Watcher } from './records.ts'
 
@@ -722,6 +722,7 @@ describe('a team link', () => {
           publishedAt: record.publishedAt ?? record.updatedAt,
           publishedBy: record.publishedBy ?? '',
           expiresAt: record.expiresAt,
+          ...(record.landing !== undefined ? { landing: record.landing } : {}),
         },
       ].sort((a, b) => a.n - b.n)
       versionDocs.set(id, previousN !== null && previousN >= keep ? keptVersions.filter((one) => one.n !== previousN + 1 - keep) : keptVersions)
@@ -1443,6 +1444,75 @@ describe('a team link', () => {
     expect(told[0]!.text).toContain(note)
     expect(told[0]!.text).toContain('Checkout flow: one look')
     expect(told[0]!.text.endsWith(`https://sruja.ai/#s=${id}`)).toBe(true)
+  })
+
+  it('keeps a landing sent with a publish and gives it back with the head, the history, the version and the Watching row', async () => {
+    const id = 'teamlanding00001'
+    const mate = { uid: 'user-4', email: 'mate4@example.com' }
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] } }, as(), 'PUT', id)
+    await teamPut(null, as(mate), 'PUT', `${id}/watch`)
+
+    const landing = { diagram: 'top', block: 'queue1' }
+    const v2 = await teamPut({ title: 'Checkout', diagram: { blocks: [] }, landing }, as(), 'PUT', id, { [VERSION_HEADER]: '1' })
+    expect(v2.status).toBe(200)
+
+    const head = await (await teamPut(null, as(), 'GET', `${id}/head`)).json()
+    expect(head.landing).toEqual(landing)
+
+    const history = await (await teamPut(null, as(), 'GET', `${id}/versions`)).json()
+    expect(history.versions[1].landing).toEqual(landing)
+
+    const one = await (await teamPut(null, as(), 'GET', `${id}/versions/2`)).json()
+    expect(one.landing).toEqual(landing)
+
+    const watching = await watchingList(store, mate.uid, MADE)
+    expect(watching[0]?.landing).toEqual(landing)
+  })
+
+  it('drops a landing whose ids are not plain ids, and still publishes', async () => {
+    const id = 'teambadland00001'
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] } }, as(), 'PUT', id)
+
+    const res = await teamPut({ title: 'Checkout', diagram: { blocks: [] }, landing: { diagram: '<script>', block: 'x'.repeat(500) } }, as(), 'PUT', id, { [VERSION_HEADER]: '1' })
+    expect(res.status).toBe(200)
+
+    const head = await (await teamPut(null, as(), 'GET', `${id}/head`)).json()
+    expect(head).not.toHaveProperty('landing')
+  })
+
+  it('answers no landing for a version published before landings', async () => {
+    const id = 'teamnoland000001'
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] } }, as(), 'PUT', id)
+
+    const head = await (await teamPut(null, as(), 'GET', `${id}/head`)).json()
+    expect(head).not.toHaveProperty('landing')
+
+    const history = await (await teamPut(null, as(), 'GET', `${id}/versions`)).json()
+    expect(history.versions[0]).not.toHaveProperty('landing')
+  })
+
+  it('tells a channel the link to where it changed', async () => {
+    const id = 'teamhookland0001'
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] } }, as(), 'PUT', id)
+    await teamPut({ url: 'https://hooks.slack.com/services/ABCD/wxyz' }, as(), 'PUT', `${id}/hooks`)
+    clearTold()
+
+    const landing = { diagram: 'top', block: 'queue1' }
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] }, note: 'Added queue', summary: '+ Queue', landing }, as(), 'PUT', id, { [VERSION_HEADER]: '1' })
+    await settled()
+
+    expect(told).toHaveLength(1)
+    expect(told[0]!.text.split('\n').at(-1)).toBe(noticeLink('https://sruja.ai', id, landing))
+  })
+})
+
+describe('noticeLink', () => {
+  it('links to the top without a landing', () => {
+    expect(noticeLink('https://sruja.ai', 'teamhook000001')).toBe('https://sruja.ai/#s=teamhook000001')
+  })
+
+  it('links to the diagram and block of a landing', () => {
+    expect(noticeLink('https://sruja.ai', 'teamhook000001', { diagram: 'top', block: 'queue1' })).toBe('https://sruja.ai/#s=teamhook000001&d=top&b=queue1')
   })
 })
 
