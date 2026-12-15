@@ -5,7 +5,7 @@ import { core } from '../packs/core/manifest.ts'
 import { manifest as componentDesign } from '../packs/componentDesign/manifest.ts'
 import { manifest as gcpDataLake } from '../packs/gcpDataLake/manifest.ts'
 import { model, node } from '../testing/fixtures.ts'
-import { BUNDLED_SAMPLES, bundledExamples, examplesFor, openDescribed, openExample } from './examples.ts'
+import { BUNDLED_SAMPLES, bundledExamples, examplesFor, openDescribed, openDescribedMermaid, openExample } from './examples.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
@@ -135,6 +135,19 @@ describe('a system described in words', () => {
     expect(useDiagrams.getState().name).toBe('Checkout')
     // The gateway stands where the guess said API gateway: the person looked and said otherwise.
     expect(useDiagram.getState().model.nodes.map((n) => n.type)).toEqual(['loadBalancer', 'service'])
+  })
+
+  it('is drawn from a flowchart pasted in Mermaid, its arrows connections, its boxes the kinds the words name', async () => {
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
+    await useDiagram.getState().open(model([]))
+
+    const said = await openDescribedMermaid(['flowchart TD', '  gate[API gateway]', '  db[Orders DB]', '  gate --> db'].join('\n'))
+
+    expect(said).toBe('in place')
+    expect(useDiagrams.getState().name).toBe('Described system')
+    expect(useDiagram.getState().model.nodes.map((n) => n.type)).toEqual(['apiGateway', 'database'])
+    expect(useDiagram.getState().model.edges.map((e) => `${e.from}->${e.to}`)).toEqual(['svc1->db1'])
   })
 })
 

@@ -44,6 +44,15 @@ describe('the sheet for describing a system', () => {
     expect(said).toContain('Name')
     expect(said).toContain('shown before anything is drawn')
   })
+
+  it('takes the words of an outline or a flowchart pasted in Mermaid', () => {
+    useUi.setState({ describing: true })
+
+    const said = renderToStaticMarkup(<DescribeSheet />)
+
+    expect(said).toContain('Outline')
+    expect(said).toContain('Paste Mermaid')
+  })
 })
 
 describe('the kinds shown before anything is drawn', () => {
