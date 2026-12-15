@@ -67,7 +67,10 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
       : reply(404, allowed, { error: 'unknown' })
   }
 
-  const name = /^\/s\/([^/]+)$/.exec(pathname)?.[1]
+  const route = /^\/s\/([^/]+)(\/(head|versions|watch|hooks)|\/versions\/(\d+))?$/.exec(pathname)
+  const name = route?.[1]
+  const sub = route?.[3]
+  const old = route?.[4] ? Number(route[4]) : null
   if (!name) return reply(404, allowed, { error: 'unknown' })
   if (!SHARE_ID.test(name)) return reply(400, allowed, { error: 'name' })
   // A browser is written through only from a page that was named. A request from nowhere in particular is not one.
@@ -83,6 +86,71 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   const record = mightBeTeam && env.RECORDS ? await env.RECORDS.get(name) : null
   const isTeam = record?.mode === 'team'
   const gone = record !== null && record.expiresAt.getTime() <= now()
+
+  // The head of a team link: the version, its time and its note, and not the diagram. Like every sub-path below it
+  // answers only for a team link, and a bare get — no token — gets the answer a name nothing was kept under gets,
+  // so the path gives nothing away to someone with no sign-in at all.
+  if (request.method === 'GET' && sub === 'head') {
+    if (!record || record.mode !== 'team') return reply(404, allowed, { error: 'none' })
+    // TTL can take a day to run, so an expired team link is refused here as well.
+    if (gone) return reply(404, allowed, { error: 'none' })
+    const who = await signInForTeam(request, env, now())
+    if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
+    if (who.hd !== record.teamDomain) return reply(403, allowed, { error: 'team' })
+    return reply(200, allowed, {
+      version: record.version ?? 1,
+      publishedAt: record.publishedAt?.toISOString() ?? '',
+      note: record.note ?? '',
+    })
+  }
+
+  // The whole history of a team link: when each version was published, by whom, and what it said — never a diagram body.
+  if (request.method === 'GET' && sub === 'versions') {
+    if (!record || record.mode !== 'team') return reply(404, allowed, { error: 'none' })
+    if (gone) return reply(404, allowed, { error: 'none' })
+    const who = await signInForTeam(request, env, now())
+    if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
+    if (who.hd !== record.teamDomain) return reply(403, allowed, { error: 'team' })
+    const history = await env.RECORDS!.versions(name)
+    return reply(200, allowed, {
+      versions: history.map((version) => ({
+        n: version.n,
+        publishedAt: version.publishedAt.toISOString(),
+        publishedBy: version.publishedBy,
+        note: version.note,
+        summary: version.summary,
+      })),
+    })
+  }
+
+  // One version as it was published. A number that was never kept is a version that is not there, like the link itself.
+  if (request.method === 'GET' && old !== null) {
+    if (!record || record.mode !== 'team') return reply(404, allowed, { error: 'none' })
+    if (gone) return reply(404, allowed, { error: 'none' })
+    const who = await signInForTeam(request, env, now())
+    if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
+    if (who.hd !== record.teamDomain) return reply(403, allowed, { error: 'team' })
+    const one = (await env.RECORDS!.versions(name)).find((version) => version.n === old)
+    if (!one) return reply(404, allowed, { error: 'none' })
+    let diagram: unknown = null
+    try {
+      diagram = JSON.parse(one.diagramJson)
+    } catch {
+      return reply(503, allowed, { error: 'unknown' })
+    }
+    return reply(200, allowed, {
+      diagram,
+      version: one.n,
+      note: one.note,
+      publishedAt: one.publishedAt.toISOString(),
+      publishedBy: one.publishedBy,
+      summary: one.summary,
+    })
+  }
+
+  // `watch` and `hooks` arrive with the tasks that build them. Until then their paths — and any method but a get on
+  // the paths above — are paths that are not there.
+  if (sub !== undefined || old !== null) return reply(404, allowed, { error: 'unknown' })
 
   if (request.method === 'GET' && isTeam && record) {
     // TTL can take a day to run, so an expired team link is refused here as well.

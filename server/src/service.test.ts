@@ -859,6 +859,108 @@ describe('a team link', () => {
     expect(back.status).toBe(200)
     expect(await back.json()).toMatchObject({ version: 1, note })
   })
+
+  it('head answers the small answer to the maker\u2019s Workspace', async () => {
+    const id = 'teamhead00000001'
+    const note = 'Payments now writes to the outbox'
+    await teamPut({ title: 'Checkout', diagram: { name: 'x' }, note }, as(), 'PUT', id)
+
+    const back = await teamPut(null, as(), 'GET', `${id}/head`)
+    expect(back.status).toBe(200)
+    const body = await back.json()
+    expect(body).toEqual({ version: 1, publishedAt: new Date(made).toISOString(), note })
+    // The head is the small answer a teammate's page asks first: the diagram is not in it.
+    expect(body).not.toHaveProperty('diagram')
+  })
+
+  it('head is refused to another Workspace, a personal account, and a stale sign-in', async () => {
+    const id = 'teamheadref00001'
+    await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
+
+    const other = await teamPut(null, as({ hd: 'other.example' }), 'GET', `${id}/head`)
+    expect(other.status).toBe(403)
+    expect(await other.json()).toEqual({ error: 'team' })
+
+    const personal = await teamPut(null, as({ hd: undefined }), 'GET', `${id}/head`)
+    expect(personal.status).toBe(403)
+    expect(await personal.json()).toEqual({ error: 'team' })
+
+    const stale = await teamPut(null, as({ authTime: Math.floor((made - 8 * DAY) / 1000) }), 'GET', `${id}/head`)
+    expect(stale.status).toBe(401)
+    expect(await stale.json()).toEqual({ error: 'word' })
+  })
+
+  it('a bare get of head without a token says none', async () => {
+    const id = 'teamheadbare0001'
+    await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
+
+    // No Authorization header: the link must not give itself away to someone with no sign-in at all.
+    const back = await answer(new Request(`https://share.example/s/${id}/head`), as(), () => made)
+
+    expect(back.status).toBe(404)
+    expect(await back.json()).toEqual({ error: 'none' })
+  })
+
+  it('versions lists every version without a diagram body', async () => {
+    const id = 'teamhist00000001'
+    await teamPut({ title: 'Checkout', diagram: { name: 'first' }, note: 'first' }, as(), 'PUT', id)
+    await teamPut({ title: 'Checkout', diagram: { name: 'second' }, note: 'second' }, as(), 'PUT', id, { [VERSION_HEADER]: '1' })
+
+    const back = await teamPut(null, as(), 'GET', `${id}/versions`)
+    expect(back.status).toBe(200)
+    const body = await back.json()
+    expect(body).toEqual({
+      versions: [
+        { n: 1, publishedAt: new Date(made).toISOString(), publishedBy: 'maker@example.com', note: 'first', summary: '' },
+        { n: 2, publishedAt: new Date(made).toISOString(), publishedBy: 'maker@example.com', note: 'second', summary: '' },
+      ],
+    })
+    expect(JSON.stringify(body)).not.toContain('diagram')
+  })
+
+  it('one version answers its diagram', async () => {
+    const id = 'teamone000000001'
+    await teamPut({ title: 'Checkout', diagram: { name: 'first' } }, as(), 'PUT', id)
+    await teamPut({ title: 'Checkout', diagram: { name: 'second' } }, as(), 'PUT', id, { [VERSION_HEADER]: '1' })
+
+    const back = await teamPut(null, as(), 'GET', `${id}/versions/1`)
+    expect(back.status).toBe(200)
+    expect(await back.json()).toEqual({
+      diagram: { name: 'first' },
+      version: 1,
+      note: '',
+      publishedAt: new Date(made).toISOString(),
+      publishedBy: 'maker@example.com',
+      summary: '',
+    })
+
+    const missing = await teamPut(null, as(), 'GET', `${id}/versions/3`)
+    expect(missing.status).toBe(404)
+    expect(await missing.json()).toEqual({ error: 'none' })
+
+    // A version is numbered from one; nothing is kept at zero.
+    const zero = await teamPut(null, as(), 'GET', `${id}/versions/0`)
+    expect(zero.status).toBe(404)
+    expect(await zero.json()).toEqual({ error: 'none' })
+  })
+
+  it('every new path refuses an expired link', async () => {
+    const id = 'teamexpired00001'
+    await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
+    records.set(id, { ...records.get(id)!, expiresAt: new Date(MADE - 1000) })
+
+    const head = await teamPut(null, as(), 'GET', `${id}/head`)
+    expect(head.status).toBe(404)
+    expect(await head.json()).toEqual({ error: 'none' })
+
+    const versions = await teamPut(null, as(), 'GET', `${id}/versions`)
+    expect(versions.status).toBe(404)
+    expect(await versions.json()).toEqual({ error: 'none' })
+
+    const one = await teamPut(null, as(), 'GET', `${id}/versions/1`)
+    expect(one.status).toBe(404)
+    expect(await one.json()).toEqual({ error: 'none' })
+  })
 })
 
 describe('a team id and a sealed id cannot replace each other', () => {
