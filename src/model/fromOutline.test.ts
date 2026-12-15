@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
-import { kindOfWord, systemFromOutline } from './fromOutline.ts'
+import { kindOfWord, outlineKinds, systemFromOutline } from './fromOutline.ts'
 
 /**
  * A system described in words, as a starter drawing: the lines of an outline, each deeper line the
@@ -23,6 +23,43 @@ describe('the kind of a thing, from its name', () => {
     expect(kindOfWord('Nightly batch')).toBe('job')
     expect(kindOfWord('Email provider')).toBe('externalSystem')
     expect(kindOfWord('Orders API')).toBe('service')
+  })
+})
+
+describe('a kind said by the person, not guessed', () => {
+  it('is used instead of the guess, one line at a time', () => {
+    const built = systemFromOutline(['Orders API', '  Stripe', '  Orders DB'].join('\n'), [core], ['service', 'queue'])
+
+    expect(built.ok).toBe(true)
+    if (!built.ok) return
+    // The queue stands where Stripe was guessed: the person looked at it and said otherwise.
+    expect(built.model.nodes.map((n) => n.type)).toEqual(['service', 'queue', 'database'])
+    expect(built.model.edges.map((e) => `${e.from}->${e.to}`)).toEqual(['svc1->queue1', 'svc1->db1'])
+  })
+
+  it('keeps the guess where the person said nothing', () => {
+    const built = systemFromOutline(['API gateway', '  Orders API'].join('\n'), [core], ['', ''])
+
+    expect(built.ok).toBe(true)
+    if (!built.ok) return
+    expect(built.model.nodes.map((n) => n.type)).toEqual(['apiGateway', 'service'])
+  })
+})
+
+describe('what the sheet shows before anything is drawn', () => {
+  it('lists each thing a line names, with how deep it sits and the kind guessed for it', () => {
+    expect(outlineKinds(['API gateway', '  Payments service', '    Stripe'].join('\n'))).toEqual([
+      { name: 'API gateway', kind: 'apiGateway', depth: 0 },
+      { name: 'Payments service', kind: 'service', depth: 1 },
+      { name: 'Stripe', kind: 'externalSystem', depth: 2 },
+    ])
+  })
+
+  it('says nothing for a line that says nothing', () => {
+    expect(outlineKinds('  \nOrders DB\n- Redis')).toEqual([
+      { name: 'Orders DB', kind: 'database', depth: 0 },
+      { name: 'Redis', kind: 'cache', depth: 1 },
+    ])
   })
 })
 

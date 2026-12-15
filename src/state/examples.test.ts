@@ -121,6 +121,19 @@ describe('a system described in words', () => {
     const svc = useDiagram.getState().model.layout['svc1']!
     const db = useDiagram.getState().model.layout['db1']!
     expect(db.x).toBeGreaterThan(svc.x)
-    expect(useDiagrams.getState().name).toBe('Orders API')
+    expect(useDiagrams.getState().name).toBe('Described system')
+  })
+
+  it('takes the name the person gave it, and draws the kinds they confirmed', async () => {
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
+    await useDiagram.getState().open(model([]))
+
+    const said = await openDescribed(['API gateway', '  Payments service'].join('\n'), ['loadBalancer'], 'Checkout')
+
+    expect(said).toBe('in place')
+    expect(useDiagrams.getState().name).toBe('Checkout')
+    // The gateway stands where the guess said API gateway: the person looked and said otherwise.
+    expect(useDiagram.getState().model.nodes.map((n) => n.type)).toEqual(['loadBalancer', 'service'])
   })
 })

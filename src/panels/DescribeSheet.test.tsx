@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { outlineKinds } from '../model/fromOutline.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { model } from '../testing/fixtures.ts'
@@ -7,7 +8,7 @@ import { model } from '../testing/fixtures.ts'
 // The sheet is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
-import { DescribeSheet } from './DescribeSheet.tsx'
+import { DescribePreview, DescribeSheet, withKindAt } from './DescribeSheet.tsx'
 
 describe('the sheet for describing a system', () => {
   beforeEach(() => {
@@ -31,5 +32,50 @@ describe('the sheet for describing a system', () => {
     expect(said).toContain('Draw it')
     expect(said).toContain('one thing a line')
     expect(said).toContain('deeper line')
+  })
+
+  it('asks what the drawing is called, and says the kinds are shown first', () => {
+    useUi.setState({ describing: true })
+
+    const said = renderToStaticMarkup(<DescribeSheet />)
+
+    expect(said).toContain('Described system')
+    expect(said).toContain('Name')
+    expect(said).toContain('shown before anything is drawn')
+  })
+})
+
+describe('the kinds shown before anything is drawn', () => {
+  const lines = outlineKinds(['API gateway', '  Payments service', '    Stripe'].join('\n'))
+
+  it('grows to reach the line the person answered, even past what was said so far', () => {
+    // The first kind said may be of the last line: the lines before it were read and left as guessed.
+    expect(withKindAt([], 2, 'queue')).toEqual(['', '', 'queue'])
+    expect(withKindAt(['service'], 0, 'database')).toEqual(['database'])
+    expect(withKindAt(['service'], 1, 'database')).toEqual(['service', 'database'])
+  })
+
+  it('lists each thing of the outline with its name and a kind to change', () => {
+    const said = renderToStaticMarkup(<DescribePreview lines={lines} overrides={[]} onKind={() => {}} />)
+
+    expect(said).toContain('API gateway')
+    expect(said).toContain('· Payments service')
+    expect(said).toContain('· · Stripe')
+    expect(said).toContain('Kind of API gateway')
+    expect(said).toContain('Kind of Payments service')
+    expect(said).toContain('Kind of Stripe')
+  })
+
+  it('stands each kind where the person put it, and offers every kind of the core', () => {
+    const said = renderToStaticMarkup(<DescribePreview lines={lines} overrides={['', 'database', 'queue']} onKind={() => {}} />)
+
+    // The guess stands where nothing was said: the gateway's own dropdown stands at API gateway.
+    expect(said).toMatch(/<option[^>]*value="apiGateway"[^>]*selected|<option[^>]*selected[^>]*value="apiGateway"/)
+    expect(said).toMatch(/<option[^>]*value="database"[^>]*selected|<option[^>]*selected[^>]*value="database"/)
+    expect(said).toMatch(/<option[^>]*value="queue"[^>]*selected|<option[^>]*selected[^>]*value="queue"/)
+    expect(said).toContain('Search index')
+    expect(said).toContain('Identity provider')
+    expect(said).toContain('CDN')
+    expect(said).toContain('Event log')
   })
 })

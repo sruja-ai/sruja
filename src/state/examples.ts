@@ -97,14 +97,15 @@ export async function openExample(sample: Pick<Sample, 'name' | 'model'>): Promi
 /**
  * Draws the system described in words (story 1): an outline in, a tidied drawing out, opened the way
  * an example is — in place of an empty diagram that was never named, and beside the rest otherwise.
- * The first line of the outline is what the drawing is called.
+ * The kinds the person confirmed in the sheet are drawn as they said, where they said; the rest are
+ * guessed. The drawing is called what the person named it, or "Described system" when nothing was
+ * given: the first line of the outline is one thing of the system, not the system itself.
  */
-export async function openDescribed(outline: string): Promise<'in place' | 'new'> {
-  const built = systemFromOutline(outline, [core])
+export async function openDescribed(outline: string, overrides: readonly string[] = [], name?: string): Promise<'in place' | 'new'> {
+  const built = systemFromOutline(outline, [core], overrides)
   if (!built.ok) throw new Error(built.trouble)
   const tidied = await tidyDiagram(built.model)
-  const firstLine = outline.split('\n').find((line) => line.trim() !== '')?.trim() ?? 'Described system'
-  return openExample({ name: firstLine, model: tidied })
+  return openExample({ name: name?.trim() || 'Described system', model: tidied })
 }
 
 /** What came of a link to an example. */

@@ -2499,11 +2499,45 @@ select.text-input {
 
 /* ---------- A system described in words ---------- */
 
+.describe__name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin-bottom: var(--space-8);
+}
+
+.describe__name-label {
+  font-size: var(--text-s);
+}
+
 .describe__outline {
   width: 100%;
   font-family: var(--mono, monospace);
   font-size: var(--text-s);
   line-height: var(--leading-body);
+}
+
+.describe__kinds {
+  list-style: none;
+  margin: 0 0 var(--space-8);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.describe__kind {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.describe__kind-name {
+  font-size: var(--text-s);
+}
+
+.describe__kind-select {
+  margin-left: auto;
 }
 
 /* ---------- The block types a drawing defines (spec 10) ---------- */

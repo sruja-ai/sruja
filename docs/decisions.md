@@ -850,6 +850,13 @@ where it differs from the spec.
 
 ### Panels
 
+- **A described system shows its guessed kinds before anything is drawn, and is called what the
+  person names it.** The guesser is words, and words are wrong often enough that a kind should be
+  looked at while changing it is still one press of a dropdown: Draw it shows one row per line of
+  the outline, with the kind beside it and every kind of the core to change it to, and only the
+  second press draws. The drawing used to be named after the first line of the outline, which named
+  one thing of the system — often a balancer — and not the system; the sheet now asks, and
+  "Described system" stands where nothing is given.
 - **The Review tab is open when the app starts, and whenever another diagram goes on screen.**
   The first thirty seconds are about seeing questions. Opening, creating or loading a diagram used to
   keep whatever tab was open, so one opened from the Flows tab arrived on an empty Flows tab. Going
