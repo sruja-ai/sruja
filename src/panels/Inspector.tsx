@@ -14,7 +14,7 @@ import { isNote } from '../model/notes.ts'
 import { DEFAULT_LINE, LINE_STYLES, lineOf } from '../model/lines.ts'
 import type { DiagramSummary } from '../io/storage.ts'
 import type { JsonValue, LineStyle, ModelNode, Props } from '../model/types.ts'
-import { defaultsOfEdge, defaultsOfNode, fieldsOfEdge, fieldsOfNode, sectionsOfEdge, sectionsOfNode } from '../packs/properties.ts'
+import { defaultsOfEdge, defaultsOfNode, fieldsOfEdge, fieldsOfNode, sectionKeyOf, sectionsOfEdge, sectionsOfNode } from '../packs/properties.ts'
 import { iconOf, paletteEntry, typeLabel } from '../packs/resolve.ts'
 import type { PropField } from '../packs/types.ts'
 import { useDiagrams } from '../state/diagrams.ts'
@@ -320,7 +320,7 @@ function BlockForm({ id }: { id: string }) {
       )}
 
       {sectionsOfNode(packs, node.type).map((section) => (
-        <FormSection key={section.packId} title={section.title}>
+        <FormSection key={sectionKeyOf(section)} title={section.title}>
           {section.fields.map((field) => (
             <PropertyField
               key={field.key}
@@ -463,7 +463,7 @@ function LinkForm({ id }: { id: string }) {
       </FormSection>
 
       {sectionsOfEdge(packs, edge, model).map((section) => (
-        <FormSection key={section.packId} title={section.title}>
+        <FormSection key={sectionKeyOf(section)} title={section.title}>
           {section.fields.map((field) => (
             <PropertyField
               key={field.key}
