@@ -15,9 +15,6 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  npm_config_cache: /tmp/.npm
-
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -54,46 +51,26 @@ jobs:
   server:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      FIREBASE_TOOLS_VERSION: '15.1.0'
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - id: changed
-        name: Check if server files changed
-        shell: bash
-        run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            FILES=$(git diff --name-only "${{ github.event.pull_request.base.sha }}" HEAD)
-          elif [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${{ github.event.before }}^{commit}" 2>/dev/null; then
-            FILES=$(git diff --name-only "${{ github.event.before }}" HEAD)
-          else
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if echo "$FILES" | grep -Eq '^(server/|src/io/shareProtocol\.ts$|src/testing/shareService\.ts$|\.github/workflows/ci\.yml$|\.nvmrc$)'; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
       - uses: actions/setup-node@v7
-        if: steps.changed.outputs.run == 'true'
         with:
           node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: server/package-lock.json
       - uses: actions/cache@v6
-        if: steps.changed.outputs.run == 'true'
         with:
           path: |
             ~/.cache/firebase/emulators
-            /tmp/.npm/_npx
-          key: ${{ runner.os }}-firebase-tools-15.1.0
+            /tmp/.npx-cache
+          key: ${{ runner.os }}-firebase-tools-${{ env.FIREBASE_TOOLS_VERSION }}
       - name: Test the share service
-        if: steps.changed.outputs.run == 'true'
         working-directory: server
         run: |
           npm ci --prefer-offline --no-audit --no-fund
-          npx --yes firebase-tools@15.1.0 emulators:exec --only firestore 'npm test'
+          npm_config_cache=/tmp/.npx-cache npx --yes "firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }}" emulators:exec --only firestore 'npm test'
 
   chromium:
     runs-on: ubuntu-latest

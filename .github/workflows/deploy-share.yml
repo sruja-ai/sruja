@@ -26,6 +26,8 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      FIREBASE_TOOLS_VERSION: '15.1.0'
     # Without the project named, a copy of the repository deploys nothing. A hand run may pick any
     # branch, so production only ever comes from main.
     if: ${{ vars.GCP_PROJECT_ID != '' && github.ref == 'refs/heads/main' }}
@@ -41,14 +43,14 @@ jobs:
         with:
           path: |
             ~/.cache/firebase/emulators
-            ~/.npm/_npx
-          key: ${{ runner.os }}-firebase-tools-15.1.0
+            /tmp/.npx-cache
+          key: ${{ runner.os }}-firebase-tools-${{ env.FIREBASE_TOOLS_VERSION }}
 
       - name: Test the service
         working-directory: server
         run: |
           npm ci --prefer-offline --no-audit --no-fund
-          npx --yes firebase-tools@15.1.0 emulators:exec --only firestore 'npm test'
+          npm_config_cache=/tmp/.npx-cache npx --yes "firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }}" emulators:exec --only firestore 'npm test'
 
       - id: auth
         uses: google-github-actions/auth@v2
@@ -72,6 +74,8 @@ jobs:
           context: .
           file: server/Dockerfile
           push: true
+          provenance: false
+          sbom: false
           tags: ${{ env.IMAGE }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
