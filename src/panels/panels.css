@@ -2791,8 +2791,12 @@ select.text-input {
   min-width: 0;
 }
 
-.map-panel__heading {
-  margin-top: var(--space-12);
+/* The word a map with nothing to hold says: a system of one diagram, or none. */
+.map-panel__hint {
+  margin: 0;
+  padding: 0 var(--space-8);
+  font-size: var(--text-s);
+  color: var(--ink-500);
 }
 
 .map-tree {
@@ -2805,6 +2809,7 @@ select.text-input {
 }
 
 .map-tree__line {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-6);
@@ -2863,8 +2868,24 @@ select.text-input {
   font-size: var(--text-m);
 }
 
-.map-tree__level,
-.map-tree__shared {
+/* The box that takes a row's name while it is being typed anew. */
+.map-tree__rename {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-m);
+}
+
+/* The block a child expands in its parent, beside the name, in muted type. */
+.map-tree__from {
+  flex: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-xs);
+  color: var(--ink-500);
+}
+
+.map-tree__level {
   flex: none;
   font-size: var(--text-xs);
   color: var(--ink-500);
@@ -2882,6 +2903,65 @@ select.text-input {
   color: var(--on-high);
   font-size: var(--text-xs);
   font-weight: var(--weight-bold);
+}
+
+/* The questions of everything beneath the row, beside its own when the two differ. */
+.map-tree__total {
+  flex: none;
+  font-size: var(--text-xs);
+  color: var(--ink-500);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The row's small menu, shown on hover and while it is open. */
+.map-tree__more {
+  flex: none;
+  width: var(--space-20);
+  height: var(--space-20);
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: none;
+  color: var(--ink-500);
+  cursor: pointer;
+  padding: 0;
+  visibility: hidden;
+}
+
+.map-tree__line:hover .map-tree__more,
+.map-tree__line:focus-within .map-tree__more,
+.map-tree__more.is-open {
+  visibility: visible;
+}
+
+.map-tree__menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--space-2));
+  z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--raised);
+  box-shadow: var(--shadow-m);
+}
+
+.map-tree__menu-item {
+  border: 0;
+  background: none;
+  color: var(--ink-900);
+  cursor: pointer;
+  text-align: left;
+  padding: var(--space-6) var(--space-8);
+  border-radius: var(--radius-s);
+  font-size: var(--text-m);
+}
+
+.map-tree__menu-item:hover {
+  background: var(--panel-quiet);
 }
 
 .diagrams__system {
@@ -3259,17 +3339,6 @@ select.text-input {
 .form__about-link {
   flex: none;
   margin-bottom: var(--space-2);
-}
-
-.map-panel__filter {
-  margin-bottom: var(--space-6);
-}
-
-.map-panel__filter .chip {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .map-tree__row.is-stale .map-tree__name,
