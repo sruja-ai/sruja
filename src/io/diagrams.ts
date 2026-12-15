@@ -1,14 +1,19 @@
 import { DEFAULT_VIEWPORT, UNTITLED_DIAGRAM, newDiagramId } from './storage.ts'
-import type { DiagramSummary, Saved, StoredDiagram } from './storage.ts'
+import type { DiagramParent, DiagramSummary, Saved, StoredDiagram, SystemId, SystemRecord } from './storage.ts'
 import type { Model, Step } from '../model/types.ts'
 import { dropDiagramSteps } from '../model/flows.ts'
 import { isRef } from '../model/standIn.ts'
+import { childrenOf, uniqueNameInSystem } from './systems.ts'
+import { emptyModel } from '../model/defaults.ts'
 import type { Viewport } from '@xyflow/react'
 
 /*
  * The diagrams kept in this browser, as plain changes to what is saved. Nothing here touches the
  * storage itself, so each one can be tried out on a value.
  */
+
+/** The name a system starts with. */
+export const UNTITLED_SYSTEM = 'Untitled system'
 
 export function summariesOf(saved: Saved): DiagramSummary[] {
   return saved.diagrams.map(({ id, name, savedAt }) => ({ id, name, savedAt }))
@@ -67,8 +72,33 @@ export function viewToShow(diagram: StoredDiagram): Viewport | null {
 }
 
 /** What is on screen, ready to be kept. A view that was never set is the default one. */
-export function storedDiagram(model: Model, viewport: Viewport | null, identity: { id: string; name: string }, savedAt = Date.now()): StoredDiagram {
-  return { id: identity.id, name: identity.name, model, viewport: viewport ?? DEFAULT_VIEWPORT, savedAt, systemId: '', parent: null }
+export function storedDiagram(
+  model: Model,
+  viewport: Viewport | null,
+  identity: { id: string; name: string; systemId?: SystemId; parent?: DiagramParent | null },
+  savedAt = Date.now(),
+): StoredDiagram {
+  return { id: identity.id, name: identity.name, model, viewport: viewport ?? DEFAULT_VIEWPORT, savedAt, systemId: identity.systemId ?? '', parent: identity.parent ?? null }
+}
+
+/**
+ * A new system with one root diagram named after it: the only way a diagram comes into being with
+ * no parent (the change, systems). Its id and the root's are fresh, so a second system never takes
+ * the first one's place.
+ */
+export function newSystem(saved: Saved, packs: Model['packs'], name?: string): { saved: Saved; system: SystemRecord; diagram: StoredDiagram } {
+  const systemId = newDiagramId()
+  const diagramId = newDiagramId()
+  const now = Date.now()
+  const system: SystemRecord = {
+    id: systemId,
+    name: uniqueNameInSystem(name?.trim() || UNTITLED_SYSTEM, Object.values(saved.systems).map((one) => one.name)),
+    rootDiagramId: diagramId,
+    createdAt: new Date(now).toISOString(),
+    updatedAt: new Date(now).toISOString(),
+  }
+  const diagram = storedDiagram({ ...emptyModel(), packs }, DEFAULT_VIEWPORT, { id: diagramId, name: system.name, systemId }, now)
+  return { saved: upsert({ ...saved, systems: { ...saved.systems, [systemId]: system } }, diagram), system, diagram }
 }
 
 /** The name asked for, with " (2)", " (3)" and so on added until no other diagram has it. */
@@ -89,7 +119,7 @@ function baseNameOf(name: string): string {
   return name.replace(/ \(\d+\)$/, '')
 }
 
-/** The diagram named and every diagram a block in any of them opens, and so on, each once. The one named comes first. */
+/** The diagram named and every diagram beneath it, each once. The one named comes first. */
 export function linkedDiagrams(saved: Saved, id: string): StoredDiagram[] {
   const found: StoredDiagram[] = []
   const seen = new Set<string>()
@@ -101,7 +131,8 @@ export function linkedDiagrams(saved: Saved, id: string): StoredDiagram[] {
     // One that is named but not kept here is not listed, and does not stop the rest being.
     if (!diagram) continue
     found.push(diagram)
-    queue.push(...diagram.model.nodes.flatMap((node) => (node.opens === undefined ? [] : [node.opens])))
+    // The diagrams beneath it are the ones that hang from its blocks (the change, systems).
+    queue.push(...childrenOf(next, saved.diagrams).map((child) => child.id))
   }
   return found
 }

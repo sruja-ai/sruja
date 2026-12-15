@@ -30,7 +30,9 @@ export function saveOpen(latest: { model: Model; viewport: Viewport | null; pref
   // Until a diagram is open there is nothing to save it under: writing would only add an empty one.
   if (id === '') return
   keepUndo(id, useDiagram.getState().history)
-  const current = storedDiagram(latest.model, latest.viewport ?? DEFAULT_VIEWPORT, { id, name })
+  // Where the diagram sits in its system is carried over from what is kept: only the drawing is written afresh.
+  const known = loadSaved(storage).saved?.diagrams.find((diagram) => diagram.id === id)
+  const current = storedDiagram(latest.model, latest.viewport ?? DEFAULT_VIEWPORT, { id, name, systemId: known?.systemId, parent: known?.parent })
   const kept = loadSaved(storage).saved
   // The UI's preferences never carry the recent list or the diagrams seen: those are kept with the
   // save and must not be thrown away every time the diagram is written (spec 19, N.2b).

@@ -91,12 +91,12 @@ describe('the diagrams kept in this browser', () => {
 })
 
 describe('diagrams that open one another', () => {
-  // The lake has a block that opens the detail; the detail has a stand-in that opens the lake.
+  // The detail is the inside of the lake's block; the detail keeps a stand-in that opens the lake.
   const withLinks: Saved = {
     ...saved,
     diagrams: [
       { ...orders, model: model([{ ...node('svc1', 'service'), opens: 'd2' }]) },
-      { ...lake, model: model([{ ...node('ext1', 'externalSystem'), opens: 'd1' }, node('svc9', 'service')]) },
+      { ...lake, model: model([{ ...node('ext1', 'externalSystem'), opens: 'd1' }, node('svc9', 'service')]), systemId: 's', parent: { diagramId: 'd1', blockId: 'svc1' } },
       { id: 'd3', name: 'Unrelated', model: model([node('svc3', 'service')]), viewport: DEFAULT_VIEWPORT, savedAt: 30, systemId: '', parent: null },
     ],
   }
