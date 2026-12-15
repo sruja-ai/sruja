@@ -164,6 +164,10 @@ if (PERF) {
   const MOVE_MARGIN = 300
   const PEEK_REST = 400
   const PEEK_MARGIN = 700
+  // On a shared runner the 200 nodes are drawn without a GPU, and a rendering margin cannot hold
+  // there honestly. CI runs this pass with the measurements printed and the margins not asserted;
+  // the gate itself is the developer's `npm run smoke:perf` on the machine the spec speaks of.
+  const REPORT_ONLY = process.env.SMOKE_PERF_REPORT === '1'
 
   /** The page's own clock, read across the wire. A start is taken before the event is dispatched and
    * an end where the condition holds, so one clock speaks for the whole span and none of it is
@@ -205,9 +209,12 @@ if (PERF) {
       if (taken === null) await arrive()
     }
     const held = tries.filter((one) => one !== null && one < margin)
-    // Two of three counted tries must hold the margin: one over on a shared runner is the runner's
-    // noise, two is the drawing's. Every try is said with its time either way, so nothing hides.
-    assert(held.length >= 2, `${what} held under ${margin} ms in only ${held.length} of three counted tries: ${tries.map((one) => one === null ? 'over' : `${one} ms`).join(', ')} (a warm-up before them measured ${warm === null ? 'over' : `${warm} ms`} and was thrown away)`)
+    if (!REPORT_ONLY) {
+      // Two of three counted tries must hold the margin: one over on a loaded machine is the
+      // machine's noise, two is the drawing's. Every try is said with its time either way, so
+      // nothing hides.
+      assert(held.length >= 2, `${what} held under ${margin} ms in only ${held.length} of three counted tries: ${tries.map((one) => one === null ? 'over' : `${one} ms`).join(', ')} (a warm-up before them measured ${warm === null ? 'over' : `${warm} ms`} and was thrown away)`)
+    }
     return { held, tries, warm }
   }
 
