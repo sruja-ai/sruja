@@ -1,5 +1,5 @@
 import type { Firestore, Timestamp } from '@google-cloud/firestore'
-import type { ShareMode, ShareRecord, ShareSummary, ShareStore, TeamVersion, Watcher } from './records.ts'
+import type { Hook, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamVersion, Watcher } from './records.ts'
 
 /*
  * `shares/{id}` is what the service knows about a share that is more than sealed bytes: who owns it, whether it is a
@@ -16,6 +16,9 @@ import type { ShareMode, ShareRecord, ShareSummary, ShareStore, TeamVersion, Wat
  * A person who watches a team link has a doc at `shares/{id}/watchers/{uid}`, with the day they started and the
  * newest version they have opened. `watchingFor` asks across every link's watchers at once, with a collection-group
  * query.
+ *
+ * A chat channel a link is told on is a doc at `shares/{id}/hooks/{n}`, with the webhook url — the one field no
+ * answer gives back — and how many publishes in a row the channel has missed.
  *
  * `expiresAt` is written as a Timestamp — a string is ignored by the TTL policy and the document would stay forever.
  * The policy watches `expiresAt` on collection `shares` (see `setup.sh`).
@@ -63,6 +66,7 @@ export function shareRecords(db: Firestore | ShareDb): ShareStore {
   const at = (id: string) => dbr.collection(COLLECTION).doc(id)
   const versionsAt = (id: string) => dbr.collection(`${COLLECTION}/${id}/versions`)
   const watchersAt = (id: string) => dbr.collection(`${COLLECTION}/${id}/watchers`)
+  const hooksAt = (id: string) => dbr.collection(`${COLLECTION}/${id}/hooks`)
   const readVersions = async (id: string): Promise<TeamVersion[]> => {
     const asked = await versionsAt(id).get()
     return asked.docs.map((one) => fromVersionData(one.data())).sort((a, b) => a.n - b.n)
@@ -70,6 +74,10 @@ export function shareRecords(db: Firestore | ShareDb): ShareStore {
   const readWatchers = async (id: string): Promise<Watcher[]> => {
     const asked = await watchersAt(id).get()
     return asked.docs.map((one) => fromWatcherData(one.data()))
+  }
+  const readHooks = async (id: string): Promise<Hook[]> => {
+    const asked = await hooksAt(id).get()
+    return asked.docs.map((one) => fromHookData(one.data())).sort((a, b) => a.n - b.n)
   }
   return {
     async get(id) {
@@ -102,14 +110,17 @@ export function shareRecords(db: Firestore | ShareDb): ShareStore {
       })
     },
     async deleteTeam(id) {
-      // The history goes first, so the link never outlives its versions. The watchers go with them: the TTL policy
-      // takes only the link doc, never a subcollection, and a watcher doc left behind would put its person back on a
-      // link that is made again under the same id.
+      // The history goes first, so the link never outlives its versions. The watchers and the chat channels go with
+      // them: the TTL policy takes only the link doc, never a subcollection, and a watcher doc left behind would put
+      // its person back on a link that is made again under the same id.
       for (const one of await readVersions(id)) {
         await versionsAt(id).doc(String(one.n)).delete()
       }
       for (const one of await readWatchers(id)) {
         await watchersAt(id).doc(one.uid).delete()
+      }
+      for (const one of await readHooks(id)) {
+        await hooksAt(id).doc(String(one.n)).delete()
       }
       await at(id).delete()
     },
@@ -137,6 +148,15 @@ export function shareRecords(db: Firestore | ShareDb): ShareStore {
     async watchingFor(uid) {
       const asked = await dbr.collectionGroup('watchers').where('uid', '==', uid).get()
       return asked.docs.map((one) => ({ id: one.ref.parent.parent.id, watcher: fromWatcherData(one.data()) }))
+    },
+    async hooks(id) {
+      return readHooks(id)
+    },
+    async putHook(id, hook) {
+      await hooksAt(id).doc(String(hook.n)).set(toHookData(hook))
+    },
+    async deleteHook(id, n) {
+      await hooksAt(id).doc(String(n)).delete()
     },
   }
 }
@@ -227,6 +247,27 @@ function fromWatcherData(data: Record<string, unknown>): Watcher {
   }
 }
 
+function toHookData(hook: Hook): Record<string, unknown> {
+  return {
+    n: hook.n,
+    // The one field of a hook no answer ever gives back: it stays here for the posts alone.
+    url: hook.url,
+    failures: hook.failures,
+    disabled: hook.disabled,
+    createdAt: hook.createdAt,
+  }
+}
+
+function fromHookData(data: Record<string, unknown>): Hook {
+  return {
+    n: Number(data.n ?? 0),
+    url: String(data.url ?? ''),
+    failures: Number(data.failures ?? 0),
+    disabled: data.disabled === true,
+    createdAt: when(data.createdAt),
+  }
+}
+
 function summaryOf(id: string, data: Record<string, unknown>): ShareSummary {
   const full = fromData(id, data)
   return {
@@ -252,4 +293,4 @@ function when(value: unknown): Date {
   return Number.isNaN(at.getTime()) ? new Date(0) : at
 }
 
-export type { ShareMode, ShareRecord, ShareSummary, ShareStore, TeamVersion, Watcher, Timestamp }
+export type { Hook, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamVersion, Watcher, Timestamp }

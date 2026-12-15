@@ -41,6 +41,10 @@ export type Env = {
   verifyFirebase?: (token: string) => Promise<{ uid: string; hd?: string; authTime?: number; signInProvider?: string; email?: string } | null>
   /** Owned and team links. Without it, only anonymous sealed shares are kept. */
   RECORDS?: ShareStore
+  /** Tells a team link's chat channels: one post per webhook url. Wired in `main.ts` with `fetch`; tests stand in. */
+  NOTIFY?: { post(url: string, text: string): Promise<boolean> }
+  /** Where the app lives, for the link a channel notice points at. */
+  APP_ORIGIN?: string
 }
 
 const CHECK = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
@@ -67,10 +71,11 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
       : reply(404, allowed, { error: 'unknown' })
   }
 
-  const route = /^\/s\/([^/]+)(\/(head|versions|watch|hooks)|\/versions\/(\d+))?$/.exec(pathname)
+  const route = /^\/s\/([^/]+)(\/(head|versions|watch|hooks)|\/versions\/(\d+)|\/hooks\/(\d+))?$/.exec(pathname)
   const name = route?.[1]
   const sub = route?.[3]
   const old = route?.[4] ? Number(route[4]) : null
+  const hookN = route?.[5] ? Number(route[5]) : null
   if (!name) return reply(404, allowed, { error: 'unknown' })
   if (!SHARE_ID.test(name)) return reply(400, allowed, { error: 'name' })
   // A browser is written through only from a page that was named. A request from nowhere in particular is not one.
@@ -167,9 +172,66 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
     return reply(204, allowed)
   }
 
-  // `hooks` arrives with the task that builds it. Until then its path — and any method but a get on the paths
-  // above — is a path that is not there.
-  if (sub !== undefined || old !== null) return reply(404, allowed, { error: 'unknown' })
+  // The chat channels a link is told on: the owner's alone — a teammate may watch, but may not wire the link to a
+  // webhook. The same three answers the team routes above give, and then ownership, with the word the owner paths
+  // use. Every answer names a channel by its number, its host and its last four characters; the url never leaves.
+  if (sub === 'hooks' || hookN !== null) {
+    if (!record || record.mode !== 'team') return reply(404, allowed, { error: 'none' })
+    // TTL can take a day to run, so an expired team link is refused here as well.
+    if (gone) return reply(404, allowed, { error: 'none' })
+    const who = await signInForTeam(request, env, now())
+    if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
+    if (who.hd !== record.teamDomain) return reply(403, allowed, { error: 'team' })
+    if (who.uid !== record.ownerUid) return reply(403, allowed, { error: 'word' })
+    const records = env.RECORDS!
+
+    if (sub === 'hooks' && request.method === 'PUT') {
+      // A webhook url is a line or two; anything longer is not one.
+      const read = await readToLimit(request, 2048)
+      if (!read.ok) return reply(400, allowed, { error: 'word' })
+      let url = ''
+      try {
+        url = String((JSON.parse(new TextDecoder().decode(read.bytes)) as { url?: unknown }).url ?? '')
+      } catch {
+        return reply(400, allowed, { error: 'word' })
+      }
+      // The host is checked before anything is kept or asked of it: a channel is one that was named, or it is not.
+      if (!hookHostOk(url)) return reply(400, allowed, { error: 'word' })
+      const had = await records.hooks(name)
+      if (had.length >= HOOK_LIMIT) return reply(400, allowed, { error: 'hooks' })
+      const n = had.reduce((top, one) => Math.max(top, one.n), 0) + 1
+      await records.putHook(name, { n, url, failures: 0, disabled: false, createdAt: new Date(now()) })
+      return reply(201, allowed, { n, host: partsOf(url).host, last4: url.slice(-4) })
+    }
+
+    if (sub === 'hooks' && request.method === 'GET') {
+      const kept = await records.hooks(name)
+      return reply(200, allowed, {
+        hooks: kept.map((one) => ({ n: one.n, host: partsOf(one.url).host, last4: one.url.slice(-4), failures: one.failures, disabled: one.disabled })),
+      })
+    }
+
+    if (hookN !== null && request.method === 'DELETE') {
+      const kept = (await records.hooks(name)).find((one) => one.n === hookN)
+      // A number that was never kept is a channel that is not there, like the link itself.
+      if (!kept) return reply(404, allowed, { error: 'none' })
+      await records.deleteHook(name, hookN)
+      return reply(204, allowed)
+    }
+
+    if (hookN !== null && request.method === 'POST') {
+      const kept = (await records.hooks(name)).find((one) => one.n === hookN)
+      if (!kept) return reply(404, allowed, { error: 'none' })
+      const told = env.NOTIFY
+        ? await env.NOTIFY.post(kept.url, `Test from Sruja. Updates to ${record.title} will be told here.`).catch(() => false)
+        : false
+      return told ? reply(200, allowed, { sent: true }) : reply(502, allowed, { error: 'hook' })
+    }
+  }
+
+  // Any method this file does not answer on the paths above — and any sub-path it does not know — is a path that is
+  // not there.
+  if (sub !== undefined || old !== null || hookN !== null) return reply(404, allowed, { error: 'unknown' })
 
   if (request.method === 'GET' && isTeam && record) {
     // TTL can take a day to run, so an expired team link is refused here as well.
@@ -332,6 +394,46 @@ export function signInIsFresh(who: Who, now: number): boolean {
   return typeof who.authTime === 'number' && now - who.authTime * 1000 <= 7 * 24 * 60 * 60 * 1000
 }
 
+/** How many chat channels one team link may be told on. */
+const HOOK_LIMIT = 3
+
+/** The chat hosts a webhook may name, and the host suffixes a channel behind a tenant may sit under. */
+export const HOOK_HOSTS = ['chat.googleapis.com', 'hooks.slack.com']
+export const HOOK_SUFFIXES = ['.webhook.office.com', '.logic.azure.com']
+
+/** Whether a webhook url is one the service will ever post to: it must parse, and its host must be named or sit under a named suffix. */
+export function hookHostOk(url: string): boolean {
+  try {
+    const host = new URL(url).hostname
+    return HOOK_HOSTS.some((one) => host === one) || HOOK_SUFFIXES.some((one) => host.endsWith(one))
+  } catch {
+    return false
+  }
+}
+
+/** The host of a webhook url, the whole of what any answer says of one beside the last four characters. */
+function partsOf(url: string): { host: string } {
+  try {
+    return { host: new URL(url).hostname }
+  } catch {
+    return { host: '' }
+  }
+}
+
+/**
+ * What a channel is told of one publish: the headline with who made it, the note, what changed — the summary's first
+ * twenty lines, then a count of the rest — and the link to open the version at, last.
+ */
+export function hookMessage(input: { title: string; version: number; by: string; note: string; summary: string; link: string }): string {
+  const lines = [`${input.title} — version ${input.version} by ${input.by}`]
+  if (input.note !== '') lines.push(input.note)
+  const said = input.summary === '' ? [] : input.summary.split('\n')
+  lines.push(...said.slice(0, 20))
+  if (said.length > 20) lines.push(`and ${said.length - 20} more changes`)
+  lines.push(input.link)
+  return lines.join('\n')
+}
+
 function allowedFrom(request: Request, env: Env): Allowed {
   const origin = request.headers.get('Origin')
   return origin && (env.ALLOWED_ORIGINS ?? '').split(',').some((named) => named.trim() === origin) ? { origin } : null
@@ -484,10 +586,11 @@ async function putTeam(
   const note = String(body.note ?? '').slice(0, 140)
   const summary = String(body.summary ?? '').slice(0, 2000)
   const publishedAt = new Date(made)
+  const title = String(body.title ?? '').slice(0, 200)
   await env.RECORDS.put(name, {
     ownerUid: who.uid,
     mode: 'team',
-    title: String(body.title ?? '').slice(0, 200),
+    title,
     teamDomain: who.hd,
     days,
     diagramJson,
@@ -507,7 +610,33 @@ async function putTeam(
     await env.RECORDS.watch(name, { uid: who.uid, email: who.email ?? '', since: publishedAt, lastSeenVersion: version })
   }
   await env.RECORDS.setLastSeen(name, who.uid, version)
-  return reply(existing ? 200 : 201, allowed, { id: name, expiresAt: expiresAt.toISOString(), mode: 'team', version })
+  const back = reply(existing ? 200 : 201, allowed, { id: name, expiresAt: expiresAt.toISOString(), mode: 'team', version })
+  // The channels are told of a real update only, after the reply is built and in a promise nothing waits for: a slow
+  // or dead webhook never holds the save. A first make tells nobody — a channel is wired to a link that is there.
+  if (existing) void notifyHooks(env, name, { title, version, by: who.email ?? '', note, summary })
+  return back
+}
+
+/**
+ * Tells one link's chat channels that a new version is there. Each post is awaited here, in the promise the caller
+ * let go, so the posts race nothing and hold nothing. A channel that misses three publishes in a row is switched off
+ * until the owner looks at it; one that answers is counted as hearing from the start again. Never rejects: the caller
+ * let this promise go, and one that nobody holds must not take the instance down.
+ */
+async function notifyHooks(env: Env, name: string, said: { title: string; version: number; by: string; note: string; summary: string }): Promise<void> {
+  try {
+    const records = env.RECORDS
+    if (!records || !env.NOTIFY) return
+    const link = `${env.APP_ORIGIN ?? 'https://sruja.ai'}/#s=${name}`
+    for (const hook of await records.hooks(name)) {
+      if (hook.disabled) continue
+      const ok = await env.NOTIFY.post(hook.url, hookMessage({ ...said, link })).catch(() => false)
+      const failures = ok ? 0 : hook.failures + 1
+      await records.putHook(name, { ...hook, failures, disabled: failures >= 3 })
+    }
+  } catch {
+    // The publish itself is already answered and safe; a fault here loses only the telling of it.
+  }
 }
 
 /** One row of the Watching list: what a watcher needs, and never a diagram body. */

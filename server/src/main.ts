@@ -43,6 +43,24 @@ if (!hashKey && !onlyThisMachine) {
 const googleClientId = process.env.GOOGLE_CLIENT_ID ?? ''
 const session = googleClientId ? sessionDeps(googleClientId) : null
 
+// The poster the chat channels are told with: one JSON post per webhook, five seconds to answer, true on any 2xx.
+// A hang is cut off by the timeout so a dead channel cannot hold a publish's tell — or anything else — up.
+const NOTIFY = {
+  async post(url: string, text: string): Promise<boolean> {
+    try {
+      const back = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+        signal: AbortSignal.timeout(5000),
+      })
+      return back.ok
+    } catch {
+      return false
+    }
+  },
+}
+
 const port = Number(process.env.PORT ?? 8080)
 const env: Omit<Env, 'clientAddress'> = {
   SHARES: gcsStore(new Storage().bucket(bucketName)),
@@ -54,6 +72,8 @@ const env: Omit<Env, 'clientAddress'> = {
   // Without this the owner path never runs: every Authorization is refused.
   verifyFirebase: session?.verifyFirebase,
   RECORDS: shareRecords(new Firestore()),
+  NOTIFY,
+  APP_ORIGIN: process.env.APP_ORIGIN ?? 'https://sruja.ai',
 }
 
 /** On everything the service gives, so nothing it gives is taken for a page. */

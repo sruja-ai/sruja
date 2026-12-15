@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeShareService } from '../../src/testing/shareService.ts'
 import { VERSION_HEADER } from '../../src/io/shareProtocol.ts'
-import { answer, signInIsFresh, watchingList } from './service.ts'
+import { answer, hookMessage, signInIsFresh, watchingList } from './service.ts'
 import type { Env } from './service.ts'
-import type { ShareRecord, TeamVersion, Watcher } from './records.ts'
+import type { Hook, ShareRecord, TeamVersion, Watcher } from './records.ts'
 
 /*
  * The service is tried out on a bucket that is a map (testing/shareService.ts), the way a browser tries it: with
@@ -684,6 +684,7 @@ describe('a team link', () => {
   const records = new Map<string, ShareRecord>()
   const versionDocs = new Map<string, TeamVersion[]>()
   const watcherDocs = new Map<string, Watcher>()
+  const hookDocs = new Map<string, Hook>()
   const store = {
     async get(id: string) {
       return records.get(id) ?? null
@@ -705,6 +706,9 @@ describe('a team link', () => {
     },
     async deleteTeam(id: string) {
       versionDocs.delete(id)
+      for (const key of [...hookDocs.keys()]) {
+        if (key.startsWith(`${id}/`)) hookDocs.delete(key)
+      }
       records.delete(id)
     },
     async watchers(id: string) {
@@ -727,16 +731,44 @@ describe('a team link', () => {
         .filter(([, one]) => one.uid === uid)
         .map(([key, one]) => ({ id: key.split('/')[0]!, watcher: { ...one } }))
     },
+    async hooks(id: string) {
+      return [...hookDocs.entries()]
+        .filter(([key]) => key.startsWith(`${id}/`))
+        .map(([, one]) => ({ ...one }))
+        .sort((a, b) => a.n - b.n)
+    },
+    async putHook(id: string, hook: Hook) {
+      hookDocs.set(`${id}/${hook.n}`, { ...hook })
+    },
+    async deleteHook(id: string, n: number) {
+      hookDocs.delete(`${id}/${n}`)
+    },
   }
-  const as = (over: Partial<typeof who> = {}): Env => ({
+  // What the channels were told: one row per post, in the order they were asked for. Cleared at the start of a test
+  // that reads it, since ids are one test's alone but this list is the block's.
+  const told: { url: string; text: string }[] = []
+  const clearTold = () => {
+    told.length = 0
+  }
+  // A publish tells its channels after the reply is built, as a promise nothing waits for. The fake store answers in
+  // microtasks alone, so one tick of the clock says every tell has landed.
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 0))
+  const as = (over: Partial<typeof who> = {}, post: (url: string, text: string) => Promise<boolean> = async () => true): Env => ({
     ...env,
     RECORDS: store as never,
     verifyFirebase: async () => ({ ...who, ...over }),
     ALLOWED_ORIGINS: 'https://sruja.ai',
     TURNSTILE_SITE_KEY: '0x4AAA',
     TURNSTILE_SECRET_KEY: '0x4BBB',
+    APP_ORIGIN: 'https://sruja.ai',
+    NOTIFY: {
+      post: async (url: string, text: string) => {
+        told.push({ url, text })
+        return post(url, text)
+      },
+    },
   })
-  const teamPut = (body: unknown, settings: Env, method: 'PUT' | 'GET' | 'DELETE' = 'PUT', id = ID, headers: Record<string, string> = {}) =>
+  const teamPut = (body: unknown, settings: Env, method: 'PUT' | 'GET' | 'DELETE' | 'POST' = 'PUT', id = ID, headers: Record<string, string> = {}) =>
     answer(
       new Request(`https://share.example/s/${id}`, {
         method,
@@ -1089,6 +1121,180 @@ describe('a team link', () => {
     expect((await watchingList(store, reader.uid, MADE)).map((one) => one.id)).toEqual([older])
     records.delete(older)
     expect(await watchingList(store, reader.uid, MADE)).toEqual([])
+  })
+
+  it('the owner adds a hook and sees only its host and last four', async () => {
+    const id = 'teamhookadd00001'
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] } }, as(), 'PUT', id)
+
+    const added = await teamPut({ url: 'https://hooks.slack.com/services/ABCD/wxyz' }, as(), 'PUT', `${id}/hooks`)
+    expect(added.status).toBe(201)
+    expect(await added.json()).toEqual({ n: 1, host: 'hooks.slack.com', last4: 'wxyz' })
+
+    const list = await teamPut(null, as(), 'GET', `${id}/hooks`)
+    expect(list.status).toBe(200)
+    const body = await list.json()
+    expect(body).toEqual({ hooks: [{ n: 1, host: 'hooks.slack.com', last4: 'wxyz', failures: 0, disabled: false }] })
+    // The url itself never leaves the server; the host and the last four characters are all a page gets.
+    const said = JSON.stringify(body)
+    expect(said).not.toContain('url')
+    expect(said).not.toContain('https://hooks.slack.com/services/ABCD/wxyz')
+  })
+
+  it('a url on another host is refused before anything is fetched', async () => {
+    const id = 'teamhookevil0001'
+    await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
+    clearTold()
+
+    const refused = await teamPut({ url: 'https://evil.example/x' }, as(), 'PUT', `${id}/hooks`)
+    expect(refused.status).toBe(400)
+    expect(await refused.json()).toEqual({ error: 'word' })
+
+    expect(told).toEqual([])
+    expect(await store.hooks(id)).toEqual([])
+  })
+
+  it('a teammate who is not the owner cannot read, add, remove or test a hook', async () => {
+    const id = 'teamhookmate0001'
+    await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
+    await teamPut({ url: 'https://hooks.slack.com/services/ABCD/wxyz' }, as(), 'PUT', `${id}/hooks`)
+    clearTold()
+    const mate = as({ uid: 'user-2', email: 'mate@example.com' })
+
+    const listed = await teamPut(null, mate, 'GET', `${id}/hooks`)
+    expect(listed.status).toBe(403)
+    expect(await listed.json()).toEqual({ error: 'word' })
+
+    const added = await teamPut({ url: 'https://hooks.slack.com/services/ABCD/second' }, mate, 'PUT', `${id}/hooks`)
+    expect(added.status).toBe(403)
+    expect(await added.json()).toEqual({ error: 'word' })
+
+    const taken = await teamPut(null, mate, 'DELETE', `${id}/hooks/1`)
+    expect(taken.status).toBe(403)
+    expect(await taken.json()).toEqual({ error: 'word' })
+
+    const tried = await teamPut(null, mate, 'POST', `${id}/hooks/1`)
+    expect(tried.status).toBe(403)
+    expect(await tried.json()).toEqual({ error: 'word' })
+
+    expect(await store.hooks(id)).toHaveLength(1)
+    expect(told).toEqual([])
+  })
+
+  it('a fourth hook is refused', async () => {
+    const id = 'teamhookfour0001'
+    await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
+    for (const part of ['one', 'two', 'three']) {
+      const made = await teamPut({ url: `https://hooks.slack.com/services/ABCD/${part}` }, as(), 'PUT', `${id}/hooks`)
+      expect(made.status).toBe(201)
+    }
+    expect(await store.hooks(id)).toHaveLength(3)
+
+    const fourth = await teamPut({ url: 'https://chat.googleapis.com/v1/spaces/xxxx/messages' }, as(), 'PUT', `${id}/hooks`)
+    expect(fourth.status).toBe(400)
+    expect(await fourth.json()).toEqual({ error: 'hooks' })
+    expect(await store.hooks(id)).toHaveLength(3)
+  })
+
+  it('a hook number that was never kept says none', async () => {
+    const id = 'teamhooknone0001'
+    await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
+    await teamPut({ url: 'https://hooks.slack.com/services/ABCD/wxyz' }, as(), 'PUT', `${id}/hooks`)
+
+    const gone = await teamPut(null, as(), 'DELETE', `${id}/hooks/9`)
+    expect(gone.status).toBe(404)
+    expect(await gone.json()).toEqual({ error: 'none' })
+    expect((await store.hooks(id)).map((one) => one.n)).toEqual([1])
+  })
+
+  it('a test message is posted, and a failed one says hook', async () => {
+    const id = 'teamhooktest0001'
+    await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
+    await teamPut({ url: 'https://hooks.slack.com/services/ABCD/wxyz' }, as(), 'PUT', `${id}/hooks`)
+    clearTold()
+
+    const sent = await teamPut(null, as(), 'POST', `${id}/hooks/1`)
+    expect(sent.status).toBe(200)
+    expect(await sent.json()).toEqual({ sent: true })
+    expect(told).toEqual([{ url: 'https://hooks.slack.com/services/ABCD/wxyz', text: 'Test from Sruja. Updates to Checkout will be told here.' }])
+
+    clearTold()
+    const failed = await teamPut(null, as(undefined, async () => false), 'POST', `${id}/hooks/1`)
+    expect(failed.status).toBe(502)
+    expect(await failed.json()).toEqual({ error: 'hook' })
+  })
+
+  it('a hook that fails three times in a row is switched off', async () => {
+    const id = 'teamhookcutoff01'
+    await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
+    await teamPut({ url: 'https://hooks.slack.com/services/ABCD/wxyz' }, as(), 'PUT', `${id}/hooks`)
+    const failing = as(undefined, async () => false)
+
+    for (let version = 1; version <= 2; version++) {
+      const publish = await teamPut({ title: 'Checkout', diagram: {} }, failing, 'PUT', id, { [VERSION_HEADER]: String(version) })
+      expect(publish.status).toBe(200)
+      await settled()
+      // One and two failures leave the channel on.
+      expect((await store.hooks(id))[0]).toMatchObject({ failures: version, disabled: false })
+    }
+
+    const third = await teamPut({ title: 'Checkout', diagram: {} }, failing, 'PUT', id, { [VERSION_HEADER]: '3' })
+    expect(third.status).toBe(200)
+    await settled()
+    // Only the third failure in a row switches it off.
+    expect((await store.hooks(id))[0]).toMatchObject({ failures: 3, disabled: true })
+
+    clearTold()
+    await teamPut({ title: 'Checkout', diagram: {} }, failing, 'PUT', id, { [VERSION_HEADER]: '4' })
+    await settled()
+    // A channel that is off is not told again.
+    expect(told).toEqual([])
+  })
+
+  it('a publish tells the channels after the reply is built', async () => {
+    const id = 'teamhooknotify01'
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] } }, as(), 'PUT', id)
+    await teamPut({ url: 'https://hooks.slack.com/services/ABCD/wxyz' }, as(), 'PUT', `${id}/hooks`)
+    clearTold()
+
+    const note = 'Payments now writes to the outbox'
+    const again = await teamPut({ title: 'Checkout', diagram: { blocks: [] }, note, summary: 'Checkout flow: one look' }, as(), 'PUT', id, { [VERSION_HEADER]: '1' })
+    expect(again.status).toBe(200)
+    expect((await again.json()).version).toBe(2)
+
+    await settled()
+    expect(told).toHaveLength(1)
+    expect(told[0]!.url).toBe('https://hooks.slack.com/services/ABCD/wxyz')
+    expect(told[0]!.text).toContain('— version 2 by maker@example.com')
+    expect(told[0]!.text).toContain(note)
+    expect(told[0]!.text).toContain('Checkout flow: one look')
+    expect(told[0]!.text.endsWith(`https://sruja.ai/#s=${id}`)).toBe(true)
+  })
+})
+
+describe('what a channel is told', () => {
+  it('is the headline, the note, the first twenty lines of what changed, and the link last', () => {
+    const summary = Array.from({ length: 23 }, (_, at) => `line ${at + 1}`).join('\n')
+    const said = hookMessage({
+      title: 'Checkout',
+      version: 7,
+      by: 'maker@example.com',
+      note: 'Payments now writes to the outbox',
+      summary,
+      link: 'https://sruja.ai/#s=teamhook000001',
+    })
+    const lines = said.split('\n')
+    expect(lines[0]).toBe('Checkout — version 7 by maker@example.com')
+    expect(lines[1]).toBe('Payments now writes to the outbox')
+    expect(lines.slice(2, 22)).toEqual(Array.from({ length: 20 }, (_, at) => `line ${at + 1}`))
+    expect(lines[22]).toBe('and 3 more changes')
+    expect(lines[23]).toBe('https://sruja.ai/#s=teamhook000001')
+    expect(lines).toHaveLength(24)
+  })
+
+  it('says nothing where there is nothing to say', () => {
+    const said = hookMessage({ title: 'Checkout', version: 1, by: 'maker@example.com', note: '', summary: '', link: 'https://sruja.ai/#s=teamhook000001' })
+    expect(said.split('\n')).toEqual(['Checkout — version 1 by maker@example.com', 'https://sruja.ai/#s=teamhook000001'])
   })
 })
 

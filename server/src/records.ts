@@ -40,6 +40,9 @@ export type TeamVersion = { n: number; diagramJson: string; note: string; summar
 /** One person watching a team link, kept at `shares/{id}/watchers/{uid}`. */
 export type Watcher = { uid: string; email: string; since: Date; lastSeenVersion: number }
 
+/** One chat channel a team link is told on, kept at `shares/{id}/hooks/{n}`. The url stays here; no answer gives it back. */
+export type Hook = { n: number; url: string; failures: number; disabled: boolean; createdAt: Date }
+
 /** What My links needs: names, titles, times and modes — never the diagram body. */
 export type ShareSummary = Pick<ShareRecord, 'id' | 'ownerUid' | 'mode' | 'title' | 'teamDomain' | 'days' | 'createdAt' | 'updatedAt' | 'expiresAt'>
 
@@ -65,4 +68,10 @@ export type ShareStore = {
   setLastSeen(id: string, uid: string, version: number): Promise<void>
   /** Every link this person watches, each named by its share's id. */
   watchingFor(uid: string): Promise<{ id: string; watcher: Watcher }[]>
+  /** Every chat channel of a team link, in the order they were added. */
+  hooks(id: string): Promise<Hook[]>
+  /** Adds one chat channel, or rewrites the one with this number. */
+  putHook(id: string, hook: Hook): Promise<void>
+  /** Takes one chat channel away, and says nothing where it was already gone. */
+  deleteHook(id: string, n: number): Promise<void>
 }

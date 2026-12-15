@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Firestore, Timestamp } from '@google-cloud/firestore'
 import { shareRecords } from './shareRecords.ts'
-import type { ShareDb, ShareDoc, ShareRecord, TeamVersion } from './shareRecords.ts'
+import type { Hook, ShareDb, ShareDoc, ShareRecord, TeamVersion } from './shareRecords.ts'
 
 /*
  * `shares/{id}` is tried out against the Firestore emulator the way it is run in production. Without an emulator these
@@ -128,6 +128,16 @@ function aVersion(n: number): TeamVersion {
     publishedAt: new Date(MADE.getTime() + n * 1000),
     publishedBy: 'maker@example.com',
     expiresAt: new Date(MADE.getTime() + 365 * 24 * 60 * 60 * 1000),
+  }
+}
+
+function aHook(n: number): Hook {
+  return {
+    n,
+    url: `https://hooks.slack.com/services/ABCD/part-${n}`,
+    failures: 0,
+    disabled: false,
+    createdAt: new Date(MADE.getTime() + n * 1000),
   }
 }
 
@@ -350,5 +360,54 @@ describe('share records against a fake db', () => {
 
     expect(mine.map((one) => one.id).sort()).toEqual(['team-1', 'team-2'])
     expect(mine.every((one) => one.watcher.uid === 'user-2')).toBe(true)
+  })
+
+  it('a hook is kept and given back whole, url and all', async () => {
+    const store = shareRecords(aFakeDb())
+    const id = 'team-1'
+    const hook = aHook(1)
+
+    await store.putHook(id, hook)
+    const kept = await store.hooks(id)
+
+    expect(kept).toEqual([hook])
+    expect(kept[0]!.url).toBe(hook.url)
+    expect(kept[0]!.createdAt).toBeInstanceOf(Date)
+  })
+
+  it('taking a hook away removes it, and says nothing where it was already gone', async () => {
+    const store = shareRecords(aFakeDb())
+    const id = 'team-1'
+    await store.putHook(id, aHook(1))
+    await store.putHook(id, aHook(2))
+
+    await store.deleteHook(id, 1)
+    expect((await store.hooks(id)).map((one) => one.n)).toEqual([2])
+
+    await store.deleteHook(id, 9)
+    expect((await store.hooks(id)).map((one) => one.n)).toEqual([2])
+  })
+
+  it('hooks are listed in the order they were added, whatever order they were written in', async () => {
+    const store = shareRecords(aFakeDb())
+    const id = 'team-1'
+
+    await store.putHook(id, aHook(3))
+    await store.putHook(id, aHook(1))
+    await store.putHook(id, aHook(2))
+
+    expect((await store.hooks(id)).map((one) => one.n)).toEqual([1, 2, 3])
+  })
+
+  it('deleting a team link takes its channels', async () => {
+    const store = shareRecords(aFakeDb())
+    const id = 'team-1'
+    await store.put(id, aShare({ mode: 'team', teamDomain: 'example.com' }))
+    await store.putHook(id, aHook(1))
+    await store.putHook(id, aHook(2))
+
+    await store.deleteTeam(id)
+
+    expect(await store.hooks(id)).toEqual([])
   })
 })
