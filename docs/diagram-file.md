@@ -131,11 +131,19 @@ again unchanged. This is its shape, key by key.
   its kind, a line to read, and what it marks on the canvas, by id. `edge` sends a dot along one
   connection and lights both of its blocks; `nodes` lights other blocks; `failedNodes` shows blocks
   as out of action; `actor` is who acts, shown with the line; `parallel` holds steps that play at
-  the same time. A step with `"into": true` goes into the diagram that a block it lights opens: that
-  diagram is shown with the step's line over it, and the next step is back in this one. A step that
-  names a block or a connection the file does not have keeps its line
-  and loses that name, with a warning, and a kind this version does not know opens as a `note`.
+  the same time. A step with `"into": true` goes into the diagram that a block it lights opens (up to
+  three levels deep); subsequent steps belonging to that child diagram carry `"diagram": "<id>"`, and
+  a step ending a child visit carries `"out": true`. A step that names a block, diagram or connection
+  the file does not have keeps its line and loses that mark, with a warning, and a kind this version
+  does not know opens as a `note`.
   A variant is a flow with `base`, the flow it varies, and `branchAfter`, the last step it shares.
   It plays the base's steps up to that one, then its own. A scenario can be shown as a sequence of
-  lifelines, under **Show as a sequence** on the Flows tab: the sequence is read from the steps each
-  time it is shown or kept as Mermaid, an SVG or a PNG, and nothing of it is written to the file.
+  lifelines, under **Show as a sequence** on the Flows tab (spanning all diagrams the scenario touches,
+  with a band per diagram): the sequence is read from the steps each time it is shown or kept as
+  Mermaid, an SVG or a PNG, and nothing of it is written to the file.
+- A block can carry `about` (`owner`, `repository`, `docs`, `api`, `dashboard`, `runbook`): each field
+  is optional and omitted when empty, never drawn in exported pictures, and never sent anywhere.
+- `checked` is optional: `{ "by": "Asha", "at": "2026-12-03" }`, recording who last marked the diagram
+  as checked and on what date.
+- `enabledRules` is optional: an array of optional (`defaultOff`) rule ids switched on for this
+  diagram (such as `"core-no-owner"`), omitted when empty.

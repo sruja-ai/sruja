@@ -141,3 +141,13 @@ One row for each tester, filled in from the sheets.
 | 3 | | | | | | | | | |
 | 4 | | | | | | | | | |
 | 5 | | | | | | | | | |
+
+## System navigation task (spec 19)
+
+On a system of at least three levels the tester has never seen, 15 minutes in all (done when four of five testers answer all five, unaided, inside the time; record the time to each answer and every wrong turn):
+
+1. Which store does checkout write to?
+2. Which team owns the payments service, and where is its runbook?
+3. Follow an order from the user's tap to the confirmation email. Which steps do not wait for an answer?
+4. Which diagram has not been checked for the longest?
+5. Starting from the top, reach the database behind payments, then come back to the top, using only what is on screen.

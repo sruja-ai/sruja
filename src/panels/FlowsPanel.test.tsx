@@ -47,4 +47,22 @@ describe('showing a scenario as a sequence', () => {
     expect(said).toContain('Show as a sequence')
     expect(button).toContain('disabled')
   })
+
+  it('shows a Back up button in the Flows tab when recording inside a child diagram', () => {
+    useDiagram.setState({
+      model: model([node('comp1', 'service')]),
+    })
+    useUi.setState({
+      recording: true,
+      recordingContext: {
+        homeId: 'top',
+        homeName: 'Orders',
+        flowId: 'flow1',
+        stack: [{ diagramId: 'child', diagramName: 'Orders API, inside', blockId: 'svc1' }],
+      },
+    })
+
+    const said = renderToStaticMarkup(<FlowsPanel />)
+    expect(said).toContain('Back up')
+  })
 })

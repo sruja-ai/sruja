@@ -75,4 +75,34 @@ describe('the Map tab', () => {
 
     expect(html).toContain('Open a diagram')
   })
+
+  it('offers an owner filter when blocks carry About owner metadata', () => {
+    const diagrams = [
+      {
+        id: 'top',
+        name: 'Platform',
+        model: { ...model([{ ...node('a', 'service'), about: { owner: 'Checkout team' } }]), level: 'system-context' as const },
+        viewport: DEFAULT_VIEWPORT,
+        savedAt: 1,
+      },
+    ]
+    const html = renderToStaticMarkup(<MapPanel diagrams={diagrams} focus="top" />)
+    expect(html).toContain('Filter map by owner')
+    expect(html).toContain('Owner: Checkout team')
+  })
+
+  it('marks diagrams not checked for 90 days in amber', () => {
+    const diagrams = [
+      {
+        id: 'top',
+        name: 'Stale service',
+        model: { ...model([node('a', 'service')]), checked: { by: 'Asha', at: '2020-01-01' } },
+        viewport: DEFAULT_VIEWPORT,
+        savedAt: 1,
+      },
+    ]
+    const html = renderToStaticMarkup(<MapPanel diagrams={diagrams} focus="top" />)
+    expect(html).toContain('is-stale')
+    expect(html).toContain('90d+')
+  })
 })

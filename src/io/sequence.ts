@@ -1,5 +1,5 @@
 import { sequenceOf } from '../model/sequence.ts'
-import type { SequenceRow } from '../model/sequence.ts'
+import type { SequenceRow, SequenceScope } from '../model/sequence.ts'
 import type { Model } from '../model/types.ts'
 import type { Flow } from '../model/types.ts'
 import { textWidth, wrapText } from '../model/text.ts'
@@ -15,7 +15,7 @@ const MERMAID_WORDS = new Set(['end', 'subgraph', 'graph', 'flowchart', 'directi
  */
 
 /** The names the picture is drawn with: what each block is called, and what each diagram a step goes into is called. */
-export type SequenceNames = { block: (id: string) => string; diagram: (id: string) => string }
+export type SequenceNames = { block: (id: string, diagramId?: string) => string; diagram: (id: string) => string }
 
 /** The room left round the drawing. */
 const MARGIN = 40
@@ -40,21 +40,31 @@ const EMPTY = { w: 640, h: 220 }
  * The scenario drawn as lifelines. `names` says what each block and each diagram is called in the
  * words of this drawing, so a step that goes into another diagram can carry its name.
  */
-export function sequenceSvgOf(model: Model, flow: Flow, options: ExportOptions & { names: SequenceNames }, colours: ExportColours): string {
-  const seen = sequenceOf(model, flow)
+export function sequenceSvgOf(
+  model: Model,
+  flow: Flow,
+  options: ExportOptions & { names: SequenceNames; scope?: SequenceScope },
+  colours: ExportColours,
+): string {
+  const seen = sequenceOf(model, flow, options.scope)
   // Each lifeline runs down the middle of its own column, so the box that names it never hangs off the edge.
   const LEFT = COL_GAP / 2 + 10
   const at = (id: string) => Math.max(0, seen.participants.indexOf(id)) * COL_GAP + LEFT
   const across = seen.participants.length === 0 ? 0 : (seen.participants.length - 1) * COL_GAP
-  const name = (id: string) => options.names.block(id)
+  const name = (id: string) => {
+    const info = seen.lifelines.get(id)
+    return options.names.block(info?.blockId ?? id, info?.diagramId)
+  }
+  const hasBands = seen.bands.length > 1
+  const bandTop = hasBands ? 28 : 0
 
   /* ---- The rows, measured first, so the lifelines know where to stop ---- */
 
   const heights = seen.rows.map((row) => heightOf(row, at, name))
   const body = heights.reduce((sum, own) => sum + own, 0)
-  const height = HEAD.height + HEAD.gap + body + MARGIN
+  const height = bandTop + HEAD.height + HEAD.gap + body + MARGIN
   const width = Math.max(EMPTY.w, across + COL_GAP + 20)
-  const bottom = HEAD.height + HEAD.gap + body
+  const bottom = bandTop + HEAD.height + HEAD.gap + body
 
   const parts: string[] = [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(width)} ${n(height)}" width="${n(width * options.scale)}" height="${n(height * options.scale)}" font-family="${attribute(colours.font)}">`,
@@ -64,21 +74,38 @@ export function sequenceSvgOf(model: Model, flow: Flow, options: ExportOptions &
     parts.push(`<rect class="background" width="${n(width)}" height="${n(height)}" fill="${colours.canvas}"/>`)
   }
 
+  /* ---- Diagram bands across lifelines when a scenario crosses levels ---- */
+
+  if (hasBands) {
+    for (const band of seen.bands) {
+      if (band.participants.length === 0) continue
+      const xs = band.participants.map(at)
+      const left = Math.min(...xs) - COL_GAP / 2 + 10
+      const right = Math.max(...xs) + COL_GAP / 2 - 10
+      const bandWidth = right - left
+      const title = wrapText(options.names.diagram(band.diagramId), TEXT.label, bandWidth - 16, 1)[0] ?? options.names.diagram(band.diagramId)
+      parts.push(
+        `<rect class="seq-band" x="${n(left)}" y="4" width="${n(bandWidth)}" height="20" rx="6" fill="${colours.accentSoft}" stroke="${colours.accent}" stroke-opacity="0.45" stroke-width="1"/>`,
+        `<text class="seq-band-name" x="${n(left + bandWidth / 2)}" y="14" text-anchor="middle" dominant-baseline="central" font-size="${TEXT.label}" font-weight="600" fill="${colours.accent}">${escape(title)}</text>`,
+      )
+    }
+  }
+
   /* ---- The lifelines, under everything the rows draw ---- */
 
   seen.participants.forEach((id) => {
     const x = at(id)
     const label = wrapText(name(id), TEXT.name, COL_GAP - 24, 1)[0] ?? name(id)
     parts.push(
-      `<line class="seq-life" x1="${n(x)}" y1="${HEAD.height}" x2="${n(x)}" y2="${n(bottom)}" stroke="${colours.line}" stroke-width="1"/>`,
-      `<rect class="seq-head" x="${n(x - COL_GAP / 2 + 10)}" y="4" width="${n(COL_GAP - 20)}" height="${HEAD.height - 8}" rx="8" fill="${colours.panel}" stroke="${colours.line}" stroke-width="1"/>`,
-      `<text class="seq-head-name" x="${n(x)}" y="${n(HEAD.height / 2)}" text-anchor="middle" dominant-baseline="central" font-size="${TEXT.name}" font-weight="600" fill="${colours.ink}">${escape(label)}</text>`,
+      `<line class="seq-life" x1="${n(x)}" y1="${n(bandTop + HEAD.height)}" x2="${n(x)}" y2="${n(bottom)}" stroke="${colours.line}" stroke-width="1"/>`,
+      `<rect class="seq-head" x="${n(x - COL_GAP / 2 + 10)}" y="${n(bandTop + 4)}" width="${n(COL_GAP - 20)}" height="${HEAD.height - 8}" rx="8" fill="${colours.panel}" stroke="${colours.line}" stroke-width="1"/>`,
+      `<text class="seq-head-name" x="${n(x)}" y="${n(bandTop + HEAD.height / 2)}" text-anchor="middle" dominant-baseline="central" font-size="${TEXT.name}" font-weight="600" fill="${colours.ink}">${escape(label)}</text>`,
     )
   })
 
   /* ---- The rows ---- */
 
-  let y = HEAD.height + HEAD.gap
+  let y = bandTop + HEAD.height + HEAD.gap
   const tops: number[] = []
   seen.rows.forEach((row, index) => {
     tops.push(y)
@@ -90,7 +117,7 @@ export function sequenceSvgOf(model: Model, flow: Flow, options: ExportOptions &
 
   for (const { id, at: row } of seen.downFrom) {
     const x = at(id)
-    const cy = (tops[row] ?? HEAD.height) + (heights[row] ?? ROW.message) / 2
+    const cy = (tops[row] ?? bandTop + HEAD.height) + (heights[row] ?? ROW.message) / 2
     parts.push(
       `<g class="seq-cross"><path d="M${n(x - 7)} ${n(cy - 7)}L${n(x + 7)} ${n(cy + 7)}M${n(x + 7)} ${n(cy - 7)}L${n(x - 7)} ${n(cy + 7)}" stroke="${colours.link}" stroke-width="2" stroke-linecap="round"/></g>`,
     )
@@ -162,7 +189,7 @@ function drawRow(
     }
     case 'into': {
       const x = place.at(row.through)
-      const words = place.diagramOf(row.through)
+      const words = place.diagramOf(row.targetDiagram ?? row.through)
       const wide = Math.max(220, textWidth(words, TEXT.name) + textWidth(row.step.caption, TEXT.caption) + 3 * PAD.x)
       return [
         `<rect class="seq-into" x="${n(x - wide / 2)}" y="${n(top + 4)}" width="${n(wide)}" height="${ROW.into - 8}" rx="10" fill="${colours.accentSoft}" stroke="${colours.accent}" stroke-opacity="0.7" stroke-width="1"/>`,
@@ -262,8 +289,13 @@ const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '
  * for the rest, `par` for the steps that play at the same time, and `deactivate` for a block
  * crossed out. Nothing is lost but its exact places.
  */
-export function mermaidSequenceOf(model: Model, flow: Flow, names: SequenceNames = { block: (id) => model.nodes.find((node) => node.id === id)?.name ?? id, diagram: () => '' }): string {
-  const seen = sequenceOf(model, flow)
+export function mermaidSequenceOf(
+  model: Model,
+  flow: Flow,
+  names: SequenceNames = { block: (id) => model.nodes.find((node) => node.id === id)?.name ?? id, diagram: () => '' },
+  scope?: SequenceScope,
+): string {
+  const seen = sequenceOf(model, flow, scope)
   // A block whose id Mermaid would misread goes by its place in the list, which is the same wherever it is used.
   const alias = new Map(seen.participants.map((id, index) => [id, /^[A-Za-z_][A-Za-z0-9_-]*$/.test(id) && !MERMAID_WORDS.has(id) ? id : `n${index}`]))
   const first = seen.participants[0]
@@ -276,7 +308,21 @@ export function mermaidSequenceOf(model: Model, flow: Flow, names: SequenceNames
   }
   const lines: string[] = ['sequenceDiagram']
 
-  for (const id of seen.participants) lines.push(`participant ${alias.get(id)} as ${mermaidWords(names.block(id))}`)
+  if (seen.bands.length > 1) {
+    for (const band of seen.bands) {
+      lines.push(`box ${mermaidWords(names.diagram(band.diagramId) || band.diagramId)}`)
+      for (const id of band.participants) {
+        const info = seen.lifelines.get(id)
+        lines.push(`participant ${alias.get(id)} as ${mermaidWords(names.block(info?.blockId ?? id, info?.diagramId))}`)
+      }
+      lines.push('end')
+    }
+  } else {
+    for (const id of seen.participants) {
+      const info = seen.lifelines.get(id)
+      lines.push(`participant ${alias.get(id)} as ${mermaidWords(names.block(info?.blockId ?? id, info?.diagramId))}`)
+    }
+  }
 
   const draw = (row: SequenceRow, out: string[]): void => {
     switch (row.kind) {

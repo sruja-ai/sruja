@@ -33,6 +33,18 @@ export type ModelNode = {
    * which does not name the original; a file is upgraded when its diagram is opened.
    */
   standIn?: boolean | StandInRef
+  /** Who owns this block and where its repository, docs, API, dashboard and runbook live (spec 19, N.5). Left out when empty. */
+  about?: BlockAbout
+}
+
+/** Ownership and operational links on a block (spec 19, N.5). */
+export type BlockAbout = {
+  owner?: string
+  repository?: string
+  docs?: string
+  api?: string
+  dashboard?: string
+  runbook?: string
 }
 
 /** Which block, in which diagram, a stand-in stands for. */
@@ -81,6 +93,9 @@ export type Comment = {
   text: string
 }
 
+/** Who last marked a diagram as checked, and when (spec 19, N.5). */
+export type DiagramChecked = { by: string; at: string }
+
 export type Model = {
   version: 1
   nodes: ModelNode[]
@@ -104,6 +119,10 @@ export type Model = {
   challenge?: string
   /** The level the diagram is drawn at, from C4: the system in its surroundings, its containers, or the parts of one. Left out when it is none of them. */
   level?: DiagramLevel
+  /** Who last marked this diagram as checked and on what date (spec 19, N.5). */
+  checked?: DiagramChecked
+  /** Optional rules (off by default) switched on for this diagram. Left out when empty. */
+  enabledRules?: string[]
   [key: string]: unknown
 }
 

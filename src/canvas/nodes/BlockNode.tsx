@@ -1,9 +1,11 @@
-import { CircleExclamationPoint, Lock, MessageCircle, StickyNote } from 'lucide-react'
+import { Activity, BookCheck, BookOpen, CircleExclamationPoint, FileCode2, FolderGit2, Lock, MessageCircle, StickyNote } from 'lucide-react'
 import { Handle, NodeResizer, Position, useConnection } from '@xyflow/react'
 import type { NodeProps } from '@xyflow/react'
 import { useMemo } from 'react'
 import type { FocusEvent, MouseEvent, PointerEvent } from 'react'
 import type { CSSProperties } from 'react'
+import { aboutLinks } from '../../model/about.ts'
+import type { AboutLinkKey } from '../../model/about.ts'
 import { blockHeight, blockLines, wordsHeight } from '../../model/blockText.ts'
 import type { BlockLines } from '../../model/blockText.ts'
 import { DEFAULT_SIZE } from '../../model/defaults.ts'
@@ -193,6 +195,31 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
         </span>
       )}
 
+      {/* Ownership and operational links shown on hover when set (spec 19, N.5). */}
+      {(node.about?.owner || aboutLinks(node.about).length > 0) && (
+        <div className="block__about nodrag nopan" role="group" aria-label="About this block">
+          {node.about?.owner && <span className="block__about-owner">{node.about.owner}</span>}
+          {aboutLinks(node.about).length > 0 && (
+            <span className="block__about-links">
+              {aboutLinks(node.about).map((link) => (
+                <a
+                  key={link.key}
+                  className="block__about-link"
+                  href={link.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`${link.label} (opens in a new tab)`}
+                  title={link.label}
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <AboutLinkIcon kind={link.key} />
+                </a>
+              ))}
+            </span>
+          )}
+        </div>
+      )}
+
       {/* Drag from this dot to draw a link. Letting go on empty canvas adds a block there, joined to this one;
           clicking it adds one beside this block. Hidden while one is being drawn, so it does not get in the way. */}
       {!connection.inProgress && (
@@ -210,3 +237,18 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
 }
 
 const NO_LINES: BlockLines = { name: [], summary: [] }
+
+function AboutLinkIcon({ kind }: { kind: AboutLinkKey }) {
+  switch (kind) {
+    case 'repository':
+      return <FolderGit2 size={12} aria-hidden="true" />
+    case 'docs':
+      return <BookOpen size={12} aria-hidden="true" />
+    case 'api':
+      return <FileCode2 size={12} aria-hidden="true" />
+    case 'dashboard':
+      return <Activity size={12} aria-hidden="true" />
+    case 'runbook':
+      return <BookCheck size={12} aria-hidden="true" />
+  }
+}

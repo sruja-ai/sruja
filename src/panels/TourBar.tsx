@@ -11,6 +11,22 @@ import { useUi } from '../state/ui.ts'
 export function TourBar() {
   const tour = useUi((state) => state.tour)
   if (!tour) return null
+  if (tour.scenario) {
+    return (
+      <aside className="tour-bar" aria-label="Tour of this system">
+        <button type="button" className="tour-bar__play" onClick={() => stepTour()}>
+          <Play size={14} aria-hidden="true" />
+          Take the tour
+        </button>
+        <p className="tour-bar__caption">
+          <span className="tour-bar__name">{tour.scenario.name}</span>
+        </p>
+        <button type="button" className="tour-bar__close" aria-label="Put the tour away" onClick={putTourAway}>
+          <X size={14} aria-hidden="true" />
+        </button>
+      </aside>
+    )
+  }
   const step = tour.steps[tour.at]
   if (!step) return null
   const last = tour.at >= tour.steps.length - 1

@@ -73,6 +73,8 @@ type Arrival = {
   whole?: boolean
   /** A block to pick, so going back lands on the one that opened the other diagram. */
   pick?: string | null
+  /** True when moving between levels while recording a scenario, keeping recording and the Flows tab open. */
+  keepRecording?: boolean
 }
 
 export type DiagramsState = Start & {
@@ -88,9 +90,9 @@ export type DiagramsState = Start & {
   rename: (name: string, id?: string) => void
   open: (id: string) => Promise<void>
   /** Opens the diagram a block opens, and remembers the way back. Says whether it did: the diagram may not be kept here. */
-  openFrom: (blockId: string) => Promise<boolean>
+  openFrom: (blockId: string, options?: { keepRecording?: boolean }) => Promise<boolean>
   /** Goes back to a diagram above: the nearest one, or one named. The block that opened the next diagram is picked. */
-  back: (diagram?: string) => Promise<void>
+  back: (diagram?: string, options?: { keepRecording?: boolean }) => Promise<void>
   /** Goes up one level, to the block this diagram was opened from. */
   up: () => Promise<void>
   /** Shows a diagram as the browser's Back or Forward chose it. */
@@ -113,8 +115,12 @@ export type DiagramsState = Start & {
   remove: (id?: string) => Promise<void>
   /** The file the open diagram is linked to, if any. Set by `show`, `openRemote`, `saveRemoteAs`, and cleared when the file is gone. */
   file: FileRef | null
+  /** Updates the stored model of a diagram kept in this browser (such as the home diagram while recording inside a child). */
+  updateStoredModel: (id: string, model: Model) => void
   /** Opens a diagram as a new one among the saved ones. */
   importModel: (model: Model, name: string) => Promise<void>
+  /** Opens a multi-diagram bundle (such as a multi-level example), optionally replacing an empty untitled diagram in place. */
+  openBundle: (entries: readonly { id: string; name: string; model: Model }[], options?: { replaceId?: string }) => Promise<void>
   /** Reads a .json file as a diagram, or as several when blocks in one open another. Says whether they could be opened. */
   importFile: (file: File) => Promise<boolean>
   /** Offers the open diagram as a file to download, with every diagram its blocks open. */
@@ -306,14 +312,18 @@ export function createDiagramsState(): DiagramsState {
     useUi.getState().setReviewOpen([])
     // So are the step chosen in the Flows tab and a recording on. Both name steps by their id, and a copy of the drawing has the
     // same ids: it would open with blocks lit that nobody chose there, and clicks would go into its scenario.
-    useUi.getState().setStep(null)
-    useUi.getState().setRecording(false)
+    if (!arrival.keepRecording) {
+      useUi.getState().setStep(null)
+      useUi.getState().setRecording(false)
+    }
     useUi.getState().setFocusRequest(null)
     await useDiagram.getState().open(model, keptUndo(diagram.id))
     const ui = useUi.getState()
     // Going back to the block that opened another diagram lands on it, chosen, so its properties open as they do for any block chosen.
     // Otherwise nothing is picked: a challenge opens on its goals, and any other diagram on the review — its questions are why it is looked at.
-    if (arrival.pick && model.nodes.some((node) => node.id === arrival.pick)) ui.select({ nodes: [arrival.pick] })
+    if (arrival.keepRecording) {
+      ui.select({}, { keepTab: true })
+    } else if (arrival.pick && model.nodes.some((node) => node.id === arrival.pick)) ui.select({ nodes: [arrival.pick] })
     else {
       ui.select({})
       ui.setTab(model.challenge ? 'challenge' : 'review')
@@ -338,7 +348,7 @@ export function createDiagramsState(): DiagramsState {
   }
 
   // Goes back to a diagram above the open one: the one at `at`, keeping the diagrams above that.
-  const goBack = async (saved: Saved, at: number): Promise<void> => {
+  const goBack = async (saved: Saved, at: number, keepRecording = false): Promise<void> => {
     const trail = current().trail
     const stop = trail[at]
     if (!stop) return
@@ -350,7 +360,7 @@ export function createDiagramsState(): DiagramsState {
       useUi.getState().toast('info', `The diagram "${stop.name}" is no longer kept in this browser.`)
       return
     }
-    await show(target.model, target, saved, { trail: trail.slice(0, at), pick: stop.block })
+    await show(target.model, target, saved, { trail: trail.slice(0, at), pick: stop.block, ...(keepRecording ? { keepRecording: true } : {}) })
   }
 
   const freshDiagram = (saved: Saved, packs: Model['packs'], name?: string): { saved: Saved; diagram: StoredDiagram } => {
@@ -549,7 +559,7 @@ export function createDiagramsState(): DiagramsState {
       await show(target.model, target, saved)
     },
 
-    openFrom: async (blockId) => {
+    openFrom: async (blockId, options) => {
       // Opened once, however many clicks arrive while it is being read.
       if (switching) return false
       switching = true
@@ -564,23 +574,27 @@ export function createDiagramsState(): DiagramsState {
         // One that is already above this diagram is gone back to, not opened again, so the way back never runs in a circle.
         const above = trail.findIndex((stop) => stop.diagram === target.id)
         if (above !== -1) {
-          await goBack(saved, above)
+          await goBack(saved, above, options?.keepRecording)
           return true
         }
-        await show(target.model, target, saved, { trail: [...trail, { diagram: id, name, block: blockId }], whole: true })
+        await show(target.model, target, saved, {
+          trail: [...trail, { diagram: id, name, block: blockId }],
+          whole: true,
+          ...(options?.keepRecording ? { keepRecording: true } : {}),
+        })
         return true
       } finally {
         switching = false
       }
     },
 
-    back: async (diagram) => {
+    back: async (diagram, options) => {
       if (switching) return
       switching = true
       try {
         const trail = current().trail
         const at = diagram === undefined ? trail.length - 1 : trail.findIndex((stop) => stop.diagram === diagram)
-        if (at >= 0) await goBack(settled(), at)
+        if (at >= 0) await goBack(settled(), at, options?.keepRecording)
       } finally {
         switching = false
       }
@@ -703,9 +717,40 @@ export function createDiagramsState(): DiagramsState {
       tellOfLost()
     },
 
+    updateStoredModel: (id, model) => {
+      const saved = read()
+      const existing = saved.diagrams.find((diagram) => diagram.id === id)
+      if (!existing) return
+      const next = upsert(saved, storedDiagram(model, existing.viewport, { id: existing.id, name: existing.name }))
+      write(next)
+      useDiagrams.setState({ listing: summariesOf(next) })
+    },
+
     importModel: async (model, name) => {
       const diagram = storedDiagram(model, DEFAULT_VIEWPORT, { id: newDiagramId(), name: uniqueDiagramName(settled(), name) })
       await show(model, diagram, upsert(read(), diagram))
+    },
+
+    openBundle: async (entries, options) => {
+      if (entries.length === 0) return
+      const asSaved = entries.map((entry) => storedDiagram(entry.model, DEFAULT_VIEWPORT, { id: entry.id, name: entry.name }))
+      const ids = new Map(entries.map((entry, index) => [entry.id, index === 0 && options?.replaceId ? options.replaceId : newDiagramId()] as const))
+      const fresh = reidentified(asSaved, ids)
+      const linked = followedDiagrams(fresh)
+      let saved = options?.replaceId ? without(settled(), options.replaceId).saved : settled()
+      const made: StoredDiagram[] = []
+      for (const [index, diagram] of linked.entries()) {
+        const name = index === 0 && options?.replaceId ? diagram.name : uniqueDiagramName(saved, diagram.name)
+        const named = { ...diagram, name }
+        saved = upsert(saved, named)
+        made.push(named)
+      }
+      const byFile = new Map<string, string>()
+      for (const [fileId, newId] of ids) byFile.set(fileId, newId)
+      saved = withFileIds(saved, new Map([...fileIds, ...byFile]))
+      const [main] = made
+      if (!main) return
+      await show(main.model, main, saved)
     },
 
     importFile: async (file) => {

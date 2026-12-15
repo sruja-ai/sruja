@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
-import { flowsOf, intoStep, recordedStep, stepsOf } from '../model/flows.ts'
-import { frameAt, frameOf, traceOf } from '../model/playback.ts'
+import { addParallelStep as appendParallelStep, addStep as appendStep, flowsOf, intoStep, recordedStep, recordedStepIn, stepsOf, updateStep as patchStep } from '../model/flows.ts'
+import { MAX_INTO_DEPTH, frameAt, frameOf, traceOf } from '../model/playback.ts'
 import type { Frame } from '../model/playback.ts'
 import type { Flow, Model, Step } from '../model/types.ts'
 import { diagramsKept, diagramsWithLive, useDiagrams } from './diagrams.ts'
@@ -339,7 +339,7 @@ export function openFromMarker(blockId: string): void {
     return
   }
   if (ui.recording) {
-    recordInto(blockId)
+    void recordInto(blockId)
     return
   }
   void useDiagrams.getState().openFrom(blockId)
@@ -398,12 +398,116 @@ export function goingInto(presenting: Presentation, stage: Stage): string | null
   return presenting.stayed === stage.index ? null : (stage.frame.into ?? null)
 }
 
-function recordInto(blockId: string): void {
-  const diagram = useDiagram.getState()
-  const { flowId, setStep } = useUi.getState()
-  const flow = openFlowOf(diagram.model, flowId)
+/** Finds the newest step id in a flow after appending a step to a model. */
+function newestStepId(before: Flow, after: Model, flowId: string): string | null {
+  const next = flowsOf(after).find((own) => own.id === flowId)
+  if (!next) return null
+  const known = new Set(before.steps.flatMap((step) => [step.id, ...(step.parallel ?? []).map((part) => part.id)]))
+  for (const step of next.steps) {
+    if (!known.has(step.id)) return step.id
+    for (const part of step.parallel ?? []) {
+      if (!known.has(part.id)) return part.id
+    }
+  }
+  return next.steps.at(-1)?.id ?? null
+}
+
+/** Reads the model that owns the scenario currently being recorded (stored when inside a child diagram, live otherwise). */
+export function recordingHomeModel(): { homeId: string; model: Model; away: boolean } {
+  const ctx = useUi.getState().recordingContext
+  const diagrams = useDiagrams.getState()
+  if (ctx && ctx.stack.length > 0 && ctx.homeId !== diagrams.id) {
+    const stored = diagramsKept().find((own) => own.id === ctx.homeId)?.model
+    if (stored) return { homeId: ctx.homeId, model: stored, away: true }
+  }
+  return { homeId: diagrams.id, model: useDiagram.getState().model, away: false }
+}
+
+/** Applies a change to the model that owns the scenario currently being recorded. */
+export function updateRecordingHomeModel(change: (model: Model) => Model): Model | null {
+  const { homeId, model, away } = recordingHomeModel()
+  const next = change(model)
+  if (next === model) return model
+  if (away) {
+    useDiagrams.getState().updateStoredModel(homeId, next)
+    return next
+  }
+  return next
+}
+
+async function recordInto(blockId: string): Promise<void> {
+  const ui = useUi.getState()
+  const diagrams = useDiagrams.getState()
+  const ctx = ui.recordingContext
+  if (ctx && ctx.stack.length >= MAX_INTO_DEPTH) {
+    ui.toast('info', 'Scenarios go up to three levels deep.')
+    return
+  }
+
+  const currentModel = useDiagram.getState().model
+  const currentId = diagrams.id
+  const { homeId, model: homeModel, away } = recordingHomeModel()
+  const flowId = away && ctx ? ctx.flowId : ui.flowId
+  const flow = openFlowOf(homeModel, flowId)
   if (!flow) return
-  setStep(diagram.addStep(flow.id, intoStep(diagram.model, blockId)))
+
+  const opens = currentModel.nodes.find((node) => node.id === blockId)?.opens
+  const target = opens === undefined ? undefined : diagrams.listing.find((own) => own.id === opens)
+
+  if (away) {
+    const next = appendStep(homeModel, flow.id, intoStep(currentModel, blockId, currentId))
+    diagrams.updateStoredModel(homeId, next)
+    ui.setStep(newestStepId(flow, next, flow.id))
+  } else {
+    ui.setStep(useDiagram.getState().addStep(flow.id, intoStep(currentModel, blockId)))
+  }
+
+  if (!target) return
+  const fromName = diagrams.name
+  const opened = await diagrams.openFrom(blockId, { keepRecording: true })
+  if (!opened) return
+  const entered = useDiagrams.getState()
+  const visit = { diagramId: entered.id, diagramName: entered.name, blockId }
+  useUi.getState().setRecordingContext(
+    ctx && ctx.stack.length > 0
+      ? { ...ctx, stack: [...ctx.stack, visit] }
+      : { homeId, homeName: fromName, flowId: flow.id, stack: [visit] },
+  )
+}
+
+/** Ends the current child-diagram visit while recording, marking the leaving step with `out` and stepping back up. */
+export async function recordBackUp(): Promise<void> {
+  const ui = useUi.getState()
+  const ctx = ui.recordingContext
+  if (!ui.recording || !ctx || ctx.stack.length === 0) return
+
+  const diagrams = useDiagrams.getState()
+  const currentId = diagrams.id
+  const { homeId, model: homeModel, away } = recordingHomeModel()
+  if (away) {
+    const flow = openFlowOf(homeModel, ctx.flowId)
+    const last = flow?.steps.at(-1)
+    if (flow && last && last.diagram === currentId && last.out !== true) {
+      diagrams.updateStoredModel(homeId, patchStep(homeModel, flow.id, last.id, { out: true }))
+    }
+  }
+
+  const nextStack = ctx.stack.slice(0, -1)
+  const targetId = nextStack.at(-1)?.diagramId ?? ctx.homeId
+  await diagrams.back(targetId, { keepRecording: true })
+  useUi.getState().setRecordingContext(nextStack.length === 0 ? null : { ...ctx, stack: nextStack })
+}
+
+/** Stops recording, returning to the diagram the scenario belongs to when recording was inside a child diagram. */
+export async function stopRecording(): Promise<void> {
+  const ui = useUi.getState()
+  const ctx = ui.recordingContext
+  if (ctx && ctx.stack.length > 0) {
+    await useDiagrams.getState().back(ctx.homeId)
+  }
+  useUi.getState().setRecording(false)
+  useUi.getState().setRecordingContext(null)
+  useUi.getState().setStep(null)
 }
 
 /**
@@ -412,21 +516,45 @@ function recordInto(blockId: string): void {
  * starts where that step started.
  */
 export function recordBlock(blockId: string, together = false): void {
+  const ui = useUi.getState()
+  const diagrams = useDiagrams.getState()
+  const ctx = ui.recordingContext
+  if (ctx && ctx.stack.length > 0 && ctx.homeId !== diagrams.id) {
+    const { homeId, model: homeModel, away } = recordingHomeModel()
+    if (!away) return
+    const flow = openFlowOf(homeModel, ctx.flowId)
+    if (!flow) return
+    const currentModel = useDiagram.getState().model
+    const currentId = diagrams.id
+    const steps = stepsOf(homeModel, flow)
+    const last = steps.at(-1)
+    if (!together || !last) {
+      const next = appendStep(homeModel, flow.id, recordedStepIn(homeModel, flow, currentModel, blockId, currentId))
+      diagrams.updateStoredModel(homeId, next)
+      ui.setStep(newestStepId(flow, next, flow.id))
+      return
+    }
+    const beforeLast = { id: flow.id, name: flow.name, steps: steps.slice(0, -1) }
+    const next = appendParallelStep(homeModel, flow.id, last.id, recordedStepIn(homeModel, beforeLast, currentModel, blockId, currentId))
+    diagrams.updateStoredModel(homeId, next)
+    ui.setStep(newestStepId(flow, next, flow.id))
+    return
+  }
+
   const diagram = useDiagram.getState()
-  const { flowId, setStep } = useUi.getState()
   // The scenario open in the Flows tab, which is the first one until another is named.
-  const flow = openFlowOf(diagram.model, flowId)
+  const flow = openFlowOf(diagram.model, ui.flowId)
   if (!flow) return
 
   const steps = stepsOf(diagram.model, flow)
   const last = steps.at(-1)
   if (!together || !last) {
-    setStep(diagram.addStep(flow.id, recordedStep(diagram.model, flow, blockId)))
+    ui.setStep(diagram.addStep(flow.id, recordedStep(diagram.model, flow, blockId)))
     return
   }
   // The new step sets off where the last one did, so the two are one hop each.
   const beforeLast = { id: flow.id, name: flow.name, steps: steps.slice(0, -1) }
-  setStep(diagram.addParallelStep(flow.id, last.id, recordedStep(diagram.model, beforeLast, blockId)))
+  ui.setStep(diagram.addParallelStep(flow.id, last.id, recordedStep(diagram.model, beforeLast, blockId)))
 }
 
 /**

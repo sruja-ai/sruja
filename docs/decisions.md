@@ -1524,3 +1524,10 @@ The rule of the pass made on 12 December: the look comes from `tokens.css` and f
   built in it, on a laptop and on a touched phone; CI runs it as a job of its own, and nothing is
   published until it has passed. The test runner is a script and not Playwright's own, since the unit
   tests have theirs. None of it is in the app.
+
+### Navigate the whole system (spec 19, N.4–N.6)
+
+- **Recording across levels writes back to the home diagram rather than introducing a cross-diagram undo stack.** When a user clicks a block's marker while recording, `recordingContext` remembers the home diagram and flow, enters the child diagram with `keepRecording`, and saves each recorded step directly onto the home model's stored copy with `"diagram": "<id>"`. Pressing **Back up** sets `"out": true` on the leaving step if needed and steps back up.
+- **Cross-level sequence views group participants into contiguous diagram bands.** `sequenceOf(..., scope)` orders lifelines by diagram in order of first appearance and scopes child-diagram keys (`${diagramId}:${blockId}`) so homonymous block ids across diagrams never collide, while keeping single-diagram calls identical.
+- **About, checked freshness, and optional rules stay local and zero-noise.** Empty `about` fields and empty `enabledRules` are omitted from JSON; `about` URLs are restricted to `http(s)` links and left out of exported images; `core-no-owner` uses `defaultOff: true` so existing drawings and the 20 evaluation systems keep their exact finding counts unless switched on in Packs.
+- **Deployed readers run in the browser with no YAML dependency.** `src/io/deployed/yaml.ts` parses the YAML subset needed for `docker-compose.yml` and multi-document Kubernetes manifests in linear time (< 2 s for 500 resources). Matching is strictly by normalized name (tie-breaking by kind), never guessing renames; accepting differences calls `replace` once so the whole sync is one undo step.

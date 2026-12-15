@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { BlockIcon } from '../canvas/icons.tsx'
 import { mermaidKinds } from '../model/fromMermaid.ts'
 import { outlineKinds } from '../model/fromOutline.ts'
 import { core } from '../packs/core/manifest.ts'
-import { openDescribed, openDescribedMermaid } from '../state/examples.ts'
+import { openDescribed, openDescribedDeployed, openDescribedMermaid } from '../state/examples.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 import { withKindAt } from './describeKinds.ts'
@@ -77,21 +77,24 @@ export function DescribePreview({
   )
 }
 
-/** What the system is said in: an outline, or a flowchart in Mermaid's words. */
-type Source = 'outline' | 'mermaid'
+/** What the system is said in: an outline, a flowchart in Mermaid's words, or a deployed config file. */
+type Source = 'outline' | 'mermaid' | 'deployed'
 
 function DescribeForm() {
   const [source, setSource] = useState<Source>('outline')
   const [outline, setOutline] = useState(STARTER)
   const [mermaid, setMermaid] = useState(MERMAID_STARTER)
+  const [deployedText, setDeployedText] = useState('')
+  const [deployedFile, setDeployedFile] = useState('')
+  const deployedInput = useRef<HTMLInputElement>(null)
   const [name, setName] = useState('Described system')
   const [overrides, setOverrides] = useState<string[]>([])
   const [checking, setChecking] = useState(false)
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
 
-  const text = source === 'outline' ? outline : mermaid
-  const lines = source === 'outline' ? outlineKinds(outline) : mermaidKinds(mermaid)
+  const text = source === 'outline' ? outline : source === 'mermaid' ? mermaid : deployedText
+  const lines = source === 'outline' ? outlineKinds(outline) : source === 'mermaid' ? mermaidKinds(mermaid) : []
 
   const write = (text: string) => {
     if (source === 'outline') setOutline(text)
@@ -119,7 +122,8 @@ function DescribeForm() {
     setWorking(true)
     try {
       if (source === 'outline') await openDescribed(outline, overrides, name)
-      else await openDescribedMermaid(mermaid, overrides, name)
+      else if (source === 'mermaid') await openDescribedMermaid(mermaid, overrides, name)
+      else await openDescribedDeployed(deployedText, deployedFile, name)
       useUi.getState().setDescribing(false)
     } catch (caught) {
       setTrouble(caught instanceof Error ? caught.message : String(caught))
@@ -168,6 +172,16 @@ function DescribeForm() {
           >
             Paste Mermaid
           </button>
+          <button
+            type="button"
+            role="tab"
+            id="describe-tab-deployed"
+            aria-selected={source === 'deployed'}
+            className={`describe__tab${source === 'deployed' ? ' is-chosen' : ''}`}
+            onClick={() => take('deployed')}
+          >
+            From deployed file
+          </button>
         </div>
         {source === 'outline' ? (
           <textarea
@@ -178,7 +192,7 @@ function DescribeForm() {
             value={outline}
             onChange={(event) => write(event.target.value)}
           />
-        ) : (
+        ) : source === 'mermaid' ? (
           <textarea
             name="mermaid"
             className="text-input text-area describe__outline"
@@ -187,6 +201,33 @@ function DescribeForm() {
             value={mermaid}
             onChange={(event) => write(event.target.value)}
           />
+        ) : (
+          <div className="describe__file">
+            <p className="dialog__text">
+              Choose a <code>docker-compose.yml</code>, Kubernetes manifest, or <code>terraform show -json</code> file. It is read in this browser and nothing is uploaded.
+            </p>
+            <input
+              ref={deployedInput}
+              id="describe-deployed-file"
+              type="file"
+              accept=".yml,.yaml,.json"
+              className="visually-hidden"
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                if (!file) return
+                void file.text().then((content) => {
+                  setDeployedFile(file.name)
+                  setDeployedText(content)
+                  setTrouble(null)
+                  if (name === 'Described system') setName(file.name.replace(/\.[^.]+$/, ''))
+                })
+                event.target.value = ''
+              }}
+            />
+            <button type="button" className="button" onClick={() => deployedInput.current?.click()}>
+              {deployedFile ? `Chosen: ${deployedFile} (change…)` : 'Choose deployed file…'}
+            </button>
+          </div>
         )}
         {checking && (
           <DescribePreview

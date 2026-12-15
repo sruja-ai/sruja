@@ -56,7 +56,7 @@ describe('a link to an example', () => {
     expect(await openExampleLink({ id: 'orders', present: false })).toBe('new')
 
     expect(useDiagrams.getState().name).toBe('Orders system example')
-    expect(useDiagrams.getState().listing.map((diagram) => diagram.name)).toEqual(['Work in progress', 'Orders system example'])
+    expect(useDiagrams.getState().listing.map((diagram) => diagram.name)).toEqual(['Work in progress', 'Orders system example', 'Orders API, inside'])
     await useDiagrams.getState().open('d1')
     expect(useDiagram.getState().model).toEqual(before)
   })

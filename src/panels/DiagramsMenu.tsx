@@ -10,6 +10,7 @@ import type { Sample } from '../state/examples.ts'
 import type { DiagramSummary } from '../io/storage.ts'
 import { diagramsKept } from '../state/diagrams.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
+import { formatChecked, isCheckedStale } from '../model/checked.ts'
 import { systemsOf } from '../io/systemMap.ts'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
@@ -25,6 +26,8 @@ export function DiagramsMenu() {
   const popover = usePopover()
   const name = useDiagrams((state) => state.name)
   const level = useDiagram((state) => state.model.level)
+  const checked = useDiagram((state) => state.model.checked)
+  const author = useUi((state) => state.author)
   const listing = useDiagrams((state) => state.listing)
   const openId = useDiagrams((state) => state.id)
   const linkedFile = useDiagrams((state) => state.file)
@@ -64,6 +67,16 @@ export function DiagramsMenu() {
       {popover.open && (
         <div className="popover popover--left popover--diagrams" role="dialog" aria-label="Diagrams">
           <h2 className="popover__title">Diagrams</h2>
+          <p className={isCheckedStale(checked) ? 'popover__checked is-stale' : 'popover__checked'}>
+            <span>{checked ? formatChecked(checked) : 'Not checked yet'}</span>
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => useDiagram.getState().markChecked(author.trim() || 'Someone')}
+            >
+              Mark as checked
+            </button>
+          </p>
           <p className="popover__text">{whereKept(sharingOn())}</p>
 
           <ul className="diagrams">
