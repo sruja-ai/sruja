@@ -9,6 +9,7 @@ import type { Model } from '../model/types.ts'
 import type { StoredDiagram } from '../io/storage.ts'
 import { useDiagrams, diagramsKept, recentDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
+import { useUi } from '../state/ui.ts'
 
 const packsOf = (model: Model) => packRegistry.activeFor(model.packs).packs
 
@@ -22,6 +23,7 @@ export function MapPanel({ diagrams: given, focus: givenFocus }: { diagrams?: re
   const listing = useDiagrams((state) => state.listing)
   const openId = useDiagrams((state) => state.id)
   const open = useDiagram((state) => state.model)
+  const seen = useUi((state) => state.seenDiagrams)
   const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set())
   const [cursor, setCursor] = useState<string | null>(null)
 
@@ -129,6 +131,7 @@ export function MapPanel({ diagrams: given, focus: givenFocus }: { diagrams?: re
                   folded={folded.has(row.id)}
                   current={row.id === openId}
                   focused={row.id === at}
+                  unseen={!seen.includes(row.id) && row.id !== openId}
                   onToggle={() => toggle(row.id, row.children.length > 0)}
                   onOpen={() => {
                     setCursor(row.id)
@@ -173,6 +176,7 @@ function MapTreeRow({
   folded,
   current,
   focused,
+  unseen = false,
   onToggle,
   onOpen,
   onFocusRow,
@@ -182,6 +186,8 @@ function MapTreeRow({
   folded: boolean
   current: boolean
   focused: boolean
+  /** Not opened in this browser yet: shown in lighter type until it is (spec 19, N.2b). */
+  unseen?: boolean
   onToggle: () => void
   onOpen: () => void
   onFocusRow: () => void
@@ -204,7 +210,7 @@ function MapTreeRow({
           <span className="map-tree__twisty map-tree__twisty--leaf" aria-hidden="true" />
         )}
         <MapIcon size={14} aria-hidden="true" className="map-tree__icon" />
-        <span className="map-tree__name">{row.name}</span>
+        <span className={unseen ? 'map-tree__name map-tree__name--unseen' : 'map-tree__name'}>{row.name}</span>
         {row.level !== undefined && <span className="map-tree__level">{LEVEL_LABEL[row.level]}</span>}
         {row.shared && <span className="map-tree__shared">same</span>}
         {row.questions > 0 && <span className="map-tree__questions">{row.questions}</span>}

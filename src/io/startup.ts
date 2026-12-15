@@ -11,7 +11,7 @@ import { openOf, summariesOf, viewToShow, without } from './diagrams.ts'
 import type { Start } from '../state/diagrams.ts'
 import { packRefsOf, tellLeftOut } from './importExport.ts'
 import { exampleLinkIn, talkAskedIn, withoutExample } from './exampleLink.ts'
-import { sharedLinkIn } from './share.ts'
+import { hereIn, sharedLinkIn } from './share.ts'
 import { markTipsShown, tipsPutAway, tipsStillOpen } from './tips.ts'
 import { core } from '../packs/core/manifest.ts'
 import { examplesFor, openExample, openExampleLink } from '../state/examples.ts'
@@ -51,6 +51,11 @@ export type Followed = {
  * in no history. A link that opened nothing stays in the address, to be seen. One that asked for a talk (`&present=1`)
  * says so, for the caller to start once the canvas is on screen.
  */
+/** A listing row whose name is the one asked for. */
+function oneNameMatch(name: string, listing: { id: string; name: string }[]): number {
+  return listing.findIndex((one) => one.name === name)
+}
+
 export async function followPageLinks(address: { hash: string; search: string }, takeOutOfAddress: (search: string, keepHash: boolean) => void): Promise<Followed> {
   // Read before anything changes the address.
   const talk = talkAskedIn(address.search)
@@ -59,6 +64,21 @@ export async function followPageLinks(address: { hash: string; search: string },
     await followSharedLink(address.hash, () => takeOutOfAddress(withoutExample(address.search), false))
     // Not where nothing was opened: a talk would then start on the person's own diagram.
     const opened = useDiagrams.getState().id !== before
+    // A share link may name one diagram of the file and one block on it (`&d=`, `&b=`): land there.
+    const here = hereIn(address.hash)
+    if (opened && here) {
+      // Ids in a shared file are given anew when it opens; the name of the diagram is the surest match,
+      // and the id in the file is matched against what the file held after it was opened.
+      const listing = useDiagrams.getState().listing
+      const wanted = listing.find((one) => one.id === here.diagram) ?? listing[oneNameMatch(here.diagram, listing)]
+      const id = wanted?.id ?? listing.find((one) => one.name === here.diagram)?.id
+      if (id && id !== useDiagrams.getState().id) await useDiagrams.getState().open(id)
+      if (here.block) {
+        const model = useDiagram.getState().model
+        if (model.nodes.some((node) => node.id === here.block)) useUi.getState().select({ nodes: [here.block] })
+        else useUi.getState().toast('info', 'That block is not in the diagram the link named.')
+      }
+    }
     return { talk: talk && opened, opened }
   }
   const example = exampleLinkIn(address.search)

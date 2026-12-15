@@ -19,6 +19,8 @@ import { Palette } from './panels/Palette.tsx'
 import { PresentBar } from './panels/PresentBar.tsx'
 import { StatusBar } from './panels/StatusBar.tsx'
 import { Tips } from './panels/Tips.tsx'
+import { TourBar } from './panels/TourBar.tsx'
+import { offerTourIfNew } from './state/tour.ts'
 import { Toasts } from './panels/Toasts.tsx'
 import { Toolbar } from './panels/Toolbar.tsx'
 import { useDiagrams } from './state/diagrams.ts'
@@ -94,6 +96,8 @@ export function App() {
       // opened, it is taken out of the address, so that a reload does not open another copy of it.
       const followed = await followPageLinks(window.location, (search, keepHash) => history.replaceState(history.state, '', location.pathname + search + (keepHash ? location.hash : '')))
       useUi.getState().setTips(await welcome(first, followed.opened))
+      // A system opened from a link for the first time offers a tour of what is beneath it.
+      if (followed.opened) offerTourIfNew()
       setTalkOfLink(followed.talk)
       setReady(true)
     })
@@ -129,6 +133,7 @@ export function App() {
         {!presenting && <Toolbar />}
         <div className="app__body">
           {!presenting && tips && <Tips />}
+        {!presenting && <TourBar />}
           {/* Started afresh for each diagram, like the canvas: a search begun in one diagram does not carry into the next. */}
           {!presenting && <Palette key={openId} />}
           <main className="app__canvas">

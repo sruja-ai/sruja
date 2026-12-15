@@ -32,6 +32,7 @@ import type { Stop } from '../io/storage.ts'
 import { describeLeftOut } from '../packs/registry.ts'
 import { detailStart, extract } from '../model/detail.ts'
 import { beginBrowserMove, entryOf, remember } from './navHistory.ts'
+import { playMove } from './navMove.ts'
 import { isStandIn, originalOf, standInRef, followingAll } from '../model/standIn.ts'
 import { emptyModel } from '../model/defaults.ts'
 import type { Model } from '../model/types.ts'
@@ -156,7 +157,8 @@ export function recentOf(saved: Saved): string[] {
 
 function withRecent(saved: Saved, id: string): Saved {
   const recent = [id, ...recentOf(saved).filter((one) => one !== id)].slice(0, RECENT_LIMIT)
-  return { ...saved, prefs: { ...saved.prefs, recentDiagrams: recent } }
+  const seen = new Set([...((saved.prefs?.seenDiagrams as string[] | undefined) ?? []), id])
+  return { ...saved, prefs: { ...saved.prefs, recentDiagrams: recent, seenDiagrams: [...seen] } }
 }
 
 const read = (): Saved => loadSaved(storage()).saved ?? NOTHING_SAVED
@@ -247,6 +249,11 @@ export function createDiagramsState(): DiagramsState {
       saved = upsert({ ...saved, open: saved.open }, diagram)
     }
     const missingOriginals = model.nodes.filter((node) => isStandIn(node) && standInRef(node) !== undefined && originalOf(node, around) === undefined).map((node) => node.id)
+    // Going into a block's diagram zooms the view; coming back does the reverse (spec 19, N.2b).
+    const beforeTrail = useDiagrams.getState().trail.length
+    const afterTrail = (arrival.trail ?? []).length
+    if (useDiagrams.getState().id !== diagram.id) playMove(afterTrail > beforeTrail ? 'down' : 'up')
+    useUi.getState().markSeen(diagram.id)
     // Another diagram goes on screen: what was said about the one leaving goes with it, and so are the review lists left open
     // in it, since its blocks are not this one's. What is said from here on is about the new one.
     useUi.getState().clearToasts()

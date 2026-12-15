@@ -2835,3 +2835,121 @@ select.text-input {
   color: var(--ink-500);
   font-weight: var(--weight-regular);
 }
+
+
+/* ---------- N.2b leftovers: tour, unseen map rows, the move between levels ---------- */
+
+.tour-bar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-8) var(--space-14);
+  background: var(--accent-soft);
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-s);
+}
+
+.tour-bar__play,
+.tour-bar__close {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-height: var(--control-m);
+  padding: 0 var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel);
+  color: var(--ink-900);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.tour-bar__close {
+  margin-inline-start: auto;
+  padding: 0 var(--space-8);
+  border: 0;
+  background: none;
+  color: var(--ink-500);
+}
+
+.tour-bar__caption {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.tour-bar__name {
+  font-weight: var(--weight-semibold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tour-bar__level,
+.tour-bar__count {
+  color: var(--ink-500);
+  font-size: var(--text-xs);
+  flex: none;
+}
+
+.map-tree__name--unseen {
+  color: var(--ink-500);
+  font-weight: var(--weight-regular);
+}
+
+.app__canvas {
+  transition: opacity var(--nav-move-ms, 200ms) var(--ease), transform var(--nav-move-ms, 200ms) var(--ease);
+}
+
+.app__canvas.nav-fade-out {
+  opacity: 0.35;
+}
+
+.app__canvas.nav-fade-in {
+  animation: nav-fade-in var(--nav-move-ms, 140ms) var(--ease);
+}
+
+.app__canvas.nav-zoom-out {
+  opacity: 0.35;
+  transform: scale(0.98);
+}
+
+.app__canvas.nav-zoom-in {
+  animation: nav-zoom-in var(--nav-move-ms, 200ms) var(--ease);
+}
+
+@keyframes nav-fade-in {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes nav-zoom-in {
+  from {
+    opacity: 0.35;
+    transform: scale(1.02);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app__canvas {
+    transition-duration: 140ms;
+    transform: none !important;
+  }
+
+  .app__canvas.nav-zoom-in,
+  .app__canvas.nav-fade-in {
+    animation-duration: 140ms;
+    transform: none;
+  }
+}
