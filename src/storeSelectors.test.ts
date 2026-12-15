@@ -8,20 +8,23 @@ import { describe, expect, it } from 'vitest'
  * and holds them to it instead.
  *
  * What it flags is narrow on purpose: a selector whose returned value IS the fresh literal. A `?? []`
- * that only feeds something after it (a filter counted to its length, a list drawn under `useShallow`)
- * answers a number or an equal-by-value list, and those stand today in CommentsSection, BlockNode and
- * FlowEdge. Selectors are kept to one line, which is what this reads.
+ * that only feeds something after it (a filter counted to its length) answers a number, and one under
+ * `useShallow` is compared shallowly — those stand today in CommentsSection, BlockNode and FlowEdge,
+ * and `useShallow` is the safe form, not the flagged one. Selectors are kept to one line, which is
+ * what this reads. Every store hook is watched (Diagram, Diagrams, Ui), under any parameter name, in
+ * sources and tests alike — the tests quote nothing here, so there is nothing to leave out.
  */
 
-const sources = import.meta.glob<string>(['./**/*.tsx', '!./**/*.test.tsx'], {
+const sources = import.meta.glob<string>(['./**/*.ts', './**/*.tsx', '!./**/*.test.ts', '!./**/*.test.tsx'], {
   eager: true,
   query: '?raw',
   import: 'default',
 })
 
 // The dangerous shape: `useDiagram((state) => … ?? [])` (or `?? {}`) with nothing but plain words
-// between the arrow and the fallback — so the fresh literal is what the selector answers.
-const FRESH_AS_ANSWER = /useDiagram\(\s*(?:useShallow\()?\s*\(?\s*(?:state|s)\s*\)?\s*=>\s*[^()\n]*\?\?\s*(?:\[\]|\{\})\s*\)?\s*\)?\s*$/
+// between the arrow and the fallback — so the fresh literal is what the selector answers. Not under
+// `useShallow`: a shallowly-compared selector may answer a fresh list.
+const FRESH_AS_ANSWER = /use(?:Diagram|Diagrams|Ui)\(\s*(?!useShallow)\(?\s*[A-Za-z_$][\w$]*\s*\)?\s*=>\s*[^()\n]*\?\?\s*(?:\[\]|\{\})\s*\)?\s*\)?\s*$/
 
 describe('store selectors', () => {
   it('never answer a fresh array or object of their own making', () => {
@@ -33,7 +36,7 @@ describe('store selectors', () => {
         .map(({ place, line }) => `${place}: ${line}`),
     )
 
-    // A new selector of this shape belongs behind `useShallow`, or against a kept constant — the way
+    // A new selector of this shape belongs under `useShallow`, or against a kept constant — the way
     // PacksMenu reads its rules against NO_RULES.
     expect(offenders).toEqual([])
   })
