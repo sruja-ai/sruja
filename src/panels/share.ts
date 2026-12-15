@@ -3,6 +3,8 @@
  * (more.ts), it is plain data: the sheet only has to draw it, and the part that asks the service keeps it up to date.
  */
 
+import type { TeamHook } from '../io/share.ts'
+
 export type ShareSheet = {
   /**
    * What the service asks for before it keeps a share: the key of a check that a person is asking, `none` where it asks
@@ -31,6 +33,31 @@ export type ShareSheet = {
   mode: 'link' | 'team'
   teamTitle?: string
   teamDays?: 30 | 90 | 365
+  /** The team link this sheet is its own of (the owner's), with what a publish of the next version is doing. */
+  team?: TeamPublish
+  /** The channels the owner's own team link is told on. A copy shows none: channels are the owner's to set. */
+  hooks?: TeamHooks
+  /** The team link a copy of someone else's was opened from, with whether this person watches it. */
+  copy?: { share: string; url: string; watching: boolean; trouble: string | null }
+}
+
+/** The owner's channels block: the channels on the link, an add on its way, what the field holds, and why the last ask came to nothing. */
+export type TeamHooks = { list: TeamHook[]; adding: boolean; url: string; trouble: string | null }
+
+/** The owner's own team link, as the sheet shows it and as a publish moves it along. */
+export type TeamPublish = {
+  url: string
+  /** When the link was last known to stop working, as the service said it. */
+  until: string
+  /** The version the sheet stands on: what it last published, or last heard of. Null where it has heard of none. */
+  version: number | null
+  /** Whether a publish is on its way. */
+  publishing: boolean
+  /** Whether the last publish was beaten by a newer one, so the latest is wanted before the next. */
+  conflict: boolean
+  note: string
+  /** What the team will be told of the next publish, one change to a line. Null where none is worked out yet. */
+  summary: string | null
 }
 
 /** What the sheet can be asked to do. */
@@ -40,6 +67,22 @@ export type ShareActions = {
   setMode: (mode: 'link' | 'team') => void
   setTeamTitle: (title: string) => void
   setTeamDays: (days: 30 | 90 | 365) => void
+  /** Keeps what the owner says changed, while they type it. */
+  setTeamNote: (note: string) => void
+  /** Publishes the next version of this sheet's team link, with the note on it. */
+  publishTeam: (note: string) => void
+  /** Brings the sheet back onto the latest published version, where a publish was beaten. */
+  reloadLatest: () => void
+  /** Starts or stops watching the link a copy came from. */
+  toggleCopyWatch: () => void
+  /** Keeps what the owner pastes of a channel's webhook url, while they type it. */
+  setHookUrl: (url: string) => void
+  /** Tells the team link on one more channel, the webhook url taken from the field. */
+  addHook: () => void
+  /** Takes one channel away. */
+  removeHook: (n: number) => void
+  /** Sends the test message to one channel. */
+  testHook: (n: number) => void
   copy: () => void
   askToStop: () => void
   keep: () => void

@@ -6,7 +6,8 @@ import { challengeSample } from '../challenges/open.ts'
 import { providerOf } from '../io/files/providers.ts'
 import { loadSaved } from '../io/storage.ts'
 import type { StoredDiagram } from '../io/storage.ts'
-import { sharingOn } from '../io/share.ts'
+import { listWatching, sharingOn } from '../io/share.ts'
+import { firebaseAuth } from '../io/firebaseAuth.ts'
 import type { Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { packRegistry } from '../packs/registry.ts'
@@ -21,7 +22,7 @@ import { HelpSheet } from './HelpSheet.tsx'
 import { ChallengeList } from './ChallengeList.tsx'
 import { Popover } from './Popover.tsx'
 import { SampleList } from './SampleList.tsx'
-import { carryOut, moreItems } from './more.ts'
+import { carryOut, moreItems, unseenCount } from './more.ts'
 import { usePopover } from './popover.ts'
 
 /** What each page is called for someone who cannot see it. The rows are the sheet itself; the others are what they hold. */
@@ -153,6 +154,22 @@ function MoreRows() {
   const hasLayers = useDiagram((state) => (state.model.layers?.length ?? 0) > 0)
   const linkedFile = useDiagrams((state) => state.file)
   const file = linkedFile ? { name: linkedFile.name, label: providerOf(linkedFile.provider)?.label ?? linkedFile.provider } : null
+  // How many watched links have something unseen, so the row that opens My links says why to open it. Asked once
+  // while the sheet stands open, where someone is signed in; a list that says nothing leaves the row quiet.
+  const [unseen, setUnseen] = useState(0)
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      if (!firebaseAuth().available || firebaseAuth().current() === null) return
+      const token = await firebaseAuth().idToken()
+      if (!token || !live) return
+      const heard = await listWatching(token)
+      if (live && heard.ok) setUnseen(unseenCount(heard.value))
+    })()
+    return () => {
+      live = false
+    }
+  }, [])
   const sections = moreItems({
     hasLayers,
     layersShown: useUi((state) => state.layersShown),
@@ -162,6 +179,7 @@ function MoreRows() {
     miniMapShown: useUi((state) => state.miniMapShown),
     canShare: sharingOn(),
     file,
+    unseen,
   })
   // The advanced rows start put away, and stay as they are while the sheet is open.
   const [advancedOpen, setAdvancedOpen] = useState(false)
@@ -210,7 +228,12 @@ function MoreRows() {
                     onClick={() => carryOut(item.action)}
                   >
                     <span className="more__text">
-                      <span className="menu__label">{item.label}</span>
+                      <span className="menu__label">
+                        {item.label}
+                        {item.count !== undefined && item.count > 0 && (
+                          <span className="share__badge share__badge--team">{item.count}</span>
+                        )}
+                      </span>
                       {item.hint && <span className="menu__hint">{item.hint}</span>}
                     </span>
                     {item.shortcut && <Keys shortcut={item.shortcut} />}

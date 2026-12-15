@@ -1,5 +1,5 @@
 import { KEY_AS_LINK, freshLinkText } from './shareCrypto.ts'
-import { EDIT_HEADER, PROOF_HEADER, SHARE_ID, onThisMachine, sharePath } from './shareProtocol.ts'
+import { EDIT_HEADER, PROOF_HEADER, SHARE_ID, VERSION_HEADER, onThisMachine, sharePath } from './shareProtocol.ts'
 
 /*
  * The app's side of sharing: the shape of a link, and what is said to the share service. A link carries the name of a
@@ -87,18 +87,22 @@ export function hereIn(hash: string): { diagram: string; block?: string } | null
 }
 
 /** How the service says it kept or gave nothing. With `no-answer` nothing did; with `bad-answer` something did that will not read. */
-export type Refusal = 'name' | 'word' | 'origin' | 'proof' | 'setup' | 'size' | 'often' | 'none' | 'empty' | 'shape' | 'team' | 'unknown' | 'no-answer' | 'bad-answer'
+export type Refusal = 'name' | 'word' | 'origin' | 'proof' | 'setup' | 'size' | 'often' | 'none' | 'empty' | 'shape' | 'team' | 'version' | 'hook' | 'hooks' | 'unknown' | 'no-answer' | 'bad-answer'
 
-const REFUSALS: readonly Refusal[] = ['name', 'word', 'origin', 'proof', 'setup', 'size', 'often', 'none', 'empty', 'shape', 'team', 'unknown']
+const REFUSALS: readonly Refusal[] = ['name', 'word', 'origin', 'proof', 'setup', 'size', 'often', 'none', 'empty', 'shape', 'team', 'version', 'hook', 'hooks', 'unknown']
 
 export type Reply<T> = { ok: true; value: T } | { ok: false; reason: Refusal }
 
 /**
- * What is said when nothing came of asking the service: for a link that was being made, one that was being opened, or
- * one that was being stopped. It is said in the words of what happened, and of what to do next.
+ * What is said when nothing came of asking the service: for a link that was being made, one that was being opened, one
+ * that was being stopped, or a publish that was beaten. It is said in the words of what happened, and of what to do next.
  */
-export function whyNot(reason: Refusal, about: 'link' | 'open' | 'stop'): string {
+export function whyNot(reason: Refusal, about: 'link' | 'open' | 'stop' | 'publish'): string {
   if (reason === 'team') return 'This team link is for one Workspace. Sign in with that account to open it.'
+  // A beaten publish and channel trouble say their one thing wherever they are met.
+  if (reason === 'version') return 'Someone published a newer version just now. Reload the latest, then publish again.'
+  if (reason === 'hook') return 'The channel did not take the message. Check the webhook URL, or make a new one.'
+  if (reason === 'hooks') return 'A link can have at most three channels.'
   if (reason === 'word' && about === 'open') return 'Your sign-in is too old for this team link. Sign in again to open it.'
   switch (reason) {
     case 'none':
@@ -212,31 +216,52 @@ export type TeamShare = {
 
 export type TeamLink = { id: string; expiresAt: string; mode: 'team'; title: string }
 
-/** Puts or replaces a team share. Needs a fresh Google sign-in and a Firebase ID token. */
-export async function sendTeamShare(id: string, share: TeamShare, idToken: string): Promise<Reply<TeamLink>> {
+/**
+ * Puts or replaces a team share: every publish is a version. `lastSeen` is the version this page last saw; where it
+ * has seen none (a first make) it is null and no version is named. A publish that says an older one is refused with
+ * `version` rather than silently lost. Needs a fresh Google sign-in and a Firebase ID token.
+ */
+export async function sendTeamShare(
+  id: string,
+  share: TeamShare & { note: string; summary: string; lastSeen: number | null },
+  idToken: string,
+): Promise<Reply<TeamLink & { version?: number; publishedAt?: string }>> {
   const response = await ask(
     sharePath(id),
     {
       method: 'PUT',
-      headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(share),
+      // The last-seen version rides in If-Match, not the body: it guards the publish, it is not part of the diagram.
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        'Content-Type': 'application/json',
+        ...(share.lastSeen !== null ? { [VERSION_HEADER]: String(share.lastSeen) } : {}),
+      },
+      body: JSON.stringify({ title: share.title, days: share.days, diagram: share.diagram, note: share.note, summary: share.summary }),
     },
     WAIT_SEND,
   )
   if (typeof response === 'string') return { ok: false, reason: response }
   if (!response.ok) return { ok: false, reason: await refusal(response) }
-  const said = (await response.json().catch(() => null)) as Partial<TeamLink> | null
-  return said?.id ? { ok: true, value: said as TeamLink } : { ok: false, reason: 'bad-answer' }
+  const said = (await response.json().catch(() => null)) as Partial<TeamLink & { version?: number; publishedAt?: string }> | null
+  return said?.id ? { ok: true, value: said as TeamLink & { version?: number; publishedAt?: string } } : { ok: false, reason: 'bad-answer' }
 }
 
-/** Opens a team share. */
-export async function fetchTeamShare(id: string, idToken: string): Promise<Reply<{ diagram: unknown; expiresAt: string; title: string }>> {
+/** Opens a team share. The answer carries the version published, so a copy knows how far behind it is. */
+export async function fetchTeamShare(id: string, idToken: string): Promise<Reply<{ diagram: unknown; expiresAt: string; title: string; version?: number }>> {
   const response = await ask(sharePath(id), { method: 'GET', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_READ)
   if (typeof response === 'string') return { ok: false, reason: response }
   if (!response.ok) return { ok: false, reason: await refusal(response) }
-  const said = (await response.json().catch(() => null)) as { diagram?: unknown; expiresAt?: string; title?: string } | null
+  const said = (await response.json().catch(() => null)) as { diagram?: unknown; expiresAt?: string; title?: string; version?: unknown } | null
   return said && typeof said.expiresAt === 'string'
-    ? { ok: true, value: { diagram: said.diagram ?? null, expiresAt: said.expiresAt, title: said.title ?? '' } }
+    ? {
+        ok: true,
+        value: {
+          diagram: said.diagram ?? null,
+          expiresAt: said.expiresAt,
+          title: said.title ?? '',
+          ...(typeof said.version === 'number' ? { version: said.version } : {}),
+        },
+      }
     : { ok: false, reason: 'bad-answer' }
 }
 
@@ -245,6 +270,125 @@ export async function endTeamShare(id: string, idToken: string): Promise<Reply<u
   if (typeof response === 'string') return { ok: false, reason: response }
   if (response.status === 404) return { ok: true, value: undefined }
   return response.ok ? { ok: true, value: undefined } : { ok: false, reason: await refusal(response) }
+}
+
+/** The head of a team link: the newest version's number, when it was published, and the note it went out with. */
+export type TeamHead = { version: number; publishedAt: string; note: string }
+
+/** Asks how far a team link has come, without carrying its diagram. */
+export async function fetchTeamHead(id: string, idToken: string): Promise<Reply<TeamHead>> {
+  const response = await ask(`${sharePath(id)}/head`, { method: 'GET', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_ASK)
+  if (typeof response === 'string') return { ok: false, reason: response }
+  if (!response.ok) return { ok: false, reason: await refusal(response) }
+  const said = (await response.json().catch(() => null)) as Partial<TeamHead> | null
+  return said && typeof said.version === 'number' && typeof said.publishedAt === 'string'
+    ? { ok: true, value: { version: said.version, publishedAt: said.publishedAt, note: said.note ?? '' } }
+    : { ok: false, reason: 'bad-answer' }
+}
+
+/** One row of a team link's history: who published it, when, and what changed, as it was said at the publish. */
+export type TeamVersionInfo = { n: number; publishedAt: string; publishedBy: string; note: string; summary: string }
+
+/** The publish history of a team link, oldest first — version 1 at the head. List fields, never a diagram body. */
+export async function fetchTeamVersions(id: string, idToken: string): Promise<Reply<TeamVersionInfo[]>> {
+  const response = await ask(`${sharePath(id)}/versions`, { method: 'GET', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_ASK)
+  if (typeof response === 'string') return { ok: false, reason: response }
+  if (!response.ok) return { ok: false, reason: await refusal(response) }
+  const body = (await response.json().catch(() => null)) as { versions?: TeamVersionInfo[] } | null
+  return Array.isArray(body?.versions) ? { ok: true, value: body.versions } : { ok: false, reason: 'bad-answer' }
+}
+
+/** Opens one version of a team link as it was, diagram and all. */
+export async function fetchTeamVersion(
+  id: string,
+  n: number,
+  idToken: string,
+): Promise<Reply<{ diagram: unknown; note: string; publishedAt: string; publishedBy: string; summary: string }>> {
+  const response = await ask(`${sharePath(id)}/versions/${n}`, { method: 'GET', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_READ)
+  if (typeof response === 'string') return { ok: false, reason: response }
+  if (!response.ok) return { ok: false, reason: await refusal(response) }
+  const said = (await response.json().catch(() => null)) as { diagram?: unknown; note?: string; publishedAt?: string; publishedBy?: string; summary?: string } | null
+  return said && typeof said.publishedAt === 'string' && typeof said.publishedBy === 'string'
+    ? {
+        ok: true,
+        value: {
+          diagram: said.diagram ?? null,
+          note: said.note ?? '',
+          publishedAt: said.publishedAt,
+          publishedBy: said.publishedBy,
+          summary: said.summary ?? '',
+        },
+      }
+    : { ok: false, reason: 'bad-answer' }
+}
+
+/** Starts watching a team link, so its publishes are listed for this person until they stop. */
+export async function watchTeam(id: string, idToken: string): Promise<Reply<undefined>> {
+  const response = await ask(`${sharePath(id)}/watch`, { method: 'PUT', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_ASK)
+  if (typeof response === 'string') return { ok: false, reason: response }
+  return response.ok ? { ok: true, value: undefined } : { ok: false, reason: await refusal(response) }
+}
+
+/** Stops watching a team link. */
+export async function unwatchTeam(id: string, idToken: string): Promise<Reply<undefined>> {
+  const response = await ask(`${sharePath(id)}/watch`, { method: 'DELETE', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_ASK)
+  if (typeof response === 'string') return { ok: false, reason: response }
+  return response.ok ? { ok: true, value: undefined } : { ok: false, reason: await refusal(response) }
+}
+
+/** One team link this person watches: how far it has come, how far they have seen, and what changed in the version they have not. */
+export type Watching = { id: string; title: string; latestVersion: number; lastSeenVersion: number; summary: string; publishedAt: string }
+
+/** The team links this person watches, newest publish first. */
+export async function listWatching(idToken: string): Promise<Reply<Watching[]>> {
+  const response = await ask('/me/watching', { method: 'GET', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_ASK)
+  if (typeof response === 'string') return { ok: false, reason: response }
+  if (!response.ok) return { ok: false, reason: await refusal(response) }
+  const body = (await response.json().catch(() => null)) as { watching?: Watching[] } | null
+  return Array.isArray(body?.watching) ? { ok: true, value: body.watching } : { ok: false, reason: 'bad-answer' }
+}
+
+/** One channel a team link is told on: where, in its last four characters only, and how it has been doing. */
+export type TeamHook = { n: number; host: string; last4: string; failures: number; disabled: boolean }
+
+/** Tells a team link on one more channel, given its webhook url. The url is kept by the service alone. */
+export async function addTeamHook(id: string, url: string, idToken: string): Promise<Reply<TeamHook>> {
+  const response = await ask(
+    `${sharePath(id)}/hooks`,
+    { method: 'PUT', headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) },
+    WAIT_ASK,
+  )
+  if (typeof response === 'string') return { ok: false, reason: response }
+  if (!response.ok) return { ok: false, reason: await refusal(response) }
+  const said = (await response.json().catch(() => null)) as Partial<TeamHook> | null
+  if (!said || typeof said.n !== 'number' || typeof said.host !== 'string' || typeof said.last4 !== 'string') return { ok: false, reason: 'bad-answer' }
+  // A channel just added is on, with nothing yet counted against it.
+  return { ok: true, value: { n: said.n, host: said.host, last4: said.last4, failures: typeof said.failures === 'number' ? said.failures : 0, disabled: said.disabled === true } }
+}
+
+/** The channels a team link is told on, in the order they were added. Never their urls. */
+export async function listTeamHooks(id: string, idToken: string): Promise<Reply<TeamHook[]>> {
+  const response = await ask(`${sharePath(id)}/hooks`, { method: 'GET', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_ASK)
+  if (typeof response === 'string') return { ok: false, reason: response }
+  if (!response.ok) return { ok: false, reason: await refusal(response) }
+  const body = (await response.json().catch(() => null)) as { hooks?: TeamHook[] } | null
+  return Array.isArray(body?.hooks) ? { ok: true, value: body.hooks } : { ok: false, reason: 'bad-answer' }
+}
+
+/** Takes one channel away. */
+export async function removeTeamHook(id: string, n: number, idToken: string): Promise<Reply<undefined>> {
+  const response = await ask(`${sharePath(id)}/hooks/${n}`, { method: 'DELETE', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_ASK)
+  if (typeof response === 'string') return { ok: false, reason: response }
+  return response.ok ? { ok: true, value: undefined } : { ok: false, reason: await refusal(response) }
+}
+
+/** Sends a test message to one channel, so its url can be tried without a publish. */
+export async function testTeamHook(id: string, n: number, idToken: string): Promise<Reply<undefined>> {
+  const response = await ask(`${sharePath(id)}/hooks/${n}`, { method: 'POST', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_ASK)
+  if (typeof response === 'string') return { ok: false, reason: response }
+  if (!response.ok) return { ok: false, reason: await refusal(response) }
+  const said = (await response.json().catch(() => null)) as { sent?: unknown } | null
+  return said?.sent === true ? { ok: true, value: undefined } : { ok: false, reason: 'bad-answer' }
 }
 
 /** Copies the Google `hd` claim onto this Firebase user. The app must refresh its ID token after this. */

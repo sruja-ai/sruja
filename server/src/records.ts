@@ -21,10 +21,30 @@ export type ShareRecord = {
   blobName?: string
   /** The diagram as one JSON string, for `team` shares. The server can read it; that is the point of the mode. */
   diagramJson?: string
+  /** The number of the newest published version, for `team` shares. Its body is kept at `versions/{n}` under the link. */
+  version?: number
+  /** The note the newest published version carried, for `team` shares. */
+  note?: string
+  /** What changed in the newest published version, for `team` shares. */
+  summary?: string
+  /** When the newest version was published, for `team` shares. */
+  publishedAt?: Date
   createdAt: Date
   updatedAt: Date
   expiresAt: Date
 }
+
+/** One published version of a team link, kept at `shares/{id}/versions/{n}`. */
+export type TeamVersion = { n: number; diagramJson: string; note: string; summary: string; publishedAt: Date; publishedBy: string; expiresAt: Date }
+
+/** The record of one publish, with who published it: everything the link doc and the version doc beside it are told. */
+export type TeamPublish = Omit<ShareRecord, 'id'> & { publishedBy: string }
+
+/** One person watching a team link, kept at `shares/{id}/watchers/{uid}`. */
+export type Watcher = { uid: string; email: string; since: Date; lastSeenVersion: number; /** When their link stopped working as they watched it: the doc goes with the link. */ expiresAt: Date }
+
+/** One chat channel a team link is told on, kept at `shares/{id}/hooks/{n}`. The url stays here; no answer gives it back. */
+export type Hook = { n: number; url: string; failures: number; disabled: boolean; createdAt: Date; /** When its link stopped working as it was added: the doc goes with the link. */ expiresAt: Date }
 
 /** What My links needs: names, titles, times and modes — never the diagram body. */
 export type ShareSummary = Pick<ShareRecord, 'id' | 'ownerUid' | 'mode' | 'title' | 'teamDomain' | 'days' | 'createdAt' | 'updatedAt' | 'expiresAt'>
@@ -35,4 +55,37 @@ export type ShareStore = {
   delete(id: string): Promise<void>
   /** Every share this owner made, soonest to expire first. No diagram bodies. */
   listFor(ownerUid: string): Promise<ShareSummary[]>
+  /** Every published version of a team link, oldest first. */
+  versions(id: string): Promise<TeamVersion[]>
+  /** Writes one version document and nothing else. A publish goes through `publishVersion`, which trims as it goes; this stays for the baseline of a link made before versions were kept. */
+  appendVersion(id: string, version: TeamVersion): Promise<void>
+  /**
+   * One publish, all at once: the link doc, the version doc beside it, and the one version that has fallen below the
+   * `keep` line — or none. `'stale'` where the link was no longer standing on `previousN` when the transaction ran:
+   * another publish got there first, and this one must come back as 409 rather than overwrite it.
+   */
+  publishVersion(id: string, record: TeamPublish, previousN: number | null, keep: number): Promise<'ok' | 'stale'>
+  /** Removes a team link and its whole version history. Team links stop through this, never plain `delete`. */
+  deleteTeam(id: string): Promise<void>
+  /**
+   * Changes one doc under a link in one read-and-write, only where it is still there: `false` says it was gone, and
+   * nothing is written — bookkeeping that lands after a removal must not bring the doc back.
+   */
+  adjustIfKept(at: { name: string; sub: string; doc: string }, apply: (data: Record<string, unknown>) => Record<string, unknown>): Promise<boolean>
+  /** Every person watching a team link. */
+  watchers(id: string): Promise<Watcher[]>
+  /** One person starts watching a link, or watches again without their first `since` being lost. */
+  watch(id: string, watcher: Watcher): Promise<void>
+  /** One person stops watching. */
+  unwatch(id: string, uid: string): Promise<void>
+  /** The watcher has opened the link up to this version. Nothing happens for someone who does not watch. */
+  setLastSeen(id: string, uid: string, version: number): Promise<void>
+  /** Every link this person watches, each named by its share's id. */
+  watchingFor(uid: string): Promise<{ id: string; watcher: Watcher }[]>
+  /** Every chat channel of a team link, in the order they were added. */
+  hooks(id: string): Promise<Hook[]>
+  /** Adds one chat channel, or rewrites the one with this number. */
+  putHook(id: string, hook: Hook): Promise<void>
+  /** Takes one chat channel away, and says nothing where it was already gone. */
+  deleteHook(id: string, n: number): Promise<void>
 }

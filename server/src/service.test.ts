@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeShareService } from '../../src/testing/shareService.ts'
-import { answer, signInIsFresh } from './service.ts'
+import { VERSION_HEADER } from '../../src/io/shareProtocol.ts'
+import { answer, hookHostOk, hookMessage, signInIsFresh, watchingList } from './service.ts'
 import type { Env } from './service.ts'
-import type { ShareRecord } from './records.ts'
+import type { Hook, ShareRecord, TeamVersion, Watcher } from './records.ts'
 
 /*
  * The service is tried out on a bucket that is a map (testing/shareService.ts), the way a browser tries it: with
@@ -351,10 +352,12 @@ describe('who may use the service', () => {
     expect(asked.status).toBe(204)
     expect(Object.fromEntries([...asked.headers].filter(([name]) => name.startsWith('access-control-')))).toEqual({
       'access-control-allow-origin': 'https://sruja.ai',
-      'access-control-allow-methods': 'GET, PUT, DELETE, OPTIONS',
-      'access-control-allow-headers': 'Content-Type, Authorization, X-Sruja-Edit, X-Sruja-Proof',
+      'access-control-allow-methods': 'GET, PUT, POST, DELETE, OPTIONS',
+      'access-control-allow-headers': 'Content-Type, Authorization, X-Sruja-Edit, X-Sruja-Proof, If-Match',
       'access-control-max-age': '86400',
     })
+    // The preflight for "Send a test" — a POST to a hook — is answered too, or the browser stops the ask before it starts.
+    expect(asked.headers.get('access-control-allow-methods')).toContain('POST')
   })
 
   it('takes from nowhere in particular, as someone at a terminal does', async () => {
@@ -678,8 +681,12 @@ describe('a team link', () => {
     hd: 'example.com',
     authTime: Math.floor(made / 1000),
     signInProvider: 'google.com' as const,
+    email: 'maker@example.com',
   }
   const records = new Map<string, ShareRecord>()
+  const versionDocs = new Map<string, TeamVersion[]>()
+  const watcherDocs = new Map<string, Watcher>()
+  const hookDocs = new Map<string, Hook>()
   const store = {
     async get(id: string) {
       return records.get(id) ?? null
@@ -693,20 +700,116 @@ describe('a team link', () => {
     async listFor(ownerUid: string) {
       return [...records.values()].filter((one) => one.ownerUid === ownerUid)
     },
+    async versions(id: string) {
+      return [...(versionDocs.get(id) ?? [])].sort((a, b) => a.n - b.n)
+    },
+    async appendVersion(id: string, version: TeamVersion) {
+      versionDocs.set(id, [...(versionDocs.get(id) ?? []), version].sort((a, b) => a.n - b.n))
+    },
+    // The same check the real store makes inside its transaction: the publish lands only where the link still
+    // stands on `previousN`, and takes the one version below the keep line with it.
+    async publishVersion(id: string, record: Omit<ShareRecord, 'id'> & { publishedBy?: string }, previousN: number | null, keep: number) {
+      const kept = records.get(id)
+      if (previousN === null ? kept !== undefined : (kept?.version ?? 1) !== previousN) return 'stale' as const
+      records.set(id, { id, ...record })
+      const keptVersions = [
+        ...(versionDocs.get(id) ?? []).filter((one) => one.n !== record.version),
+        {
+          n: record.version ?? 1,
+          diagramJson: record.diagramJson ?? '',
+          note: record.note ?? '',
+          summary: record.summary ?? '',
+          publishedAt: record.publishedAt ?? record.updatedAt,
+          publishedBy: record.publishedBy ?? '',
+          expiresAt: record.expiresAt,
+        },
+      ].sort((a, b) => a.n - b.n)
+      versionDocs.set(id, previousN !== null && previousN >= keep ? keptVersions.filter((one) => one.n !== previousN + 1 - keep) : keptVersions)
+      return 'ok' as const
+    },
+    async deleteTeam(id: string) {
+      versionDocs.delete(id)
+      for (const key of [...hookDocs.keys()]) {
+        if (key.startsWith(`${id}/`)) hookDocs.delete(key)
+      }
+      records.delete(id)
+    },
+    async watchers(id: string) {
+      return [...watcherDocs.entries()].filter(([key]) => key.startsWith(`${id}/`)).map(([, one]) => ({ ...one }))
+    },
+    async watch(id: string, watcher: Watcher) {
+      const key = `${id}/${watcher.uid}`
+      const kept = watcherDocs.get(key)
+      watcherDocs.set(key, { ...watcher, since: kept?.since ?? watcher.since })
+    },
+    async unwatch(id: string, uid: string) {
+      watcherDocs.delete(`${id}/${uid}`)
+    },
+    async setLastSeen(id: string, uid: string, version: number) {
+      const kept = watcherDocs.get(`${id}/${uid}`)
+      if (kept) watcherDocs.set(`${id}/${uid}`, { ...kept, lastSeenVersion: version })
+    },
+    async watchingFor(uid: string) {
+      return [...watcherDocs.entries()]
+        .filter(([, one]) => one.uid === uid)
+        .map(([key, one]) => ({ id: key.split('/')[0]!, watcher: { ...one } }))
+    },
+    async hooks(id: string) {
+      return [...hookDocs.entries()]
+        .filter(([key]) => key.startsWith(`${id}/`))
+        .map(([, one]) => ({ ...one }))
+        .sort((a, b) => a.n - b.n)
+    },
+    async putHook(id: string, hook: Hook) {
+      hookDocs.set(`${id}/${hook.n}`, { ...hook })
+    },
+    async deleteHook(id: string, n: number) {
+      hookDocs.delete(`${id}/${n}`)
+    },
+    // The same one-read-and-write the real store makes: a doc that is gone stays gone, whatever was about to be written.
+    async adjustIfKept(at: { name: string; sub: string; doc: string }, apply: (data: Record<string, unknown>) => Record<string, unknown>) {
+      const key = `${at.name}/${at.doc}`
+      if (at.sub === 'watchers') {
+        const kept = watcherDocs.get(key)
+        if (!kept) return false
+        watcherDocs.set(key, apply({ ...kept }) as Watcher)
+        return true
+      }
+      const kept = hookDocs.get(key)
+      if (!kept) return false
+      hookDocs.set(key, apply({ ...kept }) as Hook)
+      return true
+    },
   }
-  const as = (over: Partial<typeof who> = {}): Env => ({
+  // What the channels were told: one row per post, in the order they were asked for. Cleared at the start of a test
+  // that reads it, since ids are one test's alone but this list is the block's.
+  const told: { url: string; text: string }[] = []
+  const clearTold = () => {
+    told.length = 0
+  }
+  // A publish tells its channels after the reply is built, as a promise nothing waits for. The fake store answers in
+  // microtasks alone, so one tick of the clock says every tell has landed.
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 0))
+  const as = (over: Partial<typeof who> = {}, post: (url: string, text: string) => Promise<boolean> = async () => true): Env => ({
     ...env,
     RECORDS: store as never,
     verifyFirebase: async () => ({ ...who, ...over }),
     ALLOWED_ORIGINS: 'https://sruja.ai',
     TURNSTILE_SITE_KEY: '0x4AAA',
     TURNSTILE_SECRET_KEY: '0x4BBB',
+    APP_ORIGIN: 'https://sruja.ai',
+    NOTIFY: {
+      post: async (url: string, text: string) => {
+        told.push({ url, text })
+        return post(url, text)
+      },
+    },
   })
-  const teamPut = (body: unknown, settings: Env, method: 'PUT' | 'GET' | 'DELETE' = 'PUT', id = ID) =>
+  const teamPut = (body: unknown, settings: Env, method: 'PUT' | 'GET' | 'DELETE' | 'POST' = 'PUT', id = ID, headers: Record<string, string> = {}) =>
     answer(
       new Request(`https://share.example/s/${id}`, {
         method,
-        headers: { Authorization: 'Bearer firebase', 'Content-Type': 'application/json', Origin: 'https://sruja.ai' },
+        headers: { Authorization: 'Bearer firebase', 'Content-Type': 'application/json', Origin: 'https://sruja.ai', ...headers },
         body: method === 'PUT' ? JSON.stringify(body) : undefined,
       }),
       settings,
@@ -774,6 +877,617 @@ describe('a team link', () => {
     expect((await teamPut(null, as({ uid: 'user-2' }), 'DELETE', id)).status).toBe(403)
     expect((await teamPut(null, as(), 'DELETE', id)).status).toBe(204)
   })
+
+  it('the first make is version 1 and keeps a version document', async () => {
+    const id = 'teamversion00001'
+    const diagram = { name: 'Checkout', blocks: [] }
+    const back = await teamPut({ title: 'Checkout', diagram, note: '', summary: '' }, as(), 'PUT', id)
+
+    expect(back.status).toBe(201)
+    expect(await back.json()).toMatchObject({ id, version: 1 })
+
+    const kept = await store.versions(id)
+    expect(kept).toHaveLength(1)
+    expect(kept[0]).toMatchObject({ n: 1, diagramJson: JSON.stringify(diagram), publishedBy: 'maker@example.com' })
+    expect(kept[0]!.publishedAt).toEqual(new Date(made))
+    expect(kept[0]!.expiresAt).toEqual(records.get(id)!.expiresAt)
+  })
+
+  it('a publish bumps the version and keeps the note', async () => {
+    const id = 'teambump00000001'
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] } }, as(), 'PUT', id)
+
+    const note = 'Payments now writes to the outbox'
+    const again = await teamPut({ title: 'Checkout', diagram: { blocks: [] }, note }, as(), 'PUT', id, { [VERSION_HEADER]: '1' })
+
+    expect(again.status).toBe(200)
+    expect(await again.json()).toMatchObject({ version: 2 })
+    expect(records.get(id)?.note).toBe(note)
+    expect(records.get(id)?.summary).toBe('')
+    expect(records.get(id)?.publishedAt).toEqual(new Date(made))
+    expect(await store.versions(id)).toHaveLength(2)
+  })
+
+  it('a publish with a stale If-Match is refused with 409 version', async () => {
+    const id = 'teamstale0000001'
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] } }, as(), 'PUT', id)
+    await teamPut({ title: 'Checkout', diagram: { name: 'second' } }, as(), 'PUT', id, { [VERSION_HEADER]: '1' })
+
+    const stale = await teamPut({ title: 'Checkout', diagram: { name: 'third' } }, as(), 'PUT', id, { [VERSION_HEADER]: '1' })
+
+    expect(stale.status).toBe(409)
+    expect(await stale.json()).toEqual({ error: 'version' })
+    expect(await store.versions(id)).toHaveLength(2)
+    expect(records.get(id)?.diagramJson).toBe(JSON.stringify({ name: 'second' }))
+  })
+
+  it('a publish with no If-Match on an existing link is refused', async () => {
+    const id = 'teamnomatch00001'
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] } }, as(), 'PUT', id)
+
+    const back = await teamPut({ title: 'Checkout', diagram: { name: 'second' } }, as(), 'PUT', id)
+
+    expect(back.status).toBe(409)
+    expect(await back.json()).toEqual({ error: 'version' })
+  })
+
+  it('an update without a title keeps the one the link carries', async () => {
+    const id = 'teamtitlekeep001'
+    await teamPut({ title: 'Payments platform', diagram: { blocks: [] }, days: 365 }, as(), 'PUT', id)
+
+    // A reopened sheet can send an empty title, or none at all: the link keeps what it was published under.
+    const empty = await teamPut({ title: '', diagram: { blocks: [] } }, as(), 'PUT', id, { [VERSION_HEADER]: '1' })
+    expect(empty.status).toBe(200)
+    expect(records.get(id)?.title).toBe('Payments platform')
+    expect(records.get(id)?.days).toBe(365)
+
+    const missing = await teamPut({ diagram: { blocks: [] } }, as(), 'PUT', id, { [VERSION_HEADER]: '2' })
+    expect(missing.status).toBe(200)
+    expect(records.get(id)?.title).toBe('Payments platform')
+    expect(records.get(id)?.days).toBe(365)
+  })
+
+  it('a link made before versions numbers its first update 2 and keeps the old drawing as version 1', async () => {
+    const id = 'teamlegacy000001'
+    // A team link from before this change: no version on the record, no history under the link.
+    records.set(id, {
+      id,
+      ownerUid: 'user-1',
+      mode: 'team',
+      teamDomain: 'example.com',
+      title: 'Checkout',
+      days: 90,
+      diagramJson: JSON.stringify({ name: 'first' }),
+      createdAt: new Date(made - DAY),
+      updatedAt: new Date(made - 60 * 1000),
+      expiresAt: new Date(made + 90 * DAY),
+    })
+    // A teammate who opened the link before it had versions has seen it as version 1 all along.
+    watcherDocs.set(`${id}/user-2`, { uid: 'user-2', email: 'mate@example.com', since: new Date(made - DAY), lastSeenVersion: 1, expiresAt: new Date(made + 90 * DAY) })
+
+    const back = await teamPut({ title: 'Checkout', diagram: { name: 'second' } }, as(), 'PUT', id, { [VERSION_HEADER]: '1' })
+
+    expect(back.status).toBe(200)
+    expect(await back.json()).toMatchObject({ version: 2 })
+    const kept = await store.versions(id)
+    expect(kept.map((one) => one.n)).toEqual([1, 2])
+    // The old drawing is the baseline the history starts at, told as it was.
+    expect(JSON.parse(kept[0]!.diagramJson)).toEqual({ name: 'first' })
+    expect(kept[0]!.publishedAt).toEqual(new Date(made - 60 * 1000))
+    expect(kept[0]!.publishedBy).toBe('')
+    expect(kept[0]!.expiresAt).toEqual(records.get(id)!.expiresAt)
+    // And the update is something new to a watcher who had seen the link as version 1.
+    const rows = await watchingList(store, 'user-2', MADE)
+    expect(rows[0]).toMatchObject({ id, latestVersion: 2, lastSeenVersion: 1 })
+  })
+
+  it('stopping a team link takes its versions', async () => {
+    const id = 'teamstop00000001'
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] } }, as(), 'PUT', id)
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] } }, as(), 'PUT', id, { [VERSION_HEADER]: '1' })
+
+    expect((await teamPut(null, as(), 'DELETE', id)).status).toBe(204)
+    expect(await store.versions(id)).toEqual([])
+  })
+
+  it('a team get answers version, publishedAt and the note beside the diagram', async () => {
+    const id = 'teamgetnote00001'
+    const note = 'First look at the checkout flow'
+    await teamPut({ title: 'Checkout', diagram: { name: 'x' }, note }, as(), 'PUT', id)
+
+    const back = await teamPut(null, as(), 'GET', id)
+    expect(back.status).toBe(200)
+    expect(await back.json()).toMatchObject({ version: 1, note })
+  })
+
+  it('head answers the small answer to the maker\u2019s Workspace', async () => {
+    const id = 'teamhead00000001'
+    const note = 'Payments now writes to the outbox'
+    await teamPut({ title: 'Checkout', diagram: { name: 'x' }, note }, as(), 'PUT', id)
+
+    const back = await teamPut(null, as(), 'GET', `${id}/head`)
+    expect(back.status).toBe(200)
+    const body = await back.json()
+    expect(body).toEqual({ version: 1, publishedAt: new Date(made).toISOString(), note })
+    // The head is the small answer a teammate's page asks first: the diagram is not in it.
+    expect(body).not.toHaveProperty('diagram')
+  })
+
+  it('head is refused to another Workspace, a personal account, and a stale sign-in', async () => {
+    const id = 'teamheadref00001'
+    await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
+
+    const other = await teamPut(null, as({ hd: 'other.example' }), 'GET', `${id}/head`)
+    expect(other.status).toBe(403)
+    expect(await other.json()).toEqual({ error: 'team' })
+
+    const personal = await teamPut(null, as({ hd: undefined }), 'GET', `${id}/head`)
+    expect(personal.status).toBe(403)
+    expect(await personal.json()).toEqual({ error: 'team' })
+
+    const stale = await teamPut(null, as({ authTime: Math.floor((made - 8 * DAY) / 1000) }), 'GET', `${id}/head`)
+    expect(stale.status).toBe(401)
+    expect(await stale.json()).toEqual({ error: 'word' })
+  })
+
+  it('a bare get of head without a token says none', async () => {
+    const id = 'teamheadbare0001'
+    await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
+
+    // No Authorization header: the link must not give itself away to someone with no sign-in at all.
+    const back = await answer(new Request(`https://share.example/s/${id}/head`), as(), () => made)
+
+    expect(back.status).toBe(404)
+    expect(await back.json()).toEqual({ error: 'none' })
+  })
+
+  it('a watch or a channel path asked with no sign-in says none, and looks at nothing', async () => {
+    const id = 'teamtokenless001'
+    await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
+    const looks: string[] = []
+    const counted: Env = {
+      ...as(),
+      RECORDS: {
+        ...store,
+        async get(rid: string) {
+          looks.push(rid)
+          return store.get(rid)
+        },
+      } as never,
+    }
+
+    // A write with no Authorization used to be looked up and answered 401 on a live team link against 404 on a
+    // name nothing was kept under — an id one can test the existence of without signing in.
+    const watch = await answer(new Request(`https://share.example/s/${id}/watch`, { method: 'PUT' }), counted, () => made)
+    expect(watch.status).toBe(404)
+    expect(await watch.json()).toEqual({ error: 'none' })
+
+    const channel = await answer(
+      new Request(`https://share.example/s/${id}/hooks`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: 'https://hooks.slack.com/services/ABCD/wxyz' }),
+      }),
+      counted,
+      () => made,
+    )
+    expect(channel.status).toBe(404)
+    expect(await channel.json()).toEqual({ error: 'none' })
+
+    // Both were refused before any look in Firestore, and no channel was wired by either ask.
+    expect(looks).toEqual([])
+    expect(await store.hooks(id)).toEqual([])
+  })
+
+  it('versions lists every version without a diagram body', async () => {
+    const id = 'teamhist00000001'
+    await teamPut({ title: 'Checkout', diagram: { name: 'first' }, note: 'first' }, as(), 'PUT', id)
+    await teamPut({ title: 'Checkout', diagram: { name: 'second' }, note: 'second' }, as(), 'PUT', id, { [VERSION_HEADER]: '1' })
+
+    const back = await teamPut(null, as(), 'GET', `${id}/versions`)
+    expect(back.status).toBe(200)
+    const body = await back.json()
+    expect(body).toEqual({
+      versions: [
+        { n: 1, publishedAt: new Date(made).toISOString(), publishedBy: 'maker@example.com', note: 'first', summary: '' },
+        { n: 2, publishedAt: new Date(made).toISOString(), publishedBy: 'maker@example.com', note: 'second', summary: '' },
+      ],
+    })
+    expect(JSON.stringify(body)).not.toContain('diagram')
+  })
+
+  it('one version answers its diagram', async () => {
+    const id = 'teamone000000001'
+    await teamPut({ title: 'Checkout', diagram: { name: 'first' } }, as(), 'PUT', id)
+    await teamPut({ title: 'Checkout', diagram: { name: 'second' } }, as(), 'PUT', id, { [VERSION_HEADER]: '1' })
+
+    const back = await teamPut(null, as(), 'GET', `${id}/versions/1`)
+    expect(back.status).toBe(200)
+    expect(await back.json()).toEqual({
+      diagram: { name: 'first' },
+      version: 1,
+      note: '',
+      publishedAt: new Date(made).toISOString(),
+      publishedBy: 'maker@example.com',
+      summary: '',
+    })
+
+    const missing = await teamPut(null, as(), 'GET', `${id}/versions/3`)
+    expect(missing.status).toBe(404)
+    expect(await missing.json()).toEqual({ error: 'none' })
+
+    // A version is numbered from one; nothing is kept at zero.
+    const zero = await teamPut(null, as(), 'GET', `${id}/versions/0`)
+    expect(zero.status).toBe(404)
+    expect(await zero.json()).toEqual({ error: 'none' })
+  })
+
+  it('every new path refuses an expired link', async () => {
+    const id = 'teamexpired00001'
+    await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
+    records.set(id, { ...records.get(id)!, expiresAt: new Date(MADE - 1000) })
+
+    const head = await teamPut(null, as(), 'GET', `${id}/head`)
+    expect(head.status).toBe(404)
+    expect(await head.json()).toEqual({ error: 'none' })
+
+    const versions = await teamPut(null, as(), 'GET', `${id}/versions`)
+    expect(versions.status).toBe(404)
+    expect(await versions.json()).toEqual({ error: 'none' })
+
+    const one = await teamPut(null, as(), 'GET', `${id}/versions/1`)
+    expect(one.status).toBe(404)
+    expect(await one.json()).toEqual({ error: 'none' })
+
+    const watch = await teamPut(null, as({ uid: 'user-2' }), 'PUT', `${id}/watch`)
+    expect(watch.status).toBe(404)
+    expect(await watch.json()).toEqual({ error: 'none' })
+
+    const stop = await teamPut(null, as({ uid: 'user-2' }), 'DELETE', `${id}/watch`)
+    expect(stop.status).toBe(404)
+    expect(await stop.json()).toEqual({ error: 'none' })
+  })
+
+  it('a teammate may watch and stop', async () => {
+    const id = 'teamwatch0000001'
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] } }, as(), 'PUT', id)
+
+    const watch = await teamPut(null, as({ uid: 'user-2', email: 'mate@example.com' }), 'PUT', `${id}/watch`)
+    expect(watch.status).toBe(200)
+    expect(await watch.json()).toEqual({ watching: true })
+    // The teammate watches having seen the version there is now; the owner's own watcher sits beside it.
+    // The watcher doc carries the expiry of the link at the moment they watched, so it goes when the link goes.
+    expect((await store.watchers(id)).find((one) => one.uid === 'user-2')).toEqual({
+      uid: 'user-2',
+      email: 'mate@example.com',
+      since: new Date(made),
+      lastSeenVersion: 1,
+      expiresAt: new Date(made + 90 * DAY),
+    })
+
+    const stop = await teamPut(null, as({ uid: 'user-2', email: 'mate@example.com' }), 'DELETE', `${id}/watch`)
+    expect(stop.status).toBe(204)
+    expect((await store.watchers(id)).some((one) => one.uid === 'user-2')).toBe(false)
+  })
+
+  it('another Workspace cannot watch', async () => {
+    const id = 'teamwatchref0001'
+    await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
+
+    const other = await teamPut(null, as({ uid: 'user-2', hd: 'other.example' }), 'PUT', `${id}/watch`)
+    expect(other.status).toBe(403)
+    expect(await other.json()).toEqual({ error: 'team' })
+
+    const personal = await teamPut(null, as({ uid: 'user-2', hd: undefined }), 'PUT', `${id}/watch`)
+    expect(personal.status).toBe(403)
+    expect(await personal.json()).toEqual({ error: 'team' })
+
+    const stale = await teamPut(null, as({ uid: 'user-2', authTime: Math.floor((made - 8 * DAY) / 1000) }), 'PUT', `${id}/watch`)
+    expect(stale.status).toBe(401)
+    expect(await stale.json()).toEqual({ error: 'word' })
+
+    // Stopping is refused the same way, and nothing was kept of any of these tries.
+    expect((await teamPut(null, as({ uid: 'user-2', hd: 'other.example' }), 'DELETE', `${id}/watch`)).status).toBe(403)
+    expect((await store.watchers(id)).some((one) => one.uid === 'user-2')).toBe(false)
+  })
+
+  it('the owner watches from the start and may stop', async () => {
+    const id = 'teamownwatch0001'
+    await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
+
+    expect(await store.watchers(id)).toEqual([{ uid: 'user-1', email: 'maker@example.com', since: new Date(made), lastSeenVersion: 1, expiresAt: new Date(made + 90 * DAY) }])
+
+    const stop = await teamPut(null, as(), 'DELETE', `${id}/watch`)
+    expect(stop.status).toBe(204)
+    expect(await store.watchers(id)).toEqual([])
+
+    // Publishing after stopping does not put the owner back.
+    await teamPut({ title: 'Checkout', diagram: { name: 'second' } }, as(), 'PUT', id, { [VERSION_HEADER]: '1' })
+    expect(await store.watchers(id)).toEqual([])
+  })
+
+  it('opening the link sets lastSeenVersion', async () => {
+    const id = 'teamopenseen0001'
+    const mate = async () => (await store.watchers(id)).find((one) => one.uid === 'user-2')
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] } }, as(), 'PUT', id)
+    await teamPut(null, as({ uid: 'user-2', email: 'mate@example.com' }), 'PUT', `${id}/watch`)
+    expect(await mate()).toMatchObject({ uid: 'user-2', lastSeenVersion: 1 })
+
+    await teamPut({ title: 'Checkout', diagram: { name: 'second' } }, as(), 'PUT', id, { [VERSION_HEADER]: '1' })
+    // A publish alone says nothing about what the teammate has seen.
+    expect(await mate()).toMatchObject({ uid: 'user-2', lastSeenVersion: 1 })
+
+    await teamPut(null, as({ uid: 'user-2', email: 'mate@example.com' }), 'GET', id)
+    expect(await mate()).toMatchObject({ uid: 'user-2', lastSeenVersion: 2 })
+  })
+
+  it('me/watching lists watched links with the unseen parts', async () => {
+    const id = 'teamwatchlist001'
+    const older = 'teamwatcholder01'
+    const reader = { uid: 'user-3', email: 'reader@example.com' }
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] } }, as(), 'PUT', id)
+    await teamPut(null, as(reader), 'PUT', `${id}/watch`)
+    const note = 'Payments now writes to the outbox'
+    const summary = '+ Outbox (queue)'
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] }, note, summary }, as(), 'PUT', id, { [VERSION_HEADER]: '1' })
+
+    // A second link the teammate watches, published before the first one.
+    await teamPut({ title: 'Older', diagram: { blocks: [] } }, as(), 'PUT', older)
+    await teamPut(null, as(reader), 'PUT', `${older}/watch`)
+    records.set(older, { ...records.get(older)!, publishedAt: new Date(made - 60 * 1000) })
+
+    const rows = await watchingList(store, reader.uid, MADE)
+    expect(rows.map((one) => one.id)).toEqual([id, older])
+    // The row says what changed — the summary — not the note.
+    expect(rows[0]).toEqual({ id, title: 'Checkout', latestVersion: 2, lastSeenVersion: 1, summary, publishedAt: new Date(made).toISOString() })
+    expect(rows[0]).not.toHaveProperty('note')
+
+    // Opening the link counts the newest version as seen.
+    await teamPut(null, as(reader), 'GET', id)
+    expect((await watchingList(store, reader.uid, MADE))[0]).toMatchObject({ id, lastSeenVersion: 2 })
+
+    // A link whose time ran out is not listed, and one that is gone is not either.
+    records.set(id, { ...records.get(id)!, expiresAt: new Date(MADE - 1000) })
+    expect((await watchingList(store, reader.uid, MADE)).map((one) => one.id)).toEqual([older])
+    records.delete(older)
+    expect(await watchingList(store, reader.uid, MADE)).toEqual([])
+  })
+
+  it('the owner adds a hook and sees only its host and last four', async () => {
+    const id = 'teamhookadd00001'
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] } }, as(), 'PUT', id)
+
+    const added = await teamPut({ url: 'https://hooks.slack.com/services/ABCD/wxyz' }, as(), 'PUT', `${id}/hooks`)
+    expect(added.status).toBe(201)
+    expect(await added.json()).toEqual({ n: 1, host: 'hooks.slack.com', last4: 'wxyz' })
+
+    const list = await teamPut(null, as(), 'GET', `${id}/hooks`)
+    expect(list.status).toBe(200)
+    const body = await list.json()
+    expect(body).toEqual({ hooks: [{ n: 1, host: 'hooks.slack.com', last4: 'wxyz', failures: 0, disabled: false }] })
+    // The url itself never leaves the server; the host and the last four characters are all a page gets.
+    const said = JSON.stringify(body)
+    expect(said).not.toContain('url')
+    expect(said).not.toContain('https://hooks.slack.com/services/ABCD/wxyz')
+  })
+
+  it('a url on another host is refused before anything is fetched', async () => {
+    const id = 'teamhookevil0001'
+    await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
+    clearTold()
+
+    const refused = await teamPut({ url: 'https://evil.example/x' }, as(), 'PUT', `${id}/hooks`)
+    expect(refused.status).toBe(400)
+    expect(await refused.json()).toEqual({ error: 'word' })
+
+    expect(told).toEqual([])
+    expect(await store.hooks(id)).toEqual([])
+  })
+
+  it('a channel spoken over plain http is refused before anything is fetched', async () => {
+    const id = 'teamhookplain001'
+    await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
+    clearTold()
+
+    const plain = await teamPut({ url: 'http://hooks.slack.com/services/ABCD' }, as(), 'PUT', `${id}/hooks`)
+    expect(plain.status).toBe(400)
+    expect(await plain.json()).toEqual({ error: 'word' })
+
+    expect(told).toEqual([])
+    expect(await store.hooks(id)).toEqual([])
+  })
+
+  it('a teammate who is not the owner cannot read, add, remove or test a hook', async () => {
+    const id = 'teamhookmate0001'
+    await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
+    await teamPut({ url: 'https://hooks.slack.com/services/ABCD/wxyz' }, as(), 'PUT', `${id}/hooks`)
+    clearTold()
+    const mate = as({ uid: 'user-2', email: 'mate@example.com' })
+
+    const listed = await teamPut(null, mate, 'GET', `${id}/hooks`)
+    expect(listed.status).toBe(403)
+    expect(await listed.json()).toEqual({ error: 'word' })
+
+    const added = await teamPut({ url: 'https://hooks.slack.com/services/ABCD/second' }, mate, 'PUT', `${id}/hooks`)
+    expect(added.status).toBe(403)
+    expect(await added.json()).toEqual({ error: 'word' })
+
+    const taken = await teamPut(null, mate, 'DELETE', `${id}/hooks/1`)
+    expect(taken.status).toBe(403)
+    expect(await taken.json()).toEqual({ error: 'word' })
+
+    const tried = await teamPut(null, mate, 'POST', `${id}/hooks/1`)
+    expect(tried.status).toBe(403)
+    expect(await tried.json()).toEqual({ error: 'word' })
+
+    expect(await store.hooks(id)).toHaveLength(1)
+    expect(told).toEqual([])
+  })
+
+  it('a fourth hook is refused', async () => {
+    const id = 'teamhookfour0001'
+    await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
+    for (const part of ['one', 'two', 'three']) {
+      const made = await teamPut({ url: `https://hooks.slack.com/services/ABCD/${part}` }, as(), 'PUT', `${id}/hooks`)
+      expect(made.status).toBe(201)
+    }
+    expect(await store.hooks(id)).toHaveLength(3)
+
+    const fourth = await teamPut({ url: 'https://chat.googleapis.com/v1/spaces/xxxx/messages' }, as(), 'PUT', `${id}/hooks`)
+    expect(fourth.status).toBe(400)
+    expect(await fourth.json()).toEqual({ error: 'hooks' })
+    expect(await store.hooks(id)).toHaveLength(3)
+  })
+
+  it('a hook number that was never kept says none', async () => {
+    const id = 'teamhooknone0001'
+    await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
+    await teamPut({ url: 'https://hooks.slack.com/services/ABCD/wxyz' }, as(), 'PUT', `${id}/hooks`)
+
+    const gone = await teamPut(null, as(), 'DELETE', `${id}/hooks/9`)
+    expect(gone.status).toBe(404)
+    expect(await gone.json()).toEqual({ error: 'none' })
+    expect((await store.hooks(id)).map((one) => one.n)).toEqual([1])
+  })
+
+  it('a test message is posted, and a failed one says hook', async () => {
+    const id = 'teamhooktest0001'
+    await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
+    await teamPut({ url: 'https://hooks.slack.com/services/ABCD/wxyz' }, as(), 'PUT', `${id}/hooks`)
+    clearTold()
+
+    const sent = await teamPut(null, as(), 'POST', `${id}/hooks/1`)
+    expect(sent.status).toBe(200)
+    expect(await sent.json()).toEqual({ sent: true })
+    expect(told).toEqual([{ url: 'https://hooks.slack.com/services/ABCD/wxyz', text: 'Test from Sruja. Updates to Checkout will be told here.' }])
+
+    clearTold()
+    const failed = await teamPut(null, as(undefined, async () => false), 'POST', `${id}/hooks/1`)
+    expect(failed.status).toBe(502)
+    expect(await failed.json()).toEqual({ error: 'hook' })
+  })
+
+  it('a hook that fails three times in a row is switched off', async () => {
+    const id = 'teamhookcutoff01'
+    await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
+    await teamPut({ url: 'https://hooks.slack.com/services/ABCD/wxyz' }, as(), 'PUT', `${id}/hooks`)
+    const failing = as(undefined, async () => false)
+
+    for (let version = 1; version <= 2; version++) {
+      const publish = await teamPut({ title: 'Checkout', diagram: {} }, failing, 'PUT', id, { [VERSION_HEADER]: String(version) })
+      expect(publish.status).toBe(200)
+      await settled()
+      // One and two failures leave the channel on.
+      expect((await store.hooks(id))[0]).toMatchObject({ failures: version, disabled: false })
+    }
+
+    const third = await teamPut({ title: 'Checkout', diagram: {} }, failing, 'PUT', id, { [VERSION_HEADER]: '3' })
+    expect(third.status).toBe(200)
+    await settled()
+    // Only the third miss in a row switches it off.
+    expect((await store.hooks(id))[0]).toMatchObject({ failures: 3, disabled: true })
+
+    clearTold()
+    await teamPut({ title: 'Checkout', diagram: {} }, failing, 'PUT', id, { [VERSION_HEADER]: '4' })
+    await settled()
+    // A channel that is off is not told again.
+    expect(told).toEqual([])
+  })
+
+  it('a channel taken away while the post is on its way is not brought back', async () => {
+    const id = 'teamhookgone0001'
+    await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
+    await teamPut({ url: 'https://hooks.slack.com/services/ABCD/wxyz' }, as(), 'PUT', `${id}/hooks`)
+    // The post stands on a gate the test holds, so the bookkeeping after it can be raced with a removal.
+    let reached = false
+    let letThrough = () => {}
+    const gated = as(
+      undefined,
+      () =>
+        new Promise<boolean>((through) => {
+          reached = true
+          letThrough = () => through(true)
+        }),
+    )
+
+    const publish = teamPut({ title: 'Checkout', diagram: {} }, gated, 'PUT', id, { [VERSION_HEADER]: '1' })
+    await settled()
+    expect(reached).toBe(true)
+
+    // While the post stands waiting, the owner takes the channel away.
+    await teamPut(null, as(), 'DELETE', `${id}/hooks/1`)
+    expect(await store.hooks(id)).toEqual([])
+
+    letThrough()
+    await publish
+    await settled()
+    // The counting of the post did not put the channel back, url and all.
+    expect(await store.hooks(id)).toEqual([])
+  })
+
+  it('a publish tells the channels after the reply is built', async () => {
+    const id = 'teamhooknotify01'
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] } }, as(), 'PUT', id)
+    await teamPut({ url: 'https://hooks.slack.com/services/ABCD/wxyz' }, as(), 'PUT', `${id}/hooks`)
+    clearTold()
+
+    const note = 'Payments now writes to the outbox'
+    const again = await teamPut({ title: 'Checkout', diagram: { blocks: [] }, note, summary: 'Checkout flow: one look' }, as(), 'PUT', id, { [VERSION_HEADER]: '1' })
+    expect(again.status).toBe(200)
+    expect((await again.json()).version).toBe(2)
+
+    await settled()
+    expect(told).toHaveLength(1)
+    expect(told[0]!.url).toBe('https://hooks.slack.com/services/ABCD/wxyz')
+    expect(told[0]!.text).toContain('— version 2 by maker@example.com')
+    expect(told[0]!.text).toContain(note)
+    expect(told[0]!.text).toContain('Checkout flow: one look')
+    expect(told[0]!.text.endsWith(`https://sruja.ai/#s=${id}`)).toBe(true)
+  })
+})
+
+describe('the hosts a webhook may name', () => {
+  it('takes one of the named hosts, and a tenant host under a known suffix', () => {
+    expect(hookHostOk('https://hooks.slack.com/services/ABCD/wxyz')).toBe(true)
+    expect(hookHostOk('https://chat.googleapis.com/v1/spaces/xxxx/messages')).toBe(true)
+    expect(hookHostOk('https://billing.webhook.office.com/x')).toBe(true)
+    expect(hookHostOk('https://north.logic.azure.com/x')).toBe(true)
+  })
+
+  it('refuses a url that is no url at all', () => {
+    expect(hookHostOk('not a url')).toBe(false)
+  })
+
+  it('refuses a named host spoken over plain http', () => {
+    expect(hookHostOk('http://hooks.slack.com/services/ABCD')).toBe(false)
+    expect(hookHostOk('http://chat.googleapis.com/v1/spaces/xxxx/messages')).toBe(false)
+  })
+})
+
+describe('what a channel is told', () => {
+  it('is the headline, the note, the first twenty lines of what changed, and the link last', () => {
+    const summary = Array.from({ length: 23 }, (_, at) => `line ${at + 1}`).join('\n')
+    const said = hookMessage({
+      title: 'Checkout',
+      version: 7,
+      by: 'maker@example.com',
+      note: 'Payments now writes to the outbox',
+      summary,
+      link: 'https://sruja.ai/#s=teamhook000001',
+    })
+    const lines = said.split('\n')
+    expect(lines[0]).toBe('Checkout — version 7 by maker@example.com')
+    expect(lines[1]).toBe('Payments now writes to the outbox')
+    expect(lines.slice(2, 22)).toEqual(Array.from({ length: 20 }, (_, at) => `line ${at + 1}`))
+    expect(lines[22]).toBe('and 3 more changes')
+    expect(lines[23]).toBe('https://sruja.ai/#s=teamhook000001')
+    expect(lines).toHaveLength(24)
+  })
+
+  it('says nothing where there is nothing to say', () => {
+    const said = hookMessage({ title: 'Checkout', version: 1, by: 'maker@example.com', note: '', summary: '', link: 'https://sruja.ai/#s=teamhook000001' })
+    expect(said.split('\n')).toEqual(['Checkout — version 1 by maker@example.com', 'https://sruja.ai/#s=teamhook000001'])
+  })
 })
 
 describe('a team id and a sealed id cannot replace each other', () => {
@@ -791,6 +1505,26 @@ describe('a team id and a sealed id cannot replace each other', () => {
       records.delete(id)
     },
     async listFor() {
+      return []
+    },
+    async versions() {
+      return []
+    },
+    async appendVersion() {},
+    async publishVersion(id: string, record: Omit<ShareRecord, 'id'>) {
+      records.set(id, { id, ...record })
+      return 'ok' as const
+    },
+    async deleteTeam(id: string) {
+      records.delete(id)
+    },
+    async watchers() {
+      return []
+    },
+    async watch() {},
+    async unwatch() {},
+    async setLastSeen() {},
+    async watchingFor() {
       return []
     },
   }

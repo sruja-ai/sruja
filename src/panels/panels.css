@@ -2232,6 +2232,20 @@ select.text-input {
   color: var(--ink-500);
 }
 
+/* Something new on a link this person watches: a dot in the accent colour, with the note it came with. */
+.share__dot {
+  flex: none;
+  width: var(--space-8);
+  height: var(--space-8);
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* What the last publish of a watched link changed, said quietly at the end of its row. */
+.share__row-note {
+  color: var(--ink-500);
+}
+
 /* The two kinds of link, asked as a pair: one box around both questions. */
 .share__modes {
   display: flex;
@@ -2650,6 +2664,107 @@ select.text-input {
   gap: var(--space-12);
 }
 
+/* The newer-version strip above the line of status: what a copy of a team link is told of a publish, and the three
+   things to do about it. Its buttons are the compact ones, as the tips' are, so the strip stays one slim row. */
+.versionbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-12);
+  padding: var(--space-6) var(--space-14);
+  font-size: var(--text-s);
+  background: var(--accent-soft);
+  border-top: 1px solid var(--line);
+}
+
+.versionbar__words {
+  margin: 0;
+  color: var(--ink-700);
+}
+
+.versionbar__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin-left: auto;
+}
+
+.versionbar .button {
+  height: var(--control-m);
+  padding: 0 var(--space-12);
+  font-size: var(--text-s);
+}
+
+/* Watching, like the legend of the line, is a state that is named where it is on. */
+.versionbar .button.is-on {
+  color: var(--accent-strong);
+  border-color: var(--accent-strong);
+}
+
+/* The versions of a team link, in the history's dialog: rows that open the version they name. A link keeps up to
+   twenty of them, and with each summary said in full the list is held to a height of its own, and scrolls itself. */
+.versionlist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 400px;
+  overflow-y: auto;
+}
+
+.versionlist__row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  width: 100%;
+  padding: var(--space-8) var(--space-10);
+  font: inherit;
+  text-align: left;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease);
+}
+
+.versionlist__row:hover {
+  border-color: var(--line-strong);
+}
+
+.versionlist__about {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-8);
+}
+
+.versionlist__n {
+  font-weight: var(--weight-semibold);
+}
+
+.versionlist__when,
+.versionlist__who {
+  color: var(--ink-500);
+}
+
+.versionlist__note {
+  font-weight: var(--weight-medium);
+  color: var(--ink-700);
+}
+
+.versionlist__summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-s);
+  color: var(--ink-500);
+}
 
 /* ---------- System map (left panel, Map tab) ---------- */
 

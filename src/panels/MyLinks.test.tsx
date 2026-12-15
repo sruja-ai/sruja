@@ -2,7 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { AuthApi } from '../io/firebaseAuth.ts'
-import { LinkRows, MyLinks } from './MyLinks.tsx'
+import type { Watching } from '../io/share.ts'
+import { LinkRows, MyLinks, WatchingList, WatchingRows } from './MyLinks.tsx'
 
 /*
  * My links is drawn the way the Share sheet is: once, to markup. What it says about who is signed in, and whether it is
@@ -122,5 +123,96 @@ describe('My links', () => {
     expect(links).toMatch(/setSaid\(after\?\.sessionFailed/)
     // And a sign-in whose session would not start is marked, so the sheet can say why team links stay off.
     expect(auth).toMatch(/sessionFailed: true/)
+  })
+})
+
+describe('the watched links', () => {
+  /** One row as the watching list says it, so the section can be drawn from a stand-in of the list. */
+  const watched = (over: Partial<Watching> = {}): Watching => ({
+    id: 'abcdefghijklmnop',
+    title: 'Orders platform',
+    latestVersion: 9,
+    lastSeenVersion: 9,
+    summary: '',
+    publishedAt: '2026-12-14T12:00:00.000Z',
+    ...over,
+  })
+
+  it('lists each with its name and how far the link has come', () => {
+    const said = renderToStaticMarkup(
+      <WatchingRows
+        rows={[
+          watched({ title: 'Orders platform', latestVersion: 9 }),
+          watched({ id: 'bbcdefghijklmnop', title: 'Deploy plan', latestVersion: 3, lastSeenVersion: 3 }),
+        ]}
+      />,
+    )
+
+    expect(said).toContain('share__list')
+    expect(said).toContain('Orders platform')
+    expect(said).toContain('Deploy plan')
+    expect(said).toContain('version 9')
+    expect(said).toContain('version 3')
+  })
+
+  it('marks the link that is behind with a dot and the summary it came with, and the seen ones with neither', () => {
+    const said = renderToStaticMarkup(
+      <WatchingRows
+        rows={[
+          watched({ title: 'Orders platform', latestVersion: 9, lastSeenVersion: 7, summary: '+ Outbox (queue)' }),
+          watched({ id: 'bbcdefghijklmnop', title: 'Deploy plan', latestVersion: 3, lastSeenVersion: 3, summary: '+ A replica for the sale' }),
+        ]}
+      />,
+    )
+
+    expect((said.match(/share__dot/g) ?? []).length).toBe(1)
+    expect(said).toContain('+ Outbox (queue)')
+    expect(said).not.toContain('+ A replica for the sale')
+  })
+
+  it('says why a stop came to nothing while the rows still stand', () => {
+    const said = renderToStaticMarkup(
+      <WatchingList rows={[watched()]} said="The share service did not answer. Try the link again in a moment." />,
+    )
+
+    expect(said).toContain('Orders platform')
+    expect(said).toMatch(/<button[^>]*>Stop</)
+    expect(said).toMatch(/role="status"[^>]*>The share service did not answer/)
+  })
+
+  it('says why the list said nothing where there is nothing watched', () => {
+    const said = renderToStaticMarkup(<WatchingList rows={[]} said="The share service did not answer. Try the link again in a moment." />)
+
+    expect(said).toMatch(/role="status"[^>]*>The share service did not answer/)
+    expect(said).not.toContain('Nothing watched yet')
+  })
+
+  it('offers to stop watching on each row, and stopping asks the service with the row\u2019s id and takes the row back out', () => {
+    const said = renderToStaticMarkup(<WatchingRows rows={[watched()]} />)
+    expect(said).toMatch(/<button[^>]*>Stop</)
+
+    // The press asks the service and reads the list again, so the row is gone — done in a page, which a server
+    // that draws one once has none of. So the wiring is read from the source, as the row's opening above is.
+    const [links] = Object.values(import.meta.glob<string>('./MyLinks.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    expect(links).toMatch(/unwatchTeam\(one\.id, token\)/)
+    expect(links).toMatch(/stopWatching\(one\)/)
+    expect(links).toMatch(/if \(back\.ok\) await load\(\)/)
+  })
+
+  // The list is asked beside the links this person made, and a row opens the link the way a shared link
+  // opens — done in a page, which a server that draws one once has none of. So the wiring is read from the
+  // source, as the try again above is.
+  it('is read beside the made links once signed in, and a row opens its link through the store', () => {
+    const [links] = Object.values(import.meta.glob<string>('./MyLinks.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    expect(links).toMatch(/listMyShares\(token\)[\s\S]*?listWatching\(token\)/)
+    expect(links).toMatch(/openShared\(\{ id, key: null \}/)
+  })
+
+  it('says nothing of watching where nobody is signed in', () => {
+    firebaseAuthIs(as())
+
+    expect(renderToStaticMarkup(<MyLinks />)).not.toContain('Watching')
   })
 })

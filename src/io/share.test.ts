@@ -1,6 +1,31 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { seal } from './shareCrypto.ts'
-import { askShareService, endShare, fetchShare, linkTo, newShareId, newShareWord, sendShare, sharedLinkIn, sharingOn, shareFetchIs, shareServiceIs, whyNot } from './share.ts'
+import {
+  addTeamHook,
+  askShareService,
+  endShare,
+  fetchShare,
+  fetchTeamHead,
+  fetchTeamShare,
+  fetchTeamVersion,
+  fetchTeamVersions,
+  linkTo,
+  listTeamHooks,
+  listWatching,
+  newShareId,
+  newShareWord,
+  removeTeamHook,
+  sendShare,
+  sendTeamShare,
+  sharedLinkIn,
+  sharingOn,
+  shareFetchIs,
+  shareServiceIs,
+  testTeamHook,
+  unwatchTeam,
+  watchTeam,
+  whyNot,
+} from './share.ts'
 import type { Refusal } from './share.ts'
 
 const SERVICE = 'https://share.example'
@@ -215,12 +240,168 @@ describe('ending a share', () => {
   })
 })
 
+describe('publishing a team link', () => {
+  const share = { title: 'Team link', days: 90 as const, diagram: { blocks: [] }, note: 'Added a queue', summary: '+ A queue', lastSeen: 3 as number | null }
+
+  it('sends the note, the summary and the version it last saw, in If-Match', async () => {
+    const asked = line(() => json(200, { id: ID, expiresAt: '2027-12-12T09:30:00.000Z', mode: 'team', version: 4 }))
+
+    expect(await sendTeamShare(ID, { ...share }, 'a-token')).toEqual({
+      ok: true,
+      value: { id: ID, expiresAt: '2027-12-12T09:30:00.000Z', mode: 'team', version: 4 },
+    })
+    const request = asked[0]!
+    expect(request.method).toBe('PUT')
+    expect(request.url).toBe(`${SERVICE}/s/${ID}`)
+    expect(request.headers.get('Authorization')).toBe('Bearer a-token')
+    expect(request.headers.get('Content-Type')).toBe('application/json')
+    expect(request.headers.get('If-Match')).toBe('3')
+    expect(await request.json()).toEqual({ title: 'Team link', days: 90, diagram: { blocks: [] }, note: 'Added a queue', summary: '+ A queue' })
+  })
+
+  it('carries the moment of the publish where the answer has one, and no If-Match where it has seen nothing', async () => {
+    const asked = line(() => json(201, { id: ID, expiresAt: '2027-12-12T09:30:00.000Z', mode: 'team', version: 1, publishedAt: '2026-12-15T09:30:00.000Z' }))
+
+    expect(await sendTeamShare(ID, { ...share, lastSeen: null }, 'a-token')).toEqual({
+      ok: true,
+      value: { id: ID, expiresAt: '2027-12-12T09:30:00.000Z', mode: 'team', version: 1, publishedAt: '2026-12-15T09:30:00.000Z' },
+    })
+    expect(asked[0]?.headers.get('If-Match')).toBeNull()
+  })
+
+  it('says the publish was beaten where the service says a newer one exists', async () => {
+    line(() => json(409, { error: 'version' }))
+
+    expect(await sendTeamShare(ID, { ...share }, 'a-token')).toEqual({ ok: false, reason: 'version' })
+  })
+})
+
+describe('reading a team link', () => {
+  it('is asked with the bearer, and the answer carries the version published', async () => {
+    const asked = line(() => json(200, { diagram: { blocks: [] }, expiresAt: '2027-12-12T09:30:00.000Z', title: 'Team link', version: 7 }))
+
+    expect(await fetchTeamShare(ID, 'a-token')).toEqual({
+      ok: true,
+      value: { diagram: { blocks: [] }, expiresAt: '2027-12-12T09:30:00.000Z', title: 'Team link', version: 7 },
+    })
+    expect(asked.map((request) => [request.method, request.url, request.headers.get('Authorization')])).toEqual([['GET', `${SERVICE}/s/${ID}`, 'Bearer a-token']])
+  })
+
+  it('says the answer was no good where it has no moment of expiry', async () => {
+    line(() => json(200, { diagram: { blocks: [] }, title: 'Team link', version: 7 }))
+
+    expect(await fetchTeamShare(ID, 'a-token')).toEqual({ ok: false, reason: 'bad-answer' })
+  })
+})
+
+describe('the head and the versions of a team link', () => {
+  it('asks the head with the bearer, and says the newest version with its note', async () => {
+    const asked = line(() => json(200, { version: 9, publishedAt: '2026-12-15T09:30:00.000Z', note: 'Added a queue' }))
+
+    expect(await fetchTeamHead(ID, 'a-token')).toEqual({ ok: true, value: { version: 9, publishedAt: '2026-12-15T09:30:00.000Z', note: 'Added a queue' } })
+    expect(asked.map((request) => [request.method, request.url, request.headers.get('Authorization')])).toEqual([['GET', `${SERVICE}/s/${ID}/head`, 'Bearer a-token']])
+  })
+
+  it('lists the versions, each with who published it and what changed', async () => {
+    const asked = line(() =>
+      json(200, { versions: [{ n: 2, publishedAt: '2026-12-15T09:30:00.000Z', publishedBy: 'a@example.com', note: 'Added a queue', summary: '+ A queue' }] }),
+    )
+
+    expect(await fetchTeamVersions(ID, 'a-token')).toEqual({
+      ok: true,
+      value: [{ n: 2, publishedAt: '2026-12-15T09:30:00.000Z', publishedBy: 'a@example.com', note: 'Added a queue', summary: '+ A queue' }],
+    })
+    expect(asked.map((request) => [request.method, request.url])).toEqual([['GET', `${SERVICE}/s/${ID}/versions`]])
+  })
+
+  it('opens one version, with its diagram', async () => {
+    const asked = line(() =>
+      json(200, { diagram: { blocks: [] }, version: 2, note: 'Added a queue', publishedAt: '2026-12-15T09:30:00.000Z', publishedBy: 'a@example.com', summary: '+ A queue' }),
+    )
+
+    expect(await fetchTeamVersion(ID, 2, 'a-token')).toEqual({
+      ok: true,
+      value: { diagram: { blocks: [] }, note: 'Added a queue', publishedAt: '2026-12-15T09:30:00.000Z', publishedBy: 'a@example.com', summary: '+ A queue' },
+    })
+    expect(asked.map((request) => [request.method, request.url, request.headers.get('Authorization')])).toEqual([['GET', `${SERVICE}/s/${ID}/versions/2`, 'Bearer a-token']])
+  })
+})
+
+describe('watching a team link', () => {
+  it('is watched with a put and unwatched with a delete, on the bearer', async () => {
+    const asked = line((request) => (request.method === 'PUT' ? json(200, { watching: true }) : new Response(null, { status: 204 })))
+
+    expect(await watchTeam(ID, 'a-token')).toEqual({ ok: true, value: undefined })
+    expect(await unwatchTeam(ID, 'a-token')).toEqual({ ok: true, value: undefined })
+    expect(asked.map((request) => [request.method, request.url, request.headers.get('Authorization')])).toEqual([
+      ['PUT', `${SERVICE}/s/${ID}/watch`, 'Bearer a-token'],
+      ['DELETE', `${SERVICE}/s/${ID}/watch`, 'Bearer a-token'],
+    ])
+  })
+
+  it('lists what this person watches, each with how far behind it is', async () => {
+    const asked = line(() =>
+      json(200, { watching: [{ id: ID, title: 'Team link', latestVersion: 4, lastSeenVersion: 2, note: 'Added a queue', publishedAt: '2026-12-15T09:30:00.000Z' }] }),
+    )
+
+    expect(await listWatching('a-token')).toEqual({
+      ok: true,
+      value: [{ id: ID, title: 'Team link', latestVersion: 4, lastSeenVersion: 2, note: 'Added a queue', publishedAt: '2026-12-15T09:30:00.000Z' }],
+    })
+    expect(asked.map((request) => [request.method, request.url, request.headers.get('Authorization')])).toEqual([['GET', `${SERVICE}/me/watching`, 'Bearer a-token']])
+  })
+})
+
+describe('telling a channel', () => {
+  const url = 'https://hooks.slack.com/services/ABCD/wxyz'
+
+  it('adds a hook with a put of the url, and learns only its host and last four', async () => {
+    const asked = line(() => json(201, { n: 1, host: 'hooks.slack.com', last4: 'wxyz' }))
+
+    expect(await addTeamHook(ID, url, 'a-token')).toEqual({ ok: true, value: { n: 1, host: 'hooks.slack.com', last4: 'wxyz', failures: 0, disabled: false } })
+    const request = asked[0]!
+    expect(request.method).toBe('PUT')
+    expect(request.url).toBe(`${SERVICE}/s/${ID}/hooks`)
+    expect(request.headers.get('Authorization')).toBe('Bearer a-token')
+    expect(request.headers.get('Content-Type')).toBe('application/json')
+    expect(await request.json()).toEqual({ url })
+  })
+
+  it('lists the hooks, without their urls', async () => {
+    const asked = line(() => json(200, { hooks: [{ n: 1, host: 'hooks.slack.com', last4: 'wxyz', failures: 2, disabled: false }] }))
+
+    expect(await listTeamHooks(ID, 'a-token')).toEqual({
+      ok: true,
+      value: [{ n: 1, host: 'hooks.slack.com', last4: 'wxyz', failures: 2, disabled: false }],
+    })
+    expect(asked.map((request) => [request.method, request.url])).toEqual([['GET', `${SERVICE}/s/${ID}/hooks`]])
+  })
+
+  it('takes a hook away with a delete, and sends a test with a post', async () => {
+    const asked = line((request) => (request.method === 'POST' ? json(200, { sent: true }) : new Response(null, { status: 204 })))
+
+    expect(await removeTeamHook(ID, 1, 'a-token')).toEqual({ ok: true, value: undefined })
+    expect(await testTeamHook(ID, 1, 'a-token')).toEqual({ ok: true, value: undefined })
+    expect(asked.map((request) => [request.method, request.url, request.headers.get('Authorization')])).toEqual([
+      ['DELETE', `${SERVICE}/s/${ID}/hooks/1`, 'Bearer a-token'],
+      ['POST', `${SERVICE}/s/${ID}/hooks/1`, 'Bearer a-token'],
+    ])
+  })
+
+  it("gives the service's reason where three is too many or the channel would not take it", async () => {
+    line((request) => (request.method === 'PUT' ? json(400, { error: 'hooks' }) : json(502, { error: 'hook' })))
+
+    expect(await addTeamHook(ID, url, 'a-token')).toEqual({ ok: false, reason: 'hooks' })
+    expect(await testTeamHook(ID, 1, 'a-token')).toEqual({ ok: false, reason: 'hook' })
+  })
+})
+
 describe('what is said when nothing came of it', () => {
-  const every: Refusal[] = ['name', 'word', 'origin', 'proof', 'setup', 'size', 'often', 'none', 'empty', 'shape', 'unknown', 'no-answer', 'bad-answer']
+  const every: Refusal[] = ['name', 'word', 'origin', 'proof', 'setup', 'size', 'often', 'none', 'empty', 'shape', 'team', 'version', 'hook', 'hooks', 'unknown', 'no-answer', 'bad-answer']
 
   it('is a sentence for every reason the service has, whoever was asking for what', () => {
     for (const reason of every) {
-      for (const about of ['link', 'open', 'stop'] as const) {
+      for (const about of ['link', 'open', 'stop', 'publish'] as const) {
         const said = whyNot(reason, about)
         expect(said.length, `${reason}, ${about}`).toBeGreaterThan(20)
         expect(said.endsWith('.'), said).toBe(true)
@@ -236,6 +417,9 @@ describe('what is said when nothing came of it', () => {
     expect(whyNot('no-answer', 'link')).toBe('The share service did not answer. Nothing was sent.')
     expect(whyNot('no-answer', 'stop')).toBe('The share service did not answer. The link may still work.')
     expect(whyNot('no-answer', 'open')).toBe('The share service did not answer. Try the link again in a moment.')
+    expect(whyNot('version', 'publish')).toBe('Someone published a newer version just now. Reload the latest, then publish again.')
+    expect(whyNot('hook', 'publish')).toBe('The channel did not take the message. Check the webhook URL, or make a new one.')
+    expect(whyNot('hooks', 'publish')).toBe('A link can have at most three channels.')
   })
 })
 

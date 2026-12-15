@@ -1,3 +1,4 @@
+import type { Watching } from '../io/share.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import type { Theme } from '../state/ui.ts'
@@ -38,6 +39,8 @@ export type MoreItem = {
   hint?: string
   /** For one of several choices, such as the themes: whether this one is in use. */
   chosen?: boolean
+  /** How many watched links have something unseen, said in a pill beside the label where there is any. */
+  count?: number
 }
 
 /** A group of rows. One with a title stands apart from the actions above it. */
@@ -63,9 +66,16 @@ export type MoreView = {
   canShare: boolean
   /** The file the open diagram is linked to, if any, with its provider's label. */
   file: { name: string; label: string } | null
+  /** How many watched links have something not seen yet: what the row that opens My links says. */
+  unseen: number
 }
 
 export const CMD = 'Ctrl/Cmd'
+
+/** How many of the watched links have something not seen yet: the count that sits on the row that opens My links. */
+export function unseenCount(watching: Watching[]): number {
+  return watching.filter((one) => one.latestVersion > one.lastSeenVersion).length
+}
 
 /** How the app looks. It follows the computer until something else is chosen. */
 const THEMES: readonly { value: Theme; label: string; hint?: string }[] = [
@@ -94,8 +104,9 @@ export function moreItems(view: MoreView): MoreSection[] {
         { label: 'Describe a system', action: 'describe', hint: 'A starter drawing from an outline or a Mermaid flowchart' },
         saveItem,
         { label: 'Export', action: 'export', hint: 'A picture, or Mermaid text' },
-        // Only where a link can be made: a page without a share service has nothing to offer.
-        ...(view.canShare ? [{ label: 'Share', action: 'share' as const, hint: 'A link for anyone, or for your team' }] : []),
+        // Only where a link can be made: a page without a share service has nothing to offer. Where watched links
+        // have something unseen, the row says how many, so My links is opened for a reason.
+        ...(view.canShare ? [{ label: 'Share', action: 'share' as const, hint: 'A link for anyone, or for your team', ...(view.unseen > 0 ? { count: view.unseen } : {}) }] : []),
         { label: 'Tidy diagram', action: 'tidy', hint: 'Lay it out left to right, along its connections' },
         { label: 'Select everything', action: 'select-all', shortcut: `${CMD}+A` },
         { label: 'Keyboard shortcuts', action: 'help', shortcut: '?' },

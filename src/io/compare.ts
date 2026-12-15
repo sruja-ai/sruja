@@ -1,5 +1,5 @@
 import type { PackManifest } from '../packs/types.ts'
-import type { Model } from '../model/types.ts'
+import type { Model, ModelEdge, ModelNode } from '../model/types.ts'
 import { packRegistry, packsOfModel } from '../packs/registry.ts'
 import type { Registry } from '../packs/registry.ts'
 import { askedKey, mergeFindings, runRules } from '../rules/engine.ts'
@@ -61,4 +61,84 @@ export function compareDesigns(mine: Model, other: Model, minePacks: readonly Pa
     kept: mineAsked.filter((question) => otherKeys.has(askedKey(question))),
     added: otherAsked.filter((question) => !mineKeys.has(askedKey(question))),
   }
+}
+
+/**
+ * What moved between two versions of one drawing, matched by id (story W.2): the blocks and connections that
+ * came and went, the ones that kept their id and changed their name or their meaning, and the drawings a block
+ * now opens beneath. Where a block sits is not what it means, so a move into a group is nothing here, and
+ * neither is how a connection is drawn.
+ *
+ * This knows nothing of packs or questions: what a change settles is the other review's case, said by
+ * `compareDesigns`, and the two are joined by whoever says the change to someone.
+ */
+export type DesignDiff = {
+  /** Blocks the later version has that the earlier one did not. */
+  blocksAdded: ModelNode[]
+  /** Blocks the earlier version had that the later one does not. */
+  blocksRemoved: ModelNode[]
+  /** Blocks that kept their id and changed their name: one change, not a removal and an addition. */
+  blocksRenamed: { before: ModelNode; after: ModelNode }[]
+  /** Connections the later version has that the earlier one did not. */
+  connectionsAdded: ModelEdge[]
+  /** Connections the earlier version had that the later one does not. */
+  connectionsRemoved: ModelEdge[]
+  /** Connections that kept their id and changed their meaning: a property of theirs, or the few words on them. */
+  connectionsChanged: { before: ModelEdge; after: ModelEdge }[]
+  /** Blocks whose `opens` names a drawing the earlier version opened from nowhere: what is beneath is new. */
+  diagramsBeneathAdded: ModelNode[]
+}
+
+/** The keys a kept connection changed: the properties whose values moved, and `label` when the few words on it moved. How the line is drawn alone is not a change. */
+function changedKeysOf(before: ModelEdge, after: ModelEdge): string[] {
+  const keys = new Set([...Object.keys(before.props), ...Object.keys(after.props)])
+  const changed = [...keys].filter((key) => before.props[key] !== after.props[key])
+  if (before.label !== after.label) changed.push('label')
+  return changed
+}
+
+/** What changed between two versions of one drawing, matched by id. Pure, synchronous, and asked nothing about packs or questions. */
+export function diffDesigns(before: Model, after: Model): DesignDiff {
+  const beforeBlocks = new Map(before.nodes.map((node) => [node.id, node]))
+  const afterBlocks = new Map(after.nodes.map((node) => [node.id, node]))
+  const beforeConnections = new Map(before.edges.map((edge) => [edge.id, edge]))
+  const afterConnections = new Map(after.edges.map((edge) => [edge.id, edge]))
+  const openedBefore = new Set(before.nodes.flatMap((node) => (node.opens === undefined ? [] : [node.opens])))
+  return {
+    blocksAdded: after.nodes.filter((node) => !beforeBlocks.has(node.id)),
+    blocksRemoved: before.nodes.filter((node) => !afterBlocks.has(node.id)),
+    blocksRenamed: after.nodes.flatMap((node) => {
+      const was = beforeBlocks.get(node.id)
+      return was !== undefined && was.name !== node.name ? [{ before: was, after: node }] : []
+    }),
+    connectionsAdded: after.edges.filter((edge) => !beforeConnections.has(edge.id)),
+    connectionsRemoved: before.edges.filter((edge) => !afterConnections.has(edge.id)),
+    connectionsChanged: after.edges.flatMap((edge) => {
+      const was = beforeConnections.get(edge.id)
+      return was !== undefined && changedKeysOf(was, edge).length > 0 ? [{ before: was, after: edge }] : []
+    }),
+    diagramsBeneathAdded: after.nodes.filter((node) => node.opens !== undefined && !openedBefore.has(node.opens)),
+  }
+}
+
+/**
+ * The lines a watcher reads about a change, one change to a line: the blocks first, then the connections, then
+ * the questions the change settles and takes on, then the diagrams beneath. Every line is said — keeping the
+ * list short with a count of the rest is a matter of where it is shown, not of this.
+ */
+export function summarizeChanges(diff: DesignDiff, questions: DesignComparison, names: (id: string) => string): string[] {
+  // The ends of a connection are named as `aboutOf` names them: from the drawing, or else the id itself.
+  const nameOf = (id: string) => names(id) || id
+  const lines: string[] = []
+  for (const node of diff.blocksAdded) lines.push(`+ ${node.name} (${node.type})`)
+  for (const node of diff.blocksRemoved) lines.push(`− ${node.name}`)
+  for (const rename of diff.blocksRenamed) lines.push(`${rename.before.name} → ${rename.after.name}`)
+  for (const connection of diff.connectionsAdded) lines.push(`+ ${nameOf(connection.from)} → ${nameOf(connection.to)}${connection.label ? ` (${connection.label})` : ''}`)
+  for (const connection of diff.connectionsRemoved) lines.push(`− ${nameOf(connection.from)} → ${nameOf(connection.to)}`)
+  for (const change of diff.connectionsChanged) lines.push(`${nameOf(change.after.from)} → ${nameOf(change.after.to)}: ${changedKeysOf(change.before, change.after).join(', ')}`)
+  if (questions.settled.length > 0 || questions.added.length > 0) {
+    lines.push(`${questions.settled.length} settled · ${questions.added.length} new${questions.added[0] ? `: "${questions.added[0].question}"` : ''}`)
+  }
+  for (const node of diff.diagramsBeneathAdded) lines.push(`+ "${node.name} inside"`)
+  return lines
 }

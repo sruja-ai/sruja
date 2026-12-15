@@ -304,6 +304,56 @@ The brief asked for the simplest option, recorded here.
   open a link, and 15 kB needs no compressing. A list of shares, an account, and sending as the diagram
   changes. A link that opens straight into present mode, which story 3.5 asks for, was left out with them
   until 14 December: it is built now, and [the decisions on examples](#canvas) say how.
+- **A team link keeps its versions, and a publish is guarded by the number the browser last saw.** On
+  15 December. The link carries its newest version's number, and every publish appends one document under
+  it, the newest twenty kept and the oldest taken away in the same transaction. The guard rides in
+  `If-Match`, chosen over a timestamp because the browser already knows the number — the link's own
+  answers carry it, and nothing second has to be kept in step. A publish that arrives after a newer one is
+  refused with `409 { error: 'version' }`, and the sheet offers to reload the latest: two tabs publishing
+  at once leave one beaten and told, and nothing quietly lost. A version is read back three ways: the head
+  of the link, which is the number, the day and the note alone; the history, which says who published
+  what, when, and what changed, and never a diagram body; and one version whole.
+- **What changed is said in the browser, at the publish, and the server keeps it as it was sent.**
+  `diffDesigns` matches blocks and connections by id, `compareDesigns` runs the two reviews and says which
+  questions the change settles and which it adds, and `summarizeChanges` says it in lines. The sheet shows
+  the lines before the send, with a note of at most 140 characters above them. The server runs no rules, so
+  it stays a store that guards writes and tells channels: a change to a rule never asks for a change to the
+  service. One gap is accepted for now: a kept connection rewired to join different blocks is not reported,
+  since the id is the connection and only its properties and words are compared — revisit when testers ask.
+- **A version expires when its own publish said, and the history answers on the link's expiry.** Each
+  version document carries the expiry its publish set, and the TTL — which may run a day late — takes it
+  when it comes. The head, the history and one version are refused once the link itself has run out. So the
+  TTL need not be exact: while the link stands, nothing readable is taken.
+- **A publish is told on every channel that is on, until email brings the two-button distinction.** There
+  is one telling and no choice of audience: when email (W.5) is built, telling the watchers and telling the
+  channels come apart, and until then a publish says so everywhere at once. Email is deferred with the
+  owner's leave. The tell goes out after the reply is answered, in a promise nothing waits for, so a slow
+  or dead channel never holds a save; a channel that misses three tells in a row is switched off — the only way
+  back is to remove it and add it again — and one that answers is counted as hearing from the start again.
+- **A watcher's document keeps no channel yet.** It holds the email, the day they joined and the version
+  they last saw — the least a Watching list needs. How a watcher is told waits for W.5, when there is more
+  than one way to tell them and a choice worth recording.
+- **An opened version is a fresh copy, editable from the start.** The app has no read-only mode; the
+  specification's "read only until it is changed" is met by nothing ever being written over: a version
+  opens beside what is here, as a new diagram named for its number, and what is done to the copy reaches
+  neither the link nor any other copy. The bar says the number, the day and the note, and nothing more of
+  the change, because `head` stays small; the summary in full is one press away, in the version list.
+- **The two hook messages are worded where the person reads them.** The sheet says "A hook that misses
+  three times in a row is switched off." — the specification's own sentence about a hook that misses is its
+  prose, not copy to pin, and this repository's wording guard holds the app's words. A host the service
+  will not send to is refused with its reason, and the words are chosen at the one call site that knows the
+  cause — "That is not a webhooks address Sruja may send to. Use the channel's own incoming webhook URL."
+  — so the app's book of reasons is untouched.
+- **The trade taken with the version expiries: a publish restarts the link's 90/30/365 days, and its
+  earlier versions do not all follow.** Each version keeps the expiry its publish set, so on a long-lived
+  link the oldest rows of the history can be tidied by the TTL before the link itself stops. The list stays
+  readable to the end — the endpoints refuse on the link's own expiry — but it may thin out from the oldest
+  first. Accepted (plan decision c): the other way rewrote up to twenty documents at every publish.
+- **Watcher and hook documents carry the expiry their moment's link had.** A publish extends the link's
+  life but not the watcher or channel docs already kept — the same accepted trade as the versions — while
+  every endpoint refuses on the link's own expiry, so nothing readable outlives the link even while the
+  TTL lags a day. Watching again picks up the link's newer expiry; a channel removed and added anew does
+  the same. The TTL policy on the `watchers` and `hooks` collection groups joins the one on `versions`.
 
 ### Files elsewhere
 

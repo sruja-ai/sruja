@@ -2,7 +2,7 @@ import { createServer } from 'node:http'
 import { Storage } from '@google-cloud/storage'
 import { Firestore } from '@google-cloud/firestore'
 import { onThisMachine } from '../../src/io/shareProtocol.ts'
-import { answer } from './service.ts'
+import { answer, watchingList } from './service.ts'
 import type { Env } from './service.ts'
 import { gcsStore } from './gcsStore.ts'
 import { firestoreLimiter } from './firestoreLimiter.ts'
@@ -43,6 +43,24 @@ if (!hashKey && !onlyThisMachine) {
 const googleClientId = process.env.GOOGLE_CLIENT_ID ?? ''
 const session = googleClientId ? sessionDeps(googleClientId) : null
 
+// The poster the chat channels are told with: one JSON post per webhook, five seconds to answer, true on any 2xx.
+// A hang is cut off by the timeout so a dead channel cannot hold a publish's tell — or anything else — up.
+const NOTIFY = {
+  async post(url: string, text: string): Promise<boolean> {
+    try {
+      const back = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+        signal: AbortSignal.timeout(5000),
+      })
+      return back.ok
+    } catch {
+      return false
+    }
+  },
+}
+
 const port = Number(process.env.PORT ?? 8080)
 const env: Omit<Env, 'clientAddress'> = {
   SHARES: gcsStore(new Storage().bucket(bucketName)),
@@ -54,6 +72,8 @@ const env: Omit<Env, 'clientAddress'> = {
   // Without this the owner path never runs: every Authorization is refused.
   verifyFirebase: session?.verifyFirebase,
   RECORDS: shareRecords(new Firestore()),
+  NOTIFY,
+  APP_ORIGIN: process.env.APP_ORIGIN ?? 'https://sruja.ai',
 }
 
 /** On everything the service gives, so nothing it gives is taken for a page. */
@@ -125,6 +145,49 @@ const server = createServer((req, res) => {
           updatedAt: one.updatedAt.toISOString(),
         })),
       })
+      return
+    }
+
+    // Watching: the team links this Firebase user watches, the newest publish first. List fields only; never a
+    // diagram body.
+    if (req.url === '/me/watching') {
+      const cors = corsFor(req)
+      const replyList = (status: number, body: Record<string, unknown>) => {
+        res.statusCode = status
+        for (const [name, value] of Object.entries({ ...keptFromShowing, ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })) {
+          res.setHeader(name, value)
+        }
+        res.end(JSON.stringify(body))
+      }
+      // A browser asks this before it may send Authorization.
+      if (req.method === 'OPTIONS') {
+        res.statusCode = 204
+        for (const [name, value] of Object.entries({
+          ...keptFromShowing,
+          ...cors,
+          'Access-Control-Allow-Methods': 'GET, OPTIONS',
+          'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+          'Access-Control-Max-Age': '86400',
+        })) {
+          res.setHeader(name, value)
+        }
+        res.end()
+        return
+      }
+      if (req.method !== 'GET' || !session) {
+        replyList(404, { error: 'unknown' })
+        return
+      }
+      const request = toRequest(req)
+      const bearer = (request.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
+      const who = bearer ? await session.verifyFirebase(bearer) : null
+      if (!who) {
+        replyList(401, { error: 'word' })
+        return
+      }
+      // The expired and the gone are left out in the list itself, which sorts newest publish first.
+      const watching = env.RECORDS ? await watchingList(env.RECORDS, who.uid, Date.now()) : []
+      replyList(200, { watching })
       return
     }
 

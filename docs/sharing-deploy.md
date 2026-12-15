@@ -8,6 +8,12 @@ is public.
 The service is **serverless**: Cloud Run scales to zero when no one is sharing, and is capped at five
 instances so cost cannot run away.
 
+The parts team links gained on 15 December — versions, watching, and telling a publish to a chat channel —
+need nothing on this page beyond what is already listed. The posts to a channel are ordinary fetches with no
+key of their own; the hosts a channel may sit on are named in the service's code; the TTL that takes a
+link's versions away in time is made by `setup.sh` in step 3. A stack put out before that date gains the
+TTL by running the script once more; it is safe to run again.
+
 ## Owner-only steps
 
 Each step is one command or one setting. Steps 1–3 are a person on Google Cloud; 4–5 are a person on
@@ -205,8 +211,9 @@ SHARE_SERVICE=https://sruja-share-xxxxx-uc.a.run.app BUCKET=sruja-shares-<projec
 
 That script covers `/health`, `/config`, the origin allow-list, the proof of a person, the size cap,
 the rate limit against a spoofed `X-Forwarded-For`, and that the bucket cannot be read without
-credentials. One check is left for a person, in a browser: make a link, open it in a private window,
-bring it up to date, stop it.
+credentials — and, since 15 December, the shapes of the team paths that need no account: a team id, its
+head and its history all say `none` to someone with no sign-in, and a bad token is refused. The team
+checks that need a signed-in person are listed at the end of the script's output.
 
 ## What the deploy workflow needs
 

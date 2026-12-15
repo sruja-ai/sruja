@@ -11,6 +11,9 @@ export const EDIT_HEADER = 'X-Sruja-Edit'
 /** Carries what proves, where the service asks for it, that a person asked for a share to be kept. */
 export const PROOF_HEADER = 'X-Sruja-Proof'
 
+/** Carries the version of a team link a page last saw, so a publish that saw an older one is refused, not silently lost. */
+export const VERSION_HEADER = 'If-Match'
+
 /** The name of a share: sixteen characters, written with the sixty-four a link gives no meaning to. */
 export const SHARE_ID = /^[A-Za-z0-9_-]{16}$/
 
