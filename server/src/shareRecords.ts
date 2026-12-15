@@ -1,5 +1,5 @@
 import type { Firestore, Timestamp } from '@google-cloud/firestore'
-import type { ShareMode, ShareRecord, ShareSummary, ShareStore, TeamVersion } from './records.ts'
+import type { ShareMode, ShareRecord, ShareSummary, ShareStore, TeamVersion, Watcher } from './records.ts'
 
 /*
  * `shares/{id}` is what the service knows about a share that is more than sealed bytes: who owns it, whether it is a
@@ -12,6 +12,10 @@ import type { ShareMode, ShareRecord, ShareSummary, ShareStore, TeamVersion } fr
  *
  * Each publish of a team link is a version document at `shares/{id}/versions/{n}`. The link doc keeps the newest
  * version's number, note, summary and time, so the head can be answered without reading the history back.
+ *
+ * A person who watches a team link has a doc at `shares/{id}/watchers/{uid}`, with the day they started and the
+ * newest version they have opened. `watchingFor` asks across every link's watchers at once, with a collection-group
+ * query.
  *
  * `expiresAt` is written as a Timestamp — a string is ignored by the TTL policy and the document would stay forever.
  * The policy watches `expiresAt` on collection `shares` (see `setup.sh`).
@@ -58,6 +62,7 @@ export function shareRecords(db: Firestore | ShareDb): ShareStore {
   const dbr = db as ShareDb
   const at = (id: string) => dbr.collection(COLLECTION).doc(id)
   const versionsAt = (id: string) => dbr.collection(`${COLLECTION}/${id}/versions`)
+  const watchersAt = (id: string) => dbr.collection(`${COLLECTION}/${id}/watchers`)
   const readVersions = async (id: string): Promise<TeamVersion[]> => {
     const asked = await versionsAt(id).get()
     return asked.docs.map((one) => fromVersionData(one.data())).sort((a, b) => a.n - b.n)
@@ -98,6 +103,32 @@ export function shareRecords(db: Firestore | ShareDb): ShareStore {
         await versionsAt(id).doc(String(one.n)).delete()
       }
       await at(id).delete()
+    },
+    async watchers(id) {
+      const asked = await watchersAt(id).get()
+      return asked.docs.map((one) => fromWatcherData(one.data()))
+    },
+    async watch(id, watcher) {
+      const doc = watchersAt(id).doc(watcher.uid)
+      const kept = await doc.get()
+      // Watching again does not restart the clock: the day they first watched stands.
+      const since = kept.exists ? when((kept.data?.() ?? {}).since) : watcher.since
+      await doc.set(toWatcherData({ ...watcher, since }))
+    },
+    async unwatch(id, uid) {
+      await watchersAt(id).doc(uid).delete()
+    },
+    async setLastSeen(id, uid, version) {
+      const doc = watchersAt(id).doc(uid)
+      const kept = await doc.get()
+      // Someone who does not watch the link leaves nothing behind.
+      if (!kept.exists) return
+      const data = kept.data?.() ?? {}
+      await doc.set({ uid: String(data.uid ?? uid), email: String(data.email ?? ''), since: when(data.since), lastSeenVersion: version })
+    },
+    async watchingFor(uid) {
+      const asked = await dbr.collectionGroup('watchers').where('uid', '==', uid).get()
+      return asked.docs.map((one) => ({ id: one.ref.parent.parent.id, watcher: fromWatcherData(one.data()) }))
     },
   }
 }
@@ -170,6 +201,24 @@ function fromVersionData(data: Record<string, unknown>): TeamVersion {
   }
 }
 
+function toWatcherData(watcher: Watcher): Record<string, unknown> {
+  return {
+    uid: watcher.uid,
+    email: watcher.email,
+    since: watcher.since,
+    lastSeenVersion: watcher.lastSeenVersion,
+  }
+}
+
+function fromWatcherData(data: Record<string, unknown>): Watcher {
+  return {
+    uid: String(data.uid ?? ''),
+    email: String(data.email ?? ''),
+    since: when(data.since),
+    lastSeenVersion: Number(data.lastSeenVersion ?? 0),
+  }
+}
+
 function summaryOf(id: string, data: Record<string, unknown>): ShareSummary {
   const full = fromData(id, data)
   return {
@@ -195,4 +244,4 @@ function when(value: unknown): Date {
   return Number.isNaN(at.getTime()) ? new Date(0) : at
 }
 
-export type { ShareMode, ShareRecord, ShareSummary, ShareStore, TeamVersion, Timestamp }
+export type { ShareMode, ShareRecord, ShareSummary, ShareStore, TeamVersion, Watcher, Timestamp }

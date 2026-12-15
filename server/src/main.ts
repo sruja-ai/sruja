@@ -2,7 +2,7 @@ import { createServer } from 'node:http'
 import { Storage } from '@google-cloud/storage'
 import { Firestore } from '@google-cloud/firestore'
 import { onThisMachine } from '../../src/io/shareProtocol.ts'
-import { answer } from './service.ts'
+import { answer, watchingList } from './service.ts'
 import type { Env } from './service.ts'
 import { gcsStore } from './gcsStore.ts'
 import { firestoreLimiter } from './firestoreLimiter.ts'
@@ -125,6 +125,49 @@ const server = createServer((req, res) => {
           updatedAt: one.updatedAt.toISOString(),
         })),
       })
+      return
+    }
+
+    // Watching: the team links this Firebase user watches, the newest publish first. List fields only; never a
+    // diagram body.
+    if (req.url === '/me/watching') {
+      const cors = corsFor(req)
+      const replyList = (status: number, body: Record<string, unknown>) => {
+        res.statusCode = status
+        for (const [name, value] of Object.entries({ ...keptFromShowing, ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })) {
+          res.setHeader(name, value)
+        }
+        res.end(JSON.stringify(body))
+      }
+      // A browser asks this before it may send Authorization.
+      if (req.method === 'OPTIONS') {
+        res.statusCode = 204
+        for (const [name, value] of Object.entries({
+          ...keptFromShowing,
+          ...cors,
+          'Access-Control-Allow-Methods': 'GET, OPTIONS',
+          'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+          'Access-Control-Max-Age': '86400',
+        })) {
+          res.setHeader(name, value)
+        }
+        res.end()
+        return
+      }
+      if (req.method !== 'GET' || !session) {
+        replyList(404, { error: 'unknown' })
+        return
+      }
+      const request = toRequest(req)
+      const bearer = (request.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
+      const who = bearer ? await session.verifyFirebase(bearer) : null
+      if (!who) {
+        replyList(401, { error: 'word' })
+        return
+      }
+      // The expired and the gone are left out in the list itself, which sorts newest publish first.
+      const watching = env.RECORDS ? await watchingList(env.RECORDS, who.uid, Date.now()) : []
+      replyList(200, { watching })
       return
     }
 

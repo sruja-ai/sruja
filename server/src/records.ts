@@ -37,6 +37,9 @@ export type ShareRecord = {
 /** One published version of a team link, kept at `shares/{id}/versions/{n}`. */
 export type TeamVersion = { n: number; diagramJson: string; note: string; summary: string; publishedAt: Date; publishedBy: string; expiresAt: Date }
 
+/** One person watching a team link, kept at `shares/{id}/watchers/{uid}`. */
+export type Watcher = { uid: string; email: string; since: Date; lastSeenVersion: number }
+
 /** What My links needs: names, titles, times and modes — never the diagram body. */
 export type ShareSummary = Pick<ShareRecord, 'id' | 'ownerUid' | 'mode' | 'title' | 'teamDomain' | 'days' | 'createdAt' | 'updatedAt' | 'expiresAt'>
 
@@ -52,4 +55,14 @@ export type ShareStore = {
   appendVersion(id: string, version: TeamVersion, keep: number): Promise<void>
   /** Removes a team link and its whole version history. Team links stop through this, never plain `delete`. */
   deleteTeam(id: string): Promise<void>
+  /** Every person watching a team link. */
+  watchers(id: string): Promise<Watcher[]>
+  /** One person starts watching a link, or watches again without their first `since` being lost. */
+  watch(id: string, watcher: Watcher): Promise<void>
+  /** One person stops watching. */
+  unwatch(id: string, uid: string): Promise<void>
+  /** The watcher has opened the link up to this version. Nothing happens for someone who does not watch. */
+  setLastSeen(id: string, uid: string, version: number): Promise<void>
+  /** Every link this person watches, each named by its share's id. */
+  watchingFor(uid: string): Promise<{ id: string; watcher: Watcher }[]>
 }

@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeShareService } from '../../src/testing/shareService.ts'
 import { VERSION_HEADER } from '../../src/io/shareProtocol.ts'
-import { answer, signInIsFresh } from './service.ts'
+import { answer, signInIsFresh, watchingList } from './service.ts'
 import type { Env } from './service.ts'
-import type { ShareRecord, TeamVersion } from './records.ts'
+import type { ShareRecord, TeamVersion, Watcher } from './records.ts'
 
 /*
  * The service is tried out on a bucket that is a map (testing/shareService.ts), the way a browser tries it: with
@@ -683,6 +683,7 @@ describe('a team link', () => {
   }
   const records = new Map<string, ShareRecord>()
   const versionDocs = new Map<string, TeamVersion[]>()
+  const watcherDocs = new Map<string, Watcher>()
   const store = {
     async get(id: string) {
       return records.get(id) ?? null
@@ -705,6 +706,26 @@ describe('a team link', () => {
     async deleteTeam(id: string) {
       versionDocs.delete(id)
       records.delete(id)
+    },
+    async watchers(id: string) {
+      return [...watcherDocs.entries()].filter(([key]) => key.startsWith(`${id}/`)).map(([, one]) => ({ ...one }))
+    },
+    async watch(id: string, watcher: Watcher) {
+      const key = `${id}/${watcher.uid}`
+      const kept = watcherDocs.get(key)
+      watcherDocs.set(key, { ...watcher, since: kept?.since ?? watcher.since })
+    },
+    async unwatch(id: string, uid: string) {
+      watcherDocs.delete(`${id}/${uid}`)
+    },
+    async setLastSeen(id: string, uid: string, version: number) {
+      const kept = watcherDocs.get(`${id}/${uid}`)
+      if (kept) watcherDocs.set(`${id}/${uid}`, { ...kept, lastSeenVersion: version })
+    },
+    async watchingFor(uid: string) {
+      return [...watcherDocs.entries()]
+        .filter(([, one]) => one.uid === uid)
+        .map(([key, one]) => ({ id: key.split('/')[0]!, watcher: { ...one } }))
     },
   }
   const as = (over: Partial<typeof who> = {}): Env => ({
@@ -960,6 +981,114 @@ describe('a team link', () => {
     const one = await teamPut(null, as(), 'GET', `${id}/versions/1`)
     expect(one.status).toBe(404)
     expect(await one.json()).toEqual({ error: 'none' })
+
+    const watch = await teamPut(null, as({ uid: 'user-2' }), 'PUT', `${id}/watch`)
+    expect(watch.status).toBe(404)
+    expect(await watch.json()).toEqual({ error: 'none' })
+
+    const stop = await teamPut(null, as({ uid: 'user-2' }), 'DELETE', `${id}/watch`)
+    expect(stop.status).toBe(404)
+    expect(await stop.json()).toEqual({ error: 'none' })
+  })
+
+  it('a teammate may watch and stop', async () => {
+    const id = 'teamwatch0000001'
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] } }, as(), 'PUT', id)
+
+    const watch = await teamPut(null, as({ uid: 'user-2', email: 'mate@example.com' }), 'PUT', `${id}/watch`)
+    expect(watch.status).toBe(200)
+    expect(await watch.json()).toEqual({ watching: true })
+    // The teammate watches having seen the version there is now; the owner's own watcher sits beside it.
+    expect((await store.watchers(id)).find((one) => one.uid === 'user-2')).toEqual({
+      uid: 'user-2',
+      email: 'mate@example.com',
+      since: new Date(made),
+      lastSeenVersion: 1,
+    })
+
+    const stop = await teamPut(null, as({ uid: 'user-2', email: 'mate@example.com' }), 'DELETE', `${id}/watch`)
+    expect(stop.status).toBe(204)
+    expect((await store.watchers(id)).some((one) => one.uid === 'user-2')).toBe(false)
+  })
+
+  it('another Workspace cannot watch', async () => {
+    const id = 'teamwatchref0001'
+    await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
+
+    const other = await teamPut(null, as({ uid: 'user-2', hd: 'other.example' }), 'PUT', `${id}/watch`)
+    expect(other.status).toBe(403)
+    expect(await other.json()).toEqual({ error: 'team' })
+
+    const personal = await teamPut(null, as({ uid: 'user-2', hd: undefined }), 'PUT', `${id}/watch`)
+    expect(personal.status).toBe(403)
+    expect(await personal.json()).toEqual({ error: 'team' })
+
+    const stale = await teamPut(null, as({ uid: 'user-2', authTime: Math.floor((made - 8 * DAY) / 1000) }), 'PUT', `${id}/watch`)
+    expect(stale.status).toBe(401)
+    expect(await stale.json()).toEqual({ error: 'word' })
+
+    // Stopping is refused the same way, and nothing was kept of any of these tries.
+    expect((await teamPut(null, as({ uid: 'user-2', hd: 'other.example' }), 'DELETE', `${id}/watch`)).status).toBe(403)
+    expect((await store.watchers(id)).some((one) => one.uid === 'user-2')).toBe(false)
+  })
+
+  it('the owner watches from the start and may stop', async () => {
+    const id = 'teamownwatch0001'
+    await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
+
+    expect(await store.watchers(id)).toEqual([{ uid: 'user-1', email: 'maker@example.com', since: new Date(made), lastSeenVersion: 1 }])
+
+    const stop = await teamPut(null, as(), 'DELETE', `${id}/watch`)
+    expect(stop.status).toBe(204)
+    expect(await store.watchers(id)).toEqual([])
+
+    // Publishing after stopping does not put the owner back.
+    await teamPut({ title: 'Checkout', diagram: { name: 'second' } }, as(), 'PUT', id, { [VERSION_HEADER]: '1' })
+    expect(await store.watchers(id)).toEqual([])
+  })
+
+  it('opening the link sets lastSeenVersion', async () => {
+    const id = 'teamopenseen0001'
+    const mate = async () => (await store.watchers(id)).find((one) => one.uid === 'user-2')
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] } }, as(), 'PUT', id)
+    await teamPut(null, as({ uid: 'user-2', email: 'mate@example.com' }), 'PUT', `${id}/watch`)
+    expect(await mate()).toMatchObject({ uid: 'user-2', lastSeenVersion: 1 })
+
+    await teamPut({ title: 'Checkout', diagram: { name: 'second' } }, as(), 'PUT', id, { [VERSION_HEADER]: '1' })
+    // A publish alone says nothing about what the teammate has seen.
+    expect(await mate()).toMatchObject({ uid: 'user-2', lastSeenVersion: 1 })
+
+    await teamPut(null, as({ uid: 'user-2', email: 'mate@example.com' }), 'GET', id)
+    expect(await mate()).toMatchObject({ uid: 'user-2', lastSeenVersion: 2 })
+  })
+
+  it('me/watching lists watched links with the unseen parts', async () => {
+    const id = 'teamwatchlist001'
+    const older = 'teamwatcholder01'
+    const reader = { uid: 'user-3', email: 'reader@example.com' }
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] } }, as(), 'PUT', id)
+    await teamPut(null, as(reader), 'PUT', `${id}/watch`)
+    const note = 'Payments now writes to the outbox'
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] }, note }, as(), 'PUT', id, { [VERSION_HEADER]: '1' })
+
+    // A second link the teammate watches, published before the first one.
+    await teamPut({ title: 'Older', diagram: { blocks: [] } }, as(), 'PUT', older)
+    await teamPut(null, as(reader), 'PUT', `${older}/watch`)
+    records.set(older, { ...records.get(older)!, publishedAt: new Date(made - 60 * 1000) })
+
+    const rows = await watchingList(store, reader.uid, MADE)
+    expect(rows.map((one) => one.id)).toEqual([id, older])
+    expect(rows[0]).toEqual({ id, title: 'Checkout', latestVersion: 2, lastSeenVersion: 1, note, publishedAt: new Date(made).toISOString() })
+
+    // Opening the link counts the newest version as seen.
+    await teamPut(null, as(reader), 'GET', id)
+    expect((await watchingList(store, reader.uid, MADE))[0]).toMatchObject({ id, lastSeenVersion: 2 })
+
+    // A link whose time ran out is not listed, and one that is gone is not either.
+    records.set(id, { ...records.get(id)!, expiresAt: new Date(MADE - 1000) })
+    expect((await watchingList(store, reader.uid, MADE)).map((one) => one.id)).toEqual([older])
+    records.delete(older)
+    expect(await watchingList(store, reader.uid, MADE)).toEqual([])
   })
 })
 
@@ -986,6 +1115,15 @@ describe('a team id and a sealed id cannot replace each other', () => {
     async appendVersion() {},
     async deleteTeam(id: string) {
       records.delete(id)
+    },
+    async watchers() {
+      return []
+    },
+    async watch() {},
+    async unwatch() {},
+    async setLastSeen() {},
+    async watchingFor() {
+      return []
     },
   }
   const asTeam = (): Env => ({

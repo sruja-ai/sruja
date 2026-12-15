@@ -290,4 +290,52 @@ describe('share records against a fake db', () => {
     expect(back?.summary).toBe('Checkout: one look')
     expect(back?.publishedAt).toEqual(publishedAt)
   })
+
+  it('watching again keeps the first since and the newest last seen', async () => {
+    const store = shareRecords(aFakeDb())
+    const id = 'team-1'
+    await store.watch(id, { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1 })
+
+    await store.watch(id, { uid: 'user-2', email: 'mate@example.com', since: new Date(MADE.getTime() + 5000), lastSeenVersion: 3 })
+    const kept = await store.watchers(id)
+
+    expect(kept).toEqual([{ uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 3 }])
+  })
+
+  it('unwatch takes the watcher away, and says nothing when they were already gone', async () => {
+    const store = shareRecords(aFakeDb())
+    const id = 'team-1'
+    await store.watch(id, { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1 })
+
+    await store.unwatch(id, 'user-2')
+    expect(await store.watchers(id)).toEqual([])
+
+    await store.unwatch(id, 'user-2')
+    expect(await store.watchers(id)).toEqual([])
+  })
+
+  it('last seen moves the watcher, and says nothing for a stranger', async () => {
+    const store = shareRecords(aFakeDb())
+    const id = 'team-1'
+    await store.watch(id, { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1 })
+
+    // Someone who does not watch the link leaves nothing behind and changes nothing.
+    await store.setLastSeen(id, 'user-9', 9)
+    expect(await store.watchers(id)).toEqual([{ uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1 }])
+
+    await store.setLastSeen(id, 'user-2', 4)
+    expect(await store.watchers(id)).toEqual([{ uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 4 }])
+  })
+
+  it('watchingFor finds the watches of one person, each with its share\u2019s id', async () => {
+    const store = shareRecords(aFakeDb())
+    await store.watch('team-1', { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1 })
+    await store.watch('team-2', { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 2 })
+    await store.watch('team-1', { uid: 'user-9', email: 'other@example.com', since: MADE, lastSeenVersion: 5 })
+
+    const mine = await store.watchingFor('user-2')
+
+    expect(mine.map((one) => one.id).sort()).toEqual(['team-1', 'team-2'])
+    expect(mine.every((one) => one.watcher.uid === 'user-2')).toBe(true)
+  })
 })

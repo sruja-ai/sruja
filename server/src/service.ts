@@ -148,8 +148,27 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
     })
   }
 
-  // `watch` and `hooks` arrive with the tasks that build them. Until then their paths — and any method but a get on
-  // the paths above — are paths that are not there.
+  // Watching and stopping a team link: any teammate of the link's Workspace may, not only the owner. The same three
+  // answers the read routes above give: a link that is not there or has run its time, a sign-in that is not one,
+  // and a Workspace that is not the link's.
+  if (sub === 'watch' && (request.method === 'PUT' || request.method === 'DELETE')) {
+    if (!record || record.mode !== 'team') return reply(404, allowed, { error: 'none' })
+    // TTL can take a day to run, so an expired team link is refused here as well.
+    if (gone) return reply(404, allowed, { error: 'none' })
+    const who = await signInForTeam(request, env, now())
+    if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
+    if (who.hd !== record.teamDomain) return reply(403, allowed, { error: 'team' })
+    if (request.method === 'PUT') {
+      // A watcher starts out having seen the version there is now.
+      await env.RECORDS!.watch(name, { uid: who.uid, email: who.email ?? '', since: new Date(now()), lastSeenVersion: record.version ?? 1 })
+      return reply(200, allowed, { watching: true })
+    }
+    await env.RECORDS!.unwatch(name, who.uid)
+    return reply(204, allowed)
+  }
+
+  // `hooks` arrives with the task that builds it. Until then its path — and any method but a get on the paths
+  // above — is a path that is not there.
   if (sub !== undefined || old !== null) return reply(404, allowed, { error: 'unknown' })
 
   if (request.method === 'GET' && isTeam && record) {
@@ -165,6 +184,8 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
     } catch {
       return reply(503, allowed, { error: 'unknown' })
     }
+    // Opening the link counts the newest version as seen. The store says nothing for someone who does not watch it.
+    await env.RECORDS!.setLastSeen(name, who.uid, record.version ?? 1)
     return reply(200, allowed, {
       diagram,
       expiresAt: record.expiresAt.toISOString(),
@@ -480,7 +501,39 @@ async function putTeam(
   })
   // A version stops with its link: it is given the same expiry, so a stopped link never leaves versions behind.
   await env.RECORDS.appendVersion(name, { n: version, diagramJson, note, summary, publishedAt, publishedBy: who.email ?? '', expiresAt }, 20)
+  // The maker watches their own link from the first publish, and every publish of their own counts as seen at once.
+  // After they stop watching, the last-seen write says nothing, so a publish does not put them back.
+  if (!existing) {
+    await env.RECORDS.watch(name, { uid: who.uid, email: who.email ?? '', since: publishedAt, lastSeenVersion: version })
+  }
+  await env.RECORDS.setLastSeen(name, who.uid, version)
   return reply(existing ? 200 : 201, allowed, { id: name, expiresAt: expiresAt.toISOString(), mode: 'team', version })
+}
+
+/** One row of the Watching list: what a watcher needs, and never a diagram body. */
+export type WatchingRow = { id: string; title: string; latestVersion: number; lastSeenVersion: number; note: string; publishedAt: string }
+
+/**
+ * The list behind `GET /me/watching`: every live team link this person watches, the newest publish first. A watcher
+ * doc can outlive its link for a while — a link that is gone, one that is not a team link, and one whose time ran
+ * out are all left out.
+ */
+export async function watchingList(records: ShareStore, uid: string, at: number): Promise<WatchingRow[]> {
+  const rows: WatchingRow[] = []
+  for (const one of await records.watchingFor(uid)) {
+    const record = await records.get(one.id)
+    if (!record || record.mode !== 'team' || record.expiresAt.getTime() <= at) continue
+    rows.push({
+      id: one.id,
+      title: record.title,
+      latestVersion: record.version ?? 1,
+      lastSeenVersion: one.watcher.lastSeenVersion,
+      note: record.note ?? '',
+      publishedAt: record.publishedAt?.toISOString() ?? '',
+    })
+  }
+  // ISO times read in order as text, so the newest publish comes first.
+  return rows.sort((a, b) => (a.publishedAt > b.publishedAt ? -1 : a.publishedAt < b.publishedAt ? 1 : 0))
 }
 
 /** The word as it is kept: its digest, which cannot be read back into the word. */
