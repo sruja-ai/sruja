@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as importExport from '../io/importExport.ts'
 import { core } from '../packs/core/manifest.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { downloadReviewStats, observeModel, resetResolved, resolvedOf, reviewStatsOf, statsOfDiagram } from './reviewStats.ts'
+import { createDiagramsState, useDiagrams } from './diagrams.ts'
+import { useDiagram } from './store.ts'
+import { arrivingDiagram, downloadReviewStats, observeModel, observeOpenDiagram, resetResolved, resolvedOf, reviewStatsOf, statsOfDiagram } from './reviewStats.ts'
 
 /** One instance of one service, called from outside: the review asks about it, at one question at least. */
 const oneInstance = () => model([node('visitor', 'user'), node('api', 'service')], [edge('visitor', 'api')])
@@ -58,6 +60,36 @@ describe('a question settled by a change', () => {
 
     expect(resolvedOf('d1')).toBe(1)
     expect(resolvedOf('d2')).toBe(0)
+  })
+
+  it('counts a switch as the arriving diagram own first change, and says nothing of the one left', () => {
+    resetResolved()
+    const stop = observeOpenDiagram(() => useDiagrams.getState().id)
+    try {
+      // Diagram one is open, and its question has been seen.
+      useDiagrams.setState(createDiagramsState(), true)
+      useDiagrams.getState().adopt({ id: 'd1', name: 'One', viewport: null, listing: [] })
+      useDiagram.setState({ model: oneInstance(), packs: [core] })
+      expect(resolvedOf('d1')).toBe(0)
+
+      // A switch says which diagram arrives before its model is put in place: its first change is
+      // its own, and the diagram left keeps its counts.
+      arrivingDiagram('d2')
+      useDiagram.setState({ model: twoInstances(), packs: [core] })
+      useDiagrams.setState(createDiagramsState(), true)
+      useDiagrams.getState().adopt({ id: 'd2', name: 'Two', viewport: null, listing: [] })
+
+      expect(resolvedOf('d1')).toBe(0)
+      expect(resolvedOf('d2')).toBe(0)
+
+      // Diagram two goes on being followed: a change of its own settles its own question.
+      useDiagram.setState({ model: model([node('visitor', 'user'), node('api', 'service', { instances: 2, access: 'account' })], [edge('visitor', 'api')]), packs: [core] })
+
+      expect(resolvedOf('d2')).toBe(1)
+      expect(resolvedOf('d1')).toBe(0)
+    } finally {
+      stop()
+    }
   })
 })
 

@@ -70,8 +70,8 @@ export function App() {
   // switched by hand (the panel state).
   useEffect(() => useUi.getState().followPhone(phone), [phone])
   // The review's counts (More, under Advanced) are read from the diagram's every change, so they are there
-  // whether or not the page is ever opened.
-  useEffect(observeOpenDiagram, [])
+  // whether or not the page is ever opened. Which diagram a change belongs to is read fresh each time.
+  useEffect(() => observeOpenDiagram(() => useDiagrams.getState().id), [])
 
   useEffect(() => {
     let live = true

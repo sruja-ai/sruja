@@ -4,7 +4,6 @@ import type { Model } from '../model/types.ts'
 import type { StoredDiagram } from '../io/storage.ts'
 import { downloadBlob } from '../io/importExport.ts'
 import { useDiagram } from './store.ts'
-import { useDiagrams } from './diagrams.ts'
 
 /*
  * What the review has cost, counted in this browser and sent nowhere: how many questions it raised,
@@ -87,10 +86,20 @@ export function downloadReviewStats(diagrams: readonly StoredDiagram[], packsOf:
   downloadBlob(new Blob([`${JSON.stringify(said, null, 2)}\n`], { type: 'application/json' }), `review-stats-${stamp}.json`)
 }
 
-/** Reads the open diagram's every change, from the moment this is called: this is what counts what a change settles. */
-export function observeOpenDiagram(): () => void {
+/** The diagram said to arrive next, whose first change is its own however the two stores stand while it lands. */
+let arriving: string | null = null
+
+/** Says which diagram is about to be put on screen, so the change that brings it is counted as its own and not as the open diagram's settling. */
+export function arrivingDiagram(id: string): void {
+  arriving = id
+}
+
+/** Reads the open diagram's every change, from the moment this is called: this is what counts what a change settles. The id of the open diagram is read fresh for every change, and one said to arrive is believed. */
+export function observeOpenDiagram(idOf: () => string): () => void {
   return useDiagram.subscribe((state, before) => {
     if (state.model === before.model) return
-    observeModel(useDiagrams.getState().id, state.model, state.packs)
+    const id = arriving ?? idOf()
+    arriving = null
+    observeModel(id, state.model, state.packs)
   })
 }

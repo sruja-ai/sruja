@@ -46,6 +46,15 @@ describe('a drawing from a Mermaid flowchart', () => {
     expect(built.model.nodes.map((n) => `${n.name}:${n.type}`)).toEqual(['Redis:cache', 'Rate limiter:service', 'plain:service', 'Twilio (SMS):externalSystem'])
   })
 
+  it('reads the shapes drawn of two marks, and leaves none of them on the name', () => {
+    // A cylinder is how a store is drawn, a stadium how a service is: the shapes teams use most.
+    const built = systemFromMermaid(['flowchart TD', '  db[(Postgres)]', '  api([Orders API])', '  start((Begin))', '  sub[[Orders backend]]'].join('\n'), [core])
+
+    expect(built.ok).toBe(true)
+    if (!built.ok) return
+    expect(built.model.nodes.map((n) => `${n.name}:${n.type}`)).toEqual(['Postgres:database', 'Orders API:service', 'Begin:service', 'Orders backend:service'])
+  })
+
   it('writes what an arrow says on the connection', () => {
     const built = systemFromMermaid(['flowchart TD', '  a[Orders API]', '  b[Orders DB]', '  a -->|reads and writes| b'].join('\n'), [core])
 

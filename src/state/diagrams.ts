@@ -35,6 +35,7 @@ import { emptyModel } from '../model/defaults.ts'
 import type { Model } from '../model/types.ts'
 import { useDiagram } from './store.ts'
 import { tellOverlapping } from './overlaps.ts'
+import { arrivingDiagram } from './reviewStats.ts'
 import { keptUndo } from './undoKeeper.ts'
 import { useUi } from './ui.ts'
 
@@ -211,6 +212,8 @@ export function createDiagramsState(): DiagramsState {
     // same ids: it would open with blocks lit that nobody chose there, and clicks would go into its scenario.
     useUi.getState().setStep(null)
     useUi.getState().setRecording(false)
+    // Said before the model lands, so the change that brings it is counted as this diagram's own.
+    arrivingDiagram(diagram.id)
     await useDiagram.getState().open(model, keptUndo(diagram.id))
     const ui = useUi.getState()
     // Going back to the block that opened another diagram lands on it, chosen, so its properties open as they do for any block chosen.

@@ -12,8 +12,16 @@ import type { Model, ModelEdge, ModelNode } from './types.ts'
  * chart from a page that says other things too still gives what it has.
  */
 
-/** One box: an id, and a label in the marks it is wrapped in — square, round or curly — or nothing but the id. */
-const BOX = /^([A-Za-z0-9_-]+)\s*(?:\[\s*"?(.*?)"?\s*\]|\(\s*"?(.*?)"?\s*\)|\{\s*"?(.*?)"?\s*\})?$/
+/** The marks a box may be drawn with, longest first, so the shapes of two marks are read before the shapes of one. */
+const MARKS: readonly (readonly [string, string])[] = [
+  ['[(', ')]'],
+  ['([', '])'],
+  ['((', '))'],
+  ['[[', ']]'],
+  ['[', ']'],
+  ['(', ')'],
+  ['{', '}'],
+]
 
 /** The lines that say nothing about shapes or links. */
 const NOT_OURS = /^(flowchart|graph)\b|^end\s*$|^subgraph\b|^classDef\b|^class\b|^style\b|^linkStyle\b|^click\b|^direction\b/i
@@ -54,10 +62,22 @@ function lineOf(raw: string): Said {
 }
 
 function boxOf(segment: string): { id: string; label?: string } | undefined {
-  const said = BOX.exec(segment.trim())
+  const said = /^([A-Za-z0-9_-]+)\s*(.*)$/.exec(segment.trim())
   if (!said) return undefined
-  const label = said[2] ?? said[3] ?? said[4] ?? said[5]
-  return { id: said[1]!, label: label?.trim() || undefined }
+  const id = said[1]!
+  const wrapped = said[2] ?? ''
+  if (wrapped === '') return { id }
+  for (const [open, close] of MARKS) {
+    if (wrapped.startsWith(open) && wrapped.endsWith(close)) {
+      const label = wrapped
+        .slice(open.length, wrapped.length - close.length)
+        .trim()
+        .replace(/^"(.*)"$/s, '$1')
+        .trim()
+      return { id, label: label || undefined }
+    }
+  }
+  return undefined
 }
 
 /** What the whole text says: each box in the order it is first said, and each arrow between them. */
