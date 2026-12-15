@@ -1,6 +1,6 @@
-# Non-blocking WebKit smoke check: runs after pushes to main (and on demand) so WebKit install/runs
-# never slow down or block pull requests or site publishing.
-name: WebKit smoke
+# Non-blocking WebKit & Firefox smoke checks: run after pushes to main (and on demand) so browser
+# install mirrors never slow down or block pull requests or site publishing.
+name: Browser smoke
 
 on:
   push:
@@ -11,9 +11,14 @@ permissions:
   contents: read
 
 jobs:
-  webkit:
+  smoke:
+    name: ${{ matrix.browser }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [webkit, firefox]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -28,12 +33,12 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-webkit-${{ steps.pw.outputs.version }}
+          key: ${{ runner.os }}-playwright-${{ matrix.browser }}-${{ steps.pw.outputs.version }}
       - run: |
           if [ "${{ steps.pw-cache.outputs.cache-hit }}" = "true" ]; then
-            npx playwright install-deps webkit
+            npx playwright install-deps "${{ matrix.browser }}"
           else
-            npx playwright install --with-deps webkit
+            npx playwright install --with-deps "${{ matrix.browser }}"
           fi
       - run: npm run build
-      - run: npm run smoke:webkit
+      - run: npm run "smoke:${{ matrix.browser }}"
