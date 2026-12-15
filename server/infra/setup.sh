@@ -79,7 +79,7 @@ JSON
 gcloud storage buckets update "gs://${BUCKET}" --project="${PROJECT_ID}" --lifecycle-file="${lifecycle}"
 rm -f "${lifecycle}"
 
-say "Firestore in Native mode, with a TTL on uploadCounts.expireAt, shares.expiresAt and versions.expiresAt"
+say "Firestore in Native mode, with a TTL on uploadCounts.expireAt, shares.expiresAt, versions.expiresAt, watchers.expiresAt and hooks.expiresAt"
 if gcloud firestore databases describe --database='(default)' --project="${PROJECT_ID}" >/dev/null 2>&1; then
   echo "already there"
 else
@@ -102,6 +102,19 @@ gcloud firestore fields ttls update expiresAt \
 # history goes away with it. The versions live under the link's document, hence the collection group.
 gcloud firestore fields ttls update expiresAt \
   --collection-group=versions \
+  --enable-ttl \
+  --project="${PROJECT_ID}" \
+  --async || true
+# A watcher doc carries the expiry its link had at the moment they watched, and a channel doc the expiry its link
+# had when it was added — a publish extends the link, not the docs already kept. Both live under the link's
+# document, hence the collection group; the endpoints refuse on the link's own expiry while the TTL lags.
+gcloud firestore fields ttls update expiresAt \
+  --collection-group=watchers \
+  --enable-ttl \
+  --project="${PROJECT_ID}" \
+  --async || true
+gcloud firestore fields ttls update expiresAt \
+  --collection-group=hooks \
   --enable-ttl \
   --project="${PROJECT_ID}" \
   --async || true

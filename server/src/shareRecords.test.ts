@@ -12,6 +12,8 @@ const on = process.env.FIRESTORE_EMULATOR_HOST !== undefined
 const noted = on ? 'against the emulator' : 'skipped: FIRESTORE_EMULATOR_HOST is not set'
 
 const MADE = new Date(Date.UTC(2026, 11, 12, 9, 30))
+/** The expiry a watcher or a channel is given: the life its link had at the moment it was made. */
+const LINK_EXPIRES = new Date(MADE.getTime() + 90 * 24 * 60 * 60 * 1000)
 
 function aShare(over: Partial<Omit<ShareRecord, 'id'>> = {}): Omit<ShareRecord, 'id'> {
   return {
@@ -138,6 +140,7 @@ function aHook(n: number): Hook {
     failures: 0,
     disabled: false,
     createdAt: new Date(MADE.getTime() + n * 1000),
+    expiresAt: LINK_EXPIRES,
   }
 }
 
@@ -288,8 +291,8 @@ describe('share records against a fake db', () => {
     const store = shareRecords(aFakeDb())
     const id = 'team-1'
     await store.put(id, aShare({ mode: 'team', teamDomain: 'example.com' }))
-    await store.watch(id, { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1 })
-    await store.watch(id, { uid: 'user-3', email: 'reader@example.com', since: MADE, lastSeenVersion: 1 })
+    await store.watch(id, { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
+    await store.watch(id, { uid: 'user-3', email: 'reader@example.com', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
 
     await store.deleteTeam(id)
 
@@ -317,18 +320,18 @@ describe('share records against a fake db', () => {
   it('watching again keeps the first since and the newest last seen', async () => {
     const store = shareRecords(aFakeDb())
     const id = 'team-1'
-    await store.watch(id, { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1 })
+    await store.watch(id, { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
 
-    await store.watch(id, { uid: 'user-2', email: 'mate@example.com', since: new Date(MADE.getTime() + 5000), lastSeenVersion: 3 })
+    await store.watch(id, { uid: 'user-2', email: 'mate@example.com', since: new Date(MADE.getTime() + 5000), lastSeenVersion: 3, expiresAt: LINK_EXPIRES })
     const kept = await store.watchers(id)
 
-    expect(kept).toEqual([{ uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 3 }])
+    expect(kept).toEqual([{ uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 3, expiresAt: LINK_EXPIRES }])
   })
 
   it('unwatch takes the watcher away, and says nothing when they were already gone', async () => {
     const store = shareRecords(aFakeDb())
     const id = 'team-1'
-    await store.watch(id, { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1 })
+    await store.watch(id, { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
 
     await store.unwatch(id, 'user-2')
     expect(await store.watchers(id)).toEqual([])
@@ -340,26 +343,49 @@ describe('share records against a fake db', () => {
   it('last seen moves the watcher, and says nothing for a stranger', async () => {
     const store = shareRecords(aFakeDb())
     const id = 'team-1'
-    await store.watch(id, { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1 })
+    await store.watch(id, { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
 
     // Someone who does not watch the link leaves nothing behind and changes nothing.
     await store.setLastSeen(id, 'user-9', 9)
-    expect(await store.watchers(id)).toEqual([{ uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1 }])
+    expect(await store.watchers(id)).toEqual([{ uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES }])
 
+    // Moving the last seen leaves the expiry alone: a publish extends the link, not the watcher docs already kept.
     await store.setLastSeen(id, 'user-2', 4)
-    expect(await store.watchers(id)).toEqual([{ uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 4 }])
+    expect(await store.watchers(id)).toEqual([{ uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 4, expiresAt: LINK_EXPIRES }])
   })
 
   it('watchingFor finds the watches of one person, each with its share\u2019s id', async () => {
     const store = shareRecords(aFakeDb())
-    await store.watch('team-1', { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1 })
-    await store.watch('team-2', { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 2 })
-    await store.watch('team-1', { uid: 'user-9', email: 'other@example.com', since: MADE, lastSeenVersion: 5 })
+    await store.watch('team-1', { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
+    await store.watch('team-2', { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 2, expiresAt: LINK_EXPIRES })
+    await store.watch('team-1', { uid: 'user-9', email: 'other@example.com', since: MADE, lastSeenVersion: 5, expiresAt: LINK_EXPIRES })
 
     const mine = await store.watchingFor('user-2')
 
     expect(mine.map((one) => one.id).sort()).toEqual(['team-1', 'team-2'])
     expect(mine.every((one) => one.watcher.uid === 'user-2')).toBe(true)
+  })
+
+  it('a watcher round-trip carries the expiry its link had at the moment they watched', async () => {
+    const store = shareRecords(aFakeDb())
+    const id = 'team-1'
+
+    await store.watch(id, { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES })
+    const kept = await store.watchers(id)
+
+    expect(kept[0]?.expiresAt).toEqual(LINK_EXPIRES)
+    expect(kept[0]?.expiresAt).toBeInstanceOf(Date)
+  })
+
+  it('a hook round-trip carries the expiry its link had at the moment it was added', async () => {
+    const store = shareRecords(aFakeDb())
+    const id = 'team-1'
+
+    await store.putHook(id, aHook(1))
+    const kept = await store.hooks(id)
+
+    expect(kept[0]?.expiresAt).toEqual(LINK_EXPIRES)
+    expect(kept[0]?.expiresAt).toBeInstanceOf(Date)
   })
 
   it('a hook is kept and given back whole, url and all', async () => {

@@ -21,7 +21,9 @@ import type { Hook, ShareMode, ShareRecord, ShareSummary, ShareStore, TeamVersio
  * answer gives back — and how many publishes in a row the channel has missed.
  *
  * `expiresAt` is written as a Timestamp — a string is ignored by the TTL policy and the document would stay forever.
- * The policy watches `expiresAt` on collection `shares` and on the `versions` collection group (see `setup.sh`).
+ * The policy watches `expiresAt` on collection `shares` and on the `versions`, `watchers` and `hooks` collection
+ * groups (see `setup.sh`): a version, a watcher doc and a channel doc each carry the expiry their link had at their
+ * own moment, so all of them go when the link does.
  */
 
 /** One document handle: the only face of `collection().doc()` the store needs. */
@@ -111,8 +113,8 @@ export function shareRecords(db: Firestore | ShareDb): ShareStore {
     },
     async deleteTeam(id) {
       // The history goes first, so the link never outlives its versions. The watchers and the chat channels go with
-      // them: the TTL policy takes only the docs that carry the expiry — never a watcher or a channel — and a
-      // watcher doc left behind would put its person back on a link that is made again under the same id.
+      // them, taken at once rather than by the TTL policy, which may lag a day: a watcher doc left behind would put
+      // its person back on a link that is made again under the same id.
       for (const one of await readVersions(id)) {
         await versionsAt(id).doc(String(one.n)).delete()
       }
@@ -143,7 +145,9 @@ export function shareRecords(db: Firestore | ShareDb): ShareStore {
       // Someone who does not watch the link leaves nothing behind.
       if (!kept.exists) return
       const data = kept.data?.() ?? {}
-      await doc.set({ uid: String(data.uid ?? uid), email: String(data.email ?? ''), since: when(data.since), lastSeenVersion: version })
+      // The expiry is written back exactly as it was kept: opening the link moves the last seen, never the day the
+      // doc goes — a publish extends the link, not the watcher docs it already has.
+      await doc.set({ uid: String(data.uid ?? uid), email: String(data.email ?? ''), since: when(data.since), lastSeenVersion: version, ...(data.expiresAt !== undefined ? { expiresAt: data.expiresAt } : {}) })
     },
     async watchingFor(uid) {
       const asked = await dbr.collectionGroup('watchers').where('uid', '==', uid).get()
@@ -235,6 +239,9 @@ function toWatcherData(watcher: Watcher): Record<string, unknown> {
     email: watcher.email,
     since: watcher.since,
     lastSeenVersion: watcher.lastSeenVersion,
+    // The expiry the watcher's link had at the moment they watched: the TTL policy on this collection group takes
+    // the doc when that moment's life runs out, and the endpoints refuse on the link's own expiry before then.
+    expiresAt: watcher.expiresAt,
   }
 }
 
@@ -244,6 +251,7 @@ function fromWatcherData(data: Record<string, unknown>): Watcher {
     email: String(data.email ?? ''),
     since: when(data.since),
     lastSeenVersion: Number(data.lastSeenVersion ?? 0),
+    expiresAt: when(data.expiresAt),
   }
 }
 
@@ -255,6 +263,8 @@ function toHookData(hook: Hook): Record<string, unknown> {
     failures: hook.failures,
     disabled: hook.disabled,
     createdAt: hook.createdAt,
+    // The expiry the hook's link had at the moment it was added, for the same reason as the watcher's.
+    expiresAt: hook.expiresAt,
   }
 }
 
@@ -265,6 +275,7 @@ function fromHookData(data: Record<string, unknown>): Hook {
     failures: Number(data.failures ?? 0),
     disabled: data.disabled === true,
     createdAt: when(data.createdAt),
+    expiresAt: when(data.expiresAt),
   }
 }
 

@@ -48,7 +48,7 @@ export type Env = {
 }
 
 const CHECK = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
-const METHODS = 'GET, PUT, DELETE, OPTIONS'
+const METHODS = 'GET, PUT, POST, DELETE, OPTIONS'
 const HEADERS = `Content-Type, Authorization, ${EDIT_HEADER}, ${PROOF_HEADER}, ${VERSION_HEADER}`
 const DAY = 24 * 60 * 60 * 1000
 
@@ -164,8 +164,9 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
     if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
     if (who.hd !== record.teamDomain) return reply(403, allowed, { error: 'team' })
     if (request.method === 'PUT') {
-      // A watcher starts out having seen the version there is now.
-      await env.RECORDS!.watch(name, { uid: who.uid, email: who.email ?? '', since: new Date(now()), lastSeenVersion: record.version ?? 1 })
+      // A watcher starts out having seen the version there is now, and their doc carries the expiry the link has
+      // at this moment, so it goes when the link goes; watching again picks up the link's newer life.
+      await env.RECORDS!.watch(name, { uid: who.uid, email: who.email ?? '', since: new Date(now()), lastSeenVersion: record.version ?? 1, expiresAt: record.expiresAt })
       return reply(200, allowed, { watching: true })
     }
     await env.RECORDS!.unwatch(name, who.uid)
@@ -200,7 +201,9 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
       const had = await records.hooks(name)
       if (had.length >= HOOK_LIMIT) return reply(400, allowed, { error: 'hooks' })
       const n = had.reduce((top, one) => Math.max(top, one.n), 0) + 1
-      await records.putHook(name, { n, url, failures: 0, disabled: false, createdAt: new Date(now()) })
+      // The channel doc carries the expiry the link has at this moment, so a stopped link leaves no channel behind
+      // for the TTL policy to trip over later.
+      await records.putHook(name, { n, url, failures: 0, disabled: false, createdAt: new Date(now()), expiresAt: record.expiresAt })
       return reply(201, allowed, { n, host: partsOf(url).host, last4: url.slice(-4) })
     }
 
@@ -582,11 +585,16 @@ async function putTeam(
   const expiresAt = new Date(made + days * DAY)
   // Every successful put is a publish: the link keeps the newest version's number, and the history keeps its body.
   const version = (existing?.version ?? 0) + 1
-  // A note is one line; a summary is at most twenty lines of about a hundred characters.
+  // A note is one line; a summary is at most twenty lines of about a hundred characters. The summary is kept as it
+  // was sent: its size is already bounded by the link's own body cap, which the size check above refuses past, so
+  // cutting it here would only lose changes the watchers were told about.
   const note = String(body.note ?? '').slice(0, 140)
-  const summary = String(body.summary ?? '').slice(0, 2000)
+  const summary = String(body.summary ?? '')
   const publishedAt = new Date(made)
-  const title = String(body.title ?? '').slice(0, 200)
+  // A title left empty by an update — a reopened sheet can send none of its own — keeps the one the link already
+  // carries, rather than wiping it; a first make has nothing to keep and takes what was sent.
+  const sent = String(body.title ?? '').slice(0, 200)
+  const title = existing && sent === '' ? existing.title : sent
   await env.RECORDS.put(name, {
     ownerUid: who.uid,
     mode: 'team',
@@ -607,7 +615,8 @@ async function putTeam(
   // The maker watches their own link from the first publish, and every publish of their own counts as seen at once.
   // After they stop watching, the last-seen write says nothing, so a publish does not put them back.
   if (!existing) {
-    await env.RECORDS.watch(name, { uid: who.uid, email: who.email ?? '', since: publishedAt, lastSeenVersion: version })
+    // The owner's watcher doc carries the same expiry the publish just set, like every doc under the link.
+    await env.RECORDS.watch(name, { uid: who.uid, email: who.email ?? '', since: publishedAt, lastSeenVersion: version, expiresAt })
   }
   await env.RECORDS.setLastSeen(name, who.uid, version)
   const back = reply(existing ? 200 : 201, allowed, { id: name, expiresAt: expiresAt.toISOString(), mode: 'team', version })
@@ -640,7 +649,7 @@ async function notifyHooks(env: Env, name: string, said: { title: string; versio
 }
 
 /** One row of the Watching list: what a watcher needs, and never a diagram body. */
-export type WatchingRow = { id: string; title: string; latestVersion: number; lastSeenVersion: number; note: string; publishedAt: string }
+export type WatchingRow = { id: string; title: string; latestVersion: number; lastSeenVersion: number; summary: string; publishedAt: string }
 
 /**
  * The list behind `GET /me/watching`: every live team link this person watches, the newest publish first. A watcher
@@ -657,7 +666,7 @@ export async function watchingList(records: ShareStore, uid: string, at: number)
       title: record.title,
       latestVersion: record.version ?? 1,
       lastSeenVersion: one.watcher.lastSeenVersion,
-      note: record.note ?? '',
+      summary: record.summary ?? '',
       publishedAt: record.publishedAt?.toISOString() ?? '',
     })
   }

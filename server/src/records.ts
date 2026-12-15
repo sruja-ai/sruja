@@ -38,10 +38,10 @@ export type ShareRecord = {
 export type TeamVersion = { n: number; diagramJson: string; note: string; summary: string; publishedAt: Date; publishedBy: string; expiresAt: Date }
 
 /** One person watching a team link, kept at `shares/{id}/watchers/{uid}`. */
-export type Watcher = { uid: string; email: string; since: Date; lastSeenVersion: number }
+export type Watcher = { uid: string; email: string; since: Date; lastSeenVersion: number; /** When their link stopped working as they watched it: the doc goes with the link. */ expiresAt: Date }
 
 /** One chat channel a team link is told on, kept at `shares/{id}/hooks/{n}`. The url stays here; no answer gives it back. */
-export type Hook = { n: number; url: string; failures: number; disabled: boolean; createdAt: Date }
+export type Hook = { n: number; url: string; failures: number; disabled: boolean; createdAt: Date; /** When its link stopped working as it was added: the doc goes with the link. */ expiresAt: Date }
 
 /** What My links needs: names, titles, times and modes — never the diagram body. */
 export type ShareSummary = Pick<ShareRecord, 'id' | 'ownerUid' | 'mode' | 'title' | 'teamDomain' | 'days' | 'createdAt' | 'updatedAt' | 'expiresAt'>

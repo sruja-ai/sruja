@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeShareService } from '../../src/testing/shareService.ts'
 import { VERSION_HEADER } from '../../src/io/shareProtocol.ts'
-import { answer, hookMessage, signInIsFresh, watchingList } from './service.ts'
+import { answer, hookHostOk, hookMessage, signInIsFresh, watchingList } from './service.ts'
 import type { Env } from './service.ts'
 import type { Hook, ShareRecord, TeamVersion, Watcher } from './records.ts'
 
@@ -352,10 +352,12 @@ describe('who may use the service', () => {
     expect(asked.status).toBe(204)
     expect(Object.fromEntries([...asked.headers].filter(([name]) => name.startsWith('access-control-')))).toEqual({
       'access-control-allow-origin': 'https://sruja.ai',
-      'access-control-allow-methods': 'GET, PUT, DELETE, OPTIONS',
+      'access-control-allow-methods': 'GET, PUT, POST, DELETE, OPTIONS',
       'access-control-allow-headers': 'Content-Type, Authorization, X-Sruja-Edit, X-Sruja-Proof, If-Match',
       'access-control-max-age': '86400',
     })
+    // The preflight for "Send a test" — a POST to a hook — is answered too, or the browser stops the ask before it starts.
+    expect(asked.headers.get('access-control-allow-methods')).toContain('POST')
   })
 
   it('takes from nowhere in particular, as someone at a terminal does', async () => {
@@ -894,6 +896,22 @@ describe('a team link', () => {
     expect(await back.json()).toEqual({ error: 'version' })
   })
 
+  it('an update without a title keeps the one the link carries', async () => {
+    const id = 'teamtitlekeep001'
+    await teamPut({ title: 'Payments platform', diagram: { blocks: [] }, days: 365 }, as(), 'PUT', id)
+
+    // A reopened sheet can send an empty title, or none at all: the link keeps what it was published under.
+    const empty = await teamPut({ title: '', diagram: { blocks: [] } }, as(), 'PUT', id, { [VERSION_HEADER]: '1' })
+    expect(empty.status).toBe(200)
+    expect(records.get(id)?.title).toBe('Payments platform')
+    expect(records.get(id)?.days).toBe(365)
+
+    const missing = await teamPut({ diagram: { blocks: [] } }, as(), 'PUT', id, { [VERSION_HEADER]: '2' })
+    expect(missing.status).toBe(200)
+    expect(records.get(id)?.title).toBe('Payments platform')
+    expect(records.get(id)?.days).toBe(365)
+  })
+
   it('stopping a team link takes its versions', async () => {
     const id = 'teamstop00000001'
     await teamPut({ title: 'Checkout', diagram: { blocks: [] } }, as(), 'PUT', id)
@@ -1031,11 +1049,13 @@ describe('a team link', () => {
     expect(watch.status).toBe(200)
     expect(await watch.json()).toEqual({ watching: true })
     // The teammate watches having seen the version there is now; the owner's own watcher sits beside it.
+    // The watcher doc carries the expiry of the link at the moment they watched, so it goes when the link goes.
     expect((await store.watchers(id)).find((one) => one.uid === 'user-2')).toEqual({
       uid: 'user-2',
       email: 'mate@example.com',
       since: new Date(made),
       lastSeenVersion: 1,
+      expiresAt: new Date(made + 90 * DAY),
     })
 
     const stop = await teamPut(null, as({ uid: 'user-2', email: 'mate@example.com' }), 'DELETE', `${id}/watch`)
@@ -1068,7 +1088,7 @@ describe('a team link', () => {
     const id = 'teamownwatch0001'
     await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
 
-    expect(await store.watchers(id)).toEqual([{ uid: 'user-1', email: 'maker@example.com', since: new Date(made), lastSeenVersion: 1 }])
+    expect(await store.watchers(id)).toEqual([{ uid: 'user-1', email: 'maker@example.com', since: new Date(made), lastSeenVersion: 1, expiresAt: new Date(made + 90 * DAY) }])
 
     const stop = await teamPut(null, as(), 'DELETE', `${id}/watch`)
     expect(stop.status).toBe(204)
@@ -1101,7 +1121,8 @@ describe('a team link', () => {
     await teamPut({ title: 'Checkout', diagram: { blocks: [] } }, as(), 'PUT', id)
     await teamPut(null, as(reader), 'PUT', `${id}/watch`)
     const note = 'Payments now writes to the outbox'
-    await teamPut({ title: 'Checkout', diagram: { blocks: [] }, note }, as(), 'PUT', id, { [VERSION_HEADER]: '1' })
+    const summary = '+ Outbox (queue)'
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] }, note, summary }, as(), 'PUT', id, { [VERSION_HEADER]: '1' })
 
     // A second link the teammate watches, published before the first one.
     await teamPut({ title: 'Older', diagram: { blocks: [] } }, as(), 'PUT', older)
@@ -1110,7 +1131,9 @@ describe('a team link', () => {
 
     const rows = await watchingList(store, reader.uid, MADE)
     expect(rows.map((one) => one.id)).toEqual([id, older])
-    expect(rows[0]).toEqual({ id, title: 'Checkout', latestVersion: 2, lastSeenVersion: 1, note, publishedAt: new Date(made).toISOString() })
+    // The row says what changed — the summary — not the note.
+    expect(rows[0]).toEqual({ id, title: 'Checkout', latestVersion: 2, lastSeenVersion: 1, summary, publishedAt: new Date(made).toISOString() })
+    expect(rows[0]).not.toHaveProperty('note')
 
     // Opening the link counts the newest version as seen.
     await teamPut(null, as(reader), 'GET', id)
@@ -1269,6 +1292,19 @@ describe('a team link', () => {
     expect(told[0]!.text).toContain(note)
     expect(told[0]!.text).toContain('Checkout flow: one look')
     expect(told[0]!.text.endsWith(`https://sruja.ai/#s=${id}`)).toBe(true)
+  })
+})
+
+describe('the hosts a webhook may name', () => {
+  it('takes one of the named hosts, and a tenant host under a known suffix', () => {
+    expect(hookHostOk('https://hooks.slack.com/services/ABCD/wxyz')).toBe(true)
+    expect(hookHostOk('https://chat.googleapis.com/v1/spaces/xxxx/messages')).toBe(true)
+    expect(hookHostOk('https://billing.webhook.office.com/x')).toBe(true)
+    expect(hookHostOk('https://north.logic.azure.com/x')).toBe(true)
+  })
+
+  it('refuses a url that is no url at all', () => {
+    expect(hookHostOk('not a url')).toBe(false)
   })
 })
 
