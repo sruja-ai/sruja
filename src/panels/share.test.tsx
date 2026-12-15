@@ -5,7 +5,7 @@ import { model, node } from '../testing/fixtures.ts'
 // The sheet is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
-import { ShareSheet } from './ShareDialog.tsx'
+import { ShareSheet, withAuth } from './ShareDialog.tsx'
 import type { ShareSheet as Sheet } from './share.ts'
 import { worksUntil } from './share.ts'
 
@@ -215,5 +215,21 @@ describe('the two modes', () => {
     expect(team).toContain('share-days')
     expect(team).toContain('90 days')
     expect(team).toContain('90 days by default')
+  })
+})
+
+describe('following the sign-in', () => {
+  it('unlocks team links for a Workspace account, the moment it is known', () => {
+    const sheet = { ...standing, canTeam: true, teamReady: false }
+    const followed = withAuth(sheet, { hd: 'example.com' }, true)
+    expect(followed.teamReady).toBe(true)
+    expect(followed.canTeam).toBe(true)
+  })
+
+  it('keeps team links off for a personal account, and when signed out', () => {
+    const sheet = { ...standing, canTeam: true, teamReady: true }
+    expect(withAuth(sheet, { hd: null }, true).teamReady).toBe(false)
+    expect(withAuth(sheet, null, true).teamReady).toBe(false)
+    expect(withAuth(sheet, { hd: 'example.com' }, false).canTeam).toBe(false)
   })
 })

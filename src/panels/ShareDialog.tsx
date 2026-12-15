@@ -5,6 +5,7 @@ import { personCheck } from '../io/personCheck.ts'
 import type { PersonCheck as CheckApi } from '../io/personCheck.ts'
 import { askShareService, linkTo, newShareId, sendTeamShare, whyNot } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
+import type { SignedIn } from '../io/firebaseAuth.ts'
 import { MyLinks } from './MyLinks.tsx'
 import { shareOf } from '../io/shareRecords.ts'
 import { copyText } from '../io/systemClipboard.ts'
@@ -24,6 +25,15 @@ import type { ShareActions, ShareSheet as Sheet } from './share.ts'
 
 /** How long the Copy button says it has copied. */
 const COPIED_FOR = 2000
+
+/**
+ * What the sheet knows of the sign-in, brought up to date with who is in now. A Workspace account (it has an `hd`)
+ * unlocks team links; a personal one, or no one, does not. The sheet is followed like this wherever the sign-in changes
+ * under it — the person may sign in from inside this very sheet, in My links.
+ */
+export function withAuth(sheet: Sheet, who: Pick<SignedIn, 'hd'> | null, available: boolean): Sheet {
+  return { ...sheet, canTeam: available, teamReady: Boolean(who?.hd) }
+}
 
 /** Whether the service asks for the proof of a person before it keeps a share. */
 const asksPerson = (check: Sheet['check']): check is string => check !== 'asking' && check !== 'none' && check !== 'no-answer'
@@ -288,6 +298,15 @@ function ShareForm() {
     const timer = setTimeout(() => setSheet((sheet) => ({ ...sheet, copying: 'idle' })), COPIED_FOR)
     return () => clearTimeout(timer)
   }, [sheet.copying])
+
+  // The person may sign in from My links while this sheet is open: team links follow, the moment the sign-in is known.
+  useEffect(
+    () =>
+      firebaseAuth().whenChanged((who) => {
+        setSheet((sheet) => withAuth(sheet, who, firebaseAuth().available))
+      }),
+    [],
+  )
 
   const onProof = useCallback((proof: string | null) => setProof(proof), [])
 
