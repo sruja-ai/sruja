@@ -161,6 +161,11 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
             showPeek()
           }
         }}
+        onKeyUp={(event) => {
+          // The rise of the key is where an engine lights a button's click; holding it quiet here
+          // settles Firefox the same way the press above settles the rest.
+          if (event.key === ' ') event.preventDefault()
+        }}
         // The block under it must not also take the click.
         onClick={(event) => {
           event.stopPropagation()

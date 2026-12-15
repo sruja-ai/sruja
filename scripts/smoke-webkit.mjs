@@ -21,10 +21,16 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 import { chromium, firefox, webkit } from 'playwright'
 import { CHILD_FIRST_ID, PARENT_BLOCKS, CHILD_BLOCKS, perfSaved } from './perf-seed.mjs'
 
 const DIST = resolve(fileURLToPath(new URL(process.env.SMOKE_DIST ? `../${process.env.SMOKE_DIST}` : '../dist', import.meta.url)))
+
+// execFile in its callback shape keeps no promise: an await beside it waits for nothing, and
+// the taking-away of the home would race the clearing of its rules. This one holds the door until
+// the rules are cleared.
+const run = promisify(execFile)
 
 const TYPES = new Map([
   ['.html', 'text/html; charset=utf-8'],
@@ -128,14 +134,14 @@ async function launchBrowser() {
     browser,
     putDown: async () => {
       try {
-        await execFile('chmod', ['-R', '-N', home])
+        await run('chmod', ['-R', '-N', home])
         await rm(home, { recursive: true, force: true })
       } catch {
         // A helper of the browser's can be a breath behind it, touching the home as it goes. The
         // tree is given a moment to settle, the rules are cleared again, and only a second refusal
         // is said out loud.
         await new Promise((settled) => setTimeout(settled, 250))
-        await execFile('chmod', ['-R', '-N', home])
+        await run('chmod', ['-R', '-N', home])
         await rm(home, { recursive: true, force: true })
       }
     },

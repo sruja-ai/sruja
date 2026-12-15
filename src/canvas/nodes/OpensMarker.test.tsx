@@ -22,6 +22,7 @@ describe('the card on a marker', () => {
     // also holds a Firefox button's keyup activation back is the browser's own doing, and that
     // proof belongs to a Firefox run, not to a reading of the file.
     expect(marker).toMatch(/if \(event\.key === ' '\) \{\s*event\.preventDefault\(\)\s*event\.stopPropagation\(\)\s*showPeek\(\)/)
+    expect(marker).toMatch(/onKeyUp=\{\(event\) => \{\s*\/\/ The rise of the key[\s\S]*?if \(event\.key === ' '\) event\.preventDefault\(\)/)
   })
 
   it('the timers keep to their pointers: a touch never rests, and a mouse is never armed to hold', () => {
