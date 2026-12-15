@@ -327,6 +327,14 @@ The brief asked for the simplest option, recorded here.
 
 ### Canvas
 
+- **The row of sample diagrams on an empty canvas is drawn from the first paint.** The empty canvas
+  stands centred, so a row that arrives late pushes every button above it up by half its height, and
+  a click meant for one lands on the other. The packs load lazily, which stays: their drawings are
+  not read until a button is pressed. So the row is built from a small list of the bundled samples'
+  names, said beside the loader of `examples.ts` and known before any pack is; the buttons wait,
+  taken up, until the packs are in. A test draws the list beside the packs as they really are, so
+  the two cannot drift — which they had already: the folder a pack lives in and the pack's own id
+  are not the same word for two of the four.
 - **One handle per block.** A connection attaches to the side of each block that faces the other, so
   no handle id is stored and a reload is identical.
 - **Positions snap to whole canvas units.**

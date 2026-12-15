@@ -5,7 +5,7 @@ import { core } from '../packs/core/manifest.ts'
 import { manifest as componentDesign } from '../packs/componentDesign/manifest.ts'
 import { manifest as gcpDataLake } from '../packs/gcpDataLake/manifest.ts'
 import { model, node } from '../testing/fixtures.ts'
-import { bundledExamples, examplesFor, openDescribed, openExample } from './examples.ts'
+import { BUNDLED_SAMPLES, bundledExamples, examplesFor, openDescribed, openExample } from './examples.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
@@ -135,5 +135,17 @@ describe('a system described in words', () => {
     expect(useDiagrams.getState().name).toBe('Checkout')
     // The gateway stands where the guess said API gateway: the person looked and said otherwise.
     expect(useDiagram.getState().model.nodes.map((n) => n.type)).toEqual(['loadBalancer', 'service'])
+  })
+})
+
+describe('the sample buttons of the empty canvas', () => {
+  it('say the bundled samples as they really are, so the row is right before the packs load', async () => {
+    const samples = await bundledExamples()
+
+    expect(BUNDLED_SAMPLES).toEqual(
+      samples
+        .filter((sample) => sample.packId !== core.id)
+        .map(({ packId, id, name, description }) => ({ packId, id, name, description: description ?? '' })),
+    )
   })
 })

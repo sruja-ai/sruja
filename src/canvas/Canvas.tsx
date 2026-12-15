@@ -14,7 +14,7 @@ import type { Move, Point, Size } from '../model/ops.ts'
 import { paletteEntry, startersOf } from '../packs/resolve.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { bundledExamples } from '../state/examples.ts'
-import type { Sample } from '../state/examples.ts'
+import { BUNDLED_SAMPLES, type Sample } from '../state/examples.ts'
 import { useOverlappingIds } from '../state/overlaps.ts'
 import { cameraTime, enterDiagram, goingInto, openFlowOf, playableOf, present, recordBlock, stepPresentation, useStage } from '../state/playback.ts'
 import type { Finding } from '../rules/types.ts'
@@ -613,16 +613,26 @@ export function EmptyCanvas() {
           </button>
         </div>
       )}
-      {samples && samples.length > 1 && (
-        <div className="canvas-empty__starters">
-          <span className="canvas-empty__text">Or open a sample diagram:</span>
-          {samples.slice(1).map((sample) => (
-            <button key={`${sample.packId}:${sample.id}`} type="button" className="button" title={sample.description} onClick={() => openSample(sample, flow)}>
-              {sample.name}
-            </button>
-          ))}
-        </div>
-      )}
+      {/* The row is drawn from the first paint, waiting for the packs: arriving only when they had
+        loaded, it would push the buttons above it while a click was on its way to one. */}
+      <div className="canvas-empty__starters">
+        <span className="canvas-empty__text">Or open a sample diagram:</span>
+        {BUNDLED_SAMPLES.map((sample) => (
+          <button
+            key={`${sample.packId}:${sample.id}`}
+            type="button"
+            className="button"
+            title={sample.description}
+            disabled={!samples}
+            onClick={() => {
+              const found = samples?.find((one) => one.packId === sample.packId && one.id === sample.id)
+              if (found) openSample(found, flow)
+            }}
+          >
+            {sample.name}
+          </button>
+        ))}
+      </div>
       {starters.length > 0 && (
         <div className="canvas-empty__starters">
           <span className="canvas-empty__text">Or start from a piece:</span>
