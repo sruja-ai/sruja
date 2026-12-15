@@ -2799,6 +2799,109 @@ select.text-input {
   color: var(--ink-500);
 }
 
+/* The switcher at the top of the map: the button that names the system the visitor is in, and the
+   menu that opens beneath it. The menu hangs from the top of the panel and opens downward, so it
+   does not stand at the bottom edge the way a row's own menu can. */
+.system-switcher {
+  position: relative;
+}
+
+/* The button reads like the filter box beside which it stands, but is a button. */
+.system-switcher__trigger {
+  width: 100%;
+  min-width: 0;
+  height: var(--control-m);
+  padding: 0 var(--space-8);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel-quiet);
+  color: var(--ink-900);
+  cursor: pointer;
+  font-size: var(--text-m);
+  font-weight: var(--weight-semibold);
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.system-switcher__trigger:hover {
+  border-color: var(--ink-300);
+}
+
+.system-switcher__trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+/* The rail's map header asks for the initials alone; the whole name travels in the title. */
+.system-switcher__trigger.is-compact {
+  width: auto;
+  min-width: var(--control-m);
+  text-align: center;
+}
+
+.system-switcher__menu {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  left: 0;
+  right: 0;
+  z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--raised);
+  box-shadow: var(--shadow-m);
+}
+
+.system-switcher__item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-900);
+  cursor: pointer;
+  text-align: left;
+  padding: var(--space-6) var(--space-8);
+  border-radius: var(--radius-s);
+  font-size: var(--text-m);
+}
+
+.system-switcher__item:hover,
+.system-switcher__item:focus-visible {
+  background: var(--panel-quiet);
+}
+
+/* The system the visitor is in, marked on its row the way a chosen choice is. */
+.system-switcher__item[aria-checked='true'] {
+  background: var(--accent-soft);
+}
+
+.system-switcher__name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--weight-semibold);
+}
+
+/* What the system holds and what is still asked of it, under its name, in quiet type. */
+.system-switcher__meta {
+  font-size: var(--text-xs);
+  color: var(--ink-500);
+}
+
+/* The box that takes a system's name while it is being typed anew. */
+.system-switcher__input {
+  height: var(--control-m);
+  font-size: var(--text-m);
+}
+
 .map-tree {
   list-style: none;
   margin: 0;

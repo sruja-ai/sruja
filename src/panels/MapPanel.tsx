@@ -7,6 +7,7 @@ import { factsOf } from '../io/systemMap.ts'
 import { filterMatches, indentOf, systemTreeOf, treeKey, typeahead, visibleRows } from '../io/mapTree.ts'
 import type { TreeRow } from '../io/mapTree.ts'
 import { pathOf } from '../io/systems.ts'
+import { SystemSwitcher } from './SystemSwitcher.tsx'
 import { packRegistry } from '../packs/registry.ts'
 import type { Model } from '../model/types.ts'
 import type { StoredDiagram } from '../io/storage.ts'
@@ -30,8 +31,8 @@ type MenuAsk = 'more' | 'close' | 'open' | 'rename' | 'parent'
  * visitor is in, as a tree of every diagram its blocks open, ordered by the blocks' places on the
  * canvas, each row with its own open questions and every question beneath it. Clicking a row opens
  * that diagram; arrows move, Enter opens, left and right fold, and the letters typed walk the names.
- * Nothing of any other system is shown here; the switcher above it (a later change) moves between
- * systems, and the filter box narrows the tree by text.
+ * Nothing of any other system is shown here; the switcher above it moves between systems, and the
+ * filter box narrows the tree by text.
  */
 export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilter }: { diagrams?: readonly StoredDiagram[]; focus?: string | null; filter?: string } = {}) {
   const listing = useDiagrams((state) => state.listing)
@@ -190,7 +191,7 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
 
   return (
     <div className="map-panel">
-      {/* The system switcher (a later change) goes above the filter box and the tree. */}
+      <SystemSwitcher />
       <MapFilter text={filterText} onText={setFilterText} />
       {foundNone ? (
         <p className="map-panel__hint" role="status">
