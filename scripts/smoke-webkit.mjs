@@ -15,7 +15,8 @@
  * `SMOKE_DIST` naming the folder that build went into.
  */
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
@@ -108,13 +109,37 @@ const LABEL = LABELS[BROWSER]
 
 const { server, url } = await serve()
 
-/** Launches the run's engine. Firefox on a Mac of the newest round (macOS 27) is kept out of the folder it would read in
- * Application Support and quits before drawing anything ("Could not find profile folder"); pointing CoreFoundation's home
- * at an empty directory of its own lets it start (microsoft/playwright#42768). Linux, where CI runs, needs none of this,
- * and an environment that names a home of its own is left as it stands. */
-function launchBrowser() {
-  if (engine !== firefox || process.env.CFFIXED_USER_HOME !== undefined) return engine.launch()
-  return mkdtemp(join(tmpdir(), 'smoke-firefox-home-')).then((home) => engine.launch({ env: { ...process.env, CFFIXED_USER_HOME: home } }))
+/** Launches the run's engine, with a `putDown` that takes away what the launch set up once the browser has been closed.
+ * Firefox on a Mac of the newest round (macOS 27) is kept out of the folder it would read in Application Support and quits
+ * before drawing anything ("Could not find profile folder"); pointing CoreFoundation's home at an empty directory of its own
+ * lets it start (microsoft/playwright#42768). The trouble was met on macOS, so the workaround is guarded to it: Linux, where
+ * CI runs, and an environment that names a home of its own stand as they are. The home is a temporary directory of the run's
+ * own making, and `putDown` removes it, so a run leaves nothing behind in the system's temporary folder. Firefox writes the
+ * Library of the home it makes with a "deny delete" access rule on it — the way a real home on a Mac is guarded — so the
+ * rules are cleared first (`chmod -N`, a flag of the Mac's chmod, which is the only system this path runs on) before the
+ * directory is taken away. */
+async function launchBrowser() {
+  if (engine !== firefox || process.platform !== 'darwin' || process.env.CFFIXED_USER_HOME !== undefined) {
+    return { browser: await engine.launch(), putDown: async () => {} }
+  }
+  const home = await mkdtemp(join(tmpdir(), 'smoke-firefox-home-'))
+  const browser = await engine.launch({ env: { ...process.env, CFFIXED_USER_HOME: home } })
+  return {
+    browser,
+    putDown: async () => {
+      try {
+        await execFile('chmod', ['-R', '-N', home])
+        await rm(home, { recursive: true, force: true })
+      } catch {
+        // A helper of the browser's can be a breath behind it, touching the home as it goes. The
+        // tree is given a moment to settle, the rules are cleared again, and only a second refusal
+        // is said out loud.
+        await new Promise((settled) => setTimeout(settled, 250))
+        await execFile('chmod', ['-R', '-N', home])
+        await rm(home, { recursive: true, force: true })
+      }
+    },
+  }
 }
 
 if (PERF) {
@@ -160,7 +185,7 @@ if (PERF) {
     return { taken, retried }
   }
 
-  const browser = await launchBrowser()
+  const { browser, putDown } = await launchBrowser()
   try {
     // The size is the context's: `BrowserContext.newPage` takes no viewport of its own, and one given
     // there is dropped without a word, leaving the page at the 1280 by 720 a context starts with.
@@ -225,16 +250,17 @@ if (PERF) {
     const { width, height } = page.viewportSize()
     console.log(
       `${LABEL}, ${width} by ${height}, development build (minify off), ${PARENT_BLOCKS + CHILD_BLOCKS} blocks in two diagrams: `
-        + `the move between levels — marker click to the diagram beneath rendered — took ${move.taken} ms, margin ${MOVE_MARGIN} ms; `
-        + `the peek card — hover start to visible, after the ${PEEK_REST} ms rest the app holds — took ${peek.taken} ms, margin ${PEEK_MARGIN} ms. `
+        + `the move between levels — the click's sending to the diagram beneath rendered — took ${move.taken} ms, margin ${MOVE_MARGIN} ms; `
+        + `the peek card — the hover's sending to visible, after the ${PEEK_REST} ms rest the app holds — took ${peek.taken} ms, margin ${PEEK_MARGIN} ms. `
         + `One retry at the same margins was allowed for each: ${used} needed.`,
     )
   } finally {
     await browser.close()
-    await new Promise((done) => server.close(done))
+    await putDown()
+    await new Promise((finished) => server.close(finished))
   }
 } else {
-  const browser = await launchBrowser()
+  const { browser, putDown } = await launchBrowser()
   try {
     // A laptop: the example is open, and nothing stands outside the window.
     const laptop = await browser.newPage({ viewport: { width: 1440, height: 900 } })
@@ -302,55 +328,56 @@ if (PERF) {
     const mixed = await arrived(history, url)
     assert(mixed.length === 0, `the page went wrong: ${mixed.join(' | ')}`)
     const markers = history.locator('.opens-marker')
-    if ((await markers.count()) > 0) {
-      await markers.first().click()
-      await history.waitForTimeout(400)
-      const inChild = await history.locator('.topbar__crumb[title^="Back to"]').count()
-      await history.goBack()
-      await history.waitForTimeout(400)
-      const backOnParent = await history.locator('.react-flow__node').count()
-      assert(backOnParent >= 7, 'the browser Back did not land on the diagram that opened the marker')
-      await history.goForward()
-      await history.waitForTimeout(400)
-      // The address does not change for these moves: a reload would still open the same diagram.
-      assert.equal(await history.evaluate(() => location.search), '', 'a move between diagrams changed the address')
-      console.log(`${LABEL}, 1440 by 900: Back and Forward walked the diagrams visited (${inChild > 0 ? 'trail shown' : 'no trail'}; ${backOnParent} blocks after Back).`)
+    // The walk is why this page is here. An example without a marker in it is not a smaller run but
+    // a run over nothing: it is said out loud where the walk starts, and the smoke stops, rather
+    // than the walk and the private window being left quietly untried.
+    assert((await markers.count()) > 0, 'the example the smoke opens has no marker in it, so Back and Forward and the copied link to here have nothing to walk')
+    await markers.first().click()
+    await history.waitForTimeout(400)
+    const inChild = await history.locator('.topbar__crumb[title^="Back to"]').count()
+    await history.goBack()
+    await history.waitForTimeout(400)
+    const backOnParent = await history.locator('.react-flow__node').count()
+    assert(backOnParent >= 7, 'the browser Back did not land on the diagram that opened the marker')
+    await history.goForward()
+    await history.waitForTimeout(400)
+    // The address does not change for these moves: a reload would still open the same diagram.
+    assert.equal(await history.evaluate(() => location.search), '', 'a move between diagrams changed the address')
+    console.log(`${LABEL}, 1440 by 900: Back and Forward walked the diagrams visited (${inChild > 0 ? 'trail shown' : 'no trail'}; ${backOnParent} blocks after Back).`)
 
-      // A copied link to here, opened in a private window (spec 19, N.2b). The build this smoke serves has
-      // no share service, so the app's own "Copy link to here" has no link to copy and offers the Share
-      // sheet instead; the smoke builds the example-link form the app itself honours, with the same values
-      // the app's own handler would name: the diagram by the id the example's file gives it (the `apiId` of
-      // ordersBundle, src/io/example.ts), the block by the id on the canvas (`data-id`), which a block keeps
-      // when the example is opened. No clipboard is read and no storage of the first page is asked: the link
-      // is opened in a fresh context, which shares nothing with the walk's — what a private window is.
-      const walkName = (await history.locator('.topbar__crumb--here .topbar__crumb-name').textContent()) ?? ''
-      const blockId = await history.locator('.react-flow__node', { hasText: 'Checkout handler' }).first().getAttribute('data-id')
-      assert(blockId, 'the block to name in the copied link had no id on the canvas')
-      const copied = `${url}?example=orders&d=orders-api&b=${encodeURIComponent(blockId)}`
-      // The size is the context's, as it is in the perf run: `BrowserContext.newPage` drops a viewport.
-      const private_ = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-      const linked = await private_.newPage()
-      const poorly = []
-      linked.on('pageerror', (error) => poorly.push(error.message))
-      await linked.goto(copied, { waitUntil: 'load' })
-      await linked.locator('.topbar').waitFor()
-      // The landing is waited on where it lands: the block the link named stands chosen on the canvas.
-      const chosen = linked.locator(`.react-flow__node.selected[data-id="${blockId}"]`)
-      await chosen.waitFor()
-      assert.equal(await linked.locator('.topbar__crumb--here .topbar__crumb-name').textContent(), walkName, 'the private window did not land on the diagram the link named')
-      assert.equal(await chosen.count(), 1, 'the block the link named is not the one chosen in the private window')
-      // The app takes a link it honoured out of the address, so the landing came from the link and a reload opens no second copy.
-      assert.equal(await linked.evaluate(() => location.search), '', 'the link stayed in the private window\u2019s address after it was honoured')
-      assert(poorly.length === 0, `the page went wrong: ${poorly.join(' | ')}`)
-      console.log(`${LABEL}, 1440 by 900: a copied link to here, opened in a private window, landed on \u201c${walkName}\u201d with the block chosen.`)
-      await private_.close()
-    } else {
-      console.log(`${LABEL}, 1440 by 900: no marker in the example to walk into; history and the private window not tried.`)
-    }
+    // A copied link to here, opened in a private window (spec 19, N.2b). The build this smoke serves has
+    // no share service, so the app's own "Copy link to here" has no link to copy and offers the Share
+    // sheet instead; the smoke builds the example-link form the app itself honours, with the same values
+    // the app's own handler would name: the diagram by the id the example's file gives it (the `apiId` of
+    // ordersBundle, src/io/example.ts), the block by the id on the canvas (`data-id`), which a block keeps
+    // when the example is opened. No clipboard is read and no storage of the first page is asked: the link
+    // is opened in a fresh context, which shares nothing with the walk's — what a private window is.
+    const walkName = (await history.locator('.topbar__crumb--here .topbar__crumb-name').textContent()) ?? ''
+    const blockId = await history.locator('.react-flow__node', { hasText: 'Checkout handler' }).first().getAttribute('data-id')
+    assert(blockId, 'the block to name in the copied link had no id on the canvas')
+    const copied = `${url}?example=orders&d=orders-api&b=${encodeURIComponent(blockId)}`
+    // The size is the context's, as it is in the perf run: `BrowserContext.newPage` drops a viewport.
+    const private_ = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    const linked = await private_.newPage()
+    const poorly = []
+    linked.on('pageerror', (error) => poorly.push(error.message))
+    await linked.goto(copied, { waitUntil: 'load' })
+    await linked.locator('.topbar').waitFor()
+    // The landing is waited on where it lands: the block the link named stands chosen on the canvas.
+    const chosen = linked.locator(`.react-flow__node.selected[data-id="${blockId}"]`)
+    await chosen.waitFor()
+    assert.equal(await linked.locator('.topbar__crumb--here .topbar__crumb-name').textContent(), walkName, 'the private window did not land on the diagram the link named')
+    assert.equal(await chosen.count(), 1, 'the block the link named is not the one chosen in the private window')
+    // The app takes a link it honoured out of the address, so the landing came from the link and a reload opens no second copy.
+    assert.equal(await linked.evaluate(() => location.search), '', 'the link stayed in the private window\u2019s address after it was honoured')
+    assert(poorly.length === 0, `the page went wrong: ${poorly.join(' | ')}`)
+    console.log(`${LABEL}, 1440 by 900: a copied link to here, opened in a private window, landed on \u201c${walkName}\u201d with the block chosen.`)
+    await private_.close()
     await history.close()
     console.log(`${LABEL}: all the checks held \u2014 the example open at the size of a laptop, a phone\u2019s touch, Back and Forward, and a copied link to here in a private window.`)
   } finally {
     await browser.close()
-    await new Promise((done) => server.close(done))
+    await putDown()
+    await new Promise((finished) => server.close(finished))
   }
 }
