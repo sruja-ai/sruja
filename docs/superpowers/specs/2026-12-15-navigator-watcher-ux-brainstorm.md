@@ -5,6 +5,11 @@ brainstorm, not a design: nothing here is decided, and no code is proposed yet.
 It reads beside [spec 19](../../spec/19-navigate-the-whole-system.md) (N, built)
 and [spec 20](../../spec/20-watching-team-links.md) (W, not started).
 
+> **Note, added the same day:** this brainstorm was written believing W was not started. In fact
+> W.1–W.4 had just been built and merged (PR #116). Its watcher sections are superseded by
+> [the design](2026-12-15-navigator-watcher-ux-design.md), which turns them into a review of what is
+> built.
+
 ## The owner's worry
 
 "Architecture navigator and watcher are big features, and they require very

@@ -1,9 +1,14 @@
 # Design: the UX of the navigator and the watcher
 
-Approved by the owner on 15 December 2026. It settles the five questions left open by
-[the brainstorm](2026-12-15-navigator-watcher-ux-brainstorm.md), and reads beside
+Approved by the owner on 15 December 2026, and revised the same day. It settles the five questions
+left open by [the brainstorm](2026-12-15-navigator-watcher-ux-brainstorm.md), and reads beside
 [spec 19](../../spec/19-navigate-the-whole-system.md) (the navigator, N.1–N.6 built) and
-[spec 20](../../spec/20-watching-team-links.md) (the watcher, not started).
+[spec 20](../../spec/20-watching-team-links.md) (the watcher, W.1–W.4 built).
+
+**The revision.** The first version assumed the watcher was not built, as spec 20's header said.
+It was: PR #116 (`watching-team-links`) merged W.1–W.4 on 15 December, and only email (W.5) is
+missing ([build status](../../build-status.md)). The watcher tracks now review and fix what is
+built instead of designing and building it. Track 1 is unchanged.
 
 ## Intent
 
@@ -13,8 +18,8 @@ feel useless. The brainstorm put each feature's risk in a different place:
 - **Navigator:** the risk is in how moving feels: ⌘K, the zoom transition, peek and orientation.
   It is built, so the cheapest way to find what is wrong is to watch people use it.
 - **Watcher:** the risk is in three moments: publishing, the notice, and coming back to a newer
-  version. These are mostly words, and nothing is built yet, so they are cheap to design now and
-  expensive to rebuild later.
+  version. These are mostly words. They are built, so the work is to hold the built words up to the
+  bar and change what falls short, before pilot teams form habits around them.
 
 Success is the bar already gathered in the brainstorm ("The bar for 'very good'"). The two lines
 that decide it: four of five first-time testers answer the five wayfinding questions unaided inside
@@ -23,14 +28,16 @@ fifteen minutes, and the watcher's summary of one added queue reads as a person 
 ## Goals
 
 - Find and fix where real people get lost in the navigator, on a real system.
-- Design the watcher's three moments in words and mockups before any of W is built.
-- Make sure watcher notices open at the changed block from the first build.
+- Bring the built watcher's three moments up to the bar, with the owner signing off on the words.
+- Make watcher notices open at the changed block, not at the top of the link.
+- Measure the watcher in the same pilot as the navigator.
 
 ## Non-goals
 
 - A broad polish pass across navigator surfaces before the test. Fixes follow what testers trip on.
-- W.4 (chat channels) and W.5 (email). They wait until testers ask for them.
-- New navigator features. Everything in this design is testing, fixing or designing.
+- W.5 (email). It waits until pilot teams ask for it. W.4 (chat channels) is built and stays.
+- Reworking the watcher's server or storage beyond what deep links need.
+- New features. Everything in this design is testing, reviewing or fixing.
 
 ## Anti-goals
 
@@ -47,9 +54,9 @@ fifteen minutes, and the watcher's summary of one added queue reads as a person 
 | What | Run spec 19's outside test and fix exactly where testers trip | Tune each surface against the bar before any test |
 | Trade-off | Fixes may chase one system's quirks | Weeks spent on things testers might never have tripped on |
 
-**Picked:** test and fix for the navigator, and design tightly before building for the watcher. The
-navigator's UX exists, so watching it in use is cheaper than having opinions about it. The
-watcher's UX does not exist yet, and its deciding surfaces are words.
+**Picked:** test and fix for the navigator, and a review against the bar for the watcher. The
+navigator's UX exists, so watching it in use is cheaper than having opinions about it. The watcher's
+deciding surfaces are words, which a review can judge before any tester sees them.
 
 For the test system, three options were weighed: map Tanuh's Samvit platform, use the shipped
 orders example ("A checkout, all the way down"), or a rough round on the example first.
@@ -59,17 +66,16 @@ ships in the app, and it lacks owners, runbooks and checked dates.
 
 ## The decisions, as the owner made them
 
-1. **Order of work:** the navigator first. The watcher's three moments are designed alongside.
-   W.1–W.3 start once the **first** test round's fixes land; any later rounds run alongside the
-   watcher build, so recruiting never holds it up. After W.3, stop.
-2. **Deep links from day one:** every watcher notice opens at the changed block (`&d=<diagram>&b=<block>`).
+1. **Order of work:** the navigator first. The watcher review runs alongside. (The original
+   decision, to start W.1–W.3 after the first round's fixes, no longer applies: they are built.)
+2. **Deep links:** every watcher notice opens at the changed block (`&d=<diagram>&b=<block>`).
 3. **⌘K is the first surface to polish**, ahead of the map tab.
 4. **The map tab is also the health page:** amber staleness and owner filter chips.
-5. **Mockups:** for the watcher's three moments. The navigator's screens exist, so they get tested,
-   not mocked up.
+5. **Mockups:** for the watcher's three moments. Since they are built, these are screenshots of
+   the real screens with the proposed changes marked, not mockups from scratch.
 6. **The Samvit map is private:** a team link, not committed to this repo (which is heading toward
    open source). Testers come from inside Tanuh, outside the Samvit team.
-7. **The owner signs off on the watcher's words and mockups** before any watcher code starts.
+7. **The owner signs off on the watcher's words** before any change to them is made.
 8. **People:** the owner reviews the Samvit map draft, recruits the testers and runs the timed
    sessions.
 
@@ -122,55 +128,67 @@ Amber staleness and the owner filter are built (N.5). Today the owner filter is 
 (`MapPanel.tsx`); the owner chose chips. Change it to a row of chips (All plus one per owner) before
 the test, so testers see the intended design.
 
-## Track 2: the watcher's three moments (alongside track 1)
+## Track 2: review the built watcher (alongside track 1)
 
-Words and mockups only, in the tool's own visual language. No W code. The owner signs off on them
-before track 3 starts.
+### 2a. Hold the three moments up to the bar
 
-- **The publish moment:** a sheet with one note field, a preview of what watchers will be told,
-  and **Publish**. Under ten seconds.
-- **The notice:** title, version, who, the note, the summary, and **Open where it changed ›**, a
-  deep link to the changed block. Never the diagram itself. Within W.1–W.3 the notice is the row in
-  My links' Watching list (W.3); that row takes this layout. The mockups also show the same notice
-  as a chat message, so W.4 inherits the words if it is ever built.
-- **The return:** a quiet bar, not a modal, offering **Open it beside this one** and **Watch**.
-  As spec 20 says, "beside" opens the newer version as a new diagram next to the teammate's copy.
-  Extending the Compare sheet with the structural diff is left for later (Claude's call: it is
-  extra work in W.1/W.2 that the test of usefulness does not need).
+What is built, and what each moment is checked against:
 
-The deep link applies wherever a version is named: the Watching row, the newer-version bar and the
-version list.
+| Moment | Built as | Checked against |
+| --- | --- | --- |
+| Publish | **Publish update** in the Share sheet: a note of at most 140 characters and a preview of what the team will be told (`ShareDialog.tsx`, `summarizeChanges` in `src/io/compare.ts`) | One note field, one button, under ten seconds; the preview is exactly what watchers get |
+| Notice | The Watching row in My links: a dot and the summary (`WatchingRows` in `MyLinks.tsx`); the chat post: note, first twenty lines of the summary, a count of the rest, and a link (`notifyHooks` and `hookMessage` in `server/src/service.ts`) | Five-second skimmable; ends in **Open where it changed ›**; never the diagram |
+| Return | The bar above the status line: "A newer version, N, was published on <day>: <note>", with **Open it beside this one**, **Watch** and **History** (`VersionBar.tsx`) | A quiet bar, not a modal; Watch where people meet it |
 
-The brainstorm's sketches are the starting point. The test of the words is the one spec 20 sets:
-the summary for the orders example with one queue added must read as a person would write it.
+The deliverable is one review page: a screenshot of each moment on the orders example with one
+queue added, beside the brainstorm's sketch, and a list of proposed word changes. It includes the
+summary that example produces, judged by spec 20's test: does it read as a person would write it?
+The owner signs off on the list; the agreed changes are then made as code changes, test-first.
 
-**A requirement on W.2 that this design adds:** `diffDesigns` must report, for each added, removed
-or changed block and connection, its id and the id of its diagram, not only its name. That is what
-lets a notice build the `&d=&b=` link. Deep links into a diagram already work for share links
-(`src/io/share.ts`, `src/io/startup.ts`), so the rest of the handshake is cheap.
+### 2b. Deep links to the changed block
 
-**Which block a notice opens at** (Claude's calls; the mockups should show whether they read
-right):
+Today a notice opens the top of the link: the chat post links to `/#s=<id>`, and a Watching row
+opens the link by its id. Deep links into a diagram already work for share links
+(`src/io/share.ts`, `src/io/startup.ts`), and `diffDesigns` already works on block ids, so the fix
+is small:
 
-- When several changed: the first added block, else the first changed one, else the diagram of the
-  first removed one, with no block selected.
-- When several versions are unseen, each version's row links to its own change, and the bar links to
-  the latest version's change. No diff across versions is computed.
-- A link always opens the latest version, as team links do. If the named block is no longer in it,
+- At publish, the app picks the **landing**: the diagram and block a notice opens at, using the
+  rules below, and sends it with the summary. The server keeps it on the version, as it keeps the
+  summary.
+- The chat post's link, the Watching row and the newer-version bar all open at the landing.
+- The landing applies to every version a watcher is told of, so each version in History links to
+  its own change too.
+
+**The landing rules** (Claude's calls; the review page should show whether they read right):
+
+- When several things changed: the first added block, else the first renamed one, else the first
+  block at either end of an added or changed connection, else the diagram with no block selected.
+- When several versions are unseen, the Watching row and the bar open at the latest version's
+  landing. No diff across versions is computed.
+- A link always opens the latest version, as team links do. If the landing's block is not in it,
   the link lands on its diagram with no block selected, and if the diagram is gone too, at the top.
-- A teammate who already has a copy gets the newer version opened beside it, through the same path
-  as the bar.
+- A teammate who already has a copy gets the newer version opened beside it, as the bar does today.
 
-## Track 3: build W.1–W.3 (after the navigator fixes land)
+### 2c. The watcher joins the pilot
 
-Starts once the first navigator round's fixes land and the owner has signed off track 2. As
-spec 20 sets out (pull requests 1–8), with the words and mockups from track 2 and the W.2
-requirement above. Then stop. W.4 and W.5 wait until pilot teams ask for them. Spec 20's measures
-apply, especially owners publishing more than once and fewer than one in ten unsubscribing.
+Spec 20's measures go on the outside-testing page beside spec 19's test, and run on the Samvit pilot:
+team links published more than once, watchers per link beyond the owner, notices opened against
+notices sent, and unsubscribes plus channels switched off (more than one in ten means noise). After
+two weeks, ask each pilot team spec 20's question: did anyone learn of a change to a system they
+depend on from Sruja, before it surprised them?
+
+### 2d. Set the record straight (done with this revision)
+
+- Spec 20's header says "Nothing here is built yet". It becomes a line saying W.1–W.4 were built on
+  15 December and W.5 was not, pointing at the build status.
+- The brainstorm gains a note at the top that it was written without knowing W was built, and that
+  this design supersedes its watcher sections.
 
 ## Left to the builder
 
 - How the Samvit map is split into diagrams below the containers level.
+- How the landing is stored on a version and carried in the link, within the existing `&d=&b=`
+  scheme.
 - The exact Samvit wording of the five questions, within the skills table above.
 - How fixes are grouped into pull requests.
 - The visual detail of the mockups, within the design system's themes and breakpoints.
