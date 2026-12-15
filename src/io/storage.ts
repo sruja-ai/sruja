@@ -289,9 +289,23 @@ export function serializeSaved(saved: Saved): string {
   return JSON.stringify(saved)
 }
 
+/**
+ * The last text read, and what it came to. A save is read many times between changes — for the map,
+ * for the markers, for the list — and reading it means making sense of it again each time: since
+ * systems are kept, that is a walk of the whole tree. The text of a save only changes when it is
+ * written, so the same text answers from here until then.
+ */
+let lastRead: { text: string; storage: StorageLike; unpacked: Unpacked } | null = null
+
 export function loadSaved(storage: StorageLike = pageStorage()): Unpacked {
   pruneBackups(storage)
-  return parseSaved(safely(() => storage.getItem(STORAGE_KEY)), storage)
+  const raw = safely(() => storage.getItem(STORAGE_KEY))
+  if (raw !== null && lastRead !== null && lastRead.storage === storage && lastRead.text === raw) return lastRead.unpacked
+  const unpacked = parseSaved(raw, storage)
+  // What could be read is worth keeping: what could not (unreadable, or refused) may have been
+  // mended by the page that holds the storage, so only a save that stands is remembered here.
+  if (raw !== null && unpacked.saved !== undefined) lastRead = { text: raw, storage, unpacked }
+  return unpacked
 }
 
 /** Lets go of the backups a migration kept longer than a month. Where the storage cannot say what it holds, nothing is let go. */
@@ -308,6 +322,8 @@ function pruneBackups(storage: StorageLike): void {
 export function saveSaved(saved: Saved, storage: StorageLike = pageStorage()): boolean {
   return (
     safely(() => {
+      // What is written is not what was read: the next reading starts afresh.
+      lastRead = null
       const before = storage.getItem(STORAGE_KEY)
       const next = serializeSaved(saved)
       // The last save that held anything is kept one step back, so a page that goes wrong cannot

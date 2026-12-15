@@ -158,6 +158,33 @@ describe('the move into systems, at load', () => {
     expect(previousSaved(storage).saved).toEqual(good)
   })
 
+  it('reads the same save once, however often it is asked for: the move into systems happens on the first read alone', () => {
+    const entries = new Map<string, string>()
+    let backups = 0
+    const counting: StorageLike = {
+      getItem: (key) => entries.get(key) ?? null,
+      setItem: (key, value) => {
+        if (key.startsWith(BACKUP_PREFIX)) backups++
+        entries.set(key, value)
+      },
+      removeItem: (key) => void entries.delete(key),
+      keys: () => [...entries.keys()],
+    }
+    entries.set(STORAGE_KEY, beforeText(chain()))
+
+    loadSaved(counting)
+    loadSaved(counting)
+    loadSaved(counting)
+
+    expect(backups).toBe(1)
+    expect(counting.getItem(MIGRATED_FLAG)).toBeTruthy()
+    // A save of new text is read afresh, and read again from the cache with nothing done twice.
+    saveSaved(savedWith([stored('d9', 'Nine', [node('n', 'service')])]), counting)
+    const again = loadSaved(counting)
+    expect(again.saved?.diagrams.map((diagram) => diagram.id)).toEqual(['d9'])
+    expect(loadSaved(counting)).toEqual(again)
+  })
+
   it('lets go of a backup older than a month, and keeps a fresh one', () => {
     const day = 24 * 60 * 60 * 1000
     const now = Date.now()
