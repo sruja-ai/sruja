@@ -4,6 +4,8 @@ import { MAX_INTO_DEPTH, frameAt, frameOf, traceOf } from '../model/playback.ts'
 import type { Frame } from '../model/playback.ts'
 import type { Flow, Model, Step } from '../model/types.ts'
 import { diagramsKept, diagramsWithLive, useDiagrams } from './diagrams.ts'
+import { isRef } from '../model/standIn.ts'
+import { childOfBlock } from '../io/systems.ts'
 import { useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
 import type { Away, Presentation, UiState } from './ui.ts'
@@ -352,7 +354,10 @@ export function openFromMarker(blockId: string): void {
 export function openSelected(): boolean {
   const { nodes } = useUi.getState().selected
   const block = useDiagram.getState().model.nodes.find((node) => node.id === nodes[0])
-  if (nodes.length !== 1 || block?.opens === undefined) return false
+  if (nodes.length !== 1 || block === undefined) return false
+  // A stand-in opens the diagram it stands for; any other block opens what is the inside of it.
+  const hasSomewhereToGo = isRef(block.standIn) || childOfBlock(useDiagrams.getState().id, block.id, diagramsKept()) !== undefined
+  if (!hasSomewhereToGo) return false
   openFromMarker(block.id)
   return true
 }

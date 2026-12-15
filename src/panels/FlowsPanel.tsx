@@ -9,6 +9,7 @@ import type { Flow, Model, Step, StepType } from '../model/types.ts'
 import { throughBlock } from '../model/playback.ts'
 import { openFlowOf, present, recordBackUp, recordDraftStep, recordingHomeModel, stopRecording, updateRecordingHomeModel } from '../state/playback.ts'
 import { diagramsKept, useDiagrams } from '../state/diagrams.ts'
+import { childOfBlock } from '../io/systems.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { IconButton } from './IconButton.tsx'
@@ -484,7 +485,8 @@ function openedBy(model: Model, listing: readonly DiagramSummary[], step: Step):
   // The same rule the canvas plays by, so the two never disagree about which block a step goes in through.
   const through = throughBlock(model, step, new Set(listing.map((diagram) => diagram.id)))
   const node = model.nodes.find((own) => own.id === through)
-  const diagram = node?.opens === undefined ? undefined : listing.find((own) => own.id === node.opens)
+  const openId = useDiagrams.getState().id
+  const diagram = childOfBlock(openId, node?.id ?? '', diagramsKept())
   return node && diagram ? { name: diagram.name, block: node.name } : undefined
 }
 

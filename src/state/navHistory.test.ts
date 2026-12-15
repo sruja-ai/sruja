@@ -31,9 +31,9 @@ describe('the browser history of diagrams', () => {
 describe('what lies beneath a marker', () => {
   it('says how many levels and questions are under the diagram it opens', () => {
     const diagrams = [
-      diagram('top', 'Top', [{ ...node('a', 'service'), opens: 'mid' }]),
-      diagram('mid', 'Mid', [{ ...node('b', 'service'), opens: 'leaf' }]),
-      diagram('leaf', 'Leaf', [node('db1', 'database')], 'components'),
+      diagram('top', 'Top', [node('a', 'service')]),
+      { ...diagram('mid', 'Mid', [{ ...node('b', 'service'), opens: 'leaf' }]), systemId: 's', parent: { diagramId: 'top', blockId: 'a' } },
+      { ...diagram('leaf', 'Leaf', [node('db1', 'database')]), systemId: 's', parent: { diagramId: 'mid', blockId: 'b' } },
     ]
 
     const beneath = beneathOf(diagrams, 'mid')

@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { create } from 'zustand'
 import type { Viewport } from '@xyflow/react'
 import { bundleText, downloadDiagram, downloadDiagrams, fileStem, importDiagram, tellLeftOut } from '../io/importExport.ts'
@@ -262,6 +263,12 @@ export function linkedFileFor(saved: Saved, id: string, store: StorageLike): { o
     }
   }
   return null
+}
+
+/** Whether a block of the diagram on show has a diagram inside it. Read from what is kept, and worked out again when the list changes. */
+export function useHasInside(diagramId: string, blockId: string): boolean {
+  const listing = useDiagrams((state) => state.listing)
+  return useMemo(() => childOfBlock(diagramId, blockId, read().diagrams) !== undefined, [diagramId, blockId, listing])
 }
 
 /**

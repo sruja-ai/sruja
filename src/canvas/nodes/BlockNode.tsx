@@ -17,6 +17,7 @@ import { BlockIcon } from '../icons.tsx'
 import { pressBadge } from '../focus.ts'
 import type { BlockFlowNode } from '../toFlow.ts'
 import { OpensMarker } from './OpensMarker.tsx'
+import { useDiagrams, useHasInside } from '../../state/diagrams.ts'
 import { RenameBox } from './RenameBox.tsx'
 import { useHeightFollow } from './useHeightFollow.ts'
 
@@ -26,6 +27,8 @@ import { useHeightFollow } from './useHeightFollow.ts'
  */
 export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
   const node = useDiagram((state) => state.model.nodes.find((candidate) => candidate.id === id))
+  const openId = useDiagrams((state) => state.id)
+  const hasInside = useHasInside(openId, id)
   // How many comments were left beside this block, for the mark that says they are there.
   // How many comments were left beside this block, for the mark that says they are there.
   const comments = useDiagram((state) => (state.model.comments ?? []).filter((comment) => comment.target === id).length)
@@ -140,7 +143,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
       </span>
 
       {/* The mark of another diagram this block opens hangs on the bottom corner, as the count of questions hangs on the top one. It takes no room from the words. */}
-      {node.opens !== undefined && <OpensMarker id={id} corner />}
+      {(node.opens !== undefined || hasInside) && <OpensMarker id={id} corner />}
       {node.locked && (
         <span className="block__lock" title="Locked. It stays put when blocks are moved; unlock it from its menu.">
           <Lock size={10} aria-hidden="true" />

@@ -42,16 +42,16 @@ describe('what the review of the system map found', () => {
     expect(after.prefs.theme).toBe('dark')
   })
 
-  it('lists each diagram once when two open each other', () => {
+  it('lists each diagram of a system once, under its root', () => {
     const diagrams = [
-      diagram('a', 'A', [{ ...node('x', 'service'), opens: 'b' }]),
-      diagram('b', 'B', [{ ...node('y', 'service'), opens: 'a' }]),
+      diagram('a', 'A', [node('x', 'service')]),
+      { ...diagram('b', 'B', [node('y', 'service')]), systemId: 's', parent: { diagramId: 'a', blockId: 'x' } },
     ]
 
     const groups = systemsOf(diagrams)
 
     expect(groups).toHaveLength(1)
-    expect(groups[0]!.members.map((one) => one.id).sort()).toEqual(['a', 'b'])
+    expect(groups[0]!.members.map((one) => one.id)).toEqual(['a', 'b'])
   })
 
   it('names a diagram in a link by the id it has in the file that was opened', async () => {

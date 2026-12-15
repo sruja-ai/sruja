@@ -11,7 +11,7 @@ const diagram = (id: string, name: string, nodes: ReturnType<typeof model>['node
 describe('search the whole system', () => {
   const system = [
     diagram('top', 'Orders platform', [{ ...node('a', 'service'), name: 'Orders API', opens: 'leaf' }], 'system-context'),
-    diagram('leaf', 'Orders API, inside', [{ ...node('svc1', 'service'), name: 'Orders API' }, { ...node('db1', 'database'), name: 'Orders store' }], 'components'),
+    { ...diagram('leaf', 'Orders API, inside', [{ ...node('svc1', 'service'), name: 'Orders API' }, { ...node('db1', 'database'), name: 'Orders store' }], 'components'), systemId: 's', parent: { diagramId: 'top', blockId: 'a' } },
   ]
 
   it('finds a block by name in every diagram of the system, with its diagram and level', () => {

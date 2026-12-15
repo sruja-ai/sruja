@@ -10,6 +10,7 @@ import { useDiagram } from '../../state/store.ts'
 import { useUi } from '../../state/ui.ts'
 import type { GroupFlowNode } from '../toFlow.ts'
 import { OpensMarker } from './OpensMarker.tsx'
+import { useDiagrams, useHasInside } from '../../state/diagrams.ts'
 import { RenameBox } from './RenameBox.tsx'
 
 /**
@@ -83,7 +84,7 @@ export function GroupNode({ id, selected }: NodeProps<GroupFlowNode>) {
         )}
         <span className="group__kind">{GROUP_KIND_LABEL[kind]}</span>
         {/* A group can open another diagram, as a block can: the mark sits with what says what the group is. */}
-        {node.opens !== undefined && <OpensMarker id={id} />}
+        <GroupInsideMarker id={id} />
         {node.locked && <Lock size={10} aria-hidden="true" aria-label="Locked" />}
       </div>
       {inside > 0 && (
@@ -105,4 +106,13 @@ export function GroupNode({ id, selected }: NodeProps<GroupFlowNode>) {
       )}
     </div>
   )
+}
+
+/** The marker of a group that has a diagram inside it, mounted only when there is one to open. */
+function GroupInsideMarker({ id }: { id: string }) {
+  const node = useDiagram((state) => state.model.nodes.find((candidate) => candidate.id === id))
+  const openId = useDiagrams((state) => state.id)
+  const hasInside = useHasInside(openId, id)
+  if (node?.opens === undefined && !hasInside) return null
+  return <OpensMarker id={id} />
 }
