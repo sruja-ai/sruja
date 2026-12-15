@@ -33,7 +33,7 @@ export function MapPanel({ diagrams: given, focus: givenFocus }: { diagrams?: re
   const map = useMemo(() => {
     const diagrams = given ?? diagramsWithLive(openId, open, diagramsKept())
     const focus = givenFocus !== undefined ? givenFocus : openId
-    const facts = (diagram: StoredDiagram) => factsOf(diagram, packsOf)
+    const facts = (diagram: StoredDiagram) => factsOf(diagram, packsOf, diagram.id === openId)
     return systemMapOf(diagrams, focus, facts)
   }, [given, givenFocus, openId, open, listing])
   void listing

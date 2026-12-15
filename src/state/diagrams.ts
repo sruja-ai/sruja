@@ -179,12 +179,13 @@ export function recentDiagrams(): string[] {
  * the preferences, so a reload or another file does not leave the map behind.
  */
 let fileIds = new Map<string, string>()
-function rememberFileIds(map: ReadonlyMap<string, string>): void {
+/** The map as it will be stored with the next save. */
+function withFileIds(saved: Saved, map: ReadonlyMap<string, string>): Saved {
   fileIds = new Map(map)
-  // Stored with the save that is already being written: the next load brings it back.
-  const saved = read()
-  const prefs = { ...saved.prefs, fileIds: Object.fromEntries(fileIds) }
-  write({ ...saved, prefs })
+  return { ...saved, prefs: { ...saved.prefs, fileIds: Object.fromEntries(fileIds) } }
+}
+function rememberFileIds(map: ReadonlyMap<string, string>): void {
+  write(withFileIds(read(), map))
 }
 /** Brings the file-id map back after a reload. */
 export function adoptFileIds(saved: Saved): void {
@@ -379,14 +380,15 @@ export function createDiagramsState(): DiagramsState {
       made.push(named)
     }
     // A link to here names the diagram by the id it has in the file that was opened, not the new
-    // one this browser gave it (spec 19, N.2b).
+    // one this browser gave it (spec 19, N.2b). The map is stamped onto `saved` before `show`
+    // writes it: `show` takes a full save and would otherwise put the old map back.
     const byFile = new Map<string, string>()
     for (const [fileId, newId] of ids) byFile.set(fileId, newId)
     for (const [index, diagram] of made.entries()) {
       const entry = linked[index]
       if (entry) byFile.set(entry.id, diagram.id)
     }
-    rememberFileIds(new Map([...fileIds, ...byFile]))
+    saved = withFileIds(saved, new Map([...fileIds, ...byFile]))
     const [main] = made
     if (!main) return ''
     await show(main.model, main, saved)

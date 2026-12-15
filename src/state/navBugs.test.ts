@@ -112,3 +112,33 @@ describe('after a reload', () => {
     expect(fileIdOf('unknown')).toBe('unknown')
   })
 })
+
+describe('a system opened from a share', () => {
+  it('keeps the file-id map in the save that is written, so a reload still names the file ids', async () => {
+    const storage = fakeStorage()
+    useDiagramStorage(storage)
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagram.setState(createInitialState(), true)
+
+    await useDiagrams.getState().importFile(
+      new File(
+        [
+          JSON.stringify({
+            diagrams: [
+              { id: 'file-top', name: 'Top', model: { version: 1, nodes: [{ id: 'api', type: 'service', name: 'Orders API', props: {} }], edges: [], layout: {} } },
+              { id: 'file-leaf', name: 'Leaf', model: { version: 1, nodes: [{ id: 'db', type: 'database', name: 'Orders store', props: {} }], edges: [], layout: {} } },
+            ],
+          }),
+        ],
+        'shared.json',
+        { type: 'application/json' },
+      ),
+    )
+
+    // What is kept now must already carry the map: `show` writes the whole save.
+    const kept = loadSaved(storage).saved!
+    expect(kept.prefs.fileIds).toMatchObject({ 'file-top': useDiagrams.getState().id })
+    adoptFileIds(kept)
+    expect(fileIdOf(useDiagrams.getState().id)).toBe('file-top')
+  })
+})

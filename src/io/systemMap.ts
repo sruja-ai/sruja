@@ -113,29 +113,35 @@ export function systemsOf(diagrams: readonly StoredDiagram[]): { top: StoredDiag
  * diagram's id and when it was saved, since every read of storage makes new model objects.
  */
 const asked = new Map<string, number>()
+const LIVE_QUESTIONS = new WeakMap<Model, number>()
+/** How many counts are kept before the oldest are given up. */
+const ASKED_LIMIT = 500
+
 export function openQuestionsOf(model: Model, packs: readonly PackManifest[], cacheKey?: string): number {
-  if (cacheKey !== undefined) {
-    const was = asked.get(cacheKey)
+  // A live model (the diagram on screen) is counted on the object itself: its savedAt lags behind
+  // the edits until the next autosave, so a key of id@savedAt would answer with the last save's count.
+  if (cacheKey === undefined) {
+    const was = LIVE_QUESTIONS.get(model)
     if (was !== undefined) return was
     const now = mergeFindings(runRules(model, packs)).length
-    asked.set(cacheKey, now)
+    LIVE_QUESTIONS.set(model, now)
     return now
   }
-  return mergeFindings(runRules(model, packs)).length
+  const was = asked.get(cacheKey)
+  if (was !== undefined) return was
+  const now = mergeFindings(runRules(model, packs)).length
+  if (asked.size >= ASKED_LIMIT) asked.clear()
+  asked.set(cacheKey, now)
+  return now
 }
 
 /** The facts a map row shows, worked out from one diagram. */
-export function factsOf(diagram: StoredDiagram, packsOf: (model: Model) => readonly PackManifest[]): RowFacts {
+export function factsOf(diagram: StoredDiagram, packsOf: (model: Model) => readonly PackManifest[], live = false): RowFacts {
   return {
     name: diagram.name,
     level: diagram.model.level,
-    questions: openQuestionsOf(diagram.model, packsOf(diagram.model), `${diagram.id}@${diagram.savedAt}`),
+    questions: openQuestionsOf(diagram.model, packsOf(diagram.model), live ? undefined : `${diagram.id}@${diagram.savedAt}`),
   }
-}
-
-/** Forgets the count of one diagram, when it has changed. */
-export function forgetQuestions(id: string, savedAt: number): void {
-  asked.delete(`${id}@${savedAt}`)
 }
 
 function leafRow(diagram: StoredDiagram, said: RowFacts): MapRow {
