@@ -35,6 +35,7 @@ import { emptyModel } from '../model/defaults.ts'
 import type { Model } from '../model/types.ts'
 import { useDiagram } from './store.ts'
 import { tellOverlapping } from './overlaps.ts'
+import { setOrigin } from './teamLinks.ts'
 import { keptUndo } from './undoKeeper.ts'
 import { useUi } from './ui.ts'
 
@@ -123,6 +124,12 @@ export type DiagramsState = Start & {
   toShare: () => { of: string; size: number }
   /** Opens what a shared link holds, as new diagrams, and then calls `clear`: the link is taken out of the page's address. */
   openShared: (link: SharedLink | { id: string; key: null }, clear: () => void) => Promise<void>
+  /**
+   * Opens one version of a team link, the way a shared link opens: as new diagrams beside what is here, nothing of
+   * what is here written over, the main one named for the version. The copy remembers the link and the version it
+   * holds. Says whether it did.
+   */
+  openTeamVersion: (share: string, n: number, text: string) => Promise<boolean>
   /** The open diagram and what it opens, as JSON — the same thing an anonymous link seals. */
   toTeamJson: () => string
 }
@@ -715,6 +722,9 @@ export function createDiagramsState(): DiagramsState {
         }
         const title = result.name || UNTITLED_DIAGRAM
         tellOpened(title, await importMany(result, title, ' from a shared link'), result)
+        // A copy from a team link remembers where it came from, and how far it had come, so a later publish can be told
+        // apart from what this browser has.
+        setOrigin(current().id, { share: link.id, version: fetched.value.version ?? 1 }, storage())
         clear()
         return
       }
@@ -737,6 +747,22 @@ export function createDiagramsState(): DiagramsState {
       const title = result.name || UNTITLED_DIAGRAM
       tellOpened(title, await importMany(result, title, ' from a shared link'), result)
       clear()
+    },
+
+    openTeamVersion: async (share, n, text) => {
+      const result = await importDiagram(text)
+      if (!result.ok) {
+        useUi.getState().toast('error', 'That version is not a diagram this app can open. Nothing was changed.', { detail: result.errors.slice(0, 4).join('\n') })
+        return false
+      }
+      // The copy takes the version's name beside what it holds, so it is not mistaken for the diagram it was opened from.
+      // A version that carries no name of its own (a link of one diagram has none) is named after the copy it stands beside.
+      const title = result.name || current().name || UNTITLED_DIAGRAM
+      const named = `${title} (version ${n})`
+      tellOpened(named, await importMany({ ...result, name: named }, named, ' from a shared link'), result)
+      // A version opened is a copy too: it remembers how far it had come, so its own bar stays quiet until a newer publish.
+      setOrigin(current().id, { share, version: n }, storage())
+      return true
     },
   }
 }

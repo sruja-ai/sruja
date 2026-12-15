@@ -18,6 +18,7 @@ import { ShareDialog } from './panels/ShareDialog.tsx'
 import { Palette } from './panels/Palette.tsx'
 import { PresentBar } from './panels/PresentBar.tsx'
 import { StatusBar } from './panels/StatusBar.tsx'
+import { VersionBarFor } from './panels/VersionBar.tsx'
 import { Tips } from './panels/Tips.tsx'
 import { Toasts } from './panels/Toasts.tsx'
 import { Toolbar } from './panels/Toolbar.tsx'
@@ -131,6 +132,9 @@ export function App() {
           </main>
           {!presenting && <Inspector />}
         </div>
+        {/* What a copy of a team link is told of a newer version, on a line of its own above the line of status. Started
+            afresh for each diagram, like the canvas: what was known of the last one's link is not this one's. */}
+        {!presenting && <VersionBarFor key={openId} />}
         {!presenting && <StatusBar />}
         {presenting && <PresentBar />}
         <Shortcuts />

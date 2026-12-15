@@ -5,6 +5,10 @@ import { emptyModel } from '../model/defaults.ts'
 import { DEFAULT_VIEWPORT, saveSaved } from '../io/storage.ts'
 import type { StoredDiagram } from '../io/storage.ts'
 import { summariesOf } from '../io/diagrams.ts'
+import { firebaseAuthIs } from '../io/firebaseAuth.ts'
+import type { AuthApi } from '../io/firebaseAuth.ts'
+import { shareFetchIs, shareServiceIs } from '../io/share.ts'
+import { originOf } from './teamLinks.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { useUi } from './ui.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
@@ -26,6 +30,23 @@ const now = () => useDiagrams.getState()
 /** The stand-in for the browser's storage, which the tests look into directly. */
 let storage: StorageLike
 const savedNow = () => loadSaved(storage).saved as Saved
+
+/** A Firebase sign-in the tests can count on, the way the team-link opens meet it. */
+function auth(over: Partial<AuthApi> = {}): AuthApi {
+  return {
+    available: true,
+    async signInWithGoogle() {
+      return { uid: 'user-1', email: 'a@example.com', hd: 'example.com' }
+    },
+    async signOut() {},
+    current: () => ({ uid: 'user-1', email: 'a@example.com', hd: 'example.com' }),
+    async idToken() {
+      return 'token'
+    },
+    whenChanged: () => () => {},
+    ...over,
+  }
+}
 
 beforeEach(() => {
   useDiagram.setState(createInitialState(), true)
@@ -688,5 +709,63 @@ describe('the tab that is open after another diagram goes on screen', () => {
     useUi.getState().select({ nodes: ['svc1'] })
 
     expect(openTab()).toBe('properties')
+  })
+})
+
+describe('a copy opened from a team link', () => {
+  const LINK = 'abcdefghijklmnop'
+
+  beforeEach(() => {
+    useUi.setState({ toasts: [] })
+    shareServiceIs('https://share.example')
+    firebaseAuthIs(auth())
+  })
+
+  /** Answers the team share asked for, with the version named, and nothing else. */
+  const servingVersion = (version?: number) =>
+    shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === 'GET' && String(url).endsWith(`/s/${LINK}`)) {
+        const said = { diagram: model([node('svc1', 'service')]), expiresAt: '2099-01-01T00:00:00.000Z', title: 'Orders', ...(version === undefined ? {} : { version }) }
+        return new Response(JSON.stringify(said), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
+    }) as unknown as typeof fetch)
+
+  it('remembers the link it came from, and how far it had come', async () => {
+    servingVersion(7)
+
+    await useDiagrams.getState().openShared({ id: LINK, key: null }, () => {})
+
+    expect(originOf(now().id, storage)).toEqual({ share: LINK, version: 7 })
+  })
+
+  it('counts a share that says no version of its own as the first', async () => {
+    servingVersion(undefined)
+
+    await useDiagrams.getState().openShared({ id: LINK, key: null }, () => {})
+
+    expect(originOf(now().id, storage)).toEqual({ share: LINK, version: 1 })
+  })
+
+  it('opens a version beside the rest, named for it, and remembers how far it had come', async () => {
+    await now().importModel(model([node('svc1', 'service')]), 'Orders')
+
+    const opened = await now().openTeamVersion(LINK, 3, JSON.stringify(model([node('db1', 'database')])))
+
+    expect(opened).toBe(true)
+    expect(now().name).toBe('Orders (version 3)')
+    expect(now().listing).toHaveLength(2)
+    expect(originOf(now().id, storage)).toEqual({ share: LINK, version: 3 })
+  })
+
+  it('opens none and changes nothing when the version is not a diagram this app can read', async () => {
+    await now().importModel(model([node('svc1', 'service')]), 'Orders')
+
+    const opened = await now().openTeamVersion(LINK, 3, 'not a diagram')
+
+    expect(opened).toBe(false)
+    expect(now().name).toBe('Orders')
+    expect(now().listing).toHaveLength(1)
+    expect(originOf(now().id, storage)).toBeNull()
   })
 })
