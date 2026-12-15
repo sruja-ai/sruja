@@ -1286,10 +1286,13 @@ kbd {
   padding: 0 var(--space-6) var(--space-20);
 }
 
-/* Collapsed further, on the Map tab: a 48px column of the way down, the map's own rail. */
+/* Collapsed further, on the Map tab: a 48px column of the way down, the map's own rail. Nothing in
+   the column needs the panel's scroll, and the switcher's menu opens wide past the column — so the
+   panel lets it, instead of cutting the menu to the column's width at its own edge. */
 .palette--rail {
   width: 48px;
   padding: 0 var(--space-8) var(--space-20);
+  overflow: visible;
 }
 
 /* The header reaches over the rail's own padding, as the compact column's does. */

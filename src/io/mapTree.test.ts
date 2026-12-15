@@ -93,6 +93,26 @@ describe('the tree of one system', () => {
     expect(withCurrent.map((one) => one.row.id)).toEqual(['top', 'db-in', 'api-in', 'gate-in'])
     expect(withCurrent.find((one) => one.row.id === 'db-in')!.matched).toBe(false)
   })
+
+  it('stands a row held folded open as shown while the filter keeps one of its children on the page, and leaves the held fold alone', () => {
+    const tree = grown(family(), 'top')
+    const folded = new Set(['api-in'])
+
+    // Without the filter, the held fold closes the row as shown.
+    expect(visibleRows(tree, folded).find((one) => one.row.id === 'api-in')!.folded).toBe(true)
+
+    // The gateway matches beneath the folded row: the row shows its children, so it stands open as
+    // shown — the keys read it as the open parent it shows as, and ArrowRight steps into it instead
+    // of writing an unfold into the held folds.
+    const found = visibleRows(tree, folded, { matches: new Set(['gate-in']) })
+    const lying = found.find((one) => one.row.id === 'api-in')!
+    expect(lying.folded).toBe(false)
+    const asShown = new Set(found.filter((one) => one.folded).map((one) => one.row.id))
+    expect(treeKey(found, 'api-in', 'ArrowRight', asShown)).toEqual({ cursor: 'gate-in' })
+
+    // The held folds themselves are untouched: the row is still folded in them.
+    expect(folded.has('api-in')).toBe(true)
+  })
 })
 
 describe('walking the rows', () => {
@@ -130,6 +150,7 @@ describe('walking the rows', () => {
       depth: 0,
       parent: null,
       matched: false,
+      folded: false,
     })
     const rows = [row('orders', 'Orders'), row('payments', 'Payments'), row('payouts', 'Payouts')]
 

@@ -2841,6 +2841,21 @@ select.text-input {
   text-align: center;
 }
 
+/* From the rail, the trigger takes its place among the icons it stands between — the same 32 of the
+   column's 48 they hold, so its box does not paint into the panel's padding — and its menu opens
+   wide past the column, since the initials alone cannot say the systems' names. */
+.map-rail .system-switcher__trigger {
+  width: var(--space-32);
+  min-width: var(--space-32);
+  height: var(--space-32);
+  padding: 0;
+}
+
+.map-rail .system-switcher__menu {
+  right: auto;
+  min-width: 180px;
+}
+
 .system-switcher__menu {
   position: absolute;
   top: calc(100% + var(--space-2));
@@ -2984,8 +2999,12 @@ mark.map-tree__hit {
   color: var(--ink-500);
 }
 
+/* The name leads the row, as the spec's tree rows do: it takes the room its words need and the
+   rest of the row yields, truncating only when the row itself cannot hold it. A basis of none
+   would leave the name whatever the block label and the level left over — nothing, whenever they
+   filled the row. */
 .map-tree__name {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3000,9 +3019,11 @@ mark.map-tree__hit {
   font-size: var(--text-m);
 }
 
-/* The block a child expands in its parent, beside the name, in muted type. */
+/* The block a child expands in its parent, beside the name, in muted type. The name reads first:
+   the room runs out on these before it runs out on the name, so they give theirs up. */
 .map-tree__from {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3011,7 +3032,11 @@ mark.map-tree__hit {
 }
 
 .map-tree__level {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: var(--text-xs);
   color: var(--ink-500);
 }

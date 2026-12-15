@@ -294,7 +294,9 @@ describe("the keys of a row's own controls", () => {
     // The tree's walking keys stand down on a button (the twisty, the actions trigger, a menu item),
     // on the rename box, or anywhere inside the open menu.
     const standsOutOfControls = source!.indexOf(`event.target.closest('button, input, [role="menu"]')`)
-    const walk = source!.indexOf('const asked = treeKey(rows, at, event.key, folded)')
+    // The walk reads the folds the rows stand by as shown — a row the filter holds open behaves as
+    // the open parent it shows as — and not the folds the system holds.
+    const walk = source!.indexOf('const asked = treeKey(rows, at, event.key, shownFolded)')
     expect(standsDown).toBeGreaterThan(-1)
     expect(standsOutOfControls).toBeGreaterThan(standsDown)
     expect(walk).toBeGreaterThan(standsOutOfControls)

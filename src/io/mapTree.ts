@@ -31,8 +31,8 @@ export type TreeRow = {
   children: TreeRow[]
 }
 
-/** A row as the sidebar shows it: how deep it sits, the row it hangs from, and whether the filter picked it. */
-export type VisibleRow = { row: TreeRow; depth: number; parent: string | null; matched: boolean }
+/** A row as the sidebar shows it: how deep it sits, the row it hangs from, whether the filter picked it, and whether it stands folded as shown. */
+export type VisibleRow = { row: TreeRow; depth: number; parent: string | null; matched: boolean; folded: boolean }
 
 /**
  * The tree of one system from its root diagram: the diagrams beneath it, in the order of the blocks
@@ -103,9 +103,11 @@ const says = (row: TreeRow, needle: string): boolean =>
 
 /**
  * The rows on show, root first and each tree branch in order: how deep each sits, the row it hangs
- * from, and whether the filter picked it. A folded row hides what is beneath it. With `matches`,
- * only the picked rows and the way up to them show — and that way shows even through a folded row,
- * with `current` kept on show as well even when it was not picked.
+ * from, whether the filter picked it, and whether it stands folded as shown. A folded row hides
+ * what is beneath it. With `matches`, only the picked rows and the way up to them show — and that
+ * way shows even through a folded row, with `current` kept on show as well even when it was not
+ * picked. A row the filter holds open like that is not folded as shown: its children are listed
+ * under it, so it stands as an open parent here, whatever the held folds say.
  */
 export function visibleRows(root: TreeRow, folded: ReadonlySet<string>, options?: { matches?: ReadonlySet<string> | null; current?: string | null }): VisibleRow[] {
   const matches = options?.matches ?? null
@@ -115,9 +117,11 @@ export function visibleRows(root: TreeRow, folded: ReadonlySet<string>, options?
   const kept = (row: TreeRow): boolean => matches === null || row.id === current || matches.has(row.id) || row.children.some(kept)
   const walk = (row: TreeRow, depth: number, parent: string | null): void => {
     if (!kept(row)) return
-    rows.push({ row, depth, parent, matched: matches !== null && matches.has(row.id) })
-    // A folded row hides what is beneath it, unless the filter still wants one of them.
-    if (!folded.has(row.id) || (matches !== null && row.children.some(kept))) {
+    // A row folded in the held folds stands open as shown when the filter still wants one of its
+    // children: what is beneath it is on the page, so its chevron and its keys say open with it.
+    const shownFolded = folded.has(row.id) && !(matches !== null && row.children.some(kept))
+    rows.push({ row, depth, parent, matched: matches !== null && matches.has(row.id), folded: shownFolded })
+    if (!shownFolded) {
       for (const child of row.children) walk(child, depth + 1, row.id)
     }
   }

@@ -32,6 +32,7 @@ import {
   perfSaved,
   mapSaved,
   MAP_CHILDREN,
+  MAP_ROOT_ID,
   CHAT_SYSTEM_ID,
   CHAT_ROOT_ID,
   CHAT_ROOT_NAME,
@@ -508,6 +509,19 @@ if (PERF) {
     await mapped.keyboard.press('Escape')
     await search.waitFor({ state: 'detached' })
 
+    // The blocks search starts afresh with each diagram: the panel stopped being rebuilt whole when a
+    // diagram opened (which the map needs no more), and its search is what takes up that work alone —
+    // words typed on the Blocks tab, another diagram opened from the map, and the box stands empty
+    // again with the whole list back, nothing of the words left in it.
+    const blocksBox = mapped.locator('#palette-search')
+    await blocksBox.fill('service')
+    assert.equal(await mapped.locator('.palette__category').count(), 0, 'the words in the blocks search did not narrow the list: the categories still stand while the box holds words')
+    await mapped.locator('#palette-tab-map').click()
+    await mapped.locator(`[role="treeitem"][data-id="${MAP_ROOT_ID}"] > .map-tree__line`).click()
+    await mapped.locator('#palette-tab-blocks').click()
+    assert.equal(await blocksBox.inputValue(), '', 'opening a diagram left the words in the blocks search')
+    assert((await mapped.locator('.palette__category').count()) > 0, 'the blocks list did not come back whole after a diagram opened: no categories stand in it')
+
     // The switcher above the tree moves between the systems kept here: Chat opens, and the tree becomes its two rows
     // alone.
     await mapped.locator('#palette-tab-map').click()
@@ -522,9 +536,7 @@ if (PERF) {
     )
 
     // Folded, the map is a column of the way down: a rail held to 48 of the window's width, every button in it saying
-    // what it is for, and nothing in it pressed past its own edge. The rail's own column runs a hair narrower than the
-    // icons it holds — they stand centred into the panel's padding, uncut — so it is the elements inside the rail that
-    // are asked here, the ones whose words could be lost to a clip.
+    // what it is for, and nothing of it — the rail's own column included — pressed past its own edge.
     await mapped.getByRole('button', { name: 'Show only icons' }).click()
     const rail = mapped.locator('.map-rail')
     await rail.waitFor()
@@ -535,9 +547,18 @@ if (PERF) {
       const title = (await button.getAttribute('title')) ?? ''
       assert(label.trim() !== '' && title.trim() !== '', `a button of the folded map says what it is for in neither its label nor its title (label “${label}”, title “${title}”)`)
     }
-    const pressed = await rail.evaluate((nav) => [...nav.querySelectorAll('*')].filter((one) => one.scrollWidth > one.clientWidth + 1).map((one) => one.className || one.tagName))
-    assert.equal(pressed.length, 0, `something inside the folded map stands past its own edge: ${JSON.stringify(pressed)}`)
-    console.log(`${LABEL}, 1440 by 900: the map of one system — ${1 + MAP_CHILDREN} diagrams alone on its page, its scroll and row order kept, the filter down to “${LEDGER_CHILD_NAME}” and back, the chord in its box, Chat a click away, folded to a rail that names every button.`)
+    const pressed = await rail.evaluate((nav) => [nav, ...nav.querySelectorAll('*')].filter((one) => one.scrollWidth > one.clientWidth + 1).map((one) => one.className || one.tagName))
+    assert.equal(pressed.length, 0, `something of the folded map, its own column included, stands past its own edge: ${JSON.stringify(pressed)}`)
+    // The switcher opens wide from the rail: the trigger holds only the initials, so its menu hangs
+    // out of the column over the canvas, wide enough for a system's name and its counts to read.
+    await rail.locator('.system-switcher__trigger').click()
+    const railMenu = mapped.locator('.system-switcher__menu')
+    await railMenu.waitFor()
+    const railMenuBox = await railMenu.boundingBox()
+    assert(railMenuBox !== null && railMenuBox.width >= 180, `the switcher's menu opened ${railMenuBox?.width ?? 'not at all'} wide from the folded map, under the 180 its rows need`)
+    await mapped.keyboard.press('Escape')
+    await railMenu.waitFor({ state: 'detached' })
+    console.log(`${LABEL}, 1440 by 900: the map of one system — ${1 + MAP_CHILDREN} diagrams alone on its page, its scroll and row order kept, the filter down to “${LEDGER_CHILD_NAME}” and back, the chord in its box, the blocks search starting afresh with each diagram, Chat a click away, folded to a rail that names every button and whose switcher opens wide.`)
     await mapped.close()
 
     // A copied link to here, opened in a private window (spec 19, N.2b). The build this smoke serves has

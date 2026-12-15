@@ -72,11 +72,11 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
 
   // What this system holds folded away, with the way to the diagram on show opened over it: its
   // ancestors show whatever the held folds say, so the tree always lands on it.
-  const folded = useMemo(() => {
+  const held = useMemo(() => {
     if (system === null) return new Set<string>()
-    const held = mapFolded[system.id] ?? []
+    const keptOut = mapFolded[system.id] ?? []
     const way = pathOf(openId, diagrams).map((one) => one.id)
-    return new Set(held.filter((id) => !way.includes(id)))
+    return new Set(keptOut.filter((id) => !way.includes(id)))
   }, [system, mapFolded, openId, diagrams])
 
   const tree = system?.root ?? null
@@ -84,7 +84,12 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
   // to them; without, the whole tree.
   const needle = filterText.trim()
   const matches = useMemo(() => (tree === null || needle === '' ? null : filterMatches(tree, needle)), [tree, needle])
-  const rows = useMemo(() => (tree === null ? [] : visibleRows(tree, folded, { matches, current: openId })), [tree, folded, matches, openId])
+  const rows = useMemo(() => (tree === null ? [] : visibleRows(tree, held, { matches, current: openId })), [tree, held, matches, openId])
+  // The folds the rows stand by as shown: the held ones, except a row the filter holds open by
+  // keeping one of its children on the page. The chevrons and the keys read these, so a row whose
+  // children show through its fold works as the open parent it shows as — ArrowRight steps into it
+  // — and the held folds are never written on the filter's account.
+  const shownFolded = useMemo(() => new Set(rows.filter((one) => one.folded).map((one) => one.row.id)), [rows])
   // A text that no row says empties the tree: the word of it, and the way back out, stand in its place.
   const foundNone = matches !== null && matches.size === 0
 
@@ -143,7 +148,7 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
     const control = event.target instanceof HTMLElement ? event.target.closest('button, input, [role="menu"]') : null
     if (control !== null) return
     if (at === null) return
-    const asked = treeKey(rows, at, event.key, folded)
+    const asked = treeKey(rows, at, event.key, shownFolded)
     if (asked !== null) {
       event.preventDefault()
       if (asked.cursor !== undefined) setCursor(asked.cursor)
@@ -202,14 +207,14 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
         </p>
       ) : (
         <ul ref={listRef} className="map-tree" role="tree" aria-label={system.name} onKeyDown={onKeyDown}>
-          {rows.map(({ row, depth, matched }) => (
+          {rows.map(({ row, depth, matched, folded }) => (
             <MapTreeRow
               key={row.id}
               row={row}
               depth={depth}
               matched={matched}
               needle={needle}
-              folded={folded.has(row.id)}
+              folded={folded}
               current={row.id === openId}
               focused={row.id === at}
               unseen={!seen.includes(row.id) && row.id !== openId}
@@ -347,6 +352,9 @@ function MapTreeRow({
         onFocus={onFocusRow}
         onClick={onOpen}
         onContextMenu={(event) => {
+          // The box that takes the new name reads the right-click itself, so the menu to paste with
+          // stands where a name is pasted; the row's own menu is for the row around the box.
+          if (event.target instanceof HTMLElement && event.target.closest('input') !== null) return
           event.preventDefault()
           onMenu('more')
         }}
@@ -407,7 +415,9 @@ function MapTreeRow({
             · from <Marked text={row.from} at={fromAt} needle={needle} />
           </span>
         )}
-        {row.level !== undefined && <span className="map-tree__level">{LEVEL_LABEL[row.level]}</span>}
+        {/* The level label has room only on the root row: beside a child's block label it crowded the
+            name out of the row, and the name reads first. */}
+        {row.from === null && row.level !== undefined && <span className="map-tree__level">{LEVEL_LABEL[row.level]}</span>}
         {row.stale && (
           <span className="map-tree__stale" title={checkedTitle}>
             90d+
