@@ -14,6 +14,8 @@ export type SignedIn = {
   email: string | null
   /** Google's hosted domain, when the account is a Workspace one. */
   hd: string | null
+  /** Set when the confirm of the Workspace (`POST /me/session`) did not go through at sign-in: the account may still be a Workspace one, and the sheets say so rather than treat it as personal. */
+  sessionFailed?: true
 }
 
 export type AuthApi = {
@@ -127,10 +129,11 @@ function wire(): AuthApi {
             hd = session.value.hd
             await firebaseUser.getIdToken(true)
           } else {
-            // Without a session the Workspace is unknown: say so rather than treat them as personal.
-            const fresh = await ofUser(firebaseUser, null)
-            tell(fresh)
-            return fresh
+            // Without a session the Workspace is not confirmed: mark it, so the sheets say so rather than treat them as personal.
+            const unsure = (await ofUser(firebaseUser, null)) ?? { uid: firebaseUser.uid, email: firebaseUser.email, hd: null }
+            const marked: SignedIn = { ...unsure, sessionFailed: true }
+            tell(marked)
+            return marked
           }
         }
         const fresh = await ofUser(firebaseUser, hd)

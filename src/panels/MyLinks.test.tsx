@@ -76,4 +76,39 @@ describe('My links', () => {
     expect(said).toContain('we can read those')
     expect(said).toContain('Sign out')
   })
+
+  // A Workspace sign-in whose confirm did not go through is not a personal account, though it looks like one: it is
+  // said so, with a way to try again, right where the sign-in was made.
+  it('says when the Workspace could not be confirmed, and offers to try again', () => {
+    const unsure = { uid: 'user-1', email: 'a@example.com', hd: null, sessionFailed: true as const }
+    firebaseAuthIs(
+      as({
+        current: () => unsure,
+        whenChanged: (heard) => {
+          heard(unsure)
+          return () => {}
+        },
+      }),
+    )
+    const said = renderToStaticMarkup(<MyLinks />)
+    expect(said).toContain('could not confirm your Workspace')
+    expect(said).toContain('Try again')
+    expect(said).toContain('Sign out')
+
+    firebaseAuthIs(as({ current: () => ({ uid: 'user-1', email: 'a@example.com', hd: null }) }))
+    expect(renderToStaticMarkup(<MyLinks />)).not.toContain('could not confirm your Workspace')
+  })
+
+  // Pressing the try again, and the mark the auth leaves when a session would not start, are done in a page the
+  // moment it happens. A server that draws a page once has none of that, so it is read from the sources, as the
+  // review's cards are.
+  it('asks the sign-in once more when the try again is pressed, and the auth marks a session that would not start', () => {
+    const [links] = Object.values(import.meta.glob<string>('./MyLinks.tsx', { eager: true, query: '?raw', import: 'default' }))
+    const [auth] = Object.values(import.meta.glob<string>('../io/firebaseAuth.ts', { eager: true, query: '?raw', import: 'default' }))
+
+    // The try again signs in once more, and the links are read back for whoever is in then.
+    expect(links).toMatch(/const tryAgain = async[\s\S]*?await firebaseAuth\(\)\.signInWithGoogle\(\)[\s\S]*?await load\(\)/)
+    // And a sign-in whose session would not start is marked, so the sheet can say why team links stay off.
+    expect(auth).toMatch(/sessionFailed: true/)
+  })
 })

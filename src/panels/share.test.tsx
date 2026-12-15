@@ -252,4 +252,13 @@ describe('following the sign-in', () => {
     expect(withAuth(sheet, null, true).teamReady).toBe(false)
     expect(withAuth(sheet, { hd: 'example.com' }, false).canTeam).toBe(false)
   })
+
+  // How the sheet comes to hear of a sign-in at all — the sheet may be open before Firebase has brought the user
+  // back — happens in a page, which a server that draws one once has none of. So the wiring is read from the source,
+  // as the review's cards are: the sheet subscribes, and every change of who is in is put through `withAuth`.
+  it('is followed while the sheet stands open, not only when it opens', () => {
+    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    expect(dialog).toMatch(/firebaseAuth\(\)\.whenChanged\(\(who\) =>[\s\S]*?withAuth\(sheet, who, firebaseAuth\(\)\.available\)/)
+  })
 })

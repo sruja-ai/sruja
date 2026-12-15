@@ -94,6 +94,13 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
     if (back.ok) await load()
   }
 
+  // The confirm of the Workspace did not go through at the last sign-in: sign in once more, and the links are read
+  // back for whoever is in then. What is said of it is driven by who is in, so a try that works clears the saying.
+  const tryAgain = async () => {
+    await firebaseAuth().signInWithGoogle()
+    await load()
+  }
+
   if (!who) {
     return (
       <div className="share__mine" data-testid="my-links-signed-out">
@@ -130,6 +137,14 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
           Sign out
         </button>
       </div>
+      {who.sessionFailed && (
+        <p className="share__note is-warning" role="status">
+          We signed you in, but could not confirm your Workspace just now, so team links stay off.{' '}
+          <button type="button" className="text-button" onClick={() => void tryAgain()}>
+            Try again
+          </button>
+        </p>
+      )}
       <p className="share__note">
         Team links are stored so signed-in teammates can open them — we can read those. Anyone-with-the-link carries
         only what the diagram itself carries.
