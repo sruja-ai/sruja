@@ -2,7 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { AuthApi } from '../io/firebaseAuth.ts'
-import { LinkRows, MyLinks } from './MyLinks.tsx'
+import type { Watching } from '../io/share.ts'
+import { LinkRows, MyLinks, WatchingRows } from './MyLinks.tsx'
 
 /*
  * My links is drawn the way the Share sheet is: once, to markup. What it says about who is signed in, and whether it is
@@ -122,5 +123,66 @@ describe('My links', () => {
     expect(links).toMatch(/setSaid\(after\?\.sessionFailed/)
     // And a sign-in whose session would not start is marked, so the sheet can say why team links stay off.
     expect(auth).toMatch(/sessionFailed: true/)
+  })
+})
+
+describe('the watched links', () => {
+  /** One row as the watching list says it, so the section can be drawn from a stand-in of the list. */
+  const watched = (over: Partial<Watching> = {}): Watching => ({
+    id: 'abcdefghijklmnop',
+    title: 'Orders platform',
+    latestVersion: 9,
+    lastSeenVersion: 9,
+    note: '',
+    publishedAt: '2026-12-14T12:00:00.000Z',
+    ...over,
+  })
+
+  it('lists each with its name and how far the link has come', () => {
+    const said = renderToStaticMarkup(
+      <WatchingRows
+        rows={[
+          watched({ title: 'Orders platform', latestVersion: 9 }),
+          watched({ id: 'bbcdefghijklmnop', title: 'Deploy plan', latestVersion: 3, lastSeenVersion: 3 }),
+        ]}
+      />,
+    )
+
+    expect(said).toContain('share__list')
+    expect(said).toContain('Orders platform')
+    expect(said).toContain('Deploy plan')
+    expect(said).toContain('version 9')
+    expect(said).toContain('version 3')
+  })
+
+  it('marks the link that is behind with a dot and the note it came with, and the seen ones with neither', () => {
+    const said = renderToStaticMarkup(
+      <WatchingRows
+        rows={[
+          watched({ title: 'Orders platform', latestVersion: 9, lastSeenVersion: 7, note: 'Payments now writes to the outbox' }),
+          watched({ id: 'bbcdefghijklmnop', title: 'Deploy plan', latestVersion: 3, lastSeenVersion: 3, note: 'Replicas doubled for the sale' }),
+        ]}
+      />,
+    )
+
+    expect((said.match(/share__dot/g) ?? []).length).toBe(1)
+    expect(said).toContain('Payments now writes to the outbox')
+    expect(said).not.toContain('Replicas doubled for the sale')
+  })
+
+  // The list is asked beside the links this person made, and a row opens the link the way a shared link
+  // opens — done in a page, which a server that draws one once has none of. So the wiring is read from the
+  // source, as the try again above is.
+  it('is read beside the made links once signed in, and a row opens its link through the store', () => {
+    const [links] = Object.values(import.meta.glob<string>('./MyLinks.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    expect(links).toMatch(/listMyShares\(token\)[\s\S]*?listWatching\(token\)/)
+    expect(links).toMatch(/openShared\(\{ id, key: null \}/)
+  })
+
+  it('says nothing of watching where nobody is signed in', () => {
+    firebaseAuthIs(as())
+
+    expect(renderToStaticMarkup(<MyLinks />)).not.toContain('Watching')
   })
 })

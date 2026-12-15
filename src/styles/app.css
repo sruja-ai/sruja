@@ -857,6 +857,12 @@
   color: var(--ink-900);
 }
 
+/* A count carried by a row, such as the watched links with something unseen on the one that opens My links:
+   the pill the share sheet says who may open a link with, kept off the words of the label by a step. */
+.menu__label .share__badge {
+  margin-left: var(--space-8);
+}
+
 .menu__option.is-chosen .menu__label {
   color: var(--accent-strong);
 }

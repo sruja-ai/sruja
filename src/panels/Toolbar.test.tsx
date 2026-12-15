@@ -64,7 +64,7 @@ describe('the top bar', () => {
     shareServiceIs('https://share.example')
     useUi.getState().setMorePage('main')
     const html = renderToStaticMarkup(<Toolbar />)
-    const offered = moreItems({ hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: false, canShare: true, file: null })
+    const offered = moreItems({ hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: false, canShare: true, file: null, unseen: 0 })
 
     // The advanced rows start put away: their heading alone stands between the everyday rows and
     // the rest, closed, with the rows behind it — nothing is lost.

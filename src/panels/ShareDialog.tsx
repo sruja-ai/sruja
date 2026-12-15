@@ -1,10 +1,10 @@
-import { Check, Copy, Download, Link } from 'lucide-react'
+import { Bell, BellRing, Check, Copy, Download, Link } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { personCheck } from '../io/personCheck.ts'
 import type { PersonCheck as CheckApi } from '../io/personCheck.ts'
 import { compareDesigns, diffDesigns, otherPacksOf, summarizeChanges } from '../io/compare.ts'
-import { fetchTeamHead, fetchTeamShare, fetchTeamVersion, askShareService, linkTo, newShareId, sendTeamShare, whyNot } from '../io/share.ts'
+import { fetchTeamHead, fetchTeamShare, fetchTeamVersion, askShareService, linkTo, listWatching, newShareId, sendTeamShare, unwatchTeam, watchTeam, whyNot } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
 import { isBag as isRecord } from '../model/guards.ts'
@@ -305,6 +305,29 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
                   </div>
                 )}
               </>
+            ) : sheet.copy ? (
+              <>
+                {/* A copy of someone else's link says where it came from, and the Watch stands under it. The owner
+                   needs none: they watch their own links from the start, and can stop from the list in My links. */}
+                <label className="field">
+                  <span className="field__label">The link this copy came from</span>
+                  <input id="share-copy-link" className="text-input share__link" readOnly value={sheet.copy.url} onFocus={(event) => event.currentTarget.select()} />
+                </label>
+                <button
+                  type="button"
+                  className={sheet.copy.watching ? 'button is-on' : 'button'}
+                  aria-pressed={sheet.copy.watching}
+                  onClick={actions.toggleCopyWatch}
+                >
+                  {sheet.copy.watching ? <BellRing size={14} aria-hidden="true" /> : <Bell size={14} aria-hidden="true" />}
+                  {sheet.copy.watching ? 'Watching' : 'Watch'}
+                </button>
+                {sheet.copy.trouble !== null && (
+                  <p className="share__note is-warning" role="status">
+                    {sheet.copy.trouble}
+                  </p>
+                )}
+              </>
             ) : (
               <p className="share__note">Team links last 90 days by default. Your team is the Workspace you signed in to.</p>
             )}
@@ -489,6 +512,19 @@ function ShareForm() {
         teamDays,
         team: restored ?? undefined,
       })
+      // A copy of someone else's link says where it came from, with the Watch under it. Whether this person watches
+      // is learned once, from the watching list, so it starts where they left it.
+      if (home && !own && firebaseAuth().available) {
+        setSheet((sheet) => ({ ...sheet, copy: { share: home.share, url: linkTo(window.location.href, { id: home.share, key: null }), watching: false, trouble: null } }))
+        void (async () => {
+          const token = await firebaseAuth().idToken()
+          if (!token || !live) return
+          const heard = await listWatching(token)
+          if (!live) return
+          const mine = heard.ok ? heard.value.some((one) => one.id === home.share) : false
+          setSheet((sheet) => (sheet.copy?.share === home.share ? { ...sheet, copy: { ...sheet.copy, watching: mine } } : sheet))
+        })()
+      }
     })
     return () => {
       live = false
@@ -621,6 +657,26 @@ function ShareForm() {
     void reloadLatestTeam({ id: teamId.current, team: sheet.team }, onTeam)
   }
 
+  // The Watch under a copy's link: the label turns at once, the ask of the service follows, and where it is
+  // refused, the label turns back and the reason is said where the row is.
+  const toggleCopyWatch = () => {
+    const copy = sheet.copy
+    if (!copy) return
+    const next = !copy.watching
+    setSheet((sheet) => (sheet.copy ? { ...sheet, copy: { ...sheet.copy, watching: next, trouble: null } } : sheet))
+    void (async () => {
+      const token = await firebaseAuth().idToken()
+      if (!token) {
+        setSheet((sheet) => (sheet.copy ? { ...sheet, copy: { ...sheet.copy, watching: !next, trouble: 'Sign in to watch this team link.' } } : sheet))
+        return
+      }
+      const back = next ? await watchTeam(copy.share, token) : await unwatchTeam(copy.share, token)
+      if (!back.ok) {
+        setSheet((sheet) => (sheet.copy ? { ...sheet, copy: { ...sheet.copy, watching: !next, trouble: whyNot(back.reason, 'open') } } : sheet))
+      }
+    })()
+  }
+
   const actions: ShareActions = {
     make: () => void (mode === 'team' ? makeTeam({ title: teamTitle || 'Team link', days: teamDays }) : make()),
     makeTeam: (what) => void makeTeam(what),
@@ -631,6 +687,7 @@ function ShareForm() {
       setSheet((current) => (current.team ? { ...current, team: { ...current.team, note } } : current)),
     publishTeam: publish,
     reloadLatest,
+    toggleCopyWatch: () => toggleCopyWatch(),
     copy: () => void copy(),
     askToStop: () => setSheet((sheet) => ({ ...sheet, stopping: true, trouble: null })),
     keep: () => setSheet((sheet) => ({ ...sheet, stopping: false })),

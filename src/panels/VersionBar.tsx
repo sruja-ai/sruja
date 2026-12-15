@@ -1,7 +1,7 @@
 import { Bell, BellRing, History } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
-import { fetchTeamHead, fetchTeamVersion, fetchTeamVersions, whyNot } from '../io/share.ts'
+import { fetchTeamHead, fetchTeamVersion, fetchTeamVersions, listWatching, unwatchTeam, watchTeam, whyNot } from '../io/share.ts'
 import type { TeamHead, TeamVersionInfo } from '../io/share.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { originOf } from '../state/teamLinks.ts'
@@ -140,10 +140,11 @@ export function VersionBarFor() {
   const origin = originOf(openId)
   const [head, setHead] = useState<TeamHead | null>(null)
   const [versions, setVersions] = useState<TeamVersionInfo[] | null>(null)
-  // Watching is this page's word for now: the ask of the service behind it is the next part's to make.
   const [watching, setWatching] = useState(false)
   // When the head was last asked, so the asks stay at most one to a minute.
   const lastCheck = useRef<number | null>(null)
+  // The link whose watching was last asked, so the ask is made once for each link the bar stands under.
+  const askedWatching = useRef<string | null>(null)
 
   useEffect(() => {
     const check = async () => {
@@ -167,6 +168,27 @@ export function VersionBarFor() {
     return () => {
       document.removeEventListener('visibilitychange', onWake)
       window.removeEventListener('focus', onWake)
+    }
+  }, [openId, sharing])
+
+  // Whether this person watches the link is asked once for each link the bar stands under, so the Watch starts
+  // where they left it. Where nobody is signed in, the ask waits: it, too, would wake Firebase for nothing — and
+  // the sheet's opening and closing is heard below, so a sign-in made there asks once the sheet is gone.
+  useEffect(() => {
+    const share = originOf(openId)?.share
+    if (share === undefined || askedWatching.current === share) return
+    if (firebaseAuth().current() === null) return
+    askedWatching.current = share
+    let live = true
+    void (async () => {
+      const token = await firebaseAuth().idToken()
+      if (!token || !live) return
+      const heard = await listWatching(token)
+      if (!live) return
+      setWatching(heard.ok ? heard.value.some((one) => one.id === share) : false)
+    })()
+    return () => {
+      live = false
     }
   }, [openId, sharing])
 
@@ -206,6 +228,27 @@ export function VersionBarFor() {
     })()
   }
 
+  // The Watch of the bar and of the history: the label turns at once, and the ask of the service follows. Where
+  // the service refuses, the label turns back and what went wrong is said, the way the bar's other asks say theirs.
+  const toggleWatch = () => {
+    if (origin === null) return
+    const next = !watching
+    setWatching(next)
+    void (async () => {
+      const token = await firebaseAuth().idToken()
+      if (!token) {
+        setWatching(!next)
+        useUi.getState().toast('error', 'Sign in to watch this team link.')
+        return
+      }
+      const back = next ? await watchTeam(origin.share, token) : await unwatchTeam(origin.share, token)
+      if (!back.ok) {
+        setWatching(!next)
+        useUi.getState().toast('error', whyNot(back.reason, 'open'))
+      }
+    })()
+  }
+
   return (
     <VersionBar
       head={head}
@@ -216,7 +259,7 @@ export function VersionBarFor() {
         if (head !== null) openAt(head.version)
       }}
       showHistory={showHistory}
-      toggleWatch={() => setWatching((was) => !was)}
+      toggleWatch={toggleWatch}
       openVersion={(n) => openAt(n)}
       closeHistory={() => setVersions(null)}
     />

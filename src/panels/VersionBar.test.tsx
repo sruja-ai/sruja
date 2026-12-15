@@ -82,6 +82,27 @@ describe('the newer-version bar', () => {
   })
 })
 
+// The ask behind the Watch is done in a page, which a server that draws one once has none of. So the wiring
+// is read from the source, as the bar's presses are.
+describe('the ask behind the Watch', () => {
+  const [bar] = Object.values(import.meta.glob<string>('./VersionBar.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+  it('turns the label at once, then asks the service to watch or to stop, as the person now says', () => {
+    // The flip is optimistic: pressed, the label reads Watching before any ask goes out.
+    expect(bar).toMatch(/const next = !watching[\s\S]*?setWatching\(next\)/)
+    expect(bar).toMatch(/next \? await watchTeam\(origin\.share, token\) : await unwatchTeam\(origin\.share, token\)/)
+  })
+
+  it('turns the label back and says what went wrong where the service refuses', () => {
+    expect(bar).toMatch(/if \(!back\.ok\) \{\s*setWatching\(!next\)\s*useUi\.getState\(\)\.toast\('error', whyNot\(back\.reason, 'open'\)\)/)
+  })
+
+  it('learns once whether this person watches the link, so the button starts where they left it', () => {
+    expect(bar).toMatch(/const heard = await listWatching\(token\)/)
+    expect(bar).toMatch(/\.some\(\(one\) => one\.id === share\)/)
+  })
+})
+
 describe('the version history', () => {
   it('lists each version with its number, date, who, note and every line of the summary', () => {
     const said = words(renderToStaticMarkup(<VersionRows versions={TWO_VERSIONS} onOpen={() => {}} />))

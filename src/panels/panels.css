@@ -2219,6 +2219,20 @@ select.text-input {
   color: var(--ink-500);
 }
 
+/* Something new on a link this person watches: a dot in the accent colour, with the note it came with. */
+.share__dot {
+  flex: none;
+  width: var(--space-8);
+  height: var(--space-8);
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* What the last publish of a watched link changed, said quietly at the end of its row. */
+.share__row-note {
+  color: var(--ink-500);
+}
+
 /* The two kinds of link, asked as a pair: one box around both questions. */
 .share__modes {
   display: flex;

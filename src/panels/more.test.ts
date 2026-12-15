@@ -1,14 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Watching } from '../io/share.ts'
 import { createDiagramsState, useDiagrams } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { carryOut, moreItems, whereKept } from './more.ts'
+import { carryOut, moreItems, unseenCount, whereKept } from './more.ts'
 import type { MoreAction, MoreView } from './more.ts'
 
 const labels = (sections: ReturnType<typeof moreItems>) => sections.flatMap((section) => section.items.map((item) => item.label))
-/** A diagram with layers, with everything that can be shown on show, on a page that can share. */
-const everything: MoreView = { hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: true, canShare: true, file: null }
+/** A diagram with layers, with everything that can be shown on show, on a page that can share, with nothing unseen. */
+const everything: MoreView = { hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: true, canShare: true, file: null, unseen: 0 }
 const items = (view: MoreView) => moreItems(view).flatMap((section) => section.items)
 
 describe('what the More sheet offers', () => {
@@ -108,6 +109,32 @@ describe('what the More sheet offers', () => {
 
     const linked = items({ ...everything, file: { name: 'orders.json', label: 'this computer' } }).find((item) => item.action === 'download')
     expect(linked).toEqual({ label: 'Save', action: 'download', shortcut: 'Ctrl/Cmd+S', hint: 'To "orders.json" on this computer' })
+  })
+})
+
+describe('the count of the watched links with something unseen', () => {
+  /** One row as the watching list says it: how far the link has come, and how far this person has seen. */
+  const watched = (latestVersion: number, lastSeenVersion: number): Watching => ({
+    id: 'abcdefghijklmnop',
+    title: 'Orders platform',
+    latestVersion,
+    lastSeenVersion,
+    note: '',
+    publishedAt: '',
+  })
+
+  it('counts only the links whose latest is past what this person has seen: none, some, and all', () => {
+    expect(unseenCount([])).toBe(0)
+    expect(unseenCount([watched(3, 3), watched(9, 9)])).toBe(0)
+    expect(unseenCount([watched(3, 3), watched(9, 7), watched(4, 2)])).toBe(2)
+    expect(unseenCount([watched(9, 7)])).toBe(1)
+  })
+
+  it('sits on the row that opens My links, and only where there is something to see', () => {
+    const share = (view: MoreView) => items(view).find((item) => item.action === 'share')
+
+    expect(share({ ...everything, unseen: 3 })?.count).toBe(3)
+    expect(share({ ...everything, unseen: 0 })?.count).toBeUndefined()
   })
 })
 

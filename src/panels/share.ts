@@ -33,6 +33,8 @@ export type ShareSheet = {
   teamDays?: 30 | 90 | 365
   /** The team link this sheet is its own of (the owner's), with what a publish of the next version is doing. */
   team?: TeamPublish
+  /** The team link a copy of someone else's was opened from, with whether this person watches it. */
+  copy?: { share: string; url: string; watching: boolean; trouble: string | null }
 }
 
 /** The owner's own team link, as the sheet shows it and as a publish moves it along. */
@@ -64,6 +66,8 @@ export type ShareActions = {
   publishTeam: (note: string) => void
   /** Brings the sheet back onto the latest published version, where a publish was beaten. */
   reloadLatest: () => void
+  /** Starts or stops watching the link a copy came from. */
+  toggleCopyWatch: () => void
   copy: () => void
   askToStop: () => void
   keep: () => void

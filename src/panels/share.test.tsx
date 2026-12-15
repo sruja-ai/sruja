@@ -21,7 +21,7 @@ import { worksUntil } from './share.ts'
  * is read from the markup; what it does when pressed is asked of the store, and is tried out there.
  */
 
-const actions = { make: () => undefined, makeTeam: () => undefined, setMode: () => undefined, setTeamTitle: () => undefined, setTeamDays: () => undefined, setTeamNote: () => undefined, publishTeam: () => undefined, reloadLatest: () => undefined, copy: () => undefined, askToStop: () => undefined, keep: () => undefined, stop: () => undefined, download: () => undefined, close: () => undefined }
+const actions = { make: () => undefined, makeTeam: () => undefined, setMode: () => undefined, setTeamTitle: () => undefined, setTeamDays: () => undefined, setTeamNote: () => undefined, publishTeam: () => undefined, reloadLatest: () => undefined, toggleCopyWatch: () => undefined, copy: () => undefined, askToStop: () => undefined, keep: () => undefined, stop: () => undefined, download: () => undefined, close: () => undefined }
 const LINK = 'https://sruja-ai.github.io/#s=abcdefghijklmnop&k=kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk'
 const UNTIL = '2027-12-12T09:30:00.000Z'
 const NOW = Date.UTC(2026, 11, 12, 9)
@@ -340,6 +340,49 @@ describe('the owner\u2019s publish of the next version', () => {
     expect(renderToStaticMarkup(<ShareSheet sheet={{ ...standing, canTeam: true, teamReady: true, mode: 'team', team: TEAM_LINK }} actions={actions} />)).toContain(
       `value="${TEAM_URL}"`,
     )
+  })
+})
+
+const COPY_ID = 'bbcdefghijklmnop'
+const COPY_URL = 'https://sruja-ai.github.io/#s=bbcdefghijklmnop'
+/** The link a copy of someone else's was opened from, as the sheet holds it. */
+const COPY_LINK = { share: COPY_ID, url: COPY_URL, watching: false, trouble: null }
+
+describe('the watch under the link of a copy', () => {
+  it('says where the copy came from, and offers the watch under it', () => {
+    const html = inTeamMode({ copy: COPY_LINK })
+
+    expect(html).toContain('The link this copy came from')
+    expect(html).toContain(`value="${COPY_URL}"`)
+    expect(html).toMatch(/aria-pressed="false"/)
+    expect(words(html)).toContain('Watch')
+  })
+
+  it('reads Watching while the watch is on', () => {
+    const on = inTeamMode({ copy: { ...COPY_LINK, watching: true } })
+
+    expect(on).toMatch(/aria-pressed="true"/)
+    expect(words(on)).toContain('Watching')
+  })
+
+  it('says what became of the watch where the service said no', () => {
+    const said = inTeamMode({ copy: { ...COPY_LINK, trouble: 'The share service did not answer. Try the link again in a moment.' } })
+
+    expect(said).toMatch(/role="status"[^>]*>The share service did not answer/)
+  })
+
+  it('belongs to a copy only: not where the link is this person\u2019s own, and not where this diagram came from none', () => {
+    expect(words(inTeamMode({ team: TEAM_LINK }))).not.toContain('Watch')
+    expect(words(inTeamMode())).not.toContain('Watch')
+  })
+
+  // The press turns the label at once and the ask of the service follows it, the way the bar's Watch does.
+  // That happens in a page, which a server that draws one once has none of, so the wiring is read from the source.
+  it('turns at once, and the ask of the service follows it', () => {
+    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    expect(dialog).toMatch(/next \? await watchTeam\(copy\.share, token\) : await unwatchTeam\(copy\.share, token\)/)
+    expect(dialog).toMatch(/listWatching\(token\)/)
   })
 })
 

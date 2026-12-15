@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
-import { endOwnedShare, endTeamShare, listMyShares, whyNot } from '../io/share.ts'
-import type { MyShare } from '../io/share.ts'
+import { endOwnedShare, endTeamShare, listMyShares, listWatching, whyNot } from '../io/share.ts'
+import type { MyShare, Watching } from '../io/share.ts'
+import { useDiagrams } from '../state/diagrams.ts'
+import { useUi } from '../state/ui.ts'
 
 /*
  * The list of shares this person made on any device, once they sign in. Anonymous notes kept only in this browser
@@ -63,9 +65,34 @@ export function LinkRows({
   )
 }
 
+/** What one watched link reads as: its name, how far the link has come, and, where that is past what this person has seen, a dot and the note it came with. Pressing the row opens the link. */
+export function WatchingRows({ rows, onOpen }: { rows: readonly Watching[]; onOpen?: (id: string) => void }) {
+  return (
+    <ul className="share__list">
+      {rows.map((one) => (
+        <li key={one.id} className="share__row">
+          <button type="button" className="text-button" onClick={() => onOpen?.(one.id)}>
+            {one.title || one.id}
+          </button>
+          <span className="share__row-until">version {one.latestVersion}</span>
+          {one.latestVersion > one.lastSeenVersion && (
+            <>
+              <span className="share__dot" role="img" aria-label="A version you have not seen" />
+              {one.note !== '' && <span className="share__row-note">{one.note}</span>}
+            </>
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
   const [who, setWho] = useState<SignedIn | null>(() => firebaseAuth().current())
   const [rows, setRows] = useState<MyShare[]>([])
+  // The team links this person watches, with why the list said nothing, where it said nothing.
+  const [watching, setWatching] = useState<Watching[]>([])
+  const [watchSaid, setWatchSaid] = useState<string | null>(null)
   const [said, setSaid] = useState<string | null>(null)
   // Whether a try of the sign-in stands: while it does, the press is held, so two tries are not asked of the popup at once.
   const [trying, setTrying] = useState(false)
@@ -75,11 +102,17 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
   const load = useCallback(async () => {
     if (!who) {
       setRows([])
+      setWatching([])
+      setWatchSaid(null)
       return
     }
     const token = await firebaseAuth().idToken()
     const back = token ? await listMyShares(token) : null
     setRows(back?.ok ? back.value : [])
+    // The watched links are read beside the made ones; where the list says nothing, the section says what became of the ask.
+    const heard = token ? await listWatching(token) : null
+    setWatching(heard?.ok ? heard.value : [])
+    setWatchSaid(heard && !heard.ok ? whyNot(heard.reason, 'open') : null)
   }, [who])
 
   useEffect(() => {
@@ -141,6 +174,8 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
           onClick={async () => {
             await firebaseAuth().signOut()
             setRows([])
+            setWatching([])
+            setWatchSaid(null)
           }}
         >
           Sign out
@@ -163,6 +198,26 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
         <p className="share__note">No links yet.</p>
       ) : (
         <LinkRows rows={rows} onOpen={onOpen} onStop={(one) => void stop(one)} />
+      )}
+      {/* The links this person watches. Opening one is the last thing the sheet does: the copy that opens remembers
+         how far it had come, which is what takes the dot away. */}
+      <h3 className="help__heading">Watching</h3>
+      {watching.length === 0 ? (
+        watchSaid ? (
+          <p className="share__note is-warning" role="status">
+            {watchSaid}
+          </p>
+        ) : (
+          <p className="share__note">Nothing watched yet. Watch a team link from its newer-version bar or from the Share sheet.</p>
+        )
+      ) : (
+        <WatchingRows
+          rows={watching}
+          onOpen={(id) => {
+            useUi.getState().setSharing(false)
+            void useDiagrams.getState().openShared({ id, key: null }, () => {})
+          }}
+        />
       )}
       {said && (
         <p className="share__note" role="status">
