@@ -1,25 +1,31 @@
 import { useUi } from './ui.ts'
-import { useDiagrams } from './diagrams.ts'
+import { diagramsKept, useDiagrams } from './diagrams.ts'
 import { systemsOf } from '../io/systemMap.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
-import { diagramsKept } from './diagrams.ts'
+import { playableOf, present } from './playback.ts'
 
 /*
  * A way in for a newcomer (spec 19, N.2b): when a system is opened from a link for the first time,
- * a small bar offers **Take the tour**. It steps through the map's tree, top to bottom, one diagram
- * at a time, with each diagram's name and level as the caption. The bar is put away for good with
- * its ×. Nothing is sent anywhere; the offer is remembered with the preferences.
+ * a small bar offers **Take the tour**. When the top diagram has a scenario, it plays that first
+ * scenario (going down levels where its steps do). Without a scenario, it steps through the map's
+ * tree, top to bottom, one diagram at a time, with each diagram's name and level as the caption.
+ * The bar is put away for good with its ×. Nothing is sent anywhere; the offer is remembered with
+ * the preferences.
  */
 
 export type TourStep = { id: string; name: string; caption: string }
-export type Tour = { steps: TourStep[]; at: number; started: boolean }
+export type Tour = { steps: TourStep[]; at: number; started: boolean; scenario?: { diagramId: string; flowId: string; name: string } }
+
+function systemFor(focusId: string | null) {
+  const diagrams = diagramsKept()
+  if (!focusId) return undefined
+  const groups = systemsOf(diagrams)
+  return groups.find((one) => one.members.some((member) => member.id === focusId)) ?? groups[0]
+}
 
 /** The tour of the system on show: its top first, then every diagram beneath it, one level at a time. */
 export function tourOf(focusId: string | null): TourStep[] {
-  const diagrams = diagramsKept()
-  if (!focusId) return []
-  const groups = systemsOf(diagrams)
-  const group = groups.find((one) => one.members.some((member) => member.id === focusId)) ?? groups[0]
+  const group = systemFor(focusId)
   if (!group) return []
   return group.members.map((diagram) => ({
     id: diagram.id,
@@ -34,10 +40,22 @@ export function offerTourIfNew(): void {
   if (ui.tourOffered || ui.tour !== null) return
   const focus = useDiagrams.getState().id
   if (!focus) return
+  const group = systemFor(focus)
+  if (!group) return
   const steps = tourOf(focus)
-  // Only a system with more than one diagram is worth a tour.
-  if (steps.length < 2) return
-  useUi.setState({ tour: { steps, at: 0, started: false }, tourOffered: true })
+  const top = group.members[0]
+  const firstFlow = top ? playableOf(top.model)[0] : undefined
+  // Only a system with a scenario or more than one diagram is worth a tour.
+  if (!firstFlow && steps.length < 2) return
+  useUi.setState({
+    tour: {
+      steps,
+      at: 0,
+      started: false,
+      ...(top && firstFlow ? { scenario: { diagramId: top.id, flowId: firstFlow.id, name: firstFlow.name } } : {}),
+    },
+    tourOffered: true,
+  })
 }
 
 /** Puts the tour away for good: it will not be offered again here. */
@@ -46,12 +64,21 @@ export function putTourAway(): void {
 }
 
 /**
- * The one button of the tour: the first press opens the diagram it is on; after that each press
- * steps to the next, or ends the tour at the last one.
+ * The one button of the tour: when the system has a scenario, starts playing it; otherwise the
+ * first press opens the diagram it is on and each press steps to the next until the end.
  */
 export function stepTour(): void {
   const tour = useUi.getState().tour
   if (!tour) return
+  if (tour.scenario) {
+    const { diagramId, flowId } = tour.scenario
+    useUi.setState({ tour: null })
+    void (async () => {
+      if (useDiagrams.getState().id !== diagramId) await useDiagrams.getState().open(diagramId)
+      present(flowId)
+    })()
+    return
+  }
   if (!tour.started) {
     useUi.setState({ tour: { ...tour, started: true } })
     const step = tour.steps[tour.at]

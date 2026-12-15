@@ -1,6 +1,6 @@
 # 19. Navigate the whole system
 
-Proposed on 15 December 2026, for the owner's approval. N.1, N.2, N.2b and N.3 are built (15 December). N.4 onwards is not built yet.
+Proposed on 15 December 2026, for the owner's approval. N.1 through N.6 are built (15 December).
 
 From the owner, 15 December 2026: "Figma helps you navigate every page of a web or mobile app.
 Sruja should help you navigate the entire software architecture of a system, end to end."
@@ -361,18 +361,18 @@ read in under 2 seconds, and nothing is uploaded.
 | 7 | N.2b: `Shift+U` up and `Shift+M` map, through the held-key test — built 15 December |
 | 8 | N.2b: the zoom transition between levels, and its reduced-motion cross-fade — built 15 December |
 | 9 | N.2b: the "levels below" count on markers, and the peek card — built 15 December |
-| 10 | N.2b: Recent and "you are here" (C4 under the crumb) — built 15 December; diagrams not yet seen not built |
-| 11 | N.2b: Copy link to here and `&d=`/`&b=` on shares — built 15 December; example links not built |
+| 10 | N.2b: Recent and "you are here" (C4 under the crumb), diagrams not yet seen — built 15 December |
+| 11 | N.2b: Copy link to here and `&d=`/`&b=` on shares and example links — built 15 December |
 | 12 | N.2b: Take the tour — built 15 December |
 | 13 | N.3: search across the system, `Ctrl/Cmd+K` — built 15 December |
 | 14 | N.3: "Appears in" in the inspector — built 15 December |
 | 15 | N.4: steps that belong to another diagram, `into` to depth three, `out` — built 15 December |
-| 16 | N.4: recording and presenting across levels; the order example's checkout scenario |
-| 17 | N.4: the sequence view across levels |
-| 18 | N.5: About fields, schema and hover card |
-| 19 | N.5: "Mark as checked" and the map's amber |
-| 20 | N.5: the ownership question |
-| 21–23 | N.6: docker-compose, Kubernetes, Terraform readers, one each |
+| 16 | N.4: recording and presenting across levels; the order example's checkout scenario — built 15 December |
+| 17 | N.4: the sequence view across levels — built 15 December |
+| 18 | N.5: About fields, schema and hover card — built 15 December |
+| 19 | N.5: "Mark as checked" and the map's amber — built 15 December |
+| 20 | N.5: the ownership question — built 15 December |
+| 21–23 | N.6: docker-compose, Kubernetes, Terraform readers, one each — built 15 December |
 
 Each pull request runs `npm run check`, updates the README's "Use it" table, adds a dated row to
 [build-status.md](../build-status.md), and says why in [decisions.md](../decisions.md).

@@ -1,10 +1,12 @@
 import { ArrowUpDown, CircleExclamationPoint, ExternalLink, Lock, LockOpen, SquareStack, Trash, Ungroup } from 'lucide-react'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { useReactFlow } from '@xyflow/react'
 import { BlockIcon } from '../canvas/icons.tsx'
 import { revealTarget } from '../canvas/focus.ts'
 import { requestRemoval } from '../canvas/remove.ts'
+import { ABOUT_FIELDS, safeHref } from '../model/about.ts'
+import { formatChecked, isCheckedStale } from '../model/checked.ts'
 import { describeConnection, interactionOf } from '../model/connections.ts'
 import { DEFAULT_INTERACTION } from '../model/connections.ts'
 import { sortedLayers } from '../model/layers.ts'
@@ -14,7 +16,7 @@ import { blocksInside, GROUP_KINDS, GROUP_KIND_LABEL, groupKind, isGroup, joinsL
 import { isNote } from '../model/notes.ts'
 import { DEFAULT_LINE, LINE_STYLES, lineOf } from '../model/lines.ts'
 import type { DiagramSummary } from '../io/storage.ts'
-import type { JsonValue, LineStyle, ModelNode, Props } from '../model/types.ts'
+import type { BlockAbout, JsonValue, LineStyle, ModelNode, Props } from '../model/types.ts'
 import { defaultsOfEdge, defaultsOfNode, fieldsOfEdge, fieldsOfNode, sectionKeyOf, sectionsOfEdge, sectionsOfNode } from '../packs/properties.ts'
 import { iconOf, paletteEntry, typeLabel } from '../packs/resolve.ts'
 import type { PropField } from '../packs/types.ts'
@@ -130,6 +132,44 @@ function Properties() {
       <h2 className="empty-state__title">Nothing selected</h2>
       <p className="empty-state__text">Select a block or a connection on the canvas to see and change its properties. Double-click a block, or press Enter, to rename it.</p>
       <LevelForm />
+      <CheckedForm />
+    </div>
+  )
+}
+
+/** Shows when the diagram was last checked and lets anyone mark it as checked today (spec 19, N.5). */
+function CheckedForm() {
+  const checked = useDiagram((state) => state.model.checked)
+  const author = useUi((state) => state.author)
+  const [who, setWho] = useState(author)
+  const stale = isCheckedStale(checked)
+
+  const mark = () => {
+    const name = who.trim() || author.trim() || 'Someone'
+    if (who.trim() !== '') useUi.getState().setAuthor(who.trim())
+    useDiagram.getState().markChecked(name)
+  }
+
+  return (
+    <div className="field empty-state__field">
+      <span className="field__label">Last checked</span>
+      <p className={stale ? 'form__notice is-warning' : 'form__notice'}>
+        {checked ? formatChecked(checked) : 'Not marked as checked yet.'}
+        {stale ? ' (over 90 days ago)' : ''}
+      </p>
+      <div className="form__checked-row">
+        <input
+          id="diagram-checked-by"
+          className="text-input"
+          aria-label="Your name for marking as checked"
+          placeholder="Your name"
+          value={who}
+          onChange={(event) => setWho(event.target.value)}
+        />
+        <button type="button" className="button" onClick={mark}>
+          Mark as checked
+        </button>
+      </div>
     </div>
   )
 }
@@ -307,6 +347,7 @@ function BlockForm({ id }: { id: string }) {
 
       <OpensField id={id} opens={node.opens} standIn={isStandIn(node)} listing={listing} current={openId} thing={group ? 'group' : 'block'} />
       <AppearsIn blockId={id} diagramId={openId} />
+      <AboutSection id={id} about={node.about} />
 
       {group && (
         <FormSection title="Group">
@@ -527,6 +568,42 @@ function AppearsIn({ blockId, diagramId }: { blockId: string; diagramId: string 
           </li>
         ))}
       </ul>
+    </FormSection>
+  )
+}
+
+/** Ownership and operational links on a block (spec 19, N.5). Empty fields store nothing. */
+function AboutSection({ id, about }: { id: string; about: BlockAbout | undefined }) {
+  const { updateBlock } = useDiagram.getState()
+
+  return (
+    <FormSection title="About">
+      {ABOUT_FIELDS.map((field) => {
+        const value = about?.[field.key] ?? ''
+        const href = field.kind === 'url' ? safeHref(value) : null
+        return (
+          <div key={field.key} className="form__about-field">
+            <TextField
+              label={field.label}
+              value={value}
+              placeholder={field.placeholder}
+              onChange={(next) => updateBlock(id, { about: { [field.key]: next } })}
+            />
+            {href && (
+              <a
+                className="icon-button form__about-link"
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Open ${field.label} in a new tab`}
+                title={`Open ${field.label}`}
+              >
+                <ExternalLink size={14} aria-hidden="true" />
+              </a>
+            )}
+          </div>
+        )
+      })}
     </FormSection>
   )
 }

@@ -6,7 +6,8 @@ import { mermaidSequenceOf, sequenceSvgOf } from '../io/sequence.ts'
 import { openFlowOf } from '../state/playback.ts'
 import { copyText } from '../io/systemClipboard.ts'
 import { useDiagram } from '../state/store.ts'
-import { useDiagrams } from '../state/diagrams.ts'
+import { diagramsKept, diagramsWithLive, useDiagrams } from '../state/diagrams.ts'
+import type { SequenceScope } from '../model/sequence.ts'
 import { resolvedTheme, systemPrefersDark } from '../state/theme.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
@@ -29,17 +30,26 @@ export function SequenceSheet() {
 function SequenceForm() {
   const model = useDiagram((state) => state.model)
   const flowId = useUi((state) => state.flowId)
+  const openId = useDiagrams((state) => state.id)
   const name = useDiagrams((state) => state.name)
   const listing = useDiagrams((state) => state.listing)
   // The scenario open in the Flows tab, by the same rule that tab opens one by, so the sheet never shows another.
   const flow = openFlowOf(model, flowId)
+  const kept = useMemo(() => (openId === '' ? [] : diagramsWithLive(openId, model, diagramsKept(), name)), [openId, model, listing, name])
+  const scope = useMemo<SequenceScope | undefined>(
+    () => (openId === '' ? undefined : { homeId: openId, diagrams: new Map(kept.map((own) => [own.id, own.model])) }),
+    [openId, kept],
+  )
   // What each block and each diagram a step goes into is called, in the words of this drawing.
   const names = useMemo(
     () => ({
-      block: (id: string) => model.nodes.find((node) => node.id === id)?.name ?? id,
-      diagram: (id: string) => listing.find((own) => own.id === id)?.name ?? 'Another diagram',
+      block: (id: string, diagramId?: string) => {
+        const target = diagramId !== undefined ? kept.find((own) => own.id === diagramId)?.model : model
+        return target?.nodes.find((node) => node.id === id)?.name ?? model.nodes.find((node) => node.id === id)?.name ?? id
+      },
+      diagram: (id: string) => kept.find((own) => own.id === id)?.name ?? listing.find((own) => own.id === id)?.name ?? 'Another diagram',
     }),
-    [model, listing],
+    [model, kept, listing],
   )
   // The picture starts in the theme the app is in.
   const [look] = useState<ExportLook>(() => (resolvedTheme(useUi.getState().theme, systemPrefersDark()) === 'dark' ? 'dark' : 'light'))
@@ -47,11 +57,11 @@ function SequenceForm() {
   const [copying, setCopying] = useState<'idle' | 'copied' | 'refused'>('idle')
   const close = () => useUi.getState().setSequencing(false)
 
-  const mermaid = useMemo(() => (flow ? mermaidSequenceOf(model, flow, names) : ''), [model, flow, names])
+  const mermaid = useMemo(() => (flow ? mermaidSequenceOf(model, flow, names, scope) : ''), [model, flow, names, scope])
   const picture = useMemo(() => {
     if (!flow || flow.steps.length === 0) return null
-    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(sequenceSvgOf(model, flow, { look, scale: 1, names }, coloursOf('current')))}`
-  }, [model, flow, names, look])
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(sequenceSvgOf(model, flow, { look, scale: 1, names, ...(scope ? { scope } : {}) }, coloursOf('current')))}`
+  }, [model, flow, names, scope, look])
 
   useEffect(() => {
     if (copying !== 'copied') return
@@ -63,7 +73,7 @@ function SequenceForm() {
     if (!flow) return
     setWorking(true)
     try {
-      await exportSequence(model, flow, format, { look, scale: 2 }, `${name} - ${flow.name}`, names)
+      await exportSequence(model, flow, format, { look, scale: 2 }, `${name} - ${flow.name}`, names, scope)
     } catch {
       useUi.getState().toast('error', 'The sequence could not be kept. The Mermaid text may still be copied.')
     }

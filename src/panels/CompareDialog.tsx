@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { aboutOf, compareDesigns } from '../io/compare.ts'
+import { aboutOf, compareDesigns, otherPacksOf } from '../io/compare.ts'
+import { applyDeployedChanges, diffDeployed } from '../io/deployed/diff.ts'
+import { readDeployedFile } from '../io/deployed/readDeployed.ts'
 import { loadSaved, pageStorage } from '../io/storage.ts'
-import { otherPacksOf } from '../io/compare.ts'
 import type { Model } from '../model/types.ts'
-import { packsOfModel } from '../packs/registry.ts'
+import { packRegistry, packsOfModel } from '../packs/registry.ts'
+import { core } from '../packs/core/manifest.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { severityLabel } from '../rules/severity.ts'
 import { askedKey } from '../rules/engine.ts'
@@ -32,6 +34,7 @@ function CompareForm() {
   const packs = useDiagram((state) => state.packs)
   const openId = useDiagrams((state) => state.id)
   const listing = useDiagrams((state) => state.listing)
+  const mode = useUi((state) => state.compareMode)
   const others = listing.filter((diagram) => diagram.id !== openId)
   // The design picked to compare against: its summary while it is only a name, its drawing once read back.
   const [picked, setPicked] = useState<DiagramSummary | null>(null)
@@ -47,7 +50,30 @@ function CompareForm() {
   return (
     <Dialog title="Compare designs" onClose={() => useUi.getState().setComparing(false)}>
       <div className="compare">
-        {others.length === 0 ? (
+        <div className="describe__tabs" role="tablist" aria-label="What to compare against">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'diagrams'}
+            className={`describe__tab${mode === 'diagrams' ? ' is-chosen' : ''}`}
+            onClick={() => useUi.getState().setComparing(true, 'diagrams')}
+          >
+            Another diagram
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'deployed'}
+            className={`describe__tab${mode === 'deployed' ? ' is-chosen' : ''}`}
+            onClick={() => useUi.getState().setComparing(true, 'deployed')}
+          >
+            What is deployed
+          </button>
+        </div>
+
+        {mode === 'deployed' ? (
+          <CompareDeployed mine={mine} packs={packs} />
+        ) : others.length === 0 ? (
           <p className="dialog__text">
             There is no other diagram here yet. Draw the proposed design as its own diagram, and compare against it from here.
           </p>
@@ -69,6 +95,189 @@ function CompareForm() {
         )}
       </div>
     </Dialog>
+  )
+}
+
+function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly PackManifest[] }) {
+  const fileInput = useRef<HTMLInputElement>(null)
+  const [filename, setFilename] = useState('')
+  const [deployed, setDeployed] = useState<Model | null>(null)
+  const [deployedPacks, setDeployedPacks] = useState<readonly PackManifest[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const [warnings, setWarnings] = useState<string[]>([])
+
+  const readFile = async (file: File) => {
+    setError(null)
+    setWarnings([])
+    const text = await file.text()
+    await packRegistry.whenLoaded()
+    const allPacks = (await packRegistry.list()).flatMap((entry) => (entry.pack ? [entry.pack] : []))
+    const known = [core, ...allPacks.filter((p) => p.id !== core.id)]
+    const res = readDeployedFile(text, file.name, known)
+    if (!res.ok) {
+      setDeployed(null)
+      setDeployedPacks([])
+      setError(res.error)
+      return
+    }
+    setFilename(file.name)
+    setDeployed(res.model)
+    setDeployedPacks(known.filter((pack) => res.model.packs.some((ref) => ref.id === pack.id)))
+    setWarnings(res.warnings)
+  }
+
+  const applyPacks = useMemo(
+    () => [...packs, ...deployedPacks.filter((pack) => !packs.some((own) => own.id === pack.id))],
+    [packs, deployedPacks],
+  )
+  const diff = useMemo(() => (deployed ? diffDeployed(mine, deployed, applyPacks) : null), [mine, deployed, applyPacks])
+  const hasChanges = diff ? diff.addedNodes.length + diff.addedEdges.length + diff.missingNodes.length + diff.missingEdges.length > 0 : false
+
+  const acceptAll = () => {
+    if (!diff) return
+    const next = applyDeployedChanges(
+      mine,
+      diff,
+      {
+        addNodes: new Set(diff.addedNodes.map((n) => n.id)),
+        addEdges: new Set(diff.addedEdges.map((e) => e.edge.id)),
+        removeNodes: new Set(diff.missingNodes.map((n) => n.id)),
+        removeEdges: new Set(diff.missingEdges.map((e) => e.edge.id)),
+      },
+      applyPacks,
+    )
+    void useDiagram.getState().replace(next)
+  }
+
+  return (
+    <div className="compare__deployed">
+      <p className="dialog__text">
+        Choose a <code>docker-compose.yml</code>, Kubernetes manifest, or <code>terraform show -json</code> file. Nothing leaves this browser and nothing changes until you accept it.
+      </p>
+      <div className="compare__file-bar">
+        <input
+          ref={fileInput}
+          id="compare-deployed-file"
+          type="file"
+          accept=".yml,.yaml,.json"
+          className="visually-hidden"
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            if (file) void readFile(file)
+            event.target.value = ''
+          }}
+        />
+        <button type="button" className="button" onClick={() => fileInput.current?.click()}>
+          {filename ? `Choose another file… (${filename})` : 'Choose a file…'}
+        </button>
+        {diff && hasChanges && (
+          <button type="button" className="button button--primary" onClick={acceptAll}>
+            Accept all differences
+          </button>
+        )}
+      </div>
+
+      {error && (
+        <p className="form__notice is-warning" role="status">
+          {error}
+        </p>
+      )}
+      {warnings.map((w, i) => (
+        <p key={i} className="form__notice" role="status">
+          {w}
+        </p>
+      ))}
+
+      {diff && (
+        <>
+          {!hasChanges ? (
+            <p className="dialog__text">This diagram matches every block and connection in {filename}.</p>
+          ) : (
+            <div className="compare__diffs">
+              {(diff.addedNodes.length > 0 || diff.addedEdges.length > 0) && (
+                <section className="compare__group" aria-label="In deployed, missing from diagram">
+                  <h3 className="compare__group-title">
+                    In {filename}, missing from diagram <span className="compare__group-count">{diff.addedNodes.length + diff.addedEdges.length}</span>
+                  </h3>
+                  <ul className="compare__diff-list">
+                    {diff.addedNodes.map((n) => (
+                      <li key={n.id} className="compare__diff-row">
+                        <span>
+                          <strong>{n.name}</strong> ({n.type})
+                        </span>
+                        <button
+                          type="button"
+                          className="button"
+                          onClick={() => void useDiagram.getState().replace(applyDeployedChanges(mine, diff, { addNodes: new Set([n.id]) }, applyPacks))}
+                        >
+                          Add
+                        </button>
+                      </li>
+                    ))}
+                    {diff.addedEdges.map((item) => (
+                      <li key={item.edge.id} className="compare__diff-row">
+                        <span>
+                          {item.fromName} → {item.toName}
+                        </span>
+                        {item.fromKey.startsWith('cur:') && item.toKey.startsWith('cur:') && (
+                          <button
+                            type="button"
+                            className="button"
+                            onClick={() => void useDiagram.getState().replace(applyDeployedChanges(mine, diff, { addEdges: new Set([item.edge.id]) }, applyPacks))}
+                          >
+                            Add
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+
+              {(diff.missingNodes.length > 0 || diff.missingEdges.length > 0) && (
+                <section className="compare__group" aria-label="In diagram, missing from deployed">
+                  <h3 className="compare__group-title">
+                    In diagram, not in {filename} <span className="compare__group-count">{diff.missingNodes.length + diff.missingEdges.length}</span>
+                  </h3>
+                  <ul className="compare__diff-list">
+                    {diff.missingNodes.map((n) => (
+                      <li key={n.id} className="compare__diff-row">
+                        <span>
+                          <strong>{n.name}</strong> ({n.type})
+                        </span>
+                        <button
+                          type="button"
+                          className="button"
+                          onClick={() => void useDiagram.getState().replace(applyDeployedChanges(mine, diff, { removeNodes: new Set([n.id]) }, applyPacks))}
+                        >
+                          Remove
+                        </button>
+                      </li>
+                    ))}
+                    {diff.missingEdges.map((item) => (
+                      <li key={item.edge.id} className="compare__diff-row">
+                        <span>
+                          {item.fromName} → {item.toName}
+                        </span>
+                        <button
+                          type="button"
+                          className="button"
+                          onClick={() => void useDiagram.getState().replace(applyDeployedChanges(mine, diff, { removeEdges: new Set([item.edge.id]) }, applyPacks))}
+                        >
+                          Remove
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </div>
+          )}
+
+          {deployed && <ComparisonResult key={filename} mine={mine} other={deployed} packs={packs} otherName={filename} />}
+        </>
+      )}
+    </div>
   )
 }
 

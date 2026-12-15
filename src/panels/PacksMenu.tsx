@@ -19,6 +19,9 @@ export function PacksMenu() {
   const popover = usePopover()
   const flow = useReactFlow()
   const listed = useDiagram((state) => state.model.packs)
+  const activePacks = useDiagram((state) => state.packs)
+  const enabledRules = useDiagram((state) => state.model.enabledRules ?? [])
+  const optionalRules = activePacks.flatMap((pack) => (pack.rules ?? []).filter((rule) => rule.defaultOff === true))
   const [bundled, setBundled] = useState<BundledPack[] | null>(null)
   const [unavailable, setUnavailable] = useState<LeftOut[]>([])
 
@@ -98,6 +101,27 @@ export function PacksMenu() {
             </li>
           ))}
         </ul>
+      )}
+
+      {optionalRules.length > 0 && (
+        <div className="packs__optional">
+          <h3 className="packs__heading">Optional questions</h3>
+          <ul className="packs">
+            {optionalRules.map((rule) => (
+              <li key={rule.id} className="pack">
+                <div className="pack__body">
+                  <span className="pack__name">{rule.question}</span>
+                  <span className="pack__description">{rule.why}</span>
+                </div>
+                <Switch
+                  checked={enabledRules.includes(rule.id)}
+                  label={rule.question}
+                  onChange={(on) => useDiagram.getState().setRuleEnabled(rule.id, on)}
+                />
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       <p className="popover__foot">

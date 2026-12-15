@@ -110,6 +110,21 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
         type: 'string',
         description: 'The id of the challenge the diagram was opened from. One this version does not know is kept as it is.',
       },
+      checked: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['by', 'at'],
+        description: 'Who last marked this diagram as checked and when (ISO date).',
+        properties: {
+          by: { type: 'string', minLength: 1, description: 'Person who marked the diagram as checked.' },
+          at: { type: 'string', minLength: 1, description: 'ISO date when the diagram was checked.' },
+        },
+      },
+      enabledRules: {
+        type: 'array',
+        items: { type: 'string', minLength: 1 },
+        description: 'Optional rules (off by default) switched on for this diagram.',
+      },
       layers: {
         type: 'array',
         description:
@@ -218,6 +233,19 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
                 description: 'This block only stands for one drawn in full in another diagram, which it opens. The rules ask nothing about it here: they ask where it is drawn in full. Name and type follow that block; place, size and connections stay its own.',
               },
             ],
+          },
+          about: {
+            type: 'object',
+            additionalProperties: false,
+            description: 'Who owns this block and where its repository, docs, API, dashboard and runbook live. Omitted when empty; never drawn on exported pictures.',
+            properties: {
+              owner: { type: 'string', minLength: 1, description: 'Team or person who owns this block.' },
+              repository: { type: 'string', minLength: 1, description: 'Link to the source repository.' },
+              docs: { type: 'string', minLength: 1, description: 'Link to documentation.' },
+              api: { type: 'string', minLength: 1, description: 'Link to an OpenAPI or protobuf definition.' },
+              dashboard: { type: 'string', minLength: 1, description: 'Link to an operational dashboard.' },
+              runbook: { type: 'string', minLength: 1, description: 'Link to an operational runbook.' },
+            },
           },
         },
         allOf: palette.map((entry) => ({

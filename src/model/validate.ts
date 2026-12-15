@@ -7,6 +7,8 @@ import type { ReadFlowsOptions } from './flows.ts'
 import { LAYER_ORIENTATIONS, sortedLayers } from './layers.ts'
 import { parentsFirst } from './groups.ts'
 import { buildModelSchema } from './schema.ts'
+import { cleanAbout } from './about.ts'
+import { cleanChecked } from './checked.ts'
 import { DIAGRAM_LEVELS } from './levels.ts'
 import type { DiagramLevel } from './levels.ts'
 import type { Layer, Layout, LineStyle, Model, ModelEdge, ModelNode, PackRef, Props } from './types.ts'
@@ -56,7 +58,7 @@ async function validatorFor(packs: readonly PackManifest[]): Promise<ValidateFun
   return validate
 }
 
-type LooseNode = { id: string; type: string; name: string; props?: Props; notes?: string; parent?: string; layer?: string; locked?: boolean; opens?: string; standIn?: boolean | { diagram?: unknown; block?: unknown } }
+type LooseNode = { id: string; type: string; name: string; props?: Props; notes?: string; parent?: string; layer?: string; locked?: boolean; opens?: string; standIn?: boolean | { diagram?: unknown; block?: unknown }; about?: unknown }
 type LooseEdge = { id: string; from: string; to: string; props?: Props; line?: LineStyle; label?: string }
 type LooseLayer = { id: string; name: string; order?: number; orientation?: unknown }
 type LooseDiagram = {
@@ -72,6 +74,8 @@ type LooseDiagram = {
   comments?: { id: string; target: string; author: string; at: string; text: string }[]
   packs?: (PackRef & Record<string, unknown>)[]
   level?: unknown
+  checked?: unknown
+  enabledRules?: string[]
   [key: string]: unknown
 }
 
@@ -164,7 +168,7 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
     }
     layout[node.id] = placed
 
-    const { id, type, name, props = {}, notes, layer, locked, opens, standIn } = node
+    const { id, type, name, props = {}, notes, layer, locked, opens, standIn, about } = node
     const block: ModelNode = { id, type, name, props }
     if (notes !== undefined) block.notes = notes
     // A group that is not there, is not a group, or loops, is left out: the block stays at the top level.
@@ -179,6 +183,8 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
     else if (standIn && typeof standIn === 'object' && typeof standIn.diagram === 'string' && standIn.diagram !== '' && typeof standIn.block === 'string' && standIn.block !== '') {
       block.standIn = { diagram: standIn.diagram, block: standIn.block }
     }
+    const cleanedAbout = cleanAbout(about)
+    if (cleanedAbout) block.about = cleanedAbout
     return block
   })
 
@@ -233,6 +239,12 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
   const level = DIAGRAM_LEVELS.find((known) => known === diagram.level)
   if (level !== undefined) model.level = level as DiagramLevel
   else if (diagram.level !== undefined) warnings.push(`level: is "${String(diagram.level)}", which this version does not know, so it is left out`)
+  const checked = cleanChecked(diagram.checked)
+  if (checked) model.checked = checked
+  if (Array.isArray(diagram.enabledRules) && diagram.enabledRules.length > 0) {
+    const cleanRules = diagram.enabledRules.filter((id): id is string => typeof id === 'string' && id.trim() !== '')
+    if (cleanRules.length > 0) model.enabledRules = cleanRules
+  }
   // The canvas needs every group to come before the blocks inside it.
   model.nodes = parentsFirst(nodes)
 
@@ -241,7 +253,7 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
   return { ...model, ...newer }
 }
 
-const KNOWN_KEYS = new Set(['version', 'nodes', 'edges', 'layout', 'dismissed', 'dismissalNotes', 'comments', 'blocks', 'packs', 'layers', 'flows', 'level'])
+const KNOWN_KEYS = new Set(['version', 'nodes', 'edges', 'layout', 'dismissed', 'dismissalNotes', 'comments', 'blocks', 'packs', 'layers', 'flows', 'level', 'checked', 'enabledRules'])
 
 /** A layer with everything filled in: its place in the list when it says none, and drawn as a column when it says nothing. Keys this version does not know are kept. */
 function completeLayer({ order, orientation, ...rest }: LooseLayer, index: number): Layer {

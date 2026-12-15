@@ -2,6 +2,7 @@ import { ChevronDown, ChevronRight, Map as MapIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { LEVEL_LABEL } from '../model/levels.ts'
+import { formatChecked } from '../model/checked.ts'
 import { factsOf, systemMapOf } from '../io/systemMap.ts'
 import type { MapRow } from '../io/systemMap.ts'
 import { packRegistry } from '../packs/registry.ts'
@@ -26,16 +27,37 @@ export function MapPanel({ diagrams: given, focus: givenFocus }: { diagrams?: re
   const seen = useUi((state) => state.seenDiagrams)
   const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set())
   const [cursor, setCursor] = useState<string | null>(null)
+  const [ownerFilter, setOwnerFilter] = useState('')
+
+  const diagrams = useMemo(() => given ?? diagramsWithLive(openId, open, diagramsKept()), [given, openId, open, listing])
+  const owners = useMemo(() => {
+    const set = new Set<string>()
+    for (const diagram of diagrams) {
+      for (const node of diagram.model.nodes) {
+        const owner = node.about?.owner?.trim()
+        if (owner) set.add(owner)
+      }
+    }
+    return [...set].sort((a, b) => a.localeCompare(b))
+  }, [diagrams])
+  const activeOwner = ownerFilter !== '' && owners.includes(ownerFilter) ? ownerFilter : ''
+  const matchingDiagrams = useMemo(() => {
+    if (activeOwner === '') return null
+    const matched = new Set<string>()
+    for (const diagram of diagrams) {
+      if (diagram.model.nodes.some((node) => node.about?.owner?.trim() === activeOwner)) matched.add(diagram.id)
+    }
+    return matched
+  }, [diagrams, activeOwner])
 
   // The tree is read from what is kept: `opens` is on the models, and each one is asked with the packs it runs with.
   // With diagrams given (as in a test), they are used as they are. The map is worked out once per change of
   // what is kept or of the diagram on screen, so every keypress does not run the rules over the whole system.
   const map = useMemo(() => {
-    const diagrams = given ?? diagramsWithLive(openId, open, diagramsKept())
     const focus = givenFocus !== undefined ? givenFocus : openId
     const facts = (diagram: StoredDiagram) => factsOf(diagram, packsOf, diagram.id === openId)
     return systemMapOf(diagrams, focus, facts)
-  }, [given, givenFocus, openId, open, listing])
+  }, [diagrams, givenFocus, openId])
   void listing
 
   // The last five diagrams of this system that were on show, newest first (spec 19, N.2b).
@@ -44,7 +66,12 @@ export function MapPanel({ diagrams: given, focus: givenFocus }: { diagrams?: re
     .map((id) => kept.find((diagram) => diagram.id === id))
     .filter((diagram): diagram is StoredDiagram => diagram !== undefined)
     .slice(0, 5)
-  const rows = flatten(map.root ? [map.root] : [], map.unlinked, folded)
+  const filteredRoot = useMemo(() => (map.root && matchingDiagrams ? filterTree(map.root, matchingDiagrams) : map.root), [map.root, matchingDiagrams])
+  const filteredUnlinked = useMemo(
+    () => (matchingDiagrams ? map.unlinked.filter((row) => matchingDiagrams.has(row.id)) : map.unlinked),
+    [map.unlinked, matchingDiagrams],
+  )
+  const rows = flatten(filteredRoot ? [filteredRoot] : [], filteredUnlinked, folded)
   const at = cursor ?? rows.find((row) => row.row.id === openId)?.row.id ?? rows[0]?.row.id ?? null
 
   const openRow = (id: string) => {
@@ -102,6 +129,19 @@ export function MapPanel({ diagrams: given, focus: givenFocus }: { diagrams?: re
       ) : (
         <>
           <p className="panel-hint palette__hint">The diagrams of this system, and the questions each still asks.</p>
+          {owners.length > 0 && (
+            <label className="field map-panel__filter">
+              <span className="visually-hidden">Filter map by owner</span>
+              <select id="map-owner-filter" className="text-input" aria-label="Filter map by owner" value={activeOwner} onChange={(event) => setOwnerFilter(event.target.value)}>
+                <option value="">All owners</option>
+                {owners.map((owner) => (
+                  <option key={owner} value={owner}>
+                    Owner: {owner}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {recent.length > 0 && (
             <>
               <h3 className="palette__category map-panel__heading">Recent</h3>
@@ -143,11 +183,11 @@ export function MapPanel({ diagrams: given, focus: givenFocus }: { diagrams?: re
                 />
               ))}
           </ul>
-          {map.unlinked.length > 0 && (
+          {filteredUnlinked.length > 0 && (
             <>
               <h3 className="palette__category map-panel__heading">Not linked</h3>
               <ul className="map-tree" role="group" aria-label="Not linked">
-                {map.unlinked.map((row) => (
+                {filteredUnlinked.map((row) => (
                   <MapTreeRow
                     key={`unlinked:${row.id}`}
                     row={row}
@@ -195,12 +235,19 @@ function MapTreeRow({
   onFocusRow: () => void
 }) {
   const hasChildren = row.children.length > 0
+  const checkedTitle = row.checked ? `${formatChecked(row.checked)}${row.stale ? ' (over 90 days ago)' : ''}` : undefined
   return (
-    <li role="treeitem" aria-expanded={hasChildren ? !folded : undefined} aria-selected={current} className={current ? 'map-tree__row is-current' : 'map-tree__row'}>
+    <li
+      role="treeitem"
+      aria-expanded={hasChildren ? !folded : undefined}
+      aria-selected={current}
+      className={['map-tree__row', current && 'is-current', row.stale && 'is-stale'].filter(Boolean).join(' ')}
+    >
       <div
         className={focused ? 'map-tree__line is-focused' : 'map-tree__line'}
         style={{ paddingInlineStart: `calc(var(--space-8) + ${depth} * var(--space-14))` }}
         tabIndex={focused ? 0 : -1}
+        title={checkedTitle}
         onFocus={onFocusRow}
         onClick={onOpen}
       >
@@ -215,6 +262,11 @@ function MapTreeRow({
         <span className={unseen ? 'map-tree__name map-tree__name--unseen' : 'map-tree__name'}>{row.name}</span>
         {row.level !== undefined && <span className="map-tree__level">{LEVEL_LABEL[row.level]}</span>}
         {row.shared && <span className="map-tree__shared">same</span>}
+        {row.stale && (
+          <span className="map-tree__stale" title={checkedTitle}>
+            90d+
+          </span>
+        )}
         {row.questions > 0 && <span className="map-tree__questions">{row.questions}</span>}
       </div>
     </li>
@@ -222,6 +274,12 @@ function MapTreeRow({
 }
 
 type FlatRow = { row: MapRow; depth: number; parent: string | null; inTree: boolean; path: string }
+
+function filterTree(row: MapRow, matched: ReadonlySet<string>): MapRow | null {
+  const children = row.children.map((child) => filterTree(child, matched)).filter((child): child is MapRow => child !== null)
+  if (!matched.has(row.id) && children.length === 0) return null
+  return { ...row, children }
+}
 
 function flatten(roots: readonly MapRow[], unlinked: readonly MapRow[], folded: ReadonlySet<string>): FlatRow[] {
   const out: FlatRow[] = []

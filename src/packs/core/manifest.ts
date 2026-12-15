@@ -14,6 +14,7 @@ import { jobNotRestartable } from './rules/jobNotRestartable.ts'
 import { jobUnwatched } from './rules/jobUnwatched.ts'
 import { loadBalancerOneInstance } from './rules/loadBalancerOneInstance.ts'
 import { noTimeout } from './rules/noTimeout.ts'
+import { noOwner } from './rules/noOwner.ts'
 import { accessUnsaid } from './rules/accessUnsaid.ts'
 import { availabilityOnOneCopy } from './rules/availabilityOnOneCopy.ts'
 import { dataSizeFollowsRate } from './rules/dataSizeFollowsRate.ts'
@@ -370,6 +371,7 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
     callLoop,
     timeoutBudget,
     retryAmplification,
+    noOwner,
   ],
   /*
    * What usually comes after a block, from the person at the edge to the store at the end of a line. `interaction` is what the

@@ -1,7 +1,9 @@
 import { systemFromMermaid } from '../model/fromMermaid.ts'
 import { systemFromOutline } from '../model/fromOutline.ts'
+import { readDeployedFile } from '../io/deployed/readDeployed.ts'
 import { tidyDiagram } from '../model/tidy.ts'
-import { EXAMPLE_NAME, exampleModel } from '../io/example.ts'
+import { ordersBundle } from '../io/example.ts'
+import type { ExampleBundleEntry } from '../io/example.ts'
 import { titleOf, drawingText } from '../io/drawings.ts'
 import type { ExampleLink } from '../io/exampleLink.ts'
 import { importDiagram } from '../io/importExport.ts'
@@ -22,19 +24,21 @@ import { useUi } from './ui.ts'
  */
 
 /** An example with the name of the pack it comes from. */
-export type Sample = Offered<Example & { packName: string }>
+export type Sample = Offered<Example & { packName: string; others?: readonly ExampleBundleEntry[] }>
 
 const namedBy = (packs: readonly PackManifest[]) => (packId: string) => packs.find((pack) => pack.id === packId)?.name ?? packId
 
-/** The example that is always there: a small order-processing system, drawn with the packs that are on. */
+/** The example that is always there: a two-level order-processing system, drawn with the packs that are on. */
 function ordersExample(packs: readonly PackManifest[]): Sample {
+  const bundle = ordersBundle(packs)
   return {
-    id: 'orders',
+    id: bundle.id,
     packId: core.id,
     packName: 'Core building blocks',
-    name: EXAMPLE_NAME,
+    name: bundle.name,
     description: 'A small order-processing system: a few questions worth answering, and some places where the design already has an answer.',
-    model: exampleModel(packs),
+    model: bundle.model,
+    others: bundle.others,
   }
 }
 
@@ -107,11 +111,22 @@ export function bundledExamplesIfReady(): Sample[] | undefined {
  * opens as a new diagram beside it, with the packs it was drawn with switched on for it alone.
  * One from a challenge opens on its Challenge tab; any other opens on the review.
  */
-export async function openExample(sample: Pick<Sample, 'name' | 'model'>): Promise<'in place' | 'new'> {
+export async function openExample(sample: Pick<Sample, 'name' | 'model'> & { id?: string; others?: readonly ExampleBundleEntry[] }): Promise<'in place' | 'new'> {
   const diagram = useDiagram.getState()
   const diagrams = useDiagrams.getState()
+  const inPlace = diagram.model.nodes.length === 0 && diagram.model.edges.length === 0 && diagrams.name === UNTITLED_DIAGRAM
 
-  if (diagram.model.nodes.length === 0 && diagram.model.edges.length === 0 && diagrams.name === UNTITLED_DIAGRAM) {
+  if (sample.others && sample.others.length > 0) {
+    await diagrams.openBundle(
+      [{ id: sample.id ?? 'main', name: sample.name, model: sample.model }, ...sample.others],
+      inPlace ? { replaceId: diagrams.id } : undefined,
+    )
+    useUi.getState().setTab(sample.model.challenge ? 'challenge' : 'review')
+    if (!inPlace) useUi.getState().toast('success', `Opened "${sample.name}" as a new diagram.`)
+    return inPlace ? 'in place' : 'new'
+  }
+
+  if (inPlace) {
     await diagram.replace(sample.model)
     // Another diagram's contents go on screen: what was said about the empty one goes with it, and so are the review lists.
     useUi.getState().clearToasts()
@@ -152,6 +167,23 @@ export async function openDescribedMermaid(text: string, overrides: readonly str
   if (!built.ok) throw new Error(built.trouble)
   const tidied = await tidyDiagram(built.model)
   return openExample({ name: name?.trim() || 'Described system', model: tidied })
+}
+
+/**
+ * Draws a diagram from a deployed infrastructure file (`docker-compose.yml`, Kubernetes YAML/JSON,
+ * or `terraform show -json`), laid out tidily and opened in place of an empty diagram or as a new one.
+ */
+export async function openDescribedDeployed(text: string, filename = '', name?: string): Promise<'in place' | 'new'> {
+  await packRegistry.whenLoaded()
+  const packs = (await packRegistry.list()).flatMap((entry) => (entry.pack ? [entry.pack] : []))
+  const read = readDeployedFile(text, filename, [core, ...packs.filter((p) => p.id !== core.id)])
+  if (!read.ok) throw new Error(read.error)
+  const tidied = await tidyDiagram(read.model)
+  const stem = filename.replace(/\.[^.]+$/, '').trim()
+  const opened = await openExample({ name: name?.trim() || stem || 'Deployed system', model: tidied })
+  // What the reader left out is said once the drawing is on screen: said earlier, the messages of the diagram gone before would take them.
+  for (const warning of read.warnings) useUi.getState().toast('info', warning)
+  return opened
 }
 
 /** What came of a link to an example. */

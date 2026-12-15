@@ -79,6 +79,75 @@ export function exampleModel(packs: readonly PackManifest[]): Model {
   return { ...model, packs: packs.map(({ id, version }) => ({ id, version })), flows }
 }
 
+export type ExampleBundleEntry = { id: string; name: string; model: Model }
+
+/**
+ * The Orders example as a two-level system (spec 19, N.4): the container diagram opens "Orders API, inside"
+ * and carries the "A checkout, all the way down" scenario tracing into Orders API's parts and back out to the queue.
+ */
+export function ordersBundle(packs: readonly PackManifest[]): { id: string; name: string; model: Model; others: ExampleBundleEntry[] } {
+  const base = exampleModel(packs)
+  const topId = 'orders'
+  const apiId = 'orders-api'
+
+  let api: Model = { ...emptyModel(), level: 'components', packs: base.packs }
+  let handler: string
+  let writer: string
+  let dbStandIn: string
+  let queueStandIn: string
+
+  ;[api, handler] = place(api, 'service', 'Checkout handler', { instances: 2 }, { x: 40, y: 160 }, packs)
+  ;[api, writer] = place(api, 'service', 'Order writer', { instances: 2 }, { x: 340, y: 160 }, packs)
+  ;[api, dbStandIn] = place(api, 'database', 'Orders DB', { replicas: 1, backups: true }, { x: 640, y: 60 }, packs)
+  ;[api, queueStandIn] = place(api, 'queue', 'Order events', { consumers: 2 }, { x: 640, y: 260 }, packs)
+
+  api = {
+    ...api,
+    nodes: api.nodes.map((node) =>
+      node.id === dbStandIn
+        ? { ...node, opens: topId, standIn: { diagram: topId, block: 'db1' } }
+        : node.id === queueStandIn
+          ? { ...node, opens: topId, standIn: { diagram: topId, block: 'queue1' } }
+          : node,
+    ),
+    edges: [
+      { id: 'ae1', from: handler, to: writer, props: { call: 'sync', timeoutMs: 250, retries: 0, circuitBreaker: false, interaction: 'calls' } },
+      { id: 'ae2', from: writer, to: dbStandIn, props: { call: 'sync', timeoutMs: 200, retries: 0, circuitBreaker: false, interaction: 'writes' } },
+      { id: 'ae3', from: writer, to: queueStandIn, props: { call: 'async', timeoutMs: null, retries: 0, circuitBreaker: false, interaction: 'sends' } },
+    ],
+  }
+
+  const checkoutDeep: Flow = {
+    id: 'checkout-deep',
+    name: 'A checkout, all the way down',
+    steps: [
+      { id: 'c1', type: 'intro', caption: 'A customer checks out an order.', nodes: ['lb1'] },
+      { id: 'c2', type: 'message', caption: 'The load balancer hands the request to the Orders API.', edge: 'e1' },
+      { id: 'c3', type: 'process', caption: 'Inside Orders API.', nodes: ['svc1'], into: true },
+      { id: 'c4', type: 'message', diagram: apiId, caption: 'The checkout handler validates the cart and hands off to the order writer.', edge: 'ae1' },
+      { id: 'c5', type: 'message', diagram: apiId, caption: 'The order writer saves the order to Orders DB.', edge: 'ae2', out: true },
+      { id: 'c6', type: 'message', caption: 'Orders API puts an order-placed event onto Order events.', edge: 'e4' },
+      { id: 'c7', type: 'message', caption: 'The notification service picks up the event.', edge: 'e5' },
+      { id: 'c8', type: 'message', caption: 'It asks the email provider to send the confirmation.', edge: 'e6' },
+      { id: 'c9', type: 'conclusion', caption: 'The order is saved, and the customer is told.' },
+    ],
+  }
+
+  const topModel: Model = {
+    ...base,
+    level: 'containers',
+    nodes: base.nodes.map((node) => (node.id === 'svc1' ? { ...node, opens: apiId } : node)),
+    flows: [...(base.flows ?? []), checkoutDeep],
+  }
+
+  return {
+    id: topId,
+    name: EXAMPLE_NAME,
+    model: topModel,
+    others: [{ id: apiId, name: 'Orders API, inside', model: api }],
+  }
+}
+
 /**
  * Adds a block and gives it a name and properties. It is sized for the name and properties it ends
  * up with, not for the ones a new block of its type starts with. Returns the model and the block's id.

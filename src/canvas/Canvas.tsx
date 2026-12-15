@@ -12,11 +12,11 @@ import type { Rect } from '../model/groups.ts'
 import { spotOf } from '../model/playback.ts'
 import type { Move, Point, Size } from '../model/ops.ts'
 import { paletteEntry, startersOf } from '../packs/resolve.ts'
-import { useDiagrams } from '../state/diagrams.ts'
+import { diagramsKept, useDiagrams } from '../state/diagrams.ts'
 import { bundledExamples } from '../state/examples.ts'
 import { BUNDLED_SAMPLES, type Sample } from '../state/examples.ts'
 import { useOverlappingIds } from '../state/overlaps.ts'
-import { cameraTime, enterDiagram, goingInto, openFlowOf, playableOf, present, recordBlock, stepPresentation, useStage } from '../state/playback.ts'
+import { cameraTime, enterDiagram, goingInto, openFlowOf, playableOf, present, recordBackUp, recordBlock, stepPresentation, stopRecording, useStage } from '../state/playback.ts'
 import type { Finding } from '../rules/types.ts'
 import { dropIn } from '../state/starters.ts'
 import { useDiagram } from '../state/store.ts'
@@ -668,22 +668,24 @@ export function EmptyCanvas() {
 /** Says what a click on the canvas does while recording, and offers the way out. */
 function RecordingBanner() {
   const flowId = useUi((state) => state.flowId)
-  // The scenario open in the Flows tab, which may be the first one because none is named yet.
-  const flow = useDiagram((state) => openFlowOf(state.model, flowId))
+  const recordingContext = useUi((state) => state.recordingContext)
+  const diagramName = useDiagrams((state) => state.name)
+  const liveFlow = useDiagram((state) => openFlowOf(state.model, flowId))
+  const away = recordingContext !== null && recordingContext.stack.length > 0
+  const homeFlow = away ? diagramsKept().find((own) => own.id === recordingContext.homeId)?.model.flows?.find((own) => own.id === recordingContext.flowId) : undefined
   return (
     <div className="canvas-banner" role="status">
       <span className="canvas-banner__dot" aria-hidden="true" />
       <span>
-        Recording <strong>{flow?.name}</strong>. Click blocks in the order things happen. Hold Shift for a step that happens at the same time as the last.
+        Recording <strong>{away ? (homeFlow?.name ?? recordingContext.homeName) : liveFlow?.name}</strong>
+        {away ? <> inside <strong>{diagramName}</strong></> : null}. Click blocks in the order things happen. Hold Shift for a step that happens at the same time as the last.
       </span>
-      <button
-        type="button"
-        className="button button--primary"
-        onClick={() => {
-          useUi.getState().setRecording(false)
-          useUi.getState().setStep(null)
-        }}
-      >
+      {away && (
+        <button type="button" className="button" onClick={() => void recordBackUp()}>
+          Back up
+        </button>
+      )}
+      <button type="button" className="button button--primary" onClick={() => void stopRecording()}>
         Stop recording
       </button>
     </div>

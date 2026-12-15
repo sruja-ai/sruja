@@ -1209,6 +1209,71 @@ button.block__badge {
   animation: block-badge-in var(--dur) var(--ease);
 }
 
+/* Ownership and operational links hover card on a block (spec 19, N.5). */
+.block__about {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + var(--space-8));
+  transform: translateX(-50%);
+  display: none;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-4) var(--space-8);
+  border-radius: var(--radius-s);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-m);
+  white-space: nowrap;
+  z-index: var(--z-tooltip);
+  pointer-events: auto;
+}
+
+.block__about::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: var(--space-10);
+}
+
+.block:hover .block__about,
+.block:focus-within .block__about {
+  display: inline-flex;
+}
+
+.canvas--presenting .block__about,
+.canvas--recording .block__about {
+  display: none;
+}
+
+.block__about-owner {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-700);
+}
+
+.block__about-links {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.block__about-link {
+  display: grid;
+  place-items: center;
+  width: var(--space-20);
+  height: var(--space-20);
+  border-radius: var(--radius-xs);
+  color: var(--accent-strong);
+  text-decoration: none;
+}
+
+.block__about-link:hover,
+.block__about-link:focus-visible {
+  background: var(--accent-soft);
+}
+
 /* ---------- Tools ---------- */
 
 .canvas--hand .react-flow__pane,
