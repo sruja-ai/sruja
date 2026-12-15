@@ -70,15 +70,15 @@ function hdOf(claims: Record<string, unknown>): string | null {
 /** Where the note of a sign-in left unconfirmed is kept, so a reload does not make a doubtful account look personal. */
 const UNSURE = 'sruja:auth:unsure'
 
-/** Whether the last sign-in left the Workspace unconfirmed. Kept where the browser keeps its notes: claims that say nothing of a Workspace are not, by themselves, a personal account. */
-export function leftUnsure(storage: StorageLike = pageStorage()): boolean {
-  return storage.getItem(UNSURE) === 'yes'
+/** Whether the last sign-in left this person's Workspace unconfirmed. Kept where the browser keeps its notes, under this person's id: claims that say nothing of a Workspace are not, by themselves, a personal account — and a note is nobody's but its own. */
+export function leftUnsure(storage: StorageLike = pageStorage(), uid: string): boolean {
+  return storage.getItem(UNSURE) === uid
 }
 
 /** Writes the note of a sign-in whose confirm did not go through, or takes it away when the Workspace is confirmed or the person signs out. A browser that keeps no notes still tells the truth for this visit. */
-export function noteUnsure(storage: StorageLike = pageStorage(), unsure: boolean): void {
+export function noteUnsure(storage: StorageLike = pageStorage(), uid: string, unsure: boolean): void {
   try {
-    if (unsure) storage.setItem(UNSURE, 'yes')
+    if (unsure) storage.setItem(UNSURE, uid)
     else storage.removeItem(UNSURE)
   } catch {
     // The note is not worth a broken page.
@@ -92,9 +92,9 @@ async function ofUser(user: UserLite | null, hdHint?: string | null): Promise<Si
     .then((result) => hdOf(result.claims))
     .catch(() => null)
   const hd = fromToken ?? hdHint ?? null
-  // The claims say nothing of a Workspace: a personal account — unless the last sign-in left its confirm unfinished.
+  // The claims say nothing of a Workspace: a personal account — unless this person's last sign-in left its confirm unfinished.
   if (hd !== null) return { uid: user.uid, email: user.email, hd }
-  return { uid: user.uid, email: user.email, hd, ...(leftUnsure() ? { sessionFailed: true } : {}) }
+  return { uid: user.uid, email: user.email, hd, ...(leftUnsure(pageStorage(), user.uid) ? { sessionFailed: true } : {}) }
 }
 
 function wire(): AuthApi {
@@ -150,13 +150,13 @@ function wire(): AuthApi {
           const session = await startShareSession(token, googleIdToken)
           if (session.ok) {
             // Confirmed: the doubt of a sign-in before this one is taken away.
-            noteUnsure(pageStorage(), false)
+            noteUnsure(pageStorage(), firebaseUser.uid, false)
             hd = session.value.hd
             await firebaseUser.getIdToken(true)
           } else {
-            // Without a session the Workspace is not confirmed: the note is left, so a reload — and every
-            // later word of the sign-in — says so rather than treat them as personal.
-            noteUnsure(pageStorage(), true)
+            // Without a session the Workspace is not confirmed: the note is left under this person's id, so a
+            // reload — and every later word of the sign-in — says so rather than treat them as personal.
+            noteUnsure(pageStorage(), firebaseUser.uid, true)
           }
         }
         const fresh = await ofUser(firebaseUser, hd)
@@ -170,7 +170,7 @@ function wire(): AuthApi {
       const { auth, authMod } = await start()
       await authMod.signOut(auth)
       // Signing out ends the doubt with it: the next sign-in is asked of its own.
-      noteUnsure(pageStorage(), false)
+      noteUnsure(pageStorage(), who?.uid ?? '', false)
       tell(null)
     },
     current: () => who,
