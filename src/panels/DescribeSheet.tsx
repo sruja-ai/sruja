@@ -99,17 +99,20 @@ function DescribeForm() {
     // The kinds were shown for the words as they were; the words have changed, so they are asked for again.
     setChecking(false)
     setOverrides([])
+    setTrouble(null)
   }
 
   const take = (source: Source) => {
     setSource(source)
     setChecking(false)
     setOverrides([])
+    setTrouble(null)
   }
 
   const draw = async () => {
-    // The first press shows what was guessed; the second draws what was confirmed.
-    if (!checking) {
+    // The first press shows what was guessed; the second draws what was confirmed. With nothing guessed there is nothing to
+    // confirm, so what the drawing says about the text is said at once.
+    if (!checking && lines.length > 0) {
       setChecking(true)
       return
     }

@@ -1,8 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as importExport from '../io/importExport.ts'
 import { core } from '../packs/core/manifest.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { downloadReviewStats, observeModel, resetResolved, resolvedOf, reviewStatsOf, statsOfDiagram } from './reviewStats.ts'
+import { downloadReviewStats, observeModel, observeOpenDiagram, resetResolved, resolvedOf, reviewStatsOf, statsOfDiagram } from './reviewStats.ts'
+import { createInitialState, useDiagram } from './store.ts'
+import { useDiagrams } from './diagrams.ts'
 
 /** One instance of one service, called from outside: the review asks about it, at one question at least. */
 const oneInstance = () => model([node('visitor', 'user'), node('api', 'service')], [edge('visitor', 'api')])
@@ -58,6 +60,62 @@ describe('a question settled by a change', () => {
 
     expect(resolvedOf('d1')).toBe(1)
     expect(resolvedOf('d2')).toBe(0)
+  })
+})
+
+describe('a question settled as the app is used', () => {
+  let stop: () => void = () => undefined
+  beforeEach(() => {
+    resetResolved()
+    useDiagram.setState(createInitialState(), true)
+  })
+  afterEach(() => stop())
+
+  /** Puts a diagram on screen the way the list of diagrams does: the drawing first, its id after. */
+  const show = async (id: string, drawing: ReturnType<typeof model>) => {
+    await useDiagram.getState().open(drawing)
+    useDiagrams.setState({ id })
+  }
+
+  it('counts a question once, however often an undo brings it back and a redo settles it again', async () => {
+    await show('d1', oneInstance())
+    stop = observeOpenDiagram()
+
+    useDiagram.getState().setProperties(['api'], [], { instances: 2 })
+    expect(resolvedOf('d1')).toBe(1)
+
+    for (let round = 0; round < 3; round++) {
+      useDiagram.getState().undo()
+      useDiagram.getState().redo()
+    }
+    expect(resolvedOf('d1')).toBe(1)
+
+    // Undone, the question is open again: nothing is settled.
+    useDiagram.getState().undo()
+    expect(resolvedOf('d1')).toBe(0)
+  })
+
+  it('counts nothing when another diagram is opened, in the one left or the one arrived at', async () => {
+    await show('d1', oneInstance())
+    stop = observeOpenDiagram()
+    // A change that settles nothing, so what d1 asks is what the next change of it is read against.
+    useDiagram.getState().updateBlock('api', { name: 'Orders API' })
+
+    await show('d2', model([]))
+    await show('d1', oneInstance())
+    await show('d2', model([]))
+
+    expect(resolvedOf('d1')).toBe(0)
+    expect(resolvedOf('d2')).toBe(0)
+  })
+
+  it('counts the first change after the page opens, against the diagram already on screen', async () => {
+    await show('d1', oneInstance())
+    stop = observeOpenDiagram()
+
+    useDiagram.getState().setProperties(['api'], [], { instances: 2 })
+
+    expect(resolvedOf('d1')).toBe(1)
   })
 })
 
