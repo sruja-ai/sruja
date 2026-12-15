@@ -152,12 +152,13 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
         // The block under it must not also take the click.
         onClick={(event) => {
           event.stopPropagation()
-          closePeek()
-          // The long press asked for the card, not for the diagram: its lift must not open it the way a tap would.
+          // The long press asked for the card, not for the diagram: its lift is met by the swallow
+          // first, so it leaves the card standing and does not open the diagram in its place.
           if (longPressed.current) {
             longPressed.current = false
             return
           }
+          closePeek()
           openFromMarker(id)
         }}
       >

@@ -27,8 +27,10 @@ describe('the card on a marker', () => {
     expect(marker).toMatch(/onPointerCancel=\{\(\) => \{\s*if \(press\.current\) clearTimeout\(press\.current\)\s*\}\}/)
   })
 
-  it('the long press does not open the diagram: its lift is not a tap', () => {
-    expect(marker).toMatch(/if \(longPressed\.current\) \{\s*longPressed\.current = false\s*return\s*\}\s*openFromMarker\(id\)/)
+  it('the long press does not open the diagram, and the lift that follows does not close the card it opened', () => {
+    // The swallow is the first thing the click meets, ahead of the close and the open: the card the
+    // press raised stays standing under the finger, and the diagram does not open in its place.
+    expect(marker).toMatch(/onClick=\{\(event\) => \{[\s\S]*?if \(longPressed\.current\) \{\s*longPressed\.current = false\s*return\s*\}\s*closePeek\(\)\s*openFromMarker\(id\)/)
   })
 
   it('a press away from the marker closes the card, as moving away does for the pointer', () => {
