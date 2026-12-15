@@ -1571,7 +1571,7 @@ The rule of the pass made on 12 December: the look comes from `tokens.css` and f
 - **`playwright` is a development dependency, for one smoke test in WebKit.** WebKit is the engine of
   Safari, and three faults were found in it on 14 December that Chromium does not show
   ([Phones, touch and Safari](#phones-touch-and-safari)). `scripts/smoke-webkit.mjs` opens what was
-  built in it, on a laptop and on a touched phone; CI runs it as a job of its own, and nothing is
+  built in it, on a laptop and on a touched phone; CI runs it as its own job in each browser — WebKit, Chromium and Firefox — and nothing is
   published until it has passed. The test runner is a script and not Playwright's own, since the unit
   tests have theirs. None of it is in the app.
 
