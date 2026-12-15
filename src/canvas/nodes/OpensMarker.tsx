@@ -17,8 +17,9 @@ import { PeekCard, PEEK_DELAY, LONG_PRESS } from '../../panels/PeekCard.tsx'
  * it is never drawn smaller than it can be made out, however far out the canvas is zoomed. While
  * the talk is in another diagram, only one on the way back does anything: any other is drawn quiet.
  * It also says how many levels lie beneath; and what is there shows in a card, whether the pointer
- * rests on the marker, Space is pressed with the block selected, or a touch holds the marker still
- * (N.2b). The marker is reached by the keys, so the Space way is open to a keyboard alone.
+ * rests on the marker (a mouse or a pen hovers; a touch never does), Space is pressed with the block
+ * selected, or a touch — or a pen — holds the marker still (N.2b). The marker is reached by the
+ * keys, so the Space way is open to a keyboard alone.
  */
 export function OpensMarker({ id, corner = false }: { id: string; corner?: boolean }) {
   const node = useDiagram((state) => state.model.nodes.find((candidate) => candidate.id === id))
@@ -85,14 +86,20 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
     <span
       className="opens-marker-wrap"
       ref={wrap}
-      onPointerEnter={() => {
+      // The rest is a hovering pointer's way in, and only a mouse or a pen hovers: a pen goes where
+      // a mouse goes. A touch never rests — its card would race the hold it is meant to wait for,
+      // and a jitter's lift would then close the card and open the diagram in one, the very thing
+      // the hold exists to keep from happening. A touch asks by holding, and that alone.
+      onPointerEnter={(event) => {
+        if (event.pointerType === 'touch') return
         if (rest.current) clearTimeout(rest.current)
         rest.current = setTimeout(showPeek, PEEK_DELAY)
       }}
+      // A touch leaves as it lifts, which must not take the long press's card away. A mouse or a pen
+      // that goes off the marker takes its card with it; a pen's leave also comes at its lift, so
+      // what a pen holds shows only while it is held.
       onPointerLeave={(event) => {
-        // A touch leaves as it lifts, which must not take the long press's card away; its rest is
-        // already over. Only a pointer that hovers closes by leaving.
-        if (event.pointerType === 'mouse') closePeek()
+        if (event.pointerType !== 'touch') closePeek()
       }}
     >
       <button
@@ -121,9 +128,14 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
                 ? `The block this stands for is no longer drawn in full in "${target.name}". The name shown is the last one it had.`
                 : [said, levels, questions].filter(Boolean).join(' · ')
         }
-        // A touch that holds the marker still asks for the card; a move or a lift before it has shown cancels it.
-        onPointerDown={() => {
+        // A touch — or a pen — that holds the marker still asks for the card; a move or a lift before
+        // it has shown cancels it. A mouse is never armed: held half a second it is only a slow
+        // click, and its lift must open the diagram rather than be swallowed by a hold that never
+        // was. The flag is cleared however the pointer came, so no hold left over from a cancelled
+        // touch can eat the next click either.
+        onPointerDown={(event) => {
           longPressed.current = false
+          if (event.pointerType === 'mouse') return
           if (press.current) clearTimeout(press.current)
           press.current = setTimeout(() => {
             longPressed.current = true
@@ -136,10 +148,10 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
         onPointerCancel={() => {
           if (press.current) clearTimeout(press.current)
         }}
-        onPointerUp={(event) => {
+        // The hold's timer is over once the pointer lifts. The rest needs no lifting of its own: it
+        // arms only for a pointer that hovers, and a touch never arms it.
+        onPointerUp={() => {
           if (press.current) clearTimeout(press.current)
-          // A touch's rest is over once it lifts; a mouse that lifted stays where it is, and may rest on.
-          if (event.pointerType !== 'mouse' && rest.current) clearTimeout(rest.current)
         }}
         onKeyDown={(event) => {
           // Space on the marker the keys reached shows the card, as a rest of the pointer does; Enter alone opens.
