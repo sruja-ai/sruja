@@ -11,6 +11,10 @@ import { Switch } from './fields.tsx'
 import { Popover } from './Popover.tsx'
 import { usePopover } from './popover.ts'
 
+/** What a diagram with no rule choices of its own is read against. Kept outside the component: a fresh array in the
+   selector would differ from the last on every store call, and the menu would re-render forever. */
+const NO_RULES: string[] = []
+
 /**
  * The menu of packs: what each one adds, and a switch that turns it on or off for this diagram.
  * Core is always on. The bundled packs are loaded the first time the menu opens.
@@ -20,7 +24,7 @@ export function PacksMenu() {
   const flow = useReactFlow()
   const listed = useDiagram((state) => state.model.packs)
   const activePacks = useDiagram((state) => state.packs)
-  const enabledRules = useDiagram((state) => state.model.enabledRules ?? [])
+  const enabledRules = useDiagram((state) => state.model.enabledRules ?? NO_RULES)
   const optionalRules = activePacks.flatMap((pack) => (pack.rules ?? []).filter((rule) => rule.defaultOff === true))
   const [bundled, setBundled] = useState<BundledPack[] | null>(null)
   const [unavailable, setUnavailable] = useState<LeftOut[]>([])
