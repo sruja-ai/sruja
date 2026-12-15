@@ -2,9 +2,12 @@ import { Eye, PanelRightClose, PanelRightOpen, Pencil, Play, Redo2, Share2, Undo
 import { useMemo } from 'react'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
+import { copyLinkToHere } from '../state/linkToHere.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
 import { loadSaved } from '../io/storage.ts'
 import { sharingOn } from '../io/share.ts'
+import { shareOf } from '../io/shareRecords.ts'
+import { copyLinkLabel } from '../canvas/contextMenuItems.ts'
 import { usePhoneWindow } from '../state/layout.ts'
 import { playableOf, present } from '../state/playback.ts'
 import { useUi } from '../state/ui.ts'
@@ -83,13 +86,25 @@ export function Toolbar() {
 }
 
 /**
- * The diagrams above the open one, when it was reached through a block: each is a way back, and
- * lands on the block that opened the next. Nothing is shown when the open diagram is the top of its own way.
+ * The breadcrumb: the diagrams gone through, each a way back that lands on the block that opened the
+ * next, ending at the diagram on screen — the strip's last name — with the link to here under it
+ * (spec 19, N.2b).
  */
 function Trail() {
   const trail = useDiagrams((state) => state.trail)
   const openId = useDiagrams((state) => state.id)
+  const name = useDiagrams((state) => state.name)
   const level = useDiagram((state) => state.model.level)
+  // The copy-link wording is the one predicate's answer — the open diagram is served by a share
+  // (spec 19, N.2b) — worked out at each draw. The Share sheet is watched beside the diagram, so a
+  // link made in it is followed the moment the sheet closes.
+  const sheetOpen = useUi((state) => state.sharing)
+  const chosen = useUi((state) => state.selected.nodes)
+  const label = useMemo(() => {
+    // Read so the wording is worked out again when the sheet closes, which is what this draw follows.
+    void sheetOpen
+    return copyLinkLabel(shareOf(openId) !== null)
+  }, [openId, sheetOpen])
   // Each level's C4 label sits under its name, so the bar says both where and how deep (spec 19, N.2b).
   // The kept diagrams are read once here, not once per crumb.
   const levels = useMemo(() => {
@@ -100,10 +115,8 @@ function Trail() {
   }, [openId, level, trail])
   const levelOf = (id: string) => levels.get(id)
 
-  if (trail.length === 0) return null
-
   return (
-    <nav className="topbar__trail" aria-label="Diagrams above this one">
+    <nav className="topbar__trail" aria-label="The way here">
       {trail.map((stop) => {
         const at = levelOf(stop.diagram)
         return (
@@ -118,6 +131,16 @@ function Trail() {
           </span>
         )
       })}
+      {/* The last name: where you are. Not a way back, so it does not answer, and the link to here sits under it. */}
+      <span className="topbar__stop">
+        <span className="topbar__crumb topbar__crumb--here" title="This is the open diagram" aria-current="true">
+          <span className="topbar__crumb-name">{name}</span>
+          {level !== undefined && <span className="topbar__crumb-level">{LEVEL_LABEL[level]}</span>}
+          <button type="button" className="topbar__crumb-link" aria-label={label} onClick={() => void copyLinkToHere(chosen.length === 1 ? chosen[0] : undefined)}>
+            {label}
+          </button>
+        </span>
+      </span>
     </nav>
   )
 }

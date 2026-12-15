@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { contextMenuItems } from './contextMenuItems.ts'
 
 const labels = (sections: ReturnType<typeof contextMenuItems>) => sections.flatMap((section) => section.items.map((item) => item.label))
-const none = { blocks: 0, connections: 0, locked: 0, groups: 0 }
+const none = { blocks: 0, connections: 0, locked: 0, groups: 0, shared: false }
 
 describe('contextMenuItems', () => {
   it('offers the canvas actions on empty canvas', () => {
@@ -16,7 +16,7 @@ describe('contextMenuItems', () => {
       'Cut',
       'Duplicate',
       'Delete',
-      'Copy link to here',
+      'Share a link to here…',
       'Start a diagram for it…',
       'Group',
       'Bring forward',
@@ -76,5 +76,40 @@ describe('the menu for a note', () => {
   it('counts only blocks towards moving several out to a diagram', () => {
     expect(labels(contextMenuItems('node', { ...none, blocks: 3, notes: 2 }))).not.toContain('Move to a new diagram…')
     expect(labels(contextMenuItems('node', { ...none, blocks: 3, notes: 1 }))).toContain('Move to a new diagram…')
+  })
+})
+
+// The wording of the item that copies a link to here (spec 19, N.2b): a diagram kept only in this
+// browser has no link anyone else can open, so there the item offers the Share sheet instead.
+describe('the copy-link wording', () => {
+  it('says Copy link to here where the open diagram is served by a share', () => {
+    const shared = labels(contextMenuItems('node', { ...none, blocks: 1, shared: true }))
+    expect(shared).toContain('Copy link to here')
+    expect(shared).not.toContain('Share a link to here…')
+  })
+
+  it('says Share a link to here… where there is no share', () => {
+    expect(labels(contextMenuItems('node', { ...none, blocks: 1 }))).toContain('Share a link to here…')
+    expect(labels(contextMenuItems('node', { ...none, blocks: 1, shared: false }))).toContain('Share a link to here…')
+  })
+
+  // The two places that offer the item — the block's menu and, under the breadcrumb's last name, the
+  // top bar — must grow the wording from the one predicate, or they will drift (source-read pin).
+  it('is one wording, taken from the one predicate, in both places that offer the item', () => {
+    const sources = import.meta.glob<string>(['./contextMenuItems.ts', './ContextMenu.tsx', '../panels/Toolbar.tsx'], {
+      eager: true,
+      query: '?raw',
+      import: 'default',
+    })
+    const items = sources['./contextMenuItems.ts']!
+    const menu = sources['./ContextMenu.tsx']!
+    const bar = sources['../panels/Toolbar.tsx']!
+
+    // The menu data builds the label with the one wording function, from the fact it is handed.
+    expect(items).toMatch(/label: copyLinkLabel\(selection\.shared\), action: 'copy-link' \}/)
+    // The menu's fact is the share predicate the copy-link handler itself reads.
+    expect(menu).toMatch(/shared: shareOf\(useDiagrams\.getState\(\)\.id\) !== null/)
+    // The breadcrumb derives its label from the same call on the same fact.
+    expect(bar).toMatch(/copyLinkLabel\(shareOf\(openId\) !== null\)/)
   })
 })

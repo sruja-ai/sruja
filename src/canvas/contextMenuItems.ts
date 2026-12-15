@@ -32,6 +32,16 @@ export type MenuTarget = 'node' | 'edge' | 'pane'
 
 const CMD = 'Ctrl/Cmd'
 
+/**
+ * The wording of the item that copies a link to here (spec 19, N.2b). Where the open diagram is
+ * served by a share, the item copies the link; where not, no link anyone else can open exists, and
+ * the item offers the Share sheet instead. One wording, grown from the one predicate's answer: the
+ * block's menu and, under the breadcrumb's last name, the top bar both take it from here.
+ */
+export function copyLinkLabel(shared: boolean): string {
+  return shared ? 'Copy link to here' : 'Share a link to here…'
+}
+
 const ACTIONS: MenuItem[] = [
   { label: 'Copy', action: 'copy', shortcut: `${CMD}+C` },
   { label: 'Cut', action: 'cut', shortcut: `${CMD}+X` },
@@ -66,12 +76,13 @@ const ORDER: MenuItem[] = [
 
 /**
  * The menu for what was clicked. `locked` is how many of the selected blocks are locked, `groups` how many of them are
- * groups, `notes` how many are notes (left out when none), and `opened` the diagram the one selected block opens, when it does.
- * A note has no diagram of its own, and is not one of the blocks moved out to a diagram.
+ * groups, `notes` how many are notes (left out when none), `opened` the diagram the one selected block opens, when it
+ * does, and `shared` whether the open diagram is served by a share, which decides the copy-link wording. A note has no
+ * diagram of its own, and is not one of the blocks moved out to a diagram.
  */
 export function contextMenuItems(
   target: MenuTarget,
-  selection: { blocks: number; connections: number; locked: number; groups: number; notes?: number; opened?: string },
+  selection: { blocks: number; connections: number; locked: number; groups: number; notes?: number; opened?: string; shared: boolean },
 ): MenuSection[] {
   if (target === 'pane') {
     return [
@@ -95,7 +106,7 @@ export function contextMenuItems(
   const diagrams: MenuItem[] = []
   const onlyBlock = selection.blocks === 1 && notes === 0
   if (onlyBlock && selection.opened) diagrams.push({ label: `Open “${selection.opened}”`, action: 'open-diagram' })
-  if (onlyBlock) diagrams.push({ label: 'Copy link to here', action: 'copy-link' })
+  if (onlyBlock) diagrams.push({ label: copyLinkLabel(selection.shared), action: 'copy-link' })
   if (onlyBlock && !selection.opened) diagrams.push({ label: 'Start a diagram for it…', action: 'start-diagram' })
   if (selection.blocks - notes >= 2) diagrams.push({ label: 'Move to a new diagram…', action: 'move-diagram' })
   if (diagrams.length > 0) sections.push({ items: diagrams })

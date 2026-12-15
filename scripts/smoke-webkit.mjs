@@ -151,7 +151,7 @@ try {
   if ((await markers.count()) > 0) {
     await markers.first().click()
     await history.waitForTimeout(400)
-    const inChild = await history.locator('.topbar__trail').count()
+    const inChild = await history.locator('.topbar__crumb[title^="Back to"]').count()
     await history.goBack()
     await history.waitForTimeout(400)
     const backOnParent = await history.locator('.react-flow__node').count()
