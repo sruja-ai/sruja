@@ -52,8 +52,14 @@ const SIGN_IN_FIRST = 'Sign in with a Google Workspace account to make a team li
 /** What is said where the address pasted for a channel is not one the service may send to: the channel's own incoming webhook url is what is wanted there. */
 const NOT_A_WEBHOOKS = 'That is not a webhooks address Sruja may send to. Use the channel\'s own incoming webhook URL.'
 
+/** The owner's channels block as it stands before anything is heard back: an empty list, an empty field, nothing said. */
+const emptyHooks = (): TeamHooks => ({ list: [], adding: false, url: '', trouble: null })
+
 /** What is said where what this browser kept of its last publish cannot be read: nothing goes out blind, and the latest, fetched anew, takes its place. */
 const RECORD_UNREADABLE = 'What this browser kept of the last publish could not be read. Reload the latest, then publish again.'
+
+/** What is said where the reload brought the latest back: it opens beside this drawing, and choosing what to keep is left to the person. */
+const THE_LATEST_BESIDE = 'The latest opens beside this one; bring over what you want to keep.'
 
 /** The drawing a team link carries as its own: the model alone where the link holds one, the first of them where it holds several. */
 const mainModelOf = (parsed: unknown): Model => {
@@ -158,9 +164,10 @@ export async function publishTeamUpdate(
 
 /**
  * Brings the sheet back onto the latest published version, where a publish was beaten by one: the link is fetched
- * again with the version it has come to, and the record this browser stands on moves to it, so the next publish is
- * said as a change from what is now the latest. A fetch that comes to nothing leaves the conflict standing, so the
- * way back is offered again.
+ * again with the version it has come to, the record this browser stands on moves to it, and the fetched latest is
+ * opened beside the drawing on the canvas — which is still the older one, and a next publish said from it alone
+ * would quietly undo the publish that got there first. What to keep over is the person's to choose. A fetch that
+ * comes to nothing leaves the conflict standing, so the way back is offered again.
  */
 export async function reloadLatestTeam(what: { id: string; team: TeamPublish }, say: TeamSaid, storage: StorageLike = pageStorage()): Promise<void> {
   const token = await firebaseAuth().idToken()
@@ -191,7 +198,11 @@ export async function reloadLatestTeam(what: { id: string; team: TeamPublish }, 
       storage,
     )
   }
-  say({ ...what.team, until: fetched.value.expiresAt, ...(version !== null ? { version } : {}), conflict: false, summary: null })
+  const opened = version !== null ? await useDiagrams.getState().openTeamVersion(what.id, version, JSON.stringify(fetched.value.diagram)) : false
+  say(
+    { ...what.team, until: fetched.value.expiresAt, ...(version !== null ? { version } : {}), conflict: false, summary: null },
+    opened ? THE_LATEST_BESIDE : undefined,
+  )
 }
 
 /** How the channels block hears of each step: the block as it now stands, with why an ask came to nothing said in it. */
@@ -199,11 +210,15 @@ export type HooksSaid = (hooks: TeamHooks) => void
 
 /**
  * Brings the channels the owner's team link is told on onto the sheet. Asked once, where the owner's block is
- * shown; with no sign-in, nothing is asked of the service.
+ * shown; without a sign-in nothing can be asked of the service, and that is said where the block is — the block
+ * itself is on the sheet already, put there beside the link, so the field takes typing whatever became of the ask.
  */
 export async function loadTeamHooks(id: string, say: HooksSaid): Promise<void> {
   const token = await firebaseAuth().idToken()
-  if (!token) return
+  if (!token) {
+    say({ ...emptyHooks(), trouble: SIGN_IN_FIRST })
+    return
+  }
   const heard = await listTeamHooks(id, token)
   say(
     heard.ok
@@ -647,6 +662,9 @@ function ShareForm() {
         teamTitle: again.title,
         teamDays: again.days,
         team: restored ?? undefined,
+        // The channels block comes up beside the link, before anything is heard back: the field takes typing from
+        // the first moment, and the fetch that follows only fills the list or says why it could not.
+        hooks: restored ? emptyHooks() : undefined,
       })
       // A copy of someone else's link says where it came from, with the Watch under it. Whether this person watches
       // is learned once, from the watching list, so it starts where they left it.
@@ -771,6 +789,8 @@ function ShareForm() {
         // A team link has no key after `#`.
         link: { url: own.url, until: made.value.expiresAt, changed: false },
         team: own,
+        // The channels block is there from the first moment, whatever the fetch that follows hears back.
+        hooks: emptyHooks(),
         trouble: null,
       }))
       // The channels block shows with the link: what channels it has is heard now, once.

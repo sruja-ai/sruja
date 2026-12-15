@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { AuthApi } from '../io/firebaseAuth.ts'
 import type { Watching } from '../io/share.ts'
-import { LinkRows, MyLinks, WatchingRows } from './MyLinks.tsx'
+import { LinkRows, MyLinks, WatchingList, WatchingRows } from './MyLinks.tsx'
 
 /*
  * My links is drawn the way the Share sheet is: once, to markup. What it says about who is signed in, and whether it is
@@ -168,6 +168,23 @@ describe('the watched links', () => {
     expect((said.match(/share__dot/g) ?? []).length).toBe(1)
     expect(said).toContain('+ Outbox (queue)')
     expect(said).not.toContain('+ A replica for the sale')
+  })
+
+  it('says why a stop came to nothing while the rows still stand', () => {
+    const said = renderToStaticMarkup(
+      <WatchingList rows={[watched()]} said="The share service did not answer. Try the link again in a moment." />,
+    )
+
+    expect(said).toContain('Orders platform')
+    expect(said).toMatch(/<button[^>]*>Stop</)
+    expect(said).toMatch(/role="status"[^>]*>The share service did not answer/)
+  })
+
+  it('says why the list said nothing where there is nothing watched', () => {
+    const said = renderToStaticMarkup(<WatchingList rows={[]} said="The share service did not answer. Try the link again in a moment." />)
+
+    expect(said).toMatch(/role="status"[^>]*>The share service did not answer/)
+    expect(said).not.toContain('Nothing watched yet')
   })
 
   it('offers to stop watching on each row, and stopping asks the service with the row\u2019s id and takes the row back out', () => {

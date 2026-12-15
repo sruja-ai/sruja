@@ -90,6 +90,33 @@ export function WatchingRows({ rows, onOpen, onStop }: { rows: readonly Watching
   )
 }
 
+/**
+ * The Watching section as it stands: the rows where there are any, with a reason said below them too — a stop the
+ * service refused must not go unsaid just because other rows are still on the list — and where there are none, the
+ * reason, or where to start.
+ */
+export function WatchingList({ rows, said, onOpen, onStop }: { rows: readonly Watching[]; said: string | null; onOpen?: (id: string) => void; onStop?: (one: Watching) => void }) {
+  if (rows.length === 0) {
+    return said !== null ? (
+      <p className="share__note is-warning" role="status">
+        {said}
+      </p>
+    ) : (
+      <p className="share__note">Nothing watched yet. Watch a team link from its newer-version bar or from the Share sheet.</p>
+    )
+  }
+  return (
+    <>
+      <WatchingRows rows={rows} onOpen={onOpen} onStop={onStop} />
+      {said !== null && (
+        <p className="share__note is-warning" role="status">
+          {said}
+        </p>
+      )}
+    </>
+  )
+}
+
 export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
   const [who, setWho] = useState<SignedIn | null>(() => firebaseAuth().current())
   const [rows, setRows] = useState<MyShare[]>([])
@@ -215,24 +242,15 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
       {/* The links this person watches. Opening one is the last thing the sheet does: the copy that opens remembers
          how far it had come, which is what takes the dot away. */}
       <h3 className="help__heading">Watching</h3>
-      {watching.length === 0 ? (
-        watchSaid ? (
-          <p className="share__note is-warning" role="status">
-            {watchSaid}
-          </p>
-        ) : (
-          <p className="share__note">Nothing watched yet. Watch a team link from its newer-version bar or from the Share sheet.</p>
-        )
-      ) : (
-        <WatchingRows
-          rows={watching}
-          onOpen={(id) => {
-            useUi.getState().setSharing(false)
-            void useDiagrams.getState().openShared({ id, key: null }, () => {})
-          }}
-          onStop={(one) => void stopWatching(one)}
-        />
-      )}
+      <WatchingList
+        rows={watching}
+        said={watchSaid}
+        onOpen={(id) => {
+          useUi.getState().setSharing(false)
+          void useDiagrams.getState().openShared({ id, key: null }, () => {})
+        }}
+        onStop={(one) => void stopWatching(one)}
+      />
       {said && (
         <p className="share__note" role="status">
           {said}

@@ -682,6 +682,31 @@ describe('the publish flow', () => {
     expect(record?.diagramJson).toContain('queue1')
   })
 
+  it('opens the fetched latest beside this one, and says so', async () => {
+    await openOrders()
+    // What the reload asked the store to open: the latest version, beside the drawing still on the canvas.
+    const opened: [string, number, string][] = []
+    useDiagrams.setState({
+      openTeamVersion: async (share: string, n: number, text: string) => {
+        opened.push([share, n, text])
+        return true
+      },
+    })
+    shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === 'GET' && String(url).endsWith(`/s/${TEAM_ID}`)) {
+        return new Response(JSON.stringify({ diagram: JSON.parse(asSent(queuedDrawing())), expiresAt: UNTIL, title: 'Orders', version: 2 }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
+    }) as unknown as typeof fetch)
+
+    await reloadLatestTeam({ id: TEAM_ID, team: { ...TEAM_LINK, conflict: true } }, hear, storage)
+
+    // The fetched latest is opened under its own name, so the canvas is no longer the version the link left behind.
+    expect(opened).toEqual([[TEAM_ID, 2, asSent(queuedDrawing())]])
+    expect(last()?.trouble).toBe('The latest opens beside this one; bring over what you want to keep.')
+    expect(last()?.team?.conflict).toBe(false)
+  })
+
   it('stands on the version it last saw even where its own record is gone, fetching that version as the base', async () => {
     const diagramId = await openOrders(false)
     const sent: { ifMatch?: string | null } = {}
@@ -893,7 +918,7 @@ describe('the channel flow', () => {
     expect(last()?.trouble).toBe('A link can have at most three channels.')
   })
 
-  it('brings the channels of the link where the block shows, and asks nothing without a sign-in', async () => {
+  it('brings the channels of the link where the block shows, and says why it cannot without a sign-in', async () => {
     shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
       if (init?.method === 'GET' && String(url).endsWith(`/s/${TEAM_ID}/hooks`)) {
         expect(new Headers(init.headers).get('Authorization')).toBe('Bearer a-token')
@@ -918,7 +943,27 @@ describe('the channel flow', () => {
     said.length = 0
     firebaseAuthIs(asHooked({ idToken: async () => null }))
     await loadTeamHooks(TEAM_ID, hear)
-    expect(said).toEqual([])
+    expect(said).toEqual([{ list: [], adding: false, url: '', trouble: 'Sign in with a Google Workspace account to make a team link.' }])
+  })
+
+  it('keeps what was pasted where the add has no sign-in to stand on, and says so', async () => {
+    firebaseAuthIs(asHooked({ idToken: async () => null }))
+
+    await addChannel({ id: TEAM_ID, hooks: { ...EMPTY, url: FIELD_URL } }, hear)
+
+    expect(last()?.adding).toBe(false)
+    expect(last()?.url).toBe(FIELD_URL)
+    expect(last()?.trouble).toBe('Sign in with a Google Workspace account to make a team link.')
+  })
+
+  // The block comes up with the owner's link, wherever the link is restored or first made — before, and
+  // independently of, whatever the fetch of the channels hears back. That happens in a page, which a server that
+  // draws one once has none of, so the wiring is read from the source, the way the watch's is.
+  it('sets the channel block beside the owner\u2019s link, so the field takes typing before the list lands', () => {
+    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    expect(dialog).toMatch(/team: restored \?\? undefined,[\s\S]*?hooks: restored \? emptyHooks\(\) : undefined/)
+    expect(dialog).toMatch(/team: own,[\s\S]*?hooks: emptyHooks\(\)/)
   })
 
   it('sends the test message to a channel, and says so where the channel would not take it', async () => {
