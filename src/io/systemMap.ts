@@ -3,13 +3,14 @@ import type { PackManifest } from '../packs/types.ts'
 import type { StoredDiagram } from './storage.ts'
 import type { DiagramLevel } from '../model/levels.ts'
 import { isCheckedStale } from '../model/checked.ts'
+import { childrenOf } from './systems.ts'
 import type { DiagramChecked, Model } from '../model/types.ts'
 
 /*
- * The system map (spec 19, N.2). A system is the diagram at the top — the one no other diagram
- * opens — plus every diagram its blocks open, all the way down. The tree is read from `opens`
- * alone. A loop is shown once; a diagram two parents open stands under both. Diagrams that belong
- * to no system on show are listed after the tree, under "Not linked".
+ * The system map (spec 19, N.2, reworked by the systems change). A system is a stored tree: one
+ * diagram with no parent at the top, and every other diagram in it the inside of exactly one block
+ * of exactly one other diagram. The tree is read from the parent each diagram keeps. Diagrams that
+ * belong to no system on show are listed after the tree, under "Not linked".
  */
 
 /** One row of the map: a diagram, with the diagrams beneath it. */
@@ -59,29 +60,28 @@ export function systemMapOf(diagrams: readonly StoredDiagram[], focusId: string 
 }
 
 /**
- * The top of the system the diagram belongs to: the one no other diagram opens, reached by walking
- * up through the blocks that open this one. A diagram nothing opens is its own top. A cycle with no
- * top is hung off the diagram asked for, so the map never runs in a circle.
+ * The top of the tree the diagram hangs in: the one with no parent, reached by walking up the
+ * parents each diagram keeps. A diagram with no parent is its own top. A circle that cannot happen
+ * in a kept tree is broken at the diagram asked for, so the map never runs in a circle.
  */
 export function topOf(diagrams: readonly StoredDiagram[], id: string): string {
-  const parentsOf = (target: string) => diagrams.filter((diagram) => diagram.model.nodes.some((node) => node.opens === target)).map((diagram) => diagram.id)
+  const byId = new Map(diagrams.map((diagram) => [diagram.id, diagram]))
   const seen = new Set<string>([id])
   let at = id
   for (;;) {
-    const every = parentsOf(at)
-    if (every.length === 0) return at
-    const next = every.find((parent) => !seen.has(parent))
-    // Everything that opens this one has been seen: a cycle with no top. The first of them in the
-    // list stands at its head, so the same cycle always hangs off the same diagram.
-    if (next === undefined) return [...every].sort()[0] ?? id
-    seen.add(next)
-    at = next
+    const current = byId.get(at)
+    const parent = current?.parent ?? null
+    if (parent === null) return at
+    // A parent that is not here, or one seen already, ends the walk where it stands.
+    if (!byId.has(parent.diagramId) || seen.has(parent.diagramId)) return at
+    seen.add(parent.diagramId)
+    at = parent.diagramId
   }
 }
 
 /**
- * Every diagram in the system that `focusId` belongs to, starting from its top and walking down
- * through `opens`, each diagram once. Nothing when `focusId` is not among `diagrams`.
+ * Every diagram in the tree that `focusId` hangs in, starting from its top, each diagram once.
+ * Nothing when `focusId` is not among `diagrams`.
  */
 export function systemDiagrams(diagrams: readonly StoredDiagram[], focusId: string): StoredDiagram[] {
   const byId = new Map(diagrams.map((diagram) => [diagram.id, diagram]))
@@ -95,8 +95,8 @@ export function systemDiagrams(diagrams: readonly StoredDiagram[], focusId: stri
  */
 export function systemsOf(diagrams: readonly StoredDiagram[]): { top: StoredDiagram; members: StoredDiagram[] }[] {
   const byId = new Map(diagrams.map((diagram) => [diagram.id, diagram]))
-  // A diagram that opens another, and is opened by it, hangs off whichever is asked for first unless
-  // one canonical top is chosen for the cycle. Members are claimed so a diagram is listed once.
+  // One group per tree: every diagram walks up to the same root. Members are claimed so a diagram
+  // is listed once.
   const claimed = new Set<string>()
   const groups: { top: StoredDiagram; members: StoredDiagram[] }[] = []
   for (const diagram of diagrams) {
@@ -122,7 +122,7 @@ function membersFrom(byId: ReadonlyMap<string, StoredDiagram>, topId: string): S
     const one = byId.get(id)
     if (!one) return
     members.push(one)
-    for (const node of one.model.nodes) if (node.opens !== undefined) walk(node.opens)
+    for (const child of byId.values()) if (child.parent?.diagramId === id) walk(child.id)
   }
   walk(topId)
   return members
@@ -187,9 +187,8 @@ function branch(id: string, byId: ReadonlyMap<string, StoredDiagram>, facts: (di
   // A loop comes back to a diagram already on this path: shown as a leaf, so the map does not hang.
   if (seen.has(id) || depth > 256) return { ...leafRow(diagram, said), shared: true }
   seen.add(id)
-  const opened = new Set<string>()
-  for (const node of diagram.model.nodes) if (node.opens !== undefined) opened.add(node.opens)
-  const children = [...opened].map((childId) => branch(childId, byId, facts, seen, depth + 1, false))
+  // The diagrams beneath are the ones that hang from this one's blocks, in the order of the blocks they hang from.
+  const children = childrenOf(id, [...byId.values()]).map((child) => branch(child.id, byId, facts, seen, depth + 1, false))
   seen.delete(id)
   const depthBelow = children.length === 0 ? 0 : 1 + Math.max(...children.map((child) => child.depthBelow))
   return {

@@ -22,3 +22,23 @@ export const copiedInTab = {
     copied = null
   },
 }
+
+/** The diagram a cut was made in, until something else is copied or a paste uses it. */
+let cutFrom: string | null = null
+
+/** Marks that the blocks just copied were cut out of the diagram named. */
+export function markCut(diagramId: string): void {
+  cutFrom = diagramId
+}
+
+/** Says the cut's diagram, and uses the mark up: a paste is a cut's one way back. */
+export function cutFromDiagram(): string | null {
+  const was = cutFrom
+  cutFrom = null
+  return was
+}
+
+/** A copy that is not a cut: whatever the mark said is forgotten. */
+export function forgetCut(): void {
+  cutFrom = null
+}

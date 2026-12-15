@@ -3,7 +3,8 @@ import { useState } from 'react'
 import { aroundOf } from '../model/detail.ts'
 import { sortedLayers } from '../model/layers.ts'
 import type { Model, ModelNode } from '../model/types.ts'
-import { useDiagrams } from '../state/diagrams.ts'
+import { diagramsKept, useDiagrams } from '../state/diagrams.ts'
+import { childOfBlock } from '../io/systems.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import type { DetailRequest } from '../state/ui.ts'
@@ -37,8 +38,8 @@ function Ask({ request }: { request: DetailRequest }) {
     else void move(request.blocks, name)
   }
 
-  // What the block opens now, if anything: the new diagram takes its place.
-  const already = start && block?.opens !== undefined ? useDiagrams.getState().listing.find((diagram) => diagram.id === block.opens) : undefined
+  // What the block is already the inside of, if anything: the new diagram takes its place.
+  const already = start && request.block ? childOfBlock(useDiagrams.getState().id, request.block, diagramsKept()) : undefined
   const sides = [
     ...(around.feeds.length > 0 ? [`${around.feeds.length} that ${around.feeds.length === 1 ? 'feeds' : 'feed'} it on the left`] : []),
     ...(around.fed.length > 0 ? [`${around.fed.length} that it ${around.fed.length === 1 ? 'feeds' : 'feeds'} on the right`] : []),

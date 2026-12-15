@@ -4,6 +4,8 @@ import { parseModel } from '../model/validate.ts'
 import { runRules } from '../rules/engine.ts'
 import type { Finding } from '../rules/types.ts'
 import { core } from '../packs/core/manifest.ts'
+import { DEFAULT_VIEWPORT } from '../io/storage.ts'
+import type { Saved, StoredDiagram, SystemRecord } from '../io/storage.ts'
 
 /*
  * The trap drawing, in trap.json beside this: a connected design that looks careful, and that the rules must have
@@ -41,4 +43,20 @@ export function coreFindings(m: Model): Finding[] {
 /** What one core rule asks about a model, found through the real engine and the real pack. */
 export function askedBy(ruleId: string, m: Model): Finding[] {
   return coreFindings(m).filter((finding) => finding.ruleId === ruleId)
+}
+
+/** One diagram as it is kept, its place in a system left to the caller. */
+export function stored(id: string, name: string, nodes: ModelNode[], over: Partial<StoredDiagram> = {}): StoredDiagram {
+  return { id, name, model: model(nodes), viewport: DEFAULT_VIEWPORT, savedAt: 1, systemId: '', parent: null, ...over }
+}
+
+/** One system as it is kept, its times fixed so a test can compare them. */
+export function systemRecord(id: string, name: string, rootDiagramId: string, over: Partial<SystemRecord> = {}): SystemRecord {
+  const now = '2026-12-15T00:00:00.000Z'
+  return { id, name, rootDiagramId, createdAt: now, updatedAt: now, ...over }
+}
+
+/** A save in the shape the app keeps now, opened on the first diagram unless the caller says otherwise. */
+export function savedWith(diagrams: StoredDiagram[], over: Partial<Saved> = {}): Saved {
+  return { version: 3, open: diagrams[0]?.id ?? null, prefs: {}, diagrams, systems: {}, ...over }
 }

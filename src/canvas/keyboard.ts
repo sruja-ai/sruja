@@ -8,6 +8,7 @@ import { openSelected, peekSelected, present, stepPresentation, stopPresenting }
 import { useDiagrams } from '../state/diagrams.ts'
 import { joinsLikeBlock } from '../model/groups.ts'
 import { useDiagram } from '../state/store.ts'
+import { cutFromDiagram, forgetCut, markCut } from '../state/copied.ts'
 import { useUi } from '../state/ui.ts'
 import { connectClick } from './connectTool.ts'
 import { openContextMenuAtSelection } from './openMenu.ts'
@@ -304,7 +305,10 @@ export function useShortcuts(): void {
       if (!clipboard) return
 
       event.preventDefault()
-      const result = useDiagram.getState().paste(clipboard)
+      // A cut pasted back into the diagram it was cut from keeps its ids, so what hangs from a block stays hanging from it.
+      const from = cutFromDiagram()
+      const keepIds = from !== null && from === useDiagrams.getState().id
+      const result = useDiagram.getState().paste(clipboard, undefined, keepIds)
       showPasted(flow, result.nodeIds, result.edgeIds)
     }
 
@@ -422,6 +426,7 @@ function onCommandKey(event: KeyboardEvent, key: string, flow: ReactFlowInstance
   // While the diagram is only looked at, a chord may copy and choose, and may not cut, double or group.
   else if (key === 'x' && !viewOnly) {
     copySelection()
+    markCut(useDiagrams.getState().id)
     requestRemoval(selected.nodes, selected.edges)
   } else if (key === 'd' && !viewOnly) {
     event.preventDefault()
@@ -440,6 +445,8 @@ function onCommandKey(event: KeyboardEvent, key: string, flow: ReactFlowInstance
 
 /** Copies the selected blocks, and the connections between them, to the system clipboard. */
 export function copySelection(): void {
+  // A plain copy is not a cut: whatever a cut said about its diagram is forgotten.
+  forgetCut()
   const clipboard = useDiagram.getState().copy(useUi.getState().selected.nodes)
   if (clipboard.nodes.length === 0) return
 

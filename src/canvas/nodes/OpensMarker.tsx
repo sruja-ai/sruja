@@ -5,6 +5,7 @@ import { openFromMarker } from '../../state/playback.ts'
 import { isStandIn, standInRef } from '../../model/standIn.ts'
 import { beneathOf } from '../../state/peek.ts'
 import { useDiagram } from '../../state/store.ts'
+import { childOfBlock } from '../../io/systems.ts'
 import { useUi } from '../../state/ui.ts'
 import { OpensIcon } from '../icons.tsx'
 import { markScale } from '../markSize.ts'
@@ -23,7 +24,6 @@ import { PeekCard, PEEK_DELAY, LONG_PRESS } from '../../panels/PeekCard.tsx'
  */
 export function OpensMarker({ id, corner = false }: { id: string; corner?: boolean }) {
   const node = useDiagram((state) => state.model.nodes.find((candidate) => candidate.id === id))
-  const opens = node?.opens
   const standIn = isStandIn(node ?? { standIn: undefined })
   const ref = standInRef(node ?? { standIn: undefined })
   const listing = useDiagrams((state) => state.listing)
@@ -65,6 +65,12 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
     document.addEventListener('pointerdown', onAway, true)
     return () => document.removeEventListener('pointerdown', onAway, true)
   }, [peeking, closePeek])
+
+  // What this marker opens: a stand-in opens the diagram it is drawn in full in; any other block opens
+  // the diagram that is the inside of it (the change, systems).
+  const openId = useDiagrams((state) => state.id)
+  const insideId = useMemo(() => childOfBlock(openId, id, diagramsKept())?.id, [openId, id, listing])
+  const opens = standIn ? node?.opens : insideId
 
   // How many levels and questions lie beneath this marker (spec 19, N.2b). Worked out once per marker.
   const beneath = useMemo(() => (opens === undefined ? null : beneathOf(diagramsKept(), opens)), [opens, listing])

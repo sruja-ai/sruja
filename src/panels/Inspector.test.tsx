@@ -5,7 +5,7 @@ import type { StorageLike } from '../io/storage.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
-import { edge, model, node } from '../testing/fixtures.ts'
+import { edge, model, node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
 
 // The panel is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
@@ -86,6 +86,34 @@ describe('the address of a block on the documentation of its provider', () => {
   })
 })
 
+describe('the inside of a block, in the properties', () => {
+  it('names the diagram inside the block as what it opens, and offers what stands alone to move under it', async () => {
+    const entries = new Map<string, string>()
+    const kept: StorageLike = {
+      getItem: (key) => entries.get(key) ?? null,
+      setItem: (key, value) => void entries.set(key, value),
+      removeItem: (key) => void entries.delete(key),
+    }
+    useDiagramStorage(kept)
+    useDiagrams.setState(createDiagramsState(), true)
+    const sys = systemRecord('s1', 'Orders system', 'top')
+    const top = stored('top', 'Orders system', [node('svc1', 'service')], { systemId: 's1' })
+    const inside = stored('inside', 'The one, inside', [node('x', 'service')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'svc1' } })
+    const lone = stored('lone', 'Lone drawing', [node('y', 'service')])
+    saveSaved(savedWith([top, inside, lone], { systems: { s1: sys }, open: 'top' }), kept)
+    useDiagram.setState(createInitialState(), true)
+    useDiagrams.setState({ id: 'top', name: 'Orders system', viewport: null, listing: [{ id: 'top', name: 'Orders system', savedAt: 1 }, { id: 'inside', name: 'The one, inside', savedAt: 2 }, { id: 'lone', name: 'Lone drawing', savedAt: 3 }] })
+    await useDiagram.getState().open(top.model)
+    useUi.setState({ tab: 'properties', selected: { nodes: ['svc1'], edges: [] } })
+
+    const html = renderToStaticMarkup(<Inspector />)
+
+    expect(html).toContain('The one, inside')
+    expect(html).toContain('Lone drawing')
+    expect(html).not.toContain('Not in this browser')
+  })
+})
+
 describe('the form of what is selected', () => {
   beforeEach(() => {
     useDiagram.setState(createInitialState(), true)
@@ -125,12 +153,13 @@ describe('the form of what is selected', () => {
     const savedChild = model([])
     saveSaved(
       {
-        version: 2,
+        version: 3,
+        systems: {},
         open: 'leaf',
         prefs: {},
         diagrams: [
-          { id: 'top', name: 'Orders platform', model: topModel, viewport: DEFAULT_VIEWPORT, savedAt: 1 },
-          { id: 'leaf', name: 'Orders API, inside', model: savedChild, viewport: DEFAULT_VIEWPORT, savedAt: 2 },
+          { id: 'top', name: 'Orders platform', model: topModel, viewport: DEFAULT_VIEWPORT, savedAt: 1, systemId: '', parent: null },
+          { id: 'leaf', name: 'Orders API, inside', model: savedChild, viewport: DEFAULT_VIEWPORT, savedAt: 2, systemId: '', parent: null },
         ],
       },
       storage,

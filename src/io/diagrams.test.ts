@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { model, node } from '../testing/fixtures.ts'
+import { model, node, systemRecord } from '../testing/fixtures.ts'
 import { DEFAULT_VIEWPORT } from './storage.ts'
 import type { Saved, StoredDiagram } from './storage.ts'
-import { duplicated, linkedDiagrams, openOf, reidentified, renamed, storedDiagram, summariesOf, unlinked, uniqueDiagramName, upsert, viewToShow, without } from './diagrams.ts'
+import { duplicated, linkedDiagrams, openOf, reidentified, renamed, storedDiagram, summariesOf, systemsCovering, unlinked, uniqueDiagramName, upsert, viewToShow, without } from './diagrams.ts'
 
-const orders: StoredDiagram = { id: 'd1', name: 'Orders', model: model([node('svc1', 'service')]), viewport: { x: 120, y: -40, zoom: 0.75 }, savedAt: 10 }
-const lake: StoredDiagram = { id: 'd2', name: 'Data lake', model: model([node('db1', 'database')]), viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 20 }
-const empty: Saved = { version: 2, open: null, prefs: {}, diagrams: [] }
-const saved: Saved = { version: 2, open: 'd2', prefs: {}, diagrams: [orders, lake] }
+const orders: StoredDiagram = { id: 'd1', name: 'Orders', model: model([node('svc1', 'service')]), viewport: { x: 120, y: -40, zoom: 0.75 }, savedAt: 10, systemId: '', parent: null }
+const lake: StoredDiagram = { id: 'd2', name: 'Data lake', model: model([node('db1', 'database')]), viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 20, systemId: '', parent: null }
+const empty: Saved = { version: 3, open: null, prefs: {}, diagrams: [], systems: {} }
+const saved: Saved = { version: 3, open: 'd2', prefs: {}, diagrams: [orders, lake], systems: {} }
 
 describe('the diagrams kept in this browser', () => {
   it('sums up what is there for a list', () => {
@@ -73,7 +73,7 @@ describe('the diagrams kept in this browser', () => {
 
   it('makes a stored diagram of what is on screen', () => {
     const diagram = storedDiagram(orders.model, null, { id: 'd9', name: 'New' }, 5)
-    expect(diagram).toEqual({ id: 'd9', name: 'New', model: orders.model, viewport: DEFAULT_VIEWPORT, savedAt: 5 })
+    expect(diagram).toEqual({ id: 'd9', name: 'New', model: orders.model, viewport: DEFAULT_VIEWPORT, savedAt: 5, systemId: '', parent: null })
   })
 
   it('has no view to reopen a diagram with until its view has been moved', () => {
@@ -90,14 +90,27 @@ describe('the diagrams kept in this browser', () => {
   })
 })
 
+describe('the systems a bundle carries', () => {
+  it('carries only the systems the diagrams belong to, and not the rest of the browser', () => {
+    const kept = systemsCovering(
+      [{ ...orders, systemId: 's1', parent: null }],
+      [
+        systemRecord('s1', 'Orders system', 'd1'),
+        systemRecord('s2', 'Chat system', 'zz'),
+      ],
+    )
+    expect(kept.map((system) => system.id)).toEqual(['s1'])
+  })
+})
+
 describe('diagrams that open one another', () => {
-  // The lake has a block that opens the detail; the detail has a stand-in that opens the lake.
+  // The detail is the inside of the lake's block; the detail keeps a stand-in that opens the lake.
   const withLinks: Saved = {
     ...saved,
     diagrams: [
       { ...orders, model: model([{ ...node('svc1', 'service'), opens: 'd2' }]) },
-      { ...lake, model: model([{ ...node('ext1', 'externalSystem'), opens: 'd1' }, node('svc9', 'service')]) },
-      { id: 'd3', name: 'Unrelated', model: model([node('svc3', 'service')]), viewport: DEFAULT_VIEWPORT, savedAt: 30 },
+      { ...lake, model: model([{ ...node('ext1', 'externalSystem'), opens: 'd1' }, node('svc9', 'service')]), systemId: 's', parent: { diagramId: 'd1', blockId: 'svc1' } },
+      { id: 'd3', name: 'Unrelated', model: model([node('svc3', 'service')]), viewport: DEFAULT_VIEWPORT, savedAt: 30, systemId: '', parent: null },
     ],
   }
 
@@ -200,9 +213,11 @@ describe('diagrams that open one another', () => {
       },
       viewport: DEFAULT_VIEWPORT,
       savedAt: 10,
+      systemId: '',
+      parent: null,
     }
 
-    const afterDelete = unlinked({ version: 2, open: 'd1', prefs: {}, diagrams: [parent] }, 'd2')
+    const afterDelete = unlinked({ version: 3, open: 'd1', prefs: {}, diagrams: [parent], systems: {} }, 'd2')
     expect(afterDelete.lost).toBe(0)
     expect(afterDelete.saved.diagrams[0]?.model.flows?.[0]?.steps[0]).toEqual({
       id: 's1',

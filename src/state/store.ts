@@ -114,8 +114,8 @@ export type DiagramState = {
   moveStep: (flowId: string, stepId: string, by: -1 | 1) => void
   /** What is named, ready to be put somewhere else. Reads the diagram and changes nothing. */
   copy: (nodeIds: readonly string[]) => Clipboard
-  /** Puts what was copied back with new ids and selects nothing itself. One undo step. */
-  paste: (clipboard: Clipboard, at?: Point) => Pasted
+  /** Puts what was copied back with new ids and selects nothing itself. One undo step. With `keepIds`, a cut's ids come back as they were. */
+  paste: (clipboard: Clipboard, at?: Point, keepIds?: boolean) => Pasted
   /** Copies the blocks named and pastes them straight back, a little to the side. One undo step. */
   duplicate: (nodeIds: readonly string[], at?: Point) => Pasted
   /** Switches a pack on or off. A pack is part of the diagram, so this is a change like any other: saved with it, and undoable. */
@@ -281,9 +281,9 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     updateComment: (id, text) => change((model) => ops.updateComment(model, id, text)),
     removeComment: (id) => change((model) => ops.removeComment(model, id)),
     copy: (nodeIds) => copyOf(useDiagram.getState().model, nodeIds),
-    paste: (clipboard, at) => {
+    paste: (clipboard, at, keepIds) => {
       const state = useDiagram.getState()
-      const result = pasted(clipboard, state.model, state.packs, at)
+      const result = pasted(clipboard, state.model, state.packs, at, keepIds === true)
       commit(result.model)
       return result
     },

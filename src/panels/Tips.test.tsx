@@ -1,7 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { putTipsAway } from '../io/tips.ts'
-import { UNTITLED_DIAGRAM } from '../io/storage.ts'
 import { model, node } from '../testing/fixtures.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
@@ -55,8 +54,8 @@ describe('the tips of a first visit', () => {
 
     await startBlank()
 
-    expect(useDiagrams.getState().name).toBe(UNTITLED_DIAGRAM)
+    expect(useDiagrams.getState().name).toBe('Untitled system')
     expect(useDiagram.getState().model.nodes).toHaveLength(0)
-    expect(useDiagrams.getState().listing.map((diagram) => diagram.name)).toEqual(['Orders system example', UNTITLED_DIAGRAM])
+    expect(useDiagrams.getState().listing.map((diagram) => diagram.name)).toEqual(['Orders system example', 'Untitled system'])
   })
 })

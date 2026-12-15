@@ -33,8 +33,10 @@ const orders = (): StoredDiagram => ({
   model: { ...model([node('svc1', 'service', { instances: 3 })]), layout: { svc1: { x: 10, y: 20, w: 200, h: 64 } } },
   viewport: { x: -30, y: 12, zoom: 1.25 },
   savedAt: 1,
+  systemId: '',
+  parent: null,
 })
-const valid = (): Saved => ({ version: 2, open: 'd1', prefs, diagrams: [orders()] })
+const valid = (): Saved => ({ version: 3, open: 'd1', prefs, diagrams: [orders()], systems: {} })
 
 /** Starting with nothing: a new, empty, untitled diagram. */
 const freshStart = (prefs: Prefs = {}) => ({ id: expect.any(String), name: 'Untitled diagram', viewport: null, listing: [], prefs })
@@ -74,7 +76,7 @@ describe('restore', () => {
   })
 
   it('brings back the way back to the open diagram, named as its diagrams are now and without one that is gone', async () => {
-    const detail: StoredDiagram = { id: 'd2', name: 'Inside the service', model: model([node('db1', 'database')]), viewport: DEFAULT_VIEWPORT, savedAt: 2 }
+    const detail: StoredDiagram = { id: 'd2', name: 'Inside the service', model: model([node('db1', 'database')]), viewport: DEFAULT_VIEWPORT, savedAt: 2, systemId: '', parent: null }
     storage.setItem(
       STORAGE_KEY,
       serializeSaved({
@@ -489,6 +491,8 @@ describe('a first visit', () => {
       model: model([node('db1', 'database')]),
       viewport: DEFAULT_VIEWPORT,
       savedAt: 1,
+      systemId: '',
+      parent: null,
     }
     const parentModel: ReturnType<typeof model> = {
       ...model([{ ...node('api', 'service'), opens: 'child' }]),
@@ -504,7 +508,7 @@ describe('a first visit', () => {
       ],
     }
     const parent = storedDiagram(parentModel, DEFAULT_VIEWPORT, { id: 'parent', name: 'Parent' })
-    const saved: Saved = { version: 2, open: 'parent', prefs: {}, diagrams: [parent, child] }
+    const saved: Saved = { version: 3, open: 'parent', prefs: {}, diagrams: [parent, child], systems: {} }
     kept.setItem(STORAGE_KEY, serializeSaved(saved))
 
     await restore(kept, createRegistry([]))

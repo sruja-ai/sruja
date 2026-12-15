@@ -3,9 +3,9 @@ import { adoptFileIds, fileIdOf, localIdOf, useDiagrams, useDiagramStorage, crea
 import { createInitialState, useDiagram } from './store.ts'
 import { saveOpen } from './saving.ts'
 import { systemsOf } from '../io/systemMap.ts'
-import { loadSaved, saveSaved, DEFAULT_VIEWPORT } from '../io/storage.ts'
+import { loadSaved, saveSaved } from '../io/storage.ts'
 import type { Saved, StorageLike, StoredDiagram } from '../io/storage.ts'
-import { model, node } from '../testing/fixtures.ts'
+import { model, node, stored } from '../testing/fixtures.ts'
 
 function fakeStorage(): StorageLike {
   const entries = new Map<string, string>()
@@ -16,13 +16,7 @@ function fakeStorage(): StorageLike {
   }
 }
 
-const diagram = (id: string, name: string, nodes: ReturnType<typeof model>['nodes']): StoredDiagram => ({
-  id,
-  name,
-  model: model(nodes),
-  viewport: DEFAULT_VIEWPORT,
-  savedAt: 1,
-})
+const diagram = (id: string, name: string, nodes: ReturnType<typeof model>['nodes']): StoredDiagram => stored(id, name, nodes)
 
 describe('what the review of the system map found', () => {
   it('keeps the recent list when the diagram is saved', () => {
@@ -31,7 +25,8 @@ describe('what the review of the system map found', () => {
     useDiagrams.setState(createDiagramsState(), true)
     useDiagram.setState(createInitialState(), true)
     const saved: Saved = {
-      version: 2,
+      version: 3,
+      systems: {},
       open: 'd1',
       prefs: { recentDiagrams: ['d1', 'd2'], seenDiagrams: ['d1'] },
       diagrams: [diagram('d1', 'Lake', [node('a', 'service')])],
@@ -47,16 +42,16 @@ describe('what the review of the system map found', () => {
     expect(after.prefs.theme).toBe('dark')
   })
 
-  it('lists each diagram once when two open each other', () => {
+  it('lists each diagram of a system once, under its root', () => {
     const diagrams = [
-      diagram('a', 'A', [{ ...node('x', 'service'), opens: 'b' }]),
-      diagram('b', 'B', [{ ...node('y', 'service'), opens: 'a' }]),
+      diagram('a', 'A', [node('x', 'service')]),
+      { ...diagram('b', 'B', [node('y', 'service')]), systemId: 's', parent: { diagramId: 'a', blockId: 'x' } },
     ]
 
     const groups = systemsOf(diagrams)
 
     expect(groups).toHaveLength(1)
-    expect(groups[0]!.members.map((one) => one.id).sort()).toEqual(['a', 'b'])
+    expect(groups[0]!.members.map((one) => one.id)).toEqual(['a', 'b'])
   })
 
   it('names a diagram in a link by the id it has in the file that was opened', async () => {
@@ -97,7 +92,8 @@ describe('after a reload', () => {
     useDiagram.setState(createInitialState(), true)
     saveSaved(
       {
-        version: 2,
+        version: 3,
+      systems: {},
         open: 'local-1',
         prefs: { fileIds: { 'file-top': 'local-1', 'file-leaf': 'local-2' } },
         diagrams: [diagram('local-1', 'Top', [node('a', 'service')])],

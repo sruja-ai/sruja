@@ -162,7 +162,7 @@ describe('opening and saving diagrams through a file provider', () => {
     expect(local.saveMock).toHaveBeenCalledOnce()
     const [calledRef, calledText, calledForce] = local.saveMock.mock.calls[0]!
     expect(calledRef).toEqual(ref)
-    expect(calledText).toBe(bundleText([{ id: now().id, name: now().name, model: useDiagram.getState().model, viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 0 }]))
+    expect(calledText).toBe(bundleText([{ id: now().id, name: now().name, model: useDiagram.getState().model, viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 0, systemId: '', parent: null }]))
     expect(calledForce).toBe(false)
     expect(now().file).toEqual(savedRef)
     expect(fileOf(now().id, storage)).toEqual(savedRef)

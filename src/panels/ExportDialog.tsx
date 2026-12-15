@@ -5,7 +5,8 @@ import type { ExportFormat, ExportLook } from '../io/exportFile.ts'
 import { mermaidOf, svgOf } from '../io/exports.ts'
 import { copyText } from '../io/systemClipboard.ts'
 import { useDiagram } from '../state/store.ts'
-import { useDiagrams } from '../state/diagrams.ts'
+import { diagramsKept, useDiagrams } from '../state/diagrams.ts'
+import type { StoredDiagram } from '../io/storage.ts'
 import { resolvedTheme, systemPrefersDark } from '../state/theme.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
@@ -73,7 +74,13 @@ function ExportForm() {
   const download = async () => {
     setWorking(true)
     try {
-      await exportDiagram(model, packs, format, { look, scale, legend }, name)
+      // A block with a diagram inside it keeps the mark in the picture (the change, systems).
+      const insides = new Set(
+        diagramsKept()
+          .filter((diagram: StoredDiagram) => diagram.parent?.diagramId === useDiagrams.getState().id)
+          .map((diagram: StoredDiagram) => diagram.parent!.blockId),
+      )
+      await exportDiagram(model, packs, format, { look, scale, legend }, name, insides)
     } catch {
       useUi.getState().toast('error', 'The picture could not be made. An SVG or Mermaid may still work.')
     }

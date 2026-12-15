@@ -1,23 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { systemDiagrams } from './systemMap.ts'
 import { appearsIn, searchSystem } from './systemSearch.ts'
-import { DEFAULT_VIEWPORT } from './storage.ts'
 import type { StoredDiagram } from './storage.ts'
 import { diagramsWithLive } from '../state/diagrams.ts'
-import { model, node } from '../testing/fixtures.ts'
+import { model, node, stored } from '../testing/fixtures.ts'
 
-const diagram = (id: string, name: string, nodes: ReturnType<typeof model>['nodes'], level?: 'system-context' | 'containers' | 'components'): StoredDiagram => ({
-  id,
-  name,
-  model: level === undefined ? model(nodes) : { ...model(nodes), level },
-  viewport: DEFAULT_VIEWPORT,
-  savedAt: 1,
-})
+const diagram = (id: string, name: string, nodes: ReturnType<typeof model>['nodes'], level?: 'system-context' | 'containers' | 'components'): StoredDiagram =>
+  stored(id, name, nodes, { model: level === undefined ? model(nodes) : { ...model(nodes), level } })
 
 describe('search the whole system', () => {
   const system = [
     diagram('top', 'Orders platform', [{ ...node('a', 'service'), name: 'Orders API', opens: 'leaf' }], 'system-context'),
-    diagram('leaf', 'Orders API, inside', [{ ...node('svc1', 'service'), name: 'Orders API' }, { ...node('db1', 'database'), name: 'Orders store' }], 'components'),
+    { ...diagram('leaf', 'Orders API, inside', [{ ...node('svc1', 'service'), name: 'Orders API' }, { ...node('db1', 'database'), name: 'Orders store' }], 'components'), systemId: 's', parent: { diagramId: 'top', blockId: 'a' } },
   ]
 
   it('finds a block by name in every diagram of the system, with its diagram and level', () => {
