@@ -615,4 +615,17 @@ describe('share records against a fake db', () => {
 
     expect(await store.hooks(id)).toEqual([])
   })
+
+  it('a landing written on a publish is read back on the link and the version, and none reads as none', async () => {
+    const store = shareRecords(aFakeDb())
+    const id = 'team-landing'
+    await store.publishVersion(id, aPublish(1), null, 20)
+    expect((await store.get(id))?.landing).toBeUndefined()
+    expect((await store.versions(id))[0]?.landing).toBeUndefined()
+
+    const landing = { diagram: 'top', block: 'queue1' }
+    await store.publishVersion(id, aPublish(2, { landing }), 1, 20)
+    expect((await store.get(id))?.landing).toEqual(landing)
+    expect((await store.versions(id))[1]?.landing).toEqual(landing)
+  })
 })

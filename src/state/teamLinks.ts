@@ -1,3 +1,4 @@
+import type { Landing } from '../io/compare.ts'
 import { isBag as isRecord, isNumber, isText } from '../model/guards.ts'
 import { SHARE_ID } from '../io/shareProtocol.ts'
 import { pageStorage } from '../io/storage.ts'
@@ -25,6 +26,8 @@ export type TeamLinkRecord = {
   version: number
   note: string
   summary: string
+  /** Where the newest published version changed, so a sheet or notice can land there. */
+  landing?: Landing
   /** The whole linked bundle as it went out, so the next publish can be said as a change from it. */
   diagramJson: string
   publishedAt: string
@@ -117,13 +120,22 @@ function wholeRecord(value: Record<string, unknown>): TeamLinkRecord | null {
   } catch {
     return null
   }
+  const landing = wholeLanding(value.landing)
   return {
     version: value.version,
     note: value.note,
     summary: value.summary,
+    ...(landing !== undefined ? { landing } : {}),
     diagramJson: value.diagramJson,
     publishedAt: value.publishedAt,
     title: isText(value.title) ? value.title : '',
     days: value.days === 30 || value.days === 90 || value.days === 365 ? value.days : 90,
   }
+}
+
+function wholeLanding(value: unknown): Landing | undefined {
+  if (!isRecord(value) || !isText(value.diagram) || value.diagram === '') return undefined
+  if (value.block === undefined) return { diagram: value.diagram }
+  if (!isText(value.block) || value.block === '') return undefined
+  return { diagram: value.diagram, block: value.block }
 }

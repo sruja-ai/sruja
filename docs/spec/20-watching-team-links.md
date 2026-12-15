@@ -1,6 +1,7 @@
 # 20. Watching team links
 
-Proposed on 15 December 2026, for the owner's approval. Nothing here is built yet.
+Proposed on 15 December 2026, for the owner's approval. W.1 through W.4 are built (15 December);
+W.5, email, is not. See [the build status](../build-status.md).
 
 From the owner, 15 December 2026: now that there are team links, should people be able to watch a
 diagram, so that whenever the architecture changes its watchers are told? How hard is it, and does

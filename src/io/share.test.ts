@@ -350,6 +350,44 @@ describe('watching a team link', () => {
     })
     expect(asked.map((request) => [request.method, request.url, request.headers.get('Authorization')])).toEqual([['GET', `${SERVICE}/me/watching`, 'Bearer a-token']])
   })
+
+  it('reads a landing on the head, the history, one version and the Watching list, and ignores a malformed one', async () => {
+    const landing = { diagram: 'top', block: 'q' }
+    line((request) => {
+      if (request.url.endsWith('/head')) return json(200, { version: 2, publishedAt: '2026-12-15T09:30:00.000Z', note: 'n', landing })
+      if (request.url.endsWith('/versions')) {
+        return json(200, {
+          versions: [
+            { n: 1, publishedAt: '2026-12-15T09:00:00.000Z', publishedBy: 'a@example.com', note: '', summary: '', landing: 42 },
+            { n: 2, publishedAt: '2026-12-15T09:30:00.000Z', publishedBy: 'a@example.com', note: 'n', summary: '+ Q', landing },
+          ],
+        })
+      }
+      if (request.url.endsWith('/versions/2')) {
+        return json(200, { diagram: { blocks: [] }, note: 'n', publishedAt: '2026-12-15T09:30:00.000Z', publishedBy: 'a@example.com', summary: '+ Q', landing })
+      }
+      return json(200, {
+        watching: [
+          { id: ID, title: 'Good', latestVersion: 2, lastSeenVersion: 1, summary: '+ Q', publishedAt: '2026-12-15T09:30:00.000Z', landing },
+          { id: 'bbcdefghijklmnop', title: 'Bad', latestVersion: 2, lastSeenVersion: 1, summary: '', publishedAt: '2026-12-15T09:00:00.000Z', landing: 42 },
+        ],
+      })
+    })
+
+    const head = await fetchTeamHead(ID, 'a-token')
+    expect(head.ok && head.value.landing).toEqual(landing)
+
+    const versions = await fetchTeamVersions(ID, 'a-token')
+    expect(versions.ok && versions.value[0]).not.toHaveProperty('landing')
+    expect(versions.ok && versions.value[1]?.landing).toEqual(landing)
+
+    const one = await fetchTeamVersion(ID, 2, 'a-token')
+    expect(one.ok && one.value.landing).toEqual(landing)
+
+    const watching = await listWatching('a-token')
+    expect(watching.ok && watching.value[0]?.landing).toEqual(landing)
+    expect(watching.ok && watching.value[1]).not.toHaveProperty('landing')
+  })
 })
 
 describe('telling a channel', () => {

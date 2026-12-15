@@ -1,5 +1,5 @@
 import { EDIT_HEADER, PROOF_HEADER, SHARE_DAYS, SHARE_ID, SHARE_MAX_BYTES, SHARE_WORD, VERSION_HEADER, onThisMachine, shapedAsSeal } from '../../src/io/shareProtocol.ts'
-import type { ShareRecord, ShareStore } from './records.ts'
+import type { Landing, ShareRecord, ShareStore } from './records.ts'
 
 /*
  * The share service: one process in front of one bucket, and nothing else. It keeps sealed bytes under a name the
@@ -115,6 +115,7 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
       version: record.version ?? 1,
       publishedAt: record.publishedAt?.toISOString() ?? '',
       note: record.note ?? '',
+      ...(record.landing !== undefined ? { landing: record.landing } : {}),
     })
   }
 
@@ -133,6 +134,7 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
         publishedBy: version.publishedBy,
         note: version.note,
         summary: version.summary,
+        ...(version.landing !== undefined ? { landing: version.landing } : {}),
       })),
     })
   }
@@ -159,6 +161,7 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
       publishedAt: one.publishedAt.toISOString(),
       publishedBy: one.publishedBy,
       summary: one.summary,
+      ...(one.landing !== undefined ? { landing: one.landing } : {}),
     })
   }
 
@@ -436,6 +439,25 @@ function partsOf(url: string): { host: string } {
   }
 }
 
+/** The URL a watcher notice links to: the team link, plus `&d=` and `&b=` when a landing names where it changed. */
+export function noticeLink(origin: string, name: string, landing?: Landing): string {
+  const base = `${origin}/#s=${encodeURIComponent(name)}`
+  if (!landing) return base
+  return `${base}&d=${encodeURIComponent(landing.diagram)}${landing.block !== undefined ? `&b=${encodeURIComponent(landing.block)}` : ''}`
+}
+
+const LANDING_ID = /^[A-Za-z0-9_-]{1,100}$/
+
+/** Keeps only landings whose ids match plain diagram/block ids; anything else is dropped rather than failing publish. */
+function landingOf(raw: unknown): Landing | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const { diagram, block } = raw as { diagram?: unknown; block?: unknown }
+  if (typeof diagram !== 'string' || !LANDING_ID.test(diagram)) return undefined
+  if (block === undefined) return { diagram }
+  if (typeof block !== 'string' || !LANDING_ID.test(block)) return undefined
+  return { diagram, block }
+}
+
 /**
  * What a channel is told of one publish: the headline with who made it, the note, what changed — the summary's first
  * twenty lines, then a count of the rest — and the link to open the version at, last.
@@ -584,7 +606,7 @@ async function putTeam(
   if (!read.ok) return reply(read.reason === 'size' ? 413 : 400, allowed, { error: read.reason })
   if (read.bytes.byteLength > SHARE_MAX_BYTES) return reply(413, allowed, { error: 'size' })
 
-  let body: { title?: string; days?: number; diagram?: unknown; note?: string; summary?: string } = {}
+  let body: { title?: string; days?: number; diagram?: unknown; note?: string; summary?: string; landing?: unknown } = {}
   try {
     body = JSON.parse(new TextDecoder().decode(read.bytes)) as typeof body
   } catch {
@@ -607,6 +629,8 @@ async function putTeam(
   // cutting it here would only lose changes the watchers were told about.
   const note = String(body.note ?? '').slice(0, 140)
   const summary = String(body.summary ?? '')
+  // A first make keeps no landing; updates keep a validated landing when one is sent.
+  const landing = existing ? landingOf(body.landing) : undefined
   const publishedAt = new Date(made)
   // A title left empty by an update — a reopened sheet can send none of its own — keeps the one the link already
   // carries, rather than wiping it; a first make has nothing to keep and takes what was sent.
@@ -633,6 +657,7 @@ async function putTeam(
       version,
       note,
       summary,
+      ...(landing !== undefined ? { landing } : {}),
       publishedAt,
       createdAt: existing?.createdAt ?? new Date(made),
       updatedAt: new Date(made),
@@ -653,7 +678,7 @@ async function putTeam(
   const back = reply(existing ? 200 : 201, allowed, { id: name, expiresAt: expiresAt.toISOString(), mode: 'team', version })
   // The channels are told of a real update only, after the reply is built and in a promise nothing waits for: a slow
   // or dead webhook never holds the save. A first make tells nobody — a channel is wired to a link that is there.
-  if (existing) void notifyHooks(env, name, { title, version, by: who.email ?? '', note, summary })
+  if (existing) void notifyHooks(env, name, { title, version, by: who.email ?? '', note, summary, landing })
   return back
 }
 
@@ -663,11 +688,11 @@ async function putTeam(
  * until the owner looks at it; one that answers is counted as hearing from the start again. Never rejects: the caller
  * let this promise go, and one that nobody holds must not take the instance down.
  */
-async function notifyHooks(env: Env, name: string, said: { title: string; version: number; by: string; note: string; summary: string }): Promise<void> {
+async function notifyHooks(env: Env, name: string, said: { title: string; version: number; by: string; note: string; summary: string; landing?: Landing }): Promise<void> {
   try {
     const records = env.RECORDS
     if (!records || !env.NOTIFY) return
-    const link = `${env.APP_ORIGIN ?? 'https://sruja.ai'}/#s=${name}`
+    const link = noticeLink(env.APP_ORIGIN ?? 'https://sruja.ai', name, said.landing)
     for (const hook of await records.hooks(name)) {
       if (hook.disabled) continue
       const ok = await env.NOTIFY.post(hook.url, hookMessage({ ...said, link })).catch(() => false)
@@ -682,7 +707,7 @@ async function notifyHooks(env: Env, name: string, said: { title: string; versio
 }
 
 /** One row of the Watching list: what a watcher needs, and never a diagram body. */
-export type WatchingRow = { id: string; title: string; latestVersion: number; lastSeenVersion: number; summary: string; publishedAt: string }
+export type WatchingRow = { id: string; title: string; latestVersion: number; lastSeenVersion: number; summary: string; publishedAt: string; landing?: Landing }
 
 /**
  * The list behind `GET /me/watching`: every live team link this person watches, the newest publish first. A watcher
@@ -701,6 +726,7 @@ export async function watchingList(records: ShareStore, uid: string, at: number)
       lastSeenVersion: one.watcher.lastSeenVersion,
       summary: record.summary ?? '',
       publishedAt: record.publishedAt?.toISOString() ?? '',
+      ...(record.landing !== undefined ? { landing: record.landing } : {}),
     })
   }
   // ISO times read in order as text, so the newest publish comes first.

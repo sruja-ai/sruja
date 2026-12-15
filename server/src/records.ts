@@ -5,6 +5,9 @@
 
 export type ShareMode = 'link' | 'team'
 
+/** Where a team link's published version changed, so a notice can open right at the block. */
+export type Landing = { diagram: string; block?: string }
+
 export type ShareRecord = {
   /** The document id, so My links can open, update or stop a share. */
   id: string
@@ -27,6 +30,8 @@ export type ShareRecord = {
   note?: string
   /** What changed in the newest published version, for `team` shares. */
   summary?: string
+  /** Where the newest published version changed, for `team` shares. */
+  landing?: Landing
   /** When the newest version was published, for `team` shares. */
   publishedAt?: Date
   createdAt: Date
@@ -35,7 +40,7 @@ export type ShareRecord = {
 }
 
 /** One published version of a team link, kept at `shares/{id}/versions/{n}`. */
-export type TeamVersion = { n: number; diagramJson: string; note: string; summary: string; publishedAt: Date; publishedBy: string; expiresAt: Date }
+export type TeamVersion = { n: number; diagramJson: string; note: string; summary: string; landing?: Landing; publishedAt: Date; publishedBy: string; expiresAt: Date }
 
 /** The record of one publish, with who published it: everything the link doc and the version doc beside it are told. */
 export type TeamPublish = Omit<ShareRecord, 'id'> & { publishedBy: string }

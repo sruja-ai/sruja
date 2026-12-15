@@ -1,9 +1,13 @@
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { AuthApi } from '../io/firebaseAuth.ts'
 import type { Watching } from '../io/share.ts'
-import { LinkRows, MyLinks, WatchingList, WatchingRows } from './MyLinks.tsx'
+import { createDiagramsState, useDiagrams } from '../state/diagrams.ts'
+import { createInitialState, useDiagram } from '../state/store.ts'
+import { useUi } from '../state/ui.ts'
+import { model, node } from '../testing/fixtures.ts'
+import { LinkRows, MyLinks, WatchingList, WatchingRows, openWatched } from './MyLinks.tsx'
 
 /*
  * My links is drawn the way the Share sheet is: once, to markup. What it says about who is signed in, and whether it is
@@ -207,12 +211,43 @@ describe('the watched links', () => {
     const [links] = Object.values(import.meta.glob<string>('./MyLinks.tsx', { eager: true, query: '?raw', import: 'default' }))
 
     expect(links).toMatch(/listMyShares\(token\)[\s\S]*?listWatching\(token\)/)
-    expect(links).toMatch(/openShared\(\{ id, key: null \}/)
+    expect(links).toMatch(/openShared\(\{ id: one\.id, key: null \}/)
   })
 
   it('says nothing of watching where nobody is signed in', () => {
     firebaseAuthIs(as())
 
     expect(renderToStaticMarkup(<MyLinks />)).not.toContain('Watching')
+  })
+
+  describe('opening a watched row at its landing', () => {
+    beforeEach(() => {
+      vi.restoreAllMocks()
+      useDiagrams.setState(createDiagramsState(), true)
+      useDiagram.setState(createInitialState(), true)
+      useUi.setState({ toasts: [], sharing: true, selected: { nodes: [], edges: [] } })
+    })
+
+    it('opens a watched link at the landing of its latest version', async () => {
+      vi.spyOn(useDiagrams.getState(), 'openShared').mockImplementation(async () => {
+        await useDiagrams.getState().openBundle([{ id: 'top', name: 'Orders', model: model([node('q', 'queue')]) }])
+      })
+
+      await openWatched(watched({ landing: { diagram: 'top', block: 'q' } }))
+
+      expect(useUi.getState().sharing).toBe(false)
+      expect(useUi.getState().selected.nodes).toEqual(['q'])
+    })
+
+    it('opens a watched link at the top when its latest version has no landing', async () => {
+      vi.spyOn(useDiagrams.getState(), 'openShared').mockImplementation(async () => {
+        await useDiagrams.getState().openBundle([{ id: 'top', name: 'Orders', model: model([node('q', 'queue')]) }])
+      })
+
+      await openWatched(watched())
+
+      expect(useUi.getState().sharing).toBe(false)
+      expect(useUi.getState().selected.nodes).toEqual([])
+    })
   })
 })

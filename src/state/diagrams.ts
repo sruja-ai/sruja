@@ -907,8 +907,8 @@ export function createDiagramsState(): DiagramsState {
       return { ok: true }
     },
 
-    // The same packing as a downloaded file: one model alone, or several with their names.
-    toTeamJson: () => bundleText(followedDiagrams(linkedDiagrams(settled(), current().id))),
+    // The same packing as an anonymous link: one or more diagrams in a bundle with their ids, so deep links always find the main diagram.
+    toTeamJson: () => sharedText(),
 
     openShared: async (link, clear) => {
       // Each is said here, where the person is waiting for a diagram: nothing else can say why none came.

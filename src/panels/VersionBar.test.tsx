@@ -1,8 +1,16 @@
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { firebaseAuthIs } from '../io/firebaseAuth.ts'
+import type { AuthApi } from '../io/firebaseAuth.ts'
+import { shareFetchIs, shareServiceIs } from '../io/share.ts'
 import type { TeamHead, TeamVersionInfo } from '../io/share.ts'
+import type { StorageLike } from '../io/storage.ts'
+import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
+import { createInitialState, useDiagram } from '../state/store.ts'
 import type { Origin } from '../state/teamLinks.ts'
-import { VersionBar, VersionRows } from './VersionBar.tsx'
+import { useUi } from '../state/ui.ts'
+import { model, node } from '../testing/fixtures.ts'
+import { VersionBar, VersionRows, openVersionAt } from './VersionBar.tsx'
 import { headCheckDue } from './versionCheck.ts'
 
 /*
@@ -142,5 +150,83 @@ describe('the once-a-minute gate of the head check', () => {
   it('asks again once a minute has gone by', () => {
     expect(headCheckDue(1_000, 61_000)).toBe(true)
     expect(headCheckDue(1_000, 500_000)).toBe(true)
+  })
+})
+
+describe('opening a version beside this one at its landing', () => {
+  const auth: AuthApi = {
+    available: true,
+    async signInWithGoogle() {
+      return null
+    },
+    async signOut() {},
+    current: () => ({ uid: 'user-1', email: 'a@example.com', hd: 'example.com' }),
+    async idToken() {
+      return 'a-token'
+    },
+    whenChanged: () => () => {},
+  }
+
+  function fakeStorage(): StorageLike {
+    const entries = new Map<string, string>()
+    return {
+      getItem: (key) => entries.get(key) ?? null,
+      setItem: (key, value) => void entries.set(key, value),
+      removeItem: (key) => void entries.delete(key),
+    }
+  }
+
+  beforeEach(() => {
+    shareServiceIs('https://share.example')
+    firebaseAuthIs(auth)
+    useDiagramStorage(fakeStorage())
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagram.setState(createInitialState(), true)
+    useUi.setState({ toasts: [], selected: { nodes: [], edges: [] } })
+  })
+
+  afterEach(() => {
+    shareServiceIs(null)
+    shareFetchIs(fetch)
+  })
+
+  it('opens the latest beside this one at its landing', async () => {
+    const bundle = { diagrams: [{ id: 'top', name: 'Orders', model: model([node('api', 'service'), node('q', 'queue')]) }] }
+    shareFetchIs((async () =>
+      new Response(
+        JSON.stringify({ diagram: bundle, note: 'Added queue', publishedAt: published, publishedBy: 'a@example.com', summary: '+ q (queue)' }),
+        { status: 200 },
+      )) as unknown as typeof fetch)
+
+    await openVersionAt('abcdefghijklmnop', 9, { diagram: 'top', block: 'q' })
+
+    expect(useDiagrams.getState().name).toContain('version 9')
+    expect(useUi.getState().selected.nodes).toEqual(['q'])
+  })
+
+  it("opens a version from History at that version's landing", async () => {
+    const bundle = {
+      diagrams: [
+        { id: 'top', name: 'Orders', model: model([{ ...node('api', 'service'), opens: 'leaf' }]) },
+        { id: 'leaf', name: 'Orders API', model: model([node('db', 'database')]) },
+      ],
+    }
+    shareFetchIs((async () =>
+      new Response(
+        JSON.stringify({
+          diagram: bundle,
+          note: 'Added db',
+          publishedAt: published,
+          publishedBy: 'a@example.com',
+          summary: '+ db',
+          landing: { diagram: 'leaf', block: 'db' },
+        }),
+        { status: 200 },
+      )) as unknown as typeof fetch)
+
+    await openVersionAt('abcdefghijklmnop', 2)
+
+    expect(useDiagrams.getState().name).toBe('Orders API')
+    expect(useUi.getState().selected.nodes).toEqual(['db'])
   })
 })
