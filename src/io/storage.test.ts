@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { model, node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
 import {
+  BACKUP_PREFIX,
   DEFAULT_VIEWPORT,
+  MIGRATED_FLAG,
   PREVIOUS_KEY,
   STORAGE_KEY,
   UNREADABLE_KEY,
@@ -18,13 +20,14 @@ import {
 import type { Saved, StorageLike } from './storage.ts'
 import { refusePageStorage } from '../testing/pageStorage.ts'
 
-/** A stand-in for the browser's local storage. */
+/** A stand-in for the browser's local storage, one that can also say which keys it holds. */
 function memory(): StorageLike {
   const entries = new Map<string, string>()
   return {
     getItem: (key) => entries.get(key) ?? null,
     setItem: (key, value) => void entries.set(key, value),
     removeItem: (key) => void entries.delete(key),
+    keys: () => [...entries.keys()],
   }
 }
 
@@ -57,6 +60,118 @@ describe('systems', () => {
     expect(read?.diagrams.map((diagram) => diagram.id)).toEqual(['top', 'leaf'])
     expect(read?.diagrams[1]?.parent).toEqual({ diagramId: 'top', blockId: 'api' })
     expect(read).toEqual(kept)
+  })
+})
+
+describe('the move into systems, at load', () => {
+  /** A save as it was kept before systems, as the browser holds it: plain text, no system and no parent anywhere. */
+  const beforeText = (diagrams: unknown[], open: string | null = 'a'): string =>
+    JSON.stringify({ version: 2, open, prefs: { theme: 'dark' }, diagrams })
+  const chain = (): unknown[] => [
+    { id: 'a', name: 'A', model: model([{ ...node('x', 'service'), opens: 'b' }]), viewport: DEFAULT_VIEWPORT, savedAt: 1 },
+    { id: 'b', name: 'B', model: model([node('y', 'service')]), viewport: DEFAULT_VIEWPORT, savedAt: 2 },
+  ]
+  const savedText = (saved: Saved): string => serializeSaved(saved)
+
+  it('moves a save from before systems into systems the first time it is read, keeping the original under a backup key', () => {
+    const storage = memory()
+    const before = beforeText(chain())
+    storage.setItem(STORAGE_KEY, before)
+
+    const read = loadSaved(storage)
+
+    expect(read.saved?.version).toBe(3)
+    expect(read.saved?.diagrams).toHaveLength(2)
+    expect(Object.keys(read.saved?.systems ?? {})).toEqual(['a'])
+    const backupKey = storage.keys!().find((key) => key.startsWith(BACKUP_PREFIX))
+    expect(backupKey).toBeTruthy()
+    expect(storage.getItem(backupKey!)).toBe(before)
+    expect(storage.getItem(MIGRATED_FLAG)).toBeTruthy()
+  })
+
+  it('leaves the save as it was and says so when the move cannot make a tree that stands', () => {
+    const storage = memory()
+    // Two diagrams that claim one id cannot become a tree: each would be a root of the same system.
+    const twin = beforeText([
+      { id: 'x', name: 'First', model: model([node('x1', 'service')]), viewport: DEFAULT_VIEWPORT, savedAt: 1 },
+      { id: 'x', name: 'Second', model: model([node('x2', 'service')]), viewport: DEFAULT_VIEWPORT, savedAt: 2 },
+    ])
+    storage.setItem(STORAGE_KEY, twin)
+    const told = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+
+    const read = loadSaved(storage)
+
+    expect(read.saved).toBeUndefined()
+    expect(read.error).toBeTruthy()
+    expect(storage.getItem(STORAGE_KEY)).toBe(twin)
+    expect(told).toHaveBeenCalled()
+    told.mockRestore()
+  })
+
+  it('keeps the save and says the browser is full when the backup cannot be written', () => {
+    const entries = new Map<string, string>([[STORAGE_KEY, beforeText(chain())]])
+    const full: StorageLike = {
+      getItem: (key) => entries.get(key) ?? null,
+      setItem: (key, value) => {
+        if (key.startsWith(BACKUP_PREFIX)) throw Object.assign(new Error('The storage is full.'), { name: 'QuotaExceededError' })
+        entries.set(key, value)
+      },
+      removeItem: (key) => void entries.delete(key),
+    }
+
+    const read = loadSaved(full)
+
+    expect(read.saved).toBeUndefined()
+    expect(read.error).toBeTruthy()
+    expect(full.getItem(STORAGE_KEY)).toBe(beforeText(chain()))
+  })
+
+  it('gives the same tree when a page that lagged behind writes the older save over the newer one', () => {
+    const storage = memory()
+    const before = beforeText(chain())
+    storage.setItem(STORAGE_KEY, before)
+    const first = loadSaved(storage).saved
+
+    storage.setItem(STORAGE_KEY, before)
+    const second = loadSaved(storage).saved
+
+    expect(second).toEqual(first)
+  })
+
+  it('refuses a save of today whose tree does not stand, and keeps the save from before within reach', () => {
+    const system = systemRecord('s1', 'Orders system', 'top')
+    const top = stored('top', 'Orders system', [node('api', 'service')], { systemId: 's1' })
+    const both = (blockId: string): ReturnType<typeof stored> =>
+      stored(`under-${blockId}`, `Under ${blockId}`, [node('db', 'database')], { systemId: 's1', parent: { diagramId: 'top', blockId } })
+    // Two diagrams hang from the same block, and a block has one inside.
+    const broken = savedWith([top, both('api'), both('api')], { systems: { s1: system } })
+    const good = savedWith([top, both('api')], { systems: { s1: system } })
+
+    const storage = memory()
+    storage.setItem(PREVIOUS_KEY, savedText(good))
+    storage.setItem(STORAGE_KEY, savedText(broken))
+
+    const read = loadSaved(storage)
+
+    expect(read.saved).toBeUndefined()
+    expect(read.error).toBeTruthy()
+    expect(previousSaved(storage).saved).toEqual(good)
+  })
+
+  it('lets go of a backup older than a month, and keeps a fresh one', () => {
+    const day = 24 * 60 * 60 * 1000
+    const now = Date.now()
+    const system = systemRecord('s1', 'Orders system', 'top')
+    const top = stored('top', 'Orders system', [node('api', 'service')], { systemId: 's1' })
+    const storage = memory()
+    storage.setItem(`${BACKUP_PREFIX}2.${now - 31 * day}`, beforeText(chain()))
+    storage.setItem(`${BACKUP_PREFIX}2.${now - 2 * day}`, beforeText([]))
+    storage.setItem(STORAGE_KEY, savedText(savedWith([top], { systems: { s1: system } })))
+
+    loadSaved(storage)
+
+    expect(storage.getItem(`${BACKUP_PREFIX}2.${now - 31 * day}`)).toBeNull()
+    expect(storage.getItem(`${BACKUP_PREFIX}2.${now - 2 * day}`)).toBe(beforeText([]))
   })
 })
 

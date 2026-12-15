@@ -53,9 +53,11 @@ export function duplicated(saved: Saved, id: string, newId = newDiagramId()): { 
 export function without(saved: Saved, id: string): { saved: Saved; openNext: StoredDiagram | undefined } {
   const index = saved.diagrams.findIndex((diagram) => diagram.id === id)
   const diagrams = saved.diagrams.filter((diagram) => diagram.id !== id)
+  // A system whose last diagram went has nothing left to hold, so its record goes too.
+  const systems = Object.fromEntries(Object.entries(saved.systems).filter(([, system]) => diagrams.some((diagram) => diagram.systemId === system.id)))
   // The next in the list takes its place, or the one before if it was the last.
   const openNext = saved.open === id && index !== -1 ? (diagrams[index] ?? diagrams[index - 1]) : undefined
-  return { saved: { ...saved, diagrams, open: openNext?.id ?? saved.open }, openNext }
+  return { saved: { ...saved, diagrams, systems, open: openNext?.id ?? saved.open }, openNext }
 }
 
 /** The view to reopen a diagram with. One that was never moved is left out, so the canvas fits the diagram instead. */

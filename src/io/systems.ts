@@ -22,9 +22,10 @@ export function treeProblems(saved: Saved): TreeProblem[] {
   const problems: TreeProblem[] = []
   const byId = new Map(saved.diagrams.map((diagram) => [diagram.id, diagram]))
 
-  // Rule 1: every diagram names a system that is kept.
+  // Rule 1: every diagram names a system that is kept. A diagram that names none yet (a save from between the
+  // changes) is not a broken tree; one that names a system that is not there is.
   for (const diagram of saved.diagrams) {
-    if (saved.systems[diagram.systemId] === undefined) {
+    if (diagram.systemId !== '' && saved.systems[diagram.systemId] === undefined) {
       problems.push({ rule: 1, ids: [diagram.id], detail: `The diagram "${diagram.name}" names the system "${diagram.systemId}", which is not kept.` })
     }
   }

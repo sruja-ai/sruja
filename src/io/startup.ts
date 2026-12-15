@@ -141,11 +141,11 @@ export async function restore(storage: StorageLike = pageStorage(), registry: Re
 }
 
 async function restoreSaved(storage: StorageLike, registry: Registry): Promise<Startup> {
-  const { saved, unreadable } = loadSaved(storage)
+  const { saved, unreadable, error } = loadSaved(storage)
 
   if (unreadable) {
     stashUnreadable(unreadable, storage)
-    tell('What was saved could not be read, so you are starting fresh.')
+    tell(error ?? 'What was saved could not be read, so you are starting fresh.')
     return fresh()
   }
   if (!saved) return fresh()

@@ -19,6 +19,13 @@ describe('the tree checker', () => {
     expect(treeProblems(valid())).toEqual([])
   })
 
+  it('passes a diagram that names no system yet — a save from between the changes — and names one that names a system that is not there', () => {
+    const unplaced = stored('unplaced', 'Not yet placed', [node('x', 'service')], { systemId: '' })
+    expect(treeProblems(savedWith([unplaced], { systems: {} }))).toEqual([])
+    const lost = stored('lost', 'Lost', [node('x', 'service')], { systemId: 'ghost' })
+    expect(treeProblems(savedWith([lost], { systems: {} }))).toEqual([{ rule: 1, ids: ['lost'], detail: expect.any(String) }])
+  })
+
   it('passes when exactly one diagram stands above the others, and it is the one the system names as its root', () => {
     expect(treeProblems(valid())).toEqual([])
   })
