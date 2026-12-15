@@ -239,14 +239,14 @@ A cache, a queue or a job that nothing is joined to is asked nothing.
 | Info | What happens if this call takes longer than its caller waits? | The same, where the call outlasts only the least patient of several callers: nothing in the drawing says whose requests reach it. |
 | Consider | What happens when retries stack on retries? | A line that retries where, along a path of calls that wait, the tries of each line multiplied together come to more than four. Asked even with a circuit breaker set and the line safe to repeat. |
 | High | What happens when the peak arrives and it has one instance? | A block that says how many requests a second it takes, and runs one copy. Asked gently where autoscaling is on, since what it holds itself to is then the question. |
-| Consider | What happens when the calls behind this take all they promise? | A connection with a latency target, where a path of calls behind it, each waiting for the next, already promises more in sum than it does. Only calls that wait are followed, and only the targets that are given are added. Asked once, naming the path that is longest. |
+| Consider | What happens if every call behind this takes as long as it promises? | A connection with a latency target, where a path of calls behind it, each waiting for the next, already promises more in sum than it does. Only calls that wait are followed, and only the targets that are given are added. Asked once, naming the path that is longest. |
 | High | How does it meet its availability target with one copy? | A block that says how much of the year it is up, and keeps data in one replica or runs in one instance. |
 | Consider | Who is allowed to call this? | A block that a person or a client app reaches directly, where nothing says who it lets in. |
-| High | How do people outside reach what takes the system only? | A block that says only the system may call it, reached directly by a person or a client app. |
+| High | How do people outside the system reach this block? Only this system may call it. | A block that says only the system may call it, reached directly by a person or a client app. |
 | High | What stops anyone writing to this store? | A store that says anyone may call it, and that something is joined to. |
 | High | How does one tenant’s data stay apart from another’s? | A store drawn for many tenants, written by more than one service. |
 | Consider | Is this store for one tenant or many? | A store that more than one service writes to, where the tenancy is not said. |
-| Consider | How much data does this hold in time? | A store that a block with a decided rate writes to, where the size is not said. |
+| Consider | How much data does this hold over time? | A store that a block with a decided rate writes to, where the size is not said. |
 
 The question about hanging is not asked of a line that starts at a person, a client app, a load
 balancer or a system run by someone else: nothing of the system waits behind them. The one about a

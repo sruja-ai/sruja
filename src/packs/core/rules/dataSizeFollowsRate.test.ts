@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { askedBy, edge, model, node } from '../../../testing/fixtures.ts'
+import { dataSizeFollowsRate } from './dataSizeFollowsRate.ts'
 
 const rule = 'core-data-size-follows-rate'
 
@@ -23,5 +24,11 @@ describe(rule, () => {
       [node('api', 'service'), node('db', 'database')],
       [edge('api', 'db', writes)],
     ))).toEqual([])
+  })
+})
+
+describe('the words the question is asked in', () => {
+  it('are short and direct, and keep what is asked', () => {
+    expect(dataSizeFollowsRate.question).toBe('How much data does this hold over time?')
   })
 })

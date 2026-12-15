@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { askedBy, edge, model, node } from '../../../testing/fixtures.ts'
+import { openStore } from './openStore.ts'
 
 const rule = 'core-open-store'
 
@@ -20,5 +21,11 @@ describe(rule, () => {
       [node('api', 'service'), node('db', 'database', { access: 'account' })],
       [edge('api', 'db', writes)],
     ))).toEqual([])
+  })
+})
+
+describe('the words the suggestion is said in', () => {
+  it('say what a store is usually set to, in words that read straight through', () => {
+    expect(openStore.suggestion).toContain('a store is usually set to the system only')
   })
 })
