@@ -13,7 +13,7 @@ type Tone = 'info' | 'success' | 'error'
 export type Tool = 'select' | 'hand' | 'connect' | 'box'
 
 /** A page of the sheet under the top bar's More button: its rows, the examples, the challenges, or every shortcut. */
-export type MorePage = 'main' | 'examples' | 'challenges' | 'shortcuts'
+export type MorePage = 'main' | 'examples' | 'challenges' | 'shortcuts' | 'stats'
 
 /** A menu opened with a right click: where on the screen, and on what. */
 export type ContextMenu = { x: number; y: number; target: 'node' | 'edge' | 'pane' }

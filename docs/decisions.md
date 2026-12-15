@@ -858,6 +858,17 @@ where it differs from the spec.
 
 ### Panels
 
+- **What the review's questions cost is counted in the browser, and sent nowhere.** More, under
+  Advanced, holds Review stats: per diagram kept here, how many questions were asked, how many were
+  put aside, and how many a change settled, with a download of all of it as a JSON file that the
+  person sends by hand ([outside testing](evaluation/outside-testing.md) says how it measures noise
+  in the pilot). Nothing calls out: a question put aside stays in what was asked, and both are read
+  from each diagram as it is kept. What a change settled can only be seen while it happens — a
+  question open at the diagram's last change and gone now, with nothing of it put aside — so it is
+  counted as the diagram changes and kept for the session alone: a diagram never opened here says
+  nothing settled in it, and a diagram replaced whole, as when an example is opened in its place,
+  counts its old questions as settled. The noise of a pilot is read from what was put aside against
+  what was asked, which a replacement does not touch.
 - **The More sheet starts with the four that a first visit has no call for put away.** Compare
   designs, Custom blocks, Check against a policy and Challenges sit under an Advanced heading,
   closed until it is pressed, and the everyday rows — Examples, Describe a system, Download,
