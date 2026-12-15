@@ -3,19 +3,26 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { personCheck } from '../io/personCheck.ts'
 import type { PersonCheck as CheckApi } from '../io/personCheck.ts'
-import { askShareService, linkTo, newShareId, sendTeamShare, whyNot } from '../io/share.ts'
+import { compareDesigns, diffDesigns, otherPacksOf, summarizeChanges } from '../io/compare.ts'
+import { fetchTeamHead, fetchTeamShare, fetchTeamVersion, askShareService, linkTo, newShareId, sendTeamShare, whyNot } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
+import { isBag as isRecord } from '../model/guards.ts'
+import { emptyModel } from '../model/defaults.ts'
+import type { Model } from '../model/types.ts'
 import { MyLinks } from './MyLinks.tsx'
 import { shareOf } from '../io/shareRecords.ts'
 import { copyText } from '../io/systemClipboard.ts'
+import { pageStorage } from '../io/storage.ts'
+import type { StorageLike } from '../io/storage.ts'
+import { setOrigin, setTeamLinkRecord, teamLinkRecordOf, originOf } from '../state/teamLinks.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { resolvedTheme, systemPrefersDark } from '../state/theme.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 import { NOTHING_ASKED, worksUntil } from './share.ts'
-import type { ShareActions, ShareSheet as Sheet } from './share.ts'
+import type { ShareActions, ShareSheet as Sheet, TeamPublish } from './share.ts'
 
 /**
  * The sheet for giving the open diagram a link: one that anyone can open as a copy of their own. What is said about
@@ -39,6 +46,117 @@ export function withAuth(sheet: Sheet, who: Pick<SignedIn, 'hd' | 'sessionFailed
 /** Whether the service asks for the proof of a person before it keeps a share. */
 const asksPerson = (check: Sheet['check']): check is string => check !== 'asking' && check !== 'none' && check !== 'no-answer'
 
+/** What is said where an ask of the service wants a sign-in it did not get. */
+const SIGN_IN_FIRST = 'Sign in with a Google Workspace account to make a team link.'
+
+/** The drawing a team link carries as its own: the model alone where the link holds one, the first of them where it holds several. */
+const mainModelOf = (parsed: unknown): Model => {
+  if (isRecord(parsed) && Array.isArray(parsed.nodes)) return parsed as Model
+  const diagrams = isRecord(parsed) ? parsed.diagrams : undefined
+  const first = Array.isArray(diagrams) && isRecord(diagrams[0]) && isRecord(diagrams[0].model) ? diagrams[0].model : null
+  return (first ?? emptyModel()) as Model
+}
+
+/** How the sheet hears of a publish as it goes along: the team block as it now stands, and why an ask came to nothing, where it did. */
+export type TeamSaid = (team: TeamPublish, trouble?: string | null) => void
+
+/**
+ * Publishes the next version of the sheet's own team link. The summary the watchers will be told is worked out first,
+ * from the version this browser last published (fetched again where its record is gone, or the sheet has heard of a
+ * newer one), and put on the sheet before the send. The send names that version, so a publish beaten by a newer one
+ * comes back as such and the sheet says so, with the latest on offer; a publish that went out is remembered with the
+ * version and note it carried, so the next one stands on it.
+ */
+export async function publishTeamUpdate(
+  what: { id: string; diagramId: string; title: string; days: 30 | 90 | 365; note: string; team: TeamPublish },
+  say: TeamSaid,
+  storage: StorageLike = pageStorage(),
+): Promise<void> {
+  const token = await firebaseAuth().idToken()
+  if (!token) {
+    say({ ...what.team, publishing: false }, SIGN_IN_FIRST)
+    return
+  }
+  say({ ...what.team, publishing: true, conflict: false, summary: null })
+
+  let record = teamLinkRecordOf(what.id, storage)
+  if (record === null || (what.team.version !== null && what.team.version > record.version)) {
+    let at = what.team.version ?? record?.version ?? null
+    if (at === null) {
+      const head = await fetchTeamHead(what.id, token)
+      if (head.ok) at = head.value.version
+    }
+    if (at !== null) {
+      const was = await fetchTeamVersion(what.id, at, token)
+      if (was.ok) {
+        record = { version: at, note: was.value.note, summary: was.value.summary, diagramJson: JSON.stringify(was.value.diagram), publishedAt: was.value.publishedAt }
+        setTeamLinkRecord(what.id, record, storage)
+      }
+    }
+  }
+
+  // The change is said from the drawing as it went out to the drawing as it stands, both read as the team link reads.
+  const teamJson = useDiagrams.getState().toTeamJson()
+  const after = mainModelOf(JSON.parse(teamJson))
+  const base = record === null ? after : mainModelOf(JSON.parse(record.diagramJson))
+  const packs = await otherPacksOf(after)
+  const names = (id: string) => after.nodes.find((node) => node.id === id)?.name ?? after.edges.find((edge) => edge.id === id)?.label ?? ''
+  const summary = summarizeChanges(diffDesigns(base, after), compareDesigns(base, after, packs, packs), names).join('\n')
+  // What the watchers will be told stands on the sheet before the send goes out.
+  say({ ...what.team, publishing: true, conflict: false, summary })
+
+  const made = await sendTeamShare(
+    what.id,
+    { title: what.title, days: what.days, diagram: JSON.parse(teamJson), note: what.note, summary, lastSeen: record?.version ?? null },
+    token,
+  )
+  if (made.ok) {
+    const version = made.value.version ?? (record?.version ?? 0) + 1
+    setTeamLinkRecord(what.id, { version, note: what.note, summary, diagramJson: teamJson, publishedAt: made.value.publishedAt ?? new Date().toISOString() }, storage)
+    setOrigin(what.diagramId, { share: what.id, version }, storage)
+    say({ ...what.team, until: made.value.expiresAt, version, publishing: false, conflict: false, note: what.note, summary })
+    return
+  }
+  if (made.reason === 'version') {
+    // Beaten by a newer publish: the sheet says so, and the latest stays on offer below.
+    say({ ...what.team, publishing: false, conflict: true, summary })
+    return
+  }
+  say(
+    { ...what.team, publishing: false, summary },
+    made.reason === 'word' ? 'Your sign-in is too old for a team link. Sign in again, then try once more.' : whyNot(made.reason, 'publish'),
+  )
+}
+
+/**
+ * Brings the sheet back onto the latest published version, where a publish was beaten by one: the link is fetched
+ * again with the version it has come to, and the record this browser stands on moves to it, so the next publish is
+ * said as a change from what is now the latest. A fetch that comes to nothing leaves the conflict standing, so the
+ * way back is offered again.
+ */
+export async function reloadLatestTeam(what: { id: string; team: TeamPublish }, say: TeamSaid, storage: StorageLike = pageStorage()): Promise<void> {
+  const token = await firebaseAuth().idToken()
+  if (!token) {
+    say({ ...what.team, publishing: false }, SIGN_IN_FIRST)
+    return
+  }
+  const fetched = await fetchTeamShare(what.id, token)
+  if (!fetched.ok) {
+    say({ ...what.team }, whyNot(fetched.reason, 'open'))
+    return
+  }
+  const record = teamLinkRecordOf(what.id, storage)
+  const version = fetched.value.version ?? record?.version ?? what.team.version ?? null
+  if (version !== null) {
+    setTeamLinkRecord(
+      what.id,
+      { version, note: record?.note ?? '', summary: record?.summary ?? '', diagramJson: JSON.stringify(fetched.value.diagram), publishedAt: record?.publishedAt ?? new Date().toISOString() },
+      storage,
+    )
+  }
+  say({ ...what.team, until: fetched.value.expiresAt, ...(version !== null ? { version } : {}), conflict: false, summary: null })
+}
+
 export function ShareDialog() {
   const open = useUi((state) => state.sharing)
   // Each time it opens, it starts again from what is known now.
@@ -60,6 +178,9 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
   const nothingToMake = sheet.tooLarge || sheet.check === 'no-answer'
   // A proof is wanted only for a link that is about to be made, or brought up to date.
   const upToDate = link !== null && !link.changed
+  // The team link of this sheet's own, in team mode: there the next version is published from.
+  const own = sheet.mode === 'team' ? (sheet.team ?? null) : null
+  const lines = own?.summary?.split('\n').filter((line) => line !== '') ?? []
 
   return (
     <Dialog title="Share a link" onClose={actions.close}>
@@ -131,9 +252,50 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
                 <option value={365}>365 days</option>
               </select>
             </label>
-            <p className="share__note">
-              Team links last 90 days by default. Your team is the Workspace you signed in to.
-            </p>
+            {own && !link && (
+              <label className="field">
+                <span className="field__label">The link</span>
+                <input id="share-team-link" className="text-input share__link" readOnly value={own.url} onFocus={(event) => event.currentTarget.select()} />
+              </label>
+            )}
+            {own ? (
+              <>
+                <label className="field">
+                  <span className="field__label">Note</span>
+                  <input
+                    id="share-note"
+                    className="text-input"
+                    maxLength={140}
+                    placeholder="What changed, in a line"
+                    value={own.note}
+                    onChange={(event) => actions.setTeamNote(event.target.value)}
+                  />
+                </label>
+                <p className="share__note">Team links last 90 days by default. Publishing restarts that.</p>
+                {lines.length > 0 && (
+                  <>
+                    <p className="share__note">What your team will be told:</p>
+                    <ul className="share__summary">
+                      {lines.map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+                {own.conflict && (
+                  <div className="share__conflict">
+                    <p className="share__note is-warning" role="status">
+                      Someone published a newer version just now.
+                    </p>
+                    <button type="button" className="button" disabled={own.publishing} onClick={actions.reloadLatest}>
+                      Reload the latest
+                    </button>
+                  </div>
+                )}
+              </>
+            ) : (
+              <p className="share__note">Team links last 90 days by default. Your team is the Workspace you signed in to.</p>
+            )}
           </div>
         )}
         {!nothingToMake && commentCount > 0 && (
@@ -232,10 +394,20 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
                       Cancel
                     </button>
                   )}
-                  {!nothingToMake && !upToDate && (
+                  {!nothingToMake && !upToDate && !own && (
                     <button type="button" className="button button--primary" disabled={busy || !sheet.ready} onClick={actions.make}>
                       <Link size={14} aria-hidden="true" />
                       {sheet.doing === 'sending' ? 'Sending…' : link ? 'Update link' : 'Make a link'}
+                    </button>
+                  )}
+                  {own && (
+                    <button
+                      type="button"
+                      className="button button--primary"
+                      disabled={own.publishing || !sheet.teamReady}
+                      onClick={() => actions.publishTeam(own.note)}
+                    >
+                      {own.publishing ? 'Publishing…' : 'Publish update'}
                     </button>
                   )}
                 </>
@@ -262,6 +434,8 @@ function ShareForm() {
   const [mode, setMode] = useState<'link' | 'team'>('link')
   const [teamTitle, setTeamTitle] = useState('')
   const [teamDays, setTeamDays] = useState<30 | 90 | 365>(90)
+  // The name of this diagram's own team link, kept beside the sheet so a publish names it without reading it out of the link again.
+  const teamId = useRef<string | null>(null)
   // The proof that a person is here, where the service asks for one. It is good for one ask of the service.
   const [proof, setProof] = useState<string | null>(null)
   // Goes up by one each time a proof was used, so that the check is made again.
@@ -279,6 +453,14 @@ function ShareForm() {
       }
       const had = shareOf(diagram.current)
       const now = useDiagrams.getState().toShare()
+      // A team link this browser published from this diagram is the sheet's own; a link it only opened is a copy, and stays out of it.
+      const home = originOf(diagram.current)
+      const own = home !== null ? teamLinkRecordOf(home.share) : null
+      const restored: TeamPublish | null =
+        home && own
+          ? { url: linkTo(window.location.href, { id: home.share, key: null }), until: own.publishedAt, version: own.version, publishing: false, conflict: false, note: '', summary: null }
+          : null
+      if (restored && home) teamId.current = home.share
       setSheet({
         check: asked.value.turnstile ?? 'none',
         link: had ? { url: linkTo(window.location.href, had), until: had.expiresAt, changed: had.of !== now.of } : null,
@@ -293,6 +475,7 @@ function ShareForm() {
         mode,
         teamTitle,
         teamDays,
+        team: restored ?? undefined,
       })
     })
     return () => {
@@ -372,28 +555,58 @@ function ShareForm() {
     }
     setSheet((sheet) => ({ ...sheet, doing: 'sending', trouble: null }))
     // The same packing as an anonymous link: the open diagram and every diagram its blocks open.
-    const packed = JSON.parse(useDiagrams.getState().toTeamJson()) as unknown
+    const teamJson = useDiagrams.getState().toTeamJson()
     const id = newShareId()
-    // A first make has seen no version and carries no note yet; the publish-update sheet replaces this call.
-    const made = await sendTeamShare(id, { title: what.title, days: what.days, diagram: packed, note: '', summary: '', lastSeen: null }, token)
-    setSheet((sheet) =>
-      made.ok
-        ? {
-            ...sheet,
-            doing: 'nothing',
-            // A team link has no key after `#`.
-            link: { url: linkTo(window.location.href, { id, key: null }), until: made.value.expiresAt, changed: false },
-            trouble: null,
-          }
-        : {
-            ...sheet,
-            doing: 'nothing',
-            trouble:
-              made.reason === 'word'
-                ? 'Your sign-in is too old for a team link. Sign in again, then try once more.'
-                : whyNot(made.reason, 'link'),
-          },
+    // A first make has seen no version, so it names none, and carries no note yet.
+    const made = await sendTeamShare(id, { title: what.title, days: what.days, diagram: JSON.parse(teamJson), note: '', summary: '', lastSeen: null }, token)
+    if (made.ok) {
+      // This browser's own team link: remembered with what went out, so the next change publishes as an update on it.
+      const version = made.value.version ?? 1
+      setTeamLinkRecord(id, { version, note: '', summary: '', diagramJson: teamJson, publishedAt: made.value.publishedAt ?? new Date().toISOString() })
+      setOrigin(useDiagrams.getState().id, { share: id, version })
+      teamId.current = id
+      const own: TeamPublish = {
+        url: linkTo(window.location.href, { id, key: null }),
+        until: made.value.expiresAt,
+        version,
+        publishing: false,
+        conflict: false,
+        note: '',
+        summary: null,
+      }
+      setSheet((sheet) => ({
+        ...sheet,
+        doing: 'nothing',
+        // A team link has no key after `#`.
+        link: { url: own.url, until: made.value.expiresAt, changed: false },
+        team: own,
+        trouble: null,
+      }))
+      return
+    }
+    setSheet((sheet) => ({
+      ...sheet,
+      doing: 'nothing',
+      trouble: made.reason === 'word' ? 'Your sign-in is too old for a team link. Sign in again, then try once more.' : whyNot(made.reason, 'link'),
+    }))
+  }
+
+  // The flow says each step as it happens, and the sheet follows: trouble is replaced only where the flow says one.
+  const onTeam = (next: TeamPublish, trouble?: string | null) => {
+    setSheet((current) => ({ ...current, team: next, ...(trouble === undefined ? {} : { trouble }) }))
+  }
+
+  const publish = (note: string) => {
+    if (!sheet.team || teamId.current === null) return
+    void publishTeamUpdate(
+      { id: teamId.current, diagramId: useDiagrams.getState().id, title: teamTitle || 'Team link', days: teamDays, note, team: sheet.team },
+      onTeam,
     )
+  }
+
+  const reloadLatest = () => {
+    if (!sheet.team || teamId.current === null) return
+    void reloadLatestTeam({ id: teamId.current, team: sheet.team }, onTeam)
   }
 
   const actions: ShareActions = {
@@ -402,6 +615,10 @@ function ShareForm() {
     setMode,
     setTeamTitle: (title) => setTeamTitle(title),
     setTeamDays: (days) => setTeamDays(days),
+    setTeamNote: (note) =>
+      setSheet((current) => (current.team ? { ...current, team: { ...current.team, note } } : current)),
+    publishTeam: publish,
+    reloadLatest,
     copy: () => void copy(),
     askToStop: () => setSheet((sheet) => ({ ...sheet, stopping: true, trouble: null })),
     keep: () => setSheet((sheet) => ({ ...sheet, stopping: false })),

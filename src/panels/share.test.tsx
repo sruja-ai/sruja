@@ -1,11 +1,18 @@
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
+import { firebaseAuthIs } from '../io/firebaseAuth.ts'
+import type { AuthApi } from '../io/firebaseAuth.ts'
+import { shareFetchIs, shareServiceIs } from '../io/share.ts'
+import type { StorageLike } from '../io/storage.ts'
+import { createDiagramsState, useDiagrams } from '../state/diagrams.ts'
+import { setTeamLinkRecord, teamLinkRecordOf, originOf } from '../state/teamLinks.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
-import { model, node } from '../testing/fixtures.ts'
+import { useUi } from '../state/ui.ts'
+import { edge, model, node } from '../testing/fixtures.ts'
 // The sheet is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
-import { ShareSheet, withAuth } from './ShareDialog.tsx'
+import { ShareSheet, withAuth, publishTeamUpdate, reloadLatestTeam } from './ShareDialog.tsx'
 import type { ShareSheet as Sheet } from './share.ts'
 import { worksUntil } from './share.ts'
 
@@ -14,7 +21,7 @@ import { worksUntil } from './share.ts'
  * is read from the markup; what it does when pressed is asked of the store, and is tried out there.
  */
 
-const actions = { make: () => undefined, makeTeam: () => undefined, setMode: () => undefined, setTeamTitle: () => undefined, setTeamDays: () => undefined, copy: () => undefined, askToStop: () => undefined, keep: () => undefined, stop: () => undefined, download: () => undefined, close: () => undefined }
+const actions = { make: () => undefined, makeTeam: () => undefined, setMode: () => undefined, setTeamTitle: () => undefined, setTeamDays: () => undefined, setTeamNote: () => undefined, publishTeam: () => undefined, reloadLatest: () => undefined, copy: () => undefined, askToStop: () => undefined, keep: () => undefined, stop: () => undefined, download: () => undefined, close: () => undefined }
 const LINK = 'https://sruja-ai.github.io/#s=abcdefghijklmnop&k=kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk'
 const UNTIL = '2027-12-12T09:30:00.000Z'
 const NOW = Date.UTC(2026, 11, 12, 9)
@@ -276,5 +283,296 @@ describe('following the sign-in', () => {
     const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
 
     expect(dialog).toMatch(/firebaseAuth\(\)\.whenChanged\(\(who\) =>[\s\S]*?withAuth\(sheet, who, firebaseAuth\(\)\.available\)/)
+  })
+})
+
+const TEAM_ID = 'abcdefghijklmnop'
+const TEAM_URL = 'https://sruja-ai.github.io/#s=abcdefghijklmnop'
+const TEAM_LINK = { url: TEAM_URL, until: UNTIL, version: 1, publishing: false, conflict: false, note: '', summary: null }
+
+/** The sheet in team mode, where a Workspace is in and team links are real. */
+const inTeamMode = (sheet: Partial<Sheet> = {}) => draw({ canTeam: true, teamReady: true, mode: 'team', ...sheet })
+
+describe('the owner\u2019s publish of the next version', () => {
+  it('reads Publish update where this sheet\u2019s team link is already there, and stays Make a link where it is not', () => {
+    expect(says(inTeamMode({ team: TEAM_LINK }))).toContain('Publish update')
+    expect(says(inTeamMode())).not.toContain('Publish update')
+    // A copy of someone else's link is not published from: it stays as it is today.
+    expect(says(draw({}))).not.toContain('Publish update')
+  })
+
+  it('asks what changed, in a line, and holds the note to 140 letters', () => {
+    const html = inTeamMode({ team: TEAM_LINK })
+
+    expect(html).toContain('id="share-note"')
+    expect(html).toMatch(/maxlength="140"/i)
+    expect(html).toContain('placeholder="What changed, in a line"')
+    expect(inTeamMode()).not.toContain('id="share-note"')
+  })
+
+  it('repeats how long a link lasts, and that publishing restarts it', () => {
+    expect(words(inTeamMode({ team: TEAM_LINK }))).toContain('Team links last 90 days by default. Publishing restarts that.')
+    // The first make says what it always said.
+    expect(words(inTeamMode())).toContain('Team links last 90 days by default. Your team is the Workspace you signed in to.')
+  })
+
+  it('shows what the team will be told, one change to a line, once it is worked out', () => {
+    const told = inTeamMode({ team: { ...TEAM_LINK, summary: '+ queue (queue)\n1 settled · 0 new' } })
+
+    expect(told).toContain('<li>+ queue (queue)</li>')
+    expect(told).toContain('<li>1 settled · 0 new</li>')
+    expect(words(told)).toContain('What your team will be told')
+    // Nothing is promised where nothing has been worked out yet.
+    expect(inTeamMode({ team: TEAM_LINK })).not.toContain('share__summary')
+  })
+
+  it('says when another publish got there first, and offers to reload the latest', () => {
+    const beaten = inTeamMode({ team: { ...TEAM_LINK, conflict: true } })
+
+    expect(words(beaten)).toContain('Someone published a newer version just now.')
+    expect(beaten).toMatch(/<button[^>]*>Reload the latest</)
+    expect(inTeamMode({ team: TEAM_LINK })).not.toContain('Someone published a newer version')
+  })
+
+  it('holds the publish while it is on its way, and shows the link of its own where no sealed link stands', () => {
+    expect(offered(inTeamMode({ team: TEAM_LINK }))).toContainEqual(['Publish update', false])
+    expect(offered(inTeamMode({ team: { ...TEAM_LINK, publishing: true } }))).toContainEqual(['Publishing\u2026', true])
+    expect(renderToStaticMarkup(<ShareSheet sheet={{ ...standing, canTeam: true, teamReady: true, mode: 'team', team: TEAM_LINK }} actions={actions} />)).toContain(
+      `value="${TEAM_URL}"`,
+    )
+  })
+})
+
+/**
+ * The flow behind the press, run the way a page runs it: the real stores hold the drawing, a stand-in is signed in,
+ * and the service is reached through a line of the test's own. The sheet is told each step as it happens, the way the
+ * form tells it, and what is read back is what the sheet would show.
+ */
+describe('the publish flow', () => {
+  /** The drawing as it went out with the last publish: a service and its store. */
+  const baseDrawing = () => model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1', {}, 'e1')])
+
+  /** The drawing as it stands now: a queue came between them. */
+  const queuedDrawing = () =>
+    model([node('svc1', 'service'), node('db1', 'database'), node('queue1', 'queue')], [edge('svc1', 'db1', {}, 'e1'), edge('svc1', 'queue1', {}, 'e2')])
+
+  /** What a link holds for a drawing on its own: the model alone. With drawings beneath it, it is a bundle of them. */
+  const asSent = (drawing: ReturnType<typeof baseDrawing>) => JSON.stringify(drawing)
+  const asBundle = (drawing: ReturnType<typeof baseDrawing>) => JSON.stringify({ diagrams: [{ id: 'd1', name: 'Orders', model: drawing }] })
+
+  function fakeStorage(): StorageLike {
+    const entries = new Map<string, string>()
+    return {
+      getItem: (key) => entries.get(key) ?? null,
+      setItem: (key, value) => void entries.set(key, value),
+      removeItem: (key) => void entries.delete(key),
+    }
+  }
+
+  const asInApp = (over: Partial<AuthApi> = {}): AuthApi => ({
+    available: true,
+    async signInWithGoogle() {
+      return null
+    },
+    async signOut() {},
+    current: () => ({ uid: 'user-1', email: 'a@example.com', hd: 'example.com' }),
+    async idToken() {
+      return 'a-token'
+    },
+    whenChanged: () => () => {},
+    ...over,
+  })
+
+  let storage: StorageLike
+  const said: { team: Sheet['team']; trouble: string | null }[] = []
+  const hear = (team: Sheet['team'], trouble?: string | null) => said.push({ team, trouble: trouble ?? null })
+  const last = () => said.at(-1)
+
+  /** The drawing open, changed since the last publish, and the id of it. The link record is kept in the storage of the test's own, as the flow is handed it. */
+  const openOrders = async (withRecord = true) => {
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagram.setState(createInitialState(), true)
+    useUi.setState({ toasts: [] })
+    await useDiagrams.getState().importModel(baseDrawing(), 'Orders')
+    if (withRecord) {
+      // A publish of the drawing alone is kept as the model alone, exactly as the link carries it.
+      setTeamLinkRecord(TEAM_ID, { version: 1, note: '', summary: '', diagramJson: asBundle(baseDrawing()), publishedAt: '2026-12-15T09:00:00.000Z' }, storage)
+    }
+    await useDiagram.getState().replace(queuedDrawing())
+    return useDiagrams.getState().id
+  }
+
+  /** Waits until something has happened, or gives up saying so. */
+  const until = async (is: () => boolean) => {
+    for (let at = 0; at < 200 && !is(); at += 1) await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+
+  beforeEach(() => {
+    storage = fakeStorage()
+    said.length = 0
+    shareServiceIs('https://share.example')
+    firebaseAuthIs(asInApp())
+  })
+
+  afterEach(() => {
+    shareServiceIs(null)
+    shareFetchIs(fetch)
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagram.setState(createInitialState(), true)
+    useUi.setState({ toasts: [] })
+  })
+
+  it('works out what the team will be told, and shows it before the send goes out', async () => {
+    const diagramId = await openOrders()
+    const sent: { body?: Record<string, unknown>; ifMatch?: string | null } = {}
+    let letSendThrough = () => {}
+    shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === 'PUT' && String(url).endsWith(`/s/${TEAM_ID}`)) {
+        sent.body = JSON.parse(String(init.body)) as Record<string, unknown>
+        sent.ifMatch = new Headers(init.headers).get('If-Match')
+        return new Promise<Response>((through) => {
+          letSendThrough = () => through(new Response(JSON.stringify({ id: TEAM_ID, expiresAt: UNTIL, version: 2, publishedAt: '2026-12-15T09:31:00.000Z' }), { status: 200 }))
+        })
+      }
+      return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
+    }) as unknown as typeof fetch)
+
+    const publishing = publishTeamUpdate(
+      { id: TEAM_ID, diagramId, title: 'Orders', days: 90, note: 'Add a queue before the store', team: { ...TEAM_LINK } },
+      hear,
+      storage,
+    )
+
+    await until(() => sent.body !== undefined)
+    const onTheSheet = last()?.team
+    // The preview stands on the sheet while the send is still on the line.
+    expect(onTheSheet?.summary).toContain('+ queue1 (queue)')
+    expect(onTheSheet?.publishing).toBe(true)
+    // What goes out is what was shown, and it stands on the version this browser sent last.
+    expect(sent.body?.summary).toBe(onTheSheet?.summary)
+    expect(sent.body?.note).toBe('Add a queue before the store')
+    expect(sent.ifMatch).toBe('1')
+
+    letSendThrough()
+    await publishing
+
+    expect(last()?.team?.publishing).toBe(false)
+    expect(last()?.team?.version).toBe(2)
+    expect(last()?.trouble).toBeNull()
+  })
+
+  it('remembers the version and the note it sent, so the next publish stands on them', async () => {
+    const diagramId = await openOrders()
+    shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === 'PUT' && String(url).endsWith(`/s/${TEAM_ID}`)) {
+        return new Response(JSON.stringify({ id: TEAM_ID, expiresAt: UNTIL, version: 2, publishedAt: '2026-12-15T09:31:00.000Z' }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
+    }) as unknown as typeof fetch)
+
+    await publishTeamUpdate({ id: TEAM_ID, diagramId, title: 'Orders', days: 90, note: 'Add a queue before the store', team: { ...TEAM_LINK } }, hear, storage)
+
+    const record = teamLinkRecordOf(TEAM_ID, storage)
+    expect(record).toMatchObject({ version: 2, note: 'Add a queue before the store' })
+    // The drawing as it was sent is kept, not the one on the canvas now.
+    expect(record?.diagramJson).toContain('queue1')
+    // And the diagram remembers which team link is its own.
+    expect(originOf(diagramId, storage)).toEqual({ share: TEAM_ID, version: 2 })
+  })
+
+  it('says when another publish got there first, and keeps what was known for the reload', async () => {
+    const diagramId = await openOrders()
+    shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === 'PUT' && String(url).endsWith(`/s/${TEAM_ID}`)) {
+        return new Response(JSON.stringify({ error: 'version' }), { status: 409 })
+      }
+      return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
+    }) as unknown as typeof fetch)
+
+    await publishTeamUpdate({ id: TEAM_ID, diagramId, title: 'Orders', days: 90, note: 'Add a queue before the store', team: { ...TEAM_LINK } }, hear, storage)
+
+    const beaten = last()?.team
+    expect(beaten?.conflict).toBe(true)
+    expect(beaten?.publishing).toBe(false)
+    // What this browser sent last stays as the record: the reload brings the newer one in.
+    expect(teamLinkRecordOf(TEAM_ID, storage)?.version).toBe(1)
+    const html = renderToStaticMarkup(<ShareSheet sheet={{ ...standing, canTeam: true, teamReady: true, mode: 'team', team: beaten ?? undefined }} actions={actions} />)
+    expect(html).toContain('Someone published a newer version just now.')
+    expect(html).toMatch(/<button[^>]*>Reload the latest</)
+  })
+
+  it('brings the latest back, and clears the conflict', async () => {
+    await openOrders()
+    shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === 'GET' && String(url).endsWith(`/s/${TEAM_ID}`)) {
+        const headers = new Headers(init.headers)
+        expect(headers.get('Authorization')).toContain('a-token')
+        return new Response(JSON.stringify({ diagram: JSON.parse(asSent(queuedDrawing())), expiresAt: UNTIL, title: 'Orders', version: 2 }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
+    }) as unknown as typeof fetch)
+
+    await reloadLatestTeam({ id: TEAM_ID, team: { ...TEAM_LINK, conflict: true } }, hear, storage)
+
+    const latest = last()?.team
+    expect(latest?.conflict).toBe(false)
+    expect(latest?.version).toBe(2)
+    // The record stands on the version that is now the latest, so the next publish is said as a change from it.
+    const record = teamLinkRecordOf(TEAM_ID, storage)
+    expect(record?.version).toBe(2)
+    expect(record?.diagramJson).toContain('queue1')
+  })
+
+  it('stands on the version it last saw even where its own record is gone, fetching that version as the base', async () => {
+    const diagramId = await openOrders(false)
+    const sent: { ifMatch?: string | null } = {}
+    shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
+      const at = String(url)
+      if (init?.method === 'GET' && at.endsWith(`/s/${TEAM_ID}/versions/1`)) {
+        return new Response(
+          JSON.stringify({ diagram: JSON.parse(asBundle(baseDrawing())), note: '', publishedAt: '2026-12-15T09:00:00.000Z', publishedBy: 'a@example.com', summary: '' }),
+          { status: 200 },
+        )
+      }
+      if (init?.method === 'PUT' && at.endsWith(`/s/${TEAM_ID}`)) {
+        sent.ifMatch = new Headers(init.headers).get('If-Match')
+        return new Response(JSON.stringify({ id: TEAM_ID, expiresAt: UNTIL, version: 2, publishedAt: '2026-12-15T09:31:00.000Z' }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
+    }) as unknown as typeof fetch)
+
+    await publishTeamUpdate({ id: TEAM_ID, diagramId, title: 'Orders', days: 90, note: 'The queue came', team: { ...TEAM_LINK } }, hear, storage)
+
+    expect(sent.ifMatch).toBe('1')
+    expect(last()?.team?.summary).toContain('+ queue1 (queue)')
+    expect(teamLinkRecordOf(TEAM_ID, storage)?.version).toBe(2)
+  })
+
+  it('starts again from the sheet\u2019s version where the record is behind it', async () => {
+    const diagramId = await openOrders()
+    const sent: { ifMatch?: string | null; body?: Record<string, unknown> } = {}
+    shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
+      const at = String(url)
+      if (init?.method === 'GET' && at.endsWith(`/s/${TEAM_ID}/versions/2`)) {
+        return new Response(
+          JSON.stringify({ diagram: JSON.parse(asSent(queuedDrawing())), note: 'The queue came', publishedAt: '2026-12-15T09:20:00.000Z', publishedBy: 'other@example.com', summary: '+ queue1 (queue)' }),
+          { status: 200 },
+        )
+      }
+      if (init?.method === 'PUT' && at.endsWith(`/s/${TEAM_ID}`)) {
+        sent.ifMatch = new Headers(init.headers).get('If-Match')
+        sent.body = JSON.parse(String(init.body)) as Record<string, unknown>
+        return new Response(JSON.stringify({ id: TEAM_ID, expiresAt: UNTIL, version: 3, publishedAt: '2026-12-15T09:40:00.000Z' }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
+    }) as unknown as typeof fetch)
+
+    // The sheet heard of a version 2 from elsewhere; the record this browser kept stops at 1.
+    await publishTeamUpdate({ id: TEAM_ID, diagramId, title: 'Orders', days: 90, note: 'The queue came', team: { ...TEAM_LINK, version: 2 } }, hear, storage)
+
+    expect(sent.ifMatch).toBe('2')
+    // Nothing has moved between the version it stands on and the canvas: nothing is said.
+    expect(sent.body?.summary).toBe('')
+    expect(teamLinkRecordOf(TEAM_ID, storage)?.version).toBe(3)
   })
 })

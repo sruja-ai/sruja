@@ -31,6 +31,24 @@ export type ShareSheet = {
   mode: 'link' | 'team'
   teamTitle?: string
   teamDays?: 30 | 90 | 365
+  /** The team link this sheet is its own of (the owner's), with what a publish of the next version is doing. */
+  team?: TeamPublish
+}
+
+/** The owner's own team link, as the sheet shows it and as a publish moves it along. */
+export type TeamPublish = {
+  url: string
+  /** When the link was last known to stop working, as the service said it. */
+  until: string
+  /** The version the sheet stands on: what it last published, or last heard of. Null where it has heard of none. */
+  version: number | null
+  /** Whether a publish is on its way. */
+  publishing: boolean
+  /** Whether the last publish was beaten by a newer one, so the latest is wanted before the next. */
+  conflict: boolean
+  note: string
+  /** What the team will be told of the next publish, one change to a line. Null where none is worked out yet. */
+  summary: string | null
 }
 
 /** What the sheet can be asked to do. */
@@ -40,6 +58,12 @@ export type ShareActions = {
   setMode: (mode: 'link' | 'team') => void
   setTeamTitle: (title: string) => void
   setTeamDays: (days: 30 | 90 | 365) => void
+  /** Keeps what the owner says changed, while they type it. */
+  setTeamNote: (note: string) => void
+  /** Publishes the next version of this sheet's team link, with the note on it. */
+  publishTeam: (note: string) => void
+  /** Brings the sheet back onto the latest published version, where a publish was beaten. */
+  reloadLatest: () => void
   copy: () => void
   askToStop: () => void
   keep: () => void
