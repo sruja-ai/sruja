@@ -2,6 +2,7 @@
 
 .inspector {
   width: var(--panel-w);
+  min-height: 0;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   background: var(--panel);
@@ -2241,8 +2242,15 @@ select.text-input {
   background: var(--accent);
 }
 
-/* What the last publish of a watched link changed, said quietly at the end of its row. */
+/* What the last publish of a watched link changed, clamped to two lines so a large publish stays scannable. */
 .share__row-note {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--ink-500);
 }
 
@@ -2667,6 +2675,8 @@ select.text-input {
 /* The newer-version strip above the line of status: what a copy of a team link is told of a publish, and the three
    things to do about it. Its buttons are the compact ones, as the tips' are, so the strip stays one slim row. */
 .versionbar {
+  position: relative;
+  z-index: 2;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2684,6 +2694,7 @@ select.text-input {
 
 .versionbar__actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-8);
   margin-left: auto;
@@ -2693,6 +2704,7 @@ select.text-input {
   height: var(--control-m);
   padding: 0 var(--space-12);
   font-size: var(--text-s);
+  white-space: nowrap;
 }
 
 /* Watching, like the legend of the line, is a state that is named where it is on. */

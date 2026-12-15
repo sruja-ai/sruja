@@ -381,8 +381,10 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
   const active = isTeam ? own : link
   const lines = own?.summary?.split('\n').filter((line) => line !== '') ?? []
 
+  const title = own ? (sheet.teamTitle?.trim() ? `Publish update to ${sheet.teamTitle.trim()}` : 'Publish update') : 'Share a link'
+
   return (
-    <Dialog title="Share a link" onClose={actions.close}>
+    <Dialog title={title} onClose={actions.close}>
       <div className="share">
         <MyLinks
           onOpen={(id) => {
@@ -460,20 +462,24 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
             {own ? (
               <>
                 <label className="field">
-                  <span className="field__label">Note</span>
+                  <span className="field__label">What changed, in a line</span>
                   <input
                     id="share-note"
                     className="text-input"
                     maxLength={140}
-                    placeholder="What changed, in a line"
+                    placeholder="e.g. Payments now writes to the outbox."
                     value={own.note}
                     onChange={(event) => actions.setTeamNote(event.target.value)}
                   />
                 </label>
-                <p className="share__note">Team links last 90 days by default. Publishing restarts that.</p>
+                <p className="share__note">
+                  {(sheet.teamDays ?? 90) === 90
+                    ? 'Team links last 90 days by default. Publishing restarts that.'
+                    : `Works for ${sheet.teamDays} days. Publishing restarts that.`}
+                </p>
                 {lines.length > 0 && (
                   <>
-                    <p className="share__note">What your team will be told:</p>
+                    <p className="share__note">Watchers will be told:</p>
                     <ul className="share__summary">
                       {lines.map((line) => (
                         <li key={line}>{line}</li>

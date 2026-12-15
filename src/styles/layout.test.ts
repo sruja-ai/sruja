@@ -278,6 +278,19 @@ describe('the layout of the app shell', () => {
     // The sheet under More is 340 wide. Right under its button, in a window 320 wide, it would still stand 20 past the left.
     expect(sheet?.match(/\.popover\s*\{[^}]*max-width:\s*calc\(100vw - var\(--space-24\)\);/)?.[0]).toBeDefined()
   })
+  it('keeps the tour bar and the newer-version bar from covering the canvas or the review panel', () => {
+    const panels = allSheets['../panels/panels.css'] ?? ''
+    expect(body).toMatch(/overflow:\s*hidden;/)
+    expect(ruleOf(panels, '.inspector')).toMatch(/min-height:\s*0;/)
+    expect(ruleOf(app, '.app__foot')).toMatch(/flex-direction:\s*column;/)
+    expect(ruleOf(panels, '.versionbar')).toMatch(/z-index:\s*2;/)
+    expect(ruleOf(panels, '.versionbar .button')).toMatch(/white-space:\s*nowrap;/)
+    const rowNote = ruleOf(panels, '.share__row-note')
+    expect(rowNote).toMatch(/-webkit-line-clamp:\s*2;/)
+    expect(rowNote).toMatch(/overflow:\s*hidden;/)
+    expect(sheet).toMatch(/\.app__body:has\(> \.tour-bar\)\s*\{[^}]*grid-template-rows:\s*auto minmax\(0, 1fr\);/)
+    expect(sheet).toMatch(/\.app__body:has\(> \.tips\):has\(> \.tour-bar\)\s*\{[^}]*grid-template-rows:\s*auto auto minmax\(0, 1fr\);/)
+  })
 })
 
 describe('the rows of the review panel', () => {

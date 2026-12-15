@@ -78,23 +78,26 @@ export async function openWatched(one: Watching): Promise<void> {
 export function WatchingRows({ rows, onOpen, onStop }: { rows: readonly Watching[]; onOpen?: (one: Watching) => void; onStop?: (one: Watching) => void }) {
   return (
     <ul className="share__list">
-      {rows.map((one) => (
-        <li key={one.id} className="share__row">
-          <button type="button" className="text-button" onClick={() => onOpen?.(one)}>
-            {one.title || one.id}
-          </button>
-          <span className="share__row-until">version {one.latestVersion}</span>
-          {one.latestVersion > one.lastSeenVersion && (
-            <>
-              <span className="share__dot" role="img" aria-label="A version you have not seen" />
-              {one.summary !== '' && <span className="share__row-note">{one.summary}</span>}
-            </>
-          )}
-          <button type="button" className="text-button" onClick={() => onStop?.(one)}>
-            Stop
-          </button>
-        </li>
-      ))}
+      {rows.map((one) => {
+        const details = [one.note?.trim(), ...one.summary.split('\n').map((line) => line.trim())].filter((part): part is string => Boolean(part))
+        return (
+          <li key={one.id} className="share__row">
+            <button type="button" className="text-button" onClick={() => onOpen?.(one)}>
+              {one.title || one.id}
+            </button>
+            <span className="share__row-until">v{one.latestVersion}</span>
+            {one.latestVersion > one.lastSeenVersion && (
+              <>
+                <span className="share__dot" role="img" aria-label="A version you have not seen" />
+                {details.length > 0 && <span className="share__row-note">{details.join(' · ')}</span>}
+              </>
+            )}
+            <button type="button" className="text-button" onClick={() => onStop?.(one)}>
+              Stop
+            </button>
+          </li>
+        )
+      })}
     </ul>
   )
 }

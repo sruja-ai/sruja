@@ -63,7 +63,7 @@ export function VersionBar({ head, origin, watching, versions, openLatest, showH
           </p>
           <span className="versionbar__actions">
             <button type="button" className="button button--primary" onClick={openLatest}>
-              Open it beside this one
+              Open where it changed
             </button>
             <button type="button" className={watching ? 'button is-on' : 'button'} aria-pressed={watching} onClick={toggleWatch}>
               {watching ? <BellRing size={14} aria-hidden="true" /> : <Bell size={14} aria-hidden="true" />}

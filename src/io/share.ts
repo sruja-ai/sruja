@@ -364,7 +364,7 @@ export async function unwatchTeam(id: string, idToken: string): Promise<Reply<un
 }
 
 /** One team link this person watches: how far it has come, how far they have seen, and what changed in the version they have not. */
-export type Watching = { id: string; title: string; latestVersion: number; lastSeenVersion: number; summary: string; publishedAt: string; landing?: Landing }
+export type Watching = { id: string; title: string; latestVersion: number; lastSeenVersion: number; note?: string; summary: string; publishedAt: string; landing?: Landing }
 
 /** The team links this person watches, newest publish first. */
 export async function listWatching(idToken: string): Promise<Reply<Watching[]>> {

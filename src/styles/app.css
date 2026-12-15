@@ -31,11 +31,26 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-rows: minmax(0, 1fr);
   min-height: 0;
+  overflow: hidden;
 }
 
-/* On a first visit the tips take a row of their own above the panels and the canvas, so nothing floats over them. */
+/* On a first visit the tips or tour bar take a row of their own above the panels and the canvas, so nothing floats over them. */
 .app__body:has(> .tips) {
   grid-template-rows: auto minmax(0, 1fr);
+}
+
+.app__body:has(> .tour-bar) {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.app__body:has(> .tips):has(> .tour-bar) {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+.app__foot {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
 .tips {
@@ -1762,9 +1777,17 @@ kbd {
     box-shadow: var(--shadow-l);
   }
 
-  /* Under the tips bar, so the floating panel does not cover the bar's buttons. */
+  /* Under the tips or tour bar, so the floating panel does not cover the bar's buttons. */
   .app__body:has(> .tips) .inspector {
     grid-row: 2;
+  }
+
+  .app__body:has(> .tour-bar) .inspector {
+    grid-row: 2;
+  }
+
+  .app__body:has(> .tips):has(> .tour-bar) .inspector {
+    grid-row: 3;
   }
 
   /* The panel floats over the right of the canvas here, so what sits in the middle of the canvas, or in its
