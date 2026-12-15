@@ -93,6 +93,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const layerFocus = useUi((state) => state.layerFocus)
   const showRequest = useUi((state) => state.showRequest)
   const focusRequest = useUi((state) => state.focusRequest)
+  const panelOpen = useUi((state) => state.panelOpen)
   const nodesInitialized = useNodesInitialized()
   const recording = useUi((state) => state.recording)
   const viewOnly = useUi((state) => state.viewOnly)
@@ -205,6 +206,16 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
     observer.observe(canvas)
     return () => observer.disconnect()
   }, [flow])
+
+  // The review panel floating over the canvas takes part of it away, and gives it back when it is put away, without the
+  // canvas itself changing size. Where the view went on showing the whole diagram, it is fitted again in the canvas as it
+  // is shared now, so none of it ends behind the panel. A view that was moved by hand is left as it was left.
+  useEffect(() => {
+    const canvas = surface.current
+    if (!canvas) return
+    if (!useUi.getState().viewFollows || useUi.getState().presenting) return
+    keepWhole(flow, { w: canvas.clientWidth, h: canvas.clientHeight }, cameraTime(250))
+  }, [panelOpen, flow])
 
   // The zoom of the canvas is told to the canvas itself, as a number the styles can divide by: what is drawn on the canvas is
   // drawn at its zoom, and where a finger is the pointer a badge or a dot is made a finger's size on the screen whatever it is.
@@ -417,7 +428,11 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   // no account of what stands at the foot, and laid the top of a tall diagram under the play pill.
   const fitOptions: FitViewOptions = presenting ? roomFor(WHOLE_VIEW) : { padding: withFootRoom(FIT_ROOM), maxZoom: 1 }
   // Kept stable across re-renders so React Flow's StoreUpdater never clobbers a queued fitView({ nodes }) call.
-  const [initialFitOptions] = useState<FitViewOptions>(() => fitOptions)
+  // It is said again when what a fit fits into changes: the review panel floating over the canvas, or a talk.
+  const [initialFitOptions, setInitialFitOptions] = useState<FitViewOptions>(() => fitOptions)
+  useEffect(() => {
+    setInitialFitOptions(presenting ? roomFor(WHOLE_VIEW) : { padding: withFootRoom(FIT_ROOM), maxZoom: 1 })
+  }, [panelOpen, presenting])
 
   // A move of the view that has ended is kept as the diagram's view. One made by hand also ends the view following the whole
   // diagram: a drag and a turn of the wheel bring an event of their own, where a move made by code brings none. While a talk is on

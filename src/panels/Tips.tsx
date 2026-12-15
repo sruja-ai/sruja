@@ -1,6 +1,7 @@
 import { X } from 'lucide-react'
 import { IconButton } from './IconButton.tsx'
-import { TIPS, putTheTipsAway, startBlank } from './tips.ts'
+import { putTheTipsAway, startBlank, tipsFor } from './tips.ts'
+import { useUi } from '../state/ui.ts'
 
 /**
  * The tips for getting started, on a first visit. A bar above the panels and the canvas, with the way to a blank canvas
@@ -8,10 +9,12 @@ import { TIPS, putTheTipsAway, startBlank } from './tips.ts'
  * and the tips only say where to start.
  */
 export function Tips() {
+  // The tips say the way that works now, so the way to a block follows the blocks panel.
+  const tips = tipsFor(useUi((state) => state.paletteOpen))
   return (
     <section className="tips" aria-label="Tips for getting started">
       <ul className="tips__list">
-        {TIPS.map(([name, said]) => (
+        {tips.map(([name, said]) => (
           <li key={name} className="tips__item">
             <strong className="tips__name">{name}</strong> {said}
           </li>

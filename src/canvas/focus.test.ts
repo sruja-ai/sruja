@@ -3,7 +3,7 @@ import type { ReactFlowInstance } from '@xyflow/react'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { fitWhole, followFromOpening, inCanvas, keepWhole, putViewBack, revealTarget, roomAtTheFoot, roomForWindow, shiftToShow, showBlock, standOf } from './focus.ts'
+import { fitWhole, followFromOpening, inCanvas, keepWhole, putViewBack, revealTarget, roomAtTheFoot, roomAtTheSide, roomForWindow, shiftToShow, showBlock, standAtTheSide, standOf } from './focus.ts'
 
 /*
  * The room a fit leaves at the foot of the canvas, and how far the view moves to show a block that
@@ -39,6 +39,35 @@ describe('room at the foot of the canvas', () => {
     expect(roomForWindow(80, true)).toEqual({ top: 56, right: 16, bottom: 24, left: 16 })
     // What stands at the foot of the canvas is still given room above it.
     expect(roomAtTheFoot(roomForWindow(80, true), 74)).toEqual({ top: 56, right: 16, bottom: 74, left: 16 })
+  })
+})
+
+describe('room at the side of the canvas', () => {
+  // A window 751 across floats the review panel over the right of the canvas: 288 of it, from 463 in.
+  const panel = { x: 463, y: 0, w: 288, h: 715 }
+
+  it('is as wide as the panel floating there, with a gap inside it', () => {
+    expect(standAtTheSide(751, panel)).toBe(300)
+  })
+
+  it('is nothing while nothing floats there, or while what floats there takes no room', () => {
+    expect(standAtTheSide(751, null)).toBe(0)
+    expect(standAtTheSide(751, { x: 463, y: 0, w: 0, h: 0 })).toBe(0)
+  })
+
+  it('widens the room along the right of a fit to what floats there, and leaves every other side as given', () => {
+    expect(roomAtTheSide(80, 300)).toEqual({ top: 80, right: 300, bottom: 80, left: 80 })
+    expect(roomAtTheSide({ top: 64, right: 80, bottom: 260, left: 80 }, 300)).toEqual({ top: 64, right: 300, bottom: 260, left: 80 })
+    // More room than that left already is left as it is, and nothing said of nothing there.
+    expect(roomAtTheSide({ top: 64, right: 400, bottom: 260, left: 80 }, 300)).toEqual({ top: 64, right: 400, bottom: 260, left: 80 })
+    expect(roomAtTheSide(80, 0)).toBe(80)
+    expect(roomAtTheSide(undefined, 300)).toBeUndefined()
+  })
+
+  it('holds a pan inside the part of the canvas the floating panel leaves on show', () => {
+    // The same canvas and block as above, with the panel's room taken off the width a pan keeps to:
+    // a block past 751 - 300 - 80 = 371 is brought back in from there, not from the covered edge.
+    expect(shiftToShow({ x: 500, y: 300, w: 200, h: 64 }, { w: 751 - 300, h: 715 }, 80)).toEqual({ x: -329, y: 0 })
   })
 })
 

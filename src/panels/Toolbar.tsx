@@ -8,7 +8,7 @@ import { loadSaved } from '../io/storage.ts'
 import { sharingOn } from '../io/share.ts'
 import { shareOf } from '../io/shareRecords.ts'
 import { copyLinkLabel } from '../canvas/contextMenuItems.ts'
-import { usePhoneWindow } from '../state/layout.ts'
+import { useNarrowWindow, usePhoneWindow } from '../state/layout.ts'
 import { playableOf, present } from '../state/playback.ts'
 import { useUi } from '../state/ui.ts'
 import { carryOut } from './more.ts'
@@ -95,6 +95,9 @@ function Trail() {
   const openId = useDiagrams((state) => state.id)
   const name = useDiagrams((state) => state.name)
   const level = useDiagram((state) => state.model.level)
+  // A window too narrow for the panels has no room to say the open diagram's name twice over: its
+  // name is left to the button of the diagrams beside the strip, and the strip keeps the way back.
+  const narrow = useNarrowWindow()
   // The copy-link wording is the one predicate's answer — the open diagram is served by a share
   // (spec 19, N.2b) — worked out at each draw. The Share sheet is watched beside the diagram, so a
   // link made in it is followed the moment the sheet closes.
@@ -117,30 +120,38 @@ function Trail() {
 
   return (
     <nav className="topbar__trail" aria-label="The way here">
-      {trail.map((stop) => {
+      {trail.map((stop, stopAt) => {
         const at = levelOf(stop.diagram)
+        const last = stopAt === trail.length - 1
         return (
           <span key={stop.diagram} className="topbar__stop">
             <button type="button" className="topbar__crumb" title={`Back to "${stop.name}"`} onClick={() => void useDiagrams.getState().back(stop.diagram)}>
               <span className="topbar__crumb-name">{stop.name}</span>
               {at !== undefined && <span className="topbar__crumb-level">{LEVEL_LABEL[at as keyof typeof LEVEL_LABEL]}</span>}
             </button>
-            <span className="topbar__crumb-arrow" aria-hidden="true">
-              ›
-            </span>
+            {/* The arrow points on to the next crumb, so it goes with the last one where that is left out. */}
+            {(!last || !narrow) && (
+              <span className="topbar__crumb-arrow" aria-hidden="true">
+                ›
+              </span>
+            )}
           </span>
         )
       })}
-      {/* The last name: where you are. Not a way back, so it does not answer, and the link to here sits under it. */}
-      <span className="topbar__stop">
-        <span className="topbar__crumb topbar__crumb--here" title="This is the open diagram" aria-current="true">
-          <span className="topbar__crumb-name">{name}</span>
-          {level !== undefined && <span className="topbar__crumb-level">{LEVEL_LABEL[level]}</span>}
-          <button type="button" className="topbar__crumb-link" aria-label={label} onClick={() => void copyLinkToHere(chosen.length === 1 ? chosen[0] : undefined)}>
-            {label}
-          </button>
+      {/* The last name: where you are. Not a way back, so it does not answer, and the link to here sits under it.
+          A narrow window leaves it out: the button of the diagrams beside the strip says the same name, and the
+          link to here is in a block's own menu. */}
+      {!narrow && (
+        <span className="topbar__stop">
+          <span className="topbar__crumb topbar__crumb--here" title="This is the open diagram" aria-current="true">
+            <span className="topbar__crumb-name">{name}</span>
+            {level !== undefined && <span className="topbar__crumb-level">{LEVEL_LABEL[level]}</span>}
+            <button type="button" className="topbar__crumb-link" aria-label={label} onClick={() => void copyLinkToHere(chosen.length === 1 ? chosen[0] : undefined)}>
+              {label}
+            </button>
+          </span>
         </span>
-      </span>
+      )}
     </nav>
   )
 }

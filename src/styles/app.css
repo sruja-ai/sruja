@@ -1799,6 +1799,11 @@ kbd {
   .app__body:has(> .inspector) .canvas__minimap {
     margin-right: calc(var(--panel-w) + var(--space-16));
   }
+
+  /* What the empty canvas says stands in the middle of the part the floating panel leaves on show. */
+  .app__body:has(> .inspector) .canvas-empty {
+    padding-right: calc(var(--panel-w) + var(--space-16));
+  }
 }
 
 /* The bar holds more than a window this narrow has room for on one line: its actions go on to a second. */
@@ -1886,6 +1891,10 @@ kbd {
   /* With the review covering the canvas there is no canvas left on show, so nothing on it is moved out from under it. */
   .app__body:has(> .inspector) .canvas-play {
     display: none;
+  }
+
+  .app__body:has(> .inspector) .canvas-empty {
+    padding-right: var(--space-24);
   }
 
   .app__body:has(> .inspector) .canvas__minimap {

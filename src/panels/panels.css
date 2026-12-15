@@ -2969,6 +2969,10 @@ select.text-input {
   flex-direction: column;
   align-items: flex-start;
   gap: 0;
+  /* The name, the level under it, and the link to here under that are one column, and the box is as tall as the column:
+     the height of one control cut the level in two and hid the link to here outright. */
+  height: auto;
+  min-height: var(--control-m);
 }
 
 .topbar__crumb-level {

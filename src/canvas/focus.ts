@@ -69,6 +69,20 @@ function feet(): Rect[] {
 }
 
 /**
+ * The review panel's box while it floats over the canvas, from the canvas's corner. Nothing while it
+ * stands beside the canvas (a window with room for it), or covers all of it (a phone window, where
+ * the panel is a sheet of its own and the canvas is not shared), or is away.
+ */
+export function floatingPanelBox(): Rect | null {
+  const canvas = canvasElement()
+  const panel = document.querySelector<HTMLElement>('.app__body > .inspector')
+  const box = canvas && panel ? boxOnCanvas(canvas, panel) : null
+  if (!box || !canvas) return null
+  const over = box.x < canvas.clientWidth && box.y < canvas.clientHeight && box.x + box.w > 0 && box.y + box.h > 0
+  return over && box.w < canvas.clientWidth ? box : null
+}
+
+/**
  * How far a thing standing at the foot of a canvas `height` tall reaches up from the foot, with a
  * gap above it. Nothing when there is no such thing, or when it takes no room, as one hidden does.
  */
@@ -83,6 +97,20 @@ function footStand(): number {
 }
 
 /**
+ * How far a thing standing at the side of a canvas `width` across reaches in from the right, with a
+ * gap inside it. Nothing when there is no such thing, or when it takes no room.
+ */
+export function standAtTheSide(width: number, thing: Rect | null): number {
+  return thing && thing.w > 0 && thing.h > 0 ? width - thing.x + FOOT_GAP : 0
+}
+
+/** How far the floating review panel reaches in from the right of the canvas. Nothing while it does not float. */
+function sideStand(): number {
+  const canvas = canvasElement()
+  return canvas ? standAtTheSide(canvas.clientWidth, floatingPanelBox()) : 0
+}
+
+/**
  * The padding of a fit, with at least `stand` left along the bottom, when that is more than is
  * left already. Every other side is as given.
  */
@@ -91,6 +119,17 @@ export function roomAtTheFoot(padding: FitViewOptions['padding'], stand: number)
   if (typeof padding !== 'object') return stand > Number(padding) ? { top: padding, right: padding, bottom: stand, left: padding } : padding
   const bottom = Number(padding.bottom ?? 0) || 0
   return stand > bottom ? { ...padding, bottom: stand } : padding
+}
+
+/**
+ * The padding of a fit, with at least `stand` left along the right, when that is more than is left
+ * already. Every other side is as given.
+ */
+export function roomAtTheSide(padding: FitViewOptions['padding'], stand: number): FitViewOptions['padding'] {
+  if (padding === undefined || stand === 0) return padding
+  if (typeof padding !== 'object') return stand > Number(padding) ? { top: padding, right: stand, bottom: padding, left: padding } : padding
+  const right = Number(padding.right ?? 0) || 0
+  return stand > right ? { ...padding, right: stand } : padding
 }
 
 /**
@@ -104,11 +143,12 @@ export function roomForWindow(padding: FitViewOptions['padding'], phone: boolean
 
 /**
  * The padding of a fit, with room left along the bottom for what stands at the foot of the canvas
- * while any of it is showing, so nothing a fit brings into view ends behind it. On a phone-sized
- * window the side margins are trimmed so the diagram stays readable.
+ * while any of it is showing, and along the right for the review panel while it floats over the
+ * canvas, so nothing a fit brings into view ends behind either. On a phone-sized window the side
+ * margins are trimmed so the diagram stays readable.
  */
 export function withFootRoom(padding: FitViewOptions['padding']): FitViewOptions['padding'] {
-  return roomAtTheFoot(roomForWindow(padding, phoneWindow()), footStand())
+  return roomAtTheFoot(roomAtTheSide(roomForWindow(padding, phoneWindow()), sideStand()), footStand())
 }
 
 /** The blocks named that are behind the legend at the foot of the canvas. Nothing while it is off. */
@@ -121,10 +161,10 @@ export function roomFor(options: FitViewOptions): FitViewOptions {
   return options.padding === undefined ? options : { ...options, padding: withFootRoom(options.padding) }
 }
 
-/** The middle of what is on screen, in canvas units. */
+/** The middle of what is on show, in canvas units: of the canvas less the review panel, while that floats over its right. */
 export function centreOfView(flow: ReactFlowInstance): { x: number; y: number } {
   const bounds = flowElement()?.getBoundingClientRect() ?? { left: 0, top: 0, width: 0, height: 0 }
-  return flow.screenToFlowPosition({ x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 })
+  return flow.screenToFlowPosition({ x: bounds.left + Math.max(0, bounds.width - sideStand()) / 2, y: bounds.top + bounds.height / 2 })
 }
 
 /**
@@ -214,12 +254,13 @@ export function keepWhole(flow: ReactFlowInstance, before: { w: number; h: numbe
 }
 
 /**
- * True when every block named is fully on screen, give or take a margin in pixels. What stands at
- * the foot of the canvas, the legend or the small map, is not on show, though it is in view.
+ * True when every block named is fully on screen, give or take a margin in pixels. What stands over
+ * the canvas — the legend and the small map at its foot, and the review panel while it floats over
+ * the right of it — is not on show, though it is in view.
  */
 export function fullyOnScreen(flow: ReactFlowInstance, nodeIds: readonly string[], margin: number): boolean {
   if (!whollyInView(flow, nodeIds, margin)) return false
-  const standing = feet()
+  const standing = [...feet(), floatingPanelBox()].filter((box): box is Rect => box !== null)
   if (standing.length === 0) return true
   const bounds = flow.getNodesBounds([...nodeIds])
   const { x, y, zoom } = flow.getViewport()
@@ -271,7 +312,9 @@ function panBoxIntoView(flow: ReactFlowInstance, box: { x: number; y: number; w:
   const element = flowElement()
   if (!element) return
   const { x, y, zoom } = flow.getViewport()
-  const shift = shiftToShow({ x: box.x * zoom + x, y: box.y * zoom + y, w: box.w * zoom, h: box.h * zoom }, { w: element.clientWidth, h: element.clientHeight }, FIT_ROOM, feet())
+  // The width a pan keeps to is the canvas less the review panel, while that floats over it.
+  const across = Math.max(0, element.clientWidth - sideStand())
+  const shift = shiftToShow({ x: box.x * zoom + x, y: box.y * zoom + y, w: box.w * zoom, h: box.h * zoom }, { w: across, h: element.clientHeight }, FIT_ROOM, feet())
   if (shift.x === 0 && shift.y === 0) return
   void flow.setViewport({ x: x + shift.x, y: y + shift.y, zoom }, { duration })
 }

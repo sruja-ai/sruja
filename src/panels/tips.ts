@@ -1,4 +1,5 @@
 import { putTipsAway } from '../io/tips.ts'
+import { noRoomForPanels } from '../state/layout.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
 
@@ -10,6 +11,16 @@ export const TIPS: readonly (readonly [name: string, said: string])[] = [
   ['See it go wrong', 'In Flows, play the scenario where something goes wrong.'],
 ]
 
+/**
+ * The tips as they are said now. The way to a block is said as it works: while the blocks panel is
+ * put away (a window too narrow for it beside the canvas), typing is the way, and the tip says so.
+ */
+export function tipsFor(paletteOpen: boolean): readonly (readonly [name: string, said: string])[] {
+  const add = TIPS[0]
+  if (add === undefined) return TIPS
+  return [paletteOpen ? add : (['Add a block', 'Type anywhere on the canvas to find one, or drag it on.'] as const), ...TIPS.slice(1)]
+}
+
 /** Puts the tips away for good in this browser, and off the canvas. */
 export function putTheTipsAway(): void {
   putTipsAway()
@@ -19,4 +30,8 @@ export function putTheTipsAway(): void {
 /** Starts from a blank canvas: a new, empty diagram, beside whatever is kept. */
 export async function startBlank(): Promise<void> {
   await useDiagrams.getState().create()
+  // Where the panels have no room, the review floats over the canvas; on a blank diagram there is
+  // nothing to read in it, and the drawing space is what starting blank asks for. It is not said to
+  // be the person's own choice, so the panel follows the window again once there is room for it.
+  if (noRoomForPanels()) useUi.setState({ panelOpen: false })
 }
