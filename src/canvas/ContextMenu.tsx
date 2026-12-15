@@ -12,6 +12,8 @@ import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import type { ContextMenu as MenuAt } from '../state/ui.ts'
+import { linkToHere } from '../io/share.ts'
+import { shareOf } from '../io/shareRecords.ts'
 import { contextMenuItems } from './contextMenuItems.ts'
 import type { MenuAction } from './contextMenuItems.ts'
 import { copySelection, showPasted } from './keyboard.ts'
@@ -180,6 +182,28 @@ async function carryOut(action: MenuAction, flow: ReactFlowInstance, at: MenuAt)
     case 'move-diagram':
       if (nodes.length >= 2) useUi.getState().setDetail({ kind: 'move', blocks: nodes })
       break
+    case 'copy-link':
+      if (nodes.length === 1 && nodes[0]) void copyLinkToHere(nodes[0])
+      break
+  }
+}
+
+/** Copies a link that opens this system at this diagram with this block chosen. Without a share, the Share sheet is opened. */
+async function copyLinkToHere(blockId: string): Promise<void> {
+  const { id } = useDiagrams.getState()
+  const had = shareOf(id)
+  const page = window.location.href
+  const link = linkToHere(page, had ? { id: had.id, key: had.key ?? null } : null, { diagram: id, block: blockId })
+  if (!link) {
+    useUi.getState().toast('info', 'A diagram kept only in this browser has no link anyone else can open. Share it first.')
+    useUi.setState({ sharing: true })
+    return
+  }
+  try {
+    await navigator.clipboard.writeText(link)
+    useUi.getState().toast('success', 'Link to here copied.')
+  } catch {
+    useUi.getState().toast('info', 'The link could not be copied. Share the diagram and copy its link instead.')
   }
 }
 

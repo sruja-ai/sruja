@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest'
+import { beginBrowserMove, entryOf, isPlacing, remember } from './navHistory.ts'
+import { beneathOf, pictureOf } from './peek.ts'
+import { DEFAULT_VIEWPORT } from '../io/storage.ts'
+import type { StoredDiagram } from '../io/storage.ts'
+import { model, node } from '../testing/fixtures.ts'
+
+const diagram = (id: string, name: string, nodes: ReturnType<typeof model>['nodes'], level?: 'system-context' | 'containers' | 'components'): StoredDiagram => ({
+  id,
+  name,
+  model: level === undefined ? model(nodes) : { ...model(nodes), level },
+  viewport: DEFAULT_VIEWPORT,
+  savedAt: 1,
+})
+
+describe('the browser history of diagrams', () => {
+  it('reads an entry the browser chose, and ignores anything else', () => {
+    expect(entryOf({ id: 'd1', trail: [], pick: null })).toEqual({ id: 'd1', trail: [], pick: null })
+    expect(entryOf(null)).toBeNull()
+    expect(entryOf({ id: '', trail: [] })).toBeNull()
+  })
+
+  it('does not write a move the browser asked for', () => {
+    beginBrowserMove()
+    expect(isPlacing()).toBe(true)
+    remember({ id: 'd1', trail: [], pick: null })
+    // The flag is cleared once that move has been taken, so the next one is written again.
+    expect(isPlacing()).toBe(false)
+  })
+
+  it('writes a move the person made', () => {
+    remember({ id: 'd2', trail: [], pick: null })
+    expect(isPlacing()).toBe(false)
+  })
+})
+
+describe('what lies beneath a marker', () => {
+  it('says how many levels and questions are under the diagram it opens', () => {
+    const diagrams = [
+      diagram('top', 'Top', [{ ...node('a', 'service'), opens: 'mid' }]),
+      diagram('mid', 'Mid', [{ ...node('b', 'service'), opens: 'leaf' }]),
+      diagram('leaf', 'Leaf', [node('db1', 'database')], 'components'),
+    ]
+
+    const beneath = beneathOf(diagrams, 'mid')
+
+    expect(beneath).toMatchObject({ name: 'Mid', levels: 1, blocks: 1 })
+    // Mid only opens another diagram, so it asks nothing of its own; the leaf below it does.
+    expect(beneath!.questions).toBe(0)
+    expect(beneathOf(diagrams, 'leaf')?.levels).toBe(0)
+    expect(beneathOf(diagrams, 'leaf')?.questions).toBeGreaterThan(0)
+    expect(beneathOf(diagrams, 'nowhere')).toBeNull()
+  })
+
+  it('draws a picture of the diagram from the model as it is kept', () => {
+    const svg = pictureOf(model([node('a', 'service'), node('b', 'database')]))
+
+    expect(svg).toContain('<svg')
+    expect(svg).toContain('<rect')
+    expect(pictureOf(model())).toContain('<svg')
+  })
+})

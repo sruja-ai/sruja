@@ -72,6 +72,12 @@ export function App() {
   // The review's counts (More, under Advanced) are read from the diagram's every change, so they are there
   // whether or not the page is ever opened.
   useEffect(observeOpenDiagram, [])
+  // The browser's Back and Forward walk the diagrams the person has been in (spec 19, N.2b).
+  useEffect(() => {
+    const onPop = (event: PopStateEvent) => void useDiagrams.getState().historyPop(event.state)
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
 
   useEffect(() => {
     let live = true

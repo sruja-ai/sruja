@@ -12,8 +12,8 @@ import { useUi } from '../state/ui.ts'
 import { connectClick } from './connectTool.ts'
 import { openContextMenuAtSelection } from './openMenu.ts'
 import { requestRemoval } from './remove.ts'
-import { TYPING_GAP, TOOL_KEYS, arrowsAreFor, keyWhileHeld, shiftCountsFor } from './toolKeys.ts'
-import type { HeldTool } from './toolKeys.ts'
+import { TYPING_GAP, TOOL_KEYS, WAY_KEYS, arrowsAreFor, keyWhileHeld, shiftCountsFor } from './toolKeys.ts'
+import type { HeldTool, Way } from './toolKeys.ts'
 import type { Tool } from '../state/ui.ts'
 
 /** Where the pointer last was on the screen, so the quick-add box opens there. */
@@ -26,18 +26,37 @@ let pointer: { x: number; y: number } | null = null
  * key, by the pointer, or by the time running out.
  */
 let heldTool: (HeldTool & { timer: ReturnType<typeof setTimeout> }) | null = null
+/** A way key (U or M) held, to see whether a word is being typed with a capital. */
+let heldWay: { way: Way; letter: string; at: number; timer: ReturnType<typeof setTimeout> } | null = null
 
 function holdTool(tool: Tool, letter: string, at: number): void {
   commitHeldTool()
+  commitHeldWay()
   heldTool = { tool, letter, at, timer: setTimeout(commitHeldTool, TYPING_GAP) }
+}
+
+function holdWay(way: Way, letter: string, at: number): void {
+  commitHeldTool()
+  commitHeldWay()
+  heldWay = { way, letter, at, timer: setTimeout(commitHeldWay, TYPING_GAP) }
 }
 
 /** The tool key that was held was a tool key after all. */
 function commitHeldTool(): void {
   if (!heldTool) return
   clearTimeout(heldTool.timer)
-  useUi.getState().setTool(heldTool.tool)
+  if (heldTool.tool) useUi.getState().setTool(heldTool.tool)
   heldTool = null
+}
+
+/** The way key that was held was a way key after all: go up, or show and hide the map. */
+function commitHeldWay(): void {
+  if (!heldWay) return
+  clearTimeout(heldWay.timer)
+  const { way } = heldWay
+  heldWay = null
+  if (way === 'up') void useDiagrams.getState().up()
+  else useUi.getState().setPaletteTab(useUi.getState().paletteTab === 'map' ? 'blocks' : 'map')
 }
 
 /**
@@ -45,8 +64,9 @@ function commitHeldTool(): void {
  * typed with a capital. The tool stays as it was, and the search opens with both letters.
  */
 function typedAfterTool(event: KeyboardEvent): boolean {
-  if (!heldTool || event.isComposing || isTyping(event.target)) return false
-  return keyWhileHeld(event.key, event.shiftKey, event.timeStamp, heldTool, event.metaKey || event.ctrlKey || event.altKey) === 'word'
+  const held = heldTool ?? heldWay
+  if (!held || event.isComposing || isTyping(event.target)) return false
+  return keyWhileHeld(event.key, event.shiftKey, event.timeStamp, held, event.metaKey || event.ctrlKey || event.altKey) === 'word'
 }
 
 const ARROWS: Readonly<Record<string, { dx: number; dy: number }>> = {
@@ -66,8 +86,10 @@ export function editsTheDiagram(event: { key: string; shiftKey: boolean }): bool
   if (key === 'Enter' || key === 'F2' || key === 'F10' || key === 'ContextMenu' || key in ARROWS) return true
   // Leaving the selection, the help sheet, the panels, a fit, and the zoom keys, with Shift as without.
   if (['Escape', '?', '\\', '1', '!', '+', '=', '-', '_', '0'].includes(key)) return false
-  // Shift and O opens the diagram a selected block stands for, which is a way and not a change.
-  if (shiftKey && key.toLowerCase() === 'o') return false
+  // Shift and O opens the diagram a selected block stands for; Shift and U or M are ways too, not changes.
+  if (shiftKey && ['o', 'u', 'm'].includes(key.toLowerCase())) return false
+  // Alt and an arrow walks the diagrams visited, as the browser's Back and Forward do.
+  if (key === 'ArrowLeft' || key === 'ArrowRight') return false
   // Any other character starts a block: a search with its first letter, or a tool with Shift.
   return key.length === 1 && key !== ' '
 }
@@ -182,6 +204,12 @@ export function useShortcuts(): void {
         ui.toggleAllPanels()
         return
       }
+      // Alt and an arrow walks the diagrams the person has been in, as the browser's own Back and Forward do.
+      if (event.altKey && !event.metaKey && !event.ctrlKey && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+        event.preventDefault()
+        useDiagrams.getState().historyStep(key === 'ArrowRight')
+        return
+      }
       // With Shift a letter chooses a tool or starts a name. A zoom key is the same with Shift as without, on a keyboard that
       // has the plus on the equal key, and is read as one below.
       if (event.shiftKey && shiftCountsFor(key)) {
@@ -201,6 +229,12 @@ export function useShortcuts(): void {
         if (tool) {
           event.preventDefault()
           if (!event.repeat) holdTool(tool, key, event.timeStamp)
+          return
+        }
+        const way = WAY_KEYS[key.toLowerCase() as keyof typeof WAY_KEYS]
+        if (way) {
+          event.preventDefault()
+          if (!event.repeat) holdWay(way, key, event.timeStamp)
           return
         }
         if (key.toLowerCase() === 'o' && !event.repeat && openSelected()) {

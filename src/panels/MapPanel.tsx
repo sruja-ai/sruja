@@ -7,7 +7,7 @@ import type { MapRow } from '../io/systemMap.ts'
 import { packRegistry } from '../packs/registry.ts'
 import type { Model } from '../model/types.ts'
 import type { StoredDiagram } from '../io/storage.ts'
-import { useDiagrams, diagramsKept } from '../state/diagrams.ts'
+import { useDiagrams, diagramsKept, recentDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 
 const packsOf = (model: Model) => packRegistry.activeFor(model.packs).packs
@@ -34,6 +34,12 @@ export function MapPanel({ diagrams: given, focus: givenFocus }: { diagrams?: re
   const map = systemMapOf(diagrams, focus, facts)
   void listing
 
+  // The last five diagrams of this system that were on show, newest first (spec 19, N.2b).
+  const kept = diagramsKept()
+  const recent = recentDiagrams()
+    .map((id) => kept.find((diagram) => diagram.id === id))
+    .filter((diagram): diagram is StoredDiagram => diagram !== undefined)
+    .slice(0, 5)
   const rows = flatten(map.root ? [map.root] : [], map.unlinked, folded)
   const at = cursor ?? rows.find((row) => row.row.id === openId)?.row.id ?? rows[0]?.row.id ?? null
 
@@ -92,6 +98,26 @@ export function MapPanel({ diagrams: given, focus: givenFocus }: { diagrams?: re
       ) : (
         <>
           <p className="panel-hint palette__hint">The diagrams of this system, and the questions each still asks.</p>
+          {recent.length > 0 && (
+            <>
+              <h3 className="palette__category map-panel__heading">Recent</h3>
+              <ul className="map-tree" role="group" aria-label="Recent">
+                {recent.map((diagram) => (
+                  <MapTreeRow
+                    key={`recent:${diagram.id}`}
+                    row={{ id: diagram.id, name: diagram.name, level: diagram.model.level, questions: 0, shared: false, depthBelow: 0, children: [] }}
+                    depth={0}
+                    folded={false}
+                    current={diagram.id === openId}
+                    focused={false}
+                    onToggle={() => undefined}
+                    onOpen={() => openRow(diagram.id)}
+                    onFocusRow={() => setCursor(diagram.id)}
+                  />
+                ))}
+              </ul>
+            </>
+          )}
           <ul className="map-tree" role="tree" aria-label="System map">
             {rows
               .filter((row) => row.inTree)
@@ -205,3 +231,4 @@ function flatten(roots: readonly MapRow[], unlinked: readonly MapRow[], folded: 
 function diagramsWithLive(openId: string, open: Model, diagrams: readonly StoredDiagram[]): StoredDiagram[] {
   return diagrams.map((diagram) => (diagram.id === openId ? { ...diagram, model: open } : diagram))
 }
+

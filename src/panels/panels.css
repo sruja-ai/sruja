@@ -2752,3 +2752,86 @@ select.text-input {
   letter-spacing: 0.03em;
   color: var(--ink-500);
 }
+
+
+/* ---------- Peek card and marker counts (N.2b) ---------- */
+
+.opens-marker-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.opens-marker__counts {
+  margin-inline-start: 2px;
+  font-size: var(--text-xs);
+  color: var(--ink-500);
+  white-space: nowrap;
+}
+
+.peek-card {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + var(--space-6));
+  inset-inline-start: 0;
+  width: 200px;
+  padding: var(--space-8);
+  border-radius: var(--radius-m);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: var(--shadow-m);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  cursor: default;
+}
+
+.peek-card__picture {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel-quiet);
+  color: var(--ink-500);
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.peek-card__picture svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.peek-card__facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.peek-card__name {
+  margin: 0;
+  font-size: var(--text-m);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-900);
+}
+
+.peek-card__level,
+.peek-card__meta {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--ink-500);
+}
+
+.topbar__crumb {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+
+.topbar__crumb-level {
+  font-size: var(--text-xs);
+  color: var(--ink-500);
+  font-weight: var(--weight-regular);
+}

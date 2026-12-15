@@ -16,6 +16,7 @@ describe('contextMenuItems', () => {
       'Cut',
       'Duplicate',
       'Delete',
+      'Copy link to here',
       'Start a diagram for it…',
       'Group',
       'Bring forward',

@@ -31,6 +31,7 @@ import type { DiagramSummary, Saved, StorageLike, StoredDiagram } from '../io/st
 import type { Stop } from '../io/storage.ts'
 import { describeLeftOut } from '../packs/registry.ts'
 import { detailStart, extract } from '../model/detail.ts'
+import { beginBrowserMove, entryOf, remember } from './navHistory.ts'
 import { isStandIn, originalOf, standInRef, followingAll } from '../model/standIn.ts'
 import { emptyModel } from '../model/defaults.ts'
 import type { Model } from '../model/types.ts'
@@ -88,6 +89,14 @@ export type DiagramsState = Start & {
   openFrom: (blockId: string) => Promise<boolean>
   /** Goes back to a diagram above: the nearest one, or one named. The block that opened the next diagram is picked. */
   back: (diagram?: string) => Promise<void>
+  /** Goes up one level, to the block this diagram was opened from. */
+  up: () => Promise<void>
+  /** Shows a diagram as the browser's Back or Forward chose it. */
+  historyTo: (id: string, trail: Stop[], pick?: string | null) => Promise<void>
+  /** Asks the browser to go back or forward one diagram. */
+  historyStep: (forward: boolean) => void
+  /** Reads a popstate from the browser's Back or Forward. */
+  historyPop: (state: unknown) => Promise<void>
   /** Starts a new, empty diagram with core alone, or, when asked, with the packs of the one open. */
   create: (name?: string, samePacks?: boolean) => Promise<void>
   /**
@@ -139,11 +148,27 @@ export function useDiagramStorage(where: StorageLike): void {
 
 const NOTHING_SAVED: Saved = { version: 2, open: null, prefs: {}, diagrams: [] }
 
+/** The last diagrams of this system that were on show, newest first, kept with the preferences. */
+const RECENT_LIMIT = 5
+export function recentOf(saved: Saved): string[] {
+  return (saved.prefs?.recentDiagrams as string[] | undefined) ?? []
+}
+
+function withRecent(saved: Saved, id: string): Saved {
+  const recent = [id, ...recentOf(saved).filter((one) => one !== id)].slice(0, RECENT_LIMIT)
+  return { ...saved, prefs: { ...saved.prefs, recentDiagrams: recent } }
+}
+
 const read = (): Saved => loadSaved(storage()).saved ?? NOTHING_SAVED
 
 /** Every diagram kept in this browser, for the map and the diagrams list. */
 export function diagramsKept(): StoredDiagram[] {
   return read().diagrams
+}
+
+/** The last diagrams of this system that were on show, newest first. */
+export function recentDiagrams(): string[] {
+  return recentOf(read())
 }
 
 function heldRef(diagramId: string, store: StorageLike): FileRef | null {
@@ -252,7 +277,10 @@ export function createDiagramsState(): DiagramsState {
       missingOriginals,
       file: linkedFileFor(saved, diagram.id, storage())?.ref ?? null,
     })
-    write({ ...saved, open: diagram.id, trail })
+    const kept = withRecent({ ...saved, open: diagram.id, trail }, diagram.id)
+    write(kept)
+    // The browser's Back and Forward walk the diagrams the person has been in (spec 19, N.2b).
+    remember({ id: diagram.id, trail, pick: arrival.pick ?? null })
   }
 
   // Goes back to a diagram above the open one: the one at `at`, keeping the diagrams above that.
@@ -478,6 +506,38 @@ export function createDiagramsState(): DiagramsState {
       } finally {
         switching = false
       }
+    },
+
+    /** The way up one level, to the diagram this one was opened from. Nothing when it is the top. */
+    up: async () => {
+      await current().back()
+    },
+
+    /** Shows a diagram as the browser's Back or Forward chose it: not written to the history again. */
+    historyTo: async (id, trail, pick) => {
+      const saved = settled()
+      const target = saved.diagrams.find((diagram) => diagram.id === id)
+      // An entry whose diagram has been removed is skipped: the person is told, and nothing is shown twice.
+      if (!target) {
+        useUi.getState().toast('info', 'That diagram is no longer kept in this browser.')
+        return
+      }
+      if (target.id === current().id) return
+      beginBrowserMove()
+      await show(target.model, target, saved, { trail, pick: pick ?? null })
+    },
+
+    /** Asks the browser to go back or forward one diagram, the same as its own buttons. */
+    historyStep: (forward: boolean) => {
+      if (forward) history.forward()
+      else history.back()
+    },
+
+    /** Reads a popstate from the browser's Back or Forward and shows the diagram it names. */
+    historyPop: async (state: unknown) => {
+      const entry = entryOf(state)
+      if (!entry) return
+      await current().historyTo(entry.id, entry.trail, entry.pick)
     },
 
     create: async (name, samePacks = false) => {

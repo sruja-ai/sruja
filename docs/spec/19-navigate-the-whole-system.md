@@ -1,6 +1,6 @@
 # 19. Navigate the whole system
 
-Proposed on 15 December 2026, for the owner's approval. N.1 and N.2 are built (15 December). N.2b onwards is not built yet.
+Proposed on 15 December 2026, for the owner's approval. N.1, N.2 and most of N.2b are built (15 December). N.3 onwards is not built yet.
 
 From the owner, 15 December 2026: "Figma helps you navigate every page of a web or mobile app.
 Sruja should help you navigate the entire software architecture of a system, end to end."
@@ -357,12 +357,12 @@ read in under 2 seconds, and nothing is uploaded.
 | 3 | N.2: the system tree read from `opens`, with tests for loops and shared diagrams — built 15 December |
 | 4 | N.2: the Map tab, keyboard and themes — built 15 December |
 | 5 | N.2: the diagrams list grouped by system — built 15 December |
-| 6 | N.2b: every move between diagrams in the browser's history; Back, Forward, `Alt+←/→` |
-| 7 | N.2b: `Shift+U` up and `Shift+M` map, through the held-key test |
+| 6 | N.2b: every move between diagrams in the browser's history; Back, Forward, `Alt+←/→` — built 15 December |
+| 7 | N.2b: `Shift+U` up and `Shift+M` map, through the held-key test — built 15 December |
 | 8 | N.2b: the zoom transition between levels, and its reduced-motion cross-fade |
-| 9 | N.2b: the "levels below" count on markers, and the peek card |
-| 10 | N.2b: Recent, "you are here", and diagrams not yet seen in the map |
-| 11 | N.2b: Copy link to here, `&d=` and `&b=` in shares and example links |
+| 9 | N.2b: the "levels below" count on markers, and the peek card — built 15 December |
+| 10 | N.2b: Recent and "you are here" (C4 under the crumb) — built 15 December; diagrams not yet seen not built |
+| 11 | N.2b: Copy link to here and `&d=`/`&b=` on shares — built 15 December; example links not built |
 | 12 | N.2b: Take the tour |
 | 13 | N.3: search across the system, `Ctrl/Cmd+K` |
 | 14 | N.3: "Appears in" in the inspector |
