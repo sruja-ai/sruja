@@ -11,6 +11,7 @@ import { diagramsKept } from './diagrams.ts'
  */
 
 export type TourStep = { id: string; name: string; caption: string }
+export type Tour = { steps: TourStep[]; at: number; started: boolean }
 
 /** The tour of the system on show: its top first, then every diagram beneath it, one level at a time. */
 export function tourOf(focusId: string | null): TourStep[] {
@@ -35,7 +36,7 @@ export function offerTourIfNew(): void {
   const steps = tourOf(focus)
   // Only a system with more than one diagram is worth a tour.
   if (steps.length < 2) return
-  useUi.setState({ tour: { steps, at: 0 }, tourOffered: true })
+  useUi.setState({ tour: { steps, at: 0, started: false }, tourOffered: true })
 }
 
 /** Puts the tour away for good: it will not be offered again here. */
@@ -43,10 +44,19 @@ export function putTourAway(): void {
   useUi.setState({ tour: null, tourOffered: true })
 }
 
-/** Steps the tour on to the next diagram, or ends it at the last one. */
+/**
+ * The one button of the tour: the first press opens the diagram it is on; after that each press
+ * steps to the next, or ends the tour at the last one.
+ */
 export function stepTour(): void {
   const tour = useUi.getState().tour
   if (!tour) return
+  if (!tour.started) {
+    useUi.setState({ tour: { ...tour, started: true } })
+    const step = tour.steps[tour.at]
+    if (step) void useDiagrams.getState().open(step.id)
+    return
+  }
   const next = tour.at + 1
   if (next >= tour.steps.length) {
     useUi.setState({ tour: null })

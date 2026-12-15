@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { LEVEL_LABEL } from '../model/levels.ts'
 import { beneathOf, pictureOf } from '../state/peek.ts'
 import { diagramsKept } from '../state/diagrams.ts'
-import { useUi } from '../state/ui.ts'
+import { openFromMarker } from '../state/playback.ts'
 
 /**
  * The peek card (spec 19, N.2b): what lies beneath a marker, without leaving the diagram. It
@@ -39,9 +39,8 @@ export function PeekCard({ opensId, onClose }: { opensId: string; onClose: () =>
         aria-label={`Open "${beneath.name}"`}
         onClick={() => {
           onClose()
-          void useUi.getState().select({ nodes: [] })
-          // Opening is left to the caller's marker click; the picture is the same target.
-          document.dispatchEvent(new CustomEvent('sruja:peek-open', { detail: opensId }))
+          // The picture goes in, the same as the marker under it.
+          openFromMarker(opensId)
         }}
         dangerouslySetInnerHTML={{ __html: picture }}
       />

@@ -1,5 +1,5 @@
 import { useViewportStore } from '@xyflow/react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useDiagrams, diagramsKept } from '../../state/diagrams.ts'
 import { openFromMarker } from '../../state/playback.ts'
 import { isStandIn, standInRef } from '../../model/standIn.ts'
@@ -38,11 +38,12 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
     }
   }, [])
 
+  // How many levels and questions lie beneath this marker (spec 19, N.2b). Worked out once per marker.
+  const beneath = useMemo(() => (opens === undefined ? null : beneathOf(diagramsKept(), opens)), [opens, listing])
+
   if (opens === undefined) return null
 
   const target = listing.find((diagram) => diagram.id === opens)
-  // How many levels and questions lie beneath this marker (spec 19, N.2b).
-  const beneath = opens === undefined ? null : beneathOf(diagramsKept(), opens)
   // A stand-in is drawn in full where it came from; any other block has a diagram that says more about it.
   // When that original is gone, the mark is hollow, as a diagram that is no longer kept is.
   const hollow = !target || (standIn && (originalGone || (ref !== undefined && !target)))
@@ -54,7 +55,17 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
   const questions = beneath && beneath.questions > 0 ? `${beneath.questions} open` : null
 
   return (
-    <span className="opens-marker-wrap">
+    <span
+      className="opens-marker-wrap"
+      onPointerEnter={() => {
+        if (rest.current) clearTimeout(rest.current)
+        rest.current = setTimeout(() => setPeeking(true), PEEK_DELAY)
+      }}
+      onPointerLeave={() => {
+        if (rest.current) clearTimeout(rest.current)
+        setPeeking(false)
+      }}
+    >
       <button
         type="button"
         className={[hollow ? 'opens-marker opens-marker--missing' : 'opens-marker', still && 'opens-marker--still', corner && 'opens-marker--corner', 'nodrag']
@@ -86,14 +97,6 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
           if (rest.current) clearTimeout(rest.current)
           setPeeking(false)
           openFromMarker(id)
-        }}
-        onPointerEnter={() => {
-          if (rest.current) clearTimeout(rest.current)
-          rest.current = setTimeout(() => setPeeking(true), PEEK_DELAY)
-        }}
-        onPointerLeave={() => {
-          if (rest.current) clearTimeout(rest.current)
-          setPeeking(false)
         }}
       >
         <OpensIcon />

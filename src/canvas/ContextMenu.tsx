@@ -8,7 +8,7 @@ import { isGroup } from '../model/groups.ts'
 import { isNote } from '../model/notes.ts'
 import { withFootRoom, FIT_ROOM } from './focus.ts'
 import { copiedInTab } from '../state/copied.ts'
-import { useDiagrams } from '../state/diagrams.ts'
+import { fileIdOf, useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import type { ContextMenu as MenuAt } from '../state/ui.ts'
@@ -193,7 +193,9 @@ async function copyLinkToHere(blockId: string): Promise<void> {
   const { id } = useDiagrams.getState()
   const had = shareOf(id)
   const page = window.location.href
-  const link = linkToHere(page, had ? { id: had.id, key: had.key ?? null } : null, { diagram: id, block: blockId })
+  // The link names the diagram by the id it has in the share's file, which is not the one this
+  // browser gave it when the file was opened.
+  const link = linkToHere(page, had ? { id: had.id, key: had.key ?? null } : null, { diagram: fileIdOf(id), block: blockId })
   if (!link) {
     useUi.getState().toast('info', 'A diagram kept only in this browser has no link anyone else can open. Share it first.')
     useUi.setState({ sharing: true })

@@ -173,6 +173,24 @@ export function recentDiagrams(): string[] {
   return recentOf(read())
 }
 
+/**
+ * Ids a file gave its diagrams, mapped to the new ones this browser gave them when the file was
+ * opened. A link to here names the file's id; opening it maps that to what is kept here.
+ */
+let fileIds = new Map<string, string>()
+function rememberFileIds(map: ReadonlyMap<string, string>): void {
+  fileIds = new Map(map)
+}
+/** The id a diagram has in the file it was opened from, or the id it has here when nothing is known. */
+export function fileIdOf(id: string): string {
+  for (const [fileId, localId] of fileIds) if (localId === id) return fileId
+  return id
+}
+/** The id a file's diagram has in this browser after it was opened. */
+export function localIdOf(fileId: string): string {
+  return fileIds.get(fileId) ?? fileId
+}
+
 function heldRef(diagramId: string, store: StorageLike): FileRef | null {
   const ref = fileOf(diagramId, store)
   if (!ref) return null
@@ -326,8 +344,9 @@ export function createDiagramsState(): DiagramsState {
   }
 
   // A file of one diagram: it is named after the file, without the file's ending.
-  async function importOne(model: Model, source: string): Promise<string> {
+  async function importOne(model: Model, source: string, fileId?: string): Promise<string> {
     await current().importModel(model, source.replace(/\.[^.]+$/, ''))
+    if (fileId) rememberFileIds(new Map([[fileId, current().id]]))
     return `Opened "${source}": ${count(model.nodes.length, 'block')}, ${count(model.edges.length, 'connection')}.`
   }
 
@@ -338,7 +357,8 @@ export function createDiagramsState(): DiagramsState {
   async function importMany(result: Extract<ImportResult, { ok: true }>, filename: string, from = ''): Promise<string> {
     const entries = [{ id: result.id, name: result.name, model: result.model }, ...result.others]
     const asSaved = entries.map((entry) => storedDiagram(entry.model, DEFAULT_VIEWPORT, { id: entry.id, name: entry.name }))
-    const fresh = reidentified(asSaved, new Map(entries.map((entry) => [entry.id, newDiagramId()])))
+    const ids = new Map(entries.map((entry) => [entry.id, newDiagramId()] as const))
+    const fresh = reidentified(asSaved, ids)
     // Stand-ins in the set follow their originals once every diagram has its new id.
     const linked = followedDiagrams(fresh)
     let saved = settled()
@@ -348,6 +368,15 @@ export function createDiagramsState(): DiagramsState {
       saved = upsert(saved, named)
       made.push(named)
     }
+    // A link to here names the diagram by the id it has in the file that was opened, not the new
+    // one this browser gave it (spec 19, N.2b).
+    const byFile = new Map<string, string>()
+    for (const [fileId, newId] of ids) byFile.set(fileId, newId)
+    for (const [index, diagram] of made.entries()) {
+      const entry = linked[index]
+      if (entry) byFile.set(entry.id, diagram.id)
+    }
+    rememberFileIds(byFile)
     const [main] = made
     if (!main) return ''
     await show(main.model, main, saved)
@@ -373,7 +402,7 @@ export function createDiagramsState(): DiagramsState {
       useUi.getState().toast('error', `"${source}" is not a diagram this app can open. Nothing was changed.`, { detail: result.errors.slice(0, 4).join('\n') })
       return null
     }
-    const opened = result.others.length === 0 ? await importOne(result.model, source) : await importMany(result, source)
+    const opened = result.others.length === 0 ? await importOne(result.model, source, result.id) : await importMany(result, source)
     tellOpened(source, opened, result)
     return current().id
   }
@@ -459,6 +488,9 @@ export function createDiagramsState(): DiagramsState {
     adopt: (start) => {
       const file = linkedFileFor(read(), start.id, storage())?.ref ?? null
       useDiagrams.setState({ ...start, trail: start.trail ?? [], missingOriginals: [], file })
+      // The diagram the page starts on is the first entry of the browser's history, so Back from the
+      // first move lands on it (spec 19, N.2b).
+      remember({ id: start.id, trail: start.trail ?? [], pick: null })
       // Preload Google's scripts once at start-up when the open diagram is on Drive so Ctrl+S can sign in cleanly.
       if (file?.provider === 'drive' && providerOf('drive')?.available()) warmDrive()
     },

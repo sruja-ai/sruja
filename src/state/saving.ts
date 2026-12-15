@@ -32,7 +32,10 @@ export function saveOpen(latest: { model: Model; viewport: Viewport | null; pref
   keepUndo(id, useDiagram.getState().history)
   const current = storedDiagram(latest.model, latest.viewport ?? DEFAULT_VIEWPORT, { id, name })
   const kept = loadSaved(storage).saved
-  const base: Saved = kept ? { ...kept, open: id, prefs: latest.prefs } : { version: 2, open: id, prefs: latest.prefs, diagrams: [] }
+  // The UI's preferences never carry the recent list or the diagrams seen: those are kept with the
+  // save and must not be thrown away every time the diagram is written (spec 19, N.2b).
+  const prefs = { ...kept?.prefs, ...latest.prefs, recentDiagrams: kept?.prefs?.recentDiagrams, seenDiagrams: kept?.prefs?.seenDiagrams ?? latest.prefs.seenDiagrams }
+  const base: Saved = kept ? { ...kept, open: id, prefs } : { version: 2, open: id, prefs, diagrams: [] }
   const saved = upsert(base, current)
 
   const ui = useUi.getState()

@@ -66,8 +66,9 @@ export function topOf(diagrams: readonly StoredDiagram[], id: string): string {
     const every = parentsOf(at)
     if (every.length === 0) return at
     const next = every.find((parent) => !seen.has(parent))
-    // Everything that opens this one has been seen: a cycle with no top. The diagram asked for stands at its head.
-    if (next === undefined) return id
+    // Everything that opens this one has been seen: a cycle with no top. The first of them in the
+    // list stands at its head, so the same cycle always hangs off the same diagram.
+    if (next === undefined) return [...every].sort()[0] ?? id
     seen.add(next)
     at = next
   }
@@ -79,12 +80,13 @@ export function topOf(diagrams: readonly StoredDiagram[], id: string): string {
  */
 export function systemsOf(diagrams: readonly StoredDiagram[]): { top: StoredDiagram; members: StoredDiagram[] }[] {
   const byId = new Map(diagrams.map((diagram) => [diagram.id, diagram]))
+  // A diagram that opens another, and is opened by it, hangs off whichever is asked for first unless
+  // one canonical top is chosen for the cycle. Members are claimed so a diagram is listed once.
   const claimed = new Set<string>()
   const groups: { top: StoredDiagram; members: StoredDiagram[] }[] = []
   for (const diagram of diagrams) {
+    if (claimed.has(diagram.id)) continue
     const topId = topOf(diagrams, diagram.id)
-    if (claimed.has(topId)) continue
-    claimed.add(topId)
     const top = byId.get(topId)
     if (!top) continue
     const seen = new Set<string>()
@@ -98,14 +100,22 @@ export function systemsOf(diagrams: readonly StoredDiagram[]): { top: StoredDiag
       for (const node of one.model.nodes) if (node.opens !== undefined) walk(node.opens)
     }
     walk(topId)
+    // A group whose diagrams are already listed is left out, so nothing appears twice.
+    if (members.every((one) => claimed.has(one.id))) continue
+    for (const one of members) claimed.add(one.id)
     groups.push({ top, members })
   }
   return groups
 }
 
-/** Open questions of a diagram: what the rules ask that has not been put aside. */
+/** Open questions of a diagram: what the rules ask that has not been put aside. Cached by model. */
+const asked = new WeakMap<Model, number>()
 export function openQuestionsOf(model: Model, packs: readonly PackManifest[]): number {
-  return mergeFindings(runRules(model, packs)).length
+  const was = asked.get(model)
+  if (was !== undefined) return was
+  const now = mergeFindings(runRules(model, packs)).length
+  asked.set(model, now)
+  return now
 }
 
 /** The facts a map row shows, worked out from one diagram. */

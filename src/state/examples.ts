@@ -11,7 +11,7 @@ import { packRegistry } from '../packs/registry.ts'
 import { core } from '../packs/core/manifest.ts'
 import type { Offered } from '../packs/resolve.ts'
 import type { Example, PackManifest } from '../packs/types.ts'
-import { useDiagrams } from './diagrams.ts'
+import { localIdOf, useDiagrams } from './diagrams.ts'
 import { useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
 
@@ -200,10 +200,12 @@ export async function openExampleLink(link: ExampleLink, { asked = false, confir
   // The link may name one diagram of the example and one block on it (`&d=`, `&b=`): land there, or at the top with a
   // short message when they are not in the file (spec 19, N.2b).
   if (link.diagram !== undefined && (where === 'in place' || where === 'new')) {
-    const wanted = useDiagrams.getState().listing.find((one) => one.id === link.diagram || one.name === link.diagram)
-    const id = wanted?.id
-    if (id) {
-      await useDiagrams.getState().open(id)
+    // `d` is the diagram's id in the file; opening gives it a new one. Never match by name: the
+    // person's own diagram may share it.
+    const id = localIdOf(link.diagram)
+    const wanted = useDiagrams.getState().listing.find((one) => one.id === id)
+    if (wanted) {
+      if (id !== useDiagrams.getState().id) await useDiagrams.getState().open(id)
       if (link.block) {
         const model = useDiagram.getState().model
         if (model.nodes.some((node) => node.id === link.block)) useUi.getState().select({ nodes: [link.block] })

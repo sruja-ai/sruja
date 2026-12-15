@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, Map as MapIcon } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { LEVEL_LABEL } from '../model/levels.ts'
 import { factsOf, systemMapOf } from '../io/systemMap.ts'
@@ -28,12 +28,14 @@ export function MapPanel({ diagrams: given, focus: givenFocus }: { diagrams?: re
   const [cursor, setCursor] = useState<string | null>(null)
 
   // The tree is read from what is kept: `opens` is on the models, and each one is asked with the packs it runs with.
-  // With diagrams given (as in a test), they are used as they are; otherwise the one on screen is asked live,
-  // so its count matches the review and a change of `opens` reaches the map at once.
-  const diagrams = given ?? diagramsWithLive(openId, open, diagramsKept())
-  const focus = givenFocus !== undefined ? givenFocus : openId
-  const facts = (diagram: StoredDiagram) => factsOf(diagram, packsOf)
-  const map = systemMapOf(diagrams, focus, facts)
+  // With diagrams given (as in a test), they are used as they are. The map is worked out once per change of
+  // what is kept or of the diagram on screen, so every keypress does not run the rules over the whole system.
+  const map = useMemo(() => {
+    const diagrams = given ?? diagramsWithLive(openId, open, diagramsKept())
+    const focus = givenFocus !== undefined ? givenFocus : openId
+    const facts = (diagram: StoredDiagram) => factsOf(diagram, packsOf)
+    return systemMapOf(diagrams, focus, facts)
+  }, [given, givenFocus, openId, open, listing])
   void listing
 
   // The last five diagrams of this system that were on show, newest first (spec 19, N.2b).

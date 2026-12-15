@@ -1,6 +1,6 @@
 import { Play, X } from 'lucide-react'
 import { LEVEL_LABEL } from '../model/levels.ts'
-import { putTourAway, stepTour, tourHere } from '../state/tour.ts'
+import { putTourAway, stepTour } from '../state/tour.ts'
 import { useUi } from '../state/ui.ts'
 
 /**
@@ -18,9 +18,9 @@ export function TourBar() {
 
   return (
     <aside className="tour-bar" aria-label="Tour of this system">
-      <button type="button" className="tour-bar__play" onClick={() => void (tour.at === 0 ? tourHere() : stepTour())}>
+      <button type="button" className="tour-bar__play" onClick={() => stepTour()}>
         <Play size={14} aria-hidden="true" />
-        {tour.at === 0 ? 'Take the tour' : last ? 'Last one' : 'Next'}
+        {!tour.started ? 'Take the tour' : last ? 'Last one' : 'Next'}
       </button>
       <p className="tour-bar__caption">
         <span className="tour-bar__name">{step.name}</span>
