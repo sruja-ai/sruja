@@ -4,7 +4,7 @@ import type { Saved, StorageLike, StoredDiagram } from '../io/storage.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import type { Flow, Step } from '../model/types.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
-import { enterDiagram, goToStep, leaveDiagram, openFromMarker, openSearchHit, openSelected, present, recordBackUp, recordBlock, recordDraftStep, stageOf, stageWhileAway, stepPresentation, stopPresenting, stopRecording } from './playback.ts'
+import { enterDiagram, goToStep, leaveDiagram, openFromMarker, openSearchHit, openSelected, peekSelected, present, recordBackUp, recordBlock, recordDraftStep, stageOf, stageWhileAway, stepPresentation, stopPresenting, stopRecording } from './playback.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
 
@@ -421,6 +421,27 @@ describe('the O key', () => {
     await diagrams().back()
     useUi.getState().select({ nodes: ['svc1', 'db1'] })
     expect(openSelected()).toBe(false)
+  })
+})
+
+describe('the Space key with a block selected', () => {
+  it('shows the peek of the diagram the one selected block opens, and says so only when it did', async () => {
+    await useDiagram.getState().open(withFlow())
+    useUi.getState().select({ nodes: ['svc1'] })
+
+    expect(peekSelected()).toBe(true)
+    expect(useUi.getState().peekBlock).toBe('svc1')
+    // The peek is not the open: the lake is still the diagram on screen.
+    expect(diagrams().name).toBe('Lake')
+
+    // Nothing selected, a block with no marker, or several: nothing shows, and the key is left to the pan.
+    useUi.setState({ peekBlock: null })
+    useUi.getState().select({})
+    expect(peekSelected()).toBe(false)
+    useUi.getState().select({ nodes: ['db1'] })
+    expect(peekSelected()).toBe(false)
+    useUi.getState().select({ nodes: ['svc1', 'db1'] })
+    expect(peekSelected()).toBe(false)
   })
 })
 

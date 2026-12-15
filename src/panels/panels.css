@@ -2945,7 +2945,8 @@ select.text-input {
 }
 
 .peek-card__level,
-.peek-card__meta {
+.peek-card__meta,
+.peek-card__owner {
   margin: 0;
   font-size: var(--text-xs);
   color: var(--ink-500);

@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest'
+
+/*
+ * The card on a marker comes three ways — a rest of the pointer, the Space key and a long press on a touch — and none
+ * of them can be pressed in a page that is drawn once. So the wiring is read from the source, as the canvas's other
+ * chrome is: the three ways must reach the same show, and a long press must never open the diagram a tap would.
+ */
+
+// Read at build time, so this test needs nothing from the file system.
+const [marker] = Object.values(import.meta.glob<string>('./OpensMarker.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+describe('the card on a marker', () => {
+  it('shows through one door, whatever way asked for it: a rest of the pointer and the Space key', () => {
+    // The single show, held by the store, so one card at a time is the store's own keeping.
+    expect(marker).toMatch(/const showPeek = useCallback\(\(\) => useUi\.getState\(\)\.restOnMarker\(id\), \[id\]\)/)
+    expect(marker).toMatch(/useUi\(\(state\) => state\.peekBlock === id\)/)
+    // A rest of the pointer, after the 400 ms.
+    expect(marker).toMatch(/setTimeout\(showPeek, PEEK_DELAY\)/)
+    // The Space key on the marker the keys reached, kept from acting as the button it is.
+    expect(marker).toMatch(/if \(event\.key === ' '\) \{\s*event\.preventDefault\(\)\s*event\.stopPropagation\(\)\s*showPeek\(\)/)
+  })
+
+  it('a touch that holds the marker for a moment shows the card, and a move or a lift before it cancels', () => {
+    expect(marker).toMatch(/press\.current = setTimeout\(\(\) => \{\s*longPressed\.current = true\s*showPeek\(\)\s*\}, LONG_PRESS\)/)
+    expect(marker).toMatch(/onPointerMove=\{\(\) => \{\s*if \(press\.current\) clearTimeout\(press\.current\)\s*\}\}/)
+    expect(marker).toMatch(/onPointerUp=\{\(event\) => \{\s*if \(press\.current\) clearTimeout\(press\.current\)/)
+    expect(marker).toMatch(/onPointerCancel=\{\(\) => \{\s*if \(press\.current\) clearTimeout\(press\.current\)\s*\}\}/)
+  })
+
+  it('the long press does not open the diagram: its lift is not a tap', () => {
+    expect(marker).toMatch(/if \(longPressed\.current\) \{\s*longPressed\.current = false\s*return\s*\}\s*openFromMarker\(id\)/)
+  })
+
+  it('a press away from the marker closes the card, as moving away does for the pointer', () => {
+    expect(marker).toMatch(/document\.addEventListener\('pointerdown', onAway, true\)/)
+    expect(marker).toMatch(/!wrap\.current\.contains\(event\.target\)\) closePeek\(\)/)
+  })
+
+  it('the marker is reached by the keys: in the tab order, named for its block and the diagram it opens', () => {
+    expect(marker).toMatch(/tabIndex=\{0\}/)
+    expect(marker).toMatch(/node\?\.name \?\? id\}" opens the diagram "\$\{target\.name\}"/)
+  })
+})

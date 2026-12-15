@@ -1,5 +1,5 @@
 import { useViewportStore } from '@xyflow/react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useDiagrams, diagramsKept } from '../../state/diagrams.ts'
 import { openFromMarker } from '../../state/playback.ts'
 import { isStandIn, standInRef } from '../../model/standIn.ts'
@@ -8,7 +8,7 @@ import { useDiagram } from '../../state/store.ts'
 import { useUi } from '../../state/ui.ts'
 import { OpensIcon } from '../icons.tsx'
 import { markScale } from '../markSize.ts'
-import { PeekCard, PEEK_DELAY } from '../../panels/PeekCard.tsx'
+import { PeekCard, PEEK_DELAY, LONG_PRESS } from '../../panels/PeekCard.tsx'
 
 /**
  * The mark on a block or a group that opens another diagram. It says so at a glance, and a click
@@ -16,7 +16,9 @@ import { PeekCard, PEEK_DELAY } from '../../panels/PeekCard.tsx'
  * meant to go. On a block it hangs on the bottom corner, so it takes no room from the words; and
  * it is never drawn smaller than it can be made out, however far out the canvas is zoomed. While
  * the talk is in another diagram, only one on the way back does anything: any other is drawn quiet.
- * It also says how many levels lie beneath, and a rest of the pointer shows what is there (N.2b).
+ * It also says how many levels lie beneath; and what is there shows in a card, whether the pointer
+ * rests on the marker, Space is pressed with the block selected, or a touch holds the marker still
+ * (N.2b). The marker is reached by the keys, so the Space way is open to a keyboard alone.
  */
 export function OpensMarker({ id, corner = false }: { id: string; corner?: boolean }) {
   const node = useDiagram((state) => state.model.nodes.find((candidate) => candidate.id === id))
@@ -29,19 +31,39 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
   const originalGone = (missingOriginals ?? []).includes(id)
   const away = useUi((state) => state.presenting?.away ?? null)
   const zoom = useViewportStore((state) => state.transform[2])
-  const [peeking, setPeeking] = useState(false)
+  // One card at a time is the store's own keeping: whatever way asked for it, the same slot answers.
+  const peeking = useUi((state) => state.peekBlock === id)
+  const wrap = useRef<HTMLSpanElement>(null)
   const rest = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const press = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // A long press asked for the card, so the lift that follows must not open the diagram as a tap would.
+  const longPressed = useRef(false)
+  // The one show every way in goes through — a rest of the pointer, the Space key, the long press.
+  const showPeek = useCallback(() => useUi.getState().restOnMarker(id), [id])
   // Stable, so the peek card is not remounted (and does not steal focus) on every redraw of the marker.
   const closePeek = useCallback(() => {
     if (rest.current) clearTimeout(rest.current)
-    setPeeking(false)
-  }, [])
+    if (press.current) clearTimeout(press.current)
+    useUi.getState().leaveMarker(id)
+  }, [id])
 
   useEffect(() => {
     return () => {
       if (rest.current) clearTimeout(rest.current)
+      if (press.current) clearTimeout(press.current)
+      useUi.getState().leaveMarker(id)
     }
-  }, [])
+  }, [id])
+
+  // A press away from the marker closes the card, as moving away does for the pointer's.
+  useEffect(() => {
+    if (!peeking) return
+    const onAway = (event: PointerEvent) => {
+      if (event.target instanceof Element && wrap.current && !wrap.current.contains(event.target)) closePeek()
+    }
+    document.addEventListener('pointerdown', onAway, true)
+    return () => document.removeEventListener('pointerdown', onAway, true)
+  }, [peeking, closePeek])
 
   // How many levels and questions lie beneath this marker (spec 19, N.2b). Worked out once per marker.
   const beneath = useMemo(() => (opens === undefined ? null : beneathOf(diagramsKept(), opens)), [opens, listing])
@@ -62,25 +84,31 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
   return (
     <span
       className="opens-marker-wrap"
+      ref={wrap}
       onPointerEnter={() => {
         if (rest.current) clearTimeout(rest.current)
-        rest.current = setTimeout(() => setPeeking(true), PEEK_DELAY)
+        rest.current = setTimeout(showPeek, PEEK_DELAY)
       }}
-      onPointerLeave={closePeek}
+      onPointerLeave={(event) => {
+        // A touch leaves as it lifts, which must not take the long press's card away; its rest is
+        // already over. Only a pointer that hovers closes by leaving.
+        if (event.pointerType === 'mouse') closePeek()
+      }}
     >
       <button
         type="button"
         className={[hollow ? 'opens-marker opens-marker--missing' : 'opens-marker', still && 'opens-marker--still', corner && 'opens-marker--corner', 'nodrag']
           .filter(Boolean)
           .join(' ')}
+        tabIndex={0}
         aria-label={
           !target
             ? 'The diagram this opens is not in this browser'
             : standIn
               ? originalGone
                 ? `The block this stands for is no longer in "${target.name}"`
-                : `Go to the diagram where this is drawn in full, "${target.name}"`
-              : `Open the diagram "${target.name}"`
+                : `Go to the diagram where "${node?.name ?? id}" is drawn in full, "${target.name}"`
+              : `"${node?.name ?? id}" opens the diagram "${target.name}"`
         }
         // Drawn about its middle, so it stays on the corner however much it is enlarged.
         style={corner ? { transform: `scale(${markScale(zoom)})` } : undefined}
@@ -93,10 +121,43 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
                 ? `The block this stands for is no longer drawn in full in "${target.name}". The name shown is the last one it had.`
                 : [said, levels, questions].filter(Boolean).join(' · ')
         }
+        // A touch that holds the marker still asks for the card; a move or a lift before it has shown cancels it.
+        onPointerDown={() => {
+          longPressed.current = false
+          if (press.current) clearTimeout(press.current)
+          press.current = setTimeout(() => {
+            longPressed.current = true
+            showPeek()
+          }, LONG_PRESS)
+        }}
+        onPointerMove={() => {
+          if (press.current) clearTimeout(press.current)
+        }}
+        onPointerCancel={() => {
+          if (press.current) clearTimeout(press.current)
+        }}
+        onPointerUp={(event) => {
+          if (press.current) clearTimeout(press.current)
+          // A touch's rest is over once it lifts; a mouse that lifted stays where it is, and may rest on.
+          if (event.pointerType !== 'mouse' && rest.current) clearTimeout(rest.current)
+        }}
+        onKeyDown={(event) => {
+          // Space on the marker the keys reached shows the card, as a rest of the pointer does; Enter alone opens.
+          if (event.key === ' ') {
+            event.preventDefault()
+            event.stopPropagation()
+            showPeek()
+          }
+        }}
         // The block under it must not also take the click.
         onClick={(event) => {
           event.stopPropagation()
           closePeek()
+          // The long press asked for the card, not for the diagram: its lift must not open it the way a tap would.
+          if (longPressed.current) {
+            longPressed.current = false
+            return
+          }
           openFromMarker(id)
         }}
       >

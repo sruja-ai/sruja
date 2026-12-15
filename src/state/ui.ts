@@ -224,6 +224,8 @@ export type UiState = {
   reviewFocus: ReviewFocus | null
   /** The badge the pointer rests on or the keys hold, for its questions to be listed beside it. */
   questionTip: BadgeHover | null
+  /** The block whose marker's card is showing, from a rest of the pointer, the Space key or a long press. One at a time. */
+  peekBlock: string | null
   toasts: Toast[]
   /** The ids of the challenges that were cleared, in the order they were. */
   cleared: string[]
@@ -306,6 +308,10 @@ export type UiState = {
   restOnBadge: (target: string, anchor: Element) => void
   /** Ends that list: the pointer has left the badge, or the keys have moved on. The list of another badge is left alone. */
   leaveBadge: (target: string) => void
+  /** The card of a marker shows: the pointer has come to rest on it, or its block's Space key or a long press asked. */
+  restOnMarker: (block: string) => void
+  /** Ends that card: the pointer has left, or Esc, a press away or the marker itself closed it. Another marker's card is left alone. */
+  leaveMarker: (block: string) => void
   /**
    * Shows the review at what a badge on the canvas is about, as `showReview` shows it, and picks that block or connection
    * out with the tab kept. The cards it stands for are opened and marked.
@@ -383,6 +389,7 @@ export const useUi = create<UiState>()((set, get) => ({
   reviewOpen: [],
   reviewFocus: null,
   questionTip: null,
+  peekBlock: null,
   toasts: [],
   cleared: [],
 
@@ -479,6 +486,8 @@ export const useUi = create<UiState>()((set, get) => ({
   setReviewFocus: (reviewFocus) => set({ reviewFocus }),
   restOnBadge: (target, anchor) => set({ questionTip: { target, anchor } }),
   leaveBadge: (target) => set((state) => ({ questionTip: state.questionTip?.target === target ? null : state.questionTip })),
+  restOnMarker: (peekBlock) => set({ peekBlock }),
+  leaveMarker: (block) => set((state) => ({ peekBlock: state.peekBlock === block ? null : state.peekBlock })),
   showQuestions: (target, keys, byKeys = false) =>
     set((state) => ({
       panelOpen: true,
