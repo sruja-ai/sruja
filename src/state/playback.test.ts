@@ -34,9 +34,9 @@ beforeEach(() => {
   storage = fakeStorage()
   useDiagramStorage(storage)
   useUi.setState({ presenting: null, flowId: null, stepId: null, recording: false, toasts: [] })
-  const lake: StoredDiagram = { id: 'lake', name: 'Lake', model: withFlow(), viewport: { x: 100, y: 50, zoom: 0.8 }, savedAt: 1 }
-  const detail: StoredDiagram = { id: 'detail', name: 'Ingestion detail', model: model([node('cache1', 'cache')]), viewport: DEFAULT_VIEWPORT, savedAt: 2 }
-  const saved: Saved = { version: 2, open: 'lake', prefs: {}, diagrams: [lake, detail] }
+  const lake: StoredDiagram = { id: 'lake', name: 'Lake', model: withFlow(), viewport: { x: 100, y: 50, zoom: 0.8 }, savedAt: 1, systemId: '', parent: null }
+  const detail: StoredDiagram = { id: 'detail', name: 'Ingestion detail', model: model([node('cache1', 'cache')]), viewport: DEFAULT_VIEWPORT, savedAt: 2, systemId: '', parent: null }
+  const saved: Saved = { version: 3, open: 'lake', prefs: {}, diagrams: [lake, detail], systems: {} }
   saveSaved(saved, storage)
   useDiagrams.setState(createDiagramsState(), true)
   useDiagrams.setState({ id: 'lake', name: 'Lake', viewport: lake.viewport, listing: saved.diagrams.map(({ id, name, savedAt }) => ({ id, name, savedAt })) })
@@ -273,6 +273,8 @@ describe('the marker of a block that opens another diagram', () => {
             model: model([node('deep1', 'queue'), { ...node('back1', 'service'), opens: 'lake' }], [], [], [{ id: 'core', version: '1.0.0' }]),
             viewport: DEFAULT_VIEWPORT,
             savedAt: 3,
+            systemId: '',
+            parent: null,
           },
         ],
       },
@@ -402,7 +404,7 @@ async function detailOpeningOthers(): Promise<void> {
   const saved = loadSaved(storage).saved
   if (!saved) throw new Error('Nothing was saved.')
   const modelWithLinks = model([{ ...node('cache1', 'cache'), opens: 'lake' }, { ...node('spare', 'cache'), opens: 'elsewhere' }])
-  saveSaved({ ...saved, diagrams: [...saved.diagrams.map((diagram) => (diagram.id === 'detail' ? { ...diagram, model: modelWithLinks } : diagram)), { id: 'elsewhere', name: 'Elsewhere', model: model([]), viewport: DEFAULT_VIEWPORT, savedAt: 3 }] }, storage)
+  saveSaved({ ...saved, diagrams: [...saved.diagrams.map((diagram) => (diagram.id === 'detail' ? { ...diagram, model: modelWithLinks } : diagram)), { id: 'elsewhere', name: 'Elsewhere', model: model([]), viewport: DEFAULT_VIEWPORT, savedAt: 3, systemId: '', parent: null }] }, storage)
 }
 
 describe('the O key', () => {
@@ -574,6 +576,8 @@ describe('multi-level steps during preview and presentation', () => {
       model: model([node('db1', 'database'), node('svc', 'service')], [edge('svc', 'db1')]),
       viewport: DEFAULT_VIEWPORT,
       savedAt: 2,
+      systemId: '',
+      parent: null,
     }
     const homeModel: ReturnType<typeof model> = {
       ...model([{ ...node('svc1', 'service'), opens: 'detail' }, node('db1', 'database')]),
@@ -590,8 +594,8 @@ describe('multi-level steps during preview and presentation', () => {
         },
       ],
     }
-    const home = { id: 'lake', name: 'Lake', model: homeModel, viewport: DEFAULT_VIEWPORT, savedAt: 1 }
-    saveSaved({ version: 2, open: 'lake', prefs: {}, diagrams: [home, child] }, storage)
+    const home = { id: 'lake', name: 'Lake', model: homeModel, viewport: DEFAULT_VIEWPORT, savedAt: 1, systemId: '', parent: null }
+    saveSaved({ version: 3, open: 'lake', prefs: {}, diagrams: [home, child], systems: {} }, storage)
     await useDiagram.getState().open(homeModel)
     useDiagrams.getState().adopt({ id: 'lake', name: 'Lake', viewport: null, listing: [{ id: 'lake', name: 'Lake', savedAt: 1 }, { id: 'detail', name: 'Detail', savedAt: 2 }] })
 

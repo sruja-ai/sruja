@@ -167,7 +167,7 @@ describe('a file that holds several diagrams', () => {
 
 describe('diagramFilename', () => {
   it('writes one diagram on its own, as it always was, and several together with their names', () => {
-    const one: StoredDiagram[] = [{ id: 'd1', name: 'Orders', model: { version: 1, nodes: [node('svc1', 'service')], edges: [], layout: {}, dismissed: [], packs: [] }, viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 1 }]
+    const one: StoredDiagram[] = [{ id: 'd1', name: 'Orders', model: { version: 1, nodes: [node('svc1', 'service')], edges: [], layout: {}, dismissed: [], packs: [] }, viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 1, systemId: '', parent: null }]
     expect(bundleText(one)).toBe(`${JSON.stringify(one[0]!.model, null, 2)}\n`)
 
     const two = [...one, { ...one[0]!, id: 'd2', name: 'Orders detail' }]

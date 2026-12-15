@@ -128,8 +128,8 @@ describe('the counts the browser holds', () => {
     observeModel('d1', oneInstance(), [core])
     observeModel('d1', twoInstances(), [core])
     const diagrams = [
-      { id: 'd1', name: 'Orders', model: twoInstances(), viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 1 },
-      { id: 'd2', name: 'Empty', model: model([]), viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 2 },
+      { id: 'd1', name: 'Orders', model: twoInstances(), viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 1, systemId: '', parent: null },
+      { id: 'd2', name: 'Empty', model: model([]), viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 2, systemId: '', parent: null },
     ]
 
     const said = reviewStatsOf(diagrams, () => [core])
@@ -148,7 +148,7 @@ describe('the counts the browser holds', () => {
   it('offers the counts as a file, and sends nothing anywhere', async () => {
     // Handing a file over needs a browser, so the row is held to calling the one action that does it.
     const give = vi.spyOn(importExport, 'downloadBlob').mockImplementation(() => undefined)
-    const diagrams = [{ id: 'd1', name: 'Orders', model: twoInstances(), viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 1 }]
+    const diagrams = [{ id: 'd1', name: 'Orders', model: twoInstances(), viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 1, systemId: '', parent: null }]
 
     downloadReviewStats(diagrams, () => [core])
 

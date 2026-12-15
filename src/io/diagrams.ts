@@ -42,6 +42,9 @@ export function duplicated(saved: Saved, id: string, newId = newDiagramId()): { 
     model: original?.model ?? { version: 1, nodes: [], edges: [], layout: {}, dismissed: [], packs: [] },
     viewport: original?.viewport ?? DEFAULT_VIEWPORT,
     savedAt: Date.now(),
+    // A copy belongs to no system and no block yet; what duplicating means in a tree is decided with the store.
+    systemId: '',
+    parent: null,
   }
   return { saved: upsert(saved, copy), copy }
 }
@@ -63,7 +66,7 @@ export function viewToShow(diagram: StoredDiagram): Viewport | null {
 
 /** What is on screen, ready to be kept. A view that was never set is the default one. */
 export function storedDiagram(model: Model, viewport: Viewport | null, identity: { id: string; name: string }, savedAt = Date.now()): StoredDiagram {
-  return { id: identity.id, name: identity.name, model, viewport: viewport ?? DEFAULT_VIEWPORT, savedAt }
+  return { id: identity.id, name: identity.name, model, viewport: viewport ?? DEFAULT_VIEWPORT, savedAt, systemId: '', parent: null }
 }
 
 /** The name asked for, with " (2)", " (3)" and so on added until no other diagram has it. */

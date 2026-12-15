@@ -1,18 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { factsOf, openQuestionsOf, systemDiagrams, systemsOf, systemMapOf, topOf } from './systemMap.ts'
 import type { StoredDiagram } from './storage.ts'
-import { DEFAULT_VIEWPORT } from './storage.ts'
 import { core } from '../packs/core/manifest.ts'
-import { model, node } from '../testing/fixtures.ts'
+import { model, node, stored } from '../testing/fixtures.ts'
 import type { Model } from '../model/types.ts'
 
-const diagram = (id: string, name: string, nodes: Model['nodes'], level?: Model['level']): StoredDiagram => ({
-  id,
-  name,
-  model: level === undefined ? model(nodes) : { ...model(nodes), level },
-  viewport: DEFAULT_VIEWPORT,
-  savedAt: 1,
-})
+const diagram = (id: string, name: string, nodes: Model['nodes'], level?: Model['level']): StoredDiagram =>
+  stored(id, name, nodes, { model: level === undefined ? model(nodes) : { ...model(nodes), level } })
 
 const facts = () => ({ name: '', level: undefined, questions: 0 })
 const named = (d: StoredDiagram) => ({ name: d.name, level: d.model.level, questions: 0 })

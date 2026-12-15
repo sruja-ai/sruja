@@ -29,8 +29,10 @@ function keepHome(): void {
     },
     viewport: DEFAULT_VIEWPORT,
     savedAt: 1,
+    systemId: '',
+    parent: null,
   }
-  saveSaved({ version: 2, open: 'child', prefs: {}, diagrams: [home] }, storage)
+  saveSaved({ version: 3, open: 'child', prefs: {}, diagrams: [home], systems: {} }, storage)
 }
 
 /** Under a scenario, the way to see it as a sequence (spec 12): a sheet of lifelines, read from the steps. */

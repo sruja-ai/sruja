@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { model, node } from '../testing/fixtures.ts'
+import { model, node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
 import {
   DEFAULT_VIEWPORT,
   PREVIOUS_KEY,
@@ -15,7 +15,7 @@ import {
   serializeSaved,
   stashUnreadable,
 } from './storage.ts'
-import type { Saved, StorageLike, StoredDiagram } from './storage.ts'
+import type { Saved, StorageLike } from './storage.ts'
 import { refusePageStorage } from '../testing/pageStorage.ts'
 
 /** A stand-in for the browser's local storage. */
@@ -28,15 +28,37 @@ function memory(): StorageLike {
   }
 }
 
-const orders: StoredDiagram = { id: 'd1', name: 'Orders', model: model([node('svc1', 'service')]), viewport: { x: 120, y: -40, zoom: 0.75 }, savedAt: 10 }
-const lake: StoredDiagram = { id: 'd2', name: 'Data lake', model: model([node('db1', 'database')]), viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 20 }
-const saved: Saved = { version: 2, open: 'd2', prefs: { theme: 'light', paletteOpen: false }, diagrams: [orders, lake] }
+const orders = stored('d1', 'Orders', [node('svc1', 'service')], { viewport: { x: 120, y: -40, zoom: 0.75 }, savedAt: 10 })
+const lake = stored('d2', 'Data lake', [node('db1', 'database')], { viewport: DEFAULT_VIEWPORT, savedAt: 20 })
+const saved: Saved = savedWith([orders, lake], { open: 'd2', prefs: { theme: 'light', paletteOpen: false } })
 
 /** What an earlier release kept everything under, before the app was called Sruja. */
 const EARLIER = 'architecture-review-companion'
 
 /** The same diagrams with nothing in them, as a page that went wrong once wrote. */
 const emptied: Saved = { ...saved, diagrams: saved.diagrams.map((diagram) => ({ ...diagram, model: model() })) }
+
+describe('systems', () => {
+  it('round-trips the systems and where each diagram sits in its system', () => {
+    const systems = { s1: systemRecord('s1', 'Orders system', 'top') }
+    const top = stored('top', 'Orders system', [node('api', 'service')], { systemId: 's1' })
+    const inside = stored('leaf', 'Orders API, inside', [node('store', 'database')], {
+      systemId: 's1',
+      parent: { diagramId: 'top', blockId: 'api' },
+    })
+    const kept = savedWith([top, inside], { systems, open: 'leaf' })
+
+    const storage = memory()
+    saveSaved(kept, storage)
+    const read = loadSaved(storage).saved
+
+    expect(read?.version).toBe(3)
+    expect(Object.keys(read?.systems ?? {})).toEqual(['s1'])
+    expect(read?.diagrams.map((diagram) => diagram.id)).toEqual(['top', 'leaf'])
+    expect(read?.diagrams[1]?.parent).toEqual({ diagramId: 'top', blockId: 'api' })
+    expect(read).toEqual(kept)
+  })
+})
 
 describe('saved diagrams', () => {
   it('round-trips every diagram with its view, which one is open, and the preferences', () => {
@@ -106,7 +128,7 @@ describe('saved diagrams', () => {
 
   it('keeps what it writes compact, since the browser holds only so much', () => {
     const text = serializeSaved(saved)
-    expect(text).toContain('"version":2')
+    expect(text).toContain('"version":3')
     expect(text).toContain('"name":"Orders"')
   })
 })

@@ -1,18 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { systemDiagrams } from './systemMap.ts'
 import { appearsIn, searchSystem } from './systemSearch.ts'
-import { DEFAULT_VIEWPORT } from './storage.ts'
 import type { StoredDiagram } from './storage.ts'
 import { diagramsWithLive } from '../state/diagrams.ts'
-import { model, node } from '../testing/fixtures.ts'
+import { model, node, stored } from '../testing/fixtures.ts'
 
-const diagram = (id: string, name: string, nodes: ReturnType<typeof model>['nodes'], level?: 'system-context' | 'containers' | 'components'): StoredDiagram => ({
-  id,
-  name,
-  model: level === undefined ? model(nodes) : { ...model(nodes), level },
-  viewport: DEFAULT_VIEWPORT,
-  savedAt: 1,
-})
+const diagram = (id: string, name: string, nodes: ReturnType<typeof model>['nodes'], level?: 'system-context' | 'containers' | 'components'): StoredDiagram =>
+  stored(id, name, nodes, { model: level === undefined ? model(nodes) : { ...model(nodes), level } })
 
 describe('search the whole system', () => {
   const system = [

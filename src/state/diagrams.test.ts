@@ -213,10 +213,10 @@ describe('the diagrams kept in this browser', () => {
 describe('a block that opens another diagram', () => {
   /* A lake whose collector opens a detail diagram. In the detail, one block opens the lake back and another opens a deeper diagram. */
   const linked = async () => {
-    const lake: StoredDiagram = { id: 'lake', name: 'Lake', model: model([{ ...node('svc1', 'service'), opens: 'detail' }]), viewport: { x: 100, y: 50, zoom: 0.8 }, savedAt: 1 }
-    const detail: StoredDiagram = { id: 'detail', name: 'Detail', model: model([{ ...node('svc2', 'service'), opens: 'lake' }, { ...node('svc3', 'service'), opens: 'deeper' }]), viewport: { x: 7, y: 8, zoom: 0.9 }, savedAt: 2 }
-    const deeper: StoredDiagram = { id: 'deeper', name: 'Deeper', model: model([node('cache1', 'cache')]), viewport: DEFAULT_VIEWPORT, savedAt: 3 }
-    const saved: Saved = { version: 2, open: 'lake', prefs: {}, diagrams: [lake, detail, deeper] }
+    const lake: StoredDiagram = { id: 'lake', name: 'Lake', model: model([{ ...node('svc1', 'service'), opens: 'detail' }]), viewport: { x: 100, y: 50, zoom: 0.8 }, savedAt: 1, systemId: '', parent: null }
+    const detail: StoredDiagram = { id: 'detail', name: 'Detail', model: model([{ ...node('svc2', 'service'), opens: 'lake' }, { ...node('svc3', 'service'), opens: 'deeper' }]), viewport: { x: 7, y: 8, zoom: 0.9 }, savedAt: 2, systemId: '', parent: null }
+    const deeper: StoredDiagram = { id: 'deeper', name: 'Deeper', model: model([node('cache1', 'cache')]), viewport: DEFAULT_VIEWPORT, savedAt: 3, systemId: '', parent: null }
+    const saved: Saved = { version: 3, open: 'lake', prefs: {}, diagrams: [lake, detail, deeper], systems: {} }
     saveSaved(saved, storage)
     now().adopt({ id: 'lake', name: 'Lake', viewport: lake.viewport, listing: summariesOf(saved) })
     await useDiagram.getState().open(lake.model)
@@ -801,9 +801,9 @@ describe('the tab that is open after another diagram goes on screen', () => {
         },
       ],
     }
-    const parent: StoredDiagram = { id: 'parent', name: 'Parent', model: parentModel, viewport: DEFAULT_VIEWPORT, savedAt: 1 }
-    const child: StoredDiagram = { id: 'child', name: 'Child', model: childModel, viewport: DEFAULT_VIEWPORT, savedAt: 2 }
-    saveSaved({ version: 2, open: 'child', prefs: {}, diagrams: [parent, child] }, storage)
+    const parent: StoredDiagram = { id: 'parent', name: 'Parent', model: parentModel, viewport: DEFAULT_VIEWPORT, savedAt: 1, systemId: '', parent: null }
+    const child: StoredDiagram = { id: 'child', name: 'Child', model: childModel, viewport: DEFAULT_VIEWPORT, savedAt: 2, systemId: '', parent: null }
+    saveSaved({ version: 3, open: 'child', prefs: {}, diagrams: [parent, child], systems: {} }, storage)
     await now().open('child')
 
     useDiagram.getState().removeElements(['db'], [])

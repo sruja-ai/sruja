@@ -35,7 +35,8 @@ export function saveOpen(latest: { model: Model; viewport: Viewport | null; pref
   // The UI's preferences never carry the recent list or the diagrams seen: those are kept with the
   // save and must not be thrown away every time the diagram is written (spec 19, N.2b).
   const prefs = { ...kept?.prefs, ...latest.prefs, recentDiagrams: kept?.prefs?.recentDiagrams, seenDiagrams: kept?.prefs?.seenDiagrams ?? latest.prefs.seenDiagrams }
-  const base: Saved = kept ? { ...kept, open: id, prefs } : { version: 2, open: id, prefs, diagrams: [] }
+  // The systems stand as they were kept here; what the open diagram's place in them is comes with the store's own wiring.
+  const base: Saved = kept ? { ...kept, open: id, prefs } : { version: 3, open: id, prefs, diagrams: [], systems: {} }
   const saved = upsert(base, current)
 
   const ui = useUi.getState()

@@ -19,6 +19,25 @@ export const UNREADABLE_KEY = `${STORAGE_KEY}:unreadable`
 /** Where the save that went before is kept, so an accidental wipe can be undone. */
 export const PREVIOUS_KEY = `${STORAGE_KEY}:previous`
 
+/** Where a migrated save is copied before anything is written, so a migration that goes wrong loses nothing. */
+export const BACKUP_PREFIX = `${STORAGE_KEY}.backup.`
+
+/** One software system: the container the map shows, holding one tree of diagrams. */
+export type SystemId = string
+
+/** A system as it is kept: its name, the diagram at its top, and where the visitor was last. */
+export type SystemRecord = {
+  id: SystemId
+  name: string
+  rootDiagramId: string
+  createdAt: string
+  updatedAt: string
+  lastOpenedDiagramId?: string
+}
+
+/** The block of a parent diagram that a child diagram is the inside of. */
+export type DiagramParent = { diagramId: string; blockId: string }
+
 export type Prefs = {
   theme?: Theme
   paletteOpen?: boolean
@@ -42,8 +61,18 @@ export type Prefs = {
   fileIds?: Record<string, string>
 }
 
-/** One diagram as it is kept between visits, with its name and where its view was left. */
-export type StoredDiagram = { id: string; name: string; model: Model; viewport: Viewport; savedAt: number }
+/** One diagram as it is kept between visits, with its name, its system, its place in the tree, and where its view was left. */
+export type StoredDiagram = {
+  id: string
+  name: string
+  model: Model
+  viewport: Viewport
+  savedAt: number
+  /** The system the diagram belongs to. Every diagram is in exactly one. */
+  systemId: SystemId
+  /** The block this diagram is the inside of, or null on the system's root diagram. */
+  parent: DiagramParent | null
+}
 
 /** What a list of diagrams needs to know about each one. */
 export type DiagramSummary = Pick<StoredDiagram, 'id' | 'name' | 'savedAt'>
@@ -51,7 +80,19 @@ export type DiagramSummary = Pick<StoredDiagram, 'id' | 'name' | 'savedAt'>
 /** A diagram above the open one on the way back: the one that was left, and the block in it that opened the next. */
 export type Stop = { diagram: string; name: string; block: string | null }
 
-export type Saved = { version: 2; open: string | null; prefs: Prefs; diagrams: StoredDiagram[]; trail?: Stop[] }
+/** A save as it is kept now: the systems, each diagram's place in its system's tree, and the rest. */
+export type Saved = {
+  version: 3
+  open: string | null
+  prefs: Prefs
+  diagrams: StoredDiagram[]
+  systems: Record<SystemId, SystemRecord>
+  lastOpenedSystemId?: SystemId
+  trail?: Stop[]
+}
+
+/** A save as it was kept before diagrams knew their system, handed to the migration. */
+export type SavedV2 = { version: 2; open: string | null; prefs: Prefs; diagrams: StoredDiagram[]; trail?: Stop[] }
 
 export const DEFAULT_VIEWPORT: Viewport = { x: 0, y: 0, zoom: 1 }
 
@@ -105,10 +146,21 @@ export function parseSaved(raw: string | null): Unpacked {
     const id = newDiagramId()
     return {
       saved: {
-        version: 2,
+        version: 3,
         open: id,
         prefs: prefsOf(parsed.prefs),
-        diagrams: [{ id, name: UNTITLED_DIAGRAM, model: parsed.model as Model, viewport: viewportOf(parsed.viewport), savedAt: Date.now() }],
+        diagrams: [
+          {
+            id,
+            name: UNTITLED_DIAGRAM,
+            model: parsed.model as Model,
+            viewport: viewportOf(parsed.viewport),
+            savedAt: Date.now(),
+            systemId: '',
+            parent: null,
+          },
+        ],
+        systems: {},
       },
     }
   }
@@ -121,16 +173,37 @@ export function parseSaved(raw: string | null): Unpacked {
   const marked = typeof parsed.open === 'string' && diagrams.some((diagram) => diagram.id === parsed.open) ? parsed.open : null
   // A stop that names no diagram is left out; the rest of the way back is kept as it was.
   const trail = trailOf(parsed.trail)
+  const lastOpenedSystemId = typeof parsed.lastOpenedSystemId === 'string' && parsed.lastOpenedSystemId !== '' ? parsed.lastOpenedSystemId : undefined
   return {
     saved: {
-      version: 2,
+      version: 3,
       // The one marked open, or else the first.
       open: marked ?? diagrams[0]?.id ?? null,
       prefs: prefsOf(parsed.prefs),
       diagrams,
+      systems: systemsOf(parsed.systems),
+      ...(lastOpenedSystemId === undefined ? {} : { lastOpenedSystemId }),
       ...(trail === undefined ? {} : { trail }),
     },
   }
+}
+
+/** The systems as they were kept. One that cannot be read is left out; the rest stand as they were. */
+function systemsOf(value: unknown): Record<string, SystemRecord> {
+  if (!isRecord(value)) return {}
+  const systems: Record<string, SystemRecord> = {}
+  for (const [id, one] of Object.entries(value)) {
+    if (!isRecord(one) || typeof one.name !== 'string' || typeof one.rootDiagramId !== 'string') continue
+    systems[id] = {
+      id,
+      name: one.name,
+      rootDiagramId: one.rootDiagramId,
+      createdAt: typeof one.createdAt === 'string' ? one.createdAt : '',
+      updatedAt: typeof one.updatedAt === 'string' ? one.updatedAt : '',
+      ...(typeof one.lastOpenedDiagramId === 'string' ? { lastOpenedDiagramId: one.lastOpenedDiagramId } : {}),
+    }
+  }
+  return systems
 }
 
 /** The way back as it was kept. Nothing when none was; a stop that names no diagram is left out. */
@@ -238,8 +311,17 @@ function asStored(value: unknown): StoredDiagram[] {
       model: value.model as Model,
       viewport: viewportOf(value.viewport),
       savedAt: typeof value.savedAt === 'number' ? value.savedAt : 0,
+      // A diagram saved before systems were kept reads as belonging to none yet; the migration gives it one.
+      systemId: typeof value.systemId === 'string' ? value.systemId : '',
+      parent: parentOf(value.parent),
     },
   ]
+}
+
+/** The block a diagram is the inside of, as it was kept. Anything else reads as a root. */
+function parentOf(value: unknown): DiagramParent | null {
+  if (!isRecord(value) || typeof value.diagramId !== 'string' || typeof value.blockId !== 'string') return null
+  return { diagramId: value.diagramId, blockId: value.blockId }
 }
 
 function viewportOf(value: unknown): Viewport {

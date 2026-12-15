@@ -30,7 +30,8 @@ beforeEach(() => {
 describe('the Map tab', () => {
   it('draws the system as a tree, with the level and the questions of each diagram', async () => {
     const saved: Saved = {
-      version: 2,
+      version: 3,
+      systems: {},
       open: 'top',
       prefs: {},
       diagrams: [
@@ -40,6 +41,8 @@ describe('the Map tab', () => {
           model: { ...model([{ ...node('a', 'service'), opens: 'leaf' }]), level: 'system-context' },
           viewport: DEFAULT_VIEWPORT,
           savedAt: 1,
+          systemId: '',
+          parent: null,
         },
         {
           id: 'leaf',
@@ -47,8 +50,10 @@ describe('the Map tab', () => {
           model: { ...model([node('db1', 'database')]), level: 'components' },
           viewport: DEFAULT_VIEWPORT,
           savedAt: 2,
+          systemId: '',
+          parent: null,
         },
-        { id: 'other', name: 'Loose', model: model([node('x', 'service')]), viewport: DEFAULT_VIEWPORT, savedAt: 3 },
+        { id: 'other', name: 'Loose', model: model([node('x', 'service')]), viewport: DEFAULT_VIEWPORT, savedAt: 3, systemId: '', parent: null },
       ],
     }
     saveSaved(saved, storage)
@@ -84,6 +89,8 @@ describe('the Map tab', () => {
         model: { ...model([{ ...node('a', 'service'), opens: 'leaf', about: { owner: 'Payments team' } }]), level: 'system-context' as const },
         viewport: DEFAULT_VIEWPORT,
         savedAt: 1,
+        systemId: '',
+        parent: null,
       },
       {
         id: 'leaf',
@@ -91,6 +98,8 @@ describe('the Map tab', () => {
         model: { ...model([{ ...node('b', 'service'), about: { owner: 'Checkout team' } }]), level: 'containers' as const },
         viewport: DEFAULT_VIEWPORT,
         savedAt: 2,
+        systemId: '',
+        parent: null,
       },
     ]
     const html = renderToStaticMarkup(<MapPanel diagrams={diagrams} focus="top" />)
@@ -110,6 +119,8 @@ describe('the Map tab', () => {
         model: { ...model([node('a', 'service')]), level: 'system-context' as const },
         viewport: DEFAULT_VIEWPORT,
         savedAt: 1,
+        systemId: '',
+        parent: null,
       },
     ]
     expect(renderToStaticMarkup(<MapPanel diagrams={diagrams} focus="top" />)).not.toContain('Filter map by owner')
@@ -123,6 +134,8 @@ describe('the Map tab', () => {
         model: { ...model([node('a', 'service')]), checked: { by: 'Asha', at: '2020-01-01' } },
         viewport: DEFAULT_VIEWPORT,
         savedAt: 1,
+        systemId: '',
+        parent: null,
       },
     ]
     const html = renderToStaticMarkup(<MapPanel diagrams={diagrams} focus="top" />)

@@ -125,12 +125,13 @@ describe('the form of what is selected', () => {
     const savedChild = model([])
     saveSaved(
       {
-        version: 2,
+        version: 3,
+        systems: {},
         open: 'leaf',
         prefs: {},
         diagrams: [
-          { id: 'top', name: 'Orders platform', model: topModel, viewport: DEFAULT_VIEWPORT, savedAt: 1 },
-          { id: 'leaf', name: 'Orders API, inside', model: savedChild, viewport: DEFAULT_VIEWPORT, savedAt: 2 },
+          { id: 'top', name: 'Orders platform', model: topModel, viewport: DEFAULT_VIEWPORT, savedAt: 1, systemId: '', parent: null },
+          { id: 'leaf', name: 'Orders API, inside', model: savedChild, viewport: DEFAULT_VIEWPORT, savedAt: 2, systemId: '', parent: null },
         ],
       },
       storage,

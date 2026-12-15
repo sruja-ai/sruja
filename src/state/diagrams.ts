@@ -161,7 +161,7 @@ export function useDiagramStorage(where: StorageLike): void {
   backing = where
 }
 
-const NOTHING_SAVED: Saved = { version: 2, open: null, prefs: {}, diagrams: [] }
+const NOTHING_SAVED: Saved = { version: 3, open: null, prefs: {}, diagrams: [], systems: {} }
 
 /** The last diagrams of this system that were on show, newest first, kept with the preferences. */
 const RECENT_LIMIT = 5

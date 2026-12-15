@@ -1,17 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { beginBrowserMove, entryOf, isPlacing, remember } from './navHistory.ts'
 import { beneathOf, pictureOf } from './peek.ts'
-import { DEFAULT_VIEWPORT } from '../io/storage.ts'
 import type { StoredDiagram } from '../io/storage.ts'
-import { model, node } from '../testing/fixtures.ts'
+import { model, node, stored } from '../testing/fixtures.ts'
 
-const diagram = (id: string, name: string, nodes: ReturnType<typeof model>['nodes'], level?: 'system-context' | 'containers' | 'components'): StoredDiagram => ({
-  id,
-  name,
-  model: level === undefined ? model(nodes) : { ...model(nodes), level },
-  viewport: DEFAULT_VIEWPORT,
-  savedAt: 1,
-})
+const diagram = (id: string, name: string, nodes: ReturnType<typeof model>['nodes'], level?: 'system-context' | 'containers' | 'components'): StoredDiagram =>
+  stored(id, name, nodes, { model: level === undefined ? model(nodes) : { ...model(nodes), level } })
 
 describe('the browser history of diagrams', () => {
   it('reads an entry the browser chose, and ignores anything else', () => {
