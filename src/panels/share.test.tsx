@@ -12,8 +12,8 @@ import { edge, model, node } from '../testing/fixtures.ts'
 // The sheet is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
-import { ShareSheet, withAuth, publishTeamUpdate, reloadLatestTeam } from './ShareDialog.tsx'
-import type { ShareSheet as Sheet } from './share.ts'
+import { ShareSheet, withAuth, publishTeamUpdate, reloadLatestTeam, loadTeamHooks, addChannel, removeChannel, testChannel } from './ShareDialog.tsx'
+import type { ShareSheet as Sheet, TeamHooks } from './share.ts'
 import { worksUntil } from './share.ts'
 
 /*
@@ -21,7 +21,7 @@ import { worksUntil } from './share.ts'
  * is read from the markup; what it does when pressed is asked of the store, and is tried out there.
  */
 
-const actions = { make: () => undefined, makeTeam: () => undefined, setMode: () => undefined, setTeamTitle: () => undefined, setTeamDays: () => undefined, setTeamNote: () => undefined, publishTeam: () => undefined, reloadLatest: () => undefined, toggleCopyWatch: () => undefined, copy: () => undefined, askToStop: () => undefined, keep: () => undefined, stop: () => undefined, download: () => undefined, close: () => undefined }
+const actions = { make: () => undefined, makeTeam: () => undefined, setMode: () => undefined, setTeamTitle: () => undefined, setTeamDays: () => undefined, setTeamNote: () => undefined, publishTeam: () => undefined, reloadLatest: () => undefined, toggleCopyWatch: () => undefined, setHookUrl: () => undefined, addHook: () => undefined, removeHook: () => undefined, testHook: () => undefined, copy: () => undefined, askToStop: () => undefined, keep: () => undefined, stop: () => undefined, download: () => undefined, close: () => undefined }
 const LINK = 'https://sruja-ai.github.io/#s=abcdefghijklmnop&k=kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk'
 const UNTIL = '2027-12-12T09:30:00.000Z'
 const NOW = Date.UTC(2026, 11, 12, 9)
@@ -386,6 +386,65 @@ describe('the watch under the link of a copy', () => {
   })
 })
 
+const HOOK = { n: 1, host: 'hooks.slack.com', last4: 'wxyz', failures: 0, disabled: false }
+const HOOKS = { list: [HOOK], adding: false, url: '', trouble: null }
+
+describe('the channels the owner tells', () => {
+  it('stands under the owner\u2019s own link only: not on a copy, and not where this diagram came from none', () => {
+    const own = inTeamMode({ team: TEAM_LINK, hooks: HOOKS })
+
+    expect(words(own)).toContain('Tell a channel')
+    expect(own).toContain('id="share-hook-url"')
+    expect(words(inTeamMode({ team: TEAM_LINK }))).toContain('Tell a channel')
+    expect(words(inTeamMode({ copy: COPY_LINK }))).not.toContain('Tell a channel')
+    expect(words(inTeamMode())).not.toContain('Tell a channel')
+  })
+
+  it('renders each channel as its host and last four, with a test and a remove, and never the url', () => {
+    const html = inTeamMode({ team: TEAM_LINK, hooks: HOOKS })
+
+    expect(words(html)).toContain('hooks.slack.com ····wxyz')
+    expect(words(html)).toContain('Send a test')
+    expect(words(html)).toContain('Remove')
+    // A webhook url is a secret: the service keeps it, the sheet never shows it.
+    expect(html).not.toContain('services/T0000')
+  })
+
+  it('says of a switched-off channel why it is off', () => {
+    const off = inTeamMode({ team: TEAM_LINK, hooks: { ...HOOKS, list: [{ ...HOOK, disabled: true }] } })
+
+    expect(words(off)).toContain('A hook that misses three times in a row is switched off.')
+    expect(words(inTeamMode({ team: TEAM_LINK, hooks: HOOKS }))).not.toContain('switched off')
+  })
+
+  it('says where an ask of the channels came to nothing', () => {
+    const said = inTeamMode({ team: TEAM_LINK, hooks: { ...HOOKS, trouble: 'A link can have at most three channels.' } })
+
+    expect(said).toMatch(/role="status"[^>]*>A link can have at most three channels\./)
+  })
+
+  it('holds the add of a channel while it is on its way', () => {
+    expect(inTeamMode({ team: TEAM_LINK, hooks: { ...HOOKS, adding: true } })).toMatch(/<button[^>]*disabled=""[^>]*>Adding…</)
+    expect(inTeamMode({ team: TEAM_LINK, hooks: HOOKS })).toMatch(/<button[^>]*>Add</)
+  })
+
+  // The presses ask the service through the channel flow, and the block's channels are brought once where the
+  // owner's block is shown. That happens in a page, which a server that draws one once has none of, so the
+  // wiring is read from the source, the way the watch's is.
+  it('wires the presses to the asks of the service', () => {
+    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    expect(dialog).toMatch(/onClick=\{\(\) => actions\.testHook\(hook\.n\)\}/)
+    expect(dialog).toMatch(/onClick=\{\(\) => actions\.removeHook\(hook\.n\)\}/)
+    expect(dialog).toMatch(/onClick=\{actions\.addHook\}/)
+    expect(dialog).toMatch(/void addChannel\(\{ id: teamId\.current, hooks: sheet\.hooks \}, onHooks\)/)
+    expect(dialog).toMatch(/void removeChannel\(\{ id: teamId\.current, n, hooks: sheet\.hooks \}, onHooks\)/)
+    expect(dialog).toMatch(/void testChannel\(\{ id: teamId\.current, n, hooks: sheet\.hooks \}, onHooks\)/)
+    expect(dialog).toMatch(/loadTeamHooks\(home\.share, \(hooks\) => \{/)
+    expect(dialog).toMatch(/loadTeamHooks\(id, onHooks\)/)
+  })
+})
+
 /**
  * The flow behind the press, run the way a page runs it: the real stores hold the drawing, a stand-in is signed in,
  * and the service is reached through a line of the test's own. The sheet is told each step as it happens, the way the
@@ -699,5 +758,154 @@ describe('the publish flow', () => {
     expect(last()?.team?.publishing).toBe(false)
     expect(last()?.trouble).toContain('could not be read')
     expect(puts).toEqual([])
+  })
+})
+
+/**
+ * The channel flow behind the owner's presses: the same way a page runs it, the service reached through a line of
+ * the test's own, and the block told each step as it happens, the way the form tells it.
+ */
+describe('the channel flow', () => {
+  const FIELD_URL = 'https://hooks.slack.com/services/T0000/B0000/wxyz'
+  const EMPTY: TeamHooks = { list: [], adding: false, url: '', trouble: null }
+  const said: TeamHooks[] = []
+  const hear = (hooks: TeamHooks) => said.push(hooks)
+  const last = () => said.at(-1)
+
+  const asHooked = (over: Partial<AuthApi> = {}): AuthApi => ({
+    available: true,
+    async signInWithGoogle() {
+      return null
+    },
+    async signOut() {},
+    current: () => ({ uid: 'user-1', email: 'a@example.com', hd: 'example.com' }),
+    async idToken() {
+      return 'a-token'
+    },
+    whenChanged: () => () => {},
+    ...over,
+  })
+
+  beforeEach(() => {
+    said.length = 0
+    shareServiceIs('https://share.example')
+    firebaseAuthIs(asHooked())
+  })
+
+  afterEach(() => {
+    shareServiceIs(null)
+    shareFetchIs(fetch)
+  })
+
+  it('asks the service to keep the webhook url in the field, and clears the field where it is kept', async () => {
+    const sent: { url?: unknown; auth?: string | null } = {}
+    shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === 'PUT' && String(url).endsWith(`/s/${TEAM_ID}/hooks`)) {
+        sent.url = (JSON.parse(String(init.body)) as { url?: unknown }).url
+        sent.auth = new Headers(init.headers).get('Authorization')
+        return new Response(JSON.stringify({ n: 3, host: 'hooks.slack.com', last4: 'wxyz', failures: 0, disabled: false }), { status: 201 })
+      }
+      return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
+    }) as unknown as typeof fetch)
+
+    await addChannel({ id: TEAM_ID, hooks: { ...EMPTY, url: FIELD_URL } }, hear)
+
+    expect(sent.url).toBe(FIELD_URL)
+    expect(sent.auth).toBe('Bearer a-token')
+    expect(last()?.adding).toBe(false)
+    expect(last()?.url).toBe('')
+    expect(last()?.list).toEqual([{ n: 3, host: 'hooks.slack.com', last4: 'wxyz', failures: 0, disabled: false }])
+    expect(last()?.trouble).toBeNull()
+  })
+
+  it('says where the address is not one the service may send to, and keeps it in the field', async () => {
+    shareFetchIs((async () => new Response(JSON.stringify({ error: 'word' }), { status: 400 })) as unknown as typeof fetch)
+
+    await addChannel({ id: TEAM_ID, hooks: { ...EMPTY, url: 'https://evil.example/webhook' } }, hear)
+
+    expect(last()?.adding).toBe(false)
+    expect(last()?.url).toBe('https://evil.example/webhook')
+    expect(last()?.trouble).toBe('That is not a webhooks address Sruja may send to. Use the channel\'s own incoming webhook URL.')
+  })
+
+  it('says where a link already tells three channels', async () => {
+    shareFetchIs((async () => new Response(JSON.stringify({ error: 'hooks' }), { status: 400 })) as unknown as typeof fetch)
+
+    await addChannel({ id: TEAM_ID, hooks: { ...EMPTY, url: FIELD_URL } }, hear)
+
+    expect(last()?.trouble).toBe('A link can have at most three channels.')
+  })
+
+  it('brings the channels of the link where the block shows, and asks nothing without a sign-in', async () => {
+    shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === 'GET' && String(url).endsWith(`/s/${TEAM_ID}/hooks`)) {
+        expect(new Headers(init.headers).get('Authorization')).toBe('Bearer a-token')
+        return new Response(
+          JSON.stringify({
+            hooks: [
+              { n: 1, host: 'chat.googleapis.com', last4: 'Aaaa', failures: 0, disabled: false },
+              { n: 2, host: 'hooks.slack.com', last4: 'wxyz', failures: 2, disabled: false },
+            ],
+          }),
+          { status: 200 },
+        )
+      }
+      return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
+    }) as unknown as typeof fetch)
+
+    await loadTeamHooks(TEAM_ID, hear)
+
+    expect(last()?.list).toHaveLength(2)
+    expect(last()?.trouble).toBeNull()
+
+    said.length = 0
+    firebaseAuthIs(asHooked({ idToken: async () => null }))
+    await loadTeamHooks(TEAM_ID, hear)
+    expect(said).toEqual([])
+  })
+
+  it('sends the test message to a channel, and says so where the channel would not take it', async () => {
+    const posts: number[] = []
+    shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === 'POST' && String(url).endsWith(`/s/${TEAM_ID}/hooks/2`)) {
+        posts.push(1)
+        return new Response(JSON.stringify({ sent: true }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ error: 'hook' }), { status: 502 })
+    }) as unknown as typeof fetch)
+    const hooks: TeamHooks = { list: [{ n: 2, host: 'chat.googleapis.com', last4: 'Aaaa', failures: 0, disabled: false }], adding: false, url: '', trouble: null }
+
+    await testChannel({ id: TEAM_ID, n: 2, hooks }, hear)
+
+    expect(posts).toHaveLength(1)
+    expect(last()?.trouble).toBeNull()
+
+    await testChannel({ id: TEAM_ID, n: 1, hooks }, hear)
+
+    expect(last()?.trouble).toBe('The channel did not take the message. Check the webhook URL, or make a new one.')
+  })
+
+  it('takes a channel away, and brings the list back to what the service keeps now', async () => {
+    const rest = { n: 2, host: 'chat.googleapis.com', last4: 'Aaaa', failures: 0, disabled: false }
+    const gone: string[] = []
+    shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
+      const at = String(url)
+      if (init?.method === 'DELETE' && at.endsWith(`/s/${TEAM_ID}/hooks/1`)) {
+        expect(new Headers(init.headers).get('Authorization')).toBe('Bearer a-token')
+        gone.push(at)
+        return new Response('null', { status: 200 })
+      }
+      if (init?.method === 'GET' && at.endsWith(`/s/${TEAM_ID}/hooks`)) {
+        return new Response(JSON.stringify({ hooks: [rest] }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
+    }) as unknown as typeof fetch)
+    const hooks: TeamHooks = { list: [{ n: 1, host: 'hooks.slack.com', last4: 'wxyz', failures: 0, disabled: false }, rest], adding: false, url: FIELD_URL, trouble: null }
+
+    await removeChannel({ id: TEAM_ID, n: 1, hooks }, hear)
+
+    expect(gone).toHaveLength(1)
+    expect(last()?.list).toEqual([rest])
+    expect(last()?.trouble).toBeNull()
   })
 })

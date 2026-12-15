@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { personCheck } from '../io/personCheck.ts'
 import type { PersonCheck as CheckApi } from '../io/personCheck.ts'
 import { compareDesigns, diffDesigns, otherPacksOf, summarizeChanges } from '../io/compare.ts'
-import { fetchTeamHead, fetchTeamShare, fetchTeamVersion, askShareService, linkTo, listWatching, newShareId, sendTeamShare, unwatchTeam, watchTeam, whyNot } from '../io/share.ts'
+import { addTeamHook, fetchTeamHead, fetchTeamShare, fetchTeamVersion, askShareService, linkTo, listTeamHooks, listWatching, newShareId, removeTeamHook, sendTeamShare, testTeamHook, unwatchTeam, watchTeam, whyNot } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
 import { isBag as isRecord } from '../model/guards.ts'
@@ -22,7 +22,7 @@ import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 import { NOTHING_ASKED, worksUntil } from './share.ts'
-import type { ShareActions, ShareSheet as Sheet, TeamPublish } from './share.ts'
+import type { ShareActions, ShareSheet as Sheet, TeamHooks, TeamPublish } from './share.ts'
 
 /**
  * The sheet for giving the open diagram a link: one that anyone can open as a copy of their own. What is said about
@@ -48,6 +48,9 @@ const asksPerson = (check: Sheet['check']): check is string => check !== 'asking
 
 /** What is said where an ask of the service wants a sign-in it did not get. */
 const SIGN_IN_FIRST = 'Sign in with a Google Workspace account to make a team link.'
+
+/** What is said where the address pasted for a channel is not one the service may send to: the channel's own incoming webhook url is what is wanted there. */
+const NOT_A_WEBHOOKS = 'That is not a webhooks address Sruja may send to. Use the channel\'s own incoming webhook URL.'
 
 /** What is said where what this browser kept of its last publish cannot be read: nothing goes out blind, and the latest, fetched anew, takes its place. */
 const RECORD_UNREADABLE = 'What this browser kept of the last publish could not be read. Reload the latest, then publish again.'
@@ -167,6 +170,72 @@ export async function reloadLatestTeam(what: { id: string; team: TeamPublish }, 
     )
   }
   say({ ...what.team, until: fetched.value.expiresAt, ...(version !== null ? { version } : {}), conflict: false, summary: null })
+}
+
+/** How the channels block hears of each step: the block as it now stands, with why an ask came to nothing said in it. */
+export type HooksSaid = (hooks: TeamHooks) => void
+
+/**
+ * Brings the channels the owner's team link is told on onto the sheet. Asked once, where the owner's block is
+ * shown; with no sign-in, nothing is asked of the service.
+ */
+export async function loadTeamHooks(id: string, say: HooksSaid): Promise<void> {
+  const token = await firebaseAuth().idToken()
+  if (!token) return
+  const heard = await listTeamHooks(id, token)
+  say(
+    heard.ok
+      ? { list: heard.value, adding: false, url: '', trouble: null }
+      : { list: [], adding: false, url: '', trouble: whyNot(heard.reason, 'publish') },
+  )
+}
+
+/**
+ * Tells the team link on one more channel, the webhook url taken from the field. On ok the channel joins the list
+ * and the field is cleared. Where the service would not take the address, that is said where the block is, and the
+ * field keeps what was pasted so it can be set right.
+ */
+export async function addChannel(what: { id: string; hooks: TeamHooks }, say: HooksSaid): Promise<void> {
+  const url = what.hooks.url
+  say({ ...what.hooks, adding: true, trouble: null })
+  const token = await firebaseAuth().idToken()
+  if (!token) {
+    say({ ...what.hooks, adding: false, trouble: SIGN_IN_FIRST })
+    return
+  }
+  const made = await addTeamHook(what.id, url, token)
+  if (made.ok) {
+    say({ list: [...what.hooks.list, made.value], adding: false, url: '', trouble: null })
+    return
+  }
+  say({ ...what.hooks, adding: false, trouble: made.reason === 'word' ? NOT_A_WEBHOOKS : whyNot(made.reason, 'publish') })
+}
+
+/** Sends the test message to one channel, so its url can be tried without a publish. */
+export async function testChannel(what: { id: string; n: number; hooks: TeamHooks }, say: HooksSaid): Promise<void> {
+  const token = await firebaseAuth().idToken()
+  if (!token) {
+    say({ ...what.hooks, trouble: SIGN_IN_FIRST })
+    return
+  }
+  const back = await testTeamHook(what.id, what.n, token)
+  say(back.ok ? { ...what.hooks, trouble: null } : { ...what.hooks, trouble: whyNot(back.reason, 'publish') })
+}
+
+/** Takes one channel away, and brings the list back to what the service keeps now. */
+export async function removeChannel(what: { id: string; n: number; hooks: TeamHooks }, say: HooksSaid): Promise<void> {
+  const token = await firebaseAuth().idToken()
+  if (!token) {
+    say({ ...what.hooks, trouble: SIGN_IN_FIRST })
+    return
+  }
+  const gone = await removeTeamHook(what.id, what.n, token)
+  if (!gone.ok) {
+    say({ ...what.hooks, trouble: whyNot(gone.reason, 'publish') })
+    return
+  }
+  const heard = await listTeamHooks(what.id, token)
+  say(heard.ok ? { ...what.hooks, list: heard.value, trouble: null } : { ...what.hooks, trouble: whyNot(heard.reason, 'publish') })
 }
 
 export function ShareDialog() {
@@ -304,6 +373,44 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
                     </button>
                   </div>
                 )}
+                {/* The channels a publish is told on (W.4). The owner sets them, on their own link only; the url of
+                   a channel is a secret the service keeps, so a channel is named by its host and last four alone. */}
+                <div className="share__hooks">
+                  <p className="share__note">
+                    <strong>Tell a channel</strong>
+                  </p>
+                  <label className="field">
+                    <span className="field__label">Incoming webhook URL</span>
+                    <input
+                      id="share-hook-url"
+                      className="text-input"
+                      value={sheet.hooks?.url ?? ''}
+                      onChange={(event) => actions.setHookUrl(event.target.value)}
+                    />
+                  </label>
+                  <button type="button" className="button" disabled={sheet.hooks?.adding === true} onClick={actions.addHook}>
+                    {sheet.hooks?.adding === true ? 'Adding…' : 'Add'}
+                  </button>
+                  {(sheet.hooks?.list ?? []).map((hook) => (
+                    <div key={hook.n} className="share__hook">
+                      <span className="share__hook-name">
+                        {hook.host} ····{hook.last4}
+                      </span>
+                      <button type="button" className="button" onClick={() => actions.testHook(hook.n)}>
+                        Send a test
+                      </button>
+                      <button type="button" className="button" onClick={() => actions.removeHook(hook.n)}>
+                        Remove
+                      </button>
+                      {hook.disabled && <p className="share__note is-warning">A hook that misses three times in a row is switched off.</p>}
+                    </div>
+                  ))}
+                  {sheet.hooks?.trouble != null && (
+                    <p className="share__note is-warning" role="status">
+                      {sheet.hooks.trouble}
+                    </p>
+                  )}
+                </div>
               </>
             ) : sheet.copy ? (
               <>
@@ -477,6 +584,8 @@ function ShareForm() {
   const [asks, setAsks] = useState(0)
   const close = () => useUi.getState().setSharing(false)
   const diagram = useRef(useDiagrams.getState().id)
+  // How the channels block hears of each step: the block is replaced by what the flow last said of it.
+  const onHooks = (hooks: TeamHooks) => setSheet((current) => ({ ...current, hooks }))
 
   useEffect(() => {
     let live = true
@@ -524,6 +633,13 @@ function ShareForm() {
           const mine = heard.ok ? heard.value.some((one) => one.id === home.share) : false
           setSheet((sheet) => (sheet.copy?.share === home.share ? { ...sheet, copy: { ...sheet.copy, watching: mine } } : sheet))
         })()
+      }
+      // The owner's channels are brought once, where the owner's block is shown. A teammate's copy shows none, and
+      // with no sign-in nothing is asked of the service.
+      if (restored && home && firebaseAuth().available) {
+        void loadTeamHooks(home.share, (hooks) => {
+          if (live) onHooks(hooks)
+        })
       }
     })
     return () => {
@@ -630,6 +746,8 @@ function ShareForm() {
         team: own,
         trouble: null,
       }))
+      // The channels block shows with the link: what channels it has is heard now, once.
+      void loadTeamHooks(id, onHooks)
       return
     }
     setSheet((sheet) => ({
@@ -688,6 +806,16 @@ function ShareForm() {
     publishTeam: publish,
     reloadLatest,
     toggleCopyWatch: () => toggleCopyWatch(),
+    setHookUrl: (url) => setSheet((current) => (current.hooks ? { ...current, hooks: { ...current.hooks, url } } : current)),
+    addHook: () => {
+      if (sheet.hooks && teamId.current !== null) void addChannel({ id: teamId.current, hooks: sheet.hooks }, onHooks)
+    },
+    removeHook: (n) => {
+      if (sheet.hooks && teamId.current !== null) void removeChannel({ id: teamId.current, n, hooks: sheet.hooks }, onHooks)
+    },
+    testHook: (n) => {
+      if (sheet.hooks && teamId.current !== null) void testChannel({ id: teamId.current, n, hooks: sheet.hooks }, onHooks)
+    },
     copy: () => void copy(),
     askToStop: () => setSheet((sheet) => ({ ...sheet, stopping: true, trouble: null })),
     keep: () => setSheet((sheet) => ({ ...sheet, stopping: false })),
