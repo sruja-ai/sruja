@@ -15,17 +15,18 @@ describe('what the More sheet offers', () => {
   it('holds everything that was taken off the top bar', () => {
     expect(labels(moreItems(everything))).toEqual([
       'Examples',
-      'Challenges',
+      'Describe a system',
       'Download',
       'Export',
-        'Compare designs',
-        'Tidy diagram',
-        'Describe a system',
-        'Custom blocks',
-        'Check against a policy',
       'Share',
+      'Tidy diagram',
       'Select everything',
       'Keyboard shortcuts',
+      // The four that not everyone needs stand under Advanced, and are still offered.
+      'Compare designs',
+      'Custom blocks',
+      'Check against a policy',
+      'Challenges',
       'Match the computer',
       'Light',
       'Dark',
@@ -35,6 +36,24 @@ describe('what the More sheet offers', () => {
       'Hide the review panel',
       'Hide the mini-map',
     ])
+  })
+
+  it('stands the four that not everyone needs apart, under a heading of their own', () => {
+    const sections = moreItems(everything)
+
+    expect(sections.map((section) => section.title)).toEqual([undefined, 'Advanced', 'Theme', 'Show and hide'])
+    expect(labels([sections[0]!])).toEqual(['Examples', 'Describe a system', 'Download', 'Export', 'Share', 'Tidy diagram', 'Select everything', 'Keyboard shortcuts'])
+    // The sheet starts with the advanced rows put away, so it says so.
+    expect(sections[1]!.advanced).toBe(true)
+    expect(labels([sections[1]!])).toEqual(['Compare designs', 'Custom blocks', 'Check against a policy', 'Challenges'])
+  })
+
+  it('leaves nothing out: every action of the sheet is still on it', () => {
+    const actions = moreItems(everything).flatMap((section) => section.items.map((item) => item.action))
+
+    for (const action of ['examples', 'describe', 'download', 'export', 'share', 'tidy', 'select-all', 'help', 'compare', 'custom-blocks', 'policy', 'challenges', 'theme:light', 'toggle-mini-map'] as const) {
+      expect(actions).toContain(action)
+    }
   })
 
   it('names a row that shows or hides by what it will do now', () => {

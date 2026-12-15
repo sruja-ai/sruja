@@ -44,6 +44,8 @@ export type MoreSection = {
   items: readonly MoreItem[]
   /** The rows are one choice among several, to be marked, and not things done one at a time. */
   choices?: boolean
+  /** The rows not everyone needs: the sheet starts with them put away, under their heading. */
+  advanced?: boolean
 }
 
 /** What the rows depend on, so they can be worked out without drawing anything. */
@@ -87,18 +89,25 @@ export function moreItems(view: MoreView): MoreSection[] {
     {
       items: [
         { label: 'Examples', action: 'examples' },
-        { label: 'Challenges', action: 'challenges', hint: 'Fix a small design until its questions stop' },
+        { label: 'Describe a system', action: 'describe', hint: 'A starter drawing from an outline' },
         saveItem,
         { label: 'Export', action: 'export', hint: 'A picture, or Mermaid text' },
-        { label: 'Compare designs', action: 'compare', hint: 'What a change settles, keeps and adds' },
-        { label: 'Tidy diagram', action: 'tidy', hint: 'Lay it out left to right, along its connections' },
-        { label: 'Describe a system', action: 'describe', hint: 'A starter drawing from an outline' },
-        { label: 'Custom blocks', action: 'custom-blocks', hint: 'Block types this drawing defines' },
-        { label: 'Check against a policy', action: 'policy', hint: 'Questions from a policy, and what it does not reach' },
         // Only where a link can be made: a page without a share service has nothing to offer.
         ...(view.canShare ? [{ label: 'Share', action: 'share' as const, hint: 'A link anyone can open' }] : []),
+        { label: 'Tidy diagram', action: 'tidy', hint: 'Lay it out left to right, along its connections' },
         { label: 'Select everything', action: 'select-all', shortcut: `${CMD}+A` },
         { label: 'Keyboard shortcuts', action: 'help', shortcut: '?' },
+      ],
+    },
+    {
+      // The four that a first visit has no call for: still offered, but not in the way.
+      title: 'Advanced',
+      advanced: true,
+      items: [
+        { label: 'Compare designs', action: 'compare', hint: 'What a change settles, keeps and adds' },
+        { label: 'Custom blocks', action: 'custom-blocks', hint: 'Block types this drawing defines' },
+        { label: 'Check against a policy', action: 'policy', hint: 'Questions from a policy, and what it does not reach' },
+        { label: 'Challenges', action: 'challenges', hint: 'Fix a small design until its questions stop' },
       ],
     },
     {
