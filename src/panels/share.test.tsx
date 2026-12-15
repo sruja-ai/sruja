@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
-import { firebaseAuth, firebaseAuthIs } from '../io/firebaseAuth.ts'
+import { firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { AuthApi } from '../io/firebaseAuth.ts'
 import { shareFetchIs, shareServiceIs } from '../io/share.ts'
 import type { StorageLike } from '../io/storage.ts'
@@ -27,6 +27,19 @@ const UNTIL = '2027-12-12T09:30:00.000Z'
 const NOW = Date.UTC(2026, 11, 12, 9)
 
 const standing: Sheet = { check: 'none', link: null, tooLarge: false, doing: 'nothing', ready: true, trouble: null, copying: 'idle', stopping: false, canTeam: true, teamReady: true, mode: 'link' as const }
+
+const signedOutAuth = (): AuthApi => ({
+  available: false,
+  async signInWithGoogle() {
+    return null
+  },
+  async signOut() {},
+  current: () => null,
+  async idToken() {
+    return null
+  },
+  whenChanged: () => () => {},
+})
 
 const draw = (sheet: Partial<Sheet>, withCheck = false) => renderToStaticMarkup(<ShareSheet sheet={{ ...standing, ...sheet }} actions={actions}>{withCheck ? <div data-the-check="" /> : undefined}</ShareSheet>)
 
@@ -408,7 +421,6 @@ describe('keeping public and team links apart in the sheet', () => {
       setItem: (key, value) => void entries.set(key, value),
       removeItem: (key) => void entries.delete(key),
     }
-    const previousAuth = firebaseAuth()
     shareServiceIs('https://share.example')
     firebaseAuthIs({
       available: true,
@@ -461,7 +473,7 @@ describe('keeping public and team links apart in the sheet', () => {
       expect(current.team).toEqual(TEAM_LINK)
     } finally {
       vi.restoreAllMocks()
-      firebaseAuthIs(previousAuth)
+      firebaseAuthIs(signedOutAuth())
       shareServiceIs(null)
       shareFetchIs(fetch)
     }
@@ -642,6 +654,7 @@ describe('the publish flow', () => {
   })
 
   afterEach(() => {
+    firebaseAuthIs(signedOutAuth())
     shareServiceIs(null)
     shareFetchIs(fetch)
     useDiagrams.setState(createDiagramsState(), true)
@@ -1039,6 +1052,7 @@ describe('the channel flow', () => {
   })
 
   afterEach(() => {
+    firebaseAuthIs(signedOutAuth())
     shareServiceIs(null)
     shareFetchIs(fetch)
   })
