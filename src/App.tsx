@@ -25,6 +25,7 @@ import { useDiagrams } from './state/diagrams.ts'
 import { noRoomForPanels, useNoRoomForPanels } from './state/layout.ts'
 import { presentFromLink } from './state/playback.ts'
 import { useSaving } from './state/saving.ts'
+import { observeOpenDiagram } from './state/reviewStats.ts'
 // On a line of its own, from the same sheet as the line it belongs beside: a branch that adds under that line, as one does
 // that opens an example from a link, then merges without a conflict.
 import { usePhoneWindow } from './state/layout.ts'
@@ -68,6 +69,9 @@ export function App() {
   // Below 600 wide the diagram is only looked at, until the person asks to draw in it: the mode follows the window until it is
   // switched by hand (the panel state).
   useEffect(() => useUi.getState().followPhone(phone), [phone])
+  // The review's counts (More, under Advanced) are read from the diagram's every change, so they are there
+  // whether or not the page is ever opened.
+  useEffect(observeOpenDiagram, [])
 
   useEffect(() => {
     let live = true

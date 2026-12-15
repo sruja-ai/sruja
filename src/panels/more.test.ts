@@ -27,6 +27,7 @@ describe('what the More sheet offers', () => {
       'Custom blocks',
       'Check against a policy',
       'Challenges',
+      'Review stats',
       'Match the computer',
       'Light',
       'Dark',
@@ -45,7 +46,7 @@ describe('what the More sheet offers', () => {
     expect(labels([sections[0]!])).toEqual(['Examples', 'Describe a system', 'Download', 'Export', 'Share', 'Tidy diagram', 'Select everything', 'Keyboard shortcuts'])
     // The sheet starts with the advanced rows put away, so it says so.
     expect(sections[1]!.advanced).toBe(true)
-    expect(labels([sections[1]!])).toEqual(['Compare designs', 'Custom blocks', 'Check against a policy', 'Challenges'])
+    expect(labels([sections[1]!])).toEqual(['Compare designs', 'Custom blocks', 'Check against a policy', 'Challenges', 'Review stats'])
   })
 
   it('leaves nothing out: every action of the sheet is still on it', () => {
@@ -144,6 +145,12 @@ describe('doing what a row of the More sheet says', () => {
     carryOut(row('challenges').action)
 
     expect(useUi.getState().morePage).toBe('challenges')
+  })
+
+  it('opens the counts the review has made in this browser', () => {
+    carryOut(row('review-stats').action)
+
+    expect(useUi.getState().morePage).toBe('stats')
   })
 
   it('opens the shortcuts, as the ? key does', () => {

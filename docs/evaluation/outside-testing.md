@@ -65,6 +65,12 @@ found is part of what is being found out.
 > Read every question the app asks about your drawing. For each one, decide whether a reviewer at
 > your review would ask it. Mark it in the form as you go, in its own words.
 
+**4. Hand over the counts. 2 minutes.**
+
+> Open **More**, and under **Advanced** choose **Review stats**. Press **Download the counts as a
+> JSON file**, and send the file to me however you send files. The counts were made in your browser
+> and sent nowhere else; the file is the only copy.
+
 ## The form
 
 For the engineer to fill in. A line or two for each is enough.
@@ -94,6 +100,20 @@ For whoever is there. Jot the time beside each line.
   connection.
 - What they never used: the search, "Likely next", groups, layers, the keyboard.
 
+## What the counts say
+
+Each tester's file holds, for every diagram they kept: how many questions were asked, how many were
+put aside, and how many a change settled. What measures noise is the share that was put aside
+against what was asked; what a change settled says whether the review was answered with the drawing
+or only read. Two things to know when reading them:
+
+- The counts are made in the tester's browser as they draw, so a session started before this page
+  was put out counts from when the page was opened, and a tester who drew in two browsers keeps two
+  files.
+- A diagram replaced whole — an example opened in its place, a file read over it — counts its old
+  questions as settled by a change. What was put aside against what was asked is not touched by
+  that, which is why the noise share is read from those two.
+
 ## After the sessions
 
 - Give the sheets to the agent as text. They are not put in this repository as they are: what a
@@ -104,6 +124,9 @@ For whoever is there. Jot the time beside each line.
   not there.
 - A question marked noise by two or more testers is a candidate for a change, as in the evaluation.
   The change is measured against the twenty drawings before it is made.
+- The counts in the testers' files go beside their rows: what was asked, what was put aside, what a
+  change settled. The share put aside is what the app is measured on; the form's own five questions
+  of noise say what to read first.
 - What is built next is put in order again by what the testers needed.
 
 ## When the sheets are in

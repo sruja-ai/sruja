@@ -929,6 +929,37 @@
   transform: rotate(45deg);
 }
 
+/* The counts of the review: one row per diagram, and all of them together. */
+.stats {
+  width: 100%;
+  margin: 0 0 var(--space-12);
+  border-collapse: collapse;
+  font-size: var(--text-s);
+}
+
+.stats th,
+.stats td {
+  padding: var(--space-6) var(--space-8);
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+.stats th {
+  font-weight: var(--weight-semibold);
+  color: var(--ink-500);
+}
+
+.stats td:not(:first-child),
+.stats th:not(:first-child) {
+  text-align: right;
+}
+
+.stats__totals td {
+  border-top: 1px solid var(--line-strong);
+  border-bottom: 0;
+  font-weight: var(--weight-semibold);
+}
+
 /* The words of a row, one under the other when there are more: the name, then a few words on what it does. */
 .more__text {
   display: flex;

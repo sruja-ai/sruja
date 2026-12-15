@@ -81,6 +81,7 @@ Ten rows for the first ten minutes: draw something, and read what the review ask
 
 | To | Do this |
 | --- | --- |
+| Count what the review has asked | **Review stats** under **More** (top right), under Advanced. For every diagram kept in this browser: how many questions were asked, how many were put aside, and how many a change settled. The counts are made in the browser and sent nowhere; a button downloads them as a JSON file, to send to whoever collects them by hand. |
 | Change a connection's ends or look | Click it. Under Joins pick another block or swap the two ends; under Appearance choose how the line runs and give it a label. |
 | Say a connection is safe to repeat | Click it and switch on Safe to repeat where arriving twice does the same as once. A connection that retries is asked what happens if it goes through twice until you do, unless it only reads or takes. |
 | Say how long a call waits | Click the connection. Under Timeout (ms), leave it empty until you have decided: the question about the call hanging is then a gentle one. Enter `0` if the call has no timeout at all, and the question is a firm one. On a stream, the timeout says how long it may send nothing, and the question is about the stream stalling. |
