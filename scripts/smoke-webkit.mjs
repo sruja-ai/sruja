@@ -84,12 +84,14 @@ async function outside(page) {
 }
 
 /** Every control of the bar, of the line under the canvas and of the tips of a first visit, with how wide and how tall it is on
- * screen. The breadcrumb strip is left out: its names and the link to here under the last one are text by the design that
- * added the link (panels.css: "small like the level label", spec 19, N.2b), not controls that work the diagram. */
+ * screen. The breadcrumb strip's way-back names are left out: they are text the design keeps small, not controls that work the
+ * diagram. The link to here under the strip's last name is a control of its own, and since it grew the hit area a finger is
+ * counted against (panels.css, spec 19, N.2b) it is asked of the same as the rest — hence the filter on the crumb's own class,
+ * which its names carry and the link does not. */
 const controls = (page) =>
   page.evaluate(() =>
     [...document.querySelectorAll('.topbar button, .topbar a, .statusbar button, .statusbar a, .tips button, .react-flow__controls-button, .canvas-play')]
-      .filter((element) => element.closest('.topbar__trail') === null)
+      .filter((element) => !element.classList.contains('topbar__crumb'))
       .filter((element) => element.getBoundingClientRect().width > 0 && getComputedStyle(element).visibility !== 'hidden')
       .map((element) => ({ what: element.getAttribute('aria-label') ?? element.textContent.trim(), wide: element.getBoundingClientRect().width, tall: element.getBoundingClientRect().height })),
   )

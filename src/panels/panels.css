@@ -2973,12 +2973,22 @@ select.text-input {
   cursor: default;
 }
 
-/* Under the last name, the link to here (spec 19, N.2b): small like the level label, and it acts. */
+/* Under the last name, the link to here (spec 19, N.2b): small like the level label, and it acts.
+   The words keep that size; the box a finger reaches does not. The link grows to the 44 px on a side
+   that a control is held to where a finger works (TARGET, scripts/smoke-webkit.mjs, which asks the
+   same of every control of the bar), pulled up over the name and the level it sits under by a margin
+   as negative as the padding, so nothing around it moves and no word shifts. The reach goes up
+   because the strip cuts what stands past its own box (overflow: hidden), and it is below the link
+   that there is no room; up, the name and the level are the link's own column, and none of them
+   answers the pointer. background-clip keeps the quiet of the hover and the focus on the words
+   alone, so what the link looks like is what it was. */
 .topbar__crumb-link {
   height: auto;
-  padding: 0;
+  padding: 29px 0 0;
+  margin: -29px 0 0;
   border: 0;
   background: none;
+  background-clip: content-box;
   color: var(--ink-500);
   font-size: var(--text-xs);
   font-weight: var(--weight-regular);

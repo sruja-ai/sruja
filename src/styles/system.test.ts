@@ -59,6 +59,11 @@ const BY_HAND: readonly (readonly [selector: string, what: string, length: strin
   ['.share__google', 'background', '#fff', "Google's sign-in branding keeps the button white in every theme"],
   ['.share__google', 'color', '#1f1f1f', "Google's sign-in branding keeps the words dark on the white button"],
   ['.flows__kind', 'line-height', 'var(--control-m)', 'a label standing where a control would be, as tall as that control'],
+  // The link to here keeps its words small but reaches the height a finger is counted against
+  // (TARGET, scripts/smoke-webkit.mjs): the padding is that reach less the words it grows from, and
+  // the margin is as negative as the padding, so pulling the reach up over the name moves nothing.
+  ['.topbar__crumb-link', 'padding', '29px', 'the hit area a finger is counted against, less the small words it grows from'],
+  ['.topbar__crumb-link', 'margin', '-29px', 'as negative as the reach, so pulling the hit area up over the name moves nothing'],
   // The words on the canvas are measured in the model at these heights, and a test holds the two together.
   ['.block__name', 'line-height', '17px', 'measured in the model'],
   ['.block__summary', 'line-height', '15px', 'measured in the model'],
