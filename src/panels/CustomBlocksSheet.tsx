@@ -42,6 +42,9 @@ function customPacksOf(model: Model): PackManifest[] {
   return made ? [made] : []
 }
 
+/** The list read when the drawing defines no types of its own. Standing still, it is the same answer at every read, where a list made at each read would be a new one each time and have the sheet drawn again without end. */
+const NO_BLOCKS: readonly PaletteEntry[] = []
+
 export function CustomBlocksSheet() {
   const open = useUi((state) => state.customBlocks)
   if (!open) return null
@@ -49,7 +52,7 @@ export function CustomBlocksSheet() {
 }
 
 function CustomBlocksForm() {
-  const defined = useDiagram((state) => state.model.blocks ?? [])
+  const defined = useDiagram((state) => state.model.blocks ?? NO_BLOCKS)
   const model = useDiagram((state) => state.model)
   const { defineBlockType, removeBlockType } = useDiagram.getState()
   // What is being written: nothing, or the entry of a new block, or the entry of one being changed.
