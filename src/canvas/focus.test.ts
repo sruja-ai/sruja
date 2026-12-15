@@ -3,7 +3,7 @@ import type { ReactFlowInstance } from '@xyflow/react'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { fitWhole, followFromOpening, inCanvas, keepWhole, putViewBack, revealTarget, roomAtTheFoot, roomForWindow, shiftToShow, standOf } from './focus.ts'
+import { fitWhole, followFromOpening, inCanvas, keepWhole, putViewBack, revealTarget, roomAtTheFoot, roomForWindow, shiftToShow, showBlock, standOf } from './focus.ts'
 
 /*
  * The room a fit leaves at the foot of the canvas, and how far the view moves to show a block that
@@ -279,5 +279,25 @@ describe('the view after a talk', () => {
     putViewBack(flow, null, true)
 
     expect(setViewport).not.toHaveBeenCalled()
+  })
+})
+
+describe('showing a block chosen from search or Appears in', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('pans to an off-screen block without losing the current zoom', () => {
+    vi.stubGlobal('document', { querySelector: (selector: string) => (selector === '.react-flow' ? { clientWidth: 900, clientHeight: 700 } : null), querySelectorAll: () => [] })
+    const setViewport = vi.fn()
+    // Zoomed in at 200%, with the target block off to the right at canvas x=800..1000, y=100..180 (screen x=1600..2000).
+    const flow = {
+      getNode: (id: string) => (id === 'email' ? { id: 'email' } : undefined),
+      getNodesBounds: () => ({ x: 800, y: 100, width: 200, height: 80 }),
+      getViewport: () => ({ x: 0, y: 0, zoom: 2 }),
+      setViewport,
+    } as unknown as ReactFlowInstance
+
+    showBlock(flow, 'email', 250)
+
+    expect(setViewport).toHaveBeenCalledExactlyOnceWith({ x: -1180, y: 0, zoom: 2 }, { duration: 250 })
   })
 })

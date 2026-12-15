@@ -38,7 +38,7 @@ import { SelectionBar } from './SelectionBar.tsx'
 import { ToolHint } from './ToolHint.tsx'
 import { SelectionFrame } from './SelectionFrame.tsx'
 import { connectClick } from './connectTool.ts'
-import { centreOfView, fitViewNow, FIT_ROOM, followFromOpening, fullyOnScreen, keepWhole, openSample, putViewBack, roomFor, showMoved, STEP_VIEW, START_VIEW, WHOLE_VIEW, withFootRoom, ZOOM_LIMITS } from './focus.ts'
+import { centreOfView, fitViewNow, FIT_ROOM, followFromOpening, fullyOnScreen, keepWhole, openSample, putViewBack, roomFor, showBlock, showMoved, STEP_VIEW, START_VIEW, WHOLE_VIEW, withFootRoom, ZOOM_LIMITS } from './focus.ts'
 import { toFlowEdges, toFlowNodes } from './toFlow.ts'
 import type { DiagramFlowNode, LinkFlowEdge } from './toFlow.ts'
 import { LinkWords } from './edges/linkWords.ts'
@@ -174,9 +174,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       if (!current || current.diagramId !== useDiagrams.getState().id) return
       if (!flow.getNode(current.blockId)) return
       useUi.getState().setFocusRequest(null)
-      if (!fullyOnScreen(flow, [current.blockId], 48)) {
-        void flow.fitView({ nodes: [{ id: current.blockId }], padding: withFootRoom(FIT_ROOM), maxZoom: flow.getZoom(), duration: cameraTime(250) })
-      }
+      showBlock(flow, current.blockId, cameraTime(250))
     })
     return () => cancelAnimationFrame(frame)
   }, [focusRequest, nodesInitialized, flow])
@@ -418,6 +416,8 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   // button is given it too, for left to itself that button fits with the canvas library's room, 5 per cent, which is less, takes
   // no account of what stands at the foot, and laid the top of a tall diagram under the play pill.
   const fitOptions: FitViewOptions = presenting ? roomFor(WHOLE_VIEW) : { padding: withFootRoom(FIT_ROOM), maxZoom: 1 }
+  // Kept stable across re-renders so React Flow's StoreUpdater never clobbers a queued fitView({ nodes }) call.
+  const [initialFitOptions] = useState<FitViewOptions>(() => fitOptions)
 
   // A move of the view that has ended is kept as the diagram's view. One made by hand also ends the view following the whole
   // diagram: a drag and a turn of the wheel bring an event of their own, where a move made by code brings none. While a talk is on
@@ -466,7 +466,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           defaultViewport={defaultViewport}
           fitView={!wasSaved && model.nodes.length > 0}
           // A diagram arrived at through a block while presenting is shown whole, with the room the caption bar needs.
-          fitViewOptions={fitOptions}
+          fitViewOptions={initialFitOptions}
           minZoom={ZOOM_LIMITS.min}
           maxZoom={ZOOM_LIMITS.max}
           deleteKeyCode={presenting || viewOnly ? null : ['Backspace', 'Delete']}
