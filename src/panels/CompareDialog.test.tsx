@@ -39,7 +39,7 @@ describe('the comparison of two designs', () => {
     expect(said).toContain('Asked by both designs')
     expect(said).toContain('What happens when this instance dies?')
     expect(said).toContain('Added by The proposal')
-    expect(said).toContain('How much data does this hold in time?')
+    expect(said).toContain('How much data does this hold over time?')
     expect(said).toContain('Orders DB')
   })
 

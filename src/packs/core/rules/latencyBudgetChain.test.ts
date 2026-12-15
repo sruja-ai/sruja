@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { askedBy, edge, model, node } from '../../../testing/fixtures.ts'
+import { latencyBudgetChain } from './latencyBudgetChain.ts'
 
 const rule = 'core-latency-budget-chain'
 const target = (ms: number) => ({ latencyTargetMs: ms })
@@ -29,5 +30,11 @@ describe(rule, () => {
       [node('a', 'service'), node('b', 'service'), node('c', 'service'), node('d', 'externalSystem')],
       [edge('a', 'b', target(800)), edge('b', 'c', target(500)), edge('c', 'd', { latencyTargetMs: 900, interaction: 'sends' })],
     ))).toEqual([])
+  })
+})
+
+describe('the words the question is asked in', () => {
+  it('are short and direct, and keep what is asked', () => {
+    expect(latencyBudgetChain.question).toBe('What happens if every call behind this takes as long as it promises?')
   })
 })

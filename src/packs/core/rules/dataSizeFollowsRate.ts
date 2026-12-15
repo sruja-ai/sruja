@@ -12,7 +12,7 @@ const WRITING = ['writes', 'read-write']
 export const dataSizeFollowsRate: Rule = {
   id: 'core-data-size-follows-rate',
   severity: 'warn',
-  question: 'How much data does this hold in time?',
+  question: 'How much data does this hold over time?',
   why: 'What writes it says how many requests a second it takes, and nothing says how much it holds: the size decides when it is full, and what a backup and a move of it take.',
   suggestion: 'Say how much it holds in gigabytes, under Numbers. Put the question aside if the answer is kept somewhere this drawing does not show.',
   evaluate: ({ nodes, edges, propsOf, raise }) => {

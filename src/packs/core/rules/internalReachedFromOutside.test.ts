@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { askedBy, edge, model, node } from '../../../testing/fixtures.ts'
+import { internalReachedFromOutside } from './internalReachedFromOutside.ts'
 
 const rule = 'core-internal-reached-from-outside'
 
@@ -17,5 +18,11 @@ describe(rule, () => {
       [node('web', 'service'), node('visitor', 'user'), node('api', 'service', { access: 'account' })],
       [edge('web', 'api'), edge('visitor', 'web')],
     ))).toEqual([])
+  })
+})
+
+describe('the words the question is asked in', () => {
+  it('are short and direct, and keep what is asked', () => {
+    expect(internalReachedFromOutside.question).toBe('How do people outside the system reach this block? Only this system may call it.')
   })
 })
