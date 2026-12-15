@@ -1,6 +1,8 @@
 # What npm installs, and what a build makes.
 node_modules
 dist
+# The development build the perf smoke runs against (npm run smoke:perf).
+dist-perf
 
 # Logs, and what a browser tool leaves behind after a session.
 *.log

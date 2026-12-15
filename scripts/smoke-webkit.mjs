@@ -8,6 +8,11 @@
  *
  * Run `npm run build` first, then `npm run smoke:webkit` or `npm run smoke:chromium` or `npm run smoke:firefox`. The
  * browser is the one Playwright keeps: `npx playwright install webkit chromium firefox`.
+ *
+ * `npm run smoke:perf` instead runs the timed checks of spec 19 (N.2b) alone — the move between levels and the peek
+ * card, at 300 blocks over a system the run seeds into the browser's storage — against a development build (one built
+ * with `--minify false`, which hides none of the cost the margins speak of). It is this script with `SMOKE_PERF=1` and
+ * `SMOKE_DIST` naming the folder that build went into.
  */
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile } from 'node:fs/promises'
@@ -16,8 +21,9 @@ import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, firefox, webkit } from 'playwright'
+import { CHILD_FIRST_ID, PARENT_BLOCKS, CHILD_BLOCKS, perfSaved } from './perf-seed.mjs'
 
-const DIST = resolve(fileURLToPath(new URL('../dist', import.meta.url)))
+const DIST = resolve(fileURLToPath(new URL(process.env.SMOKE_DIST ? `../${process.env.SMOKE_DIST}` : '../dist', import.meta.url)))
 
 const TYPES = new Map([
   ['.html', 'text/html; charset=utf-8'],
@@ -44,8 +50,8 @@ function serve() {
       response.writeHead(404).end()
     }
   })
-  return new Promise((done, failed) => {
-    server.once('error', failed)
+  return new Promise((done, broken) => {
+    server.once('error', broken)
     server.listen(0, '127.0.0.1', () => done({ server, url: `http://127.0.0.1:${server.address().port}/` }))
   })
 }
@@ -92,6 +98,8 @@ const controls = (page) =>
 const ENGINES = { chromium, firefox, webkit }
 const LABELS = { chromium: 'Chromium', firefox: 'Firefox', webkit: 'WebKit' }
 const BROWSER = process.env.SMOKE_BROWSER ?? 'webkit'
+// The timed checks stand in place of the walk when the run is the perf one (npm run smoke:perf).
+const PERF = process.env.SMOKE_PERF === '1'
 const engine = ENGINES[BROWSER]
 assert(engine, `SMOKE_BROWSER names no engine this smoke speaks: "${BROWSER}" (speak chromium, firefox or webkit)`)
 const LABEL = LABELS[BROWSER]
@@ -107,121 +115,235 @@ function launchBrowser() {
   return mkdtemp(join(tmpdir(), 'smoke-firefox-home-')).then((home) => engine.launch({ env: { ...process.env, CFFIXED_USER_HOME: home } }))
 }
 
-const browser = await launchBrowser()
-try {
-  // A laptop: the example is open, and nothing stands outside the window.
-  const laptop = await browser.newPage({ viewport: { width: 1440, height: 900 } })
-  const wrong = await arrived(laptop, url)
-  assert(wrong.length === 0, `the page went wrong: ${wrong.join(' | ')}`)
-  assert((await laptop.locator('.react-flow__node').count()) >= 7, 'the example did not open')
-  assert.equal(await laptop.locator('.inspector').isVisible(), true, 'the review is not on show')
-  assert((await outside(laptop)).length === 0, `something stands outside the window: ${JSON.stringify(await outside(laptop))}`)
-  console.log(`${LABEL}, 1440 by 900: the example is open with ${await laptop.locator('.react-flow__node').count()} blocks, and nothing stands outside the window.`)
-  await laptop.close()
+if (PERF) {
+  /*
+   * The timed checks (spec 19, N.2b), in place of the walk that follows: the move between levels and the peek card,
+   * each held to the margin the spec commits to, at 300 blocks over the two diagrams `perfSaved` builds, which an
+   * init script of the page writes into the browser's storage before the app's own scripts run — so the app starts
+   * on it the way a returning visit does, and a reload lands back on it whatever a previous attempt did. Each clock
+   * runs from the event a person's hand would be (the click, or the pointer coming to rest on the marker, the point
+   * the harness's own readiness is done by) to the moment the condition holds; the wait's timeout is the margin.
+   */
+  // The margins the spec commits to. The move: under 300 ms from the marker's click to the diagram beneath rendered.
+  // The peek: the card visible by 400 ms after the rest it rests for has run — 700 ms from hover start. The 400 ms
+  // rest itself is the app's own (PEEK_DELAY, src/panels/PeekCard.tsx) and is not changed here.
+  const MOVE_MARGIN = 300
+  const PEEK_REST = 400
+  const PEEK_MARGIN = 700
 
-  // A phone: 375 wide, touched. The example is opened by a link where the app has links to examples, as a first visit does.
-  // Firefox's engine has no mobile emulation for the page to say itself a phone (`isMobile`): the touch is asked for
-  // alone there, and what a finger can be counted on to hit is asked of the bar just the same.
-  const phone = await browser.newPage({ viewport: { width: 375, height: 812 }, hasTouch: true, ...(BROWSER === 'firefox' ? {} : { isMobile: true }) })
-  const mistaken = await arrived(phone, `${url}?example=orders`)
-  assert(mistaken.length === 0, `the page went wrong: ${mistaken.join(' | ')}`)
-  assert((await phone.locator('.react-flow__node').count()) >= 7, 'the example did not open on a phone')
-  if (BROWSER !== 'firefox') assert.equal(await phone.evaluate(() => matchMedia('(pointer: coarse)').matches), true, 'the page does not see a finger as its pointer')
-  assert((await outside(phone)).length === 0, `something stands outside the window: ${JSON.stringify(await outside(phone))}`)
-
-  // While the diagram is only looked at, the bar is one row and its controls are a finger's size.
-  await phone.getByRole('button', { name: 'Edit diagram' }).waitFor()
-  const bar = await phone.locator('.topbar').boundingBox()
-  assert(bar.height < 70, `the bar is more than one row while the diagram is only looked at: ${bar.height} tall`)
-  for (const control of await controls(phone)) assert(control.wide >= TARGET - 0.5 && control.tall >= TARGET - 0.5, `${control.what} is ${control.wide} by ${control.tall}: too small for a finger`)
-
-  // Each sheet of the bar opens whole, inside the window, whichever row the bar is on.
-  for (const [name, look] of [
-    ['More', 'viewing'],
-    ['Diagrams', 'viewing'],
-    ['More', 'editing'],
-  ]) {
-    if (look === 'editing' && (await phone.getByRole('button', { name: 'Edit diagram' }).count()) > 0) await phone.getByRole('button', { name: 'Edit diagram' }).click()
-    await phone.getByRole('button', { name, exact: true }).click()
-    await phone.locator('.popover').waitFor()
-    const sheet = await phone.locator('.popover').boundingBox()
-    assert(sheet.x >= 0 && sheet.x + sheet.width <= 375.5, `the sheet under ${name} stands past a side of the window: ${JSON.stringify(sheet)}`)
-    assert(sheet.y + sheet.height <= 812.5, `the sheet under ${name} reaches below the window: ${JSON.stringify(sheet)}`)
-    await phone.getByRole('button', { name, exact: true }).click()
-    await phone.locator('.popover').waitFor({ state: 'detached' })
+  /** One timed attempt. `run` hands back the milliseconds it measured — from the event it dispatched
+   * to the condition holding — or null when the wait ran out. Null comes back when it went past the margin. */
+  async function attempt(margin, run) {
+    let ranOut = false
+    let taken = null
+    try {
+      taken = await run()
+    } catch {
+      ranOut = true
+    }
+    return !ranOut && taken !== null && taken < margin ? taken : null
   }
 
-  // While the diagram is drawn in, the bar has every button, each a finger's size.
-  if ((await phone.getByRole('button', { name: 'View only' }).count()) === 0) await phone.getByRole('button', { name: 'Edit diagram' }).click()
-  for (const name of ['Undo', 'Redo', 'Packs', 'Present a scenario', 'Review panel', 'View only', 'More']) {
-    assert.equal(await phone.getByRole('button', { name, exact: true }).count(), 1, `${name} is not on the bar while the diagram is drawn in`)
+  /** Times one measurement, with a single retry at the same margin, on a page arrived at afresh. */
+  async function timed(what, margin, arrive, run) {
+    let taken = await attempt(margin, run)
+    let retried = false
+    if (taken === null) {
+      console.log(`${LABEL}: ${what} did not come in under ${margin} ms on the first try; one retry, on a fresh page, at the same margin.`)
+      await arrive()
+      taken = await attempt(margin, run)
+      retried = true
+    }
+    assert(taken !== null, `${what} did not come in under ${margin} ms, on the first try or the one retry it was given`)
+    return { taken, retried }
   }
-  for (const control of await controls(phone)) assert(control.wide >= TARGET - 0.5 && control.tall >= TARGET - 0.5, `${control.what} is ${control.wide} by ${control.tall}: too small for a finger`)
-  assert((await outside(phone)).length === 0, `something stands outside the window: ${JSON.stringify(await outside(phone))}`)
 
-  // The review is the width of the window, and its first question can be read in it. A first visit has it open already.
-  if ((await phone.locator('.inspector').count()) === 0) await phone.getByRole('button', { name: 'Review panel' }).click()
-  await phone.locator('.inspector').waitFor()
-  const review = await phone.locator('.inspector').boundingBox()
-  assert(review.x === 0 && review.width === 375, `the review is not the width of the window: ${JSON.stringify(review)}`)
-  assert.equal(await phone.getByRole('tab', { name: /Review/ }).getAttribute('aria-selected'), 'true', 'the review is not on its questions')
-  await phone.locator('.inspector').getByText('What happens when the', { exact: false }).first().waitFor()
-  assert((await outside(phone)).length === 0, `something stands outside the window: ${JSON.stringify(await outside(phone))}`)
-  console.log(`${LABEL}, 375 by 812 with touch: the example opened, the bar and the line under the canvas are a finger\u2019s size, each sheet is inside the window, and the review is the width of it.`)
+  const browser = await launchBrowser()
+  try {
+    const context = await browser.newContext()
+    const page = await context.newPage({ viewport: { width: 1440, height: 900 } })
+    // The key is the app's own (STORAGE_KEY, src/io/storage.ts); the tips of a first visit are put away beside it
+    // (src/io/tips.ts), so nothing stands over the canvas.
+    await page.addInitScript(
+      ([key, tipsKey, saved]) => {
+        localStorage.setItem(key, saved)
+        localStorage.setItem(tipsKey, 'put away')
+      },
+      ['sruja', 'sruja:tips', JSON.stringify(perfSaved())],
+    )
+    // Brings the page onto the seeded system: a load with the seed written under it, and the pointer parked off the
+    // marker, so every hover begins with a move onto it.
+    const arrive = async () => {
+      const wrong = await arrived(page, url)
+      assert(wrong.length === 0, `the page went wrong: ${wrong.join(' | ')}`)
+      await page.mouse.move(5, 500)
+      // The marker arrives with an entrance of its own (block-badge-in, src/canvas/canvas.css), and the canvas is
+      // still finding its measure. A pointer sent in while the marker is still moving sees it shift away under the
+      // pointer — the leave that follows would call the rest off before it had run. The measurements start once the
+      // marker stands still.
+      await page.locator('.opens-marker').evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => {}))))
+    }
+    // The first load opens the seeded system; the reload is the state the measurements stand on, the way a
+    // returning visit lands on what this browser keeps.
+    await arrive()
+    await arrive()
 
-  // Back and Forward walk the diagrams visited (spec 19, N.2b). Going into a marker and pressing
-  // the browser's Back lands on the diagram that opened it, with the block chosen.
-  const history = await browser.newPage({ viewport: { width: 1440, height: 900 } })
-  const mixed = await arrived(history, url)
-  assert(mixed.length === 0, `the page went wrong: ${mixed.join(' | ')}`)
-  const markers = history.locator('.opens-marker')
-  if ((await markers.count()) > 0) {
-    await markers.first().click()
-    await history.waitForTimeout(400)
-    const inChild = await history.locator('.topbar__crumb[title^="Back to"]').count()
-    await history.goBack()
-    await history.waitForTimeout(400)
-    const backOnParent = await history.locator('.react-flow__node').count()
-    assert(backOnParent >= 7, 'the browser Back did not land on the diagram that opened the marker')
-    await history.goForward()
-    await history.waitForTimeout(400)
-    // The address does not change for these moves: a reload would still open the same diagram.
-    assert.equal(await history.evaluate(() => location.search), '', 'a move between diagrams changed the address')
-    console.log(`${LABEL}, 1440 by 900: Back and Forward walked the diagrams visited (${inChild > 0 ? 'trail shown' : 'no trail'}; ${backOnParent} blocks after Back).`)
+    const marker = page.locator('.opens-marker')
+    assert.equal(await marker.count(), 1, 'the seeded system did not come up with its one marker')
 
-    // A copied link to here, opened in a private window (spec 19, N.2b). The build this smoke serves has
-    // no share service, so the app's own "Copy link to here" has no link to copy and offers the Share
-    // sheet instead; the smoke builds the example-link form the app itself honours, with the same values
-    // the app's own handler would name: the diagram by the id the example's file gives it (the `apiId` of
-    // ordersBundle, src/io/example.ts), the block by the id on the canvas (`data-id`), which a block keeps
-    // when the example is opened. No clipboard is read and no storage of the first page is asked: the link
-    // is opened in a fresh context, which shares nothing with the walk's — what a private window is.
-    const walkName = (await history.locator('.topbar__crumb--here .topbar__crumb-name').textContent()) ?? ''
-    const blockId = await history.locator('.react-flow__node', { hasText: 'Checkout handler' }).first().getAttribute('data-id')
-    assert(blockId, 'the block to name in the copied link had no id on the canvas')
-    const copied = `${url}?example=orders&d=orders-api&b=${encodeURIComponent(blockId)}`
-    const private_ = await browser.newContext()
-    const linked = await private_.newPage({ viewport: { width: 1440, height: 900 } })
-    const poorly = []
-    linked.on('pageerror', (error) => poorly.push(error.message))
-    await linked.goto(copied, { waitUntil: 'load' })
-    await linked.locator('.topbar').waitFor()
-    // The landing is waited on where it lands: the block the link named stands chosen on the canvas.
-    const chosen = linked.locator(`.react-flow__node.selected[data-id="${blockId}"]`)
-    await chosen.waitFor()
-    assert.equal(await linked.locator('.topbar__crumb--here .topbar__crumb-name').textContent(), walkName, 'the private window did not land on the diagram the link named')
-    assert.equal(await chosen.count(), 1, 'the block the link named is not the one chosen in the private window')
-    // The app takes a link it honoured out of the address, so the landing came from the link and a reload opens no second copy.
-    assert.equal(await linked.evaluate(() => location.search), '', 'the link stayed in the private window\u2019s address after it was honoured')
-    assert(poorly.length === 0, `the page went wrong: ${poorly.join(' | ')}`)
-    console.log(`${LABEL}, 1440 by 900: a copied link to here, opened in a private window, landed on \u201c${walkName}\u201d with the block chosen.`)
-    await private_.close()
-  } else {
-    console.log(`${LABEL}, 1440 by 900: no marker in the example to walk into; history and the private window not tried.`)
+    // The peek card: the pointer is sent to the marker first (the hover's own readiness is the
+    // harness's, not the app's time), and the clock starts at the rest it then holds — from there
+    // the card is asserted visible within 700 ms, the wait's timeout being the committed margin.
+    const card = page.locator('.peek-card')
+    const peek = await timed('the peek card', PEEK_MARGIN, arrive, async () => {
+      await marker.hover()
+      const start = Date.now()
+      await card.waitFor({ timeout: PEEK_MARGIN })
+      return Date.now() - start
+    })
+    // Out of the way of the next measurement: Esc closes the card, as it does for a person.
+    await page.keyboard.press('Escape')
+    await card.waitFor({ state: 'detached', timeout: 2000 })
+
+    // The move between levels: the click is dispatched first, and the clock runs from it to a block
+    // of the diagram beneath on the canvas, asserted under 300 ms the same way.
+    const beneath = page.locator(`.react-flow__node[data-id="${CHILD_FIRST_ID}"]`)
+    const move = await timed('the move between levels', MOVE_MARGIN, arrive, async () => {
+      assert.equal(await beneath.count(), 0, 'the block of the diagram beneath was on the canvas before the marker was clicked')
+      await marker.click()
+      const start = Date.now()
+      await beneath.waitFor({ timeout: MOVE_MARGIN })
+      return Date.now() - start
+    })
+
+    const used = move.retried && peek.retried ? 'both were' : move.retried || peek.retried ? 'one was' : 'neither was'
+    console.log(
+      `${LABEL}, 1440 by 900, development build (minify off), ${PARENT_BLOCKS + CHILD_BLOCKS} blocks in two diagrams: `
+        + `the move between levels — marker click to the diagram beneath rendered — took ${move.taken} ms, margin ${MOVE_MARGIN} ms; `
+        + `the peek card — hover start to visible, after the ${PEEK_REST} ms rest the app holds — took ${peek.taken} ms, margin ${PEEK_MARGIN} ms. `
+        + `One retry at the same margins was allowed for each: ${used} needed.`,
+    )
+  } finally {
+    await browser.close()
+    await new Promise((done) => server.close(done))
   }
-  await history.close()
-  console.log(`${LABEL}: all the checks held \u2014 the example open at the size of a laptop, a phone\u2019s touch, Back and Forward, and a copied link to here in a private window.`)
-} finally {
-  await browser.close()
-  await new Promise((done) => server.close(done))
+} else {
+  const browser = await launchBrowser()
+  try {
+    // A laptop: the example is open, and nothing stands outside the window.
+    const laptop = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+    const wrong = await arrived(laptop, url)
+    assert(wrong.length === 0, `the page went wrong: ${wrong.join(' | ')}`)
+    assert((await laptop.locator('.react-flow__node').count()) >= 7, 'the example did not open')
+    assert.equal(await laptop.locator('.inspector').isVisible(), true, 'the review is not on show')
+    assert((await outside(laptop)).length === 0, `something stands outside the window: ${JSON.stringify(await outside(laptop))}`)
+    console.log(`${LABEL}, 1440 by 900: the example is open with ${await laptop.locator('.react-flow__node').count()} blocks, and nothing stands outside the window.`)
+    await laptop.close()
+
+    // A phone: 375 wide, touched. The example is opened by a link where the app has links to examples, as a first visit does.
+    // Firefox's engine has no mobile emulation for the page to say itself a phone (`isMobile`): the touch is asked for
+    // alone there, and what a finger can be counted on to hit is asked of the bar just the same.
+    const phone = await browser.newPage({ viewport: { width: 375, height: 812 }, hasTouch: true, ...(BROWSER === 'firefox' ? {} : { isMobile: true }) })
+    const mistaken = await arrived(phone, `${url}?example=orders`)
+    assert(mistaken.length === 0, `the page went wrong: ${mistaken.join(' | ')}`)
+    assert((await phone.locator('.react-flow__node').count()) >= 7, 'the example did not open on a phone')
+    if (BROWSER !== 'firefox') assert.equal(await phone.evaluate(() => matchMedia('(pointer: coarse)').matches), true, 'the page does not see a finger as its pointer')
+    assert((await outside(phone)).length === 0, `something stands outside the window: ${JSON.stringify(await outside(phone))}`)
+
+    // While the diagram is only looked at, the bar is one row and its controls are a finger's size.
+    await phone.getByRole('button', { name: 'Edit diagram' }).waitFor()
+    const bar = await phone.locator('.topbar').boundingBox()
+    assert(bar.height < 70, `the bar is more than one row while the diagram is only looked at: ${bar.height} tall`)
+    for (const control of await controls(phone)) assert(control.wide >= TARGET - 0.5 && control.tall >= TARGET - 0.5, `${control.what} is ${control.wide} by ${control.tall}: too small for a finger`)
+
+    // Each sheet of the bar opens whole, inside the window, whichever row the bar is on.
+    for (const [name, look] of [
+      ['More', 'viewing'],
+      ['Diagrams', 'viewing'],
+      ['More', 'editing'],
+    ]) {
+      if (look === 'editing' && (await phone.getByRole('button', { name: 'Edit diagram' }).count()) > 0) await phone.getByRole('button', { name: 'Edit diagram' }).click()
+      await phone.getByRole('button', { name, exact: true }).click()
+      await phone.locator('.popover').waitFor()
+      const sheet = await phone.locator('.popover').boundingBox()
+      assert(sheet.x >= 0 && sheet.x + sheet.width <= 375.5, `the sheet under ${name} stands past a side of the window: ${JSON.stringify(sheet)}`)
+      assert(sheet.y + sheet.height <= 812.5, `the sheet under ${name} reaches below the window: ${JSON.stringify(sheet)}`)
+      await phone.getByRole('button', { name, exact: true }).click()
+      await phone.locator('.popover').waitFor({ state: 'detached' })
+    }
+
+    // While the diagram is drawn in, the bar has every button, each a finger's size.
+    if ((await phone.getByRole('button', { name: 'View only' }).count()) === 0) await phone.getByRole('button', { name: 'Edit diagram' }).click()
+    for (const name of ['Undo', 'Redo', 'Packs', 'Present a scenario', 'Review panel', 'View only', 'More']) {
+      assert.equal(await phone.getByRole('button', { name, exact: true }).count(), 1, `${name} is not on the bar while the diagram is drawn in`)
+    }
+    for (const control of await controls(phone)) assert(control.wide >= TARGET - 0.5 && control.tall >= TARGET - 0.5, `${control.what} is ${control.wide} by ${control.tall}: too small for a finger`)
+    assert((await outside(phone)).length === 0, `something stands outside the window: ${JSON.stringify(await outside(phone))}`)
+
+    // The review is the width of the window, and its first question can be read in it. A first visit has it open already.
+    if ((await phone.locator('.inspector').count()) === 0) await phone.getByRole('button', { name: 'Review panel' }).click()
+    await phone.locator('.inspector').waitFor()
+    const review = await phone.locator('.inspector').boundingBox()
+    assert(review.x === 0 && review.width === 375, `the review is not the width of the window: ${JSON.stringify(review)}`)
+    assert.equal(await phone.getByRole('tab', { name: /Review/ }).getAttribute('aria-selected'), 'true', 'the review is not on its questions')
+    await phone.locator('.inspector').getByText('What happens when the', { exact: false }).first().waitFor()
+    assert((await outside(phone)).length === 0, `something stands outside the window: ${JSON.stringify(await outside(phone))}`)
+    console.log(`${LABEL}, 375 by 812 with touch: the example opened, the bar and the line under the canvas are a finger\u2019s size, each sheet is inside the window, and the review is the width of it.`)
+
+    // Back and Forward walk the diagrams visited (spec 19, N.2b). Going into a marker and pressing
+    // the browser's Back lands on the diagram that opened it, with the block chosen.
+    const history = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+    const mixed = await arrived(history, url)
+    assert(mixed.length === 0, `the page went wrong: ${mixed.join(' | ')}`)
+    const markers = history.locator('.opens-marker')
+    if ((await markers.count()) > 0) {
+      await markers.first().click()
+      await history.waitForTimeout(400)
+      const inChild = await history.locator('.topbar__crumb[title^="Back to"]').count()
+      await history.goBack()
+      await history.waitForTimeout(400)
+      const backOnParent = await history.locator('.react-flow__node').count()
+      assert(backOnParent >= 7, 'the browser Back did not land on the diagram that opened the marker')
+      await history.goForward()
+      await history.waitForTimeout(400)
+      // The address does not change for these moves: a reload would still open the same diagram.
+      assert.equal(await history.evaluate(() => location.search), '', 'a move between diagrams changed the address')
+      console.log(`${LABEL}, 1440 by 900: Back and Forward walked the diagrams visited (${inChild > 0 ? 'trail shown' : 'no trail'}; ${backOnParent} blocks after Back).`)
+
+      // A copied link to here, opened in a private window (spec 19, N.2b). The build this smoke serves has
+      // no share service, so the app's own "Copy link to here" has no link to copy and offers the Share
+      // sheet instead; the smoke builds the example-link form the app itself honours, with the same values
+      // the app's own handler would name: the diagram by the id the example's file gives it (the `apiId` of
+      // ordersBundle, src/io/example.ts), the block by the id on the canvas (`data-id`), which a block keeps
+      // when the example is opened. No clipboard is read and no storage of the first page is asked: the link
+      // is opened in a fresh context, which shares nothing with the walk's — what a private window is.
+      const walkName = (await history.locator('.topbar__crumb--here .topbar__crumb-name').textContent()) ?? ''
+      const blockId = await history.locator('.react-flow__node', { hasText: 'Checkout handler' }).first().getAttribute('data-id')
+      assert(blockId, 'the block to name in the copied link had no id on the canvas')
+      const copied = `${url}?example=orders&d=orders-api&b=${encodeURIComponent(blockId)}`
+      const private_ = await browser.newContext()
+      const linked = await private_.newPage({ viewport: { width: 1440, height: 900 } })
+      const poorly = []
+      linked.on('pageerror', (error) => poorly.push(error.message))
+      await linked.goto(copied, { waitUntil: 'load' })
+      await linked.locator('.topbar').waitFor()
+      // The landing is waited on where it lands: the block the link named stands chosen on the canvas.
+      const chosen = linked.locator(`.react-flow__node.selected[data-id="${blockId}"]`)
+      await chosen.waitFor()
+      assert.equal(await linked.locator('.topbar__crumb--here .topbar__crumb-name').textContent(), walkName, 'the private window did not land on the diagram the link named')
+      assert.equal(await chosen.count(), 1, 'the block the link named is not the one chosen in the private window')
+      // The app takes a link it honoured out of the address, so the landing came from the link and a reload opens no second copy.
+      assert.equal(await linked.evaluate(() => location.search), '', 'the link stayed in the private window\u2019s address after it was honoured')
+      assert(poorly.length === 0, `the page went wrong: ${poorly.join(' | ')}`)
+      console.log(`${LABEL}, 1440 by 900: a copied link to here, opened in a private window, landed on \u201c${walkName}\u201d with the block chosen.`)
+      await private_.close()
+    } else {
+      console.log(`${LABEL}, 1440 by 900: no marker in the example to walk into; history and the private window not tried.`)
+    }
+    await history.close()
+    console.log(`${LABEL}: all the checks held \u2014 the example open at the size of a laptop, a phone\u2019s touch, Back and Forward, and a copied link to here in a private window.`)
+  } finally {
+    await browser.close()
+    await new Promise((done) => server.close(done))
+  }
 }

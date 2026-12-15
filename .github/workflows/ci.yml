@@ -87,6 +87,9 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run build
       - run: npm run smoke:chromium
+      # The timed checks of spec 19 (N.2b): the move between levels and the peek card, held to their
+      # margins on a development build (minify off) at 300 blocks. It builds into dist-perf, its own.
+      - run: npm run smoke:perf
 
   firefox:
     runs-on: ubuntu-latest
