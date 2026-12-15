@@ -46,6 +46,39 @@ export function examplesFor(packs: readonly PackManifest[]): Sample[] {
 let asked: Promise<Sample[]> | undefined
 
 /**
+ * The sample diagrams the bundled packs offer, said before any pack is loaded. The row of buttons on
+ * an empty canvas is drawn from these, so it is there from the first paint and nothing on the canvas
+ * moves when the packs arrive; the drawing itself is fetched when a button is pressed, as the packs
+ * are. A test holds this list beside the packs as they really are.
+ */
+export const BUNDLED_SAMPLES: readonly { packId: string; id: string; name: string; description: string }[] = [
+  {
+    packId: 'aws',
+    id: 'aws-orders',
+    name: 'Orders on AWS',
+    description: 'A load balancer in front of the compute, the database behind it, a cache beside it, and a queue to one side.',
+  },
+  {
+    packId: 'azure',
+    id: 'azure-orders',
+    name: 'Orders on Azure',
+    description: 'A load balancer in front of the compute, the database behind it, a cache beside it, and a queue to one side.',
+  },
+  {
+    packId: 'component-design',
+    id: 'component-booking',
+    name: 'Booking service, inside',
+    description: 'The inside of one service in four layers, with a circle of dependencies and a layer reaching below it, each asked about.',
+  },
+  {
+    packId: 'gcp-data-lake',
+    id: 'gcp-data-lake',
+    name: 'GCP data lake',
+    description: 'Sources on the left, three zones in the middle, serving on the right, and governance across the top.',
+  },
+]
+
+/**
  * Every example that can be opened here: the core one, then the sample of each bundled pack in
  * turn, whether or not that pack is switched on. The bundled packs are loaded the first time this
  * is asked for, and never as part of the first page load.

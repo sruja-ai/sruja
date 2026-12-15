@@ -37,4 +37,19 @@ describe('the empty canvas', () => {
     expect(html).not.toContain('Drag a block from the left.')
     expect(html).toMatch(/<button[^>]*>Show the blocks panel<\/button>/)
   })
+
+  // The row of samples is there from the first paint, waiting for the packs: if it arrived only when
+  // the packs had loaded, it would push the buttons above it while a click was on its way to one.
+  it('offers the sample diagrams from the first paint, waiting for the packs', () => {
+    const html = draw()
+
+    expect(html).toContain('Or open a sample diagram:')
+    expect(html).toContain('Orders on AWS')
+    expect(html).toContain('Orders on Azure')
+    expect(html).toContain('Booking service, inside')
+    expect(html).toContain('GCP data lake')
+    // Nothing can be opened before the packs are in, so the buttons wait, taken up.
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>Orders on AWS<\/button>/)
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>GCP data lake<\/button>/)
+  })
 })
