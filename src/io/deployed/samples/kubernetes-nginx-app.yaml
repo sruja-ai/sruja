@@ -1,0 +1,41 @@
+# Vendored real sample for the Kubernetes reader test (spec 19, N.6).
+# Source: kubernetes/website, content/en/examples/application/nginx-app.yaml
+#   https://github.com/kubernetes/website/blob/main/content/en/examples/application/nginx-app.yaml
+# Commit: 4297f3b29c170b56f316a08e338e576527dc22b3 (fetched 2026-12-15)
+# License: CC BY 4.0 (https://github.com/kubernetes/website/blob/main/LICENSE)
+# The content below is the upstream file, unchanged.
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: my-nginx-svc
+  labels:
+    app: nginx
+spec:
+  type: LoadBalancer
+  ports:
+  - port: 80
+  selector:
+    app: nginx
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: my-nginx
+  labels:
+    app: nginx
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: nginx
+  template:
+    metadata:
+      labels:
+        app: nginx
+    spec:
+      containers:
+      - name: nginx
+        image: nginx:1.14.2
+        ports:
+        - containerPort: 80

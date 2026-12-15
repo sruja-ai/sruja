@@ -1,0 +1,7 @@
+Terraform plan JSON sample vendored for the Terraform reader test (spec 19, N.6).
+Source: hashicorp/terraform-json, testdata/nested_config_keys/plan.json
+  https://github.com/hashicorp/terraform-json/blob/main/testdata/nested_config_keys/plan.json
+Commit: 176c29554e7823cce59f3b8151348e8088fbdc01 (fetched 2026-12-15)
+License: Mozilla Public License 2.0 (https://github.com/hashicorp/terraform-json/blob/main/LICENSE)
+JSON cannot carry a comment header, so this sidecar file holds the citation;
+the sample file itself is the upstream file, unchanged.
