@@ -217,3 +217,30 @@ describe('the Map tab', () => {
     expect(html).not.toContain('Kept platform')
   })
 })
+
+describe("the keys of a row's own controls", () => {
+  /*
+   * What a key does for a row's menu, its twisty and its actions trigger is decided in handlers that
+   * need a page to be pressed in, and the static markup here cannot press a key with the focus on a
+   * menu item. The source is read instead, the way the canvas's keyboard is
+   * (src/canvas/keyboard.test.ts): the walking keys of the tree must stand down on a control of the
+   * row, and the menu must keep every key that lands in it, so Enter works the thing it sits on and
+   * the arrows never walk the rows behind an open menu.
+   */
+  const [source] = Object.values(import.meta.glob<string>('./MapPanel.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+  it('stand down for the controls of a row, and the menu keeps its own', () => {
+    // Esc stands a row's menu down before anything else reads the key.
+    const standsDown = source!.indexOf("if (event.key === 'Escape' && menuRow !== null)")
+    // The tree's walking keys stand down on a button (the twisty, the actions trigger, a menu item),
+    // on the rename box, or anywhere inside the open menu.
+    const standsOutOfControls = source!.indexOf(`event.target.closest('button, input, [role="menu"]')`)
+    const walk = source!.indexOf('const asked = treeKey(rows, at, event.key, folded)')
+    expect(standsDown).toBeGreaterThan(-1)
+    expect(standsOutOfControls).toBeGreaterThan(standsDown)
+    expect(walk).toBeGreaterThan(standsOutOfControls)
+    expect(source).toMatch(/event\.target\.closest\('button, input, \[role="menu"\]'\) : null\s*\n\s*if \(control !== null\) return/)
+    // The menu keeps every key that bubbles into it, Escape among them.
+    expect(source).toMatch(/event\.stopPropagation\(\)\s*\n\s*if \(event\.key === 'Escape'\) onMenu\('close'\)/)
+  })
+})

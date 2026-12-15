@@ -121,6 +121,10 @@ export function MapPanel({ diagrams: given, focus: givenFocus }: { diagrams?: re
       setMenuRow(null)
       return
     }
+    // The row's own controls — its menu, its fold and actions buttons, its rename box — read their
+    // keys themselves: Enter works the control it sits on, and the walking keys stay out of them.
+    const control = event.target instanceof HTMLElement ? event.target.closest('button, input, [role="menu"]') : null
+    if (control !== null) return
     if (at === null) return
     const asked = treeKey(rows, at, event.key, folded)
     if (asked !== null) {
@@ -339,10 +343,10 @@ function MapTreeRow({
             aria-label={`Actions for ${row.name}`}
             onClick={(event) => event.stopPropagation()}
             onKeyDown={(event) => {
-              if (event.key === 'Escape') {
-                event.stopPropagation()
-                onMenu('close')
-              }
+              // The keys are for the menu alone, so the tree does not read them as its own: Enter
+              // works the item it is on, and the arrows do not walk the rows behind the menu.
+              event.stopPropagation()
+              if (event.key === 'Escape') onMenu('close')
             }}
           >
             <button type="button" role="menuitem" className="map-tree__menu-item" onClick={() => onMenu('open')}>
