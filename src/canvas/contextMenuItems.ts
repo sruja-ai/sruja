@@ -92,6 +92,9 @@ export function contextMenuItems(
           { label: 'Paste here', action: 'paste-here', shortcut: `${CMD}+V` },
           { label: 'Select everything', action: 'select-all', shortcut: `${CMD}+A` },
           { label: 'Fit the diagram in the view', action: 'fit', shortcut: '1' },
+          // The canvas is where a link to here is asked for when nothing is selected to right-click,
+          // as in a window too narrow for the strip's last name.
+          { label: copyLinkLabel(selection.shared), action: 'copy-link' },
         ],
       },
     ]

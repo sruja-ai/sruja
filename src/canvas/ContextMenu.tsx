@@ -185,8 +185,10 @@ async function carryOut(action: MenuAction, flow: ReactFlowInstance, at: MenuAt)
     case 'move-diagram':
       if (nodes.length >= 2) useUi.getState().setDetail({ kind: 'move', blocks: nodes })
       break
+    // From a block, the link opens with that block chosen; from the canvas, the diagram alone.
     case 'copy-link':
-      if (nodes.length === 1 && nodes[0]) void copyLinkToHere(nodes[0])
+      if (at.target === 'pane') void copyLinkToHere()
+      else if (nodes.length === 1 && nodes[0]) void copyLinkToHere(nodes[0])
       break
   }
 }

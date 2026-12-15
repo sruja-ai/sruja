@@ -5,8 +5,16 @@ const labels = (sections: ReturnType<typeof contextMenuItems>) => sections.flatM
 const none = { blocks: 0, connections: 0, locked: 0, groups: 0, shared: false }
 
 describe('contextMenuItems', () => {
-  it('offers the canvas actions on empty canvas', () => {
-    expect(labels(contextMenuItems('pane', none))).toEqual(['Add a block', 'Paste here', 'Select everything', 'Fit the diagram in the view'])
+  it('offers the canvas actions on empty canvas, with the way to a link to there', () => {
+    expect(labels(contextMenuItems('pane', none))).toEqual([
+      'Add a block',
+      'Paste here',
+      'Select everything',
+      'Fit the diagram in the view',
+      'Share a link to here…',
+    ])
+    // Where the diagram is served by a share, the item copies the link.
+    expect(labels(contextMenuItems('pane', { ...none, shared: true }))).toContain('Copy link to here')
   })
 
   it('offers rename and order for one block', () => {

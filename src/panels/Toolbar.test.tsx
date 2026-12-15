@@ -206,8 +206,11 @@ describe('the copy link under the breadcrumb', () => {
     })
     // The breadcrumb's item hands the one chosen block, and none where it would be ambiguous.
     expect(sources['./Toolbar.tsx']!).toMatch(/copyLinkToHere\(chosen\.length === 1 \? chosen\[0\] : undefined\)/)
-    // The block menu's copy-link case and the breadcrumb both reach the one handler.
-    expect(sources['../canvas/ContextMenu.tsx']!).toMatch(/case 'copy-link':\s*\n\s*if \(nodes\.length === 1 && nodes\[0\]\) void copyLinkToHere\(nodes\[0\]\)/)
+    // The menu's copy-link case and the breadcrumb both reach the one handler: from a block, with
+    // that block chosen; from the canvas, the diagram alone.
+    expect(sources['../canvas/ContextMenu.tsx']!).toMatch(
+      /case 'copy-link':\s*\n\s*if \(at\.target === 'pane'\) void copyLinkToHere\(\)\s*\n\s*else if \(nodes\.length === 1 && nodes\[0\]\) void copyLinkToHere\(nodes\[0\]\)/,
+    )
     expect(sources['../state/linkToHere.ts']!).toBeDefined()
     expect(sources['../state/linkToHere.ts']!).toMatch(/export async function copyLinkToHere\(blockId\?: string\)/)
   })
