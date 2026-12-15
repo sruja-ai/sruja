@@ -374,7 +374,8 @@ function ShareForm() {
     // The same packing as an anonymous link: the open diagram and every diagram its blocks open.
     const packed = JSON.parse(useDiagrams.getState().toTeamJson()) as unknown
     const id = newShareId()
-    const made = await sendTeamShare(id, { title: what.title, days: what.days, diagram: packed }, token)
+    // A first make has seen no version and carries no note yet; the publish-update sheet replaces this call.
+    const made = await sendTeamShare(id, { title: what.title, days: what.days, diagram: packed, note: '', summary: '', lastSeen: null }, token)
     setSheet((sheet) =>
       made.ok
         ? {
