@@ -435,6 +435,39 @@ describe('a first visit', () => {
     expect(useUi.getState().panelOpen).toBe(true)
   })
 
+  it('keeps cross-diagram scenario steps intact on reload when the referenced diagram is saved', async () => {
+    const kept = fakeStorage()
+    const child: StoredDiagram = {
+      id: 'child',
+      name: 'Child',
+      model: model([node('db1', 'database')]),
+      viewport: DEFAULT_VIEWPORT,
+      savedAt: 1,
+    }
+    const parentModel: ReturnType<typeof model> = {
+      ...model([{ ...node('api', 'service'), opens: 'child' }]),
+      flows: [
+        {
+          id: 'f1',
+          name: 'Across',
+          steps: [
+            { id: 's1', type: 'process', caption: 'Enter child', nodes: ['api'], into: true },
+            { id: 's2', type: 'process', caption: 'Query db', diagram: 'child', nodes: ['db1'] },
+          ],
+        },
+      ],
+    }
+    const parent = storedDiagram(parentModel, DEFAULT_VIEWPORT, { id: 'parent', name: 'Parent' })
+    const saved: Saved = { version: 2, open: 'parent', prefs: {}, diagrams: [parent, child] }
+    kept.setItem(STORAGE_KEY, serializeSaved(saved))
+
+    await restore(kept, createRegistry([]))
+
+    const step = useDiagram.getState().model.flows?.[0]?.steps[1]
+    expect(step).toEqual({ id: 's2', type: 'process', caption: 'Query db', diagram: 'child', nodes: ['db1'] })
+    expect(useUi.getState().toasts).toEqual([])
+  })
+
   it('keeps the tips on a reload until they are put away, without touching the diagram or panels', async () => {
     const kept = fakeStorage()
     useDiagrams.getState().adopt(empty)

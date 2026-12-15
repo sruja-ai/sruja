@@ -175,7 +175,9 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
           nodes: { type: 'array', items: { type: 'string', minLength: 1 }, description: 'The ids of the blocks lit up during the step.' },
           failedNodes: { type: 'array', items: { type: 'string', minLength: 1 }, description: 'The ids of the blocks shown as out of action.' },
           parallel: { type: 'array', items: { $ref: '#/$defs/step' }, description: 'Steps that play at the same time as this one.' },
-          into: { type: 'boolean', description: 'The step goes into the diagram opened by a block it lights. The step after it is back in this diagram.' },
+          diagram: { type: 'string', minLength: 1, description: 'The id of the diagram this step belongs to, when it is not the scenario\'s own.' },
+          into: { type: 'boolean', description: 'The step goes into the diagram opened by a block it lights.' },
+          out: { type: 'boolean', description: 'The step comes back up one level, to the diagram above.' },
         },
       },
       block: {
@@ -200,8 +202,22 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
             description: 'The id of another diagram that says more about this block: what is inside it, or where it sits among its neighbours. The block carries a marker that opens that diagram.',
           },
           standIn: {
-            type: 'boolean',
-            description: 'This block only stands for one drawn in full in another diagram, which it opens. The rules ask nothing about it here: they ask where it is drawn in full.',
+            anyOf: [
+              {
+                type: 'boolean',
+                description: 'This block only stands for one drawn in full in another diagram, which it opens. The rules ask nothing about it here: they ask where it is drawn in full. `true` is the older form, which does not name the original.',
+              },
+              {
+                type: 'object',
+                additionalProperties: false,
+                required: ['diagram', 'block'],
+                properties: {
+                  diagram: { type: 'string', minLength: 1, description: 'The id of the diagram where the original is drawn in full.' },
+                  block: { type: 'string', minLength: 1, description: 'The id of the block this one stands for.' },
+                },
+                description: 'This block only stands for one drawn in full in another diagram, which it opens. The rules ask nothing about it here: they ask where it is drawn in full. Name and type follow that block; place, size and connections stay its own.',
+              },
+            ],
           },
         },
         allOf: palette.map((entry) => ({

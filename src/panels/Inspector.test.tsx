@@ -1,5 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_VIEWPORT, saveSaved } from '../io/storage.ts'
+import type { StorageLike } from '../io/storage.ts'
+import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
@@ -107,5 +110,50 @@ describe('the form of what is selected', () => {
     const said = renderToStaticMarkup(<Inspector />)
 
     expect(said.match(/aria-label="Comments"/g) ?? []).toHaveLength(1)
+  })
+
+  it('shows Appears in with live unsaved stand-in edits before autosave', async () => {
+    const entries = new Map<string, string>()
+    const storage: StorageLike = {
+      getItem: (key) => entries.get(key) ?? null,
+      setItem: (key, value) => void entries.set(key, value),
+      removeItem: (key) => void entries.delete(key),
+    }
+    useDiagramStorage(storage)
+    useDiagrams.setState(createDiagramsState(), true)
+    const topModel = model([{ ...node('api', 'service'), name: 'Orders API', opens: 'leaf' }])
+    const savedChild = model([])
+    saveSaved(
+      {
+        version: 2,
+        open: 'leaf',
+        prefs: {},
+        diagrams: [
+          { id: 'top', name: 'Orders platform', model: topModel, viewport: DEFAULT_VIEWPORT, savedAt: 1 },
+          { id: 'leaf', name: 'Orders API, inside', model: savedChild, viewport: DEFAULT_VIEWPORT, savedAt: 2 },
+        ],
+      },
+      storage,
+    )
+    useDiagrams.setState({
+      id: 'leaf',
+      name: 'Orders API, inside',
+      viewport: DEFAULT_VIEWPORT,
+      listing: [
+        { id: 'top', name: 'Orders platform', savedAt: 1 },
+        { id: 'leaf', name: 'Orders API, inside', savedAt: 2 },
+      ],
+    })
+    // Live edit adds a stand-in in the child diagram without saving to storage yet.
+    await useDiagram.getState().open(
+      model([{ id: 's1', type: 'service', name: 'Orders API', props: {}, standIn: { diagram: 'top', block: 'api' }, opens: 'top' }]),
+    )
+    useUi.setState({ panelOpen: true, tab: 'properties', selected: { nodes: ['s1'], edges: [] }, toasts: [] })
+
+    const html = renderToStaticMarkup(<Inspector />)
+
+    expect(html).toContain('Appears in')
+    expect(html).toContain('Orders platform')
+    expect(html).toContain('Orders API, inside · stand-in')
   })
 })

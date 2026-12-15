@@ -8,7 +8,9 @@ import { sharingOn } from '../io/share.ts'
 import { bundledExamples, bundledExamplesIfReady } from '../state/examples.ts'
 import type { Sample } from '../state/examples.ts'
 import type { DiagramSummary } from '../io/storage.ts'
+import { diagramsKept } from '../state/diagrams.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
+import { systemsOf } from '../io/systemMap.ts'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
@@ -65,9 +67,24 @@ export function DiagramsMenu() {
           <p className="popover__text">{whereKept(sharingOn())}</p>
 
           <ul className="diagrams">
-            {listing.map((diagram) => (
-              <DiagramRow key={diagram.id} diagram={diagram} current={diagram.id === openId} onDone={popover.close} />
-            ))}
+            {(() => {
+              // Grouped by system, with the top of each first (spec 19, N.2).
+              const groups = systemsOf(diagramsKept())
+              const grouped = new Set(groups.flatMap((group) => group.members.map((one) => one.id)))
+              const rows: { diagram: (typeof listing)[number]; system?: string }[] = groups.flatMap((group) =>
+                group.members.map((one, index) => ({
+                  diagram: listing.find((item) => item.id === one.id) ?? { id: one.id, name: one.name, savedAt: one.savedAt },
+                  system: index === 0 ? group.top.name : undefined,
+                })),
+              )
+              for (const diagram of listing) if (!grouped.has(diagram.id)) rows.push({ diagram })
+              return rows.map(({ diagram, system }) => (
+                <Fragment key={diagram.id}>
+                  {system !== undefined && <li className="diagrams__system">{system}</li>}
+                  <DiagramRow diagram={diagram} current={diagram.id === openId} onDone={popover.close} />
+                </Fragment>
+              ))
+            })()}
           </ul>
 
           {/* The actions stand above the examples on purpose. The examples are read while the menu is open, and the

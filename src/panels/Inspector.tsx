@@ -1,4 +1,5 @@
 import { ArrowUpDown, CircleExclamationPoint, ExternalLink, Lock, LockOpen, SquareStack, Trash, Ungroup } from 'lucide-react'
+import { useMemo } from 'react'
 import type { CSSProperties } from 'react'
 import { useReactFlow } from '@xyflow/react'
 import { BlockIcon } from '../canvas/icons.tsx'
@@ -17,7 +18,10 @@ import type { JsonValue, LineStyle, ModelNode, Props } from '../model/types.ts'
 import { defaultsOfEdge, defaultsOfNode, fieldsOfEdge, fieldsOfNode, sectionKeyOf, sectionsOfEdge, sectionsOfNode } from '../packs/properties.ts'
 import { iconOf, paletteEntry, typeLabel } from '../packs/resolve.ts'
 import type { PropField } from '../packs/types.ts'
-import { useDiagrams } from '../state/diagrams.ts'
+import { diagramsKept, diagramsWithLive, useDiagrams } from '../state/diagrams.ts'
+import { openSearchHit } from '../state/playback.ts'
+import { isStandIn } from '../model/standIn.ts'
+import { appearsIn } from '../io/systemSearch.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { FormSection, PropertyField, TextAreaField, TextField } from './fields.tsx'
@@ -301,7 +305,8 @@ function BlockForm({ id }: { id: string }) {
         </label>
       )}
 
-      <OpensField id={id} opens={node.opens} standIn={node.standIn === true} listing={listing} current={openId} thing={group ? 'group' : 'block'} />
+      <OpensField id={id} opens={node.opens} standIn={isStandIn(node)} listing={listing} current={openId} thing={group ? 'group' : 'block'} />
+      <AppearsIn blockId={id} diagramId={openId} />
 
       {group && (
         <FormSection title="Group">
@@ -496,6 +501,36 @@ function LinkForm({ id }: { id: string }) {
 }
 
 /** The value of the choice in the list that starts a new diagram, which is no diagram's id. */
+/**
+ * Every diagram where this block is drawn (spec 19, N.3): the original, and every stand-in that
+ * follows it. Each is a link that opens that diagram with the block chosen.
+ */
+function AppearsIn({ blockId, diagramId }: { blockId: string; diagramId: string }) {
+  const model = useDiagram((state) => state.model)
+  const name = useDiagrams((state) => state.name)
+  const listing = useDiagrams((state) => state.listing)
+  const where = useMemo(() => {
+    void listing
+    return appearsIn(diagramsWithLive(diagramId, model, diagramsKept(), name), { diagramId, blockId })
+  }, [diagramId, blockId, model, name, listing])
+  if (where.length <= 1) return null
+  return (
+    <FormSection title="Appears in">
+      <ul className="appears-in">
+        {where.map((hit) => (
+          <li key={`${hit.diagramId}:${hit.blockId}`}>
+            <button type="button" className="link-button" onClick={() => void openSearchHit(hit)}>
+              {hit.diagramName}
+              {hit.level !== undefined ? ` · ${hit.level}` : ''}
+              {hit.kind === 'stand-in' ? ' · stand-in' : ''}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </FormSection>
+  )
+}
+
 const START_A_DIAGRAM = 'start-a-diagram'
 
 /**

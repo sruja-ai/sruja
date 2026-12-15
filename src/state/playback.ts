@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
 import { flowsOf, intoStep, recordedStep, stepsOf } from '../model/flows.ts'
-import { frameOf } from '../model/playback.ts'
+import { frameAt, frameOf, traceOf } from '../model/playback.ts'
 import type { Frame } from '../model/playback.ts'
 import type { Flow, Model, Step } from '../model/types.ts'
-import { useDiagrams } from './diagrams.ts'
+import { diagramsKept, diagramsWithLive, useDiagrams } from './diagrams.ts'
 import { useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
 import type { Away, Presentation, UiState } from './ui.ts'
@@ -44,24 +44,63 @@ function shownAt(steps: readonly Step[], stepId: string): number {
   return steps.findIndex((step) => step.id === stepId || step.parallel?.some((own) => own.id === stepId))
 }
 
+/** Builds the live map of diagrams for multi-level playback. */
+function diagramMap(openId: string, model: Model): Map<string, Model> {
+  return new Map(diagramsWithLive(openId, model, diagramsKept()).map((diagram) => [diagram.id, diagram.model]))
+}
+
+/** Keeps the step's caption and whole-diagram view without lighting blocks on a diagram the step does not belong to. */
+function mutedFrame(frame: Frame): Frame {
+  return {
+    step: frame.step,
+    index: frame.index,
+    whole: true,
+    lit: new Set(),
+    down: new Set(),
+    travelling: [],
+    caption: frame.caption,
+    ...(frame.actor === undefined ? {} : { actor: frame.actor }),
+    into: null,
+  }
+}
+
 /**
  * The step the canvas is showing, if any: the one being presented, or the one chosen to be previewed. Nothing while the
- * presentation is in another diagram. `kept` names the diagrams kept here: a step goes into another one only while it is.
+ * presentation is in another diagram unless the step belongs to that diagram.
  */
-export function stageOf(model: Model, view: Pick<UiState, 'flowId' | 'stepId' | 'presenting'>, kept: ReadonlySet<string>): Stage | null {
+export function stageOf(
+  model: Model,
+  view: Pick<UiState, 'flowId' | 'stepId' | 'presenting'>,
+  kept: ReadonlySet<string>,
+  scope?: { openId: string; diagrams: ReadonlyMap<string, Pick<Model, 'nodes' | 'edges' | 'flows'>> },
+): Stage | null {
+  const resolve = (homeId: string, flow: Flow, index: number): Frame => {
+    if (!scope || scope.openId === '' || !scope.diagrams.has(homeId)) return frameOf(model, flow, index, kept)
+    const frame = frameAt(homeId, scope.diagrams, flow, index)
+    return frame.diagramId === scope.openId ? frame : mutedFrame(frame)
+  }
+
   if (view.presenting) {
-    // In a diagram the presentation went into, that diagram is shown as it is.
-    if (view.presenting.away) return null
+    if (view.presenting.away) {
+      const away = view.presenting.away
+      if (!scope || scope.openId === '' || away.homeId === undefined || !scope.diagrams.has(away.homeId)) return null
+      const flow: Flow = { id: view.presenting.flowId, name: away.flow, steps: away.steps }
+      const index = Math.min(Math.max(view.presenting.index, -1), away.steps.length)
+      const frame = frameAt(away.homeId, scope.diagrams, flow, index)
+      return frame.diagramId === scope.openId ? { flow, index, frame } : null
+    }
     const flow = flowWith(model, view.presenting.flowId)
     // A place past either end is that end.
     const index = Math.min(Math.max(view.presenting.index, -1), flow ? stepsOf(model, flow).length : 0)
-    return flow ? { flow, index, frame: frameOf(model, flow, index, kept) } : null
+    const homeId = scope?.openId ?? ''
+    return flow ? { flow, index, frame: resolve(homeId, flow, index) } : null
   }
 
   const flow = openFlowOf(model, view.flowId)
   if (!flow || view.stepId === null) return null
   const index = shownAt(stepsOf(model, flow), view.stepId)
-  return index < 0 ? null : { flow, index, frame: frameOf(model, flow, index, kept) }
+  const homeId = scope?.openId ?? ''
+  return index < 0 ? null : { flow, index, frame: resolve(homeId, flow, index) }
 }
 
 export function useStage(): Stage | null {
@@ -70,9 +109,14 @@ export function useStage(): Stage | null {
   const stepId = useUi((state) => state.stepId)
   const presenting = useUi((state) => state.presenting)
   // Which diagrams are kept matters as well: a step goes into another one only while that one is here.
+  const openId = useDiagrams((state) => state.id)
   const listing = useDiagrams((state) => state.listing)
   const kept = useMemo(() => new Set(listing.map((diagram) => diagram.id)), [listing])
-  return useMemo(() => stageOf(model, { flowId, stepId, presenting }, kept), [model, flowId, stepId, presenting, kept])
+  const diagrams = useMemo(() => (openId === '' ? undefined : diagramMap(openId, model)), [openId, model, listing])
+  return useMemo(
+    () => stageOf(model, { flowId, stepId, presenting }, kept, diagrams ? { openId, diagrams } : undefined),
+    [model, flowId, stepId, presenting, kept, openId, diagrams],
+  )
 }
 
 /**
@@ -121,6 +165,7 @@ function startTalk(flow: Flow): void {
     exporting: false,
     removing: null,
     morePage: null,
+    searchOpen: false,
   })
 }
 
@@ -178,21 +223,56 @@ async function moveTo(asked: number): Promise<void> {
   const { presenting, setPresenting } = useUi.getState()
   if (!presenting) return
   const model = useDiagram.getState().model
+  const currentId = useDiagrams.getState().id
   // A flow the diagram no longer has has nothing to show, so the presentation stays where it is.
   const flow = presenting.away ? undefined : flowWith(model, presenting.flowId)
-  const last = presenting.away ? presenting.away.steps.length : flow ? stepsOf(model, flow).length : presenting.index
+  const steps = presenting.away ? presenting.away.steps : flow ? stepsOf(model, flow) : undefined
+  const last = steps ? steps.length : presenting.index
   const index = Math.min(Math.max(asked, 0), last)
 
   // Already on that step, in a diagram the presentation went into: there it stays.
   if (presenting.away && index === presenting.index) return
-  // Any other move from such a diagram comes back to the presentation's own diagram first.
+
+  const homeId = presenting.away?.homeId ?? currentId
+  const place = (() => {
+    if (!steps || index >= steps.length || homeId === '') return undefined
+    const places = traceOf(homeId, steps, diagramMap(currentId, model))
+    const hit = places[index]
+    return hit && !hit.missing ? hit : undefined
+  })()
+  const targetId = place?.diagramId ?? homeId
+
+  // Stay in the diagram already on screen when the step moves inside that same diagram.
+  if (presenting.away && targetId !== homeId && targetId === currentId) {
+    setPresenting({ ...presenting, index })
+    return
+  }
+
+  // Any other move from an entered diagram returns to the presentation's own diagram first.
   if (presenting.away) {
-    await useDiagrams.getState().back()
+    await useDiagrams.getState().back(presenting.away.homeId)
     // The presentation may have been stopped while the diagram was being read.
     if (!useUi.getState().presenting) return
     // The diagram the flow belongs to was removed from this browser meanwhile, so there is nowhere for the talk to go on.
     if (!homeShowing(presenting)) return stopPresenting()
   }
+
+  // If the step belongs to another diagram directly (for example jumping to a step or moving into a child), open it along its trail.
+  if (steps && targetId !== homeId) {
+    for (const stop of place?.trail ?? []) {
+      if (useDiagrams.getState().id === targetId) break
+      const ok = await useDiagrams.getState().openFrom(stop.block)
+      if (!ok) break
+    }
+    if (useDiagrams.getState().id !== targetId) await useDiagrams.getState().open(targetId)
+    const running = useUi.getState().presenting
+    if (!running) return
+    if (useDiagrams.getState().id === targetId) {
+      setPresenting({ flowId: running.flowId, index, away: { homeId, steps, flow: presenting.away?.flow ?? flow?.name ?? '', by: 'step' } })
+      return
+    }
+  }
+
   // A step that goes into another diagram goes in again by itself, once it is on screen.
   setPresenting({ flowId: presenting.flowId, index, away: null })
 }
@@ -217,13 +297,16 @@ export async function enterDiagram(blockId: string, by: Away['by']): Promise<boo
   const { presenting } = useUi.getState()
   if (!presenting) return false
   const model = useDiagram.getState().model
-  const flow = flowWith(model, presenting.flowId)
+  const currentId = useDiagrams.getState().id
+  const homeId = presenting.away?.homeId ?? currentId
+  const flow = presenting.away ? { id: presenting.flowId, name: presenting.away.flow, steps: presenting.away.steps } : flowWith(model, presenting.flowId)
   if (!flow) return false
+  const steps = presenting.away ? presenting.away.steps : stepsOf(model, flow)
 
   const opened = await useDiagrams.getState().openFrom(blockId)
   // Only a presentation that is still running is taken into the diagram.
   const running = useUi.getState().presenting
-  if (opened && running) useUi.getState().setPresenting({ ...running, away: { steps: stepsOf(model, flow), flow: flow.name, by } })
+  if (opened && running) useUi.getState().setPresenting({ ...running, away: { homeId, steps, flow: flow.name, by } })
   return opened
 }
 
@@ -344,4 +427,18 @@ export function recordBlock(blockId: string, together = false): void {
   // The new step sets off where the last one did, so the two are one hop each.
   const beforeLast = { id: flow.id, name: flow.name, steps: steps.slice(0, -1) }
   setStep(diagram.addParallelStep(flow.id, last.id, recordedStep(diagram.model, beforeLast, blockId)))
+}
+
+/**
+ * Opens a diagram and chooses a block in it, as a search result or "Appears in" link asks (spec 19, N.3):
+ * the diagram goes on screen, the block is selected, and the canvas brings it into view once drawn.
+ */
+export async function openSearchHit(hit: { diagramId: string; blockId: string }): Promise<void> {
+  const diagrams = useDiagrams.getState()
+  if (hit.diagramId !== diagrams.id) await diagrams.open(hit.diagramId)
+  if (useDiagrams.getState().id !== hit.diagramId) return
+  const model = useDiagram.getState().model
+  if (!model.nodes.some((node) => node.id === hit.blockId)) return
+  useUi.getState().select({ nodes: [hit.blockId] })
+  useUi.getState().setFocusRequest({ diagramId: hit.diagramId, blockId: hit.blockId })
 }

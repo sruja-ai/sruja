@@ -9,6 +9,7 @@ import type { Condition } from './conditions.ts'
 import type { ConditionRule } from './types.ts'
 import { findingKey } from './types.ts'
 import type { Finding, Rule, RuleContext, Severity, Target } from './types.ts'
+import { isStandIn } from '../model/standIn.ts'
 
 const SEVERITY_ORDER: readonly Severity[] = ['high', 'warn', 'info']
 
@@ -96,7 +97,7 @@ export function runRules(
   const dismissed = new Set(includeDismissed ? [] : model.dismissed)
   // A block that only stands for one drawn in full in another diagram is asked about there, not here. A line inside
   // one program has no timeout, no retries and no instances to decide, so it is asked about only by a rule that says so.
-  const notAsked = new Set([...model.nodes.filter((node) => node.standIn === true).map((node) => node.id), ...linesInsideAProgram(model, packs)])
+  const notAsked = new Set([...model.nodes.filter((node) => isStandIn(node)).map((node) => node.id), ...linesInsideAProgram(model, packs)])
   const shared = sharedContext(model, packs)
   const findings: Finding[] = []
 

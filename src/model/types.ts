@@ -29,10 +29,14 @@ export type ModelNode = {
   opens?: string
   /**
    * This block only stands for one that is drawn in full in another diagram, which it opens. The
-   * rules ask nothing about it here: they ask where it is drawn in full.
+   * rules ask nothing about it here: they ask where it is drawn in full. `true` is the older form,
+   * which does not name the original; a file is upgraded when its diagram is opened.
    */
-  standIn?: boolean
+  standIn?: boolean | StandInRef
 }
+
+/** Which block, in which diagram, a stand-in stands for. */
+export type StandInRef = { diagram: string; block: string }
 
 /** How a connection is drawn. One that says nothing is drawn "smooth". */
 export type LineStyle = 'smooth' | 'straight' | 'curved' | 'angled'
@@ -125,8 +129,12 @@ export type Step = {
   failedNodes?: string[]
   /** Steps that play at the same time as this one. */
   parallel?: Step[]
-  /** The step goes into the diagram opened by a block it lights. The step after it is back in this diagram. */
+  /** The id of the diagram this step belongs to, when it is not the scenario's own diagram. */
+  diagram?: string
+  /** The step goes into the diagram opened by a block it lights. */
   into?: boolean
+  /** The step comes back up one level, to the diagram above. */
+  out?: boolean
 }
 
 /**

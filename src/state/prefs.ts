@@ -19,6 +19,8 @@ export function prefsOf(ui: UiState): Prefs {
     miniMapShown: ui.miniMapShown,
     cleared: ui.cleared,
     author: ui.author === '' ? undefined : ui.author,
+    tourOffered: ui.tourOffered || undefined,
+    seenDiagrams: ui.seenDiagrams.length > 0 ? ui.seenDiagrams : undefined,
   }
 }
 
@@ -29,7 +31,7 @@ export function prefsOf(ui: UiState): Prefs {
 export function uiPrefsOf(
   prefs: Prefs,
   narrow = false,
-): Pick<UiState, 'theme' | 'paletteOpen' | 'panelOpen' | 'panelsChosen' | 'paletteCompact' | 'recent' | 'legendShown' | 'legendInExport' | 'miniMapShown' | 'cleared' | 'author'> {
+): Pick<UiState, 'theme' | 'paletteOpen' | 'panelOpen' | 'panelsChosen' | 'paletteCompact' | 'recent' | 'legendShown' | 'legendInExport' | 'miniMapShown' | 'cleared' | 'author' | 'tourOffered' | 'seenDiagrams'> {
   return {
     theme: prefs.theme ?? 'system',
     paletteOpen: prefs.paletteOpen ?? !narrow,
@@ -43,5 +45,7 @@ export function uiPrefsOf(
     // A list damaged in storage holds only what can be a name: the rest is left out.
     cleared: Array.isArray(prefs.cleared) ? prefs.cleared.filter((id): id is string => typeof id === 'string') : [],
     author: prefs.author ?? '',
+    tourOffered: prefs.tourOffered ?? false,
+    seenDiagrams: Array.isArray(prefs.seenDiagrams) ? prefs.seenDiagrams.filter((id): id is string => typeof id === 'string') : [],
   }
 }

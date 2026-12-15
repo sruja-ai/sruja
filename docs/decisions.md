@@ -849,9 +849,15 @@ where it differs from the spec.
   right-click menu. It begins with what is needed to read it: what feeds the block on the left and
   what it feeds on the right, each a stand-in that opens the diagram it came from, and an empty
   frame for its parts. The blocks around it can be left out.
-- **A stand-in is not asked about.** It carries `standIn: true`, and the rule engine skips it: the
-  block it stands for is asked about where it is drawn in full. The inspector says so, and offers to
-  ask about it there too.
+- **A stand-in is not asked about.** It carries `standIn` — since 15 December, the block it stands
+  for and the diagram that holds it — and the rule engine skips it: the block it stands for is asked
+  about where it is drawn in full. The inspector says so, and offers to ask about it there too. Its
+  name and type follow the original, so renaming a block in the parent renames its stand-ins when a
+  child is opened again (and on download, upload and a share, where the same pass runs). An older
+  `"standIn": true` is upgraded by name when its diagram is opened, only when that names one block
+  without doubt; otherwise it stays as it is. When the original is gone the stand-in keeps the last
+  name it had and its marker is hollow, as a missing `opens` is. Place, size and connections never
+  follow: those are the stand-in's own. Spec 19's N.1; the later map, search and trace build on it.
 - **A busy area can be moved out in one step**: select blocks, then "Move to a new diagram" in the
   bar under the selection or in the right-click menu. One group takes their place and opens the new
   diagram. Every connection that reached them from outside reaches that group, which is joined like

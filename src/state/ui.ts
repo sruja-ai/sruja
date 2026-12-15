@@ -34,6 +34,8 @@ export type QuickAdd = {
 
 /** Where a presentation has gone from its own diagram: into one that a block opens. */
 export type Away = {
+  /** The diagram the scenario belongs to, when known. */
+  homeId?: string
   /** The steps of the flow, which belong to a diagram that is not on screen. */
   steps: Step[]
   /** What the flow is called, for the audience. */
@@ -88,6 +90,18 @@ export type UiState = {
   selected: { nodes: string[]; edges: string[] }
   tab: Tab
   paletteOpen: boolean
+  /** Whether the left panel shows the blocks or the system map. */
+  paletteTab: 'blocks' | 'map'
+  /** Whether the system search (`Ctrl/Cmd+K`) is open. */
+  searchOpen: boolean
+  /** Opens or closes the system search (`Ctrl/Cmd+K`). */
+  setSearchOpen: (open: boolean) => void
+  /** The tour offered to a newcomer, if one is on. */
+  tour: { steps: { id: string; name: string; caption: string }[]; at: number; started: boolean } | null
+  /** Whether the tour has already been offered here. */
+  tourOffered: boolean
+  /** Diagrams of a system opened in this browser, so the map can mark those not yet seen. */
+  seenDiagrams: string[]
   panelOpen: boolean
   /** What was open before both side panels were hidden, so the same ones come back. */
   panelsBeforeHide: { paletteOpen: boolean; panelOpen: boolean } | null
@@ -152,6 +166,8 @@ export type UiState = {
   removing: { nodes: string[]; edges: string[] } | null
   /** Blocks a change has just moved. The canvas brings them into view when any of them is off screen. */
   showRequest: readonly string[] | null
+  /** A block chosen from search or "Appears in", waiting for the canvas to draw it and bring it into view. */
+  focusRequest: { diagramId: string; blockId: string } | null
   /** The flow open in the Flows tab, and the step chosen there, if any. The canvas shows that step. */
   flowId: string | null
   stepId: string | null
@@ -219,6 +235,10 @@ export type UiState = {
   setContextMenu: (menu: ContextMenu | null) => void
   setSaved: (saved: SavedState) => void
   togglePaletteCompact: () => void
+  /** Chooses the blocks or the system map in the left panel. */
+  setPaletteTab: (tab: 'blocks' | 'map') => void
+  /** Marks a diagram as having been opened here. */
+  markSeen: (id: string) => void
   /** Says whether the names of the blocks were asked for in a window that would fold them away. */
   setPaletteNamesByHand: (asked: boolean) => void
   /** Notes that a block type was used, so it is offered first next time. */
@@ -245,6 +265,7 @@ export type UiState = {
   setLayerFocus: (id: string | null) => void
   setRemoving: (request: { nodes: string[]; edges: string[] } | null) => void
   setShowRequest: (ids: readonly string[] | null) => void
+  setFocusRequest: (request: { diagramId: string; blockId: string } | null) => void
   setFlow: (id: string | null) => void
   setStep: (id: string | null) => void
   setRecording: (on: boolean) => void
@@ -294,6 +315,11 @@ export const useUi = create<UiState>()((set, get) => ({
   contextMenu: null,
   linkFrom: null,
   saved: 'idle',
+  paletteTab: 'blocks',
+  searchOpen: false,
+  tour: null,
+  tourOffered: false,
+  seenDiagrams: [],
   paletteCompact: false,
   paletteNamesByHand: false,
   recent: [],
@@ -316,6 +342,7 @@ export const useUi = create<UiState>()((set, get) => ({
   layerFocus: null,
   removing: null,
   showRequest: null,
+  focusRequest: null,
   flowId: null,
   stepId: null,
   recording: false,
@@ -380,6 +407,9 @@ export const useUi = create<UiState>()((set, get) => ({
   setContextMenu: (contextMenu) => set({ contextMenu }),
   setSaved: (saved) => set({ saved }),
   togglePaletteCompact: () => set((state) => ({ paletteCompact: !state.paletteCompact })),
+  setPaletteTab: (paletteTab) => set({ paletteTab }),
+  setSearchOpen: (searchOpen) => set((state) => ({ searchOpen: state.presenting ? false : searchOpen })),
+  markSeen: (id) => set((state) => (state.seenDiagrams.includes(id) ? state : { seenDiagrams: [...state.seenDiagrams, id] })),
   setPaletteNamesByHand: (paletteNamesByHand) => set({ paletteNamesByHand }),
   noteUsed: (type) => set((state) => ({ recent: [type, ...state.recent.filter((used) => used !== type)].slice(0, RECENT_LIMIT) })),
   setQuickAdd: (quickAdd) => set({ quickAdd }),
@@ -407,6 +437,7 @@ export const useUi = create<UiState>()((set, get) => ({
   setLayerFocus: (layerFocus) => set({ layerFocus }),
   setRemoving: (removing) => set({ removing }),
   setShowRequest: (showRequest) => set({ showRequest }),
+  setFocusRequest: (focusRequest) => set({ focusRequest }),
   // Another flow open means no step of the old one is chosen, and nothing is being recorded into it.
   setFlow: (id) => set({ flowId: id, stepId: null, recording: false }),
   setStep: (id) => set({ stepId: id }),

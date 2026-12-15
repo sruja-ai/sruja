@@ -290,7 +290,7 @@ type Placed = { node: ModelNode; w: number; h: number; at: number }
 /** A copy of a block for another diagram: at the top level, with an id of its own, opening the diagram it came from. */
 function standIn(model: Model, node: ModelNode, parentId: string, id: string, at = 0): Placed {
   const { w, h } = storedOf(model, node.id)
-  return { node: { ...withoutParent(node), id, opens: parentId, standIn: true }, w, h, at: at - h / 2 }
+  return { node: { ...withoutParent(node), id, opens: parentId, standIn: { diagram: parentId, block: node.id } }, w, h, at: at - h / 2 }
 }
 
 function withoutParent({ parent: _group, ...rest }: ModelNode): ModelNode {

@@ -6,6 +6,26 @@ import type { Flow, Model, Step, StepType } from './types.ts'
  * player's logic, with nothing from the canvas in it: the canvas only draws what this says.
  */
 
+/** Maximum number of `into` levels a scenario can step down from its own diagram (spec 19, N.4). */
+export const MAX_INTO_DEPTH = 3
+
+/** One level entered via `into`: the parent diagram above, and its block whose marker opened the next diagram. */
+export type TraceStop = { diagram: string; block: string }
+
+/** Where a step sits in the system and which diagram it resolves against. */
+export type StepPlace = {
+  /** Which diagram the step belongs to (`homeId` when `step.diagram` is unset). */
+  diagramId: string
+  /** Levels below the scenario's own diagram (`0`..`MAX_INTO_DEPTH`). */
+  depth: number
+  /** The diagrams above this step, outermost first. */
+  trail: readonly TraceStop[]
+  /** True when the step names a diagram that is not kept here. */
+  missing: boolean
+  /** The block and target diagram this step goes into, when it does and `depth < MAX_INTO_DEPTH`. */
+  into: { block: string; diagram: string } | null
+}
+
 /** The kinds of step that send a dot along a connection. A response sends it back the other way. */
 const TRAVELS = new Set<StepType>(['message', 'response', 'timeout', 'retry', 'fallback'])
 
@@ -34,6 +54,14 @@ export type Frame = {
   into: string | null
 }
 
+/** A frame resolved across the diagrams of a system, carrying where in the system it sits. */
+export type TraceFrame = Frame & {
+  diagramId: string
+  depth: number
+  trail: readonly TraceStop[]
+  missingDiagram?: string
+}
+
 /**
  * The block a step marked to go into another diagram goes in through: the first one it lights that
  * is in the diagram and opens one of `kept`. Nothing when it lights no such block, so a step whose
@@ -47,26 +75,95 @@ export function throughBlock(model: Pick<Model, 'nodes'>, step: Pick<Step, 'node
 }
 
 /**
- * The frame for a step of a flow. The steps of a parallel group play with their parent, so what
- * they light up and travel along is added to it. A block or a connection that is not in the
- * diagram is skipped: the flow still plays. `kept` names the diagrams that are kept here: a step
- * goes into another one only through a block that opens one of them. When they are not named,
- * every link counts.
+ * Walks a scenario's steps across diagrams (`into` down up to `MAX_INTO_DEPTH`, `step.diagram`,
+ * and `out` back up) and records where each step sits.
  */
-export function frameOf(model: Pick<Model, 'flows' | 'nodes' | 'edges'>, flow: Flow, index: number, kept: ReadonlySet<string> = linkedDiagrams(model)): Frame {
-  const steps = stepsOf(model, flow)
-  const step = steps[index]
-  if (!step) {
-    return { step: undefined, index: index < 0 ? -1 : steps.length, whole: true, lit: new Set(), down: new Set(), travelling: [], caption: '', into: null }
+export function traceOf(homeId: string, steps: readonly Step[], diagrams: ReadonlyMap<string, Pick<Model, 'nodes' | 'edges'>>): StepPlace[] {
+  const kept = new Set(diagrams.keys())
+  let stack: { child: string; parent: string; block: string }[] = []
+  const places: StepPlace[] = []
+
+  const openerIn = (diagramId: string, childId: string): string | undefined =>
+    diagrams.get(diagramId)?.nodes.find((node) => node.opens === childId)?.id
+
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i]!
+    const targetId = step.diagram ?? homeId
+    const depthBefore = stack.length
+
+    if (targetId === homeId) {
+      stack = []
+    } else {
+      const ancestor = stack.findIndex((stop) => stop.child === targetId)
+      if (ancestor !== -1) {
+        stack = stack.slice(0, ancestor + 1)
+      } else {
+        // Stepping straight into another diagram (such as a sibling opened from an ancestor) unwinds to its opener.
+        let attached = false
+        for (let s = stack.length - 1; s >= 0; s--) {
+          if (s + 1 >= MAX_INTO_DEPTH) continue
+          const parent = stack[s]!.child
+          const block = openerIn(parent, targetId)
+          if (block !== undefined) {
+            stack = [...stack.slice(0, s + 1), { child: targetId, parent, block }]
+            attached = true
+            break
+          }
+        }
+        if (!attached) {
+          const homeOpener = openerIn(homeId, targetId)
+          stack = homeOpener !== undefined ? [{ child: targetId, parent: homeId, block: homeOpener }] : []
+        }
+      }
+    }
+
+    const targetModel = diagrams.get(targetId)
+    const missing = targetModel === undefined
+    let into: StepPlace['into'] = null
+    if (!missing && step.into === true && stack.length < MAX_INTO_DEPTH) {
+      const block = throughBlock(targetModel, step, kept)
+      const diagram = block === undefined ? undefined : targetModel.nodes.find((node) => node.id === block)?.opens
+      if (block !== undefined && diagram !== undefined) into = { block, diagram }
+    }
+
+    const trail: TraceStop[] = stack.map(({ parent, block }) => ({ diagram: parent, block }))
+    places.push({ diagramId: targetId, depth: stack.length, trail, missing, into })
+
+    // If `out` was placed on the leaving step inside a child diagram (rather than the returning
+    // step in the parent), pop one level after this step; otherwise `targetId` already popped above.
+    if (step.out === true && stack.length > 0 && stack.length === depthBefore) {
+      stack = stack.slice(0, -1)
+    }
+    if (into !== null && steps[i + 1]?.diagram === into.diagram) {
+      stack = [...stack, { child: into.diagram, parent: targetId, block: into.block }]
+    }
   }
 
+  return places
+}
+
+function emptyFrame(index: number, step?: Step, caption = ''): Frame {
+  return { step, index, whole: true, lit: new Set(), down: new Set(), travelling: [], caption, into: null }
+}
+
+function buildFrame(
+  model: Pick<Model, 'nodes' | 'edges'>,
+  step: Step,
+  index: number,
+  kept: ReadonlySet<string>,
+  allowInto = true,
+  scope?: { targetId: string; homeId: string },
+): Frame {
   const blocks = new Set(model.nodes.map((node) => node.id))
   const lit = new Set<string>()
   const down = new Set<string>()
   const travelling: Travel[] = []
   const playing = [step, ...(step.parallel ?? [])]
+  const matchesTarget = (part: Step): boolean =>
+    scope === undefined ? part.diagram === undefined : (part.diagram ?? scope.homeId) === scope.targetId
 
   for (const part of playing) {
+    if (!matchesTarget(part)) continue
     for (const id of part.nodes ?? []) if (blocks.has(id)) lit.add(id)
     for (const id of part.failedNodes ?? []) if (blocks.has(id)) down.add(id)
     if (part.edge === undefined) continue
@@ -84,7 +181,7 @@ export function frameOf(model: Pick<Model, 'flows' | 'nodes' | 'edges'>, flow: F
 
   const actor = step.actor
   // A step that goes into the diagram a block opens does so through the first block it lights that opens one kept here.
-  const into = step.into === true ? throughBlock(model, step, kept) : undefined
+  const into = allowInto && step.into === true && matchesTarget(step) ? throughBlock(model, step, kept) : undefined
   return {
     step,
     index,
@@ -97,6 +194,52 @@ export function frameOf(model: Pick<Model, 'flows' | 'nodes' | 'edges'>, flow: F
     ...(actor === undefined ? {} : { actor }),
     into: into ?? null,
   }
+}
+
+/**
+ * The frame for a step of a flow. The steps of a parallel group play with their parent, so what
+ * they light up and travel along is added to it. A block or a connection that is not in the
+ * diagram is skipped: the flow still plays. `kept` names the diagrams that are kept here: a step
+ * goes into another one only through a block that opens one of them. When they are not named,
+ * every link counts.
+ */
+export function frameOf(model: Pick<Model, 'flows' | 'nodes' | 'edges'>, flow: Flow, index: number, kept: ReadonlySet<string> = linkedDiagrams(model)): Frame {
+  const steps = stepsOf(model, flow)
+  const step = steps[index]
+  if (!step) return emptyFrame(index < 0 ? -1 : steps.length)
+  return buildFrame(model, step, index, kept)
+}
+
+/**
+ * Resolves a step of a multi-level flow against every diagram kept in `diagrams`, supporting
+ * `step.diagram`, `into` up to depth `MAX_INTO_DEPTH`, `out`, and missing diagrams.
+ */
+export function frameAt(homeId: string, diagrams: ReadonlyMap<string, Pick<Model, 'nodes' | 'edges' | 'flows'>>, flow: Flow, index: number): TraceFrame {
+  const home = diagrams.get(homeId)
+  if (!home) return { ...emptyFrame(index < 0 ? -1 : 0), diagramId: homeId, depth: 0, trail: [] }
+
+  const steps = stepsOf(home, flow)
+  const step = steps[index]
+  if (!step) return { ...emptyFrame(index < 0 ? -1 : steps.length), diagramId: homeId, depth: 0, trail: [] }
+
+  const places = traceOf(homeId, steps, diagrams)
+  const place = places[index]!
+  const targetModel = diagrams.get(place.diagramId)
+  if (place.missing || !targetModel) {
+    const playing = [step, ...(step.parallel ?? [])]
+    return {
+      ...emptyFrame(index, step, playing.map((part) => part.caption).join('\n')),
+      ...(step.actor === undefined ? {} : { actor: step.actor }),
+      diagramId: place.diagramId,
+      depth: place.depth,
+      trail: place.trail,
+      missingDiagram: place.diagramId,
+    }
+  }
+
+  const kept = new Set(diagrams.keys())
+  const frame = buildFrame(targetModel, step, index, kept, place.depth < MAX_INTO_DEPTH, { targetId: place.diagramId, homeId })
+  return { ...frame, diagramId: place.diagramId, depth: place.depth, trail: place.trail }
 }
 
 /** The diagrams that blocks of this diagram open. */

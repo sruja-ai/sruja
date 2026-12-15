@@ -15,11 +15,14 @@ import { PolicySheet } from './panels/PolicySheet.tsx'
 import { ExportDialog } from './panels/ExportDialog.tsx'
 import { Inspector } from './panels/Inspector.tsx'
 import { ShareDialog } from './panels/ShareDialog.tsx'
+import { SearchDialog } from './panels/SearchDialog.tsx'
 import { Palette } from './panels/Palette.tsx'
 import { PresentBar } from './panels/PresentBar.tsx'
 import { StatusBar } from './panels/StatusBar.tsx'
 import { VersionBarFor } from './panels/VersionBar.tsx'
 import { Tips } from './panels/Tips.tsx'
+import { TourBar } from './panels/TourBar.tsx'
+import { offerTourIfNew } from './state/tour.ts'
 import { Toasts } from './panels/Toasts.tsx'
 import { Toolbar } from './panels/Toolbar.tsx'
 import { useDiagrams } from './state/diagrams.ts'
@@ -73,6 +76,12 @@ export function App() {
   // The review's counts (More, under Advanced) are read from the diagram's every change, so they are there
   // whether or not the page is ever opened.
   useEffect(observeOpenDiagram, [])
+  // The browser's Back and Forward walk the diagrams the person has been in (spec 19, N.2b).
+  useEffect(() => {
+    const onPop = (event: PopStateEvent) => void useDiagrams.getState().historyPop(event.state)
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
 
   useEffect(() => {
     let live = true
@@ -89,6 +98,8 @@ export function App() {
       // opened, it is taken out of the address, so that a reload does not open another copy of it.
       const followed = await followPageLinks(window.location, (search, keepHash) => history.replaceState(history.state, '', location.pathname + search + (keepHash ? location.hash : '')))
       useUi.getState().setTips(await welcome(first, followed.opened))
+      // A system opened from a link for the first time offers a tour of what is beneath it.
+      if (followed.opened) offerTourIfNew()
       setTalkOfLink(followed.talk)
       setReady(true)
     })
@@ -124,6 +135,7 @@ export function App() {
         {!presenting && <Toolbar />}
         <div className="app__body">
           {!presenting && tips && <Tips />}
+        {!presenting && <TourBar />}
           {/* Started afresh for each diagram, like the canvas: a search begun in one diagram does not carry into the next. */}
           {!presenting && <Palette key={openId} />}
           <main className="app__canvas">
@@ -146,6 +158,7 @@ export function App() {
         {!presenting && <DescribeSheet />}
         {!presenting && <CustomBlocksSheet />}
         {!presenting && <ShareDialog />}
+        {!presenting && <SearchDialog />}
         {!presenting && <DetailDialog />}
         <Toasts />
       </div>

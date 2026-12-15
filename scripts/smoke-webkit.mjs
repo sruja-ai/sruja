@@ -141,6 +141,30 @@ try {
   await phone.locator('.inspector').getByText('What happens when the', { exact: false }).first().waitFor()
   assert((await outside(phone)).length === 0, `something stands outside the window: ${JSON.stringify(await outside(phone))}`)
   console.log('WebKit, 375 by 812 with touch: the example opened, the bar and the line under the canvas are a finger\u2019s size, each sheet is inside the window, and the review is the width of it.')
+
+  // Back and Forward walk the diagrams visited (spec 19, N.2b). Going into a marker and pressing
+  // the browser's Back lands on the diagram that opened it, with the block chosen.
+  const history = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  const mixed = await arrived(history, url)
+  assert(mixed.length === 0, `the page went wrong: ${mixed.join(' | ')}`)
+  const markers = history.locator('.opens-marker')
+  if ((await markers.count()) > 0) {
+    await markers.first().click()
+    await history.waitForTimeout(400)
+    const inChild = await history.locator('.topbar__trail').count()
+    await history.goBack()
+    await history.waitForTimeout(400)
+    const backOnParent = await history.locator('.react-flow__node').count()
+    assert(backOnParent >= 7, 'the browser Back did not land on the diagram that opened the marker')
+    await history.goForward()
+    await history.waitForTimeout(400)
+    // The address does not change for these moves: a reload would still open the same diagram.
+    assert.equal(await history.evaluate(() => location.search), '', 'a move between diagrams changed the address')
+    console.log(`WebKit, 1440 by 900: Back and Forward walked the diagrams visited (${inChild > 0 ? 'trail shown' : 'no trail'}; ${backOnParent} blocks after Back).`)
+  } else {
+    console.log('WebKit, 1440 by 900: no marker in the example to walk into; history not tried.')
+  }
+  await history.close()
 } finally {
   await browser.close()
   await new Promise((done) => server.close(done))

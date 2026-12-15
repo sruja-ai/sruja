@@ -264,19 +264,43 @@ export function shiftToShow(shown: Rect, size: { w: number; h: number }, room: n
 }
 
 /**
+ * Pans the view, without zooming, to bring an off-screen box into view with `FIT_ROOM` margin
+ * and clear of what stands at the foot of the canvas. Nothing happens while it is already on show.
+ */
+function panBoxIntoView(flow: ReactFlowInstance, box: { x: number; y: number; w: number; h: number }, duration: number): void {
+  const element = flowElement()
+  if (!element) return
+  const { x, y, zoom } = flow.getViewport()
+  const shift = shiftToShow({ x: box.x * zoom + x, y: box.y * zoom + y, w: box.w * zoom, h: box.h * zoom }, { w: element.clientWidth, h: element.clientHeight }, FIT_ROOM, feet())
+  if (shift.x === 0 && shift.y === 0) return
+  void flow.setViewport({ x: x + shift.x, y: y + shift.y, zoom }, { duration })
+}
+
+/**
  * Moves the view, without zooming, when a block just added is not fully on show: by as much as
  * brings it in, with the room a fit leaves and clear of what stands at the foot of the canvas.
  * Nothing happens while it is already on show.
  */
 export function showAdded(flow: ReactFlowInstance, id: string): void {
-  const element = flowElement()
-  const canvas = canvasElement()
-  if (!element || !canvas) return
+  if (!canvasElement()) return
   const box = rectOf(useDiagram.getState().model, id)
-  const { x, y, zoom } = flow.getViewport()
-  const shift = shiftToShow({ x: box.x * zoom + x, y: box.y * zoom + y, w: box.w * zoom, h: box.h * zoom }, { w: element.clientWidth, h: element.clientHeight }, FIT_ROOM, feet())
-  if (shift.x === 0 && shift.y === 0) return
-  void flow.setViewport({ x: x + shift.x, y: y + shift.y, zoom }, { duration: 250 })
+  panBoxIntoView(flow, box, 250)
+}
+
+/**
+ * Brings a block chosen from search or "Appears in" into view without changing the current zoom
+ * unless the block itself is larger than the canvas.
+ */
+export function showBlock(flow: ReactFlowInstance, id: string, duration = 250): void {
+  const element = flowElement()
+  if (!element || !flow.getNode(id)) return
+  const bounds = flow.getNodesBounds([id])
+  const { zoom } = flow.getViewport()
+  if (bounds.width * zoom > element.clientWidth || bounds.height * zoom > element.clientHeight) {
+    fitViewNow(flow, { nodes: [{ id }], padding: withFootRoom(FIT_ROOM), maxZoom: zoom, duration })
+    return
+  }
+  panBoxIntoView(flow, { x: bounds.x, y: bounds.y, w: bounds.width, h: bounds.height }, duration)
 }
 
 /**

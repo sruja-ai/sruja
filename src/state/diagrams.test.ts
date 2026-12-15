@@ -451,6 +451,84 @@ describe('starting a diagram from a block', () => {
   })
 })
 
+describe('a stand-in that follows the block it stands for', () => {
+  /* A collector fed by a CRM, feeding a store. */
+  const withDetail = async () => {
+    await now().importModel(
+      model(
+        [
+          { ...node('crm', 'externalSystem'), name: 'CRM' },
+          { ...node('svc1', 'service'), name: 'Orders API' },
+          { ...node('db1', 'database'), name: 'Orders store' },
+        ],
+        [edge('crm', 'svc1', {}, 'e1'), edge('svc1', 'db1', {}, 'e2')],
+      ),
+      'Lake',
+    )
+    const parent = now().id
+    await now().startDetail('svc1', 'Inside', true)
+    return { parent, child: now().id }
+  }
+
+  it('names the original when a diagram is begun from a block or blocks are moved out', async () => {
+    const { parent, child } = await withDetail()
+    const standIns = useDiagram.getState().model.nodes.filter((block) => block.standIn !== undefined && block.standIn !== false)
+
+    expect(standIns.map((block) => block.standIn)).toEqual([
+      { diagram: parent, block: 'crm' },
+      { diagram: parent, block: 'db1' },
+    ])
+    // The stand-in is not the block it stands for, and it opens the diagram where that one is drawn.
+    expect(standIns.map((block) => block.id)).not.toEqual(['crm', 'db1'])
+    expect(standIns.every((block) => block.opens === parent)).toBe(true)
+    expect(child).toBe(now().id)
+  })
+
+  it('takes the new name of the original when the child is opened again', async () => {
+    const { parent, child } = await withDetail()
+    await now().back()
+    useDiagram.getState().updateBlock('crm', { name: 'Partners CRM' })
+
+    await now().open(child)
+
+    const standIn = useDiagram.getState().model.nodes.find((block) => block.name === 'Partners CRM')
+    expect(standIn?.standIn).toEqual({ diagram: parent, block: 'crm' })
+    expect(now().missingOriginals).toEqual([])
+  })
+
+  it('keeps the last name of a stand-in whose original is gone, and marks it', async () => {
+    const { parent, child } = await withDetail()
+    await now().back()
+    const saved = savedNow()
+    const original = saved.diagrams.find((diagram) => diagram.id === parent)!
+    const detail = saved.diagrams.find((diagram) => diagram.id === child)!
+    expect(detail.model.nodes.some((block) => block.name === 'CRM')).toBe(true)
+    // The original is no longer where the stand-in says it is.
+    saveSaved(
+      {
+        ...saved,
+        diagrams: [
+          original,
+          {
+            ...detail,
+            model: {
+              ...detail.model,
+              nodes: detail.model.nodes.map((block) => (block.name === 'CRM' ? { ...block, standIn: { diagram: parent, block: 'gone' } as const } : block)),
+            },
+          },
+        ],
+      },
+      storage,
+    )
+
+    await now().open(child)
+
+    const kept = useDiagram.getState().model.nodes.find((block) => block.name === 'CRM')
+    expect(kept).toBeDefined()
+    expect(now().missingOriginals).toEqual([kept!.id])
+  })
+})
+
 describe('moving blocks to a diagram of their own', () => {
   const lake = async () => {
     await now().importModel(
@@ -709,6 +787,51 @@ describe('the tab that is open after another diagram goes on screen', () => {
     useUi.getState().select({ nodes: ['svc1'] })
 
     expect(openTab()).toBe('properties')
+  })
+
+  it('keeps cross-diagram marks across autosave and undo, while pruning stale marks on bundle export', async () => {
+    const childModel = model([node('svc', 'service'), node('db', 'database')], [edge('svc', 'db')])
+    const parentModel = {
+      ...model([{ ...node('gw', 'service'), opens: 'child' }]),
+      flows: [
+        {
+          id: 'f1',
+          name: 'Across',
+          steps: [{ id: 's1', type: 'message' as const, caption: 'In child', diagram: 'child', nodes: ['svc', 'db'], edge: 'svc->db' }],
+        },
+      ],
+    }
+    const parent: StoredDiagram = { id: 'parent', name: 'Parent', model: parentModel, viewport: DEFAULT_VIEWPORT, savedAt: 1 }
+    const child: StoredDiagram = { id: 'child', name: 'Child', model: childModel, viewport: DEFAULT_VIEWPORT, savedAt: 2 }
+    saveSaved({ version: 2, open: 'child', prefs: {}, diagrams: [parent, child] }, storage)
+    await now().open('child')
+
+    useDiagram.getState().removeElements(['db'], [])
+    saveOpen({ model: useDiagram.getState().model, viewport: DEFAULT_VIEWPORT, prefs: {} }, storage)
+    // Deleting and autosaving in child does not strip parent's marks so undo restores everything.
+    expect(savedNow().diagrams.find((diagram) => diagram.id === 'parent')?.model.flows?.[0]?.steps[0]).toEqual({
+      id: 's1',
+      type: 'message',
+      caption: 'In child',
+      diagram: 'child',
+      nodes: ['svc', 'db'],
+      edge: 'svc->db',
+    })
+
+    useDiagram.getState().undo()
+    expect(useDiagram.getState().model.nodes.some((block) => block.id === 'db')).toBe(true)
+
+    // Exporting a bundle omits deleted child targets from the exported parent without overwriting saved state.
+    useDiagram.getState().removeElements(['db'], [])
+    await now().open('parent')
+    const exported = JSON.parse(now().toTeamJson()) as { diagrams: StoredDiagram[] }
+    expect(exported.diagrams[0]?.model.flows?.[0]?.steps[0]).toEqual({
+      id: 's1',
+      type: 'message',
+      caption: 'In child',
+      diagram: 'child',
+      nodes: ['svc'],
+    })
   })
 })
 

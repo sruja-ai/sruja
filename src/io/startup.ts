@@ -2,7 +2,7 @@ import { parseModel } from '../model/validate.ts'
 import type { Model } from '../model/types.ts'
 import { besidesCore, describeLeftOut, packRegistry } from '../packs/registry.ts'
 import type { LeftOut, Registry } from '../packs/registry.ts'
-import { useDiagrams } from '../state/diagrams.ts'
+import { localIdOf, useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { tellOverlapping } from '../state/overlaps.ts'
 import { keptUndo } from '../state/undoKeeper.ts'
@@ -11,7 +11,7 @@ import { openOf, summariesOf, viewToShow, without } from './diagrams.ts'
 import type { Start } from '../state/diagrams.ts'
 import { packRefsOf, tellLeftOut } from './importExport.ts'
 import { exampleLinkIn, talkAskedIn, withoutExample } from './exampleLink.ts'
-import { sharedLinkIn } from './share.ts'
+import { hereIn, sharedLinkIn } from './share.ts'
 import { markTipsShown, tipsPutAway, tipsStillOpen } from './tips.ts'
 import { core } from '../packs/core/manifest.ts'
 import { examplesFor, openExample, openExampleLink } from '../state/examples.ts'
@@ -59,6 +59,23 @@ export async function followPageLinks(address: { hash: string; search: string },
     await followSharedLink(address.hash, () => takeOutOfAddress(withoutExample(address.search), false))
     // Not where nothing was opened: a talk would then start on the person's own diagram.
     const opened = useDiagrams.getState().id !== before
+    // A share link may name one diagram of the file and one block on it (`&d=`, `&b=`): land there.
+    const here = hereIn(address.hash)
+    if (opened && here) {
+      // `d` names the diagram by its id in the shared file; opening gave each a new id (N.2b).
+      const id = localIdOf(here.diagram)
+      const listing = useDiagrams.getState().listing
+      if (!listing.some((one) => one.id === id)) {
+        useUi.getState().toast('info', 'That diagram is not in the link that was opened.')
+      } else {
+        if (id !== useDiagrams.getState().id) await useDiagrams.getState().open(id)
+        if (here.block) {
+          const model = useDiagram.getState().model
+          if (model.nodes.some((node) => node.id === here.block)) useUi.getState().select({ nodes: [here.block] })
+          else useUi.getState().toast('info', 'That block is not in the diagram the link named.')
+        }
+      }
+    }
     return { talk: talk && opened, opened }
   }
   const example = exampleLinkIn(address.search)
@@ -134,7 +151,8 @@ async function restoreSaved(storage: StorageLike, registry: Registry): Promise<S
       // Nothing is left to open: start with an empty diagram, and the preferences as they were.
       if (!pick) return { ...fresh(saved.prefs), listing: summariesOf(remaining) }
 
-      const checked = await check(pick, registry)
+      const around = (id: string) => remaining.diagrams.find((diagram) => diagram.id === id)?.model
+      const checked = await check(pick, registry, around)
       if (checked.ok) {
         // The steps kept with the tab for this diagram come back with it, so a reload takes nothing back.
         await useDiagram.getState().open(checked.model, keptUndo(pick.id))
@@ -184,9 +202,11 @@ function wayBackTo(saved: Saved, open: string): Stop[] | undefined {
  */
 async function offerKeptSave(storage: StorageLike, registry: Registry): Promise<void> {
   if (blockCount(loadSaved(storage)) > 0) return
-  const kept = previousSaved(storage).saved?.diagrams.find((diagram) => diagram.model.nodes.length > 0)
+  const previous = previousSaved(storage).saved
+  const kept = previous?.diagrams.find((diagram) => diagram.model.nodes.length > 0)
   if (!kept) return
-  const checked = await check(kept, registry)
+  const around = (id: string) => previous?.diagrams.find((diagram) => diagram.id === id)?.model
+  const checked = await check(kept, registry, around)
   if (!checked.ok) return
 
   useUi.getState().toast('info', `Nothing saved here holds any blocks, but an earlier save of "${kept.name}" is kept, with ${count(kept.model.nodes.length, 'block')} in it.`, {
@@ -195,12 +215,16 @@ async function offerKeptSave(storage: StorageLike, registry: Registry): Promise<
 }
 
 /** Checks one saved diagram the way a file is checked, loading the packs it lists first. */
-async function check(diagram: StoredDiagram, registry: Registry): Promise<{ ok: true; model: Model; leftOut: LeftOut[]; warnings: string[] } | { ok: false; errors: string[] }> {
+async function check(
+  diagram: StoredDiagram,
+  registry: Registry,
+  around?: (id: string) => Pick<Model, 'nodes' | 'edges'> | undefined,
+): Promise<{ ok: true; model: Model; leftOut: LeftOut[]; warnings: string[] } | { ok: false; errors: string[] }> {
   const listed = packRefsOf(diagram.model)
   // The bundled packs are fetched only when the diagram uses one besides core, which is always on.
   if (besidesCore(listed).length > 0) await registry.whenLoaded()
   const active = registry.activeFor(listed)
-  const result = await parseModel(diagram.model, active.packs)
+  const result = await parseModel(diagram.model, active.packs, around ? { around } : undefined)
   return result.ok ? { ok: true, model: result.model, leftOut: active.leftOut, warnings: result.warnings } : result
 }
 

@@ -133,4 +133,81 @@ describe('diagrams that open one another', () => {
     // One that opens a diagram that is not among them goes on naming it.
     expect(reidentified([withLinks.diagrams[0]!], new Map())[0]?.model.nodes[0]?.opens).toBe('d2')
   })
+
+  it('have every stand-in point at the new id of the diagram where its original is drawn', () => {
+    const detail = {
+      ...withLinks.diagrams[1]!,
+      model: {
+        ...withLinks.diagrams[1]!.model,
+        nodes: [
+          { id: 's1', type: 'service', name: 'Orders API', props: {}, opens: 'd1', standIn: { diagram: 'd1', block: 'svc1' } },
+          { id: 's2', type: 'service', name: 'CRM', props: {}, opens: 'd1', standIn: true },
+        ],
+      },
+    }
+    const [, renamed] = reidentified([withLinks.diagrams[0]!, detail], new Map([['d1', 'n1'], ['d2', 'n2']]))
+
+    expect(renamed?.model.nodes[0]?.standIn).toEqual({ diagram: 'n1', block: 'svc1' })
+    // The old form names no original to point.
+    expect(renamed?.model.nodes[1]?.standIn).toBe(true)
+  })
+
+  it('repoints cross-diagram steps in flows when diagrams get new ids', () => {
+    const top = {
+      ...withLinks.diagrams[0]!,
+      model: {
+        ...withLinks.diagrams[0]!.model,
+        flows: [
+          {
+            id: 'f1',
+            name: 'Across',
+            steps: [
+              { id: 's1', type: 'process' as const, caption: 'Into detail.', nodes: ['svc1'], into: true },
+              {
+                id: 's2',
+                type: 'note' as const,
+                caption: 'In detail.',
+                diagram: 'd2',
+                nodes: ['db1'],
+                parallel: [{ id: 's3', type: 'note' as const, caption: 'Also there.', diagram: 'd2', nodes: ['db1'] }],
+              },
+            ],
+          },
+        ],
+      },
+    }
+    const [renamed] = reidentified([top, withLinks.diagrams[1]!], new Map([['d1', 'n1'], ['d2', 'n2']]))
+
+    expect(renamed?.model.flows?.[0]?.steps[1]?.diagram).toBe('n2')
+    expect(renamed?.model.flows?.[0]?.steps[1]?.parallel?.[0]?.diagram).toBe('n2')
+  })
+
+  it('strips marks pointing at a removed diagram even when no block opened it', () => {
+    const parent: StoredDiagram = {
+      id: 'd1',
+      name: 'Parent',
+      model: {
+        ...model([node('gw', 'service')]),
+        flows: [
+          {
+            id: 'f1',
+            name: 'Across',
+            steps: [
+              { id: 's1', type: 'message', caption: 'In child', diagram: 'd2', nodes: ['svc'], edge: 'svc->db', into: true },
+            ],
+          },
+        ],
+      },
+      viewport: DEFAULT_VIEWPORT,
+      savedAt: 10,
+    }
+
+    const afterDelete = unlinked({ version: 2, open: 'd1', prefs: {}, diagrams: [parent] }, 'd2')
+    expect(afterDelete.lost).toBe(0)
+    expect(afterDelete.saved.diagrams[0]?.model.flows?.[0]?.steps[0]).toEqual({
+      id: 's1',
+      type: 'message',
+      caption: 'In child',
+    })
+  })
 })

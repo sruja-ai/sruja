@@ -22,8 +22,14 @@ describe('an example named in the address', () => {
     expect(withoutExample('?example=maps')).toBe('')
     expect(withoutExample('?example=maps&present=1')).toBe('')
     expect(withoutExample('?present=1&example=maps')).toBe('')
-    expect(withoutExample('?a=1&example=maps&present=1&b=2')).toBe('?a=1&b=2')
+    // `d` and `b` name a diagram and block of the example, so they go with it.
+    expect(withoutExample('?a=1&example=maps&present=1&d=leaf&b=svc1')).toBe('?a=1')
     expect(withoutExample('?a=1&b=2')).toBe('?a=1&b=2')
+  })
+
+  it('names the diagram and block of the example to land on', () => {
+    expect(exampleLinkIn('?example=orders&d=top&b=api')).toMatchObject({ id: 'orders', diagram: 'top', block: 'api' })
+    expect(exampleLinkIn('?example=orders&d=top')).toMatchObject({ id: 'orders', diagram: 'top' })
   })
 
   it('is asked for on its own by a link to a shared diagram', () => {
