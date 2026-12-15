@@ -160,8 +160,10 @@ if (PERF) {
 
   const browser = await launchBrowser()
   try {
-    const context = await browser.newContext()
-    const page = await context.newPage({ viewport: { width: 1440, height: 900 } })
+    // The size is the context's: `BrowserContext.newPage` takes no viewport of its own, and one given
+    // there is dropped without a word, leaving the page at the 1280 by 720 a context starts with.
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    const page = await context.newPage()
     // The key is the app's own (STORAGE_KEY, src/io/storage.ts); the tips of a first visit are put away beside it
     // (src/io/tips.ts), so nothing stands over the canvas.
     await page.addInitScript(
@@ -217,8 +219,10 @@ if (PERF) {
     })
 
     const used = move.retried && peek.retried ? 'both were' : move.retried || peek.retried ? 'one was' : 'neither was'
+    // The size the run says is the size the page is, read back from it, not said by hand.
+    const { width, height } = page.viewportSize()
     console.log(
-      `${LABEL}, 1440 by 900, development build (minify off), ${PARENT_BLOCKS + CHILD_BLOCKS} blocks in two diagrams: `
+      `${LABEL}, ${width} by ${height}, development build (minify off), ${PARENT_BLOCKS + CHILD_BLOCKS} blocks in two diagrams: `
         + `the move between levels — marker click to the diagram beneath rendered — took ${move.taken} ms, margin ${MOVE_MARGIN} ms; `
         + `the peek card — hover start to visible, after the ${PEEK_REST} ms rest the app holds — took ${peek.taken} ms, margin ${PEEK_MARGIN} ms. `
         + `One retry at the same margins was allowed for each: ${used} needed.`,
@@ -321,8 +325,9 @@ if (PERF) {
       const blockId = await history.locator('.react-flow__node', { hasText: 'Checkout handler' }).first().getAttribute('data-id')
       assert(blockId, 'the block to name in the copied link had no id on the canvas')
       const copied = `${url}?example=orders&d=orders-api&b=${encodeURIComponent(blockId)}`
-      const private_ = await browser.newContext()
-      const linked = await private_.newPage({ viewport: { width: 1440, height: 900 } })
+      // The size is the context's, as it is in the perf run: `BrowserContext.newPage` drops a viewport.
+      const private_ = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+      const linked = await private_.newPage()
       const poorly = []
       linked.on('pageerror', (error) => poorly.push(error.message))
       await linked.goto(copied, { waitUntil: 'load' })
