@@ -1,17 +1,37 @@
 import { useState } from 'react'
+import { BlockIcon } from '../canvas/icons.tsx'
+import { outlineKinds } from '../model/fromOutline.ts'
+import { core } from '../packs/core/manifest.ts'
 import { openDescribed } from '../state/examples.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 
 /**
  * A system described in words, as a starter drawing (story 1): an outline where each deeper line is
- * the thing its line hands its work to. The kinds are guessed from the words, the review asks what
- * the drawing is missing at once, and the tidy lays it out. Nothing is drawn until Draw it is
- * pressed.
+ * the thing its line hands its work to. Nothing is drawn at once: the kinds guessed from the words
+ * are shown first, one dropdown each, so they can be changed while it is still only words, and Draw
+ * it draws what was confirmed. The tidy lays it out, and the review asks what the drawing is missing.
  */
 
 /** How the outline is invited to be written, with a starter in it. */
 const STARTER = ['Load balancer', '  Orders API', '    Orders DB', '    Session cache', '    Order events', '      Email provider'].join('\n')
+
+/** The kinds a line of the outline can be said to be: the core's own, without the annotations. */
+const KINDS = core.palette.filter((entry) => entry.type !== 'note' && entry.type !== 'group')
+
+/** The mark that shows how deep a line sits, said once for each step. */
+const KIND_MARK = '· '
+
+/**
+ * The kinds said so far, with the one at `at` said. The list grows to reach the line, for a person
+ * who answers the last line first: mapping over what was there could not fill what was not.
+ */
+export function withKindAt(overrides: readonly string[], at: number, kind: string): string[] {
+  const next = overrides.slice()
+  while (next.length <= at) next.push('')
+  next[at] = kind
+  return next
+}
 
 export function DescribeSheet() {
   const open = useUi((state) => state.describing)
@@ -19,15 +39,72 @@ export function DescribeSheet() {
   return <DescribeForm />
 }
 
+/** One line of the outline, its kind beside it, and every kind to change it to. */
+export function DescribePreview({
+  lines,
+  overrides,
+  onKind,
+}: {
+  lines: { name: string; kind: string; depth: number }[]
+  overrides: readonly string[]
+  onKind: (at: number, kind: string) => void
+}) {
+  return (
+    <ul className="describe__kinds">
+      {lines.map((line, at) => {
+        const kind = overrides[at] || line.kind
+        const said = KINDS.find((one) => one.type === kind)
+        return (
+          <li key={at} className="describe__kind">
+            <span className="describe__kind-name">
+              {KIND_MARK.repeat(line.depth)}
+              {line.name}
+            </span>
+            {said && <BlockIcon icon={said.icon} />}
+            <select
+              id={`describe-kind-${at}`}
+              className="describe__kind-select"
+              aria-label={`Kind of ${line.name}`}
+              value={kind}
+              onChange={(event) => onKind(at, event.target.value)}
+            >
+              {KINDS.map((one) => (
+                <option key={one.type} value={one.type}>
+                  {one.label}
+                </option>
+              ))}
+            </select>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 function DescribeForm() {
   const [outline, setOutline] = useState(STARTER)
+  const [name, setName] = useState('Described system')
+  const [overrides, setOverrides] = useState<string[]>([])
+  const [checking, setChecking] = useState(false)
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
 
+  const write = (text: string) => {
+    setOutline(text)
+    // The kinds were shown for the outline as it was; the words have changed, so they are asked for again.
+    setChecking(false)
+    setOverrides([])
+  }
+
   const draw = async () => {
+    // The first press shows what was guessed; the second draws what was confirmed.
+    if (!checking) {
+      setChecking(true)
+      return
+    }
     setWorking(true)
     try {
-      await openDescribed(outline)
+      await openDescribed(outline, overrides, name)
       useUi.getState().setDescribing(false)
     } catch (caught) {
       setTrouble(caught instanceof Error ? caught.message : String(caught))
@@ -39,18 +116,36 @@ function DescribeForm() {
     <Dialog title="Describe your system" onClose={() => useUi.getState().setDescribing(false)}>
       <div className="describe">
         <p className="dialog__text">
-          Write one thing a line, and put what it hands its work to on a deeper line. The kind of each is read from its
-          name — a store, a cache, a queue, a balancer — and what cannot be told is a service. The review then asks what
-          the drawing is missing.
+          Write one thing a line, and put what it hands its work to on a deeper line. Draw it shows the kind guessed for each
+          name — a store, a cache, a queue, a gateway — and they are shown before anything is drawn, so each can be changed
+          there. What cannot be told is a service. The review then asks what the drawing is missing.
         </p>
+        <div className="describe__name">
+          <label className="describe__name-label" htmlFor="describe-name">
+            Name
+          </label>
+          <input
+            id="describe-name"
+            className="text-input"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </div>
         <textarea
           name="outline"
           className="text-input text-area describe__outline"
           rows={9}
           aria-label="Your system, one thing a line"
           value={outline}
-          onChange={(event) => setOutline(event.target.value)}
+          onChange={(event) => write(event.target.value)}
         />
+        {checking && (
+          <DescribePreview
+            lines={outlineKinds(outline)}
+            overrides={overrides}
+            onKind={(at, kind) => setOverrides(withKindAt(overrides, at, kind))}
+          />
+        )}
         {trouble && (
           <p className="form__notice is-warning" role="status">
             {trouble}

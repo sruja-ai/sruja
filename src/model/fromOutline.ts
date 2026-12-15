@@ -77,6 +77,19 @@ export function kindOfWord(name: string): string {
 
 export type OutlineOutcome = { ok: true; model: Model } | { ok: false; trouble: string }
 
+/**
+ * What the outline names, in the order its lines say it: the name, how deep the line sits, and the
+ * kind guessed for the name. The describe sheet shows this before anything is drawn, so every guess
+ * can be looked at and changed while it is still only words.
+ */
+export function outlineKinds(text: string): { name: string; kind: string; depth: number }[] {
+  return text
+    .split('\n')
+    .map((line) => ({ line, said: nameOf(line) }))
+    .filter(({ said }) => said !== '')
+    .map(({ line, said }) => ({ name: said, kind: kindOfWord(said), depth: depthOf(line) }))
+}
+
 /** How deep a line is: two spaces, or a tab, or a mark of the list, each one step. */
 function depthOf(line: string): number {
   const stripped = line.replace(/^[\t ]+/, (lead) => lead.replace(/ {2}/g, '\t'))
@@ -88,7 +101,13 @@ function nameOf(line: string): string {
   return line.replace(/^[\t ]*/, '').replace(/^[-*•]\s*/, '').trim()
 }
 
-export function systemFromOutline(text: string, packs: readonly PackManifest[]): OutlineOutcome {
+/**
+ * Builds the drawing the outline says, with a kind guessed for every name. A kind the person has
+ * already confirmed for a line is not guessed again: `overrides` says one kind per line of the
+ * outline, in the order the lines stand, and where it says nothing — empty, or not said at all —
+ * the guess stands.
+ */
+export function systemFromOutline(text: string, packs: readonly PackManifest[], overrides: readonly string[] = []): OutlineOutcome {
   const lines = text
     .split('\n')
     .map((line) => ({ line, said: nameOf(line) }))
@@ -101,9 +120,9 @@ export function systemFromOutline(text: string, packs: readonly PackManifest[]):
   // The last thing said at each depth: a deeper line hands its work to the line above it.
   const stack: { depth: number; id: string; name: string }[] = []
 
-  for (const { line, said } of lines) {
+  lines.forEach(({ line, said }, at) => {
     const depth = depthOf(line)
-    const kind = kindOfWord(said)
+    const kind = overrides[at] || kindOfWord(said)
     // The ids come from the same table the rest of the app reads, so a kind that extends another
     // borrows its prefix, the way the palette does: a gateway is a service to the ids.
     const id = nextId({ ...emptyModelish(nodes, edges) }, idPrefix(packs, kind))
@@ -115,7 +134,7 @@ export function systemFromOutline(text: string, packs: readonly PackManifest[]):
     const above = [...stack].reverse().find((one) => one.depth < depth)
     if (above) edges.push({ id: `${above.id}->${id}`, from: above.id, to: id, props: {} })
     stack.push({ depth, id, name })
-  }
+  })
 
   const model: Model = { version: 1, nodes, edges, layout: {}, dismissed: [], packs: [{ id: 'core', version: corePackVersion(packs) }] }
   const checked = model
