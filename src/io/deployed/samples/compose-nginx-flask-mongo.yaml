@@ -1,0 +1,36 @@
+# Vendored real sample for the docker-compose reader test (spec 19, N.6).
+# Source: docker/awesome-compose, nginx-flask-mongo/compose.yaml
+#   https://github.com/docker/awesome-compose/blob/master/nginx-flask-mongo/compose.yaml
+# Commit: 2fee7d3e736cd8a6576bdbc8ac8b85508b5f5959 (fetched 2026-12-15)
+# License: CC0 1.0 Universal (https://github.com/docker/awesome-compose/blob/master/LICENSE)
+# The content below is the upstream file, unchanged.
+
+services:
+  web:
+    image: nginx:alpine
+    volumes:
+      - ./nginx/nginx.conf:/tmp/nginx.conf
+    environment: 
+      - FLASK_SERVER_ADDR=backend:9091  
+    command: /bin/sh -c "envsubst < /tmp/nginx.conf > /etc/nginx/conf.d/default.conf && nginx -g 'daemon off;'" 
+    ports:
+      - 80:80
+    depends_on:
+      - backend
+
+  backend:
+    build:
+      context: flask
+      target: builder
+    # flask requires SIGINT to stop gracefully
+    # (default stop signal from Compose is SIGTERM)
+    stop_signal: SIGINT
+    environment:
+      - FLASK_SERVER_PORT=9091
+    volumes:
+      - ./flask:/src
+    depends_on:
+      -  mongo  
+
+  mongo:
+    image: mongo

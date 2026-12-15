@@ -54,4 +54,15 @@ describe('what a key does on the canvas', () => {
   it('ignores Ctrl/Cmd+K while presenting or when another sheet is already open', () => {
     expect(keys).toMatch(/if \(key === 'k'\) \{[\s\S]*?if \(useUi\.getState\(\)\.presenting\) return[\s\S]*?if \(!useUi\.getState\(\)\.searchOpen && aSheetIsOpen\(\)\) return/)
   })
+
+  // Space with a block selected is the peek (spec 19, N.2b), a way and not an edit; the rest of the time the key
+  // belongs to the pan, so nothing is held back unless a card was shown.
+  it('peeks at what the selected block opens, through the held-key gate, and otherwise stays with the pan', () => {
+    // The gate is the one the other ways go through: not while a name is typed, not on the control the key was pressed
+    // on, and not while a sheet or the More sheet is in front.
+    expect(keys!.indexOf("if (key === ' ' && !event.repeat && !isControl(event.target) && ui.morePage === null && !aSheetIsOpen()) {")).toBeGreaterThan(
+      keys!.indexOf('isTyping(event.target)) return'),
+    )
+    expect(keys).toMatch(/if \(key === ' ' && !event\.repeat && !isControl\(event\.target\) && ui\.morePage === null && !aSheetIsOpen\(\)\) \{\s*if \(peekSelected\(\)\) event\.preventDefault\(\)/)
+  })
 })

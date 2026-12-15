@@ -52,6 +52,33 @@ describe('what lies beneath a marker', () => {
     expect(beneathOf(diagrams, 'nowhere')).toBeNull()
   })
 
+  it('says who owns the diagram beneath, from the About of its blocks (N.5)', () => {
+    const diagrams = [
+      diagram('top', 'Top', [{ ...node('a', 'service'), opens: 'mid' }]),
+      diagram('mid', 'Mid', [
+        { ...node('b', 'service'), about: { owner: 'Payments team' } },
+        { ...node('c', 'database'), about: { owner: 'Payments team' } },
+      ]),
+    ]
+
+    expect(beneathOf(diagrams, 'mid')?.owner).toBe('Payments team')
+  })
+
+  it('says every owner once, in block order, and nothing when none of the blocks beneath carries one', () => {
+    const diagrams = [
+      diagram('top', 'Top', [{ ...node('a', 'service'), opens: 'mid' }]),
+      diagram('mid', 'Mid', [
+        { ...node('b', 'service'), about: { owner: 'Payments team' } },
+        { ...node('c', 'database'), about: { owner: 'Ledger team' } },
+        node('d', 'service'),
+        { ...node('e', 'queue'), about: { owner: '  Payments team  ' } },
+      ]),
+    ]
+
+    expect(beneathOf(diagrams, 'mid')?.owner).toBe('Payments team, Ledger team')
+    expect(beneathOf(diagrams, 'top')?.owner).toBe('')
+  })
+
   it('draws a picture of the diagram from the model as it is kept', () => {
     const svg = pictureOf(model([node('a', 'service'), node('b', 'database')]))
 

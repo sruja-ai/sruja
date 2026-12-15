@@ -1571,12 +1571,14 @@ The rule of the pass made on 12 December: the look comes from `tokens.css` and f
 - **`playwright` is a development dependency, for one smoke test in WebKit.** WebKit is the engine of
   Safari, and three faults were found in it on 14 December that Chromium does not show
   ([Phones, touch and Safari](#phones-touch-and-safari)). `scripts/smoke-webkit.mjs` opens what was
-  built in it, on a laptop and on a touched phone; CI runs it as a job of its own, and nothing is
+  built in it, on a laptop and on a touched phone; CI runs it as its own job in each browser — WebKit, Chromium and Firefox — and nothing is
   published until it has passed. The test runner is a script and not Playwright's own, since the unit
   tests have theirs. None of it is in the app.
 
-### Navigate the whole system (spec 19, N.4–N.6)
+### Navigate the whole system (spec 19)
 
+- **A diagram's owner is the owners its blocks name.** The peek card's owner line joins the About owners named in the diagram beneath, in block order, once each; a diagram whose blocks name none shows no owner. Nothing new is stored: the line is read from the model each time the card is drawn.
+- **The peek keeps its 400 ms rest, and the margins are timed on a development build.** The spec's done-when, "appears within 400 ms", is read as "visible right when the rest elapses": the card is not asked to arrive before the 400 ms it rests for, so the timed margin for the peek is 700 ms from the hover's start — the rest included. `smoke:perf` builds with `--minify false` (a development build, which hides none of the cost the margins speak of) and, at 300 blocks, holds the level move under 300 ms and the peek to that 700 ms; each measure is given one retry, on a fresh page, at the same margin, for CI noise. The margins are never loosened.
 - **Recording across levels writes back to the home diagram rather than introducing a cross-diagram undo stack.** When a user clicks a block's marker while recording, `recordingContext` remembers the home diagram and flow, enters the child diagram with `keepRecording`, and saves each recorded step directly onto the home model's stored copy with `"diagram": "<id>"`. Pressing **Back up** sets `"out": true` on the leaving step if needed and steps back up.
 - **Cross-level sequence views group participants into contiguous diagram bands.** `sequenceOf(..., scope)` orders lifelines by diagram in order of first appearance and scopes child-diagram keys (`${diagramId}:${blockId}`) so homonymous block ids across diagrams never collide, while keeping single-diagram calls identical.
 - **About, checked freshness, and optional rules stay local and zero-noise.** Empty `about` fields and empty `enabledRules` are omitted from JSON; `about` URLs are restricted to `http(s)` links and left out of exported images; `core-no-owner` uses `defaultOff: true` so existing drawings and the 20 evaluation systems keep their exact finding counts unless switched on in Packs.

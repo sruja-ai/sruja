@@ -1,6 +1,14 @@
 # 19. Navigate the whole system
 
-Proposed on 15 December 2026, for the owner's approval. N.1 through N.6 are built (15 December).
+Proposed on 15 December 2026, for the owner's approval. N.1 through N.6 are built (15 December),
+the audit's gaps closed with them: the peek card says who owns the diagram beneath — the About
+owners its blocks name — and answers Space and a touch's 500 ms long press as well as a rest of the
+pointer; the breadcrumb's last name offers a link, "Share a link to here…" where the diagram is not
+shared and "Copy link to here" where it is; the smoke walks Back and Forward in WebKit, Chromium and
+Firefox and opens a copied link in a private window; the level move and the peek are timed at 300
+blocks on a development build, at the margins the spec sets; the deployed readers are tried on real
+public samples, kept with their commits and licences; and the outside testers' material ships as the
+payments-platform example.
 
 From the owner, 15 December 2026: "Figma helps you navigate every page of a web or mobile app.
 Sruja should help you navigate the entire software architecture of a system, end to end."
@@ -384,7 +392,7 @@ way around?"** Add these tasks to [the outside-testing page](../evaluation/outsi
 system of at least three levels the tester has never seen, 15 minutes in all:
 
 1. Which store does checkout write to?
-2. Which team owns the payments service, and where is its runbook?
+2. Who owns the payment service, and where is its runbook?
 3. Follow an order from the user's tap to the confirmation email. Which steps do not wait for an
    answer?
 4. Which diagram has not been checked for the longest?

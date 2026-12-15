@@ -3,7 +3,7 @@ import { drawingIds, drawingText, titleOf } from '../io/drawings.ts'
 import type { StorageLike } from '../io/storage.ts'
 import { UNTITLED_DIAGRAM } from '../io/storage.ts'
 import { model, node } from '../testing/fixtures.ts'
-import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
+import { createDiagramsState, diagramsKept, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { openExampleLink } from './examples.ts'
 import { fillScreen, presentFromLink } from './playback.ts'
 import { createInitialState, useDiagram } from './store.ts'
@@ -30,22 +30,61 @@ beforeEach(() => {
 describe('a link to an example', () => {
   it.each(drawingIds)('opens the drawing "%s" by the name of its file', async (id) => {
     useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
-    const file: { nodes: unknown[]; edges: unknown[] } = JSON.parse((await drawingText(id)) ?? '{}')
+    const file = JSON.parse((await drawingText(id)) ?? '{}') as {
+      nodes: unknown[]
+      edges: unknown[]
+      diagrams?: { model: { nodes: unknown[]; edges: unknown[] } }[]
+    }
+    // A file of several diagrams opens its first one on screen, the rest beside it.
+    const top = file.diagrams === undefined ? file : file.diagrams[0]?.model
+    expect(top).toBeDefined()
+    if (top === undefined) return
 
     const opened = await openExampleLink({ id, present: false })
 
     expect(opened).toBe('in place')
     expect(useDiagrams.getState().name).toBe(titleOf(id))
-    expect(useDiagram.getState().model.nodes).toHaveLength(file.nodes.length)
-    expect(useDiagram.getState().model.edges).toHaveLength(file.edges.length)
+    expect(useDiagram.getState().model.nodes).toHaveLength(top.nodes.length)
+    expect(useDiagram.getState().model.edges).toHaveLength(top.edges.length)
     expect(useUi.getState().tab).toBe('review')
   })
 
-  it('ships the twenty drawings of the evaluation', () => {
-    expect(drawingIds).toHaveLength(20)
-    expect(drawingIds).toEqual(expect.arrayContaining(['order-saga', 'online-store', 'hospital-appointments']))
+  it('ships the twenty drawings of the evaluation, and the testers’ payments platform beside them', () => {
+    expect(drawingIds).toHaveLength(21)
+    expect(drawingIds).toEqual(expect.arrayContaining(['order-saga', 'online-store', 'hospital-appointments', 'payments-platform']))
     // A name that is not one of them gives no drawing, whatever it says.
     expect(drawingIds).not.toContain('../package')
+  })
+
+  it('opens the payments platform the outside testers walk, with all four levels and nothing left out', async () => {
+    useDiagrams.getState().adopt({ id: 'd1', name: UNTITLED_DIAGRAM, viewport: null, listing: [] })
+
+    expect(await openExampleLink({ id: 'payments-platform', present: false })).toBe('in place')
+
+    expect(useDiagrams.getState().listing.map((diagram) => diagram.name)).toEqual([
+      'Payments platform',
+      'Payments platform, the containers',
+      'Payment service, inside',
+      'Card network adapter, inside',
+    ])
+
+    // Every marker opens a diagram the example brought, under the ids this browser gave them: the
+    // platform opens the containers, the payment service opens its parts, the adapter opens its own,
+    // and each stand-in leads back up to where it is drawn in full.
+    const kept = diagramsKept()
+    for (const diagram of kept) {
+      for (const node of diagram.model.nodes) {
+        if (node.opens !== undefined) expect(kept.some((one) => one.id === node.opens), `"${node.name}" opens a diagram that did not open`).toBe(true)
+      }
+    }
+
+    // What the testers are sent to find: who owns the payments service and where its runbook is,
+    // said on the block itself, and four diagrams checked on four different days.
+    const containers = kept.find((diagram) => diagram.name === 'Payments platform, the containers')
+    const payments = containers?.model.nodes.find((node) => node.id === 'svc-payments')
+    expect(payments?.about?.owner).toBe('Priya Raman')
+    expect(payments?.about?.runbook).toBe('https://wiki.payments.example/runbooks/payment-service')
+    expect(new Set(kept.map((diagram) => diagram.model.checked?.at)).size).toBe(4)
   })
 
   it('opens the order example beside a diagram that is kept, which is left as it was', async () => {

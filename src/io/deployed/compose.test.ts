@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { readCompose } from './compose.ts'
 import { readDeployedFile } from './readDeployed.ts'
+// A real compose file, vendored from docker/awesome-compose (nginx-flask-mongo, commit 2fee7d3),
+// under CC0 1.0 — the header comment inside the sample cites it.
+import composeSample from './samples/compose-nginx-flask-mongo.yaml?raw'
 
 const REAL_COMPOSE = `
 services:
@@ -56,6 +59,32 @@ describe('docker-compose reader (spec 19, N.6)', () => {
       ['api', 'postgres'],
       ['api', 'redis'],
       ['api', 'rabbitmq'],
+    ])
+  })
+
+  it('reads the vendored real nginx-flask-mongo sample from docker/awesome-compose end to end', () => {
+    const res = readDeployedFile(composeSample, 'compose.yaml')
+    expect(res.ok).toBe(true)
+    if (!res.ok) return
+    expect(res.source).toBe('compose')
+    expect(res.warnings).toEqual([])
+
+    // Three services, each named as the sample names them: the nginx front, the Flask app
+    // (built from ./flask, with no image), and the mongo store.
+    const byName = new Map(res.model.nodes.map((n) => [n.name, n]))
+    expect([...byName.keys()].toSorted()).toEqual(['backend', 'mongo', 'web'])
+    expect(byName.get('web')?.type).toBe('loadBalancer')
+    expect(byName.get('backend')?.type).toBe('service')
+    expect(byName.get('mongo')?.type).toBe('database')
+
+    // depends_on wires the front to the app and the app to the store.
+    const pairs = res.model.edges.map((e) => [
+      res.model.nodes.find((n) => n.id === e.from)?.name,
+      res.model.nodes.find((n) => n.id === e.to)?.name,
+    ])
+    expect(pairs).toEqual([
+      ['web', 'backend'],
+      ['backend', 'mongo'],
     ])
   })
 

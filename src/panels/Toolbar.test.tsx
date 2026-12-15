@@ -12,6 +12,7 @@ vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
 import { shareServiceIs } from '../io/share.ts'
+import { noteShare } from '../io/shareRecords.ts'
 import { moreItems } from './more.ts'
 import { Toolbar } from './Toolbar.tsx'
 
@@ -22,8 +23,11 @@ const full = () => ({
   flows: [{ id: 'nightly', name: 'Nightly load', steps: [{ id: 's1', type: 'process' as const, caption: 'The service calls the store.', nodes: ['svc1'] }] }],
 })
 
-/** The name of every button on the bar itself: what is drawn before any sheet it can open. */
-const barButtons = (html: string) => [...html.slice(0, html.indexOf('role="dialog"') === -1 ? undefined : html.indexOf('role="dialog"')).matchAll(/<button\b[^>]*\baria-label="([^"]*)"/g)].map((match) => match[1])
+/** The name of every button on the bar itself: what is drawn before any sheet it can open. The breadcrumb strip's row is the trail's, and has its own tests. */
+const barButtons = (html: string) => {
+  const withoutTrail = html.replace(/<nav class="topbar__trail"[\s\S]*?<\/nav>/, '')
+  return [...withoutTrail.slice(0, withoutTrail.indexOf('role="dialog"') === -1 ? undefined : withoutTrail.indexOf('role="dialog"')).matchAll(/<button\b[^>]*\baria-label="([^"]*)"/g)].map((match) => match[1])
+}
 
 /** What each row of the open More sheet is called, in order. */
 const rowLabels = (html: string) => [...html.slice(html.indexOf('role="dialog"')).matchAll(/<span class="menu__label">([^<]*)<\/span>/g)].map((match) => match[1])
@@ -118,5 +122,71 @@ describe('the top bar', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+})
+
+/** The page's storage as this test keeps it: a map in place of what the browser holds, so a share can be noted in it. */
+const fakeLocalStorage = () => {
+  const entries = new Map<string, string>()
+  return {
+    getItem: (key: string) => entries.get(key) ?? null,
+    setItem: (key: string, value: string) => void entries.set(key, value),
+    removeItem: (key: string) => void entries.delete(key),
+  }
+}
+
+/** A share as the browser would have made it, whole enough for the links book to keep. */
+const share = { id: 'abcdefghijklmnop', key: 'k'.repeat(43), word: 'w'.repeat(43), expiresAt: '2027-12-12T09:30:00.000Z', of: 'abc-123' }
+
+/** Only the breadcrumb strip of a drawn bar. */
+const strip = (html: string) => html.match(/<nav class="topbar__trail"[\s\S]*?<\/nav>/)?.[0] ?? ''
+
+// The item under the breadcrumb's last name — the diagram on screen — with its share/no-share
+// wording (spec 19, N.2b).
+describe('the copy link under the breadcrumb', () => {
+  it('ends the strip with the diagram on screen, and offers the link to here under its name', () => {
+    useDiagrams.setState({ id: 'd1', name: 'Payments', trail: [{ diagram: 'd0', name: 'Orders API', block: null }] })
+    const here = strip(renderToStaticMarkup(<Toolbar />))
+
+    // The last name is the diagram on screen: marked as where you are, after the crumbs above it.
+    expect(here).toMatch(/topbar__crumb--here[^>]*aria-current="true"[^>]*><span class="topbar__crumb-name">Payments<\/span>/)
+    expect(here.indexOf('Payments')).toBeGreaterThan(here.indexOf('Orders API'))
+    // The item sits under that last name, inside the same stop, and is named for what it does.
+    expect(here).toMatch(/<span class="topbar__crumb-name">Payments<\/span>[\s\S]*?<button[^>]*aria-label="Share a link to here…"[^>]*>Share a link to here…<\/button>/)
+  })
+
+  it('stands at the top of a system too, where the strip used to be nothing', () => {
+    useDiagrams.setState({ id: 'd1', name: 'Payments', trail: [] })
+    expect(strip(renderToStaticMarkup(<Toolbar />))).toContain('Share a link to here…')
+  })
+
+  it('takes its wording from the share: Copy link to here where a link exists, Share a link to here… where not', () => {
+    useDiagrams.setState({ id: 'd1', name: 'Payments', trail: [] })
+    vi.stubGlobal('localStorage', fakeLocalStorage())
+    try {
+      expect(strip(renderToStaticMarkup(<Toolbar />))).toContain('aria-label="Share a link to here…"')
+
+      noteShare('d1', share)
+      const shared = strip(renderToStaticMarkup(<Toolbar />))
+      expect(shared).toContain('aria-label="Copy link to here"')
+      expect(shared).toContain('>Copy link to here</button>')
+      expect(shared).not.toContain('Share a link to here…')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('routes to the same handler the block menu uses, with the chosen block when one is (source pin)', () => {
+    const sources = import.meta.glob<string>(['./Toolbar.tsx', '../canvas/ContextMenu.tsx', '../state/linkToHere.ts'], {
+      eager: true,
+      query: '?raw',
+      import: 'default',
+    })
+    // The breadcrumb's item hands the one chosen block, and none where it would be ambiguous.
+    expect(sources['./Toolbar.tsx']!).toMatch(/copyLinkToHere\(chosen\.length === 1 \? chosen\[0\] : undefined\)/)
+    // The block menu's copy-link case and the breadcrumb both reach the one handler.
+    expect(sources['../canvas/ContextMenu.tsx']!).toMatch(/case 'copy-link':\s*\n\s*if \(nodes\.length === 1 && nodes\[0\]\) void copyLinkToHere\(nodes\[0\]\)/)
+    expect(sources['../state/linkToHere.ts']!).toBeDefined()
+    expect(sources['../state/linkToHere.ts']!).toMatch(/export async function copyLinkToHere\(blockId\?: string\)/)
   })
 })

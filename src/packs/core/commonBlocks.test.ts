@@ -27,6 +27,14 @@ const FIVE: readonly { kind: string; base: string; matches: RegExp; settled: rea
 
 const files = import.meta.glob('../../../examples/*.json', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>
 
+/** The diagrams a file holds: a file of one holds the diagram itself, a file of several holds each of them. */
+const diagramsOf = (text: string): { model: unknown; where: string }[] => {
+  const parsed: unknown = JSON.parse(text)
+  const bundle = (parsed as { diagrams?: { model?: unknown }[] }).diagrams
+  if (!Array.isArray(bundle)) return [{ model: parsed, where: '' }]
+  return bundle.flatMap((entry, at) => (entry?.model === undefined ? [] : [{ model: entry.model, where: `, diagram ${at + 1}` }]))
+}
+
 describe('the check for noise, over the examples and the trap drawing', () => {
   it('asks the examples exactly what they were before the five existed', async () => {
     // No drawing names one of the five as its kind, and the rules skip only those kinds: so the
@@ -36,47 +44,51 @@ describe('the check for noise, over the examples and the trap drawing', () => {
     expect(drawings.length).toBeGreaterThanOrEqual(20)
     let asked = 0
     for (const [name, text] of drawings) {
-      const opened = await parseModel(JSON.parse(text), ALL_PACKS)
-      expect(opened.ok, name).toBe(true)
-      if (!opened.ok) continue
-      asked += runRules(opened.model, ALL_PACKS).length
+      for (const { model, where } of diagramsOf(text)) {
+        const opened = await parseModel(model, ALL_PACKS)
+        expect(opened.ok, `${name}${where}`).toBe(true)
+        if (!opened.ok) continue
+        asked += runRules(opened.model, ALL_PACKS).length
+      }
     }
     expect(asked).toBeGreaterThan(100)
   })
 
   it('moves only the questions the table says, when the named blocks are swapped for the five', async () => {
     for (const [name, text] of Object.entries(files)) {
-      const opened = await parseModel(JSON.parse(text), ALL_PACKS)
-      if (!opened.ok) throw new Error(`${name} does not open`)
-      const drawing = opened.model
-      const before = runRules(drawing, ALL_PACKS)
+      for (const { model: raw, where } of diagramsOf(text)) {
+        const opened = await parseModel(raw, ALL_PACKS)
+        if (!opened.ok) throw new Error(`${name}${where} does not open`)
+        const drawing = opened.model
+        const before = runRules(drawing, ALL_PACKS)
 
-      const swaps = new Map<string, string>()
-      for (const one of FIVE) {
-        for (const n of drawing.nodes.filter((candidate) => candidate.type === one.base && one.matches.test(candidate.name))) {
-          swaps.set(n.id, one.kind)
+        const swaps = new Map<string, string>()
+        for (const one of FIVE) {
+          for (const n of drawing.nodes.filter((candidate) => candidate.type === one.base && one.matches.test(candidate.name))) {
+            swaps.set(n.id, one.kind)
+          }
         }
-      }
-      if (swaps.size === 0) continue
-      const swapped = {
-        ...drawing,
-        nodes: drawing.nodes.map((n) => (swaps.has(n.id) ? { ...n, type: swaps.get(n.id)! } : n)),
-      }
-      const after = runRules(swapped, ALL_PACKS)
+        if (swaps.size === 0) continue
+        const swapped = {
+          ...drawing,
+          nodes: drawing.nodes.map((n) => (swaps.has(n.id) ? { ...n, type: swaps.get(n.id)! } : n)),
+        }
+        const after = runRules(swapped, ALL_PACKS)
 
-      // Nothing new is asked anywhere in the drawing.
-      const beforeKeys = new Set(before.map(findingKey))
-      const afterKeys = new Set(after.map(findingKey))
-      const fresh = [...afterKeys].filter((key) => !beforeKeys.has(key))
-      expect(fresh, `${name}: questions that appeared`).toEqual([])
+        // Nothing new is asked anywhere in the drawing.
+        const beforeKeys = new Set(before.map(findingKey))
+        const afterKeys = new Set(after.map(findingKey))
+        const fresh = [...afterKeys].filter((key) => !beforeKeys.has(key))
+        expect(fresh, `${name}${where}: questions that appeared`).toEqual([])
 
-      // And per swapped block, only the question the table settles may go.
-      for (const [id, kind] of swaps) {
-        const allowed = FIVE.find((one) => one.kind === kind)!.settled
-        const beforeOwn = before.filter((f) => f.targetId === id).map(findingKey)
-        const afterOwn = new Set(after.filter((f) => f.targetId === id).map(findingKey))
-        const gone = beforeOwn.filter((key) => !afterOwn.has(key))
-        expect(gone.every((key) => allowed.includes(key.split(':')[0]!)), `${name}: ${id} lost ${gone.join(', ')}`).toBe(true)
+        // And per swapped block, only the question the table settles may go.
+        for (const [id, kind] of swaps) {
+          const allowed = FIVE.find((one) => one.kind === kind)!.settled
+          const beforeOwn = before.filter((f) => f.targetId === id).map(findingKey)
+          const afterOwn = new Set(after.filter((f) => f.targetId === id).map(findingKey))
+          const gone = beforeOwn.filter((key) => !afterOwn.has(key))
+          expect(gone.every((key) => allowed.includes(key.split(':')[0]!)), `${name}${where}: ${id} lost ${gone.join(', ')}`).toBe(true)
+        }
       }
     }
   })

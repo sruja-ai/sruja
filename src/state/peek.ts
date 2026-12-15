@@ -11,8 +11,8 @@ import { packRegistry } from '../packs/registry.ts'
 
 const packsOf = (model: Model) => packRegistry.activeFor(model.packs).packs
 
-/** How much is beneath the diagram a marker opens: its levels and its open questions. */
-export function beneathOf(diagrams: readonly StoredDiagram[], opensId: string): { levels: number; questions: number; name: string; level: MapRow['level']; blocks: number } | null {
+/** How much is beneath the diagram a marker opens: its levels, its open questions and who owns it. */
+export function beneathOf(diagrams: readonly StoredDiagram[], opensId: string): { levels: number; questions: number; name: string; level: MapRow['level']; blocks: number; owner: string } | null {
   const target = diagrams.find((diagram) => diagram.id === opensId)
   if (!target) return null
   // The tree is built from the system top, then the row for this diagram is the one asked about.
@@ -25,7 +25,18 @@ export function beneathOf(diagrams: readonly StoredDiagram[], opensId: string): 
     name: target.name,
     level: target.model.level,
     blocks: target.model.nodes.length,
+    owner: ownersOf(target.model),
   }
+}
+
+/** The About owners named in a diagram, in block order, once each; empty when none of its blocks says one (spec 19, N.5). */
+function ownersOf(model: Model): string {
+  const owners = new Set<string>()
+  for (const node of model.nodes) {
+    const owner = node.about?.owner?.trim()
+    if (owner) owners.add(owner)
+  }
+  return [...owners].join(', ')
 }
 
 function findRow(row: MapRow, id: string): MapRow | null {

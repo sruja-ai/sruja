@@ -6,8 +6,9 @@ import { openFromMarker } from '../state/playback.ts'
 
 /**
  * The peek card (spec 19, N.2b): what lies beneath a marker, without leaving the diagram. It
- * appears after the pointer rests on the marker for 400 ms, or when Space is pressed with the block
- * selected. Clicking the picture goes in; moving away or Esc closes it.
+ * appears after the pointer rests on the marker for 400 ms, when Space is pressed with the block
+ * selected, or when a touch holds the marker for a moment. Clicking the picture goes in; moving
+ * away or Esc closes it.
  */
 export function PeekCard({ opensId, onClose }: { opensId: string; onClose: () => void }) {
   const [picture, setPicture] = useState('')
@@ -55,6 +56,7 @@ export function PeekCard({ opensId, onClose }: { opensId: string; onClose: () =>
           {beneath.levels > 0 ? ` · ${beneath.levels} ${beneath.levels === 1 ? 'level' : 'levels'} beneath` : ''}
           {beneath.questions > 0 ? ` · ${beneath.questions} open ${beneath.questions === 1 ? 'question' : 'questions'}` : ''}
         </p>
+        {beneath.owner !== '' && <p className="peek-card__owner">{beneath.owner}</p>}
       </div>
     </div>
   )
@@ -62,6 +64,9 @@ export function PeekCard({ opensId, onClose }: { opensId: string; onClose: () =>
 
 /** How long the pointer must rest on a marker before the peek appears. */
 export const PEEK_DELAY = 400
+
+/** How long a touch must hold a marker still before the peek appears (spec 19, N.2b). */
+export const LONG_PRESS = 500
 
 /** Listens for the peek card asking to open a diagram. */
 export function usePeekOpen(onOpen: (id: string) => void): void {

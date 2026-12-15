@@ -144,12 +144,12 @@ One row for each tester, filled in from the sheets.
 
 ## System navigation task (spec 19)
 
-On a system of at least three levels the tester has never seen, 15 minutes in all (done when four of five testers answer all five, unaided, inside the time; record the time to each answer and every wrong turn):
+On a system of at least three levels the tester has never seen, 15 minutes in all (done when four of five testers answer all five, unaided, inside the time; record the time to each answer and every wrong turn). The material is the payments platform the app ships for exactly this: open `?example=payments-platform` and leave it in front of the tester — a file of four diagrams, from the system in its surroundings down into the card network adapter, whose payment service says who owns it and where its runbook is, and whose diagrams were checked on four different days:
 
 For the orders example:
 
 1. Which store does checkout write to?
-2. Which team owns the payments service, and where is its runbook?
+2. Who owns the payment service, and where is its runbook?
 3. Follow an order from the user's tap to the confirmation email. Which steps do not wait for an answer?
 4. Which diagram has not been checked for the longest?
 5. Starting from the top, reach the database behind payments, then come back to the top, using only what is on screen.

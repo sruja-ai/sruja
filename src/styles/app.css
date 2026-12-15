@@ -1419,7 +1419,7 @@ kbd {
   color: var(--ink-400);
 }
 
-/* The diagrams above the open one, each a way back to it. The open diagram's name follows, so the line reads as a path. */
+/* The diagrams above the open one, each a way back to it, ending at the diagram on screen — the strip's last name — so the line reads as a path. */
 .topbar__trail {
   display: flex;
   align-items: center;

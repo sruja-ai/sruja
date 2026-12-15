@@ -4,7 +4,7 @@ import { useEffect } from 'react'
 import { clipboardText, clipboardToPaste } from '../io/systemClipboard.ts'
 import { fitWhole, fullyOnScreen, withFootRoom, FIT_ROOM, ZOOM_LIMITS } from './focus.ts'
 import { copiedInTab } from '../state/copied.ts'
-import { openSelected, present, stepPresentation, stopPresenting } from '../state/playback.ts'
+import { openSelected, peekSelected, present, stepPresentation, stopPresenting } from '../state/playback.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { joinsLikeBlock } from '../model/groups.ts'
 import { useDiagram } from '../state/store.ts'
@@ -173,6 +173,14 @@ export function useShortcuts(): void {
         if (only === undefined || nodes.length !== 1 || edges.length !== 0 || event.repeat || isControl(event.target)) return
         event.preventDefault()
         ui.setRenaming(only)
+        return
+      }
+      // Space with one block selected peeks at what its marker opens (spec 19, N.2b): the card a rest of the pointer
+      // shows. It is a way, not an edit, so it is read while the diagram is only looked at too. On the control the key
+      // was pressed on, and while a sheet or the More sheet is in front, the key is theirs. With nothing to peek at it
+      // goes on as it would: held, it pans the view.
+      if (key === ' ' && !event.repeat && !isControl(event.target) && ui.morePage === null && !aSheetIsOpen()) {
+        if (peekSelected()) event.preventDefault()
         return
       }
       const direction = ARROWS[key]

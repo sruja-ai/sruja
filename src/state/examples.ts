@@ -199,7 +199,7 @@ export type LinkOpened = 'in place' | 'new' | 'not known' | 'kept'
  */
 export async function openExampleLink(link: ExampleLink, { asked = false, confirmed }: { asked?: boolean; confirmed?: () => void } = {}): Promise<LinkOpened> {
   const sample = (await bundledExamples()).find((candidate) => candidate.id === link.id)
-  let found: Pick<Sample, 'name' | 'model'> | undefined
+  let found: (Pick<Sample, 'name' | 'model'> & { others?: readonly ExampleBundleEntry[] }) | undefined
   if (sample) found = sample
   else {
     const text = await drawingText(link.id)
@@ -213,7 +213,9 @@ export async function openExampleLink(link: ExampleLink, { asked = false, confir
       useUi.getState().toast('error', `The example "${titleOf(link.id)}" could not be opened. Nothing was changed.`, { detail: result.errors[0] })
       return 'not known'
     }
-    found = { name: titleOf(link.id), model: result.model }
+    // A file that holds several diagrams opens all of them, so the blocks whose markers open
+    // another level find that level here (spec 19: the payments platform the testers walk).
+    found = { name: titleOf(link.id), model: result.model, others: result.others }
   }
 
   // The asking is honest because of how the example is added: the diagram on screen was made this visit, and while the browser

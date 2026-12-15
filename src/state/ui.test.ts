@@ -274,3 +274,21 @@ describe('messages', () => {
     expect(messages()).toEqual(['This browser could not keep the diagrams.'])
   })
 })
+
+describe('the card on a marker', () => {
+  it('shows one at a time: a later marker takes it, and closing one leaves another marker alone', () => {
+    now().restOnMarker('svc1')
+    expect(now().peekBlock).toBe('svc1')
+
+    // A rest of the pointer on another marker, or Space with its block selected: the later one has the card.
+    now().restOnMarker('db1')
+    expect(now().peekBlock).toBe('db1')
+
+    // Moving away from the first marker, or Esc on its card, is not the second's closing.
+    now().leaveMarker('svc1')
+    expect(now().peekBlock).toBe('db1')
+
+    now().leaveMarker('db1')
+    expect(now().peekBlock).toBeNull()
+  })
+})

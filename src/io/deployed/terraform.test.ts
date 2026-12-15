@@ -5,6 +5,10 @@ import { core } from '../../packs/core/manifest.ts'
 import { manifest as gcp } from '../../packs/gcpDataLake/manifest.ts'
 import { readDeployedFile } from './readDeployed.ts'
 import { readTerraform } from './terraform.ts'
+// A real plan JSON, vendored from hashicorp/terraform-json (testdata/nested_config_keys/plan.json,
+// commit 176c295), under MPL-2.0 — JSON carries no comments, so the citation sits in the
+// `terraform-plan-nested-config-keys.json.license` file beside the sample.
+import terraformSample from './samples/terraform-plan-nested-config-keys.json?raw'
 
 const TF_PLAN_JSON = JSON.stringify({
   format_version: '1.2',
@@ -57,6 +61,23 @@ describe('Terraform plan/state JSON reader (spec 19, N.6)', () => {
     ])
     expect(pairs).toContainEqual(['orders-api', 'orders-table'])
     expect(pairs).toContainEqual(['orders-api', 'order-events'])
+  })
+
+  it('reads the vendored real plan from hashicorp/terraform-json end to end', () => {
+    const res = readDeployedFile(terraformSample, 'terraform-plan-nested-config-keys.json', [core, aws, azure, gcp])
+    expect(res.ok).toBe(true)
+    if (!res.ok) return
+    expect(res.source).toBe('terraform')
+    expect(res.warnings).toEqual([])
+
+    // The real plan (terraform 0.12, format_version 0.1) holds exactly one resource,
+    // aws_instance.foo, whose values carry no display-name attribute — so the block is
+    // named after the resource itself, and is an EC2 machine with the AWS pack loaded.
+    expect(res.model.nodes).toHaveLength(1)
+    const node = res.model.nodes[0]
+    expect(node?.name).toBe('foo')
+    expect(node?.type).toBe('ec2')
+    expect(res.model.edges).toHaveLength(0)
   })
 
   it('reads 500 Terraform resources in under 2 seconds', () => {

@@ -358,6 +358,19 @@ export function openSelected(): boolean {
 }
 
 /**
+ * The `Space` key with a block selected: the peek card of the diagram the block's marker opens shows (spec 19, N.2b), the
+ * same card a rest of the pointer shows. Says whether it did, so that otherwise the key goes on to do what it would have
+ * done: with nothing to peek at it pans the view while it is held.
+ */
+export function peekSelected(): boolean {
+  const { nodes } = useUi.getState().selected
+  const block = useDiagram.getState().model.nodes.find((node) => node.id === nodes[0])
+  if (nodes.length !== 1 || block?.opens === undefined) return false
+  useUi.getState().restOnMarker(block.id)
+  return true
+}
+
+/**
  * A marker clicked while the talk is in another diagram. The talk goes one diagram deep, so a marker that opens one
  * further on does nothing, and says so. One that opens a diagram on the way back brings the talk back to it: to the
  * step it was on, when that is the diagram the flow belongs to; still away otherwise, as if the presenter went there.
