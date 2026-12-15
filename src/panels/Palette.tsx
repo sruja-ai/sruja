@@ -1,4 +1,4 @@
-import { GripVertical, Layers, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react'
+import { GripVertical, Layers, Map as MapIcon, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react'
 import { useReactFlow } from '@xyflow/react'
 import { useMemo, useRef, useState } from 'react'
 import type { CSSProperties, DragEvent } from 'react'
@@ -15,6 +15,7 @@ import { useDiagram } from '../state/store.ts'
 import { dropIn } from '../state/starters.ts'
 import { useUi } from '../state/ui.ts'
 import { IconButton } from './IconButton.tsx'
+import { MapPanel } from './MapPanel.tsx'
 
 /**
  * The block types of the active packs. Drag one onto the canvas, or click to add it in the middle
@@ -28,6 +29,7 @@ export function Palette() {
   const packs = useDiagram((state) => state.packs)
   const model = useDiagram((state) => state.model)
   const open = useUi((state) => state.paletteOpen)
+  const paletteTab = useUi((state) => state.paletteTab)
   const compact = useUi((state) => state.paletteCompact)
   const namesByHand = useUi((state) => state.paletteNamesByHand)
   const panelOpen = useUi((state) => state.panelOpen)
@@ -115,10 +117,20 @@ export function Palette() {
   }
 
   return (
-    <aside ref={list} className={iconsOnly ? 'palette palette--compact' : 'palette'} aria-label="Blocks">
+    <aside ref={list} className={iconsOnly ? 'palette palette--compact' : 'palette'} aria-label={paletteTab === 'map' ? 'System map' : 'Blocks'}>
       <header ref={header} className="palette__header">
+        <div className="tabs quiet-scroll palette__tabs" role="tablist" aria-label="Left panel sections">
+          <button type="button" role="tab" id="palette-tab-blocks" aria-selected={paletteTab === 'blocks'} className={paletteTab === 'blocks' ? 'tab is-active' : 'tab'} onClick={() => useUi.getState().setPaletteTab('blocks')}>
+            <GripVertical size={14} aria-hidden="true" />
+            Blocks
+          </button>
+          <button type="button" role="tab" id="palette-tab-map" aria-selected={paletteTab === 'map'} className={paletteTab === 'map' ? 'tab is-active' : 'tab'} onClick={() => useUi.getState().setPaletteTab('map')}>
+            <MapIcon size={14} aria-hidden="true" />
+            Map
+          </button>
+        </div>
         <div className="palette__bar">
-          <h2 className="panel-title">Blocks</h2>
+          <h2 className="panel-title">{paletteTab === 'map' ? 'Map' : 'Blocks'}</h2>
           <IconButton
             label={narrow ? 'Hide the blocks panel' : iconsOnly ? 'Show block names' : 'Show only icons'}
             onClick={pressHeader}
@@ -127,7 +139,7 @@ export function Palette() {
           </IconButton>
         </div>
 
-        {!iconsOnly && (
+        {paletteTab === 'blocks' && !iconsOnly && (
           <>
             <p className="panel-hint palette__hint">
               {next.length > 0 ? (
@@ -146,7 +158,9 @@ export function Palette() {
         )}
       </header>
 
-      {searching ? (
+      {paletteTab === 'map' ? (
+        <MapPanel />
+      ) : searching ? (
         matches.length === 0 ? (
           <p className="palette__empty" role="status">
             No block matches "{query.trim()}".

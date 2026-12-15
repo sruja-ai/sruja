@@ -1,6 +1,6 @@
 # 19. Navigate the whole system
 
-Proposed on 15 December 2026, for the owner's approval. N.1 is built (15 December). N.2 onwards is not built yet.
+Proposed on 15 December 2026, for the owner's approval. N.1 and N.2 are built (15 December). N.2b onwards is not built yet.
 
 From the owner, 15 December 2026: "Figma helps you navigate every page of a web or mobile app.
 Sruja should help you navigate the entire software architecture of a system, end to end."
@@ -354,9 +354,9 @@ read in under 2 seconds, and nothing is uploaded.
 | --- | --- |
 | 1 | N.1: `standIn` records its original; name and type follow; missing original shown — built 15 December |
 | 2 | N.1: old `standIn: true` upgraded by name; the two ways of making a stand-in write the new form — built 15 December |
-| 3 | N.2: the system tree read from `opens`, with tests for loops and shared diagrams |
-| 4 | N.2: the Map tab, keyboard and themes |
-| 5 | N.2: the diagrams list grouped by system |
+| 3 | N.2: the system tree read from `opens`, with tests for loops and shared diagrams — built 15 December |
+| 4 | N.2: the Map tab, keyboard and themes — built 15 December |
+| 5 | N.2: the diagrams list grouped by system — built 15 December |
 | 6 | N.2b: every move between diagrams in the browser's history; Back, Forward, `Alt+←/→` |
 | 7 | N.2b: `Shift+U` up and `Shift+M` map, through the held-key test |
 | 8 | N.2b: the zoom transition between levels, and its reduced-motion cross-fade |

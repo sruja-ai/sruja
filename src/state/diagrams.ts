@@ -141,6 +141,11 @@ const NOTHING_SAVED: Saved = { version: 2, open: null, prefs: {}, diagrams: [] }
 
 const read = (): Saved => loadSaved(storage()).saved ?? NOTHING_SAVED
 
+/** Every diagram kept in this browser, for the map and the diagrams list. */
+export function diagramsKept(): StoredDiagram[] {
+  return read().diagrams
+}
+
 function heldRef(diagramId: string, store: StorageLike): FileRef | null {
   const ref = fileOf(diagramId, store)
   if (!ref) return null
