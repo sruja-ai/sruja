@@ -858,6 +858,16 @@ where it differs from the spec.
 
 ### Panels
 
+- **A flowchart pasted in Mermaid's words is read leniently, and no dependency came in for it.**
+  Teams already hold drawings in Mermaid, and "Describe your system" takes them on a second tab,
+  Paste Mermaid: boxes in their marks — square, round, curly — become blocks, arrows between them
+  become connections, and what an arrow says between its marks is written on the connection. The
+  kinds are guessed by the same words an outline is guessed by, shown first in the same list to
+  change. What a flowchart says that a diagram cannot draw — directions, styles, classes, the
+  clicking of a box — is left out, and a line that cannot be read is passed over, so a chart copied
+  from a page that says other things too still gives what it can read. The reader is ours, small and
+  tested, where the Mermaid library itself would draw charts and carry its own ideas of what a
+  diagram is: a new dependency would have to earn its place, and this one would not have.
 - **What the review's questions cost is counted in the browser, and sent nowhere.** More, under
   Advanced, holds Review stats: per diagram kept here, how many questions were asked, how many were
   put aside, and how many a change settled, with a download of all of it as a JSON file that the

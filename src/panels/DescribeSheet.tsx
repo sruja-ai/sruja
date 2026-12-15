@@ -1,23 +1,29 @@
 import { useState } from 'react'
 import { BlockIcon } from '../canvas/icons.tsx'
+import { mermaidKinds } from '../model/fromMermaid.ts'
 import { outlineKinds } from '../model/fromOutline.ts'
 import { core } from '../packs/core/manifest.ts'
-import { openDescribed } from '../state/examples.ts'
+import { openDescribed, openDescribedMermaid } from '../state/examples.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 import { withKindAt } from './describeKinds.ts'
 
 /**
  * A system described in words, as a starter drawing (story 1): an outline where each deeper line is
- * the thing its line hands its work to. Nothing is drawn at once: the kinds guessed from the words
- * are shown first, one dropdown each, so they can be changed while it is still only words, and Draw
- * it draws what was confirmed. The tidy lays it out, and the review asks what the drawing is missing.
+ * the thing its line hands its work to, or a flowchart pasted in Mermaid's words, whose boxes become
+ * blocks and whose arrows become connections. Nothing is drawn at once: the kinds guessed from the
+ * words are shown first, one dropdown each, so they can be changed while it is still only words, and
+ * Draw it draws what was confirmed. The tidy lays it out, and the review asks what the drawing is
+ * missing.
  */
 
 /** How the outline is invited to be written, with a starter in it. */
 const STARTER = ['Load balancer', '  Orders API', '    Orders DB', '    Session cache', '    Order events', '      Email provider'].join('\n')
 
-/** The kinds a line of the outline can be said to be: the core's own, without the annotations. */
+/** How the flowchart is invited to be pasted, with a starter in it. */
+const MERMAID_STARTER = ['flowchart LR', '  app[Mobile app]', '  gate[API gateway]', '  app --> gate', '  api[Orders API]', '  gate --> api', '  db[Orders DB]', '  api --> db'].join('\n')
+
+/** The kinds a thing can be said to be: the core's own, without the annotations. */
 const KINDS = core.palette.filter((entry) => entry.type !== 'note' && entry.type !== 'group')
 
 /** The mark that shows how deep a line sits, said once for each step. */
@@ -29,7 +35,7 @@ export function DescribeSheet() {
   return <DescribeForm />
 }
 
-/** One line of the outline, its kind beside it, and every kind to change it to. */
+/** One thing of the system, its kind beside it, and every kind to change it to. */
 export function DescribePreview({
   lines,
   overrides,
@@ -71,17 +77,32 @@ export function DescribePreview({
   )
 }
 
+/** What the system is said in: an outline, or a flowchart in Mermaid's words. */
+type Source = 'outline' | 'mermaid'
+
 function DescribeForm() {
+  const [source, setSource] = useState<Source>('outline')
   const [outline, setOutline] = useState(STARTER)
+  const [mermaid, setMermaid] = useState(MERMAID_STARTER)
   const [name, setName] = useState('Described system')
   const [overrides, setOverrides] = useState<string[]>([])
   const [checking, setChecking] = useState(false)
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
 
+  const text = source === 'outline' ? outline : mermaid
+  const lines = source === 'outline' ? outlineKinds(outline) : mermaidKinds(mermaid)
+
   const write = (text: string) => {
-    setOutline(text)
-    // The kinds were shown for the outline as it was; the words have changed, so they are asked for again.
+    if (source === 'outline') setOutline(text)
+    else setMermaid(text)
+    // The kinds were shown for the words as they were; the words have changed, so they are asked for again.
+    setChecking(false)
+    setOverrides([])
+  }
+
+  const take = (source: Source) => {
+    setSource(source)
     setChecking(false)
     setOverrides([])
   }
@@ -94,7 +115,8 @@ function DescribeForm() {
     }
     setWorking(true)
     try {
-      await openDescribed(outline, overrides, name)
+      if (source === 'outline') await openDescribed(outline, overrides, name)
+      else await openDescribedMermaid(mermaid, overrides, name)
       useUi.getState().setDescribing(false)
     } catch (caught) {
       setTrouble(caught instanceof Error ? caught.message : String(caught))
@@ -106,9 +128,10 @@ function DescribeForm() {
     <Dialog title="Describe your system" onClose={() => useUi.getState().setDescribing(false)}>
       <div className="describe">
         <p className="dialog__text">
-          Write one thing a line, and put what it hands its work to on a deeper line. Draw it shows the kind guessed for each
-          name — a store, a cache, a queue, a gateway — and they are shown before anything is drawn, so each can be changed
-          there. What cannot be told is a service. The review then asks what the drawing is missing.
+          Write one thing a line, and put what it hands its work to on a deeper line — or paste a flowchart in Mermaid's words, and its boxes
+          become blocks and its arrows connections. Draw it shows the kind guessed for each name — a store, a cache, a queue, a gateway — and
+          they are shown before anything is drawn, so each can be changed there. What cannot be told is a service. The review then asks what the
+          drawing is missing.
         </p>
         <div className="describe__name">
           <label className="describe__name-label" htmlFor="describe-name">
@@ -121,17 +144,50 @@ function DescribeForm() {
             onChange={(event) => setName(event.target.value)}
           />
         </div>
-        <textarea
-          name="outline"
-          className="text-input text-area describe__outline"
-          rows={9}
-          aria-label="Your system, one thing a line"
-          value={outline}
-          onChange={(event) => write(event.target.value)}
-        />
+        <div className="describe__tabs" role="tablist" aria-label="What the system is said in">
+          <button
+            type="button"
+            role="tab"
+            id="describe-tab-outline"
+            aria-selected={source === 'outline'}
+            className={`describe__tab${source === 'outline' ? ' is-chosen' : ''}`}
+            onClick={() => take('outline')}
+          >
+            Outline
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="describe-tab-mermaid"
+            aria-selected={source === 'mermaid'}
+            className={`describe__tab${source === 'mermaid' ? ' is-chosen' : ''}`}
+            onClick={() => take('mermaid')}
+          >
+            Paste Mermaid
+          </button>
+        </div>
+        {source === 'outline' ? (
+          <textarea
+            name="outline"
+            className="text-input text-area describe__outline"
+            rows={9}
+            aria-label="Your system, one thing a line"
+            value={outline}
+            onChange={(event) => write(event.target.value)}
+          />
+        ) : (
+          <textarea
+            name="mermaid"
+            className="text-input text-area describe__outline"
+            rows={9}
+            aria-label="Your flowchart, in Mermaid's words"
+            value={mermaid}
+            onChange={(event) => write(event.target.value)}
+          />
+        )}
         {checking && (
           <DescribePreview
-            lines={outlineKinds(outline)}
+            lines={lines}
             overrides={overrides}
             onKind={(at, kind) => setOverrides(withKindAt(overrides, at, kind))}
           />
@@ -141,7 +197,7 @@ function DescribeForm() {
             {trouble}
           </p>
         )}
-        <button type="button" className="button" disabled={working || outline.trim() === ''} onClick={() => void draw()}>
+        <button type="button" className="button" disabled={working || text.trim() === ''} onClick={() => void draw()}>
           {working ? 'Drawing…' : 'Draw it'}
         </button>
       </div>

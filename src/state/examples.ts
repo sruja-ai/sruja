@@ -1,3 +1,4 @@
+import { systemFromMermaid } from '../model/fromMermaid.ts'
 import { systemFromOutline } from '../model/fromOutline.ts'
 import { tidyDiagram } from '../model/tidy.ts'
 import { EXAMPLE_NAME, exampleModel } from '../io/example.ts'
@@ -136,6 +137,18 @@ export async function openExample(sample: Pick<Sample, 'name' | 'model'>): Promi
  */
 export async function openDescribed(outline: string, overrides: readonly string[] = [], name?: string): Promise<'in place' | 'new'> {
   const built = systemFromOutline(outline, [core], overrides)
+  if (!built.ok) throw new Error(built.trouble)
+  const tidied = await tidyDiagram(built.model)
+  return openExample({ name: name?.trim() || 'Described system', model: tidied })
+}
+
+/**
+ * Draws the system a flowchart pasted in Mermaid's words says (story of 15 December): its boxes as
+ * blocks of the kinds the words name, its arrows as connections, opened as a described system is.
+ * What was confirmed in the sheet is drawn as it was said, where it was said.
+ */
+export async function openDescribedMermaid(text: string, overrides: readonly string[] = [], name?: string): Promise<'in place' | 'new'> {
+  const built = systemFromMermaid(text, [core], overrides)
   if (!built.ok) throw new Error(built.trouble)
   const tidied = await tidyDiagram(built.model)
   return openExample({ name: name?.trim() || 'Described system', model: tidied })
