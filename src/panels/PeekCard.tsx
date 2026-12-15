@@ -15,17 +15,20 @@ export function PeekCard({ opensId, onClose }: { opensId: string; onClose: () =>
 
   useEffect(() => {
     const diagrams = diagramsKept()
-    const beneath = beneathOf(diagrams, opensId)
-    if (!beneath) return
     const target = diagrams.find((diagram) => diagram.id === opensId)
     if (target) setPicture(pictureOf(target.model))
+    // Focus once when the card opens. A parent that gives a new `onClose` on every render must not
+    // take the keyboard again.
+    card.current?.focus()
+  }, [opensId])
+
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', onKey)
-    card.current?.focus()
     return () => window.removeEventListener('keydown', onKey)
-  }, [opensId, onClose])
+  }, [onClose])
 
   const beneath = beneathOf(diagramsKept(), opensId)
   if (!beneath) return null

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fileIdOf, localIdOf, useDiagrams, useDiagramStorage, createDiagramsState } from './diagrams.ts'
+import { adoptFileIds, fileIdOf, localIdOf, useDiagrams, useDiagramStorage, createDiagramsState } from './diagrams.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { saveOpen } from './saving.ts'
 import { systemsOf } from '../io/systemMap.ts'
@@ -86,5 +86,29 @@ describe('what the review of the system map found', () => {
     expect(fileIdOf(local)).toBe('file-top')
     expect(localIdOf('file-top')).toBe(local)
     expect(localIdOf('file-leaf')).not.toBe('file-leaf')
+  })
+})
+
+describe('after a reload', () => {
+  it('brings the file-id map back, so a link to here still names the id in the file', () => {
+    const storage = fakeStorage()
+    useDiagramStorage(storage)
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagram.setState(createInitialState(), true)
+    saveSaved(
+      {
+        version: 2,
+        open: 'local-1',
+        prefs: { fileIds: { 'file-top': 'local-1', 'file-leaf': 'local-2' } },
+        diagrams: [diagram('local-1', 'Top', [node('a', 'service')])],
+      },
+      storage,
+    )
+
+    adoptFileIds(loadSaved(storage).saved!)
+
+    expect(fileIdOf('local-1')).toBe('file-top')
+    expect(localIdOf('file-leaf')).toBe('local-2')
+    expect(fileIdOf('unknown')).toBe('unknown')
   })
 })

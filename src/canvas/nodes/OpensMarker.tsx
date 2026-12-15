@@ -1,5 +1,5 @@
 import { useViewportStore } from '@xyflow/react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useDiagrams, diagramsKept } from '../../state/diagrams.ts'
 import { openFromMarker } from '../../state/playback.ts'
 import { isStandIn, standInRef } from '../../model/standIn.ts'
@@ -31,6 +31,11 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
   const zoom = useViewportStore((state) => state.transform[2])
   const [peeking, setPeeking] = useState(false)
   const rest = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Stable, so the peek card is not remounted (and does not steal focus) on every redraw of the marker.
+  const closePeek = useCallback(() => {
+    if (rest.current) clearTimeout(rest.current)
+    setPeeking(false)
+  }, [])
 
   useEffect(() => {
     return () => {
@@ -61,10 +66,7 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
         if (rest.current) clearTimeout(rest.current)
         rest.current = setTimeout(() => setPeeking(true), PEEK_DELAY)
       }}
-      onPointerLeave={() => {
-        if (rest.current) clearTimeout(rest.current)
-        setPeeking(false)
-      }}
+      onPointerLeave={closePeek}
     >
       <button
         type="button"
@@ -94,8 +96,7 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
         // The block under it must not also take the click.
         onClick={(event) => {
           event.stopPropagation()
-          if (rest.current) clearTimeout(rest.current)
-          setPeeking(false)
+          closePeek()
           openFromMarker(id)
         }}
       >
@@ -109,13 +110,7 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
         )}
       </button>
       {peeking && opens !== undefined && (
-        <PeekCard
-          opensId={opens}
-          onClose={() => {
-            if (rest.current) clearTimeout(rest.current)
-            setPeeking(false)
-          }}
-        />
+        <PeekCard opensId={opens} onClose={closePeek} />
       )}
     </span>
   )

@@ -108,19 +108,34 @@ export function systemsOf(diagrams: readonly StoredDiagram[]): { top: StoredDiag
   return groups
 }
 
-/** Open questions of a diagram: what the rules ask that has not been put aside. Cached by model. */
-const asked = new WeakMap<Model, number>()
-export function openQuestionsOf(model: Model, packs: readonly PackManifest[]): number {
-  const was = asked.get(model)
-  if (was !== undefined) return was
-  const now = mergeFindings(runRules(model, packs)).length
-  asked.set(model, now)
-  return now
+/**
+ * Open questions of a diagram: what the rules ask that has not been put aside. Cached by the
+ * diagram's id and when it was saved, since every read of storage makes new model objects.
+ */
+const asked = new Map<string, number>()
+export function openQuestionsOf(model: Model, packs: readonly PackManifest[], cacheKey?: string): number {
+  if (cacheKey !== undefined) {
+    const was = asked.get(cacheKey)
+    if (was !== undefined) return was
+    const now = mergeFindings(runRules(model, packs)).length
+    asked.set(cacheKey, now)
+    return now
+  }
+  return mergeFindings(runRules(model, packs)).length
 }
 
 /** The facts a map row shows, worked out from one diagram. */
 export function factsOf(diagram: StoredDiagram, packsOf: (model: Model) => readonly PackManifest[]): RowFacts {
-  return { name: diagram.name, level: diagram.model.level, questions: openQuestionsOf(diagram.model, packsOf(diagram.model)) }
+  return {
+    name: diagram.name,
+    level: diagram.model.level,
+    questions: openQuestionsOf(diagram.model, packsOf(diagram.model), `${diagram.id}@${diagram.savedAt}`),
+  }
+}
+
+/** Forgets the count of one diagram, when it has changed. */
+export function forgetQuestions(id: string, savedAt: number): void {
+  asked.delete(`${id}@${savedAt}`)
 }
 
 function leafRow(diagram: StoredDiagram, said: RowFacts): MapRow {

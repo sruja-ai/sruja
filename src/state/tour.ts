@@ -1,6 +1,7 @@
 import { useUi } from './ui.ts'
 import { useDiagrams } from './diagrams.ts'
 import { systemsOf } from '../io/systemMap.ts'
+import { LEVEL_LABEL } from '../model/levels.ts'
 import { diagramsKept } from './diagrams.ts'
 
 /*
@@ -23,7 +24,7 @@ export function tourOf(focusId: string | null): TourStep[] {
   return group.members.map((diagram) => ({
     id: diagram.id,
     name: diagram.name,
-    caption: diagram.model.level === undefined ? diagram.name : `${diagram.name} · ${diagram.model.level}`,
+    caption: diagram.model.level === undefined ? diagram.name : `${diagram.name} · ${LEVEL_LABEL[diagram.model.level]}`,
   }))
 }
 

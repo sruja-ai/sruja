@@ -125,9 +125,9 @@ export function MapPanel({ diagrams: given, focus: givenFocus }: { diagrams?: re
           <ul className="map-tree" role="tree" aria-label="System map">
             {rows
               .filter((row) => row.inTree)
-              .map(({ row, depth, parent }) => (
+              .map(({ row, depth, path }) => (
                 <MapTreeRow
-                  key={`${parent ?? 'root'}:${row.id}`}
+                  key={path}
                   row={row}
                   depth={depth}
                   folded={folded.has(row.id)}
@@ -221,17 +221,19 @@ function MapTreeRow({
   )
 }
 
-type FlatRow = { row: MapRow; depth: number; parent: string | null; inTree: boolean }
+type FlatRow = { row: MapRow; depth: number; parent: string | null; inTree: boolean; path: string }
 
 function flatten(roots: readonly MapRow[], unlinked: readonly MapRow[], folded: ReadonlySet<string>): FlatRow[] {
   const out: FlatRow[] = []
-  const walk = (row: MapRow, depth: number, parent: string | null) => {
-    out.push({ row, depth, parent, inTree: true })
+  // The path, not the parent, is the key: a diagram two parents open stands under both, and its
+  // children would otherwise share one key and draw twice over each other.
+  const walk = (row: MapRow, depth: number, parent: string | null, path: string) => {
+    out.push({ row, depth, parent, inTree: true, path })
     if (folded.has(row.id)) return
-    for (const child of row.children) walk(child, depth + 1, row.id)
+    row.children.forEach((child, index) => walk(child, depth + 1, row.id, `${path}/${index}:${child.id}`))
   }
-  for (const root of roots) walk(root, 0, null)
-  for (const row of unlinked) out.push({ row, depth: 0, parent: null, inTree: false })
+  roots.forEach((root, index) => walk(root, 0, null, `${index}:${root.id}`))
+  for (const row of unlinked) out.push({ row, depth: 0, parent: null, inTree: false, path: `unlinked:${row.id}` })
   return out
 }
 

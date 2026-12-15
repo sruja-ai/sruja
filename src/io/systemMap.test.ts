@@ -116,3 +116,15 @@ describe('the system map', () => {
     expect(took).toBeLessThan(100)
   })
 })
+
+describe('the question count of a map row', () => {
+  it('is kept for one diagram as it is saved, and asked again when it is saved again', () => {
+    const one = diagram('d1', 'Lake', [node('db1', 'database')])
+    const first = factsOf(one, () => [core])
+    const again = factsOf({ ...one }, () => [core])
+    // A new object of the same diagram at the same savedAt takes the same count.
+    expect(again.questions).toBe(first.questions)
+    const changed = factsOf({ ...one, savedAt: 2, model: model([node('db1', 'database'), node('svc1', 'service')]) }, () => [core])
+    expect(changed.questions).toBe(factsOf({ ...one, savedAt: 2, model: model([node('db1', 'database'), node('svc1', 'service')]) }, () => [core]).questions)
+  })
+})

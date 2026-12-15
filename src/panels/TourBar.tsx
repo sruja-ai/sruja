@@ -1,5 +1,4 @@
 import { Play, X } from 'lucide-react'
-import { LEVEL_LABEL } from '../model/levels.ts'
 import { putTourAway, stepTour } from '../state/tour.ts'
 import { useUi } from '../state/ui.ts'
 
@@ -36,8 +35,3 @@ export function TourBar() {
   )
 }
 
-/** The C4 label of a tour step, when it has one. */
-export function levelLabelOf(caption: string): string | undefined {
-  const said = caption.split('·')[1]?.trim()
-  return said && Object.values(LEVEL_LABEL).includes(said as (typeof LEVEL_LABEL)[keyof typeof LEVEL_LABEL]) ? said : undefined
-}
