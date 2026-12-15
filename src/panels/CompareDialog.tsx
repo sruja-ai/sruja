@@ -76,7 +76,7 @@ function CompareForm() {
 function ComparisonGroup({ title, asked, names, empty }: { title: string; asked: readonly Asked[]; names: Model; empty: string }) {
   return (
     <section className="compare__group" aria-label={title}>
-      <h3 className="compare__group-title" tabIndex={-1}>
+      <h3 className="compare__group-title">
         {title} <span className="compare__group-count">{asked.length === 0 ? 'nothing' : asked.length}</span>
       </h3>
       {asked.length === 0 ? (
@@ -114,13 +114,12 @@ export function ComparisonResult({ mine, other, packs, otherName }: { mine: Mode
   }, [other])
   const said = useMemo(() => compareDesigns(mine, other, packs, otherPacks), [mine, other, packs, otherPacks])
   const at = useRef<HTMLDivElement>(null)
-  // The result is drawn below the list, out of sight once the list fills the sheet: a pick brings it into view, and
-  // puts the focus on its first heading, so what the change means is said where one is looking.
+  // The result is drawn below the list, out of sight once the list fills the sheet: a pick brings it into view,
+  // and the focus stays in the list, so whoever picked with the keys keeps their place in it.
   useEffect(() => {
     const shown = at.current
     if (!shown) return
     shown.scrollIntoView({ block: 'nearest' })
-    shown.querySelector<HTMLElement>('.compare__group-title')?.focus()
   }, [])
   return (
     <div className="compare__result" ref={at}>

@@ -63,19 +63,18 @@ describe('the comparison of two designs', () => {
     expect(said).toContain('Orders DB')
   })
 
-  // Bringing the result into view and taking the focus to its first heading are done in a page, which a server that
-  // draws a page once has none of. So they are read from the source, as the review's cards are. The sheet itself is
-  // the one that scrolls, so the picker that a long list fills is held to a height of its own in the style sheet.
+  // Bringing the result into view is done in a page, which a server that draws a page once has none of. So it is
+  // read from the source, as the review's cards are. The sheet itself is the one that scrolls, so the picker that a
+  // long list fills is held to a height of its own in the style sheet.
   it('brings the result into view when a design is picked, and keeps the picker to a height of its own', () => {
     const [dialog] = Object.values(import.meta.glob<string>('./CompareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
     const [sheet] = Object.values(import.meta.glob<string>('./panels.css', { eager: true, query: '?raw', import: 'default' }))
 
     // The result is drawn below the list, out of view once the list fills the sheet: a pick brings it into view...
     expect(dialog).toMatch(/scrollIntoView\(\{ block: 'nearest' \}\)/)
-    // ...and the focus goes to its first heading, so what the change means is said where one is looking.
-    expect(dialog).toMatch(/querySelector<HTMLElement>\('\.compare__group-title'\)\?\.focus\(\)/)
-    // A heading is not in the order of the keys of its own, so it takes the focus only by being told to.
-    expect(dialog).toMatch(/className="compare__group-title" tabIndex=\{-1\}/)
+    // ...and the focus stays where it was, in the list: whoever picked with the keys keeps their place in it.
+    expect(dialog).not.toMatch(/querySelector<HTMLElement>\('\.compare__group-title'\)\?\.focus\(\)/)
+    expect(dialog).not.toContain('tabIndex={-1}')
     // Each pick of its own is brought into view, not only the first.
     expect(dialog).toMatch(/key=\{picked\.id\}/)
     // The list of diagrams scrolls on its own, so a long one does not push the result out of the sheet.
