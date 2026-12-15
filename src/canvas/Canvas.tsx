@@ -1,4 +1,4 @@
-import { Background, BackgroundVariant, Controls, MiniMap, ReactFlow, useReactFlow } from '@xyflow/react'
+import { Background, BackgroundVariant, Controls, MiniMap, ReactFlow, useNodesInitialized, useReactFlow } from '@xyflow/react'
 import type { Connection, FitViewOptions, NodeChangeset, EdgeChangeset, OnConnect, OnConnectEnd, Viewport } from '@xyflow/react'
 import { Play } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -92,6 +92,8 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const tool = useUi((state) => state.tool)
   const layerFocus = useUi((state) => state.layerFocus)
   const showRequest = useUi((state) => state.showRequest)
+  const focusRequest = useUi((state) => state.focusRequest)
+  const nodesInitialized = useNodesInitialized()
   const recording = useUi((state) => state.recording)
   const viewOnly = useUi((state) => state.viewOnly)
   const presenting = useUi((state) => state.presenting)
@@ -162,6 +164,22 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   useEffect(() => {
     if (showRequest) showMoved(flow, showRequest)
   }, [showRequest, flow])
+
+  // A block chosen from search or "Appears in" waits until the diagram's blocks are drawn and
+  // measured before moving the view to it.
+  useEffect(() => {
+    if (!focusRequest || !nodesInitialized) return
+    const frame = requestAnimationFrame(() => {
+      const current = useUi.getState().focusRequest
+      if (!current || current.diagramId !== useDiagrams.getState().id) return
+      if (!flow.getNode(current.blockId)) return
+      useUi.getState().setFocusRequest(null)
+      if (!fullyOnScreen(flow, [current.blockId], 48)) {
+        void flow.fitView({ nodes: [{ id: current.blockId }], padding: withFootRoom(FIT_ROOM), maxZoom: flow.getZoom(), duration: cameraTime(250) })
+      }
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [focusRequest, nodesInitialized, flow])
 
   // What the diagram opened on, for the moment its canvas is first drawn. Whether the view then goes on following the whole
   // diagram is decided there (followFromOpening), once: the canvas is started afresh for each diagram.

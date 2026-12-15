@@ -121,6 +121,7 @@ function startTalk(flow: Flow): void {
     exporting: false,
     removing: null,
     morePage: null,
+    searchOpen: false,
   })
 }
 
@@ -347,20 +348,15 @@ export function recordBlock(blockId: string, together = false): void {
 }
 
 /**
- * Opens a diagram and chooses a block in it, as a search result asks (spec 19, N.3): the diagram
- * goes on screen, the block is selected, and the view is brought to it.
+ * Opens a diagram and chooses a block in it, as a search result or "Appears in" link asks (spec 19, N.3):
+ * the diagram goes on screen, the block is selected, and the canvas brings it into view once drawn.
  */
-export async function openSearchHit(
-  hit: { diagramId: string; blockId: string },
-  flow?: { fitView: (options: never) => unknown; getZoom: () => number },
-): Promise<void> {
+export async function openSearchHit(hit: { diagramId: string; blockId: string }): Promise<void> {
   const diagrams = useDiagrams.getState()
   if (hit.diagramId !== diagrams.id) await diagrams.open(hit.diagramId)
+  if (useDiagrams.getState().id !== hit.diagramId) return
   const model = useDiagram.getState().model
+  if (!model.nodes.some((node) => node.id === hit.blockId)) return
   useUi.getState().select({ nodes: [hit.blockId] })
-  // Where the canvas is in hand, the view is brought to the block; otherwise choosing it is enough.
-  const at = model.nodes.find((node) => node.id === hit.blockId)
-  if (flow && at) {
-    void flow.fitView({ nodes: [{ id: at.id }], padding: 80, maxZoom: flow.getZoom(), duration: 250 } as never)
-  }
+  useUi.getState().setFocusRequest({ diagramId: hit.diagramId, blockId: hit.blockId })
 }

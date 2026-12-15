@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { systemDiagrams } from './systemMap.ts'
 import { appearsIn, searchSystem } from './systemSearch.ts'
 import { DEFAULT_VIEWPORT } from './storage.ts'
 import type { StoredDiagram } from './storage.ts'
+import { diagramsWithLive } from '../state/diagrams.ts'
 import { model, node } from '../testing/fixtures.ts'
 
 const diagram = (id: string, name: string, nodes: ReturnType<typeof model>['nodes'], level?: 'system-context' | 'containers' | 'components'): StoredDiagram => ({
@@ -19,8 +21,9 @@ describe('search the whole system', () => {
   ]
 
   it('finds a block by name in every diagram of the system, with its diagram and level', () => {
-    const hits = searchSystem(system, 'orders')
+    const { hits, total } = searchSystem(system, 'orders')
 
+    expect(total).toBe(3)
     expect(hits.map((hit) => [hit.name, hit.diagramName])).toEqual([
       ['Orders API', 'Orders platform'],
       ['Orders API', 'Orders API, inside'],
@@ -31,15 +34,51 @@ describe('search the whole system', () => {
   })
 
   it('finds the same name at both levels, and names each one', () => {
-    const hits = searchSystem(system, 'orders api')
+    const { hits } = searchSystem(system, 'orders api')
 
     expect(hits.map((hit) => hit.diagramId)).toEqual(['top', 'leaf'])
     expect(hits.every((hit) => hit.kind === 'original')).toBe(true)
   })
 
   it('says nothing when the words match nothing, and nothing when nothing is asked', () => {
-    expect(searchSystem(system, 'payments')).toEqual([])
-    expect(searchSystem(system, '   ')).toEqual([])
+    expect(searchSystem(system, 'payments')).toEqual({ hits: [], total: 0 })
+    expect(searchSystem(system, '   ')).toEqual({ hits: [], total: 0 })
+  })
+
+  it('caps the list at 50 while reporting how many blocks matched in all', () => {
+    const many = [
+      diagram(
+        'big',
+        'Big',
+        Array.from({ length: 65 }, (_, n) => ({ ...node(`b${n}`, 'service'), name: `Worker ${n}` })),
+      ),
+    ]
+
+    const { hits, total } = searchSystem(many, 'worker')
+
+    expect(hits).toHaveLength(50)
+    expect(total).toBe(65)
+  })
+
+  it('scopes to the current system and sees live unsaved edits', () => {
+    const saved = [
+      ...system,
+      diagram('other', 'Other example', [{ ...node('ext', 'service'), name: 'Orders legacy' }], 'system-context'),
+    ]
+    const liveTop = model([
+      { ...node('a', 'service'), name: 'Orders API', opens: 'leaf' },
+      { ...node('b', 'service'), name: 'Orders unsaved worker' },
+    ])
+
+    const inSystem = systemDiagrams(diagramsWithLive('top', liveTop, saved), 'top')
+    const { hits } = searchSystem(inSystem, 'orders')
+
+    expect(hits.map((hit) => [hit.diagramId, hit.name])).toEqual([
+      ['top', 'Orders API'],
+      ['top', 'Orders unsaved worker'],
+      ['leaf', 'Orders API'],
+      ['leaf', 'Orders store'],
+    ])
   })
 
   it('comes in quickly for a thousand blocks across fifty diagrams', () => {
@@ -48,10 +87,11 @@ describe('search the whole system', () => {
       many.push(diagram(`d${i}`, `D${i}`, Array.from({ length: 20 }, (_, n) => ({ ...node(`b${n}`, 'service'), name: `Service ${i}-${n}` }))))
     }
     const started = performance.now()
-    const hits = searchSystem(many, 'Service 3-1')
+    const { hits, total } = searchSystem(many, 'Service')
     const took = performance.now() - started
 
-    expect(hits.length).toBeGreaterThan(0)
+    expect(hits).toHaveLength(50)
+    expect(total).toBe(1000)
     expect(took).toBeLessThan(50)
   })
 })

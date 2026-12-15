@@ -4,7 +4,7 @@ import type { Saved, StorageLike, StoredDiagram } from '../io/storage.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import type { Flow, Step } from '../model/types.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
-import { enterDiagram, goToStep, leaveDiagram, openFromMarker, openSelected, recordBlock, stageOf, stageWhileAway, stepPresentation } from './playback.ts'
+import { enterDiagram, goToStep, leaveDiagram, openFromMarker, openSearchHit, openSelected, present, recordBlock, stageOf, stageWhileAway, stepPresentation, stopPresenting } from './playback.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
 
@@ -369,5 +369,33 @@ describe('the scenario open in the Flows tab', () => {
     expect(useDiagram.getState().model.flows?.map((flow) => flow.steps.length)).toEqual([4, 1])
     expect(useDiagram.getState().model.flows?.[0]?.steps.at(-1)).toEqual({ id: 's4', type: 'process', caption: 'Inside svc1.', nodes: ['svc1'], into: true })
     expect(useUi.getState().stepId).toBe('s4')
+  })
+})
+
+describe('opening a block from search or Appears in', () => {
+  it('waits for another diagram to open before selecting the block and queuing focus', async () => {
+    await useDiagram.getState().open(withFlow())
+
+    await openSearchHit({ diagramId: 'detail', blockId: 'cache1' })
+
+    expect(diagrams().id).toBe('detail')
+    expect(useUi.getState().selected).toEqual({ nodes: ['cache1'], edges: [] })
+    expect(useUi.getState().focusRequest).toEqual({ diagramId: 'detail', blockId: 'cache1' })
+  })
+
+  it('never opens the search dialog while presenting or leaves it open when a talk ends', async () => {
+    vi.stubGlobal('document', { fullscreenElement: undefined, documentElement: {} })
+    await useDiagram.getState().open(withFlow())
+    useUi.getState().setSearchOpen(true)
+    expect(useUi.getState().searchOpen).toBe(true)
+
+    present()
+    expect(useUi.getState().searchOpen).toBe(false)
+
+    useUi.getState().setSearchOpen(true)
+    expect(useUi.getState().searchOpen).toBe(false)
+
+    stopPresenting()
+    expect(useUi.getState().searchOpen).toBe(false)
   })
 })

@@ -21,31 +21,40 @@ export type SearchHit = {
   kind: 'original' | 'stand-in'
 }
 
+/** What searching the system gives back: up to `limit` hits, and how many blocks matched in all. */
+export type SearchResults = {
+  hits: SearchHit[]
+  total: number
+}
+
 /**
  * Finds blocks whose name contains the words asked for, across every diagram given. Matching is
  * case-insensitive and by whole words as they appear in the name; results come in the order the
- * diagrams are kept, original before stand-in.
+ * diagrams are kept, original before stand-in, capped at `limit` while `total` counts every match.
  */
-export function searchSystem(diagrams: readonly StoredDiagram[], query: string, limit = 50): SearchHit[] {
+export function searchSystem(diagrams: readonly StoredDiagram[], query: string, limit = 50): SearchResults {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  if (words.length === 0) return []
+  if (words.length === 0) return { hits: [], total: 0 }
   const hits: SearchHit[] = []
+  let total = 0
   for (const diagram of diagrams) {
     for (const node of diagram.model.nodes) {
       const name = node.name.toLowerCase()
       if (!words.every((word) => name.includes(word))) continue
-      hits.push({
-        diagramId: diagram.id,
-        diagramName: diagram.name,
-        level: diagram.model.level === undefined ? undefined : LEVEL_LABEL[diagram.model.level],
-        blockId: node.id,
-        name: node.name,
-        kind: isStandIn(node) ? 'stand-in' : 'original',
-      })
-      if (hits.length >= limit) return hits
+      total++
+      if (hits.length < limit) {
+        hits.push({
+          diagramId: diagram.id,
+          diagramName: diagram.name,
+          level: diagram.model.level === undefined ? undefined : LEVEL_LABEL[diagram.model.level],
+          blockId: node.id,
+          name: node.name,
+          kind: isStandIn(node) ? 'stand-in' : 'original',
+        })
+      }
     }
   }
-  return hits
+  return { hits, total }
 }
 
 /** Everywhere a block is drawn: the original, and every stand-in that follows it (N.1). */

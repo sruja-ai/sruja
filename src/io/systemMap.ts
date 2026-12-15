@@ -75,6 +75,16 @@ export function topOf(diagrams: readonly StoredDiagram[], id: string): string {
 }
 
 /**
+ * Every diagram in the system that `focusId` belongs to, starting from its top and walking down
+ * through `opens`, each diagram once. Nothing when `focusId` is not among `diagrams`.
+ */
+export function systemDiagrams(diagrams: readonly StoredDiagram[], focusId: string): StoredDiagram[] {
+  const byId = new Map(diagrams.map((diagram) => [diagram.id, diagram]))
+  if (!byId.has(focusId)) return []
+  return membersFrom(byId, topOf(diagrams, focusId))
+}
+
+/**
  * The same diagrams grouped by the system they belong to, each group with its top first. Used by
  * the diagrams list at the top.
  */
@@ -89,23 +99,28 @@ export function systemsOf(diagrams: readonly StoredDiagram[]): { top: StoredDiag
     const topId = topOf(diagrams, diagram.id)
     const top = byId.get(topId)
     if (!top) continue
-    const seen = new Set<string>()
-    const members: StoredDiagram[] = []
-    const walk = (id: string) => {
-      if (seen.has(id)) return
-      seen.add(id)
-      const one = byId.get(id)
-      if (!one) return
-      members.push(one)
-      for (const node of one.model.nodes) if (node.opens !== undefined) walk(node.opens)
-    }
-    walk(topId)
+    const members = membersFrom(byId, topId)
     // A group whose diagrams are already listed is left out, so nothing appears twice.
     if (members.every((one) => claimed.has(one.id))) continue
     for (const one of members) claimed.add(one.id)
     groups.push({ top, members })
   }
   return groups
+}
+
+function membersFrom(byId: ReadonlyMap<string, StoredDiagram>, topId: string): StoredDiagram[] {
+  const seen = new Set<string>()
+  const members: StoredDiagram[] = []
+  const walk = (id: string) => {
+    if (seen.has(id)) return
+    seen.add(id)
+    const one = byId.get(id)
+    if (!one) return
+    members.push(one)
+    for (const node of one.model.nodes) if (node.opens !== undefined) walk(node.opens)
+  }
+  walk(topId)
+  return members
 }
 
 /**

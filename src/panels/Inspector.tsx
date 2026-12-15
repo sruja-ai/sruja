@@ -1,4 +1,5 @@
 import { ArrowUpDown, CircleExclamationPoint, ExternalLink, Lock, LockOpen, SquareStack, Trash, Ungroup } from 'lucide-react'
+import { useMemo } from 'react'
 import type { CSSProperties } from 'react'
 import { useReactFlow } from '@xyflow/react'
 import { BlockIcon } from '../canvas/icons.tsx'
@@ -17,10 +18,10 @@ import type { JsonValue, LineStyle, ModelNode, Props } from '../model/types.ts'
 import { defaultsOfEdge, defaultsOfNode, fieldsOfEdge, fieldsOfNode, sectionKeyOf, sectionsOfEdge, sectionsOfNode } from '../packs/properties.ts'
 import { iconOf, paletteEntry, typeLabel } from '../packs/resolve.ts'
 import type { PropField } from '../packs/types.ts'
-import { useDiagrams } from '../state/diagrams.ts'
+import { diagramsKept, diagramsWithLive, useDiagrams } from '../state/diagrams.ts'
+import { openSearchHit } from '../state/playback.ts'
 import { isStandIn } from '../model/standIn.ts'
 import { appearsIn } from '../io/systemSearch.ts'
-import { diagramsKept } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { FormSection, PropertyField, TextAreaField, TextField } from './fields.tsx'
@@ -505,21 +506,20 @@ function LinkForm({ id }: { id: string }) {
  * follows it. Each is a link that opens that diagram with the block chosen.
  */
 function AppearsIn({ blockId, diagramId }: { blockId: string; diagramId: string }) {
-  const where = appearsIn(diagramsKept(), { diagramId, blockId })
+  const model = useDiagram((state) => state.model)
+  const name = useDiagrams((state) => state.name)
+  const listing = useDiagrams((state) => state.listing)
+  const where = useMemo(() => {
+    void listing
+    return appearsIn(diagramsWithLive(diagramId, model, diagramsKept(), name), { diagramId, blockId })
+  }, [diagramId, blockId, model, name, listing])
   if (where.length <= 1) return null
   return (
     <FormSection title="Appears in">
       <ul className="appears-in">
         {where.map((hit) => (
           <li key={`${hit.diagramId}:${hit.blockId}`}>
-            <button
-              type="button"
-              className="link-button"
-              onClick={() => {
-                if (hit.diagramId !== diagramId) void useDiagrams.getState().open(hit.diagramId)
-                useUi.getState().select({ nodes: [hit.blockId] })
-              }}
-            >
+            <button type="button" className="link-button" onClick={() => void openSearchHit(hit)}>
               {hit.diagramName}
               {hit.level !== undefined ? ` · ${hit.level}` : ''}
               {hit.kind === 'stand-in' ? ' · stand-in' : ''}

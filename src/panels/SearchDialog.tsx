@@ -1,12 +1,13 @@
-import { useReactFlow } from '@xyflow/react'
 import { Search, SquareStack } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
+import { systemDiagrams } from '../io/systemMap.ts'
 import { searchSystem } from '../io/systemSearch.ts'
 import type { SearchHit } from '../io/systemSearch.ts'
-import { diagramsKept } from '../state/diagrams.ts'
-import { useUi } from '../state/ui.ts'
+import { diagramsKept, diagramsWithLive, useDiagrams } from '../state/diagrams.ts'
 import { openSearchHit } from '../state/playback.ts'
+import { useDiagram } from '../state/store.ts'
+import { useUi } from '../state/ui.ts'
 
 /**
  * The search of the whole system (spec 19, N.3), on `Ctrl/Cmd+K`. It finds blocks by name across
@@ -14,29 +15,32 @@ import { openSearchHit } from '../state/playback.ts'
  * level. Choosing one opens that diagram, selects the block and brings it into view.
  */
 export function SearchDialog() {
-  const flow = useReactFlow()
   const open = useUi((state) => state.searchOpen)
+  if (!open) return null
+  return <SearchDialogBox />
+}
+
+function SearchDialogBox() {
+  const openId = useDiagrams((state) => state.id)
+  const openName = useDiagrams((state) => state.name)
+  const listing = useDiagrams((state) => state.listing)
+  const openModel = useDiagram((state) => state.model)
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const input = useRef<HTMLInputElement>(null)
-  const hits = useMemo(() => (open ? searchSystem(diagramsKept(), query) : []), [open, query])
+  const { hits, total } = useMemo(() => {
+    void listing
+    const live = diagramsWithLive(openId, openModel, diagramsKept(), openName)
+    return searchSystem(systemDiagrams(live, openId), query)
+  }, [openId, openName, openModel, listing, query])
 
   useEffect(() => {
-    if (!open) {
-      setQuery('')
-      setActive(0)
-      return
-    }
     input.current?.focus()
-  }, [open])
-
-  useEffect(() => setActive(0), [query])
-
-  if (!open) return null
+  }, [])
 
   const choose = (hit: SearchHit) => {
     useUi.getState().setSearchOpen(false)
-    void openSearchHit(hit, flow)
+    void openSearchHit(hit)
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -70,7 +74,10 @@ export function SearchDialog() {
             aria-autocomplete="list"
             aria-controls="system-search-list"
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              setQuery(event.target.value)
+              setActive(0)
+            }}
           />
         </label>
         {query.trim() !== '' && hits.length === 0 && (
@@ -100,6 +107,11 @@ export function SearchDialog() {
             </li>
           ))}
         </ul>
+        {total > hits.length && (
+          <p className="search-dialog__more" role="status">
+            Showing the first {hits.length} of {total} matching blocks. Type more to narrow it down.
+          </p>
+        )}
       </div>
     </div>
   )

@@ -3047,6 +3047,13 @@ select.text-input {
   color: var(--ink-500);
 }
 
+.search-dialog__more {
+  margin: 0;
+  padding: var(--space-4) var(--space-8) 0;
+  font-size: var(--text-xs);
+  color: var(--ink-500);
+}
+
 .appears-in {
   list-style: none;
   margin: 0;
