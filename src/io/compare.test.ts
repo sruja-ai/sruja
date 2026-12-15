@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
-import { packRegistry, packsOfModel } from '../packs/registry.ts'
+import { createRegistry, packRegistry, packsOfModel } from '../packs/registry.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { aboutOf, compareDesigns } from './compare.ts'
+import { aboutOf, compareDesigns, otherPacksOf } from './compare.ts'
+import { manifest as aws } from '../packs/aws/manifest.ts'
 
 /**
  * The case for a change, said by the review itself: the questions the proposed design settles, the
@@ -60,18 +61,17 @@ describe('comparing two designs', () => {
   // Each design is asked what its own packs make of it, as it would be asked with the drawing open: a block of
   // another pack is a kind of what it extends only while that pack is read, and a review run without it asks
   // nothing of the block at all.
+  const cloud = () =>
+    model(
+      [node('client1', 'client'), node('svc1', 'fargate'), { ...node('db1', 'database'), name: 'Orders DB' }],
+      [edge('client1', 'svc1'), edge('svc1', 'db1', { interaction: 'read-write' })],
+      [],
+      [{ id: 'aws', version: '0.1.0' }],
+    )
+
   it('asks each design with the packs that design reads', async () => {
     // The packs ship in the build and are read the first time the registry needs one.
     await packRegistry.whenLoaded()
-    // The proposed design was drawn with AWS's pack on: its container block is Fargate, a kind of service only
-    // while the pack is read. This one stays with core alone.
-    const cloud = () =>
-      model(
-        [node('client1', 'client'), node('svc1', 'fargate'), { ...node('db1', 'database'), name: 'Orders DB' }],
-        [edge('client1', 'svc1'), edge('svc1', 'db1', { interaction: 'read-write' })],
-        [],
-        [{ id: 'aws', version: '0.1.0' }],
-      )
 
     const said = compareDesigns(mine(), cloud(), [core], packsOfModel(cloud()))
 
@@ -79,5 +79,17 @@ describe('comparing two designs', () => {
     // and not counted as settled by a review that could not read the other design's blocks.
     expect(said.settled.map((q) => q.ruleId)).not.toContain('core-single-instance-service')
     expect(said.kept.map((q) => q.ruleId)).toContain('core-single-instance-service')
+  })
+
+  // The packs of the build are read the first time something asks for one, and the drawing on screen may never
+  // have asked: the comparison asks, so the other design is read as it lists its packs however this one was opened.
+  it('reads the packs of the build before it says what the other design runs', async () => {
+    // A registry of its own, whose packs are only read when something asks: nothing has asked yet.
+    const registry = createRegistry([{ folder: 'aws', load: () => Promise.resolve(aws) }])
+    expect(registry.activeFor([{ id: 'aws', version: '0.1.0' }]).packs.map((pack) => pack.id)).toEqual(['core'])
+
+    const packs = await otherPacksOf(cloud(), registry)
+
+    expect(packs.map((pack) => pack.id)).toContain('aws')
   })
 })

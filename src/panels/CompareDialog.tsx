@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { aboutOf, compareDesigns } from '../io/compare.ts'
 import { loadSaved, pageStorage } from '../io/storage.ts'
+import { otherPacksOf } from '../io/compare.ts'
 import type { Model } from '../model/types.ts'
 import { packsOfModel } from '../packs/registry.ts'
 import type { PackManifest } from '../packs/types.ts'
@@ -99,8 +100,19 @@ function ComparisonGroup({ title, asked, names, empty }: { title: string; asked:
 
 export function ComparisonResult({ mine, other, packs, otherName }: { mine: Model; other: Model; packs: readonly PackManifest[]; otherName: string }) {
   // The other design is asked with the packs it reads — those of its list, and one made up for the block types it
-  // defines — so a block of a pack this drawing does not use is still asked what it is.
-  const said = useMemo(() => compareDesigns(mine, other, packs, packsOfModel(other)), [mine, other, packs])
+  // defines. The packs of the build are read the first time something asks for one, so they are asked for here: the
+  // drawing on screen may never have asked, and the other design is still read as it lists its packs.
+  const [otherPacks, setOtherPacks] = useState<readonly PackManifest[]>(() => packsOfModel(other))
+  useEffect(() => {
+    let live = true
+    void otherPacksOf(other).then((read) => {
+      if (live) setOtherPacks(read)
+    })
+    return () => {
+      live = false
+    }
+  }, [other])
+  const said = useMemo(() => compareDesigns(mine, other, packs, otherPacks), [mine, other, packs, otherPacks])
   const at = useRef<HTMLDivElement>(null)
   // The result is drawn below the list, out of sight once the list fills the sheet: a pick brings it into view, and
   // puts the focus on its first heading, so what the change means is said where one is looking.

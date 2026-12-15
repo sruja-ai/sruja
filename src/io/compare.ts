@@ -1,5 +1,7 @@
 import type { PackManifest } from '../packs/types.ts'
 import type { Model } from '../model/types.ts'
+import { packRegistry, packsOfModel } from '../packs/registry.ts'
+import type { Registry } from '../packs/registry.ts'
 import { askedKey, mergeFindings, runRules } from '../rules/engine.ts'
 import type { Asked } from '../rules/engine.ts'
 
@@ -38,6 +40,12 @@ export type DesignComparison = {
   kept: Asked[]
   /** Questions the other design is asked and this one is not: what the change takes on. */
   added: Asked[]
+}
+
+/** What the other design runs: its packs, read after the packs of the build have been. The packs ship with the app and are read the first time something asks for one — asking here, so a design is read as it lists its packs however the drawing on screen was opened. */
+export async function otherPacksOf(model: Model, registry: Registry = packRegistry): Promise<readonly PackManifest[]> {
+  await registry.whenLoaded()
+  return packsOfModel(model, registry)
 }
 
 export function compareDesigns(mine: Model, other: Model, minePacks: readonly PackManifest[], otherPacks: readonly PackManifest[]): DesignComparison {
