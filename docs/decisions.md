@@ -90,6 +90,25 @@ The brief asked for the simplest option, recorded here.
 - **A pack's `requires` and the version in a diagram's `packs` list are recorded, not enforced.**
   Core is the only pack another depends on, and it is always on. A diagram runs with the version
   installed in the app.
+- **The kind an outline is guessed from is decided by the word its name ends on.** "Describe your
+  system" reads names, not sentences, and the word a name ends on is the thing the name names: a
+  name that ends in service, API, worker, server, backend or handler is drawn as one of ours,
+  whatever else the name says — "Payments service" is ours though it takes payment, "Email worker"
+  ours though it sends email. Before, one keyword anywhere in the name won, and it won in the order
+  of a fixed list, so "Payments service" came out an outside system and "API gateway" a balancer.
+  A name is only outside when a word says someone else runs it — provider, vendor, partner,
+  third party, external — or names a vendor: Stripe, Twilio, SendGrid, Mailgun, PayPal, Adyen. The
+  bare words payment, email and post are not the outside: they are what our things carry. The core
+  kinds that no word named before are heard now: a gateway (`apiGateway`, and "gateway" is no longer
+  a balancer), a search index (Elasticsearch, OpenSearch, Solr, Algolia), a CDN (CloudFront, Akamai,
+  Fastly), a log of events (Kinesis, event store), the one that says who a caller is (Auth0, Okta,
+  Cognito, Keycloak, IdP, SSO), and more of the stores by name (MongoDB, Cassandra, Spanner,
+  BigQuery, Snowflake). **Kafka stays a queue**: in these drawings it is the bus of the system, it
+  has been asked about as a queue since the first outline, and a log of events keeps the words that
+  say log. A worker whose name also says when it runs — "Nightly worker" — is a job. The ids of an
+  outline come from the same table the palette reads, so a kind that extends another borrows its
+  prefix (a gateway is a service to the ids, a search index a store) and an app of the outline is
+  `app1`, where the outline used to keep a short list of its own and numbered it `client1`.
 
 ### Undo and redo
 

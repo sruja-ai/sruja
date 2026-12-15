@@ -66,7 +66,8 @@ describe('a system from an outline', () => {
     expect(built.ok).toBe(true)
     if (!built.ok) return
     // Two flows of their own: the web app's, and billing's.
-    expect(built.model.edges.map((e) => `${e.from}->${e.to}`)).toEqual(['client1->svc1', 'svc1->db1', 'client2->db2'])
+    // The ids come from the same table the rest of the app reads, so an app of the outline is app1.
+    expect(built.model.edges.map((e) => `${e.from}->${e.to}`)).toEqual(['app1->svc1', 'svc1->db1', 'app2->db2'])
     expect(built.model.nodes.map((n) => n.type)).toEqual(['client', 'service', 'database', 'client', 'database'])
   })
 
@@ -113,7 +114,132 @@ describe('a word that only begins like a keyword', () => {
     expect(kindOfWord('Approval service')).toBe('service')
     expect(kindOfWord('Webhook handler')).toBe('service')
     // A long keyword may begin a word: PostgreSQL is a database, queues are queues.
-    expect(kindOfWord('PostgreSQL handler')).toBe('database')
+    expect(kindOfWord('PostgreSQL cluster')).toBe('database')
     expect(kindOfWord('Three queues')).toBe('queue')
+  })
+})
+
+describe('the word a name ends on is the thing it names', () => {
+  it('keeps a thing that does the work of the system ours, whatever else the name says', () => {
+    // The head noun is heard first: "Payments service" is ours though it takes payment, "Email
+    // worker" ours though it sends email, and a service in front of Stripe is still ours to draw.
+    expect(kindOfWord('Payments service')).toBe('service')
+    expect(kindOfWord('Notification service')).toBe('service')
+    expect(kindOfWord('Email worker')).toBe('service')
+    expect(kindOfWord('Stripe service')).toBe('service')
+    expect(kindOfWord('Third-party API')).toBe('service')
+    expect(kindOfWord('Auth server')).toBe('service')
+    expect(kindOfWord('Orders backend')).toBe('service')
+    // A handler for PostgreSQL is our code; the database is what it works on.
+    expect(kindOfWord('PostgreSQL handler')).toBe('service')
+  })
+
+  it('makes a worker that also says when it runs a job', () => {
+    expect(kindOfWord('Nightly worker')).toBe('job')
+    expect(kindOfWord('Cron worker')).toBe('job')
+    expect(kindOfWord('Email worker')).toBe('service')
+  })
+
+  it('hears the head noun when the name puts it in the plural', () => {
+    expect(kindOfWord('Payment services')).toBe('service')
+    expect(kindOfWord('Order handlers')).toBe('service')
+  })
+})
+
+describe('the kinds of the trade that were never guessed before', () => {
+  it('knows a gateway of requests, and no longer takes gateway for the balancer', () => {
+    expect(kindOfWord('API gateway')).toBe('apiGateway')
+    expect(kindOfWord('Gateway')).toBe('apiGateway')
+    expect(kindOfWord('Load balancer')).toBe('loadBalancer')
+  })
+
+  it('knows a store that search looks up', () => {
+    expect(kindOfWord('Elasticsearch')).toBe('searchIndex')
+    expect(kindOfWord('OpenSearch')).toBe('searchIndex')
+    expect(kindOfWord('Search index')).toBe('searchIndex')
+    expect(kindOfWord('Solr')).toBe('searchIndex')
+    expect(kindOfWord('Algolia')).toBe('searchIndex')
+    expect(kindOfWord('Search service')).toBe('service')
+  })
+
+  it('knows a network that hands out the same pages', () => {
+    expect(kindOfWord('CDN')).toBe('cdn')
+    expect(kindOfWord('CloudFront')).toBe('cdn')
+    expect(kindOfWord('Akamai')).toBe('cdn')
+    expect(kindOfWord('Fastly')).toBe('cdn')
+  })
+
+  it('knows a log of what happened, and keeps Kafka the bus of the system', () => {
+    expect(kindOfWord('Event log')).toBe('eventLog')
+    expect(kindOfWord('Kinesis')).toBe('eventLog')
+    expect(kindOfWord('Event store')).toBe('eventLog')
+    expect(kindOfWord('Kafka')).toBe('queue')
+  })
+
+  it('knows the ones that say who a caller is', () => {
+    expect(kindOfWord('Auth0')).toBe('identityProvider')
+    expect(kindOfWord('Okta')).toBe('identityProvider')
+    expect(kindOfWord('Cognito')).toBe('identityProvider')
+    expect(kindOfWord('Keycloak')).toBe('identityProvider')
+    expect(kindOfWord('Identity provider')).toBe('identityProvider')
+    expect(kindOfWord('IdP')).toBe('identityProvider')
+    expect(kindOfWord('SSO')).toBe('identityProvider')
+  })
+
+  it('knows more of the stores by name', () => {
+    expect(kindOfWord('Mongo')).toBe('database')
+    expect(kindOfWord('MongoDB')).toBe('database')
+    expect(kindOfWord('Cassandra')).toBe('database')
+    expect(kindOfWord('Spanner')).toBe('database')
+    expect(kindOfWord('BigQuery')).toBe('database')
+    expect(kindOfWord('Snowflake')).toBe('database')
+  })
+
+  it('keeps the outside for the words that say someone else runs it', () => {
+    expect(kindOfWord('Stripe')).toBe('externalSystem')
+    expect(kindOfWord('Twilio')).toBe('externalSystem')
+    expect(kindOfWord('SendGrid')).toBe('externalSystem')
+    expect(kindOfWord('Mailgun')).toBe('externalSystem')
+    expect(kindOfWord('PayPal')).toBe('externalSystem')
+    expect(kindOfWord('Adyen')).toBe('externalSystem')
+    expect(kindOfWord('Third-party check')).toBe('externalSystem')
+  })
+})
+
+describe('the outline the site is judged by', () => {
+  it('guesses each kind of it right, and gives the ids the palette would give', () => {
+    const text = [
+      'Mobile app',
+      '  API gateway',
+      '    Auth service',
+      '    Postgres',
+      '    Payments service',
+      '      Stripe',
+      '    Email worker',
+      '  Kafka',
+      'Search service',
+      '  Elasticsearch',
+      'Redis',
+    ].join('\n')
+
+    const built = systemFromOutline(text, [core])
+
+    expect(built.ok).toBe(true)
+    if (!built.ok) return
+    // A kind that extends another borrows its prefix, the way the palette does: a gateway is a
+    // service to the ids, a search index a store, a log of events a queue.
+    expect(built.model.nodes.map((n) => `${n.id}:${n.type}`)).toEqual([
+      'app1:client',
+      'svc1:apiGateway',
+      'svc2:service',
+      'db1:database',
+      'svc3:service',
+      'ext1:externalSystem',
+      'svc4:service',
+      'queue1:queue',
+      'svc5:service',
+      'db2:searchIndex',
+      'cache1:cache',
+    ])
   })
 })
