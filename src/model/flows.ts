@@ -292,40 +292,48 @@ function arrivedAt(model: Pick<Model, 'nodes' | 'edges'>, step: Step): string | 
   return step.nodes?.filter((id) => model.nodes.some((node) => node.id === id)).at(-1)
 }
 
-/** The block a flow ends on: where its last step got to, if it got anywhere. */
-function endOf(model: Pick<Model, 'flows' | 'nodes' | 'edges'>, flow: Flow): string | undefined {
-  return endOfSteps(model, stepsOf(model, flow))
-}
-
-/** The block a list of steps ends on: where the last of them got to, if it got anywhere. */
-function endOfSteps(model: Pick<Model, 'nodes' | 'edges'>, steps: readonly Step[]): string | undefined {
-  // A step with a parallel group arrives where it does itself, or where the last of its group does.
-  const last = steps.at(-1)
-  if (!last) return undefined
-  for (const part of [last, ...(last.parallel ?? []).reverse()]) {
-    const arrival = arrivedAt(model, part)
-    if (arrival !== undefined) return arrival
+/** The diagram a flow ends on inside `diagramId`: where the last step belonging to that diagram got to. */
+export function endOfIn(homeModel: Pick<Model, 'flows'>, flow: Flow, targetModel: Pick<Model, 'nodes' | 'edges'>, diagramId?: string): string | undefined {
+  const steps = stepsOf(homeModel, flow)
+  for (let at = steps.length - 1; at >= 0; at--) {
+    const step = steps[at]!
+    if (step.diagram !== diagramId) continue
+    for (const part of [step, ...(step.parallel ?? []).reverse()]) {
+      const arrival = arrivedAt(targetModel, part)
+      if (arrival !== undefined) return arrival
+    }
   }
   return undefined
 }
 
 /**
  * The step to add when a block is clicked while recording: along the connection from where the
- * flow ended to this block, or back along the connection the other way, or lighting the block on
- * its own when nothing joins the two. Of several connections between the two blocks the first in
- * the diagram is taken. The caption is a draft in the names of the blocks, to be rewritten.
+ * flow ended in that diagram to this block, or back along the connection the other way, or
+ * lighting the block on its own when nothing joins the two.
  */
 export function recordedStep(model: Model, flow: Flow, blockId: string): Omit<Step, 'id'> {
-  const nameOf = (id: string) => model.nodes.find((node) => node.id === id)?.name ?? id
-  const from = endOf(model, flow)
+  return recordedStepIn(model, flow, model, blockId)
+}
 
-  if (from !== undefined) {
-    const onward = model.edges.find((edge) => edge.from === from && edge.to === blockId)
-    if (onward) return { type: 'message', caption: describeConnection(onward, nameOf(from), nameOf(blockId)), edge: onward.id }
-    const backward = model.edges.find((edge) => edge.from === blockId && edge.to === from)
-    if (backward) return { type: 'response', caption: `${nameOf(blockId)} answers ${nameOf(from)}`, edge: backward.id }
-  }
-  return { type: 'process', caption: nameOf(blockId), nodes: [blockId] }
+/**
+ * Like `recordedStep`, when the block clicked belongs to `diagramId` (`targetModel`), which may be
+ * another diagram entered from `homeModel`'s scenario.
+ */
+export function recordedStepIn(homeModel: Pick<Model, 'flows'>, flow: Flow, targetModel: Pick<Model, 'nodes' | 'edges'>, blockId: string, diagramId?: string): Omit<Step, 'id'> {
+  const nameOf = (id: string) => targetModel.nodes.find((node) => node.id === id)?.name ?? id
+  const from = endOfIn(homeModel, flow, targetModel, diagramId)
+
+  const base: Omit<Step, 'id'> =
+    from !== undefined
+      ? (() => {
+          const onward = targetModel.edges.find((edge) => edge.from === from && edge.to === blockId)
+          if (onward) return { type: 'message' as const, caption: describeConnection(onward, nameOf(from), nameOf(blockId)), edge: onward.id }
+          const backward = targetModel.edges.find((edge) => edge.from === blockId && edge.to === from)
+          if (backward) return { type: 'response' as const, caption: `${nameOf(blockId)} answers ${nameOf(from)}`, edge: backward.id }
+          return { type: 'process' as const, caption: nameOf(blockId), nodes: [blockId] }
+        })()
+      : { type: 'process' as const, caption: nameOf(blockId), nodes: [blockId] }
+  return diagramId === undefined ? base : { ...base, diagram: diagramId }
 }
 
 /**
@@ -347,11 +355,15 @@ export function forget(model: Model, nodeIds: readonly string[], edgeIds: readon
   const connections = new Set(edgeIds)
 
   const forgetIn = (step: Step): Step => {
+    const parallel = step.parallel?.map(forgetIn)
+    if (step.diagram !== undefined) {
+      return parallel ? { ...step, parallel } : step
+    }
     const next: Step = { ...step }
     if (next.nodes) next.nodes = next.nodes.filter((id) => !blocks.has(id))
     if (next.failedNodes) next.failedNodes = next.failedNodes.filter((id) => !blocks.has(id))
     if (next.edge !== undefined && connections.has(next.edge)) delete next.edge
-    if (next.parallel) next.parallel = next.parallel.map(forgetIn)
+    if (parallel) next.parallel = parallel
     for (const key of ['nodes', 'failedNodes', 'parallel'] as const) {
       if (next[key] !== undefined && next[key]!.length === 0) delete next[key]
     }
@@ -369,8 +381,8 @@ export function repointEdges(model: Model, edges: ReadonlyMap<string, string>): 
   if (model.flows === undefined || edges.size === 0) return model
   let changed = false
   const repoint = (step: Step): Step => {
-    const next: Step = step.edge !== undefined && edges.has(step.edge) ? { ...step, edge: edges.get(step.edge) } : step
     const parallel = step.parallel?.map(repoint)
+    const next: Step = step.diagram === undefined && step.edge !== undefined && edges.has(step.edge) ? { ...step, edge: edges.get(step.edge) } : step
     if (parallel && parallel.some((own, at) => own !== step.parallel![at])) changed = true
     return parallel ? { ...next, parallel } : next
   }
@@ -389,9 +401,16 @@ export function repointBlocks(model: Model, blocks: ReadonlyMap<string, string>)
   let changed = false
   const inPlaceOf = (ids: string[] | undefined): string[] | undefined => (ids === undefined ? undefined : [...new Set(ids.map((id) => blocks.get(id) ?? id))])
   const repoint = (step: Step): Step => {
+    const parallel = step.parallel?.map(repoint)
+    if (step.diagram !== undefined) {
+      if (parallel && parallel.some((own, at) => own !== step.parallel![at])) {
+        changed = true
+        return { ...step, parallel }
+      }
+      return step
+    }
     const nodes = inPlaceOf(step.nodes)
     const failedNodes = inPlaceOf(step.failedNodes)
-    const parallel = step.parallel?.map(repoint)
     if (parallel && parallel.some((own, at) => own !== step.parallel![at])) changed = true
     if (nodes === step.nodes && failedNodes === step.failedNodes && parallel === step.parallel) return step
     return { ...step, ...(nodes === undefined ? {} : { nodes }), ...(failedNodes === undefined ? {} : { failedNodes }), ...(parallel ? { parallel } : {}) }
@@ -401,21 +420,35 @@ export function repointBlocks(model: Model, blocks: ReadonlyMap<string, string>)
   return changed || flows.some((flow, at) => flow.steps.some((step, index) => step !== model.flows![at]!.steps[index])) ? { ...model, flows } : model
 }
 
+export type FlowScope = Pick<Model, 'nodes' | 'edges'>
+export type ReadFlowsOptions = {
+  /**
+   * Resolves a step's `diagram` to its blocks and connections when reading a bundle, `'defer'` to
+   * leave foreign-diagram mark checks for a second round, or `undefined` when that diagram is missing.
+   */
+  around?: (id: string) => FlowScope | 'defer' | undefined
+}
+
+type ScopeSets = { blocks: Set<string>; connections: Set<string> }
+const scopeSets = (scope: FlowScope): ScopeSets => ({
+  blocks: new Set(scope.nodes.map((node) => node.id)),
+  connections: new Set(scope.edges.map((edge) => edge.id)),
+})
+
 /**
  * Reads the flows of a file, saying each thing that did not hold together in a warning. Nothing is
- * refused: a step that names a block or a connection that is not in the diagram loses that name
+ * refused: a step that names a block or a connection that is not in its diagram loses that name
  * and keeps the rest, and a kind of step this version does not know is shown as a note. Keys this
  * version does not know are kept.
  */
-export function readFlows(value: unknown, model: Pick<Model, 'nodes' | 'edges'>, warnings: string[]): Flow[] | undefined {
+export function readFlows(value: unknown, model: FlowScope, warnings: string[], options?: ReadFlowsOptions): Flow[] | undefined {
   if (value === undefined) return undefined
   if (!Array.isArray(value)) {
     warnings.push('flows: is not a list, so the flows are ignored')
     return undefined
   }
 
-  const blocks = new Set(model.nodes.map((node) => node.id))
-  const connections = new Set(model.edges.map((edge) => edge.id))
+  const home = scopeSets(model)
   // Ids are unique across every flow, so a step keeps its id when its flow is varied or copied.
   const ids = new Set<string>()
   const flows: Flow[] = []
@@ -431,7 +464,7 @@ export function readFlows(value: unknown, model: Pick<Model, 'nodes' | 'edges'>,
       return
     }
     const { id, name, steps, base, branchAfter, ...rest } = entry
-    const flow: Flow = { ...rest, id, name, steps: readSteps(steps, `${where}.steps`, ids, blocks, connections, warnings) }
+    const flow: Flow = { ...rest, id, name, steps: readSteps(steps, `${where}.steps`, ids, home, warnings, options?.around) }
     if (isText(base)) flow.base = base
     if (isText(branchAfter)) flow.branchAfter = branchAfter
     flows.push(flow)
@@ -451,7 +484,7 @@ export function readFlows(value: unknown, model: Pick<Model, 'nodes' | 'edges'>,
   return kept.length > 0 ? kept : undefined
 }
 
-function readSteps(value: unknown[], where: string, ids: Set<string>, blocks: Set<string>, connections: Set<string>, warnings: string[]): Step[] {
+function readSteps(value: unknown[], where: string, ids: Set<string>, home: ScopeSets, warnings: string[], around?: ReadFlowsOptions['around']): Step[] {
   const steps: Step[] = []
 
   value.forEach((entry: unknown, index: number) => {
@@ -466,31 +499,101 @@ function readSteps(value: unknown[], where: string, ids: Set<string>, blocks: Se
     }
     ids.add(entry.id)
 
-    const { id, type, caption, actor, nodes, failedNodes, edge, parallel, into, ...rest } = entry
+    const { id, type, caption, actor, nodes, failedNodes, edge, parallel, diagram, into, out, ...rest } = entry
     // A kind of step this version does not know still has something to say, so it is shown as a note.
     const kind = isStepType(type) ? type : 'note'
     if (kind !== type) warnings.push(`${at}: is of the kind "${type}", which this version does not know, so it is shown as a note`)
     const step: Step = { ...rest, id, type: kind, caption }
     if (isText(actor)) step.actor = actor
-    const lit = keptIds(nodes, blocks, at, warnings)
-    if (lit) step.nodes = lit
-    const down = keptIds(failedNodes, blocks, at, warnings)
-    if (down) step.failedNodes = down
-    if (edge !== undefined) {
-      if (isText(edge) && connections.has(edge)) step.edge = edge
-      else warnings.push(`${at}: travels along "${String(edge)}", which is not a connection in the diagram, so that is left out`)
-    }
-    // Whether the step goes into another diagram is true or false; false is the usual state, so it is left out.
+    // Whether the step goes into or out of another diagram is true or false; false is left out.
     if (into === true) step.into = true
     else if (into !== undefined && into !== false) warnings.push(`${at}: "into" is not true or false, so it is left out`)
+    if (out === true) step.out = true
+    else if (out !== undefined && out !== false) warnings.push(`${at}: "out" is not true or false, so it is left out`)
+
+    if (diagram === undefined) {
+      applyStepMarks(step, { nodes, failedNodes, edge }, home, at, warnings)
+    } else if (!isText(diagram) || diagram === '') {
+      warnings.push(`${at}: "diagram" is not a string, so it is left out`)
+      applyStepMarks(step, { nodes, failedNodes, edge }, home, at, warnings)
+    } else {
+      const target = around?.(diagram)
+      if (target === 'defer') {
+        step.diagram = diagram
+        if (nodes !== undefined) step.nodes = nodes as string[]
+        if (failedNodes !== undefined) step.failedNodes = failedNodes as string[]
+        if (edge !== undefined) step.edge = edge as string
+      } else if (target === undefined) {
+        // Missing diagram: keep words, strip marks (including `into` and `diagram`), and warn.
+        delete step.into
+        warnings.push(`${at}: belongs to "${diagram}", which is not a diagram in the file, so its marks are left out`)
+      } else {
+        step.diagram = diagram
+        applyStepMarks(step, { nodes, failedNodes, edge }, scopeSets(target), at, warnings)
+      }
+    }
+
     if (Array.isArray(parallel)) {
-      const together = readSteps(parallel, `${at}.parallel`, ids, blocks, connections, warnings)
+      const together = readSteps(parallel, `${at}.parallel`, ids, home, warnings, around)
       if (together.length > 0) step.parallel = together
     }
     steps.push(step)
   })
 
   return steps
+}
+
+/**
+ * Validates steps that belong to other diagrams (`step.diagram`) once every diagram in a multi-diagram
+ * file has been parsed. A step whose diagram is missing keeps its words and loses its marks.
+ */
+export function resolveFlowDiagrams(model: Model, around: (id: string) => FlowScope | undefined, warnings: string[]): Model {
+  if (!model.flows) return model
+  const cache = new Map<string, ScopeSets | null>()
+  const scopeOf = (id: string): ScopeSets | null => {
+    if (cache.has(id)) return cache.get(id)!
+    const found = around(id)
+    const sets = found ? scopeSets(found) : null
+    cache.set(id, sets)
+    return sets
+  }
+
+  const resolveStep = (step: Step, at: string): Step => {
+    let next = step
+    if (step.diagram !== undefined) {
+      const target = scopeOf(step.diagram)
+      const { nodes, failedNodes, edge, diagram, into, ...base } = step
+      if (target === null) {
+        warnings.push(`${at}: belongs to "${diagram}", which is not a diagram in the file, so its marks are left out`)
+        next = base
+      } else {
+        next = { ...base, diagram, ...(into === undefined ? {} : { into }) }
+        applyStepMarks(next, { nodes, failedNodes, edge }, target, at, warnings)
+      }
+    }
+    if (next.parallel) {
+      const parallel = next.parallel.map((part, index) => resolveStep(part, `${at}.parallel[${index}]`))
+      next = { ...next, parallel }
+    }
+    return next
+  }
+
+  const flows = model.flows.map((flow, flowIndex) => ({
+    ...flow,
+    steps: flow.steps.map((step, stepIndex) => resolveStep(step, `flows[${flowIndex}].steps[${stepIndex}]`)),
+  }))
+  return { ...model, flows }
+}
+
+function applyStepMarks(step: Step, raw: { nodes: unknown; failedNodes: unknown; edge: unknown }, scope: ScopeSets, at: string, warnings: string[]): void {
+  const lit = keptIds(raw.nodes, scope.blocks, at, warnings)
+  if (lit) step.nodes = lit
+  const down = keptIds(raw.failedNodes, scope.blocks, at, warnings)
+  if (down) step.failedNodes = down
+  if (raw.edge !== undefined) {
+    if (isText(raw.edge) && scope.connections.has(raw.edge)) step.edge = raw.edge
+    else warnings.push(`${at}: travels along "${String(raw.edge)}", which is not a connection in the diagram, so that is left out`)
+  }
 }
 
 /** The ids in a list that are blocks in the diagram. Each other one is said in a warning. Nothing when none were left. */

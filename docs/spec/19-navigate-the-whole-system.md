@@ -366,7 +366,7 @@ read in under 2 seconds, and nothing is uploaded.
 | 12 | N.2b: Take the tour — built 15 December |
 | 13 | N.3: search across the system, `Ctrl/Cmd+K` — built 15 December |
 | 14 | N.3: "Appears in" in the inspector — built 15 December |
-| 15 | N.4: steps that belong to another diagram, `into` to depth three, `out` |
+| 15 | N.4: steps that belong to another diagram, `into` to depth three, `out` — built 15 December |
 | 16 | N.4: recording and presenting across levels; the order example's checkout scenario |
 | 17 | N.4: the sequence view across levels |
 | 18 | N.5: About fields, schema and hover card |

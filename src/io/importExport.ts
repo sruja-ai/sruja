@@ -1,5 +1,5 @@
-import { isBag as isRecord } from '../model/guards.ts'
-import { isText } from '../model/guards.ts'
+import { isBag as isRecord, isText } from '../model/guards.ts'
+import { resolveFlowDiagrams } from '../model/flows.ts'
 import type { Model, PackRef } from '../model/types.ts'
 import { parseModel } from '../model/validate.ts'
 import { besidesCore, packRegistry } from '../packs/registry.ts'
@@ -68,7 +68,7 @@ async function importBundle(entries: unknown[], registry: Registry): Promise<Imp
     if (diagrams.some((own) => own.id === entry.id)) return { ok: false, errors: [`${where}: repeats the id "${entry.id}"`] }
 
     const active = registry.activeFor(packRefsOf(entry.model))
-    const result = await parseModel(entry.model, active.packs)
+    const result = await parseModel(entry.model, active.packs, { around: () => 'defer' })
     // One diagram that does not hold together means none is opened, so the links between them stay whole.
     if (!result.ok) return { ok: false, errors: result.errors.map((error) => `${entry.name}: ${error}`) }
     // What was left out of a diagram beside the main one is said with its name, so it is known where to look.
@@ -77,8 +77,17 @@ async function importBundle(entries: unknown[], registry: Registry): Promise<Imp
     diagrams.push({ id: entry.id, name: entry.name, model: result.model })
   }
 
-  const [main, ...others] = diagrams
-  return { ok: true, id: diagrams[0]?.id ?? '', name: diagrams[0]?.name ?? '', model: main?.model ?? emptyModel(), others, leftOut, warnings }
+  // Validate steps that belong to other diagrams now that every diagram in the bundle is parsed.
+  const byId = new Map(diagrams.map((diagram) => [diagram.id, diagram.model]))
+  const resolved = diagrams.map((diagram, at) => {
+    const stepWarnings: string[] = []
+    const model = resolveFlowDiagrams(diagram.model, (id) => byId.get(id), stepWarnings)
+    warnings.push(...(at === 0 ? stepWarnings : stepWarnings.map((warning) => `${diagram.name}: ${warning}`)))
+    return { ...diagram, model }
+  })
+
+  const [main, ...others] = resolved
+  return { ok: true, id: resolved[0]?.id ?? '', name: resolved[0]?.name ?? '', model: main?.model ?? emptyModel(), others, leftOut, warnings }
 }
 
 /** Tells what a file named that is not in the diagram, so what is missing from the canvas is no surprise. */

@@ -3,6 +3,7 @@ import { core } from '../packs/core/manifest.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { startSize } from './defaults.ts'
 import { readFlows } from './flows.ts'
+import type { ReadFlowsOptions } from './flows.ts'
 import { LAYER_ORIENTATIONS, sortedLayers } from './layers.ts'
 import { parentsFirst } from './groups.ts'
 import { buildModelSchema } from './schema.ts'
@@ -23,7 +24,7 @@ export type ParseResult = { ok: true; model: Model; warnings: string[] } | { ok:
  * file or a `parent` that is not a group, is not a reason to refuse the file: that one reference
  * is left out, the rest is loaded, and each one is said in a warning.
  */
-export async function parseModel(input: unknown, packs: readonly PackManifest[]): Promise<ParseResult> {
+export async function parseModel(input: unknown, packs: readonly PackManifest[], options?: ReadFlowsOptions): Promise<ParseResult> {
   const validate = await validatorFor(packs)
 
   // An "if" error only says that a "then" branch did not hold; the error inside that branch is already listed.
@@ -37,7 +38,7 @@ export async function parseModel(input: unknown, packs: readonly PackManifest[])
   const { errors, warnings } = crossCheck(diagram)
   if (errors.length > 0) return { ok: false, errors }
 
-  return { ok: true, model: complete(diagram, packs, warnings), warnings }
+  return { ok: true, model: complete(diagram, packs, warnings, options), warnings }
 }
 
 /** Compiling a schema is expensive, so it is done once per set of packs. */
@@ -140,7 +141,7 @@ const COLUMN_GAP = 120
 const ROW_GAP = 40
 
 /** Fills in what a hand-written file leaves out: properties, positions, the dismissed list, core. */
-function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warnings: string[]): Model {
+function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warnings: string[], options?: ReadFlowsOptions): Model {
   const blockIds = new Set(diagram.nodes.map((node) => node.id))
   const saved = Object.fromEntries(Object.entries(diagram.layout ?? {}).filter(([id]) => blockIds.has(id)))
 
@@ -209,7 +210,7 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
   // Each layer gets its place and its direction if the file leaves them out, and they are put in order.
   if (diagram.layers !== undefined) model.layers = sortedLayers(diagram.layers.map((layer, index) => completeLayer(layer, index)))
   // A step that names a block or a connection that is not there loses that name, and each one is said.
-  const flows = readFlows(diagram.flows, { nodes, edges: model.edges }, warnings)
+  const flows = readFlows(diagram.flows, { nodes, edges: model.edges }, warnings, options)
   if (flows) model.flows = flows
   // Why questions were put aside, when the file says.
   if (diagram.dismissalNotes !== undefined) model.dismissalNotes = diagram.dismissalNotes

@@ -1,6 +1,6 @@
 import { DEFAULT_VIEWPORT, UNTITLED_DIAGRAM, newDiagramId } from './storage.ts'
 import type { DiagramSummary, Saved, StoredDiagram } from './storage.ts'
-import type { Model } from '../model/types.ts'
+import type { Model, Step } from '../model/types.ts'
 import { isRef } from '../model/standIn.ts'
 import type { Viewport } from '@xyflow/react'
 
@@ -121,8 +121,14 @@ export function unlinked(saved: Saved, id: string): { saved: Saved; lost: number
   return lost === 0 ? { saved, lost } : { saved: { ...saved, diagrams }, lost }
 }
 
-/** The same diagrams under new ids, with every block that opens one of them opening its new id. */
+/** The same diagrams under new ids, with every link and cross-diagram step updated to its new id. */
 export function reidentified(diagrams: readonly StoredDiagram[], ids: ReadonlyMap<string, string>): StoredDiagram[] {
+  const repointStep = (step: Step): Step => {
+    const diagram = step.diagram !== undefined ? (ids.get(step.diagram) ?? step.diagram) : undefined
+    const parallel = step.parallel?.map(repointStep)
+    if (diagram === step.diagram && parallel === step.parallel) return step
+    return { ...step, ...(diagram === undefined ? {} : { diagram }), ...(parallel ? { parallel } : {}) }
+  }
   return diagrams.map((diagram) => ({
     ...diagram,
     id: ids.get(diagram.id) ?? diagram.id,
@@ -134,6 +140,9 @@ export function reidentified(diagrams: readonly StoredDiagram[], ids: ReadonlyMa
         if (isRef(next.standIn)) next = { ...next, standIn: { diagram: ids.get(next.standIn.diagram) ?? next.standIn.diagram, block: next.standIn.block } }
         return next
       }),
+      ...(diagram.model.flows
+        ? { flows: diagram.model.flows.map((flow) => ({ ...flow, steps: flow.steps.map(repointStep) })) }
+        : {}),
     },
   }))
 }

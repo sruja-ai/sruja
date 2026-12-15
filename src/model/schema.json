@@ -349,9 +349,18 @@
           },
           "description": "Steps that play at the same time as this one."
         },
+        "diagram": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The id of the diagram this step belongs to, when it is not the scenario's own."
+        },
         "into": {
           "type": "boolean",
-          "description": "The step goes into the diagram opened by a block it lights. The step after it is back in this diagram."
+          "description": "The step goes into the diagram opened by a block it lights."
+        },
+        "out": {
+          "type": "boolean",
+          "description": "The step comes back up one level, to the diagram above."
         }
       }
     },

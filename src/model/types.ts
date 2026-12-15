@@ -129,8 +129,12 @@ export type Step = {
   failedNodes?: string[]
   /** Steps that play at the same time as this one. */
   parallel?: Step[]
-  /** The step goes into the diagram opened by a block it lights. The step after it is back in this diagram. */
+  /** The id of the diagram this step belongs to, when it is not the scenario's own diagram. */
+  diagram?: string
+  /** The step goes into the diagram opened by a block it lights. */
   into?: boolean
+  /** The step comes back up one level, to the diagram above. */
+  out?: boolean
 }
 
 /**
