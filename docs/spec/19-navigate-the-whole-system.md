@@ -1,6 +1,6 @@
 # 19. Navigate the whole system
 
-Proposed on 15 December 2026, for the owner's approval. N.1, N.2 and N.2b are built (15 December). N.3 onwards is not built yet.
+Proposed on 15 December 2026, for the owner's approval. N.1, N.2, N.2b and N.3 are built (15 December). N.4 onwards is not built yet.
 
 From the owner, 15 December 2026: "Figma helps you navigate every page of a web or mobile app.
 Sruja should help you navigate the entire software architecture of a system, end to end."
@@ -364,8 +364,8 @@ read in under 2 seconds, and nothing is uploaded.
 | 10 | N.2b: Recent and "you are here" (C4 under the crumb) — built 15 December; diagrams not yet seen not built |
 | 11 | N.2b: Copy link to here and `&d=`/`&b=` on shares — built 15 December; example links not built |
 | 12 | N.2b: Take the tour — built 15 December |
-| 13 | N.3: search across the system, `Ctrl/Cmd+K` |
-| 14 | N.3: "Appears in" in the inspector |
+| 13 | N.3: search across the system, `Ctrl/Cmd+K` — built 15 December |
+| 14 | N.3: "Appears in" in the inspector — built 15 December |
 | 15 | N.4: steps that belong to another diagram, `into` to depth three, `out` |
 | 16 | N.4: recording and presenting across levels; the order example's checkout scenario |
 | 17 | N.4: the sequence view across levels |

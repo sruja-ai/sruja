@@ -350,14 +350,17 @@ export function recordBlock(blockId: string, together = false): void {
  * Opens a diagram and chooses a block in it, as a search result asks (spec 19, N.3): the diagram
  * goes on screen, the block is selected, and the view is brought to it.
  */
-export async function openSearchHit(hit: { diagramId: string; blockId: string }, flow?: { fitView: (options: unknown) => unknown; getZoom: () => number }): Promise<void> {
+export async function openSearchHit(
+  hit: { diagramId: string; blockId: string },
+  flow?: { fitView: (options: never) => unknown; getZoom: () => number },
+): Promise<void> {
   const diagrams = useDiagrams.getState()
   if (hit.diagramId !== diagrams.id) await diagrams.open(hit.diagramId)
   const model = useDiagram.getState().model
   useUi.getState().select({ nodes: [hit.blockId] })
   // Where the canvas is in hand, the view is brought to the block; otherwise choosing it is enough.
-  if (flow && 'fitView' in flow) {
-    const at = model.nodes.find((node) => node.id === hit.blockId)
-    if (at) void flow.fitView({ nodes: [{ id: at.id }], padding: 80, maxZoom: flow.getZoom(), duration: 250 })
+  const at = model.nodes.find((node) => node.id === hit.blockId)
+  if (flow && at) {
+    void flow.fitView({ nodes: [{ id: at.id }], padding: 80, maxZoom: flow.getZoom(), duration: 250 } as never)
   }
 }

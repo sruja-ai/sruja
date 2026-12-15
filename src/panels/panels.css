@@ -2770,7 +2770,7 @@ select.text-input {
 
 .peek-card {
   position: absolute;
-  z-index: 5;
+  z-index: var(--z-tooltip);
   top: calc(100% + var(--space-6));
   inset-inline-start: 0;
   width: 200px;
@@ -2960,11 +2960,11 @@ select.text-input {
 .search-dialog {
   position: fixed;
   inset: 0;
-  z-index: 40;
+  z-index: var(--z-dialog);
   display: flex;
   justify-content: center;
   padding-top: 12vh;
-  background: var(--overlay, rgba(0, 0, 0, 0.28));
+  background: color-mix(in srgb, var(--ink-900) 30%, transparent);
 }
 
 .search-dialog__panel {
