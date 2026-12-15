@@ -268,7 +268,7 @@ export async function fetchTeamHead(id: string, idToken: string): Promise<Reply<
 /** One row of a team link's history: who published it, when, and what changed, as it was said at the publish. */
 export type TeamVersionInfo = { n: number; publishedAt: string; publishedBy: string; note: string; summary: string }
 
-/** The publish history of a team link, newest first. List fields, never a diagram body. */
+/** The publish history of a team link, oldest first — version 1 at the head. List fields, never a diagram body. */
 export async function fetchTeamVersions(id: string, idToken: string): Promise<Reply<TeamVersionInfo[]>> {
   const response = await ask(`${sharePath(id)}/versions`, { method: 'GET', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_ASK)
   if (typeof response === 'string') return { ok: false, reason: response }
@@ -315,8 +315,8 @@ export async function unwatchTeam(id: string, idToken: string): Promise<Reply<un
   return response.ok ? { ok: true, value: undefined } : { ok: false, reason: await refusal(response) }
 }
 
-/** One team link this person watches: how far it has come, and how far they have seen. */
-export type Watching = { id: string; title: string; latestVersion: number; lastSeenVersion: number; note: string; publishedAt: string }
+/** One team link this person watches: how far it has come, how far they have seen, and what changed in the version they have not. */
+export type Watching = { id: string; title: string; latestVersion: number; lastSeenVersion: number; summary: string; publishedAt: string }
 
 /** The team links this person watches, newest publish first. */
 export async function listWatching(idToken: string): Promise<Reply<Watching[]>> {

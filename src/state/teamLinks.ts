@@ -28,6 +28,9 @@ export type TeamLinkRecord = {
   /** The whole linked bundle as it went out, so the next publish can be said as a change from it. */
   diagramJson: string
   publishedAt: string
+  /** The title the publish went out under, and the lifetime it was given — so a reopened sheet sends them again, not a blank. */
+  title: string
+  days: 30 | 90 | 365
 }
 
 /** The team link a diagram came from, or null where none was or what was kept is not whole. */
@@ -57,8 +60,17 @@ export function setTeamLinkRecord(shareId: string, record: TeamLinkRecord, stora
   write(TEAM_LINKS_KEY, storage, { ...read<TeamLinkRecord>(TEAM_LINKS_KEY, storage, wholeRecord), [shareId]: record })
 }
 
-/** Reads a map from the storage. Anything it cannot make sense of is left out, one entry at a time. */
-function read<T>(key: string, storage: StorageLike, whole: (value: Record<string, unknown>) => boolean): Record<string, T> {
+/**
+ * The title and lifetime a sheet's fields hold where it opens on a link this browser published before: what that
+ * publish carried. A record without them — one an older release kept — gives no title and the usual 90 days, and
+ * the service keeps the link's own title where an update sends none.
+ */
+export function restoredTeamState(record: TeamLinkRecord | null): { title: string; days: 30 | 90 | 365 } {
+  return { title: record?.title ?? '', days: record?.days ?? 90 }
+}
+
+/** Reads a map from the storage, making each entry whole. Anything it cannot make sense of is left out, one entry at a time. */
+function read<T>(key: string, storage: StorageLike, whole: (value: Record<string, unknown>) => T | null): Record<string, T> {
   let parsed: unknown
   try {
     parsed = JSON.parse(storage.getItem(key) ?? '{}')
@@ -67,7 +79,13 @@ function read<T>(key: string, storage: StorageLike, whole: (value: Record<string
   }
   if (!isRecord(parsed)) return {}
   // What is kept is read back without being trusted, as a file is: one entry that is not whole takes nothing from the rest.
-  return Object.fromEntries(Object.entries(parsed).flatMap(([name, value]) => (isRecord(value) && whole(value) ? [[name, value as T]] : [])))
+  return Object.fromEntries(
+    Object.entries(parsed).flatMap(([name, value]) => {
+      if (!isRecord(value)) return []
+      const made = whole(value)
+      return made === null ? [] : [[name, made]]
+    }),
+  )
 }
 
 /** Keeps a map in the storage, quietly going without where the browser will not take it. */
@@ -79,20 +97,33 @@ function write(key: string, storage: StorageLike, book: Record<string, unknown>)
   }
 }
 
-/** Whether what is kept of an origin is one. */
-function wholeOrigin(value: Record<string, unknown>): boolean {
-  return isText(value.share) && SHARE_ID.test(value.share) && isNumber(value.version) && Number.isInteger(value.version) && value.version >= 1
+/** What is kept of an origin as one, or null where it is not. */
+function wholeOrigin(value: Record<string, unknown>): Origin | null {
+  if (!(isText(value.share) && SHARE_ID.test(value.share) && isNumber(value.version) && Number.isInteger(value.version) && value.version >= 1)) return null
+  return { share: value.share, version: value.version }
 }
 
-/** Whether what is kept of a record is one. The drawing it kept must still read: one that cannot is no base to publish from. */
-function wholeRecord(value: Record<string, unknown>): boolean {
+/**
+ * What is kept of a record as one, or null where it is not. The drawing it kept must still read: one that cannot is
+ * no base to publish from. A title or lifetime an older release left out is filled with what the sheet would have
+ * sent — no title, and the usual 90 days — so a record from before either was kept still stands.
+ */
+function wholeRecord(value: Record<string, unknown>): TeamLinkRecord | null {
   if (!(isNumber(value.version) && Number.isInteger(value.version) && value.version >= 1 && isText(value.note) && isText(value.summary) && isText(value.diagramJson) && isText(value.publishedAt))) {
-    return false
+    return null
   }
   try {
     JSON.parse(value.diagramJson)
   } catch {
-    return false
+    return null
   }
-  return true
+  return {
+    version: value.version,
+    note: value.note,
+    summary: value.summary,
+    diagramJson: value.diagramJson,
+    publishedAt: value.publishedAt,
+    title: isText(value.title) ? value.title : '',
+    days: value.days === 30 || value.days === 90 || value.days === 365 ? value.days : 90,
+  }
 }

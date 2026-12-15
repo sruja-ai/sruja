@@ -133,7 +133,7 @@ describe('the watched links', () => {
     title: 'Orders platform',
     latestVersion: 9,
     lastSeenVersion: 9,
-    note: '',
+    summary: '',
     publishedAt: '2026-12-14T12:00:00.000Z',
     ...over,
   })
@@ -155,19 +155,32 @@ describe('the watched links', () => {
     expect(said).toContain('version 3')
   })
 
-  it('marks the link that is behind with a dot and the note it came with, and the seen ones with neither', () => {
+  it('marks the link that is behind with a dot and the summary it came with, and the seen ones with neither', () => {
     const said = renderToStaticMarkup(
       <WatchingRows
         rows={[
-          watched({ title: 'Orders platform', latestVersion: 9, lastSeenVersion: 7, note: 'Payments now writes to the outbox' }),
-          watched({ id: 'bbcdefghijklmnop', title: 'Deploy plan', latestVersion: 3, lastSeenVersion: 3, note: 'Replicas doubled for the sale' }),
+          watched({ title: 'Orders platform', latestVersion: 9, lastSeenVersion: 7, summary: '+ Outbox (queue)' }),
+          watched({ id: 'bbcdefghijklmnop', title: 'Deploy plan', latestVersion: 3, lastSeenVersion: 3, summary: '+ A replica for the sale' }),
         ]}
       />,
     )
 
     expect((said.match(/share__dot/g) ?? []).length).toBe(1)
-    expect(said).toContain('Payments now writes to the outbox')
-    expect(said).not.toContain('Replicas doubled for the sale')
+    expect(said).toContain('+ Outbox (queue)')
+    expect(said).not.toContain('+ A replica for the sale')
+  })
+
+  it('offers to stop watching on each row, and stopping asks the service with the row\u2019s id and takes the row back out', () => {
+    const said = renderToStaticMarkup(<WatchingRows rows={[watched()]} />)
+    expect(said).toMatch(/<button[^>]*>Stop</)
+
+    // The press asks the service and reads the list again, so the row is gone — done in a page, which a server
+    // that draws one once has none of. So the wiring is read from the source, as the row's opening above is.
+    const [links] = Object.values(import.meta.glob<string>('./MyLinks.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    expect(links).toMatch(/unwatchTeam\(one\.id, token\)/)
+    expect(links).toMatch(/stopWatching\(one\)/)
+    expect(links).toMatch(/if \(back\.ok\) await load\(\)/)
   })
 
   // The list is asked beside the links this person made, and a row opens the link the way a shared link

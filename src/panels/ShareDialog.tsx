@@ -15,7 +15,7 @@ import { shareOf } from '../io/shareRecords.ts'
 import { copyText } from '../io/systemClipboard.ts'
 import { pageStorage } from '../io/storage.ts'
 import type { StorageLike } from '../io/storage.ts'
-import { setOrigin, setTeamLinkRecord, teamLinkRecordOf, originOf } from '../state/teamLinks.ts'
+import { restoredTeamState, setOrigin, setTeamLinkRecord, teamLinkRecordOf, originOf } from '../state/teamLinks.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { resolvedTheme, systemPrefersDark } from '../state/theme.ts'
 import { useDiagram } from '../state/store.ts'
@@ -86,6 +86,7 @@ export async function publishTeamUpdate(
       return
     }
     let record = teamLinkRecordOf(what.id, storage)
+    const prior = record
     if (record === null || (what.team.version !== null && what.team.version > record.version)) {
       let at = what.team.version ?? record?.version ?? null
       if (at === null) {
@@ -95,7 +96,8 @@ export async function publishTeamUpdate(
       if (at !== null) {
         const was = await fetchTeamVersion(what.id, at, token)
         if (was.ok) {
-          record = { version: at, note: was.value.note, summary: was.value.summary, diagramJson: JSON.stringify(was.value.diagram), publishedAt: was.value.publishedAt }
+          // A version's own answer carries no title or lifetime, so the record keeps what this browser knew, or what this sheet would send.
+          record = { version: at, note: was.value.note, summary: was.value.summary, diagramJson: JSON.stringify(was.value.diagram), publishedAt: was.value.publishedAt, title: prior?.title ?? what.title, days: prior?.days ?? what.days }
           setTeamLinkRecord(what.id, record, storage)
         }
       }
@@ -111,7 +113,16 @@ export async function publishTeamUpdate(
     const after = mainModelOf(JSON.parse(teamJson))
     const base = record === null ? after : mainModelOf(JSON.parse(record.diagramJson))
     const packs = await otherPacksOf(after)
-    const names = (id: string) => after.nodes.find((node) => node.id === id)?.name ?? after.edges.find((edge) => edge.id === id)?.label ?? ''
+    // A connection that went, or one whose ends moved, is named from the drawing it stands in first, then from the
+    // one it came from: a block the later version dropped is still a name, never a raw id.
+    const named = (drawing: Model) => {
+      const blocks = new Map(drawing.nodes.map((node) => [node.id, node.name]))
+      const labelled = new Map(drawing.edges.map((edge) => [edge.id, edge.label ?? '']))
+      return (id: string) => blocks.get(id) ?? labelled.get(id) ?? ''
+    }
+    const inAfter = named(after)
+    const inBase = named(base)
+    const names = (id: string) => inAfter(id) || inBase(id)
     const summary = summarizeChanges(diffDesigns(base, after), compareDesigns(base, after, packs, packs), names).join('\n')
     // What the watchers will be told stands on the sheet before the send goes out.
     say({ ...what.team, publishing: true, conflict: false, summary })
@@ -123,9 +134,11 @@ export async function publishTeamUpdate(
     )
     if (made.ok) {
       const version = made.value.version ?? (record?.version ?? 0) + 1
-      setTeamLinkRecord(what.id, { version, note: what.note, summary, diagramJson: teamJson, publishedAt: made.value.publishedAt ?? new Date().toISOString() }, storage)
+      // The record keeps the title and lifetime this publish went out under, so the sheet that opens next sends them again.
+      setTeamLinkRecord(what.id, { version, note: what.note, summary, diagramJson: teamJson, publishedAt: made.value.publishedAt ?? new Date().toISOString(), title: what.title, days: what.days }, storage)
       setOrigin(what.diagramId, { share: what.id, version }, storage)
-      say({ ...what.team, until: made.value.expiresAt, version, publishing: false, conflict: false, note: what.note, summary })
+      // The trouble said of an earlier try is cleared with the success, so a stale reason never outlives it.
+      say({ ...what.team, until: made.value.expiresAt, version, publishing: false, conflict: false, note: what.note, summary }, null)
       return
     }
     if (made.reason === 'version') {
@@ -165,7 +178,16 @@ export async function reloadLatestTeam(what: { id: string; team: TeamPublish }, 
   if (version !== null) {
     setTeamLinkRecord(
       what.id,
-      { version, note: record?.note ?? '', summary: record?.summary ?? '', diagramJson: JSON.stringify(fetched.value.diagram), publishedAt: record?.publishedAt ?? new Date().toISOString() },
+      {
+        version,
+        note: record?.note ?? '',
+        summary: record?.summary ?? '',
+        diagramJson: JSON.stringify(fetched.value.diagram),
+        publishedAt: record?.publishedAt ?? new Date().toISOString(),
+        // The link's own answer carries its title; the lifetime is not in the answer, so what the record kept stands.
+        title: fetched.value.title || record?.title || '',
+        days: record?.days ?? 90,
+      },
       storage,
     )
   }
@@ -415,7 +437,8 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
             ) : sheet.copy ? (
               <>
                 {/* A copy of someone else's link says where it came from, and the Watch stands under it. The owner
-                   needs none: they watch their own links from the start, and can stop from the list in My links. */}
+                   needs none here: they watch their own links from the start, and stop from the Watching list in My
+                   links, where every watched row carries a Stop of its own. */}
                 <label className="field">
                   <span className="field__label">The link this copy came from</span>
                   <input id="share-copy-link" className="text-input share__link" readOnly value={sheet.copy.url} onFocus={(event) => event.currentTarget.select()} />
@@ -600,6 +623,10 @@ function ShareForm() {
       // A team link this browser published from this diagram is the sheet's own; a link it only opened is a copy, and stays out of it.
       const home = originOf(diagram.current)
       const own = home !== null ? teamLinkRecordOf(home.share) : null
+      // The title and lifetime stand where the last publish left them, so a reopened sheet sends them again.
+      const again = restoredTeamState(own)
+      setTeamTitle(again.title)
+      setTeamDays(again.days)
       const restored: TeamPublish | null =
         home && own
           ? { url: linkTo(window.location.href, { id: home.share, key: null }), until: own.publishedAt, version: own.version, publishing: false, conflict: false, note: '', summary: null }
@@ -617,8 +644,8 @@ function ShareForm() {
         canTeam: firebaseAuth().available,
         teamReady: Boolean(firebaseAuth().current()?.hd),
         mode,
-        teamTitle,
-        teamDays,
+        teamTitle: again.title,
+        teamDays: again.days,
         team: restored ?? undefined,
       })
       // A copy of someone else's link says where it came from, with the Watch under it. Whether this person watches
@@ -726,7 +753,7 @@ function ShareForm() {
     if (made.ok) {
       // This browser's own team link: remembered with what went out, so the next change publishes as an update on it.
       const version = made.value.version ?? 1
-      setTeamLinkRecord(id, { version, note: '', summary: '', diagramJson: teamJson, publishedAt: made.value.publishedAt ?? new Date().toISOString() })
+      setTeamLinkRecord(id, { version, note: '', summary: '', diagramJson: teamJson, publishedAt: made.value.publishedAt ?? new Date().toISOString(), title: what.title, days: what.days })
       setOrigin(useDiagrams.getState().id, { share: id, version })
       teamId.current = id
       const own: TeamPublish = {

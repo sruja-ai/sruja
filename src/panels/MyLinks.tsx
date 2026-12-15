@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
-import { endOwnedShare, endTeamShare, listMyShares, listWatching, whyNot } from '../io/share.ts'
+import { endOwnedShare, endTeamShare, listMyShares, listWatching, unwatchTeam, whyNot } from '../io/share.ts'
 import type { MyShare, Watching } from '../io/share.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
@@ -65,8 +65,8 @@ export function LinkRows({
   )
 }
 
-/** What one watched link reads as: its name, how far the link has come, and, where that is past what this person has seen, a dot and the note it came with. Pressing the row opens the link. */
-export function WatchingRows({ rows, onOpen }: { rows: readonly Watching[]; onOpen?: (id: string) => void }) {
+/** What one watched link reads as: its name, how far the link has come, and, where that is past what this person has seen, a dot and the summary of what changed. Pressing the row opens the link; Stop ends the watching. */
+export function WatchingRows({ rows, onOpen, onStop }: { rows: readonly Watching[]; onOpen?: (id: string) => void; onStop?: (one: Watching) => void }) {
   return (
     <ul className="share__list">
       {rows.map((one) => (
@@ -78,9 +78,12 @@ export function WatchingRows({ rows, onOpen }: { rows: readonly Watching[]; onOp
           {one.latestVersion > one.lastSeenVersion && (
             <>
               <span className="share__dot" role="img" aria-label="A version you have not seen" />
-              {one.note !== '' && <span className="share__row-note">{one.note}</span>}
+              {one.summary !== '' && <span className="share__row-note">{one.summary}</span>}
             </>
           )}
+          <button type="button" className="text-button" onClick={() => onStop?.(one)}>
+            Stop
+          </button>
         </li>
       ))}
     </ul>
@@ -126,6 +129,16 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
     if (!token) return
     const back = one.mode === 'team' ? await endTeamShare(one.id, token) : await endOwnedShare(one.id, token)
     setSaid(back.ok ? 'Stopped.' : whyNot(back.reason, 'stop'))
+    if (back.ok) await load()
+  }
+
+  // Ends the watching of one row, the owner's own link among them: the row is read back out of the list on the way,
+  // and where the service said no, the reason stands where the Watching list is.
+  const stopWatching = async (one: Watching) => {
+    const token = await firebaseAuth().idToken()
+    if (!token) return
+    const back = await unwatchTeam(one.id, token)
+    setWatchSaid(back.ok ? null : whyNot(back.reason, 'stop'))
     if (back.ok) await load()
   }
 
@@ -217,6 +230,7 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
             useUi.getState().setSharing(false)
             void useDiagrams.getState().openShared({ id, key: null }, () => {})
           }}
+          onStop={(one) => void stopWatching(one)}
         />
       )}
       {said && (

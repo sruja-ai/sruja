@@ -5,7 +5,7 @@ import type { AuthApi } from '../io/firebaseAuth.ts'
 import { shareFetchIs, shareServiceIs } from '../io/share.ts'
 import type { StorageLike } from '../io/storage.ts'
 import { createDiagramsState, useDiagrams } from '../state/diagrams.ts'
-import { TEAM_LINKS_KEY, originOf, setTeamLinkRecord, teamLinkRecordOf } from '../state/teamLinks.ts'
+import { TEAM_LINKS_KEY, originOf, restoredTeamState, setTeamLinkRecord, teamLinkRecordOf } from '../state/teamLinks.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
@@ -498,7 +498,7 @@ describe('the publish flow', () => {
     await useDiagrams.getState().importModel(baseDrawing(), 'Orders')
     if (withRecord) {
       // A publish of the drawing alone is kept as the model alone, exactly as the link carries it.
-      setTeamLinkRecord(TEAM_ID, { version: 1, note: '', summary: '', diagramJson: asBundle(baseDrawing()), publishedAt: '2026-12-15T09:00:00.000Z' }, storage)
+      setTeamLinkRecord(TEAM_ID, { version: 1, note: '', summary: '', diagramJson: asBundle(baseDrawing()), publishedAt: '2026-12-15T09:00:00.000Z', title: 'Orders', days: 90 }, storage)
     }
     await useDiagram.getState().replace(queuedDrawing())
     return useDiagrams.getState().id
@@ -580,6 +580,63 @@ describe('the publish flow', () => {
     expect(record?.diagramJson).toContain('queue1')
     // And the diagram remembers which team link is its own.
     expect(originOf(diagramId, storage)).toEqual({ share: TEAM_ID, version: 2 })
+  })
+
+  it('sends the title and lifetime the record carries, restored where the sheet opens again', async () => {
+    const diagramId = await openOrders(false)
+    // A publish before this one carried a title of its own and a longer life: the sheet opens with them in its
+    // fields, and the next publish sends them, not a blank title and the default days.
+    setTeamLinkRecord(TEAM_ID, { version: 1, note: '', summary: '', diagramJson: asBundle(baseDrawing()), publishedAt: '2026-12-15T09:00:00.000Z', title: 'Payments platform', days: 365 }, storage)
+    const restored = restoredTeamState(teamLinkRecordOf(TEAM_ID, storage))
+    const sent: { body?: Record<string, unknown> } = {}
+    shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === 'PUT' && String(url).endsWith(`/s/${TEAM_ID}`)) {
+        sent.body = JSON.parse(String(init.body)) as Record<string, unknown>
+        return new Response(JSON.stringify({ id: TEAM_ID, expiresAt: UNTIL, version: 2, publishedAt: '2026-12-15T09:31:00.000Z' }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
+    }) as unknown as typeof fetch)
+
+    await publishTeamUpdate({ id: TEAM_ID, diagramId, title: restored.title, days: restored.days, note: 'Add a queue before the store', team: { ...TEAM_LINK } }, hear, storage)
+
+    expect(sent.body?.title).toBe('Payments platform')
+    expect(sent.body?.days).toBe(365)
+    // And what is remembered of the publish keeps them, for the sheet after this one.
+    expect(teamLinkRecordOf(TEAM_ID, storage)).toMatchObject({ title: 'Payments platform', days: 365 })
+  })
+
+  it('names what went in the words of the base, where the later drawing lost the blocks', async () => {
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagram.setState(createInitialState(), true)
+    useUi.setState({ toasts: [] })
+    const base = model([{ ...node('old1', 'service'), name: 'Old service' }, { ...node('db1', 'database'), name: 'Orders DB' }], [edge('old1', 'db1', {}, 'e1')])
+    await useDiagrams.getState().importModel(base, 'Orders')
+    setTeamLinkRecord(TEAM_ID, { version: 1, note: '', summary: '', diagramJson: asBundle(base), publishedAt: '2026-12-15T09:00:00.000Z', title: 'Orders', days: 90 }, storage)
+    // The block and its connection went since the base; only the later drawing knows the ids it dropped.
+    await useDiagram.getState().replace(model([], []))
+    const sent: { body?: Record<string, unknown> } = {}
+    shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === 'PUT' && String(url).endsWith(`/s/${TEAM_ID}`)) {
+        sent.body = JSON.parse(String(init.body)) as Record<string, unknown>
+        return new Response(JSON.stringify({ id: TEAM_ID, expiresAt: UNTIL, version: 2, publishedAt: '2026-12-15T09:31:00.000Z' }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
+    }) as unknown as typeof fetch)
+
+    await publishTeamUpdate({ id: TEAM_ID, diagramId: useDiagrams.getState().id, title: 'Orders', days: 90, note: 'The old path went', team: { ...TEAM_LINK } }, hear, storage)
+
+    expect(sent.body?.summary).toContain('− Old service → Orders DB')
+    // No raw id stands where a name the base knew would do.
+    expect(sent.body?.summary).not.toContain('old1')
+  })
+
+  // The sheet's own opening is done in a page, which a server that draws one once has none of: that the fields
+  // take the record's title and lifetime, and that a publish gone out clears old trouble, is read from the source.
+  it('restores the fields from the record on open, and clears old trouble once the publish is out', () => {
+    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    expect(dialog).toMatch(/restoredTeamState\(own\)/)
+    expect(dialog).toMatch(/note: what\.note, summary \}, null\)/)
   })
 
   it('says when another publish got there first, and keeps what was known for the reload', async () => {

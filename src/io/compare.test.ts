@@ -194,6 +194,16 @@ describe('saying what changed between two versions', () => {
     expect(summarizeChanges(diff, noQuestions, namesOf(base()))).toEqual(['+ "Payments inside"'])
   })
 
+  // The ends of a removed connection are named by the caller's `names`; where it knows neither end, the raw id is
+  // said rather than nothing at all.
+  it('falls back to the raw id where the names given know neither end', () => {
+    const after = { ...base(), nodes: [], edges: [] }
+
+    const diff = diffDesigns(base(), after)
+
+    expect(summarizeChanges(diff, noQuestions, () => '')).toEqual(['− Payments', '− Stripe', '− pay → stripe'])
+  })
+
   it('the summary is at most twenty lines and the rest is counted', () => {
     // Twenty-six changes at once: six blocks in, seven out, six connections in, four changed, two drawings
     // beneath, and one line of questions. The function says every one of them — cutting the list to twenty

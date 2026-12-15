@@ -26,6 +26,8 @@ const record: TeamLinkRecord = {
   summary: '+ queue (queue)\n1 settled · 0 new',
   diagramJson: '{"diagrams":[{"id":"d1","name":"Orders","model":{"version":1,"nodes":[],"edges":[]}}]}',
   publishedAt: '2026-12-15T09:30:00.000Z',
+  title: 'Orders platform',
+  days: 90,
 }
 
 describe('where a diagram\u2019s team link is remembered', () => {
@@ -97,6 +99,25 @@ describe('what a link\u2019s last publish was, as this browser made it', () => {
     setTeamLinkRecord('abcdefghijklmnop', again, storage)
 
     expect(teamLinkRecordOf('abcdefghijklmnop', storage)).toEqual(again)
+  })
+
+  // A record kept by an older release, before a publish remembered its title and lifetime, still reads: the sheet
+  // republishes under no title of its own (the service keeps the link's) and the usual 90 days.
+  it('fills the title and lifetime an older record left out with what the sheet would send', () => {
+    const storage = fakeStorage()
+    storage.setItem(
+      TEAM_LINKS_KEY,
+      JSON.stringify({
+        abcdefghijklmnop: { version: 2, note: '', summary: '', diagramJson: record.diagramJson, publishedAt: '2026-12-15T09:30:00.000Z' },
+        abcdefghijklm1: { ...record, title: 'Kept title', days: 365 },
+        abcdefghijklm2: { ...record, days: 45 },
+      }),
+    )
+
+    expect(teamLinkRecordOf('abcdefghijklmnop', storage)).toMatchObject({ title: '', days: 90 })
+    expect(teamLinkRecordOf('abcdefghijklm1', storage)).toMatchObject({ title: 'Kept title', days: 365 })
+    // A lifetime that is not one of the three is the usual 90, not junk.
+    expect(teamLinkRecordOf('abcdefghijklm2', storage)).toMatchObject({ days: 90 })
   })
 })
 

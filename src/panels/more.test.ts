@@ -119,7 +119,7 @@ describe('the count of the watched links with something unseen', () => {
     title: 'Orders platform',
     latestVersion,
     lastSeenVersion,
-    note: '',
+    summary: '',
     publishedAt: '',
   })
 
