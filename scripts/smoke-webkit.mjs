@@ -148,8 +148,9 @@ if (PERF) {
    * each held to the margin the spec commits to, at 300 blocks over the two diagrams `perfSaved` builds, which an
    * init script of the page writes into the browser's storage before the app's own scripts run — so the app starts
    * on it the way a returning visit does, and a reload lands back on it whatever a previous attempt did. Each clock
-   * runs from the event a person's hand would be (the click, or the pointer coming to rest on the marker, the point
-   * the harness's own readiness is done by) to the moment the condition holds; the wait's timeout is the margin.
+   * is the page's own (performance.now), read first in the page and only then dispatched against — so the sending of
+   * the event itself, the harness's readiness included, is inside the measurement, the way the whole of a person's
+   * click-to-seeing span is. The clock stops where the condition holds; the wait's timeout is the margin.
    */
   // The margins the spec commits to. The move: under 300 ms from the marker's click to the diagram beneath rendered.
   // The peek: the card visible by 400 ms after the rest it rests for has run — 700 ms from hover start. The 400 ms
@@ -158,17 +159,28 @@ if (PERF) {
   const PEEK_REST = 400
   const PEEK_MARGIN = 700
 
-  /** One timed attempt. `run` hands back the milliseconds it measured — from the event it dispatched
-   * to the condition holding — or null when the wait ran out. Null comes back when it went past the margin. */
+  /** The page's own clock, read across the wire. A start is taken before the event is dispatched and
+   * an end where the condition holds, so one clock speaks for the whole span and none of it is
+   * measured from outside the page. */
+  const pageNow = (page) => page.evaluate(() => performance.now())
+
+  /** One timed attempt. `run` hands back the milliseconds it measured — from before the event it
+   * dispatched to the condition holding — or null when the wait ran out, which is the only thing the
+   * retry is for. A setup that did not hold (an assert of the run's own, met before any timing could
+   * mean anything) is not a slow run: it is said as what it is, and stops the attempt there rather
+   * than being dressed as a time and burning the retry. */
   async function attempt(margin, run) {
-    let ranOut = false
     let taken = null
     try {
       taken = await run()
-    } catch {
-      ranOut = true
+    } catch (error) {
+      if (error instanceof assert.AssertionError) {
+        throw new Error(`the run's setup did not hold, before any timing could mean anything: ${error.message}`, { cause: error })
+      }
+      // Anything else a wait threw — the engine's own running out — is the timing miss itself.
+      return null
     }
-    return !ranOut && taken !== null && taken < margin ? taken : null
+    return taken !== null && taken < margin ? taken : null
   }
 
   /** Times one measurement, with a single retry at the same margin, on a page arrived at afresh. */
@@ -220,29 +232,31 @@ if (PERF) {
     const marker = page.locator('.opens-marker')
     assert.equal(await marker.count(), 1, 'the seeded system did not come up with its one marker')
 
-    // The peek card: the pointer is sent to the marker first (the hover's own readiness is the
-    // harness's, not the app's time), and the clock starts at the rest it then holds — from there
-    // the card is asserted visible within 700 ms, the wait's timeout being the committed margin.
+    // The peek card: the clock is taken in the page first, and only then is the hover dispatched —
+    // so the sending of the pointer and the rest it holds are both inside the measurement, and the
+    // card is asserted visible within 700 ms of the hover's start, the wait's timeout being the
+    // committed margin.
     const card = page.locator('.peek-card')
     const peek = await timed('the peek card', PEEK_MARGIN, arrive, async () => {
+      const start = await pageNow(page)
       await marker.hover()
-      const start = Date.now()
       await card.waitFor({ timeout: PEEK_MARGIN })
-      return Date.now() - start
+      return (await pageNow(page)) - start
     })
     // Out of the way of the next measurement: Esc closes the card, as it does for a person.
     await page.keyboard.press('Escape')
     await card.waitFor({ state: 'detached', timeout: 2000 })
 
-    // The move between levels: the click is dispatched first, and the clock runs from it to a block
-    // of the diagram beneath on the canvas, asserted under 300 ms the same way.
+    // The move between levels: the clock is taken in the page before the click is dispatched, and
+    // runs to a block of the diagram beneath on the canvas — dispatch to landed, nothing left out —
+    // asserted under 300 ms the same way.
     const beneath = page.locator(`.react-flow__node[data-id="${CHILD_FIRST_ID}"]`)
     const move = await timed('the move between levels', MOVE_MARGIN, arrive, async () => {
       assert.equal(await beneath.count(), 0, 'the block of the diagram beneath was on the canvas before the marker was clicked')
+      const start = await pageNow(page)
       await marker.click()
-      const start = Date.now()
       await beneath.waitFor({ timeout: MOVE_MARGIN })
-      return Date.now() - start
+      return (await pageNow(page)) - start
     })
 
     const used = move.retried && peek.retried ? 'both were' : move.retried || peek.retried ? 'one was' : 'neither was'
