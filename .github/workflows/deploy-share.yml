@@ -26,8 +26,6 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      FIREBASE_TOOLS_VERSION: '15.1.0'
     # Without the project named, a copy of the repository deploys nothing. A hand run may pick any
     # branch, so production only ever comes from main.
     if: ${{ vars.GCP_PROJECT_ID != '' && github.ref == 'refs/heads/main' }}
@@ -39,18 +37,11 @@ jobs:
           cache: npm
           cache-dependency-path: server/package-lock.json
 
-      - uses: actions/cache@v6
-        with:
-          path: |
-            ~/.cache/firebase/emulators
-            /tmp/.npx-cache
-          key: ${{ runner.os }}-firebase-tools-${{ env.FIREBASE_TOOLS_VERSION }}
-
       - name: Test the service
         working-directory: server
         run: |
           npm ci --prefer-offline --no-audit --no-fund
-          npm_config_cache=/tmp/.npx-cache npx --yes "firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }}" emulators:exec --only firestore 'npm test'
+          npx --yes firebase-tools@15.1.0 emulators:exec --only firestore 'npm test'
 
       - id: auth
         uses: google-github-actions/auth@v2

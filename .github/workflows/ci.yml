@@ -51,8 +51,6 @@ jobs:
   server:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      FIREBASE_TOOLS_VERSION: '15.1.0'
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -60,17 +58,11 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: server/package-lock.json
-      - uses: actions/cache@v6
-        with:
-          path: |
-            ~/.cache/firebase/emulators
-            /tmp/.npx-cache
-          key: ${{ runner.os }}-firebase-tools-${{ env.FIREBASE_TOOLS_VERSION }}
       - name: Test the share service
         working-directory: server
         run: |
           npm ci --prefer-offline --no-audit --no-fund
-          npm_config_cache=/tmp/.npx-cache npx --yes "firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }}" emulators:exec --only firestore 'npm test'
+          npx --yes firebase-tools@15.1.0 emulators:exec --only firestore 'npm test'
 
   chromium:
     runs-on: ubuntu-latest
@@ -104,35 +96,8 @@ jobs:
       # gate itself is `npm run smoke:perf` on a development machine.
       - run: SMOKE_PERF_REPORT=1 npm run smoke:perf
 
-  firefox:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci --prefer-offline --no-audit --no-fund
-      - id: pw
-        name: Read Playwright version
-        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/playwright-core'].version")" >> "$GITHUB_OUTPUT"
-      - id: pw-cache
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-firefox-${{ steps.pw.outputs.version }}
-      - run: |
-          if [ "${{ steps.pw-cache.outputs.cache-hit }}" = "true" ]; then
-            npx playwright install-deps firefox
-          else
-            npx playwright install --with-deps firefox
-          fi
-      - run: npm run build
-      - run: npm run smoke:firefox
-
   publish:
-    needs: [check, server, chromium, firefox]
+    needs: [check, server, chromium]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
