@@ -21,6 +21,7 @@ import { defaultsOfEdge, defaultsOfNode, fieldsOfEdge, fieldsOfNode, sectionKeyO
 import { iconOf, paletteEntry, typeLabel } from '../packs/resolve.ts'
 import type { PropField } from '../packs/types.ts'
 import { diagramsKept, diagramsWithLive, useDiagrams } from '../state/diagrams.ts'
+import { childOfBlock } from '../io/systems.ts'
 import { openSearchHit } from '../state/playback.ts'
 import { isStandIn } from '../model/standIn.ts'
 import { appearsIn } from '../io/systemSearch.ts'
@@ -345,7 +346,7 @@ function BlockForm({ id }: { id: string }) {
         </label>
       )}
 
-      <OpensField id={id} opens={node.opens} standIn={isStandIn(node)} listing={listing} current={openId} thing={group ? 'group' : 'block'} />
+      <OpensField id={id} standIn={isStandIn(node)} listing={listing} current={openId} thing={group ? 'group' : 'block'} />
       <AppearsIn blockId={id} diagramId={openId} />
       <AboutSection id={id} about={node.about} />
 
@@ -616,25 +617,26 @@ const START_A_DIAGRAM = 'start-a-diagram'
  */
 function OpensField({
   id,
-  opens,
   standIn,
   listing,
   current,
   thing,
 }: {
   id: string
-  opens: string | undefined
   standIn: boolean
   listing: readonly DiagramSummary[]
   current: string
   thing: 'block' | 'group'
 }) {
+  // What the block opens is what is the inside of it; a stand-in opens the diagram it is drawn in full in.
+  const inside = useMemo(() => childOfBlock(current, id, diagramsKept()), [current, id, listing])
+  const opens = standIn ? nodeOpensOf(id) : inside?.id
   const target = opens === undefined ? undefined : listing.find((diagram) => diagram.id === opens)
-  // The diagram the block is in is no use to it, unless it already opens it.
-  const others = listing.filter((diagram) => diagram.id !== current || diagram.id === opens)
+  // What can move under this block: a diagram that stands at the top of its own tree, this one left out.
+  const candidates = diagramsKept().filter((diagram) => diagram.id !== current && diagram.parent === null && diagram.id !== inside?.id)
   const chosen = (value: string) => {
     if (value === START_A_DIAGRAM) useUi.getState().setDetail({ kind: 'start', block: id })
-    else useDiagram.getState().updateBlock(id, { opens: value === '' ? null : value })
+    else if (value !== '') useDiagrams.getState().setChildBlock(value, current, id)
   }
 
   return (
@@ -642,18 +644,18 @@ function OpensField({
       <label className="field">
         <span className="field__label">Opens</span>
         <select id="block-opens" className="text-input" value={opens ?? ''} onChange={(event) => chosen(event.target.value)}>
-          <option value="">No other diagram</option>
+          {inside !== undefined && target && <option value={inside.id}>{target.name}</option>}
+          {inside === undefined && <option value="">No other diagram</option>}
           <option value={START_A_DIAGRAM}>Start a new diagram for this {thing}…</option>
-          {others.length > 0 && (
-            <optgroup label="Kept in this browser">
-              {others.map((diagram) => (
+          {candidates.length > 0 && (
+            <optgroup label="Move under this block">
+              {candidates.map((diagram) => (
                 <option key={diagram.id} value={diagram.id}>
                   {diagram.name}
                 </option>
               ))}
             </optgroup>
           )}
-          {opens !== undefined && !target && <option value={opens}>Not in this browser</option>}
         </select>
         <span className="field__hint">A marker on the {thing} opens that diagram, and the header there shows the way back here.</span>
       </label>
@@ -671,14 +673,13 @@ function OpensField({
           </button>
         </>
       )}
-      {opens !== undefined && !target && (
-        <p className="form__notice is-warning" role="status">
-          <CircleExclamationPoint size={14} aria-hidden="true" />
-          The diagram this opens is not in this browser. It may have been removed, or came from a file saved on its own.
-        </p>
-      )}
     </FormSection>
   )
+}
+
+/** The opens field a block kept from before systems, read from the diagram on show. */
+function nodeOpensOf(id: string): string | undefined {
+  return useDiagram.getState().model.nodes.find((candidate) => candidate.id === id)?.opens
 }
 
 /** The line of a connection, as a property the inspector can edit. These are the app's, not a pack's. */

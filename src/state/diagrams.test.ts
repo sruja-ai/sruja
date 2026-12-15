@@ -13,7 +13,7 @@ import { edge, model, node, savedWith, stored, systemRecord } from '../testing/f
 import { childOfBlock, descendantIds, treeProblems } from '../io/systems.ts'
 import { guardTree } from './diagrams.ts'
 import { useUi } from './ui.ts'
-import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
+import { createDiagramsState, diagramsWithLive, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { saveOpen } from './saving.ts'
 import { keepUndo, useUndoStorage } from './undoKeeper.ts'
@@ -1082,6 +1082,38 @@ describe('systems of diagrams', () => {
     const child = kept.diagrams.find((diagram) => diagram.id === childId)!
     expect(child.systemId).toBe('s1')
     expect(child.parent).toEqual({ diagramId: 's1', blockId: 'svc1' })
+  })
+
+  it('keeps a child attached when its block is cut and pasted back into place', async () => {
+    seed('s1', 'Orders system', ['zap1'])
+    await now().adopt({ id: 's1', name: 'Orders system', viewport: null, listing: summariesOf(savedNow()) })
+    await useDiagram.getState().open(savedNow().diagrams[0]!.model)
+    await now().startDetail('zap1', 'The one, inside', false)
+    await now().back()
+    const clip = useDiagram.getState().copy(['zap1'])
+
+    await useDiagram.getState().removeElements(['zap1'], [])
+    await useDiagram.getState().paste(clip, undefined, true)
+
+    // The pasted block keeps its id on screen, so the tree still stands with the diagram inside it: read the live model.
+    const live = diagramsWithLive('s1', useDiagram.getState().model, savedNow().diagrams)
+    expect(treeProblems({ ...savedNow(), diagrams: live })).toEqual([])
+  })
+
+  it('moves a diagram that stands alone under a block when it is set as its inside', async () => {
+    seed('s1', 'Orders system', ['svc1'])
+    await now().adopt({ id: 's1', name: 'Orders system', viewport: null, listing: summariesOf(savedNow()) })
+    await now().importModel(model([node('x1', 'service')]), 'Lone')
+    const lone = savedNow().diagrams.find((diagram) => diagram.name === 'Lone')!
+
+    await now().setChildBlock(lone.id, 's1', 'svc1')
+
+    const kept = savedNow()
+    const moved = kept.diagrams.find((diagram) => diagram.id === lone.id)!
+    expect(moved.parent).toEqual({ diagramId: 's1', blockId: 'svc1' })
+    expect(moved.systemId).toBe('s1')
+    expect(kept.systems[lone.systemId]).toBeUndefined()
+    expect(treeProblems(kept)).toEqual([])
   })
 
   it('refuses to keep a tree that does not stand, and says so', () => {

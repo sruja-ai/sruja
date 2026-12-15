@@ -69,6 +69,27 @@ describe('copyOf', () => {
 })
 
 describe('pasted', () => {
+  it('keeps the ids of a cut when it is asked to, so what the block is inside of stays attached', () => {
+    const cut = copyOf(model([node('zap1', 'service')]), ['zap1'])
+    const emptied = model([node('db1', 'database')])
+
+    const back = pasted(cut, emptied, [core], undefined, true)
+
+    expect(back.nodeIds).toEqual(['zap1'])
+    // Without the ask, the paste gives the fresh id the diagram would name next.
+    const fresh = pasted(cut, emptied, [core])
+    expect(fresh.nodeIds).toEqual(['svc1'])
+  })
+
+  it('takes the old opens field off what it pastes', () => {
+    const clip = copyOf(model([{ ...node('zap1', 'service'), opens: 'gone' }]), ['zap1'])
+
+    const out = pasted(clip, model([node('other', 'service')]), [core], undefined, true)
+
+    const placed = out.model.nodes.find((one) => one.id === 'zap1')!
+    expect('opens' in placed).toBe(false)
+  })
+
   it('gives everything new ids, moves the set a little, and leaves the rest of the diagram alone', () => {
     const m = drawn()
     const result = pasted(copyOf(m, ['svc1', 'db1']), m, [core])

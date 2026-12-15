@@ -109,6 +109,12 @@ export type DiagramsState = Start & {
   /** Starts a new, empty diagram with core alone, or, when asked, with the packs of the one open. */
   create: (name?: string, samePacks?: boolean) => Promise<void>
   /**
+   * Makes a diagram the inside of a block: it, with everything beneath it, joins the block's system,
+   * and the system it stood at the top of alone, if it was one, goes. The change is refused if it
+   * would leave a tree that does not stand.
+   */
+  setChildBlock: (childId: string, parentDiagramId: string, blockId: string) => void
+  /**
    * Starts the diagram a block opens: named as asked or after the block, begun with what is around
    * the block when that is wanted, and opened. The block is linked to it, as a change that can be taken back.
    */
@@ -355,10 +361,14 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
     const { flush, id, name, viewport } = current()
     flush()
     if (id === '') return read()
+    // A canvas that holds nothing while the diagram kept is not empty means the diagram was never put
+    // on screen (a first open among them): what is kept must not be written over with that nothing.
+    const known = read().diagrams.find((diagram) => diagram.id === id)
+    const drawn = useDiagram.getState().model
+    if (drawn.nodes.length === 0 && (known?.model.nodes.length ?? 0) > 0) return read()
     // Written here as well, not only by that save, so what is kept is what is on screen right now.
     // Where the diagram sits in its system is carried over from what is kept: only the drawing is written afresh.
-    const known = read().diagrams.find((diagram) => diagram.id === id)
-    const kept = upsert(read(), storedDiagram(useDiagram.getState().model, viewport, { id, name, systemId: known?.systemId, parent: known?.parent }))
+    const kept = upsert(read(), storedDiagram(drawn, viewport, { id, name, systemId: known?.systemId, parent: known?.parent }))
     write(kept)
     return kept
   }
@@ -648,9 +658,14 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
     },
 
     open: async (id) => {
-      const saved = settled()
+      // A diagram that is only adopted — its canvas never loaded — is put on screen without settling
+      // first: settling would write the empty canvas over what is kept. One that is on show already
+      // stays as it is.
+      const firstLoad = id === current().id && useDiagram.getState().model.nodes.length === 0
+      const saved = firstLoad ? read() : settled()
       const target = saved.diagrams.find((diagram) => diagram.id === id)
-      if (!target || target.id === current().id) return
+      if (!target) return
+      if (target.id === current().id && !firstLoad) return
       await show(target.model, target, saved)
     },
 
@@ -732,6 +747,36 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
     create: async (name, samePacks = false) => {
       const made = newSystem(settled(), samePacks ? useDiagram.getState().model.packs : emptyModel().packs, name)
       await show(made.diagram.model, made.diagram, made.saved)
+    },
+
+    setChildBlock: (childId, parentDiagramId, blockId) => {
+      const saved = settled()
+      const child = saved.diagrams.find((diagram) => diagram.id === childId)
+      const parent = saved.diagrams.find((diagram) => diagram.id === parentDiagramId)
+      if (!child || !parent || parent.id === child.id) return
+      // Everything beneath goes with it: a tree cannot straddle two systems.
+      const moving = [child.id, ...descendantIds(child.id, saved.diagrams)]
+      const systems: Record<string, SystemRecord> = { ...saved.systems }
+      // What the child stood at the top of alone, with nothing left in it, is no system any more.
+      if (child.parent === null && saved.systems[child.systemId]?.rootDiagramId === child.id) {
+        const left = saved.diagrams.filter((diagram) => !moving.includes(diagram.id) && diagram.systemId === child.systemId)
+        if (left.length === 0) {
+          for (const id of Object.keys(systems)) {
+            if (id === child.systemId) delete systems[id]
+          }
+        }
+      }
+      const next: Saved = {
+        ...saved,
+        systems,
+        diagrams: saved.diagrams.map((diagram) => {
+          if (diagram.id === child.id) return { ...diagram, systemId: parent.systemId, parent: { diagramId: parentDiagramId, blockId } }
+          if (moving.includes(diagram.id)) return { ...diagram, systemId: parent.systemId }
+          return diagram
+        }),
+      }
+      write(next)
+      useDiagrams.setState({ listing: summariesOf(next) })
     },
 
     startDetail: async (blockId, name, withAround) => {
