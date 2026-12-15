@@ -13,7 +13,7 @@ import { edge, model, node, savedWith, stored, systemRecord } from '../testing/f
 import { childOfBlock, descendantIds, treeProblems } from '../io/systems.ts'
 import { guardTree } from './diagrams.ts'
 import { useUi } from './ui.ts'
-import { createDiagramsState, diagramsWithLive, useDiagrams, useDiagramStorage } from './diagrams.ts'
+import { createDiagramsState, currentSystemId, diagramsWithLive, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { saveOpen } from './saving.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { keepUndo, useUndoStorage } from './undoKeeper.ts'
@@ -1209,5 +1209,147 @@ describe('systems of diagrams', () => {
     expect(told).toHaveBeenCalled()
     expect(guardTree(savedWith([top], { systems: { s1: system } }))).not.toBeNull()
     told.mockRestore()
+  })
+})
+
+describe('the actions the map asks of the store', () => {
+  // Whatever a test before left chosen on the canvas, each of these starts with nothing chosen.
+  beforeEach(() => {
+    useUi.setState({ selected: { nodes: [], edges: [] } })
+  })
+
+  /* Two systems: Alpha with one diagram, Beta with a root and the child that was on show last. */
+  const twoSystems = async () => {
+    const aTop = stored('a-top', 'Alpha', [node('a1', 'service')], { systemId: 's1' })
+    const bTop = stored('b-top', 'Beta', [node('b1', 'service')], { systemId: 's2' })
+    const bChild = stored('b-child', 'Beta, inside', [node('b2', 'service')], { systemId: 's2', parent: { diagramId: 'b-top', blockId: 'b1' } })
+    saveSaved(
+      savedWith([aTop, bTop, bChild], {
+        systems: { s1: systemRecord('s1', 'Alpha', 'a-top', { updatedAt: '2026-01-01T00:00:00.000Z' }), s2: systemRecord('s2', 'Beta', 'b-top', { lastOpenedDiagramId: 'b-child' }) },
+        open: 'a-top',
+        lastOpenedSystemId: 's1',
+      }),
+      storage,
+    )
+    now().adopt({ id: 'a-top', name: 'Alpha', viewport: null, listing: summariesOf(savedNow()) })
+    await useDiagram.getState().open(savedNow().diagrams.find((diagram) => diagram.id === 'a-top')!.model)
+  }
+
+  /* One system whose top holds an API block, with the diagram that is its inside. */
+  const withInside = async () => {
+    const top = stored('top', 'Payments', [node('api', 'service')], { systemId: 'sys' })
+    const inside = stored('api-in', 'API, inside', [node('db', 'database')], { systemId: 'sys', parent: { diagramId: 'top', blockId: 'api' } })
+    saveSaved(savedWith([top, inside], { systems: { sys: systemRecord('sys', 'Payments', 'top') }, open: 'api-in', lastOpenedSystemId: 'sys' }), storage)
+    now().adopt({ id: 'api-in', name: 'API, inside', viewport: null, listing: summariesOf(savedNow()) })
+    await useDiagram.getState().open(savedNow().diagrams.find((diagram) => diagram.id === 'api-in')!.model)
+  }
+
+  it('opens a system where its visitor was', async () => {
+    await twoSystems()
+
+    await now().openSystem('s2')
+
+    expect(now().id).toBe('b-child')
+    expect(now().name).toBe('Beta, inside')
+    expect(savedNow().lastOpenedSystemId).toBe('s2')
+  })
+
+  it('opens a system at its top when the diagram last on show has moved to another system', async () => {
+    await twoSystems()
+
+    // The child is taken into Alpha, under its first block, as a zoom there would do.
+    await now().setChildBlock('b-child', 'a-top', 'a1')
+    expect(savedNow().diagrams.find((diagram) => diagram.id === 'b-child')?.systemId).toBe('s1')
+
+    await now().openSystem('s2')
+
+    expect(now().id).toBe('b-top')
+  })
+
+  it('opens a system at its top when the diagram last on show is gone', async () => {
+    await twoSystems()
+
+    await now().remove('b-child')
+
+    await now().openSystem('s2')
+
+    expect(now().id).toBe('b-top')
+  })
+
+  it('changes nothing for a system this browser does not keep', async () => {
+    await twoSystems()
+    const before = savedNow()
+
+    await now().openSystem('nope')
+
+    expect(now().id).toBe('a-top')
+    expect(savedNow()).toEqual(before)
+  })
+
+  it('names a system what was asked, trimmed, and leaves the root diagram alone', async () => {
+    await twoSystems()
+
+    now().renameSystem('s1', '  Billing ')
+
+    expect(savedNow().systems['s1']?.name).toBe('Billing')
+    expect(savedNow().systems['s1']?.updatedAt).not.toBe('2026-01-01T00:00:00.000Z')
+    expect(savedNow().diagrams.find((diagram) => diagram.id === 'a-top')?.name).toBe('Alpha')
+    expect(treeProblems(savedNow())).toEqual([])
+  })
+
+  it('names a system with no name of its own "Untitled system"', async () => {
+    await twoSystems()
+
+    now().renameSystem('s1', '')
+
+    expect(savedNow().systems['s1']?.name).toBe('Untitled system')
+  })
+
+  it('does not take a name another system has, whatever the case', async () => {
+    await twoSystems()
+
+    now().renameSystem('s1', 'beta')
+
+    expect(savedNow().systems['s1']?.name).toBe('beta (2)')
+    expect(savedNow().systems['s2']?.name).toBe('Beta')
+  })
+
+  it('shows the diagram a row hangs from, with the block it hangs from picked', async () => {
+    await withInside()
+
+    await now().showBlockInParent('api-in')
+
+    expect(now().id).toBe('top')
+    expect(useUi.getState().selected.nodes).toEqual(['api'])
+  })
+
+  it('changes nothing for a row at the top of its system', async () => {
+    await withInside()
+
+    await now().showBlockInParent('top')
+
+    expect(now().id).toBe('api-in')
+    expect(useUi.getState().selected).toEqual({ nodes: [], edges: [] })
+    expect(savedNow().open).toBe('api-in')
+  })
+
+  it('tells which system the map is on, following the diagram on show', async () => {
+    await twoSystems()
+
+    expect(currentSystemId()).toBe('s1')
+
+    await now().openSystem('s2')
+
+    expect(currentSystemId()).toBe('s2')
+  })
+
+  it('stays with the system last visited when the diagram on show belongs to none', async () => {
+    // A diagram kept from between the changes, with no system of its own, beside a system that was visited.
+    const stray = stored('stray', 'Loose ends', [node('x1', 'service')], { systemId: '' })
+    const old = stored('old', 'Old', [node('y1', 'service')], { systemId: 's1' })
+    saveSaved(savedWith([stray, old], { systems: { s1: systemRecord('s1', 'Old', 'old') }, open: 'stray', lastOpenedSystemId: 's1' }), storage)
+    now().adopt({ id: 'stray', name: 'Loose ends', viewport: null, listing: summariesOf(savedNow()) })
+
+    expect(currentSystemId()).toBe('s1')
   })
 })

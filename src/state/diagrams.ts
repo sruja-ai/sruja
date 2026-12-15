@@ -25,6 +25,7 @@ import {
   systemsCovering,
   uniqueDiagramName,
   unlinked,
+  UNTITLED_SYSTEM,
   upsert,
   viewToShow,
   without,
@@ -94,6 +95,12 @@ export type DiagramsState = Start & {
   setViewport: (viewport: Viewport) => void
   /** Names a diagram — the open one by default, or another by id. An empty name goes back to "Untitled diagram". */
   rename: (name: string, id?: string) => void
+  /** Names a system. An empty name goes back to "Untitled system"; the name stands alone among the systems. */
+  renameSystem: (systemId: string, name: string) => void
+  /** Opens a system where its visitor was: the diagram last on show there, or its top when that one is no longer kept in it. */
+  openSystem: (systemId: string) => Promise<void>
+  /** Opens the diagram this one is the inside of, with the block it hangs from picked. Nothing for a diagram at the top. */
+  showBlockInParent: (diagramId: string) => Promise<void>
   open: (id: string) => Promise<void>
   /** Opens the diagram a block opens, and remembers the way back. Says whether it did: the diagram may not be kept here. */
   openFrom: (blockId: string, options?: { keepRecording?: boolean }) => Promise<boolean>
@@ -200,6 +207,15 @@ export function diagramsKept(): StoredDiagram[] {
 export function systemsKept(): { systems: Record<string, SystemRecord>; lastOpenedSystemId?: string } {
   const saved = read()
   return { systems: saved.systems, ...(saved.lastOpenedSystemId === undefined ? {} : { lastOpenedSystemId: saved.lastOpenedSystemId }) }
+}
+
+/** The system the map shows: the one the open diagram belongs to, or the last one visited when that diagram belongs to none. */
+export function currentSystemId(): string | null {
+  const saved = read()
+  const open = saved.diagrams.find((diagram) => diagram.id === saved.open)
+  if (open !== undefined && open.systemId !== '' && saved.systems[open.systemId] !== undefined) return open.systemId
+  if (saved.lastOpenedSystemId !== undefined && saved.systems[saved.lastOpenedSystemId] !== undefined) return saved.lastOpenedSystemId
+  return null
 }
 
 /**
@@ -678,6 +694,17 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
       useDiagrams.setState({ name: next.diagrams.find((diagram) => diagram.id === current().id)?.name ?? UNTITLED_DIAGRAM, listing: summariesOf(next) })
     },
 
+    renameSystem: (systemId, name) => {
+      const saved = settled()
+      const system = saved.systems[systemId]
+      if (system === undefined) return
+      // Two systems do not share a name, whatever the case; the one asked for yields with " (2)".
+      const wanted = uniqueNameInSystem(name.trim() || UNTITLED_SYSTEM, Object.values(saved.systems).filter((one) => one.id !== systemId).map((one) => one.name))
+      const next: Saved = { ...saved, systems: { ...saved.systems, [systemId]: { ...system, name: wanted, updatedAt: new Date().toISOString() } } }
+      write(next)
+      useDiagrams.setState({ listing: summariesOf(next) })
+    },
+
     open: async (id) => {
       // A diagram that is only adopted — its canvas never loaded — is put on screen without settling
       // first: settling would write the empty canvas over what is kept. One that is on show already
@@ -688,6 +715,29 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
       if (!target) return
       if (target.id === current().id && !firstLoad) return
       await show(target.model, target, saved)
+    },
+
+    openSystem: async (systemId) => {
+      const system = systemsKept().systems[systemId]
+      if (system === undefined) return
+      // The system remembers where its visitor was: the diagram last on show there, while it is still kept in this system.
+      const kept = diagramsKept()
+      const last = system.lastOpenedDiagramId === undefined ? undefined : kept.find((diagram) => diagram.id === system.lastOpenedDiagramId && diagram.systemId === systemId)
+      // Where that one has moved away or gone, the top of the system takes its place.
+      const target = last ?? kept.find((diagram) => diagram.id === system.rootDiagramId && diagram.systemId === systemId)
+      if (target === undefined) return
+      await current().open(target.id)
+    },
+
+    showBlockInParent: async (diagramId) => {
+      const saved = settled()
+      const child = saved.diagrams.find((diagram) => diagram.id === diagramId)
+      // A diagram at the top of its system has nothing above it to show.
+      const above = child !== undefined ? child.parent : null
+      if (above === null) return
+      const parent = saved.diagrams.find((diagram) => diagram.id === above.diagramId)
+      if (parent === undefined) return
+      await show(parent.model, parent, saved, { pick: above.blockId })
     },
 
     openFrom: async (blockId, options) => {
