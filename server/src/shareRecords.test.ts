@@ -274,6 +274,19 @@ describe('share records against a fake db', () => {
     expect(await store.get(id)).toBeNull()
   })
 
+  it('deleting a team link takes its watchers', async () => {
+    const store = shareRecords(aFakeDb())
+    const id = 'team-1'
+    await store.put(id, aShare({ mode: 'team', teamDomain: 'example.com' }))
+    await store.watch(id, { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1 })
+    await store.watch(id, { uid: 'user-3', email: 'reader@example.com', since: MADE, lastSeenVersion: 1 })
+
+    await store.deleteTeam(id)
+
+    expect(await store.watchers(id)).toEqual([])
+    expect((await store.watchingFor('user-2')).some((one) => one.id === id)).toBe(false)
+  })
+
   it('toData keeps version, note, summary and publishedAt on the link record', async () => {
     const store = shareRecords(aFakeDb())
     const id = 'team-1'

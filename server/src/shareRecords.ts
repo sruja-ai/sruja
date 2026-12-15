@@ -67,6 +67,10 @@ export function shareRecords(db: Firestore | ShareDb): ShareStore {
     const asked = await versionsAt(id).get()
     return asked.docs.map((one) => fromVersionData(one.data())).sort((a, b) => a.n - b.n)
   }
+  const readWatchers = async (id: string): Promise<Watcher[]> => {
+    const asked = await watchersAt(id).get()
+    return asked.docs.map((one) => fromWatcherData(one.data()))
+  }
   return {
     async get(id) {
       const kept = await at(id).get()
@@ -98,15 +102,19 @@ export function shareRecords(db: Firestore | ShareDb): ShareStore {
       })
     },
     async deleteTeam(id) {
-      // The history goes first, so the link never outlives its versions.
+      // The history goes first, so the link never outlives its versions. The watchers go with them: the TTL policy
+      // takes only the link doc, never a subcollection, and a watcher doc left behind would put its person back on a
+      // link that is made again under the same id.
       for (const one of await readVersions(id)) {
         await versionsAt(id).doc(String(one.n)).delete()
+      }
+      for (const one of await readWatchers(id)) {
+        await watchersAt(id).doc(one.uid).delete()
       }
       await at(id).delete()
     },
     async watchers(id) {
-      const asked = await watchersAt(id).get()
-      return asked.docs.map((one) => fromWatcherData(one.data()))
+      return readWatchers(id)
     },
     async watch(id, watcher) {
       const doc = watchersAt(id).doc(watcher.uid)
