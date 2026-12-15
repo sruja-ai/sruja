@@ -88,6 +88,14 @@ export const BESIDE_GAP = 100
 /** Space left between a block and the one placed below or above it. */
 export const ROW_GAP = 48
 
+/** The air kept round a place a new thing may take: the dots of a link and the badge of a block's questions live between the blocks, and a block that touches another has none of it. */
+export const CLEARANCE = 24
+
+/** The rectangle with `by` more air on every side of it. */
+function grown(rect: Rect, by: number): Rect {
+  return { x: rect.x - by, y: rect.y - by, w: rect.w + 2 * by, h: rect.h + 2 * by }
+}
+
 /**
  * A point where a thing of this size covers nothing, starting from `at`. When something is in the
  * way there, the nearest clear place is found below it and above it, each the usual room away
@@ -97,7 +105,7 @@ export const ROW_GAP = 48
 export function clearAt(model: Model, at: Point, size: { w: number; h: number }, beside?: string): Point {
   const placed = onCanvas(model)
   const home = placed.find((thing) => thing.id === beside)
-  const inTheWay = (y: number) => placed.filter((thing) => thing.id !== beside && !home?.within.has(thing.id) && shareCanvas({ x: at.x, y, ...size }, thing.rect))
+  const inTheWay = (y: number) => placed.filter((thing) => thing.id !== beside && !home?.within.has(thing.id) && shareCanvas(grown({ x: at.x, y, ...size }, CLEARANCE), thing.rect))
 
   // Each step goes clear of everything that was in the way, so the next step is always further on and this ends.
   let below = at.y

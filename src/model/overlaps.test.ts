@@ -177,6 +177,14 @@ describe('a clear spot for something new', () => {
     expect(clearAt(drawn([block('a'), block('b')], { a: '0,0', b: '0,-80' }), { x: 0, y: 0 }, size)).toEqual({ x: 0, y: row })
   })
 
+  // A block that touches the one beside it has no room between them for the dots of a link or the badge of its questions.
+  it('leaves air between the new thing and what stands beside it', () => {
+    // Touching the right edge of the block, with no gap of its own, is not a clear place.
+    expect(clearAt(drawn([block('a')], { a: '0,0' }), { x: 200, y: 0 }, size)).toEqual({ x: 200, y: 64 + ROW_GAP })
+    // Neither is a crack that nothing can be read in.
+    expect(clearAt(drawn([block('a')], { a: '0,0' }), { x: 200 + 8, y: 0 }, size)).toEqual({ x: 208, y: 64 + ROW_GAP })
+  })
+
   it('leaves the usual room between the new thing and what it goes below or above, however tall either is', () => {
     const tall = { w: 200, h: 120 }
     expect(clearAt(drawn([block('a')], { a: '0,0' }), { x: 0, y: 0 }, tall)).toEqual({ x: 0, y: 64 + ROW_GAP })
@@ -203,7 +211,7 @@ describe('a clear spot for something new', () => {
   it('makes room for the words of the block being placed', () => {
     // A block with a long name starts wider than the usual, so it clears more than a block with a short one.
     const pack: PackManifest = { ...core, id: 'wide', name: 'Wide', version: '1', palette: [{ ...core.palette[0]!, type: 'wideType', label: 'A block with a very long name' }] }
-    const m = drawn([block('svc'), block('far')], { svc: '40,60', far: '550,60' })
+    const m = drawn([block('svc'), block('far')], { svc: '40,60', far: '580,60' })
 
     expect(besideBlock(m, 'svc', 'database', [core])).toEqual({ x: 40 + 200 + BESIDE_GAP, y: 60 })
     expect(besideBlock(m, 'svc', 'wideType', [core, pack])).toEqual({ x: 40 + 200 + BESIDE_GAP, y: 60 + 64 + ROW_GAP })
@@ -220,8 +228,8 @@ describe('a clear spot for something new', () => {
   })
 
   it('takes the size of what is being placed, so a group clears more room than a block', () => {
-    // A group is 480 wide, so it reaches the block at x 500 that a block 200 wide would have missed.
-    const m = drawn([block('svc'), block('far')], { svc: '0,0', far: '500,0' })
+    // A group is 480 wide, so it reaches, with air to spare, a block at x 560 that a block 200 wide would have missed.
+    const m = drawn([block('svc'), block('far')], { svc: '0,0', far: '560,0' })
 
     expect(besideBlock(m, 'svc', 'database', [core])).toEqual({ x: 200 + BESIDE_GAP, y: 0 })
     expect(besideBlock(m, 'svc', 'group', [core])).toEqual({ x: 200 + BESIDE_GAP, y: 64 + ROW_GAP })
