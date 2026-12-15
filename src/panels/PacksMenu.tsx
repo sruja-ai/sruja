@@ -13,7 +13,7 @@ import { usePopover } from './popover.ts'
 
 /** What a diagram with no rule choices of its own is read against. Kept outside the component: a fresh array in the
    selector would differ from the last on every store call, and the menu would re-render forever. */
-const NO_RULES: string[] = []
+const NO_RULES: readonly string[] = []
 
 /**
  * The menu of packs: what each one adds, and a switch that turns it on or off for this diagram.
