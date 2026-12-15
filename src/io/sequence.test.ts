@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { sequenceSvgOf } from './sequence.ts'
+import { mermaidSequenceOf, sequenceSvgOf } from './sequence.ts'
+import { ordersBundle } from './example.ts'
+import { core } from '../packs/core/manifest.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import type { Model } from '../model/types.ts'
 
@@ -152,5 +154,52 @@ describe('the direction of an arrow', () => {
     const [ask, answer] = lines.map((line) => line.match(/x1="([\d.]+)" y1="[\d.]+" x2="([\d.]+)"/)!.slice(1, 3).map(Number) as [number, number])
     expect(ask![0]).toBeLessThan(ask![1])
     expect(answer![0]).toBeGreaterThan(answer![1])
+  })
+})
+
+describe('a cross-level sequence with diagram bands', () => {
+  it('draws a band over each diagram’s lifelines in SVG and box groups in Mermaid for "A checkout, all the way down"', () => {
+    const bundle = ordersBundle([core])
+    const api = bundle.others[0]!
+    const flow = bundle.model.flows!.find((f) => f.name === 'A checkout, all the way down')!
+    const diagrams = new Map([
+      [bundle.id, bundle.model],
+      [api.id, api.model],
+    ])
+    const scope = { homeId: bundle.id, diagrams }
+    const multiNames = {
+      block: (id: string, diagramId?: string) => diagrams.get(diagramId ?? bundle.id)?.nodes.find((n) => n.id === id)?.name ?? id,
+      diagram: (id: string) => (id === bundle.id ? bundle.name : id === api.id ? api.name : id),
+    }
+
+    const svg = sequenceSvgOf(bundle.model, flow, { look: 'light', scale: 1, names: multiNames, scope }, COLOURS)
+    expect(svg).toContain('class="seq-band"')
+    expect(svg).toContain('Orders system example')
+    expect(svg).toContain('Orders API, inside')
+    expect(svg).toContain('Checkout handler')
+    expect(svg).toContain('Order writer')
+
+    const mmd = mermaidSequenceOf(bundle.model, flow, multiNames, scope)
+    expect(mmd).toContain('box transparent Orders system example')
+    expect(mmd).toContain('box transparent Orders API, inside')
+  })
+
+  it('never reads a colour word at the front of a diagram name as the box colour', () => {
+    const bundle = ordersBundle([core])
+    const api = bundle.others[0]!
+    const flow = bundle.model.flows!.find((f) => f.name === 'A checkout, all the way down')!
+    const diagrams = new Map([
+      [bundle.id, bundle.model],
+      [api.id, api.model],
+    ])
+    const scope = { homeId: bundle.id, diagrams }
+    const redNames = {
+      block: (id: string, diagramId?: string) => diagrams.get(diagramId ?? bundle.id)?.nodes.find((n) => n.id === id)?.name ?? id,
+      diagram: (id: string) => (id === bundle.id ? 'Red team services' : id === api.id ? api.name : id),
+    }
+
+    const mmd = mermaidSequenceOf(bundle.model, flow, redNames, scope)
+    expect(mmd).toContain('box transparent Red team services')
+    expect(mmd).not.toMatch(/^box Red /m)
   })
 })

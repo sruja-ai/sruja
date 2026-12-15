@@ -65,6 +65,10 @@ export type DiagramState = {
   setDismissalNote: (key: string, note: string) => void
   /** The level the diagram is drawn at, from C4 (spec 12). None of them: it is taken away. */
   setLevel: (level: DiagramLevel | undefined) => void
+  /** Marks the open diagram as checked by `by` today (or at `at`). */
+  markChecked: (by: string, at?: string) => void
+  /** Turns an optional rule (off by default) on or off for this diagram. */
+  setRuleEnabled: (ruleId: string, on: boolean) => void
   addComment: (target: string, author: string, text: string, at?: string) => void
   /** Lays the drawing out when the person asks for it (spec 09). One undo step. With a selection, only what is selected is laid out. */
   tidy: (direction: TidyDirection, only?: readonly string[]) => Promise<void>
@@ -231,6 +235,24 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     setDismissed: (key, dismissed) => change((model) => ops.setDismissed(model, key, dismissed)),
     setDismissalNote: (key, note) => change((model) => ops.setDismissalNote(model, key, note)),
     setLevel: (level) => change((model) => ops.setLevel(model, level)),
+    markChecked: (by, at = new Date().toISOString().slice(0, 10)) =>
+      change((model) => {
+        const who = by.trim()
+        if (who === '') return model
+        return { ...model, checked: { by: who, at } }
+      }),
+    setRuleEnabled: (ruleId, on) =>
+      change((model) => {
+        const current = new Set(model.enabledRules ?? [])
+        if (on) current.add(ruleId)
+        else current.delete(ruleId)
+        const nextList = [...current]
+        if (nextList.length === 0) {
+          const { enabledRules: _gone, ...rest } = model
+          return rest
+        }
+        return { ...model, enabledRules: nextList }
+      }),
     addComment: (target, author, text, at) => change((model) => ops.addComment(model, target, author, text, at)),
     tidy: async (direction, only) => {
       // The places are laid over the drawing as it is by the time the library answers, so nothing

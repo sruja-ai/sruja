@@ -343,9 +343,10 @@ export function recordedStepIn(homeModel: Pick<Model, 'flows'>, flow: Flow, targ
  * The step to add when the marker of a block is clicked while recording: the flow goes into the
  * diagram that block opens. The caption is a draft in the name of the block, to be rewritten.
  */
-export function intoStep(model: Pick<Model, 'nodes'>, blockId: string): Omit<Step, 'id'> {
+export function intoStep(model: Pick<Model, 'nodes'>, blockId: string, diagramId?: string): Omit<Step, 'id'> {
   const name = model.nodes.find((node) => node.id === blockId)?.name ?? blockId
-  return { type: 'process', caption: `Inside ${name}.`, nodes: [blockId], into: true }
+  const base: Omit<Step, 'id'> = { type: 'process', caption: `Inside ${name}.`, nodes: [blockId], into: true }
+  return diagramId === undefined ? base : { ...base, diagram: diagramId }
 }
 
 /**

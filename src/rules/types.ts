@@ -63,6 +63,8 @@ type RuleBase = {
    * implements it, a line inside one process, and a block that only stands in for one drawn in full elsewhere.
    */
   inside?: true
+  /** Off by default; only runs when switched on in `model.enabledRules` via the Packs menu (spec 19, N.5). */
+  defaultOff?: true
 }
 
 /** A rule written as code, for logic a condition cannot express. It lives in the pack's folder. */

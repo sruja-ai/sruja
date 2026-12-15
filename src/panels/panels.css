@@ -1243,6 +1243,19 @@ select.text-input {
   gap: var(--space-12);
 }
 
+.flows__visit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-10);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-s);
+  background: var(--accent-soft);
+  font-size: var(--text-s);
+  color: var(--ink-900);
+}
+
 .flows__list {
   list-style: none;
   margin: 0;
@@ -3176,4 +3189,114 @@ select.text-input {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+}
+
+.form__about-field {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-6);
+}
+
+.form__about-field > .field {
+  flex: 1;
+  min-width: 0;
+}
+
+.form__about-link {
+  flex: none;
+  margin-bottom: var(--space-2);
+}
+
+.map-panel__filter {
+  margin-bottom: var(--space-6);
+}
+
+.map-tree__row.is-stale .map-tree__name,
+.map-tree__row.is-stale .map-tree__icon {
+  color: var(--warn);
+}
+
+.map-tree__stale {
+  flex: none;
+  padding: 0 var(--space-6);
+  border-radius: var(--radius-pill);
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.form__checked-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin-top: var(--space-6);
+}
+
+.form__checked-row > .text-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.popover__checked {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  margin: 0 0 var(--space-8);
+  font-size: var(--text-s);
+  color: var(--ink-500);
+}
+
+.popover__checked.is-stale {
+  color: var(--warn);
+}
+
+.packs__optional {
+  margin-top: var(--space-12);
+  padding-top: var(--space-10);
+  border-top: 1px solid var(--line);
+}
+
+.packs__heading {
+  margin: 0 0 var(--space-8);
+  font-size: var(--text-s);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-700);
+}
+
+.compare__deployed,
+.compare__diffs,
+.describe__file {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+
+.compare__file-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.compare__diff-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.compare__diff-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: var(--space-6) var(--space-8);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel-quiet);
+  font-size: var(--text-s);
 }

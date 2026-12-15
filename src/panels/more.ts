@@ -13,6 +13,7 @@ export type MoreAction =
   | 'examples'
   | 'challenges'
   | 'compare'
+  | 'compare-deployed'
   | 'tidy'
   | 'describe'
   | 'custom-blocks'
@@ -117,6 +118,7 @@ export function moreItems(view: MoreView): MoreSection[] {
       advanced: true,
       items: [
         { label: 'Compare designs', action: 'compare', hint: 'What a change settles, keeps and adds' },
+        { label: 'Compare with what is deployed…', action: 'compare-deployed', hint: 'Check docker-compose, Kubernetes or Terraform against this diagram' },
         { label: 'Custom blocks', action: 'custom-blocks', hint: 'Block types this drawing defines' },
         { label: 'Check against a policy', action: 'policy', hint: 'Questions from a policy, and what it does not reach' },
         { label: 'Challenges', action: 'challenges', hint: 'Fix a small design until every goal is met' },
@@ -159,7 +161,12 @@ export function carryOut(action: MoreAction): void {
     return
   }
   if (action === 'compare') {
-    ui.setComparing(true)
+    ui.setComparing(true, 'diagrams')
+    ui.setMorePage(null)
+    return
+  }
+  if (action === 'compare-deployed') {
+    ui.setComparing(true, 'deployed')
     ui.setMorePage(null)
     return
   }

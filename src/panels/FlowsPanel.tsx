@@ -1,14 +1,14 @@
-import { ArrowDown, ArrowUp, Circle, Copy, GitBranch, Play, Plus, Rows3, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Circle, Copy, CornerUpLeft, GitBranch, Play, Plus, Rows3, Trash2, X } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
 import { OpensIcon } from '../canvas/icons.tsx'
-import { flowsOf, STEP_TYPES, stepsOf, whatIfStep } from '../model/flows.ts'
+import { addVariant as appendVariant, duplicateFlow as cloneFlow, flowsOf, moveStep as shiftStep, removeFlow as dropFlow, removeStep as dropStep, renameFlow as titleFlow, STEP_TYPES, stepsOf, updateStep as patchStep, whatIfStep } from '../model/flows.ts'
 import type { WhatIfPreset } from '../model/flows.ts'
 import type { DiagramSummary } from '../io/storage.ts'
 import type { Flow, Model, Step, StepType } from '../model/types.ts'
 import { throughBlock } from '../model/playback.ts'
-import { openFlowOf, present } from '../state/playback.ts'
-import { useDiagrams } from '../state/diagrams.ts'
+import { openFlowOf, present, recordBackUp, recordDraftStep, recordingHomeModel, stopRecording, updateRecordingHomeModel } from '../state/playback.ts'
+import { diagramsKept, useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { IconButton } from './IconButton.tsx'
@@ -38,12 +38,27 @@ const kindOptions = STEP_TYPES.map((type) => (
 ))
 
 export function FlowsPanel() {
-  const model = useDiagram((state) => state.model)
-  const flows = useMemo(() => flowsOf(model), [model])
+  const liveModel = useDiagram((state) => state.model)
+  const openId = useDiagrams((state) => state.id)
+  const diagramName = useDiagrams((state) => state.name)
+  const listing = useDiagrams((state) => state.listing)
   const flowId = useUi((state) => state.flowId)
   const recording = useUi((state) => state.recording)
+  const recordingContext = useUi((state) => state.recordingContext)
+
+  // The same test the recording code applies (recordingHomeModel), so the two never disagree about
+  // where an edit goes: the scenario at home is edited only while this diagram sits away from it and
+  // the home one is still kept in this browser.
+  const away = recording && recordingContext !== null && recordingHomeModel().away
+  const kept = useMemo(() => diagramsKept(), [listing, liveModel, openId])
+  const model = useMemo(() => {
+    if (!away) return liveModel
+    return kept.find((own) => own.id === recordingContext?.homeId)?.model ?? liveModel
+  }, [away, liveModel, kept, recordingContext])
+
+  const flows = useMemo(() => flowsOf(model), [model])
   // The flow named is the one open. When it is gone, the first one is, here as on the canvas and while recording.
-  const open = openFlowOf(model, flowId)
+  const open = openFlowOf(model, away ? recordingContext.flowId : flowId)
 
   // A new scenario starts recording at once: the next thing to do is click blocks.
   const add = () => {
@@ -54,6 +69,17 @@ export function FlowsPanel() {
 
   return (
     <div className="flows">
+      {away && (
+        <div className="flows__visit" role="status">
+          <span>
+            Recording inside <strong>{diagramName}</strong>
+          </span>
+          <button type="button" className="button" onClick={() => void recordBackUp()}>
+            <CornerUpLeft size={14} aria-hidden="true" />
+            Back up
+          </button>
+        </div>
+      )}
       {flows.length === 0 ? (
         <div className="empty-state">
           <h2 className="empty-state__title">No scenario yet</h2>
@@ -67,26 +93,30 @@ export function FlowsPanel() {
         </div>
       ) : (
         <>
-          <ul className="flows__list" aria-label="Scenarios">
-            {flows.map((flow) => (
-              <li key={flow.id}>
-                <button
-                  type="button"
-                  className={flow.id === open?.id ? 'flows__pick is-active' : 'flows__pick'}
-                  aria-pressed={flow.id === open?.id}
-                  onClick={() => useUi.getState().setFlow(flow.id)}
-                >
-                  <span className="flows__pick-name">{flow.name}</span>
-                  <span className="flows__pick-detail">{detailOf(model, flow)}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          <button type="button" className="button flows__add" onClick={add}>
-            <Plus size={14} aria-hidden="true" />
-            Record a new scenario
-          </button>
-          {open && <FlowEditor key={open.id} flow={open} model={model} recording={recording} />}
+          {!away && (
+            <>
+              <ul className="flows__list" aria-label="Scenarios">
+                {flows.map((flow) => (
+                  <li key={flow.id}>
+                    <button
+                      type="button"
+                      className={flow.id === open?.id ? 'flows__pick is-active' : 'flows__pick'}
+                      aria-pressed={flow.id === open?.id}
+                      onClick={() => useUi.getState().setFlow(flow.id)}
+                    >
+                      <span className="flows__pick-name">{flow.name}</span>
+                      <span className="flows__pick-detail">{detailOf(model, flow)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <button type="button" className="button flows__add" onClick={add}>
+                <Plus size={14} aria-hidden="true" />
+                Record a new scenario
+              </button>
+            </>
+          )}
+          {open && <FlowEditor key={open.id} flow={open} model={model} recording={recording} away={away} kept={kept} openId={openId} liveModel={liveModel} />}
         </>
       )}
     </div>
@@ -131,8 +161,50 @@ function targetOf(nameOf: (id: string) => string, model: Model, step: Step): str
   return parts.join(' · ') || 'Marks nothing on the canvas yet'
 }
 
+type FlowMutator = {
+  renameFlow: (id: string, name: string) => void
+  duplicateFlow: (id: string) => void
+  removeFlow: (id: string) => void
+  addVariant: (id: string, branchAfter?: string) => string
+  updateStep: (flowId: string, stepId: string, patch: Partial<Step>) => void
+  removeStep: (flowId: string, stepId: string) => void
+  moveStep: (flowId: string, stepId: string, by: -1 | 1) => void
+}
+
+function mutatorFor(away: boolean): FlowMutator {
+  if (!away) return useDiagram.getState()
+  return {
+    renameFlow: (id, name) => void updateRecordingHomeModel((m) => titleFlow(m, id, name)),
+    duplicateFlow: (id) => void updateRecordingHomeModel((m) => cloneFlow(m, id)),
+    removeFlow: (id) => void updateRecordingHomeModel((m) => dropFlow(m, id)),
+    addVariant: (id, branchAfter) => {
+      const next = updateRecordingHomeModel((m) => appendVariant(m, id, branchAfter))
+      return next?.flows?.at(-1)?.id ?? id
+    },
+    updateStep: (flowId, stepId, patch) => void updateRecordingHomeModel((m) => patchStep(m, flowId, stepId, patch)),
+    removeStep: (flowId, stepId) => void updateRecordingHomeModel((m) => dropStep(m, flowId, stepId)),
+    moveStep: (flowId, stepId, by) => void updateRecordingHomeModel((m) => shiftStep(m, flowId, stepId, by)),
+  }
+}
+
 /** The one scenario open: its name, what can be done with it, and its steps. */
-function FlowEditor({ flow, model, recording }: { flow: Flow; model: Model; recording: boolean }) {
+function FlowEditor({
+  flow,
+  model,
+  recording,
+  away,
+  kept,
+  openId,
+  liveModel,
+}: {
+  flow: Flow
+  model: Model
+  recording: boolean
+  away: boolean
+  kept: readonly { id: string; name: string; model: Model }[]
+  openId: string
+  liveModel: Model
+}) {
   // The name is typed here and saved when the typing is done, so one renaming is one undo step.
   const [draft, setDraft] = useState(flow.name)
   const [followed, setFollowed] = useState(flow.name)
@@ -143,10 +215,10 @@ function FlowEditor({ flow, model, recording }: { flow: Flow; model: Model; reco
   }
   const stepId = useUi((state) => state.stepId)
   const steps = useMemo(() => stepsOf(model, flow), [model, flow])
-  const nameOf = nameOfIn(model)
   const base = flow.base === undefined ? undefined : flowsOf(model).find((own) => own.id === flow.base)
   const own = new Set(flow.steps.map((step) => step.id))
-  const { renameFlow, duplicateFlow, removeFlow, addVariant } = useDiagram.getState()
+  const actions = mutatorFor(away)
+  const { renameFlow, duplicateFlow, removeFlow, addVariant } = actions
 
   const saveName = () => {
     const next = draft.trim()
@@ -174,26 +246,30 @@ function FlowEditor({ flow, model, recording }: { flow: Flow; model: Model; reco
           <IconButton
             label={recording ? 'Stop recording' : 'Record: click blocks on the canvas, in order, to add steps'}
             pressed={recording}
-            onClick={() => useUi.getState().setRecording(!recording)}
+            onClick={() => (recording ? void stopRecording() : useUi.getState().setRecording(true))}
           >
             <Circle size={16} fill={recording ? 'currentColor' : 'none'} />
           </IconButton>
-          <IconButton label="Present this scenario" disabled={steps.length === 0} onClick={() => present(flow.id)}>
-            <Play size={16} />
-          </IconButton>
-          {/* The sequence is read from the steps each time the sheet opens, so it cannot disagree with them (spec 12). */}
-          <IconButton label="Show as a sequence" disabled={steps.length === 0} onClick={() => useUi.getState().setSequencing(true)}>
-            <Rows3 size={16} />
-          </IconButton>
-          <IconButton label="Make a variant: the same steps, then a different ending" onClick={branch}>
-            <GitBranch size={16} />
-          </IconButton>
-          <IconButton label="Make a copy of this scenario" onClick={() => duplicateFlow(flow.id)}>
-            <Copy size={16} />
-          </IconButton>
-          <IconButton label="Delete this scenario. The diagram is not changed." onClick={() => removeFlow(flow.id)}>
-            <Trash2 size={16} />
-          </IconButton>
+          {!away && (
+            <>
+              <IconButton label="Present this scenario" disabled={steps.length === 0} onClick={() => present(flow.id)}>
+                <Play size={16} />
+              </IconButton>
+              {/* The sequence is read from the steps each time the sheet opens, so it cannot disagree with them (spec 12). */}
+              <IconButton label="Show as a sequence" disabled={steps.length === 0} onClick={() => useUi.getState().setSequencing(true)}>
+                <Rows3 size={16} />
+              </IconButton>
+              <IconButton label="Make a variant: the same steps, then a different ending" onClick={branch}>
+                <GitBranch size={16} />
+              </IconButton>
+              <IconButton label="Make a copy of this scenario" onClick={() => duplicateFlow(flow.id)}>
+                <Copy size={16} />
+              </IconButton>
+              <IconButton label="Delete this scenario. The diagram is not changed." onClick={() => removeFlow(flow.id)}>
+                <Trash2 size={16} />
+              </IconButton>
+            </>
+          )}
         </span>
       </div>
 
@@ -220,20 +296,27 @@ function FlowEditor({ flow, model, recording }: { flow: Flow; model: Model; reco
         )
       ) : (
         <ol className="flows__steps">
-          {steps.map((step, index) => (
-            <StepRow
-              key={step.id}
-              flowId={flow.id}
-              model={model}
-              nameOf={nameOf}
-              step={step}
-              index={index}
-              first={index === 0}
-              last={index === steps.length - 1}
-              shared={!own.has(step.id)}
-              chosen={stepId === step.id}
-            />
-          ))}
+          {steps.map((step, index) => {
+            const targetDiagram = step.diagram === undefined ? undefined : step.diagram === openId ? { id: openId, name: kept.find((d) => d.id === openId)?.name ?? 'This diagram', model: liveModel } : kept.find((d) => d.id === step.diagram)
+            const stepModel = targetDiagram?.model ?? model
+            const stepNameOf = nameOfIn(stepModel)
+            return (
+              <StepRow
+                key={step.id}
+                flowId={flow.id}
+                model={stepModel}
+                nameOf={stepNameOf}
+                step={step}
+                diagramLabel={step.diagram === undefined ? undefined : targetDiagram?.name ?? 'Diagram removed'}
+                index={index}
+                first={index === 0}
+                last={index === steps.length - 1}
+                shared={!own.has(step.id)}
+                chosen={stepId === step.id}
+                actions={actions}
+              />
+            )
+          })}
         </ol>
       )}
       {/* A variant with nothing of its own yet says so under the steps it shares, with ways to go on. */}
@@ -261,7 +344,11 @@ function Otherwise({ model, base, flowId, lastShared }: { model: Model; base: Fl
     const step = whatIfStep(model, lastShared, preset, packs)
     return step ? [{ preset, label, step }] : []
   })
-  const addDraft = (step: Omit<Step, 'id'>) => useUi.getState().setStep(useDiagram.getState().addStep(flowId, step))
+  // The draft goes to the scenario where it lives: while recording inside a child diagram, that is the model at home.
+  const addDraft = (step: Omit<Step, 'id'>) => {
+    const id = recordDraftStep(flowId, step)
+    if (id !== null) useUi.getState().setStep(id)
+  }
 
   return (
     <div className="empty-state flows__empty">
@@ -286,17 +373,19 @@ type StepRowProps = {
   model: Model
   nameOf: (id: string) => string
   step: Step
+  diagramLabel?: string
   index: number
   first: boolean
   last: boolean
   /** True for a step that belongs to the flow this one varies: it is edited there. */
   shared: boolean
   chosen: boolean
+  actions: FlowMutator
 }
 
 /** One step: its place, its kind, its caption, and what it marks on the canvas. Chosen, it also shows what can be changed. The caption has a line of its own, so that there is room to write in it. */
-function StepRow({ flowId, model, nameOf, step, index, first, last, shared, chosen }: StepRowProps) {
-  const { updateStep, removeStep, moveStep, addVariant } = useDiagram.getState()
+function StepRow({ flowId, model, nameOf, step, diagramLabel, index, first, last, shared, chosen, actions }: StepRowProps) {
+  const { updateStep, removeStep, moveStep, addVariant } = actions
   const change = (patch: Partial<Step>) => updateStep(flowId, step.id, patch)
   // The diagram this step could go into: the one opened by the first block it lights that opens any.
   const listing = useDiagrams((state) => state.listing)
@@ -350,6 +439,8 @@ function StepRow({ flowId, model, nameOf, step, index, first, last, shared, chos
       </div>
       <div className="flows__line flows__line--target">
         <span className="flows__target">{targetOf(nameOf, model, step)}</span>
+        {diagramLabel && <span className="flows__target">· in {diagramLabel}</span>}
+        {step.out && <span className="flows__target">· backs up</span>}
         {step.parallel?.length ? <span className="flows__target">· {step.parallel.length} more at the same time</span> : null}
         {(opened || step.into === true) && !shared && (
           // The step can go into the diagram a block it lights opens. The step after it is back in this diagram. One marked
@@ -375,7 +466,7 @@ function StepRow({ flowId, model, nameOf, step, index, first, last, shared, chos
         )}
       </div>
 
-      {chosen && !shared && <StepDetails flowId={flowId} model={model} nameOf={nameOf} step={step} />}
+      {chosen && !shared && <StepDetails flowId={flowId} model={model} nameOf={nameOf} step={step} actions={actions} />}
       {chosen && (
         <div className="flows__line">
           <button type="button" className="button flows__branch" onClick={() => useUi.getState().setFlow(addVariant(flowId, step.id))}>
@@ -398,8 +489,8 @@ function openedBy(model: Model, listing: readonly DiagramSummary[], step: Step):
 }
 
 /** What a chosen step can have changed: who acts, which connection it takes, and which blocks it marks. */
-function StepDetails({ flowId, model, nameOf, step }: { flowId: string; model: Model; nameOf: (id: string) => string; step: Step }) {
-  const { updateStep, removeStep } = useDiagram.getState()
+function StepDetails({ flowId, model, nameOf, step, actions }: { flowId: string; model: Model; nameOf: (id: string) => string; step: Step; actions: FlowMutator }) {
+  const { updateStep, removeStep } = actions
   const change = (patch: Partial<Step>) => updateStep(flowId, step.id, patch)
   // A list left with nothing in it goes altogether.
   const list = (key: 'nodes' | 'failedNodes', ids: readonly string[]) => change({ [key]: ids.length === 0 ? undefined : [...ids] })

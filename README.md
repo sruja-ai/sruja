@@ -121,7 +121,11 @@ Ten rows for the first ten minutes: draw something, and read what the review ask
 | Walk an audience through the diagram | The Flows tab on the right: Record a scenario, then click blocks on the canvas in the order things happen. Each click becomes a step with a line to edit. Hold Shift for a step that happens at the same time as the last. |
 | Show what happens when a step goes wrong | Choose a step and press "What if something goes wrong from here?". The new scenario plays the same steps up to there, then its own: record them, or start from "The call times out" or "The block it reaches is down". |
 | Present | The play button in the top bar, the one on the canvas, or Ctrl/Cmd+Enter. The screen fills with the diagram and a caption bar: click, Space or → goes on, ← goes back, the marks along the bottom jump to a step, and Esc leaves. F stops the view following each step. While presenting, no message and no question count is on show; what was unread is there again afterwards, and the view is as it was before the talk. |
-| Go into another diagram while presenting | In the Flows tab, a step that lights a block with a marker has "Go into “…”" under it: the talk closes in on the block, shows that diagram, and comes back on the next step. Or click a marker while recording, or during the talk. To come back sooner, use Next or Back, the bar's button, or the marker of a block that opens the diagram you came from. |
+| Go into another diagram while presenting | In the Flows tab, a step that lights a block with a marker has "Go into “…”" under it: the talk closes in on the block, shows that diagram, and comes back on the next step (up to three levels deep). While recording, click a block's marker to record steps inside its diagram, and press **Back up** in the Flows tab to end the visit. Or click a marker during the talk; use Next or Back, the bar's button, or the marker of a block that opens the diagram you came from to return. |
+| Navigate the whole system | Open the **Map** tab (`Shift+M`) in the left panel to see the system as a tree, filter by owner, or spot diagrams unchecked for 90+ days in amber. Press `Ctrl/Cmd+K` to search blocks across every diagram, use the browser's Back/Forward (`Alt+←/→`) or `Shift+U` to move between levels, rest on a marker to peek beneath, or choose **Copy link to here** from a block's right-click menu. |
+| Record ownership and operational links | Select any block and open **About** in the inspector for Owner, Repository, Docs, API, Dashboard and Runbook. Empty fields store nothing, links open in a new tab, and none appear in exported pictures. Switch on "Who owns this service?" under **Packs** if you want the review to ask about missing owners. |
+| Mark a diagram as checked | In the **Diagrams** menu or in the inspector when nothing is selected, press **Mark as checked** to record who checked the diagram and when. |
+| Compare or start from what is deployed | Choose **More → Advanced → Compare with what is deployed…** (or the **From deployed file** tab in **Describe a system**) and pick a `docker-compose.yml`, Kubernetes manifest, or `terraform show -json` file. Everything is read in the browser and nothing changes until you accept a difference. |
 | Use the layers a pack brings | The Layers tab offers them in one click while that pack is on and the diagram lacks them, such as "Add 6 layers from GCP data lake". |
 
 Everything is saved in the browser as you work. A reload brings back the open diagram, its view, the
@@ -188,7 +192,7 @@ Blocks, properties and rules all come from packs. Six ship with the app.
 
 | Pack | What it adds |
 | --- | --- |
-| **Core cloud backend** | Always on. User, client app, service, job, database, file store, cache, CDN, queue, event log, load balancer, API gateway, external system, identity provider and software system, their properties, and thirty-four rules. |
+| **Core cloud backend** | Always on. User, client app, service, job, database, file store, cache, CDN, queue, event log, load balancer, API gateway, external system, identity provider and software system, their properties, and thirty-five rules. |
 | **Healthcare and DPDP compliance** | Two blocks (patient record store, model or analytics), properties about personal data on every block and connection, and ten rules. Switch it on under **Packs**. |
 | **GCP data lake** | 24 blocks in seven categories, six layers, a starter with three zones, likely-next suggestions, six questions and a sample diagram with five scenarios. Design prompts only: switch it on under **Packs**. |
 | **Component design** | The inside of one program: five blocks (component, interface, adapter, domain model, in-memory state), four layers, likely-next suggestions, six questions and a sample diagram. A service opens the diagram of its parts. Switch it on under **Packs**. |
@@ -205,7 +209,7 @@ How to write a pack is in [docs/packs.md](docs/packs.md), with the guidance-only
 
 ### What the core pack asks
 
-Forty-three questions, from thirty-four rules, and nine of them are new on 14 December. Seven of the rules are each asked at two strengths, and one at three. Each is
+Forty-four questions, from thirty-five rules, and nine of them are new on 14 December. Seven of the rules are each asked at two strengths, and one at three. Each is
 asked only where its condition holds, and each stops when the design says otherwise.
 A cache, a queue or a job that nothing is joined to is asked nothing.
 
@@ -254,6 +258,7 @@ A cache, a queue or a job that nothing is joined to is asked nothing.
 | High | How does one tenant’s data stay apart from another’s? | A store drawn for many tenants, written by more than one service. |
 | Consider | Is this store for one tenant or many? | A store that more than one service writes to, where the tenancy is not said. |
 | Consider | How much data does this hold over time? | A store that a block with a decided rate writes to, where the size is not said. |
+| Consider | Who owns this service? | Off by default (switch on in Packs). A service, job or data store with no owner under About. |
 
 The question about hanging is not asked of a line that starts at a person, a client app, a load
 balancer or a system run by someone else: nothing of the system waits behind them. The one about a
@@ -283,7 +288,7 @@ src/
   model/     The diagram as plain JSON: its types, defaults, schema, validation, and the operations that change a diagram.
   rules/     The rule engine: what a rule and a finding are, and how a condition is evaluated. No rule lives here.
   packs/     Everything that can differ between domains.
-    core/             The built-in pack: the common blocks of a system, the software system, the group, the note, their properties, and its thirty-four rules, one file each.
+    core/             The built-in pack: the common blocks of a system, the software system, the group, the note, their properties, and its thirty-five rules, one file each.
     aws/              The AWS pack: sixteen services, each named as Amazon's documentation names it, with the page beside it, and a sample diagram.
     azure/            The Azure pack: sixteen services, each named as Microsoft's documentation names it, with the page beside it, and a sample diagram.
     healthcareIndia/  The healthcare pack, and its tests.

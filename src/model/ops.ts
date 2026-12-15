@@ -9,7 +9,8 @@ import { isNote } from './notes.ts'
 import type { DiagramLevel } from './levels.ts'
 import { coreRef, defaultConnectionProps, defaultProps, idPrefix, nextId, targetOf, uniqueName } from './defaults.ts'
 import type { PaletteEntry } from '../packs/types.ts'
-import type { Comment, LineStyle, Model, ModelEdge, ModelNode, PackRef, Props, StandInRef } from './types.ts'
+import { cleanAbout } from './about.ts'
+import type { BlockAbout, Comment, LineStyle, Model, ModelEdge, ModelNode, PackRef, Props, StandInRef } from './types.ts'
 
 export type Point = { x: number; y: number }
 
@@ -91,7 +92,16 @@ function carriesOnly(props: Props, expected: Props): boolean {
  * What can be changed on a block. `props` is merged into the properties already there, and the
  * properties in `removeProps` are taken away, as if they had never been stored.
  */
-export type BlockPatch = { name?: string; notes?: string; props?: Props; removeProps?: readonly string[]; locked?: boolean; opens?: string | null; standIn?: boolean | StandInRef }
+export type BlockPatch = {
+  name?: string
+  notes?: string
+  props?: Props
+  removeProps?: readonly string[]
+  locked?: boolean
+  opens?: string | null
+  standIn?: boolean | StandInRef
+  about?: BlockAbout
+}
 
 export function updateBlock(model: Model, id: string, patch: BlockPatch): Model {
   return { ...model, nodes: model.nodes.map((node) => (node.id === id ? patched(node, patch) : node)) }
@@ -112,6 +122,11 @@ function patched(node: ModelNode, patch: BlockPatch): ModelNode {
   if (patch.standIn === true) next.standIn = true
   else if (patch.standIn === false) delete next.standIn
   else if (typeof patch.standIn === 'object' && patch.standIn !== null) next.standIn = { ...patch.standIn }
+  if (patch.about !== undefined) {
+    const cleaned = cleanAbout({ ...node.about, ...patch.about })
+    if (cleaned) next.about = cleaned
+    else delete next.about
+  }
   return next
 }
 

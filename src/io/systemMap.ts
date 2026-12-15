@@ -2,7 +2,8 @@ import { mergeFindings, runRules } from '../rules/engine.ts'
 import type { PackManifest } from '../packs/types.ts'
 import type { StoredDiagram } from './storage.ts'
 import type { DiagramLevel } from '../model/levels.ts'
-import type { Model } from '../model/types.ts'
+import { isCheckedStale } from '../model/checked.ts'
+import type { DiagramChecked, Model } from '../model/types.ts'
 
 /*
  * The system map (spec 19, N.2). A system is the diagram at the top — the one no other diagram
@@ -22,6 +23,10 @@ export type MapRow = {
   shared: boolean
   /** How many levels lie below this one, following `opens`. */
   depthBelow: number
+  /** When the diagram was last marked as checked, if recorded. */
+  checked?: DiagramChecked
+  /** True when the diagram has a checked record older than 90 days (spec 19, N.5). */
+  stale?: boolean
   children: MapRow[]
 }
 
@@ -32,8 +37,8 @@ export type SystemMap = {
   unlinked: MapRow[]
 }
 
-/** What a map row needs of a diagram: its name, its C4 level and how many open questions it asks. */
-export type RowFacts = { name: string; level: DiagramLevel | undefined; questions: number }
+/** What a map row needs of a diagram: its name, its C4 level, how many open questions it asks, and its checked status. */
+export type RowFacts = { name: string; level: DiagramLevel | undefined; questions: number; checked?: DiagramChecked; stale?: boolean }
 
 /**
  * Builds the map around the diagram on show. `facts` says what each diagram is called, its C4
@@ -152,15 +157,27 @@ export function openQuestionsOf(model: Model, packs: readonly PackManifest[], ca
 
 /** The facts a map row shows, worked out from one diagram. */
 export function factsOf(diagram: StoredDiagram, packsOf: (model: Model) => readonly PackManifest[], live = false): RowFacts {
+  const checked = diagram.model.checked
   return {
     name: diagram.name,
     level: diagram.model.level,
     questions: openQuestionsOf(diagram.model, packsOf(diagram.model), live ? undefined : `${diagram.id}@${diagram.savedAt}`),
+    ...(checked ? { checked, stale: isCheckedStale(checked) } : {}),
   }
 }
 
 function leafRow(diagram: StoredDiagram, said: RowFacts): MapRow {
-  return { id: diagram.id, name: said.name, level: said.level, questions: said.questions, shared: false, depthBelow: 0, children: [] }
+  return {
+    id: diagram.id,
+    name: said.name,
+    level: said.level,
+    questions: said.questions,
+    shared: false,
+    depthBelow: 0,
+    ...(said.checked ? { checked: said.checked } : {}),
+    ...(said.stale ? { stale: true } : {}),
+    children: [],
+  }
 }
 
 function branch(id: string, byId: ReadonlyMap<string, StoredDiagram>, facts: (diagram: StoredDiagram) => RowFacts, seen: Set<string>, depth: number, shared: boolean): MapRow {
@@ -175,7 +192,17 @@ function branch(id: string, byId: ReadonlyMap<string, StoredDiagram>, facts: (di
   const children = [...opened].map((childId) => branch(childId, byId, facts, seen, depth + 1, false))
   seen.delete(id)
   const depthBelow = children.length === 0 ? 0 : 1 + Math.max(...children.map((child) => child.depthBelow))
-  return { id: diagram.id, name: said.name, level: said.level, questions: said.questions, shared, depthBelow, children }
+  return {
+    id: diagram.id,
+    name: said.name,
+    level: said.level,
+    questions: said.questions,
+    shared,
+    depthBelow,
+    ...(said.checked ? { checked: said.checked } : {}),
+    ...(said.stale ? { stale: true } : {}),
+    children,
+  }
 }
 
 function collectIds(row: MapRow): string[] {

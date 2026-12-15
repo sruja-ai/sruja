@@ -1,0 +1,144 @@
+import { describe, expect, it } from 'vitest'
+import { readKubernetes } from './k8s.ts'
+import { readDeployedFile } from './readDeployed.ts'
+
+const K8S_YAML = `
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: orders-ingress
+spec:
+  rules:
+    - host: api.orders.example
+      http:
+        paths:
+          - path: /
+            backend:
+              service:
+                name: orders-svc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: orders-svc
+spec:
+  type: LoadBalancer
+  selector:
+    app: orders-api
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders-api
+spec:
+  replicas: 4
+  template:
+    metadata:
+      labels:
+        app: orders-api
+    spec:
+      containers:
+        - name: api
+          image: ghcr.io/org/orders-api:1.2.0
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: orders-db
+spec:
+  replicas: 2
+  template:
+    metadata:
+      labels:
+        app: orders-db
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: nightly-reconcile
+spec:
+  schedule: "0 2 * * *"
+`
+
+describe('Kubernetes manifest reader (spec 19, N.6)', () => {
+  it('reads Deployments, StatefulSets, Jobs, Services, and Ingresses across multi-doc YAML', () => {
+    const res = readKubernetes(K8S_YAML)
+    expect(res.ok).toBe(true)
+    if (!res.ok) return
+
+    const byName = new Map(res.model.nodes.map((n) => [n.name, n]))
+    expect(byName.get('orders-ingress')?.type).toBe('apiGateway')
+    expect(byName.get('orders-svc')?.type).toBe('loadBalancer')
+    expect(byName.get('orders-api')?.type).toBe('service')
+    expect(byName.get('orders-api')?.props.instances).toBe(4)
+    expect(byName.get('orders-db')?.type).toBe('database')
+    expect(byName.get('orders-db')?.props.replicas).toBe(2)
+    expect(byName.get('nightly-reconcile')?.type).toBe('job')
+
+    const pairs = res.model.edges.map((e) => [
+      res.model.nodes.find((n) => n.id === e.from)?.name,
+      res.model.nodes.find((n) => n.id === e.to)?.name,
+    ])
+    expect(pairs).toContainEqual(['orders-ingress', 'orders-svc'])
+    expect(pairs).toContainEqual(['orders-svc', 'orders-api'])
+  })
+
+  it('reads 500 Kubernetes resources in under 2 seconds', () => {
+    const docs: string[] = []
+    for (let i = 0; i < 500; i++) {
+      docs.push(
+        `apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: svc-${i}\nspec:\n  replicas: 2\n  template:\n    metadata:\n      labels:\n        app: svc-${i}\n    spec:\n      containers:\n        - name: app\n          image: nginx:1.27`,
+      )
+    }
+    const start = performance.now()
+    const res = readDeployedFile(docs.join('\n---\n'), 'manifests.yaml')
+    const elapsed = performance.now() - start
+
+    expect(res.ok).toBe(true)
+    if (!res.ok) return
+    expect(res.model.nodes).toHaveLength(500)
+    expect(elapsed).toBeLessThan(2000)
+  })
+
+  it('a same-named Service is no extra door, whichever order the documents come in', () => {
+    const workload = `
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders-api
+spec:
+  selector:
+    matchLabels:
+      app: orders-api
+  template:
+    metadata:
+      labels:
+        app: orders-api
+    spec:
+      containers:
+        - name: api
+          image: ghcr.io/org/orders-api:1.2.0
+`
+    const service = `
+apiVersion: v1
+kind: Service
+metadata:
+  name: orders-api
+spec:
+  type: ClusterIP
+  selector:
+    app: orders-api
+`
+    const serviceFirst = readKubernetes(service + '\n---\n' + workload)
+    const workloadFirst = readKubernetes(workload + '\n---\n' + service)
+    for (const res of [serviceFirst, workloadFirst]) {
+      expect(res.ok).toBe(true)
+      if (!res.ok) continue
+      expect(res.model.nodes.map((n) => n.type)).toEqual(['service'])
+    }
+  })
+})

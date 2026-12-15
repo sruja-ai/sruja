@@ -466,4 +466,27 @@ describe('the kinds of group in the picture', () => {
     expect(svg).toContain('>CLUSTER</text>')
     expect(svg).not.toContain('stroke-dasharray')
   })
+
+  it('leaves block About metadata out of exported SVG and Mermaid pictures', () => {
+    const withAbout = model([
+      {
+        ...node('svc1', 'service'),
+        name: 'Payments API',
+        about: {
+          owner: 'SecretPaymentsTeam',
+          repository: 'https://github.com/org/payments-secret',
+          runbook: 'https://wiki.example.com/payments-runbook',
+        },
+      },
+    ])
+    const svg = svgOf(withAbout, packs, { look: 'light', scale: 1 }, colours)
+    const mmd = mermaidOf(withAbout, packs)
+
+    expect(svg).toContain('Payments API')
+    expect(svg).not.toContain('SecretPaymentsTeam')
+    expect(svg).not.toContain('payments-secret')
+    expect(svg).not.toContain('payments-runbook')
+    expect(mmd).not.toContain('SecretPaymentsTeam')
+    expect(mmd).not.toContain('payments-runbook')
+  })
 })

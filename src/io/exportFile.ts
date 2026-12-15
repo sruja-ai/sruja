@@ -4,6 +4,7 @@ import type { Flow, Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { mermaidOf, svgOf } from './exports.ts'
 import type { ExportColours, ExportOptions } from './exports.ts'
+import type { SequenceScope } from '../model/sequence.ts'
 import { mermaidSequenceOf, sequenceSvgOf } from './sequence.ts'
 import type { SequenceNames } from './sequence.ts'
 import { downloadBlob, fileStem } from './importExport.ts'
@@ -101,14 +102,15 @@ export async function exportSequence(
   options: ExportOptions,
   name?: string,
   names?: SequenceNames,
+  scope?: SequenceScope,
 ): Promise<void> {
   const filename = `${fileStem(name)}-sequence.${EXTENSIONS[format]}`
   if (format === 'mermaid') {
-    downloadBlob(new Blob([mermaidSequenceOf(model, flow, names)], { type: TYPES.mermaid }), filename)
+    downloadBlob(new Blob([mermaidSequenceOf(model, flow, names, scope)], { type: TYPES.mermaid }), filename)
     return
   }
   const colours = coloursOf(options.look === 'transparent' ? 'current' : options.look)
-  const svg = sequenceSvgOf(model, flow, { ...options, scale: 1, names: names ?? { block: (id) => id, diagram: () => '' } }, colours)
+  const svg = sequenceSvgOf(model, flow, { ...options, scale: 1, names: names ?? { block: (id) => id, diagram: () => '' }, ...(scope ? { scope } : {}) }, colours)
   if (format === 'svg') {
     downloadBlob(new Blob([svg], { type: TYPES.svg }), filename)
     return

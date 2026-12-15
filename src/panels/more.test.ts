@@ -25,6 +25,7 @@ describe('what the More sheet offers', () => {
       'Keyboard shortcuts',
       // The four that not everyone needs stand under Advanced, and are still offered.
       'Compare designs',
+      'Compare with what is deployed…',
       'Custom blocks',
       'Check against a policy',
       'Challenges',
@@ -47,7 +48,7 @@ describe('what the More sheet offers', () => {
     expect(labels([sections[0]!])).toEqual(['Examples', 'Describe a system', 'Download', 'Export', 'Share', 'Tidy diagram', 'Select everything', 'Keyboard shortcuts'])
     // The sheet starts with the advanced rows put away, so it says so.
     expect(sections[1]!.advanced).toBe(true)
-    expect(labels([sections[1]!])).toEqual(['Compare designs', 'Custom blocks', 'Check against a policy', 'Challenges', 'Review stats'])
+    expect(labels([sections[1]!])).toEqual(['Compare designs', 'Compare with what is deployed…', 'Custom blocks', 'Check against a policy', 'Challenges', 'Review stats'])
   })
 
   it('leaves nothing out: every action of the sheet is still on it', () => {

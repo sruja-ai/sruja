@@ -101,8 +101,10 @@ export function runRules(
   const shared = sharedContext(model, packs)
   const findings: Finding[] = []
 
+  const enabled = new Set(model.enabledRules ?? [])
   for (const pack of packs) {
     for (const rule of pack.rules ?? []) {
+      if (rule.defaultOff && !enabled.has(rule.id)) continue
       const raise: RuleContext['raise'] = (targets, as = {}) =>
         targets.map((target) => {
           const finding = toFinding(rule, pack.id, target)

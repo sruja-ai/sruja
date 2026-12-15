@@ -23,7 +23,9 @@ export function PresentBar() {
   const presenting = useUi((state) => state.presenting)
   // Where the presentation is, and the diagram its scenario belongs to.
   const diagramName = useDiagrams((state) => state.name)
-  const home = useDiagrams((state) => state.trail.at(-1)?.name ?? '')
+  const trail = useDiagrams((state) => state.trail)
+  const home = trail.at(-1)?.name ?? ''
+  const where = [...trail.map((stop) => stop.name), diagramName].join(' › ')
   const flow = useReactFlow()
   // In a diagram the presentation went into, the step is read without the diagram the scenario belongs to.
   const stage = useStage() ?? (presenting ? stageWhileAway(presenting) : null)
@@ -57,7 +59,9 @@ export function PresentBar() {
           <span className="present__flow">
             <span className="present__label">Scenario</span>
             <span className="present__name">{stage?.flow.name}</span>
-            <span className="present__where">in {diagramName}</span>
+            <nav className="present__where" aria-label="Where the scenario is">
+              {where}
+            </nav>
           </span>
         ) : (
           <label className="present__flow">
@@ -71,6 +75,11 @@ export function PresentBar() {
                   </option>
                 ))}
             </select>
+            {trail.length > 0 && (
+              <nav className="present__where" aria-label="Where the scenario is">
+                {where}
+              </nav>
+            )}
           </label>
         )}
         <span className="present__keys">Click or Space: next · ← back · Esc to leave</span>

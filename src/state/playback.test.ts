@@ -4,7 +4,7 @@ import type { Saved, StorageLike, StoredDiagram } from '../io/storage.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import type { Flow, Step } from '../model/types.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
-import { enterDiagram, goToStep, leaveDiagram, openFromMarker, openSearchHit, openSelected, present, recordBlock, stageOf, stageWhileAway, stepPresentation, stopPresenting } from './playback.ts'
+import { enterDiagram, goToStep, leaveDiagram, openFromMarker, openSearchHit, openSelected, present, recordBackUp, recordBlock, recordDraftStep, stageOf, stageWhileAway, stepPresentation, stopPresenting, stopRecording } from './playback.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
 
@@ -195,16 +195,160 @@ describe('the marker of a block that opens another diagram', () => {
     expect(presenting()?.away?.by).toBe('presenter')
   })
 
-  it('writes a step that goes into the diagram while a scenario is recorded, and stays in this diagram', async () => {
+  it('enters the child diagram when a marker is clicked while recording, records steps into it, and backs up with out: true', async () => {
     await useDiagram.getState().open(withFlow())
-    useUi.setState({ flowId: 'flow', recording: true })
+    useUi.setState({ flowId: 'flow', recording: true, recordingContext: null })
 
     openFromMarker('svc1')
     await settled()
 
+    // Clicking the marker writes the `into` step in Lake and opens Ingestion detail while keeping recording on.
+    expect(diagrams().name).toBe('Ingestion detail')
+    expect(useUi.getState().recording).toBe(true)
+    expect(useUi.getState().recordingContext?.stack).toEqual([{ diagramId: 'detail', diagramName: 'Ingestion detail', blockId: 'svc1' }])
+
+    // Clicking a block inside Ingestion detail writes a step scoped to `detail` on the home scenario.
+    recordBlock('cache1')
+    const duringVisit = loadSaved(storage).saved?.diagrams.find((d) => d.id === 'lake')?.model.flows?.[0]?.steps
+    expect(duringVisit?.at(-2)).toMatchObject({ type: 'process', caption: 'Inside svc1.', nodes: ['svc1'], into: true })
+    expect(duringVisit?.at(-1)).toMatchObject({ diagram: 'detail', nodes: ['cache1'] })
+
+    // Backing up marks the leaving step with `out: true` and returns to Lake still recording.
+    await recordBackUp()
     expect(diagrams().name).toBe('Lake')
-    expect(useDiagram.getState().model.flows?.[0]?.steps.at(-1)).toEqual({ id: 's4', type: 'process', caption: 'Inside svc1.', nodes: ['svc1'], into: true })
-    expect(useUi.getState().stepId).toBe('s4')
+    expect(useUi.getState().recording).toBe(true)
+    expect(useUi.getState().recordingContext).toBeNull()
+    expect(useDiagram.getState().model.flows?.[0]?.steps.at(-1)).toMatchObject({ diagram: 'detail', nodes: ['cache1'], out: true })
+
+    await stopRecording()
+    expect(useUi.getState().recording).toBe(false)
+  })
+
+  it('a marker that leads back up the way records the leaving, not a step that goes into', async () => {
+    await useDiagram.getState().open(withFlow())
+    useUi.setState({ flowId: 'flow', recording: true, recordingContext: null })
+
+    openFromMarker('svc1')
+    await settled()
+    expect(useUi.getState().recordingContext?.stack).toEqual([{ diagramId: 'detail', diagramName: 'Ingestion detail', blockId: 'svc1' }])
+
+    recordBlock('cache1')
+    // A stand-in in Ingestion detail opens Lake again, the way the Orders example's stand-ins do.
+    useDiagram.setState({ model: model([{ ...node('back1', 'service'), opens: 'lake' }], [], [], [{ id: 'core', version: '1.0.0' }]) })
+    openFromMarker('back1')
+    await settled()
+
+    // Back up the way it came, still recording, and no visit to Lake pushed on the scenario.
+    expect(diagrams().name).toBe('Lake')
+    expect(useUi.getState().recording).toBe(true)
+    expect(useUi.getState().recordingContext).toBeNull()
+    const steps = useDiagram.getState().model.flows?.[0]?.steps ?? []
+    expect(steps).toHaveLength(5)
+    expect(steps.at(-1)).toMatchObject({ diagram: 'detail', nodes: ['cache1'], out: true })
+    expect(steps.filter((step) => step.nodes?.includes('back1'))).toHaveLength(0)
+
+    await stopRecording()
+  })
+
+  it('a marker that opens the scenario’s own diagram from deeper inside brings the recording all the way back', async () => {
+    await useDiagram.getState().open(withFlow())
+    useUi.setState({ flowId: 'flow', recording: true, recordingContext: null })
+
+    openFromMarker('svc1')
+    await settled()
+    expect(diagrams().id).toBe('detail')
+
+    // Ingestion detail opens a second level, kept in this browser; there a stand-in opens Lake again.
+    useDiagram.setState({ model: model([{ ...node('cache1', 'cache'), opens: 'detail2' }], [], [], [{ id: 'core', version: '1.0.0' }]) })
+    const saved = loadSaved(storage).saved
+    if (!saved) throw new Error('Nothing was saved.')
+    saveSaved(
+      {
+        ...saved,
+        diagrams: [
+          ...saved.diagrams,
+          {
+            id: 'detail2',
+            name: 'Ingestion deep',
+            model: model([node('deep1', 'queue'), { ...node('back1', 'service'), opens: 'lake' }], [], [], [{ id: 'core', version: '1.0.0' }]),
+            viewport: DEFAULT_VIEWPORT,
+            savedAt: 3,
+          },
+        ],
+      },
+      storage,
+    )
+    useDiagrams.setState({ listing: loadSaved(storage).saved?.diagrams.map(({ id, name, savedAt }) => ({ id, name, savedAt })) ?? [] })
+
+    recordBlock('cache1')
+    openFromMarker('cache1')
+    await settled()
+    expect(diagrams().id).toBe('detail2')
+    recordBlock('deep1')
+
+    openFromMarker('back1')
+    await settled()
+
+    // All the way back to Lake, still recording, and the leaving of Ingestion deep marked on its own step.
+    expect(diagrams().id).toBe('lake')
+    expect(useUi.getState().recording).toBe(true)
+    expect(useUi.getState().recordingContext).toBeNull()
+    const steps = useDiagram.getState().model.flows?.[0]?.steps ?? []
+    expect(steps).toHaveLength(7)
+    expect(steps.at(-1)).toMatchObject({ diagram: 'detail2', nodes: ['deep1'], out: true })
+    expect(steps.filter((step) => step.nodes?.includes('back1'))).toHaveLength(0)
+
+    await stopRecording()
+  })
+
+  it('removing the diagram a recording lives in ends the recording', async () => {
+    await useDiagram.getState().open(withFlow())
+    useUi.setState({ flowId: 'flow', recording: true, recordingContext: null })
+
+    openFromMarker('svc1')
+    await settled()
+    expect(useUi.getState().recording).toBe(true)
+
+    await useDiagrams.getState().remove('lake')
+
+    expect(useUi.getState().recording).toBe(false)
+    expect(useUi.getState().recordingContext).toBeNull()
+  })
+
+  it('a marker whose diagram is not kept here records nothing', async () => {
+    await useDiagram.getState().open(withFlow())
+    useUi.setState({ flowId: 'flow', recording: true, recordingContext: null })
+    useDiagram.setState({
+      model: { ...withFlow(), nodes: [...withFlow().nodes, { ...node('gone1', 'service'), opens: 'nothere' }] },
+    })
+
+    openFromMarker('gone1')
+    await settled()
+
+    expect(useUi.getState().recordingContext).toBeNull()
+    expect(useDiagram.getState().model.flows?.[0]?.steps).toHaveLength(3)
+    expect(diagrams().name).toBe('Lake')
+
+    await stopRecording()
+  })
+
+  it('a step drafted in the Flows tab while recording inside a child goes to the scenario at home', async () => {
+    await useDiagram.getState().open(withFlow())
+    useUi.setState({ flowId: 'flow', recording: true, recordingContext: null })
+
+    openFromMarker('svc1')
+    await settled()
+    expect(diagrams().name).toBe('Ingestion detail')
+
+    const id = recordDraftStep('flow', { type: 'note', caption: 'Drafted while away.' })
+    expect(id).not.toBeNull()
+
+    // The scenario at home took the step; the diagram on screen keeps its own model, with no flows.
+    const stored = loadSaved(storage).saved?.diagrams.find((d) => d.id === 'lake')?.model.flows?.[0]?.steps
+    expect(stored?.at(-1)).toMatchObject({ type: 'note', caption: 'Drafted while away.' })
+    expect(useDiagram.getState().model.flows).toBeUndefined()
+
+    await stopRecording()
   })
 
   it('brings the talk back when, in a diagram it has gone into, the marker opens a diagram on the way back', async () => {
@@ -365,9 +509,10 @@ describe('the scenario open in the Flows tab', () => {
     openFromMarker('svc1')
     await settled()
 
-    expect(diagrams().name).toBe('Lake')
-    expect(useDiagram.getState().model.flows?.map((flow) => flow.steps.length)).toEqual([4, 1])
-    expect(useDiagram.getState().model.flows?.[0]?.steps.at(-1)).toEqual({ id: 's4', type: 'process', caption: 'Inside svc1.', nodes: ['svc1'], into: true })
+    expect(diagrams().name).toBe('Ingestion detail')
+    const home = loadSaved(storage).saved?.diagrams.find((d) => d.id === 'lake')?.model
+    expect(home?.flows?.map((flow) => flow.steps.length)).toEqual([4, 1])
+    expect(home?.flows?.[0]?.steps.at(-1)).toEqual({ id: 's4', type: 'process', caption: 'Inside svc1.', nodes: ['svc1'], into: true })
     expect(useUi.getState().stepId).toBe('s4')
   })
 })

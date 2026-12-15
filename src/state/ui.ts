@@ -44,6 +44,17 @@ export type Away = {
   by: 'step' | 'presenter'
 }
 
+/** One diagram entered while recording a scenario, and the block whose marker opened it. */
+export type RecordingVisit = { diagramId: string; diagramName: string; blockId: string }
+
+/** Where a multi-level recording started and the diagrams currently entered. */
+export type RecordingContext = {
+  homeId: string
+  homeName: string
+  flowId: string
+  stack: readonly RecordingVisit[]
+}
+
 /**
  * A flow being presented: which one, and which step is on screen, from 0. `stayed` is a step marked to go into another
  * diagram by itself, from which the presenter has brought the talk back: it does not go in again while the presentation
@@ -97,7 +108,12 @@ export type UiState = {
   /** Opens or closes the system search (`Ctrl/Cmd+K`). */
   setSearchOpen: (open: boolean) => void
   /** The tour offered to a newcomer, if one is on. */
-  tour: { steps: { id: string; name: string; caption: string }[]; at: number; started: boolean } | null
+  tour: {
+    steps: { id: string; name: string; caption: string }[]
+    at: number
+    started: boolean
+    scenario?: { diagramId: string; flowId: string; name: string }
+  } | null
   /** Whether the tour has already been offered here. */
   tourOffered: boolean
   /** Diagrams of a system opened in this browser, so the map can mark those not yet seen. */
@@ -132,8 +148,10 @@ export type UiState = {
   quickAdd: QuickAdd | null
   /** Whether the sheet for exporting the diagram is open. */
   exporting: boolean
-  /** Whether the sheet for comparing the open design with another is open. */
+  /** Whether the sheet for comparing the open design with another (or deployed file) is open. */
   comparing: boolean
+  /** Which tab CompareDialog opens on. */
+  compareMode: 'diagrams' | 'deployed'
   /** Whether the sheet for tidying the drawing is open. */
   tidying: boolean
   /** Whether the sheet for describing a system in words is open. */
@@ -173,6 +191,8 @@ export type UiState = {
   stepId: string | null
   /** Whether clicks on the canvas add steps to the open flow. */
   recording: boolean
+  /** Where a cross-diagram recording started and the nested diagrams entered, or null when at home. */
+  recordingContext: RecordingContext | null
   /** A diagram about to be started from a block, or blocks about to be moved to one, while it is asked what to call it. */
   detail: DetailRequest | null
   /** Whether the canvas is in view-friendly mode (pan, zoom, inspect, review, play flows without dragging blocks). Defaults to on below 600px. */
@@ -245,7 +265,7 @@ export type UiState = {
   noteUsed: (type: string) => void
   setQuickAdd: (request: QuickAdd | null) => void
   setExporting: (open: boolean) => void
-  setComparing: (open: boolean) => void
+  setComparing: (open: boolean, mode?: 'diagrams' | 'deployed') => void
   setTidying: (open: boolean) => void
   setDescribing: (open: boolean) => void
   setCustomBlocks: (open: boolean) => void
@@ -269,6 +289,7 @@ export type UiState = {
   setFlow: (id: string | null) => void
   setStep: (id: string | null) => void
   setRecording: (on: boolean) => void
+  setRecordingContext: (context: RecordingContext | null) => void
   setDetail: (request: DetailRequest | null) => void
   setPresenting: (presenting: Presentation | null) => void
   setTips: (shown: boolean) => void
@@ -326,6 +347,7 @@ export const useUi = create<UiState>()((set, get) => ({
   quickAdd: null,
   exporting: false,
   comparing: false,
+  compareMode: 'diagrams',
   tidying: false,
   describing: false,
   customBlocks: false,
@@ -346,6 +368,7 @@ export const useUi = create<UiState>()((set, get) => ({
   flowId: null,
   stepId: null,
   recording: false,
+  recordingContext: null,
   detail: null,
   viewOnly: false,
   viewOnlyChosen: false,
@@ -414,7 +437,7 @@ export const useUi = create<UiState>()((set, get) => ({
   noteUsed: (type) => set((state) => ({ recent: [type, ...state.recent.filter((used) => used !== type)].slice(0, RECENT_LIMIT) })),
   setQuickAdd: (quickAdd) => set({ quickAdd }),
   setExporting: (exporting) => set({ exporting }),
-  setComparing: (comparing) => set({ comparing }),
+  setComparing: (comparing, mode) => set((state) => ({ comparing, compareMode: mode ?? (comparing ? state.compareMode : 'diagrams') })),
   setTidying: (tidying) => set({ tidying }),
   setDescribing: (describing) => set({ describing }),
   setCustomBlocks: (customBlocks) => set({ customBlocks }),
@@ -439,9 +462,10 @@ export const useUi = create<UiState>()((set, get) => ({
   setShowRequest: (showRequest) => set({ showRequest }),
   setFocusRequest: (focusRequest) => set({ focusRequest }),
   // Another flow open means no step of the old one is chosen, and nothing is being recorded into it.
-  setFlow: (id) => set({ flowId: id, stepId: null, recording: false }),
+  setFlow: (id) => set({ flowId: id, stepId: null, recording: false, recordingContext: null }),
   setStep: (id) => set({ stepId: id }),
-  setRecording: (on) => set({ recording: on }),
+  setRecording: (on) => set((state) => ({ recording: on, recordingContext: on ? state.recordingContext : null })),
+  setRecordingContext: (recordingContext) => set({ recordingContext }),
   setDetail: (detail) => set({ detail }),
   setPresenting: (presenting) => set({ presenting }),
   setTips: (tips) => set({ tips }),

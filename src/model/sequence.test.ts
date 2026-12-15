@@ -168,3 +168,48 @@ describe('a block marked down inside a step that plays at the same time', () => 
     expect(seen.downFrom).toEqual([{ id: 'cache1', at: 0 }])
   })
 })
+
+describe('a sequence across multiple levels', () => {
+  it('gathers lifelines from every diagram touched and groups them into bands per diagram', () => {
+    const child: Model = model(
+      [node('router', 'service'), node('db1', 'database')],
+      [edge('router', 'db1', {}, 'r-db')],
+    )
+    const flow: Flow = {
+      id: 'flow1',
+      name: 'End to end',
+      steps: [
+        { id: 's1', type: 'message', caption: 'LB to svc.', edge: 'svc-db' },
+        { id: 's2', type: 'process', caption: 'Into svc.', nodes: ['svc1'], into: true },
+        { id: 's3', type: 'message', diagram: 'd2', caption: 'Router writes child DB.', edge: 'r-db', out: true },
+        { id: 's4', type: 'message', caption: 'Emit event.', edge: 'svc-queue' },
+      ],
+    }
+    const scope = {
+      homeId: 'top',
+      diagrams: new Map([
+        ['top', drawing()],
+        ['d2', child],
+      ]),
+    }
+
+    const seen = sequenceOf(drawing(), flow, scope)
+
+    expect(seen.bands).toEqual([
+      { diagramId: 'top', participants: ['svc1', 'db1', 'queue1'] },
+      { diagramId: 'd2', participants: ['d2:router', 'd2:db1'] },
+    ])
+    expect(seen.rows[2]).toMatchObject({ kind: 'message', from: 'd2:router', to: 'd2:db1' })
+  })
+
+  it('keeps words as a note when a step references a missing diagram', () => {
+    const flow: Flow = {
+      id: 'flow1',
+      name: 'Missing child',
+      steps: [{ id: 's1', type: 'message', diagram: 'gone', caption: 'Lost step.', edge: 'e1' }],
+    }
+    const seen = sequenceOf(drawing(), flow, { homeId: 'top', diagrams: new Map([['top', drawing()]]) })
+
+    expect(seen.rows[0]).toMatchObject({ kind: 'note', across: [] })
+  })
+})

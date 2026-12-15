@@ -156,4 +156,28 @@ describe('the form of what is selected', () => {
     expect(html).toContain('Orders platform')
     expect(html).toContain('Orders API, inside · stand-in')
   })
+
+  it('shows About fields (owner, repository, docs, API, dashboard, runbook) in the block inspector', () => {
+    useDiagram.setState(createInitialState(), true)
+    useDiagram.setState({
+      model: model([{ ...node('svc1', 'service'), about: { owner: 'Payments team', runbook: 'https://wiki.example.com/runbook' } }]),
+    })
+    useUi.setState({ panelOpen: true, tab: 'properties', selected: { nodes: ['svc1'], edges: [] }, toasts: [] })
+
+    const html = renderToStaticMarkup(<Inspector />)
+    expect(html).toContain('About')
+    expect(html).toContain('Payments team')
+    expect(html).toContain('Open Runbook in a new tab')
+    expect(html).toContain('https://wiki.example.com/runbook')
+  })
+
+  it('shows the diagram checked line and Mark as checked button when nothing is selected', () => {
+    useDiagram.setState(createInitialState(), true)
+    useDiagram.setState({ model: { ...drawing(), checked: { by: 'Asha', at: '2026-12-03' } } })
+    useUi.setState({ panelOpen: true, tab: 'properties', selected: { nodes: [], edges: [] }, toasts: [] })
+
+    const html = renderToStaticMarkup(<Inspector />)
+    expect(html).toContain('Checked by Asha, 3 Dec')
+    expect(html).toContain('Mark as checked')
+  })
 })

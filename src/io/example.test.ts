@@ -6,8 +6,9 @@ import { flowsOf, stepsOf } from '../model/flows.ts'
 import { blockLines } from '../model/blockText.ts'
 import { blockSummary } from '../model/summary.ts'
 import { playableOf } from '../state/playback.ts'
+import { traceOf } from '../model/playback.ts'
 import { wordsOf } from '../model/connections.ts'
-import { exampleModel } from './example.ts'
+import { exampleModel, ordersBundle } from './example.ts'
 
 describe('exampleModel', () => {
   it('is a small system that raises a few different questions, without raising all of them', () => {
@@ -111,5 +112,26 @@ describe('exampleModel', () => {
         expect(overlaps).toBe(false)
       }
     }
+  })
+
+  it('provides a two-level orders bundle with "A checkout, all the way down" tracing across levels', () => {
+    const bundle = ordersBundle([core])
+    expect(bundle.model.level).toBe('containers')
+    expect(bundle.others).toHaveLength(1)
+    const api = bundle.others[0]!
+    expect(api.model.level).toBe('components')
+    expect(bundle.model.nodes.find((n) => n.id === 'svc1')?.opens).toBe(api.id)
+
+    const checkout = bundle.model.flows?.find((f) => f.name === 'A checkout, all the way down')
+    expect(checkout).toBeDefined()
+    const diagrams = new Map([
+      [bundle.id, bundle.model],
+      [api.id, api.model],
+    ])
+    const places = traceOf(bundle.id, checkout!.steps, diagrams)
+    expect(places.some((p) => p.missing)).toBe(false)
+    expect(places.some((p) => p.diagramId === api.id && p.depth === 1)).toBe(true)
+    expect(places.at(-1)?.diagramId).toBe(bundle.id)
+    expect(places.at(-1)?.depth).toBe(0)
   })
 })
