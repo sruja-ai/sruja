@@ -343,6 +343,57 @@ describe('the owner\u2019s publish of the next version', () => {
   })
 })
 
+describe('keeping public and team links apart in the sheet', () => {
+  const publicLink = { url: LINK, until: UNTIL, changed: false }
+
+  it('shows only the team link and team actions when both a public link and a team link exist', () => {
+    const html = inTeamMode({ link: { ...publicLink, changed: true }, team: TEAM_LINK, check: '0x4AAA', ready: false })
+
+    expect(html).toContain(`value="${TEAM_URL}"`)
+    expect(html).not.toContain(`value="${LINK.replace(/&/g, '&amp;')}"`)
+    expect(words(html)).not.toContain('The diagram has changed since this link was made.')
+    expect(html).not.toContain('data-the-check')
+    expect(offered(html)).toEqual([
+      ['Stop sharing', false],
+      ['Copy link', false],
+      ['Close', false],
+      ['Publish update', false],
+    ])
+  })
+
+  it('shows only the public link and public actions in Anyone mode even when a team link exists', () => {
+    const html = draw({ canTeam: true, teamReady: true, mode: 'link', link: publicLink, team: TEAM_LINK })
+
+    expect(html).toContain(`value="${LINK.replace(/&/g, '&amp;')}"`)
+    expect(html).not.toContain(`value="${TEAM_URL}"`)
+    expect(offered(html)).toEqual([
+      ['Stop sharing', false],
+      ['Copy link', false],
+      ['Done', false],
+    ])
+  })
+
+  it('offers Make a link in team mode when only an up-to-date public link exists, without public Copy or Stop', () => {
+    const html = inTeamMode({ link: publicLink, check: '0x4AAA', ready: false })
+
+    expect(html).not.toContain(`value="${LINK.replace(/&/g, '&amp;')}"`)
+    expect(html).not.toContain('data-the-check')
+    expect(offered(html)).toEqual([
+      ['Cancel', false],
+      ['Make a link', false],
+    ])
+  })
+
+  it('copies and stops the active mode link, and makeTeam does not overwrite the public link', () => {
+    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    expect(dialog).toMatch(/mode === 'team' \? sheet\.team\?\.url : sheet\.link\?\.url/)
+    expect(dialog).toMatch(/endTeamShare\(id, token\)/)
+    expect(dialog).toMatch(/forgetOrigin\(diagram\.current\)/)
+    expect(dialog).not.toMatch(/link: \{ url: own\.url, until: made\.value\.expiresAt, changed: false \}/)
+  })
+})
+
 const COPY_ID = 'bbcdefghijklmnop'
 const COPY_URL = 'https://sruja-ai.github.io/#s=bbcdefghijklmnop'
 /** The link a copy of someone else's was opened from, as the sheet holds it. */
