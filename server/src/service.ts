@@ -404,10 +404,14 @@ const HOOK_LIMIT = 3
 export const HOOK_HOSTS = ['chat.googleapis.com', 'hooks.slack.com']
 export const HOOK_SUFFIXES = ['.webhook.office.com', '.logic.azure.com']
 
-/** Whether a webhook url is one the service will ever post to: it must parse, and its host must be named or sit under a named suffix. */
+/** Whether a webhook url is one the service will ever post to: it must parse as https, and its host must be named or sit under a named suffix. */
 export function hookHostOk(url: string): boolean {
   try {
-    const host = new URL(url).hostname
+    const asked = new URL(url)
+    // A channel is spoken to over https alone: an allowed host over plain http would send the webhook's secret
+    // path, and whatever the publish says beside it, in the clear.
+    if (asked.protocol !== 'https:') return false
+    const host = asked.hostname
     return HOOK_HOSTS.some((one) => host === one) || HOOK_SUFFIXES.some((one) => host.endsWith(one))
   } catch {
     return false
@@ -549,7 +553,8 @@ async function putTeam(
   if (existing && existing.mode === 'team' && existing.ownerUid !== who.uid) return reply(403, allowed, { error: 'word' })
   if (existing && existing.mode !== 'team') return reply(400, allowed, { error: 'word' })
   // Two people publishing at once must not silently lose one publish: the browser says what it last saw, and an
-  // update that says nothing is refused the same way. A first make has nothing to lose.
+  // update that says nothing is refused the same way. A first make has nothing to lose. This check is the cheap
+  // refusal; the transaction in the store re-reads the link and is the authority.
   if (existing?.mode === 'team' && request.headers.get(VERSION_HEADER) !== String(existing.version ?? 1)) {
     return reply(409, allowed, { error: 'version' })
   }
@@ -584,7 +589,10 @@ async function putTeam(
   const made = at
   const expiresAt = new Date(made + days * DAY)
   // Every successful put is a publish: the link keeps the newest version's number, and the history keeps its body.
-  const version = (existing?.version ?? 0) + 1
+  // The version this publish stands on is what the link carries now — a link made before versions were kept counts
+  // as its first — and nothing at all for a first make.
+  const previousN = existing ? existing.version ?? 1 : null
+  const version = previousN === null ? 1 : previousN + 1
   // A note is one line; a summary is at most twenty lines of about a hundred characters. The summary is kept as it
   // was sent: its size is already bounded by the link's own body cap, which the size check above refuses past, so
   // cutting it here would only lose changes the watchers were told about.
@@ -595,23 +603,37 @@ async function putTeam(
   // carries, rather than wiping it; a first make has nothing to keep and takes what was sent.
   const sent = String(body.title ?? '').slice(0, 200)
   const title = existing && sent === '' ? existing.title : sent
-  await env.RECORDS.put(name, {
-    ownerUid: who.uid,
-    mode: 'team',
-    title,
-    teamDomain: who.hd,
-    days,
-    diagramJson,
-    version,
-    note,
-    summary,
-    publishedAt,
-    createdAt: existing?.createdAt ?? new Date(made),
-    updatedAt: new Date(made),
-    expiresAt,
-  })
-  // A version stops with its link: it is given the same expiry, so a stopped link never leaves versions behind.
-  await env.RECORDS.appendVersion(name, { n: version, diagramJson, note, summary, publishedAt, publishedBy: who.email ?? '', expiresAt }, 20)
+  // A link made before this change has its drawing on the record and no history under it: the history is given that
+  // drawing as a version-1 baseline first, so the first numbered update is a change from something the watchers can
+  // open and a watcher who saw the link as version 1 sees the update as new.
+  if (existing && existing.version === undefined) {
+    await env.RECORDS.appendVersion(name, { n: 1, diagramJson: existing.diagramJson ?? 'null', note: '', summary: '', publishedAt: existing.updatedAt, publishedBy: '', expiresAt })
+  }
+  // The link doc, its version doc and the one prune land in one transaction, which re-reads the link inside itself:
+  // two publishes standing on the same version cannot both go through, and the one that finds the version moved is
+  // answered 409, the same as the cheap If-Match check above says.
+  const published = await env.RECORDS.publishVersion(
+    name,
+    {
+      ownerUid: who.uid,
+      mode: 'team',
+      title,
+      teamDomain: who.hd,
+      days,
+      diagramJson,
+      version,
+      note,
+      summary,
+      publishedAt,
+      createdAt: existing?.createdAt ?? new Date(made),
+      updatedAt: new Date(made),
+      expiresAt,
+      publishedBy: who.email ?? '',
+    },
+    previousN,
+    20,
+  )
+  if (published === 'stale') return reply(409, allowed, { error: 'version' })
   // The maker watches their own link from the first publish, and every publish of their own counts as seen at once.
   // After they stop watching, the last-seen write says nothing, so a publish does not put them back.
   if (!existing) {
@@ -641,7 +663,9 @@ async function notifyHooks(env: Env, name: string, said: { title: string; versio
       if (hook.disabled) continue
       const ok = await env.NOTIFY.post(hook.url, hookMessage({ ...said, link })).catch(() => false)
       const failures = ok ? 0 : hook.failures + 1
-      await records.putHook(name, { ...hook, failures, disabled: failures >= 3 })
+      // The counting is written back only where the channel is still there: one removed while the post was on its
+      // way must not be brought back, url and all. Gone stays gone, and the next link reads no channel.
+      await records.adjustIfKept({ name, sub: 'hooks', doc: String(hook.n) }, (data) => ({ ...data, failures, disabled: failures >= 3 }))
     }
   } catch {
     // The publish itself is already answered and safe; a fault here loses only the telling of it.

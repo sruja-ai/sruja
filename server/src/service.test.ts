@@ -703,8 +703,29 @@ describe('a team link', () => {
     async versions(id: string) {
       return [...(versionDocs.get(id) ?? [])].sort((a, b) => a.n - b.n)
     },
-    async appendVersion(id: string, version: TeamVersion, keep: number) {
-      versionDocs.set(id, [...(versionDocs.get(id) ?? []), version].sort((a, b) => a.n - b.n).slice(-keep))
+    async appendVersion(id: string, version: TeamVersion) {
+      versionDocs.set(id, [...(versionDocs.get(id) ?? []), version].sort((a, b) => a.n - b.n))
+    },
+    // The same check the real store makes inside its transaction: the publish lands only where the link still
+    // stands on `previousN`, and takes the one version below the keep line with it.
+    async publishVersion(id: string, record: Omit<ShareRecord, 'id'> & { publishedBy?: string }, previousN: number | null, keep: number) {
+      const kept = records.get(id)
+      if (previousN === null ? kept !== undefined : (kept?.version ?? 1) !== previousN) return 'stale' as const
+      records.set(id, { id, ...record })
+      const keptVersions = [
+        ...(versionDocs.get(id) ?? []).filter((one) => one.n !== record.version),
+        {
+          n: record.version ?? 1,
+          diagramJson: record.diagramJson ?? '',
+          note: record.note ?? '',
+          summary: record.summary ?? '',
+          publishedAt: record.publishedAt ?? record.updatedAt,
+          publishedBy: record.publishedBy ?? '',
+          expiresAt: record.expiresAt,
+        },
+      ].sort((a, b) => a.n - b.n)
+      versionDocs.set(id, previousN !== null && previousN >= keep ? keptVersions.filter((one) => one.n !== previousN + 1 - keep) : keptVersions)
+      return 'ok' as const
     },
     async deleteTeam(id: string) {
       versionDocs.delete(id)
@@ -744,6 +765,20 @@ describe('a team link', () => {
     },
     async deleteHook(id: string, n: number) {
       hookDocs.delete(`${id}/${n}`)
+    },
+    // The same one-read-and-write the real store makes: a doc that is gone stays gone, whatever was about to be written.
+    async adjustIfKept(at: { name: string; sub: string; doc: string }, apply: (data: Record<string, unknown>) => Record<string, unknown>) {
+      const key = `${at.name}/${at.doc}`
+      if (at.sub === 'watchers') {
+        const kept = watcherDocs.get(key)
+        if (!kept) return false
+        watcherDocs.set(key, apply({ ...kept }) as Watcher)
+        return true
+      }
+      const kept = hookDocs.get(key)
+      if (!kept) return false
+      hookDocs.set(key, apply({ ...kept }) as Hook)
+      return true
     },
   }
   // What the channels were told: one row per post, in the order they were asked for. Cleared at the start of a test
@@ -910,6 +945,40 @@ describe('a team link', () => {
     expect(missing.status).toBe(200)
     expect(records.get(id)?.title).toBe('Payments platform')
     expect(records.get(id)?.days).toBe(365)
+  })
+
+  it('a link made before versions numbers its first update 2 and keeps the old drawing as version 1', async () => {
+    const id = 'teamlegacy000001'
+    // A team link from before this change: no version on the record, no history under the link.
+    records.set(id, {
+      id,
+      ownerUid: 'user-1',
+      mode: 'team',
+      teamDomain: 'example.com',
+      title: 'Checkout',
+      days: 90,
+      diagramJson: JSON.stringify({ name: 'first' }),
+      createdAt: new Date(made - DAY),
+      updatedAt: new Date(made - 60 * 1000),
+      expiresAt: new Date(made + 90 * DAY),
+    })
+    // A teammate who opened the link before it had versions has seen it as version 1 all along.
+    watcherDocs.set(`${id}/user-2`, { uid: 'user-2', email: 'mate@example.com', since: new Date(made - DAY), lastSeenVersion: 1, expiresAt: new Date(made + 90 * DAY) })
+
+    const back = await teamPut({ title: 'Checkout', diagram: { name: 'second' } }, as(), 'PUT', id, { [VERSION_HEADER]: '1' })
+
+    expect(back.status).toBe(200)
+    expect(await back.json()).toMatchObject({ version: 2 })
+    const kept = await store.versions(id)
+    expect(kept.map((one) => one.n)).toEqual([1, 2])
+    // The old drawing is the baseline the history starts at, told as it was.
+    expect(JSON.parse(kept[0]!.diagramJson)).toEqual({ name: 'first' })
+    expect(kept[0]!.publishedAt).toEqual(new Date(made - 60 * 1000))
+    expect(kept[0]!.publishedBy).toBe('')
+    expect(kept[0]!.expiresAt).toEqual(records.get(id)!.expiresAt)
+    // And the update is something new to a watcher who had seen the link as version 1.
+    const rows = await watchingList(store, 'user-2', MADE)
+    expect(rows[0]).toMatchObject({ id, latestVersion: 2, lastSeenVersion: 1 })
   })
 
   it('stopping a team link takes its versions', async () => {
@@ -1177,6 +1246,19 @@ describe('a team link', () => {
     expect(await store.hooks(id)).toEqual([])
   })
 
+  it('a channel spoken over plain http is refused before anything is fetched', async () => {
+    const id = 'teamhookplain001'
+    await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
+    clearTold()
+
+    const plain = await teamPut({ url: 'http://hooks.slack.com/services/ABCD' }, as(), 'PUT', `${id}/hooks`)
+    expect(plain.status).toBe(400)
+    expect(await plain.json()).toEqual({ error: 'word' })
+
+    expect(told).toEqual([])
+    expect(await store.hooks(id)).toEqual([])
+  })
+
   it('a teammate who is not the owner cannot read, add, remove or test a hook', async () => {
     const id = 'teamhookmate0001'
     await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
@@ -1264,7 +1346,7 @@ describe('a team link', () => {
     const third = await teamPut({ title: 'Checkout', diagram: {} }, failing, 'PUT', id, { [VERSION_HEADER]: '3' })
     expect(third.status).toBe(200)
     await settled()
-    // Only the third failure in a row switches it off.
+    // Only the third miss in a row switches it off.
     expect((await store.hooks(id))[0]).toMatchObject({ failures: 3, disabled: true })
 
     clearTold()
@@ -1272,6 +1354,37 @@ describe('a team link', () => {
     await settled()
     // A channel that is off is not told again.
     expect(told).toEqual([])
+  })
+
+  it('a channel taken away while the post is on its way is not brought back', async () => {
+    const id = 'teamhookgone0001'
+    await teamPut({ title: 'Checkout', diagram: {} }, as(), 'PUT', id)
+    await teamPut({ url: 'https://hooks.slack.com/services/ABCD/wxyz' }, as(), 'PUT', `${id}/hooks`)
+    // The post stands on a gate the test holds, so the bookkeeping after it can be raced with a removal.
+    let reached = false
+    let letThrough = () => {}
+    const gated = as(
+      undefined,
+      () =>
+        new Promise<boolean>((through) => {
+          reached = true
+          letThrough = () => through(true)
+        }),
+    )
+
+    const publish = teamPut({ title: 'Checkout', diagram: {} }, gated, 'PUT', id, { [VERSION_HEADER]: '1' })
+    await settled()
+    expect(reached).toBe(true)
+
+    // While the post stands waiting, the owner takes the channel away.
+    await teamPut(null, as(), 'DELETE', `${id}/hooks/1`)
+    expect(await store.hooks(id)).toEqual([])
+
+    letThrough()
+    await publish
+    await settled()
+    // The counting of the post did not put the channel back, url and all.
+    expect(await store.hooks(id)).toEqual([])
   })
 
   it('a publish tells the channels after the reply is built', async () => {
@@ -1305,6 +1418,11 @@ describe('the hosts a webhook may name', () => {
 
   it('refuses a url that is no url at all', () => {
     expect(hookHostOk('not a url')).toBe(false)
+  })
+
+  it('refuses a named host spoken over plain http', () => {
+    expect(hookHostOk('http://hooks.slack.com/services/ABCD')).toBe(false)
+    expect(hookHostOk('http://chat.googleapis.com/v1/spaces/xxxx/messages')).toBe(false)
   })
 })
 
@@ -1355,6 +1473,10 @@ describe('a team id and a sealed id cannot replace each other', () => {
       return []
     },
     async appendVersion() {},
+    async publishVersion(id: string, record: Omit<ShareRecord, 'id'>) {
+      records.set(id, { id, ...record })
+      return 'ok' as const
+    },
     async deleteTeam(id: string) {
       records.delete(id)
     },

@@ -37,6 +37,9 @@ export type ShareRecord = {
 /** One published version of a team link, kept at `shares/{id}/versions/{n}`. */
 export type TeamVersion = { n: number; diagramJson: string; note: string; summary: string; publishedAt: Date; publishedBy: string; expiresAt: Date }
 
+/** The record of one publish, with who published it: everything the link doc and the version doc beside it are told. */
+export type TeamPublish = Omit<ShareRecord, 'id'> & { publishedBy: string }
+
 /** One person watching a team link, kept at `shares/{id}/watchers/{uid}`. */
 export type Watcher = { uid: string; email: string; since: Date; lastSeenVersion: number; /** When their link stopped working as they watched it: the doc goes with the link. */ expiresAt: Date }
 
@@ -54,10 +57,21 @@ export type ShareStore = {
   listFor(ownerUid: string): Promise<ShareSummary[]>
   /** Every published version of a team link, oldest first. */
   versions(id: string): Promise<TeamVersion[]>
-  /** Writes one version and trims the history to the newest `keep` versions, in one transaction. */
-  appendVersion(id: string, version: TeamVersion, keep: number): Promise<void>
+  /** Writes one version document and nothing else. A publish goes through `publishVersion`, which trims as it goes; this stays for the baseline of a link made before versions were kept. */
+  appendVersion(id: string, version: TeamVersion): Promise<void>
+  /**
+   * One publish, all at once: the link doc, the version doc beside it, and the one version that has fallen below the
+   * `keep` line — or none. `'stale'` where the link was no longer standing on `previousN` when the transaction ran:
+   * another publish got there first, and this one must come back as 409 rather than overwrite it.
+   */
+  publishVersion(id: string, record: TeamPublish, previousN: number | null, keep: number): Promise<'ok' | 'stale'>
   /** Removes a team link and its whole version history. Team links stop through this, never plain `delete`. */
   deleteTeam(id: string): Promise<void>
+  /**
+   * Changes one doc under a link in one read-and-write, only where it is still there: `false` says it was gone, and
+   * nothing is written — bookkeeping that lands after a removal must not bring the doc back.
+   */
+  adjustIfKept(at: { name: string; sub: string; doc: string }, apply: (data: Record<string, unknown>) => Record<string, unknown>): Promise<boolean>
   /** Every person watching a team link. */
   watchers(id: string): Promise<Watcher[]>
   /** One person starts watching a link, or watches again without their first `since` being lost. */

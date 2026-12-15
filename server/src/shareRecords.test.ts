@@ -144,6 +144,27 @@ function aHook(n: number): Hook {
   }
 }
 
+/** The link record of one publish, as `publishVersion` is handed it: the version's number names the drawing. */
+function aPublish(version: number, over: Partial<Omit<ShareRecord, 'id'>> = {}): Omit<ShareRecord, 'id'> & { publishedBy: string } {
+  return {
+    ownerUid: 'user-1',
+    mode: 'team',
+    teamDomain: 'example.com',
+    title: 'Checkout',
+    days: 90,
+    diagramJson: JSON.stringify({ name: `drawing ${version}`, blocks: [] }),
+    version,
+    note: '',
+    summary: '',
+    publishedAt: new Date(MADE.getTime() + version * 1000),
+    createdAt: MADE,
+    updatedAt: MADE,
+    expiresAt: new Date(MADE.getTime() + 365 * 24 * 60 * 60 * 1000),
+    publishedBy: 'maker@example.com',
+    ...over,
+  }
+}
+
 function aFakeDb(): ShareDb {
   const docs = new Map<string, Record<string, unknown>>()
   /** Every document of one collection path, keyed by its last path segment. */
@@ -253,20 +274,22 @@ describe('share records against a fake db', () => {
     const first = aVersion(1)
     const second = aVersion(2)
 
-    await store.appendVersion(id, first, 20)
-    await store.appendVersion(id, second, 20)
+    await store.appendVersion(id, first)
+    await store.appendVersion(id, second)
     const kept = await store.versions(id)
 
     expect(kept).toEqual([first, second])
     expect(kept[1]!.publishedAt).toBeInstanceOf(Date)
   })
 
-  it('a version past keep deletes the oldest', async () => {
+  it('a publish past keep takes the one oldest version out', async () => {
     const store = shareRecords(aFakeDb())
     const id = 'team-1'
-    for (let n = 1; n <= 20; n++) await store.appendVersion(id, aVersion(n), 20)
+    await store.publishVersion(id, aPublish(1), null, 20)
+    for (let n = 2; n <= 20; n++) await store.publishVersion(id, aPublish(n), n - 1, 20)
 
-    await store.appendVersion(id, aVersion(21), 20)
+    // The 21st publish stands on version 20, so exactly one id — version 1 — can still be below the keep line.
+    await store.publishVersion(id, aPublish(21), 20, 20)
     const kept = await store.versions(id)
 
     expect(kept).toHaveLength(20)
@@ -274,12 +297,65 @@ describe('share records against a fake db', () => {
     expect(kept.map((one) => one.n)).toEqual(Array.from({ length: 20 }, (_, at) => at + 2))
   })
 
+  it('an earlier publish prunes nothing past its one old version', async () => {
+    const store = shareRecords(aFakeDb())
+    const id = 'team-1'
+    await store.publishVersion(id, aPublish(1), null, 20)
+    for (let n = 2; n <= 21; n++) await store.publishVersion(id, aPublish(n), n - 1, 20)
+    expect((await store.versions(id)).map((one) => one.n)).toEqual(Array.from({ length: 20 }, (_, at) => at + 2))
+
+    await store.publishVersion(id, aPublish(22), 21, 20)
+
+    expect((await store.versions(id)).map((one) => one.n)).toEqual(Array.from({ length: 20 }, (_, at) => at + 3))
+  })
+
+  it('a publish writes the link and its version at once, and says ok', async () => {
+    const store = shareRecords(aFakeDb())
+    const id = 'team-1'
+    // The link stands at version 1, its history begun the usual way.
+    await store.publishVersion(id, aPublish(1), null, 20)
+
+    const said = await store.publishVersion(id, aPublish(2), 1, 20)
+
+    expect(said).toBe('ok')
+    expect((await store.get(id))?.version).toBe(2)
+    const kept = await store.versions(id)
+    expect(kept.map((one) => one.n)).toEqual([1, 2])
+    expect(kept[1]!.publishedBy).toBe('maker@example.com')
+    expect(kept[1]!.publishedAt).toBeInstanceOf(Date)
+  })
+
+  it('a publish standing on an older version is told stale, and nothing is written', async () => {
+    const store = shareRecords(aFakeDb())
+    const id = 'team-1'
+    await store.publishVersion(id, aPublish(1), null, 20)
+    await store.publishVersion(id, aPublish(2), 1, 20)
+
+    // Two publishes that read version 1 both stand on it; the second to run finds version 2 live instead.
+    const said = await store.publishVersion(id, aPublish(2, { diagramJson: JSON.stringify({ name: 'racing', blocks: [] }) }), 1, 20)
+
+    expect(said).toBe('stale')
+    expect((await store.get(id))?.diagramJson).toBe(aPublish(2).diagramJson)
+    expect((await store.versions(id)).map((one) => one.n)).toEqual([1, 2])
+  })
+
+  it('a first make is told stale where a link is already there', async () => {
+    const store = shareRecords(aFakeDb())
+    const id = 'team-1'
+    await store.put(id, aPublish(1))
+
+    const said = await store.publishVersion(id, aPublish(1), null, 20)
+
+    expect(said).toBe('stale')
+    expect(await store.versions(id)).toEqual([])
+  })
+
   it('deleting a team link takes its versions', async () => {
     const store = shareRecords(aFakeDb())
     const id = 'team-1'
     await store.put(id, aShare({ mode: 'team', teamDomain: 'example.com' }))
-    await store.appendVersion(id, aVersion(1), 20)
-    await store.appendVersion(id, aVersion(2), 20)
+    await store.appendVersion(id, aVersion(1))
+    await store.appendVersion(id, aVersion(2))
 
     await store.deleteTeam(id)
 
@@ -386,6 +462,44 @@ describe('share records against a fake db', () => {
 
     expect(kept[0]?.expiresAt).toEqual(LINK_EXPIRES)
     expect(kept[0]?.expiresAt).toBeInstanceOf(Date)
+  })
+
+  it('adjustIfKept says no where the doc is gone, and writes nothing', async () => {
+    const store = shareRecords(aFakeDb())
+    const id = 'team-1'
+
+    const said = await store.adjustIfKept({ name: id, sub: 'hooks', doc: '1' }, (data) => ({ ...data, failures: 9 }))
+
+    expect(said).toBe(false)
+    expect(await store.hooks(id)).toEqual([])
+  })
+
+  it('adjustIfKept writes the changed doc where it is still there, and keeps the rest of it', async () => {
+    const store = shareRecords(aFakeDb())
+    const id = 'team-1'
+    await store.putHook(id, aHook(1))
+
+    const said = await store.adjustIfKept({ name: id, sub: 'hooks', doc: '1' }, (data) => ({ ...data, failures: 2 }))
+
+    expect(said).toBe(true)
+    expect(await store.hooks(id)).toEqual([{ ...aHook(1), failures: 2 }])
+  })
+
+  it('adjustIfKept leaves a watcher gone, and moves the last seen where they still watch', async () => {
+    const store = shareRecords(aFakeDb())
+    const id = 'team-1'
+    const watcher = { uid: 'user-2', email: 'mate@example.com', since: MADE, lastSeenVersion: 1, expiresAt: LINK_EXPIRES }
+    await store.watch(id, watcher)
+
+    // A watcher who stopped while the ask was on its way is not written back.
+    await store.unwatch(id, 'user-2')
+    await store.setLastSeen(id, 'user-2', 4)
+    expect(await store.watchers(id)).toEqual([])
+
+    // Where they still watch, the last seen moves and the rest of the doc stands.
+    await store.watch(id, watcher)
+    await store.setLastSeen(id, 'user-2', 4)
+    expect(await store.watchers(id)).toEqual([{ ...watcher, lastSeenVersion: 4 }])
   })
 
   it('a hook is kept and given back whole, url and all', async () => {
