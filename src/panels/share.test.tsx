@@ -23,15 +23,15 @@ const standing: Sheet = { check: 'none', link: null, tooLarge: false, doing: 'no
 
 const draw = (sheet: Partial<Sheet>, withCheck = false) => renderToStaticMarkup(<ShareSheet sheet={{ ...standing, ...sheet }} actions={actions}>{withCheck ? <div data-the-check="" /> : undefined}</ShareSheet>)
 
-/** The words of the sheet, as one would read them, and what it offers. */
+/** The words of the sheet, as one would read them: what stands between its tags, each button on a line of its own. Nothing here is cleaned for use — it is only read. */
 const words = (html: string) =>
   html
-    .replace(/<button\b[^>]*>/g, '\n')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&#x27;/g, "'")
+    .split(/<button\b[^>]*>/)
+    .join('\n')
+    .split(/<[^>]+>/)
+    .join(' ')
     .replace(/[ \t]+/g, ' ')
-const offered = (html: string) => [...html.slice(html.indexOf('class="dialog__actions"')).matchAll(/<button\b([^>]*)>(.*?)<\/button>/g)].map(([, attributes, inside]) => [(inside ?? '').replace(/<[^>]+>/g, ''), /\bdisabled=""/.test(attributes ?? '')] as [string, boolean])
+const offered = (html: string) => [...html.slice(html.indexOf('class="dialog__actions"')).matchAll(/<button\b([^>]*)>(.*?)<\/button>/g)].map(([, attributes, inside]) => [(inside ?? '').split(/<[^>]+>/).join(''), /\bdisabled=""/.test(attributes ?? '')] as [string, boolean])
 
 /** What the sheet offers, by what it says on its buttons. */
 const says = (html: string) => offered(html).map(([text]) => text)
@@ -88,7 +88,7 @@ describe('the sheet for sharing a diagram', () => {
   it('shows a link once made, and offers to copy it', () => {
     const html = draw({ link: { url: LINK, until: UNTIL, changed: false } })
 
-    expect(html).toContain(`value="${LINK.replace('&', '&amp;')}"`)
+    expect(html).toContain(`value="${LINK.replace(/&/g, '&amp;')}"`)
     expect(offered(html)).toEqual([
       ['Stop sharing', false],
       ['Copy link', false],

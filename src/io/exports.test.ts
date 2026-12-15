@@ -391,8 +391,14 @@ describe('svgOf', () => {
     const picture = svgOf(everything, packs, { look: 'light', scale: 1, legend: true }, colours)
 
     expect(illFormedTags(picture)).toEqual([])
-    // What is between the tags is text, in which an angle bracket is written out.
-    expect(picture.replace(/"[^"]*"/g, '').replace(/<[^>]*>/g, '')).not.toMatch(/[<>]/)
+    // What is between the tags is text, in which an angle bracket is written out: with what the
+    // attributes quote and the tags themselves set aside, what remains of the picture holds neither.
+    const between = picture
+      .split(/"[^"]*"/)
+      .join('""')
+      .split(/<[^>]*>/)
+      .join('')
+    expect(between).not.toMatch(/[<>]/)
     // The check notices a tag that is not well formed, as this one is not.
     expect(illFormedTags('<path d="M1 2" stroke-linecap="round""/>')).toHaveLength(1)
   })
