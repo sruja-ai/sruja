@@ -2636,3 +2636,320 @@ select.text-input {
   align-items: center;
   gap: var(--space-12);
 }
+
+
+/* ---------- System map (left panel, Map tab) ---------- */
+
+.palette__tabs {
+  margin: var(--space-10) var(--space-8) var(--space-8);
+}
+
+.map-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.map-panel__heading {
+  margin-top: var(--space-12);
+}
+
+.map-tree {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.map-tree__line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-height: var(--space-32);
+  padding-block: var(--space-2);
+  border-radius: var(--radius-s);
+  border: 1px solid transparent;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.map-tree__line:hover {
+  background: var(--panel-quiet);
+  border-color: var(--line);
+}
+
+.map-tree__line.is-focused {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.map-tree__row.is-current > .map-tree__line {
+  background: var(--accent-soft);
+  border-color: var(--line);
+  font-weight: var(--weight-semibold);
+}
+
+.map-tree__twisty {
+  flex: none;
+  width: var(--space-20);
+  height: var(--space-20);
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: none;
+  color: var(--ink-500);
+  cursor: pointer;
+  padding: 0;
+}
+
+.map-tree__twisty--leaf {
+  cursor: default;
+}
+
+.map-tree__icon {
+  flex: none;
+  color: var(--ink-500);
+}
+
+.map-tree__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-m);
+}
+
+.map-tree__level,
+.map-tree__shared {
+  flex: none;
+  font-size: var(--text-xs);
+  color: var(--ink-500);
+}
+
+.map-tree__questions {
+  flex: none;
+  min-width: var(--space-18);
+  height: var(--space-18);
+  padding: 0 var(--space-4);
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--high);
+  color: var(--on-high);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+}
+
+.diagrams__system {
+  margin-top: var(--space-8);
+  padding: var(--space-4) var(--space-8);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.03em;
+  color: var(--ink-500);
+}
+
+
+/* ---------- Peek card and marker counts (N.2b) ---------- */
+
+.opens-marker-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.opens-marker__counts {
+  margin-inline-start: 2px;
+  font-size: var(--text-xs);
+  color: var(--ink-500);
+  white-space: nowrap;
+}
+
+.peek-card {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + var(--space-6));
+  inset-inline-start: 0;
+  width: 200px;
+  padding: var(--space-8);
+  border-radius: var(--radius-m);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: var(--shadow-m);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  cursor: default;
+}
+
+.peek-card__picture {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel-quiet);
+  color: var(--ink-500);
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.peek-card__picture svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.peek-card__facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.peek-card__name {
+  margin: 0;
+  font-size: var(--text-m);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-900);
+}
+
+.peek-card__level,
+.peek-card__meta {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--ink-500);
+}
+
+.topbar__crumb {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+
+.topbar__crumb-level {
+  font-size: var(--text-xs);
+  color: var(--ink-500);
+  font-weight: var(--weight-regular);
+}
+
+
+/* ---------- N.2b leftovers: tour, unseen map rows, the move between levels ---------- */
+
+.tour-bar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-8) var(--space-14);
+  background: var(--accent-soft);
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-s);
+}
+
+.tour-bar__play,
+.tour-bar__close {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-height: var(--control-m);
+  padding: 0 var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel);
+  color: var(--ink-900);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+.tour-bar__close {
+  margin-inline-start: auto;
+  padding: 0 var(--space-8);
+  border: 0;
+  background: none;
+  color: var(--ink-500);
+}
+
+.tour-bar__caption {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.tour-bar__name {
+  font-weight: var(--weight-semibold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tour-bar__level,
+.tour-bar__count {
+  color: var(--ink-500);
+  font-size: var(--text-xs);
+  flex: none;
+}
+
+.map-tree__name--unseen {
+  color: var(--ink-500);
+  font-weight: var(--weight-regular);
+}
+
+.app__canvas {
+  transition: opacity var(--nav-move-ms, 200ms) var(--ease), transform var(--nav-move-ms, 200ms) var(--ease);
+}
+
+.app__canvas.nav-fade-out {
+  opacity: 0.35;
+}
+
+.app__canvas.nav-fade-in {
+  animation: nav-fade-in var(--nav-move-ms, 140ms) var(--ease);
+}
+
+.app__canvas.nav-zoom-out {
+  opacity: 0.35;
+  transform: scale(0.98);
+}
+
+.app__canvas.nav-zoom-in {
+  animation: nav-zoom-in var(--nav-move-ms, 200ms) var(--ease);
+}
+
+@keyframes nav-fade-in {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes nav-zoom-in {
+  from {
+    opacity: 0.35;
+    transform: scale(1.02);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app__canvas {
+    transition-duration: 140ms;
+    transform: none !important;
+  }
+
+  .app__canvas.nav-zoom-in,
+  .app__canvas.nav-fade-in {
+    animation-duration: 140ms;
+    transform: none;
+  }
+}

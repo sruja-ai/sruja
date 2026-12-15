@@ -82,7 +82,7 @@ describe('detailStart', () => {
     expect(crm.parent).toBeUndefined()
     expect(crm.opens).toBe('dparent')
     // It only stands for a block drawn in full elsewhere, so nothing is asked about it here.
-    expect(crm.standIn).toBe(true)
+    expect(crm.standIn).toEqual({ diagram: 'dparent', block: 'crm' })
     // Every stand-in has its own id: none is the block it stands for.
     expect(started.nodes.some((block) => ['crm', 'erp', 'raw', 'sts'].includes(block.id))).toBe(false)
   })
@@ -165,7 +165,7 @@ describe('extract', () => {
 
     expect(src.opens).toBe('dparent')
     expect(api.opens).toBe('dparent')
-    expect([src.standIn, api.standIn]).toEqual([true, true])
+    expect([src.standIn, api.standIn]).toEqual([{ diagram: 'dparent', block: 'src' }, { diagram: 'dparent', block: 'api' }])
     // A stand-in that feeds the blocks is on their left; one that they feed is on their right.
     expect(detail.layout[src.id]!.x).toBeLessThan(detail.layout.a!.x)
     expect(detail.layout[api.id]!.x).toBeGreaterThan(detail.layout.a!.x + 200)

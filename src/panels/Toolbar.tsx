@@ -1,6 +1,8 @@
 import { Eye, PanelRightClose, PanelRightOpen, Pencil, Play, Redo2, Share2, Undo2 } from 'lucide-react'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
+import { LEVEL_LABEL } from '../model/levels.ts'
+import { loadSaved } from '../io/storage.ts'
 import { sharingOn } from '../io/share.ts'
 import { usePhoneWindow } from '../state/layout.ts'
 import { playableOf, present } from '../state/playback.ts'
@@ -85,20 +87,29 @@ export function Toolbar() {
  */
 function Trail() {
   const trail = useDiagrams((state) => state.trail)
+  const openId = useDiagrams((state) => state.id)
+  const level = useDiagram((state) => state.model.level)
   if (trail.length === 0) return null
+
+  // Each level's C4 label sits under its name, so the bar says both where and how deep (spec 19, N.2b).
+  const levelOf = (id: string) => (id === openId ? level : loadSaved().saved?.diagrams.find((diagram) => diagram.id === id)?.model.level)
 
   return (
     <nav className="topbar__trail" aria-label="Diagrams above this one">
-      {trail.map((stop) => (
-        <span key={stop.diagram} className="topbar__stop">
-          <button type="button" className="topbar__crumb" title={`Back to "${stop.name}"`} onClick={() => void useDiagrams.getState().back(stop.diagram)}>
-            {stop.name}
-          </button>
-          <span className="topbar__crumb-arrow" aria-hidden="true">
-            ›
+      {trail.map((stop) => {
+        const at = levelOf(stop.diagram)
+        return (
+          <span key={stop.diagram} className="topbar__stop">
+            <button type="button" className="topbar__crumb" title={`Back to "${stop.name}"`} onClick={() => void useDiagrams.getState().back(stop.diagram)}>
+              <span className="topbar__crumb-name">{stop.name}</span>
+              {at !== undefined && <span className="topbar__crumb-level">{LEVEL_LABEL[at]}</span>}
+            </button>
+            <span className="topbar__crumb-arrow" aria-hidden="true">
+              ›
+            </span>
           </span>
-        </span>
-      ))}
+        )
+      })}
     </nav>
   )
 }

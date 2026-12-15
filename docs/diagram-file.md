@@ -113,12 +113,17 @@ again unchanged. This is its shape, key by key.
   A marker on it opens that diagram, and the header there shows the way back. A block with
   `"standIn": true` only stands for a block drawn in full in the diagram it opens, as one does that
   comes from beginning a diagram from a block or from moving blocks out to one. The rules do not ask
-  about a stand-in.
+  about a stand-in. The newer form names that block: `"standIn": { "diagram": "d_top", "block": "api" }`.
+  Its name and type follow the block it stands for; its place, size and connections stay its own.
+  An older `"standIn": true` is given that form when its diagram is opened, if the diagram it opens
+  holds exactly one block of the same name. When the original is gone, the stand-in keeps the last
+  name it had and its marker is drawn hollow.
 - A file can hold several diagrams, when blocks in one open others. One saved alone is the file
   above, unchanged. Otherwise it is `{ "diagrams": [{ "id": "d1", "name": "Ingestion", "model": { … } }, …] }`:
   the diagram saved, then every diagram its blocks open, down the line. A file of several opens
-  whole or not at all. Each diagram in it is given a new id in this browser, and every `opens` is
-  pointed at the new one, so nothing already kept is overwritten. An `opens` that names a diagram
+  whole or not at all. Each diagram in it is given a new id in this browser, and every `opens` and
+  every `standIn.diagram` is pointed at the new one, so nothing already kept is overwritten. An
+  `opens` that names a diagram
   that is not there, from a diagram saved alone or from one removed, is kept: the marker is drawn
   hollow and the inspector says so.
 - `flows` lists the scenarios of the diagram. Each has an `id`, a `name` and its `steps`. A step is

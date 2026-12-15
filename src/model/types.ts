@@ -29,10 +29,14 @@ export type ModelNode = {
   opens?: string
   /**
    * This block only stands for one that is drawn in full in another diagram, which it opens. The
-   * rules ask nothing about it here: they ask where it is drawn in full.
+   * rules ask nothing about it here: they ask where it is drawn in full. `true` is the older form,
+   * which does not name the original; a file is upgraded when its diagram is opened.
    */
-  standIn?: boolean
+  standIn?: boolean | StandInRef
 }
+
+/** Which block, in which diagram, a stand-in stands for. */
+export type StandInRef = { diagram: string; block: string }
 
 /** How a connection is drawn. One that says nothing is drawn "smooth". */
 export type LineStyle = 'smooth' | 'straight' | 'curved' | 'angled'

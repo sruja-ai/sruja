@@ -400,8 +400,33 @@
           "description": "The id of another diagram that says more about this block: what is inside it, or where it sits among its neighbours. The block carries a marker that opens that diagram."
         },
         "standIn": {
-          "type": "boolean",
-          "description": "This block only stands for one drawn in full in another diagram, which it opens. The rules ask nothing about it here: they ask where it is drawn in full."
+          "anyOf": [
+            {
+              "type": "boolean",
+              "description": "This block only stands for one drawn in full in another diagram, which it opens. The rules ask nothing about it here: they ask where it is drawn in full. `true` is the older form, which does not name the original."
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "diagram",
+                "block"
+              ],
+              "properties": {
+                "diagram": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The id of the diagram where the original is drawn in full."
+                },
+                "block": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The id of the block this one stands for."
+                }
+              },
+              "description": "This block only stands for one drawn in full in another diagram, which it opens. The rules ask nothing about it here: they ask where it is drawn in full. Name and type follow that block; place, size and connections stay its own."
+            }
+          ]
         }
       },
       "allOf": [

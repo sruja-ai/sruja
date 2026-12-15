@@ -51,6 +51,18 @@ export function linkTo(page: string, share: { id: string; key: string | null }):
   return share.key ? `${origin}${pathname}${search}#s=${share.id}&k=${share.key}` : `${origin}${pathname}${search}#s=${share.id}`
 }
 
+/**
+ * A link that opens the system at one diagram, with one block chosen (spec 19, N.2b). Inside a
+ * share it is the share's link with `&d=<diagram>&b=<block>` after its key in the `#`. A diagram
+ * kept only in this browser has no link anyone else can open: nothing is given back then.
+ */
+export function linkToHere(page: string, share: { id: string; key: string | null } | null, at: { diagram: string; block?: string }): string | null {
+  if (!share) return null
+  const base = linkTo(page, share)
+  const extra = [`d=${encodeURIComponent(at.diagram)}`, at.block ? `b=${encodeURIComponent(at.block)}` : ''].filter(Boolean).join('&')
+  return `${base}&${extra}`
+}
+
 /** What a page's address names after its #: sealed (`key` set) or team (`key` null). */
 export type OpenedLink = SharedLink | { id: string; key: null }
 
@@ -63,6 +75,15 @@ export function sharedLinkIn(hash: string): OpenedLink | null {
   // A team link is `#s=<id>` with no `k`.
   if (key === null || key === '') return { id, key: null }
   return KEY_AS_LINK.test(key) ? { id, key } : null
+}
+
+/** The diagram and block a share link asks for after its key: `&d=` and `&b=` in the `#`. */
+export function hereIn(hash: string): { diagram: string; block?: string } | null {
+  const asked = new URLSearchParams(hash.replace(/^#/, ''))
+  const diagram = asked.get('d')
+  if (!diagram) return null
+  const block = asked.get('b')
+  return block ? { diagram, block } : { diagram }
 }
 
 /** How the service says it kept or gave nothing. With `no-answer` nothing did; with `bad-answer` something did that will not read. */

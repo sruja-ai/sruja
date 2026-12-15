@@ -24,7 +24,7 @@ export type MenuAction =
   | `order:${Order}`
   | 'open-diagram'
   | 'start-diagram'
-  | 'move-diagram'
+  | 'move-diagram' | 'copy-link'
 
 type MenuItem = { label: string; action: MenuAction; shortcut?: string }
 export type MenuSection = { title?: string; items: readonly MenuItem[] }
@@ -95,6 +95,7 @@ export function contextMenuItems(
   const diagrams: MenuItem[] = []
   const onlyBlock = selection.blocks === 1 && notes === 0
   if (onlyBlock && selection.opened) diagrams.push({ label: `Open “${selection.opened}”`, action: 'open-diagram' })
+  if (onlyBlock) diagrams.push({ label: 'Copy link to here', action: 'copy-link' })
   if (onlyBlock && !selection.opened) diagrams.push({ label: 'Start a diagram for it…', action: 'start-diagram' })
   if (selection.blocks - notes >= 2) diagrams.push({ label: 'Move to a new diagram…', action: 'move-diagram' })
   if (diagrams.length > 0) sections.push({ items: diagrams })

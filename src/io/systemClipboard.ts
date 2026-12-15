@@ -81,6 +81,7 @@ function asNode(value: unknown): ModelNode[] {
   }
   if (typeof value.locked === 'boolean') node.locked = value.locked
   if (typeof value.standIn === 'boolean') node.standIn = value.standIn
+  else if (isBag(value.standIn) && isText(value.standIn.diagram) && isText(value.standIn.block)) node.standIn = { diagram: value.standIn.diagram, block: value.standIn.block }
   return [node]
 }
 

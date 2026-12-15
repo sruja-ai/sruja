@@ -14,6 +14,14 @@ import type { Tool } from '../state/ui.ts'
 /** The letter, pressed with Shift, that chooses each tool. */
 export const TOOL_KEYS: Readonly<Record<string, Tool>> = { v: 'select', h: 'hand', l: 'connect', b: 'box' }
 
+/**
+ * The letter, pressed with Shift, that is a way through the system rather than a tool (spec 19,
+ * N.2b): U goes up a level, M shows or hides the map. Each is held for the same moment as a tool
+ * key, so a name typed with a capital still becomes a word and not a move.
+ */
+export const WAY_KEYS = { u: 'up', m: 'map' } as const
+export type Way = (typeof WAY_KEYS)[keyof typeof WAY_KEYS]
+
 /** How a tool's key is written, in the status line and in the help sheet. */
 export function toolShortcut(tool: Tool): string {
   const letter = Object.keys(TOOL_KEYS).find((key) => TOOL_KEYS[key] === tool)
@@ -24,7 +32,7 @@ export function toolShortcut(tool: Tool): string {
 export const TYPING_GAP = 500
 
 /** A tool key that was pressed with Shift and is being held, to see whether a word is being typed. */
-export type HeldTool = { tool: Tool; letter: string; at: number }
+export type HeldTool = { tool?: Tool; way?: Way; letter: string; at: number }
 
 /** A character that a name could go on with. A name does not go on with a zoom key. */
 const PART_OF_A_NAME = /^[a-z2-9]$/i
@@ -36,7 +44,7 @@ const PART_OF_A_NAME = /^[a-z2-9]$/i
  */
 export function keyWhileHeld(key: string, shift: boolean, at: number, held: HeldTool, command = false): 'word' | 'tool' | 'commit' {
   if (command || at - held.at > TYPING_GAP) return 'commit'
-  if (shift && TOOL_KEYS[key.toLowerCase()] !== undefined) return 'tool'
+  if (shift && (TOOL_KEYS[key.toLowerCase()] !== undefined || WAY_KEYS[key.toLowerCase() as keyof typeof WAY_KEYS] !== undefined)) return 'tool'
   return PART_OF_A_NAME.test(key) ? 'word' : 'commit'
 }
 

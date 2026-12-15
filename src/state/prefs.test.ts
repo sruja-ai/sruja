@@ -16,6 +16,8 @@ describe('the preferences kept from one visit to the next', () => {
     miniMapShown: false,
     cleared: [],
     author: '',
+    tourOffered: false,
+    seenDiagrams: [],
   }
 
   it('are as they are on a first visit, when nothing was kept', () => {
@@ -77,7 +79,7 @@ describe('the preferences kept from one visit to the next', () => {
     const kept = Object.keys(prefsOf({ ...decided, recent: [] })).sort()
 
     expect(Object.keys(uiPrefsOf(prefsOf(decided))).filter((name) => name !== 'panelsChosen').sort()).toEqual(kept)
-    expect(kept).toHaveLength(10)
+    expect(kept).toHaveLength(12)
   })
 })
 
@@ -85,7 +87,7 @@ describe('what is kept for one visit alone', () => {
   it('is the names asked for in a window that folds the blocks panel away: each visit starts with the panel following the window', () => {
     const kept = prefsOf({ ...useUi.getState(), paletteNamesByHand: true })
 
-    expect(Object.keys(kept)).toEqual(['theme', 'paletteOpen', 'panelOpen', 'paletteCompact', 'recent', 'legendShown', 'legendInExport', 'miniMapShown', 'cleared', 'author'])
+    expect(Object.keys(kept)).toEqual(['theme', 'paletteOpen', 'panelOpen', 'paletteCompact', 'recent', 'legendShown', 'legendInExport', 'miniMapShown', 'cleared', 'author', 'tourOffered', 'seenDiagrams'])
     expect(Object.keys(uiPrefsOf(kept))).not.toContain('paletteNamesByHand')
   })
 })

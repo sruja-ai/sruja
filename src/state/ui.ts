@@ -88,6 +88,14 @@ export type UiState = {
   selected: { nodes: string[]; edges: string[] }
   tab: Tab
   paletteOpen: boolean
+  /** Whether the left panel shows the blocks or the system map. */
+  paletteTab: 'blocks' | 'map'
+  /** The tour offered to a newcomer, if one is on. */
+  tour: { steps: { id: string; name: string; caption: string }[]; at: number } | null
+  /** Whether the tour has already been offered here. */
+  tourOffered: boolean
+  /** Diagrams of a system opened in this browser, so the map can mark those not yet seen. */
+  seenDiagrams: string[]
   panelOpen: boolean
   /** What was open before both side panels were hidden, so the same ones come back. */
   panelsBeforeHide: { paletteOpen: boolean; panelOpen: boolean } | null
@@ -219,6 +227,10 @@ export type UiState = {
   setContextMenu: (menu: ContextMenu | null) => void
   setSaved: (saved: SavedState) => void
   togglePaletteCompact: () => void
+  /** Chooses the blocks or the system map in the left panel. */
+  setPaletteTab: (tab: 'blocks' | 'map') => void
+  /** Marks a diagram as having been opened here. */
+  markSeen: (id: string) => void
   /** Says whether the names of the blocks were asked for in a window that would fold them away. */
   setPaletteNamesByHand: (asked: boolean) => void
   /** Notes that a block type was used, so it is offered first next time. */
@@ -294,6 +306,10 @@ export const useUi = create<UiState>()((set, get) => ({
   contextMenu: null,
   linkFrom: null,
   saved: 'idle',
+  paletteTab: 'blocks',
+  tour: null,
+  tourOffered: false,
+  seenDiagrams: [],
   paletteCompact: false,
   paletteNamesByHand: false,
   recent: [],
@@ -380,6 +396,8 @@ export const useUi = create<UiState>()((set, get) => ({
   setContextMenu: (contextMenu) => set({ contextMenu }),
   setSaved: (saved) => set({ saved }),
   togglePaletteCompact: () => set((state) => ({ paletteCompact: !state.paletteCompact })),
+  setPaletteTab: (paletteTab) => set({ paletteTab }),
+  markSeen: (id) => set((state) => (state.seenDiagrams.includes(id) ? state : { seenDiagrams: [...state.seenDiagrams, id] })),
   setPaletteNamesByHand: (paletteNamesByHand) => set({ paletteNamesByHand }),
   noteUsed: (type) => set((state) => ({ recent: [type, ...state.recent.filter((used) => used !== type)].slice(0, RECENT_LIMIT) })),
   setQuickAdd: (quickAdd) => set({ quickAdd }),

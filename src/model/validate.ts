@@ -55,7 +55,7 @@ async function validatorFor(packs: readonly PackManifest[]): Promise<ValidateFun
   return validate
 }
 
-type LooseNode = { id: string; type: string; name: string; props?: Props; notes?: string; parent?: string; layer?: string; locked?: boolean; opens?: string; standIn?: boolean }
+type LooseNode = { id: string; type: string; name: string; props?: Props; notes?: string; parent?: string; layer?: string; locked?: boolean; opens?: string; standIn?: boolean | { diagram?: unknown; block?: unknown } }
 type LooseEdge = { id: string; from: string; to: string; props?: Props; line?: LineStyle; label?: string }
 type LooseLayer = { id: string; name: string; order?: number; orientation?: unknown }
 type LooseDiagram = {
@@ -172,8 +172,12 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
     if (locked !== undefined) block.locked = locked
     // Which diagram it opens cannot be checked here: that diagram is a file of its own.
     if (opens !== undefined) block.opens = opens
-    // A block that is not a stand-in says nothing about it in the file.
+    // A block that is not a stand-in says nothing about it in the file. The old `true` form is kept
+    // as it is; one that names its original is kept when both ids are there.
     if (standIn === true) block.standIn = true
+    else if (standIn && typeof standIn === 'object' && typeof standIn.diagram === 'string' && standIn.diagram !== '' && typeof standIn.block === 'string' && standIn.block !== '') {
+      block.standIn = { diagram: standIn.diagram, block: standIn.block }
+    }
     return block
   })
 

@@ -32,6 +32,12 @@ export type Prefs = {
   cleared?: string[]
   /** The name the last comment was written under, so it is typed once. */
   author?: string
+  /** The last diagrams of this system that were on show, newest first (spec 19, N.2b). */
+  recentDiagrams?: string[]
+  /** Diagrams of a system that have been opened in this browser, so the map can mark those not yet seen. */
+  seenDiagrams?: string[]
+  /** Whether the tour has already been offered here, so it is not asked twice. */
+  tourOffered?: boolean
 }
 
 /** One diagram as it is kept between visits, with its name and where its view was left. */

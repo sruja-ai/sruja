@@ -18,6 +18,7 @@ import { defaultsOfEdge, defaultsOfNode, fieldsOfEdge, fieldsOfNode, sectionKeyO
 import { iconOf, paletteEntry, typeLabel } from '../packs/resolve.ts'
 import type { PropField } from '../packs/types.ts'
 import { useDiagrams } from '../state/diagrams.ts'
+import { isStandIn } from '../model/standIn.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { FormSection, PropertyField, TextAreaField, TextField } from './fields.tsx'
@@ -301,7 +302,7 @@ function BlockForm({ id }: { id: string }) {
         </label>
       )}
 
-      <OpensField id={id} opens={node.opens} standIn={node.standIn === true} listing={listing} current={openId} thing={group ? 'group' : 'block'} />
+      <OpensField id={id} opens={node.opens} standIn={isStandIn(node)} listing={listing} current={openId} thing={group ? 'group' : 'block'} />
 
       {group && (
         <FormSection title="Group">
