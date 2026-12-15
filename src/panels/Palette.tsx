@@ -1,6 +1,6 @@
 import { GripVertical, Layers, Map as MapIcon, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react'
 import { useReactFlow } from '@xyflow/react'
-import { useMemo, useRef, useState } from 'react'
+import { Fragment, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, DragEvent } from 'react'
 import { BlockIcon } from '../canvas/icons.tsx'
 import { centreOfView, showAdded } from '../canvas/focus.ts'
@@ -14,6 +14,7 @@ import { paletteLooks, useNarrowWindow, useTightWindow } from '../state/layout.t
 import { useDiagram } from '../state/store.ts'
 import { dropIn } from '../state/starters.ts'
 import { useUi } from '../state/ui.ts'
+import { useDiagrams } from '../state/diagrams.ts'
 import { IconButton } from './IconButton.tsx'
 import { MapPanel } from './MapPanel.tsx'
 import { MapRail } from './MapRail.tsx'
@@ -54,6 +55,17 @@ export function Palette() {
   const groups = useMemo(() => groupPalette(packs, recent), [packs, recent])
   const matches = useMemo(() => searchPalette(packs, query), [packs, query])
   const starters = useMemo(() => startersOf(packs), [packs])
+  // The search of the blocks belongs to the diagram it was typed for: a diagram opened empties it and
+  // rebuilds the list, the way the whole panel once started afresh with each one (the App used to key
+  // this component by the open diagram, which the map needs no more — its scroll and its tree stand).
+  // The Map tab needs nothing of the kind here: its filter resets itself on a change of system
+  // (MapPanel), and its folds are kept per system.
+  const openId = useDiagrams((state) => state.id)
+  const [queryFor, setQueryFor] = useState(openId)
+  if (openId !== queryFor) {
+    setQueryFor(openId)
+    setQuery('')
+  }
 
   // With one block selected, the palette lists what usually comes after it, and why, after the categories.
   const next = useMemo(() => {
@@ -143,7 +155,7 @@ export function Palette() {
         </div>
 
         {paletteTab === 'blocks' && !iconsOnly && (
-          <>
+          <Fragment key={openId}>
             <p className="panel-hint palette__hint">
               {next.length > 0 ? (
                 <button type="button" className="link-button palette__cue" onClick={showNext}>
@@ -157,7 +169,7 @@ export function Palette() {
               <Search size={14} aria-hidden="true" />
               <input id="palette-search" type="search" placeholder="Find a block" aria-label="Find a block" value={query} onChange={(event) => setQuery(event.target.value)} />
             </label>
-          </>
+          </Fragment>
         )}
       </header>
 
@@ -167,53 +179,57 @@ export function Palette() {
         ) : (
           <MapPanel />
         )
-      ) : searching ? (
-        matches.length === 0 ? (
-          <p className="palette__empty" role="status">
-            No block matches "{query.trim()}".
-          </p>
-        ) : (
-          <ul className="palette__items">
-            {matches.map((entry) => (
-              <PaletteItem key={entry.type} entry={entry} onAdd={add} detail={entry.category} />
-            ))}
-          </ul>
-        )
       ) : (
-        <>
-          {starters.length > 0 && (
-            <section className="palette__group" aria-label="Start from a piece">
-              <h3 className="palette__category">Start from a piece</h3>
+        <Fragment key={openId}>
+          {searching ? (
+            matches.length === 0 ? (
+              <p className="palette__empty" role="status">
+                No block matches "{query.trim()}".
+              </p>
+            ) : (
               <ul className="palette__items">
-                {starters.map((starter) => (
-                  <StarterItem key={`${starter.packId}:${starter.id}`} starter={starter} />
+                {matches.map((entry) => (
+                  <PaletteItem key={entry.type} entry={entry} onAdd={add} detail={entry.category} />
                 ))}
               </ul>
-            </section>
-          )}
+            )
+          ) : (
+            <>
+              {starters.length > 0 && (
+                <section className="palette__group" aria-label="Start from a piece">
+                  <h3 className="palette__category">Start from a piece</h3>
+                  <ul className="palette__items">
+                    {starters.map((starter) => (
+                      <StarterItem key={`${starter.packId}:${starter.id}`} starter={starter} />
+                    ))}
+                  </ul>
+                </section>
+              )}
 
-          {groups.map(([category, entries]) => (
-            <section key={category} className="palette__group">
-              <h3 className="palette__category">{category}</h3>
-              <ul className="palette__items">
-                {entries.map((entry) => (
-                  <PaletteItem key={`${category}:${entry.type}`} entry={entry} onAdd={add} />
-                ))}
-              </ul>
-            </section>
-          ))}
+              {groups.map(([category, entries]) => (
+                <section key={category} className="palette__group">
+                  <h3 className="palette__category">{category}</h3>
+                  <ul className="palette__items">
+                    {entries.map((entry) => (
+                      <PaletteItem key={`${category}:${entry.type}`} entry={entry} onAdd={add} />
+                    ))}
+                  </ul>
+                </section>
+              ))}
 
-          {next.length > 0 && (
-            <section className="palette__group palette__group--next" aria-label="Likely next">
-              <h3 className="palette__category">Likely next</h3>
-              <ul className="palette__items">
-                {next.map(({ entry, reasons }) => (
-                  <PaletteItem key={`next:${entry.type}`} entry={entry} onAdd={addBeside} detail={reasons[0]} tip={reasons.join(' ')} />
-                ))}
-              </ul>
-            </section>
+              {next.length > 0 && (
+                <section className="palette__group palette__group--next" aria-label="Likely next">
+                  <h3 className="palette__category">Likely next</h3>
+                  <ul className="palette__items">
+                    {next.map(({ entry, reasons }) => (
+                      <PaletteItem key={`next:${entry.type}`} entry={entry} onAdd={addBeside} detail={reasons[0]} tip={reasons.join(' ')} />
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </>
           )}
-        </>
+        </Fragment>
       )}
     </aside>
   )
