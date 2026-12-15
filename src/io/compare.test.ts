@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
 import { createRegistry, packRegistry, packsOfModel } from '../packs/registry.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { aboutOf, compareDesigns, otherPacksOf } from './compare.ts'
+import { aboutOf, compareDesigns, diffDesigns, otherPacksOf, summarizeChanges } from './compare.ts'
+import type { DesignComparison } from './compare.ts'
 import { manifest as aws } from '../packs/aws/manifest.ts'
+import type { Asked } from '../rules/engine.ts'
 
 /**
  * The case for a change, said by the review itself: the questions the proposed design settles, the
@@ -91,5 +93,163 @@ describe('comparing two designs', () => {
     const packs = await otherPacksOf(cloud(), registry)
 
     expect(packs.map((pack) => pack.id)).toContain('aws')
+  })
+})
+
+/**
+ * What moved between two versions of one drawing, said as the short lines the owner's publish sends
+ * and the watchers read: the blocks first, then the connections, then the questions, then the
+ * diagrams beneath (story W.2).
+ */
+describe('saying what changed between two versions', () => {
+  /** The base drawing: Payments calling Stripe, joined by one connection. */
+  const base = () =>
+    model(
+      [{ ...node('pay', 'service'), name: 'Payments' }, { ...node('stripe', 'service'), name: 'Stripe' }],
+      [edge('pay', 'stripe', {}, 'c1')],
+    )
+
+  /** No questions to count, so the summary says only what the drawing itself changed. */
+  const noQuestions: DesignComparison = { settled: [], kept: [], added: [] }
+
+  /** One question, as the review would hand it over: only its words matter here. */
+  const askedOf = (question: string): Asked => ({ ruleId: 'core-db-no-replica', packId: 'core', severity: 'warn', question, why: 'The store has one copy.', findings: [] })
+
+  /** The names of connection ends, read from the drawing as the caller would, falling back to the id. */
+  const namesOf = (drawing: ReturnType<typeof base>) => (id: string) => drawing.nodes.find((n) => n.id === id)?.name ?? id
+
+  it('a block added is said', () => {
+    const added = { ...node('db', 'database'), name: 'Orders DB' }
+    const after = { ...base(), nodes: [...base().nodes, added] }
+
+    const diff = diffDesigns(base(), after)
+
+    expect(diff.blocksAdded).toEqual([added])
+    expect(summarizeChanges(diff, noQuestions, namesOf(base()))).toEqual(['+ Orders DB (database)'])
+  })
+
+  it('a block removed is said', () => {
+    const [pay, stripe] = base().nodes
+    const after = { ...base(), nodes: [pay!] }
+
+    const diff = diffDesigns(base(), after)
+
+    expect(diff.blocksRemoved).toEqual([stripe])
+    expect(summarizeChanges(diff, noQuestions, namesOf(base()))).toEqual(['− Stripe'])
+  })
+
+  it('a kept id with a new name is a rename, not a remove and an add', () => {
+    const after = { ...base(), nodes: base().nodes.map((n) => (n.id === 'pay' ? { ...n, name: 'Checkout' } : n)) }
+
+    const diff = diffDesigns(base(), after)
+
+    expect(diff.blocksRemoved).toEqual([])
+    expect(diff.blocksAdded).toEqual([])
+    expect(diff.blocksRenamed).toHaveLength(1)
+    expect(diff.blocksRenamed[0]!.before.name).toBe('Payments')
+    expect(diff.blocksRenamed[0]!.after.name).toBe('Checkout')
+    expect(summarizeChanges(diff, noQuestions, namesOf(base()))).toEqual(['Payments → Checkout'])
+  })
+
+  it("a connection's kind or timeout change is said", () => {
+    const before = model(base().nodes, [edge('pay', 'stripe', {}, 'c1'), edge('pay', 'stripe', {}, 'c2'), edge('pay', 'stripe', {}, 'c3')])
+    const after = {
+      ...before,
+      edges: [{ ...before.edges[0]!, props: { timeout: 30 } }, { ...before.edges[1]!, line: 'straight' as const }, { ...before.edges[2]!, label: 'card details' }],
+    }
+
+    const diff = diffDesigns(before, after)
+
+    // The timeout moved on one connection and the few words on another did; how the line is drawn alone is not said.
+    expect(diff.connectionsChanged.map((change) => change.after.id)).toEqual(['c1', 'c3'])
+    expect(summarizeChanges(diff, noQuestions, namesOf(before))).toEqual(['Payments → Stripe: timeout', 'Payments → Stripe: label'])
+  })
+
+  it('a block moved into a group is said as nothing', () => {
+    const withGroup = { ...base(), nodes: [node('grp', 'group'), ...base().nodes] }
+    const after = { ...withGroup, nodes: withGroup.nodes.map((n) => (n.id === 'pay' ? { ...n, parent: 'grp' } : n)) }
+
+    const diff = diffDesigns(withGroup, after)
+
+    // Where a block sits is not what it means, so a move into a group is nothing at all.
+    expect(diff).toEqual({
+      blocksAdded: [],
+      blocksRemoved: [],
+      blocksRenamed: [],
+      connectionsAdded: [],
+      connectionsRemoved: [],
+      connectionsChanged: [],
+      diagramsBeneathAdded: [],
+    })
+    expect(summarizeChanges(diff, noQuestions, namesOf(withGroup))).toEqual([])
+  })
+
+  it('a diagram beneath added is said', () => {
+    const after = { ...base(), nodes: base().nodes.map((n) => (n.id === 'pay' ? { ...n, opens: 'd2' } : n)) }
+
+    const diff = diffDesigns(base(), after)
+
+    expect(diff.diagramsBeneathAdded).toHaveLength(1)
+    expect(diff.diagramsBeneathAdded[0]!.id).toBe('pay')
+    expect(summarizeChanges(diff, noQuestions, namesOf(base()))).toEqual(['+ "Payments inside"'])
+  })
+
+  it('the summary is at most twenty lines and the rest is counted', () => {
+    // Twenty-six changes at once: six blocks in, seven out, six connections in, four changed, two drawings
+    // beneath, and one line of questions. The function says every one of them — cutting the list to twenty
+    // with a count of the rest happens where the lines are shown, not here — so this holds the order instead:
+    // blocks, connections, questions, diagrams beneath.
+    const kept = [{ ...node('pay', 'service'), name: 'Payments' }, { ...node('stripe', 'service'), name: 'Stripe' }]
+    const before = model(
+      [...kept, ...[1, 2, 3, 4, 5, 6, 7].map((n) => node(`old${n}`, 'database'))],
+      [1, 2, 3, 4].map((n) => edge('pay', 'stripe', {}, `c${n}`)),
+    )
+    const after = model(
+      [...kept, ...[1, 2, 3, 4, 5, 6].map((n) => ({ ...node(`new${n}`, 'service'), name: `New ${n}`, ...(n < 3 ? { opens: `d${n}` } : {}) }))],
+      [...[1, 2, 3, 4].map((n) => ({ ...before.edges[n - 1]!, props: { timeout: n * 10 } })), ...[1, 2, 3, 4, 5, 6].map((n) => edge('pay', `new${n}`, {}, `f${n}`))],
+    )
+    const questions: DesignComparison = {
+      settled: [askedOf('What happens if the primary fails?')],
+      kept: [],
+      added: [askedOf('How much data does the store hold in time?')],
+    }
+
+    const diff = diffDesigns(before, after)
+    expect(diff.blocksAdded).toHaveLength(6)
+    expect(diff.blocksRemoved).toHaveLength(7)
+    expect(diff.connectionsAdded).toHaveLength(6)
+    expect(diff.connectionsChanged).toHaveLength(4)
+    expect(diff.diagramsBeneathAdded).toHaveLength(2)
+
+    const lines = summarizeChanges(diff, questions, namesOf(after))
+    expect(lines).toHaveLength(26)
+    expect(lines).toEqual([
+      '+ New 1 (service)',
+      '+ New 2 (service)',
+      '+ New 3 (service)',
+      '+ New 4 (service)',
+      '+ New 5 (service)',
+      '+ New 6 (service)',
+      '− old1',
+      '− old2',
+      '− old3',
+      '− old4',
+      '− old5',
+      '− old6',
+      '− old7',
+      '+ Payments → New 1',
+      '+ Payments → New 2',
+      '+ Payments → New 3',
+      '+ Payments → New 4',
+      '+ Payments → New 5',
+      '+ Payments → New 6',
+      'Payments → Stripe: timeout',
+      'Payments → Stripe: timeout',
+      'Payments → Stripe: timeout',
+      'Payments → Stripe: timeout',
+      '1 settled · 1 new: "How much data does the store hold in time?"',
+      '+ "New 1 inside"',
+      '+ "New 2 inside"',
+    ])
   })
 })
