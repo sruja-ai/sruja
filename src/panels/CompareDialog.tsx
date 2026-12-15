@@ -105,9 +105,13 @@ export function ComparisonResult({ mine, other, packs, otherName }: { mine: Mode
   const [otherPacks, setOtherPacks] = useState<readonly PackManifest[]>(() => packsOfModel(other))
   useEffect(() => {
     let live = true
-    void otherPacksOf(other).then((read) => {
-      if (live) setOtherPacks(read)
-    })
+    void otherPacksOf(other)
+      .then((read) => {
+        if (live) setOtherPacks(read)
+      })
+      .catch(() => {
+        // The packs of the build could not be read: the comparison stands on what this drawing can name, which is core alone.
+      })
     return () => {
       live = false
     }

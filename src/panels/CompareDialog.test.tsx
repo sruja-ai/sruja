@@ -89,6 +89,9 @@ describe('the comparison of two designs', () => {
 
     expect(dialog).toMatch(/otherPacksOf\(other\)/)
     expect(dialog).toMatch(/setOtherPacks\(read\)/)
+    // A read of the packs that comes to nothing is held, so the page is not shaken by it: the comparison
+    // stands on what it can name, which is core alone.
+    expect(dialog).toMatch(/otherPacksOf\(other\)[\s\S]{0,180}\.catch\(/)
   })
 
   it('is not on show until it is asked for', () => {
