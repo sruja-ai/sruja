@@ -318,7 +318,8 @@ The brief asked for the simplest option, recorded here.
   questions the change settles and which it adds, and `summarizeChanges` says it in lines. The sheet shows
   the lines before the send, with a note of at most 140 characters above them. The server runs no rules, so
   it stays a store that guards writes and tells channels: a change to a rule never asks for a change to the
-  service.
+  service. One gap is accepted for now: a kept connection rewired to join different blocks is not reported,
+  since the id is the connection and only its properties and words are compared — revisit when testers ask.
 - **A version expires when its own publish said, and the history answers on the link's expiry.** Each
   version document carries the expiry its publish set, and the TTL — which may run a day late — takes it
   when it comes. The head, the history and one version are refused once the link itself has run out. So the
@@ -327,8 +328,8 @@ The brief asked for the simplest option, recorded here.
   is one telling and no choice of audience: when email (W.5) is built, telling the watchers and telling the
   channels come apart, and until then a publish says so everywhere at once. Email is deferred with the
   owner's leave. The tell goes out after the reply is answered, in a promise nothing waits for, so a slow
-  or dead channel never holds a save; a channel that misses three tells in a row is switched off until the
-  owner looks at it, and one that answers is counted as hearing from the start again.
+  or dead channel never holds a save; a channel that misses three tells in a row is switched off — the only way
+  back is to remove it and add it again — and one that answers is counted as hearing from the start again.
 - **A watcher's document keeps no channel yet.** It holds the email, the day they joined and the version
   they last saw — the least a Watching list needs. How a watcher is told waits for W.5, when there is more
   than one way to tell them and a choice worth recording.
@@ -348,6 +349,11 @@ The brief asked for the simplest option, recorded here.
   link the oldest rows of the history can be tidied by the TTL before the link itself stops. The list stays
   readable to the end — the endpoints refuse on the link's own expiry — but it may thin out from the oldest
   first. Accepted (plan decision c): the other way rewrote up to twenty documents at every publish.
+- **Watcher and hook documents carry the expiry their moment's link had.** A publish extends the link's
+  life but not the watcher or channel docs already kept — the same accepted trade as the versions — while
+  every endpoint refuses on the link's own expiry, so nothing readable outlives the link even while the
+  TTL lags a day. Watching again picks up the link's newer expiry; a channel removed and added anew does
+  the same. The TTL policy on the `watchers` and `hooks` collection groups joins the one on `versions`.
 
 ### Files elsewhere
 
