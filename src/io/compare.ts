@@ -9,7 +9,10 @@ import type { Asked } from '../rules/engine.ts'
  * side by side.
  *
  * Questions are matched by their key — the rule that asks, how seriously, and in what words — so a
- * question that reads the same in both designs counts as asked by both, whatever its target.
+ * question that reads the same in both designs counts as asked by both, whatever its target. The
+ * two drawings need not share how their blocks were numbered: each question is named from the
+ * design the review asked it of, so an id that both drawings gave to different blocks is no
+ * confusion.
  */
 
 /** What a question is about, in the names of the drawing: one name, or several, or the two ends of a connection. */

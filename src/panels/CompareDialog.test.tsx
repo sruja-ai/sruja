@@ -43,6 +43,26 @@ describe('the comparison of two designs', () => {
     expect(said).toContain('Orders DB')
   })
 
+  it('says each question in the names of the design the review asked it of, even when the drawings gave their blocks the same ids', () => {
+    // Two designs drawn separately: nextId gave both a svc1 and a db1, and they name different things.
+    const drawnApart = model(
+      [{ ...node('svc1', 'service'), name: 'Orders API' }, { ...node('db1', 'database'), name: 'Orders DB' }],
+      [edge('svc1', 'db1', { interaction: 'read-write' })],
+    )
+    const apart = model(
+      [{ ...node('svc1', 'service'), name: 'Peak handler', props: { requestsPerSecond: 1200 } }, { ...node('db1', 'database'), name: 'Archive store' }],
+      [edge('svc1', 'db1')],
+    )
+
+    const said = renderToStaticMarkup(<ComparisonResult mine={drawnApart} other={apart} packs={[core]} otherName="Drawn apart" />)
+
+    // The peak question is the other design's, asked of its svc1: it is said in the Peak handler's name, not the Orders API that happens to hold the same id here.
+    expect(said).toContain('Peak handler')
+    // What both designs are asked, and what this one is asked alone, is still said in this design's names.
+    expect(said).toContain('Orders API')
+    expect(said).toContain('Orders DB')
+  })
+
   it('is not on show until it is asked for', () => {
     useUi.setState({ comparing: false })
 

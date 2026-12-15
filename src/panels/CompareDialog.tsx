@@ -69,8 +69,8 @@ function CompareForm() {
   )
 }
 
-/** One group of the comparison: its heading says what the group means for the change. */
-function ComparisonGroup({ title, asked, mine, empty }: { title: string; asked: readonly Asked[]; mine: Model; empty: string }) {
+/** One group of the comparison: its heading says what the group means for the change, and its questions are said in the names of the design the review asked them of — this one for what it settles and keeps, the other for what it adds. */
+function ComparisonGroup({ title, asked, names, empty }: { title: string; asked: readonly Asked[]; names: Model; empty: string }) {
   return (
     <section className="compare__group" aria-label={title}>
       <h3 className="compare__group-title">
@@ -85,7 +85,7 @@ function ComparisonGroup({ title, asked, mine, empty }: { title: string; asked: 
               <span className={`compare__severity is-${question.severity}`}>{severityLabel(question.severity)}</span>
               <span className="compare__question">
                 {question.question}
-                <span className="compare__about"> — {aboutOf(mine, question)}</span>
+                <span className="compare__about"> — {aboutOf(names, question)}</span>
               </span>
             </li>
           ))}
@@ -99,9 +99,9 @@ export function ComparisonResult({ mine, other, packs, otherName }: { mine: Mode
   const said = useMemo(() => compareDesigns(mine, other, packs), [mine, other, packs])
   return (
     <div className="compare__result">
-      <ComparisonGroup title={`Settled by ${otherName}`} asked={said.settled} mine={mine} empty="Nothing is settled: every question this design is asked, the other is asked too." />
-      <ComparisonGroup title="Asked by both designs" asked={said.kept} mine={mine} empty="The change answers none of the questions that stay." />
-      <ComparisonGroup title={`Added by ${otherName}`} asked={said.added} mine={mine} empty="The change asks nothing new." />
+      <ComparisonGroup title={`Settled by ${otherName}`} asked={said.settled} names={mine} empty="Nothing is settled: every question this design is asked, the other is asked too." />
+      <ComparisonGroup title="Asked by both designs" asked={said.kept} names={mine} empty="The change answers none of the questions that stay." />
+      <ComparisonGroup title={`Added by ${otherName}`} asked={said.added} names={other} empty="The change asks nothing new." />
     </div>
   )
 }
