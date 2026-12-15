@@ -159,7 +159,7 @@ A diagram can only come into existence as a new system's root or as the zoom-in 
 
 ### Zoom into a block (the only way to create a child)
 
-1. Entry points: the block's right-click menu "Zoom in", the Properties panel button "Zoom in", and the keyboard shortcut Enter on a selected block.
+1. Entry points: the block's right-click menu "Zoom in", the Properties panel button "Zoom in", and the keyboard shortcut Enter on a selected block. Enter zooms only into a block that already has a child; on a block with none, Enter renames it as today, so a child is created only through "Zoom in". F2 always renames, and the context menu lists F2 as Rename's shortcut.
 2. If the block already has a child, open it.
 3. Otherwise create a diagram with systemId = current system, parent = {current diagram, this block}, and name "<block name>, inside". Open it.
 4. Optional starter content: one boundary frame labelled with the block name. Leave the canvas otherwise empty.
@@ -367,9 +367,9 @@ The work is done when every box below passes in an automated test or a recorded 
 
 ## Open decisions
 
-The spec assumes the first option in each case below. The product owner should confirm before phase 3 starts.
+The product owner confirmed all four on 2026-12-15, each as the spec assumed.
 
-- [ ] One child per block. Assumed: a block expands into at most one diagram. Alternative: several named views per block (for example "Components" and "Deployment"), which turns the tree into a tree of views and needs a view picker on the marker.
-- [ ] Diagram names. Assumed: "<block name>, inside" by default and unique within a system. Alternative: always mirror the block name and rename together.
-- [ ] Enter key on a selected block. Assumed: Enter zooms in. Check that it doesn't conflict with an existing shortcut in the canvas.
-- [ ] Example diagrams. Assumed: the bundled examples (01–08) each migrate to their own system. Alternative: ship them as one read-only "Examples" system outside the user's systems.
+- [x] One child per block. A block expands into at most one diagram. Several named views per block (for example "Components" and "Deployment") stay out of scope.
+- [x] Diagram names. "<block name>, inside" by default, unique within a system. The child's name does not follow later renames of its block.
+- [x] Enter key on a selected block. Enter zooms into the block's child. Today Enter and F2 both rename (src/canvas/keyboard.ts), so Enter on a block with no child keeps renaming, F2 always renames, and the context menu's Rename shortcut changes from Enter to F2. The connect tool's Enter is unchanged.
+- [x] Example diagrams. The bundled examples (01–08) each migrate to their own system.
