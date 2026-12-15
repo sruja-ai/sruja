@@ -2808,6 +2808,28 @@ select.text-input {
   gap: var(--space-2);
 }
 
+/* The box that narrows the tree to the rows that say its words: a name, a block or an inside one.
+   Smaller than a form field, since it stands above the tree the whole panel holds. */
+.map-filter {
+  height: var(--control-m);
+  font-size: var(--text-m);
+}
+
+/* The filter's words, lit up in the name or the block label that said them. */
+mark.map-tree__hit {
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-xs);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+/* The way back out of a filter that found nothing: words only, a little apart from the word it follows,
+   and at the size of the quiet line it stands in. */
+.map-filter__clear {
+  margin-inline-start: var(--space-6);
+  font-size: var(--text-s);
+}
+
 .map-tree__line {
   position: relative;
   display: flex;

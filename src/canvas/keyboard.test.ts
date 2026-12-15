@@ -51,8 +51,10 @@ describe('what a key does on the canvas', () => {
     })
   })
 
-  it('ignores Ctrl/Cmd+K while presenting or when another sheet is already open', () => {
-    expect(keys).toMatch(/if \(key === 'k'\) \{[\s\S]*?if \(useUi\.getState\(\)\.presenting\) return[\s\S]*?if \(!useUi\.getState\(\)\.searchOpen && aSheetIsOpen\(\)\) return/)
+  it('gives Ctrl/Cmd+K to the map filter box first, and ignores the chord while presenting or when another sheet is open', () => {
+    expect(keys).toMatch(
+      /if \(key === 'k'\) \{[\s\S]*?if \(useUi\.getState\(\)\.presenting\) return[\s\S]*?if \(!useUi\.getState\(\)\.searchOpen && aSheetIsOpen\(\)\) return[\s\S]*?if \(focusMapFilter\(\)\) return[\s\S]*?setSearchOpen\(true\)/,
+    )
   })
 
   // Space with a block selected is the peek (spec 19, N.2b), a way and not an edit; the rest of the time the key

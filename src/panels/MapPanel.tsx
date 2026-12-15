@@ -4,7 +4,7 @@ import type { KeyboardEvent } from 'react'
 import { LEVEL_LABEL } from '../model/levels.ts'
 import { formatChecked } from '../model/checked.ts'
 import { factsOf } from '../io/systemMap.ts'
-import { indentOf, systemTreeOf, treeKey, typeahead, visibleRows } from '../io/mapTree.ts'
+import { filterMatches, indentOf, systemTreeOf, treeKey, typeahead, visibleRows } from '../io/mapTree.ts'
 import type { TreeRow } from '../io/mapTree.ts'
 import { pathOf } from '../io/systems.ts'
 import { packRegistry } from '../packs/registry.ts'
@@ -31,9 +31,9 @@ type MenuAsk = 'more' | 'close' | 'open' | 'rename' | 'parent'
  * canvas, each row with its own open questions and every question beneath it. Clicking a row opens
  * that diagram; arrows move, Enter opens, left and right fold, and the letters typed walk the names.
  * Nothing of any other system is shown here; the switcher above it (a later change) moves between
- * systems, and the filter box (a later change) narrows the tree by text.
+ * systems, and the filter box narrows the tree by text.
  */
-export function MapPanel({ diagrams: given, focus: givenFocus }: { diagrams?: readonly StoredDiagram[]; focus?: string | null } = {}) {
+export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilter }: { diagrams?: readonly StoredDiagram[]; focus?: string | null; filter?: string } = {}) {
   const listing = useDiagrams((state) => state.listing)
   const openIdFromStore = useDiagrams((state) => state.id)
   const open = useDiagram((state) => state.model)
@@ -59,6 +59,16 @@ export function MapPanel({ diagrams: given, focus: givenFocus }: { diagrams?: re
   }, [diagrams, openId])
   void listing
 
+  // The words in the filter box are the system's they were typed for: a turn to another system
+  // empties them, and a diagram opened within the same one leaves them as they are. The `filter`
+  // prop is only where the words start, for the drawn-once pages and the tests.
+  const [filterText, setFilterText] = useState(givenFilter ?? '')
+  const [filterSystem, setFilterSystem] = useState(system?.id ?? null)
+  if ((system?.id ?? null) !== filterSystem) {
+    setFilterSystem(system?.id ?? null)
+    setFilterText('')
+  }
+
   // What this system holds folded away, with the way to the diagram on show opened over it: its
   // ancestors show whatever the held folds say, so the tree always lands on it.
   const folded = useMemo(() => {
@@ -69,7 +79,13 @@ export function MapPanel({ diagrams: given, focus: givenFocus }: { diagrams?: re
   }, [system, mapFolded, openId, diagrams])
 
   const tree = system?.root ?? null
-  const rows = useMemo(() => (tree === null ? [] : visibleRows(tree, folded)), [tree, folded])
+  // The rows on show: with words in the box, only the picked rows, the one on show and the way up
+  // to them; without, the whole tree.
+  const needle = filterText.trim()
+  const matches = useMemo(() => (tree === null || needle === '' ? null : filterMatches(tree, needle)), [tree, needle])
+  const rows = useMemo(() => (tree === null ? [] : visibleRows(tree, folded, { matches, current: openId })), [tree, folded, matches, openId])
+  // A text that no row says empties the tree: the word of it, and the way back out, stand in its place.
+  const foundNone = matches !== null && matches.size === 0
 
   const [cursor, setCursor] = useState<string | null>(null)
   const [menuRow, setMenuRow] = useState<string | null>(null)
@@ -174,28 +190,40 @@ export function MapPanel({ diagrams: given, focus: givenFocus }: { diagrams?: re
 
   return (
     <div className="map-panel">
-      {/* The system switcher (a later change) goes above the tree, and the filter box below it. */}
-      <ul ref={listRef} className="map-tree" role="tree" aria-label={system.name} onKeyDown={onKeyDown}>
-        {rows.map(({ row, depth }) => (
-          <MapTreeRow
-            key={row.id}
-            row={row}
-            depth={depth}
-            folded={folded.has(row.id)}
-            current={row.id === openId}
-            focused={row.id === at}
-            unseen={!seen.includes(row.id) && row.id !== openId}
-            renaming={renamingId === row.id}
-            menuOpen={menuRow === row.id}
-            onToggle={() => toggle(row.id)}
-            onOpen={() => openRow(row.id)}
-            onFocusRow={() => setCursor(row.id)}
-            onMenu={(asked) => rowMenu(row.id, asked)}
-            onRename={(name) => renameRow(row.id, name)}
-          />
-        ))}
-      </ul>
-      {tree.children.length === 0 && (
+      {/* The system switcher (a later change) goes above the filter box and the tree. */}
+      <MapFilter text={filterText} onText={setFilterText} />
+      {foundNone ? (
+        <p className="map-panel__hint" role="status">
+          {`No diagrams match ${needle}`}
+          <button type="button" className="text-button map-filter__clear" onClick={() => setFilterText('')}>
+            Clear
+          </button>
+        </p>
+      ) : (
+        <ul ref={listRef} className="map-tree" role="tree" aria-label={system.name} onKeyDown={onKeyDown}>
+          {rows.map(({ row, depth, matched }) => (
+            <MapTreeRow
+              key={row.id}
+              row={row}
+              depth={depth}
+              matched={matched}
+              needle={needle}
+              folded={folded.has(row.id)}
+              current={row.id === openId}
+              focused={row.id === at}
+              unseen={!seen.includes(row.id) && row.id !== openId}
+              renaming={renamingId === row.id}
+              menuOpen={menuRow === row.id}
+              onToggle={() => toggle(row.id)}
+              onOpen={() => openRow(row.id)}
+              onFocusRow={() => setCursor(row.id)}
+              onMenu={(asked) => rowMenu(row.id, asked)}
+              onRename={(name) => renameRow(row.id, name)}
+            />
+          ))}
+        </ul>
+      )}
+      {!foundNone && tree.children.length === 0 && (
         <p className="map-panel__hint" role="status">
           Zoom into a block to add detail.
         </p>
@@ -204,9 +232,63 @@ export function MapPanel({ diagrams: given, focus: givenFocus }: { diagrams?: re
   )
 }
 
+/**
+ * Puts the caret in the map's filter box, for the Ctrl/Cmd+K chord, when the box is on the page and
+ * showing (the rail can be put away, or the Blocks tab taken instead). Says whether the box took
+ * the focus, so the chord can open the search over the whole system instead.
+ */
+export function focusMapFilter(): boolean {
+  const box = document.getElementById('map-filter')
+  if (box === null || box.offsetParent === null) return false
+  box.focus()
+  return true
+}
+
+/**
+ * The box that narrows the tree to the rows that say its words: a diagram's name, the block it
+ * expands, or a block drawn inside it. Esc empties the box, and a second Esc, on a box already
+ * empty, hands the focus back.
+ */
+function MapFilter({ text, onText }: { text: string; onText: (text: string) => void }) {
+  return (
+    <input
+      id="map-filter"
+      type="search"
+      className="map-filter text-input"
+      placeholder="Filter diagrams"
+      aria-label="Filter diagrams"
+      value={text}
+      onChange={(event) => onText(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return
+        // The words go first; only a box already empty gives the key up.
+        if (text.trim() !== '') onText('')
+        else event.currentTarget.blur()
+      }}
+    />
+  )
+}
+
+/** Where a line of a row says the filter's words: how much stands before them, or -1 when it says none of them. */
+const saidAt = (text: string, needle: string): number => text.toLowerCase().indexOf(needle.toLowerCase())
+
+/** A line of a row with the filter's words marked where they stand; the line alone when it says none of them. */
+function Marked({ text, at, needle }: { text: string; at: number; needle: string }) {
+  if (at === -1) return <>{text}</>
+  return (
+    <>
+      {text.slice(0, at)}
+      <mark className="map-tree__hit">{text.slice(at, at + needle.length)}</mark>
+      {text.slice(at + needle.length)}
+    </>
+  )
+}
+
 function MapTreeRow({
   row,
   depth,
+  matched,
+  needle,
   folded,
   current,
   focused,
@@ -221,6 +303,10 @@ function MapTreeRow({
 }: {
   row: TreeRow
   depth: number
+  /** Whether the filter picked the row: its words then stand marked in the name or the block label. */
+  matched: boolean
+  /** The filter's words, with the spaces at the ends taken off. */
+  needle: string
   folded: boolean
   current: boolean
   focused: boolean
@@ -239,6 +325,10 @@ function MapTreeRow({
   const hasChildren = row.children.length > 0
   const checkedTitle = row.checked ? `${formatChecked(row.checked)}${row.stale ? ' (over 90 days ago)' : ''}` : undefined
   const cancelled = useRef(false)
+  // The filter's words in the row's own words: the name says them first, then the block it expands,
+  // and a row picked by a block drawn inside it says them nowhere on show.
+  const nameAt = matched && needle !== '' ? saidAt(row.name, needle) : -1
+  const fromAt = nameAt === -1 && matched && row.from !== null ? saidAt(row.from, needle) : -1
   return (
     <li
       role="treeitem"
@@ -307,9 +397,15 @@ function MapTreeRow({
             }}
           />
         ) : (
-          <span className={unseen ? 'map-tree__name map-tree__name--unseen' : 'map-tree__name'}>{row.name}</span>
+          <span className={unseen ? 'map-tree__name map-tree__name--unseen' : 'map-tree__name'}>
+            <Marked text={row.name} at={nameAt} needle={needle} />
+          </span>
         )}
-        {row.from !== null && <span className="map-tree__from">· from {row.from}</span>}
+        {row.from !== null && (
+          <span className="map-tree__from">
+            · from <Marked text={row.from} at={fromAt} needle={needle} />
+          </span>
+        )}
         {row.level !== undefined && <span className="map-tree__level">{LEVEL_LABEL[row.level]}</span>}
         {row.stale && (
           <span className="map-tree__stale" title={checkedTitle}>

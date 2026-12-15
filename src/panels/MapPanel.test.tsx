@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { MapPanel } from './MapPanel.tsx'
+import { focusMapFilter, MapPanel } from './MapPanel.tsx'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -215,6 +215,65 @@ describe('the Map tab', () => {
     expect(html).toContain('Zoom into a block to add detail.')
     expect(html).not.toContain('data-id=')
     expect(html).not.toContain('Kept platform')
+  })
+})
+
+describe('the filter box', () => {
+  it('narrows the tree to the rows the text says, keeps the way up to each even through a fold, and marks the words in the name', () => {
+    const top = stored('hl-top', 'Orders platform', [block('hdb', 'Ledger db'), block('hap', 'Payment API')], { systemId: 'hl-s' })
+    const inLedger = stored('hl-ledger', 'Ledger, inside', [node('hstore', 'database')], { systemId: 'hl-s', parent: { diagramId: 'hl-top', blockId: 'hdb' } })
+    const inPay = stored('hl-pay', 'Payment, inside', [block('hgate', 'Gate')], { systemId: 'hl-s', parent: { diagramId: 'hl-top', blockId: 'hap' } })
+    const deep = stored('hl-deep', 'Gateway inside', [node('hrule', 'service')], { systemId: 'hl-s', parent: { diagramId: 'hl-pay', blockId: 'hgate' } })
+    const saved = savedWith([top, inLedger, inPay, deep], { systems: { 'hl-s': systemRecord('hl-s', 'Orders platform', 'hl-top') }, open: 'hl-top' })
+    seed(saved)
+    useUi.setState({ mapFolded: { 'hl-s': ['hl-top'] } })
+
+    const html = renderToStaticMarkup(<MapPanel diagrams={saved.diagrams} focus="hl-top" filter="ledger" />)
+
+    // The payment branch says nothing of a ledger, so it and everything beneath it are out, while
+    // the ledger's way up shows even where the map holds the root folded.
+    expect(html).toContain('data-id="hl-top"')
+    expect(html).toContain('data-id="hl-ledger"')
+    expect(rowHtml(html, 'hl-top')).toContain('aria-expanded="true"')
+    expect(html).not.toContain('data-id="hl-pay"')
+    expect(html).not.toContain('data-id="hl-deep"')
+    // The words are marked where the visible name says them; the root was picked by a block drawn
+    // inside it, so its own name stands unmarked.
+    expect(rowHtml(html, 'hl-ledger')).toContain('<mark class="map-tree__hit">Ledger</mark>')
+    expect(rowHtml(html, 'hl-top')).not.toContain('<mark')
+  })
+
+  it('says when nothing says the text, with the way back to the whole tree', () => {
+    const top = stored('none-top', 'Orders platform', [block('hap', 'Payment API')], { systemId: 'none-s' })
+    const inPay = stored('none-pay', 'Payment, inside', [node('hdb', 'database')], { systemId: 'none-s', parent: { diagramId: 'none-top', blockId: 'hap' } })
+    const saved = savedWith([top, inPay], { systems: { 'none-s': systemRecord('none-s', 'Orders platform', 'none-top') }, open: 'none-top' })
+    seed(saved)
+
+    const html = renderToStaticMarkup(<MapPanel diagrams={saved.diagrams} focus="none-top" filter="zzz" />)
+
+    expect(html).toContain('No diagrams match zzz')
+    expect(html).toContain('>Clear</button>')
+    expect(html).not.toContain('role="tree"')
+  })
+
+  it('takes the focus for the box when it shows, and says no when the box is away or hidden', () => {
+    const focus = vi.fn()
+    vi.stubGlobal('document', {
+      getElementById: (id: string) => (id === 'map-filter' ? { offsetParent: {}, focus } : null),
+    })
+    try {
+      expect(focusMapFilter()).toBe(true)
+      expect(focus).toHaveBeenCalledOnce()
+
+      vi.stubGlobal('document', { getElementById: () => null })
+      expect(focusMapFilter()).toBe(false)
+
+      vi.stubGlobal('document', { getElementById: () => ({ offsetParent: null, focus }) })
+      expect(focusMapFilter()).toBe(false)
+      expect(focus).toHaveBeenCalledOnce()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
 

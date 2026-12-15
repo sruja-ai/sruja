@@ -10,6 +10,7 @@ import { joinsLikeBlock } from '../model/groups.ts'
 import { useDiagram } from '../state/store.ts'
 import { cutFromDiagram, forgetCut, markCut } from '../state/copied.ts'
 import { useUi } from '../state/ui.ts'
+import { focusMapFilter } from '../panels/MapPanel.tsx'
 import { connectClick } from './connectTool.ts'
 import { openContextMenuAtSelection } from './openMenu.ts'
 import { requestRemoval } from './remove.ts'
@@ -407,11 +408,13 @@ function onCommandKey(event: KeyboardEvent, key: string, flow: ReactFlowInstance
     return
   }
 
-  // Ctrl/Cmd+K searches the whole system (spec 19, N.3), never while presenting or while another sheet is open.
+  // Ctrl/Cmd+K goes to the map's filter box when the map is showing it, and otherwise searches the
+  // whole system (spec 19, N.3), never while presenting or while another sheet is open.
   if (key === 'k') {
     if (useUi.getState().presenting) return
     if (!useUi.getState().searchOpen && aSheetIsOpen()) return
     event.preventDefault()
+    if (focusMapFilter()) return
     useUi.getState().setSearchOpen(true)
     return
   }
