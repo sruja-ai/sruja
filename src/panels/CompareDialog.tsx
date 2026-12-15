@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { aboutOf, compareDesigns } from '../io/compare.ts'
 import { loadSaved, pageStorage } from '../io/storage.ts'
 import type { Model } from '../model/types.ts'
@@ -61,7 +61,8 @@ function CompareForm() {
                 </li>
               ))}
             </ul>
-            {picked && other && <ComparisonResult mine={mine} other={other} packs={packs} otherName={picked.name} />}
+            {/* A pick of its own is a result of its own: brought into view from the first, and again for the next pick. */}
+            {picked && other && <ComparisonResult key={picked.id} mine={mine} other={other} packs={packs} otherName={picked.name} />}
           </>
         )}
       </div>
@@ -73,7 +74,7 @@ function CompareForm() {
 function ComparisonGroup({ title, asked, names, empty }: { title: string; asked: readonly Asked[]; names: Model; empty: string }) {
   return (
     <section className="compare__group" aria-label={title}>
-      <h3 className="compare__group-title">
+      <h3 className="compare__group-title" tabIndex={-1}>
         {title} <span className="compare__group-count">{asked.length === 0 ? 'nothing' : asked.length}</span>
       </h3>
       {asked.length === 0 ? (
@@ -97,8 +98,17 @@ function ComparisonGroup({ title, asked, names, empty }: { title: string; asked:
 
 export function ComparisonResult({ mine, other, packs, otherName }: { mine: Model; other: Model; packs: readonly PackManifest[]; otherName: string }) {
   const said = useMemo(() => compareDesigns(mine, other, packs), [mine, other, packs])
+  const at = useRef<HTMLDivElement>(null)
+  // The result is drawn below the list, out of sight once the list fills the sheet: a pick brings it into view, and
+  // puts the focus on its first heading, so what the change means is said where one is looking.
+  useEffect(() => {
+    const shown = at.current
+    if (!shown) return
+    shown.scrollIntoView({ block: 'nearest' })
+    shown.querySelector<HTMLElement>('.compare__group-title')?.focus()
+  }, [])
   return (
-    <div className="compare__result">
+    <div className="compare__result" ref={at}>
       <ComparisonGroup title={`Settled by ${otherName}`} asked={said.settled} names={mine} empty="Nothing is settled: every question this design is asked, the other is asked too." />
       <ComparisonGroup title="Asked by both designs" asked={said.kept} names={mine} empty="The change answers none of the questions that stay." />
       <ComparisonGroup title={`Added by ${otherName}`} asked={said.added} names={other} empty="The change asks nothing new." />
