@@ -130,17 +130,30 @@ export function MapPanel({ diagrams: given, focus: givenFocus }: { diagrams?: re
         <>
           <p className="panel-hint palette__hint">The diagrams of this system, and the questions each still asks.</p>
           {owners.length > 0 && (
-            <label className="field map-panel__filter">
-              <span className="visually-hidden">Filter map by owner</span>
-              <select id="map-owner-filter" className="text-input" aria-label="Filter map by owner" value={activeOwner} onChange={(event) => setOwnerFilter(event.target.value)}>
-                <option value="">All owners</option>
-                {owners.map((owner) => (
-                  <option key={owner} value={owner}>
-                    Owner: {owner}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="chips map-panel__filter" role="group" aria-label="Filter map by owner">
+              <button
+                type="button"
+                className={activeOwner === '' ? 'chip is-on' : 'chip'}
+                aria-pressed={activeOwner === ''}
+                onClick={() => setOwnerFilter('')}
+              >
+                All
+              </button>
+              {owners.map((owner) => {
+                const pressed = activeOwner === owner
+                return (
+                  <button
+                    key={owner}
+                    type="button"
+                    className={pressed ? 'chip is-on' : 'chip'}
+                    aria-pressed={pressed}
+                    onClick={() => setOwnerFilter(pressed ? '' : owner)}
+                  >
+                    {owner}
+                  </button>
+                )
+              })}
+            </div>
           )}
           {recent.length > 0 && (
             <>
