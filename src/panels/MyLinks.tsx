@@ -3,6 +3,7 @@ import { firebaseAuth } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
 import { endOwnedShare, endTeamShare, listMyShares, listWatching, unwatchTeam, whyNot } from '../io/share.ts'
 import type { MyShare, Watching } from '../io/share.ts'
+import { landAt } from '../io/startup.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
 
@@ -65,13 +66,21 @@ export function LinkRows({
   )
 }
 
+/** Opens a watched team link from My links and, when the latest version names a landing, goes straight to the changed block. */
+export async function openWatched(one: Watching): Promise<void> {
+  useUi.getState().setSharing(false)
+  const before = useDiagrams.getState().id
+  await useDiagrams.getState().openShared({ id: one.id, key: null }, () => {})
+  if (useDiagrams.getState().id !== before && one.landing) await landAt(one.landing)
+}
+
 /** What one watched link reads as: its name, how far the link has come, and, where that is past what this person has seen, a dot and the summary of what changed. Pressing the row opens the link; Stop ends the watching. */
-export function WatchingRows({ rows, onOpen, onStop }: { rows: readonly Watching[]; onOpen?: (id: string) => void; onStop?: (one: Watching) => void }) {
+export function WatchingRows({ rows, onOpen, onStop }: { rows: readonly Watching[]; onOpen?: (one: Watching) => void; onStop?: (one: Watching) => void }) {
   return (
     <ul className="share__list">
       {rows.map((one) => (
         <li key={one.id} className="share__row">
-          <button type="button" className="text-button" onClick={() => onOpen?.(one.id)}>
+          <button type="button" className="text-button" onClick={() => onOpen?.(one)}>
             {one.title || one.id}
           </button>
           <span className="share__row-until">version {one.latestVersion}</span>
@@ -95,7 +104,7 @@ export function WatchingRows({ rows, onOpen, onStop }: { rows: readonly Watching
  * service refused must not go unsaid just because other rows are still on the list — and where there are none, the
  * reason, or where to start.
  */
-export function WatchingList({ rows, said, onOpen, onStop }: { rows: readonly Watching[]; said: string | null; onOpen?: (id: string) => void; onStop?: (one: Watching) => void }) {
+export function WatchingList({ rows, said, onOpen, onStop }: { rows: readonly Watching[]; said: string | null; onOpen?: (one: Watching) => void; onStop?: (one: Watching) => void }) {
   if (rows.length === 0) {
     return said !== null ? (
       <p className="share__note is-warning" role="status">
@@ -245,9 +254,8 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
       <WatchingList
         rows={watching}
         said={watchSaid}
-        onOpen={(id) => {
-          useUi.getState().setSharing(false)
-          void useDiagrams.getState().openShared({ id, key: null }, () => {})
+        onOpen={(one) => {
+          void openWatched(one)
         }}
         onStop={(one) => void stopWatching(one)}
       />

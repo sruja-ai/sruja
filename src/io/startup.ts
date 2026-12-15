@@ -11,6 +11,7 @@ import { openOf, summariesOf, viewToShow, without } from './diagrams.ts'
 import type { Start } from '../state/diagrams.ts'
 import { packRefsOf, tellLeftOut } from './importExport.ts'
 import { exampleLinkIn, talkAskedIn, withoutExample } from './exampleLink.ts'
+import type { Landing } from './compare.ts'
 import { hereIn, sharedLinkIn } from './share.ts'
 import { markTipsShown, tipsPutAway, tipsStillOpen } from './tips.ts'
 import { core } from '../packs/core/manifest.ts'
@@ -61,21 +62,7 @@ export async function followPageLinks(address: { hash: string; search: string },
     const opened = useDiagrams.getState().id !== before
     // A share link may name one diagram of the file and one block on it (`&d=`, `&b=`): land there.
     const here = hereIn(address.hash)
-    if (opened && here) {
-      // `d` names the diagram by its id in the shared file; opening gave each a new id (N.2b).
-      const id = localIdOf(here.diagram)
-      const listing = useDiagrams.getState().listing
-      if (!listing.some((one) => one.id === id)) {
-        useUi.getState().toast('info', 'That diagram is not in the link that was opened.')
-      } else {
-        if (id !== useDiagrams.getState().id) await useDiagrams.getState().open(id)
-        if (here.block) {
-          const model = useDiagram.getState().model
-          if (model.nodes.some((node) => node.id === here.block)) useUi.getState().select({ nodes: [here.block] })
-          else useUi.getState().toast('info', 'That block is not in the diagram the link named.')
-        }
-      }
-    }
+    if (opened && here) await landAt(here)
     return { talk: talk && opened, opened }
   }
   const example = exampleLinkIn(address.search)
@@ -91,6 +78,26 @@ export async function followPageLinks(address: { hash: string; search: string },
   if (opened !== 'in place' && opened !== 'new') return { talk: false, opened: false }
   takeOutOfAddress(withoutExample(address.search), true)
   return { talk: example.present, opened: true }
+}
+
+/**
+ * Opens the diagram and selects the block a share link or watcher landing names (`&d=`, `&b=`).
+ * `here.diagram` is the id in the shared file; opening gave each diagram a new local id (`localIdOf`).
+ */
+export async function landAt(here: Landing): Promise<void> {
+  // `d` names the diagram by its id in the shared file; opening gave each a new id (N.2b).
+  const id = localIdOf(here.diagram)
+  const listing = useDiagrams.getState().listing
+  if (!listing.some((one) => one.id === id)) {
+    useUi.getState().toast('info', 'That diagram is not in the link that was opened.')
+    return
+  }
+  if (id !== useDiagrams.getState().id) await useDiagrams.getState().open(id)
+  if (here.block) {
+    const model = useDiagram.getState().model
+    if (model.nodes.some((node) => node.id === here.block)) useUi.getState().select({ nodes: [here.block] })
+    else useUi.getState().toast('info', 'That block is not in the diagram the link named.')
+  }
 }
 
 /**
