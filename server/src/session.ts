@@ -19,7 +19,7 @@ export type SessionReply = { ok: true; value: SessionOk } | { ok: false; error: 
 /** What the session needs of Firebase and of Google, so a test can stand in for both. */
 export type SessionDeps = {
   /** Who the Firebase ID token is for, or nothing when it does not verify. */
-  verifyFirebase(bearer: string): Promise<{ uid: string } | null>
+  verifyFirebase(bearer: string): Promise<{ uid: string; email?: string } | null>
   /** What Google's ID token says, checked against the Firebase Google provider's client id. */
   verifyGoogle(googleIdToken: string): Promise<{ sub: string; hd?: string } | null>
   /** The Firebase user, or nothing when there is none. Never created here. */

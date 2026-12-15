@@ -1,4 +1,4 @@
-import { EDIT_HEADER, PROOF_HEADER, SHARE_DAYS, SHARE_ID, SHARE_MAX_BYTES, SHARE_WORD, onThisMachine, shapedAsSeal } from '../../src/io/shareProtocol.ts'
+import { EDIT_HEADER, PROOF_HEADER, SHARE_DAYS, SHARE_ID, SHARE_MAX_BYTES, SHARE_WORD, VERSION_HEADER, onThisMachine, shapedAsSeal } from '../../src/io/shareProtocol.ts'
 import type { ShareRecord, ShareStore } from './records.ts'
 
 /*
@@ -38,14 +38,14 @@ export type Env = {
    * Who is sending `Authorization: Bearer <Firebase ID token>`, if anyone. `authTime` is the seconds since the epoch
    * of their last sign-in. A token that does not verify (including a revoked one) is nothing.
    */
-  verifyFirebase?: (token: string) => Promise<{ uid: string; hd?: string; authTime?: number; signInProvider?: string } | null>
+  verifyFirebase?: (token: string) => Promise<{ uid: string; hd?: string; authTime?: number; signInProvider?: string; email?: string } | null>
   /** Owned and team links. Without it, only anonymous sealed shares are kept. */
   RECORDS?: ShareStore
 }
 
 const CHECK = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
 const METHODS = 'GET, PUT, DELETE, OPTIONS'
-const HEADERS = `Content-Type, Authorization, ${EDIT_HEADER}, ${PROOF_HEADER}`
+const HEADERS = `Content-Type, Authorization, ${EDIT_HEADER}, ${PROOF_HEADER}, ${VERSION_HEADER}`
 const DAY = 24 * 60 * 60 * 1000
 
 /** The page that asked, if it is one that was named. Nothing when it is not, or when nothing asked from a page. */
@@ -97,7 +97,16 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
     } catch {
       return reply(503, allowed, { error: 'unknown' })
     }
-    return reply(200, allowed, { diagram, expiresAt: record.expiresAt.toISOString(), mode: 'team', title: record.title })
+    return reply(200, allowed, {
+      diagram,
+      expiresAt: record.expiresAt.toISOString(),
+      mode: 'team',
+      title: record.title,
+      version: record.version ?? 1,
+      publishedAt: record.publishedAt?.toISOString(),
+      note: record.note,
+      summary: record.summary,
+    })
   }
 
   if (request.method === 'PUT' && !request.headers.has(EDIT_HEADER) && request.headers.get('Content-Type')?.includes('application/json')) {
@@ -145,7 +154,8 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
       const who = await signInForTeam(request, env, now())
       if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
       if (who.uid !== record.ownerUid) return reply(403, allowed, { error: 'word' })
-      await env.RECORDS!.delete(name)
+      // Stopping takes the version history with the link.
+      await env.RECORDS!.deleteTeam(name)
       return reply(204, allowed)
     }
     if (!kept) return reply(404, allowed, { error: 'none' })
@@ -206,7 +216,7 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   return reply(kept ? 200 : 201, allowed, { id: name, expiresAt })
 }
 
-export type Who = { uid: string; hd?: string; authTime?: number; signInProvider?: string }
+export type Who = { uid: string; hd?: string; authTime?: number; signInProvider?: string; email?: string }
 
 /**
  * Who sent a Firebase ID token: their identity, nothing when no token was sent, or `'refused'` when a token was sent
@@ -312,7 +322,7 @@ function reply(status: number, allowed: Allowed, body?: Record<string, unknown>,
 
 
 /** A team link's record, when the store is wired and the id is a team share. */
-type TeamWho = { uid: string; hd?: string; authTime?: number; signInProvider?: string }
+type TeamWho = { uid: string; hd?: string; authTime?: number; signInProvider?: string; email?: string }
 
 /**
  * Who may use a team link right now. Requires a Google Firebase sign-in, a Workspace `hd`, and a sign-in newer than
@@ -344,6 +354,11 @@ async function putTeam(
   if (!who.hd) return reply(403, allowed, { error: 'team' })
   if (existing && existing.mode === 'team' && existing.ownerUid !== who.uid) return reply(403, allowed, { error: 'word' })
   if (existing && existing.mode !== 'team') return reply(400, allowed, { error: 'word' })
+  // Two people publishing at once must not silently lose one publish: the browser says what it last saw, and an
+  // update that says nothing is refused the same way. A first make has nothing to lose.
+  if (existing?.mode === 'team' && request.headers.get(VERSION_HEADER) !== String(existing.version ?? 1)) {
+    return reply(409, allowed, { error: 'version' })
+  }
   // An anonymous share lives only in the bucket. Its id must not be taken over as a team link, or everyone holding
   // the old sealed link would be locked out of it.
   const sealed = await env.SHARES.head(name)
@@ -361,7 +376,7 @@ async function putTeam(
   if (!read.ok) return reply(read.reason === 'size' ? 413 : 400, allowed, { error: read.reason })
   if (read.bytes.byteLength > SHARE_MAX_BYTES) return reply(413, allowed, { error: 'size' })
 
-  let body: { title?: string; days?: number; diagram?: unknown } = {}
+  let body: { title?: string; days?: number; diagram?: unknown; note?: string; summary?: string } = {}
   try {
     body = JSON.parse(new TextDecoder().decode(read.bytes)) as typeof body
   } catch {
@@ -374,6 +389,12 @@ async function putTeam(
   const days = asked ?? existing?.days ?? 90
   const made = at
   const expiresAt = new Date(made + days * DAY)
+  // Every successful put is a publish: the link keeps the newest version's number, and the history keeps its body.
+  const version = (existing?.version ?? 0) + 1
+  // A note is one line; a summary is at most twenty lines of about a hundred characters.
+  const note = String(body.note ?? '').slice(0, 140)
+  const summary = String(body.summary ?? '').slice(0, 2000)
+  const publishedAt = new Date(made)
   await env.RECORDS.put(name, {
     ownerUid: who.uid,
     mode: 'team',
@@ -381,11 +402,17 @@ async function putTeam(
     teamDomain: who.hd,
     days,
     diagramJson,
+    version,
+    note,
+    summary,
+    publishedAt,
     createdAt: existing?.createdAt ?? new Date(made),
     updatedAt: new Date(made),
     expiresAt,
   })
-  return reply(existing ? 200 : 201, allowed, { id: name, expiresAt: expiresAt.toISOString(), mode: 'team' })
+  // A version stops with its link: it is given the same expiry, so a stopped link never leaves versions behind.
+  await env.RECORDS.appendVersion(name, { n: version, diagramJson, note, summary, publishedAt, publishedBy: who.email ?? '', expiresAt }, 20)
+  return reply(existing ? 200 : 201, allowed, { id: name, expiresAt: expiresAt.toISOString(), mode: 'team', version })
 }
 
 /** The word as it is kept: its digest, which cannot be read back into the word. */

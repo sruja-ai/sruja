@@ -24,6 +24,7 @@ export function sessionDeps(googleClientId: string): SessionDeps {
           hd: typeof decoded.hd === 'string' ? decoded.hd : undefined,
           authTime: decoded.auth_time,
           signInProvider: decoded.firebase?.sign_in_provider,
+          email: decoded.email,
         }
       } catch {
         return null

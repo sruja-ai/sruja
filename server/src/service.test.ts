@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeShareService } from '../../src/testing/shareService.ts'
+import { VERSION_HEADER } from '../../src/io/shareProtocol.ts'
 import { answer, signInIsFresh } from './service.ts'
 import type { Env } from './service.ts'
-import type { ShareRecord } from './records.ts'
+import type { ShareRecord, TeamVersion } from './records.ts'
 
 /*
  * The service is tried out on a bucket that is a map (testing/shareService.ts), the way a browser tries it: with
@@ -352,7 +353,7 @@ describe('who may use the service', () => {
     expect(Object.fromEntries([...asked.headers].filter(([name]) => name.startsWith('access-control-')))).toEqual({
       'access-control-allow-origin': 'https://sruja.ai',
       'access-control-allow-methods': 'GET, PUT, DELETE, OPTIONS',
-      'access-control-allow-headers': 'Content-Type, Authorization, X-Sruja-Edit, X-Sruja-Proof',
+      'access-control-allow-headers': 'Content-Type, Authorization, X-Sruja-Edit, X-Sruja-Proof, If-Match',
       'access-control-max-age': '86400',
     })
   })
@@ -678,8 +679,10 @@ describe('a team link', () => {
     hd: 'example.com',
     authTime: Math.floor(made / 1000),
     signInProvider: 'google.com' as const,
+    email: 'maker@example.com',
   }
   const records = new Map<string, ShareRecord>()
+  const versionDocs = new Map<string, TeamVersion[]>()
   const store = {
     async get(id: string) {
       return records.get(id) ?? null
@@ -693,6 +696,16 @@ describe('a team link', () => {
     async listFor(ownerUid: string) {
       return [...records.values()].filter((one) => one.ownerUid === ownerUid)
     },
+    async versions(id: string) {
+      return [...(versionDocs.get(id) ?? [])].sort((a, b) => a.n - b.n)
+    },
+    async appendVersion(id: string, version: TeamVersion, keep: number) {
+      versionDocs.set(id, [...(versionDocs.get(id) ?? []), version].sort((a, b) => a.n - b.n).slice(-keep))
+    },
+    async deleteTeam(id: string) {
+      versionDocs.delete(id)
+      records.delete(id)
+    },
   }
   const as = (over: Partial<typeof who> = {}): Env => ({
     ...env,
@@ -702,11 +715,11 @@ describe('a team link', () => {
     TURNSTILE_SITE_KEY: '0x4AAA',
     TURNSTILE_SECRET_KEY: '0x4BBB',
   })
-  const teamPut = (body: unknown, settings: Env, method: 'PUT' | 'GET' | 'DELETE' = 'PUT', id = ID) =>
+  const teamPut = (body: unknown, settings: Env, method: 'PUT' | 'GET' | 'DELETE' = 'PUT', id = ID, headers: Record<string, string> = {}) =>
     answer(
       new Request(`https://share.example/s/${id}`, {
         method,
-        headers: { Authorization: 'Bearer firebase', 'Content-Type': 'application/json', Origin: 'https://sruja.ai' },
+        headers: { Authorization: 'Bearer firebase', 'Content-Type': 'application/json', Origin: 'https://sruja.ai', ...headers },
         body: method === 'PUT' ? JSON.stringify(body) : undefined,
       }),
       settings,
@@ -774,6 +787,78 @@ describe('a team link', () => {
     expect((await teamPut(null, as({ uid: 'user-2' }), 'DELETE', id)).status).toBe(403)
     expect((await teamPut(null, as(), 'DELETE', id)).status).toBe(204)
   })
+
+  it('the first make is version 1 and keeps a version document', async () => {
+    const id = 'teamversion00001'
+    const diagram = { name: 'Checkout', blocks: [] }
+    const back = await teamPut({ title: 'Checkout', diagram, note: '', summary: '' }, as(), 'PUT', id)
+
+    expect(back.status).toBe(201)
+    expect(await back.json()).toMatchObject({ id, version: 1 })
+
+    const kept = await store.versions(id)
+    expect(kept).toHaveLength(1)
+    expect(kept[0]).toMatchObject({ n: 1, diagramJson: JSON.stringify(diagram), publishedBy: 'maker@example.com' })
+    expect(kept[0]!.publishedAt).toEqual(new Date(made))
+    expect(kept[0]!.expiresAt).toEqual(records.get(id)!.expiresAt)
+  })
+
+  it('a publish bumps the version and keeps the note', async () => {
+    const id = 'teambump00000001'
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] } }, as(), 'PUT', id)
+
+    const note = 'Payments now writes to the outbox'
+    const again = await teamPut({ title: 'Checkout', diagram: { blocks: [] }, note }, as(), 'PUT', id, { [VERSION_HEADER]: '1' })
+
+    expect(again.status).toBe(200)
+    expect(await again.json()).toMatchObject({ version: 2 })
+    expect(records.get(id)?.note).toBe(note)
+    expect(records.get(id)?.summary).toBe('')
+    expect(records.get(id)?.publishedAt).toEqual(new Date(made))
+    expect(await store.versions(id)).toHaveLength(2)
+  })
+
+  it('a publish with a stale If-Match is refused with 409 version', async () => {
+    const id = 'teamstale0000001'
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] } }, as(), 'PUT', id)
+    await teamPut({ title: 'Checkout', diagram: { name: 'second' } }, as(), 'PUT', id, { [VERSION_HEADER]: '1' })
+
+    const stale = await teamPut({ title: 'Checkout', diagram: { name: 'third' } }, as(), 'PUT', id, { [VERSION_HEADER]: '1' })
+
+    expect(stale.status).toBe(409)
+    expect(await stale.json()).toEqual({ error: 'version' })
+    expect(await store.versions(id)).toHaveLength(2)
+    expect(records.get(id)?.diagramJson).toBe(JSON.stringify({ name: 'second' }))
+  })
+
+  it('a publish with no If-Match on an existing link is refused', async () => {
+    const id = 'teamnomatch00001'
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] } }, as(), 'PUT', id)
+
+    const back = await teamPut({ title: 'Checkout', diagram: { name: 'second' } }, as(), 'PUT', id)
+
+    expect(back.status).toBe(409)
+    expect(await back.json()).toEqual({ error: 'version' })
+  })
+
+  it('stopping a team link takes its versions', async () => {
+    const id = 'teamstop00000001'
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] } }, as(), 'PUT', id)
+    await teamPut({ title: 'Checkout', diagram: { blocks: [] } }, as(), 'PUT', id, { [VERSION_HEADER]: '1' })
+
+    expect((await teamPut(null, as(), 'DELETE', id)).status).toBe(204)
+    expect(await store.versions(id)).toEqual([])
+  })
+
+  it('a team get answers version, publishedAt and the note beside the diagram', async () => {
+    const id = 'teamgetnote00001'
+    const note = 'First look at the checkout flow'
+    await teamPut({ title: 'Checkout', diagram: { name: 'x' }, note }, as(), 'PUT', id)
+
+    const back = await teamPut(null, as(), 'GET', id)
+    expect(back.status).toBe(200)
+    expect(await back.json()).toMatchObject({ version: 1, note })
+  })
 })
 
 describe('a team id and a sealed id cannot replace each other', () => {
@@ -792,6 +877,13 @@ describe('a team id and a sealed id cannot replace each other', () => {
     },
     async listFor() {
       return []
+    },
+    async versions() {
+      return []
+    },
+    async appendVersion() {},
+    async deleteTeam(id: string) {
+      records.delete(id)
     },
   }
   const asTeam = (): Env => ({
