@@ -67,6 +67,8 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
   const [who, setWho] = useState<SignedIn | null>(() => firebaseAuth().current())
   const [rows, setRows] = useState<MyShare[]>([])
   const [said, setSaid] = useState<string | null>(null)
+  // Whether a try of the sign-in stands: while it does, the press is held, so two tries are not asked of the popup at once.
+  const [trying, setTrying] = useState(false)
 
   useEffect(() => firebaseAuth().whenChanged(setWho), [])
 
@@ -95,10 +97,17 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
   }
 
   // The confirm of the Workspace did not go through at the last sign-in: sign in once more, and the links are read
-  // back for whoever is in then. What is said of it is driven by who is in, so a try that works clears the saying.
+  // back for whoever is in then. What is said of it is driven by who is in, so a try that works clears the saying —
+  // and one that lands where the last did says so, where the press was made.
   const tryAgain = async () => {
-    await firebaseAuth().signInWithGoogle()
-    await load()
+    setTrying(true)
+    try {
+      const after = await firebaseAuth().signInWithGoogle()
+      await load()
+      setSaid(after?.sessionFailed ? 'We tried again, and the Workspace still could not be confirmed. You can try once more.' : null)
+    } finally {
+      setTrying(false)
+    }
   }
 
   if (!who) {
@@ -141,8 +150,8 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
       {who.sessionFailed && !who.hd && (
         <p className="share__note is-warning" role="status">
           We signed you in, but could not confirm your Workspace just now, so team links stay off.{' '}
-          <button type="button" className="text-button" onClick={() => void tryAgain()}>
-            Try again
+          <button type="button" className="text-button" disabled={trying} onClick={() => void tryAgain()}>
+            {trying ? 'Trying…' : 'Try again'}
           </button>
         </p>
       )}

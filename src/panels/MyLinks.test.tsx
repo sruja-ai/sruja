@@ -115,6 +115,11 @@ describe('My links', () => {
 
     // The try again signs in once more, and the links are read back for whoever is in then.
     expect(links).toMatch(/const tryAgain = async[\s\S]*?await firebaseAuth\(\)\.signInWithGoogle\(\)[\s\S]*?await load\(\)/)
+    // It asks once at a time: while a try stands, the press is held.
+    expect(links).toMatch(/disabled=\{trying\}/)
+    expect(links).toMatch(/Trying…/)
+    // A try that lands where the last one did says so, where the press was made.
+    expect(links).toMatch(/setSaid\(after\?\.sessionFailed/)
     // And a sign-in whose session would not start is marked, so the sheet can say why team links stay off.
     expect(auth).toMatch(/sessionFailed: true/)
   })
