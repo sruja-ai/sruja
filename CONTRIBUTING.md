@@ -30,6 +30,16 @@ A few things every change is held to:
 - **The look comes from the tokens.** Every colour, space, weight, line spacing and size in a style sheet is a token from `src/styles/tokens.css`, and a test fails on one written by hand. [docs/design-system.md](docs/design-system.md) says what goes where, and where to write down a reason for a number.
 - **A new dependency earns its place.** Say in the README why it is there.
 
+A change to what is on screen also answers these five, in its pull request:
+
+1. **One place.** Is there exactly one place to find this, plus its key and `Ctrl/Cmd+K`? A second copy in another menu is not added.
+2. **Status in sight.** Can a person tell what happened, and where the diagram now lives, without opening anything?
+3. **Seen, not remembered.** Is the option shown where it is needed, rather than known only by its key?
+4. **Reachable by everyone.** Is every target at least 24 by 24 pixels, can it be done from the keyboard without dragging, and is what has focus never covered?
+5. **A way back.** Can it be undone in one step, or left with Escape?
+
+[The design of 15 December](docs/superpowers/specs/2026-12-15-clean-ui-ux-design.md#guidelines-this-design-follows) says where these come from.
+
 ## Where things are
 
 [The README](README.md#how-the-code-is-arranged) describes the layout. In short: `src/model`, `src/rules` and `src/packs` are plain TypeScript with no React in them, `src/state` holds the stores, `src/canvas` and `src/panels` are the interface, `src/io` is what is kept and sent, and `server` is the share service. The choices behind the code are in [docs/decisions.md](docs/decisions.md), and what is not built yet is in [docs/build-status.md](docs/build-status.md).

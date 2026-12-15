@@ -105,6 +105,32 @@ Bugs seen on the way (fix them first, each small):
 - **Anonymous links stay sealed** with the key in the link (spec 18). Team links stay readable by the
   server and limited to the maker's Workspace.
 
+## Guidelines this design follows
+
+Well-known rules, each tied to the part of this design that answers it. A builder who is unsure how to
+settle something left to them should settle it the way these say.
+
+| Guideline | What it asks | Where this design answers it |
+| --- | --- | --- |
+| Nielsen: visibility of system status | Tell people what is going on, without their asking | Section 3, the "where it lives" line; the dot on Publish |
+| Nielsen: recognition rather than recall | Show the options; do not make people remember them | Section 8, block names at 1440; section 5, a block's questions beside its fields |
+| Nielsen: consistency and standards | One thing, one name, one place | Sections 1, 2 and 6: the name once, one Library, no row in two menus |
+| Nielsen: aesthetic and minimalist design | Every extra thing competes with what matters | Section 6, More in four headings; section 8, the tips bar becomes a card |
+| Nielsen: error prevention | Stop the mistake before it happens | Section 4: the publish conflict warning stays; Stop sharing asks first |
+| Nielsen: user control and freedom | A clear way out and back | Undo for every change (CONTRIBUTING.md); Escape closes every sheet this design adds |
+| Jakob's law | People expect your app to work like the ones they already use | A labelled Share at the top right, a Library as the home of every file, `Ctrl/Cmd+K`, double-click to rename (Figma, Miro, Excalidraw, Google Docs) |
+| Hick's law | More choices, slower decisions | Section 4, Share asks one question with three answers; section 6 |
+| Progressive disclosure (Nielsen Norman Group) | Common things first, the rest on request, never more than two levels deep | Section 5, collapsible About, Another diagram and Comments; section 4, Link settings apart from Share |
+| Tesler's law | Complexity that cannot be removed is carried by the app, not the person | Section 4, the app works out who owns a link and what is not published |
+| WCAG 2.2 AA, 2.5.7 dragging movements | Anything done by dragging can be done without | Connecting from the keyboard already exists; the Library and Share add no drag-only action |
+| WCAG 2.2 AA, 2.5.8 target size | Targets at least 24 by 24 CSS pixels | Check the question badges on blocks and the × on review cards and Library rows |
+| WCAG 2.2 AA, 2.4.11 focus not obscured | What has the keyboard's focus is never hidden | The first-use card and the Library sheet must not cover the focused element |
+| GOV.UK Design System: "do less" | Build only what a real need asks for | A new feature serves one of the three jobs (keep, draw and review, tell), in a place that already exists |
+
+Not adopted: Material Design and Apple's Human Interface Guidelines as wholes. Sruja has its own design
+system, with tokens a test enforces; one of their patterns can be borrowed where it helps, not the
+system.
+
 ## Approaches considered
 
 | | A. Group by job (picked) | B. Modes (Draw / Review / Present) | C. Tidy in place |
