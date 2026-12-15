@@ -300,7 +300,7 @@ export function endOfIn(homeModel: Pick<Model, 'flows'>, flow: Flow, targetModel
     if (step.diagram !== diagramId) continue
     // Only the latest step in this diagram counts: if it lit nothing (such as a note), start fresh.
     for (const part of [step, ...(step.parallel ?? []).reverse()]) {
-      if ((part.diagram ?? step.diagram) !== diagramId) continue
+      if (part.diagram !== diagramId) continue
       const arrival = arrivedAt(targetModel, part)
       if (arrival !== undefined) return arrival
     }
@@ -352,14 +352,14 @@ export function intoStep(model: Pick<Model, 'nodes'>, blockId: string): Omit<Ste
  * Takes blocks and connections that are being removed out of every step that names them. A step
  * keeps its caption and its kind, and only loses what pointed at what is gone.
  */
-export function forget(model: Model, nodeIds: readonly string[], edgeIds: readonly string[], diagramId?: string): Model {
+export function forget(model: Model, nodeIds: readonly string[], edgeIds: readonly string[]): Model {
   if (model.flows === undefined || (nodeIds.length === 0 && edgeIds.length === 0)) return model
   const blocks = new Set(nodeIds)
   const connections = new Set(edgeIds)
 
   const forgetIn = (step: Step): Step => {
     const parallel = step.parallel?.map(forgetIn)
-    if (step.diagram !== diagramId) {
+    if (step.diagram !== undefined) {
       return parallel ? { ...step, parallel } : step
     }
     const next: Step = { ...step }

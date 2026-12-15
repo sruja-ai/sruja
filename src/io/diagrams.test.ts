@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { edge, model, node } from '../testing/fixtures.ts'
+import { model, node } from '../testing/fixtures.ts'
 import { DEFAULT_VIEWPORT } from './storage.ts'
 import type { Saved, StoredDiagram } from './storage.ts'
-import { duplicated, linkedDiagrams, openOf, pruneDiagramSteps, reidentified, renamed, storedDiagram, summariesOf, unlinked, uniqueDiagramName, upsert, viewToShow, without } from './diagrams.ts'
+import { duplicated, linkedDiagrams, openOf, reidentified, renamed, storedDiagram, summariesOf, unlinked, uniqueDiagramName, upsert, viewToShow, without } from './diagrams.ts'
 
 const orders: StoredDiagram = { id: 'd1', name: 'Orders', model: model([node('svc1', 'service')]), viewport: { x: 120, y: -40, zoom: 0.75 }, savedAt: 10 }
 const lake: StoredDiagram = { id: 'd2', name: 'Data lake', model: model([node('db1', 'database')]), viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 20 }
@@ -182,14 +182,7 @@ describe('diagrams that open one another', () => {
     expect(renamed?.model.flows?.[0]?.steps[1]?.parallel?.[0]?.diagram).toBe('n2')
   })
 
-  it('strips marks pointing at a removed diagram and prunes deleted blocks from foreign steps', () => {
-    const child: StoredDiagram = {
-      id: 'd2',
-      name: 'Child',
-      model: model([node('svc', 'service'), node('db', 'database')], [edge('svc', 'db')]),
-      viewport: DEFAULT_VIEWPORT,
-      savedAt: 20,
-    }
+  it('strips marks pointing at a removed diagram even when no block opened it', () => {
     const parent: StoredDiagram = {
       id: 'd1',
       name: 'Parent',
@@ -208,16 +201,6 @@ describe('diagrams that open one another', () => {
       viewport: DEFAULT_VIEWPORT,
       savedAt: 10,
     }
-
-    const pruned = pruneDiagramSteps({ version: 2, open: 'd2', prefs: {}, diagrams: [parent, child] }, 'd2', model([node('svc', 'service')], []))
-    expect(pruned.diagrams[0]?.model.flows?.[0]?.steps[0]).toEqual({
-      id: 's1',
-      type: 'message',
-      caption: 'In child',
-      diagram: 'd2',
-      nodes: ['svc'],
-      into: true,
-    })
 
     const afterDelete = unlinked({ version: 2, open: 'd1', prefs: {}, diagrams: [parent] }, 'd2')
     expect(afterDelete.lost).toBe(0)

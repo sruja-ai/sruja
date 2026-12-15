@@ -1,8 +1,7 @@
 import { DEFAULT_VIEWPORT, UNTITLED_DIAGRAM, newDiagramId } from './storage.ts'
 import type { DiagramSummary, Saved, StoredDiagram } from './storage.ts'
 import type { Model, Step } from '../model/types.ts'
-import { dropDiagramSteps, retainDiagramMarks } from '../model/flows.ts'
-import type { FlowScope } from '../model/flows.ts'
+import { dropDiagramSteps } from '../model/flows.ts'
 import { isRef } from '../model/standIn.ts'
 import type { Viewport } from '@xyflow/react'
 
@@ -127,19 +126,6 @@ export function unlinked(saved: Saved, id: string): { saved: Saved; lost: number
     return { ...diagram, model }
   })
   return !changed ? { saved, lost } : { saved: { ...saved, diagrams }, lost }
-}
-
-/** Drops marks in other diagrams' flows that point to blocks or connections no longer in `id`. */
-export function pruneDiagramSteps(saved: Saved, id: string, scope: FlowScope): Saved {
-  let changed = false
-  const diagrams = saved.diagrams.map((diagram) => {
-    if (diagram.id === id) return diagram
-    const model = retainDiagramMarks(diagram.model, id, scope)
-    if (model === diagram.model) return diagram
-    changed = true
-    return { ...diagram, model }
-  })
-  return changed ? { ...saved, diagrams } : saved
 }
 
 /** The same diagrams under new ids, with every link and cross-diagram step updated to its new id. */

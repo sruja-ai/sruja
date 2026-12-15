@@ -528,6 +528,26 @@ describe('cross-diagram step helpers', () => {
       nodes: ['b'],
       diagram: 'child',
     })
+
+    // A parallel part with no diagram belongs to the scenario's own diagram, not the parent step's diagram.
+    const mixedHome: Pick<Model, 'flows'> = {
+      flows: [
+        {
+          id: 'f1',
+          name: 'Across',
+          steps: [
+            {
+              id: 's1',
+              type: 'note',
+              caption: 'Parent note.',
+              diagram: 'child',
+              parallel: [{ id: 'p1', type: 'process', caption: 'In home.', nodes: ['a'] }],
+            },
+          ],
+        },
+      ],
+    }
+    expect(endOfIn(mixedHome, mixedHome.flows![0]!, child, 'child')).toBeUndefined()
   })
 
   it('preserves step.diagram and marks on a single-diagram read without around', () => {
