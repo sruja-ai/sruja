@@ -94,7 +94,7 @@ export function moreItems(view: MoreView): MoreSection[] {
         saveItem,
         { label: 'Export', action: 'export', hint: 'A picture, or Mermaid text' },
         // Only where a link can be made: a page without a share service has nothing to offer.
-        ...(view.canShare ? [{ label: 'Share', action: 'share' as const, hint: 'A link anyone can open' }] : []),
+        ...(view.canShare ? [{ label: 'Share', action: 'share' as const, hint: 'A link for anyone, or for your team' }] : []),
         { label: 'Tidy diagram', action: 'tidy', hint: 'Lay it out left to right, along its connections' },
         { label: 'Select everything', action: 'select-all', shortcut: `${CMD}+A` },
         { label: 'Keyboard shortcuts', action: 'help', shortcut: '?' },
@@ -108,7 +108,7 @@ export function moreItems(view: MoreView): MoreSection[] {
         { label: 'Compare designs', action: 'compare', hint: 'What a change settles, keeps and adds' },
         { label: 'Custom blocks', action: 'custom-blocks', hint: 'Block types this drawing defines' },
         { label: 'Check against a policy', action: 'policy', hint: 'Questions from a policy, and what it does not reach' },
-        { label: 'Challenges', action: 'challenges', hint: 'Fix a small design until its questions stop' },
+        { label: 'Challenges', action: 'challenges', hint: 'Fix a small design until every goal is met' },
         { label: 'Review stats', action: 'review-stats', hint: 'What the review asked here, counted — and sent nowhere' },
       ],
     },

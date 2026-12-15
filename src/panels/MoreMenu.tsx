@@ -79,7 +79,7 @@ export function MoreMenu() {
             Back to more
           </button>
           <h2 className="popover__title">Challenges</h2>
-          <p className="popover__text">Fix a small system until the review has nothing left to ask, then read why it matters.</p>
+          <p className="popover__text">Fix a small system until every goal is met, then read why it matters.</p>
           {/* Opening one is the last thing the sheet does. */}
           <ChallengeList
             cleared={cleared}

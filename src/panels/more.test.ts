@@ -89,7 +89,17 @@ describe('what the More sheet offers', () => {
     expect(items(everything).filter((item) => item.chosen).map((item) => item.label)).toEqual(['Match the computer'])
     expect(items({ ...everything, theme: 'projector' }).filter((item) => item.chosen).map((item) => item.label)).toEqual(['Projector'])
     expect(items(everything).filter((item) => item.shortcut !== undefined).map((item) => item.label)).toEqual(['Download', 'Select everything', 'Keyboard shortcuts'])
-    expect(items(everything).find((item) => item.action === 'share')?.hint).toBe('A link anyone can open')
+    expect(items(everything).find((item) => item.action === 'share')?.hint).toBe('A link for anyone, or for your team')
+  })
+
+  it('says a challenge is finished by its goals, and not by a review gone silent', () => {
+    expect(items(everything).find((item) => item.action === 'challenges')?.hint).toBe('Fix a small design until every goal is met')
+
+    // The page of the challenges promises the same: a challenge clears when its goals are met, though the review may
+    // still have questions the challenge never took on. The sheet is drawn in a page, so its words are read from the source.
+    const [menu] = Object.values(import.meta.glob<string>('./MoreMenu.tsx', { eager: true, query: '?raw', import: 'default' }))
+    expect(menu).toContain('Fix a small system until every goal is met, then read why it matters.')
+    expect(menu).not.toContain('nothing left to ask')
   })
 
   it('offers Save with the linked file when the diagram is linked, and Download otherwise', () => {

@@ -11,7 +11,7 @@ export type Goal =
   | { kind: 'hasBlock'; label: string; type: string; atLeast?: number; when?: Condition }
   | { kind: 'hasConnection'; label: string; from: string; to: string; when?: Condition }
 
-/** A small drawing to improve until its questions stop: what to learn, what to reach, and why it matters. */
+/** A small drawing to improve until every goal is met: what to learn, what to reach, and why it matters. */
 export type Challenge = {
   id: string
   name: string
