@@ -80,10 +80,12 @@ From the plan already given to the coding agent:
 1. Done on 15 December 2026 (pull request #102): "Describe your system" guesses a kind from the word
    a name ends on, knows every core kind, and calls a thing outside only when its name says so
    (`src/model/fromOutline.ts`).
-2. Still to land before N.1: the person confirms each guessed kind before the drawing is made, and
-   the new diagram gets a better name than its first line (`src/panels/DescribeSheet.tsx`).
-3. Still to land before N.1: the empty canvas's buttons do not jump when the sample list appears
-   (`src/canvas/Canvas.tsx`).
+2. Done on 15 December 2026 (pull request #103): the person sees each guessed kind before the drawing
+   is made, and names the new diagram (`src/panels/DescribeSheet.tsx`).
+3. Done on 15 December 2026 (pull request #104): the row of sample diagrams is on the empty canvas
+   from the first paint, so the buttons above it no longer jump (`src/canvas/Canvas.tsx`).
+
+Nothing from this list now stands before N.1.
 
 ## N.1 A stand-in follows the block it stands for
 
