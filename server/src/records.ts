@@ -21,10 +21,21 @@ export type ShareRecord = {
   blobName?: string
   /** The diagram as one JSON string, for `team` shares. The server can read it; that is the point of the mode. */
   diagramJson?: string
+  /** The number of the newest published version, for `team` shares. Its body is kept at `versions/{n}` under the link. */
+  version?: number
+  /** The note the newest published version carried, for `team` shares. */
+  note?: string
+  /** What changed in the newest published version, for `team` shares. */
+  summary?: string
+  /** When the newest version was published, for `team` shares. */
+  publishedAt?: Date
   createdAt: Date
   updatedAt: Date
   expiresAt: Date
 }
+
+/** One published version of a team link, kept at `shares/{id}/versions/{n}`. */
+export type TeamVersion = { n: number; diagramJson: string; note: string; summary: string; publishedAt: Date; publishedBy: string; expiresAt: Date }
 
 /** What My links needs: names, titles, times and modes — never the diagram body. */
 export type ShareSummary = Pick<ShareRecord, 'id' | 'ownerUid' | 'mode' | 'title' | 'teamDomain' | 'days' | 'createdAt' | 'updatedAt' | 'expiresAt'>
@@ -35,4 +46,10 @@ export type ShareStore = {
   delete(id: string): Promise<void>
   /** Every share this owner made, soonest to expire first. No diagram bodies. */
   listFor(ownerUid: string): Promise<ShareSummary[]>
+  /** Every published version of a team link, oldest first. */
+  versions(id: string): Promise<TeamVersion[]>
+  /** Writes one version and trims the history to the newest `keep` versions, in one transaction. */
+  appendVersion(id: string, version: TeamVersion, keep: number): Promise<void>
+  /** Removes a team link and its whole version history. Team links stop through this, never plain `delete`. */
+  deleteTeam(id: string): Promise<void>
 }

@@ -1,5 +1,5 @@
 import type { Firestore, Timestamp } from '@google-cloud/firestore'
-import type { ShareMode, ShareRecord, ShareSummary, ShareStore } from './records.ts'
+import type { ShareMode, ShareRecord, ShareSummary, ShareStore, TeamVersion } from './records.ts'
 
 /*
  * `shares/{id}` is what the service knows about a share that is more than sealed bytes: who owns it, whether it is a
@@ -10,18 +10,25 @@ import type { ShareMode, ShareRecord, ShareSummary, ShareStore } from './records
  * diagrams. Firestore also refuses arrays inside arrays, which a later diagram format could hit. The field is exempted
  * from indexing in `setup.sh`.
  *
+ * Each publish of a team link is a version document at `shares/{id}/versions/{n}`. The link doc keeps the newest
+ * version's number, note, summary and time, so the head can be answered without reading the history back.
+ *
  * `expiresAt` is written as a Timestamp — a string is ignored by the TTL policy and the document would stay forever.
  * The policy watches `expiresAt` on collection `shares` (see `setup.sh`).
  */
 
+/** One document handle: the only face of `collection().doc()` the store needs. */
+export type ShareDoc = {
+  get(): Promise<{ exists: boolean; data?: () => Record<string, unknown> | undefined }>
+  set(data: Record<string, unknown>): Promise<unknown>
+  delete(): Promise<unknown>
+}
+
 /** What `shareRecords` uses of Firestore, so a test can stand in without the Google library. */
 export type ShareDb = {
   collection(name: string): {
-    doc(id: string): {
-      get(): Promise<{ exists: boolean; data?: () => Record<string, unknown> | undefined }>
-      set(data: Record<string, unknown>): Promise<unknown>
-      delete(): Promise<unknown>
-    }
+    doc(id: string): ShareDoc
+    get(): Promise<{ docs: { id: string; data: () => Record<string, unknown> }[] }>
     select(...fields: string[]): {
       where(field: string, op: string, value: unknown): {
         get(): Promise<{ docs: { id: string; data: () => Record<string, unknown> }[] }>
@@ -31,6 +38,14 @@ export type ShareDb = {
       get(): Promise<{ docs: { id: string; data: () => Record<string, unknown> }[] }>
     }
   }
+  /** Reads across every collection of one name, whatever share it sits under. */
+  collectionGroup(name: string): {
+    where(field: string, op: string, value: unknown): {
+      get(): Promise<{ docs: { id: string; data: () => Record<string, unknown>; ref: { parent: { parent: { id: string } } } }[] }>
+    }
+  }
+  /** Every write in `fn` lands together or not at all. The ops take the same doc objects `collection().doc()` returns. */
+  runTransaction(fn: (tx: { set(doc: ShareDoc, data: Record<string, unknown>): Promise<unknown>; delete(doc: ShareDoc): Promise<unknown> }) => Promise<void>): Promise<void>
 }
 
 const COLLECTION = 'shares'
@@ -38,7 +53,15 @@ const COLLECTION = 'shares'
 const LIST_FIELDS = ['ownerUid', 'mode', 'title', 'teamDomain', 'days', 'createdAt', 'updatedAt', 'expiresAt']
 
 export function shareRecords(db: Firestore | ShareDb): ShareStore {
-  const at = (id: string) => db.collection(COLLECTION).doc(id)
+  // The store works the same on Firestore and on the ShareDb stand-in, so it speaks only ShareDb; the cast is the one
+  // place where the two meet, and every call below is checked against ShareDb alone.
+  const dbr = db as ShareDb
+  const at = (id: string) => dbr.collection(COLLECTION).doc(id)
+  const versionsAt = (id: string) => dbr.collection(`${COLLECTION}/${id}/versions`)
+  const readVersions = async (id: string): Promise<TeamVersion[]> => {
+    const asked = await versionsAt(id).get()
+    return asked.docs.map((one) => fromVersionData(one.data())).sort((a, b) => a.n - b.n)
+  }
   return {
     async get(id) {
       const kept = await at(id).get()
@@ -52,10 +75,29 @@ export function shareRecords(db: Firestore | ShareDb): ShareStore {
       await at(id).delete()
     },
     async listFor(ownerUid) {
-      const asked = await db.collection(COLLECTION).select(...LIST_FIELDS).where('ownerUid', '==', ownerUid).get()
+      const asked = await dbr.collection(COLLECTION).select(...LIST_FIELDS).where('ownerUid', '==', ownerUid).get()
       return asked.docs
         .map((one) => summaryOf(one.id, one.data()))
         .sort((a, b) => a.expiresAt.getTime() - b.expiresAt.getTime())
+    },
+    async versions(id) {
+      return readVersions(id)
+    },
+    async appendVersion(id, version, keep) {
+      await dbr.runTransaction(async (tx) => {
+        await tx.set(versionsAt(id).doc(String(version.n)), toVersionData(version))
+        // Doc ids are String(n), so the versions that are too old are known without asking the db.
+        for (let gone = 1; gone <= version.n - keep; gone++) {
+          await tx.delete(versionsAt(id).doc(String(gone)))
+        }
+      })
+    },
+    async deleteTeam(id) {
+      // The history goes first, so the link never outlives its versions.
+      for (const one of await readVersions(id)) {
+        await versionsAt(id).doc(String(one.n)).delete()
+      }
+      await at(id).delete()
     },
   }
 }
@@ -70,6 +112,10 @@ function toData(record: Omit<ShareRecord, 'id'>): Record<string, unknown> {
     ...(record.wordDigest ? { wordDigest: record.wordDigest } : {}),
     ...(record.blobName ? { blobName: record.blobName } : {}),
     ...(record.diagramJson !== undefined ? { diagramJson: record.diagramJson } : {}),
+    ...(record.version !== undefined ? { version: record.version } : {}),
+    ...(record.note !== undefined ? { note: record.note } : {}),
+    ...(record.summary !== undefined ? { summary: record.summary } : {}),
+    ...(record.publishedAt !== undefined ? { publishedAt: record.publishedAt } : {}),
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     // A Date is stored as a Timestamp, which is what the TTL policy counts from.
@@ -88,8 +134,38 @@ function fromData(id: string, data: Record<string, unknown>): ShareRecord {
     ...(typeof data.wordDigest === 'string' ? { wordDigest: data.wordDigest } : {}),
     ...(typeof data.blobName === 'string' ? { blobName: data.blobName } : {}),
     ...(typeof data.diagramJson === 'string' ? { diagramJson: data.diagramJson } : {}),
+    ...(typeof data.version === 'number' ? { version: data.version } : {}),
+    ...(typeof data.note === 'string' ? { note: data.note } : {}),
+    ...(typeof data.summary === 'string' ? { summary: data.summary } : {}),
+    ...(data.publishedAt !== undefined ? { publishedAt: when(data.publishedAt) } : {}),
     createdAt: when(data.createdAt),
     updatedAt: when(data.updatedAt),
+    expiresAt: when(data.expiresAt),
+  }
+}
+
+function toVersionData(version: TeamVersion): Record<string, unknown> {
+  return {
+    n: version.n,
+    diagramJson: version.diagramJson,
+    note: version.note,
+    summary: version.summary,
+    publishedAt: version.publishedAt,
+    publishedBy: version.publishedBy,
+    // A version stops with its link: this is copied from the link at publish time, so the service can refuse an
+    // expired version. The TTL policy watches only collection `shares`, never this subcollection.
+    expiresAt: version.expiresAt,
+  }
+}
+
+function fromVersionData(data: Record<string, unknown>): TeamVersion {
+  return {
+    n: Number(data.n ?? 0),
+    diagramJson: String(data.diagramJson ?? ''),
+    note: String(data.note ?? ''),
+    summary: String(data.summary ?? ''),
+    publishedAt: when(data.publishedAt),
+    publishedBy: String(data.publishedBy ?? ''),
     expiresAt: when(data.expiresAt),
   }
 }
@@ -119,4 +195,4 @@ function when(value: unknown): Date {
   return Number.isNaN(at.getTime()) ? new Date(0) : at
 }
 
-export type { ShareMode, ShareRecord, ShareSummary, ShareStore, Timestamp }
+export type { ShareMode, ShareRecord, ShareSummary, ShareStore, TeamVersion, Timestamp }

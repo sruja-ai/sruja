@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Firestore, Timestamp } from '@google-cloud/firestore'
 import { shareRecords } from './shareRecords.ts'
-import type { ShareRecord } from './shareRecords.ts'
+import type { ShareDb, ShareDoc, ShareRecord, TeamVersion } from './shareRecords.ts'
 
 /*
  * `shares/{id}` is tried out against the Firestore emulator the way it is run in production. Without an emulator these
@@ -107,5 +107,187 @@ describe(`share records ${noted}`, () => {
     expect(await store.get(id)).toBeNull()
     await store.delete(id)
     await db.terminate()
+  })
+})
+
+/*
+ * The version methods run against a fake db, so these run without an emulator. The fake keeps every document in one
+ * map keyed by its whole path: `runTransaction` applies `tx.set` and `tx.delete` to that map right away, and
+ * `collectionGroup` scans every collection path that ends in the name.
+ */
+
+/** A fake doc carries the whole path it was made for, which the ShareDoc face does not speak of. */
+type FakeDoc = ShareDoc & { key: string }
+
+function aVersion(n: number): TeamVersion {
+  return {
+    n,
+    diagramJson: JSON.stringify({ name: `version ${n}`, blocks: [] }),
+    note: `note ${n}`,
+    summary: `summary ${n}`,
+    publishedAt: new Date(MADE.getTime() + n * 1000),
+    publishedBy: 'maker@example.com',
+    expiresAt: new Date(MADE.getTime() + 365 * 24 * 60 * 60 * 1000),
+  }
+}
+
+function aFakeDb(): ShareDb {
+  const docs = new Map<string, Record<string, unknown>>()
+  /** Every document of one collection path, keyed by its last path segment. */
+  const under = (path: string) =>
+    [...docs.entries()]
+      .filter(([key]) => key.startsWith(`${path}/`) && !key.slice(path.length + 1).includes('/'))
+      .map(([key, data]) => ({ id: key.slice(path.length + 1), data }))
+  const matches = (data: Record<string, unknown>, field: string, op: string, value: unknown) => {
+    const kept = data[field]
+    if (op === '==') return kept === value
+    if (typeof kept !== 'number' || typeof value !== 'number') return false
+    if (op === '<') return kept < value
+    if (op === '<=') return kept <= value
+    if (op === '>') return kept > value
+    if (op === '>=') return kept >= value
+    return false
+  }
+  const only = (data: Record<string, unknown>, fields: string[]) => {
+    const picked: Record<string, unknown> = {}
+    for (const field of fields) picked[field] = data[field]
+    return picked
+  }
+  /** The fake's docs remember their whole path, so the transaction ops can find them in the map. */
+  const makeDoc = (path: string, id: string): FakeDoc => {
+    const key = `${path}/${id}`
+    return {
+      key,
+      async get() {
+        const data = docs.get(key)
+        return data === undefined ? { exists: false } : { exists: true, data: () => data }
+      },
+      async set(data: Record<string, unknown>) {
+        docs.set(key, data)
+      },
+      async delete() {
+        docs.delete(key)
+      },
+    }
+  }
+
+  const db: ShareDb = {
+    collection(name: string) {
+      return {
+        doc: (id: string) => makeDoc(name, id),
+        async get() {
+          return { docs: under(name).map(({ id, data }) => ({ id, data: () => data })) }
+        },
+        select(...fields: string[]) {
+          return {
+            where: (field: string, op: string, value: unknown) => ({
+              async get() {
+                return {
+                  docs: under(name)
+                    .filter(({ data }) => matches(data, field, op, value))
+                    .map(({ id, data }) => ({ id, data: () => only(data, fields) })),
+                }
+              },
+            }),
+          }
+        },
+        where: (field: string, op: string, value: unknown) => ({
+          async get() {
+            return {
+              docs: under(name)
+                .filter(({ data }) => matches(data, field, op, value))
+                .map(({ id, data }) => ({ id, data: () => data })),
+            }
+          },
+        }),
+      }
+    },
+    collectionGroup(name: string) {
+      return {
+        where: (field: string, op: string, value: unknown) => ({
+          async get() {
+            const found = [...docs.entries()]
+              .map(([key, data]) => ({ parts: key.split('/'), data }))
+              .filter(({ parts, data }) => parts[parts.length - 2] === name && matches(data, field, op, value))
+              .map(({ parts, data }) => ({
+                id: parts[parts.length - 1]!,
+                data: () => data,
+                ref: { parent: { parent: { id: parts[parts.length - 3]! } } },
+              }))
+            return { docs: found }
+          },
+        }),
+      }
+    },
+    async runTransaction(fn) {
+      return fn({
+        set: async (doc, data) => {
+          docs.set((doc as FakeDoc).key, data)
+        },
+        delete: async (doc) => {
+          docs.delete((doc as FakeDoc).key)
+        },
+      })
+    },
+  }
+  return db
+}
+
+describe('share records against a fake db', () => {
+  it('appends a version and lists them oldest first', async () => {
+    const store = shareRecords(aFakeDb())
+    const id = 'team-1'
+    const first = aVersion(1)
+    const second = aVersion(2)
+
+    await store.appendVersion(id, first, 20)
+    await store.appendVersion(id, second, 20)
+    const kept = await store.versions(id)
+
+    expect(kept).toEqual([first, second])
+    expect(kept[1]!.publishedAt).toBeInstanceOf(Date)
+  })
+
+  it('a version past keep deletes the oldest', async () => {
+    const store = shareRecords(aFakeDb())
+    const id = 'team-1'
+    for (let n = 1; n <= 20; n++) await store.appendVersion(id, aVersion(n), 20)
+
+    await store.appendVersion(id, aVersion(21), 20)
+    const kept = await store.versions(id)
+
+    expect(kept).toHaveLength(20)
+    // n 2…21: version 1 is gone.
+    expect(kept.map((one) => one.n)).toEqual(Array.from({ length: 20 }, (_, at) => at + 2))
+  })
+
+  it('deleting a team link takes its versions', async () => {
+    const store = shareRecords(aFakeDb())
+    const id = 'team-1'
+    await store.put(id, aShare({ mode: 'team', teamDomain: 'example.com' }))
+    await store.appendVersion(id, aVersion(1), 20)
+    await store.appendVersion(id, aVersion(2), 20)
+
+    await store.deleteTeam(id)
+
+    expect(await store.versions(id)).toEqual([])
+    expect(await store.get(id)).toBeNull()
+  })
+
+  it('toData keeps version, note, summary and publishedAt on the link record', async () => {
+    const store = shareRecords(aFakeDb())
+    const id = 'team-1'
+    const publishedAt = new Date(MADE.getTime() + 60 * 1000)
+
+    await store.put(
+      id,
+      aShare({ mode: 'team', teamDomain: 'example.com', version: 7, note: 'first look', summary: 'Checkout: one look', publishedAt }),
+    )
+    const back = await store.get(id)
+
+    expect(back?.version).toBe(7)
+    expect(back?.note).toBe('first look')
+    expect(back?.summary).toBe('Checkout: one look')
+    expect(back?.publishedAt).toEqual(publishedAt)
   })
 })
