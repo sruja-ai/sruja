@@ -143,4 +143,21 @@ describe('what a stray hand left in the storage', () => {
     expect(teamLinkRecordOf('abcdefghijklm1', storage)).toBeNull()
     expect(teamLinkRecordOf('abcdefghijklm2', storage)).toEqual(record)
   })
+
+  it('reads a record whose drawing cannot be read as no record, so nothing publishes against it', () => {
+    const storage = fakeStorage()
+    storage.setItem(
+      TEAM_LINKS_KEY,
+      JSON.stringify({
+        // What an older release or a stray hand could have left: text that is no drawing at all.
+        abcdefghijklmnop: { ...record, diagramJson: 'not json' },
+        abcdefghijklm1: { ...record, diagramJson: '{broken' },
+        abcdefghijklm2: record,
+      }),
+    )
+
+    expect(teamLinkRecordOf('abcdefghijklmnop', storage)).toBeNull()
+    expect(teamLinkRecordOf('abcdefghijklm1', storage)).toBeNull()
+    expect(teamLinkRecordOf('abcdefghijklm2', storage)).toEqual(record)
+  })
 })

@@ -49,6 +49,9 @@ const asksPerson = (check: Sheet['check']): check is string => check !== 'asking
 /** What is said where an ask of the service wants a sign-in it did not get. */
 const SIGN_IN_FIRST = 'Sign in with a Google Workspace account to make a team link.'
 
+/** What is said where what this browser kept of its last publish cannot be read: nothing goes out blind, and the latest, fetched anew, takes its place. */
+const RECORD_UNREADABLE = 'What this browser kept of the last publish could not be read. Reload the latest, then publish again.'
+
 /** The drawing a team link carries as its own: the model alone where the link holds one, the first of them where it holds several. */
 const mainModelOf = (parsed: unknown): Model => {
   if (isRecord(parsed) && Array.isArray(parsed.nodes)) return parsed as Model
@@ -72,60 +75,69 @@ export async function publishTeamUpdate(
   say: TeamSaid,
   storage: StorageLike = pageStorage(),
 ): Promise<void> {
-  const token = await firebaseAuth().idToken()
-  if (!token) {
-    say({ ...what.team, publishing: false }, SIGN_IN_FIRST)
-    return
-  }
   say({ ...what.team, publishing: true, conflict: false, summary: null })
-
-  let record = teamLinkRecordOf(what.id, storage)
-  if (record === null || (what.team.version !== null && what.team.version > record.version)) {
-    let at = what.team.version ?? record?.version ?? null
-    if (at === null) {
-      const head = await fetchTeamHead(what.id, token)
-      if (head.ok) at = head.value.version
+  try {
+    const token = await firebaseAuth().idToken()
+    if (!token) {
+      say({ ...what.team, publishing: false }, SIGN_IN_FIRST)
+      return
     }
-    if (at !== null) {
-      const was = await fetchTeamVersion(what.id, at, token)
-      if (was.ok) {
-        record = { version: at, note: was.value.note, summary: was.value.summary, diagramJson: JSON.stringify(was.value.diagram), publishedAt: was.value.publishedAt }
-        setTeamLinkRecord(what.id, record, storage)
+    let record = teamLinkRecordOf(what.id, storage)
+    if (record === null || (what.team.version !== null && what.team.version > record.version)) {
+      let at = what.team.version ?? record?.version ?? null
+      if (at === null) {
+        const head = await fetchTeamHead(what.id, token)
+        if (head.ok) at = head.value.version
+      }
+      if (at !== null) {
+        const was = await fetchTeamVersion(what.id, at, token)
+        if (was.ok) {
+          record = { version: at, note: was.value.note, summary: was.value.summary, diagramJson: JSON.stringify(was.value.diagram), publishedAt: was.value.publishedAt }
+          setTeamLinkRecord(what.id, record, storage)
+        }
       }
     }
-  }
+    // A link this sheet knows a version of is published on that version, never blind: where no base can be read for it, nothing goes out.
+    if (record === null && what.team.version !== null) {
+      say({ ...what.team, publishing: false }, RECORD_UNREADABLE)
+      return
+    }
 
-  // The change is said from the drawing as it went out to the drawing as it stands, both read as the team link reads.
-  const teamJson = useDiagrams.getState().toTeamJson()
-  const after = mainModelOf(JSON.parse(teamJson))
-  const base = record === null ? after : mainModelOf(JSON.parse(record.diagramJson))
-  const packs = await otherPacksOf(after)
-  const names = (id: string) => after.nodes.find((node) => node.id === id)?.name ?? after.edges.find((edge) => edge.id === id)?.label ?? ''
-  const summary = summarizeChanges(diffDesigns(base, after), compareDesigns(base, after, packs, packs), names).join('\n')
-  // What the watchers will be told stands on the sheet before the send goes out.
-  say({ ...what.team, publishing: true, conflict: false, summary })
+    // The change is said from the drawing as it went out to the drawing as it stands, both read as the team link reads.
+    const teamJson = useDiagrams.getState().toTeamJson()
+    const after = mainModelOf(JSON.parse(teamJson))
+    const base = record === null ? after : mainModelOf(JSON.parse(record.diagramJson))
+    const packs = await otherPacksOf(after)
+    const names = (id: string) => after.nodes.find((node) => node.id === id)?.name ?? after.edges.find((edge) => edge.id === id)?.label ?? ''
+    const summary = summarizeChanges(diffDesigns(base, after), compareDesigns(base, after, packs, packs), names).join('\n')
+    // What the watchers will be told stands on the sheet before the send goes out.
+    say({ ...what.team, publishing: true, conflict: false, summary })
 
-  const made = await sendTeamShare(
-    what.id,
-    { title: what.title, days: what.days, diagram: JSON.parse(teamJson), note: what.note, summary, lastSeen: record?.version ?? null },
-    token,
-  )
-  if (made.ok) {
-    const version = made.value.version ?? (record?.version ?? 0) + 1
-    setTeamLinkRecord(what.id, { version, note: what.note, summary, diagramJson: teamJson, publishedAt: made.value.publishedAt ?? new Date().toISOString() }, storage)
-    setOrigin(what.diagramId, { share: what.id, version }, storage)
-    say({ ...what.team, until: made.value.expiresAt, version, publishing: false, conflict: false, note: what.note, summary })
-    return
+    const made = await sendTeamShare(
+      what.id,
+      { title: what.title, days: what.days, diagram: JSON.parse(teamJson), note: what.note, summary, lastSeen: record?.version ?? null },
+      token,
+    )
+    if (made.ok) {
+      const version = made.value.version ?? (record?.version ?? 0) + 1
+      setTeamLinkRecord(what.id, { version, note: what.note, summary, diagramJson: teamJson, publishedAt: made.value.publishedAt ?? new Date().toISOString() }, storage)
+      setOrigin(what.diagramId, { share: what.id, version }, storage)
+      say({ ...what.team, until: made.value.expiresAt, version, publishing: false, conflict: false, note: what.note, summary })
+      return
+    }
+    if (made.reason === 'version') {
+      // Beaten by a newer publish: the sheet says so, and the latest stays on offer below.
+      say({ ...what.team, publishing: false, conflict: true, summary })
+      return
+    }
+    say(
+      { ...what.team, publishing: false, summary },
+      made.reason === 'word' ? 'Your sign-in is too old for a team link. Sign in again, then try once more.' : whyNot(made.reason, 'publish'),
+    )
+  } catch {
+    // Nothing leaves the sheet hanging busy, whatever went wrong on the way: the publish is stood down, and the way back is said.
+    say({ ...what.team, publishing: false, conflict: false, summary: null }, RECORD_UNREADABLE)
   }
-  if (made.reason === 'version') {
-    // Beaten by a newer publish: the sheet says so, and the latest stays on offer below.
-    say({ ...what.team, publishing: false, conflict: true, summary })
-    return
-  }
-  say(
-    { ...what.team, publishing: false, summary },
-    made.reason === 'word' ? 'Your sign-in is too old for a team link. Sign in again, then try once more.' : whyNot(made.reason, 'publish'),
-  )
 }
 
 /**

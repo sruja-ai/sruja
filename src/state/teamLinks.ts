@@ -84,15 +84,15 @@ function wholeOrigin(value: Record<string, unknown>): boolean {
   return isText(value.share) && SHARE_ID.test(value.share) && isNumber(value.version) && Number.isInteger(value.version) && value.version >= 1
 }
 
-/** Whether what is kept of a record is one. */
+/** Whether what is kept of a record is one. The drawing it kept must still read: one that cannot is no base to publish from. */
 function wholeRecord(value: Record<string, unknown>): boolean {
-  return (
-    isNumber(value.version) &&
-    Number.isInteger(value.version) &&
-    value.version >= 1 &&
-    isText(value.note) &&
-    isText(value.summary) &&
-    isText(value.diagramJson) &&
-    isText(value.publishedAt)
-  )
+  if (!(isNumber(value.version) && Number.isInteger(value.version) && value.version >= 1 && isText(value.note) && isText(value.summary) && isText(value.diagramJson) && isText(value.publishedAt))) {
+    return false
+  }
+  try {
+    JSON.parse(value.diagramJson)
+  } catch {
+    return false
+  }
+  return true
 }

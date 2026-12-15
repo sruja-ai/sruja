@@ -5,7 +5,7 @@ import type { AuthApi } from '../io/firebaseAuth.ts'
 import { shareFetchIs, shareServiceIs } from '../io/share.ts'
 import type { StorageLike } from '../io/storage.ts'
 import { createDiagramsState, useDiagrams } from '../state/diagrams.ts'
-import { setTeamLinkRecord, teamLinkRecordOf, originOf } from '../state/teamLinks.ts'
+import { TEAM_LINKS_KEY, originOf, setTeamLinkRecord, teamLinkRecordOf } from '../state/teamLinks.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
@@ -574,5 +574,87 @@ describe('the publish flow', () => {
     // Nothing has moved between the version it stands on and the canvas: nothing is said.
     expect(sent.body?.summary).toBe('')
     expect(teamLinkRecordOf(TEAM_ID, storage)?.version).toBe(3)
+  })
+
+  it('goes without where what it kept of the last publish cannot be read, saying so and sending nothing', async () => {
+    await openOrders()
+    // What a stray hand or an older release could have left: a record whose drawing is no drawing at all.
+    storage.setItem(
+      TEAM_LINKS_KEY,
+      JSON.stringify({ [TEAM_ID]: { version: 1, note: '', summary: '', diagramJson: 'not json', publishedAt: '2026-12-15T09:00:00.000Z' } }),
+    )
+    const puts: number[] = []
+    shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
+      const at = String(url)
+      if (init?.method === 'PUT' && at.endsWith(`/s/${TEAM_ID}`)) {
+        puts.push(1)
+        return new Response(JSON.stringify({ id: TEAM_ID, expiresAt: UNTIL, version: 2, publishedAt: '2026-12-15T09:31:00.000Z' }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
+    }) as unknown as typeof fetch)
+
+    await publishTeamUpdate({ id: TEAM_ID, diagramId: TEAM_ID, title: 'Orders', days: 90, note: 'Add a queue', team: { ...TEAM_LINK } }, hear, storage)
+
+    // Not left hanging busy, and told why nothing went out.
+    expect(last()?.team?.publishing).toBe(false)
+    expect(last()?.trouble).toContain('could not be read')
+    expect(last()?.team?.conflict).toBe(false)
+    // The link it knows a version of is never published blind.
+    expect(puts).toEqual([])
+    // And the record that could not be read is left as it was, for the reload to replace.
+    expect(teamLinkRecordOf(TEAM_ID, storage)).toBeNull()
+  })
+
+  it('stands on the version it fetches where the record it kept is unreadable, and publishes cleanly on it', async () => {
+    const diagramId = await openOrders()
+    storage.setItem(
+      TEAM_LINKS_KEY,
+      JSON.stringify({ [TEAM_ID]: { version: 1, note: '', summary: '', diagramJson: 'not json', publishedAt: '2026-12-15T09:00:00.000Z' } }),
+    )
+    const sent: { ifMatch?: string | null } = {}
+    shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
+      const at = String(url)
+      if (init?.method === 'GET' && at.endsWith(`/s/${TEAM_ID}/versions/1`)) {
+        return new Response(
+          JSON.stringify({ diagram: JSON.parse(asSent(baseDrawing())), note: '', publishedAt: '2026-12-15T09:00:00.000Z', publishedBy: 'a@example.com', summary: '' }),
+          { status: 200 },
+        )
+      }
+      if (init?.method === 'PUT' && at.endsWith(`/s/${TEAM_ID}`)) {
+        sent.ifMatch = new Headers(init.headers).get('If-Match')
+        return new Response(JSON.stringify({ id: TEAM_ID, expiresAt: UNTIL, version: 2, publishedAt: '2026-12-15T09:31:00.000Z' }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
+    }) as unknown as typeof fetch)
+
+    await publishTeamUpdate({ id: TEAM_ID, diagramId, title: 'Orders', days: 90, note: 'Add a queue', team: { ...TEAM_LINK } }, hear, storage)
+
+    expect(last()?.team?.publishing).toBe(false)
+    expect(last()?.trouble).toBeNull()
+    expect(last()?.team?.version).toBe(2)
+    expect(sent.ifMatch).toBe('1')
+    expect(teamLinkRecordOf(TEAM_ID, storage)).toMatchObject({ version: 2, note: 'Add a queue' })
+  })
+
+  it('stands the publish down where the sign-in itself comes to nothing', async () => {
+    const diagramId = await openOrders()
+    firebaseAuthIs(
+      asInApp({
+        idToken: async () => {
+          throw new Error('no line to the sign-in')
+        },
+      }),
+    )
+    const puts: number[] = []
+    shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === 'PUT' && String(url).endsWith(`/s/${TEAM_ID}`)) puts.push(1)
+      return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
+    }) as unknown as typeof fetch)
+
+    await publishTeamUpdate({ id: TEAM_ID, diagramId, title: 'Orders', days: 90, note: 'Add a queue', team: { ...TEAM_LINK } }, hear, storage)
+
+    expect(last()?.team?.publishing).toBe(false)
+    expect(last()?.trouble).toContain('could not be read')
+    expect(puts).toEqual([])
   })
 })
