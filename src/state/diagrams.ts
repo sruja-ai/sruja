@@ -195,6 +195,12 @@ export function diagramsKept(): StoredDiagram[] {
   return read().diagrams
 }
 
+/** The systems kept in this browser, with the one the visitor was last in, for the map's headings. */
+export function systemsKept(): { systems: Record<string, SystemRecord>; lastOpenedSystemId?: string } {
+  const saved = read()
+  return { systems: saved.systems, ...(saved.lastOpenedSystemId === undefined ? {} : { lastOpenedSystemId: saved.lastOpenedSystemId }) }
+}
+
 /**
  * The diagrams kept here, with the one on screen replaced by its live model so views that read the
  * whole system see edits before the next autosave.
