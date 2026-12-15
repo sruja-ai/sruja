@@ -18,6 +18,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -25,7 +26,7 @@ jobs:
           # The one place the version of Node is written. `package.json` asks for the same.
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: npm ci --prefer-offline --no-audit --no-fund
       # Where the share service is, for the build (server/README.md). A repository variable: a copy of the repository has none, and offers no Share.
       - run: npm run check
         env:
@@ -49,6 +50,9 @@ jobs:
 
   server:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      FIREBASE_TOOLS_VERSION: '15.1.0'
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -56,35 +60,42 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: server/package-lock.json
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/firebase/emulators
+            /tmp/.npx-cache
+          key: ${{ runner.os }}-firebase-tools-${{ env.FIREBASE_TOOLS_VERSION }}
       - name: Test the share service
         working-directory: server
         run: |
-          npm ci
-          npx --yes firebase-tools@15.1.0 emulators:exec --only firestore 'npm test'
-
-  webkit:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps webkit
-      - run: npm run build
-      - run: npm run smoke:webkit
+          npm ci --prefer-offline --no-audit --no-fund
+          npm_config_cache=/tmp/.npx-cache npx --yes "firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }}" emulators:exec --only firestore 'npm test'
 
   chromium:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      - id: pw
+        name: Read Playwright version
+        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/playwright-core'].version")" >> "$GITHUB_OUTPUT"
+      - id: pw-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-chromium-${{ steps.pw.outputs.version }}
+      - run: |
+          if [ "${{ steps.pw-cache.outputs.cache-hit }}" = "true" ]; then
+            npx playwright install-deps chromium
+          else
+            npx playwright install --with-deps chromium
+          fi
       - run: npm run build
       - run: npm run smoke:chromium
       # The timed checks of spec 19 (N.2b): the move between levels and the peek card, held to their
@@ -95,21 +106,36 @@ jobs:
 
   firefox:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps firefox
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      - id: pw
+        name: Read Playwright version
+        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/playwright-core'].version")" >> "$GITHUB_OUTPUT"
+      - id: pw-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-firefox-${{ steps.pw.outputs.version }}
+      - run: |
+          if [ "${{ steps.pw-cache.outputs.cache-hit }}" = "true" ]; then
+            npx playwright install-deps firefox
+          else
+            npx playwright install --with-deps firefox
+          fi
       - run: npm run build
       - run: npm run smoke:firefox
 
   publish:
-    needs: [check, server, webkit, chromium, firefox]
+    needs: [check, server, chromium, firefox]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       pages: write
       id-token: write

@@ -25,6 +25,9 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      FIREBASE_TOOLS_VERSION: '15.1.0'
     # Without the project named, a copy of the repository deploys nothing. A hand run may pick any
     # branch, so production only ever comes from main.
     if: ${{ vars.GCP_PROJECT_ID != '' && github.ref == 'refs/heads/main' }}
@@ -36,11 +39,18 @@ jobs:
           cache: npm
           cache-dependency-path: server/package-lock.json
 
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/firebase/emulators
+            /tmp/.npx-cache
+          key: ${{ runner.os }}-firebase-tools-${{ env.FIREBASE_TOOLS_VERSION }}
+
       - name: Test the service
         working-directory: server
         run: |
-          npm ci
-          npx --yes firebase-tools@15.1.0 emulators:exec --only firestore 'npm test'
+          npm ci --prefer-offline --no-audit --no-fund
+          npm_config_cache=/tmp/.npx-cache npx --yes "firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }}" emulators:exec --only firestore 'npm test'
 
       - id: auth
         uses: google-github-actions/auth@v2
@@ -50,14 +60,25 @@ jobs:
 
       - uses: google-github-actions/setup-gcloud@v2
 
+      - name: Set image tag
+        run: echo "IMAGE=${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GCP_ARTIFACT_REPO }}/${{ vars.GCP_SERVICE }}:${{ github.sha }}" >> "$GITHUB_ENV"
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker "${{ vars.GCP_REGION }}-docker.pkg.dev" --quiet
+
+      - uses: docker/setup-buildx-action@v4
+
       - name: Build and push the image
-        run: |
-          IMAGE="${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GCP_ARTIFACT_REPO }}/${{ vars.GCP_SERVICE }}:${{ github.sha }}"
-          # Docker reads Artifact Registry credentials from gcloud's helper; without this line the push is unauthenticated.
-          gcloud auth configure-docker "${{ vars.GCP_REGION }}-docker.pkg.dev" --quiet
-          docker build -f server/Dockerfile -t "$IMAGE" .
-          docker push "$IMAGE"
-          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: server/Dockerfile
+          push: true
+          provenance: false
+          sbom: false
+          tags: ${{ env.IMAGE }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
       - id: deploy
         name: Deploy to Cloud Run
