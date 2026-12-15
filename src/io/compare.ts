@@ -142,3 +142,23 @@ export function summarizeChanges(diff: DesignDiff, questions: DesignComparison, 
   for (const node of diff.diagramsBeneathAdded) lines.push(`+ "${node.name} inside"`)
   return lines
 }
+
+/** Where a link or watcher notice opens in a shared system (spec 19 N.2b, spec 20). */
+export type Landing = { diagram: string; block?: string }
+
+/**
+ * The block a watcher notice opens at, read from what moved (spec 20, deep links): the first added
+ * block, else the first renamed one, else the far end of the first added or changed connection, else
+ * the first block whose diagram beneath was added, or null when only blocks went away or nothing
+ * structural changed.
+ */
+export function landingBlockOf(diff: DesignDiff): string | null {
+  return (
+    diff.blocksAdded[0]?.id ??
+    diff.blocksRenamed[0]?.after.id ??
+    diff.connectionsAdded[0]?.to ??
+    diff.connectionsChanged[0]?.after.to ??
+    diff.diagramsBeneathAdded[0]?.id ??
+    null
+  )
+}

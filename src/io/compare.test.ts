@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
 import { createRegistry, packRegistry, packsOfModel } from '../packs/registry.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { aboutOf, compareDesigns, diffDesigns, otherPacksOf, summarizeChanges } from './compare.ts'
-import type { DesignComparison } from './compare.ts'
+import { aboutOf, compareDesigns, diffDesigns, landingBlockOf, otherPacksOf, summarizeChanges } from './compare.ts'
+import type { DesignComparison, DesignDiff } from './compare.ts'
 import { manifest as aws } from '../packs/aws/manifest.ts'
 import type { Asked } from '../rules/engine.ts'
 
@@ -261,5 +261,41 @@ describe('saying what changed between two versions', () => {
       '+ "New 1 inside"',
       '+ "New 2 inside"',
     ])
+  })
+})
+
+describe('landingBlockOf', () => {
+  const noChange: DesignDiff = {
+    blocksAdded: [],
+    blocksRemoved: [],
+    blocksRenamed: [],
+    connectionsAdded: [],
+    connectionsRemoved: [],
+    connectionsChanged: [],
+    diagramsBeneathAdded: [],
+  }
+
+  it('opens at the first added block', () => {
+    expect(landingBlockOf({ ...noChange, blocksAdded: [node('q', 'queue'), node('r', 'store')] })).toBe('q')
+  })
+
+  it('opens at the first renamed block when none was added', () => {
+    expect(landingBlockOf({ ...noChange, blocksRenamed: [{ before: node('a', 'service'), after: { ...node('a', 'service'), name: 'Orders' } }] })).toBe('a')
+  })
+
+  it('opens at the far end of the first added connection when no block was added or renamed', () => {
+    expect(landingBlockOf({ ...noChange, connectionsAdded: [edge('api', 'db')] })).toBe('db')
+  })
+
+  it('opens at the far end of the first changed connection after that', () => {
+    expect(landingBlockOf({ ...noChange, connectionsChanged: [{ before: edge('api', 'db'), after: { ...edge('api', 'db'), label: 'reads' } }] })).toBe('db')
+  })
+
+  it('opens at the diagram when only blocks went away', () => {
+    expect(landingBlockOf({ ...noChange, blocksRemoved: [node('old', 'service')] })).toBeNull()
+  })
+
+  it('opens at the diagram when nothing structural changed', () => {
+    expect(landingBlockOf(noChange)).toBeNull()
   })
 })
