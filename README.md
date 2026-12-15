@@ -137,8 +137,9 @@ shown twice over: the one that came later takes the first one's place.
 ## Share links
 
 A link is the way to show a diagram to someone who was not at the drawing. What they open is a copy, kept in
-their own browser, which they can change as they like: the link is not kept up to date with yours, and theirs
-does not change yours.
+their own browser, which they can change as they like: theirs does not change yours, and an anonymous link
+does not follow your diagram — bringing it up to date is a press of yours. A team link does follow: each
+publish is a version under the same link, and a copy of one is told when it is behind.
 
 - **Nothing is sent until you ask for a link.** The diagram is sealed in the browser with a key made for that
   link. The key is in the link, after its `#`, which a browser sends to no server.
@@ -152,6 +153,11 @@ does not change yours.
   same link, or stop it. A link works for a year from the last time it was made or brought up to date.
 - **A diagram larger than 512 kB cannot be shared.** Download it and send the file.
 - **A link can open straight into a talk.** Put `?present=1` in it, before the `#`.
+- **A team link is a line of versions.** The first make publishes version 1. After that the sheet says **Publish update**: it sends the next version under the same link, with a note of at most 140 characters, and shows you what your team will be told before it goes — the blocks and connections that came, went or changed, and the questions the change settles. If someone published while you were drawing, your publish is stopped and the sheet offers to reload the latest, so nothing is quietly written over.
+- **A team link keeps its last twenty versions.** **History** on the bar lists them: when each was published, by whom, the note, and what changed, in full. Any version opens beside your own diagrams as a new diagram of its own.
+- **A copy of a team link knows where it came from.** When the link moves on, a bar above the status line says so — "A newer version, 4, was published on 15 December: the new worker" — with **Open it beside this one**, **Watch** and **History**. Opening the link says how far you have seen.
+- **Watch a team link.** Watch stands on the bar, in the history, and under the link in the Share sheet. My links keeps a second list, **Watching**: each row shows how far the link has come, and a dot with the note where there is a version you have not seen. Opening the link takes the dot away, and the **Share** row under More counts the rows that have one. The owner of a link watches it from the first publish, and may stop like anyone else.
+- **Tell a channel.** The owner of a team link can tell its publishes to chat channels: incoming webhooks of Google Chat, Slack, Teams and Logic Apps, and no other host. **Send a test** posts one straight away. Every publish is told on every channel that is on, once your save is done. A channel that misses three publishes in a row is switched off until you look at it. The address of a channel stays on the server; the sheet shows its host and its last four characters.
 
 The site offers Share only where a share service is set up for it. Someone running their own copy of the app can
 put out their own: [sharing-deploy.md](docs/sharing-deploy.md) is the checklist of the owner-only steps and every key, beside [`server/README.md`](server/README.md). While no service is named, Share is hidden and a diagram is kept in this browser only.
