@@ -69,5 +69,9 @@ describe('how the blocks panel shows its blocks', () => {
     expect(paletteLooks(phone, { ...nothingSet, panelOpen: false })).toBe('names')
     // The rail stays for the person who set the panel to icons.
     expect(paletteLooks(phone, { ...nothingSet, compact: true })).toBe('icons')
+    // The rail there is for the visit alone: folding it in a narrow window does not fold it in a
+    // wide one afterwards (the PR review).
+    expect(paletteLooks(phone, { ...nothingSet, narrowRail: true })).toBe('icons')
+    expect(paletteLooks(wide, { ...nothingSet, narrowRail: true })).toBe('names')
   })
 })

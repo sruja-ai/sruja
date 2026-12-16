@@ -13,12 +13,18 @@ export const TIPS: readonly (readonly [name: string, said: string])[] = [
 
 /**
  * The tips as they are said now. The way to a block is said as it works: while the blocks panel is
- * put away (a window too narrow for it beside the canvas), typing is the way, and the tip says so.
+ * put away (a window too narrow for it beside the canvas), typing is the way; in view-friendly
+ * mode (a phone, by default) typing is put away too, and the tip names the switch to editing.
  */
-export function tipsFor(paletteOpen: boolean): readonly (readonly [name: string, said: string])[] {
+export function tipsFor(paletteOpen: boolean, viewOnly = false): readonly (readonly [name: string, said: string])[] {
   const add = TIPS[0]
   if (add === undefined) return TIPS
-  return [paletteOpen ? add : (['Add a block', 'Type anywhere on the canvas to find one, or drag it on.'] as const), ...TIPS.slice(1)]
+  const said = viewOnly
+    ? 'Press the pencil on the bar to edit the diagram, then add blocks.'
+    : paletteOpen
+      ? add[1]
+      : 'Type anywhere on the canvas to find one, or drag it on.'
+  return [[add[0], said] as const, ...TIPS.slice(1)]
 }
 
 /** Puts the tips away for good in this browser, and off the canvas. */

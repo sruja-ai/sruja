@@ -421,8 +421,10 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const [initialFitOptions, setInitialFitOptions] = useState<FitViewOptions>(() => fitOptions)
   // The library reads these with the blocks, and honours a change of them said after: when the canvas
   // begins or stops being shared with the floating panel, or with a talk, they are said again, and the
-  // opening fit reads the room left now.
+  // opening fit reads the room left now. While a zoom to a block is waiting to run, nothing is said
+  // here: the queued fit holds the options it queued with, and this would stand over them.
   useEffect(() => {
+    if (useUi.getState().focusRequest !== null) return
     setInitialFitOptions(presenting ? roomFor(WHOLE_VIEW) : { padding: withFootRoom(FIT_ROOM), maxZoom: 1 })
   }, [panelOpen, presenting])
 

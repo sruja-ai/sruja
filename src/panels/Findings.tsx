@@ -404,7 +404,7 @@ export function FindingCard({
         aria-expanded={whyOpen}
         onClick={() => setWhyOpen(!whyOpen)}
       >
-        {whyOpen ? 'Hide why this question is asked' : 'Why this question'}
+        Why this question
       </button>
       {whyOpen && (
         <div className="finding__details">

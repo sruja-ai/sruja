@@ -9,8 +9,9 @@ import { useUi } from '../state/ui.ts'
  * and the tips only say where to start.
  */
 export function Tips() {
-  // The tips say the way that works now, so the way to a block follows the blocks panel.
-  const tips = tipsFor(useUi((state) => state.paletteOpen))
+  // The tips say the way that works now, so the way to a block follows the blocks panel, and the
+  // drawing being only looked at.
+  const tips = tipsFor(useUi((state) => state.paletteOpen), useUi((state) => state.viewOnly))
   return (
     <section className="tips" aria-label="Tips for getting started">
       <ul className="tips__list">

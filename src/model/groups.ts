@@ -375,6 +375,27 @@ function straysOutFromUnder(model: Model, groupId: string): Model {
     for (const node of strays) shift(node.id, push)
   }
 
+  // A stray that belongs to a zone, one that stood clear of the frame itself, keeps its zone: the
+  // zone grows to hold it where it now stands, as a group takes the room its members need. The
+  // move was straight down, so only the bottom of each holder can have been outgrown.
+  for (const node of strays) {
+    let above = node.parent
+    let below = node.id
+    let drop = 0
+    while (above !== undefined) {
+      const holder = layout[above] ?? storedOf(model, above)
+      const held = layout[below] ?? storedOf(model, below)
+      // What the held thing's bottom now is, in the holder's own coordinates.
+      const bottom = held.y + held.h + drop
+      if (bottom + PADDING > holder.h) {
+        layout[above] = { ...holder, h: bottom + PADDING }
+        drop = PADDING
+      } else break
+      below = above
+      above = model.nodes.find((candidate) => candidate.id === above)?.parent
+    }
+  }
+
   return { ...model, layout }
 }
 

@@ -107,4 +107,14 @@ describe('the tips of a first visit', () => {
 
     expect(html).toContain('Add a block Click one in the blocks panel, or drag it on.')
   })
+
+  // In view-friendly mode (a phone, by default) typing on the canvas is put away, so the way in is
+  // the switch to editing on the bar (the PR review).
+  it('say the way to a block that works while the diagram is only looked at', () => {
+    useUi.setState({ paletteOpen: false, viewOnly: true })
+    const html = words(renderToStaticMarkup(<Tips />))
+
+    expect(html).not.toContain('Type anywhere on the canvas')
+    expect(html).toMatch(/Add a block Press the pencil on the bar/)
+  })
 })

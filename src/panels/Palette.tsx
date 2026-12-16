@@ -32,12 +32,13 @@ export function Palette() {
   const paletteTab = useUi((state) => state.paletteTab)
   const compact = useUi((state) => state.paletteCompact)
   const namesByHand = useUi((state) => state.paletteNamesByHand)
+  const narrowRail = useUi((state) => state.paletteNarrowRail)
   const panelOpen = useUi((state) => state.panelOpen)
   // A narrow window has no room for names, whatever is set. Nor has one 1440 wide or narrower while the right panel is open,
   // unless the person has asked for the names there.
   const narrow = useNarrowWindow()
   const tight = useTightWindow()
-  const iconsOnly = paletteLooks({ narrow, tight }, { compact, namesByHand, panelOpen }) === 'icons'
+  const iconsOnly = paletteLooks({ narrow, tight }, { compact, namesByHand, panelOpen, narrowRail }) === 'icons'
   // Down to icons because the window has no room for the names, and not because the person set it so.
   // A window too narrow for two panels has no folding of its own: opened, the panel is with its names.
   const folded = !narrow && tight && panelOpen && !compact && !namesByHand
@@ -99,7 +100,9 @@ export function Palette() {
   // always was.
   const pressHeader = () => {
     const ui = useUi.getState()
-    if (narrow) return ui.togglePaletteCompact()
+    // In a window too narrow for two panels the rail is for the visit alone: it does not follow the
+    // person to a wider window, where the setting kept from one visit to the next stands as it was.
+    if (narrow) return ui.togglePaletteNarrowRail()
     if (compact && tight && panelOpen) {
       ui.togglePaletteCompact()
       ui.setPaletteNamesByHand(true)

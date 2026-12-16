@@ -67,11 +67,12 @@ describe('the blocks panel', () => {
   })
 
   // The names are not folded away by the window at all in one too narrow for two panels, so the
-  // header's toggle there is the rail itself, and not the fold that does nothing (the P1 review).
-  it('folds to the rail and back from the header in such a window, as the setting', () => {
+  // header's toggle there is the rail itself, for the visit alone (the P1 review, and the PR
+  // review: the rail there does not follow the person to a wider window).
+  it('folds to the rail and back from the header in such a window, for the visit', () => {
     const [panel] = Object.values(import.meta.glob<string>('./Palette.tsx', { eager: true, query: '?raw', import: 'default' }))
 
-    expect(panel).toMatch(/if \(narrow\) return ui\.togglePaletteCompact\(\)/)
+    expect(panel).toMatch(/if \(narrow\) return ui\.togglePaletteNarrowRail\(\)/)
   })
 
   it('offers the blocks of the categories in the same order, in the same places, whatever else is listed', () => {

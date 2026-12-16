@@ -314,6 +314,31 @@ describe('groupSelection', () => {
     expect(next.layout.cache1).toEqual(withCache.layout.cache1)
   })
 
+  // A stray that belongs to a zone which itself stays clear of the frame keeps its zone: the zone
+  // grows to hold it where it now stands, as a group takes the room its members need (PR review).
+  it('grows the zone a stray belongs to, so it still holds it', () => {
+    const m = billing()
+    const zone = { ...node('zone', 'group'), props: { kind: 'generic' } }
+    const zoned = {
+      ...m,
+      nodes: [zone, ...m.nodes.map((block) => (block.id === 'db1' ? { ...block, parent: 'zone' } : block))],
+      // The zone stands clear of the frame, to its right; the store sits inside the frame, sticking
+      // out of the zone's left side, as it was put there.
+      layout: { ...m.layout, zone: { x: 830, y: 100, w: 400, h: 300 }, db1: { x: -230, y: -40, w: 200, h: 64 } },
+    }
+
+    const next = groupSelection(zoned, ['svc1', 'queue1'])
+
+    // The store moved below the frame; the zone grew and holds it still.
+    const db = rectOf(next, 'db1')
+    const zoneFrame = rectOf(next, 'zone')
+    expect(db.y).toBeGreaterThanOrEqual(424)
+    expect(zoneFrame.y).toBeLessThanOrEqual(db.y)
+    expect(db.y + db.h).toBeLessThanOrEqual(zoneFrame.y + zoneFrame.h)
+    expect(next.layout.zone!.h).toBeGreaterThan(300)
+    expect(next.nodes.find((block) => block.id === 'db1')?.parent).toBe('zone')
+  })
+
   it('leaves a locked block under the new group where it is', () => {
     const m = billing()
     const locked = { ...m, nodes: m.nodes.map((block) => (block.id === 'db1' ? { ...block, locked: true } : block)) }
