@@ -1026,3 +1026,76 @@
   color: var(--ink-500);
 }
 
+
+/* ---------- The choosing of a new place for a diagram (move into a system) ---------- */
+
+.move {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--panel);
+}
+
+.move__title {
+  margin: 0;
+  font-size: var(--text-l);
+  font-weight: var(--weight-bold);
+}
+
+.move__lead {
+  margin: 0;
+  font-size: var(--text-m);
+  line-height: var(--leading-body);
+}
+
+.move__empty {
+  margin: 0;
+  color: var(--ink-500);
+  font-size: var(--text-m);
+}
+
+.move__systems,
+.move__blocks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.move__system,
+.move__block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-8) var(--space-10);
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel);
+  color: var(--ink-900);
+  cursor: pointer;
+}
+
+.move__system:hover,
+.move__system:focus-visible,
+.move__block:hover,
+.move__block:focus-visible {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.move__block-name {
+  font-weight: var(--weight-semibold);
+}
+
+.move__path {
+  font-size: var(--text-s);
+  color: var(--ink-500);
+}

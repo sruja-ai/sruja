@@ -163,7 +163,8 @@ export type DiagramsState = Start & {
    * and the system it stood at the top of alone, if it was one, goes. The change is refused if it
    * would leave a tree that does not stand.
    */
-  setChildBlock: (childId: string, parentDiagramId: string, blockId: string) => Promise<void>
+  /** Says whether the keeper took the move; a refusal keeps the diagram where it stood. */
+  setChildBlock: (childId: string, parentDiagramId: string, blockId: string) => Promise<boolean>
   /**
    * The one way in: opens the diagram that is the inside of the block, and makes it when there is
    * none yet — named after the block, the frame alone on the canvas. The making, the mark on the
@@ -1085,18 +1086,18 @@ export function createDiagramsState(): DiagramsState {
       const preview = moveIntoSystem(read(), childId, parentDiagramId, blockId)
       if ('refuse' in preview && (preview.refuse === 'missing-diagram' || preview.refuse === 'descendant')) {
         useUi.getState().toast('error', said[preview.refuse])
-        return
+        return false
       }
       const before = settled()
       const made = moveIntoSystem(before, childId, parentDiagramId, blockId)
       if ('refuse' in made) {
         useUi.getState().toast('error', said[made.refuse])
-        return
+        return false
       }
       // Kept first: a keeper that refuses leaves the list on the page exactly as it was, so the page
       // never says a move that is not in the browser. The way to the diagram on screen is the tree's.
       const trail = stopsTo(current().id, made.saved.diagrams)
-      if (!current().applySaved({ ...made.saved, trail })) return
+      if (!current().applySaved({ ...made.saved, trail })) return false
       // One step that can be taken back: every diagram of the moved tree from where it stood to
       // where it stands, both systems, and where the visitor stood.
       const openId = current().id
@@ -1119,6 +1120,7 @@ export function createDiagramsState(): DiagramsState {
       if (landed !== undefined && systemChanged) {
         await show(useDiagram.getState().model, landed, { ...made.saved, trail }, { history: 'replace' })
       }
+      return true
     },
 
     zoomIn: async (blockId) => {

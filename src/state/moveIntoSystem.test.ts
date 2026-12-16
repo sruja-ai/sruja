@@ -220,3 +220,28 @@ describe('the step a move leaves behind', () => {
     ])
   })
 })
+
+it('says whether the keeper took the move', async () => {
+  const diagrams = [...payments(), ...standalone()]
+  const entries = new Map<string, string>()
+  const backing: StorageLike = {
+    getItem: (key) => entries.get(key) ?? null,
+    setItem: (key, value) => void entries.set(key, value),
+    removeItem: (key) => void entries.delete(key),
+  }
+  useDiagrams.setState(createDiagramsState(), true)
+  useDiagramStorage(backing)
+  const saved = savedOf(diagrams, {
+    'sys-pay': systemRecord('sys-pay', 'Payments', 'pay-root'),
+    'sys-chat': systemRecord('sys-chat', 'Chat', 'chat-root'),
+  })
+  saveSaved(saved, backing)
+  const listing = saved.diagrams.map(({ id, name, savedAt }) => ({ id, name, savedAt }))
+  useDiagrams.setState({ listing, id: 'chat-root', name: 'Chat overview' })
+  await useDiagram.getState().open(diagrams.find((diagram) => diagram.id === 'chat-root')!.model)
+
+  // An occupied block: refused, and said so.
+  expect(await useDiagrams.getState().setChildBlock('chat-root', 'pay-root', 'block-free')).toBe(false)
+  // A free block: kept, and said so.
+  expect(await useDiagrams.getState().setChildBlock('chat-root', 'pay-root', 'block-api')).toBe(true)
+})
