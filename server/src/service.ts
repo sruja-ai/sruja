@@ -137,7 +137,7 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
     const access = await admitTeammate(request, env, record, gone, now(), allowed)
     if (access instanceof Response) return access
     const published = (await env.RECORDS!.versions(name)).find((version) => version.n === old)
-    // A number that was never kept is a version that is not there, like the link itself.
+    // A version number the service never stored is answered as missing, like the link itself.
     if (!published) return reply(404, allowed, { error: 'none' })
     let diagram: unknown = null
     try {
@@ -180,7 +180,7 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
     const access = await admitTeammate(request, env, record, gone, now(), allowed)
     if (access instanceof Response) return access
     const { record: link, who } = access
-    // A teammate may watch, but may not wire the link to a webhook or take one away: the channels are the owner's.
+    // Only the owner may manage channels; teammates may only watch.
     if (who.uid !== link.ownerUid) return reply(403, allowed, { error: 'word' })
     const records = env.RECORDS!
 
@@ -720,9 +720,9 @@ export async function watchingList(records: ShareStore, uid: string, at: number)
 type TeamAccess = { record: ShareRecord; who: TeamWho } | Response
 
 /**
- * The answers every team route gives before its own work: a link that is not there or has run its time, a sign-in
- * that is not one, and a Workspace that is not the link's. TTL can take a day to run, so an expired team link is
- * refused here as well.
+ * Checks what every team route requires before its own work: the link exists and has not expired (the
+ * store TTL can lag by up to a day), the sign-in is valid and fresh, and the caller's Workspace matches
+ * the link's. Returns the admitted record and caller, or the response to send.
  */
 async function admitTeammate(request: Request, env: Env, record: ShareRecord | null, expired: boolean, at: number, allowed: Allowed): Promise<TeamAccess> {
   if (!record || record.mode !== 'team') return reply(404, allowed, { error: 'none' })
@@ -733,7 +733,7 @@ async function admitTeammate(request: Request, env: Env, record: ShareRecord | n
   return { record, who }
 }
 
-/** The answers the owner's routes give: the link there and in time, the sign-in fresh, and the person the owner. */
+/** Like `admitTeammate`, but requires the caller to be the link's owner. */
 async function admitOwner(request: Request, env: Env, record: ShareRecord | null, expired: boolean, at: number, allowed: Allowed): Promise<TeamAccess> {
   if (!record) return reply(404, allowed, { error: 'none' })
   if (expired) return reply(404, allowed, { error: 'none' })
