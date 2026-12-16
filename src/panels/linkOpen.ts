@@ -1,0 +1,40 @@
+/*
+ * Opening a team link, or one version of one, from a panel's row: beside what is on screen, and at
+ * the block the version or the row names, where one is named.
+ */
+
+import type { Landing } from '../io/compare.ts'
+import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { fetchTeamVersion, whyNot } from '../io/share.ts'
+import type { Watching } from '../io/share.ts'
+import { landAt } from '../io/startup.ts'
+import { useDiagrams } from '../state/diagrams.ts'
+import { useUi } from '../state/ui.ts'
+
+/** Opens a watched team link from My links and, when the latest version names a landing, goes straight to the changed block. */
+export async function openWatched(one: Watching): Promise<void> {
+  useUi.getState().setSharing(false)
+  const before = useDiagrams.getState().id
+  await useDiagrams.getState().openShared({ id: one.id, key: null }, () => {})
+  if (useDiagrams.getState().id !== before && one.landing) await landAt(one.landing)
+}
+
+/**
+ * Opens one version of a team link beside what is on screen and, when the version (or its head/history
+ * row) names a landing, goes to the changed diagram and selects the changed block.
+ */
+export async function openVersionAt(share: string, n: number, fallbackLanding?: Landing): Promise<void> {
+  const token = await firebaseAuth().idToken()
+  if (!token) {
+    useUi.getState().toast('error', 'Sign in to open a version of this team link.')
+    return
+  }
+  const fetched = await fetchTeamVersion(share, n, token)
+  if (!fetched.ok) {
+    useUi.getState().toast('error', whyNot(fetched.reason, 'open'))
+    return
+  }
+  const opened = await useDiagrams.getState().openTeamVersion(share, n, JSON.stringify(fetched.value.diagram))
+  const landing = fetched.value.landing ?? fallbackLanding
+  if (opened && landing) await landAt(landing)
+}

@@ -10,7 +10,8 @@ import { createInitialState, useDiagram } from '../state/store.ts'
 import type { Origin } from '../state/teamLinks.ts'
 import { useUi } from '../state/ui.ts'
 import { model, node } from '../testing/fixtures.ts'
-import { VersionBar, VersionRows, openVersionAt } from './VersionBar.tsx'
+import { VersionBar, VersionRows } from './VersionBar.tsx'
+import { openVersionAt } from './linkOpen.ts'
 import { headCheckDue } from './versionCheck.ts'
 
 /*

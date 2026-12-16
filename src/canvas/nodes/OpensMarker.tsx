@@ -9,7 +9,8 @@ import { childOfBlock } from '../../io/systems.ts'
 import { useUi } from '../../state/ui.ts'
 import { OpensIcon } from '../icons.tsx'
 import { markScale } from '../markSize.ts'
-import { PeekCard, PEEK_DELAY, LONG_PRESS } from '../../panels/PeekCard.tsx'
+import { PeekCard } from '../../panels/PeekCard.tsx'
+import { LONG_PRESS, PEEK_DELAY } from '../../state/peek.ts'
 
 /**
  * The mark on a block or a group that opens another diagram. It says so at a glance, and a click

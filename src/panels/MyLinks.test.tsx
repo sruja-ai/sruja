@@ -7,7 +7,8 @@ import { createDiagramsState, useDiagrams } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { model, node } from '../testing/fixtures.ts'
-import { LinkRows, MyLinks, WatchingList, WatchingRows, openWatched } from './MyLinks.tsx'
+import { LinkRows, MyLinks, WatchingList, WatchingRows } from './MyLinks.tsx'
+import { openWatched } from './linkOpen.ts'
 
 /*
  * My links is drawn the way the Share sheet is: once, to markup. What it says about who is signed in, and whether it is
@@ -119,7 +120,7 @@ describe('My links', () => {
     const [auth] = Object.values(import.meta.glob<string>('../io/firebaseAuth.ts', { eager: true, query: '?raw', import: 'default' }))
 
     // The try again signs in once more, and the links are read back for whoever is in then.
-    expect(links).toMatch(/const tryAgain = async[\s\S]*?await firebaseAuth\(\)\.signInWithGoogle\(\)[\s\S]*?await load\(\)/)
+    expect(links).toMatch(/const tryAgain = async[\s\S]*?await firebaseAuth\(\)\.signInWithGoogle\(\)[\s\S]*?await reload\(\)/)
     // It asks once at a time: while a try stands, the press is held.
     expect(links).toMatch(/disabled=\{trying\}/)
     expect(links).toMatch(/Trying…/)
@@ -208,7 +209,7 @@ describe('the watched links', () => {
 
     expect(links).toMatch(/unwatchTeam\(one\.id, token\)/)
     expect(links).toMatch(/stopWatching\(one\)/)
-    expect(links).toMatch(/if \(back\.ok\) await load\(\)/)
+    expect(links).toMatch(/if \(back\.ok\) await reload\(\)/)
   })
 
   // The list is asked beside the links this person made, and a row opens the link the way a shared link
@@ -216,9 +217,10 @@ describe('the watched links', () => {
   // source, as the try again above is.
   it('is read beside the made links once signed in, and a row opens its link through the store', () => {
     const [links] = Object.values(import.meta.glob<string>('./MyLinks.tsx', { eager: true, query: '?raw', import: 'default' }))
+    const [link] = Object.values(import.meta.glob<string>('./linkOpen.ts', { eager: true, query: '?raw', import: 'default' }))
 
     expect(links).toMatch(/listMyShares\(token\)[\s\S]*?listWatching\(token\)/)
-    expect(links).toMatch(/openShared\(\{ id: one\.id, key: null \}/)
+    expect(link).toMatch(/openShared\(\{ id: one\.id, key: null \}/)
   })
 
   it('says nothing of watching where nobody is signed in', () => {

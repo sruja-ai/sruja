@@ -2,14 +2,14 @@ import { Bell, BellRing, History } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { Landing } from '../io/compare.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
-import { fetchTeamHead, fetchTeamVersion, fetchTeamVersions, listWatching, unwatchTeam, watchTeam, whyNot } from '../io/share.ts'
+import { fetchTeamHead, fetchTeamVersions, listWatching, unwatchTeam, watchTeam, whyNot } from '../io/share.ts'
 import type { TeamHead, TeamVersionInfo } from '../io/share.ts'
-import { landAt } from '../io/startup.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { originOf } from '../state/teamLinks.ts'
 import type { Origin } from '../state/teamLinks.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
+import { openVersionAt } from './linkOpen.ts'
 import { headCheckDue } from './versionCheck.ts'
 
 /*
@@ -126,25 +126,6 @@ export function VersionRows({ versions, onOpen }: { versions: readonly TeamVersi
   )
 }
 
-/**
- * Opens one version of a team link beside what is on screen and, when the version (or its head/history
- * row) names a landing, goes to the changed diagram and selects the changed block.
- */
-export async function openVersionAt(share: string, n: number, fallbackLanding?: Landing): Promise<void> {
-  const token = await firebaseAuth().idToken()
-  if (!token) {
-    useUi.getState().toast('error', 'Sign in to open a version of this team link.')
-    return
-  }
-  const fetched = await fetchTeamVersion(share, n, token)
-  if (!fetched.ok) {
-    useUi.getState().toast('error', whyNot(fetched.reason, 'open'))
-    return
-  }
-  const opened = await useDiagrams.getState().openTeamVersion(share, n, JSON.stringify(fetched.value.diagram))
-  const landing = fetched.value.landing ?? fallbackLanding
-  if (opened && landing) await landAt(landing)
-}
 
 /**
  * The bar's parent: it follows the open diagram, reads the link the diagram came from, and asks that link how far it
