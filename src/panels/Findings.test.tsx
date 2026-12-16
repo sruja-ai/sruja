@@ -123,6 +123,14 @@ describe('the review', () => {
 
   // Bringing a card into view, taking the focus to it and letting the mark go are done in a page, which a server that draws a
   // page once has none of. So they are read from the source, as the canvas's other chrome is.
+  it('marks the cards of a badge in the whole system as the rows of the diagram on screen', () => {
+    const [review] = Object.values(import.meta.glob<string>('./Findings.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    // A badge stands on the diagram on screen. In the whole system its cards are that diagram's rows,
+    // known by the diagram they are asked in; in this diagram's own review, the cards themselves.
+    expect(review).toMatch(/reviewScope === 'system' \? `\$\{useDiagrams\.getState\(\)\.id\}::\$\{key\}` : key/)
+  })
+
   it('brings the first marked card into view, takes the focus to it when the keys pressed the badge, and lets the mark go after a few seconds', () => {
     const [review] = Object.values(import.meta.glob<string>('./Findings.tsx', { eager: true, query: '?raw', import: 'default' }))
 

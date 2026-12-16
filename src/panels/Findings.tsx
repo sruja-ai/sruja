@@ -96,7 +96,10 @@ export function Findings() {
     if (!focus) return
     // One that lasted its time while the review was put away is not marked again when the review comes back.
     if (Date.now() - focus.at >= MARK_HOLDS) return useUi.getState().setReviewFocus(null)
-    const first = document.querySelector<HTMLElement>(`[data-question="${CSS.escape(focus.keys[0] ?? '')}"]`)
+    // A badge stands on the diagram on screen. In the whole system its cards are that diagram's rows,
+    // known by the diagram they are asked in; in this diagram's own review, the cards themselves.
+    const mark = (key: string) => (useUi.getState().reviewScope === 'system' ? `${useDiagrams.getState().id}::${key}` : key)
+    const first = document.querySelector<HTMLElement>(`[data-question="${CSS.escape(mark(focus.keys[0] ?? ''))}"]`)
     // A card about several things is brought into view whole where it fits in the review. Where it is taller than the
     // review, it is the row of what the badge is on that is brought into view.
     first?.scrollIntoView({ block: 'nearest' })
