@@ -25,6 +25,20 @@ export function emptyModel(): Model {
   return { version: 1, nodes: [], edges: [], layout: {}, dismissed: [], packs: [{ id: core.id, version: core.version }] }
 }
 
+/**
+ * Whether nothing has been drawn in a diagram: no connection, no flow, no comment, and nothing but
+ * groups on the canvas — the labelled frame a new inside begins with counts as nothing, so a child
+ * nobody has worked in can still be taken back whole. Notes and blocks of the packs are something.
+ */
+export function isBlank(m: Model): boolean {
+  return (
+    m.edges.length === 0 &&
+    (m.flows ?? []).length === 0 &&
+    (m.comments ?? []).length === 0 &&
+    m.nodes.every((node) => node.type === 'group')
+  )
+}
+
 /** Core's entry in a diagram's list of packs, taking the version already listed if there is one. */
 export function coreRef(model: Pick<Model, 'packs'>): PackRef {
   return model.packs.find((ref) => ref.id === core.id) ?? { id: core.id, version: core.version }

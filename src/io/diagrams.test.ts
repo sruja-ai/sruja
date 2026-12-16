@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { model, node, systemRecord } from '../testing/fixtures.ts'
+import { model, node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
 import { DEFAULT_VIEWPORT } from './storage.ts'
 import type { Saved, StoredDiagram } from './storage.ts'
-import { duplicated, linkedDiagrams, openOf, reidentified, renamed, storedDiagram, summariesOf, systemsCovering, unlinked, uniqueDiagramName, upsert, viewToShow, without } from './diagrams.ts'
+import { duplicated, insideName, linkedDiagrams, openOf, reidentified, renamed, storedDiagram, summariesOf, systemCopy, systemsCovering, unlinked, uniqueDiagramName, upsert, viewToShow, without, withoutSystem } from './diagrams.ts'
 
 const orders: StoredDiagram = { id: 'd1', name: 'Orders', model: model([node('svc1', 'service')]), viewport: { x: 120, y: -40, zoom: 0.75 }, savedAt: 10, systemId: '', parent: null }
 const lake: StoredDiagram = { id: 'd2', name: 'Data lake', model: model([node('db1', 'database')]), viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 20, systemId: '', parent: null }
@@ -224,5 +224,51 @@ describe('diagrams that open one another', () => {
       type: 'message',
       caption: 'In child',
     })
+  })
+})
+
+describe('the phase 3 moves', () => {
+  // One system, "Payments", with a root and a two-deep subtree; another, "Chat", with a root alone.
+  const payments = systemRecord('s1', 'Payments', 'r1')
+  const chat = systemRecord('s2', 'Chat', 'r2')
+  const root = stored('r1', 'Payments overview', [node('api', 'service')], { systemId: 's1' })
+  const child = stored('c1', 'Payment API, inside', [node('auth', 'service')], { systemId: 's1', parent: { diagramId: 'r1', blockId: 'api' } })
+  const grandchild = stored('c2', 'Authorization, inside', [node('scan', 'service')], { systemId: 's1', parent: { diagramId: 'c1', blockId: 'auth' } })
+  const chatRoot = stored('r2', 'Chat overview', [node('bot', 'service')], { systemId: 's2' })
+  const tree = savedWith([root, child, grandchild, chatRoot], { systems: { s1: payments, s2: chat } })
+
+  it('names a child after its block', () => {
+    expect(insideName('Payment API')).toBe('Payment API, inside')
+    expect(insideName('  Ledger  ')).toBe('Ledger, inside')
+    expect(insideName('')).toBe('Untitled block, inside')
+  })
+
+  it('takes a whole system away, and no other', () => {
+    const gone = withoutSystem(tree, 's1')
+    expect(gone).not.toBeNull()
+    expect(gone!.removed.map((diagram) => diagram.id)).toEqual(['r1', 'c1', 'c2'])
+    expect(gone!.system).toEqual(payments)
+    expect(gone!.saved.diagrams.map((diagram) => diagram.id)).toEqual(['r2'])
+    expect(gone!.saved.systems).toEqual({ s2: chat })
+    expect(tree.diagrams.map((diagram) => diagram.id)).toEqual(['r1', 'c1', 'c2', 'r2'])
+    expect(withoutSystem(tree, 'nope')).toBeNull()
+  })
+
+  it('copies a whole system under new ids', () => {
+    const made = systemCopy(tree, 's1')
+    expect(made).not.toBeNull()
+    expect(made!.system.name).toBe('Payments (2)')
+    expect(made!.system.rootDiagramId).not.toBe('r1')
+    expect(made!.diagrams.map((diagram) => diagram.name)).toEqual(['Payments (2) overview', 'Payment API, inside', 'Authorization, inside'])
+    const ids = new Set(made!.diagrams.map((diagram) => diagram.id))
+    expect(ids.has('r1')).toBe(false)
+    expect(ids.has('c1')).toBe(false)
+    const copyRoot = made!.diagrams[0]!
+    const copyChild = made!.diagrams[1]!
+    expect(copyChild.systemId).toBe(made!.system.id)
+    expect(copyChild.parent).toEqual({ diagramId: copyRoot.id, blockId: 'api' })
+    // The tree it came from stands exactly as it was.
+    expect(tree.diagrams.map((diagram) => diagram.id)).toEqual(['r1', 'c1', 'c2', 'r2'])
+    expect(systemCopy(tree, 'nope')).toBeNull()
   })
 })
