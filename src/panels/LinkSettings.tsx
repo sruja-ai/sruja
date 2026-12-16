@@ -1,5 +1,5 @@
 import { Check, Copy } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { fetchTeamShare, linkTo, shareRefusalReason, endOwnedShare, endTeamShare } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { copyText } from '../io/systemClipboard.ts'
@@ -9,6 +9,7 @@ import { useDiagrams } from '../state/diagrams.ts'
 import { Dialog } from './Dialog.tsx'
 import { worksUntil } from './share.ts'
 import { addChannel, loadTeamHooks, removeChannel, testChannel } from './shareFlows.ts'
+import type { HooksSaid } from './shareFlows.ts'
 import type { TeamHooks } from './share.ts'
 
 /**
@@ -92,6 +93,19 @@ export function LinkSettings({ row, onClose }: { row: LinkSettingsRow; onClose: 
   const [stopping, setStopping] = useState(false)
   const [ending, setEnding] = useState(false)
   const [copied, setCopied] = useState<'idle' | 'copied' | 'refused'>('idle')
+  // The asks of the channels, counted: the newest ask is the one whose answer lands, so a slow load
+  // cannot set down a list older than a mutation just applied, however late its answer comes.
+  const asks = useRef(0)
+
+  /** Makes one ask of the channels: its answer lands only while it is still the newest one, and the
+      field is cleared only while it still holds what the ask sent. */
+  const askHooks = (run: (say: HooksSaid) => Promise<void>) => {
+    const at = ++asks.current
+    void run((said) => {
+      if (at !== asks.current) return
+      setHooks((current) => (current === null ? said : { ...said, url: said.url === '' && current.url !== '' ? current.url : said.url }))
+    })
+  }
 
   const record = teamLinkRecordOf(row.id)
   const owner = record !== null
@@ -112,7 +126,7 @@ export function LinkSettings({ row, onClose }: { row: LinkSettingsRow; onClose: 
         else setTrouble(shareRefusalReason(heard.reason, 'open'))
         if (heard.ok && record === null) setTitle(heard.value.title || row.title)
       })()
-      if (record !== null) void loadTeamHooks(row.id, (loaded) => live && setHooks(loaded))
+      if (record !== null) askHooks((say) => loadTeamHooks(row.id, say))
     }
     return () => {
       live = false
@@ -213,9 +227,9 @@ export function LinkSettings({ row, onClose }: { row: LinkSettingsRow; onClose: 
               <HooksBlock
                 hooks={hooks}
                 onUrl={(url) => setHooks((current) => (current ? { ...current, url } : current))}
-                onAdd={() => hooks && void addChannel({ id: row.id, hooks }, setHooks)}
-                onTest={(n) => hooks && void testChannel({ id: row.id, n, hooks }, setHooks)}
-                onRemove={(n) => hooks && void removeChannel({ id: row.id, n, hooks }, setHooks)}
+                onAdd={() => hooks && askHooks((say) => addChannel({ id: row.id, hooks }, say))}
+                onTest={(n) => hooks && askHooks((say) => testChannel({ id: row.id, n, hooks }, say))}
+                onRemove={(n) => hooks && askHooks((say) => removeChannel({ id: row.id, n, hooks }, say))}
               />
             )}
           </>

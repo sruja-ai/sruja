@@ -513,13 +513,20 @@ describe('the channels the owner tells', () => {
   it('wires the presses to the asks of the service', () => {
     const [settings] = Object.values(import.meta.glob<string>('./LinkSettings.tsx', { eager: true, query: '?raw', import: 'default' }))
 
-    expect(settings).toMatch(/void addChannel\(\{ id: row\.id, hooks \}, setHooks\)/)
-    expect(settings).toMatch(/void removeChannel\(\{ id: row\.id, n, hooks \}, setHooks\)/)
-    expect(settings).toMatch(/void testChannel\(\{ id: row\.id, n, hooks \}, setHooks\)/)
-    expect(settings).toMatch(/void loadTeamHooks\(row\.id, \(loaded\) => live && setHooks\(loaded\)\)/)
+    expect(settings).toMatch(/askHooks\(\(say\) => addChannel\(\{ id: row\.id, hooks \}, say\)\)/)
+    expect(settings).toMatch(/askHooks\(\(say\) => removeChannel\(\{ id: row\.id, n, hooks \}, say\)\)/)
+    expect(settings).toMatch(/askHooks\(\(say\) => testChannel\(\{ id: row\.id, n, hooks \}, say\)\)/)
+    expect(settings).toMatch(/askHooks\(\(say\) => loadTeamHooks\(row\.id, say\)\)/)
     // The Share sheet's own asks are where they were.
     const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
     expect(dialog).toMatch(/loadTeamHooks\(home\.share, \(hooks\) => \{/)
+    // The newest ask is the one whose answer lands: an answer to an ask another ask has got past
+    // says nothing, so a slow load cannot set down a list older than a mutation just applied.
+    expect(settings).toMatch(/const at = \+\+asks\.current/)
+    expect(settings).toMatch(/if \(at !== asks\.current\) return/)
+    // The field is cleared only while it still holds what the ask sent: typing that landed while the
+    // ask was out is kept.
+    expect(settings).toMatch(/said\.url === '' && current\.url !== '' \? current\.url : said\.url/)
   })
 })
 
