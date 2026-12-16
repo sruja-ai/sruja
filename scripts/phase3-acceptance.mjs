@@ -63,6 +63,18 @@ async function arrive(page, url) {
   await page.waitForSelector('.react-flow__node, .canvas-empty')
 }
 
+/** Goes up by a crumb's name. A way five segments long folds its middle into one "…" on the bar
+ *  (the phase 4 bar), so a name that is not on the bar is asked for in the fold's own sheet. */
+async function clickCrumbOrFold(page, name) {
+  const crumb = page.locator('.topbar__crumb', { hasText: name })
+  if ((await crumb.count()) > 0) await crumb.click()
+  else {
+    await page.locator('.topbar__crumb-fold').click()
+    await page.getByRole('menuitem', { name }).click()
+  }
+  await page.waitForTimeout(400)
+}
+
 /** The save as the page keeps it, read back from the browser's storage. */
 const saved = (page) =>
   page.evaluate(() => JSON.parse(localStorage.getItem('sruja') ?? '{}'))
@@ -169,12 +181,10 @@ async function run() {
     await drawBlock(page, 'Fraud detection')
     await zoomIn(page, 'Fraud detection')
     // Up two levels, by the crumbs on the bar: Payment API's inside again, then Settlement's.
-    await page.locator('.topbar__crumb', { hasText: 'Payment API, inside' }).click()
-    await page.waitForTimeout(400)
+    await clickCrumbOrFold(page, 'Payment API, inside')
     await drawBlock(page, 'Settlement')
     await zoomIn(page, 'Settlement')
-    await page.locator('.topbar__crumb', { hasText: 'Payment API, inside' }).click()
-    await page.waitForTimeout(400)
+    await clickCrumbOrFold(page, 'Payment API, inside')
     await page.locator('.topbar__crumb', { hasText: 'Payments platform overview' }).click()
     await page.waitForTimeout(400)
     // The Ledger's inside too: every block of the story holds one.

@@ -423,15 +423,15 @@ if (PERF) {
     assert((await markers.count()) > 0, 'the example the smoke opens has no marker in it, so Back and Forward and the copied link to here have nothing to walk')
     await markers.first().click()
     await history.waitForTimeout(400)
-    const inChild = await history.locator('.topbar__crumb[title^="Back to"]').count()
+    const inChild = await history.locator('.topbar__crumb[title^="Open "]').count()
     await history.goBack()
     await history.waitForTimeout(400)
     const backOnParent = await history.locator('.react-flow__node').count()
     assert(backOnParent >= 7, 'the browser Back did not land on the diagram that opened the marker')
     await history.goForward()
     await history.waitForTimeout(400)
-    // The address does not change for these moves: a reload would still open the same diagram.
-    assert.equal(await history.evaluate(() => location.search), '', 'a move between diagrams changed the address')
+    // The address names the system and the diagram visited, so a reload lands on the same diagram.
+    assert.match(await history.evaluate(() => location.search), /^\?system=[^&]+&diagram=[^&]+$/, 'a move between diagrams did not write the address')
     console.log(`${LABEL}, 1440 by 900: Back and Forward walked the diagrams visited (${inChild > 0 ? 'trail shown' : 'no trail'}; ${backOnParent} blocks after Back).`)
 
     // The map of one system (the systems change), at 1440 by 900. The save `mapSaved` builds is written into this
@@ -562,7 +562,7 @@ if (PERF) {
     // The switcher above the tree moves between the systems kept here: Chat opens, and the tree becomes its two rows
     // alone.
     await mapped.locator('#palette-tab-map').click()
-    await mapped.locator('.system-switcher__trigger').click()
+    await mapped.locator('.palette .system-switcher__trigger').click()
     await mapped.locator(`.system-switcher__menu [role="menuitemradio"][data-id="${CHAT_SYSTEM_ID}"]`).click()
     await mapped.locator(`[role="treeitem"][data-id="${CHAT_ROOT_ID}"]`).waitFor()
     assert.equal(await tree.getAttribute('aria-label'), CHAT_ROOT_NAME, 'the tree did not take the name of the system the switcher opened')
