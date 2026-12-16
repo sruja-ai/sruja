@@ -6,6 +6,7 @@ import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/di
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { requestRemoval } from './remove.ts'
+import { stepBackAny } from '../state/structural.ts'
 
 /* A group with a database inside it, and a service outside. */
 beforeEach(() => {
@@ -50,6 +51,9 @@ describe('requestRemoval', () => {
   })
 })
 
+/** A lone block for the inside of a kept diagram. */
+const node0 = () => ({ id: 'x', type: 'service', name: 'x', props: {} })
+
 describe('requestRemoval and the insides of blocks', () => {
   /** The group, the database and the service kept, with the service holding an inside. */
   beforeEach(() => {
@@ -69,19 +73,25 @@ describe('requestRemoval and the insides of blocks', () => {
     useUi.setState({ viewOnly: false, presenting: null, deleting: null })
   })
 
-  const node0 = () => ({ id: 'x', type: 'service', name: 'x', props: {} })
-
   it('asks, with the count, when a block with an inside is named', () => {
     requestRemoval(['svc1'], [])
 
-    expect(useUi.getState().deleting).toEqual({ kind: 'blocks', blocks: [{ id: 'svc1', name: 'Service 1' }], diagrams: 1 })
+    expect(useUi.getState().deleting).toEqual({ kind: 'blocks', blocks: [{ id: 'svc1', name: 'Service 1' }], edges: [], diagrams: 1 })
     expect(useDiagram.getState().model.nodes).toHaveLength(3)
   })
 
-  it('one ask covers a whole selection, however many insides ride with it', () => {
-    requestRemoval(['svc1', 'db1'], [])
+  it('one ask covers a whole selection, whatever rides with the inside', () => {
+    requestRemoval(['svc1', 'db1'], ['e1'])
 
-    expect(useUi.getState().deleting).toEqual({ kind: 'blocks', blocks: [{ id: 'svc1', name: 'Service 1' }], diagrams: 1 })
+    expect(useUi.getState().deleting).toEqual({
+      kind: 'blocks',
+      blocks: [
+        { id: 'db1', name: 'Database 1' },
+        { id: 'svc1', name: 'Service 1' },
+      ],
+      edges: ['e1'],
+      diagrams: 1,
+    })
   })
 
   it('removes a plain block at once, as it always did', () => {
@@ -107,5 +117,60 @@ describe('requestRemoval and the insides of blocks', () => {
 
     expect(useUi.getState().deleting).toBeNull()
     expect(useDiagram.getState().model.nodes).toHaveLength(3)
+  })
+})
+
+describe('the answer to the ask takes everything that was named', () => {
+  /** The same kept world as the ask above: the service holds an inside, and is joined to the database. */
+  beforeEach(() => {
+    const storage: StorageLike = {
+      getItem: (key) => entries.get(key) ?? null,
+      setItem: (key, value) => void entries.set(key, value),
+      removeItem: (key) => void entries.delete(key),
+    }
+    const entries = new Map<string, string>()
+    useDiagramStorage(storage)
+    const system = systemRecord('s1', 'Payments', 'r')
+    const r = stored('r', 'Payments overview', useDiagram.getState().model.nodes, { systemId: 's1' })
+    const c1 = stored('c1', 'svc1, inside', [node0()], { systemId: 's1', parent: { diagramId: 'r', blockId: 'svc1' } })
+    saveSaved(savedWith([r, c1], { systems: { s1: system }, open: 'r' }), storage)
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagram.setState({ model: { ...r.model, edges: [{ id: 'e1', from: 'svc1', to: 'db1', props: {} }] } })
+    useDiagrams.getState().adopt({ id: 'r', name: 'Payments overview', viewport: null, listing: [{ id: 'r', name: 'Payments overview', savedAt: 1 }, { id: 'c1', name: 'svc1, inside', savedAt: 2 }] })
+    useUi.setState({ viewOnly: false, presenting: null, deleting: null })
+  })
+
+  it('the plain block and the edges go with the inside', async () => {
+    const { removeBlocksCascade } = useDiagrams.getState()
+    await removeBlocksCascade(['svc1', 'db1'], ['e1'])
+
+    expect(useDiagram.getState().model.nodes.map((block) => block.id)).toEqual(['grp1'])
+    expect(useDiagram.getState().model.edges).toHaveLength(0)
+    // One step covers it all: the plain block comes back with the inside.
+    await stepBackAny()
+    expect(useDiagram.getState().model.nodes.map((block) => block.id)).toEqual(['grp1', 'db1', 'svc1'])
+    expect(useDiagram.getState().model.edges).toHaveLength(1)
+  })
+
+  it('a group whose contents go takes its contents and the inside inside them', async () => {
+    const diagram = useDiagram.getState()
+    // The database and the block with the inside go into a group, the way a drawn group round them would.
+    diagram.group(['db1', 'svc1'])
+    const grpId = useDiagram.getState().model.nodes.find((block) => block.type === 'group' && block.id !== 'grp1')?.id ?? 'grp1'
+    // The group is asked with its contents, the way RemoveDialog's answer arrives.
+    requestRemoval([grpId], [], { withContents: true })
+
+    const ask = useUi.getState().deleting
+    if (ask?.kind !== 'blocks') throw new Error('the ask did not stand')
+    expect(ask.withContents).toBe(true)
+    // The ask says everything that goes: the group and what is inside it.
+    expect(ask.blocks.map((block) => block.id)).toEqual([grpId, 'db1', 'svc1'])
+
+    const { removeBlocksCascade } = useDiagrams.getState()
+    await removeBlocksCascade([grpId], [])
+    const ids = useDiagram.getState().model.nodes.map((block) => block.id)
+    expect(ids.includes(grpId)).toBe(false)
+    expect(ids.includes('db1')).toBe(false)
+    expect(ids.includes('svc1')).toBe(false)
   })
 })

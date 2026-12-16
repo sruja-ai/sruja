@@ -6,6 +6,7 @@ import { model, node, savedWith, stored, systemRecord } from '../testing/fixture
 import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { forgetContentSeqs } from './editClock.ts'
+import { childOfBlock } from '../io/systems.ts'
 import { forgetSteps, pushStep, stepBack, stepBackAny, stepForward, stepForwardAny, structuralIsNewest } from './structural.ts'
 
 function fakeStorage(): StorageLike {
@@ -281,5 +282,43 @@ describe('assume', () => {
     expect(useDiagram.getState().model.nodes.map((one) => one.id)).toEqual(['api', 'db'])
     expect(useDiagram.getState().history.past.length).toBe(pastBefore)
     expect(useDiagram.getState().gesture).toBeNull()
+  })
+})
+
+describe('the visitor comes back to a diagram that kept its steps', () => {
+  it('a newer edit is undone by its own step first, and the older step answers after', async () => {
+    const { keepUndo, useUndoStorage } = await import('./undoKeeper.ts')
+    const keeper = fakeStorage()
+    useUndoStorage(keeper)
+    // A root with a block that has no inside yet: the zoom-in makes its only child.
+    const system = systemRecord('s1', 'Payments', 'top')
+    const top = stored('top', 'Payments overview', [node('api', 'service')], { systemId: 's1' })
+    saveSaved(savedWith([top], { systems: { s1: system }, open: 'top' }), storage)
+    useDiagrams.setState(createDiagramsState(), true)
+    await now().adopt({ id: 'top', name: 'Payments overview', viewport: null, listing: [{ id: 'top', name: 'Payments overview', savedAt: 1 }] })
+    await useDiagram.getState().open(savedNow().diagrams.find((diagram) => diagram.id === 'top')!.model)
+    await now().zoomIn('api')
+    const childId = childOfBlock('top', 'api', savedNow().diagrams)!.id
+    // Back on the parent, a block is drawn on after the zoom-in, and the tab keeps the step, as the app keeps it.
+    await now().back()
+    const added = useDiagram.getState().addBlock('service', { x: 500, y: 0 })
+    // The tab saves the drawing beside the diagram, the way the app's own save does.
+    now().updateStoredModel('top', useDiagram.getState().model)
+    keepUndo('top', useDiagram.getState().history)
+    // Away, and back: the drawing is on screen again.
+    await now().open(childId)
+    await now().open('top')
+    expect(useDiagram.getState().model.nodes.some((one) => one.id === added)).toBe(true)
+
+    // The drawing is the newer thing: back means its own step first.
+    await stepBackAny()
+    expect(useDiagram.getState().model.nodes.some((one) => one.id === added)).toBe(false)
+    // The child is still there, waiting for the zoom-in's own step back.
+    expect(savedNow().diagrams.some((diagram) => diagram.id === childId)).toBe(true)
+
+    // The content spent, the zoom-in answers: the child goes, and the block is unmarked.
+    await stepBackAny()
+    expect(savedNow().diagrams.some((diagram) => diagram.id === childId)).toBe(false)
+    expect(savedNow().diagrams.find((diagram) => diagram.id === 'top')?.model.nodes.find((one) => one.id === 'api')?.opens).toBeUndefined()
   })
 })

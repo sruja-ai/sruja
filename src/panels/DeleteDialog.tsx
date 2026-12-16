@@ -26,7 +26,7 @@ function Ask({ request }: { request: DeleteRequest }) {
   const go = () => {
     close()
     const { deleteDiagrams, removeBlocksCascade, deleteSystem } = useDiagrams.getState()
-    if (request.kind === 'blocks') void removeBlocksCascade(request.blocks.map((block) => block.id), [])
+    if (request.kind === 'blocks') void removeBlocksCascade(request.blocks.map((block) => block.id), request.edges)
     else if (request.kind === 'diagram') void deleteDiagrams([request.diagramId])
     else void deleteSystem(request.systemId)
   }
@@ -47,7 +47,9 @@ function Ask({ request }: { request: DeleteRequest }) {
         <p className="dialog__text">
           {request.diagrams === 1 ? 'This block contains 1 diagram.' : `This block contains ${request.diagrams} diagrams.`} Deleting{' '}
           {many ? 'them will also delete' : 'it will also delete'}{' '}
-          {request.diagrams === 1 ? 'the diagram' : `all ${request.diagrams} diagrams`} and their contents.
+          {request.diagrams === 1
+            ? 'the diagram and its contents.'
+            : `all ${request.diagrams} diagrams and their contents.`}
         </p>
       )}
       {request.kind === 'diagram' && (
@@ -71,7 +73,7 @@ function Ask({ request }: { request: DeleteRequest }) {
         </>
       )}
       <div className="dialog__actions">
-        <button type="button" className="button" onClick={close}>
+        <button type="button" className="button" data-first onClick={close}>
           Cancel
         </button>
         <button

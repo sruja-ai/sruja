@@ -172,7 +172,7 @@ export function useShortcuts(): void {
 
       const ui = useUi.getState()
       // A menu or a dialog that is open handles the keys itself.
-      if (ui.contextMenu || ui.exporting || ui.removing || ui.detail) return
+      if (ui.contextMenu || ui.exporting || ui.removing || ui.deleting || ui.detail) return
       // While the diagram is only looked at, no key changes it. The keys that move the view and open a sheet go on.
       if (ui.viewOnly && editsTheDiagram(event)) return
       // In the connect tool, Enter makes the press a click would: the first one starts the link from the block chosen, and

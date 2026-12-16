@@ -580,12 +580,14 @@ describe('the integrity of the tree', () => {
     await now().deleteSystem(rootId === '' ? 'nope' : Object.keys(savedNow().systems)[0]!)
     await now().removeBlocksCascade(['svc1'], [])
     await now().duplicateSystem()
+    await now().create('Another')
 
     expect(savedNow()).toEqual(before)
     useUi.setState({ viewOnly: false, presenting: { id: 'talk', at: 0 } as never })
 
     await now().zoomIn('svc1')
     await now().deleteDiagrams([childId])
+    await now().create('Another')
 
     expect(savedNow()).toEqual(before)
     useUi.setState({ presenting: null })
@@ -679,7 +681,8 @@ describe('cascading deletion', () => {
   /** A root with two children; the first of them holds a child of its own. The root is open. */
   const tree = async () => {
     const system = systemRecord('s1', 'Payments', 'r')
-    const r = stored('r', 'Payments overview', [node('api', 'service'), node('db', 'database')], { systemId: 's1' })
+    // A third block of the parent opens the other branch's diagram, the way an old link does.
+    const r = stored('r', 'Payments overview', [node('api', 'service'), node('db', 'database'), { ...node('link', 'service'), opens: 'c2' }], { systemId: 's1' })
     const c1 = stored('c1', 'Payment API, inside', [node('auth', 'service')], { systemId: 's1', parent: { diagramId: 'r', blockId: 'api' } })
     const c2 = stored('c2', 'Ledger, inside', [node('ledger1', 'database')], { systemId: 's1', parent: { diagramId: 'r', blockId: 'db' } })
     const c3 = stored('c3', 'Authorization, inside', [node('scan', 'service')], { systemId: 's1', parent: { diagramId: 'c1', blockId: 'auth' } })
@@ -733,6 +736,21 @@ describe('cascading deletion', () => {
     expect(now().id).toBe('r')
   })
 
+  it('a step back brings back the marks swept from the diagrams that stayed', async () => {
+    const { c2 } = await tree()
+
+    await now().deleteDiagrams([c2.id])
+
+    // The link that opened the taken diagram is swept from the parent that stayed.
+    expect(savedNow().diagrams.find((diagram) => diagram.id === 'r')?.model.nodes.find((one) => one.id === 'link')?.opens).toBeUndefined()
+
+    await stepBackAny()
+    expect(savedNow().diagrams.find((diagram) => diagram.id === 'r')?.model.nodes.find((one) => one.id === 'link')?.opens).toBe('c2')
+
+    await stepForwardAny()
+    expect(savedNow().diagrams.find((diagram) => diagram.id === 'r')?.model.nodes.find((one) => one.id === 'link')?.opens).toBeUndefined()
+  })
+
   it('refuses a root of a system, whatever way the ask arrives', async () => {
     const { r } = await tree()
     const before = savedNow()
@@ -750,7 +768,7 @@ describe('cascading deletion', () => {
     await now().removeBlocksCascade(['api'], [])
 
     // The block and its edges are gone from the drawing, and no content step was made.
-    expect(useDiagram.getState().model.nodes.map((node) => node.id)).toEqual(['db'])
+    expect(useDiagram.getState().model.nodes.map((node) => node.id)).toEqual(['db', 'link'])
     expect(useDiagram.getState().history.past.length).toBe(pastBefore)
     // The insides went with the blocks, in the same step.
     expect(savedNow().diagrams.map((diagram) => diagram.id)).toEqual(['r', 'c2'])
@@ -758,7 +776,7 @@ describe('cascading deletion', () => {
     void c3
 
     await stepBackAny()
-    expect(useDiagram.getState().model.nodes.map((node) => node.id)).toEqual(['api', 'db'])
+    expect(useDiagram.getState().model.nodes.map((node) => node.id)).toEqual(['api', 'db', 'link'])
     expect([...savedNow().diagrams.map((diagram) => diagram.id)].sort()).toEqual(['c1', 'c2', 'c3', 'r'])
   })
 })

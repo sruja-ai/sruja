@@ -14,20 +14,21 @@ beforeEach(() => {
 
 describe('the deletion ask', () => {
   it('says how many diagrams go with the blocks, and changes nothing until the answer', () => {
-    useUi.getState().setDeleting({ kind: 'blocks', blocks: [{ id: 'svc1', name: 'Payment API' }], diagrams: 3 })
+    useUi.getState().setDeleting({ kind: 'blocks', blocks: [{ id: 'svc1', name: 'Payment API' }], edges: [], diagrams: 3 })
 
     const said = draw()
 
     expect(said).toContain('Delete Payment API?')
     expect(said).toContain('3 diagrams')
     expect(said).toContain('Delete all')
-    expect(said).toContain('Cancel')
+    // Cancel takes the focus first, so a stray Enter answers nothing dangerous.
+    expect(said).toMatch(/data-first[^>]*>\s*Cancel/)
     // Nothing has gone: the ask alone is on the page.
     expect(useUi.getState().deleting).not.toBeNull()
   })
 
   it('names several blocks together', () => {
-    useUi.getState().setDeleting({ kind: 'blocks', blocks: [{ id: 'a', name: 'Payment API' }, { id: 'b', name: 'Ledger' }], diagrams: 4 })
+    useUi.getState().setDeleting({ kind: 'blocks', blocks: [{ id: 'a', name: 'Payment API' }, { id: 'b', name: 'Ledger' }], edges: [], diagrams: 4 })
 
     expect(draw()).toContain('Delete 2 blocks?')
   })

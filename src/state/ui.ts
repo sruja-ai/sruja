@@ -67,7 +67,7 @@ export type DetailRequest = { kind: 'move'; blocks: string[] }
 
 /** The deletion the dialog asks about: blocks with their insides, one diagram with what is beneath it, or a whole system. */
 export type DeleteRequest =
-  | { kind: 'blocks'; blocks: { id: string; name: string }[]; diagrams: number }
+  | { kind: 'blocks'; blocks: { id: string; name: string }[]; edges: string[]; withContents?: boolean; diagrams: number }
   | { kind: 'diagram'; diagramId: string; name: string; diagrams: number }
   | { kind: 'system'; systemId: string; name: string; diagrams: number }
 

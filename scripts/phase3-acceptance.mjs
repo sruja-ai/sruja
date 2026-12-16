@@ -352,14 +352,6 @@ async function run() {
     await page.locator('.topbar__crumb', { hasText: 'Payments platform overview' }).click()
     await page.waitForTimeout(400)
     // The first block of the chain deleted asks for everything beneath it, and the undo brings it all back.
-    const descendantsOfApi = (source, base) => {
-      const ids = []
-      const walk = (blockId) => {
-        for (const diagram of source.diagrams.filter((one) => one.parent?.diagramId && source.diagrams.find((own) => own.id === one.parent.diagramId && one.parent.blockId === blockId) ? [] : [])) {}
-      }
-      void base
-      return ids
-    }
         const rootIdOf = (source, system) => source.systems[system.id]?.rootDiagramId
     const underApi = deep.diagrams.filter((diagram) => {
       let current = diagram

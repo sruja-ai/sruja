@@ -63,6 +63,11 @@ describe('what a key does on the canvas', () => {
     )
   })
 
+  it('nothing of the canvas is read while a deletion is being asked: the ask holds the keys', () => {
+    // The ask stands in front like a sheet: Enter on it is its own, and the canvas behind reads nothing.
+    expect(keys).toMatch(/if \(ui\.contextMenu \|\| ui\.exporting \|\| ui\.removing \|\| ui\.deleting \|\| ui\.detail\) return/)
+  })
+
   it('Enter opens the diagram a block has inside it and names one that has none; F2 always names', () => {
     // The branch reads the tree of what is kept, not the old field: a block with an inside is one to go into.
     expect(keys).toMatch(

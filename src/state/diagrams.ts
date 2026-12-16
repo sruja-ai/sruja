@@ -46,12 +46,13 @@ import { playMove } from './navMove.ts'
 import { isRef, isStandIn, originalOf, standInRef, followingAll } from '../model/standIn.ts'
 import { retainDiagramMarks } from '../model/flows.ts'
 import { emptyModel } from '../model/defaults.ts'
+import { descendants } from '../model/groups.ts'
 import type { Model } from '../model/types.ts'
 import { useDiagram, watchHistory } from './store.ts'
 import { tellOverlapping } from './overlaps.ts'
 import { setOrigin } from './teamLinks.ts'
 import { keptUndo } from './undoKeeper.ts'
-import { contentWentBack, contentWentForward, forgetDiagramSeqs, noteContentChange } from './editClock.ts'
+import { contentWentBack, contentWentForward, restoreContentSeqs, noteContentChange } from './editClock.ts'
 import { useUi } from './ui.ts'
 
 /*
@@ -397,6 +398,15 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
   }
 }
 
+  // The diagrams that stayed but lost a mark in the sweep: their whole before and after stand in the
+  // step, so taking it back brings their marks back too.
+  const sweptChanges = (before: Saved, after: Saved, already: ReadonlySet<string>): { id: string; before: StoredDiagram; after: StoredDiagram }[] =>
+    after.diagrams.flatMap((diagram) => {
+      if (already.has(diagram.id)) return []
+      const was = before.diagrams.find((own) => own.id === diagram.id)
+      return was !== undefined && was.model !== diagram.model ? [{ id: diagram.id, before: was, after: diagram }] : []
+    })
+
   // Takes the diagrams named and everything beneath each of them, as one structural step: ids, contents,
   // views and all come back when the step is taken back. This is the one body every removal walks —
   // the neighbour it opens, the sweep of marks, the recording it ends, the trail it prunes.
@@ -459,9 +469,13 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
         ? openNext
         : (saved.diagrams.find((diagram) => diagram.id === openId) ?? saved.diagrams[0]))
     const surviving = candidate === undefined ? undefined : saved.diagrams.find((diagram) => diagram.id === candidate.id)
+    const goneIds = new Set(going)
     pushStep({
       label: `"${name ?? UNTITLED_DIAGRAM}" and what is beneath it`,
-      diagrams: snapshots.map((diagram) => ({ id: diagram.id, before: diagram, after: null as StoredDiagram | null })),
+      diagrams: [
+        ...snapshots.map((diagram) => ({ id: diagram.id, before: diagram, after: null as StoredDiagram | null })),
+        ...sweptChanges(before, saved, goneIds).map((change) => ({ id: change.id, before: change.before, after: change.after as StoredDiagram | null })),
+      ],
       systemsBefore: before.systems,
       systemsAfter: saved.systems,
       openBefore: { id: openId, trail: current().trail, viewport: current().viewport },
@@ -547,8 +561,12 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
       useUi.getState().setRecording(false)
     }
     useUi.getState().setFocusRequest(null)
-    await useDiagram.getState().open(model, keptUndo(diagram.id))
-    forgetDiagramSeqs(diagram.id)
+    const keptSteps = keptUndo(diagram.id)
+    await useDiagram.getState().open(model, keptSteps)
+    // The steps the tab kept come back as the newest things in the order, so "take that back"
+    // answers to them before anything older — and never before a step of the tree that happened
+    // after they were made.
+    restoreContentSeqs(diagram.id, keptSteps.past.length)
     const ui = useUi.getState()
     // Going back to the block that opened another diagram lands on it, chosen, so its properties open as they do for any block chosen.
     // Otherwise nothing is picked: a challenge opens on its goals, and any other diagram on the review — its questions are why it is looked at.
@@ -909,6 +927,7 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
         label: `delete system: "${going.system.name}"`,
         diagrams: [
           ...going.removed.map((diagram) => ({ id: diagram.id, before: diagram, after: null as StoredDiagram | null })),
+          ...sweptChanges(saved, next, new Set(going.removed.map((diagram) => diagram.id))).map((change) => ({ id: change.id, before: change.before, after: change.after as StoredDiagram | null })),
           ...(minted === undefined ? [] : [{ id: minted.diagram.id, before: null as StoredDiagram | null, after: minted.diagram }]),
         ],
         systemsBefore: saved.systems,
@@ -1010,6 +1029,9 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
     },
 
     create: async (name) => {
+      // Nothing changes in what is only looked at, and nothing in a talk.
+      const ui = useUi.getState()
+      if (ui.viewOnly || ui.presenting !== null) return
       const made = newSystem(settled(), emptyModel().packs, name)
       await show(made.diagram.model, made.diagram, made.saved)
     },
@@ -1206,9 +1228,14 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
       const saved = settled()
       const homeBefore = saved.diagrams.find((diagram) => diagram.id === id)
       if (homeBefore === undefined) return
-      // Every block named that has an inside: the inside, and everything beneath it, goes with the block.
+      // The contents of the groups named ride with them when the ask said so, as RemoveDialog's answer does.
+      const askNow = useUi.getState().deleting
+      const named = askNow?.kind === 'blocks' && askNow.withContents === true
+        ? [...nodeIds, ...nodeIds.flatMap((blockId) => descendants(live.model, blockId))]
+        : [...nodeIds]
+      // Every block taken that has an inside: the inside, and everything beneath it, goes with the block.
       const going: string[] = []
-      for (const blockId of nodeIds) {
+      for (const blockId of named) {
         const child = childOfBlock(id, blockId, saved.diagrams)
         if (child !== undefined) going.push(child.id, ...descendantIds(child.id, saved.diagrams))
       }
@@ -1216,7 +1243,7 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
       const snapshots = unique.map((gone) => saved.diagrams.find((diagram) => diagram.id === gone)!).filter((found) => found !== undefined)
       // The drawing changes without a step of its own: the step below is the one undo of the whole thing.
       // Everything is worked out in memory and written once — a half-done tree is never offered to the keeper.
-      const nextModel = ops.removeElements(live.model, nodeIds, edgeIds)
+      const nextModel = ops.removeElements(live.model, named, edgeIds)
       const homeAfter = { ...homeBefore, model: nextModel }
       useDiagram.getState().assume(nextModel)
       let next: Saved = { ...saved, diagrams: saved.diagrams.map((diagram) => (diagram.id === id ? homeAfter : diagram)) }
@@ -1246,6 +1273,7 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
         diagrams: [
           { id, before: homeBefore, after: homeAfter },
           ...snapshots.map((diagram) => ({ id: diagram.id, before: diagram, after: null as StoredDiagram | null })),
+          ...sweptChanges(saved, next, new Set([...unique, id])).map((change) => ({ id: change.id, before: change.before, after: change.after as StoredDiagram | null })),
         ],
         systemsBefore: saved.systems,
         systemsAfter: next.systems,

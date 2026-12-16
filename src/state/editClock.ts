@@ -93,6 +93,21 @@ export function forgetDiagramSeqs(diagramId: string): void {
   lastTouch.delete(diagramId)
 }
 
+/**
+ * The diagram came back on screen with the steps its tab kept: they are given places at the end of
+ * the order, as the newest things. Their numbers before the visit are gone, so nothing older can be
+ * measured against them — and a step of the tree taken this session stands in the order where it
+ * happened, answered only once the restored steps have had their own turns back.
+ */
+export function restoreContentSeqs(diagramId: string, entries: number): void {
+  const seqs: number[] = []
+  for (let at = 0; at < entries; at++) seqs.push(++counter)
+  undoSeqs.set(diagramId, seqs)
+  redoSeqs.set(diagramId, [])
+  if (entries > 0) lastTouch.set(diagramId, seqs.at(-1)!)
+  else lastTouch.delete(diagramId)
+}
+
 /** A fresh page: everything forgotten. */
 export function forgetContentSeqs(): void {
   undoSeqs.clear()

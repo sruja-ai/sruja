@@ -30,8 +30,10 @@ export function requestRemoval(nodes: readonly string[], edges: readonly string[
     return
   }
   if (withInside.length > 0) {
+    // Everything named stands in the ask, so the answer takes the whole selection: the plain blocks
+    // and the edges with the insides, never around them.
     const blocks = model.nodes
-      .filter((node) => withInside.includes(node.id))
+      .filter((node) => taken.includes(node.id))
       .map((node) => ({ id: node.id, name: node.name }))
     const diagrams = new Set(
       withInside.flatMap((blockId) => {
@@ -39,7 +41,7 @@ export function requestRemoval(nodes: readonly string[], edges: readonly string[
         return [child.id, ...descendantIds(child.id, kept)]
       }),
     ).size
-    ui.setDeleting({ kind: 'blocks', blocks, diagrams })
+    ui.setDeleting({ kind: 'blocks', blocks, edges: [...edges], ...(options.withContents ? { withContents: true } : {}), diagrams })
     return
   }
 
