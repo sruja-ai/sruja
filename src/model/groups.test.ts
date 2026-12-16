@@ -368,6 +368,43 @@ describe('groupSelection', () => {
     expect(db.y + db.h).toBeLessThanOrEqual(zoneFrame.y + zoneFrame.h)
   })
 
+  // A zone inside another zone: the grown zone's place is read from the canvas, not from its
+  // holder's coordinates, or the push misses what it covers and the warning comes back (PR review,
+  // round 2).
+  it('pushes a zone that sits inside another zone, by its place on the canvas', () => {
+    const m = billing()
+    const outer = { ...node('outer', 'group'), props: { kind: 'generic' } }
+    const inner = { ...node('inner', 'group'), props: { kind: 'generic' }, parent: 'outer' }
+    const cache = node('cache1', 'cache')
+    const zoned = {
+      ...m,
+      nodes: [outer, inner, cache, ...m.nodes.map((block) => (block.id === 'db1' ? { ...block, parent: 'inner' } : block))],
+      // Both zones stand clear of the frame, to the right; the store sits in the frame, sticking out
+      // of the inner zone's left side; the cache stands under where the inner zone grows to.
+      layout: {
+        ...m.layout,
+        outer: { x: 830, y: 100, w: 900, h: 600 },
+        inner: { x: 30, y: 0, w: 1400, h: 300 },
+        db1: { x: -260, y: -40, w: 200, h: 64 },
+        cache1: { x: 1760, y: 500, w: 200, h: 64 },
+      },
+    }
+
+    const next = groupSelection(zoned, ['svc1', 'queue1'])
+
+    // The inner zone grew, and was pushed past the cache by its place on the canvas.
+    const frame = rectOf(next, 'inner')
+    expect(frame.y).toBeGreaterThanOrEqual(564)
+    // The cache did not move, nothing sits on anything, and the store is still in the inner zone.
+    expect(next.layout.cache1).toEqual(zoned.layout.cache1)
+    expect(overlapsOf(next)).toEqual([])
+    // The store stuck out of the zone's sides before the move, as it was put there; what the move
+    // changed is the bottom, so that is what must hold.
+    const db = rectOf(next, 'db1')
+    expect(db.y).toBeGreaterThanOrEqual(frame.y)
+    expect(db.y + db.h).toBeLessThanOrEqual(frame.y + frame.h)
+  })
+
   it('leaves a locked block under the new group where it is', () => {
     const m = billing()
     const locked = { ...m, nodes: m.nodes.map((block) => (block.id === 'db1' ? { ...block, locked: true } : block)) }

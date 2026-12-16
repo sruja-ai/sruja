@@ -399,14 +399,14 @@ function straysOutFromUnder(model: Model, groupId: string): Model {
   }
   for (const node of strays) growHoldersOf(node.id)
 
-  // What a grown zone covers, it is moved past — the whole zone, with what it holds — or the
-  // grouping ends in the warning of its own making again. The zone grows once more afterwards, for
-  // its own holder, if the move asks it. Each move goes below the thing hit, which does not move,
-  // so this ends.
-  const theZone = (id: string) => layout[id] ?? storedOf(model, id)
+  // What a grown zone covers, it is moved past — the whole zone, with what it holds — and the
+  // zone grows once more afterwards, for its own holder, if the move asks it. The zone's place is
+  // read from the canvas, like the place of whatever it covers: a zone's own coordinates are its
+  // holder's, and read in the two ways the check would miss overlaps or invent them. Each move
+  // goes below the thing hit, which does not move, so this ends.
   for (;;) {
     const hit = [...grown].find((id) => {
-      const spot = theZone(id)
+      const spot = absoluteRect(id)
       return model.nodes.some((other) => {
         if (grown.has(other.id) || strayIds.has(other.id) || isNote(other)) return false
         if (descendants(model, id).includes(other.id) || descendants(model, other.id).includes(id)) return false
@@ -415,7 +415,7 @@ function straysOutFromUnder(model: Model, groupId: string): Model {
       })
     })
     if (hit === undefined) break
-    const spot = theZone(hit)
+    const spot = absoluteRect(hit)
     const under = model.nodes.find((other) => {
       if (grown.has(other.id) || strayIds.has(other.id) || isNote(other)) return false
       if (descendants(model, hit).includes(other.id) || descendants(model, other.id).includes(hit)) return false
