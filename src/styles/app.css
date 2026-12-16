@@ -1933,6 +1933,12 @@ kbd {
     min-width: 0;
   }
 
+  /* The bar is one row here, and the name shares it with the buttons: the quiet line under the name
+     stands in no row of its own, so it goes. The link to here is the canvas menu's and the Library's. */
+  .topbar--viewing .topbar__line-row {
+    display: none;
+  }
+
   .topbar--viewing .topbar__diagram {
     max-width: 100%;
   }

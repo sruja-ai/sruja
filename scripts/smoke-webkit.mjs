@@ -361,25 +361,26 @@ if (PERF) {
     assert(bar.height < 70, `the bar is more than one row while the diagram is only looked at: ${bar.height} tall`)
     for (const control of await controls(phone)) assert(control.wide >= TARGET - 0.5 && control.tall >= TARGET - 0.5, `${control.what} is ${control.wide} by ${control.tall}: too small for a finger`)
 
-    // Each sheet of the bar opens whole, inside the window, whichever row the bar is on.
-    for (const [name, look] of [
-      ['More', 'viewing'],
-      ['Diagrams', 'viewing'],
-      ['More', 'editing'],
+    // Each sheet of the bar opens whole, inside the window, whichever row the bar is on. The Library
+    // is the name's own sheet, drawn over the page like the other sheets of its kind.
+    for (const [name, look, sheetSelector] of [
+      ['More', 'viewing', '.popover'],
+      ['Library', 'viewing', '.dialog'],
+      ['More', 'editing', '.popover'],
     ]) {
       if (look === 'editing' && (await phone.getByRole('button', { name: 'Edit diagram' }).count()) > 0) await phone.getByRole('button', { name: 'Edit diagram' }).click()
-      await phone.getByRole('button', { name, exact: true }).click()
-      await phone.locator('.popover').waitFor()
-      const sheet = await phone.locator('.popover').boundingBox()
+      await phone.getByRole('button', { name: name === 'Library' ? /^Library/ : name, exact: name !== 'Library' }).click()
+      await phone.locator(sheetSelector).waitFor()
+      const sheet = await phone.locator(sheetSelector).boundingBox()
       assert(sheet.x >= 0 && sheet.x + sheet.width <= 375.5, `the sheet under ${name} stands past a side of the window: ${JSON.stringify(sheet)}`)
       assert(sheet.y + sheet.height <= 812.5, `the sheet under ${name} reaches below the window: ${JSON.stringify(sheet)}`)
-      await phone.getByRole('button', { name, exact: true }).click()
-      await phone.locator('.popover').waitFor({ state: 'detached' })
+      await phone.keyboard.press('Escape')
+      await phone.locator(sheetSelector).waitFor({ state: 'detached' })
     }
 
     // While the diagram is drawn in, the bar has every button, each a finger's size.
     if ((await phone.getByRole('button', { name: 'View only' }).count()) === 0) await phone.getByRole('button', { name: 'Edit diagram' }).click()
-    for (const name of ['Undo', 'Redo', 'Packs', 'Present a scenario', 'Review panel', 'View only', 'More']) {
+    for (const name of ['Undo', 'Redo', 'Present a scenario', 'Review panel', 'View only', 'More']) {
       assert.equal(await phone.getByRole('button', { name, exact: true }).count(), 1, `${name} is not on the bar while the diagram is drawn in`)
     }
     for (const control of await controls(phone)) assert(control.wide >= TARGET - 0.5 && control.tall >= TARGET - 0.5, `${control.what} is ${control.wide} by ${control.tall}: too small for a finger`)
@@ -425,7 +426,7 @@ if (PERF) {
     // ordersBundle, src/io/example.ts), the block by the id on the canvas (`data-id`), which a block keeps
     // when the example is opened. No clipboard is read and no storage of the first page is asked: the link
     // is opened in a fresh context, which shares nothing with the walk's — what a private window is.
-    const walkName = (await history.locator('.topbar__crumb--here .topbar__crumb-name').textContent()) ?? ''
+    const walkName = (await history.locator('.topbar__diagram-name').textContent()) ?? ''
     const blockId = await history.locator('.react-flow__node', { hasText: 'Checkout handler' }).first().getAttribute('data-id')
     assert(blockId, 'the block to name in the copied link had no id on the canvas')
     const copied = `${url}?example=orders&d=orders-api&b=${encodeURIComponent(blockId)}`
@@ -439,7 +440,7 @@ if (PERF) {
     // The landing is waited on where it lands: the block the link named stands chosen on the canvas.
     const chosen = linked.locator(`.react-flow__node.selected[data-id="${blockId}"]`)
     await chosen.waitFor()
-    assert.equal(await linked.locator('.topbar__crumb--here .topbar__crumb-name').textContent(), walkName, 'the private window did not land on the diagram the link named')
+    assert.equal(await linked.locator('.topbar__diagram-name').textContent(), walkName, 'the private window did not land on the diagram the link named')
     assert.equal(await chosen.count(), 1, 'the block the link named is not the one chosen in the private window')
     // The app takes a link it honoured out of the address, so the landing came from the link and a reload opens no second copy.
     assert.equal(await linked.evaluate(() => location.search), '', 'the link stayed in the private window\u2019s address after it was honoured')
