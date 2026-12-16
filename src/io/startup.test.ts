@@ -341,6 +341,23 @@ describe('a link that was followed to this page', () => {
     expect(taken).toHaveBeenLastCalledWith('?system=s1&diagram=top', true)
   })
 
+  it('a link that names its system lands the person in that system here', async () => {
+    const { saved, storage: mine } = paymentsKept()
+    // Two systems are kept; the link names the one the shared file called file-sys, which landed here as Payments.
+    const withMap = { ...saved, prefs: { ...saved.prefs, systemIds: { 'file-sys': 's1' } } }
+    saveSaved(withMap, mine)
+    useDiagramStorage(mine)
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagram.setState(createInitialState(), true)
+    useDiagrams.getState().adopt({ id: 'child', name: 'Payment API, inside', viewport: null, listing: saved.diagrams.map((one, at) => ({ id: one.id, name: one.name, savedAt: at + 1 })) })
+
+    await landAt({ diagram: 'child', system: 'file-sys' })
+
+    // Still in the system the link names (here it was already there), and nothing is said.
+    expect(useDiagrams.getState().id).toBe('child')
+    expect(useUi.getState().toasts).toEqual([])
+  })
+
   it('is nothing to do where the address names no link', async () => {
     const openShared = vi.spyOn(useDiagrams.getState(), 'openShared').mockResolvedValue(undefined)
     const clear = vi.fn()

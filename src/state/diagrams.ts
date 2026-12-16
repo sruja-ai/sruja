@@ -327,18 +327,29 @@ export function recentDiagrams(): string[] {
  * the preferences, so a reload or another file does not leave the map behind.
  */
 let fileIds = new Map<string, string>()
-/** The map as it will be stored with the next save. */
+/** The systems a file named, mapped to the ids this browser gave them, kept with the same preferences. */
+let systemIds = new Map<string, string>()
+/** The maps as they will be stored with the next save. */
 function withFileIds(saved: Saved, map: ReadonlyMap<string, string>): Saved {
   fileIds = new Map(map)
-  return { ...saved, prefs: { ...saved.prefs, fileIds: Object.fromEntries(fileIds) } }
+  return { ...saved, prefs: { ...saved.prefs, fileIds: Object.fromEntries(fileIds), systemIds: Object.fromEntries(systemIds) } }
+}
+/** A file's systems, named as the file named them, land in the systems this browser gave them. */
+function rememberSystemIds(entries: Iterable<readonly [string, string]>): void {
+  systemIds = new Map([...systemIds, ...entries])
 }
 function rememberFileIds(map: ReadonlyMap<string, string>): void {
   write(withFileIds(read(), map))
 }
-/** Brings the file-id map back after a reload. */
+/** Brings the file-id and system-id maps back after a reload. */
 export function adoptFileIds(saved: Saved): void {
   const kept = saved.prefs?.fileIds
   fileIds = new Map(Object.entries(kept ?? {}))
+  systemIds = new Map(Object.entries(saved.prefs?.systemIds ?? {}))
+}
+/** The system here that the file a link came from named, when one is known. */
+export function localSystemOf(fileSystemId: string): string | undefined {
+  return systemIds.get(fileSystemId)
 }
 /** The id a diagram has in the file it was opened from, or the id it has here when nothing is known. */
 export function fileIdOf(id: string): string {
@@ -752,6 +763,7 @@ export function createDiagramsState(): DiagramsState {
       const entry = linked[index]
       if (entry) byFile.set(entry.id, diagram.id)
     }
+    if (carries) rememberSystemIds((result.systems ?? []).map((system) => [system.id, ids.get(system.id) ?? system.id] as const))
     saved = withFileIds(saved, new Map([...fileIds, ...byFile]))
     const [main] = made
     if (!main) return ''
@@ -778,7 +790,9 @@ export function createDiagramsState(): DiagramsState {
       useUi.getState().toast('error', `"${source}" is not a diagram this app can open. Nothing was changed.`, { detail: result.errors.slice(0, 4).join('\n') })
       return null
     }
-    const opened = result.others.length === 0 ? await importOne(result.model, source, result.id) : await importMany(result, source)
+    // A file that carries a system goes the bundle's way, so the system it named is remembered here
+    // under the name a link to it will use, however few diagrams it holds.
+    const opened = result.others.length === 0 && !result.systems?.length ? await importOne(result.model, source, result.id) : await importMany(result, source)
     tellOpened(source, opened, result)
     return current().id
   }
@@ -1260,6 +1274,7 @@ export function createDiagramsState(): DiagramsState {
       }
       const byFile = new Map<string, string>()
       for (const [fileId, newId] of ids) byFile.set(fileId, newId)
+      if (carries) rememberSystemIds((options?.systems ?? []).map((system) => [system.id, ids.get(system.id) ?? system.id] as const))
       saved = withFileIds(saved, new Map([...fileIds, ...byFile]))
       const [main] = made
       if (!main) return

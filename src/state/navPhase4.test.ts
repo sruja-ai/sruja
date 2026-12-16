@@ -197,6 +197,36 @@ it('up from a child picks the very block it hangs from', async () => {
   expect(useUi.getState().selected.nodes).toEqual(['fraud'])
 })
 
+it('an import remembers the systems the file named, so a link can find theirs here', async () => {
+  // A bundle that carries a system, opened the way a share opens: every id is minted anew.
+  await useDiagrams.getState().importFile(
+    new File(
+      [
+        JSON.stringify({
+          version: 2,
+          // A system is named by the id of its top diagram, the way this app writes a bundle.
+          systems: [{ id: 'file-top', name: 'Orders', rootDiagramId: 'file-top', createdAt: '2026-12-15T00:00:00.000Z', updatedAt: '2026-12-15T00:00:00.000Z' }],
+          diagrams: [
+            { id: 'file-top', name: 'Orders', systemId: 'file-top', parent: null, model: { version: 1, nodes: [{ id: 'api', type: 'service', name: 'Orders API', props: {} }], edges: [], layout: {} } },
+          ],
+        }),
+      ],
+      'shared.json',
+      { type: 'application/json' },
+    ),
+  )
+  const { loadSaved } = await import('../io/storage.ts')
+  const { localSystemOf, localIdOf } = await import('./diagrams.ts')
+  const saved = loadSaved(storage).saved!
+  const local = localIdOf('file-top')!
+  expect(saved.prefs?.systemIds).toMatchObject({ 'file-top': local })
+  expect(localSystemOf('file-top')).toBe(local)
+  // And it is here after a reload, too.
+  const { adoptFileIds } = await import('./diagrams.ts')
+  adoptFileIds(saved)
+  expect(localSystemOf('file-top')).toBe(local)
+})
+
 it('a landing writes the address that names where it is', async () => {
   await now().open('fraud')
   expect(pushes[0]).toMatchObject({ id: 'fraud', url: '/?system=s1&diagram=fraud' })

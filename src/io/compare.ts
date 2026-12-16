@@ -144,7 +144,7 @@ export function summarizeChanges(diff: DesignDiff, questions: DesignComparison, 
 }
 
 /** Where a link or watcher notice opens in a shared system (spec 19 N.2b, spec 20). */
-export type Landing = { diagram: string; block?: string }
+export type Landing = { diagram: string; block?: string; /** The system the shared file said the diagram belongs to, named as the file named it. */ system?: string }
 
 /**
  * The block a watcher notice opens at, read from what moved (spec 20, deep links): the first added
