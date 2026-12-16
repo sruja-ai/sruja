@@ -23,3 +23,6 @@ local-assets/
 .vscode
 worker/
 .superpowers/
+
+# Working-session artifacts (plans, reviews, specs, screenshots) stay on disk, out of git.
+docs/superpowers/
