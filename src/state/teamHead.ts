@@ -53,6 +53,9 @@ export const useTeamHead = create<TeamHeadState>((set) => ({
     const token = await firebaseAuth().idToken()
     if (!token) return
     const asked = await fetchTeamHead(share, token)
+    // The answer belongs to the diagram it was asked for: one that lands after another diagram was
+    // opened — or after what was known was cleared — says nothing here.
+    if (askedFor !== openId) return
     // A link that says nothing any more (it may have run out) is taken as no news, not as an old one held on to.
     set({ head: asked.ok ? asked.value : null })
   },
