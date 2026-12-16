@@ -32,6 +32,9 @@ const RECORD_UNREADABLE = 'What this browser kept of the last publish could not 
 /** Said where the reload brought the latest back: it opens beside this drawing, and choosing what to keep is left to the person. */
 const THE_LATEST_BESIDE = 'The latest opens beside this one; bring over what you want to keep.'
 
+/** Whether the service asks for the proof of a person before it keeps a share. */
+export const asksPerson = (check: Sheet['check']): check is string => check !== 'asking' && check !== 'none' && check !== 'no-answer'
+
 /** The owner's channels block as it stands before anything is heard back: an empty list, an empty field, nothing said. */
 export const emptyHooks = (): TeamHooks => ({ list: [], adding: false, url: '', trouble: null })
 
