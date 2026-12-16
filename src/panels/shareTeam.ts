@@ -7,7 +7,7 @@
 
 import { compareDesigns, diffDesigns, landingBlockOf, otherPacksOf, summarizeChanges } from '../io/compare.ts'
 import type { Landing } from '../io/compare.ts'
-import { addTeamHook, endTeamShare, fetchTeamHead, fetchTeamShare, fetchTeamVersion, listTeamHooks, listWatching, removeTeamHook, sendTeamShare, testTeamHook, whyNot } from '../io/share.ts'
+import { addTeamHook, endTeamShare, fetchTeamHead, fetchTeamShare, fetchTeamVersion, listTeamHooks, listWatching, removeTeamHook, sendTeamShare, testTeamHook, shareRefusalReason } from '../io/share.ts'
 import type { TeamHook } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
@@ -159,7 +159,7 @@ export async function publishTeamUpdate(input: PublishInput, report: TeamReport,
       report({ publishing: false, conflict: true, summary: diff.summary })
       return
     }
-    report({ publishing: false, summary: diff.summary }, sent.reason === 'word' ? SIGN_IN_TOO_OLD : whyNot(sent.reason, 'publish'))
+    report({ publishing: false, summary: diff.summary }, sent.reason === 'word' ? SIGN_IN_TOO_OLD : shareRefusalReason(sent.reason, 'publish'))
   } catch {
     // Nothing leaves the sheet hanging busy, whatever went wrong on the way: the publish is stood down, and the way back is said.
     report({ publishing: false, conflict: false, summary: null }, RECORD_UNREADABLE)
@@ -209,7 +209,7 @@ export async function reloadLatestTeam(link: { id: string; team: TeamPublish }, 
   }
   const fetched = await fetchTeamShare(link.id, token)
   if (!fetched.ok) {
-    report({}, whyNot(fetched.reason, 'open'))
+    report({}, shareRefusalReason(fetched.reason, 'open'))
     return
   }
   const record = teamLinkRecordOf(link.id, storage)
@@ -272,7 +272,7 @@ export async function loadTeamHooks(id: string): Promise<HooksOutcome> {
   const token = await firebaseAuth().idToken()
   if (!token) return { ok: false, trouble: SIGN_IN_FIRST }
   const fetched = await listTeamHooks(id, token)
-  return fetched.ok ? { ok: true, list: fetched.value } : { ok: false, trouble: whyNot(fetched.reason, 'publish') }
+  return fetched.ok ? { ok: true, list: fetched.value } : { ok: false, trouble: shareRefusalReason(fetched.reason, 'publish') }
 }
 
 /** Tells the team link on one more channel, the webhook url taken from the field. On ok the channel joins the list and the field is cleared. */
@@ -281,7 +281,7 @@ export async function addChannel(id: string, url: string): Promise<HooksOutcome>
   if (!token) return { ok: false, trouble: SIGN_IN_FIRST }
   const added = await addTeamHook(id, url, token)
   if (added.ok) return { ok: true, hook: added.value }
-  return { ok: false, trouble: added.reason === 'word' ? NOT_A_WEBHOOKS : whyNot(added.reason, 'publish') }
+  return { ok: false, trouble: added.reason === 'word' ? NOT_A_WEBHOOKS : shareRefusalReason(added.reason, 'publish') }
 }
 
 /** Sends the test message to one channel, so its url can be tried without a publish. */
@@ -289,7 +289,7 @@ export async function testChannel(id: string, n: number): Promise<HooksOutcome> 
   const token = await firebaseAuth().idToken()
   if (!token) return { ok: false, trouble: SIGN_IN_FIRST }
   const sent = await testTeamHook(id, n, token)
-  return sent.ok ? { ok: true } : { ok: false, trouble: whyNot(sent.reason, 'publish') }
+  return sent.ok ? { ok: true } : { ok: false, trouble: shareRefusalReason(sent.reason, 'publish') }
 }
 
 /** Takes one channel away, and brings the list back to what the service keeps now. */
@@ -297,9 +297,9 @@ export async function removeChannel(id: string, n: number): Promise<HooksOutcome
   const token = await firebaseAuth().idToken()
   if (!token) return { ok: false, trouble: SIGN_IN_FIRST }
   const gone = await removeTeamHook(id, n, token)
-  if (!gone.ok) return { ok: false, trouble: whyNot(gone.reason, 'publish') }
+  if (!gone.ok) return { ok: false, trouble: shareRefusalReason(gone.reason, 'publish') }
   const fetched = await listTeamHooks(id, token)
-  return fetched.ok ? { ok: true, list: fetched.value } : { ok: false, trouble: whyNot(fetched.reason, 'publish') }
+  return fetched.ok ? { ok: true, list: fetched.value } : { ok: false, trouble: shareRefusalReason(fetched.reason, 'publish') }
 }
 
 /** The URL Copy link puts on the clipboard for the active mode, or null when that mode has no link yet. */
@@ -332,7 +332,7 @@ export async function stopActiveShare(
       apply((sheet) => ({
         ...sheet,
         doing: 'nothing',
-        trouble: ended.reason === 'word' ? SIGN_IN_TOO_OLD : whyNot(ended.reason, 'stop'),
+        trouble: ended.reason === 'word' ? SIGN_IN_TOO_OLD : shareRefusalReason(ended.reason, 'stop'),
       }))
       return
     }
@@ -344,7 +344,7 @@ export async function stopActiveShare(
   apply((sheet) => ({ ...sheet, doing: 'ending', stopping: false, trouble: null }))
   const ended = await useDiagrams.getState().stopSharing()
   apply((sheet) =>
-    ended.ok ? { ...sheet, doing: 'nothing', link: null, copying: 'idle' } : { ...sheet, doing: 'nothing', trouble: whyNot(ended.reason, 'stop') },
+    ended.ok ? { ...sheet, doing: 'nothing', link: null, copying: 'idle' } : { ...sheet, doing: 'nothing', trouble: shareRefusalReason(ended.reason, 'stop') },
   )
 }
 

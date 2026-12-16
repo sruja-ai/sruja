@@ -1,7 +1,7 @@
 import { linkedDiagrams, systemsCovering } from '../io/diagrams.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { importDiagram } from '../io/importExport.ts'
-import { endShare, fetchShare, fetchTeamShare, linkTo, newShareId, newShareWord, sendShare, whyNot } from '../io/share.ts'
+import { endShare, fetchShare, fetchTeamShare, linkTo, newShareId, newShareWord, sendShare, shareRefusalReason } from '../io/share.ts'
 import { seal, unseal } from '../io/shareCrypto.ts'
 import { SHARE_MAX_BYTES } from '../io/shareProtocol.ts'
 import { forgetShare, shareDigest, noteShare, shareOf } from '../io/shareRecords.ts'
@@ -93,7 +93,7 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
             'error',
             fetched.reason === 'word'
               ? 'Your sign-in is too old for this team link. Sign in again to open it.'
-              : whyNot(fetched.reason, 'open'),
+              : shareRefusalReason(fetched.reason, 'open'),
           )
           return
         }
@@ -112,7 +112,7 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
       }
       const fetched = await fetchShare(link.id)
       if (!fetched.ok) {
-        useUi.getState().toast('error', whyNot(fetched.reason, 'open'))
+        useUi.getState().toast('error', shareRefusalReason(fetched.reason, 'open'))
         return
       }
       const opened = await unseal(fetched.value, link.key)

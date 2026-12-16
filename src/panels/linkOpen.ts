@@ -5,7 +5,7 @@
 
 import type { Landing } from '../io/compare.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
-import { fetchTeamVersion, whyNot } from '../io/share.ts'
+import { fetchTeamVersion, shareRefusalReason } from '../io/share.ts'
 import type { Watching } from '../io/share.ts'
 import { landAt } from '../io/startup.ts'
 import { useDiagrams } from '../state/diagrams.ts'
@@ -31,7 +31,7 @@ export async function openVersionAt(share: string, n: number, fallbackLanding?: 
   }
   const fetched = await fetchTeamVersion(share, n, token)
   if (!fetched.ok) {
-    useUi.getState().toast('error', whyNot(fetched.reason, 'open'))
+    useUi.getState().toast('error', shareRefusalReason(fetched.reason, 'open'))
     return
   }
   const opened = await useDiagrams.getState().openTeamVersion(share, n, JSON.stringify(fetched.value.diagram))

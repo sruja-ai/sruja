@@ -103,7 +103,7 @@ describe('the ask behind the Watch', () => {
   })
 
   it('turns the label back and says what went wrong where the service refuses', () => {
-    expect(bar).toMatch(/if \(!turned\.ok\) \{\s*setWatching\(!next\)\s*useUi\.getState\(\)\.toast\('error', whyNot\(turned\.reason, 'open'\)\)/)
+    expect(bar).toMatch(/if \(!turned\.ok\) \{\s*setWatching\(!next\)\s*useUi\.getState\(\)\.toast\('error', shareRefusalReason\(turned\.reason, 'open'\)\)/)
   })
 
   it('learns once whether this person watches the link, so the button starts where they left it', () => {

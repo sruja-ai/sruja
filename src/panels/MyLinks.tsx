@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
-import { endOwnedShare, endTeamShare, listMyShares, listWatching, unwatchTeam, whyNot } from '../io/share.ts'
+import { endOwnedShare, endTeamShare, listMyShares, listWatching, unwatchTeam, shareRefusalReason } from '../io/share.ts'
 import { openWatched } from './linkOpen.ts'
 import type { MyShare, Watching } from '../io/share.ts'
 
@@ -155,7 +155,7 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
   const showLinks = useCallback((read: Awaited<ReturnType<typeof readLinks>>) => {
     setRows(read.mine?.ok ? read.mine.value : [])
     setWatching(read.watched?.ok ? read.watched.value : [])
-    setWatchSaid(read.watched && !read.watched.ok ? whyNot(read.watched.reason, 'open') : null)
+    setWatchSaid(read.watched && !read.watched.ok ? shareRefusalReason(read.watched.reason, 'open') : null)
   }, [])
 
   useEffect(() => {
@@ -175,7 +175,7 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
     const token = await firebaseAuth().idToken()
     if (!token) return
     const ended = one.mode === 'team' ? await endTeamShare(one.id, token) : await endOwnedShare(one.id, token)
-    setSaid(ended.ok ? 'Stopped.' : whyNot(ended.reason, 'stop'))
+    setSaid(ended.ok ? 'Stopped.' : shareRefusalReason(ended.reason, 'stop'))
     if (ended.ok) showLinks(await readLinks())
   }
 
@@ -185,7 +185,7 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
     const token = await firebaseAuth().idToken()
     if (!token) return
     const stopped = await unwatchTeam(one.id, token)
-    setWatchSaid(stopped.ok ? null : whyNot(stopped.reason, 'stop'))
+    setWatchSaid(stopped.ok ? null : shareRefusalReason(stopped.reason, 'stop'))
     if (stopped.ok) showLinks(await readLinks())
   }
 

@@ -12,7 +12,7 @@ import type { Start } from '../state/diagrams.ts'
 import { packRefsOf, tellLeftOut } from './importExport.ts'
 import { exampleLinkIn, talkAskedIn, withoutExample } from './exampleLink.ts'
 import type { Landing } from './compare.ts'
-import { hereIn, sharedLinkIn } from './share.ts'
+import { linkTargetIn, sharedLinkIn } from './share.ts'
 import { markTipsShown, tipsPutAway, tipsStillOpen } from './tips.ts'
 import { core } from '../packs/core/manifest.ts'
 import { examplesFor, openExample, openExampleLink } from '../state/examples.ts'
@@ -61,7 +61,7 @@ export async function followPageLinks(address: { hash: string; search: string },
     // Not where nothing was opened: a talk would then start on the person's own diagram.
     const opened = useDiagrams.getState().id !== before
     // A share link may name one diagram of the file and one block on it (`&d=`, `&b=`): land there.
-    const here = hereIn(address.hash)
+    const here = linkTargetIn(address.hash)
     if (opened && here) await landAt(here)
     return { talk: talk && opened, opened }
   }
