@@ -67,6 +67,21 @@ describe('My links', () => {
     expect(said).toContain('s2')
   })
 
+  it('says no date where the service gave none, and the sheet still stands', () => {
+    const html = renderToStaticMarkup(
+      <LinkRows
+        rows={[{ id: 's9', title: 'Odd row', mode: 'team', expiresAt: undefined as unknown as string, updatedAt: '2026-12-15T00:00:00.000Z' }]}
+        onSettings={() => undefined}
+        onStop={() => undefined}
+      />,
+    )
+
+    // The words of a date are the service's to give: none said, none shown, and no fall-over.
+    expect(html).toContain('Odd row')
+    expect(html).not.toMatch(/until\s*undefined|until\s*NaN/)
+    expect(html).not.toMatch(/class="share__row-until"/)
+  })
+
   it('carries the settings of each link beside its stop, and hands the row over when asked', () => {
     const asked: string[] = []
     const said = renderToStaticMarkup(

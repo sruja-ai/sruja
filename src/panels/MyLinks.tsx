@@ -58,7 +58,8 @@ export function LinkRows({
           <span className={one.mode === 'team' ? 'share__badge share__badge--team' : 'share__badge share__badge--anyone'}>
             {one.mode === 'team' ? 'team' : 'anyone'}
           </span>
-          <span className="share__row-until">until {one.expiresAt.slice(0, 10)}</span>
+          {/* The date is the service's to give: none said, none shown, and no date of the page's own invention. */}
+          {typeof one.expiresAt === 'string' && one.expiresAt !== '' && <span className="share__row-until">until {one.expiresAt.slice(0, 10)}</span>}
           <button type="button" className="text-button" onClick={() => onSettings?.(one)}>
             Link settings
           </button>
