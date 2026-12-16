@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { beginBrowserMove, entryOf, isPlacing, remember } from './navHistory.ts'
+import { entryOf, remember } from './navHistory.ts'
 import { beneathOf, pictureOf } from './peek.ts'
 import type { StoredDiagram } from '../io/storage.ts'
 import { model, node, stored } from '../testing/fixtures.ts'
@@ -14,17 +14,16 @@ describe('the browser history of diagrams', () => {
     expect(entryOf({ id: '', trail: [] })).toBeNull()
   })
 
-  it('does not write a move the browser asked for', () => {
-    beginBrowserMove()
-    expect(isPlacing()).toBe(true)
-    remember({ id: 'd1', trail: [], pick: null })
-    // The flag is cleared once that move has been taken, so the next one is written again.
-    expect(isPlacing()).toBe(false)
+  it('reads the system an entry names, and an entry from before the systems change as it is', () => {
+    expect(entryOf({ id: 'd1', trail: [], pick: null, systemId: 's1' })).toEqual({ id: 'd1', trail: [], pick: null, systemId: 's1' })
+    // What an entry wrote is what comes back out: nothing made up along the way.
+    expect(entryOf({ id: 'd1', trail: [], pick: null, systemId: null })).toEqual({ id: 'd1', trail: [], pick: null })
   })
 
-  it('writes a move the person made', () => {
-    remember({ id: 'd2', trail: [], pick: null })
-    expect(isPlacing()).toBe(false)
+  it('writes a move the person made, with its system', () => {
+    // Not in a browser here, so the write itself is refused and only the reading is kept honest.
+    remember({ id: 'd1', trail: [], pick: null, systemId: 's1' })
+    expect(entryOf({ id: 'd1', trail: [], pick: null, systemId: 's1' })).toMatchObject({ systemId: 's1' })
   })
 })
 

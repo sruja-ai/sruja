@@ -51,7 +51,14 @@ export const newShareWord = (): string => freshLinkText(32)
  */
 export function linkTo(page: string, share: { id: string; key: string | null }): string {
   const { origin, pathname, search } = new URL(page)
-  return share.key ? `${origin}${pathname}${search}#s=${share.id}&k=${share.key}` : `${origin}${pathname}${search}#s=${share.id}`
+  // Where this browser stands in its own diagrams is nobody else's business: the local route comes
+  // out, and only what the page carried besides it stays.
+  const rest = new URLSearchParams(search)
+  rest.delete('system')
+  rest.delete('diagram')
+  const kept = rest.toString()
+  const where = `${origin}${pathname}${kept ? `?${kept}` : ''}`
+  return share.key ? `${where}#s=${share.id}&k=${share.key}` : `${where}#s=${share.id}`
 }
 
 /**
@@ -59,10 +66,16 @@ export function linkTo(page: string, share: { id: string; key: string | null }):
  * the share's link with `&d=<diagram>&b=<block>` appended in the #. Returns null for a diagram kept
  * only in this browser, which no one else can open.
  */
-export function linkToHere(page: string, share: { id: string; key: string | null } | null, at: { diagram: string; block?: string }): string | null {
+export function linkToHere(page: string, share: { id: string; key: string | null } | null, at: { diagram: string; block?: string; system?: string }): string | null {
   if (!share) return null
   const base = linkTo(page, share)
-  const extra = [`d=${encodeURIComponent(at.diagram)}`, at.block ? `b=${encodeURIComponent(at.block)}` : ''].filter(Boolean).join('&')
+  const extra = [
+    at.system ? `sys=${encodeURIComponent(at.system)}` : '',
+    `d=${encodeURIComponent(at.diagram)}`,
+    at.block ? `b=${encodeURIComponent(at.block)}` : '',
+  ]
+    .filter(Boolean)
+    .join('&')
   return `${base}&${extra}`
 }
 
@@ -81,12 +94,18 @@ export function sharedLinkIn(hash: string): OpenedLink | null {
 }
 
 /** The diagram and block a share link asks for after its key: `&d=` and `&b=` in the `#`. */
-export function linkTargetIn(hash: string): { diagram: string; block?: string } | null {
+export function linkTargetIn(hash: string): { diagram: string; block?: string; system?: string } | null {
   const asked = new URLSearchParams(hash.replace(/^#/, ''))
   const diagram = asked.get('d')
   if (!diagram) return null
   const block = asked.get('b')
-  return block ? { diagram, block } : { diagram }
+  const system = asked.get('sys') ?? undefined
+  return { diagram, ...(block ? { block } : {}), ...(system ? { system } : {}) }
+}
+
+/** The system a link names, so the recipient lands in the system the diagram belongs to. Nothing when it names none. */
+export function systemInLink(hash: string): string | null {
+  return new URLSearchParams(hash.replace(/^#/, '')).get('sys')
 }
 
 /** How the service says it kept or gave nothing. With `no-answer` nothing did; with `bad-answer` something did that will not read. */

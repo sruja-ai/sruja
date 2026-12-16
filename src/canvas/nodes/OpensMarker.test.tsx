@@ -1,4 +1,15 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+// The new-marker tests draw the marker once, the way a server draws a page, so each store is read as it is now.
+vi.mock('zustand', async (original) => (await import('../../testing/drawnOnce.ts')).drawnOnce(original))
+import { renderToStaticMarkup } from 'react-dom/server'
+import { ReactFlowProvider } from '@xyflow/react'
+import { OpensMarker } from './OpensMarker.tsx'
+import { createDiagramsState, useDiagrams, useDiagramStorage } from '../../state/diagrams.ts'
+import { createInitialState, useDiagram } from '../../state/store.ts'
+import { node, savedWith, stored, systemRecord } from '../../testing/fixtures.ts'
+import { saveSaved } from '../../io/storage.ts'
+import type { StorageLike } from '../../io/storage.ts'
 
 /*
  * The card on a marker comes three ways — a rest of the pointer, the Space key and a long press on a touch — and none
@@ -64,8 +75,88 @@ describe('the card on a marker', () => {
     expect(marker).toMatch(/!wrap\.current\.contains\(event\.target\)\) closePeek\(\)/)
   })
 
-  it('the marker is reached by the keys: in the tab order, named for its block and the diagram it opens', () => {
+  it('the marker is reached by the keys: in the tab order, named for the diagram it opens', () => {
     expect(marker).toMatch(/tabIndex=\{0\}/)
-    expect(marker).toMatch(/node\?\.name \?\? id\}" opens the diagram "\$\{target\.name\}"/)
+    expect(marker).toMatch(/`Open "\$\{target\.name\}"/)
+  })
+
+  it('a double press on the marker is the one open, and does not reach the block beneath', () => {
+    expect(marker).toMatch(/onDoubleClick=\{\(event\) => \{\s*event\.stopPropagation\(\)\s*\}\}/)
+  })
+})
+
+/*
+ * The mark as it is drawn: it names the diagram it opens, says how many questions are open in that
+ * one diagram alone (never a count of everything beneath), and there is no ordinary mark where
+ * nothing opens. What is drawn can be pressed at any zoom, so the styles are held to it too.
+ */
+describe('the mark as it is drawn', () => {
+  function fakeStorage(): StorageLike {
+    const entries = new Map<string, string>()
+    return {
+      getItem: (key) => entries.get(key) ?? null,
+      setItem: (key, value) => void entries.set(key, value),
+      removeItem: (key) => void entries.delete(key),
+    }
+  }
+
+  beforeEach(() => {
+    useDiagram.setState(createInitialState(), true)
+    const storage = fakeStorage()
+    useDiagramStorage(storage)
+    useDiagrams.setState(createDiagramsState(), true)
+    const top = stored('top', 'Payments overview', [node('api', 'service')], { systemId: 's1' })
+    const child = stored('payment-api', 'Payment API, inside', [node('db1', 'database'), node('db2', 'database')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'api' } })
+    const quiet = stored('quiet', 'Quiet, inside', [node('lonely', 'service')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'api' } })
+    void child
+    void quiet
+    saveSaved(savedWith([top, child], { systems: { s1: systemRecord('s1', 'Payments', 'top') }, open: 'top' }), storage)
+    useDiagrams.getState().adopt({ id: 'top', name: 'Payments overview', viewport: null, listing: [{ id: 'top', name: 'Payments overview', savedAt: 1 }, { id: 'payment-api', name: 'Payment API, inside', savedAt: 2 }] })
+    void useDiagram.getState().open(top.model)
+  })
+
+  const draw = (): string => renderToStaticMarkup(<ReactFlowProvider><OpensMarker id="api" corner /></ReactFlowProvider>)
+
+  it('names the diagram it opens, with the count of its own open questions', () => {
+    const html = draw()
+    expect(html).toMatch(/aria-label="Open &quot;Payment API, inside&quot;(, \d+ open questions)?"/)
+    expect(html).not.toMatch(/\d+L/)
+  })
+
+  it('leaves no ordinary mark where the block opens nothing', () => {
+    expect(renderToStaticMarkup(<ReactFlowProvider><OpensMarker id="nowhere" corner /></ReactFlowProvider>)).toBe('')
+  })
+
+  it('a second press on the block opens the child there is, and names one that has none', () => {
+    const [block, group] = Object.values(import.meta.glob<string>(['./BlockNode.tsx', './GroupNode.tsx'], { eager: true, query: '?raw', import: 'default' }))
+    // The way in is the one the marker takes, so a talk and a recording go the same road.
+    const way = /const doublePress = \(\) => \{\s*if \(renaming\) return\s*if \(hasInside\) openFromMarker\(id\)\s*else if \(!viewOnly\) useUi\.getState\(\)\.setRenaming\(id\)\s*\}/
+    expect(block).toMatch(way)
+    expect(group).toMatch(way)
+    expect(block).toMatch(/onDoubleClick=\{doublePress\}/)
+    expect(group).toMatch(/onDoubleClick=\{doublePress\}/)
+    // A second press never makes a child.
+    expect(block).not.toMatch(/onDoubleClick[\s\S]{0,400}zoomIn/)
+    expect(group).not.toMatch(/onDoubleClick[\s\S]{0,400}zoomIn/)
+  })
+
+  it('the buttons on the block keep their own second press', () => {
+    const [block] = Object.values(import.meta.glob<string>(['./BlockNode.tsx'], { eager: true, query: '?raw', import: 'default' }))
+    // The count of questions and the dot that adds a block are buttons of their own; a double press
+    // on them must not open the diagram the block opens.
+    expect(block).toMatch(/onDoubleClick=\{\(event\) => \{\s*\/\/ The badge's own second press[\s\S]{0,120}?event\.stopPropagation\(\)/)
+    expect(block).toMatch(/const keepOwnDoublePress = \(event: MouseEvent<HTMLElement>\) => \{\s*event\.stopPropagation\(\)\s*\}/)
+    expect(block).toMatch(/onDoubleClick=\{keepOwnDoublePress\}/)
+  })
+
+  it('can be pressed at any zoom: the room round it is its own, in screen pixels (style pin)', () => {
+    const sheets = import.meta.glob<string>(['../tools.css', '../present.css'], { eager: true, query: '?raw', import: 'default' })
+    const tools = sheets['../tools.css']!
+    // The corner mark hangs on the top corner, as the count of questions does on the block.
+    expect(tools).toMatch(/\.opens-marker--corner[^{]*\{[^}]*top: -9px/)
+    expect(tools).not.toMatch(/\.opens-marker--corner[^{]*\{[^}]*bottom: -9px/)
+    // The room round it is on at every zoom, and on the screen never smaller than a hand's breadth,
+    // nor smaller than the mark itself.
+    expect(tools).toMatch(/\.opens-marker::before[^{]*\{[^}]*max\(100%, calc\(24px \/ var\(--zoom, 1\)\)\)/)
   })
 })

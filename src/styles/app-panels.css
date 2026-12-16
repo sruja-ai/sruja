@@ -1028,13 +1028,20 @@ kbd {
   display: flex;
   align-items: center;
   min-width: 0;
-  overflow: hidden;
 }
 
 .topbar__stop {
   display: inline-flex;
   align-items: center;
   min-width: 0;
+}
+
+/* The way above is a control of the bar itself, not a name: a finger finds it whole, so it never
+   shrinks for the names beside it, however long they run. */
+.topbar__trail .icon-button {
+  flex-shrink: 0;
+  min-width: var(--control-l);
+  min-height: var(--control-l);
 }
 
 .topbar__crumb {
@@ -1048,6 +1055,9 @@ kbd {
   color: var(--ink-500);
   font-size: var(--text-m);
   font-weight: var(--weight-medium);
+  /* The names of the way are the flexible middle of the bar: they give their room up first, their
+     names cut as they go, so the controls beside them keep a finger's size. */
+  min-width: 0;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1064,6 +1074,74 @@ kbd {
 .topbar__crumb-arrow {
   color: var(--ink-500);
   font-size: var(--text-m);
+}
+
+/* The system segment of the way: the switcher itself, dressed as a crumb, so pressing it opens the
+   systems from the bar — with the Map put away as well as shown. */
+.topbar__trail .system-switcher {
+  /* The segment holds at least what its trigger needs: the names of the way give way first. */
+  min-width: min-content;
+  max-width: 100%;
+}
+
+.topbar__trail .system-switcher__trigger {
+  width: auto;
+  /* A control of the bar like any other, so a finger finds it: the floor never shrinks away. Its
+     name is cut as a crumb's is, on one line, within whatever room the way has to offer it. */
+  min-width: var(--control-l);
+  max-width: min(180px, 100%);
+  height: var(--control-m);
+  padding: 0 var(--space-6);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--ink-500);
+  font-weight: var(--weight-medium);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topbar__trail .system-switcher__trigger:hover {
+  background: var(--panel-quiet);
+  color: var(--ink-900);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.topbar__trail .system-switcher__trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+/* The switcher's menu hangs from the segment and opens beneath it; it keeps its own width, since
+   the segment is no wider than its name. */
+.topbar__trail .system-switcher__menu {
+  left: 0;
+  right: auto;
+  min-width: 220px;
+}
+
+/* The fold: one ellipsis where the middle of the way stands, opening the names it stands for. Its
+   sheet hangs from it and grows to the right, the way a sheet from the left of the bar does. */
+.topbar__fold {
+  position: relative;
+}
+
+.topbar__fold .popover {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: max-content;
+  min-width: 220px;
+  padding: var(--space-4);
+}
+
+.topbar__crumb-fold {
+  width: var(--control-m);
+  padding: 0;
+  text-align: center;
+  letter-spacing: 2px;
 }
 
 /* A sheet that opens from something on the left grows to the right. */

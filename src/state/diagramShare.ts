@@ -1,4 +1,4 @@
-import { linkedDiagrams, systemsCovering } from '../io/diagrams.ts'
+import { linkedDiagrams, rebasedBundle, systemsCovering } from '../io/diagrams.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { importDiagram } from '../io/importExport.ts'
 import { endShare, fetchShare, fetchTeamShare, linkTo, newShareId, newShareWord, sendShare, shareRefusalReason } from '../io/share.ts'
@@ -23,10 +23,11 @@ function sharedText(ctx: DiagramsContext): string {
   const saved = ctx.settled()
   const linked = linkedDiagrams(saved, ctx.current().id)
   const followed = ctx.followedDiagrams(linked)
+  const bundle = rebasedBundle(followed, systemsCovering(followed, Object.values(saved.systems)))
   return JSON.stringify({
     version: 2,
-    systems: systemsCovering(followed, Object.values(saved.systems)),
-    diagrams: followed.map(({ id, name, systemId, parent, model }) => ({ id, name, systemId, parent, model })),
+    systems: bundle.systems,
+    diagrams: bundle.diagrams.map(({ id, name, systemId, parent, model }) => ({ id, name, systemId, parent, model })),
   })
 }
 
@@ -103,7 +104,9 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
           return
         }
         const title = result.name || UNTITLED_DIAGRAM
-        ctx.tellOpened(title, await ctx.importMany(result, title, ' from a shared link'), result)
+        const opened = await ctx.importMany(result, title, ' from a shared link')
+        if (opened === null) return
+        ctx.tellOpened(title, opened, result)
         // A copy from a team link remembers where it came from, and how far it had come, so a later publish can be told
         // apart from what this browser has.
         setOrigin(ctx.current().id, { share: link.id, version: fetched.value.version ?? 1 }, ctx.storage())
@@ -127,7 +130,9 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
       }
       // What was shared names its diagram. What does not is opened as "Untitled diagram", as an empty app is.
       const title = result.name || UNTITLED_DIAGRAM
-      ctx.tellOpened(title, await ctx.importMany(result, title, ' from a shared link'), result)
+      const summary = await ctx.importMany(result, title, ' from a shared link')
+      if (summary === null) return
+      ctx.tellOpened(title, summary, result)
       clear()
     },
 
@@ -141,7 +146,9 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
       // A version that carries no name of its own (a link of one diagram has none) is named after the copy it stands beside.
       const title = result.name || ctx.current().name || UNTITLED_DIAGRAM
       const named = `${title} (version ${n})`
-      ctx.tellOpened(named, await ctx.importMany({ ...result, name: named }, named, ' from a shared link'), result)
+      const opened = await ctx.importMany({ ...result, name: named }, named, ' from a shared link')
+      if (opened === null) return false
+      ctx.tellOpened(named, opened, result)
       // A version opened is a copy too: it remembers how far it had come, so its own bar stays quiet until a newer publish.
       setOrigin(ctx.current().id, { share, version: n }, ctx.storage())
       return true

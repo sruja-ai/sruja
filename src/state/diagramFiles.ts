@@ -1,4 +1,4 @@
-import { linkedDiagrams, systemsCovering } from '../io/diagrams.ts'
+import { linkedDiagrams, rebasedBundle, systemsCovering } from '../io/diagrams.ts'
 import { bundleText, downloadDiagrams, fileStem } from '../io/importExport.ts'
 import { forgetFile, noteFile } from '../io/files/links.ts'
 import { providerOf } from '../io/files/providers.ts'
@@ -91,7 +91,8 @@ export function fileActions(ctx: DiagramsContext): Pick<DiagramsState, 'file' | 
     saveAs: () => {
       const saved = ctx.settled()
       const linked = linkedDiagrams(saved, ctx.current().id)
-      downloadDiagrams(ctx.followedDiagrams(linked), ctx.current().name, systemsCovering(linked, Object.values(saved.systems)))
+      const bundle = rebasedBundle(ctx.followedDiagrams(linked), systemsCovering(linked, Object.values(saved.systems)))
+      downloadDiagrams(bundle.diagrams, ctx.current().name, bundle.systems)
     },
 
     openRemote: async (providerId) => {
@@ -115,7 +116,8 @@ export function fileActions(ctx: DiagramsContext): Pick<DiagramsState, 'file' | 
       const { id, name } = ctx.current()
       const saved = ctx.settled()
       const linked = linkedDiagrams(saved, id)
-      const text = bundleText(ctx.followedDiagrams(linked), systemsCovering(linked, Object.values(saved.systems)))
+      const bundle = rebasedBundle(ctx.followedDiagrams(linked), systemsCovering(linked, Object.values(saved.systems)))
+      const text = bundleText(bundle.diagrams, bundle.systems)
       const suggested = options?.filename?.trim() || fileStem(name)
       const saveOptions: SaveAsOptions = {}
       if (options?.pickFolder !== undefined) saveOptions.pickFolder = options.pickFolder
@@ -157,7 +159,8 @@ export function fileActions(ctx: DiagramsContext): Pick<DiagramsState, 'file' | 
             return true
           }
           const ownerLinked = linkedDiagrams(saved, linked.owner)
-          const text = bundleText(ctx.followedDiagrams(ownerLinked), systemsCovering(ownerLinked, Object.values(saved.systems)))
+          const bundle = rebasedBundle(ctx.followedDiagrams(ownerLinked), systemsCovering(ownerLinked, Object.values(saved.systems)))
+          const text = bundleText(bundle.diagrams, bundle.systems)
           const written = await provider.save(linked.ref, text, nextForce)
           if (!written.ok) {
             if (written.problem === 'gone') {

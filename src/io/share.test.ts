@@ -10,6 +10,9 @@ import {
   fetchTeamVersion,
   fetchTeamVersions,
   linkTo,
+  linkToHere,
+  linkTargetIn,
+  systemInLink,
   listTeamHooks,
   listWatching,
   newShareId,
@@ -61,6 +64,21 @@ describe('the link of a share', () => {
   it('is this page, with the share and its key after the #, where no server sees them', () => {
     expect(linkTo('https://sruja-ai.github.io/?utm=chat#old', { id: ID, key: KEY })).toBe(`https://sruja-ai.github.io/?utm=chat#s=${ID}&k=${KEY}`)
     expect(linkTo('https://sruja-ai.github.io/sruja/index.html', { id: ID, key: KEY })).toBe(`https://sruja-ai.github.io/sruja/index.html#s=${ID}&k=${KEY}`)
+  })
+
+  it('leaves the local route out of the link it builds', () => {
+    expect(linkTo(`https://sruja.ai/?system=s1&diagram=d1&utm=chat`, { id: ID, key: KEY })).toBe(`https://sruja.ai/?utm=chat#s=${ID}&k=${KEY}`)
+    expect(linkTo(`https://sruja.ai/?system=s1&diagram=d1`, { id: ID, key: null })).toBe(`https://sruja.ai/#s=${ID}`)
+  })
+
+  it('names the system the diagram belongs to, when it is given', () => {
+    const link = linkToHere('https://sruja.ai/', { id: ID, key: KEY }, { diagram: 'f1', block: 'b1', system: 's1' })
+    expect(link).toBe(`https://sruja.ai/#s=${ID}&k=${KEY}&sys=s1&d=f1&b=b1`)
+    expect(systemInLink(`#s=${ID}&k=${KEY}&sys=s9&d=f1`)).toBe('s9')
+    expect(systemInLink(`#s=${ID}`)).toBeNull()
+    // The link's own target still reads, system or no.
+    expect(linkTargetIn(`#s=${ID}&sys=s1&d=f1&b=b1`)).toEqual({ diagram: 'f1', block: 'b1', system: 's1' })
+    expect(linkTargetIn(`#s=${ID}&d=f1`)).toEqual({ diagram: 'f1' })
   })
 
   it('is found again in what follows the #, in either order', () => {

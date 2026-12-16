@@ -20,6 +20,7 @@ export type ImportResult =
       id: string
       name: string
       model: Model
+      systemId?: string
       others: { id: string; name: string; model: Model; systemId?: string; parent?: { diagramId: string; blockId: string } | null }[]
       /** The systems the file was written with. A file from before systems has none, and its tree is read from the opens links between its diagrams. */
       systems?: SystemRecord[]
@@ -105,12 +106,13 @@ async function importBundle(entries: unknown[], registry: Registry, whole?: Reco
     return { ...diagram, model }
   })
 
-  const [main, ...others] = resolved
+  const [main, ...others] = resolved as ({ id: string; name: string; model: Model; systemId?: string; parent?: { diagramId: string; blockId: string } | null })[]
   return {
     ok: true,
     id: resolved[0]?.id ?? '',
     name: resolved[0]?.name ?? '',
     model: main?.model ?? emptyModel(),
+    ...(main?.systemId !== undefined ? { systemId: main.systemId } : {}),
     others,
     ...(systems.length > 0 ? { systems } : {}),
     leftOut,

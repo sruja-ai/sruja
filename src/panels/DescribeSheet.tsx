@@ -3,10 +3,10 @@ import { BlockIcon } from '../canvas/icons.tsx'
 import { mermaidKinds } from '../model/fromMermaid.ts'
 import { outlineKinds } from '../model/fromOutline.ts'
 import { core } from '../packs/core/manifest.ts'
-import { openDescribed, openDescribedDeployed, openDescribedMermaid } from '../state/examples.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
-import { withKindAt } from './describeKinds.ts'
+import { submitDescribed, withKindAt } from './describeKinds.ts'
+import type { DescribeSource } from './describeKinds.ts'
 
 /**
  * A system described in words, as a starter drawing (story 1): an outline where each deeper line is
@@ -77,11 +77,8 @@ export function DescribePreview({
   )
 }
 
-/** What the system is said in: an outline, a flowchart in Mermaid's words, or a deployed config file. */
-type Source = 'outline' | 'mermaid' | 'deployed'
-
 function DescribeForm() {
-  const [source, setSource] = useState<Source>('outline')
+  const [source, setSource] = useState<DescribeSource>('outline')
   const [outline, setOutline] = useState(STARTER)
   const [mermaid, setMermaid] = useState(MERMAID_STARTER)
   const [deployedText, setDeployedText] = useState('')
@@ -105,7 +102,7 @@ function DescribeForm() {
     setTrouble(null)
   }
 
-  const take = (source: Source) => {
+  const take = (source: DescribeSource) => {
     setSource(source)
     setChecking(false)
     setOverrides([])
@@ -121,10 +118,8 @@ function DescribeForm() {
     }
     setWorking(true)
     try {
-      if (source === 'outline') await openDescribed(outline, overrides, name)
-      else if (source === 'mermaid') await openDescribedMermaid(mermaid, overrides, name)
-      else await openDescribedDeployed(deployedText, deployedFile, name)
-      useUi.getState().setDescribing(false)
+      const done = await submitDescribed(source, outline, mermaid, deployedText, deployedFile, overrides, name)
+      if (!done) setWorking(false)
     } catch (caught) {
       setTrouble(caught instanceof Error ? caught.message : String(caught))
       setWorking(false)

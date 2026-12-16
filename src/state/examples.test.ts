@@ -161,4 +161,33 @@ describe('the sample buttons of the empty canvas', () => {
         .map(({ packId, id, name, description }) => ({ packId, id, name, description: description ?? '' })),
     )
   })
+
+  it('reports refusal without a success toast when opening an example fails to persist', async () => {
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagramStorage(standIn())
+    await useDiagrams.getState().importModel(model([node('orig', 'service')]), 'Existing')
+    const refusing: StorageLike = {
+      ...standIn(),
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('full')
+      },
+    }
+    useDiagramStorage(refusing)
+    useUi.setState({ toasts: [] })
+
+    const single = await openExample({ name: 'Sample A', model: model([node('a', 'service')]) })
+    expect(single).toBe('refused')
+    expect(useUi.getState().toasts.some((toast) => toast.tone === 'success')).toBe(false)
+
+    useUi.setState({ toasts: [] })
+    const bundle = await openExample({
+      id: 'bundle-main',
+      name: 'Bundle A',
+      model: model([{ ...node('m', 'service'), opens: 'bundle-sub' }]),
+      others: [{ id: 'bundle-sub', name: 'Sub', model: model([node('s', 'service')]) }],
+    })
+    expect(bundle).toBe('refused')
+    expect(useUi.getState().toasts.some((toast) => toast.tone === 'success')).toBe(false)
+  })
 })

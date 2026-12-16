@@ -18,6 +18,7 @@ import { pressBadge } from '../focus.ts'
 import type { BlockFlowNode } from '../toFlow.ts'
 import { OpensMarker } from './OpensMarker.tsx'
 import { useDiagrams, useHasInside } from '../../state/diagrams.ts'
+import { openFromMarker } from '../../state/playback.ts'
 import { RenameBox } from './RenameBox.tsx'
 import { useHeightFollow } from './useHeightFollow.ts'
 
@@ -66,6 +67,10 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
 
   // A press on the dot that is not a drag starts no link (the canvas library waits for movement),
   // so the dot opens the search box itself. The new block lands beside this one, joined to it.
+  const keepOwnDoublePress = (event: MouseEvent<HTMLElement>) => {
+    event.stopPropagation()
+  }
+
   const openQuickAdd = (event: MouseEvent<HTMLElement>) => {
     // The block under the dot must not also take the click.
     event.stopPropagation()
@@ -80,8 +85,18 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
     useUi.getState().restOnBadge(id, event.currentTarget)
   }
 
+  // A second press opens the diagram the block opens, by the one road the marker takes; a block
+  // that opens nothing is named, in edit mode, and never by making a child. A name being typed
+  // keeps its keys.
+  const doublePress = () => {
+    if (renaming) return
+    if (hasInside) openFromMarker(id)
+    else if (!viewOnly) useUi.getState().setRenaming(id)
+  }
+
   return (
     <div
+      onDoubleClick={doublePress}
       className={[
         'block',
         selected && 'is-selected',
@@ -123,7 +138,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
         {renaming ? (
           <RenameBox id={id} name={node.name} label="Block name" />
         ) : (
-          <span className="block__name" onDoubleClick={() => !viewOnly && useUi.getState().setRenaming(id)}>
+          <span className="block__name">
             {lines.name.map((line, at) => (
               <span key={at} className="block__line">
                 {line}
@@ -167,6 +182,10 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
       {questions && (
         <button
           type="button"
+          onDoubleClick={(event) => {
+            // The badge's own second press is the badge's: it must not open the diagram the block opens.
+            event.stopPropagation()
+          }}
           className={`block__badge nodrag is-${questions.severity}`}
           aria-label={`${questions.count} open ${questions.count === 1 ? 'question' : 'questions'}. Show them in the review.`}
           aria-describedby={listed ? 'question-tip' : undefined}
@@ -233,6 +252,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
           isConnectableEnd={false}
           title="Drag to a block to join the two. Let go on empty canvas, or click, to add a block."
           onClick={openQuickAdd}
+          onDoubleClick={keepOwnDoublePress}
         />
       )}
     </div>

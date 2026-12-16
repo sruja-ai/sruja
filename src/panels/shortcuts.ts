@@ -41,6 +41,15 @@ export const SHORTCUTS: readonly ShortcutGroup[] = [
     ],
   },
   {
+    title: 'Move between diagrams',
+    items: [
+      { chords: [['Alt', '↑']], action: 'Open the diagram above' },
+      { chords: [['Alt', '←'], ['Alt', '→']], action: 'Back and forward through the diagrams visited' },
+      { chords: [['Enter']], action: 'With a block chosen: go into the diagram it opens, and name one that has none' },
+      { chords: [['F2']], action: 'Name the block chosen' },
+    ],
+  },
+  {
     title: 'Look at the diagram',
     items: [
       { chords: [['+']], action: 'Zoom in' },

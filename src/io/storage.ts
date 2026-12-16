@@ -70,6 +70,8 @@ export type Prefs = {
   tourOffered?: boolean
   /** Ids a file gave its diagrams when it was last opened, mapped to the ids this browser gave them. */
   fileIds?: Record<string, string>
+  /** The systems a file named, mapped to the ids this browser gave them, so a link can find theirs here. */
+  systemIds?: Record<string, string>
 }
 
 /** One diagram as it is kept between visits, with its name, its system, its place in the tree, and where its view was left. */

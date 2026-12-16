@@ -4,7 +4,7 @@ import { firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { AuthApi } from '../io/firebaseAuth.ts'
 import { shareFetchIs, shareServiceIs } from '../io/share.ts'
 import type { StorageLike } from '../io/storage.ts'
-import { createDiagramsState, useDiagrams } from '../state/diagrams.ts'
+import { createDiagramsState, useDiagramStorage, useDiagrams } from '../state/diagrams.ts'
 import { TEAM_LINKS_KEY, originOf, restoredTeamState, setOrigin, setTeamLinkRecord, teamLinkRecordOf } from '../state/teamLinks.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -676,6 +676,8 @@ describe('the publish flow', () => {
 
   beforeEach(() => {
     storage = fakeStorage()
+    // The app's own saves go here too: a landing the keeper refuses must not be what the tests stand on.
+    useDiagramStorage(storage)
     said.length = 0
     shareServiceIs('https://share.example')
     firebaseAuthIs(asInApp())
@@ -811,7 +813,9 @@ describe('the publish flow', () => {
     await useDiagrams.getState().importModel(base, 'Orders')
     setTeamLinkRecord(TEAM_ID, { version: 1, note: '', summary: '', diagramJson: asBundle(base), publishedAt: '2026-12-15T09:00:00.000Z', title: 'Orders', days: 90 }, storage)
     // The block and its connection went since the base; only the later drawing knows the ids it dropped.
+    // The drawing is emptied the way the app empties one: on the canvas, and then in what is kept.
     await useDiagram.getState().replace(model([], []))
+    useDiagrams.getState().updateStoredModel(useDiagrams.getState().id, model([], []))
     const sent: { body?: Record<string, unknown> } = {}
     shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
       if (init?.method === 'PUT' && String(url).endsWith(`/s/${TEAM_ID}`)) {
