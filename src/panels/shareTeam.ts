@@ -31,6 +31,9 @@ const RECORD_UNREADABLE = 'What this browser kept of the last publish could not 
 /** Confirmation after the latest version opened beside this diagram. */
 const THE_LATEST_BESIDE = 'The latest opens beside this one; bring over what you want to keep.'
 
+/** Whether the service requires a proof-of-person check before keeping a share. */
+export const asksPerson = (check: Sheet['check']): check is string => check !== 'asking' && check !== 'none' && check !== 'no-answer'
+
 /** The channels block before the service answers: no channels, empty URL field, no error. */
 export const emptyHooks = (): TeamHooks => ({ list: [], adding: false, url: '', trouble: null })
 

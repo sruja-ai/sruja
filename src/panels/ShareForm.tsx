@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { askShareService, linkTo, newShareId, sendTeamShare, unwatchTeam, watchTeam, whyNot } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { shareOf } from '../io/shareRecords.ts'
@@ -11,8 +11,8 @@ import { Dialog } from './Dialog.tsx'
 import { ShareSheet } from './ShareDialog.tsx'
 import { NOTHING_ASKED } from './share.ts'
 import type { ShareActions, ShareSheet as Sheet, TeamPublish } from './share.ts'
-import { activeUrlOf, addChannel, emptyHooks, loadTeamHooks, madeTeamSheet, publishTeamUpdate, reloadLatestTeam, removeChannel, settleAdded, settleFetched, settleRemoved, settleTested, stopActiveShare, testChannel, watchingOf, withAuth, asksPerson, COPIED_FOR } from './shareTeam.ts'
-import type { HooksOutcome, HooksSettle, TeamReport } from './shareTeam.ts'
+import { activeUrlOf, addChannel, emptyHooks, hooksFlow, loadTeamHooks, madeTeamSheet, publishTeamUpdate, reloadLatestTeam, removeChannel, stopActiveShare, testChannel, watchingOf, withAuth, asksPerson, COPIED_FOR } from './shareTeam.ts'
+import type { HooksOutcome, HooksOp, TeamReport } from './shareTeam.ts'
 import { PersonCheck } from './PersonCheck.tsx'
 
 /**
@@ -35,17 +35,22 @@ export function ShareForm() {
   const [proofTurns, setProofTurns] = useState(0)
   // The asks about the channels are numbered as they begin, and only the newest one is followed: an answer that
   // arrives after a newer ask began is out of date, whatever it says.
-  const hooksAsk = useRef(0)
-  const close = () => useUi.getState().setSharing(false)
+  // The channels policy: mutations apply whenever their answer lands, so a slow success is never lost;
+  // loads are numbered and a superseded load is dropped, since the list it read predates those mutations.
+  const hooks = useMemo(() => hooksFlow(), [])
+  const close = useCallback(() => useUi.getState().setSharing(false), [])
   const diagram = useRef(useDiagrams.getState().id)
 
-  const followHooks = (ask: () => Promise<HooksOutcome>, settle: HooksSettle) => {
-    const at = ++hooksAsk.current
-    void ask().then((outcome) => {
-      if (hooksAsk.current !== at) return
-      setSheet((current) => (current.hooks ? { ...current, hooks: settle(current.hooks, outcome) } : current))
-    })
-  }
+  const followHooks = useCallback(
+    (op: HooksOp, ask: () => Promise<HooksOutcome>, n?: number) => {
+      const at = op === 'load' ? hooks.beginLoad() : undefined
+      void ask().then((outcome) => {
+        if (at !== undefined && !hooks.loadIsCurrent(at)) return
+        setSheet((current) => (current.hooks ? { ...current, hooks: hooks.settle(current.hooks, op, outcome, n) } : current))
+      })
+    },
+    [hooks],
+  )
 
   useEffect(() => {
     let live = true
@@ -104,13 +109,13 @@ export function ShareForm() {
       // The owner's channels are brought once, where the owner's block is shown. A teammate's copy shows none, and
       // with no sign-in nothing is asked of the service.
       if (restoredTeam && origin && firebaseAuth().available) {
-        followHooks(() => loadTeamHooks(origin.share), settleFetched)
+        followHooks('load', () => loadTeamHooks(origin.share))
       }
     })
     return () => {
       live = false
     }
-  }, [])
+  }, [followHooks])
 
   useEffect(() => {
     if (sheet.copying !== 'copied') return
@@ -203,7 +208,7 @@ export function ShareForm() {
       }
       setSheet((sheet) => madeTeamSheet(sheet, published))
       // The channels block shows with the link: what channels it has is heard now, once.
-      followHooks(() => loadTeamHooks(id), settleFetched)
+      followHooks('load', () => loadTeamHooks(id))
       return
     }
     setSheet((sheet) => ({
@@ -273,16 +278,16 @@ export function ShareForm() {
       if (hooks && id !== null) {
         // The button is held and the last trouble cleared at once, so the press is felt while the ask is on its way.
         setSheet((current) => (current.hooks ? { ...current, hooks: { ...current.hooks, adding: true, trouble: null } } : current))
-        followHooks(() => addChannel(id, hooks.url), settleAdded)
+        followHooks('add', () => addChannel(id, hooks.url))
       }
     },
     removeHook: (n) => {
       const id = teamId.current
-      if (sheet.hooks && id !== null) followHooks(() => removeChannel(id, n), settleRemoved)
+      if (sheet.hooks && id !== null) followHooks('remove', () => removeChannel(id, n), n)
     },
     testHook: (n) => {
       const id = teamId.current
-      if (sheet.hooks && id !== null) followHooks(() => testChannel(id, n), settleTested)
+      if (sheet.hooks && id !== null) followHooks('test', () => testChannel(id, n), n)
     },
     copy: () => void copy(),
     askToStop: () => setSheet((sheet) => ({ ...sheet, stopping: true, trouble: null })),
