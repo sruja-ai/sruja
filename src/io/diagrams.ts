@@ -97,7 +97,8 @@ export function newSystem(saved: Saved, packs: Model['packs'], name?: string): {
     createdAt: new Date(now).toISOString(),
     updatedAt: new Date(now).toISOString(),
   }
-  const diagram = storedDiagram({ ...emptyModel(), packs }, DEFAULT_VIEWPORT, { id: diagramId, name: system.name, systemId }, now)
+  // The top diagram says what it is: the system's own name, with room in it for the drawing.
+  const diagram = storedDiagram({ ...emptyModel(), packs }, DEFAULT_VIEWPORT, { id: diagramId, name: `${system.name} overview`, systemId }, now)
   return { saved: upsert({ ...saved, systems: { ...saved.systems, [systemId]: system } }, diagram), system, diagram }
 }
 

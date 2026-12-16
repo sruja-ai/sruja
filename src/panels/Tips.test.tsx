@@ -57,9 +57,9 @@ describe('the tips of a first visit', () => {
 
     await startBlank()
 
-    expect(useDiagrams.getState().name).toBe('Untitled system')
+    expect(useDiagrams.getState().name).toBe('Untitled system overview')
     expect(useDiagram.getState().model.nodes).toHaveLength(0)
-    expect(useDiagrams.getState().listing.map((diagram) => diagram.name)).toEqual(['Orders system example', 'Untitled system'])
+    expect(useDiagrams.getState().listing.map((diagram) => diagram.name)).toEqual(['Orders system example', 'Untitled system overview'])
   })
 
   // Where the window is too narrow for the panels, the review floats over the canvas; on a blank

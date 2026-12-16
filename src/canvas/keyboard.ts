@@ -5,7 +5,8 @@ import { clipboardText, clipboardToPaste } from '../io/systemClipboard.ts'
 import { fitWhole, fullyOnScreen, withFootRoom, FIT_ROOM, ZOOM_LIMITS } from './focus.ts'
 import { copiedInTab } from '../state/copied.ts'
 import { openSelected, peekSelected, present, stepPresentation, stopPresenting } from '../state/playback.ts'
-import { useDiagrams } from '../state/diagrams.ts'
+import { useDiagrams, diagramsKept } from '../state/diagrams.ts'
+import { childOfBlock } from '../io/systems.ts'
 import { joinsLikeBlock } from '../model/groups.ts'
 import { useDiagram } from '../state/store.ts'
 import { cutFromDiagram, forgetCut, markCut } from '../state/copied.ts'
@@ -189,7 +190,10 @@ export function useShortcuts(): void {
         const [only] = nodes
         if (only === undefined || nodes.length !== 1 || edges.length !== 0 || event.repeat || isControl(event.target)) return
         event.preventDefault()
-        ui.setRenaming(only)
+        // F2 always names. Enter goes in when the block has an inside, and names one that has none,
+        // so a child is made only through Zoom in (the change, open decisions).
+        if (key === 'F2' || childOfBlock(useDiagrams.getState().id, only, diagramsKept()) === undefined) ui.setRenaming(only)
+        else void useDiagrams.getState().zoomIn(only)
         return
       }
       // Space with one block selected peeks at what its marker opens (spec 19, N.2b): the card a rest of the pointer

@@ -611,8 +611,6 @@ function AboutSection({ id, about }: { id: string; about: BlockAbout | undefined
   )
 }
 
-const START_A_DIAGRAM = 'start-a-diagram'
-
 /**
  * Which other diagram a block or a group opens, when it does: a way there, a way to change it,
  * and a way to stop. A diagram can also be started for the block from here.
@@ -637,8 +635,8 @@ function OpensField({
   // What can move under this block: a diagram that stands at the top of its own tree, this one left out.
   const candidates = diagramsKept().filter((diagram) => diagram.id !== current && diagram.parent === null && diagram.id !== inside?.id)
   const chosen = (value: string) => {
-    if (value === START_A_DIAGRAM) useUi.getState().setDetail({ kind: 'start', block: id })
-    else if (value !== '') useDiagrams.getState().setChildBlock(value, current, id)
+    if (value === '') void useDiagrams.getState().zoomIn(id)
+    else useDiagrams.getState().setChildBlock(value, current, id)
   }
 
   return (
@@ -648,7 +646,6 @@ function OpensField({
         <select id="block-opens" className="text-input" value={opens ?? ''} onChange={(event) => chosen(event.target.value)}>
           {inside !== undefined && target && <option value={inside.id}>{target.name}</option>}
           {inside === undefined && <option value="">No other diagram</option>}
-          <option value={START_A_DIAGRAM}>Start a new diagram for this {thing}…</option>
           {candidates.length > 0 && (
             <optgroup label="Move under this block">
               {candidates.map((diagram) => (

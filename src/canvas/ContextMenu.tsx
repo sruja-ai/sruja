@@ -8,7 +8,8 @@ import { isGroup } from '../model/groups.ts'
 import { isNote } from '../model/notes.ts'
 import { withFootRoom, FIT_ROOM } from './focus.ts'
 import { copiedInTab } from '../state/copied.ts'
-import { useDiagrams } from '../state/diagrams.ts'
+import { useDiagrams, diagramsKept } from '../state/diagrams.ts'
+import { childOfBlock } from '../io/systems.ts'
 import { copyLinkToHere } from '../state/linkToHere.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -34,7 +35,6 @@ function Menu({ at }: { at: MenuAt }) {
   const flow = useReactFlow()
   const model = useDiagram((state) => state.model)
   const selected = useUi((state) => state.selected)
-  const listing = useDiagrams((state) => state.listing)
   const root = useRef<HTMLDivElement>(null)
   const [spot, setSpot] = useState({ left: at.x, top: at.y })
 
@@ -46,7 +46,10 @@ function Menu({ at }: { at: MenuAt }) {
     groups: blocks.filter(isGroup).length,
     notes: blocks.filter(isNote).length,
     // The diagram the one block selected opens, by the name it goes by.
-    opened: blocks.length === 1 ? listing.find((diagram) => diagram.id === blocks[0]?.opens)?.name : undefined,
+    opened:
+      blocks.length === 1 && blocks[0] !== undefined
+        ? childOfBlock(useDiagrams.getState().id, blocks[0].id, diagramsKept())?.name
+        : undefined,
     // The copy-link wording is the one predicate's answer — the same `shareOf` the handler reads
     // (spec 19, N.2b).
     shared: shareOf(useDiagrams.getState().id) !== null,
@@ -176,11 +179,8 @@ async function carryOut(action: MenuAction, flow: ReactFlowInstance, at: MenuAt)
     case 'fit':
       void flow.fitView({ padding: withFootRoom(FIT_ROOM), duration: 400, maxZoom: 1 })
       break
-    case 'open-diagram':
-      if (nodes.length === 1 && nodes[0]) void useDiagrams.getState().openFrom(nodes[0])
-      break
-    case 'start-diagram':
-      if (nodes.length === 1 && nodes[0]) useUi.getState().setDetail({ kind: 'start', block: nodes[0] })
+    case 'zoom-in':
+      if (nodes.length === 1 && nodes[0]) void useDiagrams.getState().zoomIn(nodes[0])
       break
     case 'move-diagram':
       if (nodes.length >= 2) useUi.getState().setDetail({ kind: 'move', blocks: nodes })

@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Copy, FileOutput, FolderOpen, ImageDown, Layers, Pencil, Plus, Save, Trash } from 'lucide-react'
+import { Check, ChevronDown, Copy, FileOutput, FolderOpen, ImageDown, Pencil, Plus, Save, Trash } from 'lucide-react'
 import { useReactFlow } from '@xyflow/react'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { openSample } from '../canvas/focus.ts'
@@ -112,11 +112,6 @@ export function DiagramsMenu() {
             <button type="button" className="diagrams__action" onClick={() => then(duplicate)}>
               <Copy size={16} aria-hidden="true" />
               Duplicate
-            </button>
-            {/* Its name is too long for half the width, so it takes a row of its own. */}
-            <button type="button" className="diagrams__action diagrams__action--wide" title="For the new diagram, switches on the packs this one has" onClick={() => then(() => create(undefined, true))}>
-              <Layers size={16} aria-hidden="true" />
-              New with the same packs
             </button>
             <button type="button" className="diagrams__action" onClick={() => (hasLocal ? then(() => openRemote('local')) : fileInput.current?.click())}>
               <FolderOpen size={16} aria-hidden="true" />

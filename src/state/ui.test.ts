@@ -7,10 +7,10 @@ beforeEach(() => {
 
 const now = () => useUi.getState()
 
-describe('a diagram being started', () => {
-  it('is remembered from the block or blocks it is started for, until it has a name', () => {
-    now().setDetail({ kind: 'start', block: 'svc1' })
-    expect(now().detail).toEqual({ kind: 'start', block: 'svc1' })
+describe('a diagram blocks are moved to', () => {
+  it('is remembered from the blocks it is started for, until it has a name', () => {
+    now().setDetail({ kind: 'move', blocks: ['svc1'] })
+    expect(now().detail).toEqual({ kind: 'move', blocks: ['svc1'] })
 
     now().setDetail({ kind: 'move', blocks: ['svc1', 'db1'] })
     expect(now().detail).toEqual({ kind: 'move', blocks: ['svc1', 'db1'] })

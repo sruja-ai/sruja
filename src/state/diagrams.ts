@@ -16,6 +16,7 @@ import { forgetShare, mark, noteShare, shareOf } from '../io/shareRecords.ts'
 import type { ShareRecord } from '../io/shareRecords.ts'
 import {
   duplicated,
+  insideName,
   linkedDiagrams,
   renamed,
   reidentified,
@@ -31,6 +32,7 @@ import {
   without,
 } from '../io/diagrams.ts'
 import { childOfBlock, descendantIds, treeProblems, uniqueNameInSystem } from '../io/systems.ts'
+import { pushStep } from './structural.ts'
 import { resolveOpens } from '../io/migrate.ts'
 import { DEFAULT_VIEWPORT, NOT_KEPT, UNTITLED_DIAGRAM, loadSaved, newDiagramId, pageStorage, saveSaved } from '../io/storage.ts'
 import type { DiagramSummary, Saved, StorageLike, StoredDiagram, SystemRecord } from '../io/storage.ts'
@@ -117,8 +119,8 @@ export type DiagramsState = Start & {
   historyStep: (forward: boolean) => void
   /** Reads a popstate from the browser's Back or Forward. */
   historyPop: (state: unknown) => Promise<void>
-  /** Starts a new, empty diagram with core alone, or, when asked, with the packs of the one open. */
-  create: (name?: string, samePacks?: boolean) => Promise<void>
+  /** Starts a new system: a named system with its empty overview, core alone. */
+  create: (name?: string) => Promise<void>
   /**
    * Makes a diagram the inside of a block: it, with everything beneath it, joins the block's system,
    * and the system it stood at the top of alone, if it was one, goes. The change is refused if it
@@ -126,10 +128,11 @@ export type DiagramsState = Start & {
    */
   setChildBlock: (childId: string, parentDiagramId: string, blockId: string) => void
   /**
-   * Starts the diagram a block opens: named as asked or after the block, begun with what is around
-   * the block when that is wanted, and opened. The block is linked to it, as a change that can be taken back.
+   * The one way in: opens the diagram that is the inside of the block, and makes it when there is
+   * none yet — named after the block, the frame alone on the canvas. The making, the mark on the
+   * block and the move are one step, so one undo takes them back together.
    */
-  startDetail: (blockId: string, name: string, withAround: boolean) => Promise<void>
+  zoomIn: (blockId: string) => Promise<boolean>
   /** Moves blocks to a diagram of their own. A group that opens it takes their place, and the new diagram is opened. */
   move: (nodeIds: readonly string[], name: string) => Promise<void>
   duplicate: () => Promise<void>
@@ -833,8 +836,8 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
       await current().historyTo(entry.id, entry.trail, entry.pick)
     },
 
-    create: async (name, samePacks = false) => {
-      const made = newSystem(settled(), samePacks ? useDiagram.getState().model.packs : emptyModel().packs, name)
+    create: async (name) => {
+      const made = newSystem(settled(), emptyModel().packs, name)
       await show(made.diagram.model, made.diagram, made.saved)
     },
 
@@ -878,41 +881,65 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
       useDiagrams.setState({ listing: summariesOf(next) })
     },
 
-    startDetail: async (blockId, name, withAround) => {
-      const diagram = useDiagram.getState()
-      const block = diagram.model.nodes.find((node) => node.id === blockId)
-      if (!block) return
-      const from = current()
-      const saved = settled()
-      // A block that has an inside already is zoomed into: what is there opens, and nothing is made twice.
-      const existing = childOfBlock(from.id, blockId, saved.diagrams)
-      if (existing !== undefined && existing.id !== from.id) {
-        const above = from.trail.findIndex((stop) => stop.diagram === existing.id)
-        if (above !== -1) {
-          await goBack(saved, above)
-          return
+    zoomIn: async (blockId) => {
+      // Opened once, however many clicks arrive while the reading and the making are under way.
+      if (switching) return false
+      switching = true
+      try {
+        // Nothing changes in what is only looked at, and nothing in a talk.
+        const ui = useUi.getState()
+        if (ui.viewOnly || ui.presenting !== null) return false
+        const live = useDiagram.getState()
+        const block = live.model.nodes.find((node) => node.id === blockId)
+        if (!block) return false
+        const from = current()
+        const saved = settled()
+        // A block that has an inside already is zoomed into: what is there opens, and nothing is made twice.
+        const existing = childOfBlock(from.id, blockId, saved.diagrams)
+        if (existing !== undefined && existing.id !== from.id) {
+          const above = from.trail.findIndex((stop) => stop.diagram === existing.id)
+          if (above !== -1) {
+            await goBack(saved, above)
+            return true
+          }
+          await show(existing.model, existing, saved, { trail: [...from.trail, { diagram: from.id, name: from.name, block: blockId }], whole: true })
+          return true
         }
-        await show(existing.model, existing, saved, { trail: [...from.trail, { diagram: from.id, name: from.name, block: blockId }], whole: true })
-        return
+        if (existing !== undefined) return false
+        const home = saved.diagrams.find((own) => own.id === from.id)
+        const id = newDiagramId()
+        // The mark on the block is part of the step, not a change of its own, so the whole zoom is one undo.
+        const modelBefore = live.model
+        const modelAfter = { ...modelBefore, nodes: modelBefore.nodes.map((node) => (node.id === blockId ? { ...node, opens: id } : node)) }
+        // The frame alone, named after the block: the canvas is otherwise empty, and nothing comes along.
+        const started = detailStart(modelAfter, blockId, from.id, live.packs, { around: false })
+        const made = storedDiagram(started, DEFAULT_VIEWPORT, {
+          id,
+          name: uniqueDiagramName(saved, insideName(block.name)),
+          systemId: home?.systemId ?? '',
+          parent: { diagramId: from.id, blockId },
+        })
+        const before = home ?? storedDiagram(modelBefore, from.viewport ?? DEFAULT_VIEWPORT, { id: from.id, name: from.name, systemId: made.systemId })
+        useDiagram.getState().assume(modelAfter)
+        const savedWithChild = upsert(settled(), made)
+        const trail = [...from.trail, { diagram: from.id, name: from.name, block: blockId }]
+        pushStep({
+          label: `zoom in: "${made.name}"`,
+          diagrams: [
+            { id: from.id, before: { ...before, model: modelBefore }, after: { ...before, model: modelAfter } },
+            { id, before: null, after: made },
+          ],
+          systemsBefore: savedWithChild.systems,
+          systemsAfter: savedWithChild.systems,
+          openBefore: { id: from.id, trail: from.trail, viewport: from.viewport },
+          openAfter: { id, trail, viewport: null },
+          blankChild: id,
+        })
+        await show(started, made, savedWithChild, { trail, whole: true })
+        return true
+      } finally {
+        switching = false
       }
-      const home = saved.diagrams.find((own) => own.id === from.id)
-      const id = newDiagramId()
-      // The old opens field is written too, beside the parent the child keeps: recorded scenario
-      // steps read it, until the reading changes in a later change. It is a change to this diagram
-      // like any other, so it can be taken back.
-      diagram.updateBlock(blockId, { opens: id })
-      // Settled again, so what is kept holds the link just written, beside the child that carries its parent.
-      const savedWithLink = settled()
-      const started = detailStart(useDiagram.getState().model, blockId, from.id, diagram.packs, { around: withAround })
-      // The new diagram is the inside of this block of this diagram: that is the whole of the link, so a link can
-      // never point anywhere else (the change, systems).
-      const made = storedDiagram(started, DEFAULT_VIEWPORT, {
-        id,
-        name: uniqueDiagramName(savedWithLink, name.trim() || block.name),
-        systemId: home?.systemId ?? '',
-        parent: { diagramId: from.id, blockId },
-      })
-      await show(started, made, upsert(savedWithLink, made), { trail: [...from.trail, { diagram: from.id, name: from.name, block: blockId }], whole: true })
     },
 
     move: async (nodeIds, name) => {
@@ -1024,9 +1051,10 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
     },
 
     importModel: async (model, name) => {
-      // A model that comes in alone becomes a system of its own, so nothing is ever kept outside one (the change, systems).
+      // A model that comes in alone becomes a system of its own, so nothing is ever kept outside one (the change,
+      // systems). It keeps the name it came with, the way a bundle's diagrams do; the system takes that name too.
       const made = newSystem(settled(), model.packs, name)
-      const diagram = { ...made.diagram, model }
+      const diagram = { ...made.diagram, model, ...(name.trim() === '' ? {} : { name }) }
       await show(model, diagram, upsert(made.saved, diagram))
     },
 

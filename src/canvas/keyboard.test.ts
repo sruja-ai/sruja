@@ -57,6 +57,18 @@ describe('what a key does on the canvas', () => {
     )
   })
 
+  it('Enter opens the diagram a block has inside it and names one that has none; F2 always names', () => {
+    // The branch reads the tree of what is kept, not the old field: a block with an inside is one to go into.
+    expect(keys).toMatch(
+      /if \(key === 'Enter' \|\| key === 'F2'\) \{[\s\S]*?childOfBlock\([\s\S]*?setRenaming\(only\)[\s\S]*?zoomIn\(only\)/,
+    )
+    // The connect tool's Enter is a click, and is read before any of this.
+    const connect = keys!.indexOf("ui.tool === 'connect' && (key === 'Enter' || key === 'F2')")
+    const branch = keys!.indexOf("if (key === 'Enter' || key === 'F2') {", connect + 1)
+    expect(connect).toBeGreaterThan(-1)
+    expect(branch).toBeGreaterThan(connect)
+  })
+
   it('leaves a surface that manages its own keys to itself, once the chord has had its say', () => {
     // The tree, a menu and the map's rail read their own keys: the canvas stands down on everything
     // pressed there — a letter, an arrow, Enter, Space, Escape — and holds none of it back, or a

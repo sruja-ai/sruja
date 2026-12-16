@@ -35,7 +35,7 @@ describe('with a browser that gives a page no storage', () => {
     try {
       await useDiagrams.getState().create('Orders')
 
-      expect(useDiagrams.getState().name).toBe('Orders')
+      expect(useDiagrams.getState().name).toBe('Orders overview')
       expect(useUi.getState().toasts.map((toast) => toast.message)).toEqual([NOT_KEPT])
     } finally {
       giveBack()

@@ -63,7 +63,7 @@ export type RecordingContext = {
 export type Presentation = { flowId: string; index: number; away: Away | null; stayed?: number }
 
 /** A diagram being started from a block, or blocks being moved to one, waiting for a name. */
-export type DetailRequest = { kind: 'start'; block: string } | { kind: 'move'; blocks: string[] }
+export type DetailRequest = { kind: 'move'; blocks: string[] }
 
 /** What a badge on the canvas is on: a block, or a connection. */
 export type BadgeTarget = { node: string } | { edge: string }
