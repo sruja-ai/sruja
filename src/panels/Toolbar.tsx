@@ -1,6 +1,7 @@
 import { Eye, PanelRightClose, PanelRightOpen, Pencil, Play, Redo2, Share2, Undo2 } from 'lucide-react'
 import { useMemo } from 'react'
 import { useDiagram } from '../state/store.ts'
+import { stepBackAny, stepForwardAny } from '../state/structural.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { copyLinkToHere } from '../state/linkToHere.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
@@ -24,8 +25,6 @@ import { PacksMenu } from './PacksMenu.tsx'
  * aside behind one switch.
  */
 export function Toolbar() {
-  const canUndo = useDiagram((state) => state.history.past.length > 0)
-  const canRedo = useDiagram((state) => state.history.future.length > 0)
   const playable = useDiagram((state) => playableOf(state.model).length)
   const panelOpen = useUi((state) => state.panelOpen)
   const viewOnly = useUi((state) => state.viewOnly)
@@ -44,10 +43,11 @@ export function Toolbar() {
       <div className="topbar__actions">
         {!viewOnly && (
           <>
-            <IconButton label="Undo" shortcut="Ctrl/Cmd+Z" disabled={!canUndo} onClick={() => useDiagram.getState().undo()}>
+            {/* The same dispatch the chord uses: a structural step is undone by whichever way it is asked for. */}
+            <IconButton label="Undo" shortcut="Ctrl/Cmd+Z" onClick={() => void stepBackAny()}>
               <Undo2 size={16} />
             </IconButton>
-            <IconButton label="Redo" shortcut="Ctrl/Cmd+Shift+Z" disabled={!canRedo} onClick={() => useDiagram.getState().redo()}>
+            <IconButton label="Redo" shortcut="Ctrl/Cmd+Shift+Z" onClick={() => void stepForwardAny()}>
               <Redo2 size={16} />
             </IconButton>
 

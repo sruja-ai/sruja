@@ -190,6 +190,19 @@ describe("the keys of the switcher's menu", () => {
 })
 
 
+describe('the keys come back after the key that closed the menu is let go', () => {
+  it('the trigger takes its focus back only on the keyup of the Enter that confirmed a name', () => {
+    const [source] = Object.values(import.meta.glob<string>('./SystemSwitcher.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    // The focus-back waits for the keyup: a focus given on the keydown would let the browser press
+    // the button with the keyup, and the menu would stand open again.
+    expect(source).toMatch(/const letGo = \(event: globalThis\.KeyboardEvent\) => \{[\s\S]*?event\.key !== 'Enter'[\s\S]*?giveBack\(\)/)
+    expect(source).toMatch(/window\.addEventListener\('keyup', letGo\)/)
+    // The pointer's way puts the keys back only when the page is not holding any of them.
+    expect(source).toMatch(/document\.activeElement === document\.body\) giveBack\(\)/)
+  })
+})
+
 describe('the way of taking a system away', () => {
   it('offers Delete system beside Rename, and the ask carries the name and the count', () => {
     const [source] = Object.values(import.meta.glob<string>('./SystemSwitcher.tsx', { eager: true, query: '?raw', import: 'default' }))

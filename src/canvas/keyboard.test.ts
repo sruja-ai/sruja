@@ -57,6 +57,12 @@ describe('what a key does on the canvas', () => {
     )
   })
 
+  it('the undo chord asks the newer history first: a structural step before the history of the diagram itself', () => {
+    expect(keys).toMatch(
+      /if \(key === 'z' \|\| key === 'y'\) \{[\s\S]*?finishEditing\(\)[\s\S]*?stepForwardAny\(\)[\s\S]*?stepBackAny\(\)/,
+    )
+  })
+
   it('Enter opens the diagram a block has inside it and names one that has none; F2 always names', () => {
     // The branch reads the tree of what is kept, not the old field: a block with an inside is one to go into.
     expect(keys).toMatch(

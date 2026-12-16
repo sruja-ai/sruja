@@ -15,6 +15,7 @@ import { focusMapFilter } from '../panels/MapPanel.tsx'
 import { connectClick } from './connectTool.ts'
 import { openContextMenuAtSelection } from './openMenu.ts'
 import { requestRemoval } from './remove.ts'
+import { stepBackAny, stepForwardAny } from '../state/structural.ts'
 import { TYPING_GAP, TOOL_KEYS, WAY_KEYS, arrowsAreFor, keyWhileHeld, shiftCountsFor } from './toolKeys.ts'
 import type { HeldTool, Way } from './toolKeys.ts'
 import type { Tool } from '../state/ui.ts'
@@ -416,10 +417,11 @@ function onPresentKey(event: KeyboardEvent): void {
 function onCommandKey(event: KeyboardEvent, key: string, flow: ReactFlowInstance): void {
   if (key === 'z' || key === 'y') {
     event.preventDefault()
-    // Undo always means "the last change to the diagram", never "the last letter I typed".
+    // Undo always means "the last change", never "the last letter I typed": the newer of the
+    // diagram's own history and a structural step answers (the change, undo).
     finishEditing()
-    if (key === 'y' || event.shiftKey) useDiagram.getState().redo()
-    else useDiagram.getState().undo()
+    if (key === 'y' || event.shiftKey) void stepForwardAny()
+    else void stepBackAny()
     return
   }
 
@@ -453,7 +455,7 @@ function onCommandKey(event: KeyboardEvent, key: string, flow: ReactFlowInstance
   else if (key === 'x' && !viewOnly) {
     copySelection()
     markCut(useDiagrams.getState().id)
-    requestRemoval(selected.nodes, selected.edges)
+    requestRemoval(selected.nodes, selected.edges, { cutting: true })
   } else if (key === 'd' && !viewOnly) {
     event.preventDefault()
     const result = useDiagram.getState().duplicate(selected.nodes)

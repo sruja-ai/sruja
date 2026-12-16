@@ -102,11 +102,25 @@ export function SystemSwitcher({ compact = false, initiallyOpen = false }: { com
     menuItems()[0]?.focus()
   }, [open, asking])
 
-  /** Puts the menu away and gives the keys back to the button that opened it. */
+  /** Puts the menu away and gives the keys back to the button that opened it. The keys come back
+   *  only once the key that closed the menu has been let go: an Enter held while a name was
+   *  confirmed would land its keyup on the button, and the button would take it as a press, opening
+   *  the menu the confirm had just closed. A pointer put it away with no key held, so the keys come
+   *  back when the page has nothing else of theirs. */
   const putAway = () => {
     setAsking(null)
     setOpen(false)
-    trigger.current?.focus()
+    const giveBack = () => trigger.current?.focus()
+    const letGo = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Enter') return
+      window.removeEventListener('keyup', letGo)
+      giveBack()
+    }
+    window.addEventListener('keyup', letGo)
+    window.setTimeout(() => {
+      window.removeEventListener('keyup', letGo)
+      if (document.activeElement === document.body) giveBack()
+    }, 0)
   }
 
   const onMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
