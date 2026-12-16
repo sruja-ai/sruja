@@ -80,6 +80,27 @@ export function DescribePreview({
 /** What the system is said in: an outline, a flowchart in Mermaid's words, or a deployed config file. */
 type Source = 'outline' | 'mermaid' | 'deployed'
 
+/** Draws the described system and closes the dialog only once persistence succeeded. */
+export async function submitDescribed(
+  source: Source,
+  outline: string,
+  mermaid: string,
+  deployedText: string,
+  deployedFile: string,
+  overrides: readonly string[],
+  name: string,
+): Promise<boolean> {
+  const result =
+    source === 'outline'
+      ? await openDescribed(outline, overrides, name)
+      : source === 'mermaid'
+        ? await openDescribedMermaid(mermaid, overrides, name)
+        : await openDescribedDeployed(deployedText, deployedFile, name)
+  if (result === 'refused') return false
+  useUi.getState().setDescribing(false)
+  return true
+}
+
 function DescribeForm() {
   const [source, setSource] = useState<Source>('outline')
   const [outline, setOutline] = useState(STARTER)
@@ -121,10 +142,8 @@ function DescribeForm() {
     }
     setWorking(true)
     try {
-      if (source === 'outline') await openDescribed(outline, overrides, name)
-      else if (source === 'mermaid') await openDescribedMermaid(mermaid, overrides, name)
-      else await openDescribedDeployed(deployedText, deployedFile, name)
-      useUi.getState().setDescribing(false)
+      const done = await submitDescribed(source, outline, mermaid, deployedText, deployedFile, overrides, name)
+      if (!done) setWorking(false)
     } catch (caught) {
       setTrouble(caught instanceof Error ? caught.message : String(caught))
       setWorking(false)
