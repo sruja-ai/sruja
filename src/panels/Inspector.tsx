@@ -346,9 +346,22 @@ function BlockForm({ id }: { id: string }) {
         </label>
       )}
 
-      <OpensField id={id} standIn={isStandIn(node)} listing={listing} current={openId} thing={group ? 'group' : 'block'} />
-      <AppearsIn blockId={id} diagramId={openId} />
-      <AboutSection id={id} about={node.about} />
+      {/* The settings of the block's kind come first: a question points at them, and the links and
+          the ownership below are filled in once, when the drawing is settled (spec 19, N.5). */}
+      {sectionsOfNode(packs, node.type).map((section) => (
+        <FormSection key={sectionKeyOf(section)} title={section.title}>
+          {section.fields.map((field) => (
+            <PropertyField
+              key={field.key}
+              field={field}
+              value={node.props[field.key] ?? defaults[field.key]}
+              onChange={(value: JsonValue) => set(field.key, value)}
+              state={stateOf(field.key)}
+            />
+          ))}
+          {section.notice && <p className="form__notice">{section.notice}</p>}
+        </FormSection>
+      ))}
 
       {group && (
         <FormSection title="Group">
@@ -366,20 +379,9 @@ function BlockForm({ id }: { id: string }) {
         </FormSection>
       )}
 
-      {sectionsOfNode(packs, node.type).map((section) => (
-        <FormSection key={sectionKeyOf(section)} title={section.title}>
-          {section.fields.map((field) => (
-            <PropertyField
-              key={field.key}
-              field={field}
-              value={node.props[field.key] ?? defaults[field.key]}
-              onChange={(value: JsonValue) => set(field.key, value)}
-              state={stateOf(field.key)}
-            />
-          ))}
-          {section.notice && <p className="form__notice">{section.notice}</p>}
-        </FormSection>
-      ))}
+      <OpensField id={id} standIn={isStandIn(node)} listing={listing} current={openId} thing={group ? 'group' : 'block'} />
+      <AppearsIn blockId={id} diagramId={openId} />
+      <AboutSection id={id} about={node.about} />
 
       <CommentsSection target={id} about={id} />
 
