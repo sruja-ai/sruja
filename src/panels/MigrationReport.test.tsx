@@ -26,8 +26,8 @@ const theReport: MigrationReport = {
   ],
   standalone: [{ id: 'lone', name: 'Lonely' }],
   dropped: [
-    { from: 'pay-root', block: 'block-x', to: 'pay-ledger', reason: 'duplicate-parent' },
-    { from: 'gone', block: 'b', to: 'y', reason: 'missing-target' },
+    { from: 'pay-root', fromName: 'Payments overview', block: 'block-x', to: 'pay-ledger', toName: 'Ledger, inside', reason: 'duplicate-parent' },
+    { from: 'gone', fromName: 'Gone', block: 'b', to: 'y', toName: 'Y', reason: 'missing-target' },
   ],
 }
 
@@ -85,6 +85,32 @@ describe('the report of the migration', () => {
     expect(said).toContain('the diagram it opened is not kept')
   })
 
+  it('is a real dialog over the page, and says the ends of an old link by their names', async () => {
+    await seedKept()
+    const named: MigrationReport = {
+      systems: [{ id: 'pay', name: 'Payments', diagramCount: 2 }],
+      standalone: [{ id: 'lone', name: 'Lonely' }],
+      dropped: [{ from: 'vanished-id', fromName: 'Vanished diagram', block: 'b', to: 'pay-ledger', toName: 'Ledger, inside', reason: 'missing-target' }],
+    }
+    useUi.setState({ migrationReport: { at: 9, report: named } })
+
+    const html = renderToStaticMarkup(<MigrationReportSheet />)
+    // The house dialog card, not a card of its own invention: Escape, the dimmed page, the focus.
+    expect(html).toContain('class="dialog"')
+    const said = words(html)
+    // The end that is gone is said by the name the migration knew it by, not by its id.
+    expect(said).toContain('Vanished diagram')
+    expect(said).not.toContain('vanished-id')
+  })
+
+  it('waits for the other blocking dialogs before it is read', () => {
+    const [app] = Object.values(import.meta.glob<string>('../App.tsx', { eager: true, query: '?raw', import: 'default' }))
+    // The plan defers the report during a presentation or another blocking dialog: the naming or
+    // the deleting asks, as well as a talk on show.
+    expect(app).toMatch(/describing|deleting/)
+    expect(app).toMatch(/presenting/)
+  })
+
   it('reads the names of the ends of a link from the tree as it stands now', async () => {
     await seedKept()
     useDiagramStorage(storage)
@@ -93,7 +119,8 @@ describe('the report of the migration', () => {
     const said = words(renderToStaticMarkup(<MigrationReportSheet />))
     // The end that is kept is named; the one that is gone is named by what the report called it.
     expect(said).toContain('Payments overview')
-    expect(said).toContain('gone')
+    expect(said).toContain('Gone')
+    expect(said).not.toContain('gone')
   })
 })
 

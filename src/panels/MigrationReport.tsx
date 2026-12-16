@@ -1,5 +1,6 @@
 import { dismissMigrationReport, pageStorage } from '../io/storage.ts'
-import { keptSaved, useDiagrams } from '../state/diagrams.ts'
+import { Dialog } from './Dialog.tsx'
+import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
 import type { DropReason } from '../io/migrate.ts'
 
@@ -24,7 +25,9 @@ export function MigrationReportSheet() {
   const kept = useDiagrams((state) => state.listing)
   if (asked === null) return null
 
-  const nameOf = (id: string): string => kept.find((diagram) => diagram.id === id)?.name ?? keptSaved(useDiagrams.getState().listing).diagrams.find((diagram) => diagram.id === id)?.name ?? id
+  // A link's end is said by the tree as it stands now; gone, by the name the migration knew it by;
+  // never by the bare id, which says nothing to anyone reading.
+  const nameOf = (id: string, then?: string): string => kept.find((diagram) => diagram.id === id)?.name ?? asked.report.dropped.find((link) => link.from === id)?.fromName ?? asked.report.dropped.find((link) => link.to === id)?.toName ?? then ?? id
   const dismiss = () => {
     dismissMigrationReport(pageStorage())
     useUi.getState().setMigrationReport(null)
@@ -34,7 +37,8 @@ export function MigrationReportSheet() {
   const standalone = asked.report.standalone
 
   return (
-    <div className="migration" role="dialog" aria-modal="true" aria-label="The report of the migration">
+    <Dialog title="The report of the migration" onClose={dismiss}>
+      <div className="migration">
       <h2 className="migration__title">Your diagrams are now grouped into systems.</h2>
       {settled.length > 0 && (
         <section className="migration__section">
@@ -76,7 +80,7 @@ export function MigrationReportSheet() {
           <ul className="migration__list">
             {asked.report.dropped.map((link, at) => (
               <li key={`${link.from}:${link.block}:${link.to}:${at}`} className="migration__dropped">
-                {nameOf(link.from)} &rarr; {nameOf(link.to)}: {reasonOf[link.reason]}.
+                {nameOf(link.from, link.fromName)} &rarr; {nameOf(link.to, link.toName)}: {reasonOf[link.reason]}.
               </li>
             ))}
           </ul>
@@ -85,6 +89,7 @@ export function MigrationReportSheet() {
       <button type="button" className="button button--primary" onClick={dismiss}>
         Done
       </button>
-    </div>
+      </div>
+    </Dialog>
   )
 }

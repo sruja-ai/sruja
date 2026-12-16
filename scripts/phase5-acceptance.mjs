@@ -468,6 +468,71 @@ async function run() {
     assert.deepEqual(errors5b, [], 'the page raised no error in the migration and the move')
     await context5b.close()
     console.error('phase 5B walk: every step held.')
+
+    // ---------------------------------------------------------------- 5B, again. Back across a move:
+    // a page on the diagram that moved, the move taken back, and the browser's own Back to the entry
+    // that was there before the move — the diagram, the way to it, and the address.
+    const contextBack = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    const pageBack = await contextBack.newPage()
+    const errorsBack = []
+    pageBack.on('pageerror', (error) => errorsBack.push(String(error)))
+    const small = {
+      version: 2,
+      open: 't-root',
+      prefs: {},
+      diagrams: [
+        { id: 't-root', name: 'Target overview', model: { version: 1, nodes: [{ id: 'tf', type: 'service', name: 'Free block', props: {} }], edges: [], layout: { tf: { x: 40, y: 40, w: 210, h: 64 } }, dismissed: [], packs: [{ id: 'core', version: '1.0.0' }] }, viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 1000 },
+        { id: 's-root', name: 'Sole overview', model: { version: 1, nodes: [{ id: 'sx', type: 'service', name: 'The mover', props: {} }], edges: [], layout: { sx: { x: 40, y: 40, w: 210, h: 64 } }, dismissed: [], packs: [{ id: 'core', version: '1.0.0' }] }, viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 2000 },
+      ],
+    }
+    await pageBack.addInitScript((text) => {
+      if (!sessionStorage.getItem('__phase5cSeeded')) {
+        sessionStorage.setItem('__phase5cSeeded', '1')
+        localStorage.setItem('sruja', text)
+      }
+    }, JSON.stringify(small))
+    await arrive(pageBack, `${url}/`)
+    // The report of this small migration is done with at once: its work is the other walk's story.
+    await pageBack.getByRole('button', { name: 'Done' }).click()
+    await pageBack.waitForTimeout(300)
+
+    // Onto the standalone diagram, by the map: an entry of the person's own is written.
+    await pageBack.locator('.system-switcher__trigger').click()
+    await pageBack.getByRole('menuitemradio', { name: /Sole overview/ }).click()
+    await pageBack.waitForTimeout(600)
+    assert.equal(await pageBack.evaluate(() => JSON.parse(localStorage.getItem('sruja') ?? '{}').open), 's-root', 'the walk stands on the standalone')
+
+    // The switcher offers the move for a system of one: the diagram on screen goes into the other.
+    await pageBack.locator('.system-switcher__trigger').click()
+    await pageBack.getByRole('menuitem', { name: 'Move into a system…' }).click()
+    await pageBack.waitForSelector('.move', { timeout: 5000 })
+    await pageBack.locator('.move').getByRole('button', { name: 'Target overview' }).click()
+    await pageBack.waitForTimeout(200)
+    await pageBack.locator('.move').getByRole('button', { name: /Free block/ }).click()
+    await pageBack.waitForTimeout(600)
+    assert.equal(await pageBack.locator('.move').count(), 0, 'the move is kept')
+    const addressAfterMove = pageBack.url()
+    assert.ok(addressAfterMove.includes('diagram=s-root'), `the page is re-landed on the moved diagram: ${addressAfterMove}`)
+
+    // Taken back: the diagram stands where it stood, and the way to it is the old way.
+    await pageBack.keyboard.press(`${CMD}+z`)
+    await pageBack.waitForTimeout(500)
+    const crumbsAfterUndo = await pageBack.evaluate(() => Array.from(document.querySelectorAll('.topbar__trail .topbar__crumb-name')).map((one) => one.textContent?.trim() ?? ''))
+    // The way to it is the tree's: its parent alone. The diagram on screen is a crumb as well.
+    assert.deepEqual(crumbsAfterUndo, ['Sole overview'], `the way to the diagram on screen is the old way: ${crumbsAfterUndo.join(' › ')}`)
+
+    // The browser's own Back goes to the entry that was there before the move was made.
+    await pageBack.goBack()
+    await waitDiagram(pageBack, 't-root')
+    await pageBack.waitForTimeout(400)
+    assert.ok(pageBack.url().includes('diagram=t-root'), `the address is the one before the move: ${pageBack.url()}`)
+    const crumbsAfterBack = await pageBack.evaluate(() => Array.from(document.querySelectorAll('.topbar__trail .topbar__crumb-name')).map((one) => one.textContent?.trim() ?? ''))
+    // At the target's top there is no way; the crumb is the diagram itself.
+    assert.deepEqual(crumbsAfterBack, ['Target overview'], `the way at the target's top is no way at all: ${crumbsAfterBack.join(' › ')}`)
+
+    assert.deepEqual(errorsBack, [], 'the page raised no error across the back-and-forth')
+    await contextBack.close()
+    console.error('the Back-across-a-move walk: every step held.')
   } finally {
     await browser.close()
     stop()

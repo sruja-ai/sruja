@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 // The dialog is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
-import { createDiagramsState, keptSaved, useDiagramStorage, useDiagrams } from '../state/diagrams.ts'
+import { createDiagramsState, useDiagramStorage, useDiagrams } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { saveSaved } from '../io/storage.ts'
@@ -55,6 +55,16 @@ describe('the choosing of a new place', () => {
     expect(renderToStaticMarkup(<MoveDialog />)).toBe('')
   })
 
+  it('is a real dialog over the page', async () => {
+    await openChoosing([...payments(), ...mover()], 'chat-root', {
+      'sys-pay': systemRecord('sys-pay', 'Payments', 'pay-root'),
+      'sys-chat': systemRecord('sys-chat', 'Chat', 'chat-root'),
+    })
+    useDiagramStorage(storage)
+
+    expect(renderToStaticMarkup(<MoveDialog />)).toContain('class="dialog"')
+  })
+
   it('names the systems to move into', async () => {
     await openChoosing([...payments(), ...mover()], 'chat-root', {
       'sys-pay': systemRecord('sys-pay', 'Payments', 'pay-root'),
@@ -62,8 +72,7 @@ describe('the choosing of a new place', () => {
     })
     useDiagramStorage(storage)
 
-    console.log('DEBUG systems:', JSON.stringify(keptSaved(useDiagrams.getState().listing).systems))
-    const said = words(renderToStaticMarkup(<MoveDialog />))
+      const said = words(renderToStaticMarkup(<MoveDialog />))
     expect(said).toContain('Payments')
     expect(said).toContain('Chat')
   })

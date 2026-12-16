@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { childOfBlock, descendantIds, pathOf } from '../io/systems.ts'
 import { keptSaved, useDiagrams } from '../state/diagrams.ts'
+import { Dialog } from './Dialog.tsx'
 import { useUi } from '../state/ui.ts'
 
 /*
@@ -62,8 +63,8 @@ export function MoveDialog({ chosenSystemId: given }: { chosenSystemId?: string 
   const blocks = changing ? [] : free()
 
   return (
-    <div className="move" role="dialog" aria-modal="true" aria-label="Move into a system">
-      <h2 className="move__title">Move into a system</h2>
+    <Dialog title="Move into a system" onClose={close}>
+      <div className="move">
       {changing ? (
         <p className="move__empty">Nothing can be moved while what is on screen cannot be changed.</p>
       ) : chosen === undefined ? (
@@ -110,6 +111,7 @@ export function MoveDialog({ chosenSystemId: given }: { chosenSystemId?: string 
       <button type="button" className="button" onClick={close}>
         Cancel
       </button>
-    </div>
+      </div>
+    </Dialog>
   )
 }

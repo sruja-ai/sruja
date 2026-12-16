@@ -22,7 +22,7 @@ const store = (): StorageLike => {
 const theReport: MigrationReport = {
   systems: [{ id: 'a', name: 'A', diagramCount: 3 }],
   standalone: [{ id: 'b', name: 'B' }],
-  dropped: [{ from: 'x', block: 'blk', to: 'y', reason: 'self-link' }],
+  dropped: [{ from: 'x', fromName: 'X', block: 'blk', to: 'y', toName: 'Y', reason: 'self-link' }],
 }
 
 it('reads the report the migration left to be shown', () => {
