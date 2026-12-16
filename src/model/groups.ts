@@ -292,29 +292,89 @@ export function groupSelection(model: Model, ids: readonly string[], options: Gr
  * selected, and the drawing says so, instead of covering what it does not hold and warning about
  * it afterwards. A locked block stays where it is, as everywhere something cannot move; a note
  * laid over the group is words beside it, and stays. The strays keep their places across, and
- * their distance from each other down the page.
+ * what one stray group holds travels with it once.
  */
 function straysOutFromUnder(model: Model, groupId: string): Model {
   const group = model.nodes.find((node) => node.id === groupId)
   if (!group) return model
   const frame = rectOf(model, groupId)
   const members = new Set(descendants(model, groupId))
-  const strays = model.nodes.filter((node) => {
+  const hits = model.nodes.filter((node) => {
     if (node.id === groupId || members.has(node.id) || isNote(node) || node.locked) return false
     // The group the group sits in is no stray: it holds it.
     if (descendants(model, node.id).includes(groupId)) return false
     const spot = rectOf(model, node.id)
     return spot.x < frame.x + frame.w && frame.x < spot.x + spot.w && spot.y < frame.y + frame.h && frame.y < spot.y + spot.h
   })
+  // A stray inside another stray travels with it: only the outermost of the strays are moved, or
+  // what a group holds would be moved twice, once with its group and once of its own.
+  const strays = hits.filter((node) => {
+    let above = node.parent
+    while (above !== undefined) {
+      if (hits.some((other) => other.id === above)) return false
+      above = model.nodes.find((candidate) => candidate.id === above)?.parent
+    }
+    return true
+  })
   if (strays.length === 0) return model
-  const clear = frame.y + frame.h + PADDING
-  const by = clear - Math.min(...strays.map((node) => rectOf(model, node.id).y))
-  if (by <= 0) return model
+
+  // Where the strays stand is read from the layout as it is being changed, for a stray group that
+  // has already been moved carries what it holds with it.
   const layout = { ...model.layout }
-  for (const node of strays) {
-    const saved = storedOf(model, node.id)
-    layout[node.id] = { ...saved, y: saved.y + by }
+  const absoluteRect = (id: string): Rect => {
+    const saved = layout[id] ?? storedOf(model, id)
+    let x = saved.x
+    let y = saved.y
+    let above = model.nodes.find((node) => node.id === id)?.parent
+    while (above !== undefined) {
+      const held = layout[above] ?? storedOf(model, above)
+      x += held.x
+      y += held.y
+      above = model.nodes.find((node) => node.id === above)?.parent
+    }
+    return { x, y, w: saved.w, h: saved.h }
   }
+  const shift = (id: string, by: number) => {
+    const saved = layout[id] ?? storedOf(model, id)
+    layout[id] = { ...saved, y: saved.y + by }
+  }
+
+  // The whole band moves by the one distance that brings its highest stray clear of the frame, so
+  // the strays keep their distance from each other on the page.
+  const clear = frame.y + frame.h + PADDING
+  const by = clear - Math.min(...strays.map((node) => absoluteRect(node.id).y))
+  if (by > 0) for (const node of strays) shift(node.id, by)
+
+  // What the band lands on, it is moved past, the whole band together, until every moved thing is
+  // clear: the grouping is not to end in a warning of its own making. Each push goes below the
+  // thing hit, which does not move, so this ends.
+  const strayIds = new Set(strays.map((node) => node.id))
+  for (;;) {
+    const hit = strays.find((node) => {
+      const spot = absoluteRect(node.id)
+      return model.nodes.some((other) => {
+        if (strayIds.has(other.id) || isNote(other)) return false
+        if (descendants(model, node.id).includes(other.id) || descendants(model, other.id).includes(node.id)) return false
+        const ground = rectOf(model, other.id)
+        return spot.x < ground.x + ground.w && ground.x < spot.x + spot.w && spot.y < ground.y + ground.h && ground.y < spot.y + spot.h
+      })
+    })
+    if (hit === undefined) break
+    const spot = absoluteRect(hit.id)
+    const under = model.nodes.find((other) => {
+      if (strayIds.has(other.id) || isNote(other)) return false
+      if (descendants(model, hit.id).includes(other.id) || descendants(model, other.id).includes(hit.id)) return false
+      const ground = rectOf(model, other.id)
+      return spot.x < ground.x + ground.w && ground.x < spot.x + spot.w && spot.y < ground.y + ground.h && ground.y < spot.y + spot.h
+    })
+    if (under === undefined) break
+    const ground = rectOf(model, under.id)
+    const bandTop = Math.min(...strays.map((node) => absoluteRect(node.id).y))
+    const push = ground.y + ground.h + PADDING - bandTop
+    if (push <= 0) break
+    for (const node of strays) shift(node.id, push)
+  }
+
   return { ...model, layout }
 }
 

@@ -262,6 +262,58 @@ describe('groupSelection', () => {
     expect(overlapsOf(next)).toEqual([])
   })
 
+  // A stray that is a group, with one of its own under the frame and one clear of it: the group
+  // travels, and what it holds travels with it once, not once each (the P2 review).
+  it('moves a stray group and what it holds once', () => {
+    const m = model([
+      node('svc1', 'service'),
+      node('queue1', 'queue'),
+      { ...node('side', 'group'), props: { kind: 'generic' } },
+      { ...node('inner1', 'service'), parent: 'side' },
+      { ...node('inner2', 'cache'), parent: 'side' },
+    ])
+    m.layout = {
+      svc1: { x: 200, y: 100, w: 200, h: 64 },
+      queue1: { x: 560, y: 280, w: 200, h: 64 },
+      side: { x: 200, y: 360, w: 400, h: 260 },
+      inner1: { x: 40, y: 0, w: 200, h: 64 },
+      inner2: { x: 40, y: 200, w: 200, h: 64 },
+    }
+
+    const next = groupSelection(m, ['svc1', 'queue1'])
+
+    // The new group's frame runs to 384 down the canvas, with the room round it: the side group and
+    // its first member dip under it, the second does not. Every one of the three moves the same
+    // distance - the group once, its members with it.
+    const moved = absoluteOf(next, 'side').y - absoluteOf(m, 'side').y
+    expect(moved).toBeGreaterThan(0)
+    expect(absoluteOf(next, 'inner1').y - absoluteOf(m, 'inner1').y).toBe(moved)
+    expect(absoluteOf(next, 'inner2').y - absoluteOf(m, 'inner2').y).toBe(moved)
+    // What the stray group holds is still inside it.
+    const frame = rectOf(next, 'side')
+    const inside = rectOf(next, 'inner1')
+    expect(frame.x).toBeLessThanOrEqual(inside.x)
+    expect(frame.y).toBeLessThanOrEqual(inside.y)
+    expect(inside.x + inside.w).toBeLessThanOrEqual(frame.x + frame.w)
+    expect(inside.y + inside.h).toBeLessThanOrEqual(frame.y + frame.h)
+    expect(overlapsOf(next)).toEqual([])
+  })
+
+  // The room the strays are moved to is chosen clear: what already stood below the frame is not
+  // landed on, or the warning the grouping removed comes back about a different pair (P2 review).
+  it('pushes the strays past what already stood below', () => {
+    const m = billing()
+    const withCache = { ...m, nodes: [...m.nodes, node('cache1', 'cache')], layout: { ...m.layout, cache1: { x: 600, y: 430, w: 200, h: 64 } } }
+
+    const next = groupSelection(withCache, ['svc1', 'queue1'])
+
+    // The database moved out from under, and not onto the cache: nothing sits on anything.
+    expect(next.layout.db1!.y).toBeGreaterThanOrEqual(withCache.layout.cache1!.y + 64)
+    expect(overlapsOf(next)).toEqual([])
+    // The cache that stood below is where it was.
+    expect(next.layout.cache1).toEqual(withCache.layout.cache1)
+  })
+
   it('leaves a locked block under the new group where it is', () => {
     const m = billing()
     const locked = { ...m, nodes: m.nodes.map((block) => (block.id === 'db1' ? { ...block, locked: true } : block)) }
