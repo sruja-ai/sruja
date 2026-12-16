@@ -1,5 +1,6 @@
 import { BookOpen, ChevronDown, ChevronRight, Info, Lightbulb, MessageCircleQuestionMark, RotateCcw, TriangleAlert, X } from 'lucide-react'
 import { useReactFlow } from '@xyflow/react'
+import type { ReactFlowInstance } from '@xyflow/react'
 import { useEffect, useMemo, useState } from 'react'
 import { revealTarget } from '../canvas/focus.ts'
 import type { Model } from '../model/types.ts'
@@ -16,7 +17,11 @@ import { downloadDesignNotes } from '../io/designNotes.ts'
 import { moveApart, useOverlaps } from '../state/overlaps.ts'
 import { useUi } from '../state/ui.ts'
 import { LIMITS } from './reviewLimits.ts'
-import { TextAreaField, TextField } from './fields.tsx'
+import { Segmented, TextAreaField, TextField } from './fields.tsx'
+import { useSystemReview } from '../state/systemReview.ts'
+import { reviewQuestionKey } from '../io/systemReview.ts'
+import type { DiagramReview, SystemReview } from '../io/systemReview.ts'
+import type { ReviewScope } from '../state/ui.ts'
 
 /** How long the cards a badge on the canvas stands for stay marked. */
 const MARK_HOLDS = 5000
@@ -36,6 +41,10 @@ export function Findings() {
   const [showAside, setShowAside] = useState(false)
   // What a badge on the canvas was pressed for, while its cards are marked.
   const focus = useUi((state) => state.reviewFocus)
+  // What the review looks at: the diagram on screen, or every diagram of the system it belongs to.
+  // The lists of the system are built only while they are looked at.
+  const scope = useUi((state) => state.reviewScope)
+  const system = useSystemReview(scope === 'system')
 
   // The store keeps the open questions. The ones put aside are worked out here, only to offer them back, and the ones
   // answered with a comment (spec 15) are gathered to show what was answered. Each finding is known by the card the
@@ -104,7 +113,17 @@ export function Findings() {
     <div className="review">
       <header className="review__header">
         <h2 className="panel-title">Questions to consider</h2>
-        {open.length > 0 && (
+        {/* The review looks at the diagram on screen, or at every diagram of the system it belongs to. The choice
+            is kept while a question of the system is followed from one diagram to another. */}
+        <Segmented
+          options={[
+            { value: 'diagram', label: 'This diagram' },
+            { value: 'system', label: 'Whole system' },
+          ]}
+          value={scope}
+          onChange={(value) => useUi.getState().setReviewScope(value as ReviewScope)}
+        />
+        {scope === 'diagram' && open.length > 0 && (
           <p className="review__summary">
             <SeverityCount severity="high" count={counts.high} />
             <SeverityCount severity="warn" count={counts.warn} />
@@ -113,21 +132,25 @@ export function Findings() {
         )}
         {/* What someone takes to the design meeting: the questions, what was set aside and why, and what the
             review leaves to the room. It is offered here, where the questions it carries are. */}
-        <button
-          type="button"
-          className="link-button"
-          title="The questions, and what was put aside and why, as a Markdown file"
-          onClick={() => downloadDesignNotes(useDiagram.getState().model, useDiagram.getState().packs, useDiagrams.getState().name)}
-        >
-          Design notes
-        </button>
+        {scope === 'diagram' && (
+          <button
+            type="button"
+            className="link-button"
+            title="The questions, and what was put aside and why, as a Markdown file"
+            onClick={() => downloadDesignNotes(useDiagram.getState().model, useDiagram.getState().packs, useDiagrams.getState().name)}
+          >
+            Design notes
+          </button>
+        )}
       </header>
 
-      {overlapped.length > 0 && <OverlapNote count={overlapped.length} ids={overlapped} fixable={fixable} />}
+      {scope === 'diagram' && overlapped.length > 0 && <OverlapNote count={overlapped.length} ids={overlapped} fixable={fixable} />}
 
-      {open.length === 0 && <EmptyReview text={emptyReview(model, putAside.length)} />}
+      {scope === 'diagram' && open.length === 0 && <EmptyReview text={emptyReview(model, putAside.length)} />}
 
-      {groups.map(([pack, own]) => (
+      {scope === 'system' && <WholeSystem system={system} />}
+
+      {scope === 'diagram' && groups.map(([pack, own]) => (
         <section key={pack.id} className="review__group" aria-label={pack.name}>
           <div className="review__pack">
             <h3 className="review__pack-name">{pack.name}</h3>
@@ -161,7 +184,7 @@ export function Findings() {
         </section>
       ))}
 
-      {answered.length > 0 && (
+      {scope === 'diagram' && answered.length > 0 && (
         <section className="review__aside review__answered" aria-label="Answered">
           <h3 className="review__aside-heading">Answered</h3>
           <ul className="review__list">
@@ -181,7 +204,7 @@ export function Findings() {
         </section>
       )}
 
-      {putAside.length > 0 && (
+      {scope === 'diagram' && putAside.length > 0 && (
         <section className="review__aside">
           <button type="button" className="link-button" aria-expanded={showAside} onClick={() => setShowAside(!showAside)}>
             {showAside ? 'Hide' : 'Show'} {putAside.length} put aside
@@ -569,4 +592,81 @@ function severalOf(findings: readonly Finding[], model: Model): string {
   }
   const count = (n: number, word: string) => (n === 0 ? '' : `${n} ${word}${n === 1 ? '' : 's'}`)
   return [count(blocks, 'block'), count(connections, 'connection')].filter((part) => part !== '').join(' · ')
+}
+
+/**
+ * The questions of the whole system, grouped diagram by diagram in the order the tree hangs: the
+ * diagram's name, the way to it from the top in muted text, and what it asks on its own. A diagram
+ * asking nothing is not listed. What is put aside, answered or edited about a question stays with
+ * the diagram it is asked in: from here, a question is followed there.
+ */
+function WholeSystem({ system }: { system: SystemReview }) {
+  if (system.diagrams.length === 0) return <EmptyReview text="No open questions in this system." />
+  return (
+    <>
+      {system.diagrams.map((group) => (
+        <section key={group.diagramId} className="review__group" aria-label={group.name}>
+          <div className="review__pack">
+            <h3 className="review__pack-name">{group.name}</h3>
+            <span className="review__pack-count">
+              {group.count} {group.count === 1 ? 'question' : 'questions'}
+            </span>
+          </div>
+          {group.path.length > 0 && <p className="review__path">{group.path.join(' › ')}</p>}
+          <ul className="review__list">
+            {group.questions.map((question) => (
+              <SystemQuestionRow key={reviewQuestionKey(group.diagramId, question)} group={group} question={question} />
+            ))}
+          </ul>
+        </section>
+      ))}
+    </>
+  )
+}
+
+/**
+ * One question of another diagram, or of this one, in the whole-system review. Following it opens
+ * the diagram it is asked in and looks at the block it is about, the way a card does within one
+ * diagram. Nothing is put aside, answered or edited from here: that stays with the diagram.
+ */
+function SystemQuestionRow({ group, question }: { group: DiagramReview; question: Question }) {
+  const flow = useReactFlow()
+
+  const follow = () => {
+    const finding = question.findings[0]!
+    // The diagram on screen needs only the view moved; nothing is written to the browser's history.
+    if (useDiagrams.getState().id === group.diagramId) {
+      revealTarget(finding.targetId, flow, useDiagram.getState().model)
+      return
+    }
+    void followTo(group.diagramId, finding.targetId, flow)
+  }
+
+  return (
+    <li className={`finding is-${question.severity}`} data-question={reviewQuestionKey(group.diagramId, question)}>
+      <button type="button" className="finding__main" aria-label={`Open this question in ${group.name}`} onClick={follow}>
+        <span className="finding__top">
+          <span className="finding__severity">{severityLabel(question.severity)}</span>
+        </span>
+        <span className="finding__question">{question.question}</span>
+        <span className="visually-hidden">in {group.name}</span>
+      </button>
+    </li>
+  )
+}
+
+/**
+ * Opens the diagram a question is asked in and, once its blocks are on the page, looks at the one
+ * the question is about. The opening is the browser's own: one entry pushed, as any move of the
+ * person's own is, and no step of undo. Another ask may take this one's place, or the diagram may
+ * be gone by the time the landing settles; then nothing is looked at.
+ */
+async function followTo(diagramId: string, targetId: string, flow: ReactFlowInstance): Promise<void> {
+  await useDiagrams.getState().open(diagramId, { pick: targetId })
+  if (useDiagrams.getState().id !== diagramId) return
+  // The blocks are drawn after the landing, so the view is moved on the turn after it.
+  requestAnimationFrame(() => {
+    if (useDiagrams.getState().id !== diagramId) return
+    revealTarget(targetId, flow, useDiagram.getState().model)
+  })
 }

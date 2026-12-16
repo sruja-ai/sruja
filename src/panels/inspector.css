@@ -679,6 +679,13 @@ select.text-input {
   color: var(--ink-500);
 }
 
+/* The way from the top of the system to a diagram, under the diagram's name in the whole-system review. */
+.review__path {
+  margin: 0;
+  font-size: var(--text-s);
+  color: var(--ink-500);
+}
+
 /* The fixed notice of a pack, such as that its questions are guidance only. */
 .review__notice {
   display: flex;

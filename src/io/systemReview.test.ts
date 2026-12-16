@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { coreFindings, openedTrap, stored } from '../testing/fixtures.ts'
+import { coreFindings, node, openedTrap, stored } from '../testing/fixtures.ts'
 import { findingKey } from '../rules/types.ts'
 import { questionKey } from '../rules/engine.ts'
 import type { Comment, Model } from '../model/types.ts'
@@ -14,20 +14,21 @@ import { childQuestionLinks, reviewQuestionKey, systemReviewOf } from './systemR
  * under the API, nothing on the ledger beside it, and another system asking 7.
  */
 
-/** A copy of the trap drawing kept as a diagram, with all but `open` of its findings put aside. */
-async function diagramAsking(id: string, name: string, open: number, over: Partial<StoredDiagram> = {}): Promise<StoredDiagram> {
+/** A copy of the trap drawing kept as a diagram, with all but `open` of its findings put aside. `blocks` are extra blocks it carries, for its children to hang from. */
+async function diagramAsking(id: string, name: string, open: number, over: Partial<StoredDiagram> = {}, blocks: string[] = []): Promise<StoredDiagram> {
   const kept = await openedTrap()
-  const all = coreFindings(kept)
+  const drawn: Model = { ...kept, nodes: [...kept.nodes, ...blocks.map((id) => node(id, 'service'))] }
+  const all = coreFindings(drawn)
   if (all.length < open) throw new Error(`the trap drawing asks only ${all.length}; ${open} were asked for`)
   const aside = all.slice(open).map((finding) => findingKey(finding))
-  const model: Model = { ...kept, dismissed: aside }
+  const model: Model = { ...drawn, dismissed: aside }
   return stored(id, name, [], { ...over, model })
 }
 
 /** The plan's fixture: Payments (2 / 3 / 4 / 0) and a second system asking 7, as kept diagrams. */
 async function theTwoSystems(): Promise<StoredDiagram[]> {
-  const root = await diagramAsking('root', 'Payments overview', 2, { systemId: 'pay' })
-  const api = await diagramAsking('api', 'Payment API', 3, { systemId: 'pay', parent: { diagramId: 'root', blockId: 'api' } })
+  const root = await diagramAsking('root', 'Payments overview', 2, { systemId: 'pay' }, ['api', 'ledger'])
+  const api = await diagramAsking('api', 'Payment API', 3, { systemId: 'pay', parent: { diagramId: 'root', blockId: 'api' } }, ['fraud'])
   const fraud = await diagramAsking('fraud', 'Fraud detection', 4, { systemId: 'pay', parent: { diagramId: 'api', blockId: 'fraud' } })
   const ledger = await diagramAsking('ledger', 'Ledger', 0, { systemId: 'pay', parent: { diagramId: 'root', blockId: 'ledger' } })
   const booking = await diagramAsking('bookroot', 'Booking service', 7, { systemId: 'book' })
