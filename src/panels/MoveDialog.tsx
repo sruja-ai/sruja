@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { childOfBlock, descendantIds, pathOf } from '../io/systems.ts'
 import { keptSaved, useDiagrams } from '../state/diagrams.ts'
 import { Dialog } from './Dialog.tsx'
@@ -8,7 +7,7 @@ import { useUi } from '../state/ui.ts'
  * The choosing of a new place for a diagram (the systems change, phase 5B): a system, then a block
  * of that system that can take it. The migration report offers it for a standalone diagram, and the
  * system switcher offers it later for a system of one. A block that already has an inside takes
- * nobody new, and the moving tree's own blocks are not offered; what the keeper refuses is said in
+ * nobody new, and none of the moving tree's own diagrams is offered; what the keeper refuses is said in
  * a word by the move itself, and the choosing stays open to try again.
  */
 
@@ -17,22 +16,20 @@ type FreeBlock = { diagramId: string; blockId: string; blockName: string; path: 
 
 export function MoveDialog({ chosenSystemId: given }: { chosenSystemId?: string } = {}) {
   const moving = useUi((state) => state.movingInto)
+  const picked = useUi((state) => state.movingIntoPicked)
   const viewOnly = useUi((state) => state.viewOnly)
   const presenting = useUi((state) => state.presenting)
   const listing = useDiagrams((state) => state.listing)
   const all = keptSaved(listing)
   const systems = all.systems
   const kept = all.diagrams
-  const [picked, setPicked] = useState<string | null>(null)
   if (moving === null) return null
 
-  // The blocks that go with the moving tree: every block of every diagram of it. They are not
-  // offered, for the tree would be moved inside itself.
-  const movingTree = [moving.childId, ...descendantIds(moving.childId, kept)]
-  const movingIds = new Set(movingTree)
-  const movingBlockIds = new Set(
-    movingTree.flatMap((id) => kept.find((diagram) => diagram.id === id)?.model.nodes.map((node) => node.id) ?? []),
-  )
+  // The diagrams that go with the moving tree: the one asked for, and everything beneath it. They
+  // are not offered, for the tree would be moved inside itself. A block is told apart by the
+  // diagram it stands in, so the blocks of these diagrams are nowhere offered by name: a diagram
+  // of another system may hold a block of the same id, and that one is free.
+  const movingIds = new Set([moving.childId, ...descendantIds(moving.childId, kept)])
   const close = () => useUi.getState().setMovingInto(null)
   const choose = async (diagramId: string, blockId: string) => {
     // A refusal is said in a word by the move itself; the choosing stays open to try another place.
@@ -56,7 +53,7 @@ export function MoveDialog({ chosenSystemId: given }: { chosenSystemId?: string 
         .map((one) => one.name)
         .join(' › ')
       return diagram.model.nodes
-        .filter((node) => !movingIds.has(diagram.id) && !movingBlockIds.has(node.id) && childOfBlock(diagram.id, node.id, kept) === undefined)
+        .filter((node) => !movingIds.has(diagram.id) && childOfBlock(diagram.id, node.id, kept) === undefined)
         .map((node) => ({ diagramId: diagram.id, blockId: node.id, blockName: node.name, path }))
     })
   }
@@ -76,7 +73,7 @@ export function MoveDialog({ chosenSystemId: given }: { chosenSystemId?: string 
             <ul className="move__systems">
               {others.map((system) => (
                 <li key={system.id}>
-                  <button type="button" className="move__system" onClick={() => setPicked(system.id)}>
+                  <button type="button" className="move__system" onClick={() => useUi.setState({ movingIntoPicked: system.id })}>
                     {system.name}
                   </button>
                 </li>
@@ -103,7 +100,7 @@ export function MoveDialog({ chosenSystemId: given }: { chosenSystemId?: string 
               ))}
             </ul>
           )}
-          <button type="button" className="link-button" onClick={() => setPicked(null)}>
+          <button type="button" className="link-button" onClick={() => useUi.setState({ movingIntoPicked: null })}>
             Another system
           </button>
         </>

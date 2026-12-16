@@ -122,7 +122,11 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
     const saved = ctx.settled()
     const here = (id: string) => saved.diagrams.some((diagram) => diagram.id === id)
     if (here(entry.id)) {
-      await toHistory(entry.id, entry.trail, entry.pick, { stale })
+      // The entry was written for the diagram as it stood when it was visited: since, a move may
+      // have carried it under another. The way to it and the system it lives in are the tree's now,
+      // so both are read from what is kept, and the stale entry is stood in place of — never pushed
+      // again — with the address that names where the tree stands.
+      await toHistory(entry.id, stopsTo(entry.id, saved.diagrams), entry.pick, { history: 'replace', stale })
       return
     }
     // What the entry names has gone, perhaps with everything beneath it. The nearest survivor on

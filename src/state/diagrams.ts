@@ -918,9 +918,15 @@ export function createDiagramsState(): DiagramsState {
       const ok = write(saved)
       // The list follows what is kept: a save the browser refused changes nothing on the page.
       if (!ok) return false
-      useDiagrams.setState({ listing: summariesOf(saved) })
       const openId = useDiagrams.getState().id
       const open = saved.diagrams.find((diagram) => diagram.id === openId)
+      // What is kept says of the diagram on screen what the page says too — its name as well as its
+      // drawing. A step back that restores a name is not to be written over again by the next
+      // settling, which reads the name from the page (the change, phase 5B).
+      useDiagrams.setState({
+        listing: summariesOf(saved),
+        ...(open !== undefined && open.name !== useDiagrams.getState().name ? { name: open.name } : {}),
+      })
       if (open !== undefined && JSON.stringify(open.model) !== JSON.stringify(useDiagram.getState().model)) {
         useDiagram.getState().assume(open.model)
       }

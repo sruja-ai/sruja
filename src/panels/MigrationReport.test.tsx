@@ -34,7 +34,7 @@ const theReport: MigrationReport = {
 /** The browser's storage the diagrams are kept in, filled anew for each test. */
 let storage: StorageLike
 
-/** The kept save the names are read from: a Payments system of two diagrams. */
+/** The kept save the names are read from: a Payments system of two diagrams, and the lone one. */
 const seedKept = async (): Promise<void> => {
   const entries = new Map<string, string>()
   storage = {
@@ -43,11 +43,32 @@ const seedKept = async (): Promise<void> => {
     removeItem: (key: string) => void entries.delete(key),
   }
   useDiagrams.setState(createDiagramsState(), true)
-  const root = stored('pay-root', 'Payments overview', [node('block-x', 'service')], { systemId: 'pay' })
+  const root = stored('pay-root', 'Payments overview', [node('block-x', 'service'), node('block-free', 'service')], { systemId: 'pay' })
   const ledger = stored('pay-ledger', 'Ledger, inside', [node('l', 'database')], { systemId: 'pay', parent: { diagramId: 'pay-root', blockId: 'block-x' } })
+  const lone = stored('lone', 'Lonely', [node('lone-node', 'service')], { systemId: 'lone' })
   const { saveSaved } = await import('../io/storage.ts')
-  saveSaved({ version: 3, open: 'pay-root', prefs: {}, diagrams: [root, ledger], systems: { pay: { id: 'pay', name: 'Payments', rootDiagramId: 'pay-root', createdAt: '', updatedAt: '' } } }, storage)
-  useDiagrams.setState({ listing: [{ id: 'pay-root', name: 'Payments overview', savedAt: 1 }, { id: 'pay-ledger', name: 'Ledger, inside', savedAt: 1 }], id: 'pay-root', name: 'Payments overview' })
+  saveSaved(
+    {
+      version: 3,
+      open: 'pay-root',
+      prefs: {},
+      diagrams: [root, ledger, lone],
+      systems: {
+        pay: { id: 'pay', name: 'Payments', rootDiagramId: 'pay-root', createdAt: '', updatedAt: '' },
+        lone: { id: 'lone', name: 'Lonely', rootDiagramId: 'lone', createdAt: '', updatedAt: '' },
+      },
+    },
+    storage,
+  )
+  useDiagrams.setState({
+    listing: [
+      { id: 'pay-root', name: 'Payments overview', savedAt: 1 },
+      { id: 'pay-ledger', name: 'Ledger, inside', savedAt: 1 },
+      { id: 'lone', name: 'Lonely', savedAt: 1 },
+    ],
+    id: 'pay-root',
+    name: 'Payments overview',
+  })
   await useDiagram.getState().open(root.model)
 }
 
@@ -101,6 +122,24 @@ describe('the report of the migration', () => {
     // The end that is gone is said by the name the migration knew it by, not by its id.
     expect(said).toContain('Vanished diagram')
     expect(said).not.toContain('vanished-id')
+  })
+
+  it('offers the way in only to the ones that still stand alone, by the tree as it stands now', async () => {
+    await seedKept()
+    useDiagramStorage(storage)
+    useUi.setState({ migrationReport: { at: 1234, report: theReport } })
+    // The lone one has been moved into the Payments system since the migration: it is not asked again.
+    const { loadSaved, saveSaved } = await import('../io/storage.ts')
+    const kept = loadSaved(storage).saved!
+    const moved = { ...kept.diagrams.find((one) => one.id === 'lone')!, systemId: 'pay', parent: { diagramId: 'pay-root', blockId: 'block-free' } }
+    saveSaved(
+      { ...kept, diagrams: kept.diagrams.map((one) => (one.id === 'lone' ? moved : one)), systems: { pay: kept.systems['pay']! } },
+      storage,
+    )
+    useDiagrams.setState({ listing: [{ id: 'pay-root', name: 'Payments overview', savedAt: 1 }, { id: 'pay-ledger', name: 'Ledger, inside', savedAt: 1 }, { id: 'lone', name: 'Lonely', savedAt: 1 }] })
+
+    const said = words(renderToStaticMarkup(<MigrationReportSheet />))
+    expect(said).not.toContain('Move “Lonely” into a system…')
   })
 
   it('waits for the other blocking dialogs before it is read', () => {

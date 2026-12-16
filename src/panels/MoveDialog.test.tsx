@@ -93,6 +93,40 @@ describe('the choosing of a new place', () => {
     expect(said).not.toContain('chat-db')
   })
 
+  it('offers a free block of the destination though the moving tree holds a block of the same id in another diagram', async () => {
+    // A block is told apart by the diagram it stands in: two diagrams of different systems may hold
+    // blocks of one id, and the one of the system asked for is offered all the same.
+    const twin = stored('pay-twin', 'Twin overview', [node('chat-db', 'database')], { systemId: 'sys-pay', parent: { diagramId: 'pay-ledger', blockId: 'ledger-db' } })
+    await openChoosing([...payments(), ...mover(), twin], 'chat-root', {
+      'sys-pay': systemRecord('sys-pay', 'Payments', 'pay-root'),
+      'sys-chat': systemRecord('sys-chat', 'Chat', 'chat-root'),
+    })
+    useDiagramStorage(storage)
+
+    const said = words(renderToStaticMarkup(<MoveDialog chosenSystemId="sys-pay" />))
+    expect(said).toContain('chat-db')
+  })
+
+  it('begins each choosing with no system chosen, whatever the choosing before it had picked', async () => {
+    const notes = [stored('notes-root', 'Notes overview', [node('note-db', 'database')], { systemId: 'sys-notes' })]
+    await openChoosing([...payments(), ...mover(), ...notes], 'chat-root', {
+      'sys-pay': systemRecord('sys-pay', 'Payments', 'pay-root'),
+      'sys-chat': systemRecord('sys-chat', 'Chat', 'chat-root'),
+      'sys-notes': systemRecord('sys-notes', 'Notes', 'notes-root'),
+    })
+    useDiagramStorage(storage)
+    // The choosing before had the Payments system picked: its blocks were being asked for.
+    useUi.setState({ movingIntoPicked: 'sys-pay' })
+    expect(words(renderToStaticMarkup(<MoveDialog />))).toContain('block-api')
+
+    // A new choosing begins, for another tree: no system is chosen for it yet.
+    useUi.getState().setMovingInto({ childId: 'notes-root' })
+    const said = words(renderToStaticMarkup(<MoveDialog />))
+    expect(said).toContain('Notes')
+    expect(said).toContain('Payments')
+    expect(said).not.toContain('block-api')
+  })
+
   it('says plainly when a system has nothing free', async () => {
     await openChoosing([mover()[0]!], 'chat-root', { 'sys-chat': systemRecord('sys-chat', 'Chat', 'chat-root') })
     useDiagramStorage(storage)

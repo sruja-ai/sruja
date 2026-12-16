@@ -185,6 +185,35 @@ describe('the move into systems, at load', () => {
     expect(loadSaved(counting)).toEqual(again)
   })
 
+  it('answers every ask that names no storage with the one keeper of the browser, so the reads between saves make one backup', () => {
+    // The browser's own storage, stood in for: the asks that name none read it through the keeper.
+    const entries = new Map<string, string>()
+    const browser = {
+      getItem: (key: string) => entries.get(key) ?? null,
+      setItem: (key: string, value: string) => void entries.set(key, value),
+      removeItem: (key: string) => void entries.delete(key),
+    }
+    const was = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: browser })
+    try {
+      // The keeper is the browser's own, made once: the same one comes back for every ask, so a reading
+      // can recognise the reading before it by the keeper it came from.
+      const keeper = pageStorage()
+      expect(pageStorage()).toBe(keeper)
+
+      entries.set(STORAGE_KEY, beforeText(chain()))
+      loadSaved()
+      loadSaved()
+      loadSaved()
+
+      const backups = [...entries.keys()].filter((key) => key.startsWith(BACKUP_PREFIX))
+      expect(backups.length).toBe(1)
+    } finally {
+      if (was) Object.defineProperty(globalThis, 'localStorage', was)
+      else Reflect.deleteProperty(globalThis, 'localStorage')
+    }
+  })
+
   it('lets go of a backup older than a month, and keeps a fresh one', () => {
     const day = 24 * 60 * 60 * 1000
     const now = Date.now()

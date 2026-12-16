@@ -382,6 +382,12 @@ async function run() {
     assert.equal(migrated.diagrams.length, 4, `every diagram survives the move into systems: ${migrated.diagrams.length}`)
     assert.equal(Object.keys(migrated.systems ?? {}).length, 3, `a system of two, and two of one: ${JSON.stringify(Object.keys(migrated.systems ?? {}))}`)
 
+    // The move into systems kept the save it replaced under one backup, however many readings came
+    // between it and the first save of the new shape (the change, phase 5B): Done will take exactly
+    // that one away, and nothing else of the keeping.
+    const backupsOfMigration = await page5b.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('sruja.backup.')))
+    assert.equal(backupsOfMigration.length, 1, `the migration kept one backup, not one per reading: ${JSON.stringify(backupsOfMigration)}`)
+
     // The report says what was gathered, what stands alone, and what could not stand, and why.
     const reportSaid = await page5b.evaluate(() => document.querySelector('.migration')?.textContent ?? '')
     for (const said of ['Your diagrams are now grouped into systems.', 'another block opened the same diagram first', 'the diagram it opened is not kept', 'it opened its own diagram', 'Move', 'into a system']) {
@@ -421,26 +427,34 @@ async function run() {
     assert.equal(await page5b.locator('.migration').count(), 0, 'Done puts the report away')
     const flag = await page5b.evaluate(() => localStorage.getItem('sruja.migrated-report-pending'))
     assert.equal(flag, null, 'the flag goes with the report')
+    const backupsAfterDone = await page5b.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('sruja.backup.')))
+    assert.equal(backupsAfterDone.length, 0, 'Done takes the migration backup away, and only that one')
     await page5b.reload({ waitUntil: 'load' })
     await page5b.waitForSelector('.topbar')
     assert.equal(await page5b.locator('.migration').count(), 0, 'a reload does not bring the report back')
 
-    // A keeper that cannot keep: the storage is filled until it refuses, and a move asked for all the
-    // same. The tree stands as it stood, the word is said, and the choosing stays open to try again —
-    // which, once the room is given back, keeps the move.
+    // A keeper that cannot keep: the browser's own keeping is made to refuse the keys the app writes,
+    // in the words a full browser uses, so the step is told the same on every engine — filling the
+    // room for real depends on the engine's quota, and the walk cannot count on it. A move is asked
+    // for all the same: the choosing stays open to try again, and the diagram being moved stands
+    // exactly where it stood — which, once the keeping is given back, keeps the move.
     // The walk goes into the system of one diagram, whose move the switcher offers.
     await page5b.locator('.system-switcher__trigger').click()
     await page5b.getByRole('menuitemradio', { name: /C overview/ }).click()
     await page5b.waitForTimeout(600)
-    // The room for keeping is filled until the keeper refuses, and the move asked for all the same.
     await page5b.evaluate(() => {
-      try {
-        for (let i = 0; i < 20000; i++) {
-          const chunk = 'x'.repeat(100_000)
-          localStorage.setItem(`filler-${i}`, chunk)
+      // The keeping is refused on the prototype the browser's own storage reads its method from: an
+      // own `setItem` laid on the storage object is read as an item to keep by some engines, not as
+      // a method in its place (Firefox), so the instance alone is not enough. The method as it was
+      // is held on the page, so the walk can put it back.
+      window.__keeping = Storage.prototype.setItem
+      Storage.prototype.setItem = function (key, value) {
+        // The keys the app writes are refused; nothing else is, so the walk lifts the patch without
+        // disturbing anything it kept of its own.
+        if (key === 'sruja' || key === 'sruja:previous' || key.startsWith('sruja.backup.')) {
+          throw Object.assign(new Error('The storage is full.'), { name: 'QuotaExceededError' })
         }
-      } catch {
-        // The room is gone: that is the point.
+        return window.__keeping.call(this, key, value)
       }
     })
     await page5b.locator('.system-switcher__trigger').click()
@@ -450,20 +464,28 @@ async function run() {
     await page5b.waitForTimeout(200)
     await page5b.locator('.move').getByRole('button', { name: /Back to A/ }).click()
     await page5b.waitForTimeout(600)
-    const stillThere = await page5b.locator('.move').count()
-    const keptTree = await page5b.evaluate(() => JSON.parse(localStorage.getItem('sruja') ?? '{}').diagrams.find((diagram) => diagram.id === 'd-root')?.systemId)
-    if (stillThere > 0 && keptTree !== undefined) {
-      assert.notEqual(keptTree, done.diagrams.find((one) => one.id === 'd-root')?.systemId, 'a refused write leaves the tree as it stood')
-      // The room is given back, and the same choosing keeps the move.
-      await page5b.evaluate(() => {
-        for (const key of Object.keys(localStorage)) if (key.startsWith('filler-')) localStorage.removeItem(key)
-      })
-      await page5b.locator('.move').getByRole('button', { name: /Back to A/ }).click()
-      await page5b.waitForTimeout(600)
-      assert.equal(await page5b.locator('.move').count(), 0, 'the choosing keeps the move once there is room')
-    } else {
-      console.error('the storage would not be filled on this engine; the refused-write step is noted, not asserted')
-    }
+    // The keeper refused: the choosing stays open, and the diagram being moved — said of that one,
+    // not of another — stands in the system it stood in, hanging from nothing still.
+    assert.equal(await page5b.locator('.move').count(), 1, 'a refused write leaves the choosing open')
+    const refusedTree = await page5b.evaluate(() => JSON.parse(localStorage.getItem('sruja') ?? '{}'))
+    const stillStanding = refusedTree.diagrams.find((diagram) => diagram.id === 'c-root')
+    assert.equal(stillStanding?.systemId, 'c-root', 'the diagram being moved stands in the system it stood in')
+    assert.equal(stillStanding?.parent ?? null, null, 'the diagram being moved hangs from nothing still')
+    assert.ok(refusedTree.systems['c-root'] !== undefined, 'the system it stood in is still kept')
+    // The keeping is given back, and the same choosing keeps the move.
+    await page5b.evaluate(() => {
+      Storage.prototype.setItem = window.__keeping
+      delete window.__keeping
+    })
+    await page5b.locator('.move').getByRole('button', { name: /Back to A/ }).click()
+    await page5b.waitForTimeout(600)
+    assert.equal(await page5b.locator('.move').count(), 0, 'the choosing keeps the move once the keeping is given back')
+    const keptAfter = await page5b.evaluate(() => JSON.parse(localStorage.getItem('sruja') ?? '{}'))
+    assert.equal(
+      keptAfter.diagrams.find((diagram) => diagram.id === 'c-root')?.systemId,
+      keptAfter.diagrams.find((diagram) => diagram.id === 'a-root')?.systemId,
+      'the move stands in the system of the block it hangs from',
+    )
 
     assert.deepEqual(errors5b, [], 'the page raised no error in the migration and the move')
     await context5b.close()

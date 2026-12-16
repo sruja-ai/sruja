@@ -432,16 +432,29 @@ export function readStorage(storage: () => StorageLike): StorageLike | null {
 /**
  * The storage the browser keeps for this page, wherever none is handed in. Where there is none, one that reads as
  * empty and takes nothing: the app starts fresh, and says that it cannot save.
+ *
+ * The same browser storage answers with the same keeper each time it is asked for, so the readings between saves
+ * recognise one another by the keeper they came from: the move into systems runs once per save, and its backup is
+ * made once, however many readings come between.
  */
+let pageKeeper: { for: StorageLike; keeper: StorageLike } | null = null
+
 export function pageStorage(): StorageLike {
   const browser = readStorage(() => localStorage)
   if (browser === null) return NO_STORAGE
-  // The browser's own storage can say what it holds, though not by a method named keys: the stored
-  // items are its own enumerable properties, so they are enumerated for the letting-go of backups.
+  if (pageKeeper !== null && pageKeeper.for === browser) return pageKeeper.keeper
+  pageKeeper = { for: browser, keeper: keeperOf(browser) }
+  return pageKeeper.keeper
+}
+
+/** A storage wrapped round the browser's own, so the reading and the keeping go through one place. */
+function keeperOf(browser: StorageLike): StorageLike {
   return {
     getItem: (key) => browser.getItem(key),
     setItem: (key, value) => browser.setItem(key, value),
     removeItem: (key) => browser.removeItem(key),
+    // The browser's own storage can say what it holds, though not by a method named keys: the stored
+    // items are its own enumerable properties, so they are enumerated for the letting-go of backups.
     keys: () => (browser == null ? [] : Object.keys(browser)),
   }
 }

@@ -180,6 +180,8 @@ export type UiState = {
   describing: boolean
   /** The diagram the visitor is choosing a new place for, by its id. Nothing when no such choosing is on. */
   movingInto: { childId: string } | null
+  /** The system the open choosing has picked, by its id. Nothing until a system is picked, and nothing again when another choosing begins. */
+  movingIntoPicked: string | null
   /** The report a migration left to be shown once, with the moment it happened. Nothing once it is shown and dismissed. */
   migrationReport: { at: number; report: MigrationReport } | null
   /** Whether the sheet for the block types the drawing defines is open. */
@@ -402,6 +404,7 @@ export const useUi = create<UiState>()((set, get) => ({
   tidying: false,
   describing: false,
   movingInto: null,
+  movingIntoPicked: null,
   migrationReport: null,
   customBlocks: false,
   sequencing: false,
@@ -506,7 +509,9 @@ export const useUi = create<UiState>()((set, get) => ({
   setComparing: (comparing, mode) => set((state) => ({ comparing, compareMode: mode ?? (comparing ? state.compareMode : 'diagrams') })),
   setTidying: (tidying) => set({ tidying }),
   setDescribing: (describing) => set({ describing }),
-  setMovingInto: (movingInto) => set({ movingInto }),
+  // A new choosing begins with no system picked: the one the choosing before it had picked says
+  // nothing of this one.
+  setMovingInto: (movingInto) => set({ movingInto, movingIntoPicked: null }),
   setMigrationReport: (migrationReport) => set({ migrationReport }),
   setCustomBlocks: (customBlocks) => set({ customBlocks }),
   setSequencing: (sequencing) => set({ sequencing }),

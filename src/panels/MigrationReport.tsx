@@ -1,6 +1,6 @@
 import { dismissMigrationReport, pageStorage } from '../io/storage.ts'
 import { Dialog } from './Dialog.tsx'
-import { useDiagrams } from '../state/diagrams.ts'
+import { keptSaved, useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
 import type { DropReason } from '../io/migrate.ts'
 
@@ -22,7 +22,8 @@ const reasonOf: Record<DropReason, string> = {
 
 export function MigrationReportSheet() {
   const asked = useUi((state) => state.migrationReport)
-  const kept = useDiagrams((state) => state.listing)
+  const listing = useDiagrams((state) => state.listing)
+  const kept = keptSaved(listing).diagrams
   if (asked === null) return null
 
   // A link's end is said by the tree as it stands now; gone, by the name the migration knew it by;
@@ -34,7 +35,13 @@ export function MigrationReportSheet() {
   }
 
   const settled = asked.report.systems.filter((system: { id: string }) => !asked.report.standalone.some((one) => one.id === system.id))
-  const standalone = asked.report.standalone
+  // The report is old by the time it is read: the tree has been lived in since. One of the standalone
+  // ones is asked again only while it still stands alone — its system holding it and nothing else —
+  // by the tree as it stands now. One moved or gone since is not.
+  const standalone = asked.report.standalone.filter((one) => {
+    const systemId = kept.find((diagram) => diagram.id === one.id)?.systemId
+    return systemId !== undefined && kept.filter((diagram) => diagram.systemId === systemId).length === 1
+  })
 
   return (
     <Dialog title="The report of the migration" onClose={dismiss}>
