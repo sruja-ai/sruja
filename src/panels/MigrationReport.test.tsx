@@ -9,6 +9,7 @@ import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { node, stored } from '../testing/fixtures.ts'
 import type { MigrationReport } from '../io/migrate.ts'
+import type { StorageLike } from '../io/storage.ts'
 import { MigrationReportSheet } from './MigrationReport.tsx'
 
 /*
@@ -30,16 +31,18 @@ const theReport: MigrationReport = {
   ],
 }
 
+/** The browser's storage the diagrams are kept in, filled anew for each test. */
+let storage: StorageLike
+
 /** The kept save the names are read from: a Payments system of two diagrams. */
 const seedKept = async (): Promise<void> => {
   const entries = new Map<string, string>()
-  const storage = {
+  storage = {
     getItem: (key: string) => entries.get(key) ?? null,
     setItem: (key: string, value: string) => void entries.set(key, value),
     removeItem: (key: string) => void entries.delete(key),
   }
   useDiagrams.setState(createDiagramsState(), true)
-  useDiagramStorage(storage)
   const root = stored('pay-root', 'Payments overview', [node('block-x', 'service')], { systemId: 'pay' })
   const ledger = stored('pay-ledger', 'Ledger, inside', [node('l', 'database')], { systemId: 'pay', parent: { diagramId: 'pay-root', blockId: 'block-x' } })
   const { saveSaved } = await import('../io/storage.ts')
@@ -60,6 +63,7 @@ describe('the report of the migration', () => {
 
   it('says what was gathered into systems, and asks once more for the standalone ones', async () => {
     await seedKept()
+    useDiagramStorage(storage)
     useUi.setState({ migrationReport: { at: 1234, report: theReport } })
 
     const said = words(renderToStaticMarkup(<MigrationReportSheet />))
@@ -73,6 +77,7 @@ describe('the report of the migration', () => {
 
   it('tells the links that could not stand, in the words of their reasons', async () => {
     await seedKept()
+    useDiagramStorage(storage)
     useUi.setState({ migrationReport: { at: 1234, report: theReport } })
 
     const said = words(renderToStaticMarkup(<MigrationReportSheet />))
@@ -82,6 +87,7 @@ describe('the report of the migration', () => {
 
   it('reads the names of the ends of a link from the tree as it stands now', async () => {
     await seedKept()
+    useDiagramStorage(storage)
     useUi.setState({ migrationReport: { at: 1234, report: theReport } })
 
     const said = words(renderToStaticMarkup(<MigrationReportSheet />))

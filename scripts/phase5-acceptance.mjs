@@ -450,7 +450,6 @@ async function run() {
     await page5b.waitForTimeout(200)
     await page5b.locator('.move').getByRole('button', { name: /Back to A/ }).click()
     await page5b.waitForTimeout(600)
-    const refusedToast = await page5b.evaluate(() => document.querySelector('.review, [class*="toast"]')?.textContent ?? '')
     const stillThere = await page5b.locator('.move').count()
     const keptTree = await page5b.evaluate(() => JSON.parse(localStorage.getItem('sruja') ?? '{}').diagrams.find((diagram) => diagram.id === 'd-root')?.systemId)
     if (stillThere > 0 && keptTree !== undefined) {

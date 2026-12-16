@@ -38,7 +38,6 @@ const openChoosing = async (diagrams: StoredDiagram[], childId: string, systems:
     removeItem: (key: string) => void entries.delete(key),
   }
   useDiagrams.setState(createDiagramsState(), true)
-  useDiagramStorage(storage)
   const saved: Saved = savedWith(diagrams, { open: childId, systems })
   saveSaved(saved, storage)
   useDiagrams.setState({ listing: saved.diagrams.map(({ id, name, savedAt }) => ({ id, name, savedAt })), id: childId, name: diagrams.find((diagram) => diagram.id === childId)?.name ?? '' })
@@ -61,6 +60,7 @@ describe('the choosing of a new place', () => {
       'sys-pay': systemRecord('sys-pay', 'Payments', 'pay-root'),
       'sys-chat': systemRecord('sys-chat', 'Chat', 'chat-root'),
     })
+    useDiagramStorage(storage)
 
     console.log('DEBUG systems:', JSON.stringify(keptSaved(useDiagrams.getState().listing).systems))
     const said = words(renderToStaticMarkup(<MoveDialog />))
@@ -73,6 +73,7 @@ describe('the choosing of a new place', () => {
       'sys-pay': systemRecord('sys-pay', 'Payments', 'pay-root'),
       'sys-chat': systemRecord('sys-chat', 'Chat', 'chat-root'),
     })
+    useDiagramStorage(storage)
 
     const said = words(renderToStaticMarkup(<MoveDialog chosenSystemId="sys-pay" />))
     // The free block of the overview is offered, said with the diagram it stands in.
@@ -85,6 +86,7 @@ describe('the choosing of a new place', () => {
 
   it('says plainly when a system has nothing free', async () => {
     await openChoosing([mover()[0]!], 'chat-root', { 'sys-chat': systemRecord('sys-chat', 'Chat', 'chat-root') })
+    useDiagramStorage(storage)
 
     const said = words(renderToStaticMarkup(<MoveDialog chosenSystemId="sys-chat" />))
     expect(said).toContain('No free block in this system')
@@ -92,6 +94,7 @@ describe('the choosing of a new place', () => {
 
   it('says plainly when there is no other system at all', async () => {
     await openChoosing([mover()[0]!], 'chat-root', { 'sys-chat': systemRecord('sys-chat', 'Chat', 'chat-root') })
+    useDiagramStorage(storage)
 
     const said = words(renderToStaticMarkup(<MoveDialog />))
     expect(said).toContain('No other system is kept in this browser')
@@ -102,6 +105,7 @@ describe('the choosing of a new place', () => {
       'sys-pay': systemRecord('sys-pay', 'Payments', 'pay-root'),
       'sys-chat': systemRecord('sys-chat', 'Chat', 'chat-root'),
     })
+    useDiagramStorage(storage)
     useUi.setState({ viewOnly: true })
 
     expect(words(renderToStaticMarkup(<MoveDialog />))).toContain('Nothing can be moved')
