@@ -78,8 +78,10 @@ describe('how the blocks panel shows its blocks', () => {
 
   it('is with the whole tree in a window too narrow for two panels once the map is asked for from the rail', () => {
     // The rail's own button asks for the whole map in a window that would keep it a rail: the tree
-    // is what shows then, over the rail's ask. In a wider window the ask says nothing.
+    // is what shows then, over the rail's ask — the narrow rail's, and the compact setting's kept
+    // from a past visit alike. In a wider window the ask says nothing.
     expect(paletteLooks(phone, { ...nothingSet, narrowRail: true, mapByHand: true })).toBe('names')
+    expect(paletteLooks(phone, { ...nothingSet, compact: true, mapByHand: true })).toBe('names')
     expect(paletteLooks(laptop, { ...nothingSet, mapByHand: true })).toBe('icons')
     expect(paletteLooks(wide, { ...nothingSet, mapByHand: true })).toBe('names')
   })
