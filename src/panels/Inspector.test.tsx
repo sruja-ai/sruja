@@ -140,6 +140,25 @@ describe('the form of what is selected', () => {
     expect(said.match(/aria-label="Comments"/g) ?? []).toHaveLength(1)
   })
 
+  // The settings of the block's kind are what a question points at: following a single-instance
+  // warning reaches Instances without passing the links and the ownership fields (P1.3).
+  it('puts the settings of the block before the diagram it opens and who owns it', () => {
+    useUi.setState({ selected: { nodes: ['svc1'], edges: [] } })
+
+    const said = renderToStaticMarkup(<Inspector />)
+
+    const settings = said.indexOf('>Instances<')
+    const opens = said.indexOf('>Opens<')
+    const about = said.indexOf('>About<')
+    expect(settings).toBeGreaterThan(-1)
+    expect(opens).toBeGreaterThan(-1)
+    expect(about).toBeGreaterThan(-1)
+    expect(settings).toBeLessThan(opens)
+    expect(settings).toBeLessThan(about)
+    // The rename stands at the top of the form, where it stood.
+    expect(said.indexOf('>Name<')).toBeLessThan(settings)
+  })
+
   it('shows Appears in with live unsaved stand-in edits before autosave', async () => {
     const entries = new Map<string, string>()
     const storage: StorageLike = {

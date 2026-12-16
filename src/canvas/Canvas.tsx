@@ -93,6 +93,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const layerFocus = useUi((state) => state.layerFocus)
   const showRequest = useUi((state) => state.showRequest)
   const focusRequest = useUi((state) => state.focusRequest)
+  const panelOpen = useUi((state) => state.panelOpen)
   const nodesInitialized = useNodesInitialized()
   const recording = useUi((state) => state.recording)
   const viewOnly = useUi((state) => state.viewOnly)
@@ -417,7 +418,18 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   // no account of what stands at the foot, and laid the top of a tall diagram under the play pill.
   const fitOptions: FitViewOptions = presenting ? roomFor(WHOLE_VIEW) : { padding: withFootRoom(FIT_ROOM), maxZoom: 1 }
   // Kept stable across re-renders so React Flow's StoreUpdater never clobbers a queued fitView({ nodes }) call.
-  const [initialFitOptions] = useState<FitViewOptions>(() => fitOptions)
+  const [initialFitOptions, setInitialFitOptions] = useState<FitViewOptions>(() => fitOptions)
+  // The library reads these with the blocks, and honours a change of them said after: when the canvas
+  // begins or stops being shared with the floating panel, or with a talk, they are said again, and the
+  // opening fit reads the room left now. While a zoom is waiting to run — to a block asked for by a
+  // link or a search, or to blocks moved apart or dropped in — nothing is said here: the queued fit
+  // holds the options it queued with, and this would stand over them. (Skipped once, they stand
+  // until the panel or the talk changes again; a resize fits anyway.)
+  useEffect(() => {
+    const ui = useUi.getState()
+    if (ui.focusRequest !== null || ui.showRequest !== null) return
+    setInitialFitOptions(presenting ? roomFor(WHOLE_VIEW) : { padding: withFootRoom(FIT_ROOM), maxZoom: 1 })
+  }, [panelOpen, presenting])
 
   // A move of the view that has ended is kept as the diagram's view. One made by hand also ends the view following the whole
   // diagram: a drag and a turn of the wheel bring an event of their own, where a move made by code brings none. While a talk is on

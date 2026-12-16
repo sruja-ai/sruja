@@ -150,6 +150,11 @@ export type UiState = {
    * the next starts with the panel following the window again.
    */
   mapByHand: boolean
+  /**
+   * The person folded the blocks panel to its rail in a window too narrow for two panels, where the rail is for the visit
+   * alone: the next visit, and a wider window, are with the names again.
+   */
+  paletteNarrowRail: boolean
   /** Block types used lately, most recent first. */
   recent: string[]
   quickAdd: QuickAdd | null
@@ -264,6 +269,8 @@ export type UiState = {
   setContextMenu: (menu: ContextMenu | null) => void
   setSaved: (saved: SavedState) => void
   togglePaletteCompact: () => void
+  /** Folds the blocks panel to its rail for this visit, in a window too narrow for two panels. */
+  togglePaletteNarrowRail: () => void
   /** Chooses the blocks or the system map in the left panel. */
   setPaletteTab: (tab: 'blocks' | 'map') => void
   /** Marks a diagram as having been opened here. */
@@ -362,6 +369,7 @@ export const useUi = create<UiState>()((set, get) => ({
   paletteCompact: false,
   paletteNamesByHand: false,
   mapByHand: false,
+  paletteNarrowRail: false,
   recent: [],
   quickAdd: null,
   exporting: false,
@@ -450,6 +458,7 @@ export const useUi = create<UiState>()((set, get) => ({
   setContextMenu: (contextMenu) => set({ contextMenu }),
   setSaved: (saved) => set({ saved }),
   togglePaletteCompact: () => set((state) => ({ paletteCompact: !state.paletteCompact })),
+  togglePaletteNarrowRail: () => set((state) => ({ paletteNarrowRail: !state.paletteNarrowRail })),
   setPaletteTab: (paletteTab) => set({ paletteTab }),
   setSearchOpen: (searchOpen) => set((state) => ({ searchOpen: state.presenting ? false : searchOpen })),
   markSeen: (id) => set((state) => (state.seenDiagrams.includes(id) ? state : { seenDiagrams: [...state.seenDiagrams, id] })),

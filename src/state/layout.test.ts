@@ -62,16 +62,24 @@ describe('how the blocks panel shows its blocks', () => {
     expect(paletteLooks(laptop, { ...nothingSet, compact: true, namesByHand: true })).toBe('icons')
   })
 
-  it('is icons in a window too narrow for two panels, until the map is asked for there', () => {
-    expect(paletteLooks(phone, nothingSet)).toBe('icons')
-    expect(paletteLooks(phone, { ...nothingSet, panelOpen: false })).toBe('icons')
-    expect(paletteLooks(phone, { ...nothingSet, namesByHand: true })).toBe('icons')
+  // The panel is put away in such a window until the person asks for it; opened, it floats a little
+  // over the drawing, and a block has to be findable there without knowing the icons (P1.2). The
+  // names are the narrow window's own default now, so the map's ask reads against the rail's.
+  it('is with their names in a window too narrow for two panels, once the person has opened the panel', () => {
+    expect(paletteLooks(phone, nothingSet)).toBe('names')
+    expect(paletteLooks(phone, { ...nothingSet, panelOpen: false })).toBe('names')
+    // The rail stays for the person who set the panel to icons.
+    expect(paletteLooks(phone, { ...nothingSet, compact: true })).toBe('icons')
+    // The rail there is for the visit alone: folding it in a narrow window does not fold it in a
+    // wide one afterwards (the PR review).
+    expect(paletteLooks(phone, { ...nothingSet, narrowRail: true })).toBe('icons')
+    expect(paletteLooks(wide, { ...nothingSet, narrowRail: true })).toBe('names')
   })
 
-  it('is with their names in a window too narrow for two panels once the person has asked for the map there', () => {
-    // The rail's button asks for the whole map in a window that would keep it a rail: the tree is
-    // what shows then, whatever the width. In a wider window the ask says nothing.
-    expect(paletteLooks(phone, { ...nothingSet, mapByHand: true })).toBe('names')
+  it('is with the whole tree in a window too narrow for two panels once the map is asked for from the rail', () => {
+    // The rail's own button asks for the whole map in a window that would keep it a rail: the tree
+    // is what shows then, over the rail's ask. In a wider window the ask says nothing.
+    expect(paletteLooks(phone, { ...nothingSet, narrowRail: true, mapByHand: true })).toBe('names')
     expect(paletteLooks(laptop, { ...nothingSet, mapByHand: true })).toBe('icons')
     expect(paletteLooks(wide, { ...nothingSet, mapByHand: true })).toBe('names')
   })

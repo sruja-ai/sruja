@@ -123,6 +123,28 @@ describe('the top bar', () => {
       vi.unstubAllGlobals()
     }
   })
+
+  // A window too narrow for the panels has no room to say the open diagram's name twice over: the
+  // strip's last name is left to the button of the diagrams beside it, which is what opens the list.
+  it('says the open diagram once in a narrow window, keeping the way back', () => {
+    useDiagrams.setState({ id: 'd1', name: 'Payments', trail: [{ diagram: 'd0', name: 'Orders API', block: null }] })
+    vi.stubGlobal('window', { matchMedia: (query: string) => ({ matches: query === '(max-width: 899px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }) })
+    try {
+      const html = renderToStaticMarkup(<Toolbar />)
+
+      // The strip keeps the way back, and leaves out its last name, which the button beside it says.
+      const here = strip(html)
+      expect(here).toContain('Orders API')
+      expect(here).not.toContain('topbar__crumb--here')
+      expect(here).not.toContain('Payments')
+      // Nothing is left pointing at the name that is not there.
+      expect(here).not.toContain('topbar__crumb-arrow')
+      // The name is said once, by the button of the diagrams.
+      expect(html.match(/topbar__diagram-name[^>]*>Payments</g)).toHaveLength(1)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })
 
 /** The page's storage as this test keeps it: a map in place of what the browser holds, so a share can be noted in it. */
@@ -184,8 +206,11 @@ describe('the copy link under the breadcrumb', () => {
     })
     // The breadcrumb's item hands the one chosen block, and none where it would be ambiguous.
     expect(sources['./Toolbar.tsx']!).toMatch(/copyLinkToHere\(chosen\.length === 1 \? chosen\[0\] : undefined\)/)
-    // The block menu's copy-link case and the breadcrumb both reach the one handler.
-    expect(sources['../canvas/ContextMenu.tsx']!).toMatch(/case 'copy-link':\s*\n\s*if \(nodes\.length === 1 && nodes\[0\]\) void copyLinkToHere\(nodes\[0\]\)/)
+    // The menu's copy-link case and the breadcrumb both reach the one handler: from a block, with
+    // that block chosen; from the canvas, the diagram alone.
+    expect(sources['../canvas/ContextMenu.tsx']!).toMatch(
+      /case 'copy-link':\s*\n\s*if \(at\.target === 'pane'\) void copyLinkToHere\(\)\s*\n\s*else if \(nodes\.length === 1 && nodes\[0\]\) void copyLinkToHere\(nodes\[0\]\)/,
+    )
     expect(sources['../state/linkToHere.ts']!).toBeDefined()
     expect(sources['../state/linkToHere.ts']!).toMatch(/export async function copyLinkToHere\(blockId\?: string\)/)
   })

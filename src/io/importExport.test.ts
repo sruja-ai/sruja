@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { createRegistry } from '../packs/registry.ts'
 import type { PackManifest } from '../packs/types.ts'
+import { core } from '../packs/core/manifest.ts'
 import { model, node, systemRecord } from '../testing/fixtures.ts'
+import { ordersBundle } from './example.ts'
 import { bundleText, diagramFilename, importDiagram } from './importExport.ts'
+import { DEFAULT_VIEWPORT } from './storage.ts'
 import type { StoredDiagram } from './storage.ts'
 
 const privacy: PackManifest = {
@@ -223,5 +226,35 @@ describe('diagramFilename', () => {
   it('falls back to the moment it was made when the diagram has no usable name', () => {
     expect(diagramFilename(undefined, new Date(2026, 11, 4, 9, 5))).toBe('diagram-2026-12-04-0905.json')
     expect(diagramFilename('***', new Date(2026, 11, 4, 9, 5))).toBe('diagram-2026-12-04-0905.json')
+  })
+})
+
+// A file the app itself writes opens again — the round trip of the diagramming review (P2.3): the
+// example of the first visit, downloaded as a file, is one this app can open, with everything it
+// carried coming back.
+describe('a file the app itself writes opens again', () => {
+  const kept = (id: string, name: string, model: StoredDiagram['model'], parent: StoredDiagram['parent'], savedAt: number): StoredDiagram => ({
+    id,
+    name,
+    model,
+    viewport: DEFAULT_VIEWPORT,
+    savedAt,
+    systemId: '',
+    parent,
+  })
+
+  it('is the example of the first visit, whole, with the diagrams its blocks open', async () => {
+    const bundle = ordersBundle([core])
+    const text = bundleText([
+      kept(bundle.id, bundle.name, bundle.model, null, 1),
+      ...bundle.others.map((other, at) => kept(other.id, other.name, other.model, { diagramId: bundle.id, blockId: 'svc2' }, 2 + at)),
+    ])
+
+    const result = await importDiagram(text, coreOnly)
+    expect(result.ok, result.ok ? '' : result.errors.join('; ')).toBe(true)
+    if (!result.ok) return
+    // Everything came back: the main diagram's blocks and connections, and the diagram beside it.
+    expect(result.model.nodes.length).toBe(bundle.model.nodes.length)
+    expect(result.others.length).toBe(bundle.others.length)
   })
 })

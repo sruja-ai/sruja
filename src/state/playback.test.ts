@@ -546,6 +546,39 @@ describe('the scenario open in the Flows tab', () => {
   })
 })
 
+describe('a talk and the drawing it came from', () => {
+  // Drawing, reviewing and presenting are separate concerns over one drawing (the diagramming review, P1.1):
+  // a talk takes the screen, not the work — what was picked and what was open is there when it is over.
+  it('keeps the selection and the panels through a talk', async () => {
+    vi.stubGlobal('document', { fullscreenElement: undefined, documentElement: {} })
+    await useDiagram.getState().open(withFlow())
+    useUi.getState().select({ nodes: ['svc1'], edges: [] })
+    useUi.setState({ tab: 'flows', panelOpen: true })
+
+    present()
+    expect(useUi.getState().presenting).not.toBeNull()
+    // The audience is shown the drawing alone: what was picked stays, hidden while the talk is on.
+    expect(useUi.getState().selected).toEqual({ nodes: ['svc1'], edges: [] })
+
+    stopPresenting()
+    expect(useUi.getState().presenting).toBeNull()
+    expect(useUi.getState().selected).toEqual({ nodes: ['svc1'], edges: [] })
+    expect([useUi.getState().tab, useUi.getState().panelOpen]).toEqual(['flows', true])
+    vi.unstubAllGlobals()
+  })
+
+  it('counts the questions while the review is put away', async () => {
+    // A drawing with something to ask about, with the review panel put away.
+    await useDiagram.getState().open(model([node('db1', 'database')]))
+    useUi.setState({ panelOpen: false, tab: 'review' })
+
+    expect(useDiagram.getState().findings.length).toBeGreaterThan(0)
+    // A change to the drawing is asked about at once, whether or not the review is on show.
+    useDiagram.getState().updateBlock('db1', { notes: 'Reads and writes.' })
+    expect(useDiagram.getState().findings.length).toBeGreaterThan(0)
+  })
+})
+
 describe('opening a block from search or Appears in', () => {
   it('waits for another diagram to open before selecting the block and queuing focus', async () => {
     await useDiagram.getState().open(withFlow())
