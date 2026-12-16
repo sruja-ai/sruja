@@ -131,7 +131,7 @@ export function Findings() {
         <section key={pack.id} className="review__group" aria-label={pack.name}>
           <div className="review__pack">
             <h3 className="review__pack-name">{pack.name}</h3>
-            {/* Counted as the tab and the line above count: one for each block or connection question about. */}
+            {/* Counted as the tab and the line above count: one for each block or connection asked about. */}
             <span className="review__pack-count">
               {countOf(own)} {countOf(own) === 1 ? 'question' : 'questions'}
             </span>
@@ -280,7 +280,7 @@ function countBySeverity(findings: readonly Finding[]) {
 
 /**
  * What the review says with no question on show. It is not always that the blocks are not joined: a drawing can be
- * joined and question nothing, because the rules do not check everything, or it can have had every question put aside.
+ * joined and asked nothing, because the rules do not check everything, or it can have had every question put aside.
  * Saying "connect the blocks" to a joined drawing sent someone looking for a fault that was not there.
  */
 function emptyReview(model: Model, putAside: number): string {
@@ -333,7 +333,7 @@ export function FindingCard({
   const model = useDiagram((state) => state.model)
   // Why it was put aside: one reason per question, kept with the diagram and said in the design notes.
   const note = useDiagram((state) => state.model.dismissalNotes?.[questionKey(question)] ?? '')
-  // A question question of several things opens to list them. One put aside starts open, so each can be brought back.
+  // A question asked of several things opens to list them. One put aside starts open, so each can be brought back.
   const several = question.findings.length > 1
   const shown = putAside || open
   const { setDismissed, setDismissalNote, addComment, removeComment } = useDiagram.getState()
@@ -372,7 +372,7 @@ export function FindingCard({
   }
 
   return (
-    // What the card is question is what it is found by, when a badge on the canvas names it.
+    // What the card is asked is what it is found by, when a badge on the canvas names it.
     <li className={`finding is-${question.severity}${putAside ? ' is-aside' : ''}${marked ? ' is-marked' : ''}`} data-question={questionKey(question)}>
       <button
         type="button"

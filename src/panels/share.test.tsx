@@ -592,6 +592,8 @@ describe('the channels the owner tells', () => {
     expect(dialog).toMatch(/followHooks\(\(\) => addChannel\(id, hooks\.url\), settleAdded\)/)
     expect(dialog).toMatch(/followHooks\(\(\) => removeChannel\(id, n\), settleRemoved\)/)
     expect(dialog).toMatch(/followHooks\(\(\) => testChannel\(id, n\), settleTested\)/)
+    // The Add press holds the button and clears old trouble at once, before the ask goes out.
+    expect(dialog).toMatch(/adding: true/)
     // An answer that arrives after a newer ask began is out of date, whatever it says: a stale channel list
     // must never stand over what the block holds now.
     expect(dialog).toMatch(/hooksAsk\.current !== at/)
@@ -1186,6 +1188,13 @@ describe('the channel flow', () => {
     const refused = await testChannel(TEAM_ID, 1)
 
     expect(settleTested(hooks, refused).trouble).toBe('The channel did not take the message. Check the webhook URL, or make a new one.')
+  })
+
+  it('leaves no add standing where another answer came back first', () => {
+    const adding = { ...HOOKS, adding: true }
+    expect(settleTested(adding, { ok: true }).adding).toBe(false)
+    expect(settleRemoved(adding, { ok: true, list: [] }).adding).toBe(false)
+    expect(settleFetched(adding, { ok: true, list: [] }).adding).toBe(false)
   })
 
   it('takes a channel away, and brings the list back to what the service keeps now', async () => {

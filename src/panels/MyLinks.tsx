@@ -130,7 +130,19 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
   // Whether a try of the sign-in stands: while it does, the press is held, so two tries are not asked of the popup at once.
   const [trying, setTrying] = useState(false)
 
-  useEffect(() => firebaseAuth().whenChanged(setWho), [])
+  useEffect(
+    () =>
+      firebaseAuth().whenChanged((next) => {
+        setWho(next)
+        // A sign-out seen here, or one from another tab, empties the lists at once: they belong to who was in.
+        if (next === null) {
+          setRows([])
+          setWatching([])
+          setWatchSaid(null)
+        }
+      }),
+    [],
+  )
 
   // What the service says of the links this person made and watches. The lists are only shown while someone is in,
   // so a sign-out needs no reset; where the watching list says nothing, the section says what became of the ask.

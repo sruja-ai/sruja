@@ -241,7 +241,9 @@ export type HooksSettle = (now: TeamHooks, outcome: HooksOutcome) => TeamHooks
 
 /** A fresh list from the service, the field emptied either way: the block as a first look at it stands. */
 export const settleFetched: HooksSettle = (now, outcome) =>
-  outcome.ok ? { list: outcome.list ?? now.list, adding: false, url: '', trouble: null } : { list: [], adding: false, url: '', trouble: outcome.trouble }
+  outcome.ok
+    ? { list: outcome.list ?? now.list, adding: false, url: '', trouble: null }
+    : { list: [], adding: false, url: '', trouble: outcome.trouble }
 
 /** The channel joins the list the block holds now, and the field is emptied; where it came to nothing, what was pasted stays. */
 export const settleAdded: HooksSettle = (now, outcome) => {
@@ -249,12 +251,15 @@ export const settleAdded: HooksSettle = (now, outcome) => {
   return outcome.hook ? { list: [...now.list, outcome.hook], adding: false, url: '', trouble: null } : now
 }
 
-/** Only what went wrong is said; a test of a channel changes nothing else. */
-export const settleTested: HooksSettle = (now, outcome) => (outcome.ok ? { ...now, trouble: null } : { ...now, trouble: outcome.trouble })
+/** Only what went wrong is said, and an add on its way is let go: a newer answer holds the block now. */
+export const settleTested: HooksSettle = (now, outcome) => ({ ...now, adding: false, trouble: outcome.ok ? null : outcome.trouble })
 
 /** The list comes back as the service keeps it now; where it came to nothing, the block stands and the reason is said. */
-export const settleRemoved: HooksSettle = (now, outcome) =>
-  outcome.ok ? { ...now, ...(outcome.list ? { list: outcome.list } : {}), trouble: null } : { ...now, trouble: outcome.trouble }
+export const settleRemoved: HooksSettle = (now, outcome) => ({
+  ...now,
+  adding: false,
+  ...(outcome.ok ? { ...(outcome.list ? { list: outcome.list } : {}), trouble: null } : { trouble: outcome.trouble }),
+})
 
 /**
  * Brings the channels the owner's team link is told on. Asked once, where the owner's block is shown; without a

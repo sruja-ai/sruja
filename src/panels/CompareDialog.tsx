@@ -337,7 +337,7 @@ export function ComparisonResult({ mine, other, packs, otherName }: { mine: Mode
   return (
     <div className="compare__result" ref={at}>
       <ComparisonGroup title={`Settled by ${otherName}`} questions={said.settled} names={mine} empty="Nothing is settled: every question this design is asked, the other is asked too." />
-      <ComparisonGroup title="Question by both designs" questions={said.kept} names={mine} empty="The change answers none of the questions that stay." />
+      <ComparisonGroup title="Asked by both designs" questions={said.kept} names={mine} empty="The change answers none of the questions that stay." />
       <ComparisonGroup title={`Added by ${otherName}`} questions={said.added} names={other} empty="The change asks nothing new." />
     </div>
   )

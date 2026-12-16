@@ -29,7 +29,7 @@ const fourStores = () =>
   )
 const RETENTION = 'When is this data deleted, and who decides?'
 
-/** The question about the retention period, as the review groups it: one question about the stores still question about. */
+/** The question about the retention period, as the review groups it: one question about the stores still asked about. */
 const retentionAsked = () => {
   const question = groupFindings(runRules(useDiagram.getState().model, [core, healthcare]), [core, healthcare])
     .flatMap(([, own]) => own)
@@ -51,17 +51,17 @@ describe('the review', () => {
     useUi.setState({ toasts: [], reviewOpen: [], reviewFocus: null, questionTip: null })
   })
 
-  it('draws one card for a question question of four blocks, and says how many there are', () => {
+  it('draws one card for a question asked of four blocks, and says how many there are', () => {
     const html = renderToStaticMarkup(<Findings />)
 
-    // Question once, and not once for each store.
+    // Asked once, and not once for each store.
     expect(html.split(RETENTION).length - 1).toBe(1)
     expect(words(html)).toContain('4 blocks')
     // The other questions the pack asks of each store are drawn once each as well.
     expect(html.split('<li class="finding').length - 1).toBeLessThan(10)
   })
 
-  it("counts a pack's questions as the tab does, one for each block question about, however few cards they fill", () => {
+  it("counts a pack's questions as the tab does, one for each block asked about, however few cards they fill", () => {
     const question = runRules(useDiagram.getState().model, [core, healthcare]).filter((finding) => finding.packId === healthcare.id).length
     const said = words(renderToStaticMarkup(<Findings />))
 
@@ -74,7 +74,7 @@ describe('the review', () => {
     await useDiagram.getState().open(model([node('svc1', 'service'), node('db1', 'database'), node('c1', 'cache')], [edge('svc1', 'db1'), edge('svc1', 'c1')]))
     const html = renderToStaticMarkup(<Findings />)
 
-    // Question once, about both.
+    // Asked once, about both.
     expect(html.split('What happens when the downstream hangs?').length - 1).toBe(1)
     expect(words(html)).toContain('2 connections')
   })

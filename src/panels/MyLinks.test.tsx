@@ -220,6 +220,9 @@ describe('the watched links', () => {
     const [link] = Object.values(import.meta.glob<string>('./linkOpen.ts', { eager: true, query: '?raw', import: 'default' }))
 
     expect(links).toMatch(/listMyShares\(token\)[\s\S]*?listWatching\(token\)/)
+    // A sign-out seen here, or one that happened in another tab, clears the lists as who changes, so one account's
+    // rows are never shown for another while the reading is on its way.
+    expect(links).toMatch(/whenChanged\(\(next\) => \{\s*setWho\(next\)[\s\S]*?setRows\(\[\]\)/)
     expect(link).toMatch(/openShared\(\{ id: one\.id, key: null \}/)
   })
 

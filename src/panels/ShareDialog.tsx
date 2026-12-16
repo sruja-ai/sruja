@@ -633,7 +633,11 @@ function ShareForm() {
     addHook: () => {
       const id = teamId.current
       const hooks = sheet.hooks
-      if (hooks && id !== null) followHooks(() => addChannel(id, hooks.url), settleAdded)
+      if (hooks && id !== null) {
+        // The button is held and the last trouble cleared at once, so the press is felt while the ask is on its way.
+        setSheet((current) => (current.hooks ? { ...current, hooks: { ...current.hooks, adding: true, trouble: null } } : current))
+        followHooks(() => addChannel(id, hooks.url), settleAdded)
+      }
     },
     removeHook: (n) => {
       const id = teamId.current
