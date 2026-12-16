@@ -511,11 +511,12 @@ async function run() {
   } finally {
     await browser.close()
     if (home !== null) {
+      // The helper of the browser's can be a breath behind it; the folder goes when it can.
       try {
         await rm(home, { recursive: true, force: true })
       } catch {
         await new Promise((settled) => setTimeout(settled, 250))
-        await rm(home, { recursive: true, force: true })
+        await rm(home, { recursive: true, force: true }).catch(() => undefined)
       }
     }
   }
