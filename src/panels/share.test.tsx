@@ -596,9 +596,9 @@ describe('the channels the owner tells', () => {
     expect(dialog).toMatch(/onClick=\{actions\.addHook\}/)
     expect(dialog).toMatch(/followHooks\('load', \(\) => loadTeamHooks\(origin\.share\)\)/)
     expect(dialog).toMatch(/followHooks\('load', \(\) => loadTeamHooks\(id\)\)/)
-    expect(dialog).toMatch(/followHooks\('add', \(\) => addChannel\(id, hooks\.url\)\)/)
-    expect(dialog).toMatch(/followHooks\('remove', \(\) => removeChannel\(id, n\), n\)/)
-    expect(dialog).toMatch(/followHooks\('test', \(\) => testChannel\(id, n\), n\)/)
+    expect(dialog).toMatch(/followHooks\('add', \(\) => addChannel\(id, hooks\.url\), \{ sentUrl: hooks\.url \}\)/)
+    expect(dialog).toMatch(/followHooks\('remove', \(\) => removeChannel\(id, n\), \{ n \}\)/)
+    expect(dialog).toMatch(/followHooks\('test', \(\) => testChannel\(id, n\), \{ n \}\)/)
     // The Add press holds the button and clears old trouble at once, before the ask goes out.
     expect(dialog).toMatch(/adding: true/)
   })
@@ -1130,7 +1130,7 @@ describe('the channel flow', () => {
     expect(sent.url).toBe(FIELD_URL)
     expect(sent.auth).toBe('Bearer a-token')
     // What the sheet would show: the channel joined the list it holds now, the field is cleared, nothing is said.
-    const shown = hooksFlow().settle({ ...EMPTY, url: FIELD_URL }, 'add', outcome)
+    const shown = hooksFlow().settle({ ...EMPTY, url: FIELD_URL }, 'add', outcome, { sentUrl: FIELD_URL })
     expect(shown.adding).toBe(false)
     expect(shown.url).toBe('')
     expect(shown.list).toEqual([{ n: 3, host: 'hooks.slack.com', last4: 'wxyz', failures: 0, disabled: false }])
@@ -1142,7 +1142,7 @@ describe('the channel flow', () => {
 
     const outcome = await addChannel(TEAM_ID, 'https://evil.example/webhook')
 
-    const shown = hooksFlow().settle({ ...EMPTY, url: 'https://evil.example/webhook' }, 'add', outcome)
+    const shown = hooksFlow().settle({ ...EMPTY, url: 'https://evil.example/webhook' }, 'add', outcome, { sentUrl: 'https://evil.example/webhook' })
     expect(shown.adding).toBe(false)
     expect(shown.url).toBe('https://evil.example/webhook')
     expect(shown.trouble).toBe('That is not a webhooks address Sruja may send to. Use the channel\'s own incoming webhook URL.')
@@ -1188,7 +1188,7 @@ describe('the channel flow', () => {
 
     const outcome = await addChannel(TEAM_ID, FIELD_URL)
 
-    const shown = hooksFlow().settle({ ...EMPTY, url: FIELD_URL }, 'add', outcome)
+    const shown = hooksFlow().settle({ ...EMPTY, url: FIELD_URL }, 'add', outcome, { sentUrl: FIELD_URL })
     expect(shown.adding).toBe(false)
     expect(shown.url).toBe(FIELD_URL)
     expect(shown.trouble).toBe('Sign in with a Google Workspace account to make a team link.')
@@ -1251,6 +1251,22 @@ describe('the channel flow', () => {
     expect(settled.adding).toBe(false)
   })
 
+  it('keeps a newer URL typed while an add was on its way, and clears the field it sent', async () => {
+    const flow = hooksFlow()
+    const add = deferred<HooksOutcome>()
+    const sent = { ...EMPTY, url: FIELD_URL, adding: true }
+
+    // The person edits the field to a second address before the first add answers.
+    const edited = { ...sent, url: 'https://hooks.slack.com/services/T0000/B0000/other' }
+    add.resolve({ ok: true, hook: HOOK })
+    const settledAdd = flow.settle(edited, 'add', await add.promise, { sentUrl: FIELD_URL })
+    expect(settledAdd.url).toBe('https://hooks.slack.com/services/T0000/B0000/other')
+
+    // Where the field still holds what was sent, the add clears it.
+    const settledSent = flow.settle(sent, 'add', { ok: true, hook: HOOK }, { sentUrl: FIELD_URL })
+    expect(settledSent.url).toBe('')
+  })
+
   it('applies two adds in flight at once, neither lost', () => {
     const flow = hooksFlow()
     const first = flow.settle({ ...EMPTY, adding: true }, 'add', { ok: true, hook: { ...HOOK, n: 1 } })
@@ -1265,7 +1281,7 @@ describe('the channel flow', () => {
     const block = { ...HOOKS, list: [{ ...HOOK, n: 1 }, { ...HOOK, n: 2 }] }
 
     gone.resolve({ ok: true })
-    const settled = flow.settle(block, 'remove', await gone.promise, 1)
+    const settled = flow.settle(block, 'remove', await gone.promise, { n: 1 })
 
     expect(settled.list).toEqual([{ ...HOOK, n: 2 }])
     expect(settled.trouble).toBeNull()
@@ -1297,7 +1313,7 @@ describe('the channel flow', () => {
     const outcome = await removeChannel(TEAM_ID, 1)
 
     expect(asks).toHaveLength(1)
-    const shown = hooksFlow().settle(hooks, 'remove', outcome, 1)
+    const shown = hooksFlow().settle(hooks, 'remove', outcome, { n: 1 })
     expect(shown.list).toEqual([rest])
     expect(shown.trouble).toBeNull()
   })

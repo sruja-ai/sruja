@@ -402,11 +402,11 @@ function ShareForm() {
   const diagram = useRef(useDiagrams.getState().id)
 
   const followHooks = useCallback(
-    (op: HooksOp, ask: () => Promise<HooksOutcome>, n?: number) => {
+    (op: HooksOp, ask: () => Promise<HooksOutcome>, options?: { n?: number; sentUrl?: string }) => {
       const at = op === 'load' ? hooks.beginLoad() : undefined
       void ask().then((outcome) => {
         if (at !== undefined && !hooks.loadIsCurrent(at)) return
-        setSheet((current) => (current.hooks ? { ...current, hooks: hooks.settle(current.hooks, op, outcome, n) } : current))
+        setSheet((current) => (current.hooks ? { ...current, hooks: hooks.settle(current.hooks, op, outcome, options) } : current))
       })
     },
     [hooks],
@@ -637,16 +637,16 @@ function ShareForm() {
       if (hooks && id !== null) {
         // Hold the button and clear the last error while the request runs.
         setSheet((current) => (current.hooks ? { ...current, hooks: { ...current.hooks, adding: true, trouble: null } } : current))
-        followHooks('add', () => addChannel(id, hooks.url))
+        followHooks('add', () => addChannel(id, hooks.url), { sentUrl: hooks.url })
       }
     },
     removeHook: (n) => {
       const id = teamId.current
-      if (sheet.hooks && id !== null) followHooks('remove', () => removeChannel(id, n), n)
+      if (sheet.hooks && id !== null) followHooks('remove', () => removeChannel(id, n), { n })
     },
     testHook: (n) => {
       const id = teamId.current
-      if (sheet.hooks && id !== null) followHooks('test', () => testChannel(id, n), n)
+      if (sheet.hooks && id !== null) followHooks('test', () => testChannel(id, n), { n })
     },
     copy: () => void copy(),
     askToStop: () => setSheet((sheet) => ({ ...sheet, stopping: true, trouble: null })),
