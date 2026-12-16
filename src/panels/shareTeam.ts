@@ -279,10 +279,17 @@ export function hooksFlow() {
           const merged = [...fetched, ...added.filter((hook) => !fetched.some((one) => one.n === hook.n))]
           return { ...now, list: merged, trouble: null }
         }
-        case 'add':
-          return outcome.ok && outcome.hook
-            ? { ...now, list: [...now.list, outcome.hook], url: options?.sentUrl !== undefined && now.url === options.sentUrl ? '' : now.url, adding: false, trouble: null }
-            : { ...now, adding: false, trouble: outcome.ok ? now.trouble : outcome.trouble }
+        case 'add': {
+          if (!outcome.ok) return { ...now, adding: false, trouble: outcome.trouble }
+          if (!outcome.hook) return { ...now, adding: false, trouble: now.trouble }
+          // A load that answered first can already carry the channel this add created; add it only if absent.
+          const hook = outcome.hook
+          const known = now.list.some((one) => one.n === hook.n)
+          const url = options?.sentUrl !== undefined && now.url === options.sentUrl ? '' : now.url
+          return known
+            ? { ...now, url, adding: false, trouble: null }
+            : { ...now, list: [...now.list, hook], url, adding: false, trouble: null }
+        }
         case 'test':
           return { ...now, trouble: outcome.ok ? null : outcome.trouble }
         case 'remove':
