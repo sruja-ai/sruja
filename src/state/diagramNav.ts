@@ -96,10 +96,11 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
       return
     }
     if (target.id === ctx.current().id) {
-      // A restore that names the diagram already on screen moves only the view, as a structural
-      // step's does when the diagram that opened stayed open. One that stands in the place of the
-      // current entry still writes itself there: the browser put a stale address back with the
-      // pop, and this is what stands the survivor's own in its place.
+      // A restore that names the diagram already on screen moves only the view and the way to it,
+      // as a structural step's does when the diagram that opened stayed open. One that stands in
+      // the place of the current entry still writes itself there: the browser put a stale address
+      // back with the pop, and this is what stands the survivor's own in its place.
+      useDiagrams.setState({ trail })
       if (options?.viewport !== undefined) useDiagrams.setState({ viewport: options.viewport })
       if (options?.history === 'replace') remember({ id: target.id, trail, pick: pick ?? null, systemId: target.systemId }, true)
       return

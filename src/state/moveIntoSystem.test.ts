@@ -1,11 +1,11 @@
-import { beforeEach, describe, expect, it } from 'vitest'
-import { core } from '../packs/core/manifest.ts'
+import { describe, expect, it } from 'vitest'
 import { treeProblems } from '../io/systems.ts'
 import { createDiagramsState, useDiagramStorage, useDiagrams } from './diagrams.ts'
 import { useDiagram } from './store.ts'
+import { stepBack, stepForward } from './structural.ts'
 import { moveIntoSystem } from './diagrams.ts'
 import { useUi } from './ui.ts'
-import { model, node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
+import { node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
 import { saveSaved } from '../io/storage.ts'
 import type { Saved, StorageLike, StoredDiagram } from '../io/storage.ts'
 
@@ -131,5 +131,92 @@ describe('the move of a diagram into a system', () => {
     expect(published.find((one) => one.id === 'chat-root')?.name).toBe('Chat overview')
     expect(JSON.parse(entries.get('sruja') ?? '{}').diagrams.find((one: { id: string }) => one.id === 'chat-root').systemId).toBe('sys-pay')
     expect(refusedListing).toBeDefined()
+  })
+})
+
+/*
+ * One move, one step that can be taken back (the systems change, phase 5B): what the tree was and
+ * what it is, both systems, and where the visitor stood — so undo and redo carry a move across
+ * systems whole, and the way back to it is the tree's own, read from the parents that now stand.
+ */
+describe('the step a move leaves behind', () => {
+  it('repairs a last-opened pointer that named the system the move emptied', () => {
+    const alone = stored('lonely', 'Lonely', [node('x', 'service')], { systemId: 'sys-lone' })
+    const saved = { ...savedOf([alone, ...payments()], {
+      'sys-lone': systemRecord('sys-lone', 'Lonely', 'lonely'),
+      'sys-pay': systemRecord('sys-pay', 'Payments', 'pay-root'),
+    }), lastOpenedSystemId: 'sys-lone' }
+    const made = moveIntoSystem(saved, 'lonely', 'pay-root', 'block-api')
+    if ('refuse' in made) throw new Error(`the move was refused: ${made.refuse}`)
+    expect(made.saved.lastOpenedSystemId).toBeUndefined()
+  })
+
+  it('says the way to a diagram of the moved tree from its new parents', async () => {
+    const diagrams = [...payments(), ...standalone()]
+    const entries = new Map<string, string>()
+    const backing: StorageLike = {
+      getItem: (key) => entries.get(key) ?? null,
+      setItem: (key, value) => void entries.set(key, value),
+      removeItem: (key) => void entries.delete(key),
+    }
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagramStorage(backing)
+    const saved = savedOf(diagrams, {
+      'sys-pay': systemRecord('sys-pay', 'Payments', 'pay-root'),
+      'sys-chat': systemRecord('sys-chat', 'Chat', 'chat-root'),
+    })
+    saveSaved(saved, backing)
+    const listing = saved.diagrams.map(({ id, name, savedAt }) => ({ id, name, savedAt }))
+    useDiagrams.setState({ listing, id: 'chat-in', name: 'Chat, inside' })
+    await useDiagram.getState().open(diagrams.find((diagram) => diagram.id === 'chat-in')!.model)
+
+    await useDiagrams.getState().setChildBlock('chat-root', 'pay-root', 'block-api')
+
+    // The way to the diagram on screen is the tree's: Payments overview, then the Chat that hangs
+    // from it, by the blocks that lead there.
+    expect(useDiagrams.getState().trail).toEqual([
+      { diagram: 'pay-root', name: 'Payments overview', block: 'block-api' },
+      { diagram: 'chat-root', name: 'Chat overview', block: 'chat-db' },
+    ])
+  })
+
+  it('leaves one step that undo and redo carry across the systems whole', async () => {
+    const diagrams = [...payments(), ...standalone()]
+    const entries = new Map<string, string>()
+    const backing: StorageLike = {
+      getItem: (key) => entries.get(key) ?? null,
+      setItem: (key, value) => void entries.set(key, value),
+      removeItem: (key) => void entries.delete(key),
+    }
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagramStorage(backing)
+    const saved = savedOf(diagrams, {
+      'sys-pay': systemRecord('sys-pay', 'Payments', 'pay-root'),
+      'sys-chat': systemRecord('sys-chat', 'Chat', 'chat-root'),
+    })
+    saveSaved(saved, backing)
+    const listing = saved.diagrams.map(({ id, name, savedAt }) => ({ id, name, savedAt }))
+    useDiagrams.setState({ listing, id: 'chat-root', name: 'Chat overview' })
+    await useDiagram.getState().open(diagrams.find((diagram) => diagram.id === 'chat-root')!.model)
+
+    await useDiagrams.getState().setChildBlock('chat-root', 'pay-root', 'block-api')
+    expect(JSON.parse(entries.get('sruja') ?? '{}').systems['sys-chat']).toBeUndefined()
+
+    // Taken back: the tree stands where it stood, in the system it stood in, and the way to the
+    // diagram on screen is the way it was.
+    expect(await stepBack()).toBe(true)
+    const taken = JSON.parse(entries.get('sruja') ?? '{}')
+    expect(taken.systems['sys-chat']).toBeDefined()
+    expect(taken.diagrams.find((one: { id: string }) => one.id === 'chat-root').systemId).toBe('sys-chat')
+    expect(useDiagrams.getState().trail).toEqual([])
+
+    // Done again: the move stands once more.
+    expect(await stepForward()).toBe(true)
+    const done = JSON.parse(entries.get('sruja') ?? '{}')
+    expect(done.systems['sys-chat']).toBeUndefined()
+    expect(done.diagrams.find((one: { id: string }) => one.id === 'chat-root').systemId).toBe('sys-pay')
+    expect(useDiagrams.getState().trail).toEqual([
+      { diagram: 'pay-root', name: 'Payments overview', block: 'block-api' },
+    ])
   })
 })

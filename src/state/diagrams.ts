@@ -163,7 +163,7 @@ export type DiagramsState = Start & {
    * and the system it stood at the top of alone, if it was one, goes. The change is refused if it
    * would leave a tree that does not stand.
    */
-  setChildBlock: (childId: string, parentDiagramId: string, blockId: string) => void
+  setChildBlock: (childId: string, parentDiagramId: string, blockId: string) => Promise<void>
   /**
    * The one way in: opens the diagram that is the inside of the block, and makes it when there is
    * none yet — named after the block, the frame alone on the canvas. The making, the mark on the
@@ -301,7 +301,10 @@ export function moveIntoSystem(
     if (diagram.id === child.id) return { ...diagram, systemId: parent.systemId, parent: { diagramId: parentDiagramId, blockId }, ...(names.get(diagram.id) !== undefined ? { name: names.get(diagram.id)! } : {}) }
     return { ...diagram, systemId: parent.systemId, ...(names.get(diagram.id) !== undefined ? { name: names.get(diagram.id)! } : {}) }
   })
-  return { saved: { ...saved, systems, diagrams }, movedIds: moving, removedSystemId }
+  const next: Saved = { ...saved, systems, diagrams }
+  // A last-opened pointer that named the system the move emptied names nothing now; it goes.
+  if (next.lastOpenedSystemId !== undefined && next.systems[next.lastOpenedSystemId] === undefined) delete next.lastOpenedSystemId
+  return { saved: next, movedIds: moving, removedSystemId }
 }
 
 /** Every diagram kept in this browser, for the map and the diagrams list. */
@@ -1069,7 +1072,7 @@ export function createDiagramsState(): DiagramsState {
       await show(made.diagram.model, made.diagram, made.saved, { history: 'push' })
     },
 
-    setChildBlock: (childId, parentDiagramId, blockId) => {
+    setChildBlock: async (childId, parentDiagramId, blockId) => {
       const said: Record<MoveRefusal, string> = {
         'missing-diagram': 'That diagram is not kept in this browser, so it was not moved.',
         'missing-block': 'That block is not in the diagram it was named in, so nothing was moved.',
@@ -1084,15 +1087,38 @@ export function createDiagramsState(): DiagramsState {
         useUi.getState().toast('error', said[preview.refuse])
         return
       }
-      const made = moveIntoSystem(settled(), childId, parentDiagramId, blockId)
+      const before = settled()
+      const made = moveIntoSystem(before, childId, parentDiagramId, blockId)
       if ('refuse' in made) {
         useUi.getState().toast('error', said[made.refuse])
         return
       }
       // Kept first: a keeper that refuses leaves the list on the page exactly as it was, so the page
-      // never says a move that is not in the browser.
+      // never says a move that is not in the browser. The way to the diagram on screen is the tree's.
       const trail = stopsTo(current().id, made.saved.diagrams)
       if (!current().applySaved({ ...made.saved, trail })) return
+      // One step that can be taken back: every diagram of the moved tree from where it stood to
+      // where it stands, both systems, and where the visitor stood.
+      const openId = current().id
+      pushStep({
+        label: `move into system: "${made.saved.diagrams.find((diagram) => diagram.id === parentDiagramId)?.name ?? parentDiagramId}"`,
+        diagrams: made.movedIds.map((id) => ({
+          id,
+          before: before.diagrams.find((one) => one.id === id) ?? null,
+          after: made.saved.diagrams.find((one) => one.id === id) ?? null,
+        })),
+        systemsBefore: before.systems,
+        systemsAfter: made.saved.systems,
+        openBefore: { id: openId, trail: current().trail, viewport: current().viewport },
+        openAfter: { id: openId, trail, viewport: current().viewport },
+      })
+      // The address names the system the diagram stands in now: stood in the place of the old one,
+      // never pushed — the move was no move of the person's own.
+      const landed = made.saved.diagrams.find((diagram) => diagram.id === openId)
+      const systemChanged = landed !== undefined && landed.systemId !== before.diagrams.find((one) => one.id === openId)?.systemId
+      if (landed !== undefined && systemChanged) {
+        await show(useDiagram.getState().model, landed, { ...made.saved, trail }, { history: 'replace' })
+      }
     },
 
     zoomIn: async (blockId) => {
