@@ -75,7 +75,7 @@ Ten rows for the first ten minutes: draw something, and read what the review ask
 | Start from an example | On a first visit with no saved diagram, the order example opens on the Review tab with a dismissible bar of four tips and a **Start from a blank canvas** button. Examples are also in the **Library** (the diagram's name at the top) or on an empty canvas: the order example, and the sample diagram of each pack that has one. Each opens as a new diagram, or takes the place of an empty, unnamed one. |
 | Undo, redo | Ctrl/Cmd+Z; Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y. |
 | Delete | Select, then press Delete or Backspace. |
-| Find a key | Press `?`, or choose Keyboard shortcuts under **More** (top right). A letter on its own always searches for a block; a tool is chosen with Shift and a letter. The tools have no buttons: the status line says their keys while nothing else is being done. |
+| Find a key | Press `?`, or choose Keyboard shortcuts under **More** (top right), under Learn. A letter on its own always searches for a block; a tool is chosen with Shift and a letter. The tools have no buttons: the status line says their keys while nothing else is being done. |
 
 ## Everything you can do
 
@@ -125,7 +125,7 @@ Ten rows for the first ten minutes: draw something, and read what the review ask
 | Navigate the whole system | Open the **Map** tab (`Shift+M`) in the left panel to see the system as a tree, filter by owner, or spot diagrams unchecked for 90+ days in amber. Press `Ctrl/Cmd+K` to search blocks across every diagram, use the browser's Back/Forward (`Alt+←/→`) or `Shift+U` to move between levels, rest on a marker to peek beneath, or choose **Copy link to here** from a block's right-click menu. |
 | Record ownership and operational links | Select any block and open **About** in the inspector for Owner, Repository, Docs, API, Dashboard and Runbook. Empty fields store nothing, links open in a new tab, and none appear in exported pictures. Switch on "Who owns this service?" under **Packs** if you want the review to ask about missing owners. |
 | Mark a diagram as checked | In the inspector, with nothing selected, press **Mark as checked** to record who checked the diagram and when. |
-| Compare or start from what is deployed | Choose **More → Advanced → Compare with what is deployed…** (or the **From deployed file** tab in **Describe a system**) and pick a `docker-compose.yml`, Kubernetes manifest, or `terraform show -json` file. Everything is read in the browser and nothing changes until you accept a difference. |
+| Compare or start from what is deployed | Choose **More → Compare with what is deployed…** (or the **From deployed file** tab in **Describe a system**) and pick a `docker-compose.yml`, Kubernetes manifest, or `terraform show -json` file. Everything is read in the browser and nothing changes until you accept a difference. |
 | Use the layers a pack brings | Layers offers them in one click while that pack is on and the diagram lacks them, such as "Add 6 layers from GCP data lake". |
 
 Everything is saved in the browser as you work. A reload brings back the open diagram, its view, the

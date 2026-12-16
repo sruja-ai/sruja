@@ -70,42 +70,29 @@ function MoreRows() {
     file,
     hasDriveProvider: availableProviders().some((provider) => provider.id === 'drive'),
   })
-  // The advanced rows start put away, and stay as they are while the sheet is open.
-  const [advancedOpen, setAdvancedOpen] = useState(false)
+  // The rows of the sheet: four headings, with the view's choices folded until they are wanted.
+  const [folded, setFolded] = useState<string | null>('View')
 
   return (
     <>
       <h2 className="popover__title">More</h2>
-      {sections.map((section) =>
-        section.advanced ? (
-          <section key={section.title ?? 'actions'} aria-label={section.title}>
-            <button
-              type="button"
-              className="more__advanced"
-              aria-expanded={advancedOpen}
-              onClick={() => setAdvancedOpen((open) => !open)}
-            >
-              {section.title}
-            </button>
-            {advancedOpen && (
-              <ul className="more" aria-label={section.title}>
-                {section.items.map((item) => (
-                  <li key={item.action}>
-                    <button type="button" className="more__row" onClick={() => carryOut(item.action)}>
-                      <span className="more__text">
-                        <span className="menu__label">{item.label}</span>
-                        {item.hint && <span className="menu__hint">{item.hint}</span>}
-                      </span>
-                      {item.shortcut && <Keys shortcut={item.shortcut} />}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        ) : (
-          <section key={section.title ?? 'actions'} aria-label={section.title}>
-            {section.title && <h3 className="help__heading">{section.title}</h3>}
+      {sections.map((section) => (
+        <section key={section.title ?? 'actions'} aria-label={section.title}>
+          {section.title && (
+            section.fold ? (
+              <button
+                type="button"
+                className="form-section__fold"
+                aria-expanded={folded !== section.title}
+                onClick={() => setFolded((current) => (current === section.title ? null : section.title ?? null))}
+              >
+                {section.title}
+              </button>
+            ) : (
+              <h3 className="help__heading">{section.title}</h3>
+            )
+          )}
+          {(!section.fold || folded !== section.title) && (
             <ul className={section.choices ? 'menu' : 'more'} role={section.choices ? 'radiogroup' : undefined} aria-label={section.title}>
               {section.items.map((item) => (
                 <li key={item.action}>
@@ -117,12 +104,7 @@ function MoreRows() {
                     onClick={() => carryOut(item.action)}
                   >
                     <span className="more__text">
-                      <span className="menu__label">
-                        {item.label}
-                        {item.count !== undefined && item.count > 0 && (
-                          <span className="share__badge share__badge--team">{item.count}</span>
-                        )}
-                      </span>
+                      <span className="menu__label">{item.label}</span>
                       {item.hint && <span className="menu__hint">{item.hint}</span>}
                     </span>
                     {item.shortcut && <Keys shortcut={item.shortcut} />}
@@ -130,9 +112,9 @@ function MoreRows() {
                 </li>
               ))}
             </ul>
-          </section>
-        ),
-      )}
+          )}
+        </section>
+      ))}
     </>
   )
 }

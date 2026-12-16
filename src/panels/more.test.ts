@@ -15,19 +15,17 @@ const items = (view: MoreView) => moreItems(view).flatMap((section) => section.i
 describe('what the More sheet offers', () => {
   it('holds everything that was taken off the top bar', () => {
     expect(labels(moreItems(everything))).toEqual([
-      'Describe a system',
       'Download',
       'Save to Google Drive…',
       'Export',
+      'Describe a system',
       'Tidy diagram',
-      'Select everything',
-      'Keyboard shortcuts',
-      // The four that not everyone needs stand under Advanced, and are still offered.
       'Compare designs',
       'Compare with what is deployed…',
-      'Custom blocks',
       'Check against a policy',
+      'Custom blocks',
       'Challenges',
+      'Keyboard shortcuts',
       'Match the computer',
       'Light',
       'Dark',
@@ -39,20 +37,22 @@ describe('what the More sheet offers', () => {
     ])
   })
 
-  it('stands the four that not everyone needs apart, under a heading of their own', () => {
+  it('stands under four short headings, and folds the view\u2019s choices', () => {
     const sections = moreItems(everything)
 
-    expect(sections.map((section) => section.title)).toEqual([undefined, 'Advanced', 'Theme', 'Show and hide'])
-    expect(labels([sections[0]!])).toEqual(['Describe a system', 'Download', 'Save to Google Drive…', 'Export', 'Tidy diagram', 'Select everything', 'Keyboard shortcuts'])
-    // The sheet starts with the advanced rows put away, so it says so.
-    expect(sections[1]!.advanced).toBe(true)
-    expect(labels([sections[1]!])).toEqual(['Compare designs', 'Compare with what is deployed…', 'Custom blocks', 'Check against a policy', 'Challenges'])
+    expect(sections.map((section) => section.title)).toEqual(['File', 'Tools', 'Learn', 'View', undefined])
+    expect(labels([sections[0]!])).toEqual(['Download', 'Save to Google Drive…', 'Export'])
+    expect(labels([sections[1]!])).toEqual(['Describe a system', 'Tidy diagram', 'Compare designs', 'Compare with what is deployed…', 'Check against a policy', 'Custom blocks'])
+    expect(labels([sections[2]!])).toEqual(['Challenges', 'Keyboard shortcuts'])
+    // The view's choices fold, so the menu is short until they are wanted.
+    expect(sections[3]!.fold).toBe(true)
+    expect(sections[4]!.title).toBeUndefined()
   })
 
   it('leaves nothing out: every action of the sheet is still on it', () => {
     const actions = moreItems(everything).flatMap((section) => section.items.map((item) => item.action))
 
-    for (const action of ['describe', 'download', 'save-drive', 'export', 'tidy', 'select-all', 'help', 'compare', 'custom-blocks', 'policy', 'challenges', 'theme:light', 'toggle-mini-map'] as const) {
+    for (const action of ['describe', 'download', 'save-drive', 'export', 'tidy', 'help', 'compare', 'custom-blocks', 'policy', 'challenges', 'theme:light', 'toggle-mini-map'] as const) {
       expect(actions).toContain(action)
     }
   })
@@ -76,7 +76,7 @@ describe('what the More sheet offers', () => {
   it('says which theme is in use, and gives the keys where there are any', () => {
     expect(items(everything).filter((item) => item.chosen).map((item) => item.label)).toEqual(['Match the computer'])
     expect(items({ ...everything, theme: 'projector' }).filter((item) => item.chosen).map((item) => item.label)).toEqual(['Projector'])
-    expect(items(everything).filter((item) => item.shortcut !== undefined).map((item) => item.label)).toEqual(['Download', 'Select everything', 'Keyboard shortcuts'])
+    expect(items(everything).filter((item) => item.shortcut !== undefined).map((item) => item.label)).toEqual(['Download', 'Keyboard shortcuts'])
   })
 
   it('says a challenge is finished by its goals, and not by a review gone silent', () => {
@@ -197,14 +197,6 @@ describe('doing what a row of the More sheet says', () => {
     carryOut(row('export').action)
 
     expect(useUi.getState().exporting).toBe(true)
-    expect(useUi.getState().morePage).toBeNull()
-  })
-
-  it('selects every block and connection, and leaves the open tab alone', () => {
-    carryOut(row('select-all').action)
-
-    expect(useUi.getState().selected).toEqual({ nodes: ['svc1', 'db1'], edges: ['e1'] })
-    expect(useUi.getState().tab).toBe('flows')
     expect(useUi.getState().morePage).toBeNull()
   })
 
