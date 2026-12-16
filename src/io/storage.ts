@@ -434,7 +434,16 @@ export function readStorage(storage: () => StorageLike): StorageLike | null {
  * empty and takes nothing: the app starts fresh, and says that it cannot save.
  */
 export function pageStorage(): StorageLike {
-  return readStorage(() => localStorage) ?? NO_STORAGE
+  const browser = readStorage(() => localStorage)
+  if (browser === null) return NO_STORAGE
+  // The browser's own storage can say what it holds, though not by a method named keys: the stored
+  // items are its own enumerable properties, so they are enumerated for the letting-go of backups.
+  return {
+    getItem: (key) => browser.getItem(key),
+    setItem: (key, value) => browser.setItem(key, value),
+    removeItem: (key) => browser.removeItem(key),
+    keys: () => (browser == null ? [] : Object.keys(browser)),
+  }
 }
 
 /**

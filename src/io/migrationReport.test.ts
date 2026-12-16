@@ -15,6 +15,7 @@ const store = (): StorageLike => {
     getItem: (key) => entries.get(key) ?? null,
     setItem: (key, value) => void entries.set(key, value),
     removeItem: (key) => void entries.delete(key),
+    keys: () => [...entries.keys()],
   }
 }
 
@@ -50,4 +51,18 @@ it('on Done, takes the flag and the backup of that very moment, and only that', 
   expect(backing.getItem(MIGRATED_FLAG)).toBeNull()
   expect(backing.getItem('sruja.backup.2.1234')).toBeNull()
   expect(backing.getItem('sruja.backup.2.9999')).toBe('an unrelated backup')
+})
+
+it('on the next visit, backups past their thirty days are let go', async () => {
+  const { restore } = await import('./startup.ts')
+  const backing = store()
+  const stale = Date.now() - 31 * 24 * 60 * 60 * 1000
+  const fresh = Date.now()
+  backing.setItem('sruja.backup.2.' + stale, 'a backup well past its month')
+  backing.setItem('sruja.backup.2.' + fresh, 'a fresh backup')
+
+  await restore(backing)
+
+  expect(backing.getItem('sruja.backup.2.' + stale)).toBeNull()
+  expect(backing.getItem('sruja.backup.2.' + fresh)).toBe('a fresh backup')
 })
