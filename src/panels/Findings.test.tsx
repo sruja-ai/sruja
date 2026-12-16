@@ -12,6 +12,7 @@ import { summariesOf } from '../io/diagrams.ts'
 import { saveSaved } from '../io/storage.ts'
 import type { StoredDiagram, SystemRecord } from '../io/storage.ts'
 import { createDiagramsState, useDiagramStorage, useDiagrams } from '../state/diagrams.ts'
+import { reviewQuestionKey, systemReviewOf } from '../io/systemReview.ts'
 import type { StorageLike } from '../io/storage.ts'
 
 // The review moves the view to what a card is about. Nothing here has a view to move.
@@ -399,8 +400,8 @@ describe('the review of the whole system', () => {
   /** The browser's storage the diagrams are kept in, filled anew for each test. */
   let backing: StorageLike
 
-  /** The stores set to the fixture, with the root on screen. The storage stand-in is installed by the test's own beginning. */
-  const openRootOf = async (diagrams: StoredDiagram[]) => {
+  /** The stores set to the fixture, with the named diagram on screen. The storage stand-in is installed by the test's own beginning. */
+  const openRootOf = async (diagrams: StoredDiagram[], onScreen = diagrams[0]!.id) => {
     const entries = new Map<string, string>()
     backing = {
       getItem: (key: string) => entries.get(key) ?? null,
@@ -414,11 +415,11 @@ describe('the review of the whole system', () => {
       if (diagram.parent !== null || systems[diagram.systemId] !== undefined) continue
       systems[diagram.systemId] = systemRecord(diagram.systemId, diagram.name, diagram.id)
     }
-    const saved = savedWith(diagrams, { open: 'root', systems })
+    const saved = savedWith(diagrams, { open: onScreen, systems })
     saveSaved(saved, backing)
     const listing = summariesOf(saved)
-    useDiagrams.setState({ listing, id: 'root', name: 'Payments overview' })
-    await useDiagram.getState().open(diagrams[0]!.model)
+    useDiagrams.setState({ listing, id: onScreen, name: diagrams.find((diagram) => diagram.id === onScreen)?.name ?? '' })
+    await useDiagram.getState().open(diagrams.find((diagram) => diagram.id === onScreen)!.model)
     useUi.setState({ toasts: [], reviewOpen: [], reviewFocus: null, questionTip: null, reviewScope: 'diagram' })
   }
 
@@ -505,6 +506,44 @@ describe('the review of the whole system', () => {
     // The whole system lists the child's questions itself; pointing at them again would say it twice.
     useUi.setState({ reviewScope: 'system' })
     expect(words(renderToStaticMarkup(<Findings />))).not.toContain('Payment API has')
+  })
+
+  it('marks the row a canvas badge stands for, as a card is marked', async () => {
+    useUi.setState({ reviewScope: 'system' })
+    const review = systemReviewOf(await twoSystems(), 'root')
+    const key = questionKey(review.diagrams[0]!.questions[0]!)
+    useUi.setState({ reviewFocus: { target: 'lb', keys: [key], byKeys: false, at: Date.now() } })
+
+    const html = renderToStaticMarkup(<Findings />)
+    expect(html).toContain('is-marked')
+    expect(html).toContain(`data-question="root::${key}"`)
+  })
+
+  it('opens a question about several things to its blocks, each leading to its own place', async () => {
+    // Two unproven connections: the rules ask one question of both, the way they do of several things.
+    const pair = stored('pair', 'Pair overview', [], {
+      systemId: 'psys',
+      model: model([node('svc1', 'service'), node('db1', 'database'), node('c1', 'cache')], [edge('svc1', 'db1'), edge('svc1', 'c1')]),
+    })
+    await openRootOf([pair], 'pair')
+    useDiagramStorage(backing)
+    const review = systemReviewOf([pair], 'pair')
+    const several = review.diagrams.flatMap((group) => group.questions.map((question) => ({ group, question }))).find((one) => one.question.findings.length > 1)
+    if (several === undefined) throw new Error('the fixture asks nothing of several things at once')
+    const key = reviewQuestionKey(several.group.diagramId, several.question)
+    useUi.setState({ reviewScope: 'system', reviewOpen: [key] })
+    const html = renderToStaticMarkup(<Findings />)
+
+    // The card says what it is about, and opens to name each one.
+    expect(html).toContain('aria-expanded="true"')
+    expect(html).toContain('What the question is about')
+    // Each of its targets leads on its own, and to the diagram they are asked in.
+    const targets = html.match(/<ul class="finding__targets"[\s\S]*?<\/ul>/)?.[0] ?? ''
+    const named = [...targets.matchAll(/aria-label="Show ([^"]*) in ([^"]*)"/g)].map((m) => `${m[1]} in ${m[2]}`)
+    expect(named.length).toBe(several.question.findings.length)
+    expect(named.every((one) => one.endsWith(`in ${several.group.name}`))).toBe(true)
+    // Naming is all a target row does here: the putting aside stays with the owning diagram.
+    expect(targets).not.toContain('finding__row-action')
   })
 
   it('counts a question put aside on the diagram on screen as no longer asked, before the save', () => {

@@ -109,8 +109,8 @@ async function groupsOf(page) {
   )
 }
 
-/** A whole-system question row of the group named. */
-const rowOf = (page, group) => page.locator('.review__group', { hasText: group }).locator('.finding__main').first()
+/** A whole-system question of one block, of the group named — a question of several things opens to name them, and is not the one followed. */
+const rowOf = (page, group) => page.locator('.review__group', { hasText: group }).locator('.finding__main[aria-label]').first()
 
 async function run() {
   const url = await serve()

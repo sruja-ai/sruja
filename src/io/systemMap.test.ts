@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { factsOf, openQuestionsOf, systemDiagrams, systemsOf, systemMapOf, topOf } from './systemMap.ts'
+import { factsOf, openCountOf, openQuestions, openQuestionsOf, systemDiagrams, systemsOf, systemMapOf, topOf } from './systemMap.ts'
 import type { StoredDiagram } from './storage.ts'
 import { core } from '../packs/core/manifest.ts'
-import { model, node, stored } from '../testing/fixtures.ts'
+import { edge, model, node, openedTrap, stored } from '../testing/fixtures.ts'
+import { questionKey } from '../rules/engine.ts'
 import type { Model } from '../model/types.ts'
+import type { PackManifest } from '../packs/types.ts'
 
 const diagram = (id: string, name: string, nodes: Model['nodes'], level?: Model['level']): StoredDiagram =>
   stored(id, name, nodes, { model: level === undefined ? model(nodes) : { ...model(nodes), level } })
@@ -123,5 +125,81 @@ describe('the question count of a map row', () => {
     expect(again.questions).toBe(first.questions)
     const changed = factsOf({ ...one, savedAt: 2, model: model([node('db1', 'database'), node('svc1', 'service')]) }, () => [core])
     expect(changed.questions).toBe(factsOf({ ...one, savedAt: 2, model: model([node('db1', 'database'), node('svc1', 'service')]) }, () => [core]).questions)
+  })
+})
+
+/*
+ * The packs a diagram runs with can arrive after it is first read (the bundled ones are fetched only
+ * when a diagram lists one). A count taken before they arrived must never be served for them (the
+ * PR #135 review reproduced this): what the packs resolved to is part of what a count is of.
+ */
+describe('the questions a diagram asks, as its packs arrive', () => {
+  /** A pack of its own, asking one question of every service, so a late arrival is visible. */
+  const slowPack: PackManifest = {
+    id: 'slow',
+    name: 'Slow',
+    version: '1.0.0',
+    description: 'A pack that pretends it took a while to load.',
+    palette: [],
+    rules: [
+      {
+        id: 'slow-asks',
+        severity: 'warn',
+        question: 'Does the pack that arrived late ask?',
+        why: 'To tell a pack that arrived late from one that never will.',
+        evaluate: (context) => context.raise(context.nodes.filter((node) => node.type === 'service')),
+      },
+    ],
+  }
+
+  it('does not serve what was asked before the pack arrived for the pack that arrived', async () => {
+    const model = await openedTrap()
+    const key = 'pack-stale@1'
+    const askedOfCore = openQuestions(model, [core], key)
+    const askedWithLatePack = openQuestions(model, [core, slowPack], key)
+    expect(askedWithLatePack.length).toBeGreaterThan(askedOfCore.length)
+    // And the same question again is served from the cache, not asked anew.
+    expect(openQuestions(model, [core, slowPack], key)).toEqual(askedWithLatePack)
+  })
+
+  it('does not serve a live count taken before the pack arrived, either', async () => {
+    const model = await openedTrap()
+    const askedOfCore = openQuestions(model, [core])
+    const askedWithLatePack = openQuestions(model, [core, slowPack])
+    expect(askedWithLatePack.length).toBeGreaterThan(askedOfCore.length)
+  })
+})
+
+/*
+ * One count everywhere (the PR #135 review): what the map's badge says of a diagram is what the
+ * review says of it — each block or connection asked about, with the answered left out — and not
+ * the number of merged cards, which says less as the questions span more blocks.
+ */
+describe('the count the map and the review share', () => {
+  /** Two caches in use with no time to live: one rule, asked of two blocks, as one question. */
+  const twoCaches = () =>
+    model([node('svc', 'service'), node('c1', 'cache'), node('c2', 'cache')], [edge('svc', 'c1'), edge('svc', 'c2')])
+
+  it('counts each block asked about, and not the merged cards', () => {
+    const m = twoCaches()
+    const packs = [core]
+    const cards = openQuestionsOf(m, packs, 'shared@1')
+    // At least one of the questions is asked of several blocks, or the two counts could not differ.
+    const askedAbout = openQuestions(m, packs, 'shared@1').reduce((sum, question) => sum + question.findings.length, 0)
+    expect(askedAbout).toBeGreaterThan(cards)
+    expect(openCountOf(m, packs, 'shared@1')).toBe(askedAbout)
+  })
+
+  it('leaves an answered question out, as the review does', () => {
+    const m = twoCaches()
+    const packs = [core]
+    const asked = openQuestions(m, packs, 'shared@2')
+    const answered: Model = {
+      ...m,
+      comments: asked.map((question, i) => ({ id: `c${i}`, target: questionKey(question), author: 'Ada', at: '', text: 'Kept as it is.' })),
+    }
+    const cards = openQuestionsOf(answered, packs, 'shared@3')
+    expect(cards).toBeGreaterThan(0)
+    expect(openCountOf(answered, packs, 'shared@3')).toBe(0)
   })
 })

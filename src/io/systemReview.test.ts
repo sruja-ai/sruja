@@ -107,6 +107,15 @@ it('leaves an answered question out of the counts, as the review tab does', asyn
   expect(after.diagrams[0]!.questions.some((question) => questionKey(question) === questionKey(answered))).toBe(false)
 })
 
+it('names what a question is about the way a card here says it', async () => {
+  const review = systemReviewOf(await theTwoSystems(), 'root')
+  const group = review.diagrams[0]!
+  // A block by its name, a connection by its two ends.
+  expect(group.nameOf('c')).toBe('Mobile app')
+  expect(group.nameOf('e9')).toContain(' → ')
+  expect(group.nameOf('no-such-thing')).toBe('no-such-thing')
+})
+
 it('points at the direct children that have questions, with what each child asks on its own', async () => {
   const diagrams = await theTwoSystems()
   expect(childQuestionLinks(diagrams, 'root')).toEqual([{ diagramId: 'api', blockId: 'api', name: 'Payment API', count: 3 }])

@@ -1,7 +1,7 @@
 import { questionKey } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
 import { packsOfModel } from '../packs/registry.ts'
-import { openQuestions, topOf } from './systemMap.ts'
+import { askedQuestions, topOf } from './systemMap.ts'
 import { childrenOf } from './systems.ts'
 import type { StoredDiagram } from './storage.ts'
 
@@ -24,6 +24,8 @@ export type DiagramReview = {
   questions: Question[]
   /** The way the review tab counts: one for each block or connection asked about. */
   count: number
+  /** What a block or connection of this diagram is called, the way a card here says it. */
+  nameOf: (targetId: string) => string
 }
 
 /** The questions of the system the diagram on show belongs to, grouped and added up. */
@@ -66,7 +68,16 @@ export function systemReviewOf(diagrams: readonly StoredDiagram[], focusId: stri
     const questions = askedOf(diagram, id === liveId)
     const count = questions.reduce((sum, question) => sum + question.findings.length, 0)
     own.set(id, count)
-    if (count > 0) groups.push({ diagramId: id, name: diagram.name, path: [...pathNames], questions, count })
+    // A question of several things names each one: the block, or the connection by its two ends.
+    const nameOf = (targetId: string): string => {
+      const edge = diagram.model.edges.find((candidate) => candidate.id === targetId)
+      if (edge !== undefined) {
+        const end = (id: string) => diagram.model.nodes.find((one) => one.id === id)?.name ?? id
+        return `${end(edge.from)} → ${end(edge.to)}`
+      }
+      return diagram.model.nodes.find((one) => one.id === targetId)?.name ?? targetId
+    }
+    if (count > 0) groups.push({ diagramId: id, name: diagram.name, path: [...pathNames], questions, count, nameOf })
     total += count
     pathNames.push(diagram.name)
     let below = 0
@@ -80,12 +91,9 @@ export function systemReviewOf(diagrams: readonly StoredDiagram[], focusId: stri
   return { children: childQuestionLinks(diagrams, focusId, liveId), diagrams: groups, total, own, subtree }
 }
 
-/** What one diagram asks: what the rules raise with the put-aside left out, and the answered ones left out here, the way the review tab leaves them out. */
+/** What one diagram asks: what the rules raise with the put-aside and the answered left out, the way the review counts them. */
 function askedOf(diagram: StoredDiagram, live: boolean): Question[] {
-  const answered = new Set((diagram.model.comments ?? []).map((comment) => comment.target))
-  return openQuestions(diagram.model, packsOfModel(diagram.model), live ? undefined : `${diagram.id}@${diagram.savedAt}`).filter(
-    (question) => !answered.has(questionKey(question)),
-  )
+  return askedQuestions(diagram.model, packsOfModel(diagram.model), live ? undefined : `${diagram.id}@${diagram.savedAt}`)
 }
 
 /** A child of the diagram on show that has questions of its own: what the local review's link to it says. */

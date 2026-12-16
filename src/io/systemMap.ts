@@ -1,4 +1,4 @@
-import { mergeFindings, runRules } from '../rules/engine.ts'
+import { mergeFindings, questionKey, runRules } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
 import type { PackManifest } from '../packs/types.ts'
 import type { StoredDiagram } from './storage.ts'
@@ -134,7 +134,7 @@ function membersFrom(byId: ReadonlyMap<string, StoredDiagram>, topId: string): S
  * diagram's id and when it was saved, since every read of storage makes new model objects.
  */
 const asked = new Map<string, Question[]>()
-const LIVE_QUESTIONS = new WeakMap<Model, Question[]>()
+const LIVE_QUESTIONS = new WeakMap<Model, { ids: string; questions: Question[] }>()
 /** How many counts are kept before the oldest are given up. */
 const ASKED_LIMIT = 500
 
@@ -146,25 +146,49 @@ const ASKED_LIMIT = 500
  * was saved.
  */
 export function openQuestions(model: Model, packs: readonly PackManifest[], cacheKey?: string): Question[] {
+  // What the packs resolved to is part of what a count is of: the bundled ones are fetched only when
+  // a diagram lists one, so a diagram read before its pack arrived was read with the pack missing.
+  // A count taken then must never be served for the pack once it is here (the PR #135 review caught
+  // this), so what the packs resolved to stands in the key, for the live model as well.
+  const ids = packs.map((pack) => pack.id).join('+')
   // A live model (the diagram on screen) is read on the object itself: its savedAt lags behind
   // the edits until the next autosave, so a key of id@savedAt would answer with the last save's questions.
   if (cacheKey === undefined) {
     const was = LIVE_QUESTIONS.get(model)
-    if (was !== undefined) return was
+    if (was !== undefined && was.ids === ids) return was.questions
     const now = mergeFindings(runRules(model, packs))
-    LIVE_QUESTIONS.set(model, now)
+    LIVE_QUESTIONS.set(model, { ids, questions: now })
     return now
   }
-  const was = asked.get(cacheKey)
+  const key = `${cacheKey}@${ids}`
+  const was = asked.get(key)
   if (was !== undefined) return was
   const now = mergeFindings(runRules(model, packs))
   if (asked.size >= ASKED_LIMIT) asked.clear()
-  asked.set(cacheKey, now)
+  asked.set(key, now)
   return now
 }
 
 export function openQuestionsOf(model: Model, packs: readonly PackManifest[], cacheKey?: string): number {
   return openQuestions(model, packs, cacheKey).length
+}
+
+/**
+ * What one diagram asks, with the answered ones left out as the review leaves them out — the list
+ * every question the review counts comes from. The put-aside ones the engine has already left out.
+ */
+export function askedQuestions(model: Model, packs: readonly PackManifest[], cacheKey?: string): Question[] {
+  const answered = new Set((model.comments ?? []).map((comment) => comment.target))
+  return openQuestions(model, packs, cacheKey).filter((question) => !answered.has(questionKey(question)))
+}
+
+/**
+ * The one count of a diagram's open questions (the PR #135 review): one for each block or connection
+ * asked about, the answered ones left out, the way the review tab counts. The map's badges, the
+ * markers and the summaries all say this, so no two places disagree about what a number counts.
+ */
+export function openCountOf(model: Model, packs: readonly PackManifest[], cacheKey?: string): number {
+  return askedQuestions(model, packs, cacheKey).reduce((sum, question) => sum + question.findings.length, 0)
 }
 
 /** The facts a map row shows, worked out from one diagram. */
@@ -173,7 +197,7 @@ export function factsOf(diagram: StoredDiagram, packsOf: (model: Model) => reado
   return {
     name: diagram.name,
     level: diagram.model.level,
-    questions: openQuestionsOf(diagram.model, packsOf(diagram.model), live ? undefined : `${diagram.id}@${diagram.savedAt}`),
+    questions: openCountOf(diagram.model, packsOf(diagram.model), live ? undefined : `${diagram.id}@${diagram.savedAt}`),
     ...(checked ? { checked, stale: isCheckedStale(checked) } : {}),
   }
 }
