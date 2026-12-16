@@ -15,7 +15,8 @@ export const PEEK_DELAY = 400
 /** How long a touch must hold a marker still before the peek appears (spec 19, N.2b). */
 export const LONG_PRESS = 500
 
-const packsOf = (model: Model) => packRegistry.activeFor(model.packs).packs
+/** The packs a diagram is drawn with, active for it alone — the view its question counts are read under. */
+export const packsOf = (model: Model) => packRegistry.activeFor(model.packs).packs
 
 /** How much is beneath the diagram a marker opens: its levels, its open questions and who owns it. */
 export function beneathOf(diagrams: readonly StoredDiagram[], opensId: string): { levels: number; questions: number; name: string; level: MapRow['level']; blocks: number; owner: string } | null {

@@ -361,15 +361,34 @@
   color: var(--accent);
 }
 
-/* On a block it hangs on the bottom corner, as the count of questions hangs on the top one, so the words keep their room. */
+/* On a block it hangs on the top corner, half outside the edge, where the way in is looked for first.
+   The count of questions stands a step in from it, so the two never cover one another. */
 .opens-marker--corner {
   position: absolute;
   right: -9px;
-  bottom: -9px;
+  top: -9px;
   width: 20px;
   height: 20px;
   box-shadow: 0 0 0 2px var(--canvas);
   animation: block-badge-in var(--dur) var(--ease);
+}
+
+/* A room round the mark, so it can be pressed at any zoom: on the screen it is never smaller than a
+   hand's breadth, whatever the zoom, and never smaller than the mark itself. It is drawn in the
+   canvas's own units divided by the zoom, which the canvas tells its styles as a number. Nothing of
+   this is seen: it is only room to press. */
+.opens-marker {
+  position: relative;
+}
+
+.opens-marker::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, calc(24px / var(--zoom, 1)));
+  height: max(100%, calc(24px / var(--zoom, 1)));
+  translate: -50% -50%;
 }
 
 /* Ownership and operational links hover card on a block (spec 19, N.5). */

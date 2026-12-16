@@ -6,6 +6,7 @@ import type { MouseEvent } from 'react'
 import { GROUP_SIZE } from '../../model/defaults.ts'
 import { blocksInside, GROUP_KIND_LABEL, GROUP_NAME_SIZE, groupKind, joinsLikeBlock } from '../../model/groups.ts'
 import { wrapText } from '../../model/text.ts'
+import { openFromMarker } from '../../state/playback.ts'
 import { useDiagram } from '../../state/store.ts'
 import { useUi } from '../../state/ui.ts'
 import type { GroupFlowNode } from '../toFlow.ts'
@@ -29,6 +30,16 @@ export function GroupNode({ id, selected }: NodeProps<GroupFlowNode>) {
   // Renaming is asked for from anywhere: a double-click here, or Enter with the group selected.
   const renaming = useUi((state) => state.renaming === id)
   const viewOnly = useUi((state) => state.viewOnly)
+  // Whether the group opens another diagram, as a block can (the marker below says so).
+  const openId = useDiagrams((state) => state.id)
+  const hasInside = useHasInside(openId, id)
+  // A second press opens the diagram the group opens, by the one road the marker takes; a group that
+  // opens nothing is named, in edit mode, and a name being typed keeps its keys.
+  const doublePress = () => {
+    if (renaming) return
+    if (hasInside) openFromMarker(id)
+    else if (!viewOnly) useUi.getState().setRenaming(id)
+  }
   // The group a block being dragged will land in.
   const over = useUi((state) => state.groupOver === id)
   const connection = useConnection()
@@ -52,6 +63,7 @@ export function GroupNode({ id, selected }: NodeProps<GroupFlowNode>) {
 
   return (
     <div
+      onDoubleClick={doublePress}
       className={['group', `group--${kind}`, selected && 'is-selected', over && 'is-over', node.locked && 'is-locked'].filter(Boolean).join(' ')}
       title={over ? 'Let go to put the block inside this group.' : undefined}
     >
@@ -74,7 +86,7 @@ export function GroupNode({ id, selected }: NodeProps<GroupFlowNode>) {
         {renaming ? (
           <RenameBox id={id} name={node.name} label="Group name" />
         ) : (
-          <span className="group__name" onDoubleClick={() => !viewOnly && useUi.getState().setRenaming(id)}>
+          <span className="group__name">
             {name.map((line, at) => (
               <span key={at} className="block__line">
                 {line}
