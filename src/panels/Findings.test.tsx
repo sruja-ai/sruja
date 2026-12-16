@@ -157,6 +157,25 @@ describe('the review', () => {
     expect(words(renderToStaticMarkup(<Findings />))).toContain('Open the properties of db')
   })
 
+  // Severity, target and question stand first, and read at a glance; the why and the suggestion open
+  // on demand, so a list of questions is a list of questions and not a wall of prose (P1.4).
+  it('keeps the why and the suggestion behind a way to open them', () => {
+    const asked = retentionAsked()
+    const html = renderToStaticMarkup(<FindingCard open={false} onToggle={() => {}} asked={asked} about="4 blocks" nameOf={(id) => id} />)
+
+    // Severity and target stand above the question.
+    const severity = html.indexOf('finding__severity')
+    const target = html.indexOf('finding__target')
+    const question = html.indexOf(asked.question)
+    expect(severity).toBeGreaterThan(-1)
+    expect(severity).toBeLessThan(target)
+    expect(target).toBeLessThan(question)
+    // The why and the suggestion are not read over the question; they are there to be opened.
+    expect(html).not.toMatch(/class="finding__why"/)
+    expect(html).not.toMatch(/class="finding__suggestion"/)
+    expect(html).toMatch(/aria-expanded="false"[^>]*>[\s\S]*?Why this question</)
+  })
+
   it('lists the blocks a question is about, each named and each with its own way to be put aside', () => {
     const html = renderToStaticMarkup(<QuestionTargets asked={retentionAsked()} nameOf={(id) => id.toUpperCase()} putAside={false} />)
 
