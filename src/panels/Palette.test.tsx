@@ -10,12 +10,12 @@ vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import
 // The panel is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
-// Nothing here has a window to be the width of. It is never too narrow for two panels; whether it is 1440 wide or narrower is
-// `tight`, which a test sets.
-const window = { tight: false }
+// Nothing here has a window to be the width of. Whether it is too narrow for two panels is `narrow`, and whether it is
+// 1440 wide or narrower is `tight`; a test sets either.
+const window = { narrow: false, tight: false }
 vi.mock('../state/layout.ts', async (original) => ({
   ...(await original<typeof import('../state/layout.ts')>()),
-  useNarrowWindow: () => false,
+  useNarrowWindow: () => window.narrow,
   useTightWindow: () => window.tight,
 }))
 
@@ -51,6 +51,21 @@ describe('the blocks panel', () => {
     expect(groups(after)).toEqual([...CATEGORIES, 'Recently used', 'Likely next'])
   })
 
+  // A first-time user in a window too narrow for two panels must not have to know the icons: opened,
+  // the panel shows the names of the blocks and the search, and keeps the rail and the way away.
+  it('shows the names of the blocks, and the search, in a window too narrow for two panels', () => {
+    window.narrow = true
+    const html = draw()
+    window.narrow = false
+
+    expect(html).not.toMatch(/palette--compact/)
+    expect(html).toMatch(/id="palette-search"/)
+    expect(html).toMatch(/palette__label/)
+    // The rail is one press away, and so is putting the panel away.
+    expect(html).toMatch(/aria-label="Show only icons"/)
+    expect(html).toMatch(/aria-label="Hide the blocks panel"/)
+  })
+
   it('offers the blocks of the categories in the same order, in the same places, whatever else is listed', () => {
     const idle = offered(draw())
     useUi.setState({ selected: { nodes: ['svc'], edges: [] }, recent: ['service'] })
@@ -58,6 +73,18 @@ describe('the blocks panel', () => {
     expect(offered(draw()).slice(0, idle.length)).toEqual(idle)
     // After the one button of the header.
     expect(idle.slice(1, 3)).toEqual(['Add Service', 'Add Job'])
+  })
+
+  // The two add actions do a different thing - one lands the block in the middle of the view, the
+  // other lands it beside the block picked and joins them - so they say so where a screen reader
+  // reads them, in the name of the button itself.
+  it('says of what usually comes next that it joins the block picked', () => {
+    useUi.setState({ selected: { nodes: ['svc'], edges: [] } })
+    const said = offered(draw())
+
+    // A database of the categories is added on its own; a database of what comes next is joined.
+    expect(said.filter((label) => label === 'Add Database').length).toBeGreaterThanOrEqual(1)
+    expect(said).toContain('Add Database, joined to svc')
   })
 
   it('says in its header, which stays put, where what comes after the selected block is listed', () => {

@@ -1,4 +1,4 @@
-import { GripVertical, Layers, Map as MapIcon, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react'
+import { GripVertical, Layers, Map as MapIcon, PanelLeftClose, PanelLeftOpen, Search, X } from 'lucide-react'
 import { useReactFlow } from '@xyflow/react'
 import { useMemo, useRef, useState } from 'react'
 import type { CSSProperties, DragEvent } from 'react'
@@ -56,10 +56,13 @@ export function Palette() {
   const next = useMemo(() => {
     const node = selected.length === 1 ? model.nodes.find((candidate) => candidate.id === selected[0]) : undefined
     if (!node || isGroup(node)) return []
-    return suggestionsFor(packs, node.type).flatMap((suggestion) => {
+    const suggestions = suggestionsFor(packs, node.type).flatMap((suggestion) => {
       const entry = paletteEntry(packs, suggestion.type)
       return entry ? [{ entry, reasons: suggestion.reasons }] : []
     })
+    // These are added beside the block picked and joined to it, which the buttons say in their own
+    // names, so that they can be told apart from the same blocks of the categories by ear.
+    return suggestions.map((suggestion) => ({ ...suggestion, joinedTo: node.name }))
   }, [model, selected, packs])
 
   if (!open) return null
@@ -92,7 +95,6 @@ export function Palette() {
   // kept from one visit to the next, as it always was.
   const pressHeader = () => {
     const ui = useUi.getState()
-    if (narrow) return ui.togglePalette()
     if (compact && tight && panelOpen) {
       ui.togglePaletteCompact()
       ui.setPaletteNamesByHand(true)
@@ -131,12 +133,16 @@ export function Palette() {
         </div>
         <div className="palette__bar">
           <h2 className="panel-title">{paletteTab === 'map' ? 'Map' : 'Blocks'}</h2>
-          <IconButton
-            label={narrow ? 'Hide the blocks panel' : iconsOnly ? 'Show block names' : 'Show only icons'}
-            onClick={pressHeader}
-          >
-            {narrow || !iconsOnly ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
+          <IconButton label={iconsOnly ? 'Show block names' : 'Show only icons'} onClick={pressHeader}>
+            {iconsOnly ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
           </IconButton>
+          {/* In a window too narrow for two panels the panel is put away again from here: with the
+              names and the search on show there is no other way back to the whole drawing. */}
+          {narrow && (
+            <IconButton label="Hide the blocks panel" onClick={() => useUi.getState().togglePalette()}>
+              <X size={16} />
+            </IconButton>
+          )}
         </div>
 
         {paletteTab === 'blocks' && !iconsOnly && (
@@ -200,8 +206,8 @@ export function Palette() {
             <section className="palette__group palette__group--next" aria-label="Likely next">
               <h3 className="palette__category">Likely next</h3>
               <ul className="palette__items">
-                {next.map(({ entry, reasons }) => (
-                  <PaletteItem key={`next:${entry.type}`} entry={entry} onAdd={addBeside} detail={reasons[0]} tip={reasons.join(' ')} />
+                {next.map(({ entry, reasons, joinedTo }) => (
+                  <PaletteItem key={`next:${entry.type}`} entry={entry} onAdd={addBeside} detail={reasons[0]} tip={reasons.join(' ')} aria={`Add ${entry.label}, joined to ${joinedTo}`} />
                 ))}
               </ul>
             </section>
@@ -212,8 +218,8 @@ export function Palette() {
   )
 }
 
-/** One block type: its icon, its name, and what it is for on hover. Drag it onto the canvas, or click to add. */
-function PaletteItem({ entry, onAdd, detail, tip }: { entry: PaletteEntry; onAdd: (type: string) => void; detail?: string; tip?: string }) {
+/** One block type: its icon, its name, and what it is for on hover. Drag it onto the canvas, or click to add. `aria` says the add in the button's own name, where this one differs from the others of the same block. */
+function PaletteItem({ entry, onAdd, detail, tip, aria }: { entry: PaletteEntry; onAdd: (type: string) => void; detail?: string; tip?: string; aria?: string }) {
   const hover = tip ?? (entry.description ? `${entry.label}: ${entry.description}` : `Add a ${entry.label.toLowerCase()}`)
   return (
     <li
@@ -226,7 +232,7 @@ function PaletteItem({ entry, onAdd, detail, tip }: { entry: PaletteEntry; onAdd
       }}
       onDragEnd={() => useUi.getState().setDragging(null)}
     >
-      <button type="button" className="palette__button" onClick={() => onAdd(entry.type)} title={hover} aria-label={`Add ${entry.label}`}>
+      <button type="button" className="palette__button" onClick={() => onAdd(entry.type)} title={hover} aria-label={aria ?? `Add ${entry.label}`}>
         <span className="palette__icon" style={{ '--block': entry.colour } as CSSProperties}>
           <BlockIcon icon={entry.icon} size={16} />
         </span>

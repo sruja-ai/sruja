@@ -62,9 +62,12 @@ describe('how the blocks panel shows its blocks', () => {
     expect(paletteLooks(laptop, { ...nothingSet, compact: true, namesByHand: true })).toBe('icons')
   })
 
-  it('is icons only in a window too narrow for two panels, whatever is set', () => {
-    expect(paletteLooks(phone, nothingSet)).toBe('icons')
-    expect(paletteLooks(phone, { ...nothingSet, panelOpen: false })).toBe('icons')
-    expect(paletteLooks(phone, { ...nothingSet, namesByHand: true })).toBe('icons')
+  // The panel is put away in such a window until the person asks for it; opened, it floats a little
+  // over the drawing, and a block has to be findable there without knowing the icons (P1.2).
+  it('is with their names in a window too narrow for two panels, once the person has opened the panel', () => {
+    expect(paletteLooks(phone, nothingSet)).toBe('names')
+    expect(paletteLooks(phone, { ...nothingSet, panelOpen: false })).toBe('names')
+    // The rail stays for the person who set the panel to icons.
+    expect(paletteLooks(phone, { ...nothingSet, compact: true })).toBe('icons')
   })
 })
