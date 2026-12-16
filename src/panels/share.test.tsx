@@ -1226,6 +1226,20 @@ describe('the channel flow', () => {
     expect(hooksFlow().settle(hooks, 'test', refused).trouble).toBe('The channel did not take the message. Check the webhook URL, or make a new one.')
   })
 
+  it('does not add a channel a load has already brought back', async () => {
+    const flow = hooksFlow()
+    const add = deferred<HooksOutcome>()
+    flow.beginLoad([])
+    // The load answers first, and already carries channel 2: the service saw the add before the read.
+    const afterLoad = flow.settle({ ...EMPTY }, 'load', { ok: true, list: [{ ...HOOK, n: 1 }, { ...HOOK, n: 2 }] })
+
+    // The pending add of channel 2 resolves afterwards.
+    add.resolve({ ok: true, hook: { ...HOOK, n: 2 } })
+    const settled = flow.settle(afterLoad, 'add', await add.promise, { sentUrl: FIELD_URL })
+
+    expect(settled.list.map((hook) => hook.n)).toEqual([1, 2])
+  })
+
   it('keeps a URL typed while the first load is on its way', async () => {
     const flow = hooksFlow()
     const load = deferred<HooksOutcome>()
