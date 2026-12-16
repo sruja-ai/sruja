@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { Point } from '../model/ops.ts'
 import type { Step } from '../model/types.ts'
 import type { Policy } from '../io/policy.ts'
+import type { MigrationReport } from '../io/migrate.ts'
 
 type Tab = 'properties' | 'review' | 'challenge' | 'layers' | 'flows'
 /** How the app looks. "system" follows the setting of the computer. */
@@ -179,6 +180,8 @@ export type UiState = {
   describing: boolean
   /** The diagram the visitor is choosing a new place for, by its id. Nothing when no such choosing is on. */
   movingInto: { childId: string } | null
+  /** The report a migration left to be shown once, with the moment it happened. Nothing once it is shown and dismissed. */
+  migrationReport: { at: number; report: MigrationReport } | null
   /** Whether the sheet for the block types the drawing defines is open. */
   customBlocks: boolean
   /** Whether the sheet that shows a scenario as a sequence is open, for the flow open in the Flows tab. */
@@ -305,6 +308,7 @@ export type UiState = {
   setDescribing: (open: boolean) => void
   /** Opens and shuts the choosing of a new place for a diagram. */
   setMovingInto: (movingInto: { childId: string } | null) => void
+  setMigrationReport: (report: { at: number; report: MigrationReport } | null) => void
   setCustomBlocks: (open: boolean) => void
   setSequencing: (open: boolean) => void
   setChecking: (open: boolean) => void
@@ -398,6 +402,7 @@ export const useUi = create<UiState>()((set, get) => ({
   tidying: false,
   describing: false,
   movingInto: null,
+  migrationReport: null,
   customBlocks: false,
   sequencing: false,
   checking: false,
@@ -502,6 +507,7 @@ export const useUi = create<UiState>()((set, get) => ({
   setTidying: (tidying) => set({ tidying }),
   setDescribing: (describing) => set({ describing }),
   setMovingInto: (movingInto) => set({ movingInto }),
+  setMigrationReport: (migrationReport) => set({ migrationReport }),
   setCustomBlocks: (customBlocks) => set({ customBlocks }),
   setSequencing: (sequencing) => set({ sequencing }),
   setChecking: (checking) => set({ checking }),

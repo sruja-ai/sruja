@@ -1,0 +1,95 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+// The sheet is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
+vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
+
+import { createDiagramsState, useDiagramStorage, useDiagrams } from '../state/diagrams.ts'
+import { createInitialState, useDiagram } from '../state/store.ts'
+import { useUi } from '../state/ui.ts'
+import { node, stored } from '../testing/fixtures.ts'
+import type { MigrationReport } from '../io/migrate.ts'
+import { MigrationReportSheet } from './MigrationReport.tsx'
+
+/*
+ * The report a migration shows once (the systems change, phase 5B): what was gathered into systems
+ * and what it cost — the links that could not stand, told in the words of the reasons. The names are
+ * read from the tree as it stands now, for the report may be old; a link's ends may have been moved,
+ * renamed or removed since.
+ */
+
+const theReport: MigrationReport = {
+  systems: [
+    { id: 'pay', name: 'Payments', diagramCount: 2 },
+    { id: 'lone', name: 'Lonely', diagramCount: 1 },
+  ],
+  standalone: [{ id: 'lone', name: 'Lonely' }],
+  dropped: [
+    { from: 'pay-root', block: 'block-x', to: 'pay-ledger', reason: 'duplicate-parent' },
+    { from: 'gone', block: 'b', to: 'y', reason: 'missing-target' },
+  ],
+}
+
+/** The kept save the names are read from: a Payments system of two diagrams. */
+const seedKept = async (): Promise<void> => {
+  const entries = new Map<string, string>()
+  const storage = {
+    getItem: (key: string) => entries.get(key) ?? null,
+    setItem: (key: string, value: string) => void entries.set(key, value),
+    removeItem: (key: string) => void entries.delete(key),
+  }
+  useDiagrams.setState(createDiagramsState(), true)
+  useDiagramStorage(storage)
+  const root = stored('pay-root', 'Payments overview', [node('block-x', 'service')], { systemId: 'pay' })
+  const ledger = stored('pay-ledger', 'Ledger, inside', [node('l', 'database')], { systemId: 'pay', parent: { diagramId: 'pay-root', blockId: 'block-x' } })
+  const { saveSaved } = await import('../io/storage.ts')
+  saveSaved({ version: 3, open: 'pay-root', prefs: {}, diagrams: [root, ledger], systems: { pay: { id: 'pay', name: 'Payments', rootDiagramId: 'pay-root', createdAt: '', updatedAt: '' } } }, storage)
+  useDiagrams.setState({ listing: [{ id: 'pay-root', name: 'Payments overview', savedAt: 1 }, { id: 'pay-ledger', name: 'Ledger, inside', savedAt: 1 }], id: 'pay-root', name: 'Payments overview' })
+  await useDiagram.getState().open(root.model)
+}
+
+describe('the report of the migration', () => {
+  beforeEach(() => {
+    useDiagram.setState(createInitialState(), true)
+  })
+
+  it('is not on the page when there is nothing to report', () => {
+    useUi.setState({ migrationReport: null })
+    expect(renderToStaticMarkup(<MigrationReportSheet />)).toBe('')
+  })
+
+  it('says what was gathered into systems, and asks once more for the standalone ones', async () => {
+    await seedKept()
+    useUi.setState({ migrationReport: { at: 1234, report: theReport } })
+
+    const said = words(renderToStaticMarkup(<MigrationReportSheet />))
+    expect(said).toContain('Your diagrams are now grouped into systems.')
+    expect(said).toContain('Payments')
+    expect(said).toContain('2 diagrams')
+    // The standalone ones are gathered, and each is offered the way in.
+    expect(said).toContain('Standalone diagrams')
+    expect(said).toContain('Move “Lonely” into a system…')
+  })
+
+  it('tells the links that could not stand, in the words of their reasons', async () => {
+    await seedKept()
+    useUi.setState({ migrationReport: { at: 1234, report: theReport } })
+
+    const said = words(renderToStaticMarkup(<MigrationReportSheet />))
+    expect(said).toContain('another block opened the same diagram first')
+    expect(said).toContain('the diagram it opened is not kept')
+  })
+
+  it('reads the names of the ends of a link from the tree as it stands now', async () => {
+    await seedKept()
+    useUi.setState({ migrationReport: { at: 1234, report: theReport } })
+
+    const said = words(renderToStaticMarkup(<MigrationReportSheet />))
+    // The end that is kept is named; the one that is gone is named by what the report called it.
+    expect(said).toContain('Payments overview')
+    expect(said).toContain('gone')
+  })
+})
+
+/** What the page says, without its markup. */
+const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')

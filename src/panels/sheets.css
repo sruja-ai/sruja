@@ -1099,3 +1099,57 @@
   font-size: var(--text-s);
   color: var(--ink-500);
 }
+
+
+/* ---------- The report a migration shows once ---------- */
+
+.migration {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+  padding: var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--panel);
+}
+
+.migration__title {
+  margin: 0;
+  font-size: var(--text-l);
+  font-weight: var(--weight-bold);
+}
+
+.migration__heading {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-s);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-500);
+}
+
+.migration__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.migration__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+.migration__count {
+  color: var(--ink-500);
+  font-size: var(--text-s);
+}
+
+.migration__dropped {
+  font-size: var(--text-m);
+  color: var(--ink-700);
+}

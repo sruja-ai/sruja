@@ -5,6 +5,8 @@ import { useShortcuts } from './canvas/keyboard.ts'
 import { exampleLinkIn } from './io/exampleLink.ts'
 import { sharedLinkIn } from './io/share.ts'
 import { firstVisit, followPageLinks, restore, welcome } from './io/startup.ts'
+import { pageStorage, pendingMigrationReport } from './io/storage.ts'
+import { MigrationReportSheet } from './panels/MigrationReport.tsx'
 import { DetailDialog } from './panels/DetailDialog.tsx'
 import { CompareDialog } from './panels/CompareDialog.tsx'
 import { CustomBlocksSheet } from './panels/CustomBlocksSheet.tsx'
@@ -116,6 +118,13 @@ export function App() {
     }
   }, [])
 
+  // The report a migration left to be shown once, read after the startup and the links have settled,
+  // and held back while a talk is on show (the change, phase 5B) — read when it is not.
+  useEffect(() => {
+    if (!ready || presenting) return
+    useUi.getState().setMigrationReport(pendingMigrationReport(pageStorage()))
+  }, [ready, presenting])
+
   // A talk a link asked for starts once the canvas is on screen to show it.
   useEffect(() => {
     if (ready && talkOfLink) presentFromLink()
@@ -166,6 +175,7 @@ export function App() {
         <Shortcuts />
         {!presenting && <ExportDialog />}
         {!presenting && <CompareDialog />}
+        {!presenting && <MigrationReportSheet />}
         {!presenting && <TidySheet />}
         {!presenting && <SequenceSheet />}
         {!presenting && <PolicySheet />}

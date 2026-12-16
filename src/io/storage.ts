@@ -239,9 +239,12 @@ export function parseSaved(raw: string | null, storage?: StorageLike): Unpacked 
  * once. Nothing here runs where no storage is handed in — reading the way back, or a test.
  */
 function movedIntoSystems(view: SavedV2, raw: string, storage?: StorageLike): Unpacked {
+  // The backup and the flag are stamped with the one moment, so dismissing the report can take
+  // exactly the backup that belongs to it (the change, phase 5B).
+  const now = Date.now()
   if (storage !== undefined) {
     try {
-      storage.setItem(`${BACKUP_PREFIX}2.${Date.now()}`, raw)
+      storage.setItem(`${BACKUP_PREFIX}2.${now}`, raw)
     } catch {
       // The backup could not be kept, so the move must not happen: the save stays as it was.
       return { unreadable: raw, error: NOT_MOVED }
@@ -250,7 +253,7 @@ function movedIntoSystems(view: SavedV2, raw: string, storage?: StorageLike): Un
   try {
     const { saved, report } = migrateToSystems(view)
     if (storage !== undefined) {
-      const noted: { at: number; report: MigrationReport } = { at: Date.now(), report }
+      const noted: { at: number; report: MigrationReport } = { at: now, report }
       safely(() => storage.setItem(MIGRATED_FLAG, JSON.stringify(noted)))
     }
     return { saved }
@@ -310,6 +313,43 @@ export function loadSaved(storage: StorageLike = pageStorage()): Unpacked {
   // mended by the page that holds the storage, so only a save that stands is remembered here.
   if (raw !== null && unpacked.saved !== undefined) lastRead = { text: raw, storage, unpacked }
   return unpacked
+}
+
+/**
+ * The report a migration left to be shown once, with the moment it happened. Nothing when there is
+ * none, or when what the flag holds is not a report.
+ */
+export function pendingMigrationReport(store: StorageLike): { at: number; report: MigrationReport } | null {
+  let raw: string | null
+  try {
+    raw = store.getItem(MIGRATED_FLAG)
+  } catch {
+    return null
+  }
+  if (raw === null) return null
+  try {
+    const read = JSON.parse(raw) as { at?: unknown; report?: MigrationReport }
+    if (typeof read.at !== 'number' || !Array.isArray(read.report?.systems) || !Array.isArray(read.report.dropped)) return null
+    return { at: read.at, report: read.report }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Done with the report: the flag goes, and so does the backup the migration kept at that very
+ * moment — the one that can be named as belonging to it. Every other backup keeps its own thirty
+ * days (the change, migration).
+ */
+export function dismissMigrationReport(store: StorageLike): void {
+  const pending = pendingMigrationReport(store)
+  try {
+    store.removeItem(MIGRATED_FLAG)
+    if (pending !== null) store.removeItem(`${BACKUP_PREFIX}2.${pending.at}`)
+  } catch {
+    // A storage that refuses the letting-go keeps the flag: the report may be shown again, which is
+    // the honest outcome next to a backup that cannot be lifted.
+  }
 }
 
 /** Lets go of the backups a migration kept longer than a month. Where the storage cannot say what it holds, nothing is let go. */
