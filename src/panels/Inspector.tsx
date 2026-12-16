@@ -26,7 +26,8 @@ import { isStandIn } from '../model/standIn.ts'
 import { appearsIn } from '../io/systemSearch.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
-import { FormSection, PropertyField, TextAreaField, TextField } from './fields.tsx'
+import { FoldingSection, FormSection, PropertyField, TextAreaField, TextField } from './fields.tsx'
+import { OpenQuestions } from './OpenQuestions.tsx'
 import { CommentsSection } from './CommentsSection.tsx'
 import type { FieldState } from './fields.tsx'
 import { ChallengePanel } from './ChallengePanel.tsx'
@@ -321,6 +322,7 @@ function BlockForm({ id }: { id: string }) {
       )}
 
       <TextField label="Name" value={node.name} onChange={(name) => updateBlock(id, { name })} />
+      <OpenQuestions targetId={id} />
       <TextAreaField
         label="Notes"
         value={node.notes ?? ''}
@@ -476,6 +478,7 @@ function LinkForm({ id }: { id: string }) {
         </div>
       </header>
 
+      <OpenQuestions targetId={id} />
       <FormSection title="Joins">
         <div className="link-ends">
           <label className="field">
@@ -577,7 +580,7 @@ function AboutSection({ id, about }: { id: string; about: BlockAbout | undefined
   const { updateBlock } = useDiagram.getState()
 
   return (
-    <FormSection title="About">
+    <FoldingSection title="About" defaultOpen={about !== undefined && Object.values(about).some((one) => one !== '')}>
       {ABOUT_FIELDS.map((field) => {
         const value = about?.[field.key] ?? ''
         const href = field.kind === 'url' ? safeHref(value) : null
@@ -604,7 +607,7 @@ function AboutSection({ id, about }: { id: string; about: BlockAbout | undefined
           </div>
         )
       })}
-    </FormSection>
+    </FoldingSection>
   )
 }
 
@@ -638,7 +641,7 @@ function OpensField({
   }
 
   return (
-    <FormSection title="Another diagram">
+    <FoldingSection title="Another diagram" defaultOpen={opens !== undefined}>
       <label className="field">
         <span className="field__label">Opens</span>
         <select id="block-opens" className="text-input" value={opens ?? ''} onChange={(event) => chosen(event.target.value)}>
@@ -677,7 +680,7 @@ function OpensField({
           The diagram this opens is not in this browser. It may have been removed, or came from a file saved on its own.
         </p>
       )}
-    </FormSection>
+    </FoldingSection>
   )
 }
 

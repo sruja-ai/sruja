@@ -37,6 +37,8 @@ describe('the comments of one block or connection', () => {
 
   it('offers a box to say more, with the name remembered from the last comment typed in first', () => {
     useUi.setState({ author: 'Asha' })
+    // A section that holds something stands open, so the box is on it.
+    useDiagram.getState().addComment('db1', 'Dev', 'Words about the store.')
 
     const html = renderToStaticMarkup(<CommentsSection target="db1" />)
     const said = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
