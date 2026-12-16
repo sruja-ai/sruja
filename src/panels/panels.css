@@ -3602,3 +3602,87 @@ mark.map-tree__hit {
   background: var(--panel-quiet);
   font-size: var(--text-s);
 }
+
+/* The Inside this block section of the inspector: the child as a way in, its questions, its overflow. */
+.inside__empty {
+  color: var(--ink-500);
+  font-size: var(--text-m);
+  padding: var(--space-2) 0;
+}
+
+.inside__row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.inside__link {
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  padding: var(--space-2) 0;
+  font-size: var(--text-m);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.inside__link:hover {
+  text-decoration: underline;
+}
+
+.inside__count {
+  color: var(--ink-500);
+  font-size: var(--text-s);
+  white-space: nowrap;
+}
+
+.inside__more {
+  margin-inline-start: auto;
+  border: 0;
+  background: none;
+  color: var(--ink-500);
+  cursor: pointer;
+  padding: var(--space-2);
+  border-radius: var(--radius-s);
+  display: flex;
+}
+
+.inside__more:hover {
+  background: var(--panel-quiet);
+  color: var(--ink-900);
+}
+
+.inside__menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--space-2));
+  z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--raised);
+  box-shadow: var(--shadow-m);
+}
+
+.inside__menu-item {
+  border: 0;
+  background: none;
+  color: var(--ink-900);
+  cursor: pointer;
+  text-align: left;
+  padding: var(--space-6) var(--space-8);
+  border-radius: var(--radius-s);
+  font-size: var(--text-m);
+}
+
+.inside__menu-item:hover {
+  background: var(--panel-quiet);
+}

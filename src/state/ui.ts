@@ -65,6 +65,12 @@ export type Presentation = { flowId: string; index: number; away: Away | null; s
 /** A diagram being started from a block, or blocks being moved to one, waiting for a name. */
 export type DetailRequest = { kind: 'move'; blocks: string[] }
 
+/** The deletion the dialog asks about: blocks with their insides, one diagram with what is beneath it, or a whole system. */
+export type DeleteRequest =
+  | { kind: 'blocks'; blocks: { id: string; name: string }[]; diagrams: number }
+  | { kind: 'diagram'; diagramId: string; name: string; diagrams: number }
+  | { kind: 'system'; systemId: string; name: string; diagrams: number }
+
 /** What a badge on the canvas is on: a block, or a connection. */
 export type BadgeTarget = { node: string } | { edge: string }
 
@@ -194,6 +200,8 @@ export type UiState = {
   layerFocus: string | null
   /** Groups about to be removed that have blocks inside them. They wait here until the person says whether those blocks go too. */
   removing: { nodes: string[]; edges: string[] } | null
+  /** The deletion waiting to be asked about: the dialog reads it and answers to the store. */
+  deleting: DeleteRequest | null
   /** Blocks a change has just moved. The canvas brings them into view when any of them is off screen. */
   showRequest: readonly string[] | null
   /** A block chosen from search or "Appears in", waiting for the canvas to draw it and bring it into view. */
@@ -304,6 +312,7 @@ export type UiState = {
   setLayersShown: (shown: boolean) => void
   setLayerFocus: (id: string | null) => void
   setRemoving: (request: { nodes: string[]; edges: string[] } | null) => void
+  setDeleting: (request: DeleteRequest | null) => void
   setShowRequest: (ids: readonly string[] | null) => void
   setFocusRequest: (request: { diagramId: string; blockId: string } | null) => void
   setFlow: (id: string | null) => void
@@ -390,6 +399,7 @@ export const useUi = create<UiState>()((set, get) => ({
   layersShown: true,
   layerFocus: null,
   removing: null,
+  deleting: null,
   showRequest: null,
   focusRequest: null,
   flowId: null,
@@ -497,6 +507,7 @@ export const useUi = create<UiState>()((set, get) => ({
   setLayersShown: (layersShown) => set({ layersShown }),
   setLayerFocus: (layerFocus) => set({ layerFocus }),
   setRemoving: (removing) => set({ removing }),
+  setDeleting: (deleting) => set({ deleting }),
   setShowRequest: (showRequest) => set({ showRequest }),
   setFocusRequest: (focusRequest) => set({ focusRequest }),
   // Another flow open means no step of the old one is chosen, and nothing is being recorded into it.

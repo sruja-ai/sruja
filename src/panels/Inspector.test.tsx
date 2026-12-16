@@ -13,6 +13,19 @@ vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import
 
 import type { PackManifest } from '../packs/types.ts'
 import { core } from '../packs/core/manifest.ts'
+import { coreFindings } from '../testing/fixtures.ts'
+import type { StorageLike as TestStorage } from '../io/storage.ts'
+
+function fakeStorage(): TestStorage {
+  const entries = new Map<string, string>()
+  return {
+    getItem: (key) => entries.get(key) ?? null,
+    setItem: (key, value) => void entries.set(key, value),
+    removeItem: (key) => void entries.delete(key),
+  }
+}
+
+let storage: TestStorage
 import { Inspector } from './Inspector.tsx'
 
 /**
@@ -108,8 +121,10 @@ describe('the inside of a block, in the properties', () => {
 
     const html = renderToStaticMarkup(<Inspector />)
 
+    // The inside is the section's link; a diagram that stands alone is not offered here any more —
+    // a child comes only from Zoom in (the change, creating and linking).
     expect(html).toContain('The one, inside')
-    expect(html).toContain('Lone drawing')
+    expect(html).not.toContain('Lone drawing')
     expect(html).not.toContain('Not in this browser')
   })
 })
@@ -148,12 +163,12 @@ describe('the form of what is selected', () => {
     const said = renderToStaticMarkup(<Inspector />)
 
     const settings = said.indexOf('>Instances<')
-    const opens = said.indexOf('>Opens<')
+    const inside = said.indexOf('>Inside this block<')
     const about = said.indexOf('>About<')
     expect(settings).toBeGreaterThan(-1)
-    expect(opens).toBeGreaterThan(-1)
+    expect(inside).toBeGreaterThan(-1)
     expect(about).toBeGreaterThan(-1)
-    expect(settings).toBeLessThan(opens)
+    expect(settings).toBeLessThan(inside)
     expect(settings).toBeLessThan(about)
     // The rename stands at the top of the form, where it stood.
     expect(said.indexOf('>Name<')).toBeLessThan(settings)
@@ -227,5 +242,78 @@ describe('the form of what is selected', () => {
     const html = renderToStaticMarkup(<Inspector />)
     expect(html).toContain('Checked by Asha, 3 Dec')
     expect(html).toContain('Mark as checked')
+  })
+})
+
+// The Inside this block section: the one way a block's inside is shown, made and taken away.
+describe('Inside this block', () => {
+  const root = () => model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1')])
+  /** The root open with svc1 chosen; `withChild` says whether the block's inside is kept. */
+  const world = (withChild: boolean) => {
+    useDiagram.setState(createInitialState(), true)
+    useDiagram.setState({ model: root() })
+    const system = systemRecord('s1', 'Payments', 'top')
+    const diagrams = [stored('top', 'Payments overview', root().nodes, { systemId: 's1' })]
+    // A database, so the rules have a question to ask of the inside (a lone service has none to count).
+    if (withChild) diagrams.push(stored('child', 'Payment API, inside', [node('db1', 'database')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'svc1' } }))
+    saveSaved(savedWith(diagrams, { systems: { s1: system }, open: 'top' }), storage)
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagrams.getState().adopt({ id: 'top', name: 'Payments overview', viewport: null, listing: diagrams.map((diagram) => ({ id: diagram.id, name: diagram.name, savedAt: 1 })) })
+    useUi.setState({ panelOpen: true, tab: 'properties', selected: { nodes: ['svc1'], edges: [] }, toasts: [] })
+  }
+
+  beforeEach(() => {
+    storage = fakeStorage()
+    useDiagramStorage(storage)
+  })
+
+  it('says what is not there yet, and offers the way in', () => {
+    world(false)
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toContain('Inside this block')
+    expect(said).toContain('Nothing inside yet')
+    expect(said).toContain('Zoom in')
+    // The dropdown of every diagram in the browser is gone.
+    expect(said).not.toContain('Another diagram')
+    expect(said).not.toContain('id="block-opens"')
+  })
+
+  it('names the inside as a way in, with its open questions and a way to take it away', () => {
+    world(true)
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toContain('Payment API, inside')
+    expect(said).toContain('aria-label="Open Payment API, inside"')
+    // The count is the rules' own answer for the child, live.
+    const n = coreFindings(savedWith([stored('child', 'x', [node('db1', 'database')])]).diagrams[0]!.model).length
+    expect(n).toBeGreaterThan(0)
+    expect(said).toContain(`${n} open question${n === 1 ? '' : 's'}`)
+    // The section offers Zoom in too: it opens the inside that is there.
+    expect(said).toContain('Zoom in')
+    expect(said).not.toContain('Another diagram')
+  })
+
+  it('offers Remove inside diagram in its overflow, asked for before anything goes', () => {
+    world(true)
+    const said = renderToStaticMarkup(<Inspector />)
+    // The overflow button is on the page; its menu opens for a press.
+    expect(said).toContain('aria-label="Actions for the inside diagram"')
+    expect(said).not.toContain('Remove inside diagram')
+    // Drawn with the menu open, the one item is there.
+    const open = renderToStaticMarkup(<Inspector insideMenuShown />)
+    expect(open).toContain('Remove inside diagram')
+  })
+
+  it('a stand-in keeps its notice, with no way in and no count of its own', () => {
+    world(true)
+    useDiagram.setState({
+      model: model([{ ...node('svc1', 'service'), opens: 'top', standIn: { diagram: 'top', block: 'svc1' } }]),
+    })
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toContain('drawn in full in')
+    expect(said).not.toContain('Nothing inside yet')
+    expect(said).not.toContain('Remove inside diagram')
   })
 })
