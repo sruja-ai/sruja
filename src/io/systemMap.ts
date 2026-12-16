@@ -1,4 +1,5 @@
 import { mergeFindings, runRules } from '../rules/engine.ts'
+import type { Question } from '../rules/engine.ts'
 import type { PackManifest } from '../packs/types.ts'
 import type { StoredDiagram } from './storage.ts'
 import type { DiagramLevel } from '../model/levels.ts'
@@ -137,22 +138,33 @@ const LIVE_QUESTIONS = new WeakMap<Model, number>()
 /** How many counts are kept before the oldest are given up. */
 const ASKED_LIMIT = 500
 
-export function openQuestionsOf(model: Model, packs: readonly PackManifest[], cacheKey?: string): number {
-  // A live model (the diagram on screen) is counted on the object itself: its savedAt lags behind
-  // the edits until the next autosave, so a key of id@savedAt would answer with the last save's count.
+/**
+ * What the rules ask of one diagram, with the questions put aside left out by the engine, merged
+ * into one question per thing asked. This is the one calculation the map's badges and the
+ * whole-system review both read, so a diagram is asked its questions once wherever it is looked at.
+ * Cached the way `openQuestionsOf` says: a live model on the object itself, a kept one by when it
+ * was saved.
+ */
+export function openQuestions(model: Model, packs: readonly PackManifest[], cacheKey?: string): Question[] {
+  // A live model (the diagram on screen) is read on the object itself: its savedAt lags behind
+  // the edits until the next autosave, so a key of id@savedAt would answer with the last save's questions.
   if (cacheKey === undefined) {
     const was = LIVE_QUESTIONS.get(model)
     if (was !== undefined) return was
-    const now = mergeFindings(runRules(model, packs)).length
+    const now = mergeFindings(runRules(model, packs))
     LIVE_QUESTIONS.set(model, now)
     return now
   }
   const was = asked.get(cacheKey)
   if (was !== undefined) return was
-  const now = mergeFindings(runRules(model, packs)).length
+  const now = mergeFindings(runRules(model, packs))
   if (asked.size >= ASKED_LIMIT) asked.clear()
   asked.set(cacheKey, now)
   return now
+}
+
+export function openQuestionsOf(model: Model, packs: readonly PackManifest[], cacheKey?: string): number {
+  return openQuestions(model, packs, cacheKey).length
 }
 
 /** The facts a map row shows, worked out from one diagram. */
