@@ -3,10 +3,10 @@ import { BlockIcon } from '../canvas/icons.tsx'
 import { mermaidKinds } from '../model/fromMermaid.ts'
 import { outlineKinds } from '../model/fromOutline.ts'
 import { core } from '../packs/core/manifest.ts'
-import { openDescribed, openDescribedDeployed, openDescribedMermaid } from '../state/examples.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
-import { withKindAt } from './describeKinds.ts'
+import { submitDescribed, withKindAt } from './describeKinds.ts'
+import type { DescribeSource } from './describeKinds.ts'
 
 /**
  * A system described in words, as a starter drawing (story 1): an outline where each deeper line is
@@ -77,32 +77,8 @@ export function DescribePreview({
   )
 }
 
-/** What the system is said in: an outline, a flowchart in Mermaid's words, or a deployed config file. */
-type Source = 'outline' | 'mermaid' | 'deployed'
-
-/** Draws the described system and closes the dialog only once persistence succeeded. */
-export async function submitDescribed(
-  source: Source,
-  outline: string,
-  mermaid: string,
-  deployedText: string,
-  deployedFile: string,
-  overrides: readonly string[],
-  name: string,
-): Promise<boolean> {
-  const result =
-    source === 'outline'
-      ? await openDescribed(outline, overrides, name)
-      : source === 'mermaid'
-        ? await openDescribedMermaid(mermaid, overrides, name)
-        : await openDescribedDeployed(deployedText, deployedFile, name)
-  if (result === 'refused') return false
-  useUi.getState().setDescribing(false)
-  return true
-}
-
 function DescribeForm() {
-  const [source, setSource] = useState<Source>('outline')
+  const [source, setSource] = useState<DescribeSource>('outline')
   const [outline, setOutline] = useState(STARTER)
   const [mermaid, setMermaid] = useState(MERMAID_STARTER)
   const [deployedText, setDeployedText] = useState('')
@@ -126,7 +102,7 @@ function DescribeForm() {
     setTrouble(null)
   }
 
-  const take = (source: Source) => {
+  const take = (source: DescribeSource) => {
     setSource(source)
     setChecking(false)
     setOverrides([])

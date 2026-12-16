@@ -8,8 +8,8 @@ import { model } from '../testing/fixtures.ts'
 // The sheet is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
-import { DescribePreview, DescribeSheet, submitDescribed } from './DescribeSheet.tsx'
-import { withKindAt } from './describeKinds.ts'
+import { DescribePreview, DescribeSheet } from './DescribeSheet.tsx'
+import { submitDescribed, withKindAt } from './describeKinds.ts'
 
 describe('the sheet for describing a system', () => {
   beforeEach(() => {
