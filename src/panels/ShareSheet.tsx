@@ -1,0 +1,279 @@
+import { Bell, BellRing, Check, Copy, Link } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { useDiagram } from '../state/store.ts'
+import { useDiagrams } from '../state/diagrams.ts'
+import { Dialog } from './Dialog.tsx'
+import { worksUntil } from './share.ts'
+import type { ShareActions, ShareSheet as Sheet } from './share.ts'
+import { asksPerson } from './shareFlows.ts'
+import { SignInWithGoogle } from './MyLinks.tsx'
+
+/**
+ * The sheet that asks one thing: who is a new link for? Anyone with the link gets an encrypted copy
+ * this page cannot read; the team gets a link teammates open in their Workspace, whose next versions
+ * go out by Publish. A link already made is managed where it stands: brought up to date, copied,
+ * stopped. Everything it shows is given to it, so it can be drawn in any state it can be in; the
+ * part that asks the service is in `ShareDialog.tsx` and `shareFlows.ts`. `children` is the check
+ * that a person is here, drawn where the service asks for it.
+ */
+
+export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions: ShareActions; children?: ReactNode }) {
+  const { link } = sheet
+  const name = useDiagrams((state) => state.name)
+  // The comments of the drawing go with the link, the file being what the link carries. A comment has a name in it,
+  // which is worth knowing before the link is sent to anyone.
+  const commentCount = useDiagram((state) => state.model.comments?.length ?? 0)
+  const busy = sheet.doing !== 'nothing'
+  // Nothing can be made where the diagram is too large or the service said nothing.
+  const nothingToMake = sheet.tooLarge || sheet.check === 'no-answer'
+  // A proof is wanted only for an anonymous link that is about to be made, or brought up to date.
+  const upToDate = link !== null && !link.changed
+  // The team link this sheet made here, or the one this diagram already has: shown with its Copy link.
+  const teamLink = sheet.team ?? null
+  // The team link this diagram already has: the choice is not asked again where it stands.
+  const hasTeam = sheet.team !== undefined
+  // The choice is offered while there is nothing of this sheet's own to manage: a link asked for
+  // already answers the question, and a copy someone else shared is not this person's to choose for.
+  const choose = !nothingToMake && sheet.canTeam && link === null && !sheet.copy && !hasTeam
+
+  return (
+    <Dialog title={`Share “${name}”`} onClose={actions.close}>
+      <div className="share">
+        {!nothingToMake && sheet.canTeam && choose && (
+          <div className="share__modes" role="radiogroup" aria-label="Who can open the link">
+            <label className="share__mode">
+              <input
+                id="share-mode-link"
+                type="radio"
+                name="share-mode"
+                checked={sheet.mode === 'link'}
+                onChange={() => actions.setMode('link')}
+              />
+              <span className="share__mode-words">
+                <strong>Anyone with the link</strong>
+                <span>A copy for whoever has it. Encrypted before it leaves this browser. We cannot read it. It does not follow your changes until you update it.</span>
+              </span>
+            </label>
+            <label className="share__mode">
+              <input
+                id="share-mode-team"
+                type="radio"
+                name="share-mode"
+                checked={sheet.mode === 'team'}
+                disabled={!sheet.teamReady}
+                onChange={() => actions.setMode('team')}
+              />
+              <span className="share__mode-words">
+                <strong>My team</strong>
+                <span>Teammates signed in to your Workspace open it. Each publish is a new version; teammates can watch it. We can read it.</span>
+                {!sheet.teamReady && sheet.workspaceUnsure && (
+                  <span className="share__note">We signed you in, but could not confirm your Workspace just now, so team links stay off. Try signing in again below.</span>
+                )}
+                {!sheet.teamReady && !sheet.workspaceUnsure && (
+                  <span className="share__note">Sign in with a Google Workspace account to make a team link. Personal accounts cannot.</span>
+                )}
+                {/* The sign-in is in the choice that needs it, not a list above: whoever is not in signs in here. */}
+                {!sheet.teamReady && <SignInWithGoogle />}
+              </span>
+            </label>
+          </div>
+        )}
+        {!nothingToMake && sheet.canTeam && choose && sheet.mode === 'team' && (
+          <div className="share__team">
+            <label className="field">
+              <span className="field__label">Title</span>
+              <input
+                id="share-title"
+                className="text-input"
+                maxLength={200}
+                value={sheet.teamTitle ?? ''}
+                onChange={(event) => actions.setTeamTitle(event.target.value)}
+              />
+            </label>
+            <label className="field">
+              <span className="field__label">How long the link works</span>
+              <select
+                id="share-days"
+                className="text-input"
+                value={sheet.teamDays ?? 90}
+                onChange={(event) => actions.setTeamDays(Number(event.target.value) as 30 | 90 | 365)}
+              >
+                <option value={30}>30 days</option>
+                <option value={90}>90 days</option>
+                <option value={365}>365 days</option>
+              </select>
+            </label>
+            <p className="share__note">Team links last 90 days by default. Your team is the Workspace you signed in to.</p>
+          </div>
+        )}
+        {/* The team link, once made here or already this diagram's own: it is copied from here, and the
+           next versions go out by Publish, on the bar. */}
+        {!nothingToMake && sheet.canTeam && teamLink !== null && (
+          <div className="share__team">
+            <label className="field">
+              <span className="field__label">The team link</span>
+              <input id="share-team-link" className="text-input share__link" readOnly value={teamLink.url} onFocus={(event) => event.currentTarget.select()} />
+            </label>
+            <p className="share__note">
+              {sheet.madeTeamHere
+                ? 'The link is made. Publish, on the bar, sends the next version to your team.'
+                : 'Publish, on the bar, sends the next version of this link to your team.'}
+            </p>
+          </div>
+        )}
+        {!nothingToMake && sheet.canTeam && sheet.copy !== undefined && (
+          <>
+            {/* A copy of someone else's link says where it came from, and the Watch stands under it. The owner
+               needs none here: they watch their own links from the start, and stop from the Watching list in My
+               links, where every watched row carries a Stop of its own. */}
+            <label className="field">
+              <span className="field__label">The link this copy came from</span>
+              <input id="share-copy-link" className="text-input share__link" readOnly value={sheet.copy.url} onFocus={(event) => event.currentTarget.select()} />
+            </label>
+            <button
+              type="button"
+              className={sheet.copy.watching ? 'button is-on' : 'button'}
+              aria-pressed={sheet.copy.watching}
+              onClick={actions.toggleCopyWatch}
+            >
+              {sheet.copy.watching ? <BellRing size={14} aria-hidden="true" /> : <Bell size={14} aria-hidden="true" />}
+              {sheet.copy.watching ? 'Watching' : 'Watch'}
+            </button>
+            {sheet.copy.trouble !== null && (
+              <p className="share__note is-warning" role="status">
+                {sheet.copy.trouble}
+              </p>
+            )}
+          </>
+        )}
+        {!nothingToMake && commentCount > 0 && (
+          <p className="dialog__text">
+            {commentCount} {commentCount === 1 ? 'comment goes' : 'comments go'} with the link. A comment carries the name of whoever wrote it.
+          </p>
+        )}
+
+        {sheet.tooLarge ? (
+          <p className="share__note is-warning" role="status">
+            This diagram is larger than a link can hold. Download it and send the file instead.
+          </p>
+        ) : sheet.check === 'no-answer' ? (
+          <p className="share__note is-warning" role="status">
+            {sheet.trouble}
+          </p>
+        ) : link !== null ? (
+          <>
+            <label className="field">
+              <span className="field__label">The link</span>
+              {/* Selected as a whole on focus, so the usual keys copy it where the browser will not be asked to. */}
+              <input id="share-link" className="text-input share__link" readOnly value={link.url} onFocus={(event) => event.currentTarget.select()} />
+            </label>
+            {sheet.stopping ? (
+              <p className="share__note" role="status">
+                Stop this link? Anyone who has it will no longer be able to open the diagram.
+              </p>
+            ) : (
+              <>
+                <p className="share__note">{worksUntil(link.until)}</p>
+                {/* Apart from when the link works until, and in the colour of something to see to. */}
+                {link.changed && <p className="share__note is-warning">The diagram has changed since this link was made.</p>}
+                {asksPerson(sheet.check) && !upToDate && children}
+              </>
+            )}
+          </>
+        ) : (
+          <>
+            {/* Before a first link, where the service asks for it, the check stands under the choice. */}
+            {asksPerson(sheet.check) && children}
+            {sheet.trouble && (
+              <p className="share__note is-warning" role="status">
+                {sheet.trouble}
+              </p>
+            )}
+          </>
+        )}
+        <div className="dialog__actions">
+          {sheet.stopping ? (
+            <>
+              <button type="button" className="button" onClick={actions.keep}>
+                Keep it
+              </button>
+              <span className="dialog__spacer" />
+              <button type="button" className="button button--danger" onClick={actions.stop}>
+                Stop the link
+              </button>
+            </>
+          ) : (
+            <>
+              {link !== null && (
+                <button type="button" className="button" disabled={busy} onClick={actions.askToStop}>
+                  Stop sharing
+                </button>
+              )}
+              <span className="dialog__spacer" />
+              {sheet.tooLarge && (
+                <button type="button" className="button" onClick={actions.download}>
+                  <Copy size={14} aria-hidden="true" />
+                  Download the file
+                </button>
+              )}
+              {link !== null && (
+                <button type="button" className="button" onClick={actions.copy}>
+                  {sheet.copying === 'copied' ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+                  {sheet.copying === 'copied' ? 'Copied' : 'Copy link'}
+                </button>
+              )}
+              {sheet.doing === 'ending' ? (
+                <button type="button" className="button button--primary" disabled>
+                  Stopping…
+                </button>
+              ) : (
+                <>
+                  {/* How to leave: with an up-to-date link, or a team link of one's own, "Close" or "Done";
+                      with nothing of the sort, "Cancel". */}
+                  {nothingToMake ? (
+                    <button type="button" className="button" onClick={actions.close}>
+                      Close
+                    </button>
+                  ) : teamLink !== null ? (
+                    <button type="button" className="button" onClick={actions.close}>
+                      Close
+                    </button>
+                  ) : link ? (
+                    upToDate && (
+                      <button type="button" className="button" onClick={actions.close}>
+                        Done
+                      </button>
+                    )
+                  ) : (
+                    <button type="button" className="button" disabled={busy} onClick={actions.close}>
+                      Cancel
+                    </button>
+                  )}
+                  {!nothingToMake && link !== null && !upToDate && (
+                    <button type="button" className="button button--primary" disabled={busy || !sheet.ready} onClick={actions.make}>
+                      <Link size={14} aria-hidden="true" />
+                      {sheet.doing === 'sending' ? 'Sending…' : 'Update link'}
+                    </button>
+                  )}
+                  {!nothingToMake && link === null && !hasTeam && (
+                    <button type="button" className="button button--primary" disabled={busy || (sheet.mode === 'team' ? !sheet.teamReady : !sheet.ready)} onClick={actions.make}>
+                      <Link size={14} aria-hidden="true" />
+                      {sheet.doing === 'sending' ? 'Sending…' : sheet.mode === 'team' ? 'Make the link' : 'Make a link'}
+                    </button>
+                  )}
+                </>
+              )}
+            </>
+          )}
+          {sheet.copying !== 'idle' && sheet.doing !== 'ending' && (
+            // Read out as it changes, so the result of the copy is known without looking for it.
+            <span className={sheet.copying === 'refused' ? 'share__note is-warning' : 'share__note'} role="status">
+              {sheet.copying === 'copied' && 'The link is on the clipboard. Paste it anywhere.'}
+              {sheet.copying === 'refused' && 'The browser would not let the link be copied. Select it in the box and copy it yourself.'}
+            </span>
+          )}
+        </div>
+      </div>
+    </Dialog>
+  )
+}

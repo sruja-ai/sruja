@@ -9,7 +9,7 @@ import type { MoreAction, MoreView } from './more.ts'
 
 const labels = (sections: ReturnType<typeof moreItems>) => sections.flatMap((section) => section.items.map((item) => item.label))
 /** A diagram with layers, with everything that can be shown on show, on a page that can share, with nothing unseen. */
-const everything: MoreView = { hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: true, canShare: true, file: null, hasDriveProvider: true }
+const everything: MoreView = { hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: true, file: null, hasDriveProvider: true }
 const items = (view: MoreView) => moreItems(view).flatMap((section) => section.items)
 
 describe('what the More sheet offers', () => {
@@ -19,7 +19,6 @@ describe('what the More sheet offers', () => {
       'Download',
       'Save to Google Drive…',
       'Export',
-      'Share',
       'Tidy diagram',
       'Select everything',
       'Keyboard shortcuts',
@@ -45,7 +44,7 @@ describe('what the More sheet offers', () => {
     const sections = moreItems(everything)
 
     expect(sections.map((section) => section.title)).toEqual([undefined, 'Advanced', 'Theme', 'Show and hide'])
-    expect(labels([sections[0]!])).toEqual(['Describe a system', 'Download', 'Save to Google Drive…', 'Export', 'Share', 'Tidy diagram', 'Select everything', 'Keyboard shortcuts'])
+    expect(labels([sections[0]!])).toEqual(['Describe a system', 'Download', 'Save to Google Drive…', 'Export', 'Tidy diagram', 'Select everything', 'Keyboard shortcuts'])
     // The sheet starts with the advanced rows put away, so it says so.
     expect(sections[1]!.advanced).toBe(true)
     expect(labels([sections[1]!])).toEqual(['Compare designs', 'Compare with what is deployed…', 'Custom blocks', 'Check against a policy', 'Challenges', 'Review stats'])
@@ -54,7 +53,7 @@ describe('what the More sheet offers', () => {
   it('leaves nothing out: every action of the sheet is still on it', () => {
     const actions = moreItems(everything).flatMap((section) => section.items.map((item) => item.action))
 
-    for (const action of ['describe', 'download', 'save-drive', 'export', 'share', 'tidy', 'select-all', 'help', 'compare', 'custom-blocks', 'policy', 'challenges', 'theme:light', 'toggle-mini-map'] as const) {
+    for (const action of ['describe', 'download', 'save-drive', 'export', 'tidy', 'select-all', 'help', 'compare', 'custom-blocks', 'policy', 'challenges', 'theme:light', 'toggle-mini-map'] as const) {
       expect(actions).toContain(action)
     }
   })
@@ -64,13 +63,6 @@ describe('what the More sheet offers', () => {
 
     expect(labels(moreItems(hidden)).slice(-4)).toEqual(['Show the layer bands', 'Show the blocks panel', 'Show the review panel', 'Show the mini-map'])
     expect(labels(moreItems({ ...hidden, layersShown: true, paletteOpen: true })).slice(-4)).toEqual(['Hide the layer bands', 'Hide the blocks panel', 'Show the review panel', 'Show the mini-map'])
-  })
-
-  it('offers to share only where a page has a service to share through', () => {
-    expect(labels(moreItems(everything))).toContain('Compare designs')
-    expect(labels(moreItems(everything))).toContain('Share')
-
-    expect(labels(moreItems({ ...everything, canShare: false }))).not.toContain('Share')
   })
 
   it('offers the layer bands only when the diagram has layers', () => {
@@ -86,7 +78,6 @@ describe('what the More sheet offers', () => {
     expect(items(everything).filter((item) => item.chosen).map((item) => item.label)).toEqual(['Match the computer'])
     expect(items({ ...everything, theme: 'projector' }).filter((item) => item.chosen).map((item) => item.label)).toEqual(['Projector'])
     expect(items(everything).filter((item) => item.shortcut !== undefined).map((item) => item.label)).toEqual(['Download', 'Select everything', 'Keyboard shortcuts'])
-    expect(items(everything).find((item) => item.action === 'share')?.hint).toBe('A link for anyone, or for your team')
   })
 
   it('says a challenge is finished by its goals, and not by a review gone silent', () => {
@@ -126,10 +117,8 @@ describe('the count of the watched links with something unseen', () => {
     expect(unseenCount([watched(9, 7)])).toBe(1)
   })
 
-  it('no longer sits on a row of the More sheet: it moved to the name button on the bar', () => {
-    const share = items(everything).find((item) => item.action === 'share')
-
-    expect(share?.count).toBeUndefined()
+  it('does not sit on a row of the More sheet at all: Share is the top bar\u2019s, and the count is the name button\u2019s', () => {
+    expect(items(everything).find((item) => item.action === 'share')).toBeUndefined()
   })
 })
 
@@ -215,13 +204,6 @@ describe('doing what a row of the More sheet says', () => {
     carryOut(row('export').action)
 
     expect(useUi.getState().exporting).toBe(true)
-    expect(useUi.getState().morePage).toBeNull()
-  })
-
-  it('opens the share sheet over the diagram', () => {
-    carryOut(row('share').action)
-
-    expect(useUi.getState().sharing).toBe(true)
     expect(useUi.getState().morePage).toBeNull()
   })
 

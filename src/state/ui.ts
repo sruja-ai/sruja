@@ -176,6 +176,10 @@ export type UiState = {
   unseenWatched: number
   /** Whether the sheet that saves the diagram to Google Drive is open. */
   driveSaving: boolean
+  /** Whether the sheet that publishes the next version of the diagram's team link is open. */
+  publishing: boolean
+  /** The link whose settings are open, with what the sheet needs of it, or null when none is. */
+  linkSettings: { id: string; mode: 'team' | 'link'; title: string; expiresAt: string } | null
   /** The block type being dragged from the palette, if any. */
   dragging: string | null
   /** The group a dragged block will land in, if any, so that group can be lit up. */
@@ -291,6 +295,8 @@ export type UiState = {
   /** Says how many watched links have something not seen. */
   setUnseenWatched: (count: number) => void
   setDriveSaving: (open: boolean) => void
+  setPublishing: (open: boolean) => void
+  setLinkSettings: (row: { id: string; mode: 'team' | 'link'; title: string; expiresAt: string } | null) => void
   setDragging: (type: string | null) => void
   setGroupOver: (id: string | null) => void
   setDragged: (ids: readonly string[]) => void
@@ -377,6 +383,8 @@ export const useUi = create<UiState>()((set, get) => ({
   library: false,
   unseenWatched: 0,
   driveSaving: false,
+  publishing: false,
+  linkSettings: null,
   dragging: null,
   groupOver: null,
   dragged: [],
@@ -477,6 +485,8 @@ export const useUi = create<UiState>()((set, get) => ({
   setLibrary: (library) => set({ library }),
   setUnseenWatched: (unseenWatched) => set({ unseenWatched }),
   setDriveSaving: (driveSaving) => set({ driveSaving }),
+  setPublishing: (publishing) => set({ publishing }),
+  setLinkSettings: (linkSettings) => set({ linkSettings }),
   setDragging: (type) => set({ dragging: type }),
   setGroupOver: (groupOver) => set({ groupOver }),
   setDragged: (dragged) => set({ dragged: [...dragged] }),

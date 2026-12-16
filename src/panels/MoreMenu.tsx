@@ -6,7 +6,6 @@ import { openSample } from '../canvas/focus.ts'
 import { availableProviders, providerOf } from '../io/files/providers.ts'
 import { loadSaved } from '../io/storage.ts'
 import type { StoredDiagram } from '../io/storage.ts'
-import { sharingOn } from '../io/share.ts'
 import type { Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { packRegistry } from '../packs/registry.ts'
@@ -127,7 +126,6 @@ function MoreRows() {
     panelOpen: useUi((state) => state.panelOpen),
     theme: useUi((state) => state.theme),
     miniMapShown: useUi((state) => state.miniMapShown),
-    canShare: sharingOn(),
     file,
     hasDriveProvider: availableProviders().some((provider) => provider.id === 'drive'),
   })

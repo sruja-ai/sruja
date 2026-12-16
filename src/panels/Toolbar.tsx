@@ -1,5 +1,5 @@
-import { ChevronDown, Eye, Link2, PanelRightClose, PanelRightOpen, Pencil, Play, Redo2, Share2, Undo2 } from 'lucide-react'
-import { useEffect, useMemo } from 'react'
+import { ChevronDown, Eye, Link2, PanelRightClose, PanelRightOpen, Pencil, Play, Redo2, Share2, Undo2, Upload } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { copyLinkToHere } from '../state/linkToHere.ts'
@@ -37,6 +37,8 @@ export function Toolbar() {
   const panelOpen = useUi((state) => state.panelOpen)
   const viewOnly = useUi((state) => state.viewOnly)
   const phone = usePhoneWindow()
+  const openId = useDiagrams((state) => state.id)
+  const publishOffer = usePublishOffer(openId)
   useUnseenWatched()
 
   return (
@@ -62,10 +64,11 @@ export function Toolbar() {
             <PacksMenu />
           </>
         )}
-        {/* Share is the app's offer to a stranger: on the bar where the page has a service to share through. */}
+        {/* Share, or Publish where the diagram's team link is this person's own: a labelled button, not an icon alone,
+            on the bar where the page has a service to share through. */}
         {sharingOn() && (
-          <IconButton label="Share" onClick={() => carryOut('share')}>
-            <Share2 size={16} />
+          <IconButton label={publishOffer ? 'Publish' : 'Share'} onClick={() => (publishOffer ? useUi.getState().setPublishing(true) : carryOut('share'))}>
+            {publishOffer ? <Upload size={16} /> : <Share2 size={16} />}
           </IconButton>
         )}
         {/* With no scenario recorded there is nothing to play. The Flows tab is where one is recorded. */}
@@ -95,6 +98,29 @@ export function Toolbar() {
 export function nameButtonLabel(name: string, unseen: number): string {
   const library = `Library — ${name}`
   return unseen > 0 ? `${library} — ${unseen} watched ${unseen === 1 ? 'link' : 'links'} with news` : library
+}
+
+/**
+ * Whether the open diagram's team link is this person's own, confirmed: this browser published from
+ * it, and a Workspace account is in. A matching title alone proves nothing, and where the ownership
+ * or the sign-in is uncertain the bar offers Share, whose choice offers the sign-in. It is read
+ * again whenever the sign-in changes, and whenever a sheet that may publish has closed.
+ */
+function usePublishOffer(openId: string): boolean {
+  const sharing = useUi((state) => state.sharing)
+  const publishing = useUi((state) => state.publishing)
+  // Who is in now, and again whenever the sign-in changes under the bar.
+  const [who, setWho] = useState(() => firebaseAuth().current())
+  useEffect(() => firebaseAuth().whenChanged(setWho), [])
+
+  const from = useMemo(() => {
+    // Read so the offer is worked out again when a sheet that may publish has closed.
+    void sharing
+    void publishing
+    return originOf(openId)
+  }, [openId, sharing, publishing])
+  const record = from !== null ? teamLinkRecordOf(from.share) : null
+  return record !== null && Boolean(who?.hd)
 }
 
 /**

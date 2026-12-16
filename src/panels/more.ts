@@ -62,8 +62,6 @@ export type MoreView = {
   panelOpen: boolean
   theme: Theme
   miniMapShown: boolean
-  /** Whether this page has a share service to make a link through. */
-  canShare: boolean
   /** The file the open diagram is linked to, if any, with its provider's label. */
   file: { name: string; label: string } | null
   /** Whether Google Drive (or another place to keep files) is set up on this page. */
@@ -105,8 +103,6 @@ export function moreItems(view: MoreView): MoreSection[] {
         // Where a place to keep files is set up: the sheet asks which folder, and links the diagram to what it made.
         ...(view.hasDriveProvider ? [{ label: 'Save to Google Drive…', action: 'save-drive' as const }] : []),
         { label: 'Export', action: 'export', hint: 'A picture, or Mermaid text' },
-        // Only where a link can be made: a page without a share service has nothing to offer.
-        ...(view.canShare ? [{ label: 'Share', action: 'share' as const, hint: 'A link for anyone, or for your team' }] : []),
         { label: 'Tidy diagram', action: 'tidy', hint: 'Lay it out left to right, along its connections' },
         { label: 'Select everything', action: 'select-all', shortcut: `${CMD}+A` },
         { label: 'Keyboard shortcuts', action: 'help', shortcut: '?' },
@@ -212,6 +208,4 @@ export function carryOut(action: MoreAction): void {
     const { nodes, edges } = useDiagram.getState().model
     ui.select({ nodes: nodes.map((node) => node.id), edges: edges.map((edge) => edge.id) }, { keepTab: true })
   } else if (action === 'export') ui.setExporting(true)
-  // The sheet says itself whether a link can be made, and what became of making one.
-  else ui.setSharing(true)
 }

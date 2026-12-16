@@ -39,6 +39,8 @@ export type ShareSheet = {
   hooks?: TeamHooks
   /** The team link a copy of someone else's was opened from, with whether this person watches it. */
   copy?: { share: string; url: string; watching: boolean; trouble: string | null }
+  /** True while the team link on the sheet was made by this very sheet, so it is said where the next versions go. */
+  madeTeamHere?: boolean
 }
 
 /** The owner's channels block: the channels on the link, an add on its way, what the field holds, and why the last ask came to nothing. */
@@ -88,6 +90,10 @@ export type ShareActions = {
   keep: () => void
   stop: () => void
   download: () => void
+  /** Opens the settings of the sheet's own team link. */
+  linkSettings: () => void
+  /** Leaves Publish for the Share sheet, where an encrypted copy can be made for anyone. */
+  shareCopy: () => void
   close: () => void
 }
 

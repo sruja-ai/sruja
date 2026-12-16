@@ -13,8 +13,26 @@ vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts'))
 
 import { shareServiceIs } from '../io/share.ts'
 import { noteShare } from '../io/shareRecords.ts'
+import { firebaseAuthIs } from '../io/firebaseAuth.ts'
+import type { AuthApi } from '../io/firebaseAuth.ts'
+import { setOrigin, setTeamLinkRecord } from '../state/teamLinks.ts'
 import { moreItems } from './more.ts'
 import { Toolbar } from './Toolbar.tsx'
+
+/** A stand-in of the sign-in, as the My links tests keep one. */
+const as = (over: Partial<AuthApi> = {}): AuthApi => ({
+  available: true,
+  async signInWithGoogle() {
+    return null
+  },
+  async signOut() {},
+  current: () => null,
+  async idToken() {
+    return null
+  },
+  whenChanged: () => () => {},
+  ...over,
+})
 
 /** A diagram with layers and a scenario to play: everything the top bar can react to is there. */
 const full = () => ({
@@ -86,7 +104,7 @@ describe('the top bar', () => {
     shareServiceIs('https://share.example')
     useUi.getState().setMorePage('main')
     const html = renderToStaticMarkup(<Toolbar />)
-    const offered = moreItems({ hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: false, canShare: true, file: null })
+    const offered = moreItems({ hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: false, file: null })
 
     // The advanced rows start put away: their heading alone stands between the everyday rows and
     // the rest, closed, with the rows behind it — nothing is lost.
@@ -108,6 +126,30 @@ describe('the top bar', () => {
 
     expect(bar.indexOf('Share')).toBe(bar.indexOf('Packs') + 1)
     expect(bar.indexOf('Share')).toBe(bar.indexOf('Present a scenario') - 1)
+  })
+
+  // The bar says Publish only to the one whose link it is: this browser published it, and a Workspace
+  // account is in. Anyone else — a teammate's copy, nobody signed in — is offered Share.
+  it('says Publish on the bar for the owner of the diagram\u2019s team link, and Share for anyone else', () => {
+    shareServiceIs('https://share.example')
+    useDiagrams.setState({ id: 'd1' })
+    vi.stubGlobal('localStorage', fakeLocalStorage())
+    try {
+      expect(barButtons(renderToStaticMarkup(<Toolbar />))).toContain('Share')
+
+      noteShare('d1', share)
+      expect(barButtons(renderToStaticMarkup(<Toolbar />))).toContain('Share')
+
+      setOrigin('d1', { share: 'abcdefghijklmnop', version: 4 })
+      setTeamLinkRecord('abcdefghijklmnop', { version: 4, note: '', summary: '', diagramJson: '{}', publishedAt: '2026-12-15T00:00:00.000Z', title: 'Orders', days: 90 })
+      expect(barButtons(renderToStaticMarkup(<Toolbar />))).toContain('Share')
+
+      firebaseAuthIs(as({ current: () => ({ uid: 'u1', email: 'a@example.com', hd: 'example.com' }), whenChanged: () => () => {} }))
+      expect(barButtons(renderToStaticMarkup(<Toolbar />))).toContain('Publish')
+      expect(barButtons(renderToStaticMarkup(<Toolbar />))).not.toContain('Share')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('offers Share in view-friendly mode too, and not at all when the page cannot share', () => {

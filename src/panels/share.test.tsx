@@ -5,14 +5,17 @@ import type { AuthApi } from '../io/firebaseAuth.ts'
 import { shareFetchIs, shareServiceIs } from '../io/share.ts'
 import type { StorageLike } from '../io/storage.ts'
 import { createDiagramsState, useDiagrams } from '../state/diagrams.ts'
-import { TEAM_LINKS_KEY, originOf, restoredTeamState, setOrigin, setTeamLinkRecord, teamLinkRecordOf } from '../state/teamLinks.ts'
+import { TEAM_LINKS_KEY, originOf, restoredTeamState, setTeamLinkRecord, teamLinkRecordOf } from '../state/teamLinks.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 // The sheet is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
-import { ShareSheet, activeUrlOf, madeTeamSheet, stopActiveShare, withAuth, publishTeamUpdate, reloadLatestTeam, loadTeamHooks, addChannel, removeChannel, testChannel } from './ShareDialog.tsx'
+import { ShareSheet } from './ShareSheet.tsx'
+import { PublishSheet } from './PublishSheet.tsx'
+import { HooksBlock } from './LinkSettings.tsx'
+import { withAuth, activeUrlOf, publishTeamUpdate, reloadLatestTeam, loadTeamHooks, addChannel, removeChannel, testChannel } from './shareFlows.ts'
 import type { ShareSheet as Sheet, TeamHooks } from './share.ts'
 import { worksUntil } from './share.ts'
 
@@ -21,7 +24,7 @@ import { worksUntil } from './share.ts'
  * is read from the markup; what it does when pressed is asked of the store, and is tried out there.
  */
 
-const actions = { make: () => undefined, makeTeam: () => undefined, setMode: () => undefined, setTeamTitle: () => undefined, setTeamDays: () => undefined, setTeamNote: () => undefined, publishTeam: () => undefined, reloadLatest: () => undefined, toggleCopyWatch: () => undefined, setHookUrl: () => undefined, addHook: () => undefined, removeHook: () => undefined, testHook: () => undefined, copy: () => undefined, askToStop: () => undefined, keep: () => undefined, stop: () => undefined, download: () => undefined, close: () => undefined }
+const actions = { make: () => undefined, makeTeam: () => undefined, setMode: () => undefined, setTeamTitle: () => undefined, setTeamDays: () => undefined, setTeamNote: () => undefined, publishTeam: () => undefined, reloadLatest: () => undefined, toggleCopyWatch: () => undefined, setHookUrl: () => undefined, addHook: () => undefined, removeHook: () => undefined, testHook: () => undefined, copy: () => undefined, askToStop: () => undefined, keep: () => undefined, stop: () => undefined, download: () => undefined, linkSettings: () => undefined, shareCopy: () => undefined, close: () => undefined }
 const LINK = 'https://sruja-ai.github.io/#s=abcdefghijklmnop&k=kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk'
 const UNTIL = '2027-12-12T09:30:00.000Z'
 const NOW = Date.UTC(2026, 11, 12, 9)
@@ -41,7 +44,7 @@ const signedOutAuth = (): AuthApi => ({
   whenChanged: () => () => {},
 })
 
-const draw = (sheet: Partial<Sheet>, withCheck = false) => renderToStaticMarkup(<ShareSheet sheet={{ ...standing, ...sheet }} actions={actions}>{withCheck ? <div data-the-check="" /> : undefined}</ShareSheet>)
+const draw = (sheet: Partial<Sheet> = {}, withCheck = false) => renderToStaticMarkup(<ShareSheet sheet={{ ...standing, ...sheet }} actions={actions}>{withCheck ? <div data-the-check="" /> : undefined}</ShareSheet>)
 
 /** The words of the sheet, as one would read them: what stands between its tags, each button on a line of its own. Nothing here is cleaned for use — it is only read. */
 const words = (html: string) =>
@@ -74,14 +77,14 @@ describe('when a link stops working, in words', () => {
 })
 
 describe('the sheet for sharing a diagram', () => {
-  it('says what a link does, and that the diagram is sealed before it leaves', () => {
+  it('asks one thing of the sheet: who is the link for, and says what each answer means', () => {
     const said = words(draw({}))
 
-    expect(said).toContain('Share a link')
+    expect(said).toContain('Share \u201cUntitled diagram\u201d')
     expect(said).toContain('Anyone with the link')
     expect(said).toContain('Encrypted before it leaves this browser')
-    expect(said).toContain('Only my team')
-    expect(said).toContain('We can read that one')
+    expect(said).toContain('My team')
+    expect(said).toContain('We can read it.')
   })
 
   it('offers to make a link before there is one', () => {
@@ -215,11 +218,11 @@ describe('the two modes', () => {
   it('are on offer only where Firebase is in the build', () => {
     const withTeam = draw({ canTeam: true, teamReady: true, mode: 'link' })
     expect(withTeam).toContain('Anyone with the link')
-    expect(withTeam).toContain('Only my team')
+    expect(withTeam).toContain('My team')
     expect(withTeam).toContain('share-mode-team')
 
     const without = draw({ canTeam: false, teamReady: false })
-    expect(without).not.toContain('Only my team')
+    expect(without).not.toContain('My team')
   })
 
   it('turn team mode off for a personal account, and say why', () => {
@@ -303,8 +306,9 @@ const TEAM_ID = 'abcdefghijklmnop'
 const TEAM_URL = 'https://sruja-ai.github.io/#s=abcdefghijklmnop'
 const TEAM_LINK = { url: TEAM_URL, until: UNTIL, version: 1, publishing: false, conflict: false, note: '', summary: null }
 
-/** The sheet in team mode, where a Workspace is in and team links are real. */
-const inTeamMode = (sheet: Partial<Sheet> = {}) => draw({ canTeam: true, teamReady: true, mode: 'team', ...sheet })
+/** The owner's sheet, where a Workspace is in and the team link is this person's own. */
+const inTeamMode = (sheet: Partial<Sheet> = {}) =>
+  renderToStaticMarkup(<PublishSheet sheet={{ ...standing, canTeam: true, teamReady: true, ...sheet }} actions={actions} />)
 
 describe('the owner\u2019s publish of the next version', () => {
   it('reads Publish update where this sheet\u2019s team link is already there, and stays Make a link where it is not', () => {
@@ -317,7 +321,8 @@ describe('the owner\u2019s publish of the next version', () => {
   it('titles the sheet Publish update to the link title when an existing team link is open', () => {
     expect(inTeamMode({ team: TEAM_LINK, teamTitle: 'Orders platform' })).toContain('Publish update to Orders platform')
     expect(inTeamMode({ team: TEAM_LINK, teamTitle: '' })).toContain('Publish update')
-    expect(inTeamMode({ teamTitle: 'Orders platform' })).toContain('Share a link')
+    // Where there is no link of one's own there is nothing to publish from: the sheet is not drawn at all.
+    expect(inTeamMode({ teamTitle: 'Orders platform' })).toBe('')
   })
 
   it('asks what changed, in a line, and holds the note to 140 letters', () => {
@@ -334,8 +339,8 @@ describe('the owner\u2019s publish of the next version', () => {
     expect(words(inTeamMode({ team: TEAM_LINK }))).toContain('Team links last 90 days by default. Publishing restarts that.')
     expect(words(inTeamMode({ team: TEAM_LINK, teamDays: 30 }))).toContain('Works for 30 days. Publishing restarts that.')
     expect(words(inTeamMode({ team: TEAM_LINK, teamDays: 365 }))).toContain('Works for 365 days. Publishing restarts that.')
-    // The first make says what it always said.
-    expect(words(inTeamMode())).toContain('Team links last 90 days by default. Your team is the Workspace you signed in to.')
+    // The first make says what it always said, in the choice that makes it.
+    expect(words(draw({ canTeam: true, teamReady: true, mode: 'team' }))).toContain('Team links last 90 days by default. Your team is the Workspace you signed in to.')
   })
 
   it('shows what watchers will be told, one change to a line, once it is worked out', () => {
@@ -360,133 +365,38 @@ describe('the owner\u2019s publish of the next version', () => {
   it('holds the publish while it is on its way, and shows the link of its own where no sealed link stands', () => {
     expect(offered(inTeamMode({ team: TEAM_LINK }))).toContainEqual(['Publish update', false])
     expect(offered(inTeamMode({ team: { ...TEAM_LINK, publishing: true } }))).toContainEqual(['Publishing\u2026', true])
-    expect(renderToStaticMarkup(<ShareSheet sheet={{ ...standing, canTeam: true, teamReady: true, mode: 'team', team: TEAM_LINK }} actions={actions} />)).toContain(
+    expect(renderToStaticMarkup(<ShareSheet sheet={{ ...standing, canTeam: true, teamReady: true, mode: 'team', team: TEAM_LINK, madeTeamHere: true }} actions={actions} />)).toContain(
       `value="${TEAM_URL}"`,
     )
   })
 })
 
-describe('keeping public and team links apart in the sheet', () => {
-  const publicLink = { url: LINK, until: UNTIL, changed: false }
+describe('keeping public and team links apart', () => {
+  const publicLink = { url: LINK, until: UNTIL, changed: true }
 
-  it('shows only the team link and team actions when both a public link and a team link exist', () => {
-    const html = inTeamMode({ link: { ...publicLink, changed: true }, team: TEAM_LINK, check: '0x4AAA', ready: false })
+  // Publish is the team link's alone; Share shows each link where it belongs, and one Copy link acts.
+  it('says nothing of a public link in Publish, and shows each link in Share with one Copy', () => {
+    const publish = inTeamMode({ link: publicLink })
+    expect(publish).not.toContain(`value="${LINK.replace(/&/g, '&amp;')}"`)
 
-    expect(html).toContain(`value="${TEAM_URL}"`)
-    expect(html).not.toContain(`value="${LINK.replace(/&/g, '&amp;')}"`)
-    expect(words(html)).not.toContain('The diagram has changed since this link was made.')
-    expect(html).not.toContain('data-the-check')
-    expect(offered(html)).toEqual([
-      ['Stop sharing', false],
-      ['Copy link', false],
-      ['Close', false],
-      ['Publish update', false],
-    ])
+    const share = draw({ link: publicLink, team: TEAM_LINK })
+    expect(share).toContain(`value="${TEAM_URL}"`)
+    expect(share).toContain(`value="${LINK.replace(/&/g, '&amp;')}"`)
+    expect(share.match(/Copy link/g)?.length).toBe(1)
+    // The anonymous link is the one Share manages: brought up to date, stopped.
+    expect(says(share)).toContain('Update link')
+    expect(says(share)).toContain('Stop sharing')
   })
 
-  it('shows only the public link and public actions in Anyone mode even when a team link exists', () => {
-    const html = draw({ canTeam: true, teamReady: true, mode: 'link', link: publicLink, team: TEAM_LINK })
-
-    expect(html).toContain(`value="${LINK.replace(/&/g, '&amp;')}"`)
-    expect(html).not.toContain(`value="${TEAM_URL}"`)
-    expect(offered(html)).toEqual([
-      ['Stop sharing', false],
-      ['Copy link', false],
-      ['Done', false],
-    ])
-  })
-
-  it('offers Make a link in team mode when only an up-to-date public link exists, without public Copy or Stop', () => {
-    const html = inTeamMode({ link: publicLink, check: '0x4AAA', ready: false })
-
-    expect(html).not.toContain(`value="${LINK.replace(/&/g, '&amp;')}"`)
-    expect(html).not.toContain('data-the-check')
-    expect(offered(html)).toEqual([
-      ['Cancel', false],
-      ['Make a link', false],
-    ])
-  })
-
-  it('says teammates and watchers lose a stopped team link', () => {
-    const html = inTeamMode({ team: TEAM_LINK, stopping: true })
-
-    expect(words(html)).toContain('Stop this team link? Teammates and watchers will no longer be able to open it.')
+  it('says teammates and watchers lose a stopped team link, where the stop asks first', () => {
+    // The stop of a team link stands in the settings of the link, and asks before it acts.
+    const [settings] = Object.values(import.meta.glob<string>('./LinkSettings.tsx', { eager: true, query: '?raw', import: 'default' }))
+    expect(settings).toContain('Stop this team link? Teammates and watchers will no longer be able to open it.')
   })
 
   it('picks the active URL for Copy link and keeps the public link when a team link is made', () => {
-    const both: Sheet = { ...standing, canTeam: true, teamReady: true, mode: 'team', link: publicLink, team: TEAM_LINK }
-    expect(activeUrlOf(both)).toBe(TEAM_URL)
-    expect(activeUrlOf({ ...both, mode: 'link' })).toBe(LINK)
-    expect(activeUrlOf({ ...standing, mode: 'team', link: publicLink })).toBeNull()
-
-    const afterMake = madeTeamSheet({ ...standing, mode: 'team', link: publicLink }, TEAM_LINK)
-    expect(afterMake.link).toEqual(publicLink)
-    expect(afterMake.team).toEqual(TEAM_LINK)
-  })
-
-  it('stops only the team link in team mode, and only the public link in Anyone mode', async () => {
-    const entries = new Map<string, string>()
-    const mem: StorageLike = {
-      getItem: (key) => entries.get(key) ?? null,
-      setItem: (key, value) => void entries.set(key, value),
-      removeItem: (key) => void entries.delete(key),
-    }
-    shareServiceIs('https://share.example')
-    firebaseAuthIs({
-      available: true,
-      async signInWithGoogle() {
-        return null
-      },
-      async signOut() {},
-      current: () => ({ uid: 'user-1', email: 'a@example.com', hd: 'example.com' }),
-      async idToken() {
-        return 'a-token'
-      },
-      whenChanged: () => () => {},
-    })
-    const deleted: string[] = []
-    shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
-      if (init?.method === 'DELETE') deleted.push(String(url))
-      return new Response(null, { status: 204 })
-    }) as unknown as typeof fetch)
-
-    try {
-      setOrigin('diag-1', { share: TEAM_ID, version: 1 }, mem)
-      let current: Sheet = { ...standing, canTeam: true, teamReady: true, mode: 'team', link: publicLink, team: TEAM_LINK, hooks: { list: [], adding: false, url: '', trouble: null } }
-      let clearedTeam = false
-      await stopActiveShare(
-        { mode: 'team', diagramId: 'diag-1', teamId: TEAM_ID },
-        (update) => {
-          current = update(current)
-        },
-        () => {
-          clearedTeam = true
-        },
-        mem,
-      )
-
-      expect(deleted).toEqual([`https://share.example/s/${TEAM_ID}`])
-      expect(clearedTeam).toBe(true)
-      expect(originOf('diag-1', mem)).toBeNull()
-      expect(current.team).toBeUndefined()
-      expect(current.hooks).toBeUndefined()
-      expect(current.link).toEqual(publicLink)
-
-      const stopPublic = vi.spyOn(useDiagrams.getState(), 'stopSharing').mockResolvedValue({ ok: true })
-      current = { ...standing, mode: 'link', link: publicLink, team: TEAM_LINK }
-      await stopActiveShare({ mode: 'link', diagramId: 'diag-1', teamId: TEAM_ID }, (update) => {
-        current = update(current)
-      })
-
-      expect(stopPublic).toHaveBeenCalledOnce()
-      expect(current.link).toBeNull()
-      expect(current.team).toEqual(TEAM_LINK)
-    } finally {
-      vi.restoreAllMocks()
-      firebaseAuthIs(signedOutAuth())
-      shareServiceIs(null)
-      shareFetchIs(fetch)
-    }
+    expect(activeUrlOf({ mode: 'team', link: { url: LINK, until: UNTIL, changed: false }, team: TEAM_LINK })).toBe(TEAM_URL)
+    expect(activeUrlOf({ mode: 'link', link: { url: LINK, until: UNTIL, changed: false }, team: TEAM_LINK })).toBe(LINK)
   })
 })
 
@@ -497,7 +407,7 @@ const COPY_LINK = { share: COPY_ID, url: COPY_URL, watching: false, trouble: nul
 
 describe('the watch under the link of a copy', () => {
   it('says where the copy came from, and offers the watch under it', () => {
-    const html = inTeamMode({ copy: COPY_LINK })
+    const html = draw({ copy: COPY_LINK })
 
     expect(html).toContain('The link this copy came from')
     expect(html).toContain(`value="${COPY_URL}"`)
@@ -506,21 +416,21 @@ describe('the watch under the link of a copy', () => {
   })
 
   it('reads Watching while the watch is on', () => {
-    const on = inTeamMode({ copy: { ...COPY_LINK, watching: true } })
+    const on = draw({ copy: { ...COPY_LINK, watching: true } })
 
     expect(on).toMatch(/aria-pressed="true"/)
     expect(words(on)).toContain('Watching')
   })
 
   it('says what became of the watch where the service said no', () => {
-    const said = inTeamMode({ copy: { ...COPY_LINK, trouble: 'The share service did not answer. Try the link again in a moment.' } })
+    const said = draw({ copy: { ...COPY_LINK, trouble: 'The share service did not answer. Try the link again in a moment.' } })
 
     expect(said).toMatch(/role="status"[^>]*>The share service did not answer/)
   })
 
   it('belongs to a copy only: not where the link is this person\u2019s own, and not where this diagram came from none', () => {
-    expect(words(inTeamMode({ team: TEAM_LINK }))).not.toContain('Watch')
-    expect(words(inTeamMode())).not.toContain('Watch')
+    expect(words(draw({ team: TEAM_LINK }))).not.toContain('Watch')
+    expect(words(draw())).not.toContain('Watch')
   })
 
   // The press turns the label at once and the ask of the service follows it, the way the bar's Watch does.
@@ -537,18 +447,31 @@ const HOOK = { n: 1, host: 'hooks.slack.com', last4: 'wxyz', failures: 0, disabl
 const HOOKS = { list: [HOOK], adding: false, url: '', trouble: null }
 
 describe('the channels the owner tells', () => {
-  it('stands under the owner\u2019s own link only: not on a copy, and not where this diagram came from none', () => {
-    const own = inTeamMode({ team: TEAM_LINK, hooks: HOOKS })
+  /** The channels block as the settings draw it, with the presses told to stand-ins. */
+  const block = (hooks: TeamHooks) => {
+    const heard: string[] = []
+    const html = renderToStaticMarkup(
+      <HooksBlock
+        hooks={hooks}
+        onUrl={(url) => heard.push(`url:${url}`)}
+        onAdd={() => heard.push('add')}
+        onTest={(n) => heard.push(`test:${n}`)}
+        onRemove={(n) => heard.push(`remove:${n}`)}
+      />,
+    )
+    return { html, heard }
+  }
 
-    expect(words(own)).toContain('Tell a channel')
-    expect(own).toContain('id="share-hook-url"')
-    expect(words(inTeamMode({ team: TEAM_LINK }))).toContain('Tell a channel')
-    expect(words(inTeamMode({ copy: COPY_LINK }))).not.toContain('Tell a channel')
-    expect(words(inTeamMode())).not.toContain('Tell a channel')
+  it('stands under the owner\u2019s own link only: the settings draw it where this browser publishes, and Publish does not', () => {
+    // The block is behind the owner's gate in the settings, read from the source.
+    const [settings] = Object.values(import.meta.glob<string>('./LinkSettings.tsx', { eager: true, query: '?raw', import: 'default' }))
+    expect(settings).toMatch(/\{isTeam && owner && \([\s\S]*?HooksBlock/)
+    // Publish carries no channels: they are the settings'.
+    expect(words(inTeamMode({ team: TEAM_LINK, hooks: HOOKS }))).not.toContain('Tell a channel')
   })
 
   it('renders each channel as its host and last four, with a test and a remove, and never the url', () => {
-    const html = inTeamMode({ team: TEAM_LINK, hooks: HOOKS })
+    const { html } = block(HOOKS)
 
     expect(words(html)).toContain('hooks.slack.com ····wxyz')
     expect(words(html)).toContain('Send a test')
@@ -558,45 +481,39 @@ describe('the channels the owner tells', () => {
   })
 
   it('says of a switched-off channel why it is off', () => {
-    const off = inTeamMode({ team: TEAM_LINK, hooks: { ...HOOKS, list: [{ ...HOOK, disabled: true }] } })
+    const off = block({ ...HOOKS, list: [{ ...HOOK, disabled: true }] })
 
-    expect(words(off)).toContain('A hook that misses three times in a row is switched off.')
-    expect(words(inTeamMode({ team: TEAM_LINK, hooks: HOOKS }))).not.toContain('switched off')
+    expect(words(off.html)).toContain('A hook that misses three times in a row is switched off.')
+    expect(words(block(HOOKS).html)).not.toContain('switched off')
   })
 
   it('says where an ask of the channels came to nothing', () => {
-    const said = inTeamMode({ team: TEAM_LINK, hooks: { ...HOOKS, trouble: 'A link can have at most three channels.' } })
+    const said = block({ ...HOOKS, trouble: 'A link can have at most three channels.' })
 
-    expect(said).toMatch(/role="status"[^>]*>A link can have at most three channels\./)
+    expect(said.html).toMatch(/role="status"[^>]*>A link can have at most three channels\./)
   })
 
-  it('holds the add of a channel while it is on its way', () => {
-    expect(inTeamMode({ team: TEAM_LINK, hooks: { ...HOOKS, adding: true } })).toMatch(/<button[^>]*disabled=""[^>]*>Adding…</)
-    expect(inTeamMode({ team: TEAM_LINK, hooks: HOOKS })).toMatch(/<button[^>]*>Add</)
+  it('holds the add of a channel while it is on its way, and takes what is pasted', () => {
+    expect(block({ ...HOOKS, adding: true }).html).toMatch(/<button[^>]*disabled=""[^>]*>Adding…</)
+    expect(block(HOOKS).html).toMatch(/<button[^>]*>Add</)
+    expect(block({ ...HOOKS, url: 'https://hooks.example/x' }).html).toContain('value="https://hooks.example/x"')
   })
 
-  // The presses ask the service through the channel flow, and the block's channels are brought once where the
-  // owner's block is shown. That happens in a page, which a server that draws one once has none of, so the
-  // wiring is read from the source, the way the watch's is.
+  // The presses ask the service through the channel flow, under the settings' own id. That happens in a page,
+  // which a server that draws one once has none of, so the wiring is read from the source, the way the watch's is.
   it('wires the presses to the asks of the service', () => {
-    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
+    const [settings] = Object.values(import.meta.glob<string>('./LinkSettings.tsx', { eager: true, query: '?raw', import: 'default' }))
 
-    expect(dialog).toMatch(/onClick=\{\(\) => actions\.testHook\(hook\.n\)\}/)
-    expect(dialog).toMatch(/onClick=\{\(\) => actions\.removeHook\(hook\.n\)\}/)
-    expect(dialog).toMatch(/onClick=\{actions\.addHook\}/)
-    expect(dialog).toMatch(/void addChannel\(\{ id: teamId\.current, hooks: sheet\.hooks \}, onHooks\)/)
-    expect(dialog).toMatch(/void removeChannel\(\{ id: teamId\.current, n, hooks: sheet\.hooks \}, onHooks\)/)
-    expect(dialog).toMatch(/void testChannel\(\{ id: teamId\.current, n, hooks: sheet\.hooks \}, onHooks\)/)
+    expect(settings).toMatch(/void addChannel\(\{ id: row\.id, hooks \}, setHooks\)/)
+    expect(settings).toMatch(/void removeChannel\(\{ id: row\.id, n, hooks \}, setHooks\)/)
+    expect(settings).toMatch(/void testChannel\(\{ id: row\.id, n, hooks \}, setHooks\)/)
+    expect(settings).toMatch(/void loadTeamHooks\(row\.id, \(loaded\) => live && setHooks\(loaded\)\)/)
+    // The Share sheet's own asks are where they were.
+    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
     expect(dialog).toMatch(/loadTeamHooks\(home\.share, \(hooks\) => \{/)
-    expect(dialog).toMatch(/loadTeamHooks\(id, onHooks\)/)
   })
 })
 
-/**
- * The flow behind the press, run the way a page runs it: the real stores hold the drawing, a stand-in is signed in,
- * and the service is reached through a line of the test's own. The sheet is told each step as it happens, the way the
- * form tells it, and what is read back is what the sheet would show.
- */
 describe('the publish flow', () => {
   /** The drawing as it went out with the last publish: a service and its store. */
   const baseDrawing = () => model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1', {}, 'e1')])
@@ -784,8 +701,10 @@ describe('the publish flow', () => {
     const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
 
     expect(dialog).toMatch(/restoredTeamState\(own\)/)
-    expect(dialog).toMatch(/note: what\.note, summary \}, null\)/)
     expect(dialog).toMatch(/sheet=\{\{ \.\.\.sheet, mode, teamTitle, teamDays,/)
+    // What a publish that went out says, and what it keeps, is the flow's to say.
+    const [flows] = Object.values(import.meta.glob<string>('./shareFlows.ts', { eager: true, query: '?raw', import: 'default' }))
+    expect(flows).toMatch(/note: what\.note, summary \}, null\)/)
   })
 
   it('says when another publish got there first, and keeps what was known for the reload', async () => {
@@ -804,7 +723,7 @@ describe('the publish flow', () => {
     expect(beaten?.publishing).toBe(false)
     // What this browser sent last stays as the record: the reload brings the newer one in.
     expect(teamLinkRecordOf(TEAM_ID, storage)?.version).toBe(1)
-    const html = renderToStaticMarkup(<ShareSheet sheet={{ ...standing, canTeam: true, teamReady: true, mode: 'team', team: beaten ?? undefined }} actions={actions} />)
+    const html = renderToStaticMarkup(<PublishSheet sheet={{ ...standing, canTeam: true, teamReady: true, team: beaten ?? undefined }} actions={actions} />)
     expect(html).toContain('Someone published a newer version just now.')
     expect(html).toMatch(/<button[^>]*>Reload the latest</)
   })
@@ -1151,7 +1070,8 @@ describe('the channel flow', () => {
     const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
 
     expect(dialog).toMatch(/team: restored \?\? undefined,[\s\S]*?hooks: restored \? emptyHooks\(\) : undefined/)
-    expect(dialog).toMatch(/team: own,[\s\S]*?hooks: emptyHooks\(\)/)
+    const [flows] = Object.values(import.meta.glob<string>('./shareFlows.ts', { eager: true, query: '?raw', import: 'default' }))
+    expect(flows).toMatch(/team: own,[\s\S]*?hooks: emptyHooks\(\)/)
   })
 
   it('sends the test message to a channel, and says so where the channel would not take it', async () => {
