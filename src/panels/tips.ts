@@ -16,7 +16,12 @@ export function putTheTipsAway(): void {
   useUi.getState().setTips(false)
 }
 
-/** Starts from a blank canvas: a new, empty diagram, beside whatever is kept. */
+/** Starts from a blank canvas: a new, empty diagram, beside whatever is kept. Choosing it is an answer to the tips:
+    they go away for good, and the keys go to the drawing area. */
 export async function startBlank(): Promise<void> {
   await useDiagrams.getState().create()
+  putTipsAway()
+  useUi.getState().setTips(false)
+  // The keys go to the drawing area, where the next thing is added. There is no page in the tests.
+  if (typeof document !== 'undefined') document.querySelector<HTMLElement>('.app__canvas')?.focus()
 }

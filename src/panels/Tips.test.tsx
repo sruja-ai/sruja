@@ -59,4 +59,17 @@ describe('the tips of a first visit', () => {
     expect(useDiagram.getState().model.nodes).toHaveLength(0)
     expect(useDiagrams.getState().listing.map((diagram) => diagram.name)).toEqual(['Orders system example', UNTITLED_DIAGRAM])
   })
+
+  // The chosen start is an answer to the tips: they go away for good, and the drawing area takes the
+  // keys. Both happen in a page, which a server that draws one once has none of, so where the focus
+  // lands is read from the source.
+  it('are put away for good by the blank canvas too, and the drawing area takes the focus', async () => {
+    await startBlank()
+
+    expect(putTipsAway).toHaveBeenCalledOnce()
+    expect(useUi.getState().tips).toBe(false)
+
+    const [tips] = Object.values(import.meta.glob<string>('./tips.ts', { eager: true, query: '?raw', import: 'default' }))
+    expect(tips).toMatch(/app__canvas/)
+  })
 })

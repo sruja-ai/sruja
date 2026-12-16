@@ -141,7 +141,7 @@ export function App() {
         {!presenting && <TourBar />}
           {/* Started afresh for each diagram, like the canvas: a search begun in one diagram does not carry into the next. */}
           {!presenting && <Palette key={openId} />}
-          <main className="app__canvas">
+          <main className="app__canvas" tabIndex={-1} aria-label="The drawing">
             {/* Started afresh for each diagram, so each one gets its own saved view, or a fit when it has none. */}
             <Canvas key={openId} viewport={viewport} onViewportChange={(next) => useDiagrams.getState().setViewport(next)} />
           </main>
