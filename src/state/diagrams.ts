@@ -72,24 +72,24 @@ export type DiagramsContext = {
 /*
  * The diagrams kept in this browser, which one is open, and how it was reached. The open one's
  * content lives in the diagram store; the others are only in the browser's storage, and are read and
- * written whole each time one is added, renameDiagram, copied or removed.
+ * written whole each time one is added, renamed, copied or removed.
  *
  * A block can open another diagram. The diagrams gone through to reach the open one are the trail,
  * with the block that opened each next one, so going back lands where the presenter left off.
  */
 
 /**
- * What the app starts with, once the saved diagrams have been read. With `trail`, the diagrams above the open one, as
- * they were kept: a reload, or a new tab, finds the way back where it was.
+ * The state the app starts with, after the saved diagrams are read. `trail` holds the diagrams above
+ * the open one as they were left, so a reload or a new tab restores the way back.
  */
 export type Start = { id: string; name: string; viewport: Viewport | null; listing: DiagramSummary[]; trail?: Stop[] }
 
 export type { Stop }
 
-/** What came of making a link: the link and when it stops working, or the service's reason for keeping nothing. */
+/** The result of creating a share: the URL and its expiry, or the service's refusal reason. */
 export type ShareOutcome = { ok: true; link: string; expiresAt: string; /** Whether this browser will know the link again. */ remembered: boolean } | { ok: false; reason: Refusal }
 
-/** What came of stopping a link. */
+/** The result of ending a share: success, or the service's refusal reason. */
 export type StopOutcome = { ok: true } | { ok: false; reason: Refusal }
 
 /** How a diagram is put on screen when it is opened or gone back to. */

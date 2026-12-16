@@ -4,7 +4,7 @@ import type { PersonCheck as CheckApi } from '../io/personCheck.ts'
 import { resolvedTheme, systemPrefersDark } from '../state/theme.ts'
 import { useUi } from '../state/ui.ts'
 
-/** Cloudflare's check that a person is here, drawn where the share service asks for it. */
+/** The Cloudflare proof-of-person check widget, rendered where the share service requires one. */
 export function PersonCheck({ site, onProof, askAgain }: { site: string; onProof: (proof: string | null) => void; askAgain: number }) {
   const holder = useRef<HTMLDivElement>(null)
   const loaded = useRef<CheckApi | null>(null)

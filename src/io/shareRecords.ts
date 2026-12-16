@@ -5,11 +5,12 @@ import { pageStorage } from './storage.ts'
 import type { StorageLike } from './storage.ts'
 
 /*
- * What this browser remembers of the links it made: for each diagram, the share it was given. With it a link can be
- * shown again, and the share behind it replaced or taken away. None of it is in the diagram's file.
+ * What this browser remembers of the links it made: for each diagram, the share it was given. With it
+ * a link can be shown again, and the share behind it replaced or ended. None of it is stored in the
+ * diagram's file.
  */
 
-/** Where the links made from this browser are kept, beside the diagrams and apart from them. */
+/** The storage key the share records live under, beside the saved diagrams. */
 export const SHARES_KEY = 'sruja:shares'
 
 export type ShareRecord = {
@@ -27,17 +28,17 @@ export type ShareRecord = {
 
 type Book = Record<string, ShareRecord>
 
-/** The share a diagram was given, or null where none was or what was kept is not whole. */
+/** Returns the share a diagram was given, or null when there is none or the record is incomplete. */
 export function shareOf(diagram: string, storage: StorageLike = pageStorage()): ShareRecord | null {
   return read(storage)[diagram] ?? null
 }
 
-/** Remembers the share a diagram was given, in place of any it had. Says whether the browser kept it. */
+/** Stores the share for a diagram, replacing any previous one. Returns whether the browser kept it (storage can refuse). */
 export function noteShare(diagram: string, record: ShareRecord, storage: StorageLike = pageStorage()): boolean {
   return write(storage, { ...read(storage), [diagram]: record })
 }
 
-/** Forgets the share a diagram was given. The share itself is left where it is: that is the service's to take away. */
+/** Removes the record for a diagram; the share on the service stays (ending it is a separate call). */
 export function forgetShare(diagram: string, storage: StorageLike = pageStorage()): void {
   const book = read(storage)
   delete book[diagram]

@@ -6,12 +6,12 @@ import { useUi } from './ui.ts'
 import type { DiagramsContext, DiagramsState } from './diagrams.ts'
 
 /*
- * Opening diagrams: from the list, from a block, and the way back — the trail the open diagram sits
- * at the end of, and the browser's own Back and Forward over it. The putting of a diagram on screen
- * and the way back to one above it are the store's shared machinery (diagrams.ts).
+ * Opening diagrams: from the list, from a block, and the way back along the trail, plus the browser's
+ * own Back and Forward over it. Showing a diagram on screen and going back one level are the store's
+ * shared machinery (diagrams.ts).
  */
 
-/** Whether a diagram is being put on screen now, by a marker or by going back. A second click in that time would be taken as opening it once more. */
+/** True while a diagram is being opened; a second click in that window would open it twice. */
 let switching = false
 
 export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | 'openFrom' | 'back' | 'up' | 'historyTo' | 'historyStep' | 'historyPop'> {
@@ -71,12 +71,12 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
       }
     },
 
-    /** The way up one level, to the diagram this one was opened from. Nothing when it is the top. */
+    /** Goes back one trail level, to the diagram this one was opened from; nothing at the top. */
     up: async () => {
       await ctx.current().back()
     },
 
-    /** Shows a diagram as the browser's Back or Forward chose it: not written to the history again. */
+    /** Shows the diagram a popstate chose, without pushing a new history entry. */
     historyTo: async (id, trail, pick) => {
       const saved = ctx.settled()
       const target = saved.diagrams.find((diagram) => diagram.id === id)
@@ -90,13 +90,13 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
       await ctx.show(target.model, target, saved, { trail, pick: pick ?? null })
     },
 
-    /** Asks the browser to go back or forward one diagram, the same as its own buttons. */
+    /** Steps the browser history one entry, the same as the browser's own buttons. */
     historyStep: (forward: boolean) => {
       if (forward) history.forward()
       else history.back()
     },
 
-    /** Reads a popstate from the browser's Back or Forward and shows the diagram it names. */
+    /** Handles a popstate: shows the diagram and trail the history entry names. */
     historyPop: async (state: unknown) => {
       const entry = entryOf(state)
       if (!entry) return

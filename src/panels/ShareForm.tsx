@@ -20,7 +20,7 @@ import { PersonCheck } from './PersonCheck.tsx'
  * each outcome into the next state. ShareSheet draws that state.
  */
 
-/** Asks the service what it wants, keeps the sheet up to date, and does what the sheet is asked to do. */
+/** Holds the sheet state and the actions; the service calls live in shareTeam.ts. */
 export function ShareForm() {
   const empty = useDiagram((state) => state.model.nodes.length === 0)
   // The sheet.mode, title and lifetime live in the sheet state alone; there is no second copy to keep in step.
