@@ -180,25 +180,38 @@ async function applyStep(step: StructuralStep, direction: 'back' | 'forward'): P
   return true
 }
 
+/** Overlapping asks run one after another: two steps taken at once would each read the same pile top
+ *  and the same history, and one of them would be lost between them. */
+let queueTail: Promise<unknown> = Promise.resolve()
+function queued<T>(run: () => Promise<T>): Promise<T> {
+  const done = queueTail.then(run, run)
+  queueTail = done.then(() => undefined, () => undefined)
+  return done
+}
+
 /** The last structural step goes back, whole. False when there is none. */
-export async function stepBack(): Promise<boolean> {
-  const step = past.at(-1)
-  if (step === undefined) return false
-  // The step leaves its pile only once it has landed: a refused save leaves it tryable again.
-  if (!(await applyStep(step, 'back'))) return false
-  past = past.slice(0, -1)
-  future = [...future, step]
-  return true
+export function stepBack(): Promise<boolean> {
+  return queued(async () => {
+    const step = past.at(-1)
+    if (step === undefined) return false
+    // The step leaves its pile only once it has landed: a refused save leaves it tryable again.
+    if (!(await applyStep(step, 'back'))) return false
+    past = past.slice(0, -1)
+    future = [...future, step]
+    return true
+  })
 }
 
 /** The last structural step is made again. False when there is none. */
-export async function stepForward(): Promise<boolean> {
-  const step = future.at(-1)
-  if (step === undefined) return false
-  if (!(await applyStep(step, 'forward'))) return false
-  future = future.slice(0, -1)
-  past = [...past, step]
-  return true
+export function stepForward(): Promise<boolean> {
+  return queued(async () => {
+    const step = future.at(-1)
+    if (step === undefined) return false
+    if (!(await applyStep(step, 'forward'))) return false
+    future = future.slice(0, -1)
+    past = [...past, step]
+    return true
+  })
 }
 
 /**
@@ -226,13 +239,15 @@ export async function stepBackAny(): Promise<void> {
   const direct = diagramsWithLive(openNow, state.model, keptSave().diagrams).filter(
     (diagram) => diagram.parent?.diagramId === openNow && !staying.has(diagram.parent.blockId),
   )
-  const orphans = direct.flatMap((child) => [child, ...descendantIds(child.id, keptSave().diagrams).map((gone) => keptSave().diagrams.find((own) => own.id === gone)!)])
+  // Nothing hangs from the blocks that go: the drawing's own step back answers on its own, in memory.
   if (direct.length === 0) {
     useDiagram.getState().undo()
     return
   }
-  useDiagram.getState().undo()
-  const seq = takeBackRedoSeq(id)
+  const orphans = direct.flatMap((child) => [child, ...descendantIds(child.id, keptSave().diagrams).map((gone) => keptSave().diagrams.find((own) => own.id === gone)!)])
+  // The whole move is computed before anything is changed: the keeper is asked first, and only a
+  // landed save is followed by the drawing's own step back and the compound step itself. A refused
+  // save leaves the block on the canvas and the history exactly as it was — tryable again.
   const saved = keptSave()
   const stored = saved.diagrams.find((diagram) => diagram.id === id)
   const before =
@@ -243,12 +258,13 @@ export async function stepBackAny(): Promise<void> {
       systemId: orphans[0]?.systemId ?? '',
     })
   const after: StoredDiagram = { ...before, model: result.model }
-  // What is kept now says what the taking-back left: the block gone from the parent, the children gone.
+  // What is kept will say what the taking-back leaves: the block gone from the parent, the children gone.
   let synced = saved
   for (const orphan of orphans) synced = without(synced, orphan.id).saved
   synced = upsert(synced, after)
-  useDiagrams.getState().applySaved(synced)
-  void id
+  if (!useDiagrams.getState().applySaved(synced)) return
+  useDiagram.getState().undo()
+  const seq = takeBackRedoSeq(id)
   pushUndoingStep({
     label: 'the block and its inside step back together',
     diagrams: [{ id, before, after }, ...orphans.map((diagram) => ({ id: diagram.id, before: diagram, after: null as StoredDiagram | null }))],

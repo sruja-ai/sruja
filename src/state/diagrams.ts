@@ -852,21 +852,9 @@ export function createDiagramsState(): DiagramsState {
       const openId = current().id
       const going = withoutSystem(saved, systemId)
       if (going === null) return
-      // What the browser knew of the diagrams' links and files goes with them. So does the recording that lived in one.
-      const recorder = useUi.getState()
-      if (
-        recorder.recording &&
-        recorder.recordingContext &&
-        going.removed.some((gone) => recorder.recordingContext!.homeId === gone.id || recorder.recordingContext!.stack.some((visit) => visit.diagramId === gone.id))
-      ) {
-        recorder.setRecording(false)
-        recorder.setStep(null)
-      }
       let next = going.saved
       let lost = 0
       for (const gone of going.removed) {
-        forgetShare(gone.id, storage())
-        forgetFile(gone.id, storage())
         const swept = unlinked(next, gone.id)
         next = swept.saved
         lost += swept.lost
@@ -891,6 +879,22 @@ export function createDiagramsState(): DiagramsState {
       // taken the save — a refusal leaves everything exactly as it was.
       const finalSaved = minted === undefined ? next : minted.saved
       if (!current().applySaved({ ...finalSaved, trail })) return
+      // Kept: only now do the side effects follow — the recording that lived in the system ends, and
+      // what this browser knew of the diagrams' links and files goes with them. A refused save left
+      // every one of them exactly as it was.
+      const recorder = useUi.getState()
+      if (
+        recorder.recording &&
+        recorder.recordingContext &&
+        going.removed.some((gone) => recorder.recordingContext!.homeId === gone.id || recorder.recordingContext!.stack.some((visit) => visit.diagramId === gone.id))
+      ) {
+        recorder.setRecording(false)
+        recorder.setStep(null)
+      }
+      for (const gone of going.removed) {
+        forgetShare(gone.id, storage())
+        forgetFile(gone.id, storage())
+      }
       if (going.removed.some((gone) => gone.id === openId)) useDiagrams.setState({ id: '' })
       pushStep({
         label: `delete system: "${going.system.name}"`,
@@ -1188,7 +1192,6 @@ export function createDiagramsState(): DiagramsState {
         openBefore: { id, trail: current().trail, viewport: current().viewport },
         openAfter: { id, trail, viewport: current().viewport },
       })
-      current().applySaved({ ...next, trail })
       useDiagrams.setState({ trail, listing: summariesOf(next) })
       if (lost > 0) useUi.getState().toast('info', `${count(lost, 'block')} that opened what went no longer do.`)
     },
