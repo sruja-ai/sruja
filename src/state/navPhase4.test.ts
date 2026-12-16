@@ -396,3 +396,20 @@ it('a refused importFile leaves systemIds, fileIds and toast clean', async () =>
   expect(localSystemOf('ext-sys')).toBeUndefined()
   expect(useUi.getState().toasts.some((toast) => toast.tone === 'success')).toBe(false)
 })
+
+it('sharing a nested subtree or a single nested leaf produces an importable valid tree', async () => {
+  const { loadSaved } = await import('../io/storage.ts')
+  const { treeProblems } = await import('../io/systems.ts')
+
+  // Nested subtree (payment-api -> authorization -> fraud).
+  await now().open('payment-api')
+  const subtreeText = now().toTeamJson()
+  expect(await now().importFile(new File([subtreeText], 'subtree.json', { type: 'application/json' }))).toBe(true)
+  expect(treeProblems(loadSaved(storage).saved!)).toEqual([])
+
+  // Single-diagram team share of a nested leaf (fraud).
+  await now().open('fraud')
+  const leafText = now().toTeamJson()
+  expect(await now().openTeamVersion('share-leaf', 1, leafText)).toBe(true)
+  expect(treeProblems(loadSaved(storage).saved!)).toEqual([])
+})

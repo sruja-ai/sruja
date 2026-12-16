@@ -107,6 +107,35 @@ export function systemsCovering(diagrams: readonly StoredDiagram[], systems: rea
   return systems.filter((system) => diagrams.some((diagram) => diagram.systemId === system.id))
 }
 
+/**
+ * Rebases an exported slice of diagrams and its covering systems onto a self-contained root when
+ * the slice begins at a nested child diagram, so sharing or exporting a subtree imports as a
+ * valid tree.
+ */
+export function rebasedBundle(
+  diagrams: readonly StoredDiagram[],
+  systems: readonly SystemRecord[],
+): { diagrams: StoredDiagram[]; systems: SystemRecord[] } {
+  const [main] = diagrams
+  if (!main) return { diagrams: [...diagrams], systems: [...systems] }
+  const keptIds = new Set(diagrams.map((diagram) => diagram.id))
+  const nextDiagrams = main.parent === null ? [...diagrams] : [{ ...main, parent: null }, ...diagrams.slice(1)]
+  const nextSystems = systems.map((system) => {
+    if (keptIds.has(system.rootDiagramId)) {
+      if (system.lastOpenedDiagramId !== undefined && !keptIds.has(system.lastOpenedDiagramId)) {
+        const { lastOpenedDiagramId: _drop, ...rest } = system
+        return rest
+      }
+      return system
+    }
+    const localRoot = nextDiagrams.find((diagram) => diagram.systemId === system.id && diagram.parent === null)?.id ?? main.id
+    const { lastOpenedDiagramId: oldLast, ...rest } = system
+    const lastOpenedDiagramId = oldLast !== undefined && keptIds.has(oldLast) ? oldLast : localRoot
+    return { ...rest, rootDiagramId: localRoot, lastOpenedDiagramId }
+  })
+  return { diagrams: nextDiagrams, systems: nextSystems }
+}
+
 /** The name asked for, with " (2)", " (3)" and so on added until no other diagram has it. */
 export function uniqueDiagramName(saved: Saved, wanted: string, exceptId?: string): string {
   const name = wanted.trim() || UNTITLED_DIAGRAM

@@ -76,7 +76,12 @@ export async function followPageLinks(address: { hash: string; search: string },
     const landing = landingFor(route, keptSave())
     if (landing !== null) {
       const store = useDiagrams.getState()
-      if (landing.diagramId !== store.id) await store.open(landing.diagramId, { history: 'replace' })
+      let landed = landing.diagramId === store.id
+      if (!landed) {
+        await store.open(landing.diagramId, { history: 'replace' })
+        landed = useDiagrams.getState().id === landing.diagramId
+      }
+      if (!landed) return { talk: false, opened: false }
       if (landing.stale) useUi.getState().toast('info', "That diagram isn't in this browser.")
       takeOutOfAddress(searchFor(address.search, landing.systemId, landing.diagramId), true)
     }

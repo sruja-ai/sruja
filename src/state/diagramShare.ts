@@ -1,4 +1,4 @@
-import { linkedDiagrams, systemsCovering } from '../io/diagrams.ts'
+import { linkedDiagrams, rebasedBundle, systemsCovering } from '../io/diagrams.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { importDiagram } from '../io/importExport.ts'
 import { endShare, fetchShare, fetchTeamShare, linkTo, newShareId, newShareWord, sendShare, shareRefusalReason } from '../io/share.ts'
@@ -23,10 +23,11 @@ function sharedText(ctx: DiagramsContext): string {
   const saved = ctx.settled()
   const linked = linkedDiagrams(saved, ctx.current().id)
   const followed = ctx.followedDiagrams(linked)
+  const bundle = rebasedBundle(followed, systemsCovering(followed, Object.values(saved.systems)))
   return JSON.stringify({
     version: 2,
-    systems: systemsCovering(followed, Object.values(saved.systems)),
-    diagrams: followed.map(({ id, name, systemId, parent, model }) => ({ id, name, systemId, parent, model })),
+    systems: bundle.systems,
+    diagrams: bundle.diagrams.map(({ id, name, systemId, parent, model }) => ({ id, name, systemId, parent, model })),
   })
 }
 

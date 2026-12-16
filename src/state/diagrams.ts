@@ -744,16 +744,18 @@ export function createDiagramsState(): DiagramsState {
     if (entries.length === 0) return null
     const asSaved = entries.map((entry) => storedDiagram(entry.model, DEFAULT_VIEWPORT, { id: entry.id, name: entry.name, systemId: entry.systemId, parent: entry.parent }))
     const ids = new Map(entries.map((entry, index) => [entry.id, index === 0 && options?.replaceId ? options.replaceId : newDiagramId()] as const))
+    // An exported nested subtree may carry a parent pointing outside the slice; clear any dangling parent so it stands as a root.
+    const normalized = asSaved.map((diagram) => (diagram.parent !== null && !ids.has(diagram.parent.diagramId) ? { ...diagram, parent: null } : diagram))
     const carriedSystems = options?.systems ?? []
     const carries = carriedSystems.length > 0 || entries.some((entry) => entry.systemId !== undefined)
-    const fresh = reidentified(asSaved, ids)
+    const fresh = reidentified(normalized, ids)
     let arranged: { diagrams: StoredDiagram[]; systems: Record<string, SystemRecord> }
     const sysIds = new Map<string, string>()
     if (carries) {
       // Systems created via newSystem() have independent ids from their root diagram, so every
       // imported system gets a fresh id map of its own rather than reusing diagram ids.
       for (const system of carriedSystems) sysIds.set(system.id, newDiagramId())
-      for (const diagram of asSaved) {
+      for (const diagram of normalized) {
         if (diagram.systemId !== '' && !sysIds.has(diagram.systemId)) sysIds.set(diagram.systemId, newDiagramId())
       }
       const diagrams = fresh.map((diagram) => ({ ...diagram, systemId: sysIds.get(diagram.systemId) ?? diagram.systemId }))
@@ -761,7 +763,8 @@ export function createDiagramsState(): DiagramsState {
         carriedSystems.map((system) => {
           const { lastOpenedDiagramId: oldLast, ...rest } = system
           const id = sysIds.get(system.id)!
-          const rootDiagramId = ids.get(system.rootDiagramId) ?? system.rootDiagramId
+          const mappedRoot = ids.get(system.rootDiagramId)
+          const rootDiagramId = mappedRoot ?? diagrams.find((diagram) => diagram.systemId === id && diagram.parent === null)?.id ?? diagrams[0]?.id ?? system.rootDiagramId
           const lastOpenedDiagramId = oldLast !== undefined ? ids.get(oldLast) : undefined
           return [id, { ...rest, id, rootDiagramId, ...(lastOpenedDiagramId !== undefined ? { lastOpenedDiagramId } : {}) }]
         }),

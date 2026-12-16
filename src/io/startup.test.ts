@@ -401,6 +401,29 @@ describe('a link that was followed to this page', () => {
     expect(pushes).toHaveLength(0)
   })
 
+  it('keeps the existing address when a deep-link landing is refused by storage', async () => {
+    const { saved, storage: mine } = paymentsKept()
+    saveSaved(saved, mine)
+    useDiagramStorage(mine)
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagram.setState(createInitialState(), true)
+    useDiagrams.getState().adopt({
+      id: saved.open!,
+      name: 'Payments overview',
+      viewport: null,
+      listing: saved.diagrams.map((one, at) => ({ id: one.id, name: one.name, savedAt: at + 1 })),
+    })
+    mine.setItem = () => {
+      throw new Error('QuotaExceededError')
+    }
+    const taken = vi.fn()
+
+    await followPageLinks({ hash: '', search: '?system=s1&diagram=child' }, taken)
+
+    expect(useDiagrams.getState().id).toBe('top')
+    expect(taken).not.toHaveBeenCalled()
+  })
+
   it('is nothing to do where the address names no link', async () => {
     const openShared = vi.spyOn(useDiagrams.getState(), 'openShared').mockResolvedValue(undefined)
     const clear = vi.fn()
