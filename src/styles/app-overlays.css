@@ -239,8 +239,18 @@
     flex: 1 1 0;
   }
 
+  /* On a phone while only looking, the bar shares one row with its actions: keep the diagram button
+     unobstructed and leave the trail off that narrow strip. */
+  .topbar--viewing .topbar__trail {
+    display: none;
+  }
+
   /* So that the name can be cut short: without this its anchor asks for the whole of it. */
   .topbar--viewing .topbar__brand .popover-anchor {
+    min-width: 0;
+  }
+
+  .topbar__brand > .popover-anchor {
     min-width: 0;
   }
 

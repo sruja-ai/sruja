@@ -1,5 +1,5 @@
 import { ArrowUp, Eye, PanelRightClose, PanelRightOpen, Pencil, Play, Redo2, Share2, Undo2 } from 'lucide-react'
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useDiagram } from '../state/store.ts'
 import { stepBackAny, stepForwardAny } from '../state/structural.ts'
 import { useDiagrams, useDiagramsKept, useSystemsKept } from '../state/diagrams.ts'
@@ -134,6 +134,22 @@ function Trail() {
   }, [kept, openId, level])
   const levelOf = (id: string) => levels.get(id)
   const fold = usePopover()
+  // The fold's rows take the keys like any menu's: the first is focused as the sheet opens, and the
+  // arrows walk from there. Enter does what a press does; Escape closes, and the popover gives the
+  // focus back to the fold.
+  const foldRows = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (!fold.open) return
+    foldRows.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
+  }, [fold.open])
+  const walkFold = (event: React.KeyboardEvent) => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+    const rows = Array.from(foldRows.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])
+    const at = rows.indexOf(document.activeElement as HTMLElement)
+    if (at === -1) return
+    event.preventDefault()
+    rows[(at + (event.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length]?.focus()
+  }
 
   const crumb = (stop: (typeof way)[number], key: string) => {
     const at = levelOf(stop.diagram)
@@ -184,12 +200,12 @@ function Trail() {
               …
             </button>
             {fold.open && (
-              <div className="popover popover--left" role="menu">
+              <div className="popover popover--left" role="menu" ref={foldRows} onKeyDown={walkFold}>
                 {hidden.map((stop) => (
                   <button
                     key={stop.diagram}
                     type="button"
-                    className="menu__item"
+                    className="more__row"
                     role="menuitem"
                     onClick={() => {
                       fold.close()

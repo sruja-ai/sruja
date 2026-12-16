@@ -171,10 +171,14 @@ describe('the top bar', () => {
 describe('the way here in the bar', () => {
   let storage: ReturnType<typeof fakeLocalStorage>
 
-  /** Payments, three deep, with a second branch. */
-  const seedWay = async (open: string) => {
+  beforeEach(() => {
     storage = fakeLocalStorage()
     vi.stubGlobal('localStorage', storage)
+    useDiagramStorage(storage)
+  })
+
+  /** Payments, three deep, with a second branch. */
+  const seedWay = async (open: string) => {
     useDiagram.setState(createInitialState(), true)
     const top = stored('top', 'Payments overview', [node('api', 'service'), node('ledger', 'service')], { systemId: 's1' })
     const api = stored('payment-api', 'Payment API, inside', [node('auth', 'service')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'api' } })
@@ -184,7 +188,6 @@ describe('the way here in the bar', () => {
     const all = [top, api, auth, fraud, ledger]
     saveSaved(savedWith(all, { systems: { s1: systemRecord('s1', 'Payments', 'top') }, open: 'top' }), storage)
     useDiagrams.setState(createDiagramsState(), true)
-    useDiagramStorage(storage)
     useDiagrams.getState().adopt({ id: 'top', name: 'Payments overview', viewport: null, listing: all.map((one, at) => ({ id: one.id, name: one.name, savedAt: at + 1 })) })
     if (open !== 'top') await useDiagrams.getState().open(open)
     return all
@@ -254,6 +257,14 @@ describe('the way here in the bar', () => {
 
     expect(here).toContain('system-switcher__trigger')
     expect(here).toMatch(/aria-label="System: Payments"/)
+  })
+
+  it('the fold takes the keys: the first row focused as it opens, the arrows walking', async () => {
+    const sources = import.meta.glob<string>(['./Toolbar.tsx'], { eager: true, query: '?raw', import: 'default' })
+    const bar = sources['./Toolbar.tsx']!
+    expect(bar).toMatch(/querySelector<HTMLElement>\('\[role="menuitem"\]'\)\?\.focus\(\)/)
+    expect(bar).toMatch(/walkFold/)
+    expect(bar).toMatch(/rows\[\(at \+ \(event\.key === 'ArrowDown' \? 1 : rows\.length - 1\)\) % rows\.length\]\?\.focus\(\)/)
   })
 
   it('walks the way with the Alt and the up arrow (source pin), guarded against menus and sheets', async () => {
