@@ -369,11 +369,25 @@ describe("the keys of a row's own controls", () => {
     // way the switcher's trigger does — otherwise the focus falls to the page, and the canvas reads
     // the next key from nothing. An action the menu asked for — open, rename, show the block in the
     // parent — runs its own course, and pulls no focus back.
-    expect(source).toMatch(/const putMenuAway = \(row: string, list: HTMLUListElement \| null, putDown: \(row: string \| null\) => void\): void => \{[\s\S]{0,140}?\.focus\(\)/)
+    expect(source).toMatch(/const putMenuAway = \(row: string, list: HTMLUListElement \| null, putDown: \(row: string \| null\) => void\): void => \{\s*putDown\(null\)\s*focusRowLine\(row, list\)/)
     expect(source).toMatch(/if \(asked === 'close'\) \{\s*putMenuAway\(id, listRef\.current, setMenuRow\)\s*return/)
     expect(source).toMatch(/if \(event\.key === 'Escape' && menuRow !== null\) \{\s*putMenuAway\(menuRow, listRef\.current, setMenuRow\)/)
     // The action branch stands the menu down without a focus restore.
     expect(source).toMatch(/setMenuRow\(null\)\s*if \(asked === 'open'\) openRow\(id\)/)
+    // The put-away reads the one line-focus the rename's keys read too.
+    expect(source).toMatch(/const putMenuAway = \(row: string, list: HTMLUListElement \| null, putDown: \(row: string \| null\) => void\): void => \{\s*putDown\(null\)\s*focusRowLine\(row, list\)/)
+    expect(source).toMatch(/const focusRowLine = \(row: string, list: HTMLUListElement \| null\): void =>/)
+  })
+
+  it('hands the keys back to the row when its rename is done from the keys, and resolves it once', () => {
+    // Enter and Escape finish the box where it stands: the row's line takes the focus while the box
+    // is still mounted, so the focus never falls to the page for the canvas to read. The blur that
+    // follows the box away reads none of it — the rename resolves once, on the key that resolved it.
+    // A blur from a press elsewhere keeps its own course: it commits, and steals no focus.
+    expect(source).toMatch(/if \(event\.key === 'Enter'\) \{\s*resolved\.current = true\s*onRename\(saidName\(event\.currentTarget\.value\)\)\s*onRenameDone\(row\.id\)/)
+    expect(source).toMatch(/if \(event\.key === 'Escape'\) \{\s*resolved\.current = true\s*onRename\(null\)\s*onRenameDone\(row\.id\)/)
+    expect(source).toMatch(/onBlur=\{\(event\) => \{[\s\S]{0,300}?onRename\(resolved\.current \? null : saidName\(event\.target\.value\)\)/)
+    expect(source).toMatch(/onRenameDone=\{renameDone\}/)
   })
 
   it('reads the same fold lock the chevron stands behind when a key asks to fold', () => {

@@ -132,6 +132,9 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
     if (name !== null) useDiagrams.getState().rename(name, id)
   }
 
+  // The rename done from the keys hands them back to the row, the way the menu's put-away does.
+  const renameDone = (row: string) => focusRowLine(row, listRef.current)
+
   const rowMenu = (id: string, asked: MenuAsk) => {
     if (asked === 'more') {
       setMenuRow(menuRow === id ? null : id)
@@ -283,6 +286,7 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
                 onFocusRow={() => setCursor(row.id)}
                 onMenu={(asked) => rowMenu(row.id, asked)}
                 onRename={(name) => renameRow(row.id, name)}
+                onRenameDone={renameDone}
               />
             )
           })}
@@ -334,10 +338,15 @@ function MapFilter({ text, onText }: { text: string; onText: (text: string) => v
   )
 }
 
+/** The row's line takes the keys back: the focus goes to the line of the row named, when the list stands on the page. */
+const focusRowLine = (row: string, list: HTMLUListElement | null): void => {
+  list?.querySelector<HTMLDivElement>(`li[data-id="${CSS.escape(row)}"] > .map-tree__line`)?.focus()
+}
+
 /** The menu put away hands the keys back to the row it stood on, the way the switcher's menu hands them back to its trigger: Escape and a press outside would otherwise leave the focus on the page, where the canvas reads the next key. */
 const putMenuAway = (row: string, list: HTMLUListElement | null, putDown: (row: string | null) => void): void => {
   putDown(null)
-  list?.querySelector<HTMLDivElement>(`li[data-id="${CSS.escape(row)}"] > .map-tree__line`)?.focus()
+  focusRowLine(row, list)
 }
 
 /** Where a line of a row says the filter's words: how much stands before them, or -1 when it says none of them. */
@@ -367,6 +376,7 @@ function MapTreeRow({
   renaming = false,
   menuOpen = false,
   chevronLocked = undefined,
+  onRenameDone,
   onToggle,
   onOpen,
   onFocusRow,
@@ -389,6 +399,8 @@ function MapTreeRow({
   menuOpen?: boolean
   /** Why the chevron takes no press — the shown fold is not the click's to change — or nothing when it works. */
   chevronLocked?: string
+  /** The rename is done from the keys: the row takes them back. */
+  onRenameDone: (row: string) => void
   onToggle: () => void
   onOpen: () => void
   onFocusRow: () => void
@@ -398,7 +410,15 @@ function MapTreeRow({
 }) {
   const hasChildren = row.children.length > 0
   const checkedTitle = row.checked ? `${formatChecked(row.checked)}${row.stale ? ' (over 90 days ago)' : ''}` : undefined
-  const cancelled = useRef(false)
+  // Whether the box is already resolved: Enter or Escape finished it, so the blur that follows the
+  // box away — the line taking the focus back, or the box leaving the page — reads none of it.
+  const resolved = useRef(false)
+  // What the box says when it is done: the name typed, when it says something new; nothing when it
+  // was left as it was.
+  const saidName = (value: string): string | null => {
+    const name = value.trim()
+    return name !== '' && name !== row.name ? name : null
+  }
   // The filter's words in the row's own words: the name says them first, then the block it expands,
   // and a row picked by a block drawn inside it says them nowhere on show.
   const nameAt = matched && needle !== '' ? saidAt(row.name, needle) : -1
@@ -455,13 +475,14 @@ function MapTreeRow({
             defaultValue={row.name}
             aria-label={`New name for ${row.name}`}
             onFocus={(event) => {
-              cancelled.current = false
+              resolved.current = false
               // The whole name is selected, so typing replaces it.
               event.currentTarget.select()
             }}
             onBlur={(event) => {
-              const name = event.target.value.trim()
-              onRename(!cancelled.current && name !== '' && name !== row.name ? name : null)
+              // A rename the keys already resolved says nothing here: the box going away reads none
+              // of it. A blur from a press elsewhere keeps its own course, and steals no focus.
+              onRename(resolved.current ? null : saidName(event.target.value))
             }}
             onClick={(event) => {
               // Placing the cursor in the box is not a click on the row.
@@ -470,10 +491,18 @@ function MapTreeRow({
             onKeyDown={(event) => {
               // The keys are for the box alone, so the tree does not read them as its own.
               event.stopPropagation()
-              if (event.key === 'Enter') event.currentTarget.blur()
+              // Enter and Escape finish the box where it stands, once: the name is said here, and
+              // the row's line takes the focus while the box is still mounted, so the focus never
+              // falls to the page for the canvas to read.
+              if (event.key === 'Enter') {
+                resolved.current = true
+                onRename(saidName(event.currentTarget.value))
+                onRenameDone(row.id)
+              }
               if (event.key === 'Escape') {
-                cancelled.current = true
+                resolved.current = true
                 onRename(null)
+                onRenameDone(row.id)
               }
             }}
           />

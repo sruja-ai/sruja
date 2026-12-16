@@ -150,7 +150,7 @@ export function useShortcuts(): void {
       // A surface that manages its own keys — the map's tree, a menu, the map's rail — has them all:
       // the canvas reads nothing pressed there, and holds nothing back, so a letter walks the tree's
       // names instead of opening the quick-add box, and an arrow moves its cursor instead of a block.
-      if (event.target instanceof Element && event.target.closest('[role="tree"], [role="menu"], .map-rail')) return
+      if (inManagedSurface(event.target)) return
       // The rest of the keys held with Ctrl or Cmd change the diagram: they read only where the
       // canvas does.
       if (event.metaKey || event.ctrlKey) {
@@ -314,6 +314,9 @@ export function useShortcuts(): void {
 
     // Pasting goes through the browser's own paste event, so no permission is asked for.
     const onPaste = (event: ClipboardEvent) => {
+      // A paste whose target is inside the tree, a menu or the rail is that surface's to take or
+      // leave: the canvas pastes no blocks from it, whatever the clipboard holds.
+      if (inManagedSurface(event.target)) return
       if (isTyping(event.target)) return
       // Nothing is pasted while the diagram is only looked at.
       if (useUi.getState().viewOnly) return
@@ -563,6 +566,11 @@ function aSheetIsOpen(): boolean {
 
 function isTyping(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') !== null
+}
+
+/** Whether the key or the paste landed on a surface that manages its own keys — the map's tree, a menu, the map's rail. The canvas reads nothing there. */
+function inManagedSurface(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('[role="tree"], [role="menu"], .map-rail') !== null
 }
 
 /** Whether the key was pressed on a button-like control, which handles Enter and Space itself. */
