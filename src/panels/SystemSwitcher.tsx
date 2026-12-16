@@ -8,6 +8,7 @@ import type { StoredDiagram, SystemRecord } from '../io/storage.ts'
 import type { Model } from '../model/types.ts'
 import { packRegistry } from '../packs/registry.ts'
 import { currentSystemId, diagramsKept, systemsKept, useDiagrams } from '../state/diagrams.ts'
+import { useUi } from '../state/ui.ts'
 
 /*
  * The switcher above the map: the one system the visitor is in, named on a button, and the menu
@@ -199,6 +200,21 @@ export function SystemSwitcher({ compact = false, initiallyOpen = false }: { com
           ) : (
             <button type="button" role="menuitem" className="system-switcher__item" onClick={() => setAsking('new')}>
               New system
+            </button>
+          )}
+          {!nameless && (
+            <button
+              type="button"
+              role="menuitem"
+              className="system-switcher__item system-switcher__item--danger"
+              onClick={() => {
+                putAway()
+                // The ask carries the name and the count, and wants the name typed before anything goes.
+                const diagrams = diagramsKept().filter((diagram) => diagram.systemId === current.id).length
+                useUi.getState().setDeleting({ kind: 'system', systemId: current.id, name: current.name, diagrams })
+              }}
+            >
+              Delete system
             </button>
           )}
           {!nameless && (asking === 'rename' ? (

@@ -17,6 +17,7 @@ import type { ShareRecord } from '../io/shareRecords.ts'
 import {
   insideName,
   linkedDiagrams,
+  withoutSystem,
   systemCopy,
   renamed,
   reidentified,
@@ -105,6 +106,8 @@ export type DiagramsState = Start & {
   renameSystem: (systemId: string, name: string) => void
   /** Opens a system where its visitor was: the diagram last on show there, or its top when that one is no longer kept in it. */
   openSystem: (systemId: string) => Promise<void>
+  /** Takes a system, its diagrams and everything drawn in them away, as one step that can be taken back whole. Another system opens; when none survives, an Untitled one is made. */
+  deleteSystem: (systemId: string) => Promise<void>
   /** Opens the diagram this one is the inside of, with the block it hangs from picked. Nothing for a diagram at the top. */
   showBlockInParent: (diagramId: string) => Promise<void>
   open: (id: string) => Promise<void>
@@ -856,6 +859,68 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
       const target = last ?? kept.find((diagram) => diagram.id === system.rootDiagramId && diagram.systemId === systemId)
       if (target === undefined) return
       await current().open(target.id)
+    },
+
+    deleteSystem: async (systemId) => {
+      const ui = useUi.getState()
+      if (ui.viewOnly || ui.presenting !== null) return
+      const saved = settled()
+      const openId = current().id
+      const going = withoutSystem(saved, systemId)
+      if (going === null) return
+      // What the browser knew of the diagrams' links and files goes with them. So does the recording that lived in one.
+      const recorder = useUi.getState()
+      if (
+        recorder.recording &&
+        recorder.recordingContext &&
+        going.removed.some((gone) => recorder.recordingContext!.homeId === gone.id || recorder.recordingContext!.stack.some((visit) => visit.diagramId === gone.id))
+      ) {
+        recorder.setRecording(false)
+        recorder.setStep(null)
+      }
+      let next = going.saved
+      let lost = 0
+      for (const gone of going.removed) {
+        forgetShare(gone.id, storage())
+        forgetFile(gone.id, storage())
+        const swept = unlinked(next, gone.id)
+        next = swept.saved
+        lost += swept.lost
+      }
+      // Another system takes the visitor: the one visited most recently, where its visitor was last. When none survives,
+      // an Untitled system is made, so the store is never empty (the change, systems).
+      const survivors = [...Object.values(next.systems)].sort((one, other) => (one.updatedAt < other.updatedAt ? 1 : -1))
+      let spot: StoredDiagram | undefined
+      for (const survivor of survivors) {
+        const last = survivor.lastOpenedDiagramId === undefined ? undefined : next.diagrams.find((diagram) => diagram.id === survivor.lastOpenedDiagramId && diagram.systemId === survivor.id)
+        spot = last ?? next.diagrams.find((diagram) => diagram.id === survivor.rootDiagramId)
+        if (spot !== undefined) break
+      }
+      let minted: ReturnType<typeof newSystem> | undefined
+      if (spot === undefined) {
+        minted = newSystem(next, emptyModel().packs)
+        spot = minted.diagram
+      }
+      const firstGoneStop = current().trail.findIndex((stop) => going.removed.some((gone) => gone.id === stop.diagram))
+      const trail = firstGoneStop >= 0 ? current().trail.slice(0, firstGoneStop) : current().trail
+      // The visitor may stand in the system that goes: its name is given up here, so no save can put it back.
+      if (going.removed.some((gone) => gone.id === openId)) useDiagrams.setState({ id: '' })
+      pushStep({
+        label: `delete system: "${going.system.name}"`,
+        diagrams: [
+          ...going.removed.map((diagram) => ({ id: diagram.id, before: diagram, after: null as StoredDiagram | null })),
+          ...(minted === undefined ? [] : [{ id: minted.diagram.id, before: null as StoredDiagram | null, after: minted.diagram }]),
+        ],
+        systemsBefore: saved.systems,
+        systemsAfter: minted === undefined ? next.systems : minted.saved.systems,
+        openBefore: { id: openId, trail: current().trail, viewport: current().viewport },
+        openAfter: { id: spot.id, trail: [], viewport: null },
+      })
+      const finalSaved = minted === undefined ? next : minted.saved
+      current().applySaved({ ...finalSaved, trail })
+      useDiagrams.setState({ trail, listing: summariesOf(finalSaved) })
+      await show(spot.model, spot, { ...finalSaved, trail })
+      if (lost > 0) useUi.getState().toast('info', `${count(lost, 'block')} that opened what went no longer do.`)
     },
 
     showBlockInParent: async (diagramId) => {

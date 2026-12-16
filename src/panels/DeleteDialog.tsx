@@ -25,9 +25,10 @@ function Ask({ request }: { request: DeleteRequest }) {
   const close = () => useUi.getState().setDeleting(null)
   const go = () => {
     close()
-    const { deleteDiagrams, removeBlocksCascade } = useDiagrams.getState()
+    const { deleteDiagrams, removeBlocksCascade, deleteSystem } = useDiagrams.getState()
     if (request.kind === 'blocks') void removeBlocksCascade(request.blocks.map((block) => block.id), [])
     else if (request.kind === 'diagram') void deleteDiagrams([request.diagramId])
+    else void deleteSystem(request.systemId)
   }
 
   const many = request.kind === 'blocks' && request.blocks.length > 1

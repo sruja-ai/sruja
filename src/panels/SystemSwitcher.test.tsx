@@ -188,3 +188,13 @@ describe("the keys of the switcher's menu", () => {
     expect(box.indexOf('event.stopPropagation()')).toBeLessThan(box.indexOf("event.key === 'Enter'"))
   })
 })
+
+
+describe('the way of taking a system away', () => {
+  it('offers Delete system beside Rename, and the ask carries the name and the count', () => {
+    const [source] = Object.values(import.meta.glob<string>('./SystemSwitcher.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    expect(source).toMatch(/Delete system\s*<\/button>/)
+    expect(source).toMatch(/setDeleting\(\{ kind: 'system', systemId: current\.id, name: current\.name, diagrams/)
+  })
+})

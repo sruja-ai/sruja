@@ -478,6 +478,89 @@ describe('zooming into a block', () => {
   })
 })
 
+describe('deleting a system', () => {
+  /** Three systems; the second holds a two-deep tree and is the one deleted. */
+  const three = async () => {
+    const one = systemRecord('s1', 'Alpha', 'a1', { updatedAt: '2026-12-16T01:00:00.000Z' })
+    const two = systemRecord('s2', 'Payments', 'p1', { updatedAt: '2026-12-16T03:00:00.000Z' })
+    const threeRecord = systemRecord('s3', 'Gamma', 'g1', { updatedAt: '2026-12-16T02:00:00.000Z' })
+    const a1 = stored('a1', 'Alpha overview', [node('a11', 'service')], { systemId: 's1' })
+    const p1 = stored('p1', 'Payments overview', [node('p11', 'service')], { systemId: 's2' })
+    const p2 = stored('p2', 'Payment API, inside', [node('p21', 'service')], { systemId: 's2', parent: { diagramId: 'p1', blockId: 'p11' } })
+    const g1 = stored('g1', 'Gamma overview', [node('g11', 'service')], { systemId: 's3' })
+    saveSaved(savedWith([a1, p1, p2, g1], { systems: { s1: one, s2: two, s3: threeRecord }, open: 'p2', lastOpenedSystemId: 's2' }), storage)
+    useDiagrams.setState(createDiagramsState(), true)
+    await now().adopt({ id: 'p2', name: 'Payment API, inside', viewport: { x: 4, y: 5, zoom: 2 }, listing: summariesOf(savedNow()) })
+    await useDiagram.getState().open(savedNow().diagrams.find((diagram) => diagram.id === 'p2')!.model)
+    return { two, p1, p2 }
+  }
+
+  it('takes the system whole, leaves the others untouched, and opens a survivor', async () => {
+    const { two, p1, p2 } = await three()
+    const before = savedNow()
+    void p1
+    void p2
+
+    await now().deleteSystem('s2')
+
+    const kept = savedNow()
+    expect(kept.diagrams.map((diagram) => diagram.id)).toEqual(['a1', 'g1'])
+    // The system never touched by the visit is exactly as it was; the one opened now carries only
+    // the visitor's mark — where they were last, and when.
+    expect(kept.systems.s1).toEqual(before.systems.s1)
+    expect(kept.systems.s3?.lastOpenedDiagramId).toBe('g1')
+    expect(treeProblems(kept)).toEqual([])
+    // The visitor stands in a system that survived — the one visited most recently.
+    const openSystem = savedNow().diagrams.find((diagram) => diagram.id === now().id)?.systemId
+    expect(openSystem).toBe('s3')
+    expect(kept.diagrams.find((diagram) => diagram.id === 'g1')).toEqual(before.diagrams.find((diagram) => diagram.id === 'g1'))
+    void two
+
+    await stepBackAny()
+    const back = savedNow()
+    // The system comes back whole: its name, its top, and every diagram with its contents.
+    expect(back.systems.s2?.name).toBe('Payments')
+    expect(back.systems.s2?.rootDiagramId).toBe('p1')
+    expect([...back.diagrams.map((diagram) => diagram.id)].sort()).toEqual(['a1', 'g1', 'p1', 'p2'])
+    // The stamp of the last save and the view the visitor had left move; everything else holds.
+    const { savedAt: _gone, viewport: _view, ...restored } = back.diagrams.find((diagram) => diagram.id === 'p2')!
+    const { savedAt: _was, viewport: _had, ...original } = before.diagrams.find((diagram) => diagram.id === 'p2')!
+    expect(restored).toEqual(original)
+    expect(back.diagrams.find((diagram) => diagram.id === 'p2')!.viewport).toEqual({ x: 4, y: 5, zoom: 2 })
+    // The visitor is back where the deletion found them, with the view they had.
+    expect(now().id).toBe('p2')
+    expect(now().viewport).toEqual({ x: 4, y: 5, zoom: 2 })
+
+    await stepForwardAny()
+    expect(savedNow().diagrams.map((diagram) => diagram.id)).toEqual(['a1', 'g1'])
+  })
+
+  it('leaves an Untitled system when the last one goes', async () => {
+    const { two } = await three()
+    await now().deleteSystem('s1')
+    await now().deleteSystem('s3')
+
+    await now().deleteSystem('s2')
+
+    const kept = savedNow()
+    expect(Object.keys(kept.systems)).toHaveLength(1)
+    const only = Object.values(kept.systems)[0]!
+    expect(only.name).toBe('Untitled system')
+    expect(kept.diagrams).toHaveLength(1)
+    expect(kept.diagrams[0]!.name).toBe('Untitled system overview')
+    expect(kept.diagrams[0]!.systemId).toBe(only.id)
+    void two
+  })
+
+  it('changes nothing for a system that is not kept', async () => {
+    const before = savedNow()
+
+    await now().deleteSystem('nope')
+
+    expect(savedNow()).toEqual(before)
+  })
+})
+
 describe('cascading deletion', () => {
   /** A root with two children; the first of them holds a child of its own. The root is open. */
   const tree = async () => {

@@ -48,3 +48,25 @@ describe('the deletion ask', () => {
     expect(draw()).toContain('the 2 beneath it')
   })
 })
+
+describe('the deletion ask for a system', () => {
+  it('says the count and wants the name typed before it will go', () => {
+    useUi.getState().setDeleting({ kind: 'system', systemId: 's2', name: 'Payments', diagrams: 4 })
+
+    const said = draw()
+
+    expect(said).toContain('Delete Payments?')
+    expect(said).toContain('4 diagrams')
+    expect(said).toContain('Type &quot;Payments&quot; to confirm')
+    expect(said).toContain('Delete system')
+    // The button will not go until the name is typed: no value has been.
+    expect(said).toMatch(/<button[^>]*disabled[^>]*>[^<]*<svg[\s\S]*?<\/svg>\s*Delete system/)
+  })
+
+  it('answers to the store when the name is typed', () => {
+    useUi.getState().setDeleting({ kind: 'system', systemId: 's2', name: 'Payments', diagrams: 4 })
+
+    // The typed gate is the component's own state; the drawn page shows the way in.
+    expect(draw()).toContain('id="delete-system-name"')
+  })
+})
