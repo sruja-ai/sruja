@@ -251,6 +251,35 @@ it('a history entry naming a diagram that went comes back to the nearest survivo
   expect(useUi.getState().toasts.at(-1)?.message).toContain("isn't in this browser")
 })
 
+it('a stale entry whose nearest survivor is already on screen still mends the address', async () => {
+  // The deletion itself landed on the survivor: the person stands where Back is about to name,
+  // and the address the browser put back still names the diagram that went. The mend is the
+  // survivor's own address stood in the stale entry's place — never a new entry.
+  await now().open('authorization')
+  const saved = (await import('../io/storage.ts')).loadSaved(storage).saved!
+  ;(await import('../io/storage.ts')).saveSaved({ ...saved, diagrams: saved.diagrams.filter((one) => one.id !== 'fraud') }, storage)
+  pushes = []
+  replaces = []
+  await now().historyPop({ id: 'fraud', trail: stopsOfFraud, pick: null, systemId: 's1' })
+  expect(now().id).toBe('authorization')
+  expect(pushes).toHaveLength(0)
+  expect(replaces.at(-1)).toMatchObject({ id: 'authorization', url: '/?system=s1&diagram=authorization' })
+  expect(useUi.getState().toasts.at(-1)?.message).toContain("isn't in this browser")
+})
+
+it('a Back and a Forward in one breath land where the browser ended', async () => {
+  // The browser fires both popstates while the first landing is still under way. Where it finally
+  // stands is where the person ends: the landing that names the diagram the older landing is still
+  // walking to is never read as "already on screen" and dropped.
+  await now().open('payment-api')
+  pushes = []
+  const goingBack = now().historyPop({ id: 'top', trail: [], pick: null, systemId: 's1' })
+  await now().historyPop({ id: 'payment-api', trail: [{ diagram: 'top', name: 'Payments overview', block: null }], pick: null, systemId: 's1' })
+  await goingBack
+  expect(now().id).toBe('payment-api')
+  expect(pushes).toHaveLength(0)
+})
+
 it('a history entry whose way is gone entirely lands in the last system here', async () => {
   // A second system is kept, and is the one visited last; the entry names the payments chain, gone.
   const kept = (await import('../io/storage.ts')).loadSaved(storage).saved!
@@ -270,4 +299,15 @@ it('a history entry whose way is gone entirely lands in the last system here', a
   expect(now().id).toBe('chat-root')
   expect(pushes).toHaveLength(0)
   expect(useUi.getState().toasts.at(-1)?.message).toContain("isn't in this browser")
+})
+
+it('overlapping browser pops settle on the last one without letting an earlier pop overwrite it', async () => {
+  await now().open('authorization')
+  pushes = []
+  await Promise.all([
+    now().historyPop({ id: 'top', trail: [], pick: null, systemId: 's1' }),
+    now().historyPop({ id: 'fraud', trail: stopsOfFraud, pick: null, systemId: 's1' }),
+  ])
+  expect(now().id).toBe('fraud')
+  expect(pushes).toHaveLength(0)
 })

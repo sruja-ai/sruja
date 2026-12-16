@@ -2,7 +2,7 @@ import { viewToShow } from '../io/diagrams.ts'
 import { childOfBlock, stopsTo } from '../io/systems.ts'
 import { isRef } from '../model/standIn.ts'
 import { landingFor } from '../io/navLink.ts'
-import { entryOf } from './navHistory.ts'
+import { entryOf, remember } from './navHistory.ts'
 import type { HistoryPolicy } from './navHistory.ts'
 import { useDiagram } from './store.ts'
 import { useDiagrams } from './diagrams.ts'
@@ -25,7 +25,10 @@ let switching = false
  * waits, and the one under way steps aside before it writes anything, so a stale landing never
  * covers a newer one and nothing is written twice.
  */
-type Ask = { kind: 'open'; id: string; pick: string | null; history?: HistoryPolicy } | { kind: 'up' }
+type Ask =
+  | { kind: 'open'; id: string; pick: string | null; history?: HistoryPolicy }
+  | { kind: 'up' }
+  | { kind: 'pop'; state: unknown }
 let landing = false
 let nextAsk: Ask | null = null
 
@@ -65,6 +68,33 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
       if (nextAsk !== null) return
       // The trail is the tree's, so it is left out; the block this one hangs from is picked.
       await ctx.show(parent.model, parent, saved, { pick: above.blockId })
+      return
+    }
+    if (ask.kind === 'pop') {
+      const entry = entryOf(ask.state)
+      if (!entry) return
+      if (nextAsk !== null) return
+      const saved = ctx.settled()
+      const here = (id: string) => saved.diagrams.some((diagram) => diagram.id === id)
+      if (here(entry.id)) {
+        await ctx.current().historyTo(entry.id, entry.trail, entry.pick)
+        return
+      }
+      // What the entry names has gone, perhaps with everything beneath it. The nearest survivor on
+      // the way it names takes the person in — the diagram deleted is never brought back by the
+      // browser's own Back — and the stale address is stood in place of, never pushed again. The
+      // word about it comes after the landing, so the landing does not take it back off the screen.
+      const above = [...entry.trail].reverse().find((stop) => here(stop.diagram))
+      if (above !== undefined) {
+        const at = entry.trail.findIndex((stop) => stop.diagram === above.diagram)
+        await ctx.current().historyTo(above.diagram, entry.trail.slice(0, at), null, { history: 'replace' })
+        useUi.getState().toast('info', "That diagram isn't in this browser.")
+        return
+      }
+      const landing = landingFor({ systemId: entry.systemId ?? null, diagramId: null }, saved)
+      if (landing === null) return
+      await ctx.current().historyTo(landing.diagramId, stopsTo(landing.diagramId, saved.diagrams), null, { history: 'replace' })
+      useUi.getState().toast('info', "That diagram isn't in this browser.")
       return
     }
     const { id, pick, history } = ask
@@ -150,8 +180,11 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
       }
       if (target.id === ctx.current().id) {
         // A restore that names the diagram already on screen moves only the view, as a structural
-        // step's does when the diagram that opened stayed open.
+        // step's does when the diagram that opened stayed open. One that stands in the place of the
+        // current entry still writes itself there: the browser put a stale address back with the
+        // pop, and this is what stands the survivor's own in its place.
         if (options?.viewport !== undefined) useDiagrams.setState({ viewport: options.viewport })
+        if (options?.history === 'replace') remember({ id: target.id, trail, pick: pick ?? null, systemId: target.systemId }, true)
         return
       }
       await ctx.show(target.model, target, saved, {
@@ -170,29 +203,7 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
 
     /** Handles a popstate: shows the diagram and trail the history entry names. */
     historyPop: async (state: unknown) => {
-      const entry = entryOf(state)
-      if (!entry) return
-      const saved = ctx.settled()
-      const here = (id: string) => saved.diagrams.some((diagram) => diagram.id === id)
-      if (here(entry.id)) {
-        await ctx.current().historyTo(entry.id, entry.trail, entry.pick)
-        return
-      }
-      // What the entry names has gone, perhaps with everything beneath it. The nearest survivor on
-      // the way it names takes the person in — the diagram deleted is never brought back by the
-      // browser's own Back — and the stale address is stood in place of, never pushed again. The
-      // word about it comes after the landing, so the landing does not take it back off the screen.
-      const above = [...entry.trail].reverse().find((stop) => here(stop.diagram))
-      if (above !== undefined) {
-        const at = entry.trail.findIndex((stop) => stop.diagram === above.diagram)
-        await ctx.current().historyTo(above.diagram, entry.trail.slice(0, at), null, { history: 'replace' })
-        useUi.getState().toast('info', "That diagram isn't in this browser.")
-        return
-      }
-      const landing = landingFor({ systemId: entry.systemId ?? null, diagramId: null }, saved)
-      if (landing === null) return
-      await ctx.current().historyTo(landing.diagramId, stopsTo(landing.diagramId, saved.diagrams), null, { history: 'replace' })
-      useUi.getState().toast('info', "That diagram isn't in this browser.")
+      await land({ kind: 'pop', state }, runAsk)
     },
   }
 }

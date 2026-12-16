@@ -55,6 +55,9 @@ const startup = restore()
 const following = sharedLinkIn(window.location.hash) !== null
 // Whether it was reached by a link to an example (`?example=<id>`), read once for the same reason.
 const requestedExample = exampleLinkIn(window.location.search)
+// The address the page arrived at, read once: the landing that follows writes the address of where
+// it actually stood, and the local route in the address has to be read before that can happen.
+const incomingSearch = window.location.search
 
 export function App() {
   const [ready, setReady] = useState(false)
@@ -101,7 +104,7 @@ export function App() {
       const first = firstVisit(result)
       // A link that was followed is opened before anything is shown: its diagram is what the person came for. Once it has
       // opened, it is taken out of the address, so that a reload does not open another copy of it.
-      const followed = await followPageLinks(window.location, (search, keepHash) => history.replaceState(history.state, '', location.pathname + search + (keepHash ? location.hash : '')))
+      const followed = await followPageLinks({ hash: window.location.hash, search: incomingSearch }, (search, keepHash) => history.replaceState(history.state, '', location.pathname + search + (keepHash ? location.hash : '')))
       useUi.getState().setTips(await welcome(first, followed.opened))
       // A system opened from a link for the first time offers a tour of what is beneath it.
       if (followed.opened) offerTourIfNew()
