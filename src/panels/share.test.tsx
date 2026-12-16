@@ -12,7 +12,7 @@ import { edge, model, node } from '../testing/fixtures.ts'
 // The sheet is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
-import { ShareSheet } from './ShareDialog.tsx'
+import { ShareSheet } from './ShareSheet.tsx'
 import { activeUrlOf, addChannel, hooksFlow, loadTeamHooks, madeTeamSheet, publishTeamUpdate, reloadLatestTeam, removeChannel, stopActiveShare, testChannel, withAuth } from './shareTeam.ts'
 import type { HooksOutcome, TeamReport } from './shareTeam.ts'
 
@@ -302,9 +302,9 @@ describe('following the sign-in', () => {
   // back — happens in a page, which a server that draws one once has none of. So the wiring is read from the source,
   // as the review's cards are: the sheet subscribes, and every change of who is in is put through `withAuth`.
   it('is followed while the sheet stands open, not only when it opens', () => {
-    const [form] = Object.values(import.meta.glob<string>('./ShareForm.tsx', { eager: true, query: '?raw', import: 'default' }))
+    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
 
-    expect(form).toMatch(/firebaseAuth\(\)\.whenChanged\(\(who\) =>[\s\S]*?withAuth\(sheet, who, firebaseAuth\(\)\.available\)/)
+    expect(dialog).toMatch(/firebaseAuth\(\)\.whenChanged\(\(who\) =>[\s\S]*?withAuth\(sheet, who, firebaseAuth\(\)\.available\)/)
   })
 })
 
@@ -535,10 +535,10 @@ describe('the watch under the link of a copy', () => {
   // The press turns the label at once and the ask of the service follows it, the way the bar's Watch does.
   // That happens in a page, which a server that draws one once has none of, so the wiring is read from the source.
   it('turns at once, and the ask of the service follows it', () => {
-    const [form] = Object.values(import.meta.glob<string>('./ShareForm.tsx', { eager: true, query: '?raw', import: 'default' }))
+    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
     const [team] = Object.values(import.meta.glob<string>('./shareTeam.ts', { eager: true, query: '?raw', import: 'default' }))
 
-    expect(form).toMatch(/next \? await watchTeam\(watchedLink\.share, token\) : await unwatchTeam\(watchedLink\.share, token\)/)
+    expect(dialog).toMatch(/next \? await watchTeam\(watchedLink\.share, token\) : await unwatchTeam\(watchedLink\.share, token\)/)
     expect(team).toMatch(/listWatching\(token\)/)
   })
 })
@@ -588,20 +588,19 @@ describe('the channels the owner tells', () => {
   // The presses ask the service through the channel flow, and the block's channels are brought once where the
   // owner's block is shown. That happens in a page, which a server that draws one once has none of, so the
   // wiring is read from the source, the way the watch's is.
-  it('wires the presses to the asks of the service, and follows only the newest load', () => {
-    const [sheet] = Object.values(import.meta.glob<string>('./ShareSheet.tsx', { eager: true, query: '?raw', import: 'default' }))
-    const [form] = Object.values(import.meta.glob<string>('./ShareForm.tsx', { eager: true, query: '?raw', import: 'default' }))
+  it('wires the presses to the asks of the service, and follows only the newest ask', () => {
+    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
 
-    expect(sheet).toMatch(/onClick=\{\(\) => actions\.testHook\(hook\.n\)\}/)
-    expect(sheet).toMatch(/onClick=\{\(\) => actions\.removeHook\(hook\.n\)\}/)
-    expect(sheet).toMatch(/onClick=\{actions\.addHook\}/)
-    expect(form).toMatch(/followHooks\('load', \(\) => loadTeamHooks\(origin\.share\)\)/)
-    expect(form).toMatch(/followHooks\('load', \(\) => loadTeamHooks\(id\)\)/)
-    expect(form).toMatch(/followHooks\('add', \(\) => addChannel\(id, hooks\.url\), \{ sentUrl: hooks\.url \}\)/)
-    expect(form).toMatch(/followHooks\('remove', \(\) => removeChannel\(id, n\), \{ n \}\)/)
-    expect(form).toMatch(/followHooks\('test', \(\) => testChannel\(id, n\), \{ n \}\)/)
-    // The Add press disables the button before the request goes out.
-    expect(form).toMatch(/adding: true/)
+    expect(dialog).toMatch(/onClick=\{\(\) => actions\.testHook\(hook\.n\)\}/)
+    expect(dialog).toMatch(/onClick=\{\(\) => actions\.removeHook\(hook\.n\)\}/)
+    expect(dialog).toMatch(/onClick=\{actions\.addHook\}/)
+    expect(dialog).toMatch(/followHooks\('load', \(\) => loadTeamHooks\(origin\.share\), \{ block: \[\] \}\)/)
+    expect(dialog).toMatch(/followHooks\('load', \(\) => loadTeamHooks\(id\), \{ block: \[\] \}\)/)
+    expect(dialog).toMatch(/followHooks\('add', \(\) => addChannel\(id, hooks\.url\), \{ sentUrl: hooks\.url \}\)/)
+    expect(dialog).toMatch(/followHooks\('remove', \(\) => removeChannel\(id, n\), \{ n \}\)/)
+    expect(dialog).toMatch(/followHooks\('test', \(\) => testChannel\(id, n\), \{ n \}\)/)
+    // The Add press holds the button and clears old trouble at once, before the ask goes out.
+    expect(dialog).toMatch(/adding: true/)
   })
 })
 
@@ -829,14 +828,14 @@ describe('the publish flow', () => {
   })
 
   // The sheet's own opening is done in a page, which a server that draws one once has none of: that the fields
-  // take the record's title and lifetime, and that a successful publish clears a previous error, is read from the source.
-  it('restores the fields from the record on open, and clears a previous error once the publish is out', () => {
-    const [form] = Object.values(import.meta.glob<string>('./ShareForm.tsx', { eager: true, query: '?raw', import: 'default' }))
+  // take the record's title and lifetime, and that a publish gone out clears old trouble, is read from the source.
+  it('restores the fields from the record on open, and clears old trouble once the publish is out', () => {
+    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
     const [team] = Object.values(import.meta.glob<string>('./shareTeam.ts', { eager: true, query: '?raw', import: 'default' }))
 
-    expect(form).toMatch(/restoredTeamState\(linkRecord\)/)
+    expect(dialog).toMatch(/restoredTeamState\(linkRecord\)/)
     expect(team).toMatch(/summary: diff\.summary \}, null\)/)
-    expect(form).toMatch(/sheet=\{\{ \.\.\.sheet, ready:/)
+    expect(dialog).toMatch(/sheet=\{\{ \.\.\.sheet, mode, teamTitle, teamDays,/)
   })
 
   it('says when another publish got there first, and keeps what was known for the reload', async () => {
@@ -1199,10 +1198,10 @@ describe('the channel flow', () => {
   // independently of, whatever the fetch of the channels hears back. That happens in a page, which a server that
   // draws one once has none of, so the wiring is read from the source, the way the watch's is.
   it('sets the channel block beside the owner\u2019s link, so the field takes typing before the list lands', () => {
-    const [form] = Object.values(import.meta.glob<string>('./ShareForm.tsx', { eager: true, query: '?raw', import: 'default' }))
+    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
     const [team] = Object.values(import.meta.glob<string>('./shareTeam.ts', { eager: true, query: '?raw', import: 'default' }))
 
-    expect(form).toMatch(/team: restoredTeam \?\? undefined,[\s\S]*?hooks: restoredTeam \? emptyHooks\(\) : undefined/)
+    expect(dialog).toMatch(/team: restoredTeam \?\? undefined,[\s\S]*?hooks: restoredTeam \? emptyHooks\(\) : undefined/)
     expect(team).toMatch(/doing: 'nothing', team: own, hooks: emptyHooks\(\)/)
   })
 
@@ -1230,7 +1229,7 @@ describe('the channel flow', () => {
   it('keeps a URL typed while the first load is on its way', async () => {
     const flow = hooksFlow()
     const load = deferred<HooksOutcome>()
-    const at = flow.beginLoad()
+    const at = flow.beginLoad([])
     const typed = { ...EMPTY, url: FIELD_URL }
 
     load.resolve({ ok: true, list: [HOOK] })
@@ -1243,7 +1242,7 @@ describe('the channel flow', () => {
 
   it('applies an add whenever it lands, even beside a load that started earlier', async () => {
     const flow = hooksFlow()
-    flow.beginLoad()
+    flow.beginLoad([])
     const adding = { ...EMPTY, adding: true }
 
     const settled = flow.settle(adding, 'add', { ok: true, hook: HOOK })
@@ -1288,11 +1287,40 @@ describe('the channel flow', () => {
     expect(settled.trouble).toBeNull()
   })
 
+  it('keeps an add that landed while a load was out, when that load answers last', async () => {
+    const flow = hooksFlow()
+    const load = deferred<HooksOutcome>()
+    // The load starts over an empty block.
+    const at = flow.beginLoad([])
+    // An add answers while the load is out; the block now holds channel 2.
+    const added = flow.settle({ ...EMPTY, url: FIELD_URL, adding: true }, 'add', { ok: true, hook: { ...HOOK, n: 2 } }, { sentUrl: FIELD_URL })
+    // The load answers last with what it read: channel 1.
+    load.resolve({ ok: true, list: [{ ...HOOK, n: 1 }] })
+    const settled = flow.settle(added, 'load', await load.promise)
+
+    expect(flow.loadIsCurrent(at)).toBe(true)
+    expect(settled.list.map((hook) => hook.n)).toEqual([1, 2])
+  })
+
+  it('does not resurrect a channel removed while a load was out', async () => {
+    const flow = hooksFlow()
+    const load = deferred<HooksOutcome>()
+    const at = flow.beginLoad([{ ...HOOK, n: 1 }, { ...HOOK, n: 3 }])
+    // Channel 3 is removed while the load is out.
+    const removed = flow.settle({ ...HOOKS, list: [{ ...HOOK, n: 1 }, { ...HOOK, n: 3 }] }, 'remove', { ok: true }, { n: 3 })
+    // The load answers last, from a read that still saw channel 3.
+    load.resolve({ ok: true, list: [{ ...HOOK, n: 1 }, { ...HOOK, n: 3 }] })
+    const settled = flow.settle(removed, 'load', await load.promise)
+
+    expect(flow.loadIsCurrent(at)).toBe(true)
+    expect(settled.list.map((hook) => hook.n)).toEqual([1])
+  })
+
   it('drops only a superseded load, so its list cannot stand over a later mutation', () => {
     const flow = hooksFlow()
-    const at = flow.beginLoad()
+    const at = flow.beginLoad([{ ...HOOK, n: 1 }])
 
-    flow.beginLoad()
+    flow.beginLoad([])
     expect(flow.loadIsCurrent(at)).toBe(false)
   })
 
