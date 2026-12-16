@@ -15,9 +15,9 @@ import { SHARE_MAX_BYTES } from '../io/shareProtocol.ts'
 import { forgetShare, mark, noteShare, shareOf } from '../io/shareRecords.ts'
 import type { ShareRecord } from '../io/shareRecords.ts'
 import {
-  duplicated,
   insideName,
   linkedDiagrams,
+  systemCopy,
   renamed,
   reidentified,
   newSystem,
@@ -135,7 +135,8 @@ export type DiagramsState = Start & {
   zoomIn: (blockId: string) => Promise<boolean>
   /** Moves blocks to a diagram of their own. A group that opens it takes their place, and the new diagram is opened. */
   move: (nodeIds: readonly string[], name: string) => Promise<void>
-  duplicate: () => Promise<void>
+  /** Copies the whole system the open diagram stands at the top of, new ids throughout, and opens the copy's top. Nothing for a diagram that hangs from a block. */
+  duplicateSystem: () => Promise<void>
   /** Takes a diagram away, and with it every block's link to it. Removing the open one opens its neighbour, or a fresh one if it was the last. */
   remove: (id?: string) => Promise<void>
   /** The file the open diagram is linked to, if any. Set by `show`, `openRemote`, `saveRemoteAs`, and cleared when the file is gone. */
@@ -965,12 +966,40 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
       await show(moved.detail, made, upsert(saved, made), { trail: [...from.trail, { diagram: from.id, name: from.name, block: group }], whole: true })
     },
 
-    duplicate: async () => {
-      const { saved, copy } = duplicated(settled(), current().id)
-      await show(copy.model, copy, saved)
+    duplicateSystem: async () => {
+      // Nothing changes in what is only looked at, and nothing in a talk.
+      const ui = useUi.getState()
+      if (ui.viewOnly || ui.presenting !== null) return
+      const { id } = current()
+      // Only a system's top is copied, and with it everything beneath: a child alone is never duplicated (the change,
+      // edge cases). Read on what is kept, before anything is written.
+      if (diagramsKept().find((diagram) => diagram.id === id)?.parent !== null) return
+      const saved = settled()
+      const open = saved.diagrams.find((diagram) => diagram.id === id)
+      if (open === undefined) return
+      const made = systemCopy(saved, open.systemId)
+      if (made === null) return
+      const copyRoot = made.diagrams.find((diagram) => diagram.parent === null)!
+      pushStep({
+        label: `duplicate system: "${made.system.name}"`,
+        diagrams: made.diagrams.map((diagram) => ({ id: diagram.id, before: null, after: diagram })),
+        systemsBefore: saved.systems,
+        systemsAfter: made.saved.systems,
+        openBefore: { id, trail: current().trail, viewport: current().viewport },
+        openAfter: { id: copyRoot.id, trail: [], viewport: null },
+      })
+      await show(copyRoot.model, copyRoot, made.saved)
     },
 
     remove: async (id = current().id) => {
+      // A root is its system's overview, and it is never removed on its own: the system is, whole (the change,
+      // deleting). The word is said on what is kept, before anything is written.
+      const kept = diagramsKept()
+      const ownSystem = kept.find((diagram) => diagram.id === id)?.systemId
+      if (ownSystem !== undefined && ownSystem !== '' && systemsKept().systems[ownSystem]?.rootDiagramId === id) {
+        useUi.getState().toast('info', `Delete the system instead — its overview is never removed on its own.`)
+        return
+      }
       const before = settled()
       const name = before.diagrams.find((diagram) => diagram.id === id)?.name
       // Everything beneath goes with it: a child is the inside of a block, and there is no inside without the block.

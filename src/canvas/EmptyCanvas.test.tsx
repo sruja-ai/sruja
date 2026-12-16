@@ -21,6 +21,12 @@ describe('the empty canvas', () => {
     useUi.setState({ paletteOpen: true })
   })
 
+  it('offers New system beside the starters, so a fresh architecture starts here too', () => {
+    const html = draw()
+
+    expect(html).toContain('New system')
+  })
+
   it('says to drag a block from the left while the blocks panel is on show', () => {
     const html = draw()
 

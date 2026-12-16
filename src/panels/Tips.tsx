@@ -1,6 +1,6 @@
 import { X } from 'lucide-react'
 import { IconButton } from './IconButton.tsx'
-import { putTheTipsAway, startBlank, tipsFor } from './tips.ts'
+import { putTheTipsAway, startANewSystem, tipsFor } from './tips.ts'
 import { useUi } from '../state/ui.ts'
 
 /**
@@ -22,8 +22,8 @@ export function Tips() {
         ))}
       </ul>
       <div className="tips__end">
-        <button type="button" className="button" onClick={() => void startBlank()}>
-          Start from a blank canvas
+        <button type="button" className="button" onClick={() => void startANewSystem()}>
+          New system
         </button>
         <IconButton label="Put the tips away" onClick={putTheTipsAway}>
           <X size={16} />

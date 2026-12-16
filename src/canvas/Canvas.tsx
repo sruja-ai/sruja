@@ -635,6 +635,10 @@ export function EmptyCanvas() {
       <button type="button" className="button" onClick={() => useUi.getState().setDescribing(true)}>
         Describe your system
       </button>
+      {/* A fresh architecture starts here too: its system and its empty overview, beside whatever is kept. */}
+      <button type="button" className="button" onClick={() => void useDiagrams.getState().create()}>
+        New system
+      </button>
       {!paletteOpen && (
         <div className="canvas-empty__starters">
           <span className="canvas-empty__text">Or show the blocks panel:</span>

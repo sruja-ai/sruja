@@ -34,14 +34,16 @@ beforeEach(() => {
   storage = fakeStorage()
   useDiagramStorage(storage)
   useUi.setState({ presenting: null, flowId: null, stepId: null, recording: false, toasts: [] })
-  const lake = stored('lake', 'Lake', [], { systemId: 'sys', model: withFlow(), viewport: { x: 100, y: 50, zoom: 0.8 }, savedAt: 1 })
+  // The lake hangs from a block of the system's overview, so it is a diagram a removal can take.
+  const top = stored('top', 'Lake overview', [node('svc1', 'service')], { systemId: 'sys' })
+  const lake = stored('lake', 'Lake', [], { systemId: 'sys', model: withFlow(), viewport: { x: 100, y: 50, zoom: 0.8 }, savedAt: 1, parent: { diagramId: 'top', blockId: 'svc1' } })
   const detail = stored('detail', 'Ingestion detail', [], {
     systemId: 'sys',
     model: model([node('cache1', 'cache')]),
     savedAt: 2,
     parent: { diagramId: 'lake', blockId: 'svc1' },
   })
-  const saved = savedWith([lake, detail], { systems: { sys: systemRecord('sys', 'Lake', 'lake') }, open: 'lake' })
+  const saved = savedWith([top, lake, detail], { systems: { sys: systemRecord('sys', 'Lake', 'top') }, open: 'lake' })
   saveSaved(saved, storage)
   useDiagrams.setState(createDiagramsState(), true)
   useDiagrams.setState({ id: 'lake', name: 'Lake', viewport: lake.viewport, listing: saved.diagrams.map(({ id, name, savedAt }) => ({ id, name, savedAt })) })

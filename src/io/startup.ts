@@ -7,7 +7,7 @@ import { useDiagram } from '../state/store.ts'
 import { tellOverlapping } from '../state/overlaps.ts'
 import { keptUndo } from '../state/undoKeeper.ts'
 import { useUi } from '../state/ui.ts'
-import { openOf, summariesOf, viewToShow, without } from './diagrams.ts'
+import { newSystem, openOf, summariesOf, viewToShow, without } from './diagrams.ts'
 import type { Start } from '../state/diagrams.ts'
 import { packRefsOf, tellLeftOut } from './importExport.ts'
 import { exampleLinkIn, talkAskedIn, withoutExample } from './exampleLink.ts'
@@ -16,7 +16,8 @@ import { hereIn, sharedLinkIn } from './share.ts'
 import { markTipsShown, tipsPutAway, tipsStillOpen } from './tips.ts'
 import { core } from '../packs/core/manifest.ts'
 import { examplesFor, openExample, openExampleLink } from '../state/examples.ts'
-import { adoptEarlierSave, blockCount, loadSaved, newDiagramId, pageStorage, previousSaved, saveSaved, serializeSaved, stashUnreadable, UNTITLED_DIAGRAM } from './storage.ts'
+import { adoptEarlierSave, blockCount, loadSaved, pageStorage, previousSaved, saveSaved, serializeSaved, stashUnreadable } from './storage.ts'
+import { emptyModel } from '../model/defaults.ts'
 import type { Prefs, Saved, StorageLike, Stop, StoredDiagram } from './storage.ts'
 import { UNREADABLE_KEY } from './storage.ts'
 import { presentFromLink } from '../state/playback.ts'
@@ -126,7 +127,13 @@ export async function welcome(first: boolean, linkOpenedDiagram: boolean, storag
   return true
 }
 
-const fresh = (prefs: Prefs = {}): Startup => ({ id: newDiagramId(), name: UNTITLED_DIAGRAM, viewport: null, listing: [], prefs })
+const fresh = (prefs: Prefs = {}, where: StorageLike = pageStorage()): Startup => {
+  // The store is never empty: a fresh page mints a system of its own, so the first diagram is in one,
+  // and nothing saved later stands outside a system (the change, systems).
+  const made = newSystem({ version: 3, open: null, prefs, diagrams: [], systems: {} }, emptyModel().packs)
+  saveSaved(made.saved, where)
+  return { id: made.diagram.id, name: made.diagram.name, viewport: null, listing: summariesOf(made.saved), prefs }
+}
 
 /**
  * Puts back the diagram that was open last time, with the packs it lists. A diagram that cannot
@@ -146,9 +153,9 @@ async function restoreSaved(storage: StorageLike, registry: Registry): Promise<S
   if (unreadable) {
     stashUnreadable(unreadable, storage)
     tell(error ?? 'What was saved could not be read, so you are starting fresh.')
-    return fresh()
+    return fresh({}, storage)
   }
-  if (!saved) return fresh()
+  if (!saved) return fresh({}, storage)
 
   try {
     let remaining = saved
@@ -156,7 +163,7 @@ async function restoreSaved(storage: StorageLike, registry: Registry): Promise<S
     for (;;) {
       const pick = openOf(remaining)
       // Nothing is left to open: start with an empty diagram, and the preferences as they were.
-      if (!pick) return { ...fresh(saved.prefs), listing: summariesOf(remaining) }
+      if (!pick) return fresh(saved.prefs, storage)
 
       const around = (id: string) => remaining.diagrams.find((diagram) => diagram.id === id)?.model
       const checked = await check(pick, registry, around)
@@ -186,7 +193,7 @@ async function restoreSaved(storage: StorageLike, registry: Registry): Promise<S
     // Whatever went wrong, nothing that was saved is lost by starting fresh over it.
     stashUnreadable(serializeSaved(saved), storage)
     tell('The saved diagram could not be opened, so you are starting fresh.', error instanceof Error ? error.message : undefined)
-    return fresh(saved.prefs)
+    return fresh(saved.prefs, storage)
   }
 }
 

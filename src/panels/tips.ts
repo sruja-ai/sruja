@@ -33,8 +33,8 @@ export function putTheTipsAway(): void {
   useUi.getState().setTips(false)
 }
 
-/** Starts from a blank canvas: a new, empty diagram, beside whatever is kept. */
-export async function startBlank(): Promise<void> {
+/** Starts a new system: an unnamed system and its empty overview, beside whatever is kept. */
+export async function startANewSystem(): Promise<void> {
   await useDiagrams.getState().create()
   // Where the panels have no room, the review floats over the canvas; on a blank diagram there is
   // nothing to read in it, and the drawing space is what starting blank asks for. It is not said to

@@ -230,6 +230,10 @@ describe('opening and saving diagrams through a file provider', () => {
     await now().openRemote('local')
     const id = now().id
     expect(fileOf(id, storage)).toEqual(ref)
+    // The imported diagram hangs from a block of another system's overview, so it is one a removal can take.
+    await now().importModel(model([node('top1', 'service')]), 'Shelf')
+    const shelf = now().listing.find((diagram) => diagram.name === 'Shelf')!.id
+    now().setChildBlock(id, shelf, 'top1')
 
     await now().remove(id)
 

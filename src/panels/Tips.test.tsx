@@ -6,7 +6,7 @@ import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/di
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { Tips } from './Tips.tsx'
-import { TIPS, putTheTipsAway, startBlank } from './tips.ts'
+import { TIPS, putTheTipsAway, startANewSystem } from './tips.ts'
 
 vi.mock('../io/tips.ts', () => ({ putTipsAway: vi.fn() }))
 
@@ -40,7 +40,7 @@ describe('the tips of a first visit', () => {
 
     for (const [name, said] of TIPS) expect(words(html)).toContain(`${name} ${said}`)
     expect(html).toMatch(/<section class="tips" aria-label="Tips for getting started">/)
-    expect(html).toMatch(/<button[^>]*>Start from a blank canvas<\/button>/)
+    expect(html).toMatch(/<button[^>]*>New system<\/button>/)
     expect(html).toMatch(/<button[^>]*aria-label="Put the tips away"/)
   })
 
@@ -55,7 +55,7 @@ describe('the tips of a first visit', () => {
     useDiagrams.getState().adopt({ id: 'd1', name: 'Orders system example', viewport: null, listing: [] })
     await useDiagram.getState().open(model([node('svc1', 'service')]))
 
-    await startBlank()
+    await startANewSystem()
 
     expect(useDiagrams.getState().name).toBe('Untitled system overview')
     expect(useDiagram.getState().model.nodes).toHaveLength(0)
@@ -70,7 +70,7 @@ describe('the tips of a first visit', () => {
     useUi.setState({ panelOpen: true, panelsChosen: { palette: false, panel: false } })
     vi.stubGlobal('window', { matchMedia: (query: string) => ({ matches: query === '(max-width: 1099px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }) })
     try {
-      await startBlank()
+      await startANewSystem()
 
       expect(useUi.getState().panelOpen).toBe(false)
       // Not the person's own choice, so it follows the window again: given room, it comes back.
@@ -86,7 +86,7 @@ describe('the tips of a first visit', () => {
     await useDiagram.getState().open(model([node('svc1', 'service')]))
     useUi.setState({ panelOpen: true })
 
-    await startBlank()
+    await startANewSystem()
 
     expect(useUi.getState().panelOpen).toBe(true)
   })
