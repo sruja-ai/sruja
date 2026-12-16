@@ -481,7 +481,7 @@ if (PERF) {
     }, [LEDGER_CHILD_ID])
     assert.equal(inView, true, 'the row of the Ledger’s diagram is not in view at the scroll the walk took')
     await mapped.locator(`[role="treeitem"][data-id="${LEDGER_CHILD_ID}"] > .map-tree__line`).click()
-    await mapped.locator('.topbar__crumb--here .topbar__crumb-name').filter({ hasText: LEDGER_CHILD_NAME }).waitFor()
+    await mapped.locator('.topbar__diagram-name').filter({ hasText: LEDGER_CHILD_NAME }).waitFor()
     const kept = await panel.evaluate((aside) => aside.scrollTop)
     assert(Math.abs(kept - scrolled) <= 1, `opening a diagram moved the map: the scroll stood at ${scrolled} and stands at ${kept}`)
     assert.deepStrictEqual(await rows.evaluateAll((all) => all.map((row) => row.dataset.id)), order, 'opening a diagram reordered the rows of the map')
@@ -533,7 +533,7 @@ if (PERF) {
     assert.equal(await rows.count(), 1 + MAP_CHILDREN, 'pressing the chevron again did not hand the children back')
     // The walk's next steps read the Ledger's diagram as the one on show, so the show is handed back to it here.
     await mapped.locator(`[role="treeitem"][data-id="${LEDGER_CHILD_ID}"] > .map-tree__line`).click()
-    await mapped.locator('.topbar__crumb--here .topbar__crumb-name').filter({ hasText: LEDGER_CHILD_NAME }).waitFor()
+    await mapped.locator('.topbar__diagram-name').filter({ hasText: LEDGER_CHILD_NAME }).waitFor()
 
     // The chord goes to the map's filter box while the map shows it, and to the search of the whole system wherever
     // else: on the Blocks tab the same keys open the search.
