@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { GROUP_KINDS, GROUP_KIND_LABEL, absoluteOf, addGroup, blocksInside, descendants, dropNode, groupAt, groupKind, groupSelection, joinsLikeBlock, parentsFirst, rectOf, regionOf, storedOf } from './groups.ts'
+import { overlapsOf } from './overlaps.ts'
 import type { Model, ModelNode } from './types.ts'
 
 /* A zone holding a database and, deeper in, its own small group; a service outside it. */
@@ -219,6 +220,14 @@ describe('addGroup', () => {
 })
 
 describe('groupSelection', () => {
+  // The billing fixture of the diagramming review (P2.1): the API and the queue are selected, and
+  // the store they keep sits between them, under the rectangle the group would draw.
+  const billing = () => {
+    const m = model([node('svc1', 'service'), node('db1', 'database'), node('queue1', 'queue')])
+    m.layout = { svc1: { x: 200, y: 100, w: 200, h: 64 }, db1: { x: 600, y: 60, w: 200, h: 64 }, queue1: { x: 560, y: 280, w: 200, h: 64 } }
+    return m
+  }
+
   it('draws a group round the blocks named, a little outside them, and leaves the model as it was', () => {
     const m = model([node('svc1', 'service'), node('db1', 'database')])
     m.layout = { svc1: { x: 100, y: 100, w: 200, h: 64 }, db1: { x: 400, y: 300, w: 160, h: 80 } }
@@ -236,6 +245,29 @@ describe('groupSelection', () => {
       db1: { x: 340, y: 240, w: 160, h: 80 },
     })
     expect(m.nodes.map((block) => block.parent)).toEqual([undefined, undefined])
+  })
+
+  // Membership is what was selected: a block that was left out but sits under the rectangle the
+  // group draws is moved out from under it, in the same step, so the drawing says what is in (P2.1).
+  it('moves what was not selected out from under the new group', () => {
+    const next = groupSelection(billing(), ['svc1', 'queue1'])
+
+    expect(next.nodes.find((block) => block.id === 'db1')?.parent).toBeUndefined()
+    // The group's rectangle covers it no longer: it stands just below, clear.
+    const frame = rectOf(next, 'grp1')
+    const db = rectOf(next, 'db1')
+    expect(frame.y + frame.h).toBeLessThanOrEqual(db.y)
+    // It moved straight down, keeping its place across the canvas, and nothing sits on anything.
+    expect(db.x).toBe(600)
+    expect(overlapsOf(next)).toEqual([])
+  })
+
+  it('leaves a locked block under the new group where it is', () => {
+    const m = billing()
+    const locked = { ...m, nodes: m.nodes.map((block) => (block.id === 'db1' ? { ...block, locked: true } : block)) }
+    const next = groupSelection(locked, ['svc1', 'queue1'])
+
+    expect(next.layout.db1).toEqual(locked.layout.db1)
   })
 
   it('wraps only the outermost blocks: a selected group brings its contents, and nothing moves twice', () => {

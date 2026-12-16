@@ -283,7 +283,39 @@ export function groupSelection(model: Model, ids: readonly string[], options: Gr
   }
   if (!added) nodes.push(group)
 
-  return { ...model, nodes, layout }
+  return straysOutFromUnder({ ...model, nodes, layout }, group.id)
+}
+
+/**
+ * A block that was left out of the selection but sits under the rectangle the new group draws is
+ * moved out from under it, straight down to just below, in the same step: the group is what was
+ * selected, and the drawing says so, instead of covering what it does not hold and warning about
+ * it afterwards. A locked block stays where it is, as everywhere something cannot move; a note
+ * laid over the group is words beside it, and stays. The strays keep their places across, and
+ * their distance from each other down the page.
+ */
+function straysOutFromUnder(model: Model, groupId: string): Model {
+  const group = model.nodes.find((node) => node.id === groupId)
+  if (!group) return model
+  const frame = rectOf(model, groupId)
+  const members = new Set(descendants(model, groupId))
+  const strays = model.nodes.filter((node) => {
+    if (node.id === groupId || members.has(node.id) || isNote(node) || node.locked) return false
+    // The group the group sits in is no stray: it holds it.
+    if (descendants(model, node.id).includes(groupId)) return false
+    const spot = rectOf(model, node.id)
+    return spot.x < frame.x + frame.w && frame.x < spot.x + spot.w && spot.y < frame.y + frame.h && frame.y < spot.y + spot.h
+  })
+  if (strays.length === 0) return model
+  const clear = frame.y + frame.h + PADDING
+  const by = clear - Math.min(...strays.map((node) => rectOf(model, node.id).y))
+  if (by <= 0) return model
+  const layout = { ...model.layout }
+  for (const node of strays) {
+    const saved = storedOf(model, node.id)
+    layout[node.id] = { ...saved, y: saved.y + by }
+  }
+  return { ...model, layout }
 }
 
 function newGroup(model: Model, options: GroupOptions): ModelNode {
