@@ -76,7 +76,16 @@ function teamOf(told: WhereItLivesTold): WhereItLives {
     return { words: `Copy of version ${version} · the latest`, title: TITLES.share, act: 'share' }
   }
 
-  // The count is said only where the comparison made one; a save that has not left is not counted.
-  const unpublished = told.changes !== undefined && told.changes > 0 ? `${told.changes} changes not published` : 'unpublished changes'
+  // The count is said only where the comparison made one, and what it found is what is said: nothing
+  // found is "the latest", so a publish just gone out leaves no lie of unpublished changes standing
+  // under the name. Where no comparison can be made, the line promises neither way.
+  const unpublished =
+    told.changes === undefined
+      ? 'unpublished changes'
+      : told.changes === 0
+        ? 'the latest'
+        : told.changes === 1
+          ? '1 change not published'
+          : `${told.changes} changes not published`
   return { words: `Team link · version ${version} · ${unpublished}`, title: TITLES.share, act: 'share' }
 }

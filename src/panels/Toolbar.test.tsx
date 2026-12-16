@@ -410,6 +410,36 @@ describe('the link to here under the name', () => {
     }
   })
 
+  it('says the latest under the name straight after a publish, and counts what has not gone out', () => {
+    useDiagrams.setState({ id: 'd1' })
+    vi.stubGlobal('localStorage', fakeLocalStorage())
+    try {
+      const base = model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1')])
+      useDiagram.setState({ model: base })
+      setOrigin('d1', { share: 'abcdefghijklmnop', version: 4 })
+      setTeamLinkRecord('abcdefghijklmnop', {
+        version: 4,
+        note: '',
+        summary: '',
+        diagramJson: JSON.stringify({ version: 2, systems: {}, diagrams: [{ id: 'd1', name: 'Orders system example', systemId: 's1', parent: null, model: base }] }),
+        publishedAt: '2026-12-17T00:00:00.000Z',
+        title: 'Orders',
+        days: 90,
+      })
+
+      const said = () => nameArea(renderToStaticMarkup(<Toolbar />))
+
+      // Straight after a publish the drawing and the link agree: the line says so, and no lie of
+      // unpublished changes stands under the name.
+      expect(said()).toContain('Team link · version 4 · the latest')
+
+      useDiagram.setState({ model: model([node('svc1', 'service'), node('db1', 'database'), node('queue1', 'queue')], [edge('svc1', 'db1')]) })
+      expect(said()).toContain('Team link · version 4 · 1 change not published')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('routes to the same handler the block menu uses, with the chosen block when one is (source pin)', () => {
     const sources = import.meta.glob<string>(['./Toolbar.tsx', '../canvas/ContextMenu.tsx', '../state/linkToHere.ts'], {
       eager: true,

@@ -6,6 +6,7 @@ import { useDiagrams, useDiagramsKept, useSystemsKept } from '../state/diagrams.
 import { copyLinkToHere } from '../state/linkToHere.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
 import { stopsTo } from '../io/systems.ts'
+import { diffDesigns } from '../io/compare.ts'
 import { downloadDiagram } from '../io/importExport.ts'
 import { providerOf } from '../io/files/providers.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
@@ -298,8 +299,30 @@ function NameBlock() {
     return { share: from.share, version: from.version, own: teamLinkRecordOf(from.share) !== null }
   }, [openId, model, sheetOpen, publishing, settingsFor])
   const head = useTeamHead((state) => state.head)
+  // How much of what is on screen has not gone out, said only where the link's own last publish can
+  // be read: the record keeps the drawing as it went out, and the comparison counts what differs.
+  // Read again when a sheet that may publish has closed, so "the latest" follows a publish at once.
+  const changes = useMemo(() => {
+    void sheetOpen
+    void publishing
+    void settingsFor
+    if (origin === null || !origin.own) return undefined
+    const record = teamLinkRecordOf(origin.share)
+    if (record === null) return undefined
+    let bundle: { diagrams?: { id?: string; model?: unknown }[] }
+    try {
+      bundle = JSON.parse(record.diagramJson) as { diagrams?: { id?: string; model?: unknown }[] }
+    } catch {
+      return undefined
+    }
+    const diagrams = Array.isArray(bundle.diagrams) ? bundle.diagrams : []
+    const base = diagrams.find((one) => one.id === openId)?.model ?? diagrams[0]?.model
+    if (base === undefined) return undefined
+    const diff = diffDesigns(base as Parameters<typeof diffDesigns>[0], useDiagram.getState().model)
+    return diff.blocksAdded.length + diff.blocksRemoved.length + diff.blocksRenamed.length + diff.connectionsAdded.length + diff.connectionsRemoved.length + diff.connectionsChanged.length + diff.diagramsBeneathAdded.length
+  }, [origin, openId, model, sheetOpen, publishing, settingsFor])
   const file = linkedFile ? { name: linkedFile.name, label: providerOf(linkedFile.provider)?.label ?? linkedFile.provider } : null
-  const said = whereItLives({ saved, file, share: changed, origin, head })
+  const said = whereItLives({ saved, file, share: changed, origin, head, changes })
 
   // The click goes where the words point: every one to a place that already exists.
   const doAct = (act: WhereItLivesAct) => {

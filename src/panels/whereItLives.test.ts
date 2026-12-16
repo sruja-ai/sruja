@@ -70,6 +70,12 @@ describe('where it lives', () => {
     expect(said.act).toBe('share')
   })
 
+  it('says the latest where the comparison finds nothing to publish — straight after a publish, there is no such lie', () => {
+    const said = whereItLives(told({ origin: { share: 'abcdefghijklmnop', version: 4, own: true }, changes: 0 }))
+
+    expect(said.words).toBe('Team link · version 4 · the latest')
+  })
+
   it('says unpublished changes without a count where the comparison cannot make one', () => {
     const said = whereItLives(told({ origin: { share: 'abcdefghijklmnop', version: 4, own: true } }))
 
