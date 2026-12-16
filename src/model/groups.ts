@@ -378,9 +378,10 @@ function straysOutFromUnder(model: Model, groupId: string): Model {
   // A stray that belongs to a zone, one that stood clear of the frame itself, keeps its zone: the
   // zone grows to hold it where it now stands, as a group takes the room its members need. The
   // move was straight down, so only the bottom of each holder can have been outgrown.
-  for (const node of strays) {
-    let above = node.parent
-    let below = node.id
+  const grown = new Set<string>()
+  const growHoldersOf = (id: string) => {
+    let below = id
+    let above = model.nodes.find((node) => node.id === below)?.parent
     let drop = 0
     while (above !== undefined) {
       const holder = layout[above] ?? storedOf(model, above)
@@ -389,11 +390,42 @@ function straysOutFromUnder(model: Model, groupId: string): Model {
       const bottom = held.y + held.h + drop
       if (bottom + PADDING > holder.h) {
         layout[above] = { ...holder, h: bottom + PADDING }
+        grown.add(above)
         drop = PADDING
       } else break
       below = above
       above = model.nodes.find((candidate) => candidate.id === above)?.parent
     }
+  }
+  for (const node of strays) growHoldersOf(node.id)
+
+  // What a grown zone covers, it is moved past — the whole zone, with what it holds — or the
+  // grouping ends in the warning of its own making again. The zone grows once more afterwards, for
+  // its own holder, if the move asks it. Each move goes below the thing hit, which does not move,
+  // so this ends.
+  const theZone = (id: string) => layout[id] ?? storedOf(model, id)
+  for (;;) {
+    const hit = [...grown].find((id) => {
+      const spot = theZone(id)
+      return model.nodes.some((other) => {
+        if (grown.has(other.id) || strayIds.has(other.id) || isNote(other)) return false
+        if (descendants(model, id).includes(other.id) || descendants(model, other.id).includes(id)) return false
+        const ground = rectOf(model, other.id)
+        return spot.x < ground.x + ground.w && ground.x < spot.x + spot.w && spot.y < ground.y + ground.h && ground.y < spot.y + spot.h
+      })
+    })
+    if (hit === undefined) break
+    const spot = theZone(hit)
+    const under = model.nodes.find((other) => {
+      if (grown.has(other.id) || strayIds.has(other.id) || isNote(other)) return false
+      if (descendants(model, hit).includes(other.id) || descendants(model, other.id).includes(hit)) return false
+      const ground = rectOf(model, other.id)
+      return spot.x < ground.x + ground.w && ground.x < spot.x + spot.w && spot.y < ground.y + ground.h && ground.y < spot.y + spot.h
+    })
+    if (under === undefined) break
+    const ground = rectOf(model, under.id)
+    shift(hit, ground.y + ground.h + PADDING - spot.y)
+    growHoldersOf(hit)
   }
 
   return { ...model, layout }

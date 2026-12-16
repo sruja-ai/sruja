@@ -339,6 +339,35 @@ describe('groupSelection', () => {
     expect(next.nodes.find((block) => block.id === 'db1')?.parent).toBe('zone')
   })
 
+  // The grown zone itself is moved past what it then covers, or the grouping ends in a warning
+  // about a different pair again (the PR review's second gap).
+  it('pushes a grown zone past what it grows onto', () => {
+    const m = billing()
+    const zone = { ...node('zone', 'group'), props: { kind: 'generic' } }
+    const cache = node('cache1', 'cache')
+    const zoned = {
+      ...m,
+      nodes: [zone, cache, ...m.nodes.map((block) => (block.id === 'db1' ? { ...block, parent: 'zone' } : block))],
+      layout: {
+        ...m.layout,
+        zone: { x: 830, y: 100, w: 400, h: 300 },
+        db1: { x: -230, y: -40, w: 200, h: 64 },
+        // The cache stands clear of the frame, where the zone will grow to: just under its grown bottom.
+        cache1: { x: 900, y: 340, w: 200, h: 64 },
+      },
+    }
+
+    const next = groupSelection(zoned, ['svc1', 'queue1'])
+
+    // The zone grew, and grew clear: nothing sits on anything, and the cache did not move.
+    expect(overlapsOf(next)).toEqual([])
+    expect(next.layout.cache1).toEqual(zoned.layout.cache1)
+    // The zone still holds the store it keeps.
+    const db = rectOf(next, 'db1')
+    const zoneFrame = rectOf(next, 'zone')
+    expect(db.y + db.h).toBeLessThanOrEqual(zoneFrame.y + zoneFrame.h)
+  })
+
   it('leaves a locked block under the new group where it is', () => {
     const m = billing()
     const locked = { ...m, nodes: m.nodes.map((block) => (block.id === 'db1' ? { ...block, locked: true } : block)) }
