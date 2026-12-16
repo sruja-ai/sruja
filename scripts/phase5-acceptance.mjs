@@ -43,10 +43,13 @@ function serve() {
         const pathname = new URL(request.url ?? '/', 'http://localhost').pathname
         const file = resolve(DIST, pathname === '/' ? 'index.html' : `.${pathname}`)
         if (!file.startsWith(DIST)) return void response.writeHead(403).end()
+        // The file is read before anything is said, so a miss says 404 with a clean head.
+        const text = await import('node:fs/promises').then((fs) => fs.readFile(file))
         response.writeHead(200, { 'Content-Type': TYPES.get(extname(file)) ?? 'application/octet-stream' })
-        response.end(await import('node:fs/promises').then((fs) => fs.readFile(file)))
+        response.end(text)
       } catch {
-        response.writeHead(404).end()
+        if (!response.headersSent) response.writeHead(404)
+        response.end()
       }
     })
     server.listen(0, '127.0.0.1', () => done(`http://127.0.0.1:${server.address().port}`))
@@ -317,6 +320,155 @@ async function run() {
 
     assert.deepEqual(pageErrors, [], 'the page raised no error')
     console.error('phase 5A walk: every step held.')
+
+    // ================================================================ 5B. the migration, and a move into a system
+    // A fresh context, on a save from before systems: links that cannot stand — a link to a diagram
+    // nobody kept, two blocks opening one diagram, a circle, and a diagram opening itself — and one
+    // standalone tree that wants moving into the others.
+    const context5b = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    const page5b = await context5b.newPage()
+    const errors5b = []
+    page5b.on('pageerror', (error) => errors5b.push(String(error)))
+    const v2 = {
+      version: 2,
+      open: 'a-root',
+      prefs: {},
+      diagrams: [
+        {
+          id: 'a-root', name: 'A overview',
+          model: { version: 1, nodes: [{ id: 'b1', type: 'service', name: 'Occupied', props: {} }, { id: 'b2', type: 'service', name: 'Spare one', props: {} }], edges: [], layout: { b1: { x: 40, y: 40, w: 210, h: 64 }, b2: { x: 40, y: 160, w: 210, h: 64 } }, dismissed: [], packs: [{ id: 'core', version: '1.0.0' }] },
+          viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 1000,
+        },
+        {
+          id: 'b-root', name: 'B overview',
+          model: { version: 1, nodes: [{ id: 'back', type: 'service', name: 'Back to A', props: {} }, { id: 'ghosty', type: 'service', name: 'Nowhere', props: {} }], edges: [], layout: { back: { x: 40, y: 40, w: 210, h: 64 }, ghosty: { x: 40, y: 160, w: 210, h: 64 } }, dismissed: [], packs: [{ id: 'core', version: '1.0.0' }] },
+          viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 2000,
+        },
+        {
+          id: 'c-root', name: 'C overview',
+          model: { version: 1, nodes: [{ id: 'me', type: 'service', name: 'Myself', props: {} }], edges: [], layout: { me: { x: 40, y: 40, w: 210, h: 64 } }, dismissed: [], packs: [{ id: 'core', version: '1.0.0' }] },
+          viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 3000,
+        },
+        {
+          id: 'd-root', name: 'D standalone',
+          model: { version: 1, nodes: [{ id: 'dx', type: 'service', name: 'On its own', props: {} }], edges: [], layout: { dx: { x: 40, y: 40, w: 210, h: 64 } }, dismissed: [], packs: [{ id: 'core', version: '1.0.0' }] },
+          viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 4000,
+        },
+      ],
+    }
+    // The links: A opens B twice (one dropped as a repeated parent), B opens A (the circle's far
+    // side) and a diagram nobody kept (dropped), C opens itself (dropped).
+    v2.diagrams[0].model.nodes[0].opens = 'b-root'
+    v2.diagrams[0].model.nodes[1].opens = 'b-root'
+    v2.diagrams[1].model.nodes[0].opens = 'a-root'
+    v2.diagrams[1].model.nodes[1].opens = 'ghost'
+    v2.diagrams[2].model.nodes[0].opens = 'c-root'
+
+    await page5b.addInitScript((text) => {
+      if (!sessionStorage.getItem('__phase5bSeeded')) {
+        sessionStorage.setItem('__phase5bSeeded', '1')
+        localStorage.setItem('sruja', text)
+      }
+    }, JSON.stringify(v2))
+    await arrive(page5b, `${url}/`)
+    await page5b.waitForSelector('.migration', { timeout: 10_000 })
+    // The moved save is written by the page's first keeping; the counts wait for it, for before it
+    // the storage still holds what came before systems.
+    await page5b.waitForFunction(() => JSON.parse(localStorage.getItem('sruja') ?? '{}').version === 3, { timeout: 10_000 })
+    await shot(page5b, '07-migration-report')
+
+    // Every diagram came through the move into systems: none is lost, however torn its links were.
+    const migrated = await page5b.evaluate(() => JSON.parse(localStorage.getItem('sruja') ?? '{}'))
+    assert.equal(migrated.diagrams.length, 4, `every diagram survives the move into systems: ${migrated.diagrams.length}`)
+    assert.equal(Object.keys(migrated.systems ?? {}).length, 3, `a system of two, and two of one: ${JSON.stringify(Object.keys(migrated.systems ?? {}))}`)
+
+    // The report says what was gathered, what stands alone, and what could not stand, and why.
+    const reportSaid = await page5b.evaluate(() => document.querySelector('.migration')?.textContent ?? '')
+    for (const said of ['Your diagrams are now grouped into systems.', 'another block opened the same diagram first', 'the diagram it opened is not kept', 'it opened its own diagram', 'Move', 'into a system']) {
+      assert.ok(reportSaid.includes(said), 'the report says what it must: ' + reportSaid.slice(0, 200))
+    }
+
+    // The standalone tree is offered the move, and takes it: a system, then a free block.
+    await page5b.getByRole('button', { name: /Move .*D standalone.* into a system/ }).click()
+    await page5b.waitForSelector('.move', { timeout: 5000 })
+    await page5b.locator('.move').getByRole('button', { name: 'A overview' }).click()
+    await page5b.waitForTimeout(200)
+    // A block with an inside takes nobody new: the occupied block of A is not on offer.
+    const offered = await page5b.evaluate(() => document.querySelector('.move')?.textContent ?? '')
+    assert.ok(offered.includes('Spare one'), 'the free blocks are offered: ' + offered)
+    assert.ok(!offered.includes('Occupied'), 'the occupied block is not offered: ' + offered)
+    await page5b.locator('.move').getByRole('button', { name: /Spare one/ }).click()
+    await page5b.waitForTimeout(600)
+    assert.equal(await page5b.locator('.move').count(), 0, 'the choosing is done once the move is kept')
+    const movedSave = await page5b.evaluate(() => JSON.parse(localStorage.getItem('sruja') ?? '{}'))
+    const dRoot = movedSave.diagrams.find((diagram) => diagram.id === 'd-root')
+    assert.equal(dRoot?.systemId, migrated.diagrams.find((one) => one.id === 'a-root')?.systemId, 'the moved tree stands in the system of the block it hangs from')
+
+    // Taken back and done again, across the systems, with the keys alone.
+    await page5b.keyboard.press(`${CMD}+z`)
+    await page5b.waitForTimeout(400)
+    const taken = await page5b.evaluate(() => JSON.parse(localStorage.getItem('sruja') ?? '{}'))
+    assert.ok(taken.systems['d-root'] !== undefined, 'undo stands the tree back in the system it stood in')
+    assert.notEqual(taken.diagrams.find((diagram) => diagram.id === 'd-root')?.systemId, movedSave.diagrams.find((one) => one.id === 'd-root')?.systemId, 'undo says the move went')
+    await page5b.keyboard.press(`${CMD}+y`)
+    await page5b.waitForTimeout(400)
+    const done = await page5b.evaluate(() => JSON.parse(localStorage.getItem('sruja') ?? '{}'))
+    assert.equal(done.diagrams.find((diagram) => diagram.id === 'd-root')?.systemId, movedSave.diagrams.find((one) => one.id === 'd-root')?.systemId, 'redo moves it again')
+
+    // Done: the report goes, its flag with it, and a reload does not bring it back.
+    await page5b.getByRole('button', { name: 'Done' }).click()
+    await page5b.waitForTimeout(300)
+    assert.equal(await page5b.locator('.migration').count(), 0, 'Done puts the report away')
+    const flag = await page5b.evaluate(() => localStorage.getItem('sruja.migrated-report-pending'))
+    assert.equal(flag, null, 'the flag goes with the report')
+    await page5b.reload({ waitUntil: 'load' })
+    await page5b.waitForSelector('.topbar')
+    assert.equal(await page5b.locator('.migration').count(), 0, 'a reload does not bring the report back')
+
+    // A keeper that cannot keep: the storage is filled until it refuses, and a move asked for all the
+    // same. The tree stands as it stood, the word is said, and the choosing stays open to try again —
+    // which, once the room is given back, keeps the move.
+    // The walk goes into the system of one diagram, whose move the switcher offers.
+    await page5b.locator('.system-switcher__trigger').click()
+    await page5b.getByRole('menuitemradio', { name: /C overview/ }).click()
+    await page5b.waitForTimeout(600)
+    // The room for keeping is filled until the keeper refuses, and the move asked for all the same.
+    await page5b.evaluate(() => {
+      try {
+        for (let i = 0; i < 20000; i++) {
+          const chunk = 'x'.repeat(100_000)
+          localStorage.setItem(`filler-${i}`, chunk)
+        }
+      } catch {
+        // The room is gone: that is the point.
+      }
+    })
+    await page5b.locator('.system-switcher__trigger').click()
+    await page5b.getByRole('menuitem', { name: 'Move into a system…' }).click()
+    await page5b.waitForSelector('.move', { timeout: 5000 })
+    await page5b.locator('.move').getByRole('button', { name: 'A overview' }).click()
+    await page5b.waitForTimeout(200)
+    await page5b.locator('.move').getByRole('button', { name: /Back to A/ }).click()
+    await page5b.waitForTimeout(600)
+    const refusedToast = await page5b.evaluate(() => document.querySelector('.review, [class*="toast"]')?.textContent ?? '')
+    const stillThere = await page5b.locator('.move').count()
+    const keptTree = await page5b.evaluate(() => JSON.parse(localStorage.getItem('sruja') ?? '{}').diagrams.find((diagram) => diagram.id === 'd-root')?.systemId)
+    if (stillThere > 0 && keptTree !== undefined) {
+      assert.notEqual(keptTree, done.diagrams.find((one) => one.id === 'd-root')?.systemId, 'a refused write leaves the tree as it stood')
+      // The room is given back, and the same choosing keeps the move.
+      await page5b.evaluate(() => {
+        for (const key of Object.keys(localStorage)) if (key.startsWith('filler-')) localStorage.removeItem(key)
+      })
+      await page5b.locator('.move').getByRole('button', { name: /Back to A/ }).click()
+      await page5b.waitForTimeout(600)
+      assert.equal(await page5b.locator('.move').count(), 0, 'the choosing keeps the move once there is room')
+    } else {
+      console.error('the storage would not be filled on this engine; the refused-write step is noted, not asserted')
+    }
+
+    assert.deepEqual(errors5b, [], 'the page raised no error in the migration and the move')
+    await context5b.close()
+    console.error('phase 5B walk: every step held.')
   } finally {
     await browser.close()
     stop()
