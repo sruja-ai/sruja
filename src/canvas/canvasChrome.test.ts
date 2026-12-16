@@ -37,7 +37,7 @@ describe('what the canvas draws beside the diagram', () => {
   // app's 80 pixels and more at the foot. So the button showed a diagram larger than the key did, under the play pill, and
   // behind the legend.
   it('gives its own Fit View button the fit the app makes, the same as the 1 key', () => {
-    expect(canvas).toMatch(/<Controls[^>]*fitViewOptions=\{fitOptions\}/)
+    expect(canvas).toMatch(/<Controls[^>]*fitViewOptions=\{fitButtonOptions\}/)
   })
 })
 
@@ -46,7 +46,7 @@ describe('the view of the whole diagram', () => {
   // app's 80 pixels and more at the foot. So the button showed a diagram larger than the key did, under the play pill, and
   // behind the legend.
   it('is the same fit from the canvas\'s own button as from the 1 key', () => {
-    expect(canvas).toMatch(/<Controls[^>]*fitViewOptions=\{fitOptions\}[^>]*onFitView=\{followWhole\}/)
+    expect(canvas).toMatch(/<Controls[^>]*fitViewOptions=\{fitButtonOptions\}[^>]*onFitView=\{followWhole\}/)
   })
 
   it('goes on following the whole diagram until the view is moved by hand', () => {

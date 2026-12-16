@@ -159,6 +159,45 @@ it('landing names the diagram its system', async () => {
   expect(pushes[0]).toMatchObject({ id: 'fraud', systemId: 's1' })
 })
 
+it('a child revisited through its marker comes back to the view it was left at', async () => {
+  await now().openFrom('api')
+  const left = { x: 90, y: 70, zoom: 0.2 }
+  now().setViewport(left)
+  await now().back()
+  // The stored view is what a revisit is promised, and whole is only for one that was never seen.
+  await now().openFrom('api')
+  expect(now().viewport).toEqual(left)
+})
+
+it('a child seen for the first time has no view of its own yet: the canvas fits it', async () => {
+  await now().open('ledger')
+  now().setViewport({ x: 5, y: 5, zoom: 1 })
+  // A first zoom-in makes a child with no view; the landing says so with no view at all.
+  const made = await now().zoomIn('book')
+  expect(made).toBe(true)
+  expect(now().viewport).toBeNull()
+})
+
+it('up restores the view the parent was left at and picks the block it hangs from', async () => {
+  const left = { x: -30, y: 12, zoom: 1.25 }
+  const saved = (await import('../io/storage.ts')).loadSaved(storage).saved!
+  ;(await import('../io/storage.ts')).saveSaved(
+    { ...saved, diagrams: saved.diagrams.map((one) => (one.id === 'authorization' ? { ...one, viewport: left } : one)) },
+    storage,
+  )
+  await now().open('fraud')
+  await now().up()
+  expect(now().id).toBe('authorization')
+  // The parent comes back at the view it was left at, whole or not.
+  expect(now().viewport).toEqual(left)
+})
+
+it('up from a child picks the very block it hangs from', async () => {
+  await now().open('fraud')
+  await now().up()
+  expect(useUi.getState().selected.nodes).toEqual(['fraud'])
+})
+
 it('a landing writes the address that names where it is', async () => {
   await now().open('fraud')
   expect(pushes[0]).toMatchObject({ id: 'fraud', url: '/?system=s1&diagram=fraud' })

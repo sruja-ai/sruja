@@ -41,7 +41,7 @@ import { SelectionBar } from './SelectionBar.tsx'
 import { ToolHint } from './ToolHint.tsx'
 import { SelectionFrame } from './SelectionFrame.tsx'
 import { connectClick } from './connectTool.ts'
-import { centreOfView, fitViewNow, FIT_ROOM, followFromOpening, fullyOnScreen, keepWhole, openSample, putViewBack, roomFor, showBlock, showMoved, STEP_VIEW, START_VIEW, WHOLE_VIEW, withFootRoom, ZOOM_LIMITS } from './focus.ts'
+import { centreOfView, firstFitOptions, fitViewNow, FIT_ROOM, followFromOpening, fullyOnScreen, keepWhole, openSample, putViewBack, roomFor, showBlock, showMoved, STEP_VIEW, START_VIEW, WHOLE_VIEW, withFootRoom, ZOOM_LIMITS } from './focus.ts'
 import { toFlowEdges, toFlowNodes } from './toFlow.ts'
 import type { DiagramFlowNode, LinkFlowEdge } from './toFlow.ts'
 import { LinkWords } from './edges/linkWords.ts'
@@ -418,11 +418,12 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   // The fit of the whole diagram: 80 pixels around it, and more at the foot for what stands there. The canvas's own Fit View
   // button is given it too, for left to itself that button fits with the canvas library's room, 5 per cent, which is less, takes
   // no account of what stands at the foot, and laid the top of a tall diagram under the play pill.
-  const fitOptions: FitViewOptions = presenting ? roomFor(WHOLE_VIEW) : { padding: withFootRoom(FIT_ROOM), maxZoom: 1 }
   // Stable across re-renders, so React Flow's StoreUpdater never clobbers a queued fitView({ nodes }) call.
   // Refreshed from a store subscription when the panel or the presenting mode changes — but not while a
   // zoom is queued (a queued fit keeps the options it was queued with).
-  const [initialFitOptions, setInitialFitOptions] = useState<FitViewOptions>(() => fitOptions)
+  const [initialFitOptions, setInitialFitOptions] = useState<FitViewOptions>(() => firstFitOptions(presenting !== null))
+  // The Fit View button is not a first open: it fits with the usual room, and no floor of its own.
+  const fitButtonOptions: FitViewOptions = presenting ? roomFor(WHOLE_VIEW) : { padding: withFootRoom(FIT_ROOM), maxZoom: 1 }
   const told = useRef({ panelOpen: useUi.getState().panelOpen, presenting: useUi.getState().presenting })
   useEffect(
     () =>
@@ -430,7 +431,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
         if (ui.panelOpen === told.current.panelOpen && ui.presenting === told.current.presenting) return
         told.current = { panelOpen: ui.panelOpen, presenting: ui.presenting }
         if (ui.focusRequest !== null || ui.showRequest !== null) return
-        setInitialFitOptions(ui.presenting !== null ? roomFor(WHOLE_VIEW) : { padding: withFootRoom(FIT_ROOM), maxZoom: 1 })
+        setInitialFitOptions(firstFitOptions(ui.presenting !== null))
       }),
     [],
   )
@@ -526,7 +527,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           <Background variant={BackgroundVariant.Dots} gap={24} size={1.25} color="var(--grid-dot)" />
           {/* The controls and the small map are for drawing. A presentation shows the diagram and nothing else.
               The small map is off until it is switched on under More: it takes the corner a diagram often reaches. */}
-          {!presenting && <Controls position="bottom-left" showInteractive={false} fitViewOptions={fitOptions} onFitView={followWhole} onZoomIn={leaveWhole} onZoomOut={leaveWhole} />}
+          {!presenting && <Controls position="bottom-left" showInteractive={false} fitViewOptions={fitButtonOptions} onFitView={followWhole} onZoomIn={leaveWhole} onZoomOut={leaveWhole} />}
           {!presenting && miniMapShown && model.nodes.length > 0 && (
             <MiniMap
               position="bottom-right"

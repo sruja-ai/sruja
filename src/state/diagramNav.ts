@@ -1,3 +1,4 @@
+import { viewToShow } from '../io/diagrams.ts'
 import { childOfBlock, stopsTo } from '../io/systems.ts'
 import { isRef } from '../model/standIn.ts'
 import { landingFor } from '../io/navLink.ts'
@@ -110,7 +111,8 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
         }
         await ctx.show(target.model, target, saved, {
           trail: [...trail, { diagram: id, name, block: blockId }],
-          whole: true,
+          // A diagram never seen is fitted anew; one seen before comes back at the view it was left at.
+          whole: viewToShow(target) === null,
           ...(options?.keepRecording ? { keepRecording: true } : {}),
           ...(options?.history !== undefined ? { history: options.history } : {}),
         })

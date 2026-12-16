@@ -12,14 +12,14 @@ import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import type { BadgeTarget } from '../state/ui.ts'
 
-/** The one React Flow container on the page. */
+/** The one React Flow container on the page. Nothing where there is no page to ask (as in a test). */
 function flowElement(): HTMLElement | null {
-  return document.querySelector<HTMLElement>('.react-flow')
+  return typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('.react-flow')
 }
 
 /** The canvas around it: what stands at the foot of the canvas stands in this, and not in the container. */
 function canvasElement(): HTMLElement | null {
-  return document.querySelector<HTMLElement>('.canvas')
+  return typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('.canvas')
 }
 
 /** The room a fit leaves on every side of what it shows. */
@@ -350,6 +350,16 @@ export function showBlock(flow: ReactFlowInstance, id: string, duration = 250): 
  * The view of the whole diagram while presenting: all of it, with room along the bottom for the
  * caption bar, so nothing it shows is behind it.
  */
+/**
+ * The fit a diagram gets when it has never been seen. The labels stay readable, so the fit has a
+ * floor of 0.6 under it — a big drawing is better panned than shrunk into illegibility — and the
+ * usual ceiling of 1 over it. A talk keeps its own room, with no floor of its own. Only the
+ * automatic first fit takes the floor: a view the person saved is theirs, at whatever zoom.
+ */
+export function firstFitOptions(presenting: boolean): FitViewOptions {
+  return presenting ? roomFor(WHOLE_VIEW) : { padding: withFootRoom(FIT_ROOM), maxZoom: 1, minZoom: 0.6 }
+}
+
 export const WHOLE_VIEW: FitViewOptions = { padding: { top: 64, right: 80, bottom: 260, left: 80 }, maxZoom: 1 }
 
 /** The view of one step while presenting: the blocks it lights, large, with air around them and the same room for the caption bar. */

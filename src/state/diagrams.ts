@@ -1020,7 +1020,8 @@ export function createDiagramsState(): DiagramsState {
             await goBack(saved, above)
             return true
           }
-          await show(existing.model, existing, saved, { trail: [...from.trail, { diagram: from.id, name: from.name, block: blockId }], whole: true })
+          // A child never seen is fitted anew; one seen before comes back at the view it was left at.
+          await show(existing.model, existing, saved, { trail: [...from.trail, { diagram: from.id, name: from.name, block: blockId }], whole: viewToShow(existing) === null })
           return true
         }
         if (existing !== undefined) return false

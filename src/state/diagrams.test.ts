@@ -220,15 +220,15 @@ describe('a block that opens another diagram', () => {
     return { lake: 'lake', detail: 'detail', deeper: 'deeper' }
   }
 
-  it('opens the diagram a block opens, fitted whole, and remembers the way back', async () => {
+  it('opens the diagram a block opens at the view it was left at, and remembers the way back', async () => {
     const { detail, lake } = await linked()
 
     expect(await now().openFrom('svc1')).toBe(true)
 
     expect(now().id).toBe(detail)
     expect(now().name).toBe('Detail')
-    // Arrived at through a block, a diagram is shown whole, and not where its view was left.
-    expect(now().viewport).toBeNull()
+    // A child seen before comes back at the view it was left at; one never seen is fitted anew (navPhase4).
+    expect(now().viewport).toEqual({ x: 7, y: 8, zoom: 0.9 })
     expect(now().trail).toEqual([{ diagram: lake, name: 'Lake', block: 'svc1' }])
     expect(savedNow().open).toBe(detail)
   })
