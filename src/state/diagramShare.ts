@@ -13,12 +13,12 @@ import { useDiagrams } from './diagrams.ts'
 import type { DiagramsContext, DiagramsState } from './diagrams.ts'
 
 /*
- * Putting the open diagram on the share service and opening what a link holds: the anonymous sealed
- * share, the team link and its versions. The bundle the link carries is dressed here, from what the
- * store's shared machinery keeps (diagrams.ts).
+ * Sharing the open diagram and opening what a link holds: the anonymous encrypted share, the team link
+ * and its versions. The bundle a link carries is assembled here, from the store's shared machinery
+ * (diagrams.ts).
  */
 
-/** What a downloaded file holds, each diagram with its name: the open diagram, and every diagram its blocks open. A share is put on the service as this, and sealed as it is. */
+/** The bundle a share or download carries: the open diagram plus every diagram its blocks open. */
 function sharedText(ctx: DiagramsContext): string {
   const saved = ctx.settled()
   const linked = linkedDiagrams(saved, ctx.current().id)

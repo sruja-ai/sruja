@@ -12,9 +12,9 @@ import { asksPerson } from './shareTeam.ts'
 import { ShareForm } from './ShareForm.tsx'
 
 /**
- * The sheet for giving the open diagram a link: one that anyone can open as a copy of their own. Nothing is sent
- * until a link is asked for, and what can be done with a link is said here, where the person is looking. The asks of
- * the share service and the state behind them live in shareTeam.ts and ShareForm.tsx; this file draws the sheet.
+ * The sheet for sharing the open diagram as a link. Nothing is sent until a link is asked for. The
+ * service calls and the state behind the sheet live in shareTeam.ts and ShareForm.tsx; this file
+ * draws it.
  */
 
 export function ShareDialog() {
@@ -25,8 +25,8 @@ export function ShareDialog() {
 }
 
 /**
- * The sheet itself. Everything it shows is given to it, so it can be drawn in any state it can be in; the part that
- * asks the share service is above it. `children` is the check that a person is here, drawn where the service asks for it.
+ * The sheet itself: a pure view of the `Sheet` state, so it can be drawn in any state it can be in.
+ * `children` is the proof-of-person check, rendered where the service requires one.
  */
 export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions: ShareActions; children?: ReactNode }) {
   const { link } = sheet

@@ -8,8 +8,8 @@ import type { DiagramsContext, DiagramsState } from './diagrams.ts'
 import { useUi } from './ui.ts'
 
 /*
- * The open diagram's linked file on a provider: saving to it, saving to a new one, and opening from
- * one. The provider says what went wrong; the wording of it is told here, where the person is waiting.
+ * The open diagram's linked file on a provider: saving to it, saving to a new one, opening from one.
+ * Provider failures are turned into the messages shown while the person waits.
  */
 
 function tellProblem(ctx: DiagramsContext, problem: Problem, provider: Pick<FileProvider, 'id' | 'label'>, doing: 'open' | 'save', ref?: FileRef): void {

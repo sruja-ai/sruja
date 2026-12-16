@@ -98,7 +98,7 @@ export function useSaving(ready: boolean, model: Model, viewport: Viewport | nul
 
   const save = useCallback(() => saveOpen(latest.current), [])
 
-  // Before a diagram is switched, renameDiagram, copied or removed, this save is handed to the diagrams.
+  // Before a diagram is switched, renamed, copied or removed, this save is handed to the diagrams.
   useEffect(() => {
     useDiagrams.setState({ flush: save })
     return () => useDiagrams.setState({ flush: () => undefined })

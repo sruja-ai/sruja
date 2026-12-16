@@ -3,9 +3,10 @@ import { KEY_AS_LINK, freshLinkText } from './shareCrypto.ts'
 import { EDIT_HEADER, PROOF_HEADER, SHARE_ID, VERSION_HEADER, onThisMachine, sharePath } from './shareProtocol.ts'
 
 /*
- * The app's side of sharing: the shape of a link, and what is said to the share service. A link carries the name of a
- * share and the key that opens it after the # of the page's address, which a browser sends to no server. The service
- * is set for a build. Where none is, no link is offered.
+ * The app's side of sharing: the shape of a link and the calls to the share service. A link carries
+ * the share's name and its key after the # of the page address; the browser never sends the # to a
+ * server, so the key stays local. The service address is set per build; without one, no link is
+ * offered.
  */
 
 export type SharedLink = { id: string; key: string }
@@ -24,8 +25,9 @@ export function shareServiceIs(at: string | null): void {
 }
 
 /**
- * Whether a link can be made and opened here: a service is set up, at an address a word can be sent to, and this page
- * can seal. Over plain HTTP a word could be read on the way, so only this machine may be plain: the service, run from here.
+ * Whether links can be made and opened here: a service is configured at an address the edit word can
+ * be sent to, and this page can encrypt. Over plain HTTP the edit word would be readable in transit,
+ * so plain HTTP is allowed only when the service runs on this machine.
  */
 export function sharingOn(at: string = service): boolean {
   if (at === '' || typeof globalThis.crypto?.subtle === 'undefined') return false
@@ -44,8 +46,8 @@ export const newShareId = (): string => freshLinkText(12)
 export const newShareWord = (): string => freshLinkText(32)
 
 /**
- * The link for a share: this page, with the share and its key after the #. A team link has no key: the server can read
- * it. Whatever followed the # is replaced.
+ * Builds the link for a share: this page with the share name (and key, unless team) after the #.
+ * Anything that followed the # before is replaced.
  */
 export function linkTo(page: string, share: { id: string; key: string | null }): string {
   const { origin, pathname, search } = new URL(page)
@@ -53,9 +55,9 @@ export function linkTo(page: string, share: { id: string; key: string | null }):
 }
 
 /**
- * A link that opens the system at one diagram, with one block chosen (spec 19, N.2b). Inside a
- * share it is the share's link with `&d=<diagram>&b=<block>` after its key in the `#`. A diagram
- * kept only in this browser has no link anyone else can open: nothing is given back then.
+ * Builds a deep link that opens the system at one diagram with one block chosen (spec 19, N.2b):
+ * the share's link with `&d=<diagram>&b=<block>` appended in the #. Returns null for a diagram kept
+ * only in this browser, which no one else can open.
  */
 export function linkToHere(page: string, share: { id: string; key: string | null } | null, at: { diagram: string; block?: string }): string | null {
   if (!share) return null
@@ -95,8 +97,8 @@ const REFUSALS: readonly Refusal[] = ['name', 'word', 'origin', 'proof', 'setup'
 export type Reply<T> = { ok: true; value: T } | { ok: false; reason: Refusal }
 
 /**
- * What is said when nothing came of asking the service: for a link that was being made, one that was being opened, one
- * that was being stopped, or a publish that was beaten. It is said in the words of what happened, and of what to do next.
+ * The message for a refused service call, or one that could not be made, by what was being attempted (make, open, stop,
+ * publish). States what happened and what to do next, in words for the person who sees it.
  */
 export function shareRefusalReason(reason: Refusal, about: 'link' | 'open' | 'stop' | 'publish'): string {
   if (reason === 'team') return 'This team link is for one Workspace. Sign in with that account to open it.'
@@ -138,7 +140,7 @@ export type ShareConfig = {
 
 let fetcher: typeof fetch = (input, init) => globalThis.fetch(input, init)
 
-/** Names what asks the share service for the app. A test puts a stand-in in place of the line. */
+/** Sets the fetch line the app asks the share service through; tests stand one in. */
 export function shareFetchIs(replacement: typeof fetch): void {
   fetcher = replacement
 }
@@ -162,13 +164,13 @@ async function ask(path: string, init: RequestInit, wait: number): Promise<Respo
   }
 }
 
-/** What the service said, where it said one of the things it is known to say. */
+/** One of the refusal reasons the service is known to give. */
 async function refusal(response: Response): Promise<Refusal> {
   const said = (await response.json().catch(() => null)) as { error?: unknown } | null
   return REFUSALS.find((reason) => said?.error === reason) ?? 'bad-answer'
 }
 
-/** Asks what the service wants and allows. */
+/** Fetches the service's requirements: whether a proof is required, the size cap and the link lifetimes. */
 export async function askShareService(): Promise<Reply<ShareConfig>> {
   const response = await ask('/config', { method: 'GET' }, WAIT_ASK)
   if (typeof response === 'string') return { ok: false, reason: response }
@@ -178,7 +180,7 @@ export async function askShareService(): Promise<Reply<ShareConfig>> {
   return { ok: true, value: { turnstile: typeof said.turnstile === 'string' ? said.turnstile : null, maxBytes: said.maxBytes, days: said.days } }
 }
 
-/** Brings back what is kept under a share's name, sealed. */
+/** Fetches the encrypted bytes kept under a share name. */
 export async function fetchShare(id: string): Promise<Reply<Uint8Array<ArrayBuffer>>> {
   const response = await ask(sharePath(id), { method: 'GET' }, WAIT_READ)
   if (typeof response === 'string') return { ok: false, reason: response }
@@ -186,7 +188,7 @@ export async function fetchShare(id: string): Promise<Reply<Uint8Array<ArrayBuff
   return { ok: true, value: new Uint8Array(await response.arrayBuffer()) }
 }
 
-/** Asks for sealed bytes to be kept under a share's name, on its word. `proof` is what the service asked for, where it did. */
+/** Puts encrypted bytes under a share name, authorized by its edit word; `proof` is the service's proof-of-person answer, when required. */
 export async function sendShare(share: { id: string; bytes: Uint8Array<ArrayBuffer>; word: string }, proof: string | null): Promise<Reply<{ expiresAt: string }>> {
   const response = await ask(
     sharePath(share.id),
@@ -199,7 +201,7 @@ export async function sendShare(share: { id: string; bytes: Uint8Array<ArrayBuff
   return typeof said?.expiresAt === 'string' ? { ok: true, value: { expiresAt: said.expiresAt } } : { ok: false, reason: 'bad-answer' }
 }
 
-/** Asks for a share to be taken away, on its word. */
+/** Ends a share, authorized by its edit word. */
 export async function endShare(id: string, word: string): Promise<Reply<undefined>> {
   const response = await ask(sharePath(id), { method: 'DELETE', headers: { [EDIT_HEADER]: word } }, WAIT_READ)
   if (typeof response === 'string') return { ok: false, reason: response }
@@ -208,7 +210,7 @@ export async function endShare(id: string, word: string): Promise<Reply<undefine
   return response.ok ? { ok: true, value: undefined } : { ok: false, reason: await refusal(response) }
 }
 
-/** A team link: stored so signed-in teammates can open it. The server can read it; that is the mode. */
+/** The team mode: the link is stored so signed-in teammates can open it, and the server can read it. */
 export type TeamShare = {
   title: string
   days?: 30 | 90 | 365
@@ -264,7 +266,7 @@ export async function sendTeamShare(
   return said?.id ? { ok: true, value: said as TeamLink & { version?: number; publishedAt?: string } } : { ok: false, reason: 'bad-answer' }
 }
 
-/** Opens a team share. The answer carries the version published, so a copy knows how far behind it is. */
+/** Fetches a team share. The answer carries the latest published version, so a copy knows how far behind it is. */
 export async function fetchTeamShare(id: string, idToken: string): Promise<Reply<{ diagram: unknown; expiresAt: string; title: string; version?: number }>> {
   const response = await ask(sharePath(id), { method: 'GET', headers: { Authorization: `Bearer ${idToken}` } }, WAIT_READ)
   if (typeof response === 'string') return { ok: false, reason: response }

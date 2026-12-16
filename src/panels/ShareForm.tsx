@@ -16,11 +16,11 @@ import type { HooksOutcome, HooksSettle, TeamReport } from './shareTeam.ts'
 import { PersonCheck } from './PersonCheck.tsx'
 
 /**
- * The form behind the share sheet: it asks the share service what it wants, keeps the sheet's state,
- * and turns each outcome into the next state. What the sheet draws is ShareSheet, above it.
+ * The form behind the share sheet: asks the service what it needs, holds the sheet's state, and turns
+ * each outcome into the next state. ShareSheet draws that state.
  */
 
-/** Asks the service what it wants, keeps the sheet up to date, and does what the sheet is asked to do. */
+/** Holds the sheet state and the actions; the service calls live in shareTeam.ts. */
 export function ShareForm() {
   const empty = useDiagram((state) => state.model.nodes.length === 0)
   const [sheet, setSheet] = useState<Sheet>(NOTHING_ASKED)

@@ -1,8 +1,8 @@
 /*
- * The team side of the share sheet, apart from what the sheet draws: publishing a new version of the
- * owner's link, bringing the sheet back onto the latest published version, and the channels a publish
- * is told on. Each ask of the service returns its outcome; the sheet turns outcomes into state, so a
- * slow answer can never stand over a newer one (the form numbers its asks and follows the last).
+ * The service calls behind the team side of the share sheet: publishing a new version of the owner's
+ * link, reloading the latest published version, and the channels a publish notifies. Each call returns
+ * an outcome; ShareForm turns outcomes into sheet state, so a late answer can never overwrite a newer
+ * ask (the form numbers its asks and follows the last one).
  */
 
 import { compareDesigns, diffDesigns, landingBlockOf, otherPacksOf, summarizeChanges } from '../io/compare.ts'
@@ -20,22 +20,22 @@ import { setOrigin, forgetOrigin, setTeamLinkRecord, teamLinkRecordOf } from '..
 import { useDiagrams } from '../state/diagrams.ts'
 import type { ShareSheet as Sheet, TeamPublish, TeamHooks } from './share.ts'
 
-/** How long the Copy button says it has copied. */
+/** How long the Copy button shows "Copied" before returning to "Copy link". */
 export const COPIED_FOR = 2000
 
 const SIGN_IN_FIRST = 'Sign in with a Google Workspace account to make a team link.'
 const SIGN_IN_TOO_OLD = 'Your sign-in is too old for a team link. Sign in again, then try once more.'
-/** Said where the address pasted for a channel is not one the service may send to: the channel's own incoming webhook url is what is wanted there. */
+/** Error message for a pasted address that is not a webhook URL the service may post to. */
 const NOT_A_WEBHOOKS = 'That is not a webhooks address Sruja may send to. Use the channel\'s own incoming webhook URL.'
-/** Said where this browser's record of its last publish cannot be read: nothing goes out blind, and the latest, fetched anew, takes its place. */
+/** Error message when the browser's record of the last publish is unreadable; the latest version must be reloaded before publishing again. */
 const RECORD_UNREADABLE = 'What this browser kept of the last publish could not be read. Reload the latest, then publish again.'
-/** Said where the reload brought the latest back: it opens beside this drawing, and choosing what to keep is left to the person. */
+/** Confirmation after the latest version opened beside this diagram; merging the two is up to the person. */
 const THE_LATEST_BESIDE = 'The latest opens beside this one; bring over what you want to keep.'
 
-/** Whether the service asks for the proof of a person before it keeps a share. */
+/** Whether the share service requires a proof-of-person check before keeping a share. */
 export const asksPerson = (check: Sheet['check']): check is string => check !== 'asking' && check !== 'none' && check !== 'no-answer'
 
-/** The owner's channels block as it stands before anything is heard back: an empty list, an empty field, nothing said. */
+/** The channels block before the service answers: no channels, an empty URL field, no error. */
 export const emptyHooks = (): TeamHooks => ({ list: [], adding: false, url: '', trouble: null })
 
 /**
@@ -47,7 +47,7 @@ export function withAuth(sheet: Sheet, who: Pick<SignedIn, 'hd' | 'sessionFailed
   return { ...sheet, canTeam: available, teamReady: Boolean(who?.hd), workspaceUnsure: who?.sessionFailed === true && !who.hd }
 }
 
-/** The drawing a team link carries as its own: the model alone where the link holds one, the first of them where it holds several. */
+/** The model a team link carries: the model itself for a single-diagram link, the first diagram's model for a bundle. */
 function mainModelOf(parsed: unknown): Model {
   if (isRecord(parsed) && Array.isArray(parsed.nodes)) return parsed as Model
   const diagrams = isRecord(parsed) ? parsed.diagrams : undefined
@@ -60,7 +60,7 @@ function mainDiagramIdOf(parsed: unknown, fallback: string): string {
   return Array.isArray(diagrams) && isRecord(diagrams[0]) && typeof diagrams[0].id === 'string' && diagrams[0].id !== '' ? diagrams[0].id : fallback
 }
 
-/** What a publish names: the link, the drawing it belongs to, and what the person said about this version. */
+/** The input to a publish: the team link, the diagram it belongs to, and the title, lifetime and note for this version. */
 export type PublishInput = { id: string; diagramId: string; title: string; days: 30 | 90 | 365; note: string; team: TeamPublish }
 
 /**
@@ -71,11 +71,11 @@ export type PublishInput = { id: string; diagramId: string; title: string; days:
 export type TeamReport = (change: Partial<TeamPublish>, trouble?: string | null) => void
 
 /**
- * Publishes the next version of the sheet's own team link. The summary the watchers will be told is worked out first,
- * from the version this browser last published (fetched again where its record is gone, or the sheet knows of a
- * newer one), and put on the sheet before the send. The send names that version, so a publish beaten by a newer one
- * comes back as such and the latest stays on offer; a publish that went out is remembered with the version and note
- * it carried, so the next one stands on it.
+ * Publishes the next version of the team link. Works out the watcher summary from the version this browser last
+ * published (re-fetching it when the local record is gone or the sheet knows a newer one) and reports it before the
+ * send. The send names that base version, so a publish beaten by a newer one comes back as a conflict and the latest
+ * stays on offer; a successful publish is recorded with its version and note, so the next one stands on it.
+ * Reports progress through `report`; throws nothing — every rejected or refused path reports an error message.
  */
 export async function publishTeamUpdate(input: PublishInput, report: TeamReport, storage: StorageLike = pageStorage()): Promise<void> {
   const { id, diagramId, title, days, note } = input
@@ -166,7 +166,7 @@ export async function publishTeamUpdate(input: PublishInput, report: TeamReport,
   }
 }
 
-/** What a publish tells the watchers, worked out from the drawing as it went out and the drawing as it stands. */
+/** The watcher-facing summary of one publish: the change list, and where it first changed. */
 type PublishDiff = { summary: string; block: string | null; removed: boolean }
 
 async function summarizeAgainst(base: Model, after: Model): Promise<PublishDiff> {
@@ -187,7 +187,7 @@ async function summarizeAgainst(base: Model, after: Model): Promise<PublishDiff>
   return { summary, block, removed: changes.blocksRemoved.length > 0 || changes.connectionsRemoved.length > 0 }
 }
 
-/** Where a version opens: the diagram and block it changed first, where the change is one to see there. */
+/** The landing a structural change points at: the diagram and block it changed first, or none for a cosmetic one. */
 function landingOf(diff: PublishDiff, parsedTeam: unknown, diagramId: string): Landing | undefined {
   const structural = diff.block !== null || diff.removed
   if (!structural) return undefined
@@ -195,11 +195,10 @@ function landingOf(diff: PublishDiff, parsedTeam: unknown, diagramId: string): L
 }
 
 /**
- * Brings the sheet back onto the latest published version, where a publish was beaten by one: the link is fetched
- * again with the version it has come to, the record this browser stands on moves to it, and the fetched latest is
- * opened beside the drawing on the canvas — which is still the older one, and a next publish said from it alone
- * would quietly undo the publish that got there first. What to keep over is the person's to choose. A fetch that
- * comes to nothing leaves the conflict standing, so the way back is offered again.
+ * Loads the latest published version after a publish was beaten by one: fetches it, moves this browser's record onto
+ * it, and opens it beside the still-open older drawing (publishing from the older one alone would undo the publish
+ * that got there first). Reports the result through `report`. A fetch that comes to nothing leaves the conflict standing so the
+ * reload can be offered again.
  */
 export async function reloadLatestTeam(link: { id: string; team: TeamPublish }, report: TeamReport, storage: StorageLike = pageStorage()): Promise<void> {
   const token = await firebaseAuth().idToken()
@@ -234,40 +233,37 @@ export async function reloadLatestTeam(link: { id: string; team: TeamPublish }, 
   report({ until: fetched.value.expiresAt, ...(version !== null ? { version } : {}), conflict: false, summary: null }, opened ? THE_LATEST_BESIDE : undefined)
 }
 
-/** What one ask about the channels came back as: what to add to the block, or why it came to nothing. */
+/** The result of one channels call: the affected channel or the refreshed list, or the error message. */
 export type HooksOutcome =
   | { ok: true; hook?: TeamHook; list?: TeamHook[] }
   | { ok: false; trouble: string }
 
-/** How the channels block is left by each kind of answer: the list replaced, a channel joined, or only what went wrong said. */
+/** How one outcome settles into the current channels block. */
 export type HooksSettle = (now: TeamHooks, outcome: HooksOutcome) => TeamHooks
 
-/** A fresh list from the service, the field emptied either way: the block as a first look at it stands. */
+/** Settles a fetch: the fetched list replaces the block's, and the URL field is emptied either way. */
 export const settleFetched: HooksSettle = (now, outcome) =>
   outcome.ok
     ? { list: outcome.list ?? now.list, adding: false, url: '', trouble: null }
     : { list: [], adding: false, url: '', trouble: outcome.trouble }
 
-/** The channel joins the list the block holds now, and the field is emptied; where it came to nothing, what was pasted stays. */
+/** Settles an add: the channel joins the current list and the field is cleared; when refused, the pasted URL stays. */
 export const settleAdded: HooksSettle = (now, outcome) => {
   if (!outcome.ok) return { ...now, adding: false, trouble: outcome.trouble }
   return outcome.hook ? { list: [...now.list, outcome.hook], adding: false, url: '', trouble: null } : now
 }
 
-/** Only what went wrong is said, and an add on its way is let go: a newer answer holds the block now. */
+/** Settles a test: only the error changes, and an in-flight add is released (a newer answer owns the block now). */
 export const settleTested: HooksSettle = (now, outcome) => ({ ...now, adding: false, trouble: outcome.ok ? null : outcome.trouble })
 
-/** The list comes back as the service keeps it now; where it came to nothing, the block stands and the reason is said. */
+/** Settles a remove: the list becomes what the service keeps now; when refused, the block stands and the error is shown. */
 export const settleRemoved: HooksSettle = (now, outcome) => ({
   ...now,
   adding: false,
   ...(outcome.ok ? { ...(outcome.list ? { list: outcome.list } : {}), trouble: null } : { trouble: outcome.trouble }),
 })
 
-/**
- * Brings the channels the owner's team link is told on. Asked once, where the owner's block is shown; without a
- * sign-in nothing can be asked of the service, and that is said in the outcome.
- */
+/** Fetches the channels a team link notifies. Returns the sign-in message without a token, or the service's refusal. */
 export async function loadTeamHooks(id: string): Promise<HooksOutcome> {
   const token = await firebaseAuth().idToken()
   if (!token) return { ok: false, trouble: SIGN_IN_FIRST }
@@ -275,7 +271,7 @@ export async function loadTeamHooks(id: string): Promise<HooksOutcome> {
   return fetched.ok ? { ok: true, list: fetched.value } : { ok: false, trouble: shareRefusalReason(fetched.reason, 'publish') }
 }
 
-/** Tells the team link on one more channel, the webhook url taken from the field. On ok the channel joins the list and the field is cleared. */
+/** Adds a channel webhook to a team link. Returns the URL-format message for a rejected address, or the service's refusal. */
 export async function addChannel(id: string, url: string): Promise<HooksOutcome> {
   const token = await firebaseAuth().idToken()
   if (!token) return { ok: false, trouble: SIGN_IN_FIRST }
@@ -284,7 +280,7 @@ export async function addChannel(id: string, url: string): Promise<HooksOutcome>
   return { ok: false, trouble: added.reason === 'word' ? NOT_A_WEBHOOKS : shareRefusalReason(added.reason, 'publish') }
 }
 
-/** Sends the test message to one channel, so its url can be tried without a publish. */
+/** Posts the test message to one channel so its URL can be tried without publishing. */
 export async function testChannel(id: string, n: number): Promise<HooksOutcome> {
   const token = await firebaseAuth().idToken()
   if (!token) return { ok: false, trouble: SIGN_IN_FIRST }
@@ -292,7 +288,7 @@ export async function testChannel(id: string, n: number): Promise<HooksOutcome> 
   return sent.ok ? { ok: true } : { ok: false, trouble: shareRefusalReason(sent.reason, 'publish') }
 }
 
-/** Takes one channel away, and brings the list back to what the service keeps now. */
+/** Removes one channel, then returns the refreshed list as the service keeps it. */
 export async function removeChannel(id: string, n: number): Promise<HooksOutcome> {
   const token = await firebaseAuth().idToken()
   if (!token) return { ok: false, trouble: SIGN_IN_FIRST }
@@ -302,17 +298,17 @@ export async function removeChannel(id: string, n: number): Promise<HooksOutcome
   return fetched.ok ? { ok: true, list: fetched.value } : { ok: false, trouble: shareRefusalReason(fetched.reason, 'publish') }
 }
 
-/** The URL Copy link puts on the clipboard for the active mode, or null when that mode has no link yet. */
+/** Returns the URL of the active mode's link (team or public), or null when that mode has none yet. */
 export function activeUrlOf(sheet: Pick<Sheet, 'mode' | 'link' | 'team'>): string | null {
   return sheet.mode === 'team' ? (sheet.team?.url ?? null) : (sheet.link?.url ?? null)
 }
 
-/** Updates the sheet after a team link is made, keeping any existing public link untouched. */
+/** Returns the sheet after a first team link is made: the link in, the channels block fresh, any public link untouched. */
 export function madeTeamSheet(sheet: Sheet, own: TeamPublish): Sheet {
   return { ...sheet, doing: 'nothing', team: own, hooks: emptyHooks(), trouble: null }
 }
 
-/** Stops the active mode's link (team or public) without touching the other mode's link. */
+/** Ends the active mode's link (team or public), leaving the other mode's link untouched. Reports each step through `apply`. */
 export async function stopActiveShare(
   link: { mode: 'link' | 'team'; diagramId: string; teamId: string | null },
   apply: (update: (sheet: Sheet) => Sheet) => void,
@@ -348,7 +344,7 @@ export async function stopActiveShare(
   )
 }
 
-/** Whether the person watching the link a copy came from: learned once from the watching list, so it starts where they left it. */
+/** Returns whether the signed-in person watches this team link; false without a sign-in or when the list cannot be read. */
 export async function watchingOf(shareId: string): Promise<boolean> {
   const token = await firebaseAuth().idToken()
   if (!token) return false
