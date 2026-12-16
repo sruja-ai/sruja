@@ -136,12 +136,12 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
   // so a sign-out needs no reset; where the watching list says nothing, the section says what became of the ask.
   const readLinks = useCallback(async () => {
     const token = await firebaseAuth().idToken()
-    const made = token ? await listMyShares(token) : null
+    const mine = token ? await listMyShares(token) : null
     const watched = token ? await listWatching(token) : null
-    return { made, watched }
+    return { mine, watched }
   }, [])
   const showLinks = useCallback((read: Awaited<ReturnType<typeof readLinks>>) => {
-    setRows(read.made?.ok ? read.made.value : [])
+    setRows(read.mine?.ok ? read.mine.value : [])
     setWatching(read.watched?.ok ? read.watched.value : [])
     setWatchSaid(read.watched && !read.watched.ok ? whyNot(read.watched.reason, 'open') : null)
   }, [])
@@ -162,9 +162,9 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
   const stop = async (one: MyShare) => {
     const token = await firebaseAuth().idToken()
     if (!token) return
-    const back = one.mode === 'team' ? await endTeamShare(one.id, token) : await endOwnedShare(one.id, token)
-    setSaid(back.ok ? 'Stopped.' : whyNot(back.reason, 'stop'))
-    if (back.ok) showLinks(await readLinks())
+    const ended = one.mode === 'team' ? await endTeamShare(one.id, token) : await endOwnedShare(one.id, token)
+    setSaid(ended.ok ? 'Stopped.' : whyNot(ended.reason, 'stop'))
+    if (ended.ok) showLinks(await readLinks())
   }
 
   // Ends the watching of one row, the owner's own link among them: the row is read back out of the list on the way,
@@ -172,9 +172,9 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
   const stopWatching = async (one: Watching) => {
     const token = await firebaseAuth().idToken()
     if (!token) return
-    const back = await unwatchTeam(one.id, token)
-    setWatchSaid(back.ok ? null : whyNot(back.reason, 'stop'))
-    if (back.ok) showLinks(await readLinks())
+    const stopped = await unwatchTeam(one.id, token)
+    setWatchSaid(stopped.ok ? null : whyNot(stopped.reason, 'stop'))
+    if (stopped.ok) showLinks(await readLinks())
   }
 
   // The confirm of the Workspace did not go through at the last sign-in: sign in once more, and the links are read

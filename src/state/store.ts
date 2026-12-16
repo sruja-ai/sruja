@@ -21,7 +21,7 @@ import type { Align, Order, Spread } from '../model/arrange.ts'
 import { moveBlocks, resizeBlock, updateBlocks, updateConnections } from '../model/ops.ts'
 import type { BlockPatch, EdgePatch, Move, Point, Size } from '../model/ops.ts'
 import type { Finding } from '../rules/types.ts'
-import { askedKey, mergeFindings, runRules } from '../rules/engine.ts'
+import { questionKey, mergeFindings, runRules } from '../rules/engine.ts'
 import { findingKey } from '../rules/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { besidesCore, packRegistry, packsOfModel } from '../packs/registry.ts'
@@ -163,9 +163,9 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     const answered = new Set((model.comments ?? []).map((comment) => comment.target))
     if (answered.size === 0) return { model, packs, findings }
     const cardOf = new Map<string, string>()
-    for (const asked of mergeFindings(findings)) {
-      const key = askedKey(asked)
-      for (const finding of asked.findings) cardOf.set(findingKey(finding), key)
+    for (const question of mergeFindings(findings)) {
+      const key = questionKey(question)
+      for (const finding of question.findings) cardOf.set(findingKey(finding), key)
     }
     return { model, packs, findings: findings.filter((finding) => !answered.has(cardOf.get(findingKey(finding)) ?? '')) }
   }

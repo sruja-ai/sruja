@@ -8,8 +8,8 @@ import { packRegistry, packsOfModel } from '../packs/registry.ts'
 import { core } from '../packs/core/manifest.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { severityLabel } from '../rules/severity.ts'
-import { askedKey } from '../rules/engine.ts'
-import type { Asked } from '../rules/engine.ts'
+import { questionKey } from '../rules/engine.ts'
+import type { Question } from '../rules/engine.ts'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
@@ -282,18 +282,18 @@ function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly PackMan
 }
 
 /** One group of the comparison: its heading says what the group means for the change, and its questions are said in the names of the design the review asked them of — this one for what it settles and keeps, the other for what it adds. */
-function ComparisonGroup({ title, asked, names, empty }: { title: string; asked: readonly Asked[]; names: Model; empty: string }) {
+function ComparisonGroup({ title, questions, names, empty }: { title: string; questions: readonly Question[]; names: Model; empty: string }) {
   return (
     <section className="compare__group" aria-label={title}>
       <h3 className="compare__group-title">
-        {title} <span className="compare__group-count">{asked.length === 0 ? 'nothing' : asked.length}</span>
+        {title} <span className="compare__group-count">{questions.length === 0 ? 'nothing' : questions.length}</span>
       </h3>
-      {asked.length === 0 ? (
+      {questions.length === 0 ? (
         <p className="compare__empty">{empty}</p>
       ) : (
         <ul className="compare__list">
-          {asked.map((question) => (
-            <li key={askedKey(question)} className="compare__row">
+          {questions.map((question) => (
+            <li key={questionKey(question)} className="compare__row">
               <span className={`compare__severity is-${question.severity}`}>{severityLabel(question.severity)}</span>
               <span className="compare__question">
                 {question.question}
@@ -336,9 +336,9 @@ export function ComparisonResult({ mine, other, packs, otherName }: { mine: Mode
   }, [])
   return (
     <div className="compare__result" ref={at}>
-      <ComparisonGroup title={`Settled by ${otherName}`} asked={said.settled} names={mine} empty="Nothing is settled: every question this design is asked, the other is asked too." />
-      <ComparisonGroup title="Asked by both designs" asked={said.kept} names={mine} empty="The change answers none of the questions that stay." />
-      <ComparisonGroup title={`Added by ${otherName}`} asked={said.added} names={other} empty="The change asks nothing new." />
+      <ComparisonGroup title={`Settled by ${otherName}`} questions={said.settled} names={mine} empty="Nothing is settled: every question this design is asked, the other is asked too." />
+      <ComparisonGroup title="Question by both designs" questions={said.kept} names={mine} empty="The change answers none of the questions that stay." />
+      <ComparisonGroup title={`Added by ${otherName}`} questions={said.added} names={other} empty="The change asks nothing new." />
     </div>
   )
 }

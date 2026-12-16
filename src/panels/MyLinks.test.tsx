@@ -209,7 +209,7 @@ describe('the watched links', () => {
 
     expect(links).toMatch(/unwatchTeam\(one\.id, token\)/)
     expect(links).toMatch(/stopWatching\(one\)/)
-    expect(links).toMatch(/if \(back\.ok\) showLinks\(await readLinks\(\)\)/)
+    expect(links).toMatch(/if \(ended\.ok\) showLinks\(await readLinks\(\)\)/)
   })
 
   // The list is asked beside the links this person made, and a row opens the link the way a shared link

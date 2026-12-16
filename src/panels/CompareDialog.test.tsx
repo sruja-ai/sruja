@@ -36,7 +36,7 @@ describe('the comparison of two designs', () => {
 
     expect(said).toContain('Settled by The proposal')
     expect(said).toContain('What happens if the primary')  // the question of the replicas rule, named by its id in compare.test.ts
-    expect(said).toContain('Asked by both designs')
+    expect(said).toContain('Question by both designs')
     expect(said).toContain('What happens when this instance dies?')
     expect(said).toContain('Added by The proposal')
     expect(said).toContain('How much data does this hold over time?')

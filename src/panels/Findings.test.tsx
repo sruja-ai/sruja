@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
 import { manifest as healthcare } from '../packs/healthcareIndia/manifest.ts'
-import { askedKey, groupFindings, mergeFindings, runRules } from '../rules/engine.ts'
+import { questionKey, groupFindings, mergeFindings, runRules } from '../rules/engine.ts'
 import { findingKey } from '../rules/types.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -29,13 +29,13 @@ const fourStores = () =>
   )
 const RETENTION = 'When is this data deleted, and who decides?'
 
-/** The question about the retention period, as the review groups it: one question about the stores still asked about. */
+/** The question about the retention period, as the review groups it: one question about the stores still question about. */
 const retentionAsked = () => {
-  const asked = groupFindings(runRules(useDiagram.getState().model, [core, healthcare]), [core, healthcare])
+  const question = groupFindings(runRules(useDiagram.getState().model, [core, healthcare]), [core, healthcare])
     .flatMap(([, own]) => own)
     .find((question) => question.question === RETENTION)
-  if (!asked) throw new Error('The pack asks nothing about the retention period.')
-  return asked
+  if (!question) throw new Error('The pack asks nothing about the retention period.')
+  return question
 }
 
 /** What is drawn, without its markup. */
@@ -51,22 +51,22 @@ describe('the review', () => {
     useUi.setState({ toasts: [], reviewOpen: [], reviewFocus: null, questionTip: null })
   })
 
-  it('draws one card for a question asked of four blocks, and says how many there are', () => {
+  it('draws one card for a question question of four blocks, and says how many there are', () => {
     const html = renderToStaticMarkup(<Findings />)
 
-    // Asked once, and not once for each store.
+    // Question once, and not once for each store.
     expect(html.split(RETENTION).length - 1).toBe(1)
     expect(words(html)).toContain('4 blocks')
     // The other questions the pack asks of each store are drawn once each as well.
     expect(html.split('<li class="finding').length - 1).toBeLessThan(10)
   })
 
-  it("counts a pack's questions as the tab does, one for each block asked about, however few cards they fill", () => {
-    const asked = runRules(useDiagram.getState().model, [core, healthcare]).filter((finding) => finding.packId === healthcare.id).length
+  it("counts a pack's questions as the tab does, one for each block question about, however few cards they fill", () => {
+    const question = runRules(useDiagram.getState().model, [core, healthcare]).filter((finding) => finding.packId === healthcare.id).length
     const said = words(renderToStaticMarkup(<Findings />))
 
-    expect(said).toContain(`${asked} questions`)
-    expect(asked).toBeGreaterThan(4)
+    expect(said).toContain(`${question} questions`)
+    expect(question).toBeGreaterThan(4)
   })
 
   it('counts connections as connections', async () => {
@@ -74,14 +74,14 @@ describe('the review', () => {
     await useDiagram.getState().open(model([node('svc1', 'service'), node('db1', 'database'), node('c1', 'cache')], [edge('svc1', 'db1'), edge('svc1', 'c1')]))
     const html = renderToStaticMarkup(<Findings />)
 
-    // Asked once, about both.
+    // Question once, about both.
     expect(html.split('What happens when the downstream hangs?').length - 1).toBe(1)
     expect(words(html)).toContain('2 connections')
   })
 
   it("keeps a card's list open while one of its blocks is looked at, so the review can be come back to", () => {
     const closed = renderToStaticMarkup(<Findings />)
-    useUi.getState().setReviewOpen([askedKey(retentionAsked())])
+    useUi.getState().setReviewOpen([questionKey(retentionAsked())])
     const opened = renderToStaticMarkup(<Findings />)
 
     expect(closed).not.toContain('What the question is about')
@@ -92,16 +92,16 @@ describe('the review', () => {
   // The count of questions on a block or a connection is a badge on the canvas. Pressed, the review opens at the cards it
   // stands for and marks them, so that they are found among the rest.
   it('marks the cards a badge stands for, and in a card about several things the row of what the badge is on, until the mark goes', () => {
-    const asked = retentionAsked()
+    const question = retentionAsked()
     useUi.setState({ selected: { nodes: [], edges: [] }, reviewOpen: [], reviewFocus: null })
     expect(renderToStaticMarkup(<Findings />)).not.toContain('is-marked')
 
-    useUi.getState().showQuestions({ node: 'curated' }, [askedKey(asked)])
+    useUi.getState().showQuestions({ node: 'curated' }, [questionKey(question)])
     const html = renderToStaticMarkup(<Findings />)
     const cards = (of: string) => (of.match(/<li class="finding [^"]*"/g) ?? []).filter((card) => card.includes('is-marked'))
 
     // Its card alone, of every card.
-    expect(cards(html)).toEqual([`<li class="finding is-${asked.severity} is-marked"`])
+    expect(cards(html)).toEqual([`<li class="finding is-${question.severity} is-marked"`])
     // Its list is opened by the press, and the row of the store the badge is on is the one marked.
     expect(words(html)).toContain('raw curated analytics registry')
     expect(html.match(/<li class="finding__target-row[^"]*">/g)).toEqual([
@@ -129,10 +129,10 @@ describe('the review', () => {
   })
 
   it("stays open, and goes on listing what is left, when one of its blocks is put aside from the list", () => {
-    const asked = retentionAsked()
-    useUi.getState().setReviewOpen([askedKey(asked)])
+    const question = retentionAsked()
+    useUi.getState().setReviewOpen([questionKey(question)])
 
-    useDiagram.getState().setDismissed([findingKey(asked.findings[0]!)], true)
+    useDiagram.getState().setDismissed([findingKey(question.findings[0]!)], true)
     const html = renderToStaticMarkup(<Findings />)
 
     // The question is known by its words and not by the first block it asks about, so the list does not fold up.
@@ -160,13 +160,13 @@ describe('the review', () => {
   // Severity, target and question stand first, and read at a glance; the why and the suggestion open
   // on demand, so a list of questions is a list of questions and not a wall of prose (P1.4).
   it('keeps the why and the suggestion behind a way to open them', () => {
-    const asked = retentionAsked()
-    const html = renderToStaticMarkup(<FindingCard open={false} onToggle={() => {}} asked={asked} about="4 blocks" nameOf={(id) => id} />)
+    const retention = retentionAsked()
+    const html = renderToStaticMarkup(<FindingCard open={false} onToggle={() => {}} question={retention} about="4 blocks" nameOf={(id) => id} />)
 
     // Severity and target stand above the question.
     const severity = html.indexOf('finding__severity')
     const target = html.indexOf('finding__target')
-    const question = html.indexOf(asked.question)
+    const question = html.indexOf(retention.question)
     expect(severity).toBeGreaterThan(-1)
     expect(severity).toBeLessThan(target)
     expect(target).toBeLessThan(question)
@@ -177,7 +177,7 @@ describe('the review', () => {
   })
 
   it('lists the blocks a question is about, each named and each with its own way to be put aside', () => {
-    const html = renderToStaticMarkup(<QuestionTargets asked={retentionAsked()} nameOf={(id) => id.toUpperCase()} putAside={false} />)
+    const html = renderToStaticMarkup(<QuestionTargets question={retentionAsked()} nameOf={(id) => id.toUpperCase()} putAside={false} />)
 
     expect(words(html)).toContain('RAW CURATED ANALYTICS REGISTRY')
     expect(buttonNames(html)).toEqual([
@@ -223,12 +223,12 @@ describe('the review', () => {
   })
 
   it('says that every question was put aside, rather than that there were none', async () => {
-    const asked = useDiagram.getState().findings.map(findingKey)
-    useDiagram.getState().setDismissed(asked, true)
+    const question = useDiagram.getState().findings.map(findingKey)
+    useDiagram.getState().setDismissed(question, true)
 
     const said = words(renderToStaticMarkup(<Findings />))
 
-    expect(asked.length).toBeGreaterThan(0)
+    expect(question.length).toBeGreaterThan(0)
     expect(said).not.toContain('Connect the blocks')
     expect(said).not.toContain('No questions from the current rules.')
     expect(said).toContain('Every question about this diagram has been put aside.')
@@ -251,7 +251,7 @@ describe('the review', () => {
     const keys = useDiagram.getState().findings.filter((finding) => finding.question === RETENTION).map(findingKey)
     useDiagram.getState().setDismissed(keys, true)
     const aside = runRules(useDiagram.getState().model, [core, healthcare], { includeDismissed: true }).filter((finding) => keys.includes(findingKey(finding)))
-    const html = renderToStaticMarkup(<QuestionTargets asked={{ ...mergeFindings(aside)[0]!, findings: aside }} nameOf={(id) => id} putAside />)
+    const html = renderToStaticMarkup(<QuestionTargets question={{ ...mergeFindings(aside)[0]!, findings: aside }} nameOf={(id) => id} putAside />)
 
     expect(buttonNames(html).filter((name) => name?.startsWith('Bring'))).toEqual([
       'Bring the question about raw back',
@@ -272,17 +272,17 @@ describe('answering a question with a comment', () => {
   }
 
   it('offers Answer beside putting a question aside', async () => {
-    const asked = await openQuestion()
+    const question = await openQuestion()
 
     const said = renderToStaticMarkup(<Findings />)
 
     expect(said).toContain('Answer with a comment')
-    expect(said).toContain(asked.question)
+    expect(said).toContain(question.question)
   })
 
   it('takes the answered question out of the questions still open, and lists it under Answered with its answer', async () => {
-    const asked = await openQuestion()
-    useDiagram.getState().addComment(askedKey(asked), 'Asha', 'Accepted risk: the vendor guarantees failover.')
+    const question = await openQuestion()
+    useDiagram.getState().addComment(questionKey(question), 'Asha', 'Accepted risk: the vendor guarantees failover.')
 
     const said = renderToStaticMarkup(<Findings />)
 
@@ -291,18 +291,18 @@ describe('answering a question with a comment', () => {
     expect(said).toContain('Take the answer away')
     // It is no longer among what is open.
     const openPart = said.split('Answered')[0]!
-    expect(openPart).not.toContain(asked.question)
+    expect(openPart).not.toContain(question.question)
   })
 
   it('brings the question back when its answer is taken away', async () => {
-    const asked = await openQuestion()
-    useDiagram.getState().addComment(askedKey(asked), 'Asha', 'Accepted risk.')
-    const answer = useDiagram.getState().model.comments?.find((comment) => comment.target === askedKey(asked))
+    const question = await openQuestion()
+    useDiagram.getState().addComment(questionKey(question), 'Asha', 'Accepted risk.')
+    const answer = useDiagram.getState().model.comments?.find((comment) => comment.target === questionKey(question))
     if (!answer) throw new Error('The answer was not kept.')
 
     useDiagram.getState().removeComment(answer.id)
 
-    expect(renderToStaticMarkup(<Findings />)).toContain(asked.question)
+    expect(renderToStaticMarkup(<Findings />)).toContain(question.question)
   })
 })
 
@@ -320,39 +320,39 @@ describe('the reason a question was put aside', () => {
   /** One open question of a service something calls, as the review groups it. */
   const singleInstanceAsked = () => {
     const m = model([node('lb1', 'load-balancer'), node('svc1', 'service')], [edge('lb1', 'svc1')])
-    const asked = mergeFindings(runRules(m, [core]))[0]
-    if (!asked) throw new Error('The core rules ask nothing of a service something calls.')
-    return asked
+    const question = mergeFindings(runRules(m, [core]))[0]
+    if (!question) throw new Error('The core rules ask nothing of a service something calls.')
+    return question
   }
 
   it('has a place on the card, kept with the diagram, and says the reason there', () => {
-    const asked = singleInstanceAsked()
+    const question = singleInstanceAsked()
     useDiagram.setState(createInitialState(), true)
     useDiagram.getState().open(model([node('lb1', 'load-balancer'), node('svc1', 'service')], [edge('lb1', 'svc1')]))
-    useDiagram.getState().setDismissed(asked.findings.map(findingKey), true)
+    useDiagram.getState().setDismissed(question.findings.map(findingKey), true)
     useUi.setState({ tool: 'select', selected: { nodes: [], edges: [] }, linkFrom: null, saved: 'idle', toasts: [] })
 
     const card = () =>
-      renderToStaticMarkup(<FindingCard asked={asked} about="Service 1" putAside open onToggle={() => undefined} nameOf={(id) => id} />)
+      renderToStaticMarkup(<FindingCard question={question} about="Service 1" putAside open onToggle={() => undefined} nameOf={(id) => id} />)
 
     const empty = card()
     expect(empty).toContain('Why was this put aside?')
     expect(empty).not.toContain('value="Accepted risk: traffic stays inside the cluster."')
 
-    useDiagram.getState().setDismissalNote(askedKey(asked), 'Accepted risk: traffic stays inside the cluster.')
+    useDiagram.getState().setDismissalNote(questionKey(question), 'Accepted risk: traffic stays inside the cluster.')
 
     expect(card()).toContain('value="Accepted risk: traffic stays inside the cluster."')
-    expect(useDiagram.getState().model.dismissalNotes?.[askedKey(asked)]).toBe('Accepted risk: traffic stays inside the cluster.')
+    expect(useDiagram.getState().model.dismissalNotes?.[questionKey(question)]).toBe('Accepted risk: traffic stays inside the cluster.')
   })
 
   it('leaves no reason behind in the model when it is emptied', () => {
-    const asked = singleInstanceAsked()
+    const question = singleInstanceAsked()
     useDiagram.setState(createInitialState(), true)
     useDiagram.getState().open(model([node('lb1', 'load-balancer'), node('svc1', 'service')], [edge('lb1', 'svc1')]))
-    useDiagram.getState().setDismissed(asked.findings.map(findingKey), true)
-    useDiagram.getState().setDismissalNote(askedKey(asked), 'Because upstream retries cover it.')
-    useDiagram.getState().setDismissalNote(askedKey(asked), '')
+    useDiagram.getState().setDismissed(question.findings.map(findingKey), true)
+    useDiagram.getState().setDismissalNote(questionKey(question), 'Because upstream retries cover it.')
+    useDiagram.getState().setDismissalNote(questionKey(question), '')
 
-    expect(useDiagram.getState().model.dismissalNotes?.[askedKey(asked)]).toBeUndefined()
+    expect(useDiagram.getState().model.dismissalNotes?.[questionKey(question)]).toBeUndefined()
   })
 })

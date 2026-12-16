@@ -158,9 +158,9 @@ export function VersionBarFor() {
       lastCheck.current = Date.now()
       const token = await firebaseAuth().idToken()
       if (!token) return
-      const asked = await fetchTeamHead(fresh.share, token)
+      const head = await fetchTeamHead(fresh.share, token)
       // A link that says nothing any more (it may have run out) is taken as no news, not as an old one held on to.
-      setHead(asked.ok ? asked.value : null)
+      setHead(head.ok ? head.value : null)
     }
     void check()
     const onWake = () => {
@@ -186,9 +186,9 @@ export function VersionBarFor() {
     void (async () => {
       const token = await firebaseAuth().idToken()
       if (!token || !live) return
-      const heard = await listWatching(token)
+      const watched = await listWatching(token)
       if (!live) return
-      setWatching(heard.ok ? heard.value.some((one) => one.id === share) : false)
+      setWatching(watched.ok ? watched.value.some((one) => one.id === share) : false)
     })()
     return () => {
       live = false
@@ -210,12 +210,12 @@ export function VersionBarFor() {
         useUi.getState().toast('error', 'Sign in to see the versions of this team link.')
         return
       }
-      const asked = await fetchTeamVersions(origin.share, token)
-      if (!asked.ok) {
-        useUi.getState().toast('error', whyNot(asked.reason, 'open'))
+      const history = await fetchTeamVersions(origin.share, token)
+      if (!history.ok) {
+        useUi.getState().toast('error', whyNot(history.reason, 'open'))
         return
       }
-      setVersions(asked.value)
+      setVersions(history.value)
     })()
   }
 
@@ -232,10 +232,10 @@ export function VersionBarFor() {
         useUi.getState().toast('error', 'Sign in to watch this team link.')
         return
       }
-      const back = next ? await watchTeam(origin.share, token) : await unwatchTeam(origin.share, token)
-      if (!back.ok) {
+      const turned = next ? await watchTeam(origin.share, token) : await unwatchTeam(origin.share, token)
+      if (!turned.ok) {
         setWatching(!next)
-        useUi.getState().toast('error', whyNot(back.reason, 'open'))
+        useUi.getState().toast('error', whyNot(turned.reason, 'open'))
       }
     })()
   }

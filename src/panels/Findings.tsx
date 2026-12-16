@@ -4,8 +4,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { revealTarget } from '../canvas/focus.ts'
 import type { Model } from '../model/types.ts'
 import { overlappingIds, separateOverlaps } from '../model/overlaps.ts'
-import { askedKey, groupFindings, mergeFindings, runRules } from '../rules/engine.ts'
-import type { Asked } from '../rules/engine.ts'
+import { questionKey, groupFindings, mergeFindings, runRules } from '../rules/engine.ts'
+import type { Question } from '../rules/engine.ts'
 import { findingKey } from '../rules/types.ts'
 import type { Comment } from '../model/types.ts'
 import type { Finding, Severity } from '../rules/types.ts'
@@ -48,9 +48,9 @@ export function Findings() {
     const answeredKeys = new Set((model.comments ?? []).map((comment) => comment.target))
     const included = runRules(model, packs, { includeDismissed: true })
     const cardOf = new Map<string, string>()
-    for (const asked of mergeFindings(included)) {
-      const key = askedKey(asked)
-      for (const finding of asked.findings) cardOf.set(findingKey(finding), key)
+    for (const question of mergeFindings(included)) {
+      const key = questionKey(question)
+      for (const finding of question.findings) cardOf.set(findingKey(finding), key)
     }
     return {
       putAside: included.filter((finding) => dismissed.has(findingKey(finding))),
@@ -58,7 +58,7 @@ export function Findings() {
     }
   }, [model, packs])
   // The answer of a question, when there is one.
-  const answerOf = (asked: Asked): Comment | undefined => (model.comments ?? []).find((comment) => comment.target === askedKey(asked))
+  const answerOf = (question: Question): Comment | undefined => (model.comments ?? []).find((comment) => comment.target === questionKey(question))
   const groups = useMemo(() => groupFindings(open, packs), [open, packs])
   // Blocks on top of each other are not a question about the design, but they hide it. Those that stay put cannot be moved.
   const overlapped = useMemo(() => [...overlappingIds(overlaps)], [overlaps])
@@ -71,10 +71,10 @@ export function Findings() {
     return edge ? `${nameOf(edge.from)} → ${nameOf(edge.to)}` : nameOf(finding.targetId)
   }
   // What a card says it is about: the one block or connection, or how many there are.
-  const aboutOf = (asked: Asked) => (asked.findings.length === 1 ? describe(asked.findings[0]!) : severalOf(asked.findings, model))
+  const aboutOf = (question: Question) => (question.findings.length === 1 ? describe(question.findings[0]!) : severalOf(question.findings, model))
   // A card is known among the others by what it asks, and not by the first block it asks about: that one can be put aside
   // while the card is open.
-  const keyOf = askedKey
+  const keyOf = questionKey
   // With one pack active its name is already on the group; with more, each question says which one raised it.
   const severalPacks = packs.length > 1
 
@@ -131,7 +131,7 @@ export function Findings() {
         <section key={pack.id} className="review__group" aria-label={pack.name}>
           <div className="review__pack">
             <h3 className="review__pack-name">{pack.name}</h3>
-            {/* Counted as the tab and the line above count: one for each block or connection asked about. */}
+            {/* Counted as the tab and the line above count: one for each block or connection question about. */}
             <span className="review__pack-count">
               {countOf(own)} {countOf(own) === 1 ? 'question' : 'questions'}
             </span>
@@ -143,16 +143,16 @@ export function Findings() {
             </p>
           )}
           <ul className="review__list">
-            {own.map((asked) => (
+            {own.map((question) => (
               <FindingCard
-                key={keyOf(asked)}
-                open={reviewOpen.includes(keyOf(asked))}
-                onToggle={() => useUi.getState().setReviewOpen(toggled(reviewOpen, keyOf(asked)))}
-                asked={asked}
-                about={aboutOf(asked)}
+                key={keyOf(question)}
+                open={reviewOpen.includes(keyOf(question))}
+                onToggle={() => useUi.getState().setReviewOpen(toggled(reviewOpen, keyOf(question)))}
+                question={question}
+                about={aboutOf(question)}
                 pack={severalPacks ? pack.name : undefined}
                 nameOf={nameOf}
-                marked={focus?.keys.includes(keyOf(asked)) === true}
+                marked={focus?.keys.includes(keyOf(question)) === true}
                 // In a card about several things, the row of what a badge on the canvas was pressed on.
                 markedRow={focus?.target}
               />
@@ -165,16 +165,16 @@ export function Findings() {
         <section className="review__aside review__answered" aria-label="Answered">
           <h3 className="review__aside-heading">Answered</h3>
           <ul className="review__list">
-            {mergeFindings(answered).map((asked) => (
+            {mergeFindings(answered).map((question) => (
               <FindingCard
-                key={keyOf(asked)}
-                open={reviewOpen.includes(keyOf(asked))}
-                onToggle={() => useUi.getState().setReviewOpen(toggled(reviewOpen, keyOf(asked)))}
-                asked={asked}
-                about={aboutOf(asked)}
-                pack={packs.length > 1 ? packOf(asked.findings[0]!) : undefined}
+                key={keyOf(question)}
+                open={reviewOpen.includes(keyOf(question))}
+                onToggle={() => useUi.getState().setReviewOpen(toggled(reviewOpen, keyOf(question)))}
+                question={question}
+                about={aboutOf(question)}
+                pack={packs.length > 1 ? packOf(question.findings[0]!) : undefined}
                 nameOf={nameOf}
-                answer={answerOf(asked)}
+                answer={answerOf(question)}
               />
             ))}
           </ul>
@@ -188,14 +188,14 @@ export function Findings() {
           </button>
           {showAside && (
             <ul className="review__list">
-              {mergeFindings(putAside).map((asked) => (
+              {mergeFindings(putAside).map((question) => (
                 <FindingCard
-                  key={keyOf(asked)}
-                  open={reviewOpen.includes(keyOf(asked))}
-                  onToggle={() => useUi.getState().setReviewOpen(toggled(reviewOpen, keyOf(asked)))}
-                  asked={asked}
-                  about={aboutOf(asked)}
-                  pack={packs.length > 1 ? packOf(asked.findings[0]!) : undefined}
+                  key={keyOf(question)}
+                  open={reviewOpen.includes(keyOf(question))}
+                  onToggle={() => useUi.getState().setReviewOpen(toggled(reviewOpen, keyOf(question)))}
+                  question={question}
+                  about={aboutOf(question)}
+                  pack={packs.length > 1 ? packOf(question.findings[0]!) : undefined}
                   putAside
                   nameOf={nameOf}
                 />
@@ -280,7 +280,7 @@ function countBySeverity(findings: readonly Finding[]) {
 
 /**
  * What the review says with no question on show. It is not always that the blocks are not joined: a drawing can be
- * joined and asked nothing, because the rules do not check everything, or it can have had every question put aside.
+ * joined and question nothing, because the rules do not check everything, or it can have had every question put aside.
  * Saying "connect the blocks" to a joined drawing sent someone looking for a fault that was not there.
  */
 function emptyReview(model: Model, putAside: number): string {
@@ -304,7 +304,7 @@ function EmptyReview({ text }: { text: string }) {
 export function FindingCard({
   open,
   onToggle,
-  asked,
+  question,
   about,
   pack,
   putAside = false,
@@ -316,7 +316,7 @@ export function FindingCard({
   /** Whether the list of what it is about is open. */
   open: boolean
   onToggle: () => void
-  asked: Asked
+  question: Question
   /** What it says it is about: the one block or connection, or how many. */
   about: string
   pack?: string
@@ -332,9 +332,9 @@ export function FindingCard({
   const flow = useReactFlow()
   const model = useDiagram((state) => state.model)
   // Why it was put aside: one reason per question, kept with the diagram and said in the design notes.
-  const note = useDiagram((state) => state.model.dismissalNotes?.[askedKey(asked)] ?? '')
-  // A question asked of several things opens to list them. One put aside starts open, so each can be brought back.
-  const several = asked.findings.length > 1
+  const note = useDiagram((state) => state.model.dismissalNotes?.[questionKey(question)] ?? '')
+  // A question question of several things opens to list them. One put aside starts open, so each can be brought back.
+  const several = question.findings.length > 1
   const shown = putAside || open
   const { setDismissed, setDismissalNote, addComment, removeComment } = useDiagram.getState()
   const { toast } = useUi.getState()
@@ -345,11 +345,11 @@ export function FindingCard({
   const [answerWho, setAnswerWho] = useState(remembered)
   // The why and the suggestion of the question, opened on demand and put away again.
   const [whyOpen, setWhyOpen] = useState(false)
-  const keys = asked.findings.map(findingKey)
+  const keys = question.findings.map(findingKey)
   // What the question is about that is picked on the canvas, if any. The review stays open while it is shown there, so the
   // way to its properties is offered from the card.
   const picked = useUi((state) =>
-    asked.findings.find((finding) => state.selected.nodes.includes(finding.targetId) || state.selected.edges.includes(finding.targetId)),
+    question.findings.find((finding) => state.selected.nodes.includes(finding.targetId) || state.selected.edges.includes(finding.targetId)),
   )
 
   // The words answer the question: they are kept as a comment pinned to it, so the question leaves
@@ -357,7 +357,7 @@ export function FindingCard({
   const saveAnswer = () => {
     const said = answerWords.trim()
     if (said === '') return
-    addComment(askedKey(asked), answerWho.trim() === '' ? 'Someone' : answerWho.trim(), said)
+    addComment(questionKey(question), answerWho.trim() === '' ? 'Someone' : answerWho.trim(), said)
     useUi.getState().setAuthor(answerWho.trim())
     setAnswering(false)
     setAnswerWords('')
@@ -366,30 +366,30 @@ export function FindingCard({
   // Putting the whole question aside is one step, so one undo brings the whole of it back.
   const putAsideAll = () => {
     setDismissed(keys, true)
-    toast('info', several ? `${asked.findings.length} questions put aside.` : 'Question put aside.', {
+    toast('info', several ? `${question.findings.length} questions put aside.` : 'Question put aside.', {
       action: { label: 'Undo', run: () => setDismissed(keys, false) },
     })
   }
 
   return (
-    // What the card is asked is what it is found by, when a badge on the canvas names it.
-    <li className={`finding is-${asked.severity}${putAside ? ' is-aside' : ''}${marked ? ' is-marked' : ''}`} data-question={askedKey(asked)}>
+    // What the card is question is what it is found by, when a badge on the canvas names it.
+    <li className={`finding is-${question.severity}${putAside ? ' is-aside' : ''}${marked ? ' is-marked' : ''}`} data-question={questionKey(question)}>
       <button
         type="button"
         className="finding__main"
-        onClick={() => (several ? onToggle() : revealTarget(asked.findings[0]!.targetId, flow, model))}
+        onClick={() => (several ? onToggle() : revealTarget(question.findings[0]!.targetId, flow, model))}
         title={several ? 'Show the blocks it is about' : 'Select it on the canvas'}
         aria-expanded={several ? shown : undefined}
       >
         <span className="finding__top">
-          <span className="finding__severity">{severityLabel(asked.severity)}</span>
+          <span className="finding__severity">{severityLabel(question.severity)}</span>
           <span className={pack ? 'finding__target finding__target--named' : 'finding__target'}>
             {pack ? <span className="finding__block">{about}</span> : about}
             {pack && <span className="finding__pack"> · {pack}</span>}
           </span>
           {several && (shown ? <ChevronDown size={14} className="finding__chevron" aria-hidden="true" /> : <ChevronRight size={14} className="finding__chevron" aria-hidden="true" />)}
         </span>
-        <span className="finding__question">{asked.question}</span>
+        <span className="finding__question">{question.question}</span>
         {/* The card says what it is about, and then what pressing it does. Nothing is covered over with a name of its own. */}
         {several ? (
           <span className="visually-hidden">{shown ? 'Hide the blocks it is about.' : 'Show the blocks it is about.'}</span>
@@ -408,28 +408,28 @@ export function FindingCard({
       </button>
       {whyOpen && (
         <div className="finding__details">
-          <span className="finding__why">{asked.why}</span>
-          {asked.suggestion && (
+          <span className="finding__why">{question.why}</span>
+          {question.suggestion && (
             <span className="finding__suggestion">
               <Lightbulb size={12} aria-hidden="true" />
-              {asked.suggestion}
+              {question.suggestion}
             </span>
           )}
-          {asked.ref && (
+          {question.ref && (
             <span className="finding__ref">
               <BookOpen size={12} aria-hidden="true" />
-              {asked.ref}
+              {question.ref}
             </span>
           )}
         </div>
       )}
-      {several && shown && <QuestionTargets asked={asked} nameOf={nameOf} putAside={putAside} marked={marked ? markedRow : undefined} />}
+      {several && shown && <QuestionTargets question={question} nameOf={nameOf} putAside={putAside} marked={marked ? markedRow : undefined} />}
       {putAside && (
         <TextField
           label="Why was this put aside?"
           value={note}
           placeholder="The answer that kept it, for the design notes"
-          onChange={(said) => setDismissalNote(askedKey(asked), said)}
+          onChange={(said) => setDismissalNote(questionKey(question), said)}
         />
       )}
       {picked && (
@@ -463,7 +463,7 @@ export function FindingCard({
             <button
               type="button"
               className="finding__action"
-              aria-label={several ? `Bring these ${asked.findings.length} questions back` : 'Bring this question back'}
+              aria-label={several ? `Bring these ${question.findings.length} questions back` : 'Bring this question back'}
               title="Bring back"
               onClick={() => setDismissed(keys, false)}
             >
@@ -484,7 +484,7 @@ export function FindingCard({
               <button
                 type="button"
                 className="finding__action"
-                aria-label={several ? `Put these ${asked.findings.length} questions aside` : 'Put this question aside'}
+                aria-label={several ? `Put these ${question.findings.length} questions aside` : 'Put this question aside'}
                 title={several ? 'Put aside, for every block' : 'Put aside'}
                 onClick={putAsideAll}
               >
@@ -502,7 +502,7 @@ export function FindingCard({
  * The things a question is about when there are several: each by name, to be chosen on the canvas,
  * and each with its own way to be put aside, or brought back.
  */
-export function QuestionTargets({ asked, nameOf, putAside, marked }: { asked: Asked; nameOf: (id: string) => string; putAside: boolean; marked?: string }) {
+export function QuestionTargets({ question, nameOf, putAside, marked }: { question: Question; nameOf: (id: string) => string; putAside: boolean; marked?: string }) {
   const flow = useReactFlow()
   const model = useDiagram((state) => state.model)
   const { setDismissed } = useDiagram.getState()
@@ -510,7 +510,7 @@ export function QuestionTargets({ asked, nameOf, putAside, marked }: { asked: As
 
   return (
     <ul className="finding__targets" aria-label="What the question is about">
-      {asked.findings.map((finding) => {
+      {question.findings.map((finding) => {
         const name = nameOf(finding.targetId)
         const key = findingKey(finding)
         return (
@@ -555,8 +555,8 @@ function toggled(keys: readonly string[], key: string): string[] {
 }
 
 /** How many questions a pack asks: one for each block or connection they are about, as the tab's count has it. */
-function countOf(questions: readonly Asked[]): number {
-  return questions.reduce((count, asked) => count + asked.findings.length, 0)
+function countOf(questions: readonly Question[]): number {
+  return questions.reduce((count, question) => count + question.findings.length, 0)
 }
 
 /** What a question is about when it is several things: "4 blocks", "2 connections", or both. */

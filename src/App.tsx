@@ -49,7 +49,7 @@ const startup = restore()
 // Whether this page was reached by following a link to a shared diagram, read once for the same reason.
 const following = sharedLinkIn(window.location.hash) !== null
 // Whether it was reached by a link to an example (`?example=<id>`), read once for the same reason.
-const exampleAsked = exampleLinkIn(window.location.search)
+const requestedExample = exampleLinkIn(window.location.search)
 
 export function App() {
   const [ready, setReady] = useState(false)
@@ -120,7 +120,7 @@ export function App() {
   if (!ready) {
     return (
       <div className="app app--loading">
-        <div className="app__loading">{following ? 'Opening the shared diagram…' : exampleAsked ? 'Opening the example…' : 'Restoring your diagram…'}</div>
+        <div className="app__loading">{following ? 'Opening the shared diagram…' : requestedExample ? 'Opening the example…' : 'Restoring your diagram…'}</div>
         <Toasts />
       </div>
     )

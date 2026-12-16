@@ -38,8 +38,8 @@ const KINDS: readonly { type: string; label: string; category: string; colour: s
 
 /** The packs a model reads: the file's own, with one made up for the block types it defines, as the store does. */
 function customPacksOf(model: Model): PackManifest[] {
-  const made: PackManifest | null = model.blocks !== undefined && model.blocks.length > 0 ? { id: 'custom', name: 'Custom blocks', version: '1.0.0', description: '', palette: model.blocks } : null
-  return made ? [made] : []
+  const customPack: PackManifest | null = model.blocks !== undefined && model.blocks.length > 0 ? { id: 'custom', name: 'Custom blocks', version: '1.0.0', description: '', palette: model.blocks } : null
+  return customPack ? [customPack] : []
 }
 
 /** The list read when the drawing defines no types of its own. Standing still, it is the same answer at every read, where a list made at each read would be a new one each time and have the sheet drawn again without end. */

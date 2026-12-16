@@ -1,7 +1,7 @@
 import { Pencil, Trash } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { askedAbout, askedKey, runRules } from '../rules/engine.ts'
+import { questionsAbout, questionKey, runRules } from '../rules/engine.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { TextAreaField, TextField } from './fields.tsx'
@@ -27,7 +27,7 @@ export function CommentsSection({ target, about }: { target: string; about?: str
   const answeredHere = useMemo(() => {
     if (about === undefined) return []
     const included = runRules(model, packs, { includeDismissed: true })
-    return askedAbout(included, about).map((asked) => askedKey(asked))
+    return questionsAbout(included, about).map((question) => questionKey(question))
   }, [model, packs, about])
   // Shallow, so that the list is not rebuilt to a new array on every look at the store.
   const comments = useDiagram(useShallow((state) => (state.model.comments ?? []).filter((comment) => comment.target === target || answeredHere.includes(comment.target))))

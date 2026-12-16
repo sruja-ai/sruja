@@ -1,7 +1,7 @@
 import { useInternalNode, useViewport } from '@xyflow/react'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { severityLabel } from '../rules/severity.ts'
-import { askedAbout, askedKey } from '../rules/engine.ts'
+import { questionKey, questionsAbout } from '../rules/engine.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { beside, boxOnCanvas } from './focus.ts'
@@ -18,7 +18,7 @@ const LISTED_MOST = 4
 export function QuestionTip() {
   const tip = useUi((state) => state.questionTip)
   const findings = useDiagram((state) => state.findings)
-  const listed = useMemo(() => (tip ? askedAbout(findings, tip.target) : []), [findings, tip])
+  const listed = useMemo(() => (tip ? questionsAbout(findings, tip.target) : []), [findings, tip])
   // Read so that the list is drawn again wherever the view or its block goes, and so set in its place again.
   const viewport = useViewport()
   const standing = useInternalNode(tip?.target ?? '')?.internals.positionAbsolute
@@ -50,10 +50,10 @@ export function QuestionTip() {
         {listed.length} open {listed.length === 1 ? 'question' : 'questions'}
       </p>
       <ul className="question-tip__list">
-        {shown.map((asked) => (
-          <li key={askedKey(asked)} className={`question-tip__item is-${asked.severity}`}>
-            <span className="question-tip__severity">{severityLabel(asked.severity)}</span>
-            <span className="question-tip__question">{asked.question}</span>
+        {shown.map((question) => (
+          <li key={questionKey(question)} className={`question-tip__item is-${question.severity}`}>
+            <span className="question-tip__severity">{severityLabel(question.severity)}</span>
+            <span className="question-tip__question">{question.question}</span>
           </li>
         ))}
       </ul>

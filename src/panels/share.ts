@@ -63,7 +63,7 @@ export type TeamPublish = {
 /** What the sheet can be asked to do. */
 export type ShareActions = {
   make: () => void
-  makeTeam: (what: { title: string; days: 30 | 90 | 365 }) => void
+  makeTeam: (input: { title: string; days: 30 | 90 | 365 }) => void
   setMode: (mode: 'link' | 'team') => void
   setTeamTitle: (title: string) => void
   setTeamDays: (days: 30 | 90 | 365) => void
