@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { seal } from './shareCrypto.ts'
+import { encryptShare } from './shareCrypto.ts'
 import {
   addTeamHook,
   askShareService,
@@ -46,7 +46,7 @@ function line(answer: (request: Request) => Response | Promise<Response>) {
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
-const sealed = (text = '{}') => seal(new TextEncoder().encode(text))
+const sealed = (text = '{}') => encryptShare(new TextEncoder().encode(text))
 
 beforeEach(() => {
   shareServiceIs(SERVICE)
