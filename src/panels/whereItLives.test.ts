@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest'
+import { whereItLives } from './whereItLives.ts'
+
+/*
+ * The line under the name: one short sentence that says where the diagram lives, and what a click
+ * on it does. It is worked out from what the app already knows — the file it is linked to, the
+ * share it was given, the team link it came from or published, and how the last save went.
+ */
+
+/** What the line is told of the open diagram, all of it optional, as the app finds it. */
+const told = (over: Partial<Parameters<typeof whereItLives>[0]> = {}) => ({
+  saved: 'saved' as const,
+  file: null,
+  share: null,
+  origin: null,
+  head: null,
+  ...over,
+})
+
+describe('where it lives', () => {
+  it('says the diagram is only in this browser, and the click opens the Library', () => {
+    const said = whereItLives(told())
+
+    expect(said.words).toBe('Only in this browser')
+    expect(said.title).toMatch(/Library/)
+    expect(said.act).toBe('library')
+  })
+
+  it('names the file it is saved to, and the click saves now', () => {
+    const said = whereItLives(told({ file: { name: 'orders.json', label: 'this computer' } }))
+
+    expect(said.words).toBe('Saved to "orders.json" on this computer')
+    expect(said.title).toMatch(/Ctrl\/Cmd\+S/)
+    expect(said.act).toBe('save')
+  })
+
+  it('names Drive the same way when the file is there', () => {
+    const said = whereItLives(told({ file: { name: 'orders.json', label: 'Google Drive' } }))
+
+    expect(said.words).toBe('Saved to "orders.json" on Google Drive')
+  })
+
+  it('puts a lost save first, with the way to keep a copy at once', () => {
+    const said = whereItLives(told({ saved: 'unsaved', file: { name: 'orders.json', label: 'this computer' } }))
+
+    expect(said.words).toBe('Not saved — download a copy')
+    expect(said.act).toBe('download')
+  })
+
+  it('says an anonymous link exists, and that the diagram has changed since it was made', () => {
+    const shared = whereItLives(told({ share: { changed: false } }))
+    expect(shared.words).toBe('Anyone with the link')
+    expect(shared.act).toBe('share')
+
+    const changed = whereItLives(told({ share: { changed: true } }))
+    expect(changed.words).toBe('Anyone with the link · changed since the link was made')
+  })
+
+  it('says the file beside the link, so neither is lost', () => {
+    const said = whereItLives(told({ file: { name: 'orders.json', label: 'this computer' }, share: { changed: false } }))
+
+    expect(said.words).toBe('Saved to "orders.json" on this computer · Anyone with the link')
+    expect(said.act).toBe('save')
+  })
+
+  it('says a team link with its version, and the changes not yet published', () => {
+    const said = whereItLives(told({ origin: { share: 'abcdefghijklmnop', version: 4, own: true }, changes: 2 }))
+
+    expect(said.words).toBe('Team link · version 4 · 2 changes not published')
+    expect(said.act).toBe('share')
+  })
+
+  it('says unpublished changes without a count where the comparison cannot make one', () => {
+    const said = whereItLives(told({ origin: { share: 'abcdefghijklmnop', version: 4, own: true } }))
+
+    expect(said.words).toBe('Team link · version 4 · unpublished changes')
+  })
+
+  it('never counts changes from a save that did not go out', () => {
+    const said = whereItLives(told({ origin: { share: 'abcdefghijklmnop', version: 4, own: true }, changes: 2, saved: 'unsaved' }))
+
+    expect(said.words).not.toContain('2 changes')
+    expect(said.words).toBe('Not saved — download a copy')
+  })
+
+  it('says a copy of someone else\u2019s link is behind, and opens the newer one', () => {
+    const said = whereItLives(told({ origin: { share: 'abcdefghijklmnop', version: 3, own: false }, head: { version: 4 } }))
+
+    expect(said.words).toBe('Copy of version 3 · version 4 is newer')
+    expect(said.act).toBe('latest')
+  })
+
+  it('says the last known version of a copy, and that it could not be checked', () => {
+    const said = whereItLives(told({ origin: { share: 'abcdefghijklmnop', version: 3, own: false }, head: null }))
+
+    expect(said.words).toBe('Copy of version 3 · could not check for a newer version')
+  })
+
+  it('says a copy that is the latest as what it is', () => {
+    const said = whereItLives(told({ origin: { share: 'abcdefghijklmnop', version: 4, own: false }, head: { version: 4 } }))
+
+    expect(said.words).toBe('Copy of version 4 · the latest')
+    expect(said.act).toBe('share')
+  })
+
+  it('says a saving in progress as it goes', () => {
+    const said = whereItLives(told({ saved: 'saving' }))
+
+    expect(said.words).toBe('Saving…')
+  })
+})

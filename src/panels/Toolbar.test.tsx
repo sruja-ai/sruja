@@ -23,10 +23,10 @@ const full = () => ({
   flows: [{ id: 'nightly', name: 'Nightly load', steps: [{ id: 's1', type: 'process' as const, caption: 'The service calls the store.', nodes: ['svc1'] }] }],
 })
 
-/** The name of every button on the bar itself: what is drawn before any sheet it can open. The quiet line under the name has its own tests. */
+/** The name of every button on the bar itself: what is drawn before any sheet it can open. The name block — the name, its line and the link under it — has its own tests. */
 const barButtons = (html: string) => {
-  const withoutLine = html.replace(/<button type="button" class="topbar__line"[\s\S]*?<\/button>/, '')
-  return [...withoutLine.slice(0, withoutLine.indexOf('role="dialog"') === -1 ? undefined : withoutLine.indexOf('role="dialog"')).matchAll(/<button\b[^>]*\baria-label="([^"]*)"/g)].map((match) => match[1])
+  const withoutName = html.replace(/<span class="topbar__line-row">[\s\S]*?<\/span><\/div>/, '</div>')
+  return [...withoutName.slice(0, withoutName.indexOf('role="dialog"') === -1 ? undefined : withoutName.indexOf('role="dialog"')).matchAll(/<button\b[^>]*\baria-label="([^"]*)"/g)].map((match) => match[1])
 }
 
 /** What each row of the open More sheet is called, in order. */
@@ -192,21 +192,22 @@ describe('the link to here under the name', () => {
     useDiagrams.setState({ id: 'd1', name: 'Payments', trail: [{ diagram: 'd0', name: 'Orders API', block: null }] })
     const html = renderToStaticMarkup(<Toolbar />)
 
-    // The crumbs stand before the name block; the link sits inside it, under the name.
+    // The crumbs stand before the name block; the link sits inside it, at the end of the line.
     expect(html.indexOf('Orders API')).toBeLessThan(html.indexOf('topbar__named'))
-    expect(nameArea(html)).toMatch(/<button[^>]*aria-label="Share a link to here…"[^>]*>Share a link to here…<\/button>/)
+    expect(nameArea(html)).toMatch(/<button[^>]*class="topbar__line-icon"[^>]*aria-label="Share a link to here…"[^>]*>/)
   })
 
   it('takes its wording from the share: Copy link to here where a link exists, Share a link to here… where not', () => {
     useDiagrams.setState({ id: 'd1', name: 'Payments', trail: [] })
     vi.stubGlobal('localStorage', fakeLocalStorage())
     try {
-      expect(nameArea(renderToStaticMarkup(<Toolbar />))).toContain('aria-label="Share a link to here…"')
+      const bare = nameArea(renderToStaticMarkup(<Toolbar />))
+      expect(bare).toContain('aria-label="Share a link to here…"')
+      expect(bare).toContain('>Only in this browser</button>')
 
       noteShare('d1', share)
       const shared = nameArea(renderToStaticMarkup(<Toolbar />))
       expect(shared).toContain('aria-label="Copy link to here"')
-      expect(shared).toContain('>Copy link to here</button>')
       expect(shared).not.toContain('Share a link to here…')
     } finally {
       vi.unstubAllGlobals()

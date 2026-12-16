@@ -1,18 +1,25 @@
-import { ChevronDown, Eye, PanelRightClose, PanelRightOpen, Pencil, Play, Redo2, Share2, Undo2 } from 'lucide-react'
+import { ChevronDown, Eye, Link2, PanelRightClose, PanelRightOpen, Pencil, Play, Redo2, Share2, Undo2 } from 'lucide-react'
 import { useEffect, useMemo } from 'react'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { copyLinkToHere } from '../state/linkToHere.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
 import { loadSaved } from '../io/storage.ts'
+import { downloadDiagram } from '../io/importExport.ts'
+import { providerOf } from '../io/files/providers.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { listWatching, sharingOn } from '../io/share.ts'
 import { shareOf } from '../io/shareRecords.ts'
+import { originOf, teamLinkRecordOf } from '../state/teamLinks.ts'
+import { useTeamHead } from '../state/teamHead.ts'
 import { copyLinkLabel } from '../canvas/contextMenuItems.ts'
 import { usePhoneWindow } from '../state/layout.ts'
 import { playableOf, present } from '../state/playback.ts'
 import { useUi } from '../state/ui.ts'
 import { carryOut, unseenCount } from './more.ts'
+import type { WhereItLivesAct } from './whereItLives.ts'
+import { whereItLives } from './whereItLives.ts'
+import { openVersionAt } from './VersionBar.tsx'
 import { IconButton } from './IconButton.tsx'
 import { MoreMenu } from './MoreMenu.tsx'
 import { PacksMenu } from './PacksMenu.tsx'
@@ -146,16 +153,40 @@ function NameBlock() {
   const level = useDiagram((state) => state.model.level)
   const openId = useDiagrams((state) => state.id)
   const unseen = useUi((state) => state.unseenWatched)
+  const saved = useUi((state) => state.saved)
+  const linkedFile = useDiagrams((state) => state.file)
+  const model = useDiagram((state) => state.model)
   // The copy-link wording is the one predicate's answer — the open diagram is served by a share
   // (spec 19, N.2b) — worked out at each draw. The Share sheet is watched beside the diagram, so a
   // link made in it is followed the moment the sheet closes.
   const sheetOpen = useUi((state) => state.sharing)
   const chosen = useUi((state) => state.selected.nodes)
-  const label = useMemo(() => {
+  const { record, changed } = useMemo(() => {
     // Read so the wording is worked out again when the sheet closes, which is what this draw follows.
     void sheetOpen
-    return copyLinkLabel(shareOf(openId) !== null)
-  }, [openId, sheetOpen])
+    const share = shareOf(openId)
+    return { record: share, changed: share ? { changed: share.of !== useDiagrams.getState().toShare().of } : null }
+  }, [openId, sheetOpen, model])
+  const label = useMemo(() => copyLinkLabel(record !== null), [record])
+
+  // Where the diagram lives: the file, the link, the team link and the save, as the app knows them.
+  const origin = useMemo(() => {
+    const from = originOf(openId)
+    if (from === null) return null
+    return { share: from.share, version: from.version, own: teamLinkRecordOf(from.share) !== null }
+  }, [openId, model, sheetOpen])
+  const head = useTeamHead((state) => state.head)
+  const file = linkedFile ? { name: linkedFile.name, label: providerOf(linkedFile.provider)?.label ?? linkedFile.provider } : null
+  const said = whereItLives({ saved, file, share: changed, origin, head })
+
+  // The click goes where the words point: every one to a place that already exists.
+  const doAct = (act: WhereItLivesAct) => {
+    if (act === 'library') useUi.getState().setLibrary(true)
+    else if (act === 'save') void useDiagrams.getState().save()
+    else if (act === 'download') downloadDiagram(useDiagram.getState().model, name)
+    else if (act === 'latest' && origin !== null && head !== null) void openVersionAt(origin.share, head.version, head.landing)
+    else useUi.getState().setSharing(true)
+  }
 
   return (
     <div className="topbar__named">
@@ -166,9 +197,14 @@ function NameBlock() {
         {unseen > 0 && <span className="topbar__dot" aria-hidden="true" />}
         <ChevronDown size={14} aria-hidden="true" />
       </button>
-      <button type="button" className="topbar__line" aria-label={label} onClick={() => void copyLinkToHere(chosen.length === 1 ? chosen[0] : undefined)}>
-        {label}
-      </button>
+      <span className="topbar__line-row">
+        <button type="button" className="topbar__line" title={said.title} onClick={() => doAct(said.act)}>
+          {said.words}
+        </button>
+        <button type="button" className="topbar__line-icon" aria-label={label} title={label} onClick={() => void copyLinkToHere(chosen.length === 1 ? chosen[0] : undefined)}>
+          <Link2 size={12} aria-hidden="true" />
+        </button>
+      </span>
     </div>
   )
 }

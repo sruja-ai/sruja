@@ -1436,8 +1436,14 @@ kbd {
   background: var(--accent);
 }
 
-/* The quiet line under the name: where the diagram lives, and the way to share the link to here.
+/* The quiet line under the name: where the diagram lives, and, at its end, the link to here.
    Its own box is 24 tall, the least a target may be, tucked tight under the name. */
+.topbar__line-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
 .topbar__line {
   display: inline-flex;
   align-items: center;
@@ -1463,6 +1469,27 @@ kbd {
   color: var(--ink-900);
   text-decoration: underline;
   text-underline-offset: 3px;
+  outline: none;
+}
+
+/* The link to here, a mark at the end of the line, as tall as the line itself. */
+.topbar__line-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--control-s);
+  height: var(--control-s);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--ink-500);
+  cursor: pointer;
+}
+
+.topbar__line-icon:hover,
+.topbar__line-icon:focus-visible {
+  background: var(--panel-quiet);
+  color: var(--ink-900);
   outline: none;
 }
 
