@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { GROUP_KINDS, GROUP_KIND_LABEL, absoluteOf, addGroup, blocksInside, descendants, dropNode, groupAt, groupKind, groupSelection, joinsLikeBlock, parentsFirst, rectOf, regionOf, storedOf } from './groups.ts'
+import { overlapsOf } from './overlaps.ts'
 import type { Model, ModelNode } from './types.ts'
 
 /* A zone holding a database and, deeper in, its own small group; a service outside it. */
@@ -219,6 +220,14 @@ describe('addGroup', () => {
 })
 
 describe('groupSelection', () => {
+  // The billing fixture of the diagramming review (P2.1): the API and the queue are selected, and
+  // the store they keep sits between them, under the rectangle the group would draw.
+  const billing = () => {
+    const m = model([node('svc1', 'service'), node('db1', 'database'), node('queue1', 'queue')])
+    m.layout = { svc1: { x: 200, y: 100, w: 200, h: 64 }, db1: { x: 600, y: 60, w: 200, h: 64 }, queue1: { x: 560, y: 280, w: 200, h: 64 } }
+    return m
+  }
+
   it('draws a group round the blocks named, a little outside them, and leaves the model as it was', () => {
     const m = model([node('svc1', 'service'), node('db1', 'database')])
     m.layout = { svc1: { x: 100, y: 100, w: 200, h: 64 }, db1: { x: 400, y: 300, w: 160, h: 80 } }
@@ -236,6 +245,172 @@ describe('groupSelection', () => {
       db1: { x: 340, y: 240, w: 160, h: 80 },
     })
     expect(m.nodes.map((block) => block.parent)).toEqual([undefined, undefined])
+  })
+
+  // Membership is what was selected: a block that was left out but sits under the rectangle the
+  // group draws is moved out from under it, in the same step, so the drawing says what is in (P2.1).
+  it('moves what was not selected out from under the new group', () => {
+    const next = groupSelection(billing(), ['svc1', 'queue1'])
+
+    expect(next.nodes.find((block) => block.id === 'db1')?.parent).toBeUndefined()
+    // The group's rectangle covers it no longer: it stands just below, clear.
+    const frame = rectOf(next, 'grp1')
+    const db = rectOf(next, 'db1')
+    expect(frame.y + frame.h).toBeLessThanOrEqual(db.y)
+    // It moved straight down, keeping its place across the canvas, and nothing sits on anything.
+    expect(db.x).toBe(600)
+    expect(overlapsOf(next)).toEqual([])
+  })
+
+  // A stray that is a group, with one of its own under the frame and one clear of it: the group
+  // travels, and what it holds travels with it once, not once each (the P2 review).
+  it('moves a stray group and what it holds once', () => {
+    const m = model([
+      node('svc1', 'service'),
+      node('queue1', 'queue'),
+      { ...node('side', 'group'), props: { kind: 'generic' } },
+      { ...node('inner1', 'service'), parent: 'side' },
+      { ...node('inner2', 'cache'), parent: 'side' },
+    ])
+    m.layout = {
+      svc1: { x: 200, y: 100, w: 200, h: 64 },
+      queue1: { x: 560, y: 280, w: 200, h: 64 },
+      side: { x: 200, y: 360, w: 400, h: 260 },
+      inner1: { x: 40, y: 0, w: 200, h: 64 },
+      inner2: { x: 40, y: 200, w: 200, h: 64 },
+    }
+
+    const next = groupSelection(m, ['svc1', 'queue1'])
+
+    // The new group's frame runs to 384 down the canvas, with the room round it: the side group and
+    // its first member dip under it, the second does not. Every one of the three moves the same
+    // distance - the group once, its members with it.
+    const moved = absoluteOf(next, 'side').y - absoluteOf(m, 'side').y
+    expect(moved).toBeGreaterThan(0)
+    expect(absoluteOf(next, 'inner1').y - absoluteOf(m, 'inner1').y).toBe(moved)
+    expect(absoluteOf(next, 'inner2').y - absoluteOf(m, 'inner2').y).toBe(moved)
+    // What the stray group holds is still inside it.
+    const frame = rectOf(next, 'side')
+    const inside = rectOf(next, 'inner1')
+    expect(frame.x).toBeLessThanOrEqual(inside.x)
+    expect(frame.y).toBeLessThanOrEqual(inside.y)
+    expect(inside.x + inside.w).toBeLessThanOrEqual(frame.x + frame.w)
+    expect(inside.y + inside.h).toBeLessThanOrEqual(frame.y + frame.h)
+    expect(overlapsOf(next)).toEqual([])
+  })
+
+  // The room the strays are moved to is chosen clear: what already stood below the frame is not
+  // landed on, or the warning the grouping removed comes back about a different pair (P2 review).
+  it('pushes the strays past what already stood below', () => {
+    const m = billing()
+    const withCache = { ...m, nodes: [...m.nodes, node('cache1', 'cache')], layout: { ...m.layout, cache1: { x: 600, y: 430, w: 200, h: 64 } } }
+
+    const next = groupSelection(withCache, ['svc1', 'queue1'])
+
+    // The database moved out from under, and not onto the cache: nothing sits on anything.
+    expect(next.layout.db1!.y).toBeGreaterThanOrEqual(withCache.layout.cache1!.y + 64)
+    expect(overlapsOf(next)).toEqual([])
+    // The cache that stood below is where it was.
+    expect(next.layout.cache1).toEqual(withCache.layout.cache1)
+  })
+
+  // A stray that belongs to a zone which itself stays clear of the frame keeps its zone: the zone
+  // grows to hold it where it now stands, as a group takes the room its members need (PR review).
+  it('grows the zone a stray belongs to, so it still holds it', () => {
+    const m = billing()
+    const zone = { ...node('zone', 'group'), props: { kind: 'generic' } }
+    const zoned = {
+      ...m,
+      nodes: [zone, ...m.nodes.map((block) => (block.id === 'db1' ? { ...block, parent: 'zone' } : block))],
+      // The zone stands clear of the frame, to its right; the store sits inside the frame, sticking
+      // out of the zone's left side, as it was put there.
+      layout: { ...m.layout, zone: { x: 830, y: 100, w: 400, h: 300 }, db1: { x: -230, y: -40, w: 200, h: 64 } },
+    }
+
+    const next = groupSelection(zoned, ['svc1', 'queue1'])
+
+    // The store moved below the frame; the zone grew and holds it still.
+    const db = rectOf(next, 'db1')
+    const zoneFrame = rectOf(next, 'zone')
+    expect(db.y).toBeGreaterThanOrEqual(424)
+    expect(zoneFrame.y).toBeLessThanOrEqual(db.y)
+    expect(db.y + db.h).toBeLessThanOrEqual(zoneFrame.y + zoneFrame.h)
+    expect(next.layout.zone!.h).toBeGreaterThan(300)
+    expect(next.nodes.find((block) => block.id === 'db1')?.parent).toBe('zone')
+  })
+
+  // The grown zone itself is moved past what it then covers, or the grouping ends in a warning
+  // about a different pair again (the PR review's second gap).
+  it('pushes a grown zone past what it grows onto', () => {
+    const m = billing()
+    const zone = { ...node('zone', 'group'), props: { kind: 'generic' } }
+    const cache = node('cache1', 'cache')
+    const zoned = {
+      ...m,
+      nodes: [zone, cache, ...m.nodes.map((block) => (block.id === 'db1' ? { ...block, parent: 'zone' } : block))],
+      layout: {
+        ...m.layout,
+        zone: { x: 830, y: 100, w: 400, h: 300 },
+        db1: { x: -230, y: -40, w: 200, h: 64 },
+        // The cache stands clear of the frame, where the zone will grow to: just under its grown bottom.
+        cache1: { x: 900, y: 340, w: 200, h: 64 },
+      },
+    }
+
+    const next = groupSelection(zoned, ['svc1', 'queue1'])
+
+    // The zone grew, and grew clear: nothing sits on anything, and the cache did not move.
+    expect(overlapsOf(next)).toEqual([])
+    expect(next.layout.cache1).toEqual(zoned.layout.cache1)
+    // The zone still holds the store it keeps.
+    const db = rectOf(next, 'db1')
+    const zoneFrame = rectOf(next, 'zone')
+    expect(db.y + db.h).toBeLessThanOrEqual(zoneFrame.y + zoneFrame.h)
+  })
+
+  // A zone inside another zone: the grown zone's place is read from the canvas, not from its
+  // holder's coordinates, or the push misses what it covers and the warning comes back (PR review,
+  // round 2).
+  it('pushes a zone that sits inside another zone, by its place on the canvas', () => {
+    const m = billing()
+    const outer = { ...node('outer', 'group'), props: { kind: 'generic' } }
+    const inner = { ...node('inner', 'group'), props: { kind: 'generic' }, parent: 'outer' }
+    const cache = node('cache1', 'cache')
+    const zoned = {
+      ...m,
+      nodes: [outer, inner, cache, ...m.nodes.map((block) => (block.id === 'db1' ? { ...block, parent: 'inner' } : block))],
+      // Both zones stand clear of the frame, to the right; the store sits in the frame, sticking out
+      // of the inner zone's left side; the cache stands under where the inner zone grows to.
+      layout: {
+        ...m.layout,
+        outer: { x: 830, y: 100, w: 900, h: 600 },
+        inner: { x: 30, y: 0, w: 1400, h: 300 },
+        db1: { x: -260, y: -40, w: 200, h: 64 },
+        cache1: { x: 1760, y: 500, w: 200, h: 64 },
+      },
+    }
+
+    const next = groupSelection(zoned, ['svc1', 'queue1'])
+
+    // The inner zone grew, and was pushed past the cache by its place on the canvas.
+    const frame = rectOf(next, 'inner')
+    expect(frame.y).toBeGreaterThanOrEqual(564)
+    // The cache did not move, nothing sits on anything, and the store is still in the inner zone.
+    expect(next.layout.cache1).toEqual(zoned.layout.cache1)
+    expect(overlapsOf(next)).toEqual([])
+    // The store stuck out of the zone's sides before the move, as it was put there; what the move
+    // changed is the bottom, so that is what must hold.
+    const db = rectOf(next, 'db1')
+    expect(db.y).toBeGreaterThanOrEqual(frame.y)
+    expect(db.y + db.h).toBeLessThanOrEqual(frame.y + frame.h)
+  })
+
+  it('leaves a locked block under the new group where it is', () => {
+    const m = billing()
+    const locked = { ...m, nodes: m.nodes.map((block) => (block.id === 'db1' ? { ...block, locked: true } : block)) }
+    const next = groupSelection(locked, ['svc1', 'queue1'])
+
+    expect(next.layout.db1).toEqual(locked.layout.db1)
   })
 
   it('wraps only the outermost blocks: a selected group brings its contents, and nothing moves twice', () => {

@@ -343,6 +343,8 @@ export function FindingCard({
   const [answerWords, setAnswerWords] = useState('')
   const remembered = useUi((state) => state.author)
   const [answerWho, setAnswerWho] = useState(remembered)
+  // The why and the suggestion of the question, opened on demand and put away again.
+  const [whyOpen, setWhyOpen] = useState(false)
   const keys = asked.findings.map(findingKey)
   // What the question is about that is picked on the canvas, if any. The review stays open while it is shown there, so the
   // way to its properties is offered from the card.
@@ -388,19 +390,6 @@ export function FindingCard({
           {several && (shown ? <ChevronDown size={14} className="finding__chevron" aria-hidden="true" /> : <ChevronRight size={14} className="finding__chevron" aria-hidden="true" />)}
         </span>
         <span className="finding__question">{asked.question}</span>
-        <span className="finding__why">{asked.why}</span>
-        {asked.suggestion && (
-          <span className="finding__suggestion">
-            <Lightbulb size={12} aria-hidden="true" />
-            {asked.suggestion}
-          </span>
-        )}
-        {asked.ref && (
-          <span className="finding__ref">
-            <BookOpen size={12} aria-hidden="true" />
-            {asked.ref}
-          </span>
-        )}
         {/* The card says what it is about, and then what pressing it does. Nothing is covered over with a name of its own. */}
         {several ? (
           <span className="visually-hidden">{shown ? 'Hide the blocks it is about.' : 'Show the blocks it is about.'}</span>
@@ -408,6 +397,32 @@ export function FindingCard({
           <span className="visually-hidden">Show it on the canvas.</span>
         )}
       </button>
+      {/* The why and the suggestion open on demand, so a list of questions reads as a list of questions. */}
+      <button
+        type="button"
+        className="link-button finding__why-toggle"
+        aria-expanded={whyOpen}
+        onClick={() => setWhyOpen(!whyOpen)}
+      >
+        Why this question
+      </button>
+      {whyOpen && (
+        <div className="finding__details">
+          <span className="finding__why">{asked.why}</span>
+          {asked.suggestion && (
+            <span className="finding__suggestion">
+              <Lightbulb size={12} aria-hidden="true" />
+              {asked.suggestion}
+            </span>
+          )}
+          {asked.ref && (
+            <span className="finding__ref">
+              <BookOpen size={12} aria-hidden="true" />
+              {asked.ref}
+            </span>
+          )}
+        </div>
+      )}
       {several && shown && <QuestionTargets asked={asked} nameOf={nameOf} putAside={putAside} marked={marked ? markedRow : undefined} />}
       {putAside && (
         <TextField

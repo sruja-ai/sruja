@@ -114,7 +114,16 @@ export async function tidyDiagram(model: Model, direction: TidyDirection = 'righ
     id: 'root',
     children,
     edges,
-    layoutOptions: { 'elk.direction': DIRECTION[direction], 'elk.hierarchyHandling': 'INCLUDE_CHILDREN' },
+    layoutOptions: {
+      'elk.direction': DIRECTION[direction],
+      'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
+      // The room the library leaves between things. Left to its defaults the ranks come out some
+      // twenty pixels apart, which has not the room for the two lines a pair of ranks can carry,
+      // the words on them and the arrows, so the words and the arrows fight for the same space.
+      'elk.layered.spacing.nodeNodeBetweenLayers': '96',
+      'elk.spacing.nodeNode': '48',
+      'elk.spacing.edgeNode': '24',
+    },
   })
 
   // Elk gives each thing its place in its parent's space, which is how the layout stores them. A

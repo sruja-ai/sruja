@@ -43,6 +43,21 @@ describe('the panel state', () => {
     expect(now().tab).toBe('review')
   })
 
+  // Drawing and reviewing are separate concerns over one drawing: going from one to the other puts
+  // nothing of the drawing or of what was picked away (the diagramming review, P1.1).
+  it('opening the review, and putting it away again, keeps what was picked', () => {
+    now().setSelected('nodes', 'svc1', true)
+    useUi.setState({ selected: { nodes: [], edges: ['e1'] } })
+
+    now().showReview()
+    expect(now().selected).toEqual({ nodes: [], edges: ['e1'] })
+    expect(now().tab).toBe('review')
+
+    now().togglePanel()
+    expect(now().selected).toEqual({ nodes: [], edges: ['e1'] })
+    expect(now().tab).toBe('review')
+  })
+
   it('opens the properties of a block that was just added from the palette', () => {
     now().select({ nodes: ['svc1'] })
     expect(now().tab).toBe('properties')

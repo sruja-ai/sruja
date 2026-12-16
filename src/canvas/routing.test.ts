@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { LINK_GAP, linkInProgress, routeLinks, spreadOut } from './routing.ts'
-import type { Link, Shape } from './routing.ts'
+import type { Link, Route, Shape } from './routing.ts'
 import { textWidth } from '../model/text.ts'
 import type { LineStyle } from '../model/types.ts'
 
@@ -356,6 +356,35 @@ describe('the badge of a connection’s questions', () => {
     const hanging = [shape('a'), shape('b', 400, 0), shape('over', 150, -200, 300, 220)]
 
     expect(routeLinks(hanging, [asked('ab', 'a', 'b')]).get('ab')?.badge).toEqual({ x: 300 - 9, y: 45 - 9, w: 18, h: 18 })
+  })
+
+  // The billing fixture as tidy lays it out: one service, the store and the queue it hands work to,
+  // each line carrying its own badge. Nothing of one line may stand on anything of another, or the
+  // two cannot be told apart or picked apart.
+  it('keeps the lines of a fork apart, each with its words and badge to itself', () => {
+    // A rank pair with the room tidy leaves between the ranks, and the two blocks of the far rank.
+    const tidy = [shape('svc', 0, 200, 180, 64), shape('db', 276, 100, 180, 64), shape('queue', 276, 300, 180, 64)]
+    const ask = (id: string, to: string): Link => ({ ...link(id, 'svc', to), badge: true })
+
+    const routes = routeLinks(tidy, [ask('sd', 'db'), ask('sq', 'queue')])
+
+    // Each line leaves the service at a point of its own.
+    const sd = routes.get('sd')!
+    const sq = routes.get('sq')!
+    expect(Math.abs(sd.points[0]!.y - sq.points[0]!.y)).toBeGreaterThanOrEqual(LINK_GAP)
+
+    // And nothing drawn for one line stands on anything drawn for the other, nor on a block.
+    const drawn = (route: Route) => [route.label, route.badge].filter((box) => box !== null)
+    const blocks = tidy.map(({ x, y, w, h }) => ({ x, y, w, h }))
+    for (const mine of [drawn(sd), drawn(sq)]) {
+      for (const box of mine) {
+        for (const other of [...drawn(sd), ...drawn(sq), ...blocks]) {
+          if (other === box) continue
+          const apart = box.x + box.w <= other.x || other.x + other.w <= box.x || box.y + box.h <= other.y || other.y + other.h <= box.y
+          expect(apart, `${JSON.stringify(box)} stands on ${JSON.stringify(other)}`).toBe(true)
+        }
+      }
+    }
   })
 })
 

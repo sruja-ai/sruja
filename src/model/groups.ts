@@ -283,7 +283,152 @@ export function groupSelection(model: Model, ids: readonly string[], options: Gr
   }
   if (!added) nodes.push(group)
 
-  return { ...model, nodes, layout }
+  return straysOutFromUnder({ ...model, nodes, layout }, group.id)
+}
+
+/**
+ * A block that was left out of the selection but sits under the rectangle the new group draws is
+ * moved out from under it, straight down to just below, in the same step: the group is what was
+ * selected, and the drawing says so, instead of covering what it does not hold and warning about
+ * it afterwards. A locked block stays where it is, as everywhere something cannot move; a note
+ * laid over the group is words beside it, and stays. The strays keep their places across, and
+ * what one stray group holds travels with it once.
+ */
+function straysOutFromUnder(model: Model, groupId: string): Model {
+  const group = model.nodes.find((node) => node.id === groupId)
+  if (!group) return model
+  const frame = rectOf(model, groupId)
+  const members = new Set(descendants(model, groupId))
+  const hits = model.nodes.filter((node) => {
+    if (node.id === groupId || members.has(node.id) || isNote(node) || node.locked) return false
+    // The group the group sits in is no stray: it holds it.
+    if (descendants(model, node.id).includes(groupId)) return false
+    const spot = rectOf(model, node.id)
+    return spot.x < frame.x + frame.w && frame.x < spot.x + spot.w && spot.y < frame.y + frame.h && frame.y < spot.y + spot.h
+  })
+  // A stray inside another stray travels with it: only the outermost of the strays are moved, or
+  // what a group holds would be moved twice, once with its group and once of its own.
+  const strays = hits.filter((node) => {
+    let above = node.parent
+    while (above !== undefined) {
+      if (hits.some((other) => other.id === above)) return false
+      above = model.nodes.find((candidate) => candidate.id === above)?.parent
+    }
+    return true
+  })
+  if (strays.length === 0) return model
+
+  // Where the strays stand is read from the layout as it is being changed, for a stray group that
+  // has already been moved carries what it holds with it.
+  const layout = { ...model.layout }
+  const absoluteRect = (id: string): Rect => {
+    const saved = layout[id] ?? storedOf(model, id)
+    let x = saved.x
+    let y = saved.y
+    let above = model.nodes.find((node) => node.id === id)?.parent
+    while (above !== undefined) {
+      const held = layout[above] ?? storedOf(model, above)
+      x += held.x
+      y += held.y
+      above = model.nodes.find((node) => node.id === above)?.parent
+    }
+    return { x, y, w: saved.w, h: saved.h }
+  }
+  const shift = (id: string, by: number) => {
+    const saved = layout[id] ?? storedOf(model, id)
+    layout[id] = { ...saved, y: saved.y + by }
+  }
+
+  // The whole band moves by the one distance that brings its highest stray clear of the frame, so
+  // the strays keep their distance from each other on the page.
+  const clear = frame.y + frame.h + PADDING
+  const by = clear - Math.min(...strays.map((node) => absoluteRect(node.id).y))
+  if (by > 0) for (const node of strays) shift(node.id, by)
+
+  // What the band lands on, it is moved past, the whole band together, until every moved thing is
+  // clear: the grouping is not to end in a warning of its own making. Each push goes below the
+  // thing hit, which does not move, so this ends.
+  const strayIds = new Set(strays.map((node) => node.id))
+  for (;;) {
+    const hit = strays.find((node) => {
+      const spot = absoluteRect(node.id)
+      return model.nodes.some((other) => {
+        if (strayIds.has(other.id) || isNote(other)) return false
+        if (descendants(model, node.id).includes(other.id) || descendants(model, other.id).includes(node.id)) return false
+        const ground = rectOf(model, other.id)
+        return spot.x < ground.x + ground.w && ground.x < spot.x + spot.w && spot.y < ground.y + ground.h && ground.y < spot.y + spot.h
+      })
+    })
+    if (hit === undefined) break
+    const spot = absoluteRect(hit.id)
+    const under = model.nodes.find((other) => {
+      if (strayIds.has(other.id) || isNote(other)) return false
+      if (descendants(model, hit.id).includes(other.id) || descendants(model, other.id).includes(hit.id)) return false
+      const ground = rectOf(model, other.id)
+      return spot.x < ground.x + ground.w && ground.x < spot.x + spot.w && spot.y < ground.y + ground.h && ground.y < spot.y + spot.h
+    })
+    if (under === undefined) break
+    const ground = rectOf(model, under.id)
+    const bandTop = Math.min(...strays.map((node) => absoluteRect(node.id).y))
+    const push = ground.y + ground.h + PADDING - bandTop
+    if (push <= 0) break
+    for (const node of strays) shift(node.id, push)
+  }
+
+  // A stray that belongs to a zone, one that stood clear of the frame itself, keeps its zone: the
+  // zone grows to hold it where it now stands, as a group takes the room its members need. The
+  // move was straight down, so only the bottom of each holder can have been outgrown.
+  const grown = new Set<string>()
+  const growHoldersOf = (id: string) => {
+    let below = id
+    let above = model.nodes.find((node) => node.id === below)?.parent
+    let drop = 0
+    while (above !== undefined) {
+      const holder = layout[above] ?? storedOf(model, above)
+      const held = layout[below] ?? storedOf(model, below)
+      // What the held thing's bottom now is, in the holder's own coordinates.
+      const bottom = held.y + held.h + drop
+      if (bottom + PADDING > holder.h) {
+        layout[above] = { ...holder, h: bottom + PADDING }
+        grown.add(above)
+        drop = PADDING
+      } else break
+      below = above
+      above = model.nodes.find((candidate) => candidate.id === above)?.parent
+    }
+  }
+  for (const node of strays) growHoldersOf(node.id)
+
+  // What a grown zone covers, it is moved past — the whole zone, with what it holds — and the
+  // zone grows once more afterwards, for its own holder, if the move asks it. The zone's place is
+  // read from the canvas, like the place of whatever it covers: a zone's own coordinates are its
+  // holder's, and read in the two ways the check would miss overlaps or invent them. Each move
+  // goes below the thing hit, which does not move, so this ends.
+  for (;;) {
+    const hit = [...grown].find((id) => {
+      const spot = absoluteRect(id)
+      return model.nodes.some((other) => {
+        if (grown.has(other.id) || strayIds.has(other.id) || isNote(other)) return false
+        if (descendants(model, id).includes(other.id) || descendants(model, other.id).includes(id)) return false
+        const ground = rectOf(model, other.id)
+        return spot.x < ground.x + ground.w && ground.x < spot.x + spot.w && spot.y < ground.y + ground.h && ground.y < spot.y + spot.h
+      })
+    })
+    if (hit === undefined) break
+    const spot = absoluteRect(hit)
+    const under = model.nodes.find((other) => {
+      if (grown.has(other.id) || strayIds.has(other.id) || isNote(other)) return false
+      if (descendants(model, hit).includes(other.id) || descendants(model, other.id).includes(hit)) return false
+      const ground = rectOf(model, other.id)
+      return spot.x < ground.x + ground.w && ground.x < spot.x + spot.w && spot.y < ground.y + ground.h && ground.y < spot.y + spot.h
+    })
+    if (under === undefined) break
+    const ground = rectOf(model, under.id)
+    shift(hit, ground.y + ground.h + PADDING - spot.y)
+    growHoldersOf(hit)
+  }
+
+  return { ...model, layout }
 }
 
 function newGroup(model: Model, options: GroupOptions): ModelNode {

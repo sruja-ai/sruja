@@ -8,6 +8,7 @@
 | [design-system.md](design-system.md) | The look as a system: the tokens, the scales, and how to add to it without the look drifting |
 | [decisions.md](decisions.md) | Every choice made where the specification was silent, by area |
 | [build-status.md](build-status.md) | Which of the specification's stories are done, and what is not built |
+| [Diagramming UX review](diagramming-ux-review.md) | Coding agent handoff with prioritized fixes, reproduction steps and acceptance checks |
 | [evaluation/](evaluation/SUMMARY.md) | What came of drawing real systems with the app: a report for each, and a summary across them. [Outside testing](evaluation/outside-testing.md) is the task, the form and the notes for trying it on engineers who did not build it |
 | [../server/README.md](../server/README.md) | The share service: what it refuses, how it is run from here, and how it is put out |
 | [security/share-links.md](security/share-links.md) | A review of the security of share links: what holds, five faults found and fixed, and six decisions for the owner |
