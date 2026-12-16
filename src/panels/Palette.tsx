@@ -39,9 +39,10 @@ export function Palette() {
   const tight = useTightWindow()
   const iconsOnly = paletteLooks({ narrow, tight }, { compact, namesByHand, panelOpen }) === 'icons'
   // Down to icons because the window has no room for the names, and not because the person set it so.
-  const folded = tight && panelOpen && !compact && !namesByHand
+  // A window too narrow for two panels has no folding of its own: opened, the panel is with its names.
+  const folded = !narrow && tight && panelOpen && !compact && !namesByHand
   // With its names, because the person asked for them in a window that would fold them away.
-  const unfolded = tight && panelOpen && !compact && namesByHand
+  const unfolded = !narrow && tight && panelOpen && !compact && namesByHand
   const recent = useUi((state) => state.recent)
   const selected = useUi((state) => state.selected.nodes)
   const flow = useReactFlow()
@@ -90,11 +91,15 @@ export function Palette() {
     useUi.getState().noteUsed(type)
   }
 
-  // The button of the header. Where the window decides that the panel is a rail, it shows the names for this visit; where the
-  // person set it to icons and the window would keep it so once they were shown, both are changed. Otherwise it is the setting
-  // kept from one visit to the next, as it always was.
+  // The button of the header. In a window too narrow for two panels it is the rail itself, for the
+  // names there are not folded away by the window: pressing it changes the setting, kept from one
+  // visit to the next. Where the window decides that the panel is a rail, it shows the names for
+  // this visit; where the person set it to icons and the window would keep it so once they were
+  // shown, both are changed. Otherwise it is the setting kept from one visit to the next, as it
+  // always was.
   const pressHeader = () => {
     const ui = useUi.getState()
+    if (narrow) return ui.togglePaletteCompact()
     if (compact && tight && panelOpen) {
       ui.togglePaletteCompact()
       ui.setPaletteNamesByHand(true)

@@ -1292,7 +1292,12 @@ kbd {
 }
 
 .palette--compact .palette__bar {
+  /* Two controls stand one over the other in a column this narrow: side by side they squeeze, and
+     the one past the edge is cut off at the rail. */
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
+  gap: var(--space-4);
   padding: 0;
 }
 
