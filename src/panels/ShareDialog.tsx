@@ -17,7 +17,7 @@ import { Dialog } from './Dialog.tsx'
 import { NOTHING_ASKED, worksUntil } from './share.ts'
 import type { ShareActions, ShareSheet as Sheet, TeamPublish } from './share.ts'
 import { activeUrlOf, addChannel, emptyHooks, hooksFlow, loadTeamHooks, madeTeamSheet, publishTeamUpdate, reloadLatestTeam, removeChannel, stopActiveShare, testChannel, watchingOf, withAuth, COPIED_FOR } from './shareTeam.ts'
-import type { HooksOutcome, HooksOp, TeamReport } from './shareTeam.ts'
+import type { HooksOutcome, HooksOp, TeamReport, TeamHook } from './shareTeam.ts'
 
 /**
  * The sheet for sharing the open diagram as a link. Nothing is sent until a link is asked for. The
@@ -402,8 +402,8 @@ function ShareForm() {
   const diagram = useRef(useDiagrams.getState().id)
 
   const followHooks = useCallback(
-    (op: HooksOp, ask: () => Promise<HooksOutcome>, options?: { n?: number; sentUrl?: string }) => {
-      const at = op === 'load' ? hooks.beginLoad() : undefined
+    (op: HooksOp, ask: () => Promise<HooksOutcome>, options?: { n?: number; sentUrl?: string; block?: TeamHook[] }) => {
+      const at = op === 'load' ? hooks.beginLoad(options?.block ?? []) : undefined
       void ask().then((outcome) => {
         if (at !== undefined && !hooks.loadIsCurrent(at)) return
         setSheet((current) => (current.hooks ? { ...current, hooks: hooks.settle(current.hooks, op, outcome, options) } : current))
@@ -469,7 +469,7 @@ function ShareForm() {
       // The owner's channels are brought once, where the owner's block is shown. A teammate's copy shows none, and
       // with no sign-in nothing is asked of the service.
       if (restoredTeam && origin && firebaseAuth().available) {
-        followHooks('load', () => loadTeamHooks(origin.share))
+        followHooks('load', () => loadTeamHooks(origin.share), { block: [] })
       }
     })
     return () => {
@@ -568,7 +568,7 @@ function ShareForm() {
       }
       setSheet((sheet) => madeTeamSheet(sheet, published))
       // The channels block shows with the link: what channels it has is heard now, once.
-      followHooks('load', () => loadTeamHooks(id))
+      followHooks('load', () => loadTeamHooks(id), { block: [] })
       return
     }
     setSheet((sheet) => ({

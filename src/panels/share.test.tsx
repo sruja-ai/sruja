@@ -594,8 +594,8 @@ describe('the channels the owner tells', () => {
     expect(dialog).toMatch(/onClick=\{\(\) => actions\.testHook\(hook\.n\)\}/)
     expect(dialog).toMatch(/onClick=\{\(\) => actions\.removeHook\(hook\.n\)\}/)
     expect(dialog).toMatch(/onClick=\{actions\.addHook\}/)
-    expect(dialog).toMatch(/followHooks\('load', \(\) => loadTeamHooks\(origin\.share\)\)/)
-    expect(dialog).toMatch(/followHooks\('load', \(\) => loadTeamHooks\(id\)\)/)
+    expect(dialog).toMatch(/followHooks\('load', \(\) => loadTeamHooks\(origin\.share\), \{ block: \[\] \}\)/)
+    expect(dialog).toMatch(/followHooks\('load', \(\) => loadTeamHooks\(id\), \{ block: \[\] \}\)/)
     expect(dialog).toMatch(/followHooks\('add', \(\) => addChannel\(id, hooks\.url\), \{ sentUrl: hooks\.url \}\)/)
     expect(dialog).toMatch(/followHooks\('remove', \(\) => removeChannel\(id, n\), \{ n \}\)/)
     expect(dialog).toMatch(/followHooks\('test', \(\) => testChannel\(id, n\), \{ n \}\)/)
@@ -1229,7 +1229,7 @@ describe('the channel flow', () => {
   it('keeps a URL typed while the first load is on its way', async () => {
     const flow = hooksFlow()
     const load = deferred<HooksOutcome>()
-    const at = flow.beginLoad()
+    const at = flow.beginLoad([])
     const typed = { ...EMPTY, url: FIELD_URL }
 
     load.resolve({ ok: true, list: [HOOK] })
@@ -1242,7 +1242,7 @@ describe('the channel flow', () => {
 
   it('applies an add whenever it lands, even beside a load that started earlier', async () => {
     const flow = hooksFlow()
-    flow.beginLoad()
+    flow.beginLoad([])
     const adding = { ...EMPTY, adding: true }
 
     const settled = flow.settle(adding, 'add', { ok: true, hook: HOOK })
@@ -1287,11 +1287,40 @@ describe('the channel flow', () => {
     expect(settled.trouble).toBeNull()
   })
 
+  it('keeps an add that landed while a load was out, when that load answers last', async () => {
+    const flow = hooksFlow()
+    const load = deferred<HooksOutcome>()
+    // The load starts over an empty block.
+    const at = flow.beginLoad([])
+    // An add answers while the load is out; the block now holds channel 2.
+    const added = flow.settle({ ...EMPTY, url: FIELD_URL, adding: true }, 'add', { ok: true, hook: { ...HOOK, n: 2 } }, { sentUrl: FIELD_URL })
+    // The load answers last with what it read: channel 1.
+    load.resolve({ ok: true, list: [{ ...HOOK, n: 1 }] })
+    const settled = flow.settle(added, 'load', await load.promise)
+
+    expect(flow.loadIsCurrent(at)).toBe(true)
+    expect(settled.list.map((hook) => hook.n)).toEqual([1, 2])
+  })
+
+  it('does not resurrect a channel removed while a load was out', async () => {
+    const flow = hooksFlow()
+    const load = deferred<HooksOutcome>()
+    const at = flow.beginLoad([{ ...HOOK, n: 1 }, { ...HOOK, n: 3 }])
+    // Channel 3 is removed while the load is out.
+    const removed = flow.settle({ ...HOOKS, list: [{ ...HOOK, n: 1 }, { ...HOOK, n: 3 }] }, 'remove', { ok: true }, { n: 3 })
+    // The load answers last, from a read that still saw channel 3.
+    load.resolve({ ok: true, list: [{ ...HOOK, n: 1 }, { ...HOOK, n: 3 }] })
+    const settled = flow.settle(removed, 'load', await load.promise)
+
+    expect(flow.loadIsCurrent(at)).toBe(true)
+    expect(settled.list.map((hook) => hook.n)).toEqual([1])
+  })
+
   it('drops only a superseded load, so its list cannot stand over a later mutation', () => {
     const flow = hooksFlow()
-    const at = flow.beginLoad()
+    const at = flow.beginLoad([{ ...HOOK, n: 1 }])
 
-    flow.beginLoad()
+    flow.beginLoad([])
     expect(flow.loadIsCurrent(at)).toBe(false)
   })
 

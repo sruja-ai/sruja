@@ -8,6 +8,7 @@ import { compareDesigns, diffDesigns, landingBlockOf, otherPacksOf, summarizeCha
 import type { Landing } from '../io/compare.ts'
 import { addTeamHook, endTeamShare, fetchTeamHead, fetchTeamShare, fetchTeamVersion, listTeamHooks, listWatching, removeTeamHook, sendTeamShare, testTeamHook, whyNot } from '../io/share.ts'
 import type { TeamHook } from '../io/share.ts'
+export type { TeamHook }
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
 import { isBag as isRecord } from '../model/guards.ts'
@@ -239,16 +240,20 @@ export type HooksOutcome =
 export type HooksOp = 'load' | 'add' | 'test' | 'remove'
 
 /**
- * The state rules for the channels block, plus the numbering of its loads. Mutations apply whenever
- * their answer lands, so a slow success is never lost; only a superseded load is dropped, since the
- * list it read predates those mutations.
+ * The state rules for the channels block, plus the bookkeeping of its loads. Mutations apply whenever
+ * their answer lands, so a slow success is never lost. A load remembers the channels the block held
+ * when it started; when it answers, the fetched list is corrected by what changed since — additions
+ * kept, removals not resurrected. A load superseded by a newer one is dropped entirely.
  */
 export function hooksFlow() {
   let loads = 0
+  let loadBase: { at: number; held: ReadonlySet<number> } | null = null
   return {
-    /** Numbers a load. A later load makes this one stale. */
-    beginLoad(): number {
-      return ++loads
+    /** Starts a load over the channels the block holds now; a later load makes this one stale. */
+    beginLoad(list: readonly TeamHook[]): number {
+      loads += 1
+      loadBase = { at: loads, held: new Set(list.map((hook) => hook.n)) }
+      return loads
     },
     /** Whether the load numbered `at` is still the newest. */
     loadIsCurrent(at: number): boolean {
@@ -260,9 +265,17 @@ export function hooksFlow() {
      */
     settle(now: TeamHooks, op: HooksOp, outcome: HooksOutcome, options?: { n?: number; sentUrl?: string }): TeamHooks {
       switch (op) {
-        case 'load':
-          // A read keeps what the person has typed or held; it only brings the list and clears the error.
-          return outcome.ok ? { ...now, list: outcome.list ?? now.list, trouble: null } : { ...now, trouble: outcome.trouble }
+        case 'load': {
+          if (!outcome.ok) return { ...now, trouble: outcome.trouble }
+          // A read keeps what the person has typed or held; it brings the list, corrected by the
+          // mutations that landed while the read was out: additions kept, removals not resurrected.
+          const held = loadBase !== null && loadBase.at === loads ? loadBase.held : new Set<number>()
+          const added = now.list.filter((hook) => !held.has(hook.n))
+          const removed = [...held].filter((n) => !now.list.some((hook) => hook.n === n))
+          const fetched = (outcome.list ?? []).filter((hook) => !removed.includes(hook.n))
+          const merged = [...fetched, ...added.filter((hook) => !fetched.some((one) => one.n === hook.n))]
+          return { ...now, list: merged, trouble: null }
+        }
         case 'add':
           return outcome.ok && outcome.hook
             ? { ...now, list: [...now.list, outcome.hook], url: options?.sentUrl !== undefined && now.url === options.sentUrl ? '' : now.url, adding: false, trouble: null }
