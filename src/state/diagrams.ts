@@ -1015,6 +1015,13 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
     },
 
     setChildBlock: (childId, parentDiagramId, blockId) => {
+      // A diagram is never put beneath its own descendant: the way up would run in a circle, and no tree stands in one.
+      // Read on what is kept, before anything is written.
+      const kept = diagramsKept()
+      if (descendantIds(childId, kept).includes(parentDiagramId)) {
+        useUi.getState().toast('error', 'That would put a diagram inside itself, so it was not moved.')
+        return
+      }
       const saved = settled()
       const child = saved.diagrams.find((diagram) => diagram.id === childId)
       const parent = saved.diagrams.find((diagram) => diagram.id === parentDiagramId)

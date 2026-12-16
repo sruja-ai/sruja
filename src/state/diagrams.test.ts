@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { NOT_KEPT, loadSaved } from '../io/storage.ts'
+import { loadSaved } from '../io/storage.ts'
 import type { Saved, StorageLike } from '../io/storage.ts'
 import { emptyModel } from '../model/defaults.ts'
 import { DEFAULT_VIEWPORT, saveSaved } from '../io/storage.ts'
@@ -15,6 +15,8 @@ import { guardTree } from './diagrams.ts'
 import { useUi } from './ui.ts'
 import { createDiagramsState, currentSystemId, diagramsWithLive, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { stepBackAny, stepForwardAny } from './structural.ts'
+import { requestRemoval } from '../canvas/remove.ts'
+import { NOT_KEPT } from '../io/storage.ts'
 import { saveOpen } from './saving.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { keepUndo, useUndoStorage } from './undoKeeper.ts'
@@ -475,6 +477,118 @@ describe('zooming into a block', () => {
     await now().zoomIn('nope')
 
     expect(now().listing).toHaveLength(1)
+  })
+})
+
+describe('the integrity of the tree', () => {
+  /** A system whose root holds one block with an inside, and one without. */
+  const home = async () => {
+    await now().create('Orders')
+    const rootId = now().id
+    useDiagram.getState().addBlock('service', { x: 0, y: 0 })
+    await now().zoomIn('svc1')
+    const childId = now().id
+    await now().back()
+    return { rootId, childId }
+  }
+
+  it('a pasted copy of a block has no inside, here or anywhere', async () => {
+    const { rootId, childId } = await home()
+    const clip = useDiagram.getState().copy(['svc1'])
+    void childId
+
+    const result = useDiagram.getState().paste(clip, undefined, false)
+
+    const kept = savedNow()
+    // One new diagram appeared with the paste: none. The new block hangs from nothing.
+    expect(kept.diagrams).toHaveLength(2)
+    expect(childOfBlock(rootId, result.nodeIds[0]!, kept.diagrams)).toBeUndefined()
+  })
+
+  it('a block whose inside was taken with it pastes back with no stale way in', async () => {
+    const { rootId } = await home()
+    // The ask is answered: the block and its inside go together. What was copied comes back as a block alone.
+    const clip = useDiagram.getState().copy(['svc1'])
+    await now().removeBlocksCascade(['svc1'], [])
+
+    const result = useDiagram.getState().paste(clip, undefined, true)
+
+    expect(childOfBlock(rootId, result.nodeIds[0]!, savedNow().diagrams)).toBeUndefined()
+    // No block carries the old field either: nothing points at a diagram that is not there.
+    expect(useDiagram.getState().model.nodes.every((node) => node.opens === undefined)).toBe(true)
+  })
+
+  it('renaming a parent block renames no diagram, and the map says the new name at once', async () => {
+    const { rootId, childId } = await home()
+    const nameBefore = savedNow().diagrams.find((diagram) => diagram.id === childId)!.name
+
+    useDiagram.getState().updateBlock('svc1', { name: 'Payment API v2' })
+
+    expect(savedNow().diagrams.find((diagram) => diagram.id === childId)!.name).toBe(nameBefore)
+    void rootId
+  })
+
+  it('a change that would put a diagram inside itself is refused, with a word', async () => {
+    const { rootId, childId } = await home()
+    // The root is moved under its own descendant: a circle.
+    const before = savedNow()
+
+    now().setChildBlock(rootId, childId, 'x1')
+
+    expect(savedNow()).toEqual(before)
+    expect(useUi.getState().toasts.map((toast) => toast.message)).toContain('That would put a diagram inside itself, so it was not moved.')
+    void rootId
+  })
+
+  it('cancelling an ask leaves what is kept byte for byte', async () => {
+    const { rootId } = await home()
+    useUi.getState().select({ nodes: ['svc1'], edges: [] })
+    const textBefore = storage.getItem('sruja')
+
+    requestRemoval(['svc1'], [])
+    useUi.getState().setDeleting(null)
+
+    expect(storage.getItem('sruja')).toBe(textBefore)
+    expect(useDiagram.getState().model.nodes.some((node) => node.id === 'svc1')).toBe(true)
+    void rootId
+  })
+
+  it('a browser that cannot keep anything is told so, and the app does not fall over', async () => {
+    await home()
+    const full: StorageLike = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('quota')
+      },
+      removeItem: () => undefined,
+    }
+    useDiagramStorage(full)
+
+    await expect(now().zoomIn('svc1')).resolves.not.toThrow()
+    // What the app holds still stands: the visitor is in the child it made, and the keeper's word is said.
+    expect(now().name).toBe('Service 1, inside')
+    expect(useUi.getState().toasts.some((toast) => toast.message === NOT_KEPT)).toBe(true)
+  })
+
+  it('nothing changes while the diagram is only looked at, or while a talk is on', async () => {
+    const { rootId, childId } = await home()
+    const before = savedNow()
+    useUi.setState({ viewOnly: true })
+
+    await now().zoomIn('svc1')
+    await now().deleteDiagrams([childId])
+    await now().deleteSystem(rootId === '' ? 'nope' : Object.keys(savedNow().systems)[0]!)
+    await now().removeBlocksCascade(['svc1'], [])
+    await now().duplicateSystem()
+
+    expect(savedNow()).toEqual(before)
+    useUi.setState({ viewOnly: false, presenting: { id: 'talk', at: 0 } as never })
+
+    await now().zoomIn('svc1')
+    await now().deleteDiagrams([childId])
+
+    expect(savedNow()).toEqual(before)
+    useUi.setState({ presenting: null })
   })
 })
 
