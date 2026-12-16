@@ -1,5 +1,5 @@
 import { Bell, BellRing, Check, Copy, Download, Link } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { personCheck } from '../io/personCheck.ts'
 import type { PersonCheck as CheckApi } from '../io/personCheck.ts'
@@ -16,13 +16,12 @@ import { MyLinks } from './MyLinks.tsx'
 import { Dialog } from './Dialog.tsx'
 import { NOTHING_ASKED, worksUntil } from './share.ts'
 import type { ShareActions, ShareSheet as Sheet, TeamPublish } from './share.ts'
-import { activeUrlOf, addChannel, emptyHooks, loadTeamHooks, madeTeamSheet, publishTeamUpdate, reloadLatestTeam, removeChannel, settleAdded, settleFetched, settleRemoved, settleTested, stopActiveShare, testChannel, watchingOf, withAuth, COPIED_FOR } from './shareTeam.ts'
-import type { HooksOutcome, HooksSettle, TeamReport } from './shareTeam.ts'
+import { activeUrlOf, addChannel, emptyHooks, hooksFlow, loadTeamHooks, madeTeamSheet, publishTeamUpdate, reloadLatestTeam, removeChannel, stopActiveShare, testChannel, watchingOf, withAuth, COPIED_FOR } from './shareTeam.ts'
+import type { HooksOutcome, HooksOp, TeamReport } from './shareTeam.ts'
 
 /**
- * The sheet for giving the open diagram a link: one that anyone can open as a copy of their own. Nothing is sent
- * until a link is asked for, and what can be done with a link is said here, where the person is looking. The asks of
- * the share service live in shareTeam.ts; this file draws the sheet and turns each outcome into the next state.
+ * The sheet for sharing the open diagram as a link. Nothing is sent until a link is asked for. The
+ * service calls and the state behind the sheet live in shareTeam.ts; this file draws the sheet.
  */
 
 /** Whether the service asks for the proof of a person before it keeps a share. */
@@ -36,8 +35,8 @@ export function ShareDialog() {
 }
 
 /**
- * The sheet itself. Everything it shows is given to it, so it can be drawn in any state it can be in; the part that
- * asks the share service is above it. `children` is the check that a person is here, drawn where the service asks for it.
+ * The sheet itself: a pure view of the `Sheet` state, drawn in whatever state it is given. `children`
+ * is the proof-of-person check, rendered where the service requires one.
  */
 export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions: ShareActions; children?: ReactNode }) {
   const { link } = sheet
@@ -396,19 +395,22 @@ function ShareForm() {
   const [proof, setProof] = useState<string | null>(null)
   // Goes up by one each time a proof was used, so that the check is made again.
   const [proofTurns, setProofTurns] = useState(0)
-  // The asks about the channels are numbered as they begin, and only the newest one is followed: an answer that
-  // arrives after a newer ask began is out of date, whatever it says.
-  const hooksAsk = useRef(0)
-  const close = () => useUi.getState().setSharing(false)
+  // The channels policy: mutations apply whenever their answer lands, so a slow success is never lost;
+  // loads are numbered and a superseded load is dropped, since the list it read predates those mutations.
+  const hooks = useMemo(() => hooksFlow(), [])
+  const close = useCallback(() => useUi.getState().setSharing(false), [])
   const diagram = useRef(useDiagrams.getState().id)
 
-  const followHooks = (ask: () => Promise<HooksOutcome>, settle: HooksSettle) => {
-    const at = ++hooksAsk.current
-    void ask().then((outcome) => {
-      if (hooksAsk.current !== at) return
-      setSheet((current) => (current.hooks ? { ...current, hooks: settle(current.hooks, outcome) } : current))
-    })
-  }
+  const followHooks = useCallback(
+    (op: HooksOp, ask: () => Promise<HooksOutcome>, n?: number) => {
+      const at = op === 'load' ? hooks.beginLoad() : undefined
+      void ask().then((outcome) => {
+        if (at !== undefined && !hooks.loadIsCurrent(at)) return
+        setSheet((current) => (current.hooks ? { ...current, hooks: hooks.settle(current.hooks, op, outcome, n) } : current))
+      })
+    },
+    [hooks],
+  )
 
   useEffect(() => {
     let live = true
@@ -467,13 +469,13 @@ function ShareForm() {
       // The owner's channels are brought once, where the owner's block is shown. A teammate's copy shows none, and
       // with no sign-in nothing is asked of the service.
       if (restoredTeam && origin && firebaseAuth().available) {
-        followHooks(() => loadTeamHooks(origin.share), settleFetched)
+        followHooks('load', () => loadTeamHooks(origin.share))
       }
     })
     return () => {
       live = false
     }
-  }, [])
+  }, [followHooks])
 
   useEffect(() => {
     if (sheet.copying !== 'copied') return
@@ -566,7 +568,7 @@ function ShareForm() {
       }
       setSheet((sheet) => madeTeamSheet(sheet, published))
       // The channels block shows with the link: what channels it has is heard now, once.
-      followHooks(() => loadTeamHooks(id), settleFetched)
+      followHooks('load', () => loadTeamHooks(id))
       return
     }
     setSheet((sheet) => ({
@@ -576,8 +578,7 @@ function ShareForm() {
     }))
   }
 
-  // The publish flow says each step as it happens, and the sheet follows: only the fields it names change, so
-  // typing that lands while a publish is on its way is not wound back by the answer.
+  // The publish flow reports only the fields that changed, so typing during a publish is preserved.
   const onTeam: TeamReport = (change, trouble) => {
     setSheet((current) => (current.team ? { ...current, team: { ...current.team, ...change }, ...(trouble === undefined ? {} : { trouble }) } : current))
   }
@@ -634,18 +635,18 @@ function ShareForm() {
       const id = teamId.current
       const hooks = sheet.hooks
       if (hooks && id !== null) {
-        // The button is held and the last trouble cleared at once, so the press is felt while the ask is on its way.
+        // Hold the button and clear the last error while the request runs.
         setSheet((current) => (current.hooks ? { ...current, hooks: { ...current.hooks, adding: true, trouble: null } } : current))
-        followHooks(() => addChannel(id, hooks.url), settleAdded)
+        followHooks('add', () => addChannel(id, hooks.url))
       }
     },
     removeHook: (n) => {
       const id = teamId.current
-      if (sheet.hooks && id !== null) followHooks(() => removeChannel(id, n), settleRemoved)
+      if (sheet.hooks && id !== null) followHooks('remove', () => removeChannel(id, n), n)
     },
     testHook: (n) => {
       const id = teamId.current
-      if (sheet.hooks && id !== null) followHooks(() => testChannel(id, n), settleTested)
+      if (sheet.hooks && id !== null) followHooks('test', () => testChannel(id, n), n)
     },
     copy: () => void copy(),
     askToStop: () => setSheet((sheet) => ({ ...sheet, stopping: true, trouble: null })),
