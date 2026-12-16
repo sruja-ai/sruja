@@ -7,30 +7,31 @@
 import { SEAL_START, SEAL_WAY, shapedAsSeal } from './shareProtocol.ts'
 
 /**
- * A key as it stands in a link: thirty-two bytes, written with the sixty-four characters a link gives no meaning to.
- * What is handed about as a key is checked against this before any use is made of it.
+ * A share key as it appears in a link: 32 bytes in the 64 URL-safe characters. Any key taken from
+ * outside the app is checked against this before use.
  */
 export const KEY_AS_LINK = /^[A-Za-z0-9_-]{43}$/
 
 const KEY_LENGTH = 32
 
 export type Sealed = {
-  /** What is sent to the service: the way, the start, the sealed diagram and its proof. */
+  /** What is sent to the service: the scheme marker, the random start, the encrypted diagram and its proof. */
   bytes: Uint8Array<ArrayBuffer>
   /** The key, written so that it can stand in a link. */
   key: string
 }
 
-/** What came of opening a seal. `ok: false` says only that it did not open: with another key, or from changed or cut bytes. */
+/** The result of decryption: `ok: false` only means it did not open — a different key, or changed or truncated bytes. */
 export type Unsealed = { ok: true; plain: Uint8Array<ArrayBuffer> } | { ok: false }
 
 const randomBytes = (length: number): Uint8Array<ArrayBuffer> => crypto.getRandomValues(new Uint8Array(length))
 
 /**
- * Seals the bytes under a new key, or, where the key of an earlier seal is given, under that one: a link is kept while
- * what it opens changes. Either way the sealing starts differently each time, so two seals look unrelated.
+ * Encrypts the bytes under a new key, or under the key of an earlier call when one is given (so a
+ * link keeps working as its content changes). Every call uses a fresh random start, so two encryptions
+ * of the same bytes look unrelated.
  */
-export async function seal(plain: Uint8Array<ArrayBuffer>, key?: string): Promise<Sealed> {
+export async function encryptShare(plain: Uint8Array<ArrayBuffer>, key?: string): Promise<Sealed> {
   const raw = key === undefined ? randomBytes(KEY_LENGTH) : fromLink(key)
   // Only the app writes keys, and it checks one before handing it over, so this is a fault in the app and not in a link.
   if (!raw) throw new Error('The key given is not one this app wrote.')
@@ -43,7 +44,7 @@ export async function seal(plain: Uint8Array<ArrayBuffer>, key?: string): Promis
   return { bytes, key: asLink(raw) }
 }
 
-export async function unseal(bytes: Uint8Array<ArrayBuffer>, key: string): Promise<Unsealed> {
+export async function decryptShare(bytes: Uint8Array<ArrayBuffer>, key: string): Promise<Unsealed> {
   const raw = fromLink(key)
   if (!raw || raw.length !== KEY_LENGTH || !shapedAsSeal(bytes)) return { ok: false }
   try {
@@ -54,10 +55,10 @@ export async function unseal(bytes: Uint8Array<ArrayBuffer>, key: string): Promi
   }
 }
 
-/** Random bytes as text that can stand in a link: the name of a share, or the word that changes it. */
+/** Random bytes as URL-safe text: a share id, or the edit word that authorizes replacing a share. */
 export const freshLinkText = (length: number): string => asLink(randomBytes(length))
 
-/** The same bytes as a key for one of the two things a key can do. A browser keeps a key to what it was made for. */
+/** Those bytes as a web-crypto key for one of the two purposes; the browser keeps each key to its purpose. */
 const aes = (raw: Uint8Array<ArrayBuffer>, use: 'encrypt' | 'decrypt'): Promise<CryptoKey> =>
   crypto.subtle.importKey('raw', raw, 'AES-GCM', false, [use])
 

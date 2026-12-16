@@ -163,8 +163,8 @@ function MoreRows() {
       if (!firebaseAuth().available || firebaseAuth().current() === null) return
       const token = await firebaseAuth().idToken()
       if (!token || !live) return
-      const heard = await listWatching(token)
-      if (live && heard.ok) setUnseen(unseenCount(heard.value))
+      const watched = await listWatching(token)
+      if (live && watched.ok) setUnseen(unseenCount(watched.value))
     })()
     return () => {
       live = false

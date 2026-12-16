@@ -105,27 +105,20 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   // answers only for a team link, and a bare get — no token — gets the answer a name nothing was kept under gets,
   // so the path gives nothing away to someone with no sign-in at all.
   if (request.method === 'GET' && sub === 'head') {
-    if (!record || record.mode !== 'team') return reply(404, allowed, { error: 'none' })
-    // TTL can take a day to run, so an expired team link is refused here as well.
-    if (gone) return reply(404, allowed, { error: 'none' })
-    const who = await signInForTeam(request, env, now())
-    if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
-    if (who.hd !== record.teamDomain) return reply(403, allowed, { error: 'team' })
+    const access = await admitTeammate(request, env, record, gone, now(), allowed)
+    if (access instanceof Response) return access
     return reply(200, allowed, {
-      version: record.version ?? 1,
-      publishedAt: record.publishedAt?.toISOString() ?? '',
-      note: record.note ?? '',
-      ...(record.landing !== undefined ? { landing: record.landing } : {}),
+      version: access.record.version ?? 1,
+      publishedAt: access.record.publishedAt?.toISOString() ?? '',
+      note: access.record.note ?? '',
+      ...(access.record.landing !== undefined ? { landing: access.record.landing } : {}),
     })
   }
 
   // The whole history of a team link: when each version was published, by whom, and what it said — never a diagram body.
   if (request.method === 'GET' && sub === 'versions') {
-    if (!record || record.mode !== 'team') return reply(404, allowed, { error: 'none' })
-    if (gone) return reply(404, allowed, { error: 'none' })
-    const who = await signInForTeam(request, env, now())
-    if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
-    if (who.hd !== record.teamDomain) return reply(403, allowed, { error: 'team' })
+    const access = await admitTeammate(request, env, record, gone, now(), allowed)
+    if (access instanceof Response) return access
     const history = await env.RECORDS!.versions(name)
     return reply(200, allowed, {
       versions: history.map((version) => ({
@@ -141,27 +134,25 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
 
   // One version as it was published. A number that was never kept is a version that is not there, like the link itself.
   if (request.method === 'GET' && old !== null) {
-    if (!record || record.mode !== 'team') return reply(404, allowed, { error: 'none' })
-    if (gone) return reply(404, allowed, { error: 'none' })
-    const who = await signInForTeam(request, env, now())
-    if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
-    if (who.hd !== record.teamDomain) return reply(403, allowed, { error: 'team' })
-    const one = (await env.RECORDS!.versions(name)).find((version) => version.n === old)
-    if (!one) return reply(404, allowed, { error: 'none' })
+    const access = await admitTeammate(request, env, record, gone, now(), allowed)
+    if (access instanceof Response) return access
+    const published = (await env.RECORDS!.versions(name)).find((version) => version.n === old)
+    // A version number the service never stored is answered as missing, like the link itself.
+    if (!published) return reply(404, allowed, { error: 'none' })
     let diagram: unknown = null
     try {
-      diagram = JSON.parse(one.diagramJson)
+      diagram = JSON.parse(published.diagramJson)
     } catch {
       return reply(503, allowed, { error: 'unknown' })
     }
     return reply(200, allowed, {
       diagram,
-      version: one.n,
-      note: one.note,
-      publishedAt: one.publishedAt.toISOString(),
-      publishedBy: one.publishedBy,
-      summary: one.summary,
-      ...(one.landing !== undefined ? { landing: one.landing } : {}),
+      version: published.n,
+      note: published.note,
+      publishedAt: published.publishedAt.toISOString(),
+      publishedBy: published.publishedBy,
+      summary: published.summary,
+      ...(published.landing !== undefined ? { landing: published.landing } : {}),
     })
   }
 
@@ -169,16 +160,13 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   // answers the read routes above give: a link that is not there or has run its time, a sign-in that is not one,
   // and a Workspace that is not the link's.
   if (sub === 'watch' && (request.method === 'PUT' || request.method === 'DELETE')) {
-    if (!record || record.mode !== 'team') return reply(404, allowed, { error: 'none' })
-    // TTL can take a day to run, so an expired team link is refused here as well.
-    if (gone) return reply(404, allowed, { error: 'none' })
-    const who = await signInForTeam(request, env, now())
-    if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
-    if (who.hd !== record.teamDomain) return reply(403, allowed, { error: 'team' })
+    const access = await admitTeammate(request, env, record, gone, now(), allowed)
+    if (access instanceof Response) return access
+    const { who } = access
     if (request.method === 'PUT') {
       // A watcher starts out having seen the version there is now, and their doc carries the expiry the link has
       // at this moment, so it goes when the link goes; watching again picks up the link's newer life.
-      await env.RECORDS!.watch(name, { uid: who.uid, email: who.email ?? '', since: new Date(now()), lastSeenVersion: record.version ?? 1, expiresAt: record.expiresAt })
+      await env.RECORDS!.watch(name, { uid: who.uid, email: who.email ?? '', since: new Date(now()), lastSeenVersion: access.record.version ?? 1, expiresAt: access.record.expiresAt })
       return reply(200, allowed, { watching: true })
     }
     await env.RECORDS!.unwatch(name, who.uid)
@@ -189,40 +177,38 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   // webhook. The same three answers the team routes above give, and then ownership, with the word the owner paths
   // use. Every answer names a channel by its number, its host and its last four characters; the url never leaves.
   if (sub === 'hooks' || hookN !== null) {
-    if (!record || record.mode !== 'team') return reply(404, allowed, { error: 'none' })
-    // TTL can take a day to run, so an expired team link is refused here as well.
-    if (gone) return reply(404, allowed, { error: 'none' })
-    const who = await signInForTeam(request, env, now())
-    if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
-    if (who.hd !== record.teamDomain) return reply(403, allowed, { error: 'team' })
-    if (who.uid !== record.ownerUid) return reply(403, allowed, { error: 'word' })
+    const access = await admitTeammate(request, env, record, gone, now(), allowed)
+    if (access instanceof Response) return access
+    const { record: link, who } = access
+    // Only the owner may manage channels; teammates may only watch.
+    if (who.uid !== link.ownerUid) return reply(403, allowed, { error: 'word' })
     const records = env.RECORDS!
 
     if (sub === 'hooks' && request.method === 'PUT') {
       // A webhook url is a line or two; anything longer is not one.
-      const read = await readToLimit(request, 2048)
-      if (!read.ok) return reply(400, allowed, { error: 'word' })
+      const body = await readToLimit(request, 2048)
+      if (!body.ok) return reply(400, allowed, { error: 'word' })
       let url = ''
       try {
-        url = String((JSON.parse(new TextDecoder().decode(read.bytes)) as { url?: unknown }).url ?? '')
+        url = String((JSON.parse(new TextDecoder().decode(body.bytes)) as { url?: unknown }).url ?? '')
       } catch {
         return reply(400, allowed, { error: 'word' })
       }
       // The host is checked before anything is kept or asked of it: a channel is one that was named, or it is not.
       if (!hookHostOk(url)) return reply(400, allowed, { error: 'word' })
-      const had = await records.hooks(name)
-      if (had.length >= HOOK_LIMIT) return reply(400, allowed, { error: 'hooks' })
-      const n = had.reduce((top, one) => Math.max(top, one.n), 0) + 1
+      const told = await records.hooks(name)
+      if (told.length >= HOOK_LIMIT) return reply(400, allowed, { error: 'hooks' })
+      const n = told.reduce((top, one) => Math.max(top, one.n), 0) + 1
       // The channel doc carries the expiry the link has at this moment, so a stopped link leaves no channel behind
       // for the TTL policy to trip over later.
-      await records.putHook(name, { n, url, failures: 0, disabled: false, createdAt: new Date(now()), expiresAt: record.expiresAt })
-      return reply(201, allowed, { n, host: partsOf(url).host, last4: url.slice(-4) })
+      await records.putHook(name, { n, url, failures: 0, disabled: false, createdAt: new Date(now()), expiresAt: link.expiresAt })
+      return reply(201, allowed, { n, host: hostOf(url), last4: url.slice(-4) })
     }
 
     if (sub === 'hooks' && request.method === 'GET') {
       const kept = await records.hooks(name)
       return reply(200, allowed, {
-        hooks: kept.map((one) => ({ n: one.n, host: partsOf(one.url).host, last4: one.url.slice(-4), failures: one.failures, disabled: one.disabled })),
+        hooks: kept.map((one) => ({ n: one.n, host: hostOf(one.url), last4: one.url.slice(-4), failures: one.failures, disabled: one.disabled })),
       })
     }
 
@@ -238,7 +224,7 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
       const kept = (await records.hooks(name)).find((one) => one.n === hookN)
       if (!kept) return reply(404, allowed, { error: 'none' })
       const told = env.NOTIFY
-        ? await env.NOTIFY.post(kept.url, `Test from Sruja. Updates to ${record.title} will be told here.`).catch(() => false)
+        ? await env.NOTIFY.post(kept.url, `Test from Sruja. Updates to ${link.title} will be told here.`).catch(() => false)
         : false
       return told ? reply(200, allowed, { sent: true }) : reply(502, allowed, { error: 'hook' })
     }
@@ -249,29 +235,26 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   if (sub !== undefined || old !== null || hookN !== null) return reply(404, allowed, { error: 'unknown' })
 
   if (request.method === 'GET' && isTeam && record) {
-    // TTL can take a day to run, so an expired team link is refused here as well.
-    if (gone) return reply(404, allowed, { error: 'none' })
     // A team link is not sealed: the server can read it. Still only the maker's Workspace, with a fresh sign-in.
-    const who = await signInForTeam(request, env, now())
-    if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
-    if (who.hd !== record.teamDomain) return reply(403, allowed, { error: 'team' })
+    const access = await admitTeammate(request, env, record, gone, now(), allowed)
+    if (access instanceof Response) return access
     let diagram: unknown = null
     try {
-      diagram = JSON.parse(record.diagramJson ?? 'null')
+      diagram = JSON.parse(access.record.diagramJson ?? 'null')
     } catch {
       return reply(503, allowed, { error: 'unknown' })
     }
     // Opening the link counts the newest version as seen. The store says nothing for someone who does not watch it.
-    await env.RECORDS!.setLastSeen(name, who.uid, record.version ?? 1)
+    await env.RECORDS!.setLastSeen(name, access.who.uid, access.record.version ?? 1)
     return reply(200, allowed, {
       diagram,
-      expiresAt: record.expiresAt.toISOString(),
+      expiresAt: access.record.expiresAt.toISOString(),
       mode: 'team',
-      title: record.title,
-      version: record.version ?? 1,
-      publishedAt: record.publishedAt?.toISOString(),
-      note: record.note,
-      summary: record.summary,
+      title: access.record.title,
+      version: access.record.version ?? 1,
+      publishedAt: access.record.publishedAt?.toISOString(),
+      note: access.record.note,
+      summary: access.record.summary,
     })
   }
 
@@ -316,10 +299,8 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
 
   if (request.method === 'DELETE') {
     if (isTeam && record) {
-      if (gone) return reply(404, allowed, { error: 'none' })
-      const who = await signInForTeam(request, env, now())
-      if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
-      if (who.uid !== record.ownerUid) return reply(403, allowed, { error: 'word' })
+      const access = await admitOwner(request, env, record, gone, now(), allowed)
+      if (access instanceof Response) return access
       // Stopping takes the version history with the link.
       await env.RECORDS!.deleteTeam(name)
       return reply(204, allowed)
@@ -356,14 +337,14 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
     }
   }
 
-  const read = await readToLimit(request)
-  if (!read.ok) return reply(read.reason === 'size' ? 413 : 400, allowed, { error: read.reason })
+  const payload = await readToLimit(request)
+  if (!payload.ok) return reply(payload.reason === 'size' ? 413 : 400, allowed, { error: payload.reason })
   // So the service is a store of sealed diagrams, and of nothing else.
-  const bytes = read.bytes
+  const bytes = payload.bytes
   if (!shapedAsSeal(bytes)) return reply(400, allowed, { error: 'shape' })
 
-  const made = now()
-  const expiresAt = new Date(made + daysIn(env) * DAY).toISOString()
+  const madeAt = now()
+  const expiresAt = new Date(madeAt + daysIn(env) * DAY).toISOString()
   // A replace keeps what this request does not send, so the owner and the word survive a plain word-only update.
   const nextEdit = fingerprint ?? kept?.customMetadata.edit ?? ''
   const nextOwner = owner ?? (signed ? signed.uid : undefined)
@@ -374,7 +355,7 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
     customMetadata: {
       edit: nextEdit,
       ...(nextOwner ? { owner: nextOwner } : {}),
-      made: new Date(made).toISOString(),
+      made: new Date(madeAt).toISOString(),
       expires: expiresAt,
     },
     httpMetadata: { contentType: 'application/octet-stream' },
@@ -431,11 +412,11 @@ export function hookHostOk(url: string): boolean {
 }
 
 /** The host of a webhook url, the whole of what any answer says of one beside the last four characters. */
-function partsOf(url: string): { host: string } {
+function hostOf(url: string): string {
   try {
-    return { host: new URL(url).hostname }
+    return new URL(url).hostname
   } catch {
-    return { host: '' }
+    return ''
   }
 }
 
@@ -602,23 +583,23 @@ async function putTeam(
     }
   }
 
-  const read = await readToLimit(request)
-  if (!read.ok) return reply(read.reason === 'size' ? 413 : 400, allowed, { error: read.reason })
-  if (read.bytes.byteLength > SHARE_MAX_BYTES) return reply(413, allowed, { error: 'size' })
+  const payload = await readToLimit(request)
+  if (!payload.ok) return reply(payload.reason === 'size' ? 413 : 400, allowed, { error: payload.reason })
+  if (payload.bytes.byteLength > SHARE_MAX_BYTES) return reply(413, allowed, { error: 'size' })
 
   let body: { title?: string; days?: number; diagram?: unknown; note?: string; summary?: string; landing?: unknown } = {}
   try {
-    body = JSON.parse(new TextDecoder().decode(read.bytes)) as typeof body
+    body = JSON.parse(new TextDecoder().decode(payload.bytes)) as typeof body
   } catch {
     return reply(400, allowed, { error: 'word' })
   }
   const diagramJson = JSON.stringify(body.diagram ?? null)
   if (diagramJson.length > SHARE_MAX_BYTES) return reply(413, allowed, { error: 'size' })
 
-  const asked = body.days === 30 || body.days === 90 || body.days === 365 ? body.days : null
-  const days = asked ?? existing?.days ?? 90
-  const made = at
-  const expiresAt = new Date(made + days * DAY)
+  const wanted = body.days === 30 || body.days === 90 || body.days === 365 ? body.days : null
+  const days = wanted ?? existing?.days ?? 90
+  const madeAt = at
+  const expiresAt = new Date(madeAt + days * DAY)
   // Every successful put is a publish: the link keeps the newest version's number, and the history keeps its body.
   // The version this publish stands on is what the link carries now — a link made before versions were kept counts
   // as its first — and nothing at all for a first make.
@@ -631,7 +612,7 @@ async function putTeam(
   const summary = String(body.summary ?? '')
   // A first make keeps no landing; updates keep a validated landing when one is sent.
   const landing = existing ? landingOf(body.landing) : undefined
-  const publishedAt = new Date(made)
+  const publishedAt = new Date(madeAt)
   // A title left empty by an update — a reopened sheet can send none of its own — keeps the one the link already
   // carries, rather than wiping it; a first make has nothing to keep and takes what was sent.
   const sent = String(body.title ?? '').slice(0, 200)
@@ -659,8 +640,8 @@ async function putTeam(
       summary,
       ...(landing !== undefined ? { landing } : {}),
       publishedAt,
-      createdAt: existing?.createdAt ?? new Date(made),
-      updatedAt: new Date(made),
+      createdAt: existing?.createdAt ?? new Date(madeAt),
+      updatedAt: new Date(madeAt),
       expiresAt,
       publishedBy: who.email ?? '',
     },
@@ -675,11 +656,11 @@ async function putTeam(
     await env.RECORDS.watch(name, { uid: who.uid, email: who.email ?? '', since: publishedAt, lastSeenVersion: version, expiresAt })
   }
   await env.RECORDS.setLastSeen(name, who.uid, version)
-  const back = reply(existing ? 200 : 201, allowed, { id: name, expiresAt: expiresAt.toISOString(), mode: 'team', version })
+  const answer = reply(existing ? 200 : 201, allowed, { id: name, expiresAt: expiresAt.toISOString(), mode: 'team', version })
   // The channels are told of a real update only, after the reply is built and in a promise nothing waits for: a slow
   // or dead webhook never holds the save. A first make tells nobody — a channel is wired to a link that is there.
   if (existing) void notifyHooks(env, name, { title, version, by: who.email ?? '', note, summary, landing })
-  return back
+  return answer
 }
 
 /**
@@ -688,14 +669,14 @@ async function putTeam(
  * until the owner looks at it; one that answers is counted as hearing from the start again. Never rejects: the caller
  * let this promise go, and one that nobody holds must not take the instance down.
  */
-async function notifyHooks(env: Env, name: string, said: { title: string; version: number; by: string; note: string; summary: string; landing?: Landing }): Promise<void> {
+async function notifyHooks(env: Env, name: string, notice: { title: string; version: number; by: string; note: string; summary: string; landing?: Landing }): Promise<void> {
   try {
     const records = env.RECORDS
     if (!records || !env.NOTIFY) return
-    const link = noticeLink(env.APP_ORIGIN ?? 'https://sruja.ai', name, said.landing)
+    const link = noticeLink(env.APP_ORIGIN ?? 'https://sruja.ai', name, notice.landing)
     for (const hook of await records.hooks(name)) {
       if (hook.disabled) continue
-      const ok = await env.NOTIFY.post(hook.url, hookMessage({ ...said, link })).catch(() => false)
+      const ok = await env.NOTIFY.post(hook.url, hookMessage({ ...notice, link })).catch(() => false)
       const failures = ok ? 0 : hook.failures + 1
       // The counting is written back only where the channel is still there: one removed while the post was on its
       // way must not be brought back, url and all. Gone stays gone, and the next link reads no channel.
@@ -716,14 +697,14 @@ export type WatchingRow = { id: string; title: string; latestVersion: number; la
  */
 export async function watchingList(records: ShareStore, uid: string, at: number): Promise<WatchingRow[]> {
   const rows: WatchingRow[] = []
-  for (const one of await records.watchingFor(uid)) {
-    const record = await records.get(one.id)
+  for (const watch of await records.watchingFor(uid)) {
+    const record = await records.get(watch.id)
     if (!record || record.mode !== 'team' || record.expiresAt.getTime() <= at) continue
     rows.push({
-      id: one.id,
+      id: watch.id,
       title: record.title,
       latestVersion: record.version ?? 1,
-      lastSeenVersion: one.watcher.lastSeenVersion,
+      lastSeenVersion: watch.watcher.lastSeenVersion,
       ...(record.note ? { note: record.note } : {}),
       summary: record.summary ?? '',
       publishedAt: record.publishedAt?.toISOString() ?? '',
@@ -732,6 +713,34 @@ export async function watchingList(records: ShareStore, uid: string, at: number)
   }
   // ISO times read in order as text, so the newest publish comes first.
   return rows.sort((a, b) => (a.publishedAt > b.publishedAt ? -1 : a.publishedAt < b.publishedAt ? 1 : 0))
+}
+
+
+/** Who a team route admits, with the record it was admitted to, or the answer to give instead. */
+type TeamAccess = { record: ShareRecord; who: TeamWho } | Response
+
+/**
+ * Checks what every team route requires before its own work: the link exists and has not expired (the
+ * store TTL can lag by up to a day), the sign-in is valid and fresh, and the caller's Workspace matches
+ * the link's. Returns the admitted record and caller, or the response to send.
+ */
+async function admitTeammate(request: Request, env: Env, record: ShareRecord | null, expired: boolean, at: number, allowed: Allowed): Promise<TeamAccess> {
+  if (!record || record.mode !== 'team') return reply(404, allowed, { error: 'none' })
+  if (expired) return reply(404, allowed, { error: 'none' })
+  const who = await signInForTeam(request, env, at)
+  if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
+  if (who.hd !== record.teamDomain) return reply(403, allowed, { error: 'team' })
+  return { record, who }
+}
+
+/** Like `admitTeammate`, but requires the caller to be the link's owner. */
+async function admitOwner(request: Request, env: Env, record: ShareRecord | null, expired: boolean, at: number, allowed: Allowed): Promise<TeamAccess> {
+  if (!record) return reply(404, allowed, { error: 'none' })
+  if (expired) return reply(404, allowed, { error: 'none' })
+  const who = await signInForTeam(request, env, at)
+  if (who === 'refused' || who === null) return reply(401, allowed, { error: 'word' })
+  if (who.uid !== record.ownerUid) return reply(403, allowed, { error: 'word' })
+  return { record, who }
 }
 
 /** The word as it is kept: its digest, which cannot be read back into the word. */

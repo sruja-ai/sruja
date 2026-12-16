@@ -1,0 +1,841 @@
+/* What the canvas draws: the React Flow chrome, the legend, blocks, groups, layer bands, notes, and the links between them. */
+
+/* The drawing surface, the blocks on it, and the links between them. */
+
+.canvas {
+  position: relative;
+  height: 100%;
+  /* Its width is what decides how much of the canvas furniture fits. */
+  container-type: inline-size;
+  background: var(--canvas);
+}
+
+/* The outline that appears while a block is being dragged from the palette. */
+.canvas.is-dropping::after {
+  content: '';
+  position: absolute;
+  inset: var(--space-10);
+  border: 1.5px dashed var(--accent);
+  border-radius: var(--radius-l);
+  background: var(--accent-soft);
+  opacity: 0.45;
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* ---------- React Flow chrome, following the tokens ---------- */
+
+.react-flow {
+  font-family: inherit;
+  --xy-background-color-default: transparent;
+  --xy-edge-stroke-default: var(--link);
+  --xy-edge-stroke-selected-default: var(--accent);
+  --xy-edge-stroke-width-default: var(--link-width);
+  --xy-connectionline-stroke-default: var(--accent);
+  --xy-selection-background-color-default: color-mix(in srgb, var(--accent) 10%, transparent);
+  --xy-selection-border-default: var(--accent);
+  --xy-attribution-background-color-default: transparent;
+  --xy-minimap-background-color-default: var(--panel);
+  --xy-minimap-mask-background-color-default: var(--canvas);
+  --xy-minimap-mask-stroke-color-default: transparent;
+  --xy-controls-button-background-color-default: transparent;
+  --xy-controls-button-background-color-hover-default: var(--panel-quiet);
+  --xy-controls-button-border-color-default: transparent;
+  --xy-controls-button-color-default: var(--ink-700);
+  --xy-controls-button-color-hover-default: var(--ink-900);
+  --xy-controls-box-shadow-default: var(--shadow-m);
+  --xy-handle-background-color-default: var(--accent);
+  --xy-handle-border-color-default: var(--panel);
+}
+
+.react-flow__attribution {
+  padding: var(--space-4) var(--space-8);
+  font-size: var(--text-xs);
+  color: var(--ink-500);
+  background: transparent;
+}
+
+.react-flow__attribution a {
+  color: inherit;
+}
+
+/* The zoom controls are drawn like the tool dock at the other end of the canvas: the same panel, with the same buttons in it. */
+.react-flow__controls {
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--panel);
+}
+
+.react-flow__controls-button {
+  width: var(--control-l);
+  height: var(--control-l);
+  padding: var(--space-8);
+  border-radius: var(--radius-s);
+}
+
+.react-flow__controls-button svg {
+  max-width: var(--space-16);
+  max-height: var(--space-16);
+}
+
+.react-flow__minimap {
+  border-radius: var(--radius-m);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-m);
+  overflow: hidden;
+  opacity: 0.92;
+}
+
+/* Raised a little so it does not cover React Flow's credit in the corner. */
+.canvas__minimap {
+  width: 152px;
+  height: 104px;
+  margin-bottom: var(--space-24);
+}
+
+/* When the canvas is narrow, the small map would sit on top of the blocks at the bottom. */
+@container (width < 560px) {
+  .react-flow__minimap {
+    display: none;
+  }
+}
+
+/* ---------- Legend ---------- */
+
+/* The key to the diagram when it is asked for from the status bar: at the foot of the canvas, beside the zoom controls. A fit leaves room for it. */
+.legend {
+  position: absolute;
+  /* Past the buttons for the zoom, with as much air again on the far side of them as on the near. */
+  left: calc(var(--space-16) + var(--control-l) + var(--space-8) + var(--space-16));
+  bottom: var(--space-16);
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  max-width: min(340px, calc(100% - 280px));
+  max-height: 45%;
+  overflow-y: auto;
+  padding: var(--space-10) var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--panel);
+  box-shadow: var(--shadow-m);
+  font-size: var(--text-s);
+  color: var(--ink-700);
+}
+
+/* In a presentation it keeps the foot of the canvas, on the left of the caption bar, and stays within the room already left along the bottom. */
+.canvas--presenting .legend {
+  left: var(--space-20);
+  bottom: var(--space-20);
+  max-width: min(300px, 40vw);
+  max-height: 224px;
+}
+
+.legend__part {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.legend__title {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-500);
+}
+
+.legend__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-14);
+}
+
+.legend__item {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--space-20);
+  line-height: var(--leading-tight);
+}
+
+.legend__sample {
+  /* The colour of what it stands for, set on it. A type no pack defines is grey. */
+  --sample: var(--ink-300);
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--space-20);
+  height: var(--space-20);
+  margin-right: var(--space-8);
+}
+
+.legend__swatch {
+  border-radius: var(--radius-s);
+  background: color-mix(in srgb, var(--sample) 13%, transparent);
+  color: var(--sample);
+}
+
+.legend__line {
+  height: 0;
+  border-top: 2px solid var(--link);
+}
+
+.legend__line--dashed {
+  border-top-style: dashed;
+}
+
+/* A group, as its kind is drawn: a network and a group are dashed, a zone dotted. */
+.legend__frame {
+  width: var(--space-24);
+  height: var(--space-14);
+  border: 1.5px solid var(--sample);
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--sample) 8%, transparent);
+}
+
+.legend__frame--dotted {
+  border-style: dotted;
+}
+
+.legend__frame--dashed {
+  border-style: dashed;
+}
+
+.legend__mark {
+  color: var(--accent);
+}
+
+/* The resize handles and border around a selected block. */
+.block__resize-handle.react-flow__resize-control.handle {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  background: var(--panel);
+}
+
+.block__resize-line.react-flow__resize-control.line {
+  border-color: var(--accent);
+  border-width: 1px;
+}
+
+/* ---------- Blocks ---------- */
+
+.block {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  border-radius: var(--radius-m);
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-s);
+  color: var(--ink-900);
+  transition:
+    box-shadow var(--dur) var(--ease),
+    border-color var(--dur) var(--ease);
+}
+
+.react-flow__node:hover .block {
+  border-color: var(--ink-300);
+  box-shadow: var(--shadow-m);
+}
+
+.react-flow__node.selected .block {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 3px var(--accent-ring),
+    var(--shadow-m);
+}
+
+.react-flow__node.dragging .block {
+  cursor: grabbing;
+  box-shadow: var(--shadow-l);
+}
+
+/* A block that is a likely target while a link is being drawn. */
+.block:has(.block__target.connectingto) {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 3px var(--accent-ring),
+    var(--shadow-m);
+}
+
+.block--external {
+  border-style: dashed;
+}
+
+.block--unknown {
+  border-style: dashed;
+  border-color: var(--ink-400);
+}
+
+/* Sitting on top of something else, so part of this block is hidden. The warning line stays when
+   the block is selected, on top of the ring that says so. */
+.react-flow__node.is-overlapping .block {
+  border-color: var(--warn);
+  border-style: dashed;
+}
+
+.react-flow__node.is-overlapping:not(.selected) .block {
+  box-shadow:
+    0 0 0 3px var(--warn-soft),
+    var(--shadow-m);
+}
+
+.block__icon {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-s);
+  background: color-mix(in srgb, var(--block) 13%, transparent);
+  color: var(--block);
+}
+
+.block__text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+/* The words are broken into lines before they are drawn, each as wide as the block has room for,
+   so a block is never cut short. Should the font be wider than the lines allowed for, a line that
+   does not fit is wrapped again by the browser, and the block is made taller for it. */
+.block__line {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.block__name {
+  font-size: var(--text-block);
+  font-weight: var(--weight-semibold);
+  line-height: 17px;
+}
+
+.block__summary {
+  font-size: var(--text-block-summary);
+  font-weight: var(--weight-medium);
+  line-height: 15px;
+  color: var(--ink-500);
+}
+
+.block__rename {
+  width: 100%;
+  padding: 0 4px;
+  margin-left: -4px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-xs);
+  background: var(--panel);
+  font-size: var(--text-block);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  outline: none;
+}
+
+/* How many open questions there are about this block. */
+.block__badge {
+  position: absolute;
+  top: -9px;
+  right: -9px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--leading-none);
+  box-shadow: 0 0 0 2px var(--canvas);
+  animation: block-badge-in var(--dur) var(--ease);
+}
+
+/* The count is a button: pressed, it opens the review at its questions. */
+button.block__badge {
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+/* A block whose type no active pack defines carries a warning at the other corner. */
+.block__badge--unknown {
+  right: auto;
+  left: -9px;
+  min-width: 20px;
+  color: var(--on-warn);
+  background: var(--warn);
+}
+
+.block__badge.is-high {
+  background: var(--high);
+  color: var(--on-high);
+}
+
+.block__badge.is-warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+  box-shadow:
+    0 0 0 2px var(--canvas),
+    inset 0 0 0 1px color-mix(in srgb, var(--warn) 35%, transparent);
+}
+
+.block__badge.is-info {
+  background: var(--info-soft);
+  color: var(--info);
+  box-shadow:
+    0 0 0 2px var(--canvas),
+    inset 0 0 0 1px color-mix(in srgb, var(--info) 35%, transparent);
+}
+
+@keyframes block-badge-in {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+
+/* The dot on the right edge that a link is dragged from. */
+.block__connect.react-flow__handle {
+  top: 50%;
+  right: -7px;
+  width: 13px;
+  height: 13px;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  background: var(--panel);
+  transform: translateY(-50%);
+  opacity: 0;
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+
+.block:hover .block__connect,
+.group:hover .block__connect,
+.react-flow__node.selected .block__connect {
+  opacity: 1;
+}
+
+.block__connect.react-flow__handle:hover {
+  transform: translateY(-50%) scale(1.3);
+}
+
+/* The whole block accepts a link. It is invisible and sits under the content. */
+.block__target.react-flow__handle {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  border-radius: var(--radius-m);
+  background: transparent;
+  transform: none;
+  opacity: 0;
+}
+
+/* ---------- Groups ---------- */
+
+/* The canvas library styles its own built-in "group" node under the same class name. Ours is drawn
+   entirely by `.group`, so that is taken away, hover and selection included. */
+.canvas .react-flow__node-group,
+.canvas .react-flow__node-group:hover,
+.canvas .react-flow__node-group.selected {
+  width: auto;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font-size: inherit;
+  text-align: inherit;
+}
+
+/* A tinted frame that holds other blocks. Its colour comes from its kind. */
+.group {
+  --group: var(--group-generic);
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-l);
+  background: color-mix(in srgb, var(--group) 7%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--group) 55%, transparent);
+  color: var(--group);
+  cursor: grab;
+  transition:
+    background-color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+
+/* The kind sets the colour, and the line: a network is dashed, a zone dotted. A region and a project keep a whole line. */
+.group--region {
+  --group: var(--group-region);
+}
+
+.group--zone {
+  --group: var(--group-zone);
+  border-style: dotted;
+}
+
+/* A cluster runs blocks, like a region: a whole line, and its own colour. */
+.group--cluster {
+  --group: var(--group-cluster);
+}
+
+.group--project {
+  --group: var(--group-project);
+}
+
+.group--network {
+  --group: var(--group-network);
+  border-style: dashed;
+}
+
+.group--team {
+  --group: var(--group-team);
+}
+
+.group--generic {
+  --group: var(--group-generic);
+  border-style: dashed;
+}
+
+.group.is-locked {
+  cursor: default;
+}
+
+.react-flow__node.dragging .group {
+  cursor: grabbing;
+}
+
+.react-flow__node:hover .group {
+  background: color-mix(in srgb, var(--group) 11%, transparent);
+  border-color: color-mix(in srgb, var(--group) 80%, transparent);
+}
+
+.group.is-selected,
+.react-flow__node.selected .group {
+  background: color-mix(in srgb, var(--group) 10%, transparent);
+  border-color: var(--group);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--group) 24%, transparent);
+}
+
+/* Lit up while the middle of a dragged block is over it: that is where the block will land. */
+.group.is-over {
+  background: color-mix(in srgb, var(--group) 17%, transparent);
+  border-color: var(--group);
+  border-style: solid;
+  box-shadow:
+    inset 0 0 0 2px color-mix(in srgb, var(--group) 35%, transparent),
+    0 0 0 3px color-mix(in srgb, var(--group) 24%, transparent);
+}
+
+/* A group that covers something it does not hold, or is covered by it. */
+.react-flow__node.is-overlapping .group {
+  border-color: var(--warn);
+}
+
+.react-flow__node.is-overlapping:not(.selected) .group {
+  box-shadow: inset 0 0 0 1.5px var(--warn);
+}
+
+/* A group that stands for blocks drawn in full elsewhere is a likely target while a link is being drawn, as a block is.
+   It has the same link dot, in the same place on its right edge. */
+.group:has(.block__target.connectingto) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+/* The name, inside the top edge of the group. It wraps where the group is too narrow for it on one line. */
+.group__title {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 48px);
+  padding: 7px 12px;
+  font-size: var(--text-group);
+  font-weight: var(--weight-semibold);
+  line-height: 16px;
+  letter-spacing: 0.01em;
+  color: color-mix(in srgb, var(--group) 60%, var(--ink-900));
+}
+
+.group__name {
+  min-width: 0;
+}
+
+.group__kind {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--group) 14%, var(--panel));
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+/* How many blocks are inside, at the other end of the top edge. */
+.group__count {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  color: color-mix(in srgb, var(--group) 45%, var(--ink-700));
+}
+
+/* The resize handles and border around a selected group use the same pieces as a block's. */
+.group .block__resize-handle.react-flow__resize-control.handle {
+  border-color: var(--group);
+}
+
+.group .block__resize-line.react-flow__resize-control.line {
+  border-color: color-mix(in srgb, var(--group) 70%, transparent);
+}
+
+/* A zone, a network and a plain group have a dotted or dashed edge of their own, and a solid line beside it reads as a
+   second border. On them the resize line is not drawn: the edges still resize, and the corner handles and the ring say
+   that the group is selected. */
+.group--zone .block__resize-line.react-flow__resize-control.line,
+.group--network .block__resize-line.react-flow__resize-control.line,
+.group--generic .block__resize-line.react-flow__resize-control.line {
+  border-color: transparent;
+}
+
+/* ---------- Layer bands ---------- */
+
+/* The bands live in the canvas library's own space for extras, which sits over the blocks.
+   They take no clicks, and are stacked behind everything. */
+.canvas .react-flow__viewport-portal {
+  pointer-events: none;
+}
+
+.layer-bands {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  z-index: -1000;
+  pointer-events: none;
+}
+
+.layer-band rect {
+  fill: color-mix(in srgb, var(--ink-900) 3.5%, transparent);
+  stroke: color-mix(in srgb, var(--ink-900) 17%, transparent);
+  stroke-width: 1;
+  stroke-dasharray: 6 5;
+  transition:
+    fill var(--dur) var(--ease),
+    stroke var(--dur) var(--ease);
+}
+
+.layer-band text {
+  font-family: inherit;
+  font-size: var(--text-group);
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  fill: color-mix(in srgb, var(--ink-500) 90%, transparent);
+}
+
+/* Lit up while a dragged block is over it: that is the layer the block will land in. */
+.layer-band.is-over rect {
+  fill: color-mix(in srgb, var(--accent) 12%, transparent);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-dasharray: none;
+}
+
+.layer-band.is-over text {
+  fill: var(--accent-strong);
+}
+
+/* Highlighted from the Layers tab: everything else on the canvas is dimmed. */
+.layer-band.is-focus rect {
+  fill: color-mix(in srgb, var(--accent) 8%, transparent);
+  stroke: var(--accent);
+  stroke-dasharray: none;
+}
+
+.layer-band.is-focus text {
+  fill: var(--accent-strong);
+}
+
+.layer-band.is-dimmed {
+  opacity: 0.4;
+}
+
+.react-flow__node.is-dimmed {
+  opacity: 0.22;
+}
+
+.react-flow__edge.is-dimmed {
+  opacity: 0.15;
+}
+
+/* ---------- Notes ---------- */
+
+/* A note is words beside the blocks, on a card tinted in the colour of its type. It has no icon and no dot, since nothing
+   joins to it. It is as tall as its words at the width it is given: the card may outgrow the box the canvas measured for
+   it, and is measured again for the next drawing. */
+.note {
+  position: relative;
+  width: 100%;
+  height: auto;
+  min-height: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  border-radius: var(--radius-m);
+  background: color-mix(in srgb, var(--block) 16%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--block) 60%, transparent);
+  box-shadow: var(--shadow-s);
+  color: var(--ink-900);
+  font-size: var(--text-block);
+  font-weight: var(--weight-medium);
+  line-height: 17px;
+  transition:
+    box-shadow var(--dur) var(--ease),
+    border-color var(--dur) var(--ease);
+}
+
+.react-flow__node:hover .note {
+  border-color: var(--block);
+  box-shadow: var(--shadow-m);
+}
+
+.react-flow__node.selected .note {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 3px var(--accent-ring),
+    var(--shadow-m);
+}
+
+.react-flow__node.dragging .note {
+  cursor: grabbing;
+  box-shadow: var(--shadow-l);
+}
+
+/* Each line written in the note, wrapped by the browser as it wraps it in the box it is written in, so that nothing is cut
+   short and the words break the same way before and after writing. */
+.note__line {
+  display: block;
+  min-height: 17px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A note with nothing in it yet says how to write in it. */
+.note__placeholder {
+  color: var(--ink-500);
+}
+
+/* The box a note is written in. It takes the place of its words, and is as tall as they are. */
+/* While a note is being written in, the card itself says where the writing is: the box has no ring of its own inside it. */
+.react-flow__node:has(.note__editor) .note {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 3px var(--accent-ring),
+    var(--shadow-m);
+}
+
+.note .note__editor:focus-visible {
+  outline: none;
+}
+
+.note__editor {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  resize: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: var(--text-block);
+  font-weight: var(--weight-medium);
+  line-height: 17px;
+  outline: none;
+  overflow: hidden;
+  cursor: text;
+}
+
+/* ---------- Links ---------- */
+
+.react-flow .react-flow__edge-path {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: stroke var(--dur-fast) var(--ease);
+}
+
+/* A connection carries an asynchronous call as a dashed line. How wide a line is, and how it is dashed, come from the theme. */
+.react-flow .link--async {
+  stroke-dasharray: var(--link-dash);
+}
+
+.react-flow .react-flow__edge:hover .react-flow__edge-path {
+  stroke: var(--link-strong);
+}
+
+/* A connection that stands out, selected or carrying the dot of a step, is drawn a little heavier than the rest. */
+.react-flow .react-flow__edge.selected .react-flow__edge-path {
+  stroke: var(--accent);
+  stroke-width: calc(var(--link-width) + 1px);
+}
+
+/* The halo under a selected link. */
+.link__halo {
+  fill: none;
+  stroke: color-mix(in srgb, var(--accent) 20%, transparent);
+  stroke-width: 10;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+/* The mask that cuts the lines of connections under the words on them. It draws nothing itself. */
+.canvas__words {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* The line that follows the pointer while a link is being drawn. */
+.link-line path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 7 6;
+}
+
+.link-line circle {
+  fill: var(--accent);
+  stroke: var(--panel);
+  stroke-width: 2;
+}
+

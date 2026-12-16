@@ -13,7 +13,7 @@ import { edge, model, node, savedWith, stored, systemRecord } from '../testing/f
 import { childOfBlock, descendantIds, treeProblems } from '../io/systems.ts'
 import { guardTree } from './diagrams.ts'
 import { useUi } from './ui.ts'
-import { createDiagramsState, currentSystemId, diagramsWithLive, useDiagrams, useDiagramStorage } from './diagrams.ts'
+import { createDiagramsState, currentSystemId, diagramsWithLive, keptSaved, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { stepBackAny, stepForwardAny } from './structural.ts'
 import { requestRemoval } from '../canvas/remove.ts'
 import { NOT_KEPT } from '../io/storage.ts'
@@ -1755,5 +1755,79 @@ describe('the actions the map asks of the store', () => {
     now().adopt({ id: 'stray', name: 'Loose ends', viewport: null, listing: summariesOf(savedNow()) })
 
     expect(currentSystemId()).toBe('s1')
+  })
+})
+
+describe('the kept-diagrams view', () => {
+  /** The cached view and a fresh read of the storage agree on every diagram, the open one's content aside. */
+  const agree = () => {
+    const view = keptSaved(useDiagrams.getState().listing).diagrams
+    const disk = loadSaved(storage).saved?.diagrams ?? []
+    expect(view.map((diagram) => diagram.id)).toEqual(disk.map((diagram) => diagram.id))
+    for (const diagram of view) {
+      const kept = disk.find((one) => one.id === diagram.id)
+      expect(diagram.name).toBe(kept?.name)
+      expect(diagram.systemId).toBe(kept?.systemId)
+      if (diagram.id !== useDiagrams.getState().id) {
+        expect(JSON.stringify(diagram.model)).toBe(JSON.stringify(kept?.model))
+      }
+    }
+  }
+
+  it('agrees with the storage after every change that writes it', async () => {
+    await now().importModel(model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1', {}, 'e1')]), 'Orders')
+    agree()
+    await now().importModel(model([node('pay1', 'payments')]), 'Payments')
+    agree()
+    await now().create('Orders proposed')
+    agree()
+    now().rename('Orders, v2')
+    agree()
+    const openSystemId = useDiagrams.getState().id
+    now().renameSystem(currentSystemId() ?? '', 'The orders system')
+    agree()
+    await now().duplicateSystem()
+    agree()
+    now().rename('A copy of the proposal')
+    agree()
+
+    // A child under a block of the diagram on show: everything beneath it moves with it.
+    const host = useDiagrams.getState().listing.find((diagram) => diagram.name === 'Orders')?.id ?? ''
+    await now().open(host)
+    agree()
+    await now().setChildBlock(useDiagrams.getState().listing.find((diagram) => diagram.name === 'Payments')?.id ?? '', host, 'svc1')
+    agree()
+
+    // The open diagram's stored model is written afresh; the view may hold it until the next listing change,
+    // since every view that reads it lays the live model over it.
+    now().updateStoredModel(openSystemId, model([node('db1', 'database')]))
+    agree()
+    await now().back()
+    agree()
+    await now().open(host)
+    agree()
+    await now().remove(useDiagrams.getState().listing.find((diagram) => diagram.name === 'Orders proposed')?.id)
+    agree()
+  })
+
+  it('reads what is kept again when the listing it was read for changes, or the storage stand-in swaps', () => {
+    const saved = savedWith([stored('lake', 'Lake', [], { savedAt: 1 })])
+    saveSaved(saved, storage)
+    expect(keptSaved([]).diagrams).toHaveLength(1)
+    expect(keptSaved([])).toBe(keptSaved([]))
+
+    const grown = savedWith([stored('lake', 'Lake', [], { savedAt: 1 }), stored('ridge', 'Ridge', [], { savedAt: 2 })])
+    saveSaved(grown, storage)
+    expect(keptSaved(summariesOf(grown)).diagrams).toHaveLength(2)
+
+    // A stand-in swapped in is read too: tests start from an empty page.
+    useDiagramStorage(fakeStorage())
+    expect(keptSaved([]).diagrams).toHaveLength(0)
+  })
+
+  it('follows the systems as well', () => {
+    const saved = savedWith([stored('sys', 'Lake', [], { savedAt: 1, systemId: 'sys' })], { systems: { sys: systemRecord('sys', 'Lake system', 'sys') } })
+    saveSaved(saved, storage)
+    expect(Object.keys(keptSaved([]).systems)).toEqual(['sys'])
   })
 })

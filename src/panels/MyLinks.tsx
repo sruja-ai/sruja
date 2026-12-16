@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
-import { endOwnedShare, endTeamShare, listMyShares, listWatching, unwatchTeam, whyNot } from '../io/share.ts'
+import { endOwnedShare, endTeamShare, listMyShares, listWatching, unwatchTeam, shareRefusalReason } from '../io/share.ts'
+import { openWatched } from './linkOpen.ts'
 import type { MyShare, Watching } from '../io/share.ts'
-import { landAt } from '../io/startup.ts'
-import { useDiagrams } from '../state/diagrams.ts'
-import { useUi } from '../state/ui.ts'
 
 /*
  * The list of shares this person made on any device, once they sign in. Anonymous notes kept only in this browser
@@ -66,13 +64,6 @@ export function LinkRows({
   )
 }
 
-/** Opens a watched team link from My links and, when the latest version names a landing, goes straight to the changed block. */
-export async function openWatched(one: Watching): Promise<void> {
-  useUi.getState().setSharing(false)
-  const before = useDiagrams.getState().id
-  await useDiagrams.getState().openShared({ id: one.id, key: null }, () => {})
-  if (useDiagrams.getState().id !== before && one.landing) await landAt(one.landing)
-}
 
 /** What one watched link reads as: its name, how far the link has come, and, where that is past what this person has seen, a dot and the summary of what changed. Pressing the row opens the link; Stop ends the watching. */
 export function WatchingRows({ rows, onOpen, onStop }: { rows: readonly Watching[]; onOpen?: (one: Watching) => void; onStop?: (one: Watching) => void }) {
@@ -139,36 +130,52 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
   // Whether a try of the sign-in stands: while it does, the press is held, so two tries are not asked of the popup at once.
   const [trying, setTrying] = useState(false)
 
-  useEffect(() => firebaseAuth().whenChanged(setWho), [])
+  useEffect(
+    () =>
+      firebaseAuth().whenChanged((next) => {
+        setWho(next)
+        // A sign-out (including one from another tab) clears the lists, which belong to the signed-out session.
+        if (next === null) {
+          setRows([])
+          setWatching([])
+          setWatchSaid(null)
+        }
+      }),
+    [],
+  )
 
-  const load = useCallback(async () => {
-    if (!who) {
-      setRows([])
-      setWatching([])
-      setWatchSaid(null)
-      return
-    }
+  // Reads the links this person made and watches. The lists are cleared on sign-out, so a stale read is never shown.
+  const readLinks = useCallback(async () => {
     const token = await firebaseAuth().idToken()
-    const back = token ? await listMyShares(token) : null
-    setRows(back?.ok ? back.value : [])
-    // The watched links are read beside the made ones; where the list says nothing, the section says what became of the ask.
-    const heard = token ? await listWatching(token) : null
-    setWatching(heard?.ok ? heard.value : [])
-    setWatchSaid(heard && !heard.ok ? whyNot(heard.reason, 'open') : null)
-  }, [who])
+    const mine = token ? await listMyShares(token) : null
+    const watched = token ? await listWatching(token) : null
+    return { mine, watched }
+  }, [])
+  const showLinks = useCallback((read: Awaited<ReturnType<typeof readLinks>>) => {
+    setRows(read.mine?.ok ? read.mine.value : [])
+    setWatching(read.watched?.ok ? read.watched.value : [])
+    setWatchSaid(read.watched && !read.watched.ok ? shareRefusalReason(read.watched.reason, 'open') : null)
+  }, [])
 
   useEffect(() => {
-    void load()
-  }, [load])
+    if (!who) return
+    let live = true
+    void readLinks().then((read) => {
+      if (live) showLinks(read)
+    })
+    return () => {
+      live = false
+    }
+  }, [who, readLinks, showLinks])
 
   if (!firebaseAuth().available) return null
 
   const stop = async (one: MyShare) => {
     const token = await firebaseAuth().idToken()
     if (!token) return
-    const back = one.mode === 'team' ? await endTeamShare(one.id, token) : await endOwnedShare(one.id, token)
-    setSaid(back.ok ? 'Stopped.' : whyNot(back.reason, 'stop'))
-    if (back.ok) await load()
+    const ended = one.mode === 'team' ? await endTeamShare(one.id, token) : await endOwnedShare(one.id, token)
+    setSaid(ended.ok ? 'Stopped.' : shareRefusalReason(ended.reason, 'stop'))
+    if (ended.ok) showLinks(await readLinks())
   }
 
   // Ends the watching of one row, the owner's own link among them: the row is read back out of the list on the way,
@@ -176,9 +183,9 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
   const stopWatching = async (one: Watching) => {
     const token = await firebaseAuth().idToken()
     if (!token) return
-    const back = await unwatchTeam(one.id, token)
-    setWatchSaid(back.ok ? null : whyNot(back.reason, 'stop'))
-    if (back.ok) await load()
+    const stopped = await unwatchTeam(one.id, token)
+    setWatchSaid(stopped.ok ? null : shareRefusalReason(stopped.reason, 'stop'))
+    if (stopped.ok) showLinks(await readLinks())
   }
 
   // The confirm of the Workspace did not go through at the last sign-in: sign in once more, and the links are read
@@ -188,7 +195,7 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
     setTrying(true)
     try {
       const after = await firebaseAuth().signInWithGoogle()
-      await load()
+      showLinks(await readLinks())
       setSaid(after?.sessionFailed ? 'We tried again, and the Workspace still could not be confirmed. You can try once more.' : null)
     } finally {
       setTrying(false)
@@ -205,7 +212,7 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
           data-testid="sign-in"
           onClick={async () => {
             await firebaseAuth().signInWithGoogle()
-            await load()
+            showLinks(await readLinks())
           }}
         >
           <GoogleG />

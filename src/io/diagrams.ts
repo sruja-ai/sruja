@@ -28,18 +28,18 @@ export function openOf(saved: Saved): StoredDiagram | undefined {
  * Puts a diagram among the saved ones and marks it open. One that is already there takes its own
  * place, so the list keeps the order the diagrams were made in.
  */
-export function upsert(saved: Saved, diagram: StoredDiagram): Saved {
+export function upsertDiagram(saved: Saved, diagram: StoredDiagram): Saved {
   const known = saved.diagrams.some((entry) => entry.id === diagram.id)
   const diagrams = known ? saved.diagrams.map((entry) => (entry.id === diagram.id ? diagram : entry)) : [...saved.diagrams, diagram]
   return { ...saved, diagrams, open: diagram.id }
 }
 
-export function renamed(saved: Saved, id: string, name: string): Saved {
+export function renameDiagram(saved: Saved, id: string, name: string): Saved {
   return { ...saved, diagrams: saved.diagrams.map((diagram) => (diagram.id === id ? { ...diagram, name: name.trim() || UNTITLED_DIAGRAM } : diagram)) }
 }
 
 /** A copy of a diagram with its own id and the next free name of the form "Orders (2)". */
-export function duplicated(saved: Saved, id: string, newId = newDiagramId()): { saved: Saved; copy: StoredDiagram } {
+export function duplicateDiagram(saved: Saved, id: string, newId = newDiagramId()): { saved: Saved; copy: StoredDiagram } {
   const original = saved.diagrams.find((diagram) => diagram.id === id)
   const copy: StoredDiagram = {
     id: newId,
@@ -51,11 +51,11 @@ export function duplicated(saved: Saved, id: string, newId = newDiagramId()): { 
     systemId: '',
     parent: null,
   }
-  return { saved: upsert(saved, copy), copy }
+  return { saved: upsertDiagram(saved, copy), copy }
 }
 
 /** Takes a diagram away. `openNext` is the one to open instead, when the one that went was open. */
-export function without(saved: Saved, id: string): { saved: Saved; openNext: StoredDiagram | undefined } {
+export function removeDiagram(saved: Saved, id: string): { saved: Saved; openNext: StoredDiagram | undefined } {
   const index = saved.diagrams.findIndex((diagram) => diagram.id === id)
   const diagrams = saved.diagrams.filter((diagram) => diagram.id !== id)
   // A system whose last diagram went has nothing left to hold, so its record goes too.
@@ -99,7 +99,7 @@ export function newSystem(saved: Saved, packs: Model['packs'], name?: string): {
   }
   // The top diagram says what it is: the system's own name, with room in it for the drawing.
   const diagram = storedDiagram({ ...emptyModel(), packs }, DEFAULT_VIEWPORT, { id: diagramId, name: `${system.name} overview`, systemId }, now)
-  return { saved: upsert({ ...saved, systems: { ...saved.systems, [systemId]: system } }, diagram), system, diagram }
+  return { saved: upsertDiagram({ ...saved, systems: { ...saved.systems, [systemId]: system } }, diagram), system, diagram }
 }
 
 /** The systems any of these diagrams belong to, in the order they are kept. A system none of them holds is not carried. */

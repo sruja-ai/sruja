@@ -4,7 +4,7 @@ import type { Model } from '../model/types.ts'
 import { DEFAULT_VIEWPORT } from '../io/storage.ts'
 import { storedDiagram } from '../io/diagrams.ts'
 import type { Stop, StoredDiagram, SystemRecord, Saved } from '../io/storage.ts'
-import { upsert, without } from '../io/diagrams.ts'
+import { upsertDiagram as upsert, removeDiagram as without } from '../io/diagrams.ts'
 import { descendantIds } from '../io/systems.ts'
 import { undo } from './history.ts'
 import { diagramsWithLive, keptSave, useDiagrams } from './diagrams.ts'
@@ -106,8 +106,8 @@ const sideOf = (step: StructuralStep, direction: 'back' | 'forward'): 'before' |
       ? 'before'
       : 'after'
 
-/** Puts one side of the step back where it was: the diagrams, the systems, the history entry, the visitor. */
-async function applyStep(step: StructuralStep, direction: 'back' | 'forward'): Promise<void> {
+/** Puts one side of the step back where it was: the diagrams, the systems, the history entry, the visitor. Says whether the keeper took it — a refused save leaves every stack exactly where it was, so the step can be tried again. */
+async function applyStep(step: StructuralStep, direction: 'back' | 'forward'): Promise<boolean> {
   const side = sideOf(step, direction)
   const saved = keptSave()
   // A zoom-in's step, either way: a child nothing has been drawn in goes and comes back with the
@@ -148,7 +148,9 @@ async function applyStep(step: StructuralStep, direction: 'back' | 'forward'): P
     }
     next = { ...next, systems }
   }
-  useDiagrams.getState().applySaved(next)
+  // Kept first: a browser that refuses the save leaves every pile exactly where it stands, so the
+  // step can be taken again — and the screen, the history entry and the visitor's move wait for it.
+  if (!useDiagrams.getState().applySaved(next)) return false
   // The diagram on screen may be one the step took away. While it is still named as open, the next
   // save would put its empty canvas back where the step removed it — so the name goes first, and
   // the visitor's move below names the diagram that survives.
@@ -170,19 +172,21 @@ async function applyStep(step: StructuralStep, direction: 'back' | 'forward'): P
   }
 
   const spot = side === 'before' ? step.openBefore : step.openAfter
-  if (spot === null) return
+  if (spot === null) return true
   const target = keptSave().diagrams.find((diagram) => diagram.id === spot.id)
-  if (target === undefined) return
+  if (target === undefined) return true
   await useDiagrams.getState().historyTo(spot.id, spot.trail)
   if (spot.viewport !== null) useDiagrams.getState().setViewport(spot.viewport)
+  return true
 }
 
 /** The last structural step goes back, whole. False when there is none. */
 export async function stepBack(): Promise<boolean> {
   const step = past.at(-1)
   if (step === undefined) return false
+  // The step leaves its pile only once it has landed: a refused save leaves it tryable again.
+  if (!(await applyStep(step, 'back'))) return false
   past = past.slice(0, -1)
-  await applyStep(step, 'back')
   future = [...future, step]
   return true
 }
@@ -191,8 +195,8 @@ export async function stepBack(): Promise<boolean> {
 export async function stepForward(): Promise<boolean> {
   const step = future.at(-1)
   if (step === undefined) return false
+  if (!(await applyStep(step, 'forward'))) return false
   future = future.slice(0, -1)
-  await applyStep(step, 'forward')
   past = [...past, step]
   return true
 }

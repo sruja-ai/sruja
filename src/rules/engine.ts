@@ -22,15 +22,15 @@ function sortFindings(findings: readonly Finding[]): Finding[] {
  * One question as the review draws it: what a rule asked with the same words, about each thing it asked of.
  * A rule that asks the same thing of four stores gives one question with four findings, not four questions.
  */
-export type Asked = Omit<Finding, 'targetId'> & { findings: Finding[] }
+export type Question = Omit<Finding, 'targetId'> & { findings: Finding[] }
 
 /**
  * What a question is known by, apart from what it is asked about: its rule, its pack, its strength and its words.
  * It is the same before and after one of the blocks it asks about is put aside, and two questions of one rule asked at
  * two strengths, or with two reasons, are known apart.
  */
-export function askedKey(asked: Asked): string {
-  return `${asked.packId}:${asked.ruleId}:${asked.severity}:${asked.why}:${asked.suggestion ?? ''}`
+export function questionKey(question: Question): string {
+  return `${question.packId}:${question.ruleId}:${question.severity}:${question.why}:${question.suggestion ?? ''}`
 }
 
 /**
@@ -38,10 +38,10 @@ export function askedKey(asked: Asked): string {
  * with the same advice. A rule may ask at two strengths, as the one about a timeout does, gently while the
  * answer is open and firmly once it is "none": those stay two questions. The order of the findings is kept.
  */
-export function mergeFindings(findings: readonly Finding[]): Asked[] {
-  const asked: Asked[] = []
+export function mergeFindings(findings: readonly Finding[]): Question[] {
+  const questions: Question[] = []
   for (const finding of findings) {
-    const same = asked.find(
+    const same = questions.find(
       (question) =>
         question.ruleId === finding.ruleId &&
         question.packId === finding.packId &&
@@ -54,15 +54,15 @@ export function mergeFindings(findings: readonly Finding[]): Asked[] {
       continue
     }
     const { targetId: _target, ...words } = finding
-    asked.push({ ...words, findings: [finding] })
+    questions.push({ ...words, findings: [finding] })
   }
-  return asked
+  return questions
 }
 
 /** Each pack's questions, in the order the packs are active, each about everything it is asked of. A pack with nothing to ask is left out. */
-export function groupFindings(findings: readonly Finding[], packs: readonly PackManifest[]): [pack: PackManifest, questions: Asked[]][] {
+export function groupFindings(findings: readonly Finding[], packs: readonly PackManifest[]): [pack: PackManifest, questions: Question[]][] {
   return packs
-    .map((pack): [PackManifest, Asked[]] => [pack, mergeFindings(findings.filter((finding) => finding.packId === pack.id))])
+    .map((pack): [PackManifest, Question[]] => [pack, mergeFindings(findings.filter((finding) => finding.packId === pack.id))])
     .filter(([, own]) => own.length > 0)
 }
 
@@ -70,7 +70,7 @@ export function groupFindings(findings: readonly Finding[], packs: readonly Pack
  * The questions about one block or connection: what a badge on the canvas stands for. Each is the card the review
  * draws for it, cut down to that one thing, so it is known by the same key as its card. Most severe first.
  */
-export function askedAbout(findings: readonly Finding[], targetId: string): Asked[] {
+export function questionsAbout(findings: readonly Finding[], targetId: string): Question[] {
   return mergeFindings(findings.filter((finding) => finding.targetId === targetId))
 }
 

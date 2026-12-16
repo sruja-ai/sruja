@@ -4,11 +4,11 @@ import type { ChangeEvent } from 'react'
 import { OpensIcon } from '../canvas/icons.tsx'
 import { addVariant as appendVariant, duplicateFlow as cloneFlow, flowsOf, moveStep as shiftStep, removeFlow as dropFlow, removeStep as dropStep, renameFlow as titleFlow, STEP_TYPES, stepsOf, updateStep as patchStep, whatIfStep } from '../model/flows.ts'
 import type { WhatIfPreset } from '../model/flows.ts'
-import type { DiagramSummary } from '../io/storage.ts'
+import type { StoredDiagram } from '../io/storage.ts'
 import type { Flow, Model, Step, StepType } from '../model/types.ts'
 import { throughBlock } from '../model/playback.ts'
 import { openFlowOf, present, recordBackUp, recordDraftStep, recordingHomeModel, stopRecording, updateRecordingHomeModel } from '../state/playback.ts'
-import { diagramsKept, useDiagrams } from '../state/diagrams.ts'
+import { useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
 import { childOfBlock } from '../io/systems.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -42,7 +42,6 @@ export function FlowsPanel() {
   const liveModel = useDiagram((state) => state.model)
   const openId = useDiagrams((state) => state.id)
   const diagramName = useDiagrams((state) => state.name)
-  const listing = useDiagrams((state) => state.listing)
   const flowId = useUi((state) => state.flowId)
   const recording = useUi((state) => state.recording)
   const recordingContext = useUi((state) => state.recordingContext)
@@ -51,7 +50,7 @@ export function FlowsPanel() {
   // where an edit goes: the scenario at home is edited only while this diagram sits away from it and
   // the home one is still kept in this browser.
   const away = recording && recordingContext !== null && recordingHomeModel().away
-  const kept = useMemo(() => diagramsKept(), [listing, liveModel, openId])
+  const kept = useDiagramsKept()
   const model = useMemo(() => {
     if (!away) return liveModel
     return kept.find((own) => own.id === recordingContext?.homeId)?.model ?? liveModel
@@ -389,8 +388,8 @@ function StepRow({ flowId, model, nameOf, step, diagramLabel, index, first, last
   const { updateStep, removeStep, moveStep, addVariant } = actions
   const change = (patch: Partial<Step>) => updateStep(flowId, step.id, patch)
   // The diagram this step could go into: the one opened by the first block it lights that opens any.
-  const listing = useDiagrams((state) => state.listing)
-  const opened = openedBy(model, listing, step)
+  const kept = useDiagramsKept()
+  const opened = openedBy(model, kept, step)
 
   return (
     <li className={chosen ? 'flows__step is-chosen' : 'flows__step'} onClick={() => useUi.getState().setStep(step.id)}>
@@ -481,12 +480,12 @@ function StepRow({ flowId, model, nameOf, step, diagramLabel, index, first, last
 }
 
 /** The diagram a step can go into, and the block it lights that opens it. Nothing when no block it lights opens a diagram kept here. */
-function openedBy(model: Model, listing: readonly DiagramSummary[], step: Step): { name: string; block: string } | undefined {
+function openedBy(model: Model, kept: readonly StoredDiagram[], step: Step): { name: string; block: string } | undefined {
   // The same rule the canvas plays by, so the two never disagree about which block a step goes in through.
-  const through = throughBlock(model, step, new Set(listing.map((diagram) => diagram.id)))
+  const through = throughBlock(model, step, new Set(kept.map((diagram) => diagram.id)))
   const node = model.nodes.find((own) => own.id === through)
   const openId = useDiagrams.getState().id
-  const diagram = childOfBlock(openId, node?.id ?? '', diagramsKept())
+  const diagram = childOfBlock(openId, node?.id ?? '', kept)
   return node && diagram ? { name: diagram.name, block: node.name } : undefined
 }
 

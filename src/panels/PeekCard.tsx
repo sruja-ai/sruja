@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { LEVEL_LABEL } from '../model/levels.ts'
 import { beneathOf, pictureOf } from '../state/peek.ts'
-import { diagramsKept } from '../state/diagrams.ts'
+import { useDiagramsKept } from '../state/diagrams.ts'
 import { openFromMarker } from '../state/playback.ts'
 
 /**
@@ -11,15 +11,16 @@ import { openFromMarker } from '../state/playback.ts'
  * away or Esc closes it.
  */
 export function PeekCard({ opensId, onClose }: { opensId: string; onClose: () => void }) {
-  const [picture, setPicture] = useState('')
+  const kept = useDiagramsKept()
   const card = useRef<HTMLDivElement>(null)
+  const picture = useMemo(() => {
+    const target = kept.find((diagram) => diagram.id === opensId)
+    return target ? pictureOf(target.model) : ''
+  }, [kept, opensId])
 
+  // Focus once when the card opens. A parent that gives a new `onClose` on every render must not
+  // take the keyboard again.
   useEffect(() => {
-    const diagrams = diagramsKept()
-    const target = diagrams.find((diagram) => diagram.id === opensId)
-    if (target) setPicture(pictureOf(target.model))
-    // Focus once when the card opens. A parent that gives a new `onClose` on every render must not
-    // take the keyboard again.
     card.current?.focus()
   }, [opensId])
 
@@ -31,7 +32,7 @@ export function PeekCard({ opensId, onClose }: { opensId: string; onClose: () =>
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const beneath = beneathOf(diagramsKept(), opensId)
+  const beneath = beneathOf(kept, opensId)
   if (!beneath) return null
 
   return (
@@ -60,19 +61,4 @@ export function PeekCard({ opensId, onClose }: { opensId: string; onClose: () =>
       </div>
     </div>
   )
-}
-
-/** How long the pointer must rest on a marker before the peek appears. */
-export const PEEK_DELAY = 400
-
-/** How long a touch must hold a marker still before the peek appears (spec 19, N.2b). */
-export const LONG_PRESS = 500
-
-/** Listens for the peek card asking to open a diagram. */
-export function usePeekOpen(onOpen: (id: string) => void): void {
-  useEffect(() => {
-    const listen = (event: Event) => onOpen((event as CustomEvent<string>).detail)
-    document.addEventListener('sruja:peek-open', listen)
-    return () => document.removeEventListener('sruja:peek-open', listen)
-  }, [onOpen])
 }

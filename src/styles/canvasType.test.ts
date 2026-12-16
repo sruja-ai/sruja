@@ -13,14 +13,20 @@ import { NOTE_TEXT } from '../model/notes.ts'
  */
 
 // Both sheets, as text. Read at build time, so this test needs nothing from the file system.
-const sheets = import.meta.glob<string>(['./tokens.css', '../canvas/canvas.css'], { eager: true, query: '?raw', import: 'default' })
+const sheets = import.meta.glob<string>(['./tokens.css', '../canvas/nodes.css', '../canvas/tools.css', '../canvas/present.css'], {
+  eager: true,
+  query: '?raw',
+  import: 'default',
+})
 const sheet = (file: string) => Object.entries(sheets).find(([path]) => path.endsWith(file))?.[1] ?? ''
+/** The canvas's three sheets, as the page reads them: in the order the page loads them. */
+const canvas = ['nodes.css', 'tools.css', 'present.css'].map(sheet).join('\n')
 
 /** The size a token is set to in tokens.css, in pixels. */
 const sizeOf = (token: string): number => Number(sheet('tokens.css').match(new RegExp(`${token}:\\s*([\\d.]+)px`))?.[1])
 
 /** The one token a rule in canvas.css sets its font size from. */
-const sizeTokenOf = (selector: string): string | null => sheet('canvas.css').match(new RegExp(`${selector}\\s*\\{[^}]*font-size:\\s*var\\((--[\\w-]+)\\)`))?.[1] ?? null
+const sizeTokenOf = (selector: string): string | null => canvas.match(new RegExp(`${selector}\\s*\\{[^}]*font-size:\\s*var\\((--[\\w-]+)\\)`))?.[1] ?? null
 
 describe('the type on the canvas', () => {
   it('is drawn at the size its words are measured at', () => {
@@ -35,7 +41,7 @@ describe('the type on the canvas', () => {
   it('is set from those tokens, and from no others', () => {
     // A file that was read as nothing matches nothing, so each one is made sure of.
     expect(sheet('tokens.css').length).toBeGreaterThan(1000)
-    expect(sheet('canvas.css').length).toBeGreaterThan(1000)
+    expect(canvas.length).toBeGreaterThan(1000)
 
     expect(sizeTokenOf('.block__name')).toBe('--text-block')
     expect(sizeTokenOf('.block__rename')).toBe('--text-block')

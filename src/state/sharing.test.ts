@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { seal } from '../io/shareCrypto.ts'
+import { encryptShare } from '../io/shareCrypto.ts'
 import { shareFetchIs, shareServiceIs, sharedLinkIn } from '../io/share.ts'
 import { shareOf } from '../io/shareRecords.ts'
 import { loadSaved } from '../io/storage.ts'
@@ -299,7 +299,7 @@ describe('a link that opens nothing', () => {
   })
 
   it('says so where what is there is not a diagram, and changes nothing', async () => {
-    const sealed = await seal(new TextEncoder().encode('a note that is not a diagram'))
+    const sealed = await encryptShare(new TextEncoder().encode('a note that is not a diagram'))
     await service.answer(`https://share.example/s/abcdefghijklmnop`, { method: 'PUT', headers: { 'X-Sruja-Edit': 'w'.repeat(43) }, body: sealed.bytes })
 
     await now().openShared({ id: 'abcdefghijklmnop', key: sealed.key }, clear)

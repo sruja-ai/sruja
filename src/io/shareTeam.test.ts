@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { firebaseAuthIs } from './firebaseAuth.ts'
 import type { AuthApi } from './firebaseAuth.ts'
-import { linkTo, sharedLinkIn, whyNot } from './share.ts'
+import { linkTo, sharedLinkIn, shareRefusalReason } from './share.ts'
 
 describe('a team link in the address', () => {
   it('has no key after the #', () => {
@@ -24,11 +24,11 @@ describe('a team link in the address', () => {
 
 describe('what is said when a team link will not open', () => {
   it('names the Workspace for a wrong domain', () => {
-    expect(whyNot('team', 'open')).toContain('Workspace')
+    expect(shareRefusalReason('team', 'open')).toContain('Workspace')
   })
 
   it('asks for a new sign-in when the old one is too old', () => {
-    expect(whyNot('word', 'open')).toContain('Sign in again')
+    expect(shareRefusalReason('word', 'open')).toContain('Sign in again')
   })
 })
 
@@ -104,8 +104,8 @@ describe('opening a team link when sign-in arrives late', () => {
   })
 
   it('says to sign in when there is no user, not that the sign-in is too old', () => {
-    expect(whyNot('word', 'open')).toContain('too old')
-    // The message used when there is no token at all is not whyNot('word').
+    expect(shareRefusalReason('word', 'open')).toContain('too old')
+    // The message used when there is no token at all is not shareRefusalReason('word').
     const none = 'Sign in to open this team link, then try the link again.'
     expect(none).toContain('Sign in')
     expect(none).not.toContain('too old')

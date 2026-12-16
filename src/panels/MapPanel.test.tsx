@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 // The panel is drawn once, the way a server draws a page, so each store is read as it is now (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 import { renderToStaticMarkup } from 'react-dom/server'
-import { focusMapFilter, MapPanel } from './MapPanel.tsx'
+import { MapPanel } from './MapPanel.tsx'
+import { focusMapFilter } from './mapFilter.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -345,7 +346,7 @@ describe("the keys of a row's own controls", () => {
     const standsOutOfControls = source!.indexOf(`event.target.closest('button, input, [role="menu"]')`)
     // The walk reads the folds the rows stand by as shown — a row the filter holds open behaves as
     // the open parent it shows as — and not the folds the system holds.
-    const walk = source!.indexOf('const asked = treeKey(rows, at, event.key, shownFolded)')
+    const walk = source!.indexOf('const command = treeKey(rows, at, event.key, shownFolded)')
     expect(standsDown).toBeGreaterThan(-1)
     expect(standsOutOfControls).toBeGreaterThan(standsDown)
     expect(walk).toBeGreaterThan(standsOutOfControls)
@@ -373,10 +374,10 @@ describe("the keys of a row's own controls", () => {
     // the next key from nothing. An action the menu asked for — open, rename, show the block in the
     // parent — runs its own course, and pulls no focus back.
     expect(source).toMatch(/const putMenuAway = \(row: string, list: HTMLUListElement \| null, putDown: \(row: string \| null\) => void\): void => \{\s*putDown\(null\)\s*focusRowLine\(row, list\)/)
-    expect(source).toMatch(/if \(asked === 'close'\) \{\s*putMenuAway\(id, listRef\.current, setMenuRow\)\s*return/)
+    expect(source).toMatch(/if \(command === 'close'\) \{\s*putMenuAway\(id, listRef\.current, setMenuRow\)\s*return/)
     expect(source).toMatch(/if \(event\.key === 'Escape' && menuRow !== null\) \{\s*putMenuAway\(menuRow, listRef\.current, setMenuRow\)/)
     // The action branch stands the menu down without a focus restore.
-    expect(source).toMatch(/setMenuRow\(null\)\s*if \(asked === 'open'\) openRow\(id\)/)
+    expect(source).toMatch(/setMenuRow\(null\)\s*if \(command === 'open'\) openRow\(id\)/)
     // The put-away reads the one line-focus the rename's keys read too.
     expect(source).toMatch(/const putMenuAway = \(row: string, list: HTMLUListElement \| null, putDown: \(row: string \| null\) => void\): void => \{\s*putDown\(null\)\s*focusRowLine\(row, list\)/)
     expect(source).toMatch(/const focusRowLine = \(row: string, list: HTMLUListElement \| null\): void =>/)
@@ -401,7 +402,7 @@ describe("the keys of a row's own controls", () => {
       /const foldLocked = \(one: VisibleRow\): boolean =>\s*one\.row\.children\.length > 0 && \(ancestors\.has\(one\.row\.id\) \|\| \(keptOut\.includes\(one\.row\.id\) && !one\.folded\)\)/,
     )
     expect(source).toMatch(/chevronLocked = foldLocked\(one\)/)
-    expect(source).toMatch(/const target = rows\.find\(\(one\) => one\.row\.id === asked\.toggle\)\s*if \(target !== undefined && !foldLocked\(target\)\) toggle\(asked\.toggle\)/)
+    expect(source).toMatch(/const target = rows\.find\(\(one\) => one.row.id === command.toggle\)\s*if \(target !== undefined && !foldLocked\(target\)\) toggle\(command\.toggle\)/)
   })
 
   it('never reads a space as one of the letters typed: the key opens the row instead', () => {

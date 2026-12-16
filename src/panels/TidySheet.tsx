@@ -33,7 +33,7 @@ function TidyForm() {
   const moving = model.nodes.filter((node) => !isNote(node) && !node.locked && (!usingSelection || selected.includes(node.id)))
   const blocks = moving.filter((node) => node.type !== 'group').length
   const groups = moving.filter((node) => node.type === 'group').length
-  const what = usingSelection
+  const scope = usingSelection
     ? `${blocks} of the blocks selected${groups > 0 ? `, and ${groups} ${groups === 1 ? 'group' : 'groups'} they are in` : ''}`
     : groups > 0
       ? `${blocks} block${blocks === 1 ? '' : 's'} in ${groups} ${groups === 1 ? 'group' : 'groups'}`
@@ -53,7 +53,7 @@ function TidyForm() {
   return (
     <Dialog title="Tidy diagram" onClose={() => useUi.getState().setTidying(false)}>
       <div className="tidy">
-        <p className="dialog__text">{what} will move, laid out along their connections.</p>
+        <p className="dialog__text">{scope} will move, laid out along their connections.</p>
         <fieldset className="tidy__directions">
           <legend className="field__label">The direction</legend>
           {DIRECTIONS.map((one) => (

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { seal } from './shareCrypto.ts'
+import { encryptShare } from './shareCrypto.ts'
 import {
   addTeamHook,
   askShareService,
@@ -24,7 +24,7 @@ import {
   testTeamHook,
   unwatchTeam,
   watchTeam,
-  whyNot,
+  shareRefusalReason,
 } from './share.ts'
 import type { Refusal } from './share.ts'
 
@@ -46,7 +46,7 @@ function line(answer: (request: Request) => Response | Promise<Response>) {
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
-const sealed = (text = '{}') => seal(new TextEncoder().encode(text))
+const sealed = (text = '{}') => encryptShare(new TextEncoder().encode(text))
 
 beforeEach(() => {
   shareServiceIs(SERVICE)
@@ -440,7 +440,7 @@ describe('what is said when nothing came of it', () => {
   it('is a sentence for every reason the service has, whoever was asking for what', () => {
     for (const reason of every) {
       for (const about of ['link', 'open', 'stop', 'publish'] as const) {
-        const said = whyNot(reason, about)
+        const said = shareRefusalReason(reason, about)
         expect(said.length, `${reason}, ${about}`).toBeGreaterThan(20)
         expect(said.endsWith('.'), said).toBe(true)
       }
@@ -448,16 +448,16 @@ describe('what is said when nothing came of it', () => {
   })
 
   it('names the reason where there is one to name', () => {
-    expect(whyNot('none', 'open')).toBe('This link opens nothing. The share may have run out, or been stopped.')
-    expect(whyNot('size', 'link')).toBe('This diagram is larger than a link can hold. Download it and send the file instead.')
-    expect(whyNot('proof', 'link')).toBe('The check that a person asked did not hold. Try once more.')
-    expect(whyNot('shape', 'link')).toBe('What was sent was not a sealed diagram. Nothing was kept.')
-    expect(whyNot('no-answer', 'link')).toBe('The share service did not answer. Nothing was sent.')
-    expect(whyNot('no-answer', 'stop')).toBe('The share service did not answer. The link may still work.')
-    expect(whyNot('no-answer', 'open')).toBe('The share service did not answer. Try the link again in a moment.')
-    expect(whyNot('version', 'publish')).toBe('Someone published a newer version just now. Reload the latest, then publish again.')
-    expect(whyNot('hook', 'publish')).toBe('The channel did not take the message. Check the webhook URL, or make a new one.')
-    expect(whyNot('hooks', 'publish')).toBe('A link can have at most three channels.')
+    expect(shareRefusalReason('none', 'open')).toBe('This link opens nothing. The share may have run out, or been stopped.')
+    expect(shareRefusalReason('size', 'link')).toBe('This diagram is larger than a link can hold. Download it and send the file instead.')
+    expect(shareRefusalReason('proof', 'link')).toBe('The check that a person asked did not hold. Try once more.')
+    expect(shareRefusalReason('shape', 'link')).toBe('What was sent was not a sealed diagram. Nothing was kept.')
+    expect(shareRefusalReason('no-answer', 'link')).toBe('The share service did not answer. Nothing was sent.')
+    expect(shareRefusalReason('no-answer', 'stop')).toBe('The share service did not answer. The link may still work.')
+    expect(shareRefusalReason('no-answer', 'open')).toBe('The share service did not answer. Try the link again in a moment.')
+    expect(shareRefusalReason('version', 'publish')).toBe('Someone published a newer version just now. Reload the latest, then publish again.')
+    expect(shareRefusalReason('hook', 'publish')).toBe('The channel did not take the message. Check the webhook URL, or make a new one.')
+    expect(shareRefusalReason('hooks', 'publish')).toBe('A link can have at most three channels.')
   })
 })
 
@@ -481,7 +481,7 @@ describe('Safari compatibility in share requests', () => {
 describe('what is said when a team-only link refuses', () => {
   it('says so in its own words, where the person is looking, and not as a broken answer', () => {
     // The service refuses a team-only link opened from outside its Workspace domain with "team".
-    expect(whyNot('team', 'open')).toContain('team')
-    expect(whyNot('team', 'open')).not.toBe(whyNot('bad-answer', 'open'))
+    expect(shareRefusalReason('team', 'open')).toContain('team')
+    expect(shareRefusalReason('team', 'open')).not.toBe(shareRefusalReason('bad-answer', 'open'))
   })
 })

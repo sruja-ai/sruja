@@ -119,7 +119,9 @@ describe('tidying a drawing', () => {
     expect(before).toBeDefined()
   })
 
-  it('tidies each of the twenty examples with nothing on top of anything, and locked blocks where they were', async () => {
+  // The sweep runs the layout engine over every bundled example; under full-suite worker contention it
+  // can exceed the default 5 s budget, so it carries one of its own.
+  it('tidies each of the twenty examples with nothing on top of anything, and locked blocks where they were', { timeout: 30_000 }, async () => {
     const files = import.meta.glob('../../examples/*.json', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>
     const drawings = Object.entries(files).filter(([name]) => !name.endsWith('trap'))
     expect(drawings.length).toBeGreaterThanOrEqual(20)

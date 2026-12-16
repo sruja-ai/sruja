@@ -20,7 +20,7 @@ import type { BlockAbout, JsonValue, LineStyle, ModelNode, Props } from '../mode
 import { defaultsOfEdge, defaultsOfNode, fieldsOfEdge, fieldsOfNode, sectionKeyOf, sectionsOfEdge, sectionsOfNode } from '../packs/properties.ts'
 import { iconOf, paletteEntry, typeLabel } from '../packs/resolve.ts'
 import type { PropField } from '../packs/types.ts'
-import { diagramsKept, diagramsWithLive, useDiagrams } from '../state/diagrams.ts'
+import { diagramsWithLive, useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
 import { childOfBlock, descendantIds } from '../io/systems.ts'
 import { factsOf } from '../io/systemMap.ts'
 import { packRegistry } from '../packs/registry.ts'
@@ -546,7 +546,6 @@ function LinkForm({ id }: { id: string }) {
   )
 }
 
-/** The value of the choice in the list that starts a new diagram, which is no diagram's id. */
 /**
  * Every diagram where this block is drawn (spec 19, N.3): the original, and every stand-in that
  * follows it. Each is a link that opens that diagram with the block chosen.
@@ -554,11 +553,11 @@ function LinkForm({ id }: { id: string }) {
 function AppearsIn({ blockId, diagramId }: { blockId: string; diagramId: string }) {
   const model = useDiagram((state) => state.model)
   const name = useDiagrams((state) => state.name)
-  const listing = useDiagrams((state) => state.listing)
-  const where = useMemo(() => {
-    void listing
-    return appearsIn(diagramsWithLive(diagramId, model, diagramsKept(), name), { diagramId, blockId })
-  }, [diagramId, blockId, model, name, listing])
+  const kept = useDiagramsKept()
+  const where = useMemo(
+    () => appearsIn(diagramsWithLive(diagramId, model, kept, name), { diagramId, blockId }),
+    [diagramId, blockId, model, name, kept],
+  )
   if (where.length <= 1) return null
   return (
     <FormSection title="Appears in">
@@ -637,7 +636,8 @@ function InsideSection({
 }) {
   const [menu, setMenu] = useState(false)
   // What the block opens is what is the inside of it; a stand-in opens the diagram it is drawn in full in.
-  const inside = useMemo(() => childOfBlock(current, id, diagramsKept()), [current, id, listing])
+  const kept = useDiagramsKept()
+  const inside = useMemo(() => childOfBlock(current, id, kept), [current, id, kept])
   const opens = standIn ? nodeOpensOf(id) : inside?.id
   const target = opens === undefined ? undefined : listing.find((diagram) => diagram.id === opens)
 
@@ -661,7 +661,7 @@ function InsideSection({
     inside === undefined
       ? 0
       : factsOf(
-          diagramsWithLive(useDiagrams.getState().id, useDiagram.getState().model, diagramsKept()).find((diagram) => diagram.id === inside.id) ?? inside,
+          diagramsWithLive(useDiagrams.getState().id, useDiagram.getState().model, kept).find((diagram) => diagram.id === inside.id) ?? inside,
           (model) => packRegistry.activeFor(model.packs).packs,
           false,
         ).questions
@@ -699,7 +699,7 @@ function InsideSection({
                 onClick={() => {
                   setMenu(false)
                   // The ask says how many go: the inside and every diagram beneath it.
-                  useUi.getState().setDeleting({ kind: 'diagram', diagramId: inside.id, name: inside.name, diagrams: 1 + descendantIds(inside.id, diagramsKept()).length })
+                  useUi.getState().setDeleting({ kind: 'diagram', diagramId: inside.id, name: inside.name, diagrams: 1 + descendantIds(inside.id, kept).length })
                 }}
               >
                 Remove inside diagram

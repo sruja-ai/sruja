@@ -1,0 +1,190 @@
+import { linkedDiagrams, systemsCovering } from '../io/diagrams.ts'
+import { bundleText, downloadDiagrams, fileStem } from '../io/importExport.ts'
+import { forgetFile, noteFile } from '../io/files/links.ts'
+import { providerOf } from '../io/files/providers.ts'
+import type { FileProvider, FileRef, Problem, SaveAsOptions } from '../io/files/types.ts'
+import { useDiagrams, linkedFileFor } from './diagrams.ts'
+import type { DiagramsContext, DiagramsState } from './diagrams.ts'
+import { useUi } from './ui.ts'
+
+/*
+ * The open diagram's linked file on a provider: saving to it, saving to a new one, opening from one.
+ * Provider failures are turned into the messages shown while the person waits.
+ */
+
+function tellProblem(ctx: DiagramsContext, problem: Problem, provider: Pick<FileProvider, 'id' | 'label'>, doing: 'open' | 'save', ref?: FileRef): void {
+    const { id, label } = provider
+    if (problem === 'cancelled') return
+    if (doing === 'open') {
+      if (problem === 'gone' || problem === 'notFound') {
+        useUi.getState().toast('error', `That file is no longer on ${label}, or could not be found with the account signed in.`)
+        return
+      }
+      if (problem === 'denied') {
+        const message =
+          id === 'drive'
+            ? `${label} did not allow it, or its sign-in window was blocked. Allow pop-ups for this page and open again. Nothing was opened.`
+            : `${label} did not allow it. Nothing was opened.`
+        useUi.getState().toast('error', message)
+        return
+      }
+      if (problem === 'folder') {
+        useUi.getState().toast('error', 'That is a folder, not a diagram file. Open a .json diagram file instead. Nothing was opened.')
+        return
+      }
+      if (problem === 'forbidden') {
+        const message =
+          id === 'drive'
+            ? `${label} does not let this account open that file. Nothing was opened.`
+            : `${label} did not allow it. Nothing was opened.`
+        useUi.getState().toast('error', message)
+        return
+      }
+      useUi.getState().toast('error', `${label} could not be reached. The diagram is still kept in this browser.`)
+      return
+    }
+    const target = ref ? `"${ref.name}"` : 'That file'
+    if (problem === 'conflict' && ref) {
+      useUi.getState().toast('error', `"${ref.name}" was changed on ${label} after it was opened here.`, {
+        detail: 'Choose "Save to…" to keep both.',
+        action: { label: 'Save over it', run: () => void ctx.current().save(true) },
+      })
+      return
+    }
+    if (problem === 'gone') {
+      useUi.getState().toast('error', `${target} is no longer on ${label}, or this browser lost its way to it. Choose "Save to…" to keep the diagram there again.`)
+      return
+    }
+    if (problem === 'notFound') {
+      useUi.getState().toast('error', `${target} could not be found on ${label} with the account signed in. Sign in with the account that has it, or choose "Save to ${label}…" to keep a new copy there.`)
+      return
+    }
+    if (problem === 'denied') {
+      const message =
+        id === 'drive'
+          ? `${label} did not allow it, or its sign-in window was blocked. Allow pop-ups for this page and save again. The diagram is still kept in this browser.`
+          : `${label} did not allow it. Nothing was saved there, and the diagram is still kept in this browser.`
+      useUi.getState().toast('error', message)
+      return
+    }
+    if (problem === 'forbidden') {
+      const message =
+        id === 'drive'
+          ? ref
+            ? `"${ref.name}" on ${label} cannot be changed by this account. Choose "Save to ${label}…" to keep a copy of your own. The diagram is still kept in this browser.`
+            : `${label} does not let this account save there. Choose a folder you can edit, or save to My Drive instead. The diagram is still kept in this browser.`
+          : `${label} did not allow it. Nothing was saved there, and the diagram is still kept in this browser.`
+      useUi.getState().toast('error', message)
+      return
+    }
+    useUi.getState().toast('error', `${label} could not be reached. The diagram is still kept in this browser.`)
+  }
+
+export function fileActions(ctx: DiagramsContext): Pick<DiagramsState, 'file' | 'saveAs' | 'openRemote' | 'saveRemoteAs' | 'save'> {
+  // Whether a linked file is being written now, and whether another Ctrl+S arrived in the meantime.
+  let saving = false
+  let again = false
+  let againForce = false
+
+  return {
+    file: null,
+    saveAs: () => {
+      const saved = ctx.settled()
+      const linked = linkedDiagrams(saved, ctx.current().id)
+      downloadDiagrams(ctx.followedDiagrams(linked), ctx.current().name, systemsCovering(linked, Object.values(saved.systems)))
+    },
+
+    openRemote: async (providerId) => {
+      const provider = providerOf(providerId)
+      if (!provider) return false
+      const opened = await provider.open()
+      if (!opened.ok) {
+        tellProblem(ctx, opened.problem, provider, 'open')
+        return false
+      }
+      const mainId = await ctx.importText(opened.text, opened.ref.name)
+      if (mainId === null) return false
+      noteFile(mainId, opened.ref, ctx.storage())
+      if (ctx.current().id === mainId) useDiagrams.setState({ file: opened.ref })
+      return true
+    },
+
+    saveRemoteAs: async (providerId, options) => {
+      const provider = providerOf(providerId)
+      if (!provider) return false
+      const { id, name } = ctx.current()
+      const saved = ctx.settled()
+      const linked = linkedDiagrams(saved, id)
+      const text = bundleText(ctx.followedDiagrams(linked), systemsCovering(linked, Object.values(saved.systems)))
+      const suggested = options?.filename?.trim() || fileStem(name)
+      const saveOptions: SaveAsOptions = {}
+      if (options?.pickFolder !== undefined) saveOptions.pickFolder = options.pickFolder
+      if (options?.newFolder?.trim()) saveOptions.newFolder = options.newFolder.trim()
+      const written =
+        Object.keys(saveOptions).length > 0 ? await provider.saveAs(suggested, text, saveOptions) : await provider.saveAs(suggested, text)
+      if (!written.ok) {
+        tellProblem(ctx, written.problem, provider, 'save')
+        return false
+      }
+      noteFile(id, written.ref, ctx.storage())
+      if (ctx.current().id === id) useDiagrams.setState({ file: written.ref })
+      useUi.getState().toast('success', `Saved to "${written.ref.name}" on ${provider.label}.`)
+      return true
+    },
+
+    save: async (force = false) => {
+      if (saving) {
+        again = true
+        againForce = againForce || force
+        return false
+      }
+      saving = true
+      let nextForce = force
+      try {
+        while (true) {
+          const { id } = ctx.current()
+          const saved = ctx.settled()
+          const linked = linkedFileFor(saved, id, ctx.storage())
+          if (!linked) {
+            ctx.current().saveAs()
+            return true
+          }
+          const provider = providerOf(linked.ref.provider)
+          if (!provider || !provider.available()) {
+            const label = provider?.label ?? (linked.ref.provider === 'drive' ? 'Google Drive' : 'this computer')
+            ctx.current().saveAs()
+            useUi.getState().toast('info', `${label} is not set up on this page, so the diagram was downloaded instead.`)
+            return true
+          }
+          const ownerLinked = linkedDiagrams(saved, linked.owner)
+          const text = bundleText(ctx.followedDiagrams(ownerLinked), systemsCovering(ownerLinked, Object.values(saved.systems)))
+          const written = await provider.save(linked.ref, text, nextForce)
+          if (!written.ok) {
+            if (written.problem === 'gone') {
+              forgetFile(linked.owner, ctx.storage())
+              if (ctx.current().id === id) useDiagrams.setState({ file: null })
+            }
+            tellProblem(ctx, written.problem, provider, 'save', linked.ref)
+            return false
+          }
+          noteFile(linked.owner, written.ref, ctx.storage())
+          if (ctx.current().id === id) useDiagrams.setState({ file: written.ref })
+          if (again) {
+            again = false
+            nextForce = againForce
+            againForce = false
+            continue
+          }
+          useUi.getState().toast('success', `Saved to "${written.ref.name}" on ${provider.label}.`)
+          return true
+        }
+      } finally {
+        saving = false
+        again = false
+        againForce = false
+      }
+    },
+
+
+  }
+}
