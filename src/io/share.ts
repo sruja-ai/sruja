@@ -79,7 +79,7 @@ export function sharedLinkIn(hash: string): OpenedLink | null {
 }
 
 /** The diagram and block a share link asks for after its key: `&d=` and `&b=` in the `#`. */
-export function hereIn(hash: string): { diagram: string; block?: string } | null {
+export function linkTargetIn(hash: string): { diagram: string; block?: string } | null {
   const asked = new URLSearchParams(hash.replace(/^#/, ''))
   const diagram = asked.get('d')
   if (!diagram) return null
@@ -98,7 +98,7 @@ export type Reply<T> = { ok: true; value: T } | { ok: false; reason: Refusal }
  * What is said when nothing came of asking the service: for a link that was being made, one that was being opened, one
  * that was being stopped, or a publish that was beaten. It is said in the words of what happened, and of what to do next.
  */
-export function whyNot(reason: Refusal, about: 'link' | 'open' | 'stop' | 'publish'): string {
+export function shareRefusalReason(reason: Refusal, about: 'link' | 'open' | 'stop' | 'publish'): string {
   if (reason === 'team') return 'This team link is for one Workspace. Sign in with that account to open it.'
   // A beaten publish and channel trouble say their one thing wherever they are met.
   if (reason === 'version') return 'Someone published a newer version just now. Reload the latest, then publish again.'

@@ -7,7 +7,7 @@ import { createInitialState, useDiagram } from '../state/store.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
 import { keepUndo, useUndoStorage } from '../state/undoKeeper.ts'
 import { useUi } from '../state/ui.ts'
-import { storedDiagram, upsert } from './diagrams.ts'
+import { storedDiagram, upsertDiagram } from './diagrams.ts'
 import { DEFAULT_VIEWPORT, PREVIOUS_KEY, STORAGE_KEY, UNREADABLE_KEY, parseSaved, serializeSaved } from './storage.ts'
 import type { Prefs, Saved, StorageLike, StoredDiagram } from './storage.ts'
 import { firstVisit, followPageLinks, followSharedLink, landAt, restore, welcome } from './startup.ts'
@@ -131,7 +131,7 @@ describe('restore', () => {
 
   it('lists the other diagrams too, and lets the canvas fit one whose view was never moved', async () => {
     const lake = storedDiagram(model([node('db1', 'database')]), DEFAULT_VIEWPORT, { id: 'd2', name: 'Lake' }, 2)
-    storage.setItem(STORAGE_KEY, serializeSaved(upsert(valid(), lake)))
+    storage.setItem(STORAGE_KEY, serializeSaved(upsertDiagram(valid(), lake)))
 
     const result = await restore(storage)
 
@@ -221,7 +221,7 @@ describe('restore', () => {
   it('opens the next diagram when the one marked open no longer holds together', async () => {
     const lake = storedDiagram(model([node('db1', 'database')]), { x: 40, y: 40, zoom: 1 }, { id: 'd2', name: 'Lake' }, 2)
     const broken = { ...orders(), model: model([{ id: 'svc1', type: 'service', name: 7 } as never]) }
-    storage.setItem(STORAGE_KEY, serializeSaved({ ...upsert(valid(), lake), open: 'd1', diagrams: [broken, lake] }))
+    storage.setItem(STORAGE_KEY, serializeSaved({ ...upsertDiagram(valid(), lake), open: 'd1', diagrams: [broken, lake] }))
 
     const result = await restore(storage)
 

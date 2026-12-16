@@ -7,12 +7,12 @@ import { useDiagram } from '../state/store.ts'
 import { tellOverlapping } from '../state/overlaps.ts'
 import { keptUndo } from '../state/undoKeeper.ts'
 import { useUi } from '../state/ui.ts'
-import { openOf, summariesOf, viewToShow, without } from './diagrams.ts'
+import { openOf, summariesOf, viewToShow, removeDiagram } from './diagrams.ts'
 import type { Start } from '../state/diagrams.ts'
 import { packRefsOf, tellLeftOut } from './importExport.ts'
 import { exampleLinkIn, talkAskedIn, withoutExample } from './exampleLink.ts'
 import type { Landing } from './compare.ts'
-import { hereIn, sharedLinkIn } from './share.ts'
+import { linkTargetIn, sharedLinkIn } from './share.ts'
 import { markTipsShown, tipsPutAway, tipsStillOpen } from './tips.ts'
 import { core } from '../packs/core/manifest.ts'
 import { examplesFor, openExample, openExampleLink } from '../state/examples.ts'
@@ -61,7 +61,7 @@ export async function followPageLinks(address: { hash: string; search: string },
     // Not where nothing was opened: a talk would then start on the person's own diagram.
     const opened = useDiagrams.getState().id !== before
     // A share link may name one diagram of the file and one block on it (`&d=`, `&b=`): land there.
-    const here = hereIn(address.hash)
+    const here = linkTargetIn(address.hash)
     if (opened && here) await landAt(here)
     return { talk: talk && opened, opened }
   }
@@ -178,7 +178,7 @@ async function restoreSaved(storage: StorageLike, registry: Registry): Promise<S
         stashUnreadable(serializeSaved(saved), storage)
         copyKept = true
       }
-      remaining = without(remaining, pick.id).saved
+      remaining = removeDiagram(remaining, pick.id).saved
       saveSaved(remaining, storage)
       tell(`The diagram "${pick.name}" no longer holds together, so it was set aside.`, checked.errors[0])
     }

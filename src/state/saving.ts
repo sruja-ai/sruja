@@ -1,7 +1,7 @@
 import type { Viewport } from '@xyflow/react'
 import { useCallback, useEffect, useRef } from 'react'
 import { downloadDiagram } from '../io/importExport.ts'
-import { storedDiagram, upsert } from '../io/diagrams.ts'
+import { storedDiagram, upsertDiagram } from '../io/diagrams.ts'
 import { guardTree } from './diagrams.ts'
 import { DEFAULT_VIEWPORT, NOT_KEPT, loadSaved, pageStorage, saveSaved } from '../io/storage.ts'
 import type { Prefs, Saved, StorageLike } from '../io/storage.ts'
@@ -40,7 +40,7 @@ export function saveOpen(latest: { model: Model; viewport: Viewport | null; pref
   const prefs = { ...kept?.prefs, ...latest.prefs, recentDiagrams: kept?.prefs?.recentDiagrams, seenDiagrams: kept?.prefs?.seenDiagrams ?? latest.prefs.seenDiagrams }
   // The systems stand as they were kept here; what the open diagram's place in them is comes with the store's own wiring.
   const base: Saved = kept ? { ...kept, open: id, prefs } : { version: 3, open: id, prefs, diagrams: [], systems: {} }
-  const saved = upsert(base, current)
+  const saved = upsertDiagram(base, current)
   // A save that would leave a tree that does not stand (a block gone that a diagram is the inside
   // of, until the change makes deleting it ask) is not written: what is kept stays as it was, so
   // nothing else is lost with it.
@@ -98,7 +98,7 @@ export function useSaving(ready: boolean, model: Model, viewport: Viewport | nul
 
   const save = useCallback(() => saveOpen(latest.current), [])
 
-  // Before a diagram is switched, renamed, copied or removed, this save is handed to the diagrams.
+  // Before a diagram is switched, renameDiagram, copied or removed, this save is handed to the diagrams.
   useEffect(() => {
     useDiagrams.setState({ flush: save })
     return () => useDiagrams.setState({ flush: () => undefined })

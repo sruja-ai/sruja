@@ -1,10 +1,10 @@
 import { linkedDiagrams, systemsCovering } from '../io/diagrams.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { importDiagram } from '../io/importExport.ts'
-import { endShare, fetchShare, fetchTeamShare, linkTo, newShareId, newShareWord, sendShare, whyNot } from '../io/share.ts'
-import { seal, unseal } from '../io/shareCrypto.ts'
+import { endShare, fetchShare, fetchTeamShare, linkTo, newShareId, newShareWord, sendShare, shareRefusalReason } from '../io/share.ts'
+import { decryptShare, encryptShare } from '../io/shareCrypto.ts'
 import { SHARE_MAX_BYTES } from '../io/shareProtocol.ts'
-import { forgetShare, mark, noteShare, shareOf } from '../io/shareRecords.ts'
+import { forgetShare, shareDigest, noteShare, shareOf } from '../io/shareRecords.ts'
 import type { ShareRecord } from '../io/shareRecords.ts'
 import { UNTITLED_DIAGRAM } from '../io/storage.ts'
 import { setOrigin } from './teamLinks.ts'
@@ -34,7 +34,7 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
   return {
     toShare: () => {
       const text = sharedText(ctx)
-      return { of: mark(text), size: new TextEncoder().encode(text).byteLength }
+      return { of: shareDigest(text), size: new TextEncoder().encode(text).byteLength }
     },
 
     share: async (proof, page) => {
@@ -47,11 +47,11 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
       const had = shareOf(id, ctx.storage())
       const name = had?.id ?? newShareId()
       const word = had?.word ?? newShareWord()
-      const sealed = await seal(plain, had?.key)
+      const sealed = await encryptShare(plain, had?.key)
       const sent = await sendShare({ id: name, bytes: sealed.bytes, word }, proof)
       if (!sent.ok) return sent
 
-      const record: ShareRecord = { id: name, key: sealed.key, word, expiresAt: sent.value.expiresAt, of: mark(text) }
+      const record: ShareRecord = { id: name, key: sealed.key, word, expiresAt: sent.value.expiresAt, of: shareDigest(text) }
       return { ok: true, link: linkTo(page, record), expiresAt: record.expiresAt, remembered: noteShare(id, record, ctx.storage()) }
     },
 
@@ -93,7 +93,7 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
             'error',
             fetched.reason === 'word'
               ? 'Your sign-in is too old for this team link. Sign in again to open it.'
-              : whyNot(fetched.reason, 'open'),
+              : shareRefusalReason(fetched.reason, 'open'),
           )
           return
         }
@@ -112,10 +112,10 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
       }
       const fetched = await fetchShare(link.id)
       if (!fetched.ok) {
-        useUi.getState().toast('error', whyNot(fetched.reason, 'open'))
+        useUi.getState().toast('error', shareRefusalReason(fetched.reason, 'open'))
         return
       }
-      const opened = await unseal(fetched.value, link.key)
+      const opened = await decryptShare(fetched.value, link.key)
       if (!opened.ok) {
         useUi.getState().toast('error', 'The link is not whole: its key does not open what was shared. Ask for the link again.')
         return

@@ -2,7 +2,7 @@ import { Bell, BellRing, History } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { Landing } from '../io/compare.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
-import { fetchTeamHead, fetchTeamVersions, listWatching, unwatchTeam, watchTeam, whyNot } from '../io/share.ts'
+import { fetchTeamHead, fetchTeamVersions, listWatching, unwatchTeam, watchTeam, shareRefusalReason } from '../io/share.ts'
 import type { TeamHead, TeamVersionInfo } from '../io/share.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { originOf } from '../state/teamLinks.ts'
@@ -212,7 +212,7 @@ export function VersionBarFor() {
       }
       const history = await fetchTeamVersions(origin.share, token)
       if (!history.ok) {
-        useUi.getState().toast('error', whyNot(history.reason, 'open'))
+        useUi.getState().toast('error', shareRefusalReason(history.reason, 'open'))
         return
       }
       setVersions(history.value)
@@ -235,7 +235,7 @@ export function VersionBarFor() {
       const turned = next ? await watchTeam(origin.share, token) : await unwatchTeam(origin.share, token)
       if (!turned.ok) {
         setWatching(!next)
-        useUi.getState().toast('error', whyNot(turned.reason, 'open'))
+        useUi.getState().toast('error', shareRefusalReason(turned.reason, 'open'))
       }
     })()
   }

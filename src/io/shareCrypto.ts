@@ -30,7 +30,7 @@ const randomBytes = (length: number): Uint8Array<ArrayBuffer> => crypto.getRando
  * Seals the bytes under a new key, or, where the key of an earlier seal is given, under that one: a link is kept while
  * what it opens changes. Either way the sealing starts differently each time, so two seals look unrelated.
  */
-export async function seal(plain: Uint8Array<ArrayBuffer>, key?: string): Promise<Sealed> {
+export async function encryptShare(plain: Uint8Array<ArrayBuffer>, key?: string): Promise<Sealed> {
   const raw = key === undefined ? randomBytes(KEY_LENGTH) : fromLink(key)
   // Only the app writes keys, and it checks one before handing it over, so this is a fault in the app and not in a link.
   if (!raw) throw new Error('The key given is not one this app wrote.')
@@ -43,7 +43,7 @@ export async function seal(plain: Uint8Array<ArrayBuffer>, key?: string): Promis
   return { bytes, key: asLink(raw) }
 }
 
-export async function unseal(bytes: Uint8Array<ArrayBuffer>, key: string): Promise<Unsealed> {
+export async function decryptShare(bytes: Uint8Array<ArrayBuffer>, key: string): Promise<Unsealed> {
   const raw = fromLink(key)
   if (!raw || raw.length !== KEY_LENGTH || !shapedAsSeal(bytes)) return { ok: false }
   try {
