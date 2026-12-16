@@ -6,7 +6,7 @@ import { formatChecked } from '../model/checked.ts'
 import { factsOf } from '../io/systemMap.ts'
 import { filterMatches, indentOf, systemTreeOf, treeKey, typeahead, visibleRows } from '../io/mapTree.ts'
 import type { TreeRow, VisibleRow } from '../io/mapTree.ts'
-import { pathOf } from '../io/systems.ts'
+import { descendantIds, pathOf } from '../io/systems.ts'
 import { SystemSwitcher } from './SystemSwitcher.tsx'
 import { packRegistry } from '../packs/registry.ts'
 import type { Model } from '../model/types.ts'
@@ -22,9 +22,9 @@ const TYPEAHEAD_MS = 500
 
 /**
  * What the row menu asked for: to be shown or put away (`more`, `close`), or one of its items.
- * "Delete diagram" comes with a later change.
+ * `delete` is asked before the diagram and everything beneath it go.
  */
-type MenuAsk = 'more' | 'close' | 'open' | 'rename' | 'parent'
+type MenuAsk = 'more' | 'close' | 'open' | 'rename' | 'parent' | 'delete'
 
 /**
  * The Map tab of the left panel (spec 19, N.2, reworked by the systems change): the one system the
@@ -152,6 +152,13 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
     if (asked === 'open') openRow(id)
     else if (asked === 'rename') setRenamingId(id)
     else if (asked === 'parent') void useDiagrams.getState().showBlockInParent(id)
+    else if (asked === 'delete') {
+      // The ask says how many go: the diagram and everything beneath it. The root never offers it.
+      const record = diagramsKept().find((one) => one.id === id)
+      if (record !== undefined) {
+        useUi.getState().setDeleting({ kind: 'diagram', diagramId: record.id, name: record.name, diagrams: 1 + descendantIds(record.id, diagramsKept()).length })
+      }
+    }
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLUListElement>) => {
@@ -567,6 +574,11 @@ function MapTreeRow({
             {row.from !== null && (
               <button type="button" role="menuitem" className="map-tree__menu-item" onClick={() => onMenu('parent')}>
                 Show block in parent
+              </button>
+            )}
+            {row.from !== null && (
+              <button type="button" role="menuitem" className="map-tree__menu-item" onClick={() => onMenu('delete')}>
+                Delete diagram
               </button>
             )}
           </div>

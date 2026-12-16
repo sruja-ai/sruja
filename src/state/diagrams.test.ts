@@ -478,6 +478,94 @@ describe('zooming into a block', () => {
   })
 })
 
+describe('cascading deletion', () => {
+  /** A root with two children; the first of them holds a child of its own. The root is open. */
+  const tree = async () => {
+    const system = systemRecord('s1', 'Payments', 'r')
+    const r = stored('r', 'Payments overview', [node('api', 'service'), node('db', 'database')], { systemId: 's1' })
+    const c1 = stored('c1', 'Payment API, inside', [node('auth', 'service')], { systemId: 's1', parent: { diagramId: 'r', blockId: 'api' } })
+    const c2 = stored('c2', 'Ledger, inside', [node('ledger1', 'database')], { systemId: 's1', parent: { diagramId: 'r', blockId: 'db' } })
+    const c3 = stored('c3', 'Authorization, inside', [node('scan', 'service')], { systemId: 's1', parent: { diagramId: 'c1', blockId: 'auth' } })
+    saveSaved(savedWith([r, c1, c2, c3], { systems: { s1: system }, open: 'r' }), storage)
+    useDiagrams.setState(createDiagramsState(), true)
+    await now().adopt({ id: 'r', name: 'Payments overview', viewport: null, listing: summariesOf(savedNow()) })
+    await useDiagram.getState().open(savedNow().diagrams.find((diagram) => diagram.id === 'r')!.model)
+    return { r, c1, c2, c3 }
+  }
+
+  it('takes a diagram and everything beneath it, and nothing else', async () => {
+    const { r, c1, c3 } = await tree()
+
+    await now().deleteDiagrams([c1.id])
+
+    const kept = savedNow()
+    expect(kept.diagrams.map((diagram) => diagram.id)).toEqual(['r', 'c2'])
+    // The parent keeps its drawing, minus the mark on the block that hung the inside.
+    expect(kept.diagrams.find((diagram) => diagram.id === 'r')!.model).toEqual(r.model)
+    expect(treeProblems(kept)).toEqual([])
+
+    await stepBackAny()
+    const back = savedNow()
+    // Everything is back; where it stands in the list is not the point.
+    expect([...back.diagrams.map((diagram) => diagram.id)].sort()).toEqual(['c1', 'c2', 'c3', 'r'])
+    expect(back.diagrams.find((diagram) => diagram.id === c1.id)).toEqual(c1)
+    expect(back.diagrams.find((diagram) => diagram.id === c3.id)).toEqual(c3)
+
+    await stepForwardAny()
+    expect(savedNow().diagrams.map((diagram) => diagram.id)).toEqual(['r', 'c2'])
+    void c3
+  })
+
+  it('brings back the whole subtree with ids, contents and views whole, and the visitor where they stood', async () => {
+    const { c1 } = await tree()
+    // The visitor stands at the bottom of the subtree when the ask comes.
+    await now().open('c3')
+    const marked = { ...c1, viewport: { x: 12, y: 34, zoom: 1.25 } as const, model: { ...c1.model, dismissed: ['ask:x'] } }
+    const keptNow = savedNow()
+    saveSaved({ ...keptNow, diagrams: keptNow.diagrams.map((diagram) => (diagram.id === 'c1' ? marked : diagram)) }, storage)
+
+    await now().deleteDiagrams([c1.id])
+    expect(now().id).toBe('r')
+
+    await stepBackAny()
+    expect(now().id).toBe('c3')
+    const back = savedNow().diagrams.find((diagram) => diagram.id === 'c1')!
+    expect(back).toEqual(marked)
+
+    await stepForwardAny()
+    expect(now().id).toBe('r')
+  })
+
+  it('refuses a root of a system, whatever way the ask arrives', async () => {
+    const { r } = await tree()
+    const before = savedNow()
+
+    await now().deleteDiagrams([r.id])
+
+    expect(savedNow()).toEqual(before)
+    expect(useUi.getState().toasts.map((toast) => toast.message)).toContain('Delete the system instead — its overview is never removed on its own.')
+  })
+
+  it('takes the blocks and their insides as one step, with no step of the drawing itself', async () => {
+    const { c1, c3 } = await tree()
+    const pastBefore = useDiagram.getState().history.past.length
+
+    await now().removeBlocksCascade(['api'], [])
+
+    // The block and its edges are gone from the drawing, and no content step was made.
+    expect(useDiagram.getState().model.nodes.map((node) => node.id)).toEqual(['db'])
+    expect(useDiagram.getState().history.past.length).toBe(pastBefore)
+    // The insides went with the blocks, in the same step.
+    expect(savedNow().diagrams.map((diagram) => diagram.id)).toEqual(['r', 'c2'])
+    void c1
+    void c3
+
+    await stepBackAny()
+    expect(useDiagram.getState().model.nodes.map((node) => node.id)).toEqual(['api', 'db'])
+    expect([...savedNow().diagrams.map((diagram) => diagram.id)].sort()).toEqual(['c1', 'c2', 'c3', 'r'])
+  })
+})
+
 describe('a system copied, and a root kept', () => {
   /** A system with a root and a child; the visitor back on the root. */
   const payments = async () => {
