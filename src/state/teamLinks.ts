@@ -1,6 +1,7 @@
 import type { Landing } from '../io/compare.ts'
 import { isBag as isRecord, isNumber, isText } from '../model/guards.ts'
 import { SHARE_ID } from '../io/shareProtocol.ts'
+import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { pageStorage } from '../io/storage.ts'
 import type { StorageLike } from '../io/storage.ts'
 
@@ -34,6 +35,8 @@ export type TeamLinkRecord = {
   /** The title the publish went out under, and the lifetime it was given — so a reopened sheet sends them again, not a blank. */
   title: string
   days: 30 | 90 | 365
+  /** The signed-in account the publish went out from. Left out by an older release's record, which stays this browser's own. */
+  publisherUid?: string
 }
 
 /** The team link a diagram came from, or null where none was or what was kept is not whole. */
@@ -56,6 +59,20 @@ export function forgetOrigin(diagramId: string, storage: StorageLike = pageStora
 /** What this browser knew when it last published this team link, or null where it never did or what is kept is not whole. */
 export function teamLinkRecordOf(shareId: string, storage: StorageLike = pageStorage()): TeamLinkRecord | null {
   return read<TeamLinkRecord>(TEAM_LINKS_KEY, storage, wholeRecord)[shareId] ?? null
+}
+
+/**
+ * The record of a link, where it belongs to the person signed in now: a record carries the account
+ * its publish went out from, so another account on this browser — a teammate at the same desk — is
+ * not offered the owner's publish. A record an older release left, with no account in it, stays
+ * this browser's own.
+ */
+export function ownedRecordOf(shareId: string, storage: StorageLike = pageStorage()): TeamLinkRecord | null {
+  const record = teamLinkRecordOf(shareId, storage)
+  if (record === null) return null
+  const who = firebaseAuth().current()
+  if (who === null) return null
+  return record.publisherUid === undefined || record.publisherUid === who.uid ? record : null
 }
 
 /** Remembers a publish of a team link, in place of any record of it this browser had. */
@@ -121,6 +138,7 @@ function wholeRecord(value: Record<string, unknown>): TeamLinkRecord | null {
     return null
   }
   const landing = wholeLanding(value.landing)
+  const publisherUid = isText(value.publisherUid) ? value.publisherUid : undefined
   return {
     version: value.version,
     note: value.note,
@@ -128,6 +146,7 @@ function wholeRecord(value: Record<string, unknown>): TeamLinkRecord | null {
     ...(landing !== undefined ? { landing } : {}),
     diagramJson: value.diagramJson,
     publishedAt: value.publishedAt,
+    ...(publisherUid !== undefined ? { publisherUid } : {}),
     title: isText(value.title) ? value.title : '',
     days: value.days === 30 || value.days === 90 || value.days === 365 ? value.days : 90,
   }

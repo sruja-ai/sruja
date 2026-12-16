@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { StorageLike } from '../io/storage.ts'
-import { ORIGINS_KEY, TEAM_LINKS_KEY, forgetOrigin, originOf, setOrigin, setTeamLinkRecord, teamLinkRecordOf } from './teamLinks.ts'
+import { firebaseAuthIs } from '../io/firebaseAuth.ts'
+import type { AuthApi } from '../io/firebaseAuth.ts'
+import { ORIGINS_KEY, TEAM_LINKS_KEY, forgetOrigin, originOf, ownedRecordOf, setOrigin, setTeamLinkRecord, teamLinkRecordOf } from './teamLinks.ts'
 import type { Origin, TeamLinkRecord } from './teamLinks.ts'
 
 /*
@@ -30,7 +32,25 @@ const record: TeamLinkRecord = {
   days: 90,
 }
 
-describe('where a diagram\u2019s team link is remembered', () => {
+/** A signed-in stand-in, as the head's tests keep one. */
+const auth = (uid: string | null): AuthApi => ({
+  available: true,
+  async signInWithGoogle() {
+    return null
+  },
+  async signOut() {},
+  current: () => (uid === null ? null : { uid, email: 'a@example.com', hd: 'example.com' }),
+  async idToken() {
+    return uid === null ? null : 'a-token'
+  },
+  whenChanged: () => () => {},
+})
+
+afterEach(() => {
+  firebaseAuthIs({ available: false, async signInWithGoogle() { return null }, async signOut() {}, current: () => null, async idToken() { return null }, whenChanged: () => () => {} })
+})
+
+describe('where a diagram’s team link is remembered', () => {
   it('remembers the team link a diagram came from, and reads it back', () => {
     const storage = fakeStorage()
 
@@ -59,7 +79,7 @@ describe('where a diagram\u2019s team link is remembered', () => {
     expect(originOf('d1', storage)).toEqual(later)
   })
 
-  it('forgets one diagram\u2019s link without touching the rest', () => {
+  it('forgets one diagram’s link without touching the rest', () => {
     const storage = fakeStorage()
     setOrigin('d1', origin, storage)
     setOrigin('d2', { share: 'qrstuvwxyz123456', version: 1 }, storage)
@@ -73,7 +93,7 @@ describe('where a diagram\u2019s team link is remembered', () => {
   })
 })
 
-describe('what a link\u2019s last publish was, as this browser made it', () => {
+describe('what a link’s last publish was, as this browser made it', () => {
   it('remembers the record of a publish, and reads it back', () => {
     const storage = fakeStorage()
 
@@ -180,5 +200,34 @@ describe('what a stray hand left in the storage', () => {
     expect(teamLinkRecordOf('abcdefghijklmnop', storage)).toBeNull()
     expect(teamLinkRecordOf('abcdefghijklm1', storage)).toBeNull()
     expect(teamLinkRecordOf('abcdefghijklm2', storage)).toEqual(record)
+  })
+})
+
+describe('who a link’s record belongs to', () => {
+  it('is the signed-in publisher’s, and nobody else’s', () => {
+    const storage = fakeStorage()
+    setTeamLinkRecord('abcdefghijklmnop', { ...record, publisherUid: 'user-1' }, storage)
+
+    firebaseAuthIs(auth('user-1'))
+    expect(ownedRecordOf('abcdefghijklmnop', storage)).toEqual({ ...record, publisherUid: 'user-1' })
+
+    firebaseAuthIs(auth('user-2'))
+    expect(ownedRecordOf('abcdefghijklmnop', storage)).toBeNull()
+  })
+
+  it('says nothing where nobody is signed in', () => {
+    const storage = fakeStorage()
+    setTeamLinkRecord('abcdefghijklmnop', { ...record, publisherUid: 'user-1' }, storage)
+
+    firebaseAuthIs(auth(null))
+    expect(ownedRecordOf('abcdefghijklmnop', storage)).toBeNull()
+  })
+
+  it('a record an older release left, with no uid in it, stays this browser’s own', () => {
+    const storage = fakeStorage()
+    setTeamLinkRecord('abcdefghijklmnop', record, storage)
+
+    firebaseAuthIs(auth('user-1'))
+    expect(ownedRecordOf('abcdefghijklmnop', storage)).toEqual(record)
   })
 })

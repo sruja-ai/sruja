@@ -12,7 +12,7 @@ import { providerOf } from '../io/files/providers.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { listWatching, sharingOn } from '../io/share.ts'
 import { shareOf } from '../io/shareRecords.ts'
-import { originOf, teamLinkRecordOf } from '../state/teamLinks.ts'
+import { originOf, ownedRecordOf } from '../state/teamLinks.ts'
 import { useTeamHead } from '../state/teamHead.ts'
 import { copyLinkLabel } from '../canvas/contextMenuItems.ts'
 import { useNarrowWindow, usePhoneWindow } from '../state/layout.ts'
@@ -119,7 +119,7 @@ function usePublishOffer(openId: string): boolean {
     void publishing
     return originOf(openId)
   }, [openId, sharing, publishing])
-  const record = from !== null ? teamLinkRecordOf(from.share) : null
+  const record = from !== null ? ownedRecordOf(from.share) : null
   return record !== null && Boolean(who?.hd)
 }
 
@@ -296,7 +296,7 @@ function NameBlock() {
     void settingsFor
     const from = originOf(openId)
     if (from === null) return null
-    return { share: from.share, version: from.version, own: teamLinkRecordOf(from.share) !== null }
+    return { share: from.share, version: from.version, own: ownedRecordOf(from.share) !== null }
   }, [openId, model, sheetOpen, publishing, settingsFor])
   const head = useTeamHead((state) => state.head)
   // How much of what is on screen has not gone out, said only where the link's own last publish can
@@ -307,7 +307,7 @@ function NameBlock() {
     void publishing
     void settingsFor
     if (origin === null || !origin.own) return undefined
-    const record = teamLinkRecordOf(origin.share)
+    const record = ownedRecordOf(origin.share)
     if (record === null) return undefined
     let bundle: { diagrams?: { id?: string; model?: unknown }[] }
     try {

@@ -159,6 +159,7 @@ export async function publishTeamUpdate(
           publishedAt: made.value.publishedAt ?? new Date().toISOString(),
           title: what.title,
           days: what.days,
+          publisherUid: firebaseAuth().current()?.uid,
         },
         storage,
       )
