@@ -1355,6 +1355,57 @@ describe('the actions the map asks of the store', () => {
 })
 
 describe('the kept-diagrams view', () => {
+  /** The cached view and a fresh read of the storage agree on every diagram, the open one's content aside. */
+  const agree = () => {
+    const view = keptSaved(useDiagrams.getState().listing).diagrams
+    const disk = loadSaved(storage).saved?.diagrams ?? []
+    expect(view.map((diagram) => diagram.id)).toEqual(disk.map((diagram) => diagram.id))
+    for (const diagram of view) {
+      const kept = disk.find((one) => one.id === diagram.id)
+      expect(diagram.name).toBe(kept?.name)
+      expect(diagram.systemId).toBe(kept?.systemId)
+      if (diagram.id !== useDiagrams.getState().id) {
+        expect(JSON.stringify(diagram.model)).toBe(JSON.stringify(kept?.model))
+      }
+    }
+  }
+
+  it('agrees with the storage after every change that writes it', async () => {
+    await now().importModel(model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1', {}, 'e1')]), 'Orders')
+    agree()
+    await now().importModel(model([node('pay1', 'payments')]), 'Payments')
+    agree()
+    await now().create('Orders proposed')
+    agree()
+    now().rename('Orders, v2')
+    agree()
+    const openSystemId = useDiagrams.getState().id
+    now().renameSystem(currentSystemId() ?? '', 'The orders system')
+    agree()
+    await now().duplicate()
+    agree()
+    now().rename('A copy of the proposal')
+    agree()
+
+    // A child under a block of the diagram on show: everything beneath it moves with it.
+    const host = useDiagrams.getState().listing.find((diagram) => diagram.name === 'Orders')?.id ?? ''
+    await now().open(host)
+    agree()
+    await now().setChildBlock(useDiagrams.getState().listing.find((diagram) => diagram.name === 'Payments')?.id ?? '', host, 'svc1')
+    agree()
+
+    // The open diagram's stored model is written afresh; the view may hold it until the next listing change,
+    // since every view that reads it lays the live model over it.
+    now().updateStoredModel(openSystemId, model([node('db1', 'database')]))
+    agree()
+    await now().back()
+    agree()
+    await now().open(host)
+    agree()
+    await now().remove(useDiagrams.getState().listing.find((diagram) => diagram.name === 'Orders proposed')?.id)
+    agree()
+  })
+
   it('reads what is kept again when the listing it was read for changes, or the storage stand-in swaps', () => {
     const saved = savedWith([stored('lake', 'Lake', [], { savedAt: 1 })])
     saveSaved(saved, storage)
