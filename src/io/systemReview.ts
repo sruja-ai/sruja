@@ -28,6 +28,7 @@ export type DiagramReview = {
 
 /** The questions of the system the diagram on show belongs to, grouped and added up. */
 export type SystemReview = {
+  /** The children of the diagram on show that ask something of their own, in the order their blocks sit. These pointing links are derived, never counted. */
   /** One group per diagram with questions, in tree order. Diagrams asking nothing are left out. */
   diagrams: DiagramReview[]
   /** What the review counts across the whole system. */
@@ -47,7 +48,7 @@ export type SystemReview = {
 export function systemReviewOf(diagrams: readonly StoredDiagram[], focusId: string | null, liveId?: string): SystemReview {
   const own = new Map<string, number>()
   const subtree = new Map<string, number>()
-  const empty: SystemReview = { diagrams: [], total: 0, own, subtree }
+  const empty: SystemReview = { children: [], diagrams: [], total: 0, own, subtree }
   if (focusId === null || !diagrams.some((diagram) => diagram.id === focusId)) return empty
   const byId = new Map(diagrams.map((diagram) => [diagram.id, diagram]))
   const top = topOf(diagrams, focusId)
@@ -75,7 +76,7 @@ export function systemReviewOf(diagrams: readonly StoredDiagram[], focusId: stri
     return whole
   }
   walk(top)
-  return { diagrams: groups, total, own, subtree }
+  return { children: childQuestionLinks(diagrams, focusId, liveId), diagrams: groups, total, own, subtree }
 }
 
 /** What one diagram asks: what the rules raise with the put-aside left out, and the answered ones left out here, the way the review tab leaves them out. */

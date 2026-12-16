@@ -42,9 +42,9 @@ export function Findings() {
   // What a badge on the canvas was pressed for, while its cards are marked.
   const focus = useUi((state) => state.reviewFocus)
   // What the review looks at: the diagram on screen, or every diagram of the system it belongs to.
-  // The lists of the system are built only while they are looked at.
+  // The walk behind both is one and the same, cached; only what is drawn differs by the scope.
   const scope = useUi((state) => state.reviewScope)
-  const system = useSystemReview(scope === 'system')
+  const system = useSystemReview(true)
 
   // The store keeps the open questions. The ones put aside are worked out here, only to offer them back, and the ones
   // answered with a comment (spec 15) are gathered to show what was answered. Each finding is known by the card the
@@ -183,6 +183,34 @@ export function Findings() {
           </ul>
         </section>
       ))}
+
+      {/* The children that ask something of their own, pointed at from here. These are derived, and
+          asked by no rule: they never count towards this diagram's questions, the totals, the
+          dismissal records or the review statistics, or the child's questions would be counted
+          twice. Following one opens the child, the way zooming into its block does. */}
+      {scope === 'diagram' && system.children.length > 0 && (
+        <section className="review__aside" aria-label="Diagrams inside">
+          <ul className="review__list">
+            {system.children.map((link) => (
+              <li key={link.diagramId} className="finding is-info">
+                <button
+                  type="button"
+                  className="finding__main"
+                  aria-label={`Open ${link.name}`}
+                  onClick={() => void useDiagrams.getState().openFrom(link.blockId)}
+                >
+                  <span className="finding__top">
+                    <span className="finding__severity">{severityLabel('info')}</span>
+                  </span>
+                  <span className="finding__question">
+                    {link.name}, inside has {link.count} open {link.count === 1 ? 'question' : 'questions'}.
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {scope === 'diagram' && answered.length > 0 && (
         <section className="review__aside review__answered" aria-label="Answered">

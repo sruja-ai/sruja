@@ -483,6 +483,22 @@ describe('the review of the whole system', () => {
     expect(review).toMatch(/requestAnimationFrame\(/)
   })
 
+  it('offers the children that ask something in this diagram review alone, and not in the whole system review', () => {
+    // This diagram's own review points down, at the children that ask something of their own.
+    const html = renderToStaticMarkup(<Findings />)
+    const said = words(html)
+    expect(said).toContain('Payment API, inside has 3 open questions.')
+    expect(said).not.toContain('Ledger, inside')
+    expect(buttonNames(html)).toContain('Open Payment API')
+    // Pointing is all it does: it is not a question to put aside or answer.
+    const inside = html.match(/<section class="review__aside" aria-label="Diagrams inside">[\s\S]*?<\/section>/)?.[0] ?? ''
+    expect(buttonNames(inside)).toEqual(['Open Payment API'])
+
+    // The whole system lists the child's questions itself; pointing at them again would say it twice.
+    useUi.setState({ reviewScope: 'system' })
+    expect(words(renderToStaticMarkup(<Findings />))).not.toContain('Payment API, inside')
+  })
+
   it('counts a question put aside on the diagram on screen as no longer asked, before the save', () => {
     useUi.setState({ reviewScope: 'system' })
     const asked = coreFindings(useDiagram.getState().model)

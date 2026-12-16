@@ -108,7 +108,10 @@ it('leaves an answered question out of the counts, as the review tab does', asyn
 })
 
 it('points at the direct children that have questions, with what each child asks on its own', async () => {
-  expect(childQuestionLinks(await theTwoSystems(), 'root')).toEqual([{ diagramId: 'api', blockId: 'api', name: 'Payment API', count: 3 }])
+  const diagrams = await theTwoSystems()
+  expect(childQuestionLinks(diagrams, 'root')).toEqual([{ diagramId: 'api', blockId: 'api', name: 'Payment API', count: 3 }])
+  // The review of the system carries the same pointing for the diagram on show.
+  expect(systemReviewOf(diagrams, 'root').children).toEqual([{ diagramId: 'api', blockId: 'api', name: 'Payment API', count: 3 }])
   // The root itself has no parent, so no child links are read from it.
-  expect(childQuestionLinks(await theTwoSystems(), 'fraud')).toEqual([])
+  expect(childQuestionLinks(diagrams, 'fraud')).toEqual([])
 })
