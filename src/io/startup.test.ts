@@ -463,6 +463,7 @@ describe('a first visit', () => {
 
   it('opens the small example in place of the empty canvas, on its review, and shows the tips', async () => {
     const kept = fakeStorage()
+    useDiagramStorage(kept)
     useDiagrams.getState().adopt(empty)
     useUi.setState({ panelOpen: false, tab: 'flows' })
 
@@ -479,6 +480,7 @@ describe('a first visit', () => {
 
   it('leaves the example a link opened, and brings the review up all the same', async () => {
     const kept = fakeStorage()
+    useDiagramStorage(kept)
     useDiagrams.getState().adopt(empty)
     await useDiagrams.getState().importModel(model([node('svc1', 'service')]), 'From a link')
     useUi.setState({ panelOpen: false, tab: 'properties' })
@@ -528,6 +530,7 @@ describe('a first visit', () => {
 
   it('keeps the tips on a reload until they are put away, without touching the diagram or panels', async () => {
     const kept = fakeStorage()
+    useDiagramStorage(kept)
     useDiagrams.getState().adopt(empty)
     expect(await welcome(true, false, kept)).toBe(true)
 

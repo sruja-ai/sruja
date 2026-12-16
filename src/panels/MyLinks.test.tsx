@@ -3,8 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { AuthApi } from '../io/firebaseAuth.ts'
 import type { Watching } from '../io/share.ts'
-import { createDiagramsState, useDiagrams } from '../state/diagrams.ts'
+import { createDiagramsState, useDiagramStorage, useDiagrams } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
+import type { StorageLike } from '../io/storage.ts'
 import { useUi } from '../state/ui.ts'
 import { model, node } from '../testing/fixtures.ts'
 import { LinkRows, MyLinks, WatchingList, WatchingRows } from './MyLinks.tsx'
@@ -131,6 +132,16 @@ describe('My links', () => {
   })
 })
 
+/** A keeper the tests can look into, for the saves the app writes while a link opens. */
+function fakeStorage(): StorageLike {
+  const entries = new Map<string, string>()
+  return {
+    getItem: (key) => entries.get(key) ?? null,
+    setItem: (key, value) => void entries.set(key, value),
+    removeItem: (key) => void entries.delete(key),
+  }
+}
+
 describe('the watched links', () => {
   /** One row as the watching list says it, so the section can be drawn from a stand-in of the list. */
   const watched = (over: Partial<Watching> = {}): Watching => ({
@@ -235,6 +246,8 @@ describe('the watched links', () => {
   describe('opening a watched row at its landing', () => {
     beforeEach(() => {
       vi.restoreAllMocks()
+      // The app's own saves need a keeper that takes them: a landing the keeper refuses changes nothing.
+      useDiagramStorage(fakeStorage())
       useDiagrams.setState(createDiagramsState(), true)
       useDiagram.setState(createInitialState(), true)
       useUi.setState({ toasts: [], sharing: true, selected: { nodes: [], edges: [] } })

@@ -28,7 +28,7 @@ import {
   viewToShow,
   removeDiagram,
 } from '../io/diagrams.ts'
-import { childOfBlock, descendantIds, pathOf, treeProblems, uniqueNameInSystem } from '../io/systems.ts'
+import { childOfBlock, descendantIds, pathOf, stopsTo, treeProblems, uniqueNameInSystem } from '../io/systems.ts'
 import { resolveOpens } from '../io/migrate.ts'
 import { DEFAULT_VIEWPORT, NOT_KEPT, UNTITLED_DIAGRAM, loadSaved, newDiagramId, pageStorage, saveSaved } from '../io/storage.ts'
 import type { DiagramSummary, Saved, StorageLike, StoredDiagram, SystemRecord } from '../io/storage.ts'
@@ -37,6 +37,7 @@ import { describeLeftOut } from '../packs/registry.ts'
 import { detailStart, extract } from '../model/detail.ts'
 import * as ops from '../model/ops.ts'
 import { remember } from './navHistory.ts'
+import type { HistoryPolicy } from './navHistory.ts'
 import { playMove } from './navMove.ts'
 import { isStandIn, originalOf, standInRef, followingAll } from '../model/standIn.ts'
 import { retainDiagramMarks } from '../model/flows.ts'
@@ -68,7 +69,7 @@ export type DiagramsContext = {
   settled(): Saved
   write(saved: Saved): boolean
   show(model: Model, diagram: StoredDiagram, saved: Saved, arrival?: Arrival): Promise<void>
-  goBack(saved: Saved, at: number, keepRecording?: boolean): Promise<void>
+  goBack(saved: Saved, at: number, keepRecording?: boolean, history?: HistoryPolicy): Promise<void>
   followedDiagrams(diagrams: readonly StoredDiagram[]): StoredDiagram[]
   importText(text: string, source: string): Promise<string | null>
   importMany(result: ImportOk, filename: string, from?: string): Promise<string>
@@ -100,7 +101,7 @@ export type StopOutcome = { ok: true } | { ok: false; reason: Refusal }
 
 /** How a diagram is put on screen when it is opened or gone back to. */
 export type Arrival = {
-  /** The diagrams above it. None when it was opened from the list of diagrams. */
+  /** The diagrams above it. Left out: the way is read from the tree the diagrams make. */
   trail?: Stop[]
   /** Shown whole, as one arrived at through a block is, rather than where its view was left. */
   whole?: boolean
@@ -108,6 +109,15 @@ export type Arrival = {
   pick?: string | null
   /** True when moving between levels while recording a scenario, keeping recording and the Flows tab open. */
   keepRecording?: boolean
+  /**
+   * What the browser's history is to do about this landing: write a new entry (a person's own move),
+   * stand in the place of the current one (a landing that took the place of one that went — an
+   * import, a deletion, a restore the undo made), or leave the history alone (a move the browser
+   * chose, and the camera of a talk or a recording). The person's own move is the default.
+   */
+  history?: HistoryPolicy
+  /** The view to land with, exact. Left out: the view the diagram was left at, or the whole of it. */
+  viewport?: Viewport | null
 }
 
 export type DiagramsState = Start & {
@@ -131,15 +141,15 @@ export type DiagramsState = Start & {
   deleteSystem: (systemId: string) => Promise<void>
   /** Opens the diagram this one is the inside of, with the block it hangs from picked. Nothing for a diagram at the top. */
   showBlockInParent: (diagramId: string) => Promise<void>
-  open: (id: string) => Promise<void>
+  open: (id: string, options?: { pick?: string | null; history?: HistoryPolicy }) => Promise<void>
   /** Opens the diagram a block opens, and remembers the way back. Says whether it did: the diagram may not be kept here. */
-  openFrom: (blockId: string, options?: { keepRecording?: boolean }) => Promise<boolean>
+  openFrom: (blockId: string, options?: { keepRecording?: boolean; history?: HistoryPolicy }) => Promise<boolean>
   /** Goes back to a diagram above: the nearest one, or one named. The block that opened the next diagram is picked. */
-  back: (diagram?: string, options?: { keepRecording?: boolean }) => Promise<void>
-  /** Goes up one level, to the block this diagram was opened from. */
+  back: (diagram?: string, options?: { keepRecording?: boolean; history?: HistoryPolicy }) => Promise<void>
+  /** Goes up one level, to the diagram the tree names as this one's parent, with the block it hangs from picked. */
   up: () => Promise<void>
-  /** Shows a diagram as the browser's Back or Forward chose it. */
-  historyTo: (id: string, trail: Stop[], pick?: string | null) => Promise<void>
+  /** Shows a diagram as the browser's Back or Forward chose it, or as a structural step puts its visitor back. Nothing is written to the history unless the caller says to stand in its place. */
+  historyTo: (id: string, trail: Stop[], pick?: string | null, options?: { history?: HistoryPolicy; viewport?: Viewport | null }) => Promise<void>
   /** Asks the browser to go back or forward one diagram. */
   historyStep: (forward: boolean) => void
   /** Reads a popstate from the browser's Back or Forward. */
@@ -557,11 +567,11 @@ export function createDiagramsState(): DiagramsState {
     }
     if (surviving === undefined) {
       const made = newSystem(saved, emptyModel().packs)
-      await show(made.diagram.model, made.diagram, made.saved)
+      await show(made.diagram.model, made.diagram, made.saved, { history: 'replace' })
       tellOfLost()
       return
     }
-    await show(surviving.model, surviving, { ...saved, trail })
+    await show(surviving.model, surviving, { ...saved, trail }, { history: 'replace' })
     tellOfLost()
   }
   // Every lasting change saves what is on screen first, so the diagram being left is kept whole.
@@ -596,9 +606,33 @@ export function createDiagramsState(): DiagramsState {
       saved = upsertDiagram({ ...saved, open: saved.open }, diagram)
     }
     const missingOriginals = model.nodes.filter((node) => isStandIn(node) && standInRef(node) !== undefined && originalOf(node, around) === undefined).map((node) => node.id)
+    // One arrived at through a block keeps the diagrams above it, so the way back is still there after a reload.
+    // Left out, the way is the tree's: the root first, then each diagram the open one hangs from.
+    const trail = arrival.trail ?? stopsTo(diagram.id, saved.diagrams)
     // Going into a block's diagram zooms the view; coming back does the reverse (spec 19, N.2b).
     const beforeTrail = useDiagrams.getState().trail.length
-    const afterTrail = (arrival.trail ?? []).length
+    const afterTrail = trail.length
+    // The system remembers where its visitor was, so coming back to it lands where they left (the change, systems).
+    const now = Date.now()
+    const knownSystem = saved.systems[diagram.systemId]
+    const systems =
+      diagram.systemId === '' || knownSystem === undefined
+        ? saved.systems
+        : { ...saved.systems, [diagram.systemId]: { ...knownSystem, lastOpenedDiagramId: diagram.id, updatedAt: new Date(now).toISOString() } }
+    const kept = withRecent(
+      {
+        ...saved,
+        open: diagram.id,
+        trail,
+        systems,
+        ...(diagram.systemId === '' ? {} : { lastOpenedSystemId: diagram.systemId }),
+      },
+      diagram.id,
+    )
+    // The save is written before anything on the page moves: a keeper that refuses it leaves the
+    // visitor, the drawing, the recording and the history exactly as they were, and the landing can
+    // be asked for again.
+    if (!write(kept)) return
     if (useDiagrams.getState().id !== diagram.id) playMove(afterTrail > beforeTrail ? 'down' : 'up')
     useUi.getState().markSeen(diagram.id)
     // Another diagram goes on screen: what was said about the one leaving goes with it, and so are the review lists left open
@@ -630,41 +664,23 @@ export function createDiagramsState(): DiagramsState {
     }
     ui.setTool('select')
     ui.setQuickAdd(null)
-    // One arrived at through a block keeps the diagrams above it, so the way back is still there after a reload.
-    const trail = arrival.trail ?? []
     useDiagrams.setState({
       id: diagram.id,
       name: diagram.name,
-      viewport: arrival.whole ? null : viewToShow(diagram),
+      viewport: arrival.viewport !== undefined ? arrival.viewport : arrival.whole ? null : viewToShow(diagram),
       listing: summariesOf(saved),
       trail,
       missingOriginals,
       file: linkedFileFor(saved, diagram.id, storage())?.ref ?? null,
     })
-    // The system remembers where its visitor was, so coming back to it lands where they left (the change, systems).
-    const now = Date.now()
-    const knownSystem = saved.systems[diagram.systemId]
-    const systems =
-      diagram.systemId === '' || knownSystem === undefined
-        ? saved.systems
-        : { ...saved.systems, [diagram.systemId]: { ...knownSystem, lastOpenedDiagramId: diagram.id, updatedAt: new Date(now).toISOString() } }
-    const kept = withRecent(
-      {
-        ...saved,
-        open: diagram.id,
-        trail,
-        systems,
-        ...(diagram.systemId === '' ? {} : { lastOpenedSystemId: diagram.systemId }),
-      },
-      diagram.id,
-    )
-    write(kept)
-    // The browser's Back and Forward walk the diagrams the person has been in (spec 19, N.2b).
-    remember({ id: diagram.id, trail, pick: arrival.pick ?? null })
+    // The browser's Back and Forward walk the diagrams the person has been in (spec 19, N.2b) — for the
+    // moves the person made. A move the browser chose, a landing that stands in another's place, and the
+    // camera of a talk write nothing.
+    if (arrival.history !== 'none') remember({ id: diagram.id, trail, pick: arrival.pick ?? null, systemId: diagram.systemId }, arrival.history === 'replace')
   }
 
   // Goes back to a diagram above the open one: the one at `at`, keeping the diagrams above that.
-  const goBack = async (saved: Saved, at: number, keepRecording = false): Promise<void> => {
+  const goBack = async (saved: Saved, at: number, keepRecording = false, history?: HistoryPolicy): Promise<void> => {
     const trail = current().trail
     const stop = trail[at]
     if (!stop) return
@@ -676,7 +692,7 @@ export function createDiagramsState(): DiagramsState {
       useUi.getState().toast('info', `The diagram "${stop.name}" is no longer kept in this browser.`)
       return
     }
-    await show(target.model, target, saved, { trail: trail.slice(0, at), pick: stop.block, ...(keepRecording ? { keepRecording: true } : {}) })
+    await show(target.model, target, saved, { trail: trail.slice(0, at), pick: stop.block, ...(keepRecording ? { keepRecording: true } : {}), ...(history !== undefined ? { history } : {}) })
   }
 
   /** The same diagrams, with every stand-in and cross-diagram step brought up to date against the others in the set. */
@@ -739,7 +755,7 @@ export function createDiagramsState(): DiagramsState {
     saved = withFileIds(saved, new Map([...fileIds, ...byFile]))
     const [main] = made
     if (!main) return ''
-    await show(main.model, main, saved)
+    await show(main.model, main, saved, { history: 'replace' })
     const blocks = made.reduce((sum, diagram) => sum + diagram.model.nodes.length, 0)
     const connections = made.reduce((sum, diagram) => sum + diagram.model.edges.length, 0)
     const what = made.length === 1 ? `${count(blocks, 'block')}, ${count(connections, 'connection')}` : `${count(made.length, 'diagram')}, ${count(blocks, 'block')}, ${count(connections, 'connection')}`
@@ -800,7 +816,7 @@ export function createDiagramsState(): DiagramsState {
       // first move lands on it (spec 19, N.2b).
       // Replaced, not pushed: this is the page the person is already on, so Back from the first
       // move is a real step (spec 19, N.2b).
-      remember({ id: start.id, trail: start.trail ?? [], pick: null }, true)
+      remember({ id: start.id, trail: start.trail ?? [], pick: null, systemId: read().diagrams.find((diagram) => diagram.id === start.id)?.systemId }, true)
       // Preload Google's scripts once at start-up when the open diagram is on Drive so Ctrl+S can sign in cleanly.
       if (file?.provider === 'drive' && providerOf('drive')?.available()) warmDrive()
     },
@@ -909,7 +925,8 @@ export function createDiagramsState(): DiagramsState {
         openAfter: { id: spot.id, trail: [], viewport: null },
       })
       useDiagrams.setState({ trail, listing: summariesOf(finalSaved) })
-      await show(spot.model, spot, { ...finalSaved, trail })
+      // A landing a deletion chose stands in the place of the entry that named what went.
+      await show(spot.model, spot, { ...finalSaved, trail }, { history: 'replace' })
       if (lost > 0) useUi.getState().toast('info', `${count(lost, 'block')} that opened what went no longer do.`)
     },
 
@@ -932,7 +949,7 @@ export function createDiagramsState(): DiagramsState {
       const made = newSystem(settled(), emptyModel().packs, name)
       // Kept first: a browser that cannot keep anything is told so, and the visitor stays where they were.
       if (!write(made.saved)) return
-      await show(made.diagram.model, made.diagram, made.saved)
+      await show(made.diagram.model, made.diagram, made.saved, { history: 'push' })
     },
 
     setChildBlock: (childId, parentDiagramId, blockId) => {
@@ -1096,7 +1113,7 @@ export function createDiagramsState(): DiagramsState {
         openBefore: { id, trail: current().trail, viewport: current().viewport },
         openAfter: { id: copyRoot.id, trail: [], viewport: null },
       })
-      await show(copyRoot.model, copyRoot, made.saved)
+      await show(copyRoot.model, copyRoot, made.saved, { history: 'replace' })
     },
 
     remove: async (id = current().id) => {
@@ -1212,7 +1229,7 @@ export function createDiagramsState(): DiagramsState {
       // systems). It keeps the name it came with, the way a bundle's diagrams do; the system takes that name too.
       const made = newSystem(settled(), model.packs, name)
       const diagram = { ...made.diagram, model, ...(name.trim() === '' ? {} : { name }) }
-      await show(model, diagram, upsertDiagram(made.saved, diagram))
+      await show(model, diagram, upsertDiagram(made.saved, diagram), { history: 'replace' })
     },
 
     openBundle: async (entries, options) => {
@@ -1245,7 +1262,7 @@ export function createDiagramsState(): DiagramsState {
       saved = withFileIds(saved, new Map([...fileIds, ...byFile]))
       const [main] = made
       if (!main) return
-      await show(main.model, main, saved)
+      await show(main.model, main, saved, { history: 'replace' })
     },
 
     ...fileActions(ctx),

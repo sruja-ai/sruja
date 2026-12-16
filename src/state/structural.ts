@@ -175,8 +175,13 @@ async function applyStep(step: StructuralStep, direction: 'back' | 'forward'): P
   if (spot === null) return true
   const target = keptSave().diagrams.find((diagram) => diagram.id === spot.id)
   if (target === undefined) return true
-  await useDiagrams.getState().historyTo(spot.id, spot.trail)
-  if (spot.viewport !== null) useDiagrams.getState().setViewport(spot.viewport)
+  // The visitor is put back where the step found or left them. A restore of an undo is not a move
+  // the person made, so its entry stands in the place of the one the page is on — and the view the
+  // step recorded goes with it, in the one landing, so the camera moves once and not twice.
+  await useDiagrams.getState().historyTo(spot.id, spot.trail, undefined, {
+    history: 'replace',
+    ...(spot.viewport !== null ? { viewport: spot.viewport } : {}),
+  })
   return true
 }
 

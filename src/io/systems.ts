@@ -1,4 +1,4 @@
-import type { Saved, StoredDiagram } from './storage.ts'
+import type { Saved, Stop, StoredDiagram } from './storage.ts'
 
 /*
  * The tree of one system (the systems change). A system holds one diagram with no parent — its root — and every
@@ -151,6 +151,12 @@ export function pathOf(diagramId: string, diagrams: readonly StoredDiagram[]): S
     steps++
   }
   return way
+}
+
+/** The way to a diagram, as stops for the trail: the diagrams above it, root first, the diagram itself left out. Each stop names the block that leads on to the one below it, so the way back down is told by the trail itself. The tree says all of this, whatever way the person arrived. */
+export function stopsTo(diagramId: string, diagrams: readonly StoredDiagram[]): Stop[] {
+  const way = pathOf(diagramId, diagrams)
+  return way.slice(0, -1).map((diagram, at) => ({ diagram: diagram.id, name: diagram.name, block: way[at + 1]?.parent?.blockId ?? null }))
 }
 
 /** Everything beneath a diagram, each subtree told whole before moving on. */

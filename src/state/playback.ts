@@ -253,7 +253,7 @@ async function moveTo(asked: number): Promise<void> {
 
   // Any other move from an entered diagram returns to the presentation's own diagram first.
   if (presenting.away) {
-    await useDiagrams.getState().back(presenting.away.homeId)
+    await useDiagrams.getState().back(presenting.away.homeId, { history: 'none' })
     // The presentation may have been stopped while the diagram was being read.
     if (!useUi.getState().presenting) return
     // The diagram the flow belongs to was removed from this browser meanwhile, so there is nowhere for the talk to go on.
@@ -264,10 +264,10 @@ async function moveTo(asked: number): Promise<void> {
   if (steps && targetId !== homeId) {
     for (const stop of place?.trail ?? []) {
       if (useDiagrams.getState().id === targetId) break
-      const ok = await useDiagrams.getState().openFrom(stop.block)
+      const ok = await useDiagrams.getState().openFrom(stop.block, { history: 'none' })
       if (!ok) break
     }
-    if (useDiagrams.getState().id !== targetId) await useDiagrams.getState().open(targetId)
+    if (useDiagrams.getState().id !== targetId) await useDiagrams.getState().open(targetId, { history: 'none' })
     const running = useUi.getState().presenting
     if (!running) return
     if (useDiagrams.getState().id === targetId) {
@@ -306,7 +306,7 @@ export async function enterDiagram(blockId: string, by: Away['by']): Promise<boo
   if (!flow) return false
   const steps = presenting.away ? presenting.away.steps : stepsOf(model, flow)
 
-  const opened = await useDiagrams.getState().openFrom(blockId)
+  const opened = await useDiagrams.getState().openFrom(blockId, { history: 'none' })
   // Only a presentation that is still running is taken into the diagram.
   const running = useUi.getState().presenting
   if (opened && running) useUi.getState().setPresenting({ ...running, away: { homeId, steps, flow: flow.name, by } })
@@ -317,7 +317,7 @@ export async function enterDiagram(blockId: string, by: Away['by']): Promise<boo
 export async function leaveDiagram(): Promise<void> {
   const { presenting } = useUi.getState()
   if (!presenting?.away || presenting.away.by !== 'presenter') return
-  await useDiagrams.getState().back()
+  await useDiagrams.getState().back(undefined, { history: 'none' })
   // The presentation may have been stopped while the diagram was being read.
   const running = useUi.getState().presenting
   if (!running) return
@@ -390,7 +390,7 @@ async function returnByMarker(blockId: string): Promise<void> {
   const at = opens === undefined ? -1 : trail.findIndex((stop) => stop.diagram === opens)
   // Nothing opens, and nothing is said: no message is on show during a talk, and the caption bar already says how a diagram is left.
   if (at < 0) return
-  await useDiagrams.getState().back(opens)
+  await useDiagrams.getState().back(opens, { history: 'none' })
   // The presentation may have been stopped while the diagram was being read.
   const running = useUi.getState().presenting
   if (!running?.away) return
@@ -490,7 +490,7 @@ async function recordInto(blockId: string): Promise<void> {
   }
 
   const fromName = diagrams.name
-  const opened = await diagrams.openFrom(blockId, { keepRecording: true })
+  const opened = await diagrams.openFrom(blockId, { keepRecording: true, history: 'none' })
   if (!opened) return
   const entered = useDiagrams.getState()
   const visit = { diagramId: entered.id, diagramName: entered.name, blockId }
@@ -527,7 +527,7 @@ export async function recordBackUp(to?: string): Promise<void> {
   const at = to === undefined ? ctx.stack.length - 1 : ctx.stack.findIndex((visit) => visit.diagramId === to)
   const nextStack = at < 0 ? [] : ctx.stack.slice(0, to === undefined ? at : at + 1)
   const targetId = nextStack.at(-1)?.diagramId ?? ctx.homeId
-  await diagrams.back(targetId, { keepRecording: true })
+  await diagrams.back(targetId, { keepRecording: true, history: 'none' })
   useUi.getState().setRecordingContext(nextStack.length === 0 ? null : { ...ctx, stack: nextStack })
 }
 
@@ -536,7 +536,7 @@ export async function stopRecording(): Promise<void> {
   const ui = useUi.getState()
   const ctx = ui.recordingContext
   if (ctx && ctx.stack.length > 0) {
-    await useDiagrams.getState().back(ctx.homeId)
+    await useDiagrams.getState().back(ctx.homeId, { history: 'none' })
   }
   useUi.getState().setRecording(false)
   useUi.getState().setRecordingContext(null)

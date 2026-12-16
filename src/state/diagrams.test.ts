@@ -268,14 +268,16 @@ describe('a block that opens another diagram', () => {
     expect(now().trail).toEqual([])
   })
 
-  it('opens a diagram from the list with no diagram above it', async () => {
+  it('opens a diagram from the list with the way the tree names, visits or no visits', async () => {
     const { lake, detail } = await linked()
     await now().openFrom('svc1')
 
     await now().open(lake)
+    // The root's way is nothing, and the detail's is what the tree says, not the jumps just made.
+    expect(now().trail).toEqual([])
     await now().open(detail)
 
-    expect(now().trail).toEqual([])
+    expect(now().trail).toEqual([{ diagram: 'lake', name: 'Lake', block: 'svc1' }])
   })
 
   it('takes a diagram out of the trail when it is removed, there and in what is kept', async () => {
@@ -308,14 +310,15 @@ describe('a block that opens another diagram', () => {
     expect(savedNow().trail).toEqual([])
   })
 
-  it('keeps no way back for a diagram opened from the list', async () => {
+  it('keeps the way the tree names for a diagram opened from the list, there and in what is kept', async () => {
     const { deeper } = await linked()
     await now().openFrom('svc1')
 
     await now().open(deeper)
 
-    expect(now().trail).toEqual([])
-    expect(savedNow().trail).toEqual([])
+    const way = [{ diagram: 'lake', name: 'Lake', block: 'svc1' }, { diagram: 'detail', name: 'Detail', block: 'svc3' }]
+    expect(now().trail).toEqual(way)
+    expect(savedNow().trail).toEqual(way)
   })
 
   it('says so when a diagram on the way back is no longer kept here', async () => {
