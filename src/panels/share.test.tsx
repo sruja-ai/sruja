@@ -302,9 +302,9 @@ describe('following the sign-in', () => {
   // back — happens in a page, which a server that draws one once has none of. So the wiring is read from the source,
   // as the review's cards are: the sheet subscribes, and every change of who is in is put through `withAuth`.
   it('is followed while the sheet stands open, not only when it opens', () => {
-    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
+    const [form] = Object.values(import.meta.glob<string>('./ShareForm.tsx', { eager: true, query: '?raw', import: 'default' }))
 
-    expect(dialog).toMatch(/firebaseAuth\(\)\.whenChanged\(\(who\) =>[\s\S]*?withAuth\(sheet, who, firebaseAuth\(\)\.available\)/)
+    expect(form).toMatch(/firebaseAuth\(\)\.whenChanged\(\(who\) =>[\s\S]*?withAuth\(sheet, who, firebaseAuth\(\)\.available\)/)
   })
 })
 
@@ -535,10 +535,10 @@ describe('the watch under the link of a copy', () => {
   // The press turns the label at once and the ask of the service follows it, the way the bar's Watch does.
   // That happens in a page, which a server that draws one once has none of, so the wiring is read from the source.
   it('turns at once, and the ask of the service follows it', () => {
-    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
+    const [form] = Object.values(import.meta.glob<string>('./ShareForm.tsx', { eager: true, query: '?raw', import: 'default' }))
     const [team] = Object.values(import.meta.glob<string>('./shareTeam.ts', { eager: true, query: '?raw', import: 'default' }))
 
-    expect(dialog).toMatch(/next \? await watchTeam\(watchedLink\.share, token\) : await unwatchTeam\(watchedLink\.share, token\)/)
+    expect(form).toMatch(/next \? await watchTeam\(watchedLink\.share, token\) : await unwatchTeam\(watchedLink\.share, token\)/)
     expect(team).toMatch(/listWatching\(token\)/)
   })
 })
@@ -588,19 +588,20 @@ describe('the channels the owner tells', () => {
   // The presses ask the service through the channel flow, and the block's channels are brought once where the
   // owner's block is shown. That happens in a page, which a server that draws one once has none of, so the
   // wiring is read from the source, the way the watch's is.
-  it('wires the presses to the asks of the service, and follows only the newest ask', () => {
-    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
+  it('wires the presses to the asks of the service, and follows only the newest load', () => {
+    const [sheet] = Object.values(import.meta.glob<string>('./ShareSheet.tsx', { eager: true, query: '?raw', import: 'default' }))
+    const [form] = Object.values(import.meta.glob<string>('./ShareForm.tsx', { eager: true, query: '?raw', import: 'default' }))
 
-    expect(dialog).toMatch(/onClick=\{\(\) => actions\.testHook\(hook\.n\)\}/)
-    expect(dialog).toMatch(/onClick=\{\(\) => actions\.removeHook\(hook\.n\)\}/)
-    expect(dialog).toMatch(/onClick=\{actions\.addHook\}/)
-    expect(dialog).toMatch(/followHooks\('load', \(\) => loadTeamHooks\(origin\.share\)\)/)
-    expect(dialog).toMatch(/followHooks\('load', \(\) => loadTeamHooks\(id\)\)/)
-    expect(dialog).toMatch(/followHooks\('add', \(\) => addChannel\(id, hooks\.url\)\)/)
-    expect(dialog).toMatch(/followHooks\('remove', \(\) => removeChannel\(id, n\), n\)/)
-    expect(dialog).toMatch(/followHooks\('test', \(\) => testChannel\(id, n\), n\)/)
-    // The Add press holds the button and clears old trouble at once, before the ask goes out.
-    expect(dialog).toMatch(/adding: true/)
+    expect(sheet).toMatch(/onClick=\{\(\) => actions\.testHook\(hook\.n\)\}/)
+    expect(sheet).toMatch(/onClick=\{\(\) => actions\.removeHook\(hook\.n\)\}/)
+    expect(sheet).toMatch(/onClick=\{actions\.addHook\}/)
+    expect(form).toMatch(/followHooks\('load', \(\) => loadTeamHooks\(origin\.share\)\)/)
+    expect(form).toMatch(/followHooks\('load', \(\) => loadTeamHooks\(id\)\)/)
+    expect(form).toMatch(/followHooks\('add', \(\) => addChannel\(id, hooks\.url\), \{ sentUrl: hooks\.url \}\)/)
+    expect(form).toMatch(/followHooks\('remove', \(\) => removeChannel\(id, n\), \{ n \}\)/)
+    expect(form).toMatch(/followHooks\('test', \(\) => testChannel\(id, n\), \{ n \}\)/)
+    // The Add press disables the button before the request goes out.
+    expect(form).toMatch(/adding: true/)
   })
 })
 
@@ -828,14 +829,14 @@ describe('the publish flow', () => {
   })
 
   // The sheet's own opening is done in a page, which a server that draws one once has none of: that the fields
-  // take the record's title and lifetime, and that a publish gone out clears old trouble, is read from the source.
-  it('restores the fields from the record on open, and clears old trouble once the publish is out', () => {
-    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
+  // take the record's title and lifetime, and that a successful publish clears a previous error, is read from the source.
+  it('restores the fields from the record on open, and clears a previous error once the publish is out', () => {
+    const [form] = Object.values(import.meta.glob<string>('./ShareForm.tsx', { eager: true, query: '?raw', import: 'default' }))
     const [team] = Object.values(import.meta.glob<string>('./shareTeam.ts', { eager: true, query: '?raw', import: 'default' }))
 
-    expect(dialog).toMatch(/restoredTeamState\(linkRecord\)/)
+    expect(form).toMatch(/restoredTeamState\(linkRecord\)/)
     expect(team).toMatch(/summary: diff\.summary \}, null\)/)
-    expect(dialog).toMatch(/sheet=\{\{ \.\.\.sheet, mode, teamTitle, teamDays,/)
+    expect(form).toMatch(/sheet=\{\{ \.\.\.sheet, ready:/)
   })
 
   it('says when another publish got there first, and keeps what was known for the reload', async () => {
@@ -1130,7 +1131,7 @@ describe('the channel flow', () => {
     expect(sent.url).toBe(FIELD_URL)
     expect(sent.auth).toBe('Bearer a-token')
     // What the sheet would show: the channel joined the list it holds now, the field is cleared, nothing is said.
-    const shown = hooksFlow().settle({ ...EMPTY, url: FIELD_URL }, 'add', outcome)
+    const shown = hooksFlow().settle({ ...EMPTY, url: FIELD_URL }, 'add', outcome, { sentUrl: FIELD_URL })
     expect(shown.adding).toBe(false)
     expect(shown.url).toBe('')
     expect(shown.list).toEqual([{ n: 3, host: 'hooks.slack.com', last4: 'wxyz', failures: 0, disabled: false }])
@@ -1142,7 +1143,7 @@ describe('the channel flow', () => {
 
     const outcome = await addChannel(TEAM_ID, 'https://evil.example/webhook')
 
-    const shown = hooksFlow().settle({ ...EMPTY, url: 'https://evil.example/webhook' }, 'add', outcome)
+    const shown = hooksFlow().settle({ ...EMPTY, url: 'https://evil.example/webhook' }, 'add', outcome, { sentUrl: 'https://evil.example/webhook' })
     expect(shown.adding).toBe(false)
     expect(shown.url).toBe('https://evil.example/webhook')
     expect(shown.trouble).toBe('That is not a webhooks address Sruja may send to. Use the channel\'s own incoming webhook URL.')
@@ -1188,7 +1189,7 @@ describe('the channel flow', () => {
 
     const outcome = await addChannel(TEAM_ID, FIELD_URL)
 
-    const shown = hooksFlow().settle({ ...EMPTY, url: FIELD_URL }, 'add', outcome)
+    const shown = hooksFlow().settle({ ...EMPTY, url: FIELD_URL }, 'add', outcome, { sentUrl: FIELD_URL })
     expect(shown.adding).toBe(false)
     expect(shown.url).toBe(FIELD_URL)
     expect(shown.trouble).toBe('Sign in with a Google Workspace account to make a team link.')
@@ -1198,10 +1199,10 @@ describe('the channel flow', () => {
   // independently of, whatever the fetch of the channels hears back. That happens in a page, which a server that
   // draws one once has none of, so the wiring is read from the source, the way the watch's is.
   it('sets the channel block beside the owner\u2019s link, so the field takes typing before the list lands', () => {
-    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
+    const [form] = Object.values(import.meta.glob<string>('./ShareForm.tsx', { eager: true, query: '?raw', import: 'default' }))
     const [team] = Object.values(import.meta.glob<string>('./shareTeam.ts', { eager: true, query: '?raw', import: 'default' }))
 
-    expect(dialog).toMatch(/team: restoredTeam \?\? undefined,[\s\S]*?hooks: restoredTeam \? emptyHooks\(\) : undefined/)
+    expect(form).toMatch(/team: restoredTeam \?\? undefined,[\s\S]*?hooks: restoredTeam \? emptyHooks\(\) : undefined/)
     expect(team).toMatch(/doing: 'nothing', team: own, hooks: emptyHooks\(\)/)
   })
 
@@ -1251,6 +1252,22 @@ describe('the channel flow', () => {
     expect(settled.adding).toBe(false)
   })
 
+  it('keeps a newer URL typed while an add was on its way, and clears the field it sent', async () => {
+    const flow = hooksFlow()
+    const add = deferred<HooksOutcome>()
+    const sent = { ...EMPTY, url: FIELD_URL, adding: true }
+
+    // The person edits the field to a second address before the first add answers.
+    const edited = { ...sent, url: 'https://hooks.slack.com/services/T0000/B0000/other' }
+    add.resolve({ ok: true, hook: HOOK })
+    const settledAdd = flow.settle(edited, 'add', await add.promise, { sentUrl: FIELD_URL })
+    expect(settledAdd.url).toBe('https://hooks.slack.com/services/T0000/B0000/other')
+
+    // Where the field still holds what was sent, the add clears it.
+    const settledSent = flow.settle(sent, 'add', { ok: true, hook: HOOK }, { sentUrl: FIELD_URL })
+    expect(settledSent.url).toBe('')
+  })
+
   it('applies two adds in flight at once, neither lost', () => {
     const flow = hooksFlow()
     const first = flow.settle({ ...EMPTY, adding: true }, 'add', { ok: true, hook: { ...HOOK, n: 1 } })
@@ -1265,7 +1282,7 @@ describe('the channel flow', () => {
     const block = { ...HOOKS, list: [{ ...HOOK, n: 1 }, { ...HOOK, n: 2 }] }
 
     gone.resolve({ ok: true })
-    const settled = flow.settle(block, 'remove', await gone.promise, 1)
+    const settled = flow.settle(block, 'remove', await gone.promise, { n: 1 })
 
     expect(settled.list).toEqual([{ ...HOOK, n: 2 }])
     expect(settled.trouble).toBeNull()
@@ -1297,7 +1314,7 @@ describe('the channel flow', () => {
     const outcome = await removeChannel(TEAM_ID, 1)
 
     expect(asks).toHaveLength(1)
-    const shown = hooksFlow().settle(hooks, 'remove', outcome, 1)
+    const shown = hooksFlow().settle(hooks, 'remove', outcome, { n: 1 })
     expect(shown.list).toEqual([rest])
     expect(shown.trouble).toBeNull()
   })

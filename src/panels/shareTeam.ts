@@ -257,21 +257,24 @@ export function hooksFlow() {
     loadIsCurrent(at: number): boolean {
       return loads === at
     },
-    /** The block after `op` answers with `outcome`; `n` is the channel number for a remove. */
-    settle(now: TeamHooks, op: HooksOp, outcome: HooksOutcome, n?: number): TeamHooks {
+    /**
+     * The block after `op` answers with `outcome`. `n` is the channel number for a remove;
+     * `sentUrl` is the URL the add sent, so the field is cleared only when it still holds it.
+     */
+    settle(now: TeamHooks, op: HooksOp, outcome: HooksOutcome, options?: { n?: number; sentUrl?: string }): TeamHooks {
       switch (op) {
         case 'load':
           // A read keeps what the person has typed or held; it only brings the list and clears the error.
           return outcome.ok ? { ...now, list: outcome.list ?? now.list, trouble: null } : { ...now, trouble: outcome.trouble }
         case 'add':
           return outcome.ok && outcome.hook
-            ? { ...now, list: [...now.list, outcome.hook], url: '', adding: false, trouble: null }
+            ? { ...now, list: [...now.list, outcome.hook], url: options?.sentUrl !== undefined && now.url === options.sentUrl ? '' : now.url, adding: false, trouble: null }
             : { ...now, adding: false, trouble: outcome.ok ? now.trouble : outcome.trouble }
         case 'test':
           return { ...now, trouble: outcome.ok ? null : outcome.trouble }
         case 'remove':
-          return outcome.ok && n !== undefined
-            ? { ...now, list: now.list.filter((hook) => hook.n !== n), trouble: null }
+          return outcome.ok && options?.n !== undefined
+            ? { ...now, list: now.list.filter((hook) => hook.n !== options.n), trouble: null }
             : { ...now, trouble: outcome.ok ? now.trouble : outcome.trouble }
       }
     },

@@ -8,7 +8,7 @@ import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
-import { ShareSheet } from './ShareDialog.tsx'
+import { ShareSheet } from './ShareSheet.tsx'
 import { NOTHING_ASKED } from './share.ts'
 import type { ShareActions, ShareSheet as Sheet, TeamPublish } from './share.ts'
 import { activeUrlOf, addChannel, emptyHooks, hooksFlow, loadTeamHooks, madeTeamSheet, publishTeamUpdate, reloadLatestTeam, removeChannel, stopActiveShare, testChannel, watchingOf, withAuth, asksPerson, COPIED_FOR } from './shareTeam.ts'
@@ -16,25 +16,21 @@ import type { HooksOutcome, HooksOp, TeamReport } from './shareTeam.ts'
 import { PersonCheck } from './PersonCheck.tsx'
 
 /**
- * The form behind the share sheet: it asks the share service what it wants, keeps the sheet's state,
- * and turns each outcome into the next state. What the sheet draws is ShareSheet, above it.
+ * The form behind the share sheet: asks the service what it needs, holds the sheet's state, and turns
+ * each outcome into the next state. ShareSheet draws that state.
  */
 
 /** Asks the service what it wants, keeps the sheet up to date, and does what the sheet is asked to do. */
 export function ShareForm() {
   const empty = useDiagram((state) => state.model.nodes.length === 0)
+  // The sheet.mode, title and lifetime live in the sheet state alone; there is no second copy to keep in step.
   const [sheet, setSheet] = useState<Sheet>(NOTHING_ASKED)
-  const [mode, setMode] = useState<'link' | 'team'>('link')
-  const [teamTitle, setTeamTitle] = useState('')
-  const [teamDays, setTeamDays] = useState<30 | 90 | 365>(90)
   // The name of this diagram's own team link, kept beside the sheet so a publish names it without reading it out of the link again.
   const teamId = useRef<string | null>(null)
   // The proof that a person is here, where the service asks for one. It is good for one ask of the service.
   const [proof, setProof] = useState<string | null>(null)
   // Goes up by one each time a proof was used, so that the check is made again.
   const [proofTurns, setProofTurns] = useState(0)
-  // The asks about the channels are numbered as they begin, and only the newest one is followed: an answer that
-  // arrives after a newer ask began is out of date, whatever it says.
   // The channels policy: mutations apply whenever their answer lands, so a slow success is never lost;
   // loads are numbered and a superseded load is dropped, since the list it read predates those mutations.
   const hooks = useMemo(() => hooksFlow(), [])
@@ -42,11 +38,11 @@ export function ShareForm() {
   const diagram = useRef(useDiagrams.getState().id)
 
   const followHooks = useCallback(
-    (op: HooksOp, ask: () => Promise<HooksOutcome>, n?: number) => {
+    (op: HooksOp, ask: () => Promise<HooksOutcome>, options?: { n?: number; sentUrl?: string }) => {
       const at = op === 'load' ? hooks.beginLoad() : undefined
       void ask().then((outcome) => {
         if (at !== undefined && !hooks.loadIsCurrent(at)) return
-        setSheet((current) => (current.hooks ? { ...current, hooks: hooks.settle(current.hooks, op, outcome, n) } : current))
+        setSheet((current) => (current.hooks ? { ...current, hooks: hooks.settle(current.hooks, op, outcome, options) } : current))
       })
     },
     [hooks],
@@ -67,15 +63,12 @@ export function ShareForm() {
       const linkRecord = origin !== null ? teamLinkRecordOf(origin.share) : null
       // The title and lifetime stand where the last publish left them, so a reopened sheet sends them again.
       const remembered = restoredTeamState(linkRecord)
-      setTeamTitle(remembered.title)
-      setTeamDays(remembered.days)
       const restoredTeam: TeamPublish | null =
         origin && linkRecord
           ? { url: linkTo(window.location.href, { id: origin.share, key: null }), until: linkRecord.publishedAt, version: linkRecord.version, publishing: false, conflict: false, note: '', summary: null }
           : null
       if (restoredTeam && origin) {
         teamId.current = origin.share
-        setMode('team')
       }
       setSheet({
         check: service.value.turnstile ?? 'none',
@@ -154,12 +147,12 @@ export function ShareForm() {
   }
 
   const stop = () =>
-    stopActiveShare({ mode, diagramId: diagram.current, teamId: teamId.current }, setSheet, () => {
+    stopActiveShare({ mode: sheet.mode, diagramId: diagram.current, teamId: teamId.current }, setSheet, () => {
       teamId.current = null
     })
 
   const copy = async () => {
-    const url = activeUrlOf({ mode, link: sheet.link, team: sheet.team })
+    const url = activeUrlOf({ mode: sheet.mode, link: sheet.link, team: sheet.team })
     if (!url) return
     const ok = await copyText(url)
     setSheet((sheet) => ({ ...sheet, copying: ok ? 'copied' : 'refused' }))
@@ -218,8 +211,7 @@ export function ShareForm() {
     }))
   }
 
-  // The publish flow says each step as it happens, and the sheet follows: only the fields it names change, so
-  // typing that lands while a publish is on its way is not wound back by the answer.
+  // The publish flow reports only the fields that changed, so typing during a publish is preserved.
   const onTeam: TeamReport = (change, trouble) => {
     setSheet((current) => (current.team ? { ...current, team: { ...current.team, ...change }, ...(trouble === undefined ? {} : { trouble }) } : current))
   }
@@ -227,7 +219,7 @@ export function ShareForm() {
   const publish = (note: string) => {
     if (!sheet.team || teamId.current === null) return
     void publishTeamUpdate(
-      { id: teamId.current, diagramId: useDiagrams.getState().id, title: teamTitle || 'Team link', days: teamDays, note, team: sheet.team },
+      { id: teamId.current, diagramId: useDiagrams.getState().id, title: sheet.teamTitle || 'Team link', days: sheet.teamDays ?? 90, note, team: sheet.team },
       onTeam,
     )
   }
@@ -258,14 +250,11 @@ export function ShareForm() {
   }
 
   const actions: ShareActions = {
-    make: () => void (mode === 'team' ? makeTeam({ title: teamTitle || 'Team link', days: teamDays }) : make()),
+    make: () => void (sheet.mode === 'team' ? makeTeam({ title: sheet.teamTitle || 'Team link', days: sheet.teamDays ?? 90 }) : make()),
     makeTeam: (input) => void makeTeam(input),
-    setMode: (next) => {
-      setMode(next)
-      setSheet((current) => ({ ...current, mode: next, stopping: false, copying: 'idle', trouble: null }))
-    },
-    setTeamTitle: (title) => setTeamTitle(title),
-    setTeamDays: (days) => setTeamDays(days),
+    setMode: (next) => setSheet((current) => ({ ...current, mode: next, stopping: false, copying: 'idle', trouble: null })),
+    setTeamTitle: (title) => setSheet((current) => ({ ...current, teamTitle: title })),
+    setTeamDays: (days) => setSheet((current) => ({ ...current, teamDays: days })),
     setTeamNote: (note) =>
       setSheet((current) => (current.team ? { ...current, team: { ...current.team, note } } : current)),
     publishTeam: publish,
@@ -276,18 +265,18 @@ export function ShareForm() {
       const id = teamId.current
       const hooks = sheet.hooks
       if (hooks && id !== null) {
-        // The button is held and the last trouble cleared at once, so the press is felt while the ask is on its way.
+        // Hold the button and clear the last error while the request runs.
         setSheet((current) => (current.hooks ? { ...current, hooks: { ...current.hooks, adding: true, trouble: null } } : current))
-        followHooks('add', () => addChannel(id, hooks.url))
+        followHooks('add', () => addChannel(id, hooks.url), { sentUrl: hooks.url })
       }
     },
     removeHook: (n) => {
       const id = teamId.current
-      if (sheet.hooks && id !== null) followHooks('remove', () => removeChannel(id, n), n)
+      if (sheet.hooks && id !== null) followHooks('remove', () => removeChannel(id, n), { n })
     },
     testHook: (n) => {
       const id = teamId.current
-      if (sheet.hooks && id !== null) followHooks('test', () => testChannel(id, n), n)
+      if (sheet.hooks && id !== null) followHooks('test', () => testChannel(id, n), { n })
     },
     copy: () => void copy(),
     askToStop: () => setSheet((sheet) => ({ ...sheet, stopping: true, trouble: null })),
@@ -299,7 +288,7 @@ export function ShareForm() {
 
   return (
     <ShareSheet
-      sheet={{ ...sheet, mode, teamTitle, teamDays, ready: sheet.check !== 'asking' && (asksPerson(sheet.check) ? proof !== null : true) }}
+      sheet={{ ...sheet, ready: sheet.check !== 'asking' && (asksPerson(sheet.check) ? proof !== null : true) }}
       actions={actions}
     >
       {asksPerson(sheet.check) && <PersonCheck site={sheet.check} onProof={onProof} askAgain={proofTurns} />}

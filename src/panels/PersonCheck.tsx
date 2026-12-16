@@ -6,7 +6,6 @@ import { useUi } from '../state/ui.ts'
 
 /** Cloudflare's check that a person is here, drawn where the share service asks for it. */
 export function PersonCheck({ site, onProof, askAgain }: { site: string; onProof: (proof: string | null) => void; askAgain: number }) {
-
   const holder = useRef<HTMLDivElement>(null)
   const loaded = useRef<CheckApi | null>(null)
   const widget = useRef<string | null>(null)
