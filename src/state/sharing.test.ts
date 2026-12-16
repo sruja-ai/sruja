@@ -127,18 +127,18 @@ describe('making a link to the open diagram', () => {
 
   it('brings every diagram a block opens, with the blocks still opening them', async () => {
     await now().importModel(model([node('svc1', 'service')]), 'Orders')
-    await now().startDetail('svc1', 'Orders inside', false)
+    await now().zoomIn('svc1')
     await now().open(now().listing[0]!.id)
     const made = await now().share(null, PAGE)
     storage = useEmptyBrowser()
 
     await now().openShared(sharedLinkIn(new URL(linkOf(made)).hash)!, clear)
 
-    expect(now().listing.map((diagram) => diagram.name)).toEqual(['Orders', 'Orders inside'])
+    expect(now().listing.map((diagram) => diagram.name)).toEqual(['Orders', 'svc1, inside'])
     // The tree travels with the share: the inside one hangs from the same block, under new ids.
     const kept = loadSaved(storage).saved!
     const orders = kept.diagrams.find((diagram: StoredDiagram) => diagram.name === 'Orders')!
-    const inside = kept.diagrams.find((diagram: StoredDiagram) => diagram.name === 'Orders inside')!
+    const inside = kept.diagrams.find((diagram: StoredDiagram) => diagram.name === 'svc1, inside')!
     expect(inside.parent).toEqual({ diagramId: orders.id, blockId: 'svc1' })
     expect(inside.systemId).toBe(orders.systemId)
     expect(kept.systems[orders.systemId]?.rootDiagramId).toBe(orders.id)
@@ -252,6 +252,10 @@ describe('stopping a link', () => {
     await openOrders()
     await now().share(null, PAGE)
     const id = now().id
+    // The diagram hangs from a block of another system's overview, so it is one a removal can take.
+    await now().importModel(model([node('top1', 'service')]), 'Shelf')
+    const shelf = now().listing.find((diagram) => diagram.name === 'Shelf')!.id
+    now().setChildBlock(id, shelf, 'top1')
 
     await now().remove(id)
 

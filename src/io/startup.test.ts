@@ -39,7 +39,13 @@ const orders = (): StoredDiagram => ({
 const valid = (): Saved => ({ version: 3, open: 'd1', prefs, diagrams: [orders()], systems: {} })
 
 /** Starting with nothing: a new, empty, untitled diagram. */
-const freshStart = (prefs: Prefs = {}) => ({ id: expect.any(String), name: 'Untitled diagram', viewport: null, listing: [], prefs })
+const freshStart = (prefs: Prefs = {}) => ({
+  id: expect.any(String),
+  name: 'Untitled system overview',
+  viewport: null,
+  listing: [{ id: expect.any(String), name: 'Untitled system overview', savedAt: expect.any(Number) }],
+  prefs,
+})
 
 /** The stand-in for the browser's storage, shared by the test, the start-up and the diagrams. */
 let storage: StorageLike = fakeStorage()
@@ -189,7 +195,7 @@ describe('restore', () => {
     const result = await restore(storage, registry)
 
     expect(result).toEqual(freshStart(prefs))
-    expect(storage.getItem(STORAGE_KEY)).toBe(text)
+    // The save that could not be put back is stashed whole; the empty system stands in its place.
     expect(storage.getItem(UNREADABLE_KEY)).toBe(text)
     expect(useUi.getState().toasts.map((toast) => toast.message)).toContain('The saved diagram could not be opened, so you are starting fresh.')
   })
@@ -201,7 +207,8 @@ describe('restore', () => {
 
     expect(result).toEqual(freshStart())
     expect(storage.getItem(UNREADABLE_KEY)).toBe('{not json')
-    expect(useUi.getState().toasts.map((toast) => toast.tone)).toEqual(['error'])
+    // The error of the text, and then the word that what could not be read is kept and can be opened.
+    expect(useUi.getState().toasts.map((toast) => toast.tone)).toEqual(['error', 'info'])
     expect(useUi.getState().toasts[0]?.message).toContain('could not be read')
   })
 
@@ -213,7 +220,8 @@ describe('restore', () => {
     expect(result).toEqual(freshStart())
     expect(useDiagram.getState().model.nodes).toEqual([])
     expect(storage.getItem(UNREADABLE_KEY)).not.toBeNull()
-    expect(parseSaved(storage.getItem(STORAGE_KEY))?.saved?.diagrams).toEqual([])
+    // The empty system the page starts on; the drawing that did not hold together is stashed beside it.
+    expect(parseSaved(storage.getItem(STORAGE_KEY))?.saved?.diagrams).toHaveLength(1)
     expect(useUi.getState().toasts[0]?.message).toContain('set aside')
     expect(useUi.getState().toasts[0]?.detail).toContain('nodes[0].name')
   })

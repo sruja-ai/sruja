@@ -30,6 +30,7 @@ import { BlockNode } from './nodes/BlockNode.tsx'
 import { GroupNode } from './nodes/GroupNode.tsx'
 import { NoteNode } from './nodes/NoteNode.tsx'
 import { RemoveDialog } from '../panels/RemoveDialog.tsx'
+import { DeleteDialog } from '../panels/DeleteDialog.tsx'
 import { requestRemoval } from './remove.ts'
 import { LayerBands } from './LayerBands.tsx'
 import { LegendPanel } from './LegendPanel.tsx'
@@ -553,6 +554,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           <QuickAdd />
           <ContextMenu />
           <RemoveDialog />
+          <DeleteDialog />
         </>
       )}
       {recording && <RecordingBanner />}
@@ -637,6 +639,10 @@ export function EmptyCanvas() {
       </button>
       <button type="button" className="button" onClick={() => useUi.getState().setDescribing(true)}>
         Describe your system
+      </button>
+      {/* A fresh architecture starts here too: its system and its empty overview, beside whatever is kept. */}
+      <button type="button" className="button" onClick={() => void useDiagrams.getState().create()}>
+        New system
       </button>
       {!paletteOpen && (
         <div className="canvas-empty__starters">

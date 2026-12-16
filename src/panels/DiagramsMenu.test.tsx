@@ -42,6 +42,23 @@ afterEach(() => {
   useProviders(null)
 })
 
+describe('the diagrams menu, audited', () => {
+  it('offers no diagram of its own to make: a system is made in the switcher, a child by Zoom in', () => {
+    const html = renderToStaticMarkup(<DiagramsMenu />)
+
+    expect(buttons(html)).not.toContain('New diagram')
+    expect(buttons(html)).not.toContain('New with the same packs')
+  })
+
+  it('duplicates the whole system, and only from its top', () => {
+    const html = renderToStaticMarkup(<DiagramsMenu />)
+
+    expect(buttons(html)).toContain('Duplicate system')
+    // Nothing is adopted here, so the menu cannot say the open diagram is a top: it stands disabled.
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>[^<]*<svg[\s\S]*?<\/svg>\s*Duplicate system/)
+  })
+})
+
 describe('the diagrams menu', () => {
   it('shows Save to a file when the local provider is available, and omits it otherwise', () => {
     const withoutLocal = renderToStaticMarkup(<DiagramsMenu />)

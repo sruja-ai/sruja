@@ -1,4 +1,4 @@
-import { ArrowUpDown, CircleExclamationPoint, ExternalLink, Lock, LockOpen, SquareStack, Trash, Ungroup } from 'lucide-react'
+import { ArrowRight, ArrowUpDown, CircleExclamationPoint, ExternalLink, Lock, LockOpen, MoreHorizontal, Trash, Ungroup } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { useReactFlow } from '@xyflow/react'
@@ -21,7 +21,9 @@ import { defaultsOfEdge, defaultsOfNode, fieldsOfEdge, fieldsOfNode, sectionKeyO
 import { iconOf, paletteEntry, typeLabel } from '../packs/resolve.ts'
 import type { PropField } from '../packs/types.ts'
 import { diagramsWithLive, useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
-import { childOfBlock } from '../io/systems.ts'
+import { childOfBlock, descendantIds } from '../io/systems.ts'
+import { factsOf } from '../io/systemMap.ts'
+import { packRegistry } from '../packs/registry.ts'
 import { openSearchHit } from '../state/playback.ts'
 import { isStandIn } from '../model/standIn.ts'
 import { appearsIn } from '../io/systemSearch.ts'
@@ -40,7 +42,7 @@ import { selectionTitle } from './selection.ts'
 import { commonValue, isSet, sharedFields } from './shared.ts'
 
 /** The right-hand panel: the properties of what is selected, the challenge, the review questions, the layers and the scenarios. */
-export function Inspector() {
+export function Inspector({ insideMenuShown = false }: { insideMenuShown?: boolean } = {}) {
   const open = useUi((state) => state.panelOpen)
   const tab = useUi((state) => state.tab)
   const openQuestions = useDiagram((state) => state.findings.length)
@@ -104,14 +106,14 @@ export function Inspector() {
         ) : shown === 'flows' ? (
           <FlowsPanel />
         ) : (
-          <Properties />
+          <Properties insideMenuShown={insideMenuShown} />
         )}
       </div>
     </aside>
   )
 }
 
-function Properties() {
+function Properties({ insideMenuShown = false }: { insideMenuShown?: boolean } = {}) {
   const { nodes, edges } = useUi((state) => state.selected)
 
   const [onlyBlock] = nodes
@@ -119,7 +121,7 @@ function Properties() {
   // Each form starts afresh when another thing is selected, so nothing typed for one lands on the next.
   if (onlyBlock && nodes.length === 1 && edges.length === 0) {
     const thing = useDiagram.getState().model.nodes.find((node) => node.id === onlyBlock)
-    return thing && isNote(thing) ? <NoteForm key={onlyBlock} id={onlyBlock} /> : <BlockForm key={onlyBlock} id={onlyBlock} />
+    return thing && isNote(thing) ? <NoteForm key={onlyBlock} id={onlyBlock} /> : <BlockForm key={onlyBlock} id={onlyBlock} insideMenuShown={insideMenuShown} />
   }
   if (onlyLink && edges.length === 1 && nodes.length === 0) return <LinkForm key={onlyLink} id={onlyLink} />
   if (nodes.length + edges.length > 1) return <SharedForm nodes={nodes} edges={edges} />
@@ -255,7 +257,7 @@ function SharedForm({ nodes, edges }: { nodes: readonly string[]; edges: readonl
   )
 }
 
-function BlockForm({ id }: { id: string }) {
+function BlockForm({ id, insideMenuShown = false }: { id: string; insideMenuShown?: boolean }) {
   const node = useDiagram((state) => state.model.nodes.find((candidate) => candidate.id === id))
   const packs = useDiagram((state) => state.packs)
   const inside = useDiagram((state) => blocksInside(state.model, id))
@@ -379,7 +381,7 @@ function BlockForm({ id }: { id: string }) {
         </FormSection>
       )}
 
-      <OpensField id={id} standIn={isStandIn(node)} listing={listing} current={openId} thing={group ? 'group' : 'block'} />
+      <InsideSection id={id} standIn={isStandIn(node)} listing={listing} current={openId} thing={group ? 'group' : 'block'} menuShown={insideMenuShown} />
       <AppearsIn blockId={id} diagramId={openId} />
       <AboutSection id={id} about={node.about} />
 
@@ -610,71 +612,106 @@ function AboutSection({ id, about }: { id: string; about: BlockAbout | undefined
   )
 }
 
-const START_A_DIAGRAM = 'start-a-diagram'
-
 /**
- * Which other diagram a block or a group opens, when it does: a way there, a way to change it,
- * and a way to stop. A diagram can also be started for the block from here.
+ * The inside of a block: the one diagram it expands, named, with its open questions and the ways in —
+ * and, when there is none yet, the word of that and the same way in, which makes one. The old
+ * dropdown of every diagram in the browser is gone: a child comes only from Zoom in (the change,
+ * creating and linking).
  */
-function OpensField({
+function InsideSection({
   id,
   standIn,
   listing,
   current,
   thing,
+  menuShown = false,
 }: {
   id: string
   standIn: boolean
   listing: readonly DiagramSummary[]
   current: string
   thing: 'block' | 'group'
+  /** Drawn with the overflow open, for the pages and the tests that cannot press. */
+  menuShown?: boolean
 }) {
+  const [menu, setMenu] = useState(false)
   // What the block opens is what is the inside of it; a stand-in opens the diagram it is drawn in full in.
   const kept = useDiagramsKept()
   const inside = useMemo(() => childOfBlock(current, id, kept), [current, id, kept])
   const opens = standIn ? nodeOpensOf(id) : inside?.id
   const target = opens === undefined ? undefined : listing.find((diagram) => diagram.id === opens)
-  // What can move under this block: a diagram that stands at the top of its own tree, this one left out.
-  const candidates = kept.filter((diagram) => diagram.id !== current && diagram.parent === null && diagram.id !== inside?.id)
-  const chosen = (value: string) => {
-    if (value === START_A_DIAGRAM) useUi.getState().setDetail({ kind: 'start', block: id })
-    else if (value !== '') useDiagrams.getState().setChildBlock(value, current, id)
+
+  if (standIn) {
+    return (
+      <FormSection title="Inside this block">
+        {target && (
+          <>
+            <p className="form__notice">A stand-in for the {thing} drawn in full in “{target.name}”. Questions are asked about it there, not here.</p>
+            <button type="button" className="button" onClick={() => void useDiagrams.getState().openFrom(id)}>
+              Open “{target.name}”
+            </button>
+          </>
+        )}
+      </FormSection>
+    )
   }
 
+  // The questions the inside holds right now: the live drawing, not the last save.
+  const count =
+    inside === undefined
+      ? 0
+      : factsOf(
+          diagramsWithLive(useDiagrams.getState().id, useDiagram.getState().model, kept).find((diagram) => diagram.id === inside.id) ?? inside,
+          (model) => packRegistry.activeFor(model.packs).packs,
+          false,
+        ).questions
+
   return (
-    <FormSection title="Another diagram">
-      <label className="field">
-        <span className="field__label">Opens</span>
-        <select id="block-opens" className="text-input" value={opens ?? ''} onChange={(event) => chosen(event.target.value)}>
-          {inside !== undefined && target && <option value={inside.id}>{target.name}</option>}
-          {inside === undefined && <option value="">No other diagram</option>}
-          <option value={START_A_DIAGRAM}>Start a new diagram for this {thing}…</option>
-          {candidates.length > 0 && (
-            <optgroup label="Move under this block">
-              {candidates.map((diagram) => (
-                <option key={diagram.id} value={diagram.id}>
-                  {diagram.name}
-                </option>
-              ))}
-            </optgroup>
-          )}
-        </select>
-        <span className="field__hint">A marker on the {thing} opens that diagram, and the header there shows the way back here.</span>
-      </label>
-      {target && (
-        <button type="button" className="button" onClick={() => void useDiagrams.getState().openFrom(id)}>
-          <SquareStack size={14} aria-hidden="true" />
-          Open “{target.name}”
-        </button>
-      )}
-      {standIn && target && (
-        <>
-          <p className="form__notice">A stand-in for the {thing} drawn in full in “{target.name}”. Questions are asked about it there, not here.</p>
-          <button type="button" className="button" onClick={() => useDiagram.getState().updateBlock(id, { standIn: false })}>
-            Ask about it here too
+    <FormSection title="Inside this block">
+      {inside === undefined ? (
+        <p className="inside__empty">Nothing inside yet</p>
+      ) : (
+        <div className="inside__row">
+          <button type="button" className="inside__link" aria-label={`Open ${inside.name}`} onClick={() => void useDiagrams.getState().openFrom(id)}>
+            {inside.name}
           </button>
-        </>
+          {count > 0 && (
+            <span className="inside__count">
+              {count} open question{count === 1 ? '' : 's'}
+            </span>
+          )}
+          <button
+            type="button"
+            className="inside__more"
+            aria-label="Actions for the inside diagram"
+            aria-haspopup="menu"
+            aria-expanded={menu}
+            onClick={() => setMenu(!menu)}
+          >
+            <MoreHorizontal size={14} aria-hidden="true" />
+          </button>
+          {(menu || menuShown) && (
+            <div className="inside__menu" role="menu" aria-label="Actions for the inside diagram">
+              <button
+                type="button"
+                role="menuitem"
+                className="inside__menu-item"
+                onClick={() => {
+                  setMenu(false)
+                  // The ask says how many go: the inside and every diagram beneath it.
+                  useUi.getState().setDeleting({ kind: 'diagram', diagramId: inside.id, name: inside.name, diagrams: 1 + descendantIds(inside.id, kept).length })
+                }}
+              >
+                Remove inside diagram
+              </button>
+            </div>
+          )}
+        </div>
       )}
+      <button type="button" className="button" onClick={() => void useDiagrams.getState().zoomIn(id)}>
+        <ArrowRight size={14} aria-hidden="true" />
+        Zoom in →
+      </button>
     </FormSection>
   )
 }

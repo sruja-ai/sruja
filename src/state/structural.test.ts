@@ -1,0 +1,324 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { loadSaved, saveSaved } from '../io/storage.ts'
+import type { Saved, StorageLike, StoredDiagram } from '../io/storage.ts'
+import type { Stop } from '../io/storage.ts'
+import { model, node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
+import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
+import { createInitialState, useDiagram } from './store.ts'
+import { forgetContentSeqs } from './editClock.ts'
+import { childOfBlock } from '../io/systems.ts'
+import { forgetSteps, pushStep, stepBack, stepBackAny, stepForward, stepForwardAny, structuralIsNewest } from './structural.ts'
+
+function fakeStorage(): StorageLike {
+  const entries = new Map<string, string>()
+  return {
+    getItem: (key) => entries.get(key) ?? null,
+    setItem: (key, value) => void entries.set(key, value),
+    removeItem: (key) => void entries.delete(key),
+  }
+}
+
+const now = () => useDiagrams.getState()
+
+/** The stand-in for the browser's storage, which the tests look into directly. */
+let storage: StorageLike
+const savedNow = () => loadSaved(storage).saved as Saved
+
+beforeEach(() => {
+  useDiagram.setState(createInitialState(), true)
+  storage = fakeStorage()
+  useDiagramStorage(storage)
+  useDiagrams.setState(createDiagramsState(), true)
+  forgetSteps()
+  forgetContentSeqs()
+})
+
+/** A system with a root and a child hanging from one of its blocks, the root open. */
+function seedWorld(childModel = model([node('auth', 'service')])): { top: StoredDiagram; child: StoredDiagram; trail: Stop[] } {
+  const system = systemRecord('s1', 'Payments', 'top')
+  const top = stored('top', 'Payments overview', [node('api', 'service')], { systemId: 's1' })
+  const child = stored('child', 'Payment API, inside', childModel.nodes, { systemId: 's1', parent: { diagramId: 'top', blockId: 'api' } })
+  saveSaved(savedWith([top, child], { systems: { s1: system }, open: 'top' }), storage)
+  now().adopt({ id: 'top', name: 'Payments overview', viewport: null, listing: [{ id: 'top', name: 'Payments overview', savedAt: 1 }, { id: 'child', name: 'Payment API, inside', savedAt: 2 }] })
+  return { top, child, trail: [{ diagram: 'top', name: 'Payments overview', block: 'api' }] }
+}
+
+describe('structural steps', () => {
+  /** The world as the step's action left it: the child already gone from what is kept. */
+  function seedWorldAfterRemoval(childModel = model([node('auth', 'service')])): { top: StoredDiagram; child: StoredDiagram } {
+    const { top, child } = seedWorld(childModel)
+    const after = savedNow()
+    saveSaved({ ...after, diagrams: after.diagrams.filter((diagram) => diagram.id !== child.id) }, storage)
+    return { top, child }
+  }
+
+  it('go back and forward again, whole', async () => {
+    const { child } = seedWorldAfterRemoval()
+    pushStep({
+      label: 'test: the child goes',
+      diagrams: [{ id: child.id, before: child, after: null }],
+      systemsBefore: savedNow().systems,
+      systemsAfter: savedNow().systems,
+      openBefore: null,
+      openAfter: null,
+    })
+
+    expect(await stepBack()).toBe(true)
+    expect(savedNow().diagrams.map((diagram) => diagram.id)).toEqual(['top', 'child'])
+    expect(now().id).toBe('top')
+
+    expect(await stepForward()).toBe(true)
+    expect(savedNow().diagrams.find((diagram) => diagram.id === 'child')).toBeUndefined()
+  })
+
+  it('bring back ids, contents, review data and views exactly as they were', async () => {
+    const { child } = seedWorld()
+    const marked: StoredDiagram = {
+      ...child,
+      viewport: { x: 30, y: -12, zoom: 1.5 },
+      model: { ...child.model, dismissed: ['ask:x'], comments: [{ id: 'c1', target: 'auth', author: 'Someone', text: 'Why here?', at: '2026-12-16T09:00:00.000Z' }] },
+    }
+    saveSaved({ ...savedNow(), diagrams: [savedNow().diagrams[0]!, marked] }, storage)
+    pushStep({
+      label: 'test: the marked child goes',
+      diagrams: [{ id: marked.id, before: marked, after: null }],
+      systemsBefore: savedNow().systems,
+      systemsAfter: savedNow().systems,
+      openBefore: null,
+      openAfter: null,
+    })
+    saveSaved({ ...savedNow(), diagrams: savedNow().diagrams.filter((diagram) => diagram.id !== 'child') }, storage)
+
+    await stepBack()
+    const back = savedNow().diagrams.find((diagram) => diagram.id === 'child')
+    expect(back).not.toBeUndefined()
+    expect(back).toEqual(marked)
+    expect(back!.viewport).toEqual({ x: 30, y: -12, zoom: 1.5 })
+    expect(back!.model.dismissed).toEqual(['ask:x'])
+    expect(back!.model.comments?.[0]?.text).toBe('Why here?')
+
+    await stepForward()
+    expect(savedNow().diagrams.some((diagram) => diagram.id === 'child')).toBe(false)
+  })
+
+  it('move the visitor back to where the step found them, and forward again', async () => {
+    const { trail } = seedWorld()
+    // The visitor stands in the child; the step knows both places.
+    saveSaved({ ...savedNow(), open: 'child' }, storage)
+    now().adopt({ id: 'child', name: 'Payment API, inside', viewport: { x: 5, y: 6, zoom: 2 }, listing: [{ id: 'child', name: 'Payment API, inside', savedAt: 2 }] })
+    pushStep({
+      label: 'test: a move between two places',
+      diagrams: [],
+      systemsBefore: savedNow().systems,
+      systemsAfter: savedNow().systems,
+      openBefore: { id: 'top', trail: [], viewport: null },
+      openAfter: { id: 'child', trail, viewport: { x: 5, y: 6, zoom: 2 } },
+    })
+
+    await stepBack()
+    expect(now().id).toBe('top')
+    expect(now().trail).toEqual([])
+    expect(now().viewport).toBeNull()
+
+    await stepForward()
+    expect(now().id).toBe('child')
+    expect(now().viewport).toEqual({ x: 5, y: 6, zoom: 2 })
+  })
+
+  it('a zoom-in step back takes an empty child, and keeps one with work in it', async () => {
+    const frameOnly = model([node('frame', 'group')])
+    const { top, child } = seedWorld(frameOnly)
+    const markedTop: StoredDiagram = { ...top, model: { ...top.model, nodes: [node('api', 'service'), { ...node('api2', 'group'), opens: 'child' }] } }
+    // What is kept stands after the zoom-in: the block marked, the child made.
+    saveSaved({ ...savedNow(), diagrams: [markedTop, { ...child, model: frameOnly }] }, storage)
+    now().adopt({ id: 'top', name: 'Payments overview', viewport: null, listing: [{ id: 'top', name: 'Payments overview', savedAt: 1 }] })
+    useDiagram.getState().assume(markedTop.model)
+    pushStep({
+      label: 'test: zoom in',
+      diagrams: [
+        { id: top.id, before: top, after: markedTop },
+        { id: child.id, before: null, after: { ...child, model: frameOnly } },
+      ],
+      systemsBefore: savedNow().systems,
+      systemsAfter: savedNow().systems,
+      openBefore: { id: 'top', trail: [], viewport: null },
+      openAfter: { id: 'child', trail: [{ diagram: 'top', name: 'Payments overview', block: 'api' }], viewport: null },
+      blankChild: child.id,
+    })
+
+    // Still empty: the step back takes the child away, unmarks the block, and lands on the parent.
+    expect(await stepBack()).toBe(true)
+    expect(savedNow().diagrams.some((diagram) => diagram.id === 'child')).toBe(false)
+    const back = savedNow().diagrams.find((diagram) => diagram.id === 'top')
+    expect(back!.model.nodes.some((one) => one.opens === 'child')).toBe(false)
+    expect(now().id).toBe('top')
+  })
+
+  it('a zoom-in step back leaves a child that has been drawn in, and only goes up', async () => {
+    const drawn = model([node('frame', 'group'), node('auth', 'service')])
+    const { top, child } = seedWorld(drawn)
+    const markedTop: StoredDiagram = { ...top, model: { ...top.model, nodes: [node('api', 'service'), { ...node('api2', 'group'), opens: 'child' }] } }
+    saveSaved({ ...savedNow(), diagrams: [markedTop, { ...child, model: drawn }] }, storage)
+    now().adopt({ id: 'child', name: 'Payment API, inside', viewport: null, listing: [{ id: 'child', name: 'Payment API, inside', savedAt: 2 }] })
+    pushStep({
+      label: 'test: zoom in, then drawn in',
+      diagrams: [
+        { id: top.id, before: top, after: markedTop },
+        { id: child.id, before: null, after: { ...child, model: drawn } },
+      ],
+      systemsBefore: savedNow().systems,
+      systemsAfter: savedNow().systems,
+      openBefore: { id: 'top', trail: [], viewport: null },
+      openAfter: { id: 'child', trail: [{ diagram: 'top', name: 'Payments overview', block: 'api' }], viewport: null },
+      blankChild: child.id,
+    })
+
+    expect(await stepBack()).toBe(true)
+    // The child and its marker stay; only the visitor goes up.
+    expect(savedNow().diagrams.some((diagram) => diagram.id === 'child')).toBe(true)
+    expect(savedNow().diagrams.find((diagram) => diagram.id === 'top')!.model.nodes.some((one) => one.opens === 'child')).toBe(true)
+    expect(now().id).toBe('top')
+
+    // Forward again into the child.
+    expect(await stepForward()).toBe(true)
+    expect(now().id).toBe('child')
+    expect(savedNow().diagrams.some((diagram) => diagram.id === 'child')).toBe(true)
+  })
+
+  it('the newer history answers: content before a step, the step once the content is spent', async () => {
+    const { child } = seedWorldAfterRemoval()
+    pushStep({
+      label: 'test: the child goes',
+      diagrams: [{ id: child.id, before: child, after: null }],
+      systemsBefore: savedNow().systems,
+      systemsAfter: savedNow().systems,
+      openBefore: null,
+      openAfter: null,
+    })
+    // A change to the diagram after the step: it is the newer thing, so back means its own step.
+    useDiagram.getState().addBlock('service', { x: 0, y: 0 })
+    expect(structuralIsNewest()).toBe(false)
+    const pastBefore = useDiagram.getState().history.past.length
+
+    await stepBackAny()
+    expect(useDiagram.getState().history.past.length).toBe(pastBefore - 1)
+    expect(savedNow().diagrams.some((diagram) => diagram.id === 'child')).toBe(false)
+
+    // The content spent, the step itself answers.
+    await stepBackAny()
+    expect(savedNow().diagrams.some((diagram) => diagram.id === 'child')).toBe(true)
+  })
+
+  it('a content change forgets the steps that could be done again', async () => {
+    const { child } = seedWorldAfterRemoval()
+    pushStep({
+      label: 'test: the child goes',
+      diagrams: [{ id: child.id, before: child, after: null }],
+      systemsBefore: savedNow().systems,
+      systemsAfter: savedNow().systems,
+      openBefore: null,
+      openAfter: null,
+    })
+    await stepBack()
+    expect(savedNow().diagrams.some((diagram) => diagram.id === 'child')).toBe(true)
+
+    useDiagram.getState().addBlock('service', { x: 0, y: 0 })
+    expect(await stepForward()).toBe(false)
+    expect(savedNow().diagrams.some((diagram) => diagram.id === 'child')).toBe(true)
+  })
+
+  it('undoing the making of a block that has an inside takes the inside too, and redo restores both', async () => {
+    const { top, child, trail } = seedWorld()
+    // The history holds the state before the block was drawn; the model on screen has it, and the
+    // child hangs from it. A plain content undo would orphan the child, so it must go as one step.
+    const before = model([])
+    useDiagram.getState().assume(top.model)
+    useDiagram.setState({ history: { past: [before], future: [] } })
+    void child
+    void trail
+
+    await stepBackAny()
+    expect(savedNow().diagrams.some((diagram) => diagram.id === 'child')).toBe(false)
+    expect(useDiagram.getState().model.nodes.some((one) => one.id === 'api')).toBe(false)
+    // The content entry the undo spent sits on the step, not in the history.
+    expect(useDiagram.getState().history.past.length).toBe(0)
+
+    await stepForwardAny()
+    expect(savedNow().diagrams.some((diagram) => diagram.id === 'child')).toBe(true)
+    expect(useDiagram.getState().model.nodes.some((one) => one.id === 'api')).toBe(true)
+    expect(useDiagram.getState().history.past.length).toBe(1)
+
+    // The compound answers again — not some older content state.
+    await stepBackAny()
+    expect(savedNow().diagrams.some((diagram) => diagram.id === 'child')).toBe(false)
+  })
+
+  it('forget their steps when the page is gone, and leave what is kept alone', async () => {
+    const { child } = seedWorldAfterRemoval()
+    pushStep({
+      label: 'test: the child goes',
+      diagrams: [{ id: child.id, before: child, after: null }],
+      systemsBefore: savedNow().systems,
+      systemsAfter: savedNow().systems,
+      openBefore: null,
+      openAfter: null,
+    })
+    forgetSteps()
+
+    expect(await stepBack()).toBe(false)
+    expect(savedNow().diagrams.map((diagram) => diagram.id)).toEqual(['top'])
+  })
+})
+
+describe('assume', () => {
+  it('puts a model on screen with no step of its own', () => {
+    const { top } = seedWorld()
+    useDiagram.getState().assume(top.model)
+    const pastBefore = useDiagram.getState().history.past.length
+
+    const changed = { ...top.model, nodes: [...top.model.nodes, node('db', 'database')] }
+    useDiagram.getState().assume(changed)
+
+    expect(useDiagram.getState().model.nodes.map((one) => one.id)).toEqual(['api', 'db'])
+    expect(useDiagram.getState().history.past.length).toBe(pastBefore)
+    expect(useDiagram.getState().gesture).toBeNull()
+  })
+})
+
+describe('the visitor comes back to a diagram that kept its steps', () => {
+  it('a newer edit is undone by its own step first, and the older step answers after', async () => {
+    const { keepUndo, useUndoStorage } = await import('./undoKeeper.ts')
+    const keeper = fakeStorage()
+    useUndoStorage(keeper)
+    // A root with a block that has no inside yet: the zoom-in makes its only child.
+    const system = systemRecord('s1', 'Payments', 'top')
+    const top = stored('top', 'Payments overview', [node('api', 'service')], { systemId: 's1' })
+    saveSaved(savedWith([top], { systems: { s1: system }, open: 'top' }), storage)
+    useDiagrams.setState(createDiagramsState(), true)
+    await now().adopt({ id: 'top', name: 'Payments overview', viewport: null, listing: [{ id: 'top', name: 'Payments overview', savedAt: 1 }] })
+    await useDiagram.getState().open(savedNow().diagrams.find((diagram) => diagram.id === 'top')!.model)
+    await now().zoomIn('api')
+    const childId = childOfBlock('top', 'api', savedNow().diagrams)!.id
+    // Back on the parent, a block is drawn on after the zoom-in, and the tab keeps the step, as the app keeps it.
+    await now().back()
+    const added = useDiagram.getState().addBlock('service', { x: 500, y: 0 })
+    // The tab saves the drawing beside the diagram, the way the app's own save does.
+    now().updateStoredModel('top', useDiagram.getState().model)
+    keepUndo('top', useDiagram.getState().history)
+    // Away, and back: the drawing is on screen again.
+    await now().open(childId)
+    await now().open('top')
+    expect(useDiagram.getState().model.nodes.some((one) => one.id === added)).toBe(true)
+
+    // The drawing is the newer thing: back means its own step first.
+    await stepBackAny()
+    expect(useDiagram.getState().model.nodes.some((one) => one.id === added)).toBe(false)
+    // The child is still there, waiting for the zoom-in's own step back.
+    expect(savedNow().diagrams.some((diagram) => diagram.id === childId)).toBe(true)
+
+    // The content spent, the zoom-in answers: the child goes, and the block is unmarked.
+    await stepBackAny()
+    expect(savedNow().diagrams.some((diagram) => diagram.id === childId)).toBe(false)
+    expect(savedNow().diagrams.find((diagram) => diagram.id === 'top')?.model.nodes.find((one) => one.id === 'api')?.opens).toBeUndefined()
+  })
+})

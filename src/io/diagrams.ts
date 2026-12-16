@@ -3,7 +3,7 @@ import type { DiagramParent, DiagramSummary, Saved, StoredDiagram, SystemId, Sys
 import type { Model, Step } from '../model/types.ts'
 import { dropDiagramSteps } from '../model/flows.ts'
 import { isRef } from '../model/standIn.ts'
-import { childrenOf, uniqueNameInSystem } from './systems.ts'
+import { childrenOf, descendantIds, uniqueNameInSystem } from './systems.ts'
 import { emptyModel } from '../model/defaults.ts'
 import type { Viewport } from '@xyflow/react'
 
@@ -97,7 +97,8 @@ export function newSystem(saved: Saved, packs: Model['packs'], name?: string): {
     createdAt: new Date(now).toISOString(),
     updatedAt: new Date(now).toISOString(),
   }
-  const diagram = storedDiagram({ ...emptyModel(), packs }, DEFAULT_VIEWPORT, { id: diagramId, name: system.name, systemId }, now)
+  // The top diagram says what it is: the system's own name, with room in it for the drawing.
+  const diagram = storedDiagram({ ...emptyModel(), packs }, DEFAULT_VIEWPORT, { id: diagramId, name: `${system.name} overview`, systemId }, now)
   return { saved: upsertDiagram({ ...saved, systems: { ...saved.systems, [systemId]: system } }, diagram), system, diagram }
 }
 
@@ -122,6 +123,57 @@ export function uniqueDiagramName(saved: Saved, wanted: string, exceptId?: strin
 /** The name without a " (2)" that was added to tell copies apart. */
 function baseNameOf(name: string): string {
   return name.replace(/ \(\d+\)$/, '')
+}
+
+/** The name a child diagram starts with: "<block>, inside". A block with no name yet is "Untitled block". */
+export function insideName(blockName: string): string {
+  const name = blockName.trim()
+  return `${name === '' ? 'Untitled block' : name}, inside`
+}
+
+/** The system named, its root and every diagram beneath it, taken away together. Nothing when the system is not kept. */
+export function withoutSystem(saved: Saved, systemId: string): { saved: Saved; removed: StoredDiagram[]; system: SystemRecord } | null {
+  const system = saved.systems[systemId]
+  if (system === undefined) return null
+  const going = new Set([system.rootDiagramId, ...descendantIds(system.rootDiagramId, saved.diagrams)])
+  const removed = saved.diagrams.filter((diagram) => going.has(diagram.id))
+  return {
+    saved: {
+      ...saved,
+      diagrams: saved.diagrams.filter((diagram) => !going.has(diagram.id)),
+      systems: Object.fromEntries(Object.entries(saved.systems).filter(([id]) => id !== systemId)),
+    },
+    removed,
+    system,
+  }
+}
+
+/**
+ * The system named copied whole, under new ids: the system and each of its diagrams, with every place in the tree
+ * re-pointed inside the copy. The copy is named after the original with " (2)", and its top after the copy.
+ * Nothing when the system is not kept.
+ */
+export function systemCopy(saved: Saved, systemId: string): { saved: Saved; system: SystemRecord; diagrams: StoredDiagram[] } | null {
+  const system = saved.systems[systemId]
+  if (system === undefined) return null
+  const own = [system.rootDiagramId, ...descendantIds(system.rootDiagramId, saved.diagrams)]
+  const diagrams = saved.diagrams.filter((diagram) => own.includes(diagram.id))
+  const ids = new Map<string, string>(own.map((id) => [id, newDiagramId()]))
+  const copiedSystemId = newDiagramId()
+  ids.set(systemId, copiedSystemId)
+  const name = uniqueNameInSystem(system.name, Object.values(saved.systems).map((one) => one.name))
+  const now = new Date().toISOString()
+  const copiedSystem: SystemRecord = { id: copiedSystemId, name, rootDiagramId: ids.get(system.rootDiagramId)!, createdAt: now, updatedAt: now }
+  const copied = reidentified(diagrams, ids).map((diagram) => ({ ...diagram, systemId: copiedSystemId, ...(diagram.parent === null ? { name: `${name} overview` } : {}) }))
+  return {
+    saved: {
+      ...saved,
+      systems: { ...saved.systems, [copiedSystemId]: copiedSystem },
+      diagrams: [...saved.diagrams, ...copied],
+    },
+    system: copiedSystem,
+    diagrams: copied,
+  }
 }
 
 /** The diagram named and every diagram beneath it, each once. The one named comes first. */

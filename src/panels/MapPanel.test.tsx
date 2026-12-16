@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+// The panel is drawn once, the way a server draws a page, so each store is read as it is now (testing/drawnOnce.ts).
+vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MapPanel } from './MapPanel.tsx'
 import { focusMapFilter } from './mapFilter.ts'
@@ -406,5 +409,25 @@ describe("the keys of a row's own controls", () => {
     // A space is not a letter of a name, so it stays out of the walk by name — it opens the row the
     // treeKey names, with the page's scroll held back.
     expect(source).toMatch(/event\.key\.length === 1 && event\.key !== ' ' && !event\.ctrlKey && !event\.metaKey && !event\.altKey/)
+  })
+})
+
+describe('the words of a row follow the live drawing', () => {
+  it('says a renamed block in the from label at once, and never renames the child', () => {
+    const system = systemRecord('s1', 'Payments', 'top')
+    const top = stored('top', 'Payments overview', [{ ...node('svc1', 'service'), name: 'Payment API' }], { systemId: 's1' })
+    const child = stored('child', 'Payment API, inside', [node('x', 'service')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'svc1' } })
+    const seeded = savedWith([top, child], { systems: { s1: system }, open: 'top' })
+    saveSaved(seeded, storage)
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagrams.getState().adopt({ id: 'top', name: 'Payments overview', viewport: null, listing: [{ id: 'top', name: 'Payments overview', savedAt: 1 }, { id: 'child', name: 'Payment API, inside', savedAt: 2 }] })
+    useDiagram.setState({ model: seeded.diagrams.find((diagram) => diagram.id === 'top')!.model })
+    useDiagram.getState().updateBlock('svc1', { name: 'Payment API v2' })
+
+    const said = renderToStaticMarkup(<MapPanel />)
+
+    // The child keeps the name it was made with; the way from it says the new name.
+    expect(said).toContain('Payment API, inside')
+    expect(said).toContain('Payment API v2')
   })
 })

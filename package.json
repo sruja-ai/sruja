@@ -28,6 +28,7 @@
     "smoke:chromium": "SMOKE_BROWSER=chromium node scripts/smoke-webkit.mjs",
     "smoke:firefox": "SMOKE_BROWSER=firefox node scripts/smoke-webkit.mjs",
     "smoke:perf": "vite build --minify false --emptyOutDir --outDir dist-perf && SMOKE_PERF=1 SMOKE_DIST=dist-perf SMOKE_BROWSER=chromium node scripts/smoke-webkit.mjs",
+    "acceptance": "node scripts/phase3-acceptance.mjs",
     "schema": "node scripts/write-schema.ts",
     "icons": "node scripts/write-icons.mjs"
   },

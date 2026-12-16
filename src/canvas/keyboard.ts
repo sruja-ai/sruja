@@ -5,7 +5,8 @@ import { clipboardText, clipboardToPaste } from '../io/systemClipboard.ts'
 import { fitWhole, fullyOnScreen, withFootRoom, FIT_ROOM, ZOOM_LIMITS } from './focus.ts'
 import { copiedInTab } from '../state/copied.ts'
 import { openSelected, peekSelected, present, stepPresentation, stopPresenting } from '../state/playback.ts'
-import { useDiagrams } from '../state/diagrams.ts'
+import { useDiagrams, diagramsKept } from '../state/diagrams.ts'
+import { childOfBlock } from '../io/systems.ts'
 import { joinsLikeBlock } from '../model/groups.ts'
 import { useDiagram } from '../state/store.ts'
 import { cutFromDiagram, forgetCut, markCut } from '../state/copied.ts'
@@ -14,6 +15,7 @@ import { focusMapFilter } from '../panels/mapFilter.ts'
 import { connectClick } from './connectTool.ts'
 import { openContextMenuAtSelection } from './openMenu.ts'
 import { requestRemoval } from './remove.ts'
+import { stepBackAny, stepForwardAny } from '../state/structural.ts'
 import { TYPING_GAP, TOOL_KEYS, WAY_KEYS, arrowsAreFor, keyWhileHeld, shiftCountsFor } from './toolKeys.ts'
 import type { HeldTool, Way } from './toolKeys.ts'
 import type { Tool } from '../state/ui.ts'
@@ -170,7 +172,7 @@ export function useShortcuts(): void {
 
       const ui = useUi.getState()
       // A menu or a dialog that is open handles the keys itself.
-      if (ui.contextMenu || ui.exporting || ui.removing || ui.detail) return
+      if (ui.contextMenu || ui.exporting || ui.removing || ui.deleting || ui.detail) return
       // While the diagram is only looked at, no key changes it. The keys that move the view and open a sheet go on.
       if (ui.viewOnly && editsTheDiagram(event)) return
       // In the connect tool, Enter makes the press a click would: the first one starts the link from the block chosen, and
@@ -189,7 +191,10 @@ export function useShortcuts(): void {
         const [only] = nodes
         if (only === undefined || nodes.length !== 1 || edges.length !== 0 || event.repeat || isControl(event.target)) return
         event.preventDefault()
-        ui.setRenaming(only)
+        // F2 always names. Enter goes in when the block has an inside, and names one that has none,
+        // so a child is made only through Zoom in (the change, open decisions).
+        if (key === 'F2' || childOfBlock(useDiagrams.getState().id, only, diagramsKept()) === undefined) ui.setRenaming(only)
+        else void useDiagrams.getState().zoomIn(only)
         return
       }
       // Space with one block selected peeks at what its marker opens (spec 19, N.2b): the card a rest of the pointer
@@ -412,10 +417,11 @@ function onPresentKey(event: KeyboardEvent): void {
 function onCommandKey(event: KeyboardEvent, key: string, flow: ReactFlowInstance): void {
   if (key === 'z' || key === 'y') {
     event.preventDefault()
-    // Undo always means "the last change to the diagram", never "the last letter I typed".
+    // Undo always means "the last change", never "the last letter I typed": the newer of the
+    // diagram's own history and a structural step answers (the change, undo).
     finishEditing()
-    if (key === 'y' || event.shiftKey) useDiagram.getState().redo()
-    else useDiagram.getState().undo()
+    if (key === 'y' || event.shiftKey) void stepForwardAny()
+    else void stepBackAny()
     return
   }
 
@@ -449,7 +455,7 @@ function onCommandKey(event: KeyboardEvent, key: string, flow: ReactFlowInstance
   else if (key === 'x' && !viewOnly) {
     copySelection()
     markCut(useDiagrams.getState().id)
-    requestRemoval(selected.nodes, selected.edges)
+    requestRemoval(selected.nodes, selected.edges, { cutting: true })
   } else if (key === 'd' && !viewOnly) {
     event.preventDefault()
     const result = useDiagram.getState().duplicate(selected.nodes)

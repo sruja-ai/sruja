@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Copy, FileOutput, FolderOpen, ImageDown, Layers, Pencil, Plus, Save, Trash } from 'lucide-react'
+import { ChevronDown, Copy, FileOutput, FolderOpen, ImageDown, Pencil, Save, Trash } from 'lucide-react'
 import { useReactFlow } from '@xyflow/react'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { openSample } from '../canvas/focus.ts'
@@ -12,6 +12,7 @@ import { diagramsKept } from '../state/diagrams.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
 import { formatChecked, isCheckedStale } from '../model/checked.ts'
 import { systemsOf } from '../io/systemMap.ts'
+import { descendantIds } from '../io/systems.ts'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
@@ -33,12 +34,14 @@ export function DiagramsMenu() {
   const linkedFile = useDiagrams((state) => state.file)
   const fileInput = useRef<HTMLInputElement>(null)
   const flow = useReactFlow()
-  const { create, duplicate, importFile, openRemote, saveAs, saveRemoteAs } = useDiagrams.getState()
+  const { duplicateSystem, importFile, openRemote, saveAs, saveRemoteAs } = useDiagrams.getState()
   const providers = availableProviders()
   const hasLocal = providers.some((provider) => provider.id === 'local')
   const hasDrive = providers.some((provider) => provider.id === 'drive')
   const remoteProviders = providers.filter((provider) => provider.id !== 'local')
   const linked = linkedFile ? { name: linkedFile.name, label: providerOf(linkedFile.provider)?.label ?? linkedFile.provider } : null
+  // The open diagram is a system's top when it hangs from no block (the change, systems).
+  const atTop = diagramsKept().find((diagram) => diagram.id === openId)?.parent === null && openId !== ''
   const [driveSaveOpen, setDriveSaveOpen] = useState(false)
   // The examples, once the bundled packs have been read: read already, drawn at once; still being read, drawn by the
   // effect below the moment they arrive.
@@ -105,18 +108,18 @@ export function DiagramsMenu() {
               arrived, and a click aimed at Duplicate landed on the sample that had just taken its place. Above them,
               a late block moves nothing a click may be aimed at. */}
           <div className="diagrams__actions">
-            <button type="button" className="diagrams__action" title="A new diagram starts with core alone" onClick={() => then(() => create())}>
-              <Plus size={16} aria-hidden="true" />
-              New diagram
-            </button>
-            <button type="button" className="diagrams__action" onClick={() => then(duplicate)}>
+            {/* A copy of the whole system, new ids throughout — and only from the top: a child is never
+                duplicated alone (the change, edge cases). The making of a diagram is not here: a system
+                is made in the switcher, a child by Zoom in. */}
+            <button
+              type="button"
+              className="diagrams__action"
+              title="Copies the whole system, new ids throughout"
+              disabled={!atTop}
+              onClick={() => then(duplicateSystem)}
+            >
               <Copy size={16} aria-hidden="true" />
-              Duplicate
-            </button>
-            {/* Its name is too long for half the width, so it takes a row of its own. */}
-            <button type="button" className="diagrams__action diagrams__action--wide" title="For the new diagram, switches on the packs this one has" onClick={() => then(() => create(undefined, true))}>
-              <Layers size={16} aria-hidden="true" />
-              New with the same packs
+              Duplicate system
             </button>
             <button type="button" className="diagrams__action" onClick={() => (hasLocal ? then(() => openRemote('local')) : fileInput.current?.click())}>
               <FolderOpen size={16} aria-hidden="true" />
@@ -199,12 +202,13 @@ export function DiagramsMenu() {
   )
 }
 
-/** One diagram in the list: open it, or rename or delete it. Deleting asks first, because it cannot be undone. */
+/** One diagram in the list: open it, or rename or delete it. Deleting asks, the way every deletion does; a system's top is kept for Delete system. */
 function DiagramRow({ diagram, current, onDone }: { diagram: DiagramSummary; current: boolean; onDone: () => void }) {
   const [renaming, setRenaming] = useState(false)
-  const [confirming, setConfirming] = useState(false)
   const cancelled = useRef(false)
-  const { open, rename, remove } = useDiagrams.getState()
+  const { open, rename } = useDiagrams.getState()
+  const record = diagramsKept().find((one) => one.id === diagram.id)
+  const isTop = record !== undefined && record.parent === null
 
   if (renaming) {
     return (
@@ -236,31 +240,6 @@ function DiagramRow({ diagram, current, onDone }: { diagram: DiagramSummary; cur
     )
   }
 
-  if (confirming) {
-    return (
-      <li className="diagrams__row is-confirming">
-        <span className="diagrams__ask">
-          Delete “{diagram.name}”? There is no way to undo that.
-        </span>
-        <button
-          type="button"
-          className="diagrams__choice is-danger"
-          onClick={() => {
-            void remove(diagram.id)
-            onDone()
-          }}
-        >
-          <Trash size={14} aria-hidden="true" />
-          Delete
-        </button>
-        <button type="button" className="diagrams__choice" onClick={() => setConfirming(false)}>
-          <Check size={14} aria-hidden="true" />
-          Keep
-        </button>
-      </li>
-    )
-  }
-
   return (
     <li className={current ? 'diagrams__row is-current' : 'diagrams__row'}>
       <button
@@ -286,9 +265,18 @@ function DiagramRow({ diagram, current, onDone }: { diagram: DiagramSummary; cur
       >
         <Pencil size={14} />
       </IconButton>
-      <IconButton label={`Delete ${diagram.name}`} onClick={() => setConfirming(true)}>
-        <Trash size={14} />
-      </IconButton>
+      {!isTop && (
+        <IconButton
+          label={`Delete ${diagram.name}`}
+          onClick={() => {
+            if (record === undefined) return
+            useUi.getState().setDeleting({ kind: 'diagram', diagramId: record.id, name: record.name, diagrams: 1 + descendantIds(record.id, diagramsKept()).length })
+            onDone()
+          }}
+        >
+          <Trash size={14} />
+        </IconButton>
+      )}
     </li>
   )
 }
