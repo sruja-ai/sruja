@@ -1,10 +1,11 @@
-import { Eye, PanelRightClose, PanelRightOpen, Pencil, Play, Redo2, Share2, Undo2 } from 'lucide-react'
+import { ArrowUp, Eye, PanelRightClose, PanelRightOpen, Pencil, Play, Redo2, Share2, Undo2 } from 'lucide-react'
 import { useMemo } from 'react'
 import { useDiagram } from '../state/store.ts'
 import { stepBackAny, stepForwardAny } from '../state/structural.ts'
-import { useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
+import { useDiagrams, useDiagramsKept, useSystemsKept } from '../state/diagrams.ts'
 import { copyLinkToHere } from '../state/linkToHere.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
+import { stopsTo } from '../io/systems.ts'
 import { sharingOn } from '../io/share.ts'
 import { shareOf } from '../io/shareRecords.ts'
 import { copyLinkLabel } from '../canvas/contextMenuItems.ts'
@@ -13,6 +14,8 @@ import { playableOf, present } from '../state/playback.ts'
 import { useUi } from '../state/ui.ts'
 import { carryOut } from './more.ts'
 import { DiagramsMenu } from './DiagramsMenu.tsx'
+import { SystemSwitcher } from './SystemSwitcher.tsx'
+import { usePopover } from './popover.ts'
 import { IconButton } from './IconButton.tsx'
 import { MoreMenu } from './MoreMenu.tsx'
 import { PacksMenu } from './PacksMenu.tsx'
@@ -85,18 +88,33 @@ export function Toolbar() {
 }
 
 /**
- * The breadcrumb: the diagrams gone through, each a way back that lands on the block that opened the
- * next, ending at the diagram on screen — the strip's last name — with the link to here under it
- * (spec 19, N.2b).
+ * The breadcrumb: the way from the system's top to the diagram on screen, each name a way straight
+ * there, the whole of it read from the tree the diagrams make — a diagram opened straight from the
+ * Map says where it is, whatever way the person arrived. Up stands to the left of it, and a way
+ * five segments long folds its middle into one "…", which opens the names it stands for. The
+ * diagram on screen is the last name, marked as the page, with the link to here under it.
  */
 function Trail() {
-  const trail = useDiagrams((state) => state.trail)
   const openId = useDiagrams((state) => state.id)
   const name = useDiagrams((state) => state.name)
   const level = useDiagram((state) => state.model.level)
-  // A window too narrow for the panels has no room to say the open diagram's name twice over: its
-  // name is left to the button of the diagrams beside the strip, and the strip keeps the way back.
+  // The kept diagrams are read once here, not once per crumb; the systems with them.
+  const kept = useDiagramsKept()
+  const systems = useSystemsKept()
+  // The way is the tree's: the diagrams above the open one, the top first, each naming the block
+  // that leads on towards the open one.
+  const way = useMemo(() => stopsTo(openId, kept), [openId, kept])
+  const system = useMemo(() => {
+    const own = kept.find((diagram) => diagram.id === openId)
+    return own === undefined ? undefined : systems[own.systemId]
+  }, [kept, systems, openId])
+  // A window too narrow for the panels folds the way earlier: Up, the system and the diagram on
+  // screen stay, and the ancestors are the fold's to tell.
   const narrow = useNarrowWindow()
+  const segments = (system === undefined ? 0 : 1) + way.length + 1
+  const folded = segments > (narrow ? 2 : 4)
+  const shown = folded ? (narrow ? [] : way.slice(0, 1)) : way
+  const hidden = folded ? way.slice(shown.length) : []
   // The copy-link wording is the one predicate's answer — the open diagram is served by a share
   // (spec 19, N.2b) — worked out at each draw. The Share sheet is watched beside the diagram, so a
   // link made in it is followed the moment the sheet closes.
@@ -108,8 +126,6 @@ function Trail() {
     return copyLinkLabel(shareOf(openId) !== null)
   }, [openId, sheetOpen])
   // Each level's C4 label sits under its name, so the bar says both where and how deep (spec 19, N.2b).
-  // The kept diagrams are read once here, not once per crumb.
-  const kept = useDiagramsKept()
   const levels = useMemo(() => {
     const map = new Map<string, string | undefined>()
     for (const diagram of kept) map.set(diagram.id, diagram.model.level)
@@ -117,33 +133,86 @@ function Trail() {
     return map
   }, [kept, openId, level])
   const levelOf = (id: string) => levels.get(id)
+  const fold = usePopover()
+
+  const crumb = (stop: (typeof way)[number], key: string) => {
+    const at = levelOf(stop.diagram)
+    return (
+      <span key={key} className="topbar__stop">
+        <button type="button" className="topbar__crumb" title={`Open "${stop.name}"`} onClick={() => void useDiagrams.getState().open(stop.diagram, { pick: stop.block ?? undefined })}>
+          <span className="topbar__crumb-name">{stop.name}</span>
+          {at !== undefined && <span className="topbar__crumb-level">{LEVEL_LABEL[at as keyof typeof LEVEL_LABEL]}</span>}
+        </button>
+        <span className="topbar__crumb-arrow" aria-hidden="true">
+          ›
+        </span>
+      </span>
+    )
+  }
 
   return (
     <nav className="topbar__trail" aria-label="The way here">
-      {trail.map((stop, stopAt) => {
-        const at = levelOf(stop.diagram)
-        const last = stopAt === trail.length - 1
-        return (
-          <span key={stop.diagram} className="topbar__stop">
-            <button type="button" className="topbar__crumb" title={`Back to "${stop.name}"`} onClick={() => void useDiagrams.getState().back(stop.diagram)}>
-              <span className="topbar__crumb-name">{stop.name}</span>
-              {at !== undefined && <span className="topbar__crumb-level">{LEVEL_LABEL[at as keyof typeof LEVEL_LABEL]}</span>}
-            </button>
-            {/* The arrow points on to the next crumb, so it goes with the last one where that is left out. */}
-            {(!last || !narrow) && (
-              <span className="topbar__crumb-arrow" aria-hidden="true">
-                ›
-              </span>
-            )}
+      {/* Up, at the left of the way: the diagram the tree names above this one, nothing at the top. */}
+      <span className="topbar__stop">
+        <IconButton label="Open the diagram above" shortcut="Alt+↑" disabled={way.length === 0} onClick={() => void useDiagrams.getState().up()}>
+          <ArrowUp size={16} />
+        </IconButton>
+        <span className="topbar__crumb-arrow" aria-hidden="true">
+          ›
+        </span>
+      </span>
+      {system !== undefined && (
+        <span className="topbar__stop">
+          <SystemSwitcher />
+          <span className="topbar__crumb-arrow" aria-hidden="true">
+            ›
           </span>
-        )
-      })}
+        </span>
+      )}
+      {shown.map((stop) => crumb(stop, stop.diagram))}
+      {folded && (
+        <span className="topbar__stop">
+          <div ref={fold.root}>
+            <button
+              type="button"
+              className="topbar__crumb topbar__crumb-fold"
+              aria-label={`Diagrams between "${(shown.at(-1) ?? { name: system?.name })!.name}" and "${name}"`}
+              aria-expanded={fold.open}
+              aria-haspopup="menu"
+              onClick={fold.toggle}
+            >
+              …
+            </button>
+            {fold.open && (
+              <div className="popover" role="menu">
+                {hidden.map((stop) => (
+                  <button
+                    key={stop.diagram}
+                    type="button"
+                    className="menu__item"
+                    role="menuitem"
+                    onClick={() => {
+                      fold.close()
+                      void useDiagrams.getState().open(stop.diagram, { pick: stop.block ?? undefined })
+                    }}
+                  >
+                    <span className="menu__label">{stop.name}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <span className="topbar__crumb-arrow" aria-hidden="true">
+            ›
+          </span>
+        </span>
+      )}
       {/* The last name: where you are. Not a way back, so it does not answer, and the link to here sits under it.
-          A narrow window leaves it out: the button of the diagrams beside the strip says the same name, and the
-          link to here is in a block's own menu. */}
+          A narrow window leaves it out: the button of the diagrams beside it says the same name, and
+          the link to here is in a block's own menu. */}
       {!narrow && (
         <span className="topbar__stop">
-          <span className="topbar__crumb topbar__crumb--here" title="This is the open diagram" aria-current="true">
+          <span className="topbar__crumb topbar__crumb--here" title="This is the open diagram" aria-current="page">
             <span className="topbar__crumb-name">{name}</span>
             {level !== undefined && <span className="topbar__crumb-level">{LEVEL_LABEL[level]}</span>}
             <button type="button" className="topbar__crumb-link" aria-label={label} onClick={() => void copyLinkToHere(chosen.length === 1 ? chosen[0] : undefined)}>

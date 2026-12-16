@@ -86,7 +86,6 @@ beforeEach(() => {
 })
 
 it('up opens the parent the tree names, even when the visits do not', async () => {
-  console.log('PROBE open fraud from', now().id, 'kept:', (await import('../io/storage.ts')).loadSaved(storage).saved?.diagrams.map((d) => d.id))
   // Arrived at the deepest diagram the way the Map does, by opening it straight: no visit put the
   // others on the way, and still the tree says what is above it.
   await now().open('fraud')

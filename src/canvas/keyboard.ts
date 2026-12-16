@@ -161,10 +161,18 @@ export function useShortcuts(): void {
       }
       // While a name is being typed on the canvas, every other key is for that name, wherever the focus has gone.
       if (useUi.getState().renaming !== null) return
-      // Alt and an arrow walks the diagrams visited, as the browser's own Back and Forward do.
-      // It is read here, before the nudge of the arrows below, which would move the block instead.
-      if (event.altKey && !event.metaKey && !event.ctrlKey && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+      // Alt and an arrow walks the diagrams visited, as the browser's own Back and Forward do, and
+      // Alt with the up arrow opens the diagram above. They are read here, before the nudge of the
+      // arrows below, which would move the block instead.
+      if (event.altKey && !event.metaKey && !event.ctrlKey && (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'ArrowUp')) {
         event.preventDefault()
+        if (key === 'ArrowUp') {
+          const ui = useUi.getState()
+          // A menu or a dialog that is open handles the keys itself; going up is a change of diagram.
+          if (ui.contextMenu || ui.exporting || ui.removing || ui.deleting || ui.detail) return
+          void useDiagrams.getState().up()
+          return
+        }
         useDiagrams.getState().historyStep(key === 'ArrowRight')
         return
       }
