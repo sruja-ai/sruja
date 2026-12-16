@@ -2994,6 +2994,12 @@ mark.map-tree__hit {
   cursor: default;
 }
 
+/* The chevron of a row whose shown fold is not the click's to change — an ancestor on the way to
+   the diagram on show, or a row the filter holds open. It says why in its title, and takes no press. */
+.map-tree__twisty:disabled {
+  cursor: default;
+}
+
 .map-tree__icon {
   flex: none;
   color: var(--ink-500);

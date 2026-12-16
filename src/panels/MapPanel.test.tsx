@@ -204,7 +204,7 @@ describe('the Map tab', () => {
     expect(html).toContain('Zoom into a block to add detail.')
   })
 
-  it('says nothing of other systems when the diagram on show belongs to none', () => {
+  it('says nothing of other systems when the diagram on show belongs to none, and offers a way back in', () => {
     const stray = stored('stray-top', 'Stray', [node('x', 'service')], { systemId: '' })
     const kept = stored('kept-top', 'Kept platform', [node('x', 'service')], { systemId: 'kept-s' })
     const saved = savedWith([stray, kept], { systems: { 'kept-s': systemRecord('kept-s', 'Kept platform', 'kept-top') }, open: 'stray-top' })
@@ -212,9 +212,55 @@ describe('the Map tab', () => {
 
     const html = renderToStaticMarkup(<MapPanel diagrams={saved.diagrams} focus="stray-top" />)
 
-    expect(html).toContain('Zoom into a block to add detail.')
+    // The hint tells the truth about the stray: nothing of a system stands here, so the words are
+    // the switcher's, not the one-diagram-system's. The switcher stands above it, ready to move.
+    expect(html).toContain('Pick a system, or make a new one.')
+    expect(html).toContain('aria-label="Systems"')
     expect(html).not.toContain('data-id=')
     expect(html).not.toContain('Kept platform')
+  })
+
+  it('disables the chevron of a row the way to the diagram on show holds open, saying why', () => {
+    const top = stored('honest-top', 'Orders platform', [block('one', 'One'), block('two', 'Two')], { systemId: 'honest-s' })
+    const inOne = stored('honest-one', 'One, inside', [node('x', 'service')], { systemId: 'honest-s', parent: { diagramId: 'honest-top', blockId: 'one' } })
+    const deep = stored('honest-deep', 'Deep corner', [node('y', 'service')], { systemId: 'honest-s', parent: { diagramId: 'honest-one', blockId: 'x' } })
+    const inTwo = stored('honest-two', 'Two, inside', [node('z', 'service')], { systemId: 'honest-s', parent: { diagramId: 'honest-top', blockId: 'two' } })
+    const saved = savedWith([top, inOne, deep, inTwo], { systems: { 'honest-s': systemRecord('honest-s', 'Orders platform', 'honest-top') }, open: 'honest-deep' })
+    seed(saved)
+    useUi.setState({ mapFolded: { 'honest-s': ['honest-top', 'honest-one', 'honest-two'] } })
+
+    const html = renderToStaticMarkup(<MapPanel diagrams={saved.diagrams} focus="honest-deep" />)
+
+    // The ancestors stand open because the way to the diagram on show runs through them: their
+    // chevrons say so, and a press there would write a fold that changes nothing on the page.
+    const root = rowHtml(html, 'honest-top')
+    expect(root).toContain('aria-expanded="true"')
+    expect(root).toContain('disabled')
+    expect(root).toContain('aria-disabled="true"')
+    expect(root).toContain('On the way to the open diagram')
+    expect(rowHtml(html, 'honest-one')).toContain('On the way to the open diagram')
+    // A fold of a row off the way is the person's own: its chevron works as it always did.
+    const own = rowHtml(html, 'honest-two')
+    expect(own).toContain('aria-expanded="false"')
+    expect(own).not.toContain('disabled')
+    expect(own).not.toContain('aria-disabled')
+    expect(own).not.toContain('On the way to the open diagram')
+  })
+
+  it('keeps the buttons of a row out of the tab order: the line roves, its chevron and menu do not', () => {
+    const top = stored('tab-top', 'Orders platform', [block('api', 'Payment API')], { systemId: 'tab-s' })
+    const inOne = stored('tab-in', 'Payment, inside', [node('db', 'database')], { systemId: 'tab-s', parent: { diagramId: 'tab-top', blockId: 'api' } })
+    const saved = savedWith([top, inOne], { systems: { 'tab-s': systemRecord('tab-s', 'Orders platform', 'tab-top') }, open: 'tab-top' })
+    seed(saved)
+
+    const html = renderToStaticMarkup(<MapPanel diagrams={saved.diagrams} focus="tab-top" />)
+
+    // Two row-internal buttons on the parent row — its chevron and its menu — and neither is a
+    // stop for Tab; the row's own line carries the one stop a row has.
+    const row = rowHtml(html, 'tab-top')
+    expect(row.match(/tabindex="-1"/g)).toHaveLength(2)
+    expect(row).toMatch(/map-tree__twisty[^>]*tabindex="-1"/)
+    expect(row).toMatch(/map-tree__more[^>]*tabindex="-1"/)
   })
 })
 
@@ -303,5 +349,23 @@ describe("the keys of a row's own controls", () => {
     expect(source).toMatch(/event\.target\.closest\('button, input, \[role="menu"\]'\) : null\s*\n\s*if \(control !== null\) return/)
     // The menu keeps every key that bubbles into it, Escape among them.
     expect(source).toMatch(/event\.stopPropagation\(\)\s*\n\s*if \(event\.key === 'Escape'\) onMenu\('close'\)/)
+  })
+
+  it('takes the focus into the menu when it opens, and a press outside puts it away', () => {
+    // The menu's first item takes the focus as soon as the menu opens, the way the switcher's and
+    // the canvas's menus start: its own keys — Escape among them — are read there first.
+    expect(source).toMatch(/menuRow === null\) return[\s\S]{0,300}?querySelector<HTMLElement>\('\[role="menuitem"\]'\)\?\.focus\(\)/)
+    // A press anywhere else puts it away, the way those menus close. The line the trigger stands on
+    // counts as inside, so a second press there still works the toggle.
+    expect(source).toMatch(
+      /const onPointerDown = \(event: PointerEvent\) => \{\s*if \(event\.target instanceof Node && !openLine\(menuRow\)\?\.contains\(event\.target\)\) setMenuRow\(null\)/,
+    )
+    expect(source).toMatch(/document\.addEventListener\('pointerdown', onPointerDown\)/)
+  })
+
+  it('never reads a space as one of the letters typed: the key opens the row instead', () => {
+    // A space is not a letter of a name, so it stays out of the walk by name — it opens the row the
+    // treeKey names, with the page's scroll held back.
+    expect(source).toMatch(/event\.key\.length === 1 && event\.key !== ' ' && !event\.ctrlKey && !event\.metaKey && !event\.altKey/)
   })
 })

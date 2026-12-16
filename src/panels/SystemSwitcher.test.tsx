@@ -99,6 +99,29 @@ describe('the system switcher', () => {
     expect(html).toContain('New system')
     expect(html).toContain('Rename system')
     expect(html.indexOf('Beta system')).toBeLessThan(html.indexOf('New system'))
+    // Each row says when the system was last visited, the way dates are said here.
+    expect(betaRow).toContain('opened 15 Dec')
+    expect(alphaRow).toContain('opened 15 Dec')
+  })
+
+  it('with no system to name, still offers the systems kept and a new one, with none of them checked', () => {
+    // The diagram on show belongs to no system, so the switcher has no row to check: it says what
+    // it is for, plainly, and its menu lists the systems kept as plain items, with a new one to
+    // make — and no rename, for there is nothing here to name anew.
+    const stray = stored('stray-top', 'Stray', [node('x', 'service')], { systemId: '' })
+    const kept = stored('kept-top', 'Kept top', [node('x', 'service')], { systemId: 'kept-s' })
+    const saved = savedWith([stray, kept], { systems: { 'kept-s': systemRecord('kept-s', 'Kept system', 'kept-top') }, open: 'stray-top' })
+    seed(saved)
+
+    const html = renderToStaticMarkup(<SystemSwitcher initiallyOpen />)
+
+    expect(html).toContain('aria-label="Systems"')
+    expect(html).toContain('role="menu"')
+    expect(html).toContain('Kept system')
+    expect(html).not.toContain('menuitemradio')
+    expect(html).not.toContain('aria-checked')
+    expect(html).toContain('New system')
+    expect(html).not.toContain('Rename system')
   })
 
   it('stands shut without a menu until it is asked to open, saying the system the visitor is in', () => {

@@ -41,7 +41,7 @@ describe('how the blocks panel shows its blocks', () => {
   const laptop = { narrow: false, tight: true }
   const phone = { narrow: true, tight: true }
   // Nothing set by the person, with the right panel open.
-  const nothingSet = { compact: false, namesByHand: false, panelOpen: true }
+  const nothingSet = { compact: false, namesByHand: false, panelOpen: true, mapByHand: false }
 
   it('is with their names where there is room, with the right panel open or closed', () => {
     expect(paletteLooks(wide, nothingSet)).toBe('names')
@@ -62,9 +62,17 @@ describe('how the blocks panel shows its blocks', () => {
     expect(paletteLooks(laptop, { ...nothingSet, compact: true, namesByHand: true })).toBe('icons')
   })
 
-  it('is icons only in a window too narrow for two panels, whatever is set', () => {
+  it('is icons in a window too narrow for two panels, until the map is asked for there', () => {
     expect(paletteLooks(phone, nothingSet)).toBe('icons')
     expect(paletteLooks(phone, { ...nothingSet, panelOpen: false })).toBe('icons')
     expect(paletteLooks(phone, { ...nothingSet, namesByHand: true })).toBe('icons')
+  })
+
+  it('is with their names in a window too narrow for two panels once the person has asked for the map there', () => {
+    // The rail's button asks for the whole map in a window that would keep it a rail: the tree is
+    // what shows then, whatever the width. In a wider window the ask says nothing.
+    expect(paletteLooks(phone, { ...nothingSet, mapByHand: true })).toBe('names')
+    expect(paletteLooks(laptop, { ...nothingSet, mapByHand: true })).toBe('icons')
+    expect(paletteLooks(wide, { ...nothingSet, mapByHand: true })).toBe('names')
   })
 })

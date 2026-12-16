@@ -142,6 +142,10 @@ export function useShortcuts(): void {
         onCommandKey(event, event.key.toLowerCase(), flow)
         return
       }
+      // A surface that manages its own keys — the map's tree, a menu, the map's rail — has them all:
+      // the canvas reads nothing pressed there, and holds nothing back, so a letter walks the tree's
+      // names instead of opening the quick-add box, and an arrow moves its cursor instead of a block.
+      if (event.target instanceof Element && event.target.closest('[role="tree"], [role="menu"], .map-rail')) return
       // While a name is being typed on the canvas, every other key is for that name, wherever the focus has gone.
       if (useUi.getState().renaming !== null) return
       // Alt and an arrow walks the diagrams visited, as the browser's own Back and Forward do.
@@ -409,10 +413,11 @@ function onCommandKey(event: KeyboardEvent, key: string, flow: ReactFlowInstance
   }
 
   // Ctrl/Cmd+K goes to the map's filter box when the map is showing it, and otherwise searches the
-  // whole system (spec 19, N.3), never while presenting or while another sheet is open.
+  // whole system (spec 19, N.3), never while presenting or while a sheet, a menu or the search —
+  // itself a dialog — stands in front.
   if (key === 'k') {
     if (useUi.getState().presenting) return
-    if (!useUi.getState().searchOpen && aSheetIsOpen()) return
+    if (aSheetIsOpen()) return
     event.preventDefault()
     if (focusMapFilter()) return
     useUi.getState().setSearchOpen(true)

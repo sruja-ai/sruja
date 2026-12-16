@@ -34,12 +34,15 @@ export function Palette() {
   const paletteTab = useUi((state) => state.paletteTab)
   const compact = useUi((state) => state.paletteCompact)
   const namesByHand = useUi((state) => state.paletteNamesByHand)
+  const mapByHand = useUi((state) => state.mapByHand)
   const panelOpen = useUi((state) => state.panelOpen)
   // A narrow window has no room for names, whatever is set. Nor has one 1440 wide or narrower while the right panel is open,
   // unless the person has asked for the names there.
   const narrow = useNarrowWindow()
   const tight = useTightWindow()
-  const iconsOnly = paletteLooks({ narrow, tight }, { compact, namesByHand, panelOpen }) === 'icons'
+  // The ask for the whole map in a narrow window is the Map tab's own: the whole tree shows there,
+  // while the Blocks tab keeps following the window, whatever was asked of the map.
+  const iconsOnly = paletteLooks({ narrow, tight }, { compact, namesByHand, panelOpen, mapByHand: paletteTab === 'map' && mapByHand }) === 'icons'
   // Down to icons because the window has no room for the names, and not because the person set it so.
   const folded = tight && panelOpen && !compact && !namesByHand
   // With its names, because the person asked for them in a window that would fold them away.
@@ -135,11 +138,11 @@ export function Palette() {
     <aside ref={list} className={rail ? 'palette palette--rail' : iconsOnly ? 'palette palette--compact' : 'palette'} aria-label={paletteTab === 'map' ? 'System map' : 'Blocks'}>
       <header ref={header} className="palette__header">
         <div className="tabs quiet-scroll palette__tabs" role="tablist" aria-label="Left panel sections">
-          <button type="button" role="tab" id="palette-tab-blocks" aria-selected={paletteTab === 'blocks'} className={paletteTab === 'blocks' ? 'tab is-active' : 'tab'} onClick={() => useUi.getState().setPaletteTab('blocks')}>
+          <button type="button" role="tab" id="palette-tab-blocks" aria-selected={paletteTab === 'blocks'} aria-label="Blocks" title="Blocks" className={paletteTab === 'blocks' ? 'tab is-active' : 'tab'} onClick={() => useUi.getState().setPaletteTab('blocks')}>
             <GripVertical size={14} aria-hidden="true" />
             <span className="palette__tab-text">Blocks</span>
           </button>
-          <button type="button" role="tab" id="palette-tab-map" aria-selected={paletteTab === 'map'} className={paletteTab === 'map' ? 'tab is-active' : 'tab'} onClick={() => useUi.getState().setPaletteTab('map')}>
+          <button type="button" role="tab" id="palette-tab-map" aria-selected={paletteTab === 'map'} aria-label="Map" title="Map" className={paletteTab === 'map' ? 'tab is-active' : 'tab'} onClick={() => useUi.getState().setPaletteTab('map')}>
             <MapIcon size={14} aria-hidden="true" />
             <span className="palette__tab-text">Map</span>
           </button>
@@ -175,7 +178,7 @@ export function Palette() {
 
       {paletteTab === 'map' ? (
         rail ? (
-          <MapRail onExpand={pressHeader} />
+          <MapRail onExpand={pressHeader} narrow={narrow} />
         ) : (
           <MapPanel />
         )

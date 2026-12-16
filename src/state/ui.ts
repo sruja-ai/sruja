@@ -145,6 +145,11 @@ export type UiState = {
    * alone: the next starts with the panel following the window again.
    */
   paletteNamesByHand: boolean
+  /**
+   * The person asked for the whole map in a window that keeps the left panel a rail of the way down. For this visit alone:
+   * the next starts with the panel following the window again.
+   */
+  mapByHand: boolean
   /** Block types used lately, most recent first. */
   recent: string[]
   quickAdd: QuickAdd | null
@@ -267,6 +272,8 @@ export type UiState = {
   setMapFolded: (systemId: string, ids: readonly string[]) => void
   /** Says whether the names of the blocks were asked for in a window that would fold them away. */
   setPaletteNamesByHand: (asked: boolean) => void
+  /** Says whether the whole map was asked for in a window that would keep it a rail. */
+  setMapByHand: (asked: boolean) => void
   /** Notes that a block type was used, so it is offered first next time. */
   noteUsed: (type: string) => void
   setQuickAdd: (request: QuickAdd | null) => void
@@ -354,6 +361,7 @@ export const useUi = create<UiState>()((set, get) => ({
   mapFolded: {},
   paletteCompact: false,
   paletteNamesByHand: false,
+  mapByHand: false,
   recent: [],
   quickAdd: null,
   exporting: false,
@@ -454,6 +462,7 @@ export const useUi = create<UiState>()((set, get) => ({
       return { mapFolded }
     }),
   setPaletteNamesByHand: (paletteNamesByHand) => set({ paletteNamesByHand }),
+  setMapByHand: (mapByHand) => set({ mapByHand }),
   noteUsed: (type) => set((state) => ({ recent: [type, ...state.recent.filter((used) => used !== type)].slice(0, RECENT_LIMIT) })),
   setQuickAdd: (quickAdd) => set({ quickAdd }),
   setExporting: (exporting) => set({ exporting }),

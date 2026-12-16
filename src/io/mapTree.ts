@@ -144,14 +144,20 @@ export function treeKey(rows: readonly VisibleRow[], at: string, key: string, fo
     case 'ArrowUp':
       return { cursor: rows[Math.max(index - 1, 0)]!.row.id }
     case 'ArrowRight':
-      // Into a folded parent opens it; into an open one steps down; a leaf has nothing beneath.
+      // Into a folded parent opens it; into an open one steps down to the first child still
+      // showing — the first in tree order may be one the filter left out — and a leaf has nothing
+      // beneath. An open parent on the page always has a child on the page: the rows the filter
+      // keeps keep every row of the way up to them showing.
       if (here.row.children.length === 0) return null
-      return folded.has(at) ? { toggle: at } : { cursor: here.row.children[0]!.id }
+      if (folded.has(at)) return { toggle: at }
+      return { cursor: rows.find((one) => one.parent === at)!.row.id }
     case 'ArrowLeft':
       // Out of an open parent folds it; out of a child steps up to the parent.
       if (here.row.children.length > 0 && !folded.has(at)) return { toggle: at }
       return here.parent === null ? null : { cursor: here.parent }
     case 'Enter':
+    // Space opens the row as Enter does, and is never one of the letters typed.
+    case ' ':
       return { open: at }
     case 'Home':
       return { cursor: rows[0]!.row.id }

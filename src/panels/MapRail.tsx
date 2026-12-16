@@ -6,6 +6,7 @@ import { packRegistry } from '../packs/registry.ts'
 import type { Model } from '../model/types.ts'
 import { diagramsWithLive, diagramsKept, useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
+import { useUi } from '../state/ui.ts'
 import { SystemSwitcher } from './SystemSwitcher.tsx'
 
 const packsOf = (model: Model) => packRegistry.activeFor(model.packs).packs
@@ -26,7 +27,7 @@ const saidStep = (name: string, questions: number): string =>
  * of bare letters cannot be read alone, so every button carries its diagram's name and its open
  * questions in its title and label. Nothing of the tree is here: that stays in the map.
  */
-export function MapRail({ onExpand }: { onExpand: () => void }) {
+export function MapRail({ onExpand, narrow = false }: { onExpand: () => void; narrow?: boolean }) {
   // The listing changes whenever a diagram is made, named or opened, and the rail reads what is kept again for it.
   const listing = useDiagrams((state) => state.listing)
   void listing
@@ -36,6 +37,10 @@ export function MapRail({ onExpand }: { onExpand: () => void }) {
   const diagrams = diagramsWithLive(openId, open, diagramsKept())
   const way = pathOf(openId, diagrams)
   const questionsOf = (diagram: StoredDiagram) => factsOf(diagram, packsOf, diagram.id === openId).questions
+  // In a window too narrow for the panel with its names, the button asks for the whole map for this
+  // visit (the ask outlives the rail until the visit ends, and the tree is what shows then). In a
+  // wider window it works the panel's setting, as it always did.
+  const askForMap = () => useUi.getState().setMapByHand(true)
 
   return (
     <nav className="map-rail" aria-label="System map">
@@ -57,7 +62,7 @@ export function MapRail({ onExpand }: { onExpand: () => void }) {
           </button>
         )
       })}
-      <button type="button" className="map-rail__expand" title="Show the map" aria-label="Show the map" onClick={onExpand}>
+      <button type="button" className="map-rail__expand" title="Show the map" aria-label="Show the map" onClick={narrow ? askForMap : onExpand}>
         <MapIcon size={16} aria-hidden="true" />
       </button>
     </nav>

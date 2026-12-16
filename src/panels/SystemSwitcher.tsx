@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { UNTITLED_SYSTEM } from '../io/diagrams.ts'
+import { formatCheckedDate } from '../model/checked.ts'
 import { initialsOf } from '../io/mapTree.ts'
 import { factsOf } from '../io/systemMap.ts'
 import type { StoredDiagram, SystemRecord } from '../io/storage.ts'
@@ -64,6 +65,10 @@ export function SystemSwitcher({ compact = false, initiallyOpen = false }: { com
 
   const currentId = currentSystemId()
   const current = currentId === null ? undefined : systemsKept().systems[currentId]
+  // Nothing is in, so there is nothing to name: the button says what it is for, plainly, and the
+  // menu it opens offers the systems kept and a new one, with none of them checked — there is no
+  // current one to check — and no rename, for there is nothing here to name anew.
+  const nameless = current === undefined || currentId === null
   const [open, setOpen] = useState(initiallyOpen)
   const [asking, setAsking] = useState<Asking>(null)
   const wrap = useRef<HTMLDivElement | null>(null)
@@ -96,9 +101,6 @@ export function SystemSwitcher({ compact = false, initiallyOpen = false }: { com
     menuItems()[0]?.focus()
   }, [open, asking])
 
-  // Nothing is in, so there is nothing to name on the button and nothing to switch from.
-  if (current === undefined || currentId === null) return null
-
   /** Puts the menu away and gives the keys back to the button that opened it. */
   const putAway = () => {
     setAsking(null)
@@ -125,10 +127,12 @@ export function SystemSwitcher({ compact = false, initiallyOpen = false }: { com
 
   // The name typed is confirmed: the menu goes first, then the store is told to make the system or
   // name the one the visitor is in. The store trims the name and gives an empty one its own word.
+  // The rename is reached only from its item, which stands in the menu when there is a system here
+  // to name, so the asking is left alone when there is none.
   const confirmName = (value: string) => {
     putAway()
     if (asking === 'new') void useDiagrams.getState().create(value)
-    else void useDiagrams.getState().renameSystem(currentId, value)
+    else if (currentId !== null) void useDiagrams.getState().renameSystem(currentId, value)
   }
 
   const onNameKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -149,14 +153,14 @@ export function SystemSwitcher({ compact = false, initiallyOpen = false }: { com
         className={compact ? 'system-switcher__trigger is-compact' : 'system-switcher__trigger'}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`System: ${current.name}`}
-        title={compact ? current.name : undefined}
+        aria-label={nameless ? 'Systems' : `System: ${current.name}`}
+        title={compact && !nameless ? current.name : undefined}
         onClick={() => {
           setAsking(null)
           setOpen((was) => !was)
         }}
       >
-        {compact ? initialsOf(current.name) : current.name}
+        {nameless ? (compact ? initialsOf('Systems') : 'Systems') : compact ? initialsOf(current.name) : current.name}
       </button>
       {open && (
         <div className="system-switcher__menu" role="menu" aria-label="Systems" onKeyDown={onMenuKeyDown}>
@@ -164,10 +168,10 @@ export function SystemSwitcher({ compact = false, initiallyOpen = false }: { com
             <button
               type="button"
               key={one.id}
-              role="menuitemradio"
+              role={nameless ? 'menuitem' : 'menuitemradio'}
               data-id={one.id}
               className="system-switcher__item"
-              aria-checked={one.id === currentId}
+              aria-checked={nameless ? undefined : one.id === currentId}
               onClick={() => {
                 putAway()
                 void useDiagrams.getState().openSystem(one.id)
@@ -177,6 +181,7 @@ export function SystemSwitcher({ compact = false, initiallyOpen = false }: { com
               <span className="system-switcher__meta">
                 {saidCount(one.diagrams, 'diagram')}
                 {one.questions > 0 && ` · ${saidCount(one.questions, 'open question')}`}
+                {` · opened ${formatCheckedDate(one.lastOpened)}`}
               </span>
             </button>
           ))}
@@ -196,7 +201,7 @@ export function SystemSwitcher({ compact = false, initiallyOpen = false }: { com
               New system
             </button>
           )}
-          {asking === 'rename' ? (
+          {!nameless && (asking === 'rename' ? (
             <input
               id="system-rename-name"
               type="text"
@@ -211,7 +216,7 @@ export function SystemSwitcher({ compact = false, initiallyOpen = false }: { com
             <button type="button" role="menuitem" className="system-switcher__item" onClick={() => setAsking('rename')}>
               Rename system
             </button>
-          )}
+          ))}
         </div>
       )}
     </div>

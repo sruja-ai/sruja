@@ -492,10 +492,47 @@ if (PERF) {
     assert.deepStrictEqual(
       await rows.evaluateAll((all) => all.map((row) => row.querySelector('.map-tree__name')?.textContent?.trim() ?? '')),
       ['Payments platform', LEDGER_CHILD_NAME],
-      'the filter left rows showing other than the root and the Ledger’s diagram',
+      'the filter left rows showing other than the root and the Ledger\u2019s diagram',
     )
+
+    // The tree owns its keys (the review's first finding): with a row focused, an arrow steps within
+    // the tree — to the first child still showing, the way the filter holds open — and a letter walks
+    // the names. The canvas reads nothing pressed there, so no quick-add box opens over the tree and
+    // no block moves.
+    await mapped.locator(`[role="treeitem"][data-id="${MAP_ROOT_ID}"] > .map-tree__line`).focus()
+    await mapped.keyboard.press('ArrowRight')
+    assert.equal(
+      await mapped.evaluate(() => document.activeElement?.closest('[role="treeitem"]')?.getAttribute('data-id') ?? ''),
+      LEDGER_CHILD_ID,
+      'ArrowRight on the root did not step to the Ledger\u2019s diagram with the filter on',
+    )
+    await mapped.locator(`[role="treeitem"][data-id="${MAP_ROOT_ID}"] > .map-tree__line`).focus()
+    await mapped.keyboard.type(LEDGER_CHILD_NAME[0])
+    assert.equal(await mapped.locator('.quick-add').count(), 0, 'a letter typed on a tree row opened the quick-add box: the canvas read the key')
+    assert.equal(
+      await mapped.evaluate(() => document.activeElement?.closest('[role="treeitem"]')?.querySelector('.map-tree__name')?.textContent?.trim() ?? ''),
+      LEDGER_CHILD_NAME,
+      'the letter typed on a tree row did not walk the tree\u2019s names',
+    )
+
     await box.press('Escape')
     assert.equal(await rows.count(), 1 + MAP_CHILDREN, `Esc did not hand every row back: ${await rows.count()} stand`)
+
+    // The row of the diagram on show is the person's own to fold: its chevron folds its children
+    // while the row stays, still the one on show, and presses back open — the fold written is the
+    // kept one, so it stands on the next visit too.
+    await mapped.locator(`[role="treeitem"][data-id="${MAP_ROOT_ID}"] > .map-tree__line`).click()
+    const twisty = mapped.locator(`[role="treeitem"][data-id="${MAP_ROOT_ID}"] > .map-tree__line > .map-tree__twisty`)
+    assert.equal(await twisty.isDisabled(), false, 'the chevron of the diagram on show stands disabled, and the row is not the person\u2019s own to fold')
+    await twisty.click()
+    assert.equal(await rows.count(), 1, 'folding the diagram on show did not hide its children beneath it')
+    assert.equal(await rows.first().getAttribute('aria-expanded'), 'false', 'the folded row on show does not say it is folded')
+    assert.equal(await rows.first().getAttribute('aria-selected'), 'true', 'the folded row on show is no longer the one on show')
+    await twisty.click()
+    assert.equal(await rows.count(), 1 + MAP_CHILDREN, 'pressing the chevron again did not hand the children back')
+    // The walk's next steps read the Ledger's diagram as the one on show, so the show is handed back to it here.
+    await mapped.locator(`[role="treeitem"][data-id="${LEDGER_CHILD_ID}"] > .map-tree__line`).click()
+    await mapped.locator('.topbar__crumb--here .topbar__crumb-name').filter({ hasText: LEDGER_CHILD_NAME }).waitFor()
 
     // The chord goes to the map's filter box while the map shows it, and to the search of the whole system wherever
     // else: on the Blocks tab the same keys open the search.
@@ -546,6 +583,12 @@ if (PERF) {
       const label = (await button.getAttribute('aria-label')) ?? ''
       const title = (await button.getAttribute('title')) ?? ''
       assert(label.trim() !== '' && title.trim() !== '', `a button of the folded map says what it is for in neither its label nor its title (label “${label}”, title “${title}”)`)
+    }
+    // The tabs stand in the header above the rail, where their words are hidden: each still says
+    // what it is for in its accessible name.
+    for (const tab of await mapped.locator('[role="tab"]').all()) {
+      const label = (await tab.getAttribute('aria-label')) ?? ''
+      assert(label.trim() !== '', `a tab of the folded map says nothing in its accessible name (id ${await tab.getAttribute('id')})`)
     }
     const pressed = await rail.evaluate((nav) => [nav, ...nav.querySelectorAll('*')].filter((one) => one.scrollWidth > one.clientWidth + 1).map((one) => one.className || one.tagName))
     assert.equal(pressed.length, 0, `something of the folded map, its own column included, stands past its own edge: ${JSON.stringify(pressed)}`)

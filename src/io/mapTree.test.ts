@@ -110,6 +110,10 @@ describe('the tree of one system', () => {
     const asShown = new Set(found.filter((one) => one.folded).map((one) => one.row.id))
     expect(treeKey(found, 'api-in', 'ArrowRight', asShown)).toEqual({ cursor: 'gate-in' })
 
+    // ArrowRight from the root steps to the first child still showing: the tree-order first child
+    // is left out by the filter, and the step cannot land on a row the page does not hold.
+    expect(treeKey(found, 'top', 'ArrowRight', asShown)).toEqual({ cursor: 'api-in' })
+
     // The held folds themselves are untouched: the row is still folded in them.
     expect(folded.has('api-in')).toBe(true)
   })
@@ -140,6 +144,9 @@ describe('walking the rows', () => {
     expect(treeKey(rows, 'gate-in', 'ArrowLeft', open)).toEqual({ cursor: 'api-in' })
 
     expect(treeKey(rows, 'db-in', 'Enter', open)).toEqual({ open: 'db-in' })
+    // Space opens the row, as Enter does: it was the tree's way before the walking keys came, and
+    // it never belongs to the letters typed instead.
+    expect(treeKey(rows, 'db-in', ' ', open)).toEqual({ open: 'db-in' })
     expect(treeKey(rows, 'db-in', 'Home', open)).toEqual({ cursor: 'top' })
     expect(treeKey(rows, 'db-in', 'End', open)).toEqual({ cursor: 'gate-in' })
   })

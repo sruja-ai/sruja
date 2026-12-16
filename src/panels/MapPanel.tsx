@@ -71,13 +71,12 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
   }
 
   // What this system holds folded away, with the way to the diagram on show opened over it: its
-  // ancestors show whatever the held folds say, so the tree always lands on it.
-  const held = useMemo(() => {
-    if (system === null) return new Set<string>()
-    const keptOut = mapFolded[system.id] ?? []
-    const way = pathOf(openId, diagrams).map((one) => one.id)
-    return new Set(keptOut.filter((id) => !way.includes(id)))
-  }, [system, mapFolded, openId, diagrams])
+  // ancestors — and only they — show whatever the held folds say, so the tree always lands on it.
+  // The row of the diagram on show is the person's own to fold: it stands on the way, but its
+  // children are not the way itself, and a fold there shows at once.
+  const keptOut = useMemo(() => (system === null ? [] : mapFolded[system.id] ?? []), [system, mapFolded])
+  const ancestors = useMemo(() => new Set(pathOf(openId, diagrams).slice(0, -1).map((one) => one.id)), [openId, diagrams])
+  const held = useMemo(() => new Set(keptOut.filter((id) => !ancestors.has(id))), [keptOut, ancestors])
 
   const tree = system?.root ?? null
   // The rows on show: with words in the box, only the picked rows, the one on show and the way up
@@ -157,8 +156,9 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
       return
     }
     // A printable key starts, or goes on, the walk by name: the letters typed close together read
-    // as one search, so "pa" lands on Payments and not on the first P.
-    if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    // as one search, so "pa" lands on Payments and not on the first P. A space is no letter: it
+    // opens the row, and never goes into the letters typed.
+    if (event.key.length === 1 && event.key !== ' ' && !event.ctrlKey && !event.metaKey && !event.altKey) {
       const now = Date.now()
       const text = (now - buffer.current.at <= TYPEAHEAD_MS ? buffer.current.text : '') + event.key
       buffer.current = { text, at: now }
@@ -184,11 +184,33 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
     list.querySelector(`li[data-id="${CSS.escape(openId)}"]`)?.scrollIntoView({ block: 'nearest' })
   }, [openId])
 
+  // The line of the row whose menu is open, so its own press and the press that opened it count as
+  // inside: the trigger stands on the same line, and a second press there is still the toggle.
+  const openLine = (row: string) => listRef.current?.querySelector<HTMLDivElement>(`li[data-id="${CSS.escape(row)}"] > .map-tree__line`) ?? null
+
+  // The menu's first item takes the focus as soon as the menu opens, the way the switcher's and the
+  // canvas's menus start, so its own keys — Escape among them — are read there first.
+  useEffect(() => {
+    if (menuRow === null) return
+    openLine(menuRow)?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
+  }, [menuRow])
+
+  // A press anywhere outside the open menu puts it away, the way those menus close.
+  useEffect(() => {
+    if (menuRow === null) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !openLine(menuRow)?.contains(event.target)) setMenuRow(null)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => document.removeEventListener('pointerdown', onPointerDown)
+  }, [menuRow])
+
   if (tree === null || system === null) {
     return (
       <div className="map-panel">
+        <SystemSwitcher />
         <p className="map-panel__hint" role="status">
-          Zoom into a block to add detail.
+          Pick a system, or make a new one.
         </p>
       </div>
     )
@@ -207,26 +229,42 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
         </p>
       ) : (
         <ul ref={listRef} className="map-tree" role="tree" aria-label={system.name} onKeyDown={onKeyDown}>
-          {rows.map(({ row, depth, matched, folded }) => (
-            <MapTreeRow
-              key={row.id}
-              row={row}
-              depth={depth}
-              matched={matched}
-              needle={needle}
-              folded={folded}
-              current={row.id === openId}
-              focused={row.id === at}
-              unseen={!seen.includes(row.id) && row.id !== openId}
-              renaming={renamingId === row.id}
-              menuOpen={menuRow === row.id}
-              onToggle={() => toggle(row.id)}
-              onOpen={() => openRow(row.id)}
-              onFocusRow={() => setCursor(row.id)}
-              onMenu={(asked) => rowMenu(row.id, asked)}
-              onRename={(name) => renameRow(row.id, name)}
-            />
-          ))}
+          {rows.map(({ row, depth, matched, folded }) => {
+            // The chevron is only for a fold a press can change. Where the shown state is held — an
+            // ancestor on the way to the diagram on show, or a row the filter keeps open over its
+            // own fold — it stands put away from pressing, says why, and writes nothing: a press
+            // there would land in the kept folds and change nothing on the page until another
+            // branch opened and the row collapsed by itself.
+            const onWay = ancestors.has(row.id)
+            const keptFolded = keptOut.includes(row.id)
+            const chevronLocked =
+              row.children.length > 0 && (onWay || (keptFolded && !folded))
+                ? onWay
+                  ? 'On the way to the open diagram'
+                  : 'Held open by the filter — it folds when the filter clears'
+                : undefined
+            return (
+              <MapTreeRow
+                key={row.id}
+                row={row}
+                depth={depth}
+                matched={matched}
+                needle={needle}
+                folded={folded}
+                current={row.id === openId}
+                focused={row.id === at}
+                unseen={!seen.includes(row.id) && row.id !== openId}
+                renaming={renamingId === row.id}
+                menuOpen={menuRow === row.id}
+                chevronLocked={chevronLocked}
+                onToggle={() => toggle(row.id)}
+                onOpen={() => openRow(row.id)}
+                onFocusRow={() => setCursor(row.id)}
+                onMenu={(asked) => rowMenu(row.id, asked)}
+                onRename={(name) => renameRow(row.id, name)}
+              />
+            )
+          })}
         </ul>
       )}
       {!foundNone && tree.children.length === 0 && (
@@ -301,6 +339,7 @@ function MapTreeRow({
   unseen = false,
   renaming = false,
   menuOpen = false,
+  chevronLocked = undefined,
   onToggle,
   onOpen,
   onFocusRow,
@@ -321,6 +360,8 @@ function MapTreeRow({
   /** The row's name is being typed anew: the name gives way to a box. */
   renaming?: boolean
   menuOpen?: boolean
+  /** Why the chevron takes no press — the shown fold is not the click's to change — or nothing when it works. */
+  chevronLocked?: string
   onToggle: () => void
   onOpen: () => void
   onFocusRow: () => void
@@ -364,6 +405,10 @@ function MapTreeRow({
             type="button"
             className="map-tree__twisty"
             aria-label={folded ? 'Show the diagrams beneath' : 'Hide the diagrams beneath'}
+            title={chevronLocked}
+            disabled={chevronLocked !== undefined}
+            aria-disabled={chevronLocked !== undefined ? true : undefined}
+            tabIndex={-1}
             onClick={(event) => {
               event.stopPropagation()
               onToggle()
@@ -433,6 +478,7 @@ function MapTreeRow({
           type="button"
           className={menuOpen ? 'map-tree__more is-open' : 'map-tree__more'}
           title={`Actions for ${row.name}`}
+          tabIndex={-1}
           aria-label={`Actions for ${row.name}`}
           aria-haspopup="menu"
           aria-expanded={menuOpen}

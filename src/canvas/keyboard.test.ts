@@ -51,10 +51,31 @@ describe('what a key does on the canvas', () => {
     })
   })
 
-  it('gives Ctrl/Cmd+K to the map filter box first, and ignores the chord while presenting or when another sheet is open', () => {
+  it('gives Ctrl/Cmd+K to the map filter box first, and ignores the chord while presenting or while a sheet, a menu or the search stands open', () => {
     expect(keys).toMatch(
-      /if \(key === 'k'\) \{[\s\S]*?if \(useUi\.getState\(\)\.presenting\) return[\s\S]*?if \(!useUi\.getState\(\)\.searchOpen && aSheetIsOpen\(\)\) return[\s\S]*?if \(focusMapFilter\(\)\) return[\s\S]*?setSearchOpen\(true\)/,
+      /if \(key === 'k'\) \{[\s\S]*?if \(useUi\.getState\(\)\.presenting\) return[\s\S]*?if \(aSheetIsOpen\(\)\) return[\s\S]*?if \(focusMapFilter\(\)\) return[\s\S]*?setSearchOpen\(true\)/,
     )
+  })
+
+  it('leaves a surface that manages its own keys to itself, once the chord has had its say', () => {
+    // The tree, a menu and the map's rail read their own keys: the canvas stands down on everything
+    // pressed there — a letter, an arrow, Enter, Space, Escape — and holds none of it back, or a
+    // letter typed on a tree row would open the quick-add box, and an arrow would move a block.
+    // The chord is read first, so Ctrl/Cmd+K still reaches the map's filter box from a tree row:
+    // the guard stands after the keys held with Ctrl or Cmd are handed to the chord, and before
+    // the canvas reads a key of its own.
+    const chord = keys!.indexOf('onCommandKey(event, event.key.toLowerCase(), flow)')
+    const guard = keys!.indexOf(`event.target.closest('[role="tree"], [role="menu"], .map-rail')`)
+    const enter = keys!.indexOf("if (key === 'Enter' || key === 'F2') {")
+    const space = keys!.indexOf("if (key === ' ' && !event.repeat")
+    const arrows = keys!.indexOf('const direction = ARROWS[key]')
+    const escape = keys!.indexOf("if (key === 'Escape') {")
+    expect(chord).toBeGreaterThan(-1)
+    expect(guard).toBeGreaterThan(chord)
+    expect(enter).toBeGreaterThan(guard)
+    expect(space).toBeGreaterThan(guard)
+    expect(arrows).toBeGreaterThan(guard)
+    expect(escape).toBeGreaterThan(guard)
   })
 
   // Space with a block selected is the peek (spec 19, N.2b), a way and not an edit; the rest of the time the key

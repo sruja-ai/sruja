@@ -26,8 +26,8 @@ const CATEGORIES = ['Compute', 'Data', 'Messaging', 'Traffic', 'People', 'System
 /** The name of each group of the list, in the order they are drawn. */
 const groups = (html: string) => [...html.matchAll(/<h3 class="palette__category">([^<]*)<\/h3>/g)].map((match) => match[1])
 
-/** The name of every block offered in the list, in the order they are drawn. */
-const offered = (html: string) => [...html.matchAll(/<button\b[^>]*aria-label="([^"]*)"/g)].map((match) => match[1])
+/** The name of every block offered in the list, in the order they are drawn. The two tabs of the header name themselves now, for the rail where their text is hidden, and are chrome rather than blocks — so they stand outside this reading. */
+const offered = (html: string) => [...html.matchAll(/<button\b[^>]*aria-label="([^"]*)"/g)].map((match) => match[1]).filter((name) => name !== 'Blocks' && name !== 'Map')
 
 const draw = () => renderToStaticMarkup(<Palette />)
 
