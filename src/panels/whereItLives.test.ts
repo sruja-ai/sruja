@@ -63,6 +63,21 @@ describe('where it lives', () => {
     expect(said.act).toBe('save')
   })
 
+  it('says the file beside the team link’s own state, so a local save never stands in for the team’s answer', () => {
+    const said = whereItLives(
+      told({ file: { name: 'orders.json', label: 'this computer' }, origin: { share: 'abcdefghijklmnop', version: 4, own: true }, changes: 0 }),
+    )
+
+    expect(said.words).toBe('Saved to "orders.json" on this computer · Team link · version 4 · the latest')
+    expect(said.act).toBe('save')
+
+    const behind = whereItLives(
+      told({ file: { name: 'orders.json', label: 'this computer' }, origin: { share: 'abcdefghijklmnop', version: 4, own: true }, changes: 3 }),
+    )
+
+    expect(behind.words).toBe('Saved to "orders.json" on this computer · Team link · version 4 · 3 changes not published')
+  })
+
   it('says a team link with its version, and the changes not yet published', () => {
     const said = whereItLives(told({ origin: { share: 'abcdefghijklmnop', version: 4, own: true }, changes: 2 }))
 
@@ -89,7 +104,7 @@ describe('where it lives', () => {
     expect(said.words).toBe('Not saved — download a copy')
   })
 
-  it('says a copy of someone else\u2019s link is behind, and opens the newer one', () => {
+  it('says a copy of someone else’s link is behind, and opens the newer one', () => {
     const said = whereItLives(told({ origin: { share: 'abcdefghijklmnop', version: 3, own: false }, head: { version: 4 } }))
 
     expect(said.words).toBe('Copy of version 3 · version 4 is newer')

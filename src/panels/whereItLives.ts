@@ -57,8 +57,14 @@ function placeOf(told: WhereItLivesTold): WhereItLives {
   const file = told.file !== null ? `Saved to "${told.file.name}" on ${told.file.label}` : null
   const link = told.share !== null ? (told.share.changed ? 'Anyone with the link · changed since the link was made' : 'Anyone with the link') : null
 
-  // The file is named beside the link, so neither is lost: the click goes to the file, the surer of the two.
-  if (file !== null) return { words: link !== null ? `${file} · ${link}` : file, title: TITLES.save, act: 'save' }
+  // The file is named beside where the team stands — the team link's own state, said for itself — so
+  // a successful local save never stands in for the team's answer, and never hides it. Where no team
+  // link is known, the anonymous link's word stands beside the file as it did. The click goes to the
+  // file, the surer of the two.
+  if (file !== null) {
+    const where = told.origin !== null ? teamOf(told).words : link
+    return { words: where !== null ? `${file} · ${where}` : file, title: TITLES.save, act: 'save' }
+  }
 
   if (told.origin !== null) return teamOf(told)
   if (link !== null) return { words: link, title: TITLES.share, act: 'share' }
