@@ -11,6 +11,11 @@
  * committed as a file of examples/. The models carry a layout entry for every block, as a save
  * does, so the move between levels is measured as it is on a real saved system: no auto-layout
  * between the click and the blocks on the canvas.
+ *
+ * Beside it stands `mapSaved`, the save the walk of the map (the systems change) starts from, in
+ * the shape a save is kept now (version 3): two systems, one of them a root with thirty blocks in
+ * a column, each block holding a diagram of its own, the other two diagrams wide. It is a fixture
+ * of the walk alone, on the same terms: never an example, never a file of examples/.
  */
 
 /** The diagram on screen when the page opens, holding the marker. */
@@ -84,5 +89,102 @@ export function perfSaved() {
       { id: PARENT_ID, name: PARENT_NAME, model: parent, viewport: at, savedAt },
       { id: CHILD_ID, name: CHILD_NAME, model: child, viewport: at, savedAt },
     ],
+  }
+}
+
+/*
+ * The save the walk of the map starts from (the systems change): the system "Payments platform",
+ * whose root holds thirty blocks in a column, each block the outside of a diagram of its own named
+ * "<block name>, inside" — one of the blocks is the Ledger, so one of the diagrams is "Ledger,
+ * inside" — and, beside it, the system "Chat", two diagrams wide. Thirty-one diagrams in the one
+ * system and two in the other, as the walk's counts speak of.
+ */
+
+/** The system the map is walked in, and the diagram at its top. */
+export const MAP_SYSTEM_ID = 'sys-payments'
+export const MAP_ROOT_ID = 'pay-root'
+
+/** How many blocks the root holds, and so how many diagrams beneath it. */
+export const MAP_CHILDREN = 30
+
+/** The Ledger's block, near the middle of the column, and the diagram that is the inside of it. At
+ * the scroll the walk takes, its row stands in view, and the filter's word picks it. */
+export const LEDGER_BLOCK_INDEX = 10
+export const LEDGER_CHILD_ID = 'pay-child-11'
+export const LEDGER_CHILD_NAME = 'Ledger, inside'
+
+/** The other system, and its two diagrams: the top, and the inside of the block "Rooms". */
+export const CHAT_SYSTEM_ID = 'sys-chat'
+export const CHAT_ROOT_ID = 'chat-root'
+export const CHAT_ROOT_NAME = 'Chat'
+export const CHAT_CHILD_NAME = 'Rooms, inside'
+
+/** Where the blocks of the root stand: one column, a block's height apart. */
+const MAP_PITCH_Y = 110
+
+/** The view a diagram was never moved from, read as "never set" — so the canvas fits the diagram. */
+const DEFAULT_AT = { x: 0, y: 0, zoom: 1 }
+
+/**
+ * The root's thirty blocks, in the order they stand in the column. The Ledger takes its place near
+ * the middle, so its row is on screen at the scroll the walk reads.
+ */
+function mapBlocks() {
+  return Array.from({ length: MAP_CHILDREN }, (_, i) => {
+    const name = i === LEDGER_BLOCK_INDEX ? 'Ledger' : `Block ${i + 1}`
+    return service(`b${i + 1}`, name)
+  })
+}
+
+/**
+ * A small diagram for the inside of a block: two plainly named blocks. Nothing in them says
+ * "ledger", so the filter's word picks the Ledger's diagram alone of the thirty.
+ */
+function insideModel() {
+  return { version: 1, nodes: [service('in-a', 'Part one'), service('in-b', 'Part two')], edges: [], layout: { 'in-a': { x: 40, y: 40, ...SIZE }, 'in-b': { x: 40, y: 150, ...SIZE } }, dismissed: [], packs: [CORE], level: 'components' }
+}
+
+/**
+ * The saved state the walk of the map starts from, in the shape a save is kept now (version 3):
+ * the systems named with their roots, every diagram with the system it belongs to and the block it
+ * is the inside of, the payments system the one the page opens on, and the view as it was left.
+ */
+export function mapSaved() {
+  const savedAt = Date.now()
+  const kept = new Date().toISOString()
+  const blocks = mapBlocks()
+  const rootModel = {
+    version: 1,
+    nodes: blocks.map((block, i) => ({ ...block, opens: `pay-child-${i + 1}` })),
+    edges: [],
+    layout: Object.fromEntries(blocks.map((block, i) => [block.id, { x: 40, y: 40 + i * MAP_PITCH_Y, ...SIZE }])),
+    dismissed: [],
+    packs: [CORE],
+    level: 'containers',
+  }
+  const root = { id: MAP_ROOT_ID, name: 'Payments platform', model: rootModel, viewport: DEFAULT_AT, savedAt, systemId: MAP_SYSTEM_ID, parent: null }
+  const children = blocks.map((block, i) => ({
+    id: `pay-child-${i + 1}`,
+    name: `${block.name}, inside`,
+    model: insideModel(),
+    viewport: DEFAULT_AT,
+    savedAt,
+    systemId: MAP_SYSTEM_ID,
+    parent: { diagramId: MAP_ROOT_ID, blockId: block.id },
+  }))
+  const chatModel = { version: 1, nodes: [service('chat-room', 'Rooms')], edges: [], layout: { 'chat-room': { x: 40, y: 40, ...SIZE } }, dismissed: [], packs: [CORE], level: 'containers' }
+  const chatRoot = { id: CHAT_ROOT_ID, name: CHAT_ROOT_NAME, model: chatModel, viewport: DEFAULT_AT, savedAt, systemId: CHAT_SYSTEM_ID, parent: null }
+  const chatChild = { id: 'chat-inside', name: CHAT_CHILD_NAME, model: insideModel(), viewport: DEFAULT_AT, savedAt, systemId: CHAT_SYSTEM_ID, parent: { diagramId: CHAT_ROOT_ID, blockId: 'chat-room' } }
+  return {
+    version: 3,
+    open: MAP_ROOT_ID,
+    // The panels as a returning visitor left them: the map open beside the canvas, the review put away.
+    prefs: { paletteOpen: true, panelOpen: false },
+    diagrams: [root, ...children, chatRoot, chatChild],
+    systems: {
+      [MAP_SYSTEM_ID]: { id: MAP_SYSTEM_ID, name: 'Payments platform', rootDiagramId: MAP_ROOT_ID, createdAt: kept, updatedAt: kept, lastOpenedDiagramId: MAP_ROOT_ID },
+      [CHAT_SYSTEM_ID]: { id: CHAT_SYSTEM_ID, name: CHAT_ROOT_NAME, rootDiagramId: CHAT_ROOT_ID, createdAt: kept, updatedAt: kept },
+    },
+    lastOpenedSystemId: MAP_SYSTEM_ID,
   }
 }

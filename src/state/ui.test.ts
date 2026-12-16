@@ -144,6 +144,16 @@ describe('the panel state', () => {
     expect(now().paletteNamesByHand).toBe(false)
   })
 
+  it('starts with the map following the window, and holds the whole map asked for in a window that keeps it a rail', () => {
+    expect(now().mapByHand).toBe(false)
+
+    now().setMapByHand(true)
+    expect(now().mapByHand).toBe(true)
+
+    now().setMapByHand(false)
+    expect(now().mapByHand).toBe(false)
+  })
+
   it('remembers the blocks used lately, most recent first, and only a handful of them', () => {
     for (const type of ['queue', 'database', 'service', 'cache', 'queue', 'externalSystem', 'loadBalancer', 'database', 'cache']) now().noteUsed(type)
 

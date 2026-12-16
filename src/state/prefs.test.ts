@@ -18,6 +18,7 @@ describe('the preferences kept from one visit to the next', () => {
     author: '',
     tourOffered: false,
     seenDiagrams: [],
+    mapFolded: {},
   }
 
   it('are as they are on a first visit, when nothing was kept', () => {
@@ -64,6 +65,18 @@ describe('the preferences kept from one visit to the next', () => {
     expect(uiPrefsOf({ cleared: ['a', 3, 'b'] as never }).cleared).toEqual(['a', 'b'])
   })
 
+  it('keep which rows each system folds away in its map, and read them back', () => {
+    const kept = prefsOf({ ...useUi.getState(), mapFolded: { s1: ['x'] } })
+
+    expect(kept.mapFolded).toEqual({ s1: ['x'] })
+    expect(uiPrefsOf(kept).mapFolded).toEqual({ s1: ['x'] })
+  })
+
+  it('read no folded rows when nothing was kept of them, or what was kept is not a list of names', () => {
+    expect(uiPrefsOf({}).mapFolded).toEqual({})
+    expect(uiPrefsOf({ mapFolded: 'oops' as never }).mapFolded).toEqual({})
+  })
+
   it('remember a challenge as cleared once, and say so only the first time', () => {
     useUi.setState({ cleared: [] })
 
@@ -79,7 +92,7 @@ describe('the preferences kept from one visit to the next', () => {
     const kept = Object.keys(prefsOf({ ...decided, recent: [] })).sort()
 
     expect(Object.keys(uiPrefsOf(prefsOf(decided))).filter((name) => name !== 'panelsChosen').sort()).toEqual(kept)
-    expect(kept).toHaveLength(12)
+    expect(kept).toHaveLength(13)
   })
 })
 
@@ -87,7 +100,7 @@ describe('what is kept for one visit alone', () => {
   it('is the names asked for in a window that folds the blocks panel away: each visit starts with the panel following the window', () => {
     const kept = prefsOf({ ...useUi.getState(), paletteNamesByHand: true })
 
-    expect(Object.keys(kept)).toEqual(['theme', 'paletteOpen', 'panelOpen', 'paletteCompact', 'recent', 'legendShown', 'legendInExport', 'miniMapShown', 'cleared', 'author', 'tourOffered', 'seenDiagrams'])
+    expect(Object.keys(kept)).toEqual(['theme', 'paletteOpen', 'panelOpen', 'paletteCompact', 'recent', 'legendShown', 'legendInExport', 'miniMapShown', 'cleared', 'author', 'tourOffered', 'seenDiagrams', 'mapFolded'])
     expect(Object.keys(uiPrefsOf(kept))).not.toContain('paletteNamesByHand')
   })
 })

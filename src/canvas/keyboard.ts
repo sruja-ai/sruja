@@ -10,6 +10,7 @@ import { joinsLikeBlock } from '../model/groups.ts'
 import { useDiagram } from '../state/store.ts'
 import { cutFromDiagram, forgetCut, markCut } from '../state/copied.ts'
 import { useUi } from '../state/ui.ts'
+import { focusMapFilter } from '../panels/MapPanel.tsx'
 import { connectClick } from './connectTool.ts'
 import { openContextMenuAtSelection } from './openMenu.ts'
 import { requestRemoval } from './remove.ts'
@@ -137,6 +138,21 @@ export function useShortcuts(): void {
       // Any other key means the tool key was one.
       commitHeldTool()
 
+      // Ctrl/Cmd+K is the one modified chord that works wherever the focus has gone: from a tree
+      // row it still reaches the map's filter box (spec 19, N.3). Every other modified command
+      // changes the diagram — the undoing, the saving, the copying, the cutting, the doubling, the
+      // grouping, the choosing of everything — and the guard below stands before it, the way it
+      // stands before the canvas's own keys.
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        onCommandKey(event, 'k', flow)
+        return
+      }
+      // A surface that manages its own keys — the map's tree, a menu, the map's rail — has them all:
+      // the canvas reads nothing pressed there, and holds nothing back, so a letter walks the tree's
+      // names instead of opening the quick-add box, and an arrow moves its cursor instead of a block.
+      if (inManagedSurface(event.target)) return
+      // The rest of the keys held with Ctrl or Cmd change the diagram: they read only where the
+      // canvas does.
       if (event.metaKey || event.ctrlKey) {
         onCommandKey(event, event.key.toLowerCase(), flow)
         return
@@ -298,6 +314,9 @@ export function useShortcuts(): void {
 
     // Pasting goes through the browser's own paste event, so no permission is asked for.
     const onPaste = (event: ClipboardEvent) => {
+      // A paste whose target is inside the tree, a menu or the rail is that surface's to take or
+      // leave: the canvas pastes no blocks from it, whatever the clipboard holds.
+      if (inManagedSurface(event.target)) return
       if (isTyping(event.target)) return
       // Nothing is pasted while the diagram is only looked at.
       if (useUi.getState().viewOnly) return
@@ -407,11 +426,14 @@ function onCommandKey(event: KeyboardEvent, key: string, flow: ReactFlowInstance
     return
   }
 
-  // Ctrl/Cmd+K searches the whole system (spec 19, N.3), never while presenting or while another sheet is open.
+  // Ctrl/Cmd+K goes to the map's filter box when the map is showing it, and otherwise searches the
+  // whole system (spec 19, N.3), never while presenting or while a sheet, a menu or the search —
+  // itself a dialog — stands in front.
   if (key === 'k') {
     if (useUi.getState().presenting) return
-    if (!useUi.getState().searchOpen && aSheetIsOpen()) return
+    if (aSheetIsOpen()) return
     event.preventDefault()
+    if (focusMapFilter()) return
     useUi.getState().setSearchOpen(true)
     return
   }
@@ -544,6 +566,11 @@ function aSheetIsOpen(): boolean {
 
 function isTyping(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') !== null
+}
+
+/** Whether the key or the paste landed on a surface that manages its own keys — the map's tree, a menu, the map's rail. The canvas reads nothing there. */
+function inManagedSurface(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('[role="tree"], [role="menu"], .map-rail') !== null
 }
 
 /** Whether the key was pressed on a button-like control, which handles Enter and Space itself. */

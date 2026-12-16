@@ -136,8 +136,10 @@ export function App() {
         <div className="app__body">
           {!presenting && tips && <Tips />}
         {!presenting && <TourBar />}
-          {/* Started afresh for each diagram, like the canvas: a search begun in one diagram does not carry into the next. */}
-          {!presenting && <Palette key={openId} />}
+          {/* The palette holds its place across diagram opens now (the systems change): the map's scroll and its tree stand
+              as they were. The fresh start lives where it still applies, the blocks list below: its search is emptied with
+              each diagram, so a search begun in one diagram does not carry into the next. */}
+          {!presenting && <Palette />}
           <main className="app__canvas">
             {/* Started afresh for each diagram, so each one gets its own saved view, or a fit when it has none. */}
             <Canvas key={openId} viewport={viewport} onViewportChange={(next) => useDiagrams.getState().setViewport(next)} />

@@ -21,7 +21,18 @@ export function prefsOf(ui: UiState): Prefs {
     author: ui.author === '' ? undefined : ui.author,
     tourOffered: ui.tourOffered || undefined,
     seenDiagrams: ui.seenDiagrams.length > 0 ? ui.seenDiagrams : undefined,
+    mapFolded: Object.keys(ui.mapFolded).length > 0 ? ui.mapFolded : undefined,
   }
+}
+
+/** The folded rows of each system's map, as they were kept. Anything that is not names under a system id reads as none kept. */
+function mapFoldedOf(value: unknown): Record<string, string[]> {
+  if (typeof value !== 'object' || value === null) return {}
+  const folded: Record<string, string[]> = {}
+  for (const [systemId, ids] of Object.entries(value)) {
+    if (Array.isArray(ids)) folded[systemId] = ids.filter((id): id is string => typeof id === 'string')
+  }
+  return folded
 }
 
 /**
@@ -31,7 +42,7 @@ export function prefsOf(ui: UiState): Prefs {
 export function uiPrefsOf(
   prefs: Prefs,
   narrow = false,
-): Pick<UiState, 'theme' | 'paletteOpen' | 'panelOpen' | 'panelsChosen' | 'paletteCompact' | 'recent' | 'legendShown' | 'legendInExport' | 'miniMapShown' | 'cleared' | 'author' | 'tourOffered' | 'seenDiagrams'> {
+): Pick<UiState, 'theme' | 'paletteOpen' | 'panelOpen' | 'panelsChosen' | 'paletteCompact' | 'recent' | 'legendShown' | 'legendInExport' | 'miniMapShown' | 'cleared' | 'author' | 'tourOffered' | 'seenDiagrams' | 'mapFolded'> {
   return {
     theme: prefs.theme ?? 'system',
     paletteOpen: prefs.paletteOpen ?? !narrow,
@@ -47,5 +58,6 @@ export function uiPrefsOf(
     author: prefs.author ?? '',
     tourOffered: prefs.tourOffered ?? false,
     seenDiagrams: Array.isArray(prefs.seenDiagrams) ? prefs.seenDiagrams.filter((id): id is string => typeof id === 'string') : [],
+    mapFolded: mapFoldedOf(prefs.mapFolded),
   }
 }

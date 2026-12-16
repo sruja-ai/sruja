@@ -51,8 +51,48 @@ describe('what a key does on the canvas', () => {
     })
   })
 
-  it('ignores Ctrl/Cmd+K while presenting or when another sheet is already open', () => {
-    expect(keys).toMatch(/if \(key === 'k'\) \{[\s\S]*?if \(useUi\.getState\(\)\.presenting\) return[\s\S]*?if \(!useUi\.getState\(\)\.searchOpen && aSheetIsOpen\(\)\) return/)
+  it('gives Ctrl/Cmd+K to the map filter box first, and ignores the chord while presenting or while a sheet, a menu or the search stands open', () => {
+    expect(keys).toMatch(
+      /if \(key === 'k'\) \{[\s\S]*?if \(useUi\.getState\(\)\.presenting\) return[\s\S]*?if \(aSheetIsOpen\(\)\) return[\s\S]*?if \(focusMapFilter\(\)\) return[\s\S]*?setSearchOpen\(true\)/,
+    )
+  })
+
+  it('leaves a surface that manages its own keys to itself, once the chord has had its say', () => {
+    // The tree, a menu and the map's rail read their own keys: the canvas stands down on everything
+    // pressed there — a letter, an arrow, Enter, Space, Escape — and holds none of it back, or a
+    // letter typed on a tree row would open the quick-add box, and an arrow would move a block.
+    // The chord is read first, so Ctrl/Cmd+K still reaches the map's filter box from a tree row;
+    // the guard stands after it and before everything else the canvas would read — the modified
+    // commands among them, so Ctrl/Cmd+D from the tree doubles no block.
+    const chord = keys!.indexOf("onCommandKey(event, 'k', flow)")
+    const guard = keys!.indexOf('if (inManagedSurface(event.target)) return')
+    const modified = keys!.indexOf('onCommandKey(event, event.key.toLowerCase(), flow)')
+    const enter = keys!.indexOf("if (key === 'Enter' || key === 'F2') {")
+    const space = keys!.indexOf("if (key === ' ' && !event.repeat")
+    const arrows = keys!.indexOf('const direction = ARROWS[key]')
+    const escape = keys!.indexOf("if (key === 'Escape') {")
+    expect(chord).toBeGreaterThan(-1)
+    expect(guard).toBeGreaterThan(chord)
+    expect(modified).toBeGreaterThan(guard)
+    expect(enter).toBeGreaterThan(modified)
+    expect(space).toBeGreaterThan(modified)
+    expect(arrows).toBeGreaterThan(modified)
+    expect(escape).toBeGreaterThan(modified)
+  })
+
+  it('reads no paste pressed on a surface that manages its own keys, by the one check the keys read', () => {
+    // A paste whose target is inside the tree, a menu or the rail is that surface's to take or
+    // leave: the canvas pastes no blocks from it, whatever the clipboard holds.
+    expect(keys).toMatch(/const onPaste = \(event: ClipboardEvent\) => \{[\s\S]{0,200}?if \(inManagedSurface\(event\.target\)\) return/)
+    // The keys and the paste consult the one check, not two copies of it.
+    expect(keys).toMatch(
+      /function inManagedSurface\(target: EventTarget \| null\): boolean \{\s*return target instanceof Element && target\.closest\('\[role="tree"\], \[role="menu"\], \.map-rail'\) !== null/,
+    )
+    // The listener stands after the keydown handler's own consultation.
+    const guard = keys!.indexOf('if (inManagedSurface(event.target)) return')
+    const paste = keys!.lastIndexOf('if (inManagedSurface(event.target)) return')
+    expect(guard).toBeGreaterThan(-1)
+    expect(paste).toBeGreaterThan(guard)
   })
 
   // Space with a block selected is the peek (spec 19, N.2b), a way and not an edit; the rest of the time the key

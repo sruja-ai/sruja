@@ -26,8 +26,8 @@ const CATEGORIES = ['Compute', 'Data', 'Messaging', 'Traffic', 'People', 'System
 /** The name of each group of the list, in the order they are drawn. */
 const groups = (html: string) => [...html.matchAll(/<h3 class="palette__category">([^<]*)<\/h3>/g)].map((match) => match[1])
 
-/** The name of every block offered in the list, in the order they are drawn. */
-const offered = (html: string) => [...html.matchAll(/<button\b[^>]*aria-label="([^"]*)"/g)].map((match) => match[1])
+/** The name of every block offered in the list, in the order they are drawn. The two tabs of the header name themselves now, for the rail where their text is hidden, and are chrome rather than blocks — so they stand outside this reading. */
+const offered = (html: string) => [...html.matchAll(/<button\b[^>]*aria-label="([^"]*)"/g)].map((match) => match[1]).filter((name) => name !== 'Blocks' && name !== 'Map')
 
 const draw = () => renderToStaticMarkup(<Palette />)
 
@@ -149,5 +149,25 @@ describe('the blocks panel in a window 1440 wide or narrower', () => {
     useUi.setState({ paletteCompact: true })
 
     expect(look(draw())).toEqual({ icons: true, button: 'Show block names' })
+  })
+})
+
+// The Map tab, folded to icons, is not the compact blocks column but a rail of the way down.
+describe('the Map tab folded to icons', () => {
+  beforeEach(() => {
+    useDiagram.setState(createInitialState(), true)
+    useUi.setState({ paletteOpen: true, paletteTab: 'map', paletteCompact: false, mapFolded: {} })
+  })
+
+  it('renders the rail where the person set it to icons, and the compact palette on Blocks', () => {
+    useUi.setState({ paletteCompact: true })
+    const map = draw()
+    expect(map).toContain('palette palette--rail')
+    expect(map).toContain('class="map-rail"')
+
+    useUi.setState({ paletteTab: 'blocks' })
+    const blocks = draw()
+    expect(blocks).toContain('palette palette--compact')
+    expect(blocks).not.toContain('map-rail')
   })
 })

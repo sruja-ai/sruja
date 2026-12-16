@@ -41,7 +41,7 @@ describe('how the blocks panel shows its blocks', () => {
   const laptop = { narrow: false, tight: true }
   const phone = { narrow: true, tight: true }
   // Nothing set by the person, with the right panel open.
-  const nothingSet = { compact: false, namesByHand: false, panelOpen: true }
+  const nothingSet = { compact: false, namesByHand: false, panelOpen: true, mapByHand: false }
 
   it('is with their names where there is room, with the right panel open or closed', () => {
     expect(paletteLooks(wide, nothingSet)).toBe('names')
@@ -63,7 +63,8 @@ describe('how the blocks panel shows its blocks', () => {
   })
 
   // The panel is put away in such a window until the person asks for it; opened, it floats a little
-  // over the drawing, and a block has to be findable there without knowing the icons (P1.2).
+  // over the drawing, and a block has to be findable there without knowing the icons (P1.2). The
+  // names are the narrow window's own default now, so the map's ask reads against the rail's.
   it('is with their names in a window too narrow for two panels, once the person has opened the panel', () => {
     expect(paletteLooks(phone, nothingSet)).toBe('names')
     expect(paletteLooks(phone, { ...nothingSet, panelOpen: false })).toBe('names')
@@ -73,5 +74,15 @@ describe('how the blocks panel shows its blocks', () => {
     // wide one afterwards (the PR review).
     expect(paletteLooks(phone, { ...nothingSet, narrowRail: true })).toBe('icons')
     expect(paletteLooks(wide, { ...nothingSet, narrowRail: true })).toBe('names')
+  })
+
+  it('is with the whole tree in a window too narrow for two panels once the map is asked for from the rail', () => {
+    // The rail's own button asks for the whole map in a window that would keep it a rail: the tree
+    // is what shows then, over the rail's ask — the narrow rail's, and the compact setting's kept
+    // from a past visit alike. In a wider window the ask says nothing.
+    expect(paletteLooks(phone, { ...nothingSet, narrowRail: true, mapByHand: true })).toBe('names')
+    expect(paletteLooks(phone, { ...nothingSet, compact: true, mapByHand: true })).toBe('names')
+    expect(paletteLooks(laptop, { ...nothingSet, mapByHand: true })).toBe('icons')
+    expect(paletteLooks(wide, { ...nothingSet, mapByHand: true })).toBe('names')
   })
 })

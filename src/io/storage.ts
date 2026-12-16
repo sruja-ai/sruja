@@ -64,6 +64,8 @@ export type Prefs = {
   recentDiagrams?: string[]
   /** Diagrams of a system that have been opened in this browser, so the map can mark those not yet seen. */
   seenDiagrams?: string[]
+  /** Which rows each system's map holds folded away: a system id → the diagram ids folded beneath it. */
+  mapFolded?: Record<string, string[]>
   /** Whether the tour has already been offered here, so it is not asked twice. */
   tourOffered?: boolean
   /** Ids a file gave its diagrams when it was last opened, mapped to the ids this browser gave them. */
