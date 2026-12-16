@@ -51,7 +51,14 @@ export const newShareWord = (): string => freshLinkText(32)
  */
 export function linkTo(page: string, share: { id: string; key: string | null }): string {
   const { origin, pathname, search } = new URL(page)
-  return share.key ? `${origin}${pathname}${search}#s=${share.id}&k=${share.key}` : `${origin}${pathname}${search}#s=${share.id}`
+  // Where this browser stands in its own diagrams is nobody else's business: the local route comes
+  // out, and only what the page carried besides it stays.
+  const rest = new URLSearchParams(search)
+  rest.delete('system')
+  rest.delete('diagram')
+  const kept = rest.toString()
+  const where = `${origin}${pathname}${kept ? `?${kept}` : ''}`
+  return share.key ? `${where}#s=${share.id}&k=${share.key}` : `${where}#s=${share.id}`
 }
 
 /**

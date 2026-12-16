@@ -1,3 +1,4 @@
+import { addressFor } from '../io/navLink.ts'
 import type { Stop } from '../io/storage.ts'
 
 /*
@@ -30,8 +31,17 @@ export type NavEntry = {
 export function remember(entry: NavEntry, replace = false): void {
   try {
     const state = { id: entry.id, trail: entry.trail, pick: entry.pick ?? null, systemId: entry.systemId ?? null }
-    if (replace) history.replaceState(state, '')
-    else history.pushState(state, '')
+    // The address names where the person is, so a reload comes back to it. A landing with no system
+    // to name (a save from between the changes) leaves the address as it stands.
+    const at =
+      entry.systemId === undefined || entry.systemId === ''
+        ? undefined
+        : addressFor(location.pathname, location.search, location.hash, entry.systemId, entry.id)
+    if (at === undefined) {
+      if (replace) history.replaceState(state, '')
+      else history.pushState(state, '')
+    } else if (replace) history.replaceState(state, '', at)
+    else history.pushState(state, '', at)
   } catch {
     // A browser that refuses history still works; only Back and Forward through diagrams are lost.
   }

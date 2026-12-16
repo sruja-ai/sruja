@@ -1,5 +1,6 @@
-import { childOfBlock } from '../io/systems.ts'
+import { childOfBlock, stopsTo } from '../io/systems.ts'
 import { isRef } from '../model/standIn.ts'
+import { landingFor } from '../io/navLink.ts'
 import { entryOf } from './navHistory.ts'
 import type { HistoryPolicy } from './navHistory.ts'
 import { useDiagram } from './store.ts'
@@ -169,7 +170,27 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
     historyPop: async (state: unknown) => {
       const entry = entryOf(state)
       if (!entry) return
-      await ctx.current().historyTo(entry.id, entry.trail, entry.pick)
+      const saved = ctx.settled()
+      const here = (id: string) => saved.diagrams.some((diagram) => diagram.id === id)
+      if (here(entry.id)) {
+        await ctx.current().historyTo(entry.id, entry.trail, entry.pick)
+        return
+      }
+      // What the entry names has gone, perhaps with everything beneath it. The nearest survivor on
+      // the way it names takes the person in — the diagram deleted is never brought back by the
+      // browser's own Back — and the stale address is stood in place of, never pushed again. The
+      // word about it comes after the landing, so the landing does not take it back off the screen.
+      const above = [...entry.trail].reverse().find((stop) => here(stop.diagram))
+      if (above !== undefined) {
+        const at = entry.trail.findIndex((stop) => stop.diagram === above.diagram)
+        await ctx.current().historyTo(above.diagram, entry.trail.slice(0, at), null, { history: 'replace' })
+        useUi.getState().toast('info', "That diagram isn't in this browser.")
+        return
+      }
+      const landing = landingFor({ systemId: entry.systemId ?? null, diagramId: null }, saved)
+      if (landing === null) return
+      await ctx.current().historyTo(landing.diagramId, stopsTo(landing.diagramId, saved.diagrams), null, { history: 'replace' })
+      useUi.getState().toast('info', "That diagram isn't in this browser.")
     },
   }
 }

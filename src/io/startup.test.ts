@@ -8,7 +8,7 @@ import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/di
 import { keepUndo, useUndoStorage } from '../state/undoKeeper.ts'
 import { useUi } from '../state/ui.ts'
 import { storedDiagram, upsertDiagram } from './diagrams.ts'
-import { DEFAULT_VIEWPORT, PREVIOUS_KEY, STORAGE_KEY, UNREADABLE_KEY, parseSaved, serializeSaved } from './storage.ts'
+import { DEFAULT_VIEWPORT, PREVIOUS_KEY, STORAGE_KEY, UNREADABLE_KEY, parseSaved, saveSaved, serializeSaved } from './storage.ts'
 import type { Prefs, Saved, StorageLike, StoredDiagram } from './storage.ts'
 import { firstVisit, followPageLinks, followSharedLink, landAt, restore, welcome } from './startup.ts'
 import { putTipsAway } from './tips.ts'
@@ -81,14 +81,25 @@ describe('restore', () => {
     }
   })
 
-  it('brings back the way back to the open diagram, named as its diagrams are now and without one that is gone', async () => {
-    const detail: StoredDiagram = { id: 'd2', name: 'Inside the service', model: model([node('db1', 'database')]), viewport: DEFAULT_VIEWPORT, savedAt: 2, systemId: '', parent: null }
+  it('brings back the way back to the open diagram, as the tree says now, whatever visits an older save remembered', async () => {
+    // The way is the tree's: the detail hangs from the svc1 block of Orders. The visits an older save
+    // kept under `trail` — a diagram gone, an old name — are not read any more.
+    const detail: StoredDiagram = {
+      id: 'd2',
+      name: 'Inside the service',
+      model: model([node('db1', 'database')]),
+      viewport: DEFAULT_VIEWPORT,
+      savedAt: 2,
+      systemId: 'd1',
+      parent: { diagramId: 'd1', blockId: 'svc1' },
+    }
     storage.setItem(
       STORAGE_KEY,
       serializeSaved({
         ...valid(),
         open: 'd2',
-        diagrams: [orders(), detail],
+        diagrams: [{ ...orders(), systemId: 'd1' }, detail],
+        systems: { d1: { id: 'd1', name: 'Orders', rootDiagramId: 'd1', createdAt: '2026-12-15T00:00:00.000Z', updatedAt: '2026-12-15T00:00:00.000Z' } },
         trail: [
           { diagram: 'gone', name: 'Gone', block: null },
           { diagram: 'd1', name: 'Orders, an old name', block: 'svc1' },
@@ -99,7 +110,7 @@ describe('restore', () => {
     const start = await restore(storage)
 
     expect(start.trail).toEqual([{ diagram: 'd1', name: 'Orders', block: 'svc1' }])
-    // None kept: none to start with.
+    // Nothing above the open diagram: none to start with.
     storage.setItem(STORAGE_KEY, serializeSaved(valid()))
     expect((await restore(storage)).trail).toBeUndefined()
   })
@@ -300,6 +311,36 @@ describe('a link that was followed to this page', () => {
     expect(openShared).toHaveBeenCalledWith({ id: 'abcdefghijklmnop', key: 'k'.repeat(43) }, clear)
   })
 
+  it('lands the local address a page was reached by, the exact diagram when the pair stands', async () => {
+    const { saved, storage: mine } = paymentsKept()
+    useDiagramStorage(mine)
+    useDiagrams.getState().adopt({ id: saved.open!, name: 'Payments overview', viewport: null, listing: saved.diagrams.map((one, at) => ({ id: one.id, name: one.name, savedAt: at + 1 })) })
+    const taken = vi.fn()
+
+    expect(await followPageLinks({ hash: '', search: '?system=s1&diagram=child' }, taken)).toEqual({ talk: false, opened: false })
+
+    expect(useDiagrams.getState().id).toBe('child')
+    // The address is left saying exactly where the person is.
+    expect(taken).toHaveBeenCalledWith('?system=s1&diagram=child', true)
+  })
+
+  it('lands a system alone where its visitor was, and says so when the diagram it named is not kept', async () => {
+    const { saved, storage: mine } = paymentsKept()
+    useDiagramStorage(mine)
+    useDiagrams.getState().adopt({ id: saved.open!, name: 'Payments overview', viewport: null, listing: saved.diagrams.map((one, at) => ({ id: one.id, name: one.name, savedAt: at + 1 })) })
+    const taken = vi.fn()
+
+    expect(await followPageLinks({ hash: '', search: '?system=s1' }, taken)).toEqual({ talk: false, opened: false })
+    expect(useDiagrams.getState().id).toBe('top')
+    expect(taken).toHaveBeenCalledWith('?system=s1&diagram=top', true)
+
+    const asked = await followPageLinks({ hash: '', search: '?system=s1&diagram=gone' }, taken)
+    expect(asked).toEqual({ talk: false, opened: false })
+    expect(useDiagrams.getState().id).toBe('top')
+    expect(useUi.getState().toasts.at(-1)?.message).toContain("isn't in this browser")
+    expect(taken).toHaveBeenLastCalledWith('?system=s1&diagram=top', true)
+  })
+
   it('is nothing to do where the address names no link', async () => {
     const openShared = vi.spyOn(useDiagrams.getState(), 'openShared').mockResolvedValue(undefined)
     const clear = vi.fn()
@@ -310,6 +351,23 @@ describe('a link that was followed to this page', () => {
     expect(clear).not.toHaveBeenCalled()
   })
 })
+
+/** Payments with a child, saved in a keeper of its own, so an address has something to name. */
+function paymentsKept(): { saved: Saved; storage: StorageLike } {
+  const mine = fakeStorage()
+  const saved: Saved = {
+    version: 3,
+    systems: { s1: { id: 's1', name: 'Payments', rootDiagramId: 'top', createdAt: '2026-12-15T00:00:00.000Z', updatedAt: '2026-12-15T00:00:00.000Z' } },
+    open: 'top',
+    prefs: {},
+    diagrams: [
+      { ...storedDiagram(model([node('api', 'service')]), DEFAULT_VIEWPORT, { id: 'top', name: 'Payments overview', systemId: 's1' }) },
+      { ...storedDiagram(model([node('auth', 'service')]), DEFAULT_VIEWPORT, { id: 'child', name: 'Payment API, inside', systemId: 's1', parent: { diagramId: 'top', blockId: 'api' } }) },
+    ],
+  }
+  saveSaved(saved, mine)
+  return { saved, storage: mine }
+}
 
 describe('the links a page was reached by', () => {
   const taken = vi.fn()

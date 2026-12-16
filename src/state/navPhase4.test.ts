@@ -7,6 +7,7 @@ import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.
 import { createInitialState, useDiagram } from './store.ts'
 import { forgetContentSeqs } from './editClock.ts'
 import { forgetSteps } from './structural.ts'
+import { useUi } from './ui.ts'
 
 /*
  * Phase 4, the way the store moves: the trail comes from the tree the diagrams make, not from the
@@ -27,17 +28,20 @@ const now = () => useDiagrams.getState()
 
 let storage: StorageLike
 
-/** The browser's history, as counts, so the tests can see what a landing did to it. */
-let pushes: { id: string }[]
+/** The browser's history, as counts and addresses, so the tests can see what a landing did to it. */
+let pushes: { id: string; url: string }[]
+let replaces: { id: string; url: string }[]
 function watchBrowser(): void {
   pushes = []
+  replaces = []
+  vi.stubGlobal('location', { pathname: '/', search: '', hash: '' })
   vi.stubGlobal('history', {
     state: null,
     back: () => undefined,
     forward: () => undefined,
     go: () => undefined,
-    pushState: (state: unknown) => pushes.push(state as { id: string }),
-    replaceState: () => undefined,
+    pushState: (state: unknown, _title: string, url?: string) => pushes.push({ ...(state as { id: string; systemId?: string }), url: url ?? '' }),
+    replaceState: (state: unknown, _title: string, url?: string) => replaces.push({ ...(state as { id: string; systemId?: string }), url: url ?? '' }),
   })
 }
 
@@ -71,6 +75,7 @@ const stopsOfFraud: Stop[] = [
 
 beforeEach(() => {
   useDiagram.setState(createInitialState(), true)
+  useUi.setState({ toasts: [] })
   storage = fakeStorage()
   useDiagramStorage(storage)
   useDiagrams.setState(createDiagramsState(), true)
@@ -111,6 +116,7 @@ it('a browser pop restores without writing, an undo restore stands in place, a v
   expect(now().id).toBe('ledger')
   expect(pushes).toHaveLength(1)
   expect(pushes[0]!.id).toBe('ledger')
+  // The address names where the person is, so a reload comes back to it.
   // A structural step puts the visitor back where the step found them: the entry stands in place.
   await now().historyTo('payment-api', stopsOfFraud.slice(0, 2), null, { history: 'replace' })
   expect(now().id).toBe('payment-api')
@@ -151,4 +157,49 @@ it('an entry keeps the system it belongs to, and an old entry without one is rea
 it('landing names the diagram its system', async () => {
   await now().open('fraud')
   expect(pushes[0]).toMatchObject({ id: 'fraud', systemId: 's1' })
+})
+
+it('a landing writes the address that names where it is', async () => {
+  await now().open('fraud')
+  expect(pushes[0]).toMatchObject({ id: 'fraud', url: '/?system=s1&diagram=fraud' })
+  // The move the browser chose writes nothing new; the address it arrived at is already right.
+  pushes = []
+  await now().historyTo('ledger', [{ diagram: 'top', name: 'Payments overview', block: null }, { diagram: 'ledger', name: 'Ledger, inside', block: 'ledger' }], null)
+  expect(pushes).toHaveLength(0)
+})
+
+it('a history entry naming a diagram that went comes back to the nearest survivor above it', async () => {
+  // The visitor stands in a diagram that is kept; what the entry names went from another tab.
+  await now().open('ledger')
+  const saved = (await import('../io/storage.ts')).loadSaved(storage).saved!
+  ;(await import('../io/storage.ts')).saveSaved({ ...saved, diagrams: saved.diagrams.filter((one) => one.id !== 'fraud' && one.id !== 'authorization') }, storage)
+  pushes = []
+  await now().historyPop({ id: 'fraud', trail: stopsOfFraud, pick: null, systemId: 's1' })
+  expect(now().id).toBe('payment-api')
+  expect(now().trail.map((stop) => stop.diagram)).toEqual(['top'])
+  // The stale address is stood in place of, never written anew, and the person is told why they are where they are.
+  expect(pushes).toHaveLength(0)
+  expect(replaces.at(-1)).toMatchObject({ id: 'payment-api', url: '/?system=s1&diagram=payment-api' })
+  expect(useUi.getState().toasts.at(-1)?.message).toContain("isn't in this browser")
+})
+
+it('a history entry whose way is gone entirely lands in the last system here', async () => {
+  // A second system is kept, and is the one visited last; the entry names the payments chain, gone.
+  const kept = (await import('../io/storage.ts')).loadSaved(storage).saved!
+  const chat = stored('chat-root', 'Chat overview', [node('q', 'queue')], { systemId: 's2' })
+  ;(await import('../io/storage.ts')).saveSaved(
+    {
+      ...kept,
+      diagrams: [...kept.diagrams.filter((one) => one.systemId !== 's1'), chat],
+      systems: { s2: systemRecord('s2', 'Chat', 'chat-root', { lastOpenedDiagramId: 'chat-root' }) },
+      lastOpenedSystemId: 's2',
+    },
+    storage,
+  )
+  await now().open('chat-root')
+  pushes = []
+  await now().historyPop({ id: 'fraud', trail: [], pick: null, systemId: 's1' })
+  expect(now().id).toBe('chat-root')
+  expect(pushes).toHaveLength(0)
+  expect(useUi.getState().toasts.at(-1)?.message).toContain("isn't in this browser")
 })

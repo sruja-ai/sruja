@@ -63,6 +63,11 @@ describe('the link of a share', () => {
     expect(linkTo('https://sruja-ai.github.io/sruja/index.html', { id: ID, key: KEY })).toBe(`https://sruja-ai.github.io/sruja/index.html#s=${ID}&k=${KEY}`)
   })
 
+  it('leaves the local route out of the link it builds', () => {
+    expect(linkTo(`https://sruja.ai/?system=s1&diagram=d1&utm=chat`, { id: ID, key: KEY })).toBe(`https://sruja.ai/?utm=chat#s=${ID}&k=${KEY}`)
+    expect(linkTo(`https://sruja.ai/?system=s1&diagram=d1`, { id: ID, key: null })).toBe(`https://sruja.ai/#s=${ID}`)
+  })
+
   it('is found again in what follows the #, in either order', () => {
     expect(sharedLinkIn(`#s=${ID}&k=${KEY}`)).toEqual({ id: ID, key: KEY })
     expect(sharedLinkIn(`#k=${KEY}&s=${ID}`)).toEqual({ id: ID, key: KEY })

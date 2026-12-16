@@ -2,11 +2,13 @@ import { parseModel } from '../model/validate.ts'
 import type { Model } from '../model/types.ts'
 import { besidesCore, describeLeftOut, packRegistry } from '../packs/registry.ts'
 import type { LeftOut, Registry } from '../packs/registry.ts'
-import { localIdOf, useDiagrams } from '../state/diagrams.ts'
+import { keptSave, localIdOf, useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { tellOverlapping } from '../state/overlaps.ts'
 import { keptUndo } from '../state/undoKeeper.ts'
 import { useUi } from '../state/ui.ts'
+import { stopsTo } from './systems.ts'
+import { landingFor, localRouteIn, searchFor } from './navLink.ts'
 import { newSystem, openOf, summariesOf, viewToShow, removeDiagram } from './diagrams.ts'
 import type { Start } from '../state/diagrams.ts'
 import { packRefsOf, tellLeftOut } from './importExport.ts'
@@ -65,6 +67,20 @@ export async function followPageLinks(address: { hash: string; search: string },
     const here = linkTargetIn(address.hash)
     if (opened && here) await landAt(here)
     return { talk: talk && opened, opened }
+  }
+  // The address's own way here: the system and diagram it names, when it does. What it names is
+  // decided once (navLink); the landing stands in the place of the entry the restore wrote, and the
+  // address is left saying exactly where the person has landed.
+  const route = localRouteIn(address.search)
+  if (route !== null) {
+    const landing = landingFor(route, keptSave())
+    if (landing !== null) {
+      const store = useDiagrams.getState()
+      if (landing.diagramId !== store.id) await store.open(landing.diagramId, { history: 'replace' })
+      if (landing.stale) useUi.getState().toast('info', "That diagram isn't in this browser.")
+      takeOutOfAddress(searchFor(address.search, landing.systemId, landing.diagramId), true)
+    }
+    return { talk: false, opened: false }
   }
   const example = exampleLinkIn(address.search)
   if (!example) return { talk: false, opened: false }
@@ -202,12 +218,10 @@ async function restoreSaved(storage: StorageLike, registry: Registry): Promise<S
  * than as it was when the way back was written. Nothing when none of them is.
  */
 function wayBackTo(saved: Saved, open: string): Stop[] | undefined {
-  const trail = (saved.trail ?? []).flatMap((stop) => {
-    const diagram = saved.diagrams.find((own) => own.id === stop.diagram)
-    // One that is gone is no way back, and neither is the open diagram itself.
-    return diagram && diagram.id !== open ? [{ diagram: diagram.id, name: diagram.name, block: stop.block }] : []
-  })
-  return trail.length === 0 ? undefined : trail
+  // The way is what the tree says now, so a reload arrives with the way the diagrams make, whatever
+  // visits an older save remembered.
+  const stops = stopsTo(open, saved.diagrams)
+  return stops.length === 0 ? undefined : stops
 }
 
 /**
