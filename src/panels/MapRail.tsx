@@ -5,6 +5,7 @@ import type { StoredDiagram } from '../io/storage.ts'
 import { packRegistry } from '../packs/registry.ts'
 import type { Model } from '../model/types.ts'
 import { diagramsWithLive, diagramsKept, useDiagrams } from '../state/diagrams.ts'
+import { usePacksReady } from '../state/packsReady.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { SystemSwitcher } from './SystemSwitcher.tsx'
@@ -31,6 +32,8 @@ export function MapRail({ onExpand, narrow = false }: { onExpand: () => void; na
   // The listing changes whenever a diagram is made, named or opened, and the rail reads what is kept again for it.
   const listing = useDiagrams((state) => state.listing)
   void listing
+  // The packs being all here is worth saying the counts again (the PR #135 review).
+  usePacksReady()
   const openId = useDiagrams((state) => state.id)
   const open = useDiagram((state) => state.model)
   // The way down: the kept diagrams, with the one on screen at its live self, walked up from the open one, root first.

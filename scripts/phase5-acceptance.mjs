@@ -144,7 +144,27 @@ async function run() {
       diagram.model = withBlocks(...blocks)
       return diagram
     }
-    modelOf(ROOT_ID, [['block-api', 'Payment API'], ['block-ledger', 'Ledger']])
+    modelOf(ROOT_ID, [['block-api', 'Payment API'], ['block-ledger', 'Ledger'], ['block-health', 'Records']])
+    // A child that lists a bundled pack: its questions can only be asked once the pack has arrived.
+    seed.diagrams.push({
+      id: 'pay-health',
+      name: 'Records, inside',
+      model: {
+        version: 1,
+        nodes: [{ id: 'hdb', type: 'database', name: 'Records store', props: { dataClass: 'personal' } }],
+        edges: [],
+        layout: { hdb: { x: 40, y: 40, w: 210, h: 64 } },
+        dismissed: [],
+        packs: [
+          { id: 'core', version: '1.0.0' },
+          { id: 'healthcare-india', version: '1.0.0' },
+        ],
+      },
+      viewport: { x: 0, y: 0, zoom: 1 },
+      savedAt: Date.now(),
+      systemId: PAYMENTS_ID,
+      parent: { diagramId: ROOT_ID, blockId: 'block-health' },
+    })
     modelOf(API_ID, [['block-auth', 'Authorization']])
     modelOf('pay-auth', [['block-fraud', 'Fraud detection']])
     modelOf(FRAUD_ID)
@@ -154,6 +174,14 @@ async function run() {
     ledger.model.edges = []
 
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    // The bundled packs are held back a moment, so the page first counts without them, as a visit
+    // on a slow road would (the PR #135 review's second finding).
+    let heldBack = 0
+    await context.route(/\/manifest[^/]*\.js$/, async (route) => {
+      heldBack += 1
+      await new Promise((done) => setTimeout(done, 700))
+      await route.continue()
+    })
     const page = await context.newPage()
     const pageErrors = []
     page.on('pageerror', (error) => pageErrors.push(String(error)))
@@ -188,7 +216,7 @@ async function run() {
     await chooseScope(page, 'Whole system')
     await shot(page, '02-review-whole-system')
     const groups = await groupsOf(page)
-    assert.deepEqual(groups, ['Payments overview', 'Payment API, inside', 'Authorization, inside', 'Fraud detection, inside'], `the groups hang in tree order: ${groups.join(', ')}`)
+    assert.deepEqual(groups, ['Payments overview', 'Payment API, inside', 'Authorization, inside', 'Fraud detection, inside', 'Records, inside'], `the groups hang in tree order: ${groups.join(', ')}`)
     assert.ok(!groups.includes('Ledger, inside'), 'the child that asks nothing is not listed')
     const said = await page.evaluate(() => document.querySelector('.review')?.textContent ?? '')
     assert.ok(said.includes('Payments overview ›'), 'the way from the top is said under the name')
@@ -268,6 +296,26 @@ async function run() {
     const restored = await countsOf(page)
     assert.equal(Number(/\d+/.exec(restored.own)?.[0]), ownBefore, 'undo asks the question again')
     assert.equal(Number(/\d+/.exec(restored.system)?.[0]), systemBefore, 'and the system counts it again')
+
+    // ---------------------------------------------------------------- 8. the packs arrive late, and every count says so
+    console.error('step 8.');
+    assert.ok(heldBack > 0, 'the pack files were held back, so the page began without them')
+    // The drill-in markers live on the root's canvas, where the walk began.
+    await page.getByRole('button', { name: 'Open the diagram above' }).click()
+    await waitDiagram(page, ROOT_ID)
+    await page.waitForTimeout(500)
+    // Up lands on the block it came from, and the block's properties open, as any chosen block's do.
+    // The pointing is said in the review, which is opened for its reading here.
+    await openReview(page)
+    // The drill-in marker of the Records block, read once now that the road is done.
+    const markerCount = page.locator('.react-flow__node', { hasText: 'Records' }).first().locator('.opens-marker__counts')
+    await markerCount.waitFor({ state: 'visible', timeout: 10_000 })
+    const late = Number(await markerCount.textContent())
+    // The review's pointing at the same child says what it asks, on its own.
+    const pointingSaid = await page.evaluate(() => document.querySelector('.review')?.textContent ?? '')
+    const pointed = Number((/Records, inside has (\d+) open questions?\./.exec(pointingSaid) ?? [])[1])
+    assert.ok(pointed > 0, `the review points at the child that asks: ${pointingSaid.match(/Records, inside has[^.]*\./)?.[0] ?? 'nothing said'}`)
+    assert.equal(late, pointed, `the marker and the review say the same of the child: ${late} against ${pointed}`)
 
     assert.deepEqual(pageErrors, [], 'the page raised no error')
     console.error('phase 5A walk: every step held.')

@@ -5,6 +5,7 @@ import { openFromMarker } from '../../state/playback.ts'
 import { isStandIn, standInRef } from '../../model/standIn.ts'
 import { beneathOf, packsOf } from '../../state/peek.ts'
 import { factsOf } from '../../io/systemMap.ts'
+import { usePacksReady } from '../../state/packsReady.ts'
 import { useDiagram } from '../../state/store.ts'
 import { childOfBlock } from '../../io/systems.ts'
 import { useUi } from '../../state/ui.ts'
@@ -81,7 +82,10 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
   // total of everything beneath it, and not a number when there is nothing to count. Read from the
   // one diagram, under the packs it is drawn with, and cached there.
   const child = useMemo(() => (opens === undefined || standIn ? undefined : kept.find((one) => one.id === opens)), [opens, standIn, kept])
-  const count = useMemo(() => (child === undefined ? 0 : factsOf(child, packsOf).questions), [child])
+  // The packs being all here is part of what the count is of (the PR #135 review): a marker that
+  // counted before its diagram's pack arrived says the number again when it arrives.
+  const packsReady = usePacksReady()
+  const count = useMemo(() => (child === undefined ? 0 : factsOf(child, packsOf).questions), [child, packsReady])
 
   if (opens === undefined) return null
 
