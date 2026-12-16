@@ -4,20 +4,20 @@ import { createDiagramsState, useDiagrams } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { carryOut, moreItems, unseenCount, whereKept } from './more.ts'
+import { carryOut, moreItems, unseenCount } from './more.ts'
 import type { MoreAction, MoreView } from './more.ts'
 
 const labels = (sections: ReturnType<typeof moreItems>) => sections.flatMap((section) => section.items.map((item) => item.label))
 /** A diagram with layers, with everything that can be shown on show, on a page that can share, with nothing unseen. */
-const everything: MoreView = { hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: true, canShare: true, file: null, unseen: 0 }
+const everything: MoreView = { hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: true, canShare: true, file: null, hasDriveProvider: true }
 const items = (view: MoreView) => moreItems(view).flatMap((section) => section.items)
 
 describe('what the More sheet offers', () => {
   it('holds everything that was taken off the top bar', () => {
     expect(labels(moreItems(everything))).toEqual([
-      'Examples',
       'Describe a system',
       'Download',
+      'Save to Google Drive…',
       'Export',
       'Share',
       'Tidy diagram',
@@ -45,7 +45,7 @@ describe('what the More sheet offers', () => {
     const sections = moreItems(everything)
 
     expect(sections.map((section) => section.title)).toEqual([undefined, 'Advanced', 'Theme', 'Show and hide'])
-    expect(labels([sections[0]!])).toEqual(['Examples', 'Describe a system', 'Download', 'Export', 'Share', 'Tidy diagram', 'Select everything', 'Keyboard shortcuts'])
+    expect(labels([sections[0]!])).toEqual(['Describe a system', 'Download', 'Save to Google Drive…', 'Export', 'Share', 'Tidy diagram', 'Select everything', 'Keyboard shortcuts'])
     // The sheet starts with the advanced rows put away, so it says so.
     expect(sections[1]!.advanced).toBe(true)
     expect(labels([sections[1]!])).toEqual(['Compare designs', 'Compare with what is deployed…', 'Custom blocks', 'Check against a policy', 'Challenges', 'Review stats'])
@@ -54,7 +54,7 @@ describe('what the More sheet offers', () => {
   it('leaves nothing out: every action of the sheet is still on it', () => {
     const actions = moreItems(everything).flatMap((section) => section.items.map((item) => item.action))
 
-    for (const action of ['examples', 'describe', 'download', 'export', 'share', 'tidy', 'select-all', 'help', 'compare', 'custom-blocks', 'policy', 'challenges', 'theme:light', 'toggle-mini-map'] as const) {
+    for (const action of ['describe', 'download', 'save-drive', 'export', 'share', 'tidy', 'select-all', 'help', 'compare', 'custom-blocks', 'policy', 'challenges', 'theme:light', 'toggle-mini-map'] as const) {
       expect(actions).toContain(action)
     }
   })
@@ -71,11 +71,6 @@ describe('what the More sheet offers', () => {
     expect(labels(moreItems(everything))).toContain('Share')
 
     expect(labels(moreItems({ ...everything, canShare: false }))).not.toContain('Share')
-  })
-
-  it('has the list of diagrams name a link only where one can be made', () => {
-    expect(whereKept(false)).toBe('Kept in this browser only. Save one as a file to keep it somewhere else.')
-    expect(whereKept(true)).toBe('Kept in this browser only. Save one as a file, or share a link, to keep it somewhere else.')
   })
 
   it('offers the layer bands only when the diagram has layers', () => {
@@ -131,11 +126,10 @@ describe('the count of the watched links with something unseen', () => {
     expect(unseenCount([watched(9, 7)])).toBe(1)
   })
 
-  it('sits on the row that opens My links, and only where there is something to see', () => {
-    const share = (view: MoreView) => items(view).find((item) => item.action === 'share')
+  it('no longer sits on a row of the More sheet: it moved to the name button on the bar', () => {
+    const share = items(everything).find((item) => item.action === 'share')
 
-    expect(share({ ...everything, unseen: 3 })?.count).toBe(3)
-    expect(share({ ...everything, unseen: 0 })?.count).toBeUndefined()
+    expect(share?.count).toBeUndefined()
   })
 })
 
@@ -166,10 +160,11 @@ describe('doing what a row of the More sheet says', () => {
     return found
   }
 
-  it('opens the examples', () => {
-    carryOut(row('examples').action)
+  it('opens the sheet that saves the diagram to Google Drive', () => {
+    carryOut(row('save-drive').action)
 
-    expect(useUi.getState().morePage).toBe('examples')
+    expect(useUi.getState().driveSaving).toBe(true)
+    expect(useUi.getState().morePage).toBe(null)
   })
 
   it('opens the sheet that checks the drawing against a policy', () => {

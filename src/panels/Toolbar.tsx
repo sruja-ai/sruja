@@ -1,27 +1,27 @@
-import { Eye, PanelRightClose, PanelRightOpen, Pencil, Play, Redo2, Share2, Undo2 } from 'lucide-react'
-import { useMemo } from 'react'
+import { ChevronDown, Eye, PanelRightClose, PanelRightOpen, Pencil, Play, Redo2, Share2, Undo2 } from 'lucide-react'
+import { useEffect, useMemo } from 'react'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { copyLinkToHere } from '../state/linkToHere.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
 import { loadSaved } from '../io/storage.ts'
-import { sharingOn } from '../io/share.ts'
+import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { listWatching, sharingOn } from '../io/share.ts'
 import { shareOf } from '../io/shareRecords.ts'
 import { copyLinkLabel } from '../canvas/contextMenuItems.ts'
 import { usePhoneWindow } from '../state/layout.ts'
 import { playableOf, present } from '../state/playback.ts'
 import { useUi } from '../state/ui.ts'
-import { carryOut } from './more.ts'
-import { DiagramsMenu } from './DiagramsMenu.tsx'
+import { carryOut, unseenCount } from './more.ts'
 import { IconButton } from './IconButton.tsx'
 import { MoreMenu } from './MoreMenu.tsx'
 import { PacksMenu } from './PacksMenu.tsx'
 
 /**
- * The bar across the top: the app, the open diagram, and what is wanted all the time: stepping back and forward,
- * the packs, sharing when the page can, presenting, and the review panel. Everything else is under More, so the bar
- * stays quiet. The tools are on the canvas itself. In view-friendly mode (default under 600px) editing buttons step
- * aside behind one switch.
+ * The bar across the top: the app, the diagram's name — the way into the Library — and what is wanted all the time:
+ * stepping back and forward, the packs, sharing when the page can, presenting, and the review panel. Everything else is
+ * under More, so the bar stays quiet. The tools are on the canvas itself. In view-friendly mode (default under 600px)
+ * editing buttons step aside behind one switch.
  */
 export function Toolbar() {
   const canUndo = useDiagram((state) => state.history.past.length > 0)
@@ -30,15 +30,14 @@ export function Toolbar() {
   const panelOpen = useUi((state) => state.panelOpen)
   const viewOnly = useUi((state) => state.viewOnly)
   const phone = usePhoneWindow()
+  useUnseenWatched()
 
   return (
     // The bar is told that the diagram is only being looked at, for under 600 wide its name and its buttons share a row then.
     <header className={viewOnly ? 'topbar topbar--viewing' : 'topbar'}>
       <div className="topbar__brand">
         <Logo />
-        <span className="topbar__name">Sruja</span>
-        <Trail />
-        <DiagramsMenu />
+        <Place />
       </div>
 
       <div className="topbar__actions">
@@ -85,34 +84,40 @@ export function Toolbar() {
   )
 }
 
+/** What the name button says to ears: the Library it opens, and how many watched links have news. */
+export function nameButtonLabel(name: string, unseen: number): string {
+  const library = `Library — ${name}`
+  return unseen > 0 ? `${library} — ${unseen} watched ${unseen === 1 ? 'link' : 'links'} with news` : library
+}
+
 /**
- * The breadcrumb: the diagrams gone through, each a way back that lands on the block that opened the
- * next, ending at the diagram on screen — the strip's last name — with the link to here under it
- * (spec 19, N.2b).
+ * Where the diagram is named, once: the way-back crumbs above it when this diagram was reached through another, and
+ * under the name the quiet line that says where it stands and shares the way here.
  */
-function Trail() {
+function Place() {
   const trail = useDiagrams((state) => state.trail)
-  const openId = useDiagrams((state) => state.id)
-  const name = useDiagrams((state) => state.name)
-  const level = useDiagram((state) => state.model.level)
-  // The copy-link wording is the one predicate's answer — the open diagram is served by a share
-  // (spec 19, N.2b) — worked out at each draw. The Share sheet is watched beside the diagram, so a
-  // link made in it is followed the moment the sheet closes.
-  const sheetOpen = useUi((state) => state.sharing)
-  const chosen = useUi((state) => state.selected.nodes)
-  const label = useMemo(() => {
-    // Read so the wording is worked out again when the sheet closes, which is what this draw follows.
-    void sheetOpen
-    return copyLinkLabel(shareOf(openId) !== null)
-  }, [openId, sheetOpen])
+  return (
+    <>
+      {trail.length > 0 && <Crumbs />}
+      <NameBlock />
+    </>
+  )
+}
+
+/**
+ * The crumbs: the diagrams gone through, each a way back that lands on the block that opened the
+ * next (spec 19, N.2b). Drawn only inside another diagram — at the top of a system the name alone
+ * is on the bar, said once.
+ */
+function Crumbs() {
+  const trail = useDiagrams((state) => state.trail)
   // Each level's C4 label sits under its name, so the bar says both where and how deep (spec 19, N.2b).
   // The kept diagrams are read once here, not once per crumb.
   const levels = useMemo(() => {
     const map = new Map<string, string | undefined>()
     for (const diagram of loadSaved().saved?.diagrams ?? []) map.set(diagram.id, diagram.model.level)
-    map.set(openId, level)
     return map
-  }, [openId, level, trail])
+  }, [trail])
   const levelOf = (id: string) => levels.get(id)
 
   return (
@@ -131,18 +136,65 @@ function Trail() {
           </span>
         )
       })}
-      {/* The last name: where you are. Not a way back, so it does not answer, and the link to here sits under it. */}
-      <span className="topbar__stop">
-        <span className="topbar__crumb topbar__crumb--here" title="This is the open diagram" aria-current="true">
-          <span className="topbar__crumb-name">{name}</span>
-          {level !== undefined && <span className="topbar__crumb-level">{LEVEL_LABEL[level]}</span>}
-          <button type="button" className="topbar__crumb-link" aria-label={label} onClick={() => void copyLinkToHere(chosen.length === 1 ? chosen[0] : undefined)}>
-            {label}
-          </button>
-        </span>
-      </span>
     </nav>
   )
+}
+
+/** The name of the open diagram, the one button that opens the Library, and the quiet line under it. */
+function NameBlock() {
+  const name = useDiagrams((state) => state.name)
+  const level = useDiagram((state) => state.model.level)
+  const openId = useDiagrams((state) => state.id)
+  const unseen = useUi((state) => state.unseenWatched)
+  // The copy-link wording is the one predicate's answer — the open diagram is served by a share
+  // (spec 19, N.2b) — worked out at each draw. The Share sheet is watched beside the diagram, so a
+  // link made in it is followed the moment the sheet closes.
+  const sheetOpen = useUi((state) => state.sharing)
+  const chosen = useUi((state) => state.selected.nodes)
+  const label = useMemo(() => {
+    // Read so the wording is worked out again when the sheet closes, which is what this draw follows.
+    void sheetOpen
+    return copyLinkLabel(shareOf(openId) !== null)
+  }, [openId, sheetOpen])
+
+  return (
+    <div className="topbar__named">
+      <button type="button" className="topbar__diagram" aria-haspopup="dialog" aria-label={nameButtonLabel(name, unseen)} onClick={() => useUi.getState().setLibrary(true)}>
+        <span className="topbar__diagram-name">{name}</span>
+        {/* The level the diagram is drawn at, from C4 (spec 12), when it is at one. */}
+        {level !== undefined && <span className="topbar__level">{LEVEL_LABEL[level]}</span>}
+        {unseen > 0 && <span className="topbar__dot" aria-hidden="true" />}
+        <ChevronDown size={14} aria-hidden="true" />
+      </button>
+      <button type="button" className="topbar__line" aria-label={label} onClick={() => void copyLinkToHere(chosen.length === 1 ? chosen[0] : undefined)}>
+        {label}
+      </button>
+    </div>
+  )
+}
+
+/**
+ * How many watched links have something not seen: asked where the page can share and someone is in, once, and again
+ * when a sheet that marks a link seen has closed. The dot on the name says it; the seen rules clear it by the next ask.
+ */
+function useUnseenWatched(): void {
+  const openId = useDiagrams((state) => state.id)
+  const library = useUi((state) => state.library)
+  const sharing = useUi((state) => state.sharing)
+
+  useEffect(() => {
+    if (!sharingOn() || firebaseAuth().current() === null) return
+    let live = true
+    void (async () => {
+      const token = await firebaseAuth().idToken()
+      if (!token || !live) return
+      const heard = await listWatching(token)
+      if (live && heard.ok) useUi.getState().setUnseenWatched(unseenCount(heard.value))
+    })()
+    return () => {
+      live = false
+    }
+  }, [openId, library, sharing])
 }
 
 /** The mark of the app: the same drawing as the icon of the browser's tab, `public/favicon.svg`. */

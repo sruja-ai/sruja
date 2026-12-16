@@ -23,21 +23,24 @@ const full = () => ({
   flows: [{ id: 'nightly', name: 'Nightly load', steps: [{ id: 's1', type: 'process' as const, caption: 'The service calls the store.', nodes: ['svc1'] }] }],
 })
 
-/** The name of every button on the bar itself: what is drawn before any sheet it can open. The breadcrumb strip's row is the trail's, and has its own tests. */
+/** The name of every button on the bar itself: what is drawn before any sheet it can open. The quiet line under the name has its own tests. */
 const barButtons = (html: string) => {
-  const withoutTrail = html.replace(/<nav class="topbar__trail"[\s\S]*?<\/nav>/, '')
-  return [...withoutTrail.slice(0, withoutTrail.indexOf('role="dialog"') === -1 ? undefined : withoutTrail.indexOf('role="dialog"')).matchAll(/<button\b[^>]*\baria-label="([^"]*)"/g)].map((match) => match[1])
+  const withoutLine = html.replace(/<button type="button" class="topbar__line"[\s\S]*?<\/button>/, '')
+  return [...withoutLine.slice(0, withoutLine.indexOf('role="dialog"') === -1 ? undefined : withoutLine.indexOf('role="dialog"')).matchAll(/<button\b[^>]*\baria-label="([^"]*)"/g)].map((match) => match[1])
 }
 
 /** What each row of the open More sheet is called, in order. */
 const rowLabels = (html: string) => [...html.slice(html.indexOf('role="dialog"')).matchAll(/<span class="menu__label">([^<]*)<\/span>/g)].map((match) => match[1])
 
+/** The strip of crumbs, where there is one. */
+const strip = (html: string) => html.match(/<nav class="topbar__trail"[\s\S]*?<\/nav>/)?.[0] ?? ''
+
 describe('the top bar', () => {
   beforeEach(async () => {
     useDiagram.setState(createInitialState(), true)
     await useDiagram.getState().open(full())
-    useDiagrams.setState(createDiagramsState(), true)
-    useUi.setState({ morePage: null, paletteOpen: true, panelOpen: true, layersShown: true, theme: 'system', sharing: false, viewOnly: false })
+    useDiagrams.setState({ ...createDiagramsState(), name: 'Orders system example' })
+    useUi.setState({ morePage: null, paletteOpen: true, panelOpen: true, layersShown: true, theme: 'system', sharing: false, viewOnly: false, unseenWatched: 0, library: false })
     shareServiceIs('')
   })
 
@@ -45,13 +48,28 @@ describe('the top bar', () => {
     const bar = barButtons(renderToStaticMarkup(<Toolbar />))
 
     expect(bar.length).toBeLessThanOrEqual(7)
-    expect(bar).toEqual(['Diagrams', 'Undo', 'Redo', 'Packs', 'Present a scenario', 'Review panel', 'More'])
+    expect(bar).toEqual(['Library — Orders system example', 'Undo', 'Redo', 'Packs', 'Present a scenario', 'Review panel', 'More'])
+  })
+
+  it('opens the Library from the name, and says so', () => {
+    const html = renderToStaticMarkup(<Toolbar />)
+
+    expect(html).toMatch(/<button type="button" class="topbar__diagram" aria-haspopup="dialog" aria-label="Library — Orders system example"/)
+    // The sheet itself is App's to draw, as the other sheets are.
+    expect(html).not.toContain('role="dialog"')
+  })
+
+  it('says on the name how many watched links have news, for ears as for eyes', () => {
+    useUi.setState({ unseenWatched: 2 })
+
+    expect(renderToStaticMarkup(<Toolbar />)).toMatch(/aria-label="Library — Orders system example — 2 watched links with news"/)
+    expect(renderToStaticMarkup(<Toolbar />)).toMatch(/class="topbar__dot"/)
   })
 
   it('has no Present button when there is nothing to play', async () => {
     await useDiagram.getState().open(model())
 
-    expect(barButtons(renderToStaticMarkup(<Toolbar />))).toEqual(['Diagrams', 'Undo', 'Redo', 'Packs', 'Review panel', 'More'])
+    expect(barButtons(renderToStaticMarkup(<Toolbar />))).toEqual(['Library — Orders system example', 'Undo', 'Redo', 'Packs', 'Review panel', 'More'])
   })
 
   // The panel can start put away, in a window too narrow for both beside the canvas, so its button is the way to it.
@@ -68,7 +86,7 @@ describe('the top bar', () => {
     shareServiceIs('https://share.example')
     useUi.getState().setMorePage('main')
     const html = renderToStaticMarkup(<Toolbar />)
-    const offered = moreItems({ hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: false, canShare: true, file: null, unseen: 0 })
+    const offered = moreItems({ hasLayers: true, layersShown: true, paletteOpen: true, panelOpen: true, theme: 'system', miniMapShown: false, canShare: true, file: null })
 
     // The advanced rows start put away: their heading alone stands between the everyday rows and
     // the rest, closed, with the rows behind it — nothing is lost.
@@ -106,7 +124,7 @@ describe('the top bar', () => {
     const html = renderToStaticMarkup(<Toolbar />)
     const bar = barButtons(html)
 
-    expect(bar).toEqual(['Diagrams', 'Present a scenario', 'Review panel', 'Edit diagram', 'More'])
+    expect(bar).toEqual(['Library — Orders system example', 'Present a scenario', 'Review panel', 'Edit diagram', 'More'])
     // The bar says it is for looking, since under 600 wide its rows depend on it.
     expect(html).toMatch(/<header class="topbar topbar--viewing">/)
   })
@@ -123,6 +141,28 @@ describe('the top bar', () => {
       vi.unstubAllGlobals()
     }
   })
+
+  it('draws the name once at the top of a system, with the way to share it under it', () => {
+    const html = renderToStaticMarkup(<Toolbar />)
+
+    // No breadcrumb at the top level: the name would be said twice.
+    expect(html).not.toContain('topbar__trail')
+    expect(html.match(/topbar__diagram-name/g)?.length).toBe(1)
+    // The link to here stands under the name, outside any strip.
+    expect(html).toMatch(/aria-label="Share a link to here…"/)
+  })
+
+  it('shows the way here only inside another diagram, ending at the name that opens the Library', () => {
+    useDiagrams.setState({ trail: [{ diagram: 'd0', name: 'Orders API', block: null }] })
+    const html = renderToStaticMarkup(<Toolbar />)
+    const here = strip(html)
+
+    expect(html).toContain('topbar__trail')
+    // The strip holds the crumbs alone; the name button follows it — where you are, and the way to every diagram.
+    expect(here).not.toContain('topbar__diagram')
+    expect(html.indexOf('topbar__trail')).toBeLessThan(html.indexOf('topbar__diagram'))
+    expect(html.match(/topbar__diagram-name/g)?.length).toBe(1)
+  })
 })
 
 /** The page's storage as this test keeps it: a map in place of what the browser holds, so a share can be noted in it. */
@@ -138,36 +178,33 @@ const fakeLocalStorage = () => {
 /** A share as the browser would have made it, whole enough for the links book to keep. */
 const share = { id: 'abcdefghijklmnop', key: 'k'.repeat(43), word: 'w'.repeat(43), expiresAt: '2027-12-12T09:30:00.000Z', of: 'abc-123' }
 
-/** Only the breadcrumb strip of a drawn bar. */
-const strip = (html: string) => html.match(/<nav class="topbar__trail"[\s\S]*?<\/nav>/)?.[0] ?? ''
-
-// The item under the breadcrumb's last name — the diagram on screen — with its share/no-share
-// wording (spec 19, N.2b).
-describe('the copy link under the breadcrumb', () => {
-  it('ends the strip with the diagram on screen, and offers the link to here under its name', () => {
-    useDiagrams.setState({ id: 'd1', name: 'Payments', trail: [{ diagram: 'd0', name: 'Orders API', block: null }] })
-    const here = strip(renderToStaticMarkup(<Toolbar />))
-
-    // The last name is the diagram on screen: marked as where you are, after the crumbs above it.
-    expect(here).toMatch(/topbar__crumb--here[^>]*aria-current="true"[^>]*><span class="topbar__crumb-name">Payments<\/span>/)
-    expect(here.indexOf('Payments')).toBeGreaterThan(here.indexOf('Orders API'))
-    // The item sits under that last name, inside the same stop, and is named for what it does.
-    expect(here).toMatch(/<span class="topbar__crumb-name">Payments<\/span>[\s\S]*?<button[^>]*aria-label="Share a link to here…"[^>]*>Share a link to here…<\/button>/)
+// The item under the name — the link to here — with its share/no-share wording (spec 19, N.2b).
+describe('the link to here under the name', () => {
+  beforeEach(() => {
+    useDiagram.setState(createInitialState(), true)
+    useDiagrams.setState(createDiagramsState(), true)
+    useUi.setState({ unseenWatched: 0 })
   })
 
-  it('stands at the top of a system too, where the strip used to be nothing', () => {
-    useDiagrams.setState({ id: 'd1', name: 'Payments', trail: [] })
-    expect(strip(renderToStaticMarkup(<Toolbar />))).toContain('Share a link to here…')
+  const nameArea = (html: string) => html.match(/<div class="topbar__named">[\s\S]*?<\/div><\/div><div class="topbar__actions">/)?.[0] ?? ''
+
+  it('stands under the name, inside it or out, and offers the link to here', () => {
+    useDiagrams.setState({ id: 'd1', name: 'Payments', trail: [{ diagram: 'd0', name: 'Orders API', block: null }] })
+    const html = renderToStaticMarkup(<Toolbar />)
+
+    // The crumbs stand before the name block; the link sits inside it, under the name.
+    expect(html.indexOf('Orders API')).toBeLessThan(html.indexOf('topbar__named'))
+    expect(nameArea(html)).toMatch(/<button[^>]*aria-label="Share a link to here…"[^>]*>Share a link to here…<\/button>/)
   })
 
   it('takes its wording from the share: Copy link to here where a link exists, Share a link to here… where not', () => {
     useDiagrams.setState({ id: 'd1', name: 'Payments', trail: [] })
     vi.stubGlobal('localStorage', fakeLocalStorage())
     try {
-      expect(strip(renderToStaticMarkup(<Toolbar />))).toContain('aria-label="Share a link to here…"')
+      expect(nameArea(renderToStaticMarkup(<Toolbar />))).toContain('aria-label="Share a link to here…"')
 
       noteShare('d1', share)
-      const shared = strip(renderToStaticMarkup(<Toolbar />))
+      const shared = nameArea(renderToStaticMarkup(<Toolbar />))
       expect(shared).toContain('aria-label="Copy link to here"')
       expect(shared).toContain('>Copy link to here</button>')
       expect(shared).not.toContain('Share a link to here…')
@@ -182,9 +219,9 @@ describe('the copy link under the breadcrumb', () => {
       query: '?raw',
       import: 'default',
     })
-    // The breadcrumb's item hands the one chosen block, and none where it would be ambiguous.
+    // The name's item hands the one chosen block, and none where it would be ambiguous.
     expect(sources['./Toolbar.tsx']!).toMatch(/copyLinkToHere\(chosen\.length === 1 \? chosen\[0\] : undefined\)/)
-    // The block menu's copy-link case and the breadcrumb both reach the one handler.
+    // The block menu's copy-link case and the name both reach the one handler.
     expect(sources['../canvas/ContextMenu.tsx']!).toMatch(/case 'copy-link':\s*\n\s*if \(nodes\.length === 1 && nodes\[0\]\) void copyLinkToHere\(nodes\[0\]\)/)
     expect(sources['../state/linkToHere.ts']!).toBeDefined()
     expect(sources['../state/linkToHere.ts']!).toMatch(/export async function copyLinkToHere\(blockId\?: string\)/)

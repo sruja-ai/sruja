@@ -68,7 +68,9 @@ export function LinkRows({
 
 /** Opens a watched team link from My links and, when the latest version names a landing, goes straight to the changed block. */
 export async function openWatched(one: Watching): Promise<void> {
+  // My links now lives in the Library, and was reachable from the Share sheet too: both go, whichever stood.
   useUi.getState().setSharing(false)
+  useUi.getState().setLibrary(false)
   const before = useDiagrams.getState().id
   await useDiagrams.getState().openShared({ id: one.id, key: null }, () => {})
   if (useDiagrams.getState().id !== before && one.landing) await landAt(one.landing)

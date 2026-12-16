@@ -15,6 +15,8 @@ import { PolicySheet } from './panels/PolicySheet.tsx'
 import { ExportDialog } from './panels/ExportDialog.tsx'
 import { Inspector } from './panels/Inspector.tsx'
 import { ShareDialog } from './panels/ShareDialog.tsx'
+import { Library } from './panels/Library.tsx'
+import { DriveSaveDialog } from './panels/DriveSaveDialog.tsx'
 import { SearchDialog } from './panels/SearchDialog.tsx'
 import { Palette } from './panels/Palette.tsx'
 import { PresentBar } from './panels/PresentBar.tsx'
@@ -67,6 +69,7 @@ export function App() {
   const prefs = useUi(useShallow(prefsOf))
   const noRoom = useNoRoomForPanels()
   const phone = usePhoneWindow()
+  const driveSaving = useUi((state) => state.driveSaving)
 
   // A panel the person has not shown or hidden by hand follows the window: put away where there is no room for both.
   useEffect(() => useUi.getState().followWindow(noRoom), [noRoom])
@@ -162,6 +165,8 @@ export function App() {
         {!presenting && <DescribeSheet />}
         {!presenting && <CustomBlocksSheet />}
         {!presenting && <ShareDialog />}
+        {!presenting && <Library />}
+        {!presenting && driveSaving && <DriveSaveDialog onClose={() => useUi.getState().setDriveSaving(false)} />}
         {!presenting && <SearchDialog />}
         {!presenting && <DetailDialog />}
         <Toasts />

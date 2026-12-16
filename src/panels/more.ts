@@ -10,7 +10,6 @@ import { useUi } from '../state/ui.ts'
  */
 
 export type MoreAction =
-  | 'examples'
   | 'challenges'
   | 'compare'
   | 'compare-deployed'
@@ -19,6 +18,7 @@ export type MoreAction =
   | 'custom-blocks'
   | 'policy'
   | 'download'
+  | 'save-drive'
   | 'export'
   | 'share'
   | 'select-all'
@@ -66,8 +66,8 @@ export type MoreView = {
   canShare: boolean
   /** The file the open diagram is linked to, if any, with its provider's label. */
   file: { name: string; label: string } | null
-  /** How many watched links have something not seen yet: what the row that opens My links says. */
-  unseen: number
+  /** Whether Google Drive (or another place to keep files) is set up on this page. */
+  hasDriveProvider?: boolean
 }
 
 export const CMD = 'Ctrl/Cmd'
@@ -100,13 +100,13 @@ export function moreItems(view: MoreView): MoreSection[] {
   return [
     {
       items: [
-        { label: 'Examples', action: 'examples' },
         { label: 'Describe a system', action: 'describe', hint: 'A starter drawing from an outline or a Mermaid flowchart' },
         saveItem,
+        // Where a place to keep files is set up: the sheet asks which folder, and links the diagram to what it made.
+        ...(view.hasDriveProvider ? [{ label: 'Save to Google Drive…', action: 'save-drive' as const }] : []),
         { label: 'Export', action: 'export', hint: 'A picture, or Mermaid text' },
-        // Only where a link can be made: a page without a share service has nothing to offer. Where watched links
-        // have something unseen, the row says how many, so My links is opened for a reason.
-        ...(view.canShare ? [{ label: 'Share', action: 'share' as const, hint: 'A link for anyone, or for your team', ...(view.unseen > 0 ? { count: view.unseen } : {}) }] : []),
+        // Only where a link can be made: a page without a share service has nothing to offer.
+        ...(view.canShare ? [{ label: 'Share', action: 'share' as const, hint: 'A link for anyone, or for your team' }] : []),
         { label: 'Tidy diagram', action: 'tidy', hint: 'Lay it out left to right, along its connections' },
         { label: 'Select everything', action: 'select-all', shortcut: `${CMD}+A` },
         { label: 'Keyboard shortcuts', action: 'help', shortcut: '?' },
@@ -135,23 +135,11 @@ export function moreItems(view: MoreView): MoreSection[] {
 }
 
 /**
- * What the list of diagrams says about where they are kept. A link is named only where one can be made: on a page with
- * no share service, naming one would lead to nothing.
- */
-export function whereKept(canShare: boolean): string {
-  return canShare ? 'Kept in this browser only. Save one as a file, or share a link, to keep it somewhere else.' : 'Kept in this browser only. Save one as a file to keep it somewhere else.'
-}
-
-/**
  * Does what a row says. A row that does one thing closes the sheet, so the diagram is in view to see what was done.
  * The themes and the show-and-hide rows leave it open: each is there to be tried, and then another.
  */
 export function carryOut(action: MoreAction): void {
   const ui = useUi.getState()
-  if (action === 'examples') {
-    ui.setMorePage('examples')
-    return
-  }
   if (action === 'challenges') {
     ui.setMorePage('challenges')
     return
@@ -217,6 +205,8 @@ export function carryOut(action: MoreAction): void {
 
   ui.setMorePage(null)
   if (action === 'download') void useDiagrams.getState().save()
+  // The Drive sheet asks which folder, then links what it made to this diagram.
+  else if (action === 'save-drive') ui.setDriveSaving(true)
   // Everything on the canvas, chosen at once: a way to it for someone without the keyboard. The tab stays as it is.
   else if (action === 'select-all') {
     const { nodes, edges } = useDiagram.getState().model

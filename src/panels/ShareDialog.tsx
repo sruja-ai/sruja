@@ -11,7 +11,6 @@ import type { SignedIn } from '../io/firebaseAuth.ts'
 import { isBag as isRecord } from '../model/guards.ts'
 import { emptyModel } from '../model/defaults.ts'
 import type { Model } from '../model/types.ts'
-import { MyLinks } from './MyLinks.tsx'
 import { shareOf } from '../io/shareRecords.ts'
 import { copyText } from '../io/systemClipboard.ts'
 import { pageStorage } from '../io/storage.ts'
@@ -386,11 +385,6 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
   return (
     <Dialog title={title} onClose={actions.close}>
       <div className="share">
-        <MyLinks
-          onOpen={(id) => {
-            void copyText(linkTo(window.location.href, { id, key: null }))
-          }}
-        />
         {!nothingToMake && sheet.canTeam && (
           <div className="share__modes" role="radiogroup" aria-label="Who can open the link">
             <label className="share__mode">

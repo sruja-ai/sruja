@@ -111,7 +111,8 @@ export type DiagramsState = Start & {
   startDetail: (blockId: string, name: string, withAround: boolean) => Promise<void>
   /** Moves blocks to a diagram of their own. A group that opens it takes their place, and the new diagram is opened. */
   move: (nodeIds: readonly string[], name: string) => Promise<void>
-  duplicate: () => Promise<void>
+  /** Copies a diagram — the open one by default, or one named by id — and opens the copy. */
+  duplicate: (id?: string) => Promise<void>
   /** Takes a diagram away, and with it every block's link to it. Removing the open one opens its neighbour, or a fresh one if it was the last. */
   remove: (id?: string) => Promise<void>
   /** The file the open diagram is linked to, if any. Set by `show`, `openRemote`, `saveRemoteAs`, and cleared when the file is gone. */
@@ -675,8 +676,8 @@ export function createDiagramsState(): DiagramsState {
       await show(moved.detail, made, upsert(saved, made), { trail: [...from.trail, { diagram: from.id, name: from.name, block: leftBehind }], whole: true })
     },
 
-    duplicate: async () => {
-      const { saved, copy } = duplicated(settled(), current().id)
+    duplicate: async (id = current().id) => {
+      const { saved, copy } = duplicated(settled(), id)
       await show(copy.model, copy, saved)
     },
 

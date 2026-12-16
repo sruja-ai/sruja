@@ -149,7 +149,7 @@ describe('the layout of the app shell', () => {
     expect(ruleOf(phone, '.topbar__actions')).toMatch(/margin-left:\s*auto;/)
     expect(ruleOf(phone, '.topbar--viewing')).toMatch(/flex-wrap:\s*nowrap;/)
     expect(ruleOf(phone, '.topbar--viewing .topbar__brand')).toMatch(/flex:\s*1 1 0;/)
-    expect(ruleOf(phone, '.topbar--viewing .topbar__brand .popover-anchor')).toMatch(/min-width:\s*0;/)
+    expect(ruleOf(phone, '.topbar--viewing .topbar__named')).toMatch(/min-width:\s*0;/)
     expect(ruleOf(phone, '.topbar--viewing .topbar__diagram')).toMatch(/max-width:\s*100%;/)
   })
 
