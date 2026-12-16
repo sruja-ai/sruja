@@ -1597,11 +1597,12 @@ describe('systems of diagrams', () => {
     const lone = savedNow().diagrams.find((diagram) => diagram.name === 'Lone')!
     const told = vi.spyOn(console, 'error').mockImplementation(() => undefined)
 
-    // A move under a block the parent diagram does not have cannot stand.
-    await now().setChildBlock(lone.id, 's1', 'nope')
+    // A move under a block the parent diagram does not have is refused before anything is written,
+    // with a word about the block (the phase 5B change: the keeper's guard is the second net).
+    now().setChildBlock(lone.id, 's1', 'nope')
 
     told.mockRestore()
-    expect(useUi.getState().toasts.some((toast) => toast.message.includes('was not saved'))).toBe(true)
+    expect(useUi.getState().toasts.some((toast) => toast.message.includes('nothing was moved'))).toBe(true)
     expect(savedNow().diagrams.find((diagram) => diagram.id === lone.id)?.parent).toBeNull()
   })
 
