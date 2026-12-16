@@ -405,6 +405,15 @@ const COPY_URL = 'https://sruja-ai.github.io/#s=bbcdefghijklmnop'
 /** The link a copy of someone else's was opened from, as the sheet holds it. */
 const COPY_LINK = { share: COPY_ID, url: COPY_URL, watching: false, trouble: null }
 
+describe('sharing a copy from Publish', () => {
+  it('leaves the team link behind, so the choice asks again and a copy can be made', () => {
+    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    // The sheet that asks who a link is for cannot ask while the owner's link stands on it.
+    expect(dialog).toMatch(/shareCopy: \(\) => \{[\s\S]{0,200}team: undefined, madeTeamHere: undefined/)
+  })
+})
+
 describe('the watch under the link of a copy', () => {
   it('says where the copy came from, and offers the watch under it', () => {
     const html = draw({ copy: COPY_LINK })

@@ -158,6 +158,8 @@ export function VersionBarFor() {
   // The Share sheet moves a copy's origin where it publishes from it; its going and coming is heard only so that the
   // read below happens again, and the bar is not left saying a newer version the sheet has just caught up with.
   const sharing = useUi((state) => state.sharing)
+  const publishing = useUi((state) => state.publishing)
+  const settingsFor = useUi((state) => state.linkSettings)
   // The link this copy came from, read where it is kept each time this draws, so what it says is never a step behind.
   const origin = originOf(openId)
   // How far the link has come, asked once a minute for the whole page and shared with the line under the name.
@@ -186,7 +188,7 @@ export function VersionBarFor() {
       document.removeEventListener('visibilitychange', onWake)
       window.removeEventListener('focus', onWake)
     }
-  }, [openId, sharing])
+  }, [openId, sharing, publishing, settingsFor])
 
   // Whether this person watches the link is asked once for each link the bar stands under, so the Watch starts
   // where they left it. Where nobody is signed in, the ask waits: it, too, would wake Firebase for nothing — and

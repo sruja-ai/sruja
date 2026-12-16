@@ -151,6 +151,15 @@ describe('the top bar', () => {
     }
   })
 
+  // The bar's Share is the one place a link is made from: it opens the sheet itself, not a row of a
+  // sheet that no longer holds it. Read from the source, as the wiring-only facts are.
+  it('opens the Share sheet itself when its button is pressed', () => {
+    const [toolbar] = Object.values(import.meta.glob<string>('./Toolbar.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    expect(toolbar).toMatch(/setSharing\(true\)/)
+    expect(toolbar).not.toMatch(/carryOut\('share'\)/)
+  })
+
   it('offers Share in view-friendly mode too, and not at all when the page cannot share', () => {
     shareServiceIs('https://share.example')
     useUi.setState({ viewOnly: true })

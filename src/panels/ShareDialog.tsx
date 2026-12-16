@@ -301,6 +301,8 @@ function ShareForm() {
       useUi.getState().setLinkSettings({ id: teamId.current, mode: 'team', title: teamTitle || 'Team link', expiresAt: sheet.team?.until ?? '' })
     },
     shareCopy: () => {
+      // The sheet that asks who a link is for cannot ask while the owner's link stands on it.
+      setSheet((current) => ({ ...current, team: undefined, madeTeamHere: undefined }))
       useUi.getState().setPublishing(false)
       useUi.getState().setSharing(true)
     },

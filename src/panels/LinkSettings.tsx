@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { fetchTeamShare, linkTo, whyNot, endOwnedShare, endTeamShare } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { copyText } from '../io/systemClipboard.ts'
+import { forgetShareOfShare } from '../io/shareRecords.ts'
 import { forgetOrigin, originOf, teamLinkRecordOf } from '../state/teamLinks.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { Dialog } from './Dialog.tsx'
@@ -126,7 +127,7 @@ export function LinkSettings({ row, onClose }: { row: LinkSettingsRow; onClose: 
     return () => clearTimeout(timer)
   }, [copied])
 
-  const url = linkTo(window.location.href, { id: row.id, key: null })
+  const url = row.mode === 'team' ? linkTo(window.location.href, { id: row.id, key: null }) : null
   const until = info?.expiresAt ?? row.expiresAt
   const isThisDiagramsOwn = originOf(useDiagrams.getState().id)?.share === row.id
 
@@ -163,10 +164,14 @@ export function LinkSettings({ row, onClose }: { row: LinkSettingsRow; onClose: 
       setTrouble(whyNot(ended.reason, 'stop'))
       return
     }
+    // The note this browser kept of the link goes too, so neither the line under the name nor the
+    // Share sheet can offer to bring back what was stopped.
+    forgetShareOfShare(row.id)
     onClose()
   }
 
   const copy = async () => {
+    if (url === null) return
     const ok = await copyText(url)
     setCopied(ok ? 'copied' : 'refused')
   }
@@ -174,11 +179,16 @@ export function LinkSettings({ row, onClose }: { row: LinkSettingsRow; onClose: 
   return (
     <Dialog title="Link settings" onClose={onClose}>
       <div className="share">
-        <label className="field">
-          <span className="field__label">The link</span>
-          {/* Selected as a whole on focus, so the usual keys copy it where the browser will not be asked to. */}
-          <input id="settings-link" className="text-input share__link" readOnly value={url} onFocus={(event) => event.currentTarget.select()} />
-        </label>
+        {/* A team link opens by its id, so it can be copied from here. An anonymous one opens by its
+           key, which only the browser that made it has: a link without the key is a link nobody can
+           open, so none is shown or copied from a row. */}
+        {url !== null && (
+          <label className="field">
+            <span className="field__label">The link</span>
+            {/* Selected as a whole on focus, so the usual keys copy it where the browser will not be asked to. */}
+            <input id="settings-link" className="text-input share__link" readOnly value={url} onFocus={(event) => event.currentTarget.select()} />
+          </label>
+        )}
         <p className="share__note">{worksUntil(until)}</p>
         {info !== null && isTeam && info.version !== undefined && (
           <p className="share__note">Version {info.version} is what your team opens.</p>
@@ -235,10 +245,12 @@ export function LinkSettings({ row, onClose }: { row: LinkSettingsRow; onClose: 
             </>
           ) : (
             <>
-              <button type="button" className="button" onClick={() => void copy()}>
-                {copied === 'copied' ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-                {copied === 'copied' ? 'Copied' : 'Copy link'}
-              </button>
+              {url !== null && (
+                <button type="button" className="button" onClick={() => void copy()}>
+                  {copied === 'copied' ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+                  {copied === 'copied' ? 'Copied' : 'Copy link'}
+                </button>
+              )}
               <span className="dialog__spacer" />
               <button type="button" className="button" onClick={() => setStopping(true)}>
                 Stop sharing

@@ -19,7 +19,6 @@ export type MoreAction =
   | 'download'
   | 'save-drive'
   | 'export'
-  | 'share'
   | 'help'
   | 'toggle-bands'
   | 'toggle-blocks-panel'

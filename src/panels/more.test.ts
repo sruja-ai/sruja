@@ -117,7 +117,7 @@ describe('the count of the watched links with something unseen', () => {
   })
 
   it('does not sit on a row of the More sheet at all: Share is the top bar\u2019s, and the count is the name button\u2019s', () => {
-    expect(items(everything).find((item) => item.action === 'share')).toBeUndefined()
+    expect(items(everything).find((item) => (item.action as string) === 'share')).toBeUndefined()
   })
 })
 

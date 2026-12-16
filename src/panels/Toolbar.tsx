@@ -16,7 +16,7 @@ import { copyLinkLabel } from '../canvas/contextMenuItems.ts'
 import { usePhoneWindow } from '../state/layout.ts'
 import { playableOf, present } from '../state/playback.ts'
 import { useUi } from '../state/ui.ts'
-import { carryOut, unseenCount } from './more.ts'
+import { unseenCount } from './more.ts'
 import type { WhereItLivesAct } from './whereItLives.ts'
 import { whereItLives } from './whereItLives.ts'
 import { openVersionAt } from './VersionBar.tsx'
@@ -64,7 +64,7 @@ export function Toolbar() {
         {/* Share, or Publish where the diagram's team link is this person's own: a labelled button, not an icon alone,
             on the bar where the page has a service to share through. */}
         {sharingOn() && (
-          <IconButton label={publishOffer ? 'Publish' : 'Share'} onClick={() => (publishOffer ? useUi.getState().setPublishing(true) : carryOut('share'))}>
+          <IconButton label={publishOffer ? 'Publish' : 'Share'} onClick={() => (publishOffer ? useUi.getState().setPublishing(true) : useUi.getState().setSharing(true))}>
             {publishOffer ? <Upload size={16} /> : <Share2 size={16} />}
           </IconButton>
         )}
@@ -183,21 +183,27 @@ function NameBlock() {
   // (spec 19, N.2b) — worked out at each draw. The Share sheet is watched beside the diagram, so a
   // link made in it is followed the moment the sheet closes.
   const sheetOpen = useUi((state) => state.sharing)
+  const publishing = useUi((state) => state.publishing)
+  const settingsFor = useUi((state) => state.linkSettings)
   const chosen = useUi((state) => state.selected.nodes)
   const { record, changed } = useMemo(() => {
-    // Read so the wording is worked out again when the sheet closes, which is what this draw follows.
+    // Read so the wording is worked out again when a sheet that may have moved a link closes.
     void sheetOpen
+    void publishing
+    void settingsFor
     const share = shareOf(openId)
     return { record: share, changed: share ? { changed: share.of !== useDiagrams.getState().toShare().of } : null }
-  }, [openId, sheetOpen, model])
+  }, [openId, sheetOpen, publishing, settingsFor, model])
   const label = useMemo(() => copyLinkLabel(record !== null), [record])
 
   // Where the diagram lives: the file, the link, the team link and the save, as the app knows them.
   const origin = useMemo(() => {
+    void publishing
+    void settingsFor
     const from = originOf(openId)
     if (from === null) return null
     return { share: from.share, version: from.version, own: teamLinkRecordOf(from.share) !== null }
-  }, [openId, model, sheetOpen])
+  }, [openId, model, sheetOpen, publishing, settingsFor])
   const head = useTeamHead((state) => state.head)
   const file = linkedFile ? { name: linkedFile.name, label: providerOf(linkedFile.provider)?.label ?? linkedFile.provider } : null
   const said = whereItLives({ saved, file, share: changed, origin, head })

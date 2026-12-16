@@ -178,6 +178,21 @@ describe('the Library', () => {
     expect(library).toMatch(/remove\(row\.id\)/)
   })
 
+  // The rename box keeps the sheet's Tab to itself: only Enter and Escape are its own keys.
+  it('keeps the sheet\u2019s Tab order while a name is being typed', () => {
+    const [library] = Object.values(import.meta.glob<string>('./Library.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    expect(library).toMatch(/event\.key !== 'Enter' && event\.key !== 'Escape'\) return/)
+  })
+
+  // The name of a link row copies the link, where the key is not needed to open it.
+  it('copies a team link when its row is pressed, and hands anonymous ones their settings', () => {
+    const [library] = Object.values(import.meta.glob<string>('./Library.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    expect(library).toMatch(/onOpen=\{\(one: MyShare\) =>/)
+    expect(library).toMatch(/mode === 'team'/)
+  })
+
   // A way back for the menu: Escape closes it and leaves the Library standing, for the next Escape to close.
   it('closes a row menu with Escape, and the Library with the next one', () => {
     const [library] = Object.values(import.meta.glob<string>('./Library.tsx', { eager: true, query: '?raw', import: 'default' }))

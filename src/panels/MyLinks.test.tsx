@@ -71,12 +71,13 @@ describe('My links', () => {
       <LinkRows
         rows={[{ id: 's1', title: 'Deploy plan', mode: 'team', expiresAt: '2027-03-01T00:00:00.000Z', updatedAt: '2026-12-15T00:00:00.000Z' }]}
         onSettings={(one) => asked.push(one.id)}
+        onOpen={(one) => asked.push(`open:${one.mode}`)}
       />,
     )
 
     expect(said).toMatch(/<button[^>]*>Link settings</)
     const [rows] = Object.values(import.meta.glob<string>('./MyLinks.tsx', { eager: true, query: '?raw', import: 'default' }))
-    expect(rows).toMatch(/onSettings\?\.\(one\)/)
+    expect(rows).toMatch(/onOpen\?\.\(one\)/)
     expect(asked).toEqual([])
   })
 

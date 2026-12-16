@@ -240,14 +240,21 @@ const packsOf = (model: Model) => packRegistry.activeFor(model.packs).packs
  */
 function ReviewStats() {
   const [open, setOpen] = useState(false)
-  const diagrams = loadSaved().saved?.diagrams ?? []
+  const [diagrams, setDiagrams] = useState<readonly StoredDiagram[] | null>(null)
+
+  // The kept diagrams are read when they are asked for, and not on every change of the drawing: the
+  // review stands open by default, and a read of the whole book per commit is a read too many.
+  const toggle = () => {
+    if (!open) setDiagrams(loadSaved().saved?.diagrams ?? [])
+    setOpen((shown) => !shown)
+  }
 
   return (
     <section className="review__stats">
-      <button type="button" className="form-section__fold" aria-expanded={open} onClick={() => setOpen((shown) => !shown)}>
+      <button type="button" className="form-section__fold" aria-expanded={open} onClick={toggle}>
         What the review has asked, counted
       </button>
-      {open && (
+      {open && diagrams !== null && (
         <>
           <ReviewStatsTable diagrams={diagrams} packsOf={packsOf} />
           <button type="button" className="button" onClick={() => downloadReviewStats(diagrams, packsOf)}>

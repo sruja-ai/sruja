@@ -3,6 +3,9 @@ import { useReactFlow } from '@xyflow/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { openSample } from '../canvas/focus.ts'
 import { availableProviders, providerOf } from '../io/files/providers.ts'
+import { linkTo } from '../io/share.ts'
+import { copyText } from '../io/systemClipboard.ts'
+import type { MyShare } from '../io/share.ts'
 import { sharingOn } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { bundledExamples, bundledExamplesIfReady } from '../state/examples.ts'
@@ -78,7 +81,14 @@ function LibrarySheet() {
         {sharingOn() && firebaseAuth().available && (
           <section className="library__section">
             <h3 className="help__heading">My links</h3>
-            <MyLinks />
+            <MyLinks
+              onOpen={(one: MyShare) => {
+                // A team link opens by its id, so its link can be copied from a row. An anonymous one
+                // opens by its key, which only the browser that made it has: its settings stand in.
+                if (one.mode === 'team') void copyText(linkTo(window.location.href, { id: one.id, key: null }))
+                else useUi.getState().setLinkSettings({ id: one.id, mode: one.mode, title: one.title || one.id, expiresAt: one.expiresAt })
+              }}
+            />
           </section>
         )}
 
@@ -219,7 +229,9 @@ function DiagramRow({ row, current, context, onDone }: { row: DiagramSummary; cu
             onDone()
           }}
           onKeyDown={(event) => {
-            // Escape puts the old name back, and is for this box alone: the sheet stays open.
+            // Enter and Escape are this box's alone: the sheet stays open either way. Every other
+            // key, Tab among them, goes on to the sheet, whose order of Tab belongs to it.
+            if (event.key !== 'Enter' && event.key !== 'Escape') return
             event.stopPropagation()
             if (event.key === 'Enter') event.currentTarget.blur()
             if (event.key === 'Escape') {

@@ -45,7 +45,7 @@ export function LinkRows({
   onStop,
 }: {
   rows: readonly MyShare[]
-  onOpen?: (id: string) => void
+  onOpen?: (one: MyShare) => void
   onSettings?: (one: MyShare) => void
   onStop?: (one: MyShare) => void
 }) {
@@ -53,7 +53,7 @@ export function LinkRows({
     <ul className="share__list">
       {rows.map((one) => (
         <li key={one.id} className="share__row">
-          <button type="button" className="text-button" onClick={() => onOpen?.(one.id)}>
+          <button type="button" className="text-button" onClick={() => onOpen?.(one)}>
             {one.title || one.id}
           </button>
           <span className={one.mode === 'team' ? 'share__badge share__badge--team' : 'share__badge share__badge--anyone'}>
@@ -155,7 +155,7 @@ export function SignInWithGoogle({ then }: { then?: () => void } = {}): ReactNod
   )
 }
 
-export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
+export function MyLinks({ onOpen }: { onOpen?: (one: MyShare) => void }) {
   const [who, setWho] = useState<SignedIn | null>(() => firebaseAuth().current())
   const [rows, setRows] = useState<MyShare[]>([])
   // The team links this person watches, with why the list said nothing, where it said nothing.
