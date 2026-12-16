@@ -212,3 +212,35 @@ describe('the way of taking a system away', () => {
     expect(source).toMatch(/setDeleting\(\{ kind: 'system', systemId: current\.id, name: current\.name, diagrams/)
   })
 })
+
+/*
+ * A system that holds one diagram can join another (the systems change, phase 5B): the menu offers
+ * the move, the same choosing the migration report offers. A system with more in it is not asked —
+ * its diagrams are not strays.
+ */
+describe('the move into a system, offered in the menu', () => {
+  it('offers the move for a system of one diagram, and not for one that holds more', async () => {
+    const pay = systemRecord('sys-pay', 'Payments', 'pay-root')
+    const chat = systemRecord('sys-chat', 'Chat', 'chat-root')
+    const diagrams: StoredDiagram[] = [
+      stored('pay-root', 'Payments overview', [node('block-api', 'service')], { systemId: 'sys-pay' }),
+      stored('pay-ledger', 'Ledger, inside', [], { systemId: 'sys-pay', parent: { diagramId: 'pay-root', blockId: 'block-api' } }),
+      stored('chat-root', 'Chat overview', [node('chat-db', 'database')], { systemId: 'sys-chat' }),
+    ]
+    seed(savedWith(diagrams, { open: 'chat-root', systems: { 'sys-pay': pay, 'sys-chat': chat } }))
+    useDiagrams.setState({ listing: diagrams.map(({ id, name, savedAt }) => ({ id, name, savedAt })), id: 'chat-root', name: 'Chat overview' })
+
+    const withOne = renderToStaticMarkup(<SystemSwitcher initiallyOpen />)
+    expect(words(withOne)).toContain('Move into a system…')
+
+    // The same menu, from the Payments system with two diagrams of its own: no offer to move.
+    seed(savedWith(diagrams, { open: 'pay-root', systems: { 'sys-pay': pay, 'sys-chat': chat } }))
+    useDiagrams.setState({ listing: diagrams.map(({ id, name, savedAt }) => ({ id, name, savedAt })), id: 'pay-root', name: 'Payments overview' })
+    await useDiagram.getState().open(diagrams.find((diagram) => diagram.id === 'pay-root')!.model)
+    const withMore = renderToStaticMarkup(<SystemSwitcher initiallyOpen />)
+    expect(words(withMore)).not.toContain('Move into a system…')
+  })
+})
+
+/** What the page says, without its markup. */
+const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
