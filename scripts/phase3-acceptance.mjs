@@ -36,20 +36,18 @@ const TYPES = new Map([
 ])
 
 function serve() {
+  // The same guard the smoke script carries: only files inside dist/ are served, whatever the ask says.
   return new Promise((done) => {
-    const server = createServer((request, response) => {
-      const path = request.url === '/' || request.url === undefined ? '/index.html' : (request.url.split('?')[0] ?? '/')
-      const file = join(DIST, path === '/' ? 'index.html' : path.replace(/^\//, ''))
-      response.setHeader('Content-Type', TYPES.get(extname(file)) ?? 'application/octet-stream')
-      import('node:fs/promises').then(async (fs) => {
-        try {
-          const body = await fs.readFile(file)
-          response.end(body)
-        } catch {
-          response.statusCode = 404
-          response.end('not found')
-        }
-      })
+    const server = createServer(async (request, response) => {
+      try {
+        const pathname = new URL(request.url ?? '/', 'http://localhost').pathname
+        const file = resolve(DIST, pathname === '/' ? 'index.html' : `.${pathname}`)
+        if (!file.startsWith(DIST)) return void response.writeHead(403).end()
+        response.writeHead(200, { 'Content-Type': TYPES.get(extname(file)) ?? 'application/octet-stream' })
+        response.end(await import('node:fs/promises').then((fs) => fs.readFile(file)))
+      } catch {
+        response.writeHead(404).end()
+      }
     })
     server.listen(0, '127.0.0.1', () => done(`http://127.0.0.1:${server.address().port}`))
   })
