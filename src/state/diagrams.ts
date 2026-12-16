@@ -163,7 +163,8 @@ export type DiagramsState = Start & {
    * and the system it stood at the top of alone, if it was one, goes. The change is refused if it
    * would leave a tree that does not stand.
    */
-  setChildBlock: (childId: string, parentDiagramId: string, blockId: string) => void
+  /** Says whether the keeper took the move; a refusal keeps the diagram where it stood. */
+  setChildBlock: (childId: string, parentDiagramId: string, blockId: string) => Promise<boolean>
   /**
    * The one way in: opens the diagram that is the inside of the block, and makes it when there is
    * none yet — named after the block, the frame alone on the canvas. The making, the mark on the
@@ -247,6 +248,65 @@ function withRecent(saved: Saved, id: string): Saved {
 }
 
 const read = (): Saved => loadSaved(storage()).saved ?? NOTHING_SAVED
+
+/** Why a move could not stand, in one word. */
+export type MoveRefusal = 'missing-diagram' | 'missing-block' | 'occupied' | 'descendant'
+
+/**
+ * Decides the move of a diagram, with everything beneath it, into a block of another diagram, before
+ * anything is written. The moved tree keeps its ids, its models, its views and its own parents; it
+ * lands in the system of the block it hangs from, with names made to stand alone there; a system
+ * that held only the moved tree is no system any more. A move that would tear the tree, land on an
+ * occupied block, or name a diagram or a block that is not here, is refused.
+ */
+export function moveIntoSystem(
+  saved: Saved,
+  childId: string,
+  parentDiagramId: string,
+  blockId: string,
+): { saved: Saved; movedIds: string[]; removedSystemId: string | null } | { refuse: MoveRefusal } {
+  const child = saved.diagrams.find((diagram) => diagram.id === childId)
+  const parent = saved.diagrams.find((diagram) => diagram.id === parentDiagramId)
+  if (child === undefined || parent === undefined || child.id === parent.id) return { refuse: 'missing-diagram' }
+  // A diagram is never put beneath its own descendant: the way up would run in a circle, and no tree stands in one.
+  if (descendantIds(childId, saved.diagrams).includes(parentDiagramId)) return { refuse: 'descendant' }
+  if (!parent.model.nodes.some((node) => node.id === blockId)) return { refuse: 'missing-block' }
+  // One block holds one inside: an occupied block takes nobody new.
+  if (childOfBlock(parentDiagramId, blockId, saved.diagrams) !== undefined) return { refuse: 'occupied' }
+
+  const moving = [child.id, ...descendantIds(child.id, saved.diagrams)]
+  const systems: Record<string, SystemRecord> = { ...saved.systems }
+  let removedSystemId: string | null = null
+  // What the child stood at the top of alone, with nothing left in it, is no system any more.
+  if (child.parent === null && saved.systems[child.systemId]?.rootDiagramId === child.id) {
+    const left = saved.diagrams.filter((diagram) => !moving.includes(diagram.id) && diagram.systemId === child.systemId)
+    if (left.length === 0) {
+      removedSystemId = child.systemId
+      for (const id of Object.keys(systems)) {
+        if (id === child.systemId) delete systems[id]
+      }
+    }
+  }
+  // The names of the moved tree stand alone in the system they join, as any diagram's must.
+  const taken = saved.diagrams.filter((diagram) => !moving.includes(diagram.id) && diagram.systemId === parent.systemId).map((diagram) => diagram.name)
+  const names = new Map<string, string>()
+  for (const id of moving) {
+    const diagram = saved.diagrams.find((own) => own.id === id)
+    if (diagram === undefined) continue
+    const name = uniqueNameInSystem(diagram.name, taken)
+    names.set(id, name)
+    taken.push(name)
+  }
+  const diagrams = saved.diagrams.map((diagram) => {
+    if (!moving.includes(diagram.id)) return diagram
+    if (diagram.id === child.id) return { ...diagram, systemId: parent.systemId, parent: { diagramId: parentDiagramId, blockId }, ...(names.get(diagram.id) !== undefined ? { name: names.get(diagram.id)! } : {}) }
+    return { ...diagram, systemId: parent.systemId, ...(names.get(diagram.id) !== undefined ? { name: names.get(diagram.id)! } : {}) }
+  })
+  const next: Saved = { ...saved, systems, diagrams }
+  // A last-opened pointer that named the system the move emptied names nothing now; it goes.
+  if (next.lastOpenedSystemId !== undefined && next.systems[next.lastOpenedSystemId] === undefined) delete next.lastOpenedSystemId
+  return { saved: next, movedIds: moving, removedSystemId }
+}
 
 /** Every diagram kept in this browser, for the map and the diagrams list. */
 export function diagramsKept(): StoredDiagram[] {
@@ -858,9 +918,15 @@ export function createDiagramsState(): DiagramsState {
       const ok = write(saved)
       // The list follows what is kept: a save the browser refused changes nothing on the page.
       if (!ok) return false
-      useDiagrams.setState({ listing: summariesOf(saved) })
       const openId = useDiagrams.getState().id
       const open = saved.diagrams.find((diagram) => diagram.id === openId)
+      // What is kept says of the diagram on screen what the page says too — its name as well as its
+      // drawing. A step back that restores a name is not to be written over again by the next
+      // settling, which reads the name from the page (the change, phase 5B).
+      useDiagrams.setState({
+        listing: summariesOf(saved),
+        ...(open !== undefined && open.name !== useDiagrams.getState().name ? { name: open.name } : {}),
+      })
       if (open !== undefined && JSON.stringify(open.model) !== JSON.stringify(useDiagram.getState().model)) {
         useDiagram.getState().assume(open.model)
       }
@@ -1013,51 +1079,54 @@ export function createDiagramsState(): DiagramsState {
       await show(made.diagram.model, made.diagram, made.saved, { history: 'push' })
     },
 
-    setChildBlock: (childId, parentDiagramId, blockId) => {
-      // A diagram is never put beneath its own descendant: the way up would run in a circle, and no tree stands in one.
-      // Read on what is kept, before anything is written.
-      const kept = diagramsKept()
-      if (descendantIds(childId, kept).includes(parentDiagramId)) {
-        useUi.getState().toast('error', 'That would put a diagram inside itself, so it was not moved.')
-        return
+    setChildBlock: async (childId, parentDiagramId, blockId) => {
+      const said: Record<MoveRefusal, string> = {
+        'missing-diagram': 'That diagram is not kept in this browser, so it was not moved.',
+        'missing-block': 'That block is not in the diagram it was named in, so nothing was moved.',
+        occupied: 'That block already has a diagram inside it, so nothing was moved.',
+        descendant: 'That would put a diagram inside itself, so it was not moved.',
       }
-      const saved = settled()
-      const child = saved.diagrams.find((diagram) => diagram.id === childId)
-      const parent = saved.diagrams.find((diagram) => diagram.id === parentDiagramId)
-      if (!child || !parent || parent.id === child.id) return
-      // Everything beneath goes with it: a tree cannot straddle two systems.
-      const moving = [child.id, ...descendantIds(child.id, saved.diagrams)]
-      const systems: Record<string, SystemRecord> = { ...saved.systems }
-      // What the child stood at the top of alone, with nothing left in it, is no system any more.
-      if (child.parent === null && saved.systems[child.systemId]?.rootDiagramId === child.id) {
-        const left = saved.diagrams.filter((diagram) => !moving.includes(diagram.id) && diagram.systemId === child.systemId)
-        if (left.length === 0) {
-          for (const id of Object.keys(systems)) {
-            if (id === child.systemId) delete systems[id]
-          }
-        }
+      // The shape of the move is decided on what is kept first, so those refusals write nothing at
+      // all — not even the settling of the diagram on screen. Whether the block is there and free is
+      // decided on the settled save, for a block added on screen is real before it is saved.
+      const preview = moveIntoSystem(read(), childId, parentDiagramId, blockId)
+      if ('refuse' in preview && (preview.refuse === 'missing-diagram' || preview.refuse === 'descendant')) {
+        useUi.getState().toast('error', said[preview.refuse])
+        return false
       }
-      // The names of the moved tree stand alone in the system they join, as any diagram's must.
-      const taken = saved.diagrams.filter((diagram) => !moving.includes(diagram.id) && diagram.systemId === parent.systemId).map((diagram) => diagram.name)
-      const names = new Map<string, string>()
-      for (const id of moving) {
-        const diagram = saved.diagrams.find((own) => own.id === id)
-        if (diagram === undefined) continue
-        const name = uniqueNameInSystem(diagram.name, taken)
-        names.set(id, name)
-        taken.push(name)
+      const before = settled()
+      const made = moveIntoSystem(before, childId, parentDiagramId, blockId)
+      if ('refuse' in made) {
+        useUi.getState().toast('error', said[made.refuse])
+        return false
       }
-      const next: Saved = {
-        ...saved,
-        systems,
-        diagrams: saved.diagrams.map((diagram) => {
-          if (diagram.id === child.id) return { ...diagram, systemId: parent.systemId, parent: { diagramId: parentDiagramId, blockId }, ...(names.get(diagram.id) !== undefined ? { name: names.get(diagram.id)! } : {}) }
-          if (moving.includes(diagram.id)) return { ...diagram, systemId: parent.systemId, ...(names.get(diagram.id) !== undefined ? { name: names.get(diagram.id)! } : {}) }
-          return diagram
-        }),
+      // Kept first: a keeper that refuses leaves the list on the page exactly as it was, so the page
+      // never says a move that is not in the browser. The way to the diagram on screen is the tree's.
+      const trail = stopsTo(current().id, made.saved.diagrams)
+      if (!current().applySaved({ ...made.saved, trail })) return false
+      // One step that can be taken back: every diagram of the moved tree from where it stood to
+      // where it stands, both systems, and where the visitor stood.
+      const openId = current().id
+      pushStep({
+        label: `move into system: "${made.saved.diagrams.find((diagram) => diagram.id === parentDiagramId)?.name ?? parentDiagramId}"`,
+        diagrams: made.movedIds.map((id) => ({
+          id,
+          before: before.diagrams.find((one) => one.id === id) ?? null,
+          after: made.saved.diagrams.find((one) => one.id === id) ?? null,
+        })),
+        systemsBefore: before.systems,
+        systemsAfter: made.saved.systems,
+        openBefore: { id: openId, trail: current().trail, viewport: current().viewport },
+        openAfter: { id: openId, trail, viewport: current().viewport },
+      })
+      // The address names the system the diagram stands in now: stood in the place of the old one,
+      // never pushed — the move was no move of the person's own.
+      const landed = made.saved.diagrams.find((diagram) => diagram.id === openId)
+      const systemChanged = landed !== undefined && landed.systemId !== before.diagrams.find((one) => one.id === openId)?.systemId
+      if (landed !== undefined && systemChanged) {
+        await show(useDiagram.getState().model, landed, { ...made.saved, trail }, { history: 'replace' })
       }
-      write(next)
-      useDiagrams.setState({ listing: summariesOf(next) })
+      return true
     },
 
     zoomIn: async (blockId) => {

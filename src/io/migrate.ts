@@ -16,8 +16,8 @@ export interface MigrationReport {
   systems: { id: string; name: string; diagramCount: number }[]
   /** The systems that hold a single diagram, gathered for the report's own list. */
   standalone: { id: string; name: string }[]
-  /** The links that were dropped, and why each could not stand. */
-  dropped: { from: string; block: string; to: string; reason: DropReason }[]
+  /** The links that were dropped, and why each could not stand, with the names the diagrams had then — the report may be read long after, when the tree has moved on. */
+  dropped: { from: string; fromName: string; block: string; to: string; toName: string; reason: DropReason }[]
 }
 
 export interface ResolvedOpens {
@@ -62,6 +62,13 @@ const madeAfter = (a: Edge, b: Edge, diagrams: readonly StoredDiagram[]): boolea
  */
 export function resolveOpens(diagrams: readonly StoredDiagram[]): ResolvedOpens {
   const byId = new Map(diagrams.map((diagram) => [diagram.id, diagram]))
+  // A dropped link is said with the names its diagrams had then: the report may be read long after.
+  const droppedIn = (edge: Edge, reason: DropReason): MigrationReport['dropped'][number] => ({
+    ...edge,
+    fromName: byId.get(edge.from)?.name ?? edge.from,
+    toName: byId.get(edge.to)?.name ?? edge.to,
+    reason,
+  })
   const dropped: MigrationReport['dropped'] = []
   const edges: Edge[] = []
   for (const diagram of diagrams) {
@@ -74,12 +81,12 @@ export function resolveOpens(diagrams: readonly StoredDiagram[]): ResolvedOpens 
   // A link that names a diagram nobody kept cannot stand.
   const known = edges.filter((edge) => byId.has(edge.to))
   for (const edge of edges) {
-    if (!byId.has(edge.to)) dropped.push({ ...edge, reason: 'missing-target' })
+    if (!byId.has(edge.to)) dropped.push(droppedIn(edge, 'missing-target'))
   }
   // Nor can a diagram be the inside of itself.
   const notSelf = known.filter((edge) => edge.from !== edge.to)
   for (const edge of known) {
-    if (edge.from === edge.to) dropped.push({ ...edge, reason: 'self-link' })
+    if (edge.from === edge.to) dropped.push(droppedIn(edge, 'self-link'))
   }
   // One block opens one diagram: where two do, the diagram belongs to the one made first.
   const byTarget = new Map<string, Edge[]>()
@@ -89,7 +96,7 @@ export function resolveOpens(diagrams: readonly StoredDiagram[]): ResolvedOpens 
     const winner = group.reduce((best, edge) => (madeAfter(best, edge, diagrams) ? edge : best))
     kept.push(winner)
     for (const edge of group) {
-      if (edge !== winner) dropped.push({ ...edge, reason: 'duplicate-parent' })
+      if (edge !== winner) dropped.push(droppedIn(edge, 'duplicate-parent'))
     }
   }
 
@@ -106,7 +113,7 @@ export function resolveOpens(diagrams: readonly StoredDiagram[]): ResolvedOpens 
       return { member, edge: { from: pointer.diagramId, block: pointer.blockId, to: member } }
     })
     const closer = cycleEdges.reduce((worst, one) => (madeAfter(worst.edge, one.edge, diagrams) ? worst : one))
-    dropped.push({ from: closer.edge.from, block: closer.edge.block, to: closer.member, reason: 'cycle' })
+    dropped.push(droppedIn({ from: closer.edge.from, block: closer.edge.block, to: closer.member }, 'cycle'))
     parentBy.delete(closer.member)
   }
 

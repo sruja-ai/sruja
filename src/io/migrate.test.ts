@@ -22,7 +22,7 @@ describe('which opens links survive', () => {
 
     expect(parentByDiagram.get('b')).toEqual({ diagramId: 'a', blockId: 'x' })
     expect(parentByDiagram.has('a')).toBe(false)
-    expect(dropped).toEqual([{ from: 'b', block: 'y', to: 'ghost', reason: 'missing-target' }])
+    expect(dropped).toEqual([{ from: 'b', fromName: 'B', block: 'y', to: 'ghost', toName: 'ghost', reason: 'missing-target' }])
   })
 
   it('drops a block that opens its own diagram', () => {
@@ -31,7 +31,7 @@ describe('which opens links survive', () => {
     const { parentByDiagram, dropped } = resolveOpens(diagrams)
 
     expect(parentByDiagram.size).toBe(0)
-    expect(dropped).toEqual([{ from: 's', block: 'x', to: 's', reason: 'self-link' }])
+    expect(dropped).toEqual([{ from: 's', fromName: 'S', block: 'x', to: 's', toName: 'S', reason: 'self-link' }])
   })
 
   it('gives one diagram to the earliest maker when two blocks open it, and drops the rest', () => {
@@ -42,7 +42,7 @@ describe('which opens links survive', () => {
     const { parentByDiagram, dropped } = resolveOpens([late, early, z])
 
     expect(parentByDiagram.get('z')).toEqual({ diagramId: 'early', blockId: 'b1' })
-    expect(dropped).toEqual([{ from: 'late', block: 'b2', to: 'z', reason: 'duplicate-parent' }])
+    expect(dropped).toEqual([{ from: 'late', fromName: 'Late', block: 'b2', to: 'z', toName: 'Z', reason: 'duplicate-parent' }])
   })
 
   it('breaks a circle by dropping the closing edge whose source was made last', () => {
@@ -54,7 +54,7 @@ describe('which opens links survive', () => {
     // A opens B and B opens A: A was made first, so B's edge back is the one that goes.
     expect(parentByDiagram.get('b')).toEqual({ diagramId: 'a', blockId: 'x' })
     expect(parentByDiagram.has('a')).toBe(false)
-    expect(dropped).toEqual([{ from: 'b', block: 'y', to: 'a', reason: 'cycle' }])
+    expect(dropped).toEqual([{ from: 'b', fromName: 'B', block: 'y', to: 'a', toName: 'A', reason: 'cycle' }])
   })
 
   it('says when each diagram was made: the time in its id when it carries one, else its last save, else nothing', () => {

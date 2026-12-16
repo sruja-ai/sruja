@@ -55,6 +55,13 @@ export function SystemSwitcher({ compact = false, initiallyOpen = false }: { com
   // The packs being all here is worth saying the counts again (the PR #135 review).
   usePacksReady()
   const summaries = open ? systemSummaries(systemsKept().systems, diagramsKept(), (diagram) => factsOf(diagram, packsOf).questions) : []
+  // The one diagram of a system that holds exactly one, when the menu is on: what the move offers.
+  const singleDiagramId =
+    nameless || !open
+      ? null
+      : (summaries.find((summary) => summary.id === current?.id)?.diagrams === 1
+          ? diagramsKept().find((diagram) => diagram.systemId === current?.id)?.id
+          : undefined) ?? null
 
   /** The rows and naming items of the open menu, in the order they stand. */
   const menuItems = () => Array.from(wrap.current?.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]') ?? [])
@@ -191,6 +198,21 @@ export function SystemSwitcher({ compact = false, initiallyOpen = false }: { com
           ) : (
             <button type="button" role="menuitem" className="system-switcher__item" onClick={() => setAsking('new')}>
               New system
+            </button>
+          )}
+          {/* A system that holds one diagram can join another: the move is the same choosing the
+              report offers, and it opens over the page (the systems change, phase 5B). */}
+          {singleDiagramId !== null && (
+            <button
+              type="button"
+              role="menuitem"
+              className="system-switcher__item"
+              onClick={() => {
+                putAway()
+                useUi.getState().setMovingInto({ childId: singleDiagramId })
+              }}
+            >
+              Move into a system…
             </button>
           )}
           {!nameless && (

@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { Point } from '../model/ops.ts'
 import type { Step } from '../model/types.ts'
 import type { Policy } from '../io/policy.ts'
+import type { MigrationReport } from '../io/migrate.ts'
 
 type Tab = 'properties' | 'review' | 'challenge' | 'layers' | 'flows'
 /** How the app looks. "system" follows the setting of the computer. */
@@ -177,6 +178,12 @@ export type UiState = {
   tidying: boolean
   /** Whether the sheet for describing a system in words is open. */
   describing: boolean
+  /** The diagram the visitor is choosing a new place for, by its id. Nothing when no such choosing is on. */
+  movingInto: { childId: string } | null
+  /** The system the open choosing has picked, by its id. Nothing until a system is picked, and nothing again when another choosing begins. */
+  movingIntoPicked: string | null
+  /** The report a migration left to be shown once, with the moment it happened. Nothing once it is shown and dismissed. */
+  migrationReport: { at: number; report: MigrationReport } | null
   /** Whether the sheet for the block types the drawing defines is open. */
   customBlocks: boolean
   /** Whether the sheet that shows a scenario as a sequence is open, for the flow open in the Flows tab. */
@@ -301,6 +308,9 @@ export type UiState = {
   setComparing: (open: boolean, mode?: 'diagrams' | 'deployed') => void
   setTidying: (open: boolean) => void
   setDescribing: (open: boolean) => void
+  /** Opens and shuts the choosing of a new place for a diagram. */
+  setMovingInto: (movingInto: { childId: string } | null) => void
+  setMigrationReport: (report: { at: number; report: MigrationReport } | null) => void
   setCustomBlocks: (open: boolean) => void
   setSequencing: (open: boolean) => void
   setChecking: (open: boolean) => void
@@ -393,6 +403,9 @@ export const useUi = create<UiState>()((set, get) => ({
   compareMode: 'diagrams',
   tidying: false,
   describing: false,
+  movingInto: null,
+  movingIntoPicked: null,
+  migrationReport: null,
   customBlocks: false,
   sequencing: false,
   checking: false,
@@ -496,6 +509,10 @@ export const useUi = create<UiState>()((set, get) => ({
   setComparing: (comparing, mode) => set((state) => ({ comparing, compareMode: mode ?? (comparing ? state.compareMode : 'diagrams') })),
   setTidying: (tidying) => set({ tidying }),
   setDescribing: (describing) => set({ describing }),
+  // A new choosing begins with no system picked: the one the choosing before it had picked says
+  // nothing of this one.
+  setMovingInto: (movingInto) => set({ movingInto, movingIntoPicked: null }),
+  setMigrationReport: (migrationReport) => set({ migrationReport }),
   setCustomBlocks: (customBlocks) => set({ customBlocks }),
   setSequencing: (sequencing) => set({ sequencing }),
   setChecking: (checking) => set({ checking }),

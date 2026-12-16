@@ -52,6 +52,33 @@ describe('structural steps', () => {
     return { top, child }
   }
 
+  it('give the moved tree back its own name, not the one the move had to give it', async () => {
+    // The move makes the name stand alone in the system it joins; the step back restores what the
+    // name was. The page must not write the made-up name over the restored one when it settles.
+    const top = stored('top', 'Payments overview', [node('api', 'service')], { systemId: 's1' })
+    const clash = stored('clash-root', 'Payments overview', [node('free', 'service')], { systemId: 's2' })
+    saveSaved(
+      savedWith([top, clash], { systems: { s1: systemRecord('s1', 'Payments', 'top'), s2: systemRecord('s2', 'Other', 'clash-root') }, open: 'top' }),
+      storage,
+    )
+    now().adopt({
+      id: 'top',
+      name: 'Payments overview',
+      viewport: null,
+      listing: [
+        { id: 'top', name: 'Payments overview', savedAt: 1 },
+        { id: 'clash-root', name: 'Payments overview', savedAt: 2 },
+      ],
+    })
+
+    expect(await now().setChildBlock('top', 'clash-root', 'free')).toBe(true)
+    expect(savedNow().diagrams.find((one) => one.id === 'top')?.name).toBe('Payments overview (2)')
+
+    expect(await stepBack()).toBe(true)
+    expect(savedNow().diagrams.find((one) => one.id === 'top')?.name).toBe('Payments overview')
+    expect(now().name).toBe('Payments overview')
+  })
+
   it('go back and forward again, whole', async () => {
     const { child } = seedWorldAfterRemoval()
     pushStep({

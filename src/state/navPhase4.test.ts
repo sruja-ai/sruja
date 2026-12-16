@@ -267,6 +267,49 @@ it('a stale entry whose nearest survivor is already on screen still mends the ad
   expect(useUi.getState().toasts.at(-1)?.message).toContain("isn't in this browser")
 })
 
+it('a Back to an entry of a diagram that has since moved takes the way and the address from the tree as it stands', async () => {
+  // The entry was written when the diagram stood at the top of its own system. Since, it has been
+  // moved beneath another: Back must not restore the old way and the old address — the tree says
+  // where it hangs now, and the stale entry is stood in place of, never pushed again.
+  const kept = (await import('../io/storage.ts')).loadSaved(storage).saved!
+  const chat = stored('chat-root', 'Chat overview', [node('q2', 'queue')], { systemId: 's2' })
+  ;(await import('../io/storage.ts')).saveSaved(
+    { ...kept, diagrams: [...kept.diagrams, chat], systems: { ...kept.systems, s2: systemRecord('s2', 'Chat', 'chat-root') } },
+    storage,
+  )
+  await now().open('ledger')
+  expect(await now().setChildBlock('ledger', 'chat-root', 'q2')).toBe(true)
+  pushes = []
+  replaces = []
+  // Back to the entry as it was written before the move: alone at the top of the payments system.
+  await now().historyPop({ id: 'ledger', trail: [], pick: null, systemId: 's1' })
+  expect(now().id).toBe('ledger')
+  // The way is the tree's now: the ledger hangs from the chat system's root.
+  expect(now().trail.map((stop) => stop.diagram)).toEqual(['chat-root'])
+  expect(pushes).toHaveLength(0)
+  expect(replaces.at(-1)).toMatchObject({ id: 'ledger', systemId: 's2', url: '/?system=s2&diagram=ledger' })
+})
+
+it('a Back to an entry of a diagram other than the one on screen mends the address in place too', async () => {
+  // The moved diagram is not the one the entry names: the entry's own diagram still stands where it
+  // did, and the restore still says where it lives by the tree, in the entry's own place.
+  const kept = (await import('../io/storage.ts')).loadSaved(storage).saved!
+  const chat = stored('chat-root', 'Chat overview', [node('q2', 'queue')], { systemId: 's2' })
+  ;(await import('../io/storage.ts')).saveSaved(
+    { ...kept, diagrams: [...kept.diagrams, chat], systems: { ...kept.systems, s2: systemRecord('s2', 'Chat', 'chat-root') } },
+    storage,
+  )
+  await now().open('ledger')
+  expect(await now().setChildBlock('ledger', 'chat-root', 'q2')).toBe(true)
+  pushes = []
+  replaces = []
+  await now().historyPop({ id: 'top', trail: [], pick: null, systemId: 's1' })
+  expect(now().id).toBe('top')
+  expect(now().trail).toEqual([])
+  expect(pushes).toHaveLength(0)
+  expect(replaces.at(-1)).toMatchObject({ id: 'top', systemId: 's1', url: '/?system=s1&diagram=top' })
+})
+
 it('a Back and a Forward in one breath land where the browser ended', async () => {
   // The browser fires both popstates while the first landing is still under way. Where it finally
   // stands is where the person ends: the landing that names the diagram the older landing is still
