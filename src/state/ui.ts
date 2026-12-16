@@ -85,6 +85,9 @@ export type BadgeHover = { target: string; anchor: Element }
  */
 export type ReviewFocus = { target: string; keys: readonly string[]; byKeys: boolean; at: number }
 
+/** What the review looks at: the diagram on screen, or the whole system it belongs to. */
+export type ReviewScope = 'diagram' | 'system'
+
 export type Toast = {
   id: number
   tone: Tone
@@ -240,6 +243,8 @@ export type UiState = {
   viewFollows: boolean
   /** The questions in the review whose list of blocks is open, by their key. Choosing a block opens its properties, so the list is kept for when the review is come back to. */
   reviewOpen: readonly string[]
+  /** What the review looks at: the diagram on screen, or every diagram of the system it belongs to. */
+  reviewScope: ReviewScope
   /** What the review is marking, from a badge pressed on the canvas, while the mark lasts. */
   reviewFocus: ReviewFocus | null
   /** The badge the pointer rests on or the keys hold, for its questions to be listed beside it. */
@@ -330,6 +335,8 @@ export type UiState = {
   /** Says whether the view goes on showing the whole diagram as the canvas changes size. */
   setViewFollows: (follows: boolean) => void
   setReviewOpen: (keys: readonly string[]) => void
+  /** Chooses what the review looks at. The choice is kept while the questions of the system are followed. */
+  setReviewScope: (scope: ReviewScope) => void
   setReviewFocus: (focus: ReviewFocus | null) => void
   /** Lists the questions of a badge beside it: the pointer has come to rest on it, or the keys have reached it. */
   restOnBadge: (target: string, anchor: Element) => void
@@ -418,6 +425,7 @@ export const useUi = create<UiState>()((set, get) => ({
   miniMapShown: false,
   viewFollows: true,
   reviewOpen: [],
+  reviewScope: 'diagram',
   reviewFocus: null,
   questionTip: null,
   peekBlock: null,
@@ -525,6 +533,7 @@ export const useUi = create<UiState>()((set, get) => ({
   setMiniMapShown: (miniMapShown) => set({ miniMapShown }),
   setViewFollows: (viewFollows) => set({ viewFollows }),
   setReviewOpen: (reviewOpen) => set({ reviewOpen: [...reviewOpen] }),
+  setReviewScope: (reviewScope) => set({ reviewScope }),
   setReviewFocus: (reviewFocus) => set({ reviewFocus }),
   restOnBadge: (target, anchor) => set({ questionTip: { target, anchor } }),
   leaveBadge: (target) => set((state) => ({ questionTip: state.questionTip?.target === target ? null : state.questionTip })),

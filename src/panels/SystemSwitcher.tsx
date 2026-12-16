@@ -8,6 +8,7 @@ import type { Model } from '../model/types.ts'
 import { packRegistry } from '../packs/registry.ts'
 import { systemSummaries } from './systemSummaries.ts'
 import { currentSystemId, diagramsKept, systemsKept, useDiagrams } from '../state/diagrams.ts'
+import { usePacksReady } from '../state/packsReady.ts'
 import { useUi } from '../state/ui.ts'
 
 /*
@@ -51,6 +52,8 @@ export function SystemSwitcher({ compact = false, initiallyOpen = false }: { com
 
   // The counts are the open menu's own work, asked for while it stands open and left alone while
   // it is shut: a closed switcher computes nothing of the questions.
+  // The packs being all here is worth saying the counts again (the PR #135 review).
+  usePacksReady()
   const summaries = open ? systemSummaries(systemsKept().systems, diagramsKept(), (diagram) => factsOf(diagram, packsOf).questions) : []
 
   /** The rows and naming items of the open menu, in the order they stand. */

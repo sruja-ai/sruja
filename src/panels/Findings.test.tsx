@@ -7,6 +7,13 @@ import { findingKey } from '../rules/types.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node, openedTrap } from '../testing/fixtures.ts'
+import { coreFindings, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
+import { summariesOf } from '../io/diagrams.ts'
+import { saveSaved } from '../io/storage.ts'
+import type { StoredDiagram, SystemRecord } from '../io/storage.ts'
+import { createDiagramsState, useDiagramStorage, useDiagrams } from '../state/diagrams.ts'
+import { reviewQuestionKey, systemReviewOf } from '../io/systemReview.ts'
+import type { StorageLike } from '../io/storage.ts'
 
 // The review moves the view to what a card is about. Nothing here has a view to move.
 vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import('@xyflow/react')>()), useReactFlow: () => ({}) }))
@@ -117,6 +124,14 @@ describe('the review', () => {
 
   // Bringing a card into view, taking the focus to it and letting the mark go are done in a page, which a server that draws a
   // page once has none of. So they are read from the source, as the canvas's other chrome is.
+  it('marks the cards of a badge in the whole system as the rows of the diagram on screen', () => {
+    const [review] = Object.values(import.meta.glob<string>('./Findings.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    // A badge stands on the diagram on screen. In the whole system its cards are that diagram's rows,
+    // known by the diagram they are asked in; in this diagram's own review, the cards themselves.
+    expect(review).toMatch(/reviewScope === 'system' \? `\$\{useDiagrams\.getState\(\)\.id\}::\$\{key\}` : key/)
+  })
+
   it('brings the first marked card into view, takes the focus to it when the keys pressed the badge, and lets the mark go after a few seconds', () => {
     const [review] = Object.values(import.meta.glob<string>('./Findings.tsx', { eager: true, query: '?raw', import: 'default' }))
 
@@ -354,5 +369,192 @@ describe('the reason a question was put aside', () => {
     useDiagram.getState().setDismissalNote(questionKey(question), '')
 
     expect(useDiagram.getState().model.dismissalNotes?.[questionKey(question)]).toBeUndefined()
+  })
+})
+
+/*
+ * The whole system (the systems change, phase 5A): the review can look past one diagram and list
+ * every open question of the system the diagram belongs to, grouped diagram by diagram in the order
+ * the tree hangs, each group said with the way to it from the top. From there a question is followed
+ * to its own diagram; what is put aside, answered or edited stays with the diagram it is asked in.
+ */
+describe('the review of the whole system', () => {
+  /** The trap drawing kept as a diagram, with all but `open` of its findings put aside. `blocks` are extra blocks it carries, for its children to hang from. */
+  const diagramAsking = async (id: string, name: string, open: number, over: Partial<StoredDiagram> = {}, blocks: string[] = []): Promise<StoredDiagram> => {
+    const kept = await openedTrap()
+    const drawn = { ...kept, nodes: [...kept.nodes, ...blocks.map((id) => node(id, 'service'))] }
+    const all = coreFindings(drawn)
+    const aside = all.slice(open).map((finding) => findingKey(finding))
+    return stored(id, name, [], { ...over, model: { ...drawn, dismissed: aside } })
+  }
+
+  /** The plan's fixture: Payments asking 2 / 3 / 4 / 0, and a second system asking 7, as kept diagrams. */
+  const twoSystems = async () => {
+    const root = await diagramAsking('root', 'Payments overview', 2, { systemId: 'pay' }, ['api', 'ledger'])
+    const api = await diagramAsking('api', 'Payment API', 3, { systemId: 'pay', parent: { diagramId: 'root', blockId: 'api' } }, ['fraud'])
+    const fraud = await diagramAsking('fraud', 'Fraud detection', 4, { systemId: 'pay', parent: { diagramId: 'api', blockId: 'fraud' } })
+    const ledger = await diagramAsking('ledger', 'Ledger', 0, { systemId: 'pay', parent: { diagramId: 'root', blockId: 'ledger' } })
+    return [root, api, fraud, ledger]
+  }
+
+  /** The browser's storage the diagrams are kept in, filled anew for each test. */
+  let backing: StorageLike
+
+  /** The stores set to the fixture, with the named diagram on screen. The storage stand-in is installed by the test's own beginning. */
+  const openRootOf = async (diagrams: StoredDiagram[], onScreen = diagrams[0]!.id) => {
+    const entries = new Map<string, string>()
+    backing = {
+      getItem: (key: string) => entries.get(key) ?? null,
+      setItem: (key: string, value: string) => void entries.set(key, value),
+      removeItem: (key: string) => void entries.delete(key),
+    }
+    useDiagrams.setState(createDiagramsState(), true)
+    // Each system is named, so the kept save stands: a diagram of a system that is not there is refused.
+    const systems: Record<string, SystemRecord> = {}
+    for (const diagram of diagrams) {
+      if (diagram.parent !== null || systems[diagram.systemId] !== undefined) continue
+      systems[diagram.systemId] = systemRecord(diagram.systemId, diagram.name, diagram.id)
+    }
+    const saved = savedWith(diagrams, { open: onScreen, systems })
+    saveSaved(saved, backing)
+    const listing = summariesOf(saved)
+    useDiagrams.setState({ listing, id: onScreen, name: diagrams.find((diagram) => diagram.id === onScreen)?.name ?? '' })
+    await useDiagram.getState().open(diagrams.find((diagram) => diagram.id === onScreen)!.model)
+    useUi.setState({ toasts: [], reviewOpen: [], reviewFocus: null, questionTip: null, reviewScope: 'diagram' })
+  }
+
+  beforeEach(async () => {
+    await openRootOf(await twoSystems())
+    useDiagramStorage(backing)
+  })
+
+  it('offers the two scopes at the top, this diagram the one chosen at first', () => {
+    const html = renderToStaticMarkup(<Findings />)
+    expect(html).toContain('role="radiogroup"')
+    // One scope is chosen, and at first it is this diagram's own.
+    expect(html.split('aria-checked="true"').length - 1).toBe(1)
+    expect(html).toMatch(/aria-checked="true"[\s\S]{0,120}>This diagram</)
+    expect(html).toContain('>Whole system<')
+  })
+
+  it('with the whole system chosen, lists the questions diagram by diagram in tree order, each with its way from the top', () => {
+    useUi.setState({ reviewScope: 'system' })
+    const html = renderToStaticMarkup(<Findings />)
+    const said = words(html)
+
+    expect(said).toContain('Payments overview')
+    expect(said).toContain('Payment API')
+    expect(said).toContain('Fraud detection')
+    // A diagram asking nothing is not listed, and another system's diagrams are not either.
+    expect(said).not.toContain('Ledger')
+    // The way from the top is said under the name, and each group says what it asks alone.
+    expect(said).toContain('2 questions')
+    expect(said).toContain('3 questions')
+    expect(said).toContain('4 questions')
+    // In the order the tree hangs: root, its child, its child's child.
+    expect(html.indexOf('Payments overview')).toBeLessThan(html.indexOf('Payment API'))
+    expect(html.indexOf('Payment API')).toBeLessThan(html.indexOf('Fraud detection'))
+  })
+
+  it('says plainly when the system it belongs to asks nothing', async () => {
+    await openRootOf([stored('quiet', 'Quiet overview', [node('hush', 'service')], { systemId: 'calm' }), stored('hush', 'Hush, inside', [], { systemId: 'calm', parent: { diagramId: 'quiet', blockId: 'hush' } })])
+    useDiagramStorage(backing)
+    useUi.setState({ reviewScope: 'system' })
+    const said = words(renderToStaticMarkup(<Findings />))
+
+    expect(said).toContain('No open questions in this system')
+    expect(said).not.toContain('Whole system lists')
+  })
+
+  it('follows a question to its own diagram, and keeps the putting aside and answering to the diagram each is asked in', () => {
+    useUi.setState({ reviewScope: 'system' })
+    const html = renderToStaticMarkup(<Findings />)
+
+    // Every row leads to the diagram it is asked in; none of the cards' ways of editing a question are here.
+    expect(buttonNames(html)).toContain('Open this question in Payment API')
+    expect(buttonNames(html).filter((one) => one?.startsWith('Put') || one?.startsWith('Answer'))).toEqual([])
+    // Each row is known by the diagram it is asked in, so two diagrams asking alike stay apart.
+    expect(html).toContain('data-question="api::')
+    expect(html).toContain('data-question="fraud::')
+  })
+
+  // Following a question moves the page, which a server that draws once has none of: the way the
+  // move is kept is read from the source, as the canvas's other chrome is.
+  it('follows a question the way the navigation is kept: one entry pushed for another diagram, none for this one, and nothing picked when the ask is superseded', () => {
+    const [review] = Object.values(import.meta.glob<string>('./Findings.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    // The diagram on screen needs only the view moved: no history entry, no undo step.
+    expect(review).toMatch(/=== group\.diagramId[\s\S]{0,200}revealTarget\(finding\.targetId, flow, useDiagram\.getState\(\)\.model\)/)
+    // Another diagram opens the way any of the person's own moves do: one entry pushed, the block picked.
+    expect(review).toMatch(/\.open\(diagramId, \{ pick: targetId \}\)/)
+    // A refused or superseded ask picks nothing, and neither does a landing overtaken before its blocks are drawn.
+    expect(review).toMatch(/getState\(\)\.id !== diagramId\) return/)
+    expect(review).toMatch(/requestAnimationFrame\(/)
+  })
+
+  it('offers the children that ask something in this diagram review alone, and not in the whole system review', () => {
+    // This diagram's own review points down, at the children that ask something of their own.
+    const html = renderToStaticMarkup(<Findings />)
+    const said = words(html)
+    expect(said).toContain('Payment API has 3 open questions.')
+    expect(said).not.toContain('Ledger has')
+    expect(buttonNames(html)).toContain('Open Payment API')
+    // Pointing is all it does: it is not a question to put aside or answer.
+    const inside = html.match(/<section class="review__aside" aria-label="Diagrams inside">[\s\S]*?<\/section>/)?.[0] ?? ''
+    expect(buttonNames(inside)).toEqual(['Open Payment API'])
+
+    // The whole system lists the child's questions itself; pointing at them again would say it twice.
+    useUi.setState({ reviewScope: 'system' })
+    expect(words(renderToStaticMarkup(<Findings />))).not.toContain('Payment API has')
+  })
+
+  it('marks the row a canvas badge stands for, as a card is marked', async () => {
+    useUi.setState({ reviewScope: 'system' })
+    const review = systemReviewOf(await twoSystems(), 'root')
+    const key = questionKey(review.diagrams[0]!.questions[0]!)
+    useUi.setState({ reviewFocus: { target: 'lb', keys: [key], byKeys: false, at: Date.now() } })
+
+    const html = renderToStaticMarkup(<Findings />)
+    expect(html).toContain('is-marked')
+    expect(html).toContain(`data-question="root::${key}"`)
+  })
+
+  it('opens a question about several things to its blocks, each leading to its own place', async () => {
+    // Two unproven connections: the rules ask one question of both, the way they do of several things.
+    const pair = stored('pair', 'Pair overview', [], {
+      systemId: 'psys',
+      model: model([node('svc1', 'service'), node('db1', 'database'), node('c1', 'cache')], [edge('svc1', 'db1'), edge('svc1', 'c1')]),
+    })
+    await openRootOf([pair], 'pair')
+    useDiagramStorage(backing)
+    const review = systemReviewOf([pair], 'pair')
+    const several = review.diagrams.flatMap((group) => group.questions.map((question) => ({ group, question }))).find((one) => one.question.findings.length > 1)
+    if (several === undefined) throw new Error('the fixture asks nothing of several things at once')
+    const key = reviewQuestionKey(several.group.diagramId, several.question)
+    useUi.setState({ reviewScope: 'system', reviewOpen: [key] })
+    const html = renderToStaticMarkup(<Findings />)
+
+    // The card says what it is about, and opens to name each one.
+    expect(html).toContain('aria-expanded="true"')
+    expect(html).toContain('What the question is about')
+    // Each of its targets leads on its own, and to the diagram they are asked in.
+    const targets = html.match(/<ul class="finding__targets"[\s\S]*?<\/ul>/)?.[0] ?? ''
+    const named = [...targets.matchAll(/aria-label="Show ([^"]*) in ([^"]*)"/g)].map((m) => `${m[1]} in ${m[2]}`)
+    expect(named.length).toBe(several.question.findings.length)
+    expect(named.every((one) => one.endsWith(`in ${several.group.name}`))).toBe(true)
+    // Naming is all a target row does here: the putting aside stays with the owning diagram.
+    expect(targets).not.toContain('finding__row-action')
+  })
+
+  it('counts a question put aside on the diagram on screen as no longer asked, before the save', () => {
+    useUi.setState({ reviewScope: 'system' })
+    const asked = coreFindings(useDiagram.getState().model)
+    useDiagram.getState().setDismissed([findingKey(asked[0]!)], true)
+
+    // The root's own group says one question where it said two, and the other groups are untouched.
+    const said = words(renderToStaticMarkup(<Findings />))
+    expect(said).toContain('1 question ')
+    expect(said).toContain('3 questions')
+    expect(said).toContain('4 questions')
   })
 })

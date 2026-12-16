@@ -12,6 +12,7 @@ import { packRegistry } from '../packs/registry.ts'
 import type { Model } from '../model/types.ts'
 import type { StoredDiagram } from '../io/storage.ts'
 import { currentSystemId, diagramsWithLive, useDiagrams, useDiagramsKept, useSystemsKept } from '../state/diagrams.ts'
+import { usePacksReady } from '../state/packsReady.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 
@@ -43,6 +44,7 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
   // drawn-once page reads the store as it was made, so the caller's word is what there is).
   const openId = openIdFromStore !== '' ? openIdFromStore : givenFocus ?? ''
 
+  const packsReady = usePacksReady()
   const keptDiagrams = useDiagramsKept()
   const keptSystems = useSystemsKept()
   const diagrams = useMemo(() => given ?? diagramsWithLive(openId, open, keptDiagrams), [given, openId, open, keptDiagrams])
@@ -51,6 +53,7 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
   // one visited last), and its top with everything beneath it. The tree is worked out once per
   // change of what is kept or of the diagram on screen, so every keypress does not re-read it.
   const system = useMemo(() => {
+    void packsReady
     const systemId = currentSystemId()
     if (systemId === null) return null
     const record = keptSystems[systemId]
@@ -58,7 +61,7 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
     const own = diagrams.filter((diagram) => diagram.systemId === systemId)
     const facts = (diagram: StoredDiagram) => factsOf(diagram, packsOf, diagram.id === openId)
     return { id: systemId, name: record.name, root: systemTreeOf(own, record.rootDiagramId, facts) }
-  }, [keptSystems, diagrams, openId])
+  }, [keptSystems, diagrams, openId, packsReady])
 
   // The words in the filter box are the system's they were typed for: a turn to another system
   // empties them, and a diagram opened within the same one leaves them as they are. The `filter`

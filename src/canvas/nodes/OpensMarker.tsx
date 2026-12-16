@@ -5,6 +5,7 @@ import { openFromMarker } from '../../state/playback.ts'
 import { isStandIn, standInRef } from '../../model/standIn.ts'
 import { beneathOf, packsOf } from '../../state/peek.ts'
 import { factsOf } from '../../io/systemMap.ts'
+import { usePacksReady } from '../../state/packsReady.ts'
 import { useDiagram } from '../../state/store.ts'
 import { childOfBlock } from '../../io/systems.ts'
 import { useUi } from '../../state/ui.ts'
@@ -75,13 +76,23 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
   const insideId = useMemo(() => childOfBlock(openId, id, kept)?.id, [openId, id, kept])
   const opens = standIn ? node?.opens : insideId
 
-  // How many levels and questions lie beneath this marker (spec 19, N.2b). Worked out once per marker.
-  const beneath = useMemo(() => (opens === undefined ? null : beneathOf(kept, opens)), [opens, kept])
+  // The packs being all here is part of what this marker says (the PR #135 review): a marker that
+  // spoke before its diagram's pack arrived says it all again when the pack arrives.
+  const packsReady = usePacksReady()
+  // How many levels and questions lie beneath this marker (spec 19, N.2b). Worked out once per
+  // marker — and once more when the packs arrive, for the questions beneath are among them.
+  const beneath = useMemo(() => {
+    void packsReady
+    return opens === undefined ? null : beneathOf(kept, opens)
+  }, [opens, kept, packsReady])
   // The count on the mark is the opened diagram's own open questions, and nothing more: not the
   // total of everything beneath it, and not a number when there is nothing to count. Read from the
   // one diagram, under the packs it is drawn with, and cached there.
   const child = useMemo(() => (opens === undefined || standIn ? undefined : kept.find((one) => one.id === opens)), [opens, standIn, kept])
-  const count = useMemo(() => (child === undefined ? 0 : factsOf(child, packsOf).questions), [child])
+  const count = useMemo(() => {
+    void packsReady
+    return child === undefined ? 0 : factsOf(child, packsOf).questions
+  }, [child, packsReady])
 
   if (opens === undefined) return null
 
