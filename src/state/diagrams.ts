@@ -97,8 +97,8 @@ export type DiagramsState = Start & {
   missingOriginals: string[]
   /** Saves what is on screen now. The saving hook puts the real one in place. */
   flush: () => void
-  /** Writes a whole save as a structural step left it, and puts the open diagram's model on screen when the step changed it. */
-  applySaved: (saved: Saved) => void
+  /** Writes a whole save as a structural step left it, and puts the open diagram's model on screen when the step changed it. Says whether the keeper took it. */
+  applySaved: (saved: Saved) => boolean
   adopt: (start: Start) => void
   setViewport: (viewport: Viewport) => void
   /** Names a diagram — the open one by default, or another by id. An empty name goes back to "Untitled diagram". */
@@ -336,10 +336,10 @@ export function guardTree(saved: Saved): Saved | null {
   return null
 }
 
-function write(saved: Saved): void {
+function write(saved: Saved): boolean {
   // A tree that does not stand is never kept; the change that made it is refused with a word in the console.
   const guarded = guardTree(saved)
-  if (guarded === null) return
+  if (guarded === null) return false
   // In the words of the save after a change, with the same action, so that where both have something to say there is one
   // message. About the browser and not about a diagram, so it is not taken away with the messages of the diagram on screen.
   if (!saveSaved(guarded, storage())) {
@@ -347,7 +347,9 @@ function write(saved: Saved): void {
       action: { label: 'Download it', run: () => downloadDiagram(useDiagram.getState().model, useDiagrams.getState().name) },
       stays: true,
     })
+    return false
   }
+  return true
 }
 
 export function createDiagramsState(): DiagramsState {
@@ -428,6 +430,20 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
       withoutIt = step.saved
       if (gone === roots[0]) openNext = step.openNext
     }
+    // No block anywhere goes on opening a diagram that is gone — and none of the subtree's does either.
+    let saved = withoutIt
+    let lost = 0
+    for (const gone of going) {
+      const swept = unlinked(saved, gone)
+      saved = swept.saved
+      lost += swept.lost
+    }
+    // A diagram that was on the way to any of these is no longer a way back, and neither is anything opened from it.
+    const firstGoneStop = current().trail.findIndex((stop) => going.includes(stop.diagram))
+    const trail = firstGoneStop >= 0 ? current().trail.slice(0, firstGoneStop) : current().trail
+    // Kept first: a browser that cannot keep anything is told so, and nothing is given up — the
+    // recordings, the links, the visitor, all stay exactly as they were.
+    if (!write({ ...saved, trail })) return
     // A diagram going away ends a recording that lives in one of them or runs through one.
     const recorder = useUi.getState()
     if (
@@ -443,17 +459,6 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
       forgetShare(gone, storage())
       forgetFile(gone, storage())
     }
-    // No block anywhere goes on opening a diagram that is gone — and none of the subtree's does either.
-    let saved = withoutIt
-    let lost = 0
-    for (const gone of going) {
-      const swept = unlinked(saved, gone)
-      saved = swept.saved
-      lost += swept.lost
-    }
-    // A diagram that was on the way to any of these is no longer a way back, and neither is anything opened from it.
-    const firstGoneStop = current().trail.findIndex((stop) => going.includes(stop.diagram))
-    const trail = firstGoneStop >= 0 ? current().trail.slice(0, firstGoneStop) : current().trail
     // The one on screen may be one that goes: its name is given up here, so no save can put it back.
     if (going.includes(openId)) useDiagrams.setState({ id: '' })
     // Where the visitor lands: the nearest survivor above what went, or, when none of these was on the
@@ -807,13 +812,15 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
     file: null,
     flush: () => undefined,
     applySaved: (saved) => {
-      write(saved)
+      const ok = write(saved)
       useDiagrams.setState({ listing: summariesOf(saved) })
+      if (!ok) return false
       const openId = useDiagrams.getState().id
       const open = saved.diagrams.find((diagram) => diagram.id === openId)
       if (open !== undefined && JSON.stringify(open.model) !== JSON.stringify(useDiagram.getState().model)) {
         useDiagram.getState().assume(open.model)
       }
+      return true
     },
 
     adopt: (start) => {
@@ -921,7 +928,10 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
       }
       const firstGoneStop = current().trail.findIndex((stop) => going.removed.some((gone) => gone.id === stop.diagram))
       const trail = firstGoneStop >= 0 ? current().trail.slice(0, firstGoneStop) : current().trail
-      // The visitor may stand in the system that goes: its name is given up here, so no save can put it back.
+      // The visitor may stand in the system that goes: its name is given up only once the keeper has
+      // taken the save — a refusal leaves everything exactly as it was.
+      const finalSaved = minted === undefined ? next : minted.saved
+      if (!current().applySaved({ ...finalSaved, trail })) return
       if (going.removed.some((gone) => gone.id === openId)) useDiagrams.setState({ id: '' })
       pushStep({
         label: `delete system: "${going.system.name}"`,
@@ -935,8 +945,6 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
         openBefore: { id: openId, trail: current().trail, viewport: current().viewport },
         openAfter: { id: spot.id, trail: [], viewport: null },
       })
-      const finalSaved = minted === undefined ? next : minted.saved
-      current().applySaved({ ...finalSaved, trail })
       useDiagrams.setState({ trail, listing: summariesOf(finalSaved) })
       await show(spot.model, spot, { ...finalSaved, trail })
       if (lost > 0) useUi.getState().toast('info', `${count(lost, 'block')} that opened what went no longer do.`)
@@ -1124,6 +1132,12 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
         const before = home ?? storedDiagram(modelBefore, from.viewport ?? DEFAULT_VIEWPORT, { id: from.id, name: from.name, systemId: made.systemId })
         useDiagram.getState().assume(modelAfter)
         const savedWithChild = upsert(settled(), made)
+        // The mark and the child are kept first: a browser that cannot keep anything is told so, and
+        // the visitor stays here with the diagram as it was — no step, no move (the change, edge cases).
+        if (!write(savedWithChild)) {
+          useDiagram.getState().assume(modelBefore)
+          return false
+        }
         const trail = [...from.trail, { diagram: from.id, name: from.name, block: blockId }]
         pushStep({
           label: `zoom in: "${made.name}"`,
@@ -1181,6 +1195,8 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
       const made = systemCopy(saved, open.systemId)
       if (made === null) return
       const copyRoot = made.diagrams.find((diagram) => diagram.parent === null)!
+      // Kept first: a browser that cannot keep anything is told so, and nothing is made.
+      if (!write({ ...made.saved, open: copyRoot.id })) return
       pushStep({
         label: `duplicate system: "${made.system.name}"`,
         diagrams: made.diagrams.map((diagram) => ({ id: diagram.id, before: null, after: diagram })),
@@ -1245,7 +1261,6 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
       // Everything is worked out in memory and written once — a half-done tree is never offered to the keeper.
       const nextModel = ops.removeElements(live.model, named, edgeIds)
       const homeAfter = { ...homeBefore, model: nextModel }
-      useDiagram.getState().assume(nextModel)
       let next: Saved = { ...saved, diagrams: saved.diagrams.map((diagram) => (diagram.id === id ? homeAfter : diagram)) }
       let lost = 0
       for (const gone of unique) {
@@ -1256,7 +1271,10 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
         forgetFile(gone, storage())
       }
       for (const gone of unique) next = without(next, gone).saved
-      // A diagram going away ends a recording that lives in one of them or runs through one.
+      const firstGoneStop = current().trail.findIndex((stop) => unique.includes(stop.diagram))
+      const trail = firstGoneStop >= 0 ? current().trail.slice(0, firstGoneStop) : current().trail
+      // A diagram going away ends a recording that lives in one of them or runs through one. Said only
+      // once the keeper has taken the save: a refusal leaves the recording running.
       const recorder = useUi.getState()
       if (
         recorder.recording &&
@@ -1266,8 +1284,6 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
         recorder.setRecording(false)
         recorder.setStep(null)
       }
-      const firstGoneStop = current().trail.findIndex((stop) => unique.includes(stop.diagram))
-      const trail = firstGoneStop >= 0 ? current().trail.slice(0, firstGoneStop) : current().trail
       pushStep({
         label: 'the blocks and their insides',
         diagrams: [

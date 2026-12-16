@@ -554,7 +554,10 @@ describe('the integrity of the tree', () => {
   })
 
   it('a browser that cannot keep anything is told so, and the app does not fall over', async () => {
-    await home()
+    const { rootId } = await home()
+    // A second block with no inside yet: its zoom-in is the one that has to create and keep a child.
+    useDiagram.getState().addBlock('service', { x: 0, y: 300 })
+    now().updateStoredModel(rootId, useDiagram.getState().model)
     const full: StorageLike = {
       getItem: () => null,
       setItem: () => {
@@ -564,9 +567,11 @@ describe('the integrity of the tree', () => {
     }
     useDiagramStorage(full)
 
-    await expect(now().zoomIn('svc1')).resolves.not.toThrow()
-    // What the app holds still stands: the visitor is in the child it made, and the keeper's word is said.
-    expect(now().name).toBe('Service 1, inside')
+    await expect(now().zoomIn('svc2')).resolves.not.toThrow()
+    // The keeper refused, so nothing happened: the visitor stays on the parent, no child was made,
+    // and the keeper's word is said with the way out.
+    expect(now().name).toBe('Orders overview')
+    expect(savedNow().diagrams).toHaveLength(2)
     expect(useUi.getState().toasts.some((toast) => toast.message === NOT_KEPT)).toBe(true)
   })
 

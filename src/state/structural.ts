@@ -5,9 +5,11 @@ import { DEFAULT_VIEWPORT } from '../io/storage.ts'
 import { storedDiagram } from '../io/diagrams.ts'
 import type { Stop, StoredDiagram, SystemRecord, Saved } from '../io/storage.ts'
 import { upsert, without } from '../io/diagrams.ts'
+import { descendantIds } from '../io/systems.ts'
 import { undo } from './history.ts'
 import { diagramsWithLive, keptSave, useDiagrams } from './diagrams.ts'
 import { useDiagram } from './store.ts'
+import { useUi } from './ui.ts'
 import { lastContentSeq, lastTouchSeq, nextRedoSeq, nextSeq, onContentChange, holdContentSeq, releaseContentSeq, takeBackRedoSeq } from './editClock.ts'
 
 /*
@@ -108,26 +110,44 @@ const sideOf = (step: StructuralStep, direction: 'back' | 'forward'): 'before' |
 async function applyStep(step: StructuralStep, direction: 'back' | 'forward'): Promise<void> {
   const side = sideOf(step, direction)
   const saved = keptSave()
-  // A zoom-in's step back: a child nothing has been drawn in goes; one that has had work in it stays,
-  // and only the visitor moves — even if the work itself has since been taken back. What the visitor
-  // has on screen and what is kept both say whether there was work.
+  // A zoom-in's step, either way: a child nothing has been drawn in goes and comes back with the
+  // step; one that has had work in it stays exactly as it is, and only the visitor moves — even if
+  // the work itself has since been taken back. What the visitor has on screen and what is kept both
+  // say whether there was work. A redo that finds the child gone applies the step again: it is the
+  // child's way back in.
   let changes = step.diagrams
-  if (side === 'before' && step.blankChild !== undefined) {
+  if (step.blankChild !== undefined) {
     const onScreen = diagramsWithLive(useDiagrams.getState().id, useDiagram.getState().model, saved.diagrams).find((one) => one.id === step.blankChild)
     const kept = saved.diagrams.find((one) => one.id === step.blankChild)
+    const absent = onScreen === undefined && kept === undefined
     const drawnIn =
       (onScreen !== undefined && !isBlank(onScreen.model)) ||
       (kept !== undefined && !isBlank(kept.model)) ||
       lastTouchSeq(step.blankChild) > step.seq
-    if (onScreen === undefined && kept === undefined) changes = []
-    else if (drawnIn) changes = []
+    // Drawn-in: the child stays exactly as it is, whichever way the step runs. Absent: there is
+    // nothing to take away on the way back, and on the way forward there is everything to bring back.
+    if (drawnIn || (absent && side === 'before')) changes = []
   }
   let next: Saved = saved
   for (const change of changes) {
     const want = side === 'before' ? change.before : change.after
     next = want === null ? without(next, change.id).saved : upsert(next, want)
   }
-  next = { ...next, systems: side === 'before' ? step.systemsBefore : step.systemsAfter }
+  // Only the systems the step touched are put back or taken away: a system made or named since the
+  // step is not the step's to answer for, and it stands exactly as it was left.
+  const wanted = side === 'before' ? step.systemsBefore : step.systemsAfter
+  const touched = [...new Set([...Object.keys(step.systemsBefore), ...Object.keys(step.systemsAfter)])].filter(
+    (id) => step.systemsBefore[id] !== step.systemsAfter[id],
+  )
+  if (touched.length > 0) {
+    const systems = { ...next.systems }
+    for (const id of touched) {
+      const record = wanted[id]
+      if (record === undefined) delete systems[id]
+      else systems[id] = record
+    }
+    next = { ...next, systems }
+  }
   useDiagrams.getState().applySaved(next)
   // The diagram on screen may be one the step took away. While it is still named as open, the next
   // save would put its empty canvas back where the step removed it — so the name goes first, and
@@ -183,6 +203,10 @@ export async function stepForward(): Promise<boolean> {
  * beneath it back as one step instead.
  */
 export async function stepBackAny(): Promise<void> {
+  // Nothing changes in what is only looked at, and nothing in a talk — taking a step back is a
+  // change like any other, whoever's history answers.
+  const ui = useUi.getState()
+  if (ui.viewOnly || ui.presenting !== null) return
   if (structuralIsNewest()) {
     await stepBack()
     return
@@ -192,10 +216,14 @@ export async function stepBackAny(): Promise<void> {
   const result = undo(state.history, state.model)
   if (result === undefined) return
   const staying = new Set(result.model.nodes.map((node) => node.id))
-  const orphans = diagramsWithLive(id, state.model, keptSave().diagrams).filter(
-    (diagram) => diagram.parent?.diagramId === id && !staying.has(diagram.parent.blockId),
+  // A block going away takes everything that hangs from it: not only the diagrams the diagram on
+  // screen opened, but each of theirs, whole, so no diagram is left hanging from one that goes.
+  const openNow = useDiagrams.getState().id
+  const direct = diagramsWithLive(openNow, state.model, keptSave().diagrams).filter(
+    (diagram) => diagram.parent?.diagramId === openNow && !staying.has(diagram.parent.blockId),
   )
-  if (orphans.length === 0) {
+  const orphans = direct.flatMap((child) => [child, ...descendantIds(child.id, keptSave().diagrams).map((gone) => keptSave().diagrams.find((own) => own.id === gone)!)])
+  if (direct.length === 0) {
     useDiagram.getState().undo()
     return
   }
@@ -216,6 +244,7 @@ export async function stepBackAny(): Promise<void> {
   for (const orphan of orphans) synced = without(synced, orphan.id).saved
   synced = upsert(synced, after)
   useDiagrams.getState().applySaved(synced)
+  void id
   pushUndoingStep({
     label: 'the block and its inside step back together',
     diagrams: [{ id, before, after }, ...orphans.map((diagram) => ({ id: diagram.id, before: diagram, after: null as StoredDiagram | null }))],
@@ -230,6 +259,8 @@ export async function stepBackAny(): Promise<void> {
 
 /** The one key forward: the newer history answers. */
 export async function stepForwardAny(): Promise<void> {
+  const ui = useUi.getState()
+  if (ui.viewOnly || ui.presenting !== null) return
   if (structuralFutureIsNewest()) {
     await stepForward()
     return
