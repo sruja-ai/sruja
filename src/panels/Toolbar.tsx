@@ -172,7 +172,7 @@ function Trail() {
       {shown.map((stop) => crumb(stop, stop.diagram))}
       {folded && (
         <span className="topbar__stop">
-          <div ref={fold.root}>
+          <div className="topbar__fold" ref={fold.root}>
             <button
               type="button"
               className="topbar__crumb topbar__crumb-fold"
@@ -184,7 +184,7 @@ function Trail() {
               …
             </button>
             {fold.open && (
-              <div className="popover" role="menu">
+              <div className="popover popover--left" role="menu">
                 {hidden.map((stop) => (
                   <button
                     key={stop.diagram}
