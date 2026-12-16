@@ -131,7 +131,7 @@ async function carryOut(action: MenuAction, flow: ReactFlowInstance, at: MenuAt)
       break
     case 'cut':
       copySelection()
-      requestRemoval(nodes, edges)
+      requestRemoval(nodes, edges, { cutting: true })
       break
     case 'duplicate': {
       const result = diagram.duplicate(nodes)

@@ -29,7 +29,7 @@ function RemoveSheet({ request }: { request: Request }) {
   const removeBlocks = () => {
     close()
     // Through the one funnel: a block with an inside among the contents is asked about, with the count.
-    requestRemoval(request.nodes, request.edges, true)
+    requestRemoval(request.nodes, request.edges, { withContents: true })
   }
 
   const one = inside.size === 1

@@ -91,6 +91,15 @@ describe('requestRemoval and the insides of blocks', () => {
     expect(useUi.getState().deleting).toBeNull()
   })
 
+  it('a cut of a block with an inside copies instead, and the block stays', () => {
+    requestRemoval(['svc1'], [], { cutting: true })
+
+    // The block is still on the canvas, no ask stands, and the word is said.
+    expect(useDiagram.getState().model.nodes.some((block) => block.id === 'svc1')).toBe(true)
+    expect(useUi.getState().deleting).toBeNull()
+    expect(useUi.getState().toasts.some((toast) => toast.message.includes('cannot be cut'))).toBe(true)
+  })
+
   it('nothing at all while the diagram is only looked at', () => {
     useUi.setState({ viewOnly: true })
 
