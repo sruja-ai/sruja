@@ -155,7 +155,6 @@ async function run() {
     // The tips and the welcome example of the first visit stand; a second system arrives with them.
     await page.click('#palette-tab-map')
     await page.waitForSelector('.system-switcher__trigger')
-    const beforeSystems = Object.keys((await saved(page)).systems ?? {}).length
 
     await page.click('.system-switcher__trigger')
     await page.getByRole('menuitem', { name: 'New system' }).click()

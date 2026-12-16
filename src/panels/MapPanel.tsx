@@ -53,6 +53,7 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
   // one visited last), and its top with everything beneath it. The tree is worked out once per
   // change of what is kept or of the diagram on screen, so every keypress does not re-read it.
   const system = useMemo(() => {
+    void packsReady
     const systemId = currentSystemId()
     if (systemId === null) return null
     const record = keptSystems[systemId]

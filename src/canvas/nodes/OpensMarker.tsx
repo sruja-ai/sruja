@@ -76,16 +76,23 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
   const insideId = useMemo(() => childOfBlock(openId, id, kept)?.id, [openId, id, kept])
   const opens = standIn ? node?.opens : insideId
 
-  // How many levels and questions lie beneath this marker (spec 19, N.2b). Worked out once per marker.
-  const beneath = useMemo(() => (opens === undefined ? null : beneathOf(kept, opens)), [opens, kept])
+  // The packs being all here is part of what this marker says (the PR #135 review): a marker that
+  // spoke before its diagram's pack arrived says it all again when the pack arrives.
+  const packsReady = usePacksReady()
+  // How many levels and questions lie beneath this marker (spec 19, N.2b). Worked out once per
+  // marker — and once more when the packs arrive, for the questions beneath are among them.
+  const beneath = useMemo(() => {
+    void packsReady
+    return opens === undefined ? null : beneathOf(kept, opens)
+  }, [opens, kept, packsReady])
   // The count on the mark is the opened diagram's own open questions, and nothing more: not the
   // total of everything beneath it, and not a number when there is nothing to count. Read from the
   // one diagram, under the packs it is drawn with, and cached there.
   const child = useMemo(() => (opens === undefined || standIn ? undefined : kept.find((one) => one.id === opens)), [opens, standIn, kept])
-  // The packs being all here is part of what the count is of (the PR #135 review): a marker that
-  // counted before its diagram's pack arrived says the number again when it arrives.
-  const packsReady = usePacksReady()
-  const count = useMemo(() => (child === undefined ? 0 : factsOf(child, packsOf).questions), [child, packsReady])
+  const count = useMemo(() => {
+    void packsReady
+    return child === undefined ? 0 : factsOf(child, packsOf).questions
+  }, [child, packsReady])
 
   if (opens === undefined) return null
 

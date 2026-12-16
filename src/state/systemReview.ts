@@ -26,6 +26,7 @@ export function useSystemReview(enabled: boolean): SystemReview {
   const packsReady = usePacksReady()
   return useMemo(() => {
     if (!enabled) return NO_SYSTEM_REVIEW
+    void packsReady
     const kept = keptSaved(listing).diagrams
     return systemReviewOf(diagramsWithLive(openId, model, kept, openName), openId === '' ? null : openId, openId || undefined)
   }, [enabled, listing, openId, openName, model, packsReady])

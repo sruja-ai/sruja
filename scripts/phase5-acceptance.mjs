@@ -17,7 +17,7 @@ import { createServer } from 'node:http'
 import { extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, firefox, webkit } from 'playwright'
-import { phase4Saved, PAYMENTS_ID, ROOT_ID, API_ID, FRAUD_ID, API_BLOCK } from './phase4-seed.mjs'
+import { phase4Saved, PAYMENTS_ID, ROOT_ID, API_ID, FRAUD_ID } from './phase4-seed.mjs'
 
 const DIST = resolve(fileURLToPath(new URL('../dist', import.meta.url)))
 const SHOTS = process.argv.includes('--shots')
@@ -61,8 +61,6 @@ async function arrive(page, url) {
   await page.waitForSelector('.react-flow__node, .canvas-empty')
 }
 
-/** The diagram the page is on, as the address names it — written the moment a move lands. */
-const diagramInUrl = (page) => new URL(page.url()).searchParams.get('diagram')
 const waitDiagram = (page, id) => page.waitForFunction((want) => new URL(location.href).searchParams.get('diagram') === want, id, { timeout: 10_000 })
 const openId = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('sruja') ?? '{}').open)
 const address = (page) => page.url()

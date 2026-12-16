@@ -67,6 +67,8 @@ describe('the counts after the packs arrive', () => {
     // The marker's count is worked out once per marker: the packs being there is part of its once.
     expect(marker).toMatch(/usePacksReady\(\)/)
     expect(marker).toMatch(/\[child, packsReady\]/)
+    // What the marker's tooltip says of what lies beneath is the same kind of once.
+    expect(marker).toMatch(/const packsReady = usePacksReady\(\)[\s\S]{0,400}\[opens, kept, packsReady\]/)
     // The map's tree and the rail and the switcher say their counts again on the same signal.
     expect(map).toMatch(/usePacksReady\(\)/)
     expect(rail).toMatch(/usePacksReady\(\)/)
