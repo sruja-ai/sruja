@@ -117,6 +117,17 @@ describe('the tree of one system', () => {
     // The held folds themselves are untouched: the row is still folded in them.
     expect(folded.has('api-in')).toBe(true)
   })
+
+  it('does nothing on ArrowRight for an open row with no children showing, instead of crashing', () => {
+    // A row the filter picked stands open even when everything beneath it says none of the words
+    // (the map's own "payment" on the hl save: the payment's inside picked, its gateway not, the
+    // row an open parent on the page all the same). The step has nowhere to land, so the key is a
+    // no-op, the way a leaf's is — not a crash, and the cursor stays where it was.
+    const tree = grown(family(), 'top')
+    const found = visibleRows(tree, new Set<string>(), { matches: new Set(['top', 'api-in']) })
+    expect(found.map((one) => one.row.id)).toEqual(['top', 'api-in'])
+    expect(treeKey(found, 'api-in', 'ArrowRight', new Set())).toBe(null)
+  })
 })
 
 describe('walking the rows', () => {

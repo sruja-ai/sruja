@@ -146,11 +146,14 @@ export function treeKey(rows: readonly VisibleRow[], at: string, key: string, fo
     case 'ArrowRight':
       // Into a folded parent opens it; into an open one steps down to the first child still
       // showing — the first in tree order may be one the filter left out — and a leaf has nothing
-      // beneath. An open parent on the page always has a child on the page: the rows the filter
-      // keeps keep every row of the way up to them showing.
+      // beneath. An open parent usually has a child on the page (the rows the filter keeps keep
+      // the way up to them showing), but one the filter picked, whose children all say none of
+      // the words, stands open with nothing beneath it on the page: there the key does nothing,
+      // as it does for a leaf, and the cursor stays where it was.
       if (here.row.children.length === 0) return null
       if (folded.has(at)) return { toggle: at }
-      return { cursor: rows.find((one) => one.parent === at)!.row.id }
+      const next = rows.find((one) => one.parent === at)
+      return next !== undefined ? { cursor: next.row.id } : null
     case 'ArrowLeft':
       // Out of an open parent folds it; out of a child steps up to the parent.
       if (here.row.children.length > 0 && !folded.has(at)) return { toggle: at }
