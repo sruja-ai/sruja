@@ -191,27 +191,34 @@ function queued<T>(run: () => Promise<T>): Promise<T> {
 
 /** The last structural step goes back, whole. False when there is none. */
 export function stepBack(): Promise<boolean> {
-  return queued(async () => {
-    const step = past.at(-1)
-    if (step === undefined) return false
-    // The step leaves its pile only once it has landed: a refused save leaves it tryable again.
-    if (!(await applyStep(step, 'back'))) return false
-    past = past.slice(0, -1)
-    future = [...future, step]
-    return true
-  })
+  return queued(stepBackNow)
 }
 
 /** The last structural step is made again. False when there is none. */
 export function stepForward(): Promise<boolean> {
-  return queued(async () => {
-    const step = future.at(-1)
-    if (step === undefined) return false
-    if (!(await applyStep(step, 'forward'))) return false
-    future = future.slice(0, -1)
-    past = [...past, step]
-    return true
-  })
+  return queued(stepForwardNow)
+}
+
+/** The step-back body, unqueued: the queued wrapper is the only caller, so piles and history are
+ *  touched by one run at a time. */
+async function stepBackNow(): Promise<boolean> {
+  const step = past.at(-1)
+  if (step === undefined) return false
+  // The step leaves its pile only once it has landed: a refused save leaves it tryable again.
+  if (!(await applyStep(step, 'back'))) return false
+  past = past.slice(0, -1)
+  future = [...future, step]
+  return true
+}
+
+/** The step-forward body, unqueued: see stepBackNow. */
+async function stepForwardNow(): Promise<boolean> {
+  const step = future.at(-1)
+  if (step === undefined) return false
+  if (!(await applyStep(step, 'forward'))) return false
+  future = future.slice(0, -1)
+  past = [...past, step]
+  return true
 }
 
 /**
@@ -219,13 +226,21 @@ export function stepForward(): Promise<boolean> {
  * from a block that is gone — the making of that block being undone — takes the block and everything
  * beneath it back as one step instead.
  */
-export async function stepBackAny(): Promise<void> {
+/** The one key: the newer history answers. Whole dispatch — history choice included — runs inside
+ *  the queue, so an overlapping ask never reads a stale pile or a stale history. */
+export function stepBackAny(): Promise<void> {
   // Nothing changes in what is only looked at, and nothing in a talk — taking a step back is a
   // change like any other, whoever's history answers.
   const ui = useUi.getState()
-  if (ui.viewOnly || ui.presenting !== null) return
+  if (ui.viewOnly || ui.presenting !== null) return Promise.resolve()
+  return queued(stepBackAnyNow)
+}
+
+async function stepBackAnyNow(): Promise<void> {
+  // Nothing changes in what is only looked at, and nothing in a talk — taking a step back is a
+  // change like any other, whoever's history answers.
   if (structuralIsNewest()) {
-    await stepBack()
+    await stepBackNow()
     return
   }
   const { id } = useDiagrams.getState()
@@ -277,12 +292,18 @@ export async function stepBackAny(): Promise<void> {
   })
 }
 
-/** The one key forward: the newer history answers. */
-export async function stepForwardAny(): Promise<void> {
+/** The one key forward: the newer history answers — whole dispatch inside the queue, as back is. */
+export function stepForwardAny(): Promise<void> {
+  const ui = useUi.getState()
+  if (ui.viewOnly || ui.presenting !== null) return Promise.resolve()
+  return queued(stepForwardAnyNow)
+}
+
+async function stepForwardAnyNow(): Promise<void> {
   const ui = useUi.getState()
   if (ui.viewOnly || ui.presenting !== null) return
   if (structuralFutureIsNewest()) {
-    await stepForward()
+    await stepForwardNow()
     return
   }
   useDiagram.getState().redo()
