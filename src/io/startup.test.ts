@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyModel } from '../model/defaults.ts'
 import { createRegistry } from '../packs/registry.ts'
 import type { PackManifest } from '../packs/types.ts'
-import { model, node } from '../testing/fixtures.ts'
+import { model, node, stored, systemRecord } from '../testing/fixtures.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
 import { keepUndo, useUndoStorage } from '../state/undoKeeper.ts'
@@ -356,6 +356,49 @@ describe('a link that was followed to this page', () => {
     // Still in the system the link names (here it was already there), and nothing is said.
     expect(useDiagrams.getState().id).toBe('child')
     expect(useUi.getState().toasts).toEqual([])
+  })
+
+  it('landing on a nested diagram from a share link replaces history with no extra pushes', async () => {
+    const mine = fakeStorage()
+    const sys1 = systemRecord('s1', 'Other', 'other-root')
+    const sys2 = systemRecord('s2', 'Orders', 'root')
+    const otherRoot = stored('other-root', 'Other overview', [node('x', 'service')], { systemId: 's1' })
+    const root = stored('root', 'Orders overview', [node('api', 'service')], { systemId: 's2' })
+    const nested = stored('nested', 'API, inside', [node('b1', 'service')], { systemId: 's2', parent: { diagramId: 'root', blockId: 'api' } })
+    const saved: Saved = {
+      version: 3,
+      open: 'other-root',
+      prefs: { systemIds: { 'file-sys': 's2' }, fileIds: { 'file-nested': 'nested' } },
+      diagrams: [otherRoot, root, nested],
+      systems: { s1: sys1, s2: sys2 },
+      lastOpenedSystemId: 's1',
+    }
+    saveSaved(saved, mine)
+    useDiagramStorage(mine)
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagram.setState(createInitialState(), true)
+    useDiagrams.getState().adopt({
+      id: 'other-root',
+      name: 'Other overview',
+      viewport: null,
+      listing: saved.diagrams.map((one, at) => ({ id: one.id, name: one.name, savedAt: at + 1 })),
+    })
+    const pushes: string[] = []
+    vi.stubGlobal('location', { pathname: '/', search: '', hash: '' })
+    vi.stubGlobal('history', {
+      state: null,
+      back: () => undefined,
+      forward: () => undefined,
+      go: () => undefined,
+      pushState: (_s: unknown, _t: string, url?: string) => pushes.push(url ?? ''),
+      replaceState: () => undefined,
+    })
+
+    await landAt({ diagram: 'file-nested', system: 'file-sys', block: 'b1' })
+
+    expect(useDiagrams.getState().id).toBe('nested')
+    expect(useUi.getState().selected.nodes).toEqual(['b1'])
+    expect(pushes).toHaveLength(0)
   })
 
   it('is nothing to do where the address names no link', async () => {

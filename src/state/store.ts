@@ -122,6 +122,10 @@ export type DiagramState = {
   setPackActive: (id: string, on: boolean) => Promise<PackChange>
   /** Swaps in another diagram, for example one that was uploaded. The old one stays undoable. */
   replace: (model: Model) => Promise<void>
+  /** Ensures packs listed by `model` are loaded before replacing the open diagram. */
+  prepare: (model: Model) => Promise<void>
+  /** Replaces the open diagram synchronously once its packs are ready. */
+  openReady: (model: Model, kept?: History) => void
   /** Puts a diagram on screen as if it had always been there, with only the steps given to undo: the ones kept for it from an earlier visit in this tab. */
   open: (model: Model, kept?: History) => Promise<void>
   /** Puts a model on screen as part of a structural step: no history entry of its own, so the step is the one undo of the whole change. */
@@ -322,6 +326,10 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     replace: async (model) => {
       await listed(model)
       commit(model)
+    },
+    prepare: (model) => listed(model),
+    openReady: (model, kept) => {
+      useDiagram.setState({ ...shown(model), history: kept ?? emptyHistory(), gesture: null })
     },
     open: async (model, kept) => {
       await listed(model)

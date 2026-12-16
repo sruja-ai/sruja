@@ -589,4 +589,28 @@ describe('opening and saving diagrams through a file provider', () => {
       'That is a folder, not a diagram file. Open a .json diagram file instead. Nothing was opened.',
     )
   })
+
+  it('does not link an incoming remote file to the current diagram when persistence is refused', async () => {
+    await now().importModel(model([node('orig1', 'service')]), 'Original')
+    const originalId = now().id
+    const incomingRef: FileRef = { provider: 'local', id: 'incoming-1', name: 'incoming.json', version: '1' }
+    local.openMock.mockResolvedValueOnce({ ok: true, ref: incomingRef, text: JSON.stringify(model([node('new1', 'service')])) })
+
+    const realSetItem = storage.setItem.bind(storage)
+    storage.setItem = () => {
+      throw new Error('QuotaExceededError')
+    }
+    useUi.getState().clearToasts()
+    expect(await now().openRemote('local')).toBe(false)
+    storage.setItem = realSetItem
+
+    // Original diagram stays on screen, incoming file is never linked to it, and no success toast was shown.
+    expect(now().id).toBe(originalId)
+    expect(now().file).toBeNull()
+    expect(fileOf(originalId, storage)).toBeNull()
+    expect(useUi.getState().toasts.some((toast) => toast.tone === 'success')).toBe(false)
+    // A subsequent save downloads instead of overwriting the unlinked incoming file.
+    expect(await now().save()).toBe(true)
+    expect(local.saveMock).not.toHaveBeenCalled()
+  })
 })

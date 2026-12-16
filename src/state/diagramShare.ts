@@ -103,7 +103,9 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
           return
         }
         const title = result.name || UNTITLED_DIAGRAM
-        ctx.tellOpened(title, await ctx.importMany(result, title, ' from a shared link'), result)
+        const opened = await ctx.importMany(result, title, ' from a shared link')
+        if (opened === null) return
+        ctx.tellOpened(title, opened, result)
         // A copy from a team link remembers where it came from, and how far it had come, so a later publish can be told
         // apart from what this browser has.
         setOrigin(ctx.current().id, { share: link.id, version: fetched.value.version ?? 1 }, ctx.storage())
@@ -127,7 +129,9 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
       }
       // What was shared names its diagram. What does not is opened as "Untitled diagram", as an empty app is.
       const title = result.name || UNTITLED_DIAGRAM
-      ctx.tellOpened(title, await ctx.importMany(result, title, ' from a shared link'), result)
+      const summary = await ctx.importMany(result, title, ' from a shared link')
+      if (summary === null) return
+      ctx.tellOpened(title, summary, result)
       clear()
     },
 
@@ -141,7 +145,9 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
       // A version that carries no name of its own (a link of one diagram has none) is named after the copy it stands beside.
       const title = result.name || ctx.current().name || UNTITLED_DIAGRAM
       const named = `${title} (version ${n})`
-      ctx.tellOpened(named, await ctx.importMany({ ...result, name: named }, named, ' from a shared link'), result)
+      const opened = await ctx.importMany({ ...result, name: named }, named, ' from a shared link')
+      if (opened === null) return false
+      ctx.tellOpened(named, opened, result)
       // A version opened is a copy too: it remembers how far it had come, so its own bar stays quiet until a newer publish.
       setOrigin(ctx.current().id, { share, version: n }, ctx.storage())
       return true

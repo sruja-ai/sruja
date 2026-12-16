@@ -218,7 +218,7 @@ it('an import remembers the systems the file named, so a link can find theirs he
   const { loadSaved } = await import('../io/storage.ts')
   const { localSystemOf, localIdOf } = await import('./diagrams.ts')
   const saved = loadSaved(storage).saved!
-  const local = localIdOf('file-top')!
+  const local = saved.diagrams.find((one) => one.id === localIdOf('file-top'))!.systemId
   expect(saved.prefs?.systemIds).toMatchObject({ 'file-top': local })
   expect(localSystemOf('file-top')).toBe(local)
   // And it is here after a reload, too.
@@ -310,4 +310,89 @@ it('overlapping browser pops settle on the last one without letting an earlier p
   ])
   expect(now().id).toBe('fraud')
   expect(pushes).toHaveLength(0)
+})
+
+it('reimporting an exported multi-diagram system into the same browser creates a distinct system with valid tree', async () => {
+  const { newSystem } = await import('../io/diagrams.ts')
+  const { loadSaved } = await import('../io/storage.ts')
+  const { treeProblems } = await import('../io/systems.ts')
+  const { bundleText } = await import('../io/importExport.ts')
+  const { linkedDiagrams, systemsCovering } = await import('../io/diagrams.ts')
+  const { localSystemOf } = await import('./diagrams.ts')
+
+  // Build a 5-diagram system where system.id !== rootDiagramId and lastOpenedDiagramId is a child.
+  const base = loadSaved(storage).saved!
+  const made = newSystem(base, [])
+  const sysId = made.system.id
+  const rootId = made.diagram.id
+  const d2 = stored('exp-2', 'Service A, inside', [node('b2', 'service')], { systemId: sysId, parent: { diagramId: rootId, blockId: 'a1' } })
+  const d3 = stored('exp-3', 'Service B, inside', [node('b3', 'service')], { systemId: sysId, parent: { diagramId: d2.id, blockId: 'b2' } })
+  const d4 = stored('exp-4', 'Service C, inside', [node('b4', 'service')], { systemId: sysId, parent: { diagramId: d3.id, blockId: 'b3' } })
+  const d5 = stored('exp-5', 'Service D, inside', [node('b5', 'service')], { systemId: sysId, parent: { diagramId: d4.id, blockId: 'b4' } })
+  const rootWithBlock = { ...made.diagram, model: { ...made.diagram.model, nodes: [node('a1', 'service')] } }
+  const seeded: typeof base = {
+    ...made.saved,
+    diagrams: [...made.saved.diagrams.filter((d) => d.id !== rootId), rootWithBlock, d2, d3, d4, d5],
+    systems: { ...made.saved.systems, [sysId]: { ...made.system, lastOpenedDiagramId: d3.id } },
+  }
+  saveSaved(seeded, storage)
+  const linked = linkedDiagrams(seeded, rootId)
+  const exported = bundleText(linked, systemsCovering(linked, Object.values(seeded.systems)))
+
+  const imported = await now().importFile(new File([exported], 'system.json', { type: 'application/json' }))
+  expect(imported).toBe(true)
+
+  const after = loadSaved(storage).saved!
+  expect(treeProblems(after)).toEqual([])
+  const importedSysId = localSystemOf(sysId)
+  expect(importedSysId).toBeDefined()
+  expect(importedSysId).not.toBe(sysId)
+  expect(after.systems[importedSysId!]).toBeDefined()
+  expect(after.systems[importedSysId!]!.rootDiagramId).not.toBe(rootId)
+  expect(after.systems[importedSysId!]!.lastOpenedDiagramId).not.toBe(d3.id)
+  expect(after.diagrams.some((d) => d.id === after.systems[importedSysId!]!.lastOpenedDiagramId && d.systemId === importedSysId)).toBe(true)
+})
+
+it('an overlapping history pop followed by a drill-in settles on the drill-in', async () => {
+  await now().open('payment-api')
+  await Promise.all([
+    now().historyPop({ id: 'top', trail: [], pick: null, systemId: 's1' }),
+    now().openFrom('auth'),
+  ])
+  expect(now().id).toBe('authorization')
+})
+
+it('awaiting a queued open does not resolve before the requested diagram is on screen', async () => {
+  const first = now().open('ledger')
+  const second = now().open('fraud')
+  await second
+  expect(now().id).toBe('fraud')
+  await first
+})
+
+it('a refused importFile leaves systemIds, fileIds and toast clean', async () => {
+  const realSetItem = storage.setItem.bind(storage)
+  storage.setItem = () => {
+    throw new Error('full')
+  }
+  useUi.getState().clearToasts()
+  const ok = await now().importFile(
+    new File(
+      [
+        JSON.stringify({
+          version: 2,
+          systems: [{ id: 'ext-sys', name: 'Orders', rootDiagramId: 'ext-top', createdAt: '2026-12-15T00:00:00.000Z', updatedAt: '2026-12-15T00:00:00.000Z' }],
+          diagrams: [{ id: 'ext-top', name: 'Orders', systemId: 'ext-sys', parent: null, model: { version: 1, nodes: [node('api', 'service')], edges: [], layout: {} } }],
+        }),
+      ],
+      'orders.json',
+      { type: 'application/json' },
+    ),
+  )
+  storage.setItem = realSetItem
+
+  expect(ok).toBe(false)
+  const { localSystemOf } = await import('./diagrams.ts')
+  expect(localSystemOf('ext-sys')).toBeUndefined()
+  expect(useUi.getState().toasts.some((toast) => toast.tone === 'success')).toBe(false)
 })

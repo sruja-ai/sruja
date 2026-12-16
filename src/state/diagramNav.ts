@@ -3,127 +3,170 @@ import { childOfBlock, stopsTo } from '../io/systems.ts'
 import { isRef } from '../model/standIn.ts'
 import { landingFor } from '../io/navLink.ts'
 import { entryOf, remember } from './navHistory.ts'
-import type { HistoryPolicy } from './navHistory.ts'
 import { useDiagram } from './store.ts'
 import { useDiagrams } from './diagrams.ts'
 import { useUi } from './ui.ts'
 import type { DiagramsContext, DiagramsState } from './diagrams.ts'
 
+type HistoryOptions = Parameters<DiagramsState['historyTo']>[3] & { stale?: () => boolean }
+
 /*
  * Opening diagrams: from the list, from a block, the way up along the tree, and the browser's own
  * Back and Forward over the visits. Showing a diagram on screen and going back one level are the
- * store's shared machinery (diagrams.ts). Every ask here lands through that one funnel, and says
- * what the browser's history is to do about it.
+ * store's shared machinery (diagrams.ts). Every ask here runs through one coordinator, so the newest
+ * ask wins and each caller's promise resolves only once its ask settles or is superseded.
  */
 
-/** True while a diagram is being opened; a second click in that window would open it twice. */
-let switching = false
+type Queued = {
+  key: string
+  run: (stale: () => boolean) => Promise<void>
+  done: () => void
+  refuse: (error: unknown) => void
+}
+let active = false
+let activeKey: string | null = null
+let activeDone: Promise<void> | null = null
+let queued: Queued | null = null
+let popSeq = 0
 
-/**
- * The asks that land without a trail of their own — opening from the list, going up — run one after
- * another, and the newest ask is the one that lands: an ask that arrives while another is under way
- * waits, and the one under way steps aside before it writes anything, so a stale landing never
- * covers a newer one and nothing is written twice.
- */
-type Ask =
-  | { kind: 'open'; id: string; pick: string | null; history?: HistoryPolicy }
-  | { kind: 'up' }
-  | { kind: 'pop'; state: unknown }
-let landing = false
-let nextAsk: Ask | null = null
-
-async function land(ask: Ask, run: (ask: Ask) => Promise<void>): Promise<void> {
-  if (landing) {
-    nextAsk = ask
-    return
+function coordinate(key: string, run: (stale: () => boolean) => Promise<void>): Promise<boolean> {
+  // Pressing the exact same marker or target again while it is already opening does nothing a second time.
+  if (active && queued === null && activeKey === key && activeDone !== null) {
+    return activeDone.then(() => false)
   }
-  landing = true
-  try {
-    let now: Ask = ask
-    for (;;) {
-      await run(now)
-      if (nextAsk === null) return
-      now = nextAsk
-      nextAsk = null
+  return new Promise<boolean>((resolve, reject) => {
+    if (queued !== null) queued.done()
+    let ran = false
+    const entry: Queued = {
+      key,
+      run: async (stale) => {
+        ran = true
+        await run(stale)
+      },
+      done: () => resolve(ran),
+      refuse: reject,
     }
-  } finally {
-    landing = false
-    nextAsk = null
-  }
+    if (active) {
+      queued = entry
+      return
+    }
+    active = true
+    let finishCurrent!: () => void
+    activeDone = new Promise<void>((done) => {
+      finishCurrent = done
+    })
+    void (async () => {
+      let current: Queued | null = entry
+      try {
+        while (current !== null) {
+          activeKey = current.key
+          try {
+            await current.run(() => queued !== null)
+            current.done()
+          } catch (error) {
+            current.refuse(error)
+          }
+          current = queued
+          queued = null
+        }
+      } finally {
+        active = false
+        activeKey = null
+        queued = null
+        finishCurrent()
+        activeDone = null
+      }
+    })()
+  })
 }
 
 export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | 'openFrom' | 'back' | 'up' | 'historyTo' | 'historyStep' | 'historyPop'> {
-  const runAsk = async (ask: Ask): Promise<void> => {
-    // A newer ask that arrived in the same breath: it is the one that lands, and this one is never written.
-    await Promise.resolve()
-    if (ask.kind === 'up') {
-      const { id } = ctx.current()
-      const saved = ctx.settled()
-      const here = saved.diagrams.find((diagram) => diagram.id === id)
-      const above = here?.parent
-      // A diagram at the top of its system has nothing above it, so up is nothing there.
-      if (here === undefined || above === undefined || above === null) return
-      const parent = saved.diagrams.find((diagram) => diagram.id === above.diagramId)
-      if (parent === undefined) return
-      if (nextAsk !== null) return
-      // The trail is the tree's, so it is left out; the block this one hangs from is picked.
-      await ctx.show(parent.model, parent, saved, { pick: above.blockId })
+  const toHistory = async (
+    id: string,
+    trail: Parameters<DiagramsState['historyTo']>[1],
+    pick?: string | null,
+    options?: HistoryOptions,
+  ): Promise<void> => {
+    if (options?.stale?.()) return
+    const saved = ctx.settled()
+    const target = saved.diagrams.find((diagram) => diagram.id === id)
+    // An entry whose diagram has been removed is skipped: the person is told, and nothing is shown twice.
+    if (!target) {
+      useUi.getState().toast('info', 'That diagram is no longer kept in this browser.')
       return
     }
-    if (ask.kind === 'pop') {
-      const entry = entryOf(ask.state)
-      if (!entry) return
-      if (nextAsk !== null) return
-      const saved = ctx.settled()
-      const here = (id: string) => saved.diagrams.some((diagram) => diagram.id === id)
-      if (here(entry.id)) {
-        await ctx.current().historyTo(entry.id, entry.trail, entry.pick)
-        return
-      }
-      // What the entry names has gone, perhaps with everything beneath it. The nearest survivor on
-      // the way it names takes the person in — the diagram deleted is never brought back by the
-      // browser's own Back — and the stale address is stood in place of, never pushed again. The
-      // word about it comes after the landing, so the landing does not take it back off the screen.
-      const above = [...entry.trail].reverse().find((stop) => here(stop.diagram))
-      if (above !== undefined) {
-        const at = entry.trail.findIndex((stop) => stop.diagram === above.diagram)
-        await ctx.current().historyTo(above.diagram, entry.trail.slice(0, at), null, { history: 'replace' })
-        useUi.getState().toast('info', "That diagram isn't in this browser.")
-        return
-      }
-      const landing = landingFor({ systemId: entry.systemId ?? null, diagramId: null }, saved)
-      if (landing === null) return
-      await ctx.current().historyTo(landing.diagramId, stopsTo(landing.diagramId, saved.diagrams), null, { history: 'replace' })
+    if (target.id === ctx.current().id) {
+      // A restore that names the diagram already on screen moves only the view, as a structural
+      // step's does when the diagram that opened stayed open. One that stands in the place of the
+      // current entry still writes itself there: the browser put a stale address back with the
+      // pop, and this is what stands the survivor's own in its place.
+      if (options?.viewport !== undefined) useDiagrams.setState({ viewport: options.viewport })
+      if (options?.history === 'replace') remember({ id: target.id, trail, pick: pick ?? null, systemId: target.systemId }, true)
+      return
+    }
+    await ctx.show(target.model, target, saved, {
+      trail,
+      pick: pick ?? null,
+      ...(options?.viewport !== undefined ? { viewport: options.viewport } : {}),
+      history: options?.history ?? 'none',
+      ...(options?.stale !== undefined ? { stale: options.stale } : {}),
+    })
+  }
+
+  const showPop = async (state: unknown, stale: () => boolean): Promise<void> => {
+    await Promise.resolve()
+    if (stale()) return
+    const entry = entryOf(state)
+    if (!entry) return
+    const saved = ctx.settled()
+    const here = (id: string) => saved.diagrams.some((diagram) => diagram.id === id)
+    if (here(entry.id)) {
+      await toHistory(entry.id, entry.trail, entry.pick, { stale })
+      return
+    }
+    // What the entry names has gone, perhaps with everything beneath it. The nearest survivor on
+    // the way it names takes the person in — the diagram deleted is never brought back by the
+    // browser's own Back — and the stale address is stood in place of, never pushed again. The
+    // word about it comes after the landing, so the landing does not take it back off the screen.
+    const above = [...entry.trail].reverse().find((stop) => here(stop.diagram))
+    if (above !== undefined) {
+      const at = entry.trail.findIndex((stop) => stop.diagram === above.diagram)
+      await toHistory(above.diagram, entry.trail.slice(0, at), null, { history: 'replace', stale })
       useUi.getState().toast('info', "That diagram isn't in this browser.")
       return
     }
-    const { id, pick, history } = ask
-    // A diagram that is only adopted — its canvas never loaded — is put on screen without settling
-    // first: settling would write the empty canvas over what is kept. One that is on show already
-    // stays as it is.
-    const firstLoad = id === ctx.current().id && useDiagram.getState().model.nodes.length === 0
-    const saved = firstLoad ? ctx.read() : ctx.settled()
-    const target = saved.diagrams.find((diagram) => diagram.id === id)
-    if (!target) return
-    if (target.id === ctx.current().id && !firstLoad) return
-    if (nextAsk !== null) {
-      // The very same diagram asked for again while this one was being read: one landing answers both.
-      if (nextAsk.kind === 'open' && nextAsk.id === id) nextAsk = null
-      else return
-    }
-    await ctx.show(target.model, target, saved, { ...(pick !== null ? { pick } : {}), ...(history !== undefined ? { history } : {}) })
+    const landing = landingFor({ systemId: entry.systemId ?? null, diagramId: null }, saved)
+    if (landing === null) return
+    await toHistory(landing.diagramId, stopsTo(landing.diagramId, saved.diagrams), null, { history: 'replace', stale })
+    useUi.getState().toast('info', "That diagram isn't in this browser.")
   }
 
   return {
     open: async (id, options) => {
-      await land({ kind: 'open', id, pick: options?.pick ?? null, history: options?.history }, runAsk)
+      await coordinate(`open:${id}`, async (stale) => {
+        await Promise.resolve()
+        if (stale()) return
+        // A diagram that is only adopted — its canvas never loaded — is put on screen without settling
+        // first: settling would write the empty canvas over what is kept. One that is on show already
+        // stays as it is.
+        const firstLoad = id === ctx.current().id && useDiagram.getState().model.nodes.length === 0
+        const saved = firstLoad ? ctx.read() : ctx.settled()
+        const target = saved.diagrams.find((diagram) => diagram.id === id)
+        if (!target) return
+        if (target.id === ctx.current().id && !firstLoad) return
+        await ctx.show(target.model, target, saved, {
+          ...(options?.pick !== undefined && options.pick !== null ? { pick: options.pick } : {}),
+          ...(options?.history !== undefined ? { history: options.history } : {}),
+          stale,
+        })
+      })
     },
 
     openFrom: async (blockId, options) => {
-      // Opened once, however many clicks arrive while it is being read.
-      if (switching) return false
-      switching = true
-      try {
+      let moved = false
+      const didRun = await coordinate(`openFrom:${blockId}`, async (stale) => {
+        await Promise.resolve()
+        if (stale()) return
         const { id, name, trail } = ctx.current()
         const block = useDiagram.getState().model.nodes.find((node) => node.id === blockId)
         const saved = ctx.settled()
@@ -131,69 +174,56 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
         const standIn = isRef(block?.standIn) ? block.standIn : undefined
         const target = childOfBlock(id, blockId, saved.diagrams) ?? (standIn ? saved.diagrams.find((diagram) => diagram.id === standIn.diagram) : undefined)
         // The diagram was removed, or was never in this browser: the block opens nothing.
-        if (!target || target.id === id) return false
+        if (!target || target.id === id) return
 
         // One that is already above this diagram is gone back to, not opened again, so the way back never runs in a circle.
         const above = trail.findIndex((stop) => stop.diagram === target.id)
         if (above !== -1) {
-          await ctx.goBack(saved, above, options?.keepRecording, options?.history)
-          return true
+          moved = await ctx.goBack(saved, above, options?.keepRecording, options?.history, stale)
+          return
         }
-        await ctx.show(target.model, target, saved, {
+        moved = await ctx.show(target.model, target, saved, {
           trail: [...trail, { diagram: id, name, block: blockId }],
           // A diagram never seen is fitted anew; one seen before comes back at the view it was left at.
           whole: viewToShow(target) === null,
           ...(options?.keepRecording ? { keepRecording: true } : {}),
           ...(options?.history !== undefined ? { history: options.history } : {}),
+          stale,
         })
-        return true
-      } finally {
-        switching = false
-      }
+      })
+      return didRun && moved
     },
 
     back: async (diagram, options) => {
-      if (switching) return
-      switching = true
-      try {
+      await coordinate(`back:${diagram ?? ''}`, async (stale) => {
+        await Promise.resolve()
+        if (stale()) return
         const trail = ctx.current().trail
         const at = diagram === undefined ? trail.length - 1 : trail.findIndex((stop) => stop.diagram === diagram)
-        if (at >= 0) await ctx.goBack(ctx.settled(), at, options?.keepRecording, options?.history)
-      } finally {
-        switching = false
-      }
+        if (at >= 0) await ctx.goBack(ctx.settled(), at, options?.keepRecording, options?.history, stale)
+      })
     },
 
     /** Goes up one level, to the diagram the tree names as this one's parent; nothing at the top. */
     up: async () => {
-      await land({ kind: 'up' }, runAsk)
+      await coordinate('up', async (stale) => {
+        await Promise.resolve()
+        if (stale()) return
+        const { id } = ctx.current()
+        const saved = ctx.settled()
+        const here = saved.diagrams.find((diagram) => diagram.id === id)
+        const above = here?.parent
+        // A diagram at the top of its system has nothing above it, so up is nothing there.
+        if (here === undefined || above === undefined || above === null) return
+        const parent = saved.diagrams.find((diagram) => diagram.id === above.diagramId)
+        if (parent === undefined) return
+        // The trail is the tree's, so it is left out; the block this one hangs from is picked.
+        await ctx.show(parent.model, parent, saved, { pick: above.blockId, stale })
+      })
     },
 
     /** Shows the diagram a popstate or a structural step chose. A pop writes nothing; the caller says when a restore stands in the current entry's place. */
-    historyTo: async (id, trail, pick, options) => {
-      const saved = ctx.settled()
-      const target = saved.diagrams.find((diagram) => diagram.id === id)
-      // An entry whose diagram has been removed is skipped: the person is told, and nothing is shown twice.
-      if (!target) {
-        useUi.getState().toast('info', 'That diagram is no longer kept in this browser.')
-        return
-      }
-      if (target.id === ctx.current().id) {
-        // A restore that names the diagram already on screen moves only the view, as a structural
-        // step's does when the diagram that opened stayed open. One that stands in the place of the
-        // current entry still writes itself there: the browser put a stale address back with the
-        // pop, and this is what stands the survivor's own in its place.
-        if (options?.viewport !== undefined) useDiagrams.setState({ viewport: options.viewport })
-        if (options?.history === 'replace') remember({ id: target.id, trail, pick: pick ?? null, systemId: target.systemId }, true)
-        return
-      }
-      await ctx.show(target.model, target, saved, {
-        trail,
-        pick: pick ?? null,
-        ...(options?.viewport !== undefined ? { viewport: options.viewport } : {}),
-        history: options?.history ?? 'none',
-      })
-    },
+    historyTo: toHistory,
 
     /** Steps the browser history one entry, the same as the browser's own buttons. */
     historyStep: (forward: boolean) => {
@@ -203,7 +233,7 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
 
     /** Handles a popstate: shows the diagram and trail the history entry names. */
     historyPop: async (state: unknown) => {
-      await land({ kind: 'pop', state }, runAsk)
+      await coordinate(`pop:${++popSeq}`, (stale) => showPop(state, stale))
     },
   }
 }

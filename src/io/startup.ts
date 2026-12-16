@@ -102,22 +102,20 @@ export async function followPageLinks(address: { hash: string; search: string },
  * `here.diagram` is the id in the shared file; opening gave each diagram a new local id (`localIdOf`).
  */
 export async function landAt(here: Landing): Promise<void> {
-  // `sys` names the system the file said the diagram belongs to; opening may have put it in another
-  // system here, when the browser already held diagrams of its own. Where the link's system is kept
-  // here and is not the one on show, the visitor is taken to it first.
-  if (here.system !== undefined) {
-    const local = localSystemOf(here.system)
-    const own = keptSave().diagrams.find((one) => one.id === useDiagrams.getState().id)?.systemId
-    if (local !== undefined && local !== own) await useDiagrams.getState().openSystem(local)
-  }
-  // `d` names the diagram by its id in the shared file; opening gave each a new id (N.2b).
   const id = localIdOf(here.diagram)
   const listing = useDiagrams.getState().listing
   if (!listing.some((one) => one.id === id)) {
+    // `sys` names the system the file said the diagram belongs to; when the named diagram itself
+    // is not in the opened bundle, still take the visitor to that system without adding history.
+    if (here.system !== undefined) {
+      const local = localSystemOf(here.system)
+      const own = keptSave().diagrams.find((one) => one.id === useDiagrams.getState().id)?.systemId
+      if (local !== undefined && local !== own) await useDiagrams.getState().openSystem(local, { history: 'replace' })
+    }
     useUi.getState().toast('info', 'That diagram is not in the link that was opened.')
     return
   }
-  if (id !== useDiagrams.getState().id) await useDiagrams.getState().open(id)
+  if (id !== useDiagrams.getState().id) await useDiagrams.getState().open(id, { history: 'replace' })
   if (here.block) {
     const model = useDiagram.getState().model
     if (model.nodes.some((node) => node.id === here.block)) useUi.getState().select({ nodes: [here.block] })
