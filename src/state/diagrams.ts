@@ -1,19 +1,16 @@
 import { useMemo } from 'react'
 import { create } from 'zustand'
 import type { Viewport } from '@xyflow/react'
-import { bundleText, downloadDiagram, downloadDiagrams, fileStem, importDiagram, tellLeftOut } from '../io/importExport.ts'
+import { downloadDiagram, importDiagram, tellLeftOut } from '../io/importExport.ts'
 import type { ImportResult } from '../io/importExport.ts'
+
 import { warmDrive } from '../io/files/driveProvider.ts'
-import { fileOf, forgetFile, noteFile } from '../io/files/links.ts'
+import { fileOf, forgetFile } from '../io/files/links.ts'
 import { providerOf } from '../io/files/providers.ts'
-import type { FileProvider, FileRef, Problem, ProviderId, SaveAsOptions } from '../io/files/types.ts'
-import { endShare, fetchShare, fetchTeamShare, linkTo, newShareId, newShareWord, sendShare, whyNot } from '../io/share.ts'
-import { firebaseAuth } from '../io/firebaseAuth.ts'
-import type { Refusal, SharedLink } from '../io/share.ts'
-import { seal, unseal } from '../io/shareCrypto.ts'
-import { SHARE_MAX_BYTES } from '../io/shareProtocol.ts'
-import { forgetShare, mark, noteShare, shareOf } from '../io/shareRecords.ts'
-import type { ShareRecord } from '../io/shareRecords.ts'
+import type { FileRef, ProviderId, SaveAsOptions } from '../io/files/types.ts'
+import type { SharedLink } from '../io/share.ts'
+import type { Refusal } from '../io/share.ts'
+import { forgetShare } from '../io/shareRecords.ts'
 import {
   duplicated,
   linkedDiagrams,
@@ -22,7 +19,6 @@ import {
   newSystem,
   storedDiagram,
   summariesOf,
-  systemsCovering,
   uniqueDiagramName,
   unlinked,
   UNTITLED_SYSTEM,
@@ -37,17 +33,41 @@ import type { DiagramSummary, Saved, StorageLike, StoredDiagram, SystemRecord } 
 import type { Stop } from '../io/storage.ts'
 import { describeLeftOut } from '../packs/registry.ts'
 import { detailStart, extract } from '../model/detail.ts'
-import { beginBrowserMove, entryOf, remember } from './navHistory.ts'
+import { remember } from './navHistory.ts'
 import { playMove } from './navMove.ts'
-import { isRef, isStandIn, originalOf, standInRef, followingAll } from '../model/standIn.ts'
+import { isStandIn, originalOf, standInRef, followingAll } from '../model/standIn.ts'
 import { retainDiagramMarks } from '../model/flows.ts'
 import { emptyModel } from '../model/defaults.ts'
 import type { Model } from '../model/types.ts'
 import { useDiagram } from './store.ts'
 import { tellOverlapping } from './overlaps.ts'
-import { setOrigin } from './teamLinks.ts'
 import { keptUndo } from './undoKeeper.ts'
+import { navActions } from './diagramNav.ts'
+import { shareActions } from './diagramShare.ts'
+import { fileActions } from './diagramFiles.ts'
 import { useUi } from './ui.ts'
+
+/** A read of diagram text that opened: the main model, and every one its blocks open. */
+export type ImportOk = Extract<ImportResult, { ok: true }>
+
+/**
+ * What the store's action groups share: the reads and writes of the kept diagrams, and the putting of a
+ * diagram on screen. The groups (diagramNav, diagramShare, diagramFiles) hold the actions of one concern
+ * each; this store owns the shared machinery and the rest of the public API.
+ */
+export type DiagramsContext = {
+  current(): DiagramsState
+  read(): Saved
+  storage(): StorageLike
+  settled(): Saved
+  write(saved: Saved): void
+  show(model: Model, diagram: StoredDiagram, saved: Saved, arrival?: Arrival): Promise<void>
+  goBack(saved: Saved, at: number, keepRecording?: boolean): Promise<void>
+  followedDiagrams(diagrams: readonly StoredDiagram[]): StoredDiagram[]
+  importText(text: string, source: string): Promise<string | null>
+  importMany(result: ImportOk, filename: string, from?: string): Promise<string>
+  tellOpened(source: string, opened: string, result: ImportOk): void
+}
 
 /*
  * The diagrams kept in this browser, which one is open, and how it was reached. The open one's
@@ -73,7 +93,7 @@ export type ShareOutcome = { ok: true; link: string; expiresAt: string; /** Whet
 export type StopOutcome = { ok: true } | { ok: false; reason: Refusal }
 
 /** How a diagram is put on screen when it is opened or gone back to. */
-type Arrival = {
+export type Arrival = {
   /** The diagrams above it. None when it was opened from the list of diagrams. */
   trail?: Stop[]
   /** Shown whole, as one arrived at through a block is, rather than where its view was left. */
@@ -400,13 +420,6 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
 
 export function createDiagramsState(): DiagramsState {
   const current = () => useDiagrams.getState()
-  // Whether a diagram is being put on screen now, by a marker or by going back. The storage is read in that time, and
-  // a second click on the same marker would otherwise be taken as opening it once more.
-  let switching = false
-  // Whether a linked file is being written now, and whether another Ctrl+S arrived in the meantime.
-  let saving = false
-  let again = false
-  let againForce = false
 
   // Every lasting change saves what is on screen first, so the diagram being left is kept whole.
   // Should that save not have reached the storage yet (it can only start once the app is up),
@@ -518,19 +531,6 @@ export function createDiagramsState(): DiagramsState {
     await show(target.model, target, saved, { trail: trail.slice(0, at), pick: stop.block, ...(keepRecording ? { keepRecording: true } : {}) })
   }
 
-  // What a downloaded file holds, each diagram with its name: the open diagram, and every diagram its blocks open.
-  // A share is put on the service as this, and sealed as it is.
-  const sharedText = (): string => {
-    const saved = settled()
-    const linked = linkedDiagrams(saved, current().id)
-    const followed = followedDiagrams(linked)
-    return JSON.stringify({
-      version: 2,
-      systems: systemsCovering(followed, Object.values(saved.systems)),
-      diagrams: followed.map(({ id, name, systemId, parent, model }) => ({ id, name, systemId, parent, model })),
-    })
-  }
-
   /** The same diagrams, with every stand-in and cross-diagram step brought up to date against the others in the set. */
   function followedDiagrams(diagrams: readonly StoredDiagram[]): StoredDiagram[] {
     const around = (id: string) => diagrams.find((own) => own.id === id)?.model
@@ -619,73 +619,7 @@ export function createDiagramsState(): DiagramsState {
     return current().id
   }
 
-  function tellProblem(problem: Problem, provider: Pick<FileProvider, 'id' | 'label'>, doing: 'open' | 'save', ref?: FileRef): void {
-    const { id, label } = provider
-    if (problem === 'cancelled') return
-    if (doing === 'open') {
-      if (problem === 'gone' || problem === 'notFound') {
-        useUi.getState().toast('error', `That file is no longer on ${label}, or could not be found with the account signed in.`)
-        return
-      }
-      if (problem === 'denied') {
-        const message =
-          id === 'drive'
-            ? `${label} did not allow it, or its sign-in window was blocked. Allow pop-ups for this page and open again. Nothing was opened.`
-            : `${label} did not allow it. Nothing was opened.`
-        useUi.getState().toast('error', message)
-        return
-      }
-      if (problem === 'folder') {
-        useUi.getState().toast('error', 'That is a folder, not a diagram file. Open a .json diagram file instead. Nothing was opened.')
-        return
-      }
-      if (problem === 'forbidden') {
-        const message =
-          id === 'drive'
-            ? `${label} does not let this account open that file. Nothing was opened.`
-            : `${label} did not allow it. Nothing was opened.`
-        useUi.getState().toast('error', message)
-        return
-      }
-      useUi.getState().toast('error', `${label} could not be reached. The diagram is still kept in this browser.`)
-      return
-    }
-    const target = ref ? `"${ref.name}"` : 'That file'
-    if (problem === 'conflict' && ref) {
-      useUi.getState().toast('error', `"${ref.name}" was changed on ${label} after it was opened here.`, {
-        detail: 'Choose "Save to…" to keep both.',
-        action: { label: 'Save over it', run: () => void current().save(true) },
-      })
-      return
-    }
-    if (problem === 'gone') {
-      useUi.getState().toast('error', `${target} is no longer on ${label}, or this browser lost its way to it. Choose "Save to…" to keep the diagram there again.`)
-      return
-    }
-    if (problem === 'notFound') {
-      useUi.getState().toast('error', `${target} could not be found on ${label} with the account signed in. Sign in with the account that has it, or choose "Save to ${label}…" to keep a new copy there.`)
-      return
-    }
-    if (problem === 'denied') {
-      const message =
-        id === 'drive'
-          ? `${label} did not allow it, or its sign-in window was blocked. Allow pop-ups for this page and save again. The diagram is still kept in this browser.`
-          : `${label} did not allow it. Nothing was saved there, and the diagram is still kept in this browser.`
-      useUi.getState().toast('error', message)
-      return
-    }
-    if (problem === 'forbidden') {
-      const message =
-        id === 'drive'
-          ? ref
-            ? `"${ref.name}" on ${label} cannot be changed by this account. Choose "Save to ${label}…" to keep a copy of your own. The diagram is still kept in this browser.`
-            : `${label} does not let this account save there. Choose a folder you can edit, or save to My Drive instead. The diagram is still kept in this browser.`
-          : `${label} did not allow it. Nothing was saved there, and the diagram is still kept in this browser.`
-      useUi.getState().toast('error', message)
-      return
-    }
-    useUi.getState().toast('error', `${label} could not be reached. The diagram is still kept in this browser.`)
-  }
+  const ctx: DiagramsContext = { current, read, storage, settled, write, show, goBack, followedDiagrams, importText, importMany, tellOpened }
 
   return {
     id: '',
@@ -694,7 +628,6 @@ export function createDiagramsState(): DiagramsState {
     listing: [],
     trail: [],
     missingOriginals: [],
-    file: null,
     flush: () => undefined,
 
     adopt: (start) => {
@@ -736,17 +669,7 @@ export function createDiagramsState(): DiagramsState {
       useDiagrams.setState({ listing: summariesOf(next) })
     },
 
-    open: async (id) => {
-      // A diagram that is only adopted — its canvas never loaded — is put on screen without settling
-      // first: settling would write the empty canvas over what is kept. One that is on show already
-      // stays as it is.
-      const firstLoad = id === current().id && useDiagram.getState().model.nodes.length === 0
-      const saved = firstLoad ? read() : settled()
-      const target = saved.diagrams.find((diagram) => diagram.id === id)
-      if (!target) return
-      if (target.id === current().id && !firstLoad) return
-      await show(target.model, target, saved)
-    },
+    ...navActions(ctx),
 
     openSystem: async (systemId) => {
       const system = systemsKept().systems[systemId]
@@ -769,81 +692,6 @@ export function createDiagramsState(): DiagramsState {
       const parent = saved.diagrams.find((diagram) => diagram.id === above.diagramId)
       if (parent === undefined) return
       await show(parent.model, parent, saved, { pick: above.blockId })
-    },
-
-    openFrom: async (blockId, options) => {
-      // Opened once, however many clicks arrive while it is being read.
-      if (switching) return false
-      switching = true
-      try {
-        const { id, name, trail } = current()
-        const block = useDiagram.getState().model.nodes.find((node) => node.id === blockId)
-        const saved = settled()
-        // The diagram a block opens is the one that is the inside of it. A stand-in opens the diagram it stands for.
-        const standIn = isRef(block?.standIn) ? block.standIn : undefined
-        const target = childOfBlock(id, blockId, saved.diagrams) ?? (standIn ? saved.diagrams.find((diagram) => diagram.id === standIn.diagram) : undefined)
-        // The diagram was removed, or was never in this browser: the block opens nothing.
-        if (!target || target.id === id) return false
-
-        // One that is already above this diagram is gone back to, not opened again, so the way back never runs in a circle.
-        const above = trail.findIndex((stop) => stop.diagram === target.id)
-        if (above !== -1) {
-          await goBack(saved, above, options?.keepRecording)
-          return true
-        }
-        await show(target.model, target, saved, {
-          trail: [...trail, { diagram: id, name, block: blockId }],
-          whole: true,
-          ...(options?.keepRecording ? { keepRecording: true } : {}),
-        })
-        return true
-      } finally {
-        switching = false
-      }
-    },
-
-    back: async (diagram, options) => {
-      if (switching) return
-      switching = true
-      try {
-        const trail = current().trail
-        const at = diagram === undefined ? trail.length - 1 : trail.findIndex((stop) => stop.diagram === diagram)
-        if (at >= 0) await goBack(settled(), at, options?.keepRecording)
-      } finally {
-        switching = false
-      }
-    },
-
-    /** The way up one level, to the diagram this one was opened from. Nothing when it is the top. */
-    up: async () => {
-      await current().back()
-    },
-
-    /** Shows a diagram as the browser's Back or Forward chose it: not written to the history again. */
-    historyTo: async (id, trail, pick) => {
-      const saved = settled()
-      const target = saved.diagrams.find((diagram) => diagram.id === id)
-      // An entry whose diagram has been removed is skipped: the person is told, and nothing is shown twice.
-      if (!target) {
-        useUi.getState().toast('info', 'That diagram is no longer kept in this browser.')
-        return
-      }
-      if (target.id === current().id) return
-      beginBrowserMove()
-      await show(target.model, target, saved, { trail, pick: pick ?? null })
-    },
-
-    /** Asks the browser to go back or forward one diagram, the same as its own buttons. */
-    historyStep: (forward: boolean) => {
-      if (forward) history.forward()
-      else history.back()
-    },
-
-    /** Reads a popstate from the browser's Back or Forward and shows the diagram it names. */
-    historyPop: async (state: unknown) => {
-      const entry = entryOf(state)
-      if (!entry) return
-      await current().historyTo(entry.id, entry.trail, entry.pick)
     },
 
     create: async (name, samePacks = false) => {
@@ -1036,6 +884,8 @@ export function createDiagramsState(): DiagramsState {
       useDiagrams.setState({ listing: summariesOf(next) })
     },
 
+    ...shareActions(ctx),
+
     importModel: async (model, name) => {
       // A model that comes in alone becomes a system of its own, so nothing is ever kept outside one (the change, systems).
       const made = newSystem(settled(), model.packs, name)
@@ -1076,6 +926,8 @@ export function createDiagramsState(): DiagramsState {
       await show(main.model, main, saved)
     },
 
+    ...fileActions(ctx),
+
     importFile: async (file) => {
       let text: string
       try {
@@ -1087,218 +939,7 @@ export function createDiagramsState(): DiagramsState {
       return (await importText(text, file.name)) !== null
     },
 
-    saveAs: () => {
-      const saved = settled()
-      const linked = linkedDiagrams(saved, current().id)
-      downloadDiagrams(followedDiagrams(linked), current().name, systemsCovering(linked, Object.values(saved.systems)))
-    },
-
-    openRemote: async (providerId) => {
-      const provider = providerOf(providerId)
-      if (!provider) return false
-      const opened = await provider.open()
-      if (!opened.ok) {
-        tellProblem(opened.problem, provider, 'open')
-        return false
-      }
-      const mainId = await importText(opened.text, opened.ref.name)
-      if (mainId === null) return false
-      noteFile(mainId, opened.ref, storage())
-      if (current().id === mainId) useDiagrams.setState({ file: opened.ref })
-      return true
-    },
-
-    saveRemoteAs: async (providerId, options) => {
-      const provider = providerOf(providerId)
-      if (!provider) return false
-      const { id, name } = current()
-      const saved = settled()
-      const linked = linkedDiagrams(saved, id)
-      const text = bundleText(followedDiagrams(linked), systemsCovering(linked, Object.values(saved.systems)))
-      const suggested = options?.filename?.trim() || fileStem(name)
-      const saveOptions: SaveAsOptions = {}
-      if (options?.pickFolder !== undefined) saveOptions.pickFolder = options.pickFolder
-      if (options?.newFolder?.trim()) saveOptions.newFolder = options.newFolder.trim()
-      const written =
-        Object.keys(saveOptions).length > 0 ? await provider.saveAs(suggested, text, saveOptions) : await provider.saveAs(suggested, text)
-      if (!written.ok) {
-        tellProblem(written.problem, provider, 'save')
-        return false
-      }
-      noteFile(id, written.ref, storage())
-      if (current().id === id) useDiagrams.setState({ file: written.ref })
-      useUi.getState().toast('success', `Saved to "${written.ref.name}" on ${provider.label}.`)
-      return true
-    },
-
-    save: async (force = false) => {
-      if (saving) {
-        again = true
-        againForce = againForce || force
-        return false
-      }
-      saving = true
-      let nextForce = force
-      try {
-        while (true) {
-          const { id } = current()
-          const saved = settled()
-          const linked = linkedFileFor(saved, id, storage())
-          if (!linked) {
-            current().saveAs()
-            return true
-          }
-          const provider = providerOf(linked.ref.provider)
-          if (!provider || !provider.available()) {
-            const label = provider?.label ?? (linked.ref.provider === 'drive' ? 'Google Drive' : 'this computer')
-            current().saveAs()
-            useUi.getState().toast('info', `${label} is not set up on this page, so the diagram was downloaded instead.`)
-            return true
-          }
-          const ownerLinked = linkedDiagrams(saved, linked.owner)
-          const text = bundleText(followedDiagrams(ownerLinked), systemsCovering(ownerLinked, Object.values(saved.systems)))
-          const written = await provider.save(linked.ref, text, nextForce)
-          if (!written.ok) {
-            if (written.problem === 'gone') {
-              forgetFile(linked.owner, storage())
-              if (current().id === id) useDiagrams.setState({ file: null })
-            }
-            tellProblem(written.problem, provider, 'save', linked.ref)
-            return false
-          }
-          noteFile(linked.owner, written.ref, storage())
-          if (current().id === id) useDiagrams.setState({ file: written.ref })
-          if (again) {
-            again = false
-            nextForce = againForce
-            againForce = false
-            continue
-          }
-          useUi.getState().toast('success', `Saved to "${written.ref.name}" on ${provider.label}.`)
-          return true
-        }
-      } finally {
-        saving = false
-        again = false
-        againForce = false
-      }
-    },
-
-    toShare: () => {
-      const text = sharedText()
-      return { of: mark(text), size: new TextEncoder().encode(text).byteLength }
-    },
-
-    share: async (proof, page) => {
-      const { id } = current()
-      const text = sharedText()
-      const plain = new TextEncoder().encode(text)
-      // Said here, with the reason, rather than by the service after sending half a megabyte for nothing.
-      if (plain.byteLength > SHARE_MAX_BYTES) return { ok: false, reason: 'size' }
-      // A diagram that was shared before keeps its share, and so its link.
-      const had = shareOf(id, storage())
-      const name = had?.id ?? newShareId()
-      const word = had?.word ?? newShareWord()
-      const sealed = await seal(plain, had?.key)
-      const sent = await sendShare({ id: name, bytes: sealed.bytes, word }, proof)
-      if (!sent.ok) return sent
-
-      const record: ShareRecord = { id: name, key: sealed.key, word, expiresAt: sent.value.expiresAt, of: mark(text) }
-      return { ok: true, link: linkTo(page, record), expiresAt: record.expiresAt, remembered: noteShare(id, record, storage()) }
-    },
-
-    stopSharing: async () => {
-      const { id } = current()
-      const had = shareOf(id, storage())
-      if (!had) return { ok: true }
-      const ended = await endShare(had.id, had.word)
-      if (!ended.ok) return ended
-      forgetShare(id, storage())
-      return { ok: true }
-    },
-
     // The same packing as an anonymous link: one or more diagrams in a bundle with their ids, so deep links always find the main diagram.
-    toTeamJson: () => sharedText(),
-
-    openShared: async (link, clear) => {
-      // Each is said here, where the person is waiting for a diagram: nothing else can say why none came.
-      if (link.key === null) {
-        const token = await firebaseAuth().idToken()
-        if (!token) {
-          // The link stays in the address: sign in, then the same open is tried again.
-          useUi.getState().toast('error', 'Sign in to open this team link.', {
-            stays: true,
-            action: {
-              label: 'Sign in',
-              run: () => {
-                void firebaseAuth().signInWithGoogle().then(async (who) => {
-                  if (!who) return
-                  await useDiagrams.getState().openShared(link, clear)
-                })
-              },
-            },
-          })
-          return
-        }
-        const fetched = await fetchTeamShare(link.id, token)
-        if (!fetched.ok) {
-          useUi.getState().toast(
-            'error',
-            fetched.reason === 'word'
-              ? 'Your sign-in is too old for this team link. Sign in again to open it.'
-              : whyNot(fetched.reason, 'open'),
-          )
-          return
-        }
-        const result = await importDiagram(JSON.stringify(fetched.value.diagram))
-        if (!result.ok) {
-          useUi.getState().toast('error', 'What was shared is not a diagram this app can open. Nothing was changed.', { detail: result.errors.slice(0, 4).join('\n') })
-          return
-        }
-        const title = result.name || UNTITLED_DIAGRAM
-        tellOpened(title, await importMany(result, title, ' from a shared link'), result)
-        // A copy from a team link remembers where it came from, and how far it had come, so a later publish can be told
-        // apart from what this browser has.
-        setOrigin(current().id, { share: link.id, version: fetched.value.version ?? 1 }, storage())
-        clear()
-        return
-      }
-      const fetched = await fetchShare(link.id)
-      if (!fetched.ok) {
-        useUi.getState().toast('error', whyNot(fetched.reason, 'open'))
-        return
-      }
-      const opened = await unseal(fetched.value, link.key)
-      if (!opened.ok) {
-        useUi.getState().toast('error', 'The link is not whole: its key does not open what was shared. Ask for the link again.')
-        return
-      }
-      const result = await importDiagram(new TextDecoder().decode(opened.plain))
-      if (!result.ok) {
-        useUi.getState().toast('error', 'What was shared is not a diagram this app can open. Nothing was changed.', { detail: result.errors.slice(0, 4).join('\n') })
-        return
-      }
-      // What was shared names its diagram. What does not is opened as "Untitled diagram", as an empty app is.
-      const title = result.name || UNTITLED_DIAGRAM
-      tellOpened(title, await importMany(result, title, ' from a shared link'), result)
-      clear()
-    },
-
-    openTeamVersion: async (share, n, text) => {
-      const result = await importDiagram(text)
-      if (!result.ok) {
-        useUi.getState().toast('error', 'That version is not a diagram this app can open. Nothing was changed.', { detail: result.errors.slice(0, 4).join('\n') })
-        return false
-      }
-      // The copy takes the version's name beside what it holds, so it is not mistaken for the diagram it was opened from.
-      // A version that carries no name of its own (a link of one diagram has none) is named after the copy it stands beside.
-      const title = result.name || current().name || UNTITLED_DIAGRAM
-      const named = `${title} (version ${n})`
-      tellOpened(named, await importMany({ ...result, name: named }, named, ' from a shared link'), result)
-      // A version opened is a copy too: it remembers how far it had come, so its own bar stays quiet until a newer publish.
-      setOrigin(current().id, { share, version: n }, storage())
-      return true
-    },
   }
 }
 
