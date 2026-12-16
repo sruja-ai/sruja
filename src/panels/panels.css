@@ -3522,3 +3522,39 @@ select.text-input {
   flex: none;
   color: var(--ink-400);
 }
+
+/* ---------- The one place for packs, and the links to it ---------- */
+
+/* The foot of the blocks panel: the packs this diagram runs with, and the way to their switches. */
+.palette__packs {
+  margin-top: auto;
+  padding: var(--space-10) var(--space-12);
+  border-top: 1px solid var(--line);
+  font-size: var(--text-xs);
+  color: var(--ink-500);
+}
+
+/* The head of the review: the packs that ask, and the same way. */
+.review__packs {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-xs);
+  color: var(--ink-500);
+}
+
+/* The counts at the foot of the review, folded like the form's sections. */
+.review__stats {
+  margin-top: var(--space-12);
+  padding-top: var(--space-8);
+  border-top: 1px solid var(--line);
+}
+
+.review__stats .button {
+  margin-top: var(--space-8);
+}
+
+/* The diagram's own page says its one line, quietly, where the old empty state stood. */
+.empty-state__line {
+  margin: 0 0 var(--space-10);
+  font-size: var(--text-s);
+  color: var(--ink-500);
+}

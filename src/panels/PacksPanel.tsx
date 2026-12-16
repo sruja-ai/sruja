@@ -1,26 +1,24 @@
 import { CircleExclamationPoint, Package, Sparkles } from 'lucide-react'
 import { useReactFlow } from '@xyflow/react'
 import { useEffect, useState } from 'react'
+import { openSample } from '../canvas/focus.ts'
+import { core } from '../packs/core/manifest.ts'
 import type { BundledPack, LeftOut } from '../packs/registry.ts'
 import { describeLeftOut, packRegistry } from '../packs/registry.ts'
-import { core } from '../packs/core/manifest.ts'
-import { openSample } from '../canvas/focus.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { Switch } from './fields.tsx'
-import { Popover } from './Popover.tsx'
-import { usePopover } from './popover.ts'
 
-/** What a diagram with no rule choices of its own is read against. Kept outside the component: a fresh array in the
-   selector would differ from the last on every store call, and the menu would re-render forever. */
+/*
+ * The packs this diagram runs with: the switches, each pack's sample, and the questions a pack brings
+ * that can be turned off. The diagram's own page holds them (the packs left the top bar), and both
+ * the blocks panel's foot and the review's head are links here.
+ */
+
+/** What the model holds where no rule has been switched off: none. */
 const NO_RULES: readonly string[] = []
 
-/**
- * The menu of packs: what each one adds, and a switch that turns it on or off for this diagram.
- * Core is always on. The bundled packs are loaded the first time the menu opens.
- */
-export function PacksMenu() {
-  const popover = usePopover()
+export function PacksPanel() {
   const flow = useReactFlow()
   const listed = useDiagram((state) => state.model.packs)
   const activePacks = useDiagram((state) => state.packs)
@@ -30,12 +28,11 @@ export function PacksMenu() {
   const [unavailable, setUnavailable] = useState<LeftOut[]>([])
 
   useEffect(() => {
-    if (!popover.open) return
     void packRegistry.list().then((packs) => {
       setBundled(packs)
       setUnavailable(packRegistry.activeFor(listed).leftOut)
     })
-  }, [popover.open, listed])
+  }, [listed])
 
   const toggle = async (id: string, on: boolean) => {
     const result = await useDiagram.getState().setPackActive(id, on)
@@ -43,13 +40,12 @@ export function PacksMenu() {
   }
 
   return (
-    <Popover popover={popover} label="Packs" icon={<Package size={16} />} wide>
-      <h2 className="popover__title">Packs</h2>
-      <p className="popover__text">
-        A pack adds blocks, properties and questions. What you switch on is saved with the diagram, so whoever opens it is asked the same things.
+    <section className="packs-panel" aria-label="Packs">
+      <p className="share__note">
+        <Package size={14} aria-hidden="true" /> A pack adds blocks, properties and questions. What you switch on is saved with the diagram, so whoever opens it is asked the same things.
       </p>
 
-      {!bundled && <p className="popover__text">Loading packs…</p>}
+      {!bundled && <p className="share__note">Loading packs…</p>}
       {bundled && (
         <ul className="packs">
           {bundled.map((entry) => (
@@ -66,10 +62,7 @@ export function PacksMenu() {
                     key={example.id}
                     type="button"
                     className="pack__sample"
-                    onClick={() => {
-                      openSample({ ...example, packId: entry.id, packName: entry.pack?.name ?? entry.id }, flow)
-                      popover.close()
-                    }}
+                    onClick={() => openSample({ ...example, packId: entry.id, packName: entry.pack?.name ?? entry.id }, flow)}
                   >
                     <Sparkles size={14} aria-hidden="true" />
                     Open the sample: {example.name}
@@ -128,9 +121,9 @@ export function PacksMenu() {
         </div>
       )}
 
-      <p className="popover__foot">
+      <p className="share__note">
         <span className="pack__legend">Core is always on.</span> Packs are part of the build and are added by pull request.
       </p>
-    </Popover>
+    </section>
   )
 }

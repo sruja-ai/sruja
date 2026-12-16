@@ -4,13 +4,7 @@ import { useReactFlow } from '@xyflow/react'
 import { challengeSample } from '../challenges/open.ts'
 import { openSample } from '../canvas/focus.ts'
 import { availableProviders, providerOf } from '../io/files/providers.ts'
-import { loadSaved } from '../io/storage.ts'
-import type { StoredDiagram } from '../io/storage.ts'
-import type { Model } from '../model/types.ts'
-import type { PackManifest } from '../packs/types.ts'
-import { packRegistry } from '../packs/registry.ts'
 import { useDiagrams } from '../state/diagrams.ts'
-import { downloadReviewStats, reviewStatsOf } from '../state/reviewStats.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import type { MorePage } from '../state/ui.ts'
@@ -21,7 +15,7 @@ import { carryOut, moreItems } from './more.ts'
 import { usePopover } from './popover.ts'
 
 /** What each page is called for someone who cannot see it. The rows are the sheet itself; the others are what they hold. */
-const PAGE_NAMES = { main: 'More', challenges: 'Challenges', shortcuts: 'Keyboard shortcuts', stats: 'Review stats' } satisfies Record<MorePage, string>
+const PAGE_NAMES = { main: 'More', challenges: 'Challenges', shortcuts: 'Keyboard shortcuts' } satisfies Record<MorePage, string>
 
 /**
  * The sheet under the top bar's More button: everything that was taken off the bar so that the bar stays quiet.
@@ -57,60 +51,7 @@ export function MoreMenu() {
         </>
       )}
       {page === 'shortcuts' && <HelpSheet />}
-      {page === 'stats' && (
-        <>
-          <button type="button" className="more__back" onClick={() => setPage('main')}>
-            <ArrowLeft size={14} aria-hidden="true" />
-            Back to more
-          </button>
-          <h2 className="popover__title">Review stats</h2>
-          <p className="popover__text">
-            What the review asked of every diagram kept in this browser, and what became of it: put aside, or settled by a change. The counts are
-            made here and sent nowhere; the file is yours to send by hand.
-          </p>
-          <ReviewStatsTable diagrams={loadSaved().saved?.diagrams ?? []} packsOf={packsOf} />
-          <button type="button" className="button" onClick={() => downloadReviewStats(loadSaved().saved?.diagrams ?? [], packsOf)}>
-            Download the counts as a JSON file
-          </button>
-        </>
-      )}
     </Popover>
-  )
-}
-
-/** How each diagram kept here is asked its questions: with the packs it runs with. */
-const packsOf = (model: Model) => packRegistry.activeFor(model.packs).packs
-
-/** The counts, one row per diagram kept here, and all of them together. */
-export function ReviewStatsTable({ diagrams, packsOf }: { diagrams: readonly StoredDiagram[]; packsOf: (model: Model) => readonly PackManifest[] }) {
-  const said = reviewStatsOf(diagrams, packsOf)
-  return (
-    <table className="stats">
-      <thead>
-        <tr>
-          <th scope="col">Diagram</th>
-          <th scope="col">Asked</th>
-          <th scope="col">Put aside</th>
-          <th scope="col">Resolved by a change</th>
-        </tr>
-      </thead>
-      <tbody>
-        {said.diagrams.map((row) => (
-          <tr key={row.id}>
-            <td>{row.name}</td>
-            <td>{row.raised}</td>
-            <td>{row.putAside}</td>
-            <td>{row.resolved}</td>
-          </tr>
-        ))}
-        <tr className="stats__totals">
-          <td>In all</td>
-          <td>{said.totals.raised}</td>
-          <td>{said.totals.putAside}</td>
-          <td>{said.totals.resolved}</td>
-        </tr>
-      </tbody>
-    </table>
   )
 }
 

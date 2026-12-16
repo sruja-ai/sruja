@@ -3,7 +3,7 @@ import type { Point } from '../model/ops.ts'
 import type { Step } from '../model/types.ts'
 import type { Policy } from '../io/policy.ts'
 
-type Tab = 'properties' | 'review' | 'challenge' | 'layers' | 'flows'
+type Tab = 'review' | 'properties' | 'challenge' | 'flows'
 /** How the app looks. "system" follows the setting of the computer. */
 export type Theme = 'system' | 'light' | 'dark' | 'projector'
 export type ResolvedTheme = Exclude<Theme, 'system'>
@@ -13,7 +13,7 @@ type Tone = 'info' | 'success' | 'error'
 export type Tool = 'select' | 'hand' | 'connect' | 'box'
 
 /** A page of the sheet under the top bar's More button: its rows, the challenges, or every shortcut. */
-export type MorePage = 'main' | 'challenges' | 'shortcuts' | 'stats'
+export type MorePage = 'main' | 'challenges' | 'shortcuts'
 
 /** A menu opened with a right click: where on the screen, and on what. */
 export type ContextMenu = { x: number; y: number; target: 'node' | 'edge' | 'pane' }

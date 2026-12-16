@@ -66,7 +66,7 @@ describe('the top bar', () => {
     const bar = barButtons(renderToStaticMarkup(<Toolbar />))
 
     expect(bar.length).toBeLessThanOrEqual(7)
-    expect(bar).toEqual(['Library — Orders system example', 'Undo', 'Redo', 'Packs', 'Present a scenario', 'Review panel', 'More'])
+    expect(bar).toEqual(['Library — Orders system example', 'Undo', 'Redo', 'Present a scenario', 'Review panel', 'More'])
   })
 
   it('opens the Library from the name, and says so', () => {
@@ -87,7 +87,7 @@ describe('the top bar', () => {
   it('has no Present button when there is nothing to play', async () => {
     await useDiagram.getState().open(model())
 
-    expect(barButtons(renderToStaticMarkup(<Toolbar />))).toEqual(['Library — Orders system example', 'Undo', 'Redo', 'Packs', 'Review panel', 'More'])
+    expect(barButtons(renderToStaticMarkup(<Toolbar />))).toEqual(['Library — Orders system example', 'Undo', 'Redo', 'Review panel', 'More'])
   })
 
   // The panel can start put away, in a window too narrow for both beside the canvas, so its button is the way to it.
@@ -119,12 +119,12 @@ describe('the top bar', () => {
     expect(rowLabels(renderToStaticMarkup(<Toolbar />))).not.toContain('Share')
   })
 
-  it('offers Share on the bar when the page can share, between Packs and Present', () => {
+  it('offers Share on the bar when the page can share, between Redo and Present', () => {
     shareServiceIs('https://share.example')
 
     const bar = barButtons(renderToStaticMarkup(<Toolbar />))
 
-    expect(bar.indexOf('Share')).toBe(bar.indexOf('Packs') + 1)
+    expect(bar.indexOf('Share')).toBe(bar.indexOf('Redo') + 1)
     expect(bar.indexOf('Share')).toBe(bar.indexOf('Present a scenario') - 1)
   })
 

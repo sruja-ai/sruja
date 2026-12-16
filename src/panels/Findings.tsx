@@ -10,6 +10,11 @@ import { findingKey } from '../rules/types.ts'
 import type { Comment } from '../model/types.ts'
 import type { Finding, Severity } from '../rules/types.ts'
 import { severityLabel } from '../rules/severity.ts'
+import { loadSaved } from '../io/storage.ts'
+import type { StoredDiagram } from '../io/storage.ts'
+import type { PackManifest } from '../packs/types.ts'
+import { packRegistry } from '../packs/registry.ts'
+import { downloadReviewStats, reviewStatsOf } from '../state/reviewStats.ts'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { downloadDesignNotes } from '../io/designNotes.ts'
@@ -111,6 +116,21 @@ export function Findings() {
             <SeverityCount severity="info" count={counts.info} />
           </p>
         )}
+        {/* The packs that ask, and the one place their switches live: the diagram's own page, at the packs. */}
+        <p className="review__packs">
+          {open.length > 0 && <>Questions from {packs.map((pack) => pack.name).join(', ')} · </>}
+          <button
+            type="button"
+            className="link-button"
+            onClick={() => {
+              const ui = useUi.getState()
+              ui.select({ nodes: [], edges: [] })
+              ui.setTab('properties')
+            }}
+          >
+            change packs
+          </button>
+        </p>
         {/* What someone takes to the design meeting: the questions, what was set aside and why, and what the
             review leaves to the room. It is offered here, where the questions it carries are. */}
         <button
@@ -206,7 +226,69 @@ export function Findings() {
       )}
 
       <ReviewLimits />
+      <ReviewStats />
     </div>
+  )
+}
+
+/** How each diagram kept here is asked its questions: with the packs it runs with. */
+const packsOf = (model: Model) => packRegistry.activeFor(model.packs).packs
+
+/**
+ * What the review has asked, counted: one row per diagram kept in this browser, and all of them
+ * together. The counts are made here and sent nowhere; the file is the person's to send by hand.
+ */
+function ReviewStats() {
+  const [open, setOpen] = useState(false)
+  const diagrams = loadSaved().saved?.diagrams ?? []
+
+  return (
+    <section className="review__stats">
+      <button type="button" className="form-section__fold" aria-expanded={open} onClick={() => setOpen((shown) => !shown)}>
+        What the review has asked, counted
+      </button>
+      {open && (
+        <>
+          <ReviewStatsTable diagrams={diagrams} packsOf={packsOf} />
+          <button type="button" className="button" onClick={() => downloadReviewStats(diagrams, packsOf)}>
+            Download the counts as a JSON file
+          </button>
+        </>
+      )}
+    </section>
+  )
+}
+
+/** The counts, one row per diagram kept here, and all of them together. */
+export function ReviewStatsTable({ diagrams, packsOf }: { diagrams: readonly StoredDiagram[]; packsOf: (model: Model) => readonly PackManifest[] }) {
+  const said = reviewStatsOf(diagrams, packsOf)
+  return (
+    <table className="stats">
+      <thead>
+        <tr>
+          <th scope="col">Diagram</th>
+          <th scope="col">Asked</th>
+          <th scope="col">Put aside</th>
+          <th scope="col">Resolved by a change</th>
+        </tr>
+      </thead>
+      <tbody>
+        {said.diagrams.map((row) => (
+          <tr key={row.id}>
+            <td>{row.name}</td>
+            <td>{row.raised}</td>
+            <td>{row.putAside}</td>
+            <td>{row.resolved}</td>
+          </tr>
+        ))}
+        <tr className="stats__totals">
+          <td>In all</td>
+          <td>{said.totals.raised}</td>
+          <td>{said.totals.putAside}</td>
+          <td>{said.totals.resolved}</td>
+        </tr>
+      </tbody>
+    </table>
   )
 }
 

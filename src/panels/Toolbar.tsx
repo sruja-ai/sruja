@@ -22,7 +22,6 @@ import { whereItLives } from './whereItLives.ts'
 import { openVersionAt } from './VersionBar.tsx'
 import { IconButton } from './IconButton.tsx'
 import { MoreMenu } from './MoreMenu.tsx'
-import { PacksMenu } from './PacksMenu.tsx'
 
 /**
  * The bar across the top: the app, the diagram's name — the way into the Library — and what is wanted all the time:
@@ -60,8 +59,6 @@ export function Toolbar() {
             </IconButton>
 
             <span className="topbar__divider" />
-
-            <PacksMenu />
           </>
         )}
         {/* Share, or Publish where the diagram's team link is this person's own: a labelled button, not an icon alone,

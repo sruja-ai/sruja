@@ -23,7 +23,6 @@ export type MoreAction =
   | 'share'
   | 'select-all'
   | 'help'
-  | 'review-stats'
   | 'toggle-bands'
   | 'toggle-blocks-panel'
   | 'toggle-review-panel'
@@ -118,7 +117,6 @@ export function moreItems(view: MoreView): MoreSection[] {
         { label: 'Custom blocks', action: 'custom-blocks', hint: 'Block types this drawing defines' },
         { label: 'Check against a policy', action: 'policy', hint: 'Questions from a policy, and what it does not reach' },
         { label: 'Challenges', action: 'challenges', hint: 'Fix a small design until every goal is met' },
-        { label: 'Review stats', action: 'review-stats', hint: 'What the review asked here, counted — and sent nowhere' },
       ],
     },
     {
@@ -138,10 +136,6 @@ export function carryOut(action: MoreAction): void {
   const ui = useUi.getState()
   if (action === 'challenges') {
     ui.setMorePage('challenges')
-    return
-  }
-  if (action === 'review-stats') {
-    ui.setMorePage('stats')
     return
   }
   if (action === 'compare') {
