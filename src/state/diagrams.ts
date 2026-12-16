@@ -177,9 +177,11 @@ export type DiagramsState = Start & {
 
 /** The storage the diagrams are kept in. Swapped for a stand-in by tests. */
 let backing: StorageLike | null = null
+let storageEpoch = 0
 const storage = () => backing ?? pageStorage()
 export function useDiagramStorage(where: StorageLike): void {
   backing = where
+  storageEpoch++
 }
 
 const NOTHING_SAVED: Saved = { version: 3, open: null, prefs: {}, diagrams: [], systems: {} }
@@ -201,6 +203,35 @@ const read = (): Saved => loadSaved(storage()).saved ?? NOTHING_SAVED
 /** Every diagram kept in this browser, for the map and the diagrams list. */
 export function diagramsKept(): StoredDiagram[] {
   return read().diagrams
+}
+
+/**
+ * The heavy diagrams stay out of the store (only the open one is live in `useDiagram`), so views that
+ * need the whole set read the storage. The store's `listing` changes exactly when what is kept does,
+ * so these hooks subscribe to it and cache the storage read against it: a re-render for any other
+ * reason reuses the last read. The storage stand-in swaps under tests without a listing change, so it
+ * is counted in the cache key too.
+ */
+let readCache: { epoch: number; listing: readonly unknown[]; saved: Saved } | null = null
+
+/** The storage read behind the kept views, taken again when the listing it was read for has changed, or the storage stand-in has been swapped. */
+export function keptSaved(listing: readonly unknown[]): Saved {
+  if (readCache === null || readCache.epoch !== storageEpoch || readCache.listing !== listing) {
+    readCache = { epoch: storageEpoch, listing, saved: read() }
+  }
+  return readCache.saved
+}
+
+/** Every diagram kept in this browser, as a view that follows the diagrams store. */
+export function useDiagramsKept(): StoredDiagram[] {
+  const listing = useDiagrams((state) => state.listing)
+  return keptSaved(listing).diagrams
+}
+
+/** The systems kept in this browser, as a view that follows the diagrams store. */
+export function useSystemsKept(): Record<string, SystemRecord> {
+  const listing = useDiagrams((state) => state.listing)
+  return keptSaved(listing).systems
 }
 
 /** The systems kept in this browser, with the one the visitor was last in, for the map's headings. */
@@ -299,8 +330,8 @@ export function linkedFileFor(saved: Saved, id: string, store: StorageLike): { o
 
 /** Whether a block of the diagram on show has a diagram inside it. Read from what is kept, and worked out again when the list changes. */
 export function useHasInside(diagramId: string, blockId: string): boolean {
-  const listing = useDiagrams((state) => state.listing)
-  return useMemo(() => childOfBlock(diagramId, blockId, read().diagrams) !== undefined, [diagramId, blockId, listing])
+  const kept = useDiagramsKept()
+  return useMemo(() => childOfBlock(diagramId, blockId, kept) !== undefined, [diagramId, blockId, kept])
 }
 
 /**
@@ -328,16 +359,6 @@ function write(saved: Saved): void {
     })
   }
 }
-
-export function createDiagramsState(): DiagramsState {
-  const current = () => useDiagrams.getState()
-  // Whether a diagram is being put on screen now, by a marker or by going back. The storage is read in that time, and
-  // a second click on the same marker would otherwise be taken as opening it once more.
-  let switching = false
-  // Whether a linked file is being written now, and whether another Ctrl+S arrived in the meantime.
-  let saving = false
-  let again = false
-  let againForce = false
 
 /**
  * A set of diagrams that came from outside, arranged into systems: each opens link between them becomes a parent
@@ -376,6 +397,16 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
     systems,
   }
 }
+
+export function createDiagramsState(): DiagramsState {
+  const current = () => useDiagrams.getState()
+  // Whether a diagram is being put on screen now, by a marker or by going back. The storage is read in that time, and
+  // a second click on the same marker would otherwise be taken as opening it once more.
+  let switching = false
+  // Whether a linked file is being written now, and whether another Ctrl+S arrived in the meantime.
+  let saving = false
+  let again = false
+  let againForce = false
 
   // Every lasting change saves what is on screen first, so the diagram being left is kept whole.
   // Should that save not have reached the storage yet (it can only start once the app is up),

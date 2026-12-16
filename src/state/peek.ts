@@ -9,6 +9,12 @@ import { packRegistry } from '../packs/registry.ts'
  * how many questions are still open there; and a peek card with a small picture of the diagram.
  */
 
+/** How long the pointer must rest on a marker before the peek appears. */
+export const PEEK_DELAY = 400
+
+/** How long a touch must hold a marker still before the peek appears (spec 19, N.2b). */
+export const LONG_PRESS = 500
+
 const packsOf = (model: Model) => packRegistry.activeFor(model.packs).packs
 
 /** How much is beneath the diagram a marker opens: its levels, its open questions and who owns it. */

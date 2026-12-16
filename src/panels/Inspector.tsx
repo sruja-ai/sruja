@@ -20,7 +20,7 @@ import type { BlockAbout, JsonValue, LineStyle, ModelNode, Props } from '../mode
 import { defaultsOfEdge, defaultsOfNode, fieldsOfEdge, fieldsOfNode, sectionKeyOf, sectionsOfEdge, sectionsOfNode } from '../packs/properties.ts'
 import { iconOf, paletteEntry, typeLabel } from '../packs/resolve.ts'
 import type { PropField } from '../packs/types.ts'
-import { diagramsKept, diagramsWithLive, useDiagrams } from '../state/diagrams.ts'
+import { diagramsWithLive, useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
 import { childOfBlock } from '../io/systems.ts'
 import { openSearchHit } from '../state/playback.ts'
 import { isStandIn } from '../model/standIn.ts'
@@ -544,7 +544,6 @@ function LinkForm({ id }: { id: string }) {
   )
 }
 
-/** The value of the choice in the list that starts a new diagram, which is no diagram's id. */
 /**
  * Every diagram where this block is drawn (spec 19, N.3): the original, and every stand-in that
  * follows it. Each is a link that opens that diagram with the block chosen.
@@ -552,11 +551,11 @@ function LinkForm({ id }: { id: string }) {
 function AppearsIn({ blockId, diagramId }: { blockId: string; diagramId: string }) {
   const model = useDiagram((state) => state.model)
   const name = useDiagrams((state) => state.name)
-  const listing = useDiagrams((state) => state.listing)
-  const where = useMemo(() => {
-    void listing
-    return appearsIn(diagramsWithLive(diagramId, model, diagramsKept(), name), { diagramId, blockId })
-  }, [diagramId, blockId, model, name, listing])
+  const kept = useDiagramsKept()
+  const where = useMemo(
+    () => appearsIn(diagramsWithLive(diagramId, model, kept, name), { diagramId, blockId }),
+    [diagramId, blockId, model, name, kept],
+  )
   if (where.length <= 1) return null
   return (
     <FormSection title="Appears in">
@@ -631,11 +630,12 @@ function OpensField({
   thing: 'block' | 'group'
 }) {
   // What the block opens is what is the inside of it; a stand-in opens the diagram it is drawn in full in.
-  const inside = useMemo(() => childOfBlock(current, id, diagramsKept()), [current, id, listing])
+  const kept = useDiagramsKept()
+  const inside = useMemo(() => childOfBlock(current, id, kept), [current, id, kept])
   const opens = standIn ? nodeOpensOf(id) : inside?.id
   const target = opens === undefined ? undefined : listing.find((diagram) => diagram.id === opens)
   // What can move under this block: a diagram that stands at the top of its own tree, this one left out.
-  const candidates = diagramsKept().filter((diagram) => diagram.id !== current && diagram.parent === null && diagram.id !== inside?.id)
+  const candidates = kept.filter((diagram) => diagram.id !== current && diagram.parent === null && diagram.id !== inside?.id)
   const chosen = (value: string) => {
     if (value === START_A_DIAGRAM) useUi.getState().setDetail({ kind: 'start', block: id })
     else if (value !== '') useDiagrams.getState().setChildBlock(value, current, id)

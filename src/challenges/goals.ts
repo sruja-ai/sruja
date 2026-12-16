@@ -11,12 +11,12 @@ import type { Challenge, Goal, GoalState } from './types.ts'
  * nothing in its own voice, so a design that has answered it, and is left with a check, is done.
  */
 export function checkGoals(challenge: Challenge, model: Model, packs: readonly PackManifest[]): GoalState[] {
-  const asked = runRules(model, packs, { includeDismissed: true })
+  const raised = runRules(model, packs, { includeDismissed: true })
   const voice = new Map(packs.flatMap((pack) => (pack.rules ?? []).map((rule): [string, Finding['severity']] => [rule.id, rule.severity])))
   return challenge.goals.map((goal): GoalState => ({ goal, met: met(goal) }))
 
   function met(goal: Goal): boolean {
-    if (goal.kind === 'quiet') return !asked.some((finding) => finding.ruleId === goal.ruleId && counts(finding))
+    if (goal.kind === 'quiet') return !raised.some((finding) => finding.ruleId === goal.ruleId && counts(finding))
     if (goal.kind === 'hasBlock') return matchingTargets(model, packs, [goal.type], goal.when).length >= (goal.atLeast ?? 1)
     return matchingTargets(model, packs, ['edge'], goal.when).some((link) => {
       if (!('from' in link)) return false

@@ -1,4 +1,4 @@
-import { askedKey, mergeFindings, runRules } from '../rules/engine.ts'
+import { mergeFindings, questionKey, runRules } from '../rules/engine.ts'
 import type { PackManifest } from '../packs/types.ts'
 import type { Model } from '../model/types.ts'
 import type { StoredDiagram } from '../io/storage.ts'
@@ -25,8 +25,8 @@ export type ReviewStats = { generatedAt: string; totals: { raised: number; putAs
 
 /** What was raised by one diagram: the questions asked of it, counting those put aside. */
 function raisedOf(model: Model, packs: readonly PackManifest[]): Set<string> {
-  const asked = mergeFindings(runRules(model, packs, { includeDismissed: true }))
-  return new Set(asked.map(askedKey))
+  const questions = mergeFindings(runRules(model, packs, { includeDismissed: true }))
+  return new Set(questions.map(questionKey))
 }
 
 /** The counts of one diagram, read from what it holds. */

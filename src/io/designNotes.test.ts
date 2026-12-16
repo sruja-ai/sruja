@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askedKey, runRules, mergeFindings } from '../rules/engine.ts'
+import { questionKey, runRules, mergeFindings } from '../rules/engine.ts'
 import { findingKey } from '../rules/types.ts'
 import { core } from '../packs/core/manifest.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
@@ -31,7 +31,7 @@ describe('the design notes', () => {
     const withAside = {
       ...m,
       dismissed: asked.findings.map(findingKey),
-      dismissalNotes: { [askedKey(asked)]: 'Accepted risk: traffic stays inside the cluster.' },
+      dismissalNotes: { [questionKey(asked)]: 'Accepted risk: traffic stays inside the cluster.' },
     }
 
     const said = designNotesOf(withAside, [core], 'Orders')
@@ -60,7 +60,7 @@ describe('the design notes with answers', () => {
     const asked = mergeFindings(runRules(m, [core]))[0]!
     const withAnswer = {
       ...m,
-      comments: [{ id: 'c1', target: askedKey(asked), author: 'Asha', at: '2026-12-13T10:15:00Z', text: 'Accepted risk: the vendor guarantees failover.' }],
+      comments: [{ id: 'c1', target: questionKey(asked), author: 'Asha', at: '2026-12-13T10:15:00Z', text: 'Accepted risk: the vendor guarantees failover.' }],
     }
 
     const said = designNotesOf(withAnswer, [core], 'Orders')

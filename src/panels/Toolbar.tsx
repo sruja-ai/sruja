@@ -1,10 +1,9 @@
 import { Eye, PanelRightClose, PanelRightOpen, Pencil, Play, Redo2, Share2, Undo2 } from 'lucide-react'
 import { useMemo } from 'react'
 import { useDiagram } from '../state/store.ts'
-import { useDiagrams } from '../state/diagrams.ts'
+import { useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
 import { copyLinkToHere } from '../state/linkToHere.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
-import { loadSaved } from '../io/storage.ts'
 import { sharingOn } from '../io/share.ts'
 import { shareOf } from '../io/shareRecords.ts'
 import { copyLinkLabel } from '../canvas/contextMenuItems.ts'
@@ -110,12 +109,13 @@ function Trail() {
   }, [openId, sheetOpen])
   // Each level's C4 label sits under its name, so the bar says both where and how deep (spec 19, N.2b).
   // The kept diagrams are read once here, not once per crumb.
+  const kept = useDiagramsKept()
   const levels = useMemo(() => {
     const map = new Map<string, string | undefined>()
-    for (const diagram of loadSaved().saved?.diagrams ?? []) map.set(diagram.id, diagram.model.level)
+    for (const diagram of kept) map.set(diagram.id, diagram.model.level)
     map.set(openId, level)
     return map
-  }, [openId, level, trail])
+  }, [kept, openId, level])
   const levelOf = (id: string) => levels.get(id)
 
   return (

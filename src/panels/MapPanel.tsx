@@ -11,7 +11,7 @@ import { SystemSwitcher } from './SystemSwitcher.tsx'
 import { packRegistry } from '../packs/registry.ts'
 import type { Model } from '../model/types.ts'
 import type { StoredDiagram } from '../io/storage.ts'
-import { currentSystemId, diagramsWithLive, diagramsKept, systemsKept, useDiagrams } from '../state/diagrams.ts'
+import { currentSystemId, diagramsWithLive, useDiagrams, useDiagramsKept, useSystemsKept } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 
@@ -24,7 +24,7 @@ const TYPEAHEAD_MS = 500
  * What the row menu asked for: to be shown or put away (`more`, `close`), or one of its items.
  * "Delete diagram" comes with a later change.
  */
-type MenuAsk = 'more' | 'close' | 'open' | 'rename' | 'parent'
+type MenuCommand = 'more' | 'close' | 'open' | 'rename' | 'parent'
 
 /**
  * The Map tab of the left panel (spec 19, N.2, reworked by the systems change): the one system the
@@ -35,7 +35,6 @@ type MenuAsk = 'more' | 'close' | 'open' | 'rename' | 'parent'
  * filter box narrows the tree by text.
  */
 export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilter }: { diagrams?: readonly StoredDiagram[]; focus?: string | null; filter?: string } = {}) {
-  const listing = useDiagrams((state) => state.listing)
   const openIdFromStore = useDiagrams((state) => state.id)
   const open = useDiagram((state) => state.model)
   const seen = useUi((state) => state.seenDiagrams)
@@ -44,7 +43,9 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
   // drawn-once page reads the store as it was made, so the caller's word is what there is).
   const openId = openIdFromStore !== '' ? openIdFromStore : givenFocus ?? ''
 
-  const diagrams = useMemo(() => given ?? diagramsWithLive(openId, open, diagramsKept()), [given, openId, open, listing])
+  const keptDiagrams = useDiagramsKept()
+  const keptSystems = useSystemsKept()
+  const diagrams = useMemo(() => given ?? diagramsWithLive(openId, open, keptDiagrams), [given, openId, open, keptDiagrams])
 
   // The system the map shows, with its tree: the store's word (the open diagram's system, or the
   // one visited last), and its top with everything beneath it. The tree is worked out once per
@@ -52,13 +53,12 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
   const system = useMemo(() => {
     const systemId = currentSystemId()
     if (systemId === null) return null
-    const record = systemsKept().systems[systemId]
+    const record = keptSystems[systemId]
     if (record === undefined) return null
     const own = diagrams.filter((diagram) => diagram.systemId === systemId)
     const facts = (diagram: StoredDiagram) => factsOf(diagram, packsOf, diagram.id === openId)
     return { id: systemId, name: record.name, root: systemTreeOf(own, record.rootDiagramId, facts) }
-  }, [diagrams, openId])
-  void listing
+  }, [keptSystems, diagrams, openId])
 
   // The words in the filter box are the system's they were typed for: a turn to another system
   // empties them, and a diagram opened within the same one leaves them as they are. The `filter`
@@ -135,23 +135,23 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
   // The rename done from the keys hands them back to the row, the way the menu's put-away does.
   const renameDone = (row: string) => focusRowLine(row, listRef.current)
 
-  const rowMenu = (id: string, asked: MenuAsk) => {
-    if (asked === 'more') {
+  const rowMenu = (id: string, command: MenuCommand) => {
+    if (command === 'more') {
       setMenuRow(menuRow === id ? null : id)
       return
     }
     // The menu stood down for nothing but standing down: the row takes the keys back, the way the
     // switcher's trigger does.
-    if (asked === 'close') {
+    if (command === 'close') {
       putMenuAway(id, listRef.current, setMenuRow)
       return
     }
     // The menu stood down for an action — opening the diagram, naming the row, showing its block
     // in the parent — runs its own course, and pulls no focus back.
     setMenuRow(null)
-    if (asked === 'open') openRow(id)
-    else if (asked === 'rename') setRenamingId(id)
-    else if (asked === 'parent') void useDiagrams.getState().showBlockInParent(id)
+    if (command === 'open') openRow(id)
+    else if (command === 'rename') setRenamingId(id)
+    else if (command === 'parent') void useDiagrams.getState().showBlockInParent(id)
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLUListElement>) => {
@@ -166,18 +166,18 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
     const control = event.target instanceof HTMLElement ? event.target.closest('button, input, [role="menu"]') : null
     if (control !== null) return
     if (at === null) return
-    const asked = treeKey(rows, at, event.key, shownFolded)
-    if (asked !== null) {
+    const command = treeKey(rows, at, event.key, shownFolded)
+    if (command !== null) {
       event.preventDefault()
-      if (asked.cursor !== undefined) setCursor(asked.cursor)
+      if (command.cursor !== undefined) setCursor(command.cursor)
       // The keys read the same fold lock the chevron stands behind: a toggle of a row whose shown
       // fold is not the person's — an ancestor on the way, or a row the filter holds open — would
       // write a fold that nothing on the page shows, so it does nothing instead.
-      if (asked.toggle !== undefined) {
-        const target = rows.find((one) => one.row.id === asked.toggle)
-        if (target !== undefined && !foldLocked(target)) toggle(asked.toggle)
+      if (command.toggle !== undefined) {
+        const target = rows.find((one) => one.row.id === command.toggle)
+        if (target !== undefined && !foldLocked(target)) toggle(command.toggle)
       }
-      if (asked.open !== undefined) openRow(asked.open)
+      if (command.open !== undefined) openRow(command.open)
       return
     }
     // A printable key starts, or goes on, the walk by name: the letters typed close together read
@@ -301,17 +301,6 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
   )
 }
 
-/**
- * Puts the caret in the map's filter box, for the Ctrl/Cmd+K chord, when the box is on the page and
- * showing (the rail can be put away, or the Blocks tab taken instead). Says whether the box took
- * the focus, so the chord can open the search over the whole system instead.
- */
-export function focusMapFilter(): boolean {
-  const box = document.getElementById('map-filter')
-  if (box === null || box.offsetParent === null) return false
-  box.focus()
-  return true
-}
 
 /**
  * The box that narrows the tree to the rows that say its words: a diagram's name, the block it
@@ -404,7 +393,7 @@ function MapTreeRow({
   onToggle: () => void
   onOpen: () => void
   onFocusRow: () => void
-  onMenu: (asked: MenuAsk) => void
+  onMenu: (command: MenuCommand) => void
   /** The rename box is done: the name it holds, or null when it was put back. */
   onRename: (name: string | null) => void
 }) {

@@ -5,7 +5,7 @@ import { edge, model, node } from '../testing/fixtures.ts'
 import { aboutOf, compareDesigns, diffDesigns, landingBlockOf, otherPacksOf, summarizeChanges } from './compare.ts'
 import type { DesignComparison, DesignDiff } from './compare.ts'
 import { manifest as aws } from '../packs/aws/manifest.ts'
-import type { Asked } from '../rules/engine.ts'
+import type { Question } from '../rules/engine.ts'
 
 /**
  * The case for a change, said by the review itself: the questions the proposed design settles, the
@@ -113,7 +113,7 @@ describe('saying what changed between two versions', () => {
   const noQuestions: DesignComparison = { settled: [], kept: [], added: [] }
 
   /** One question, as the review would hand it over: only its words matter here. */
-  const askedOf = (question: string): Asked => ({ ruleId: 'core-db-no-replica', packId: 'core', severity: 'warn', question, why: 'The store has one copy.', findings: [] })
+  const askedOf = (question: string): Question => ({ ruleId: 'core-db-no-replica', packId: 'core', severity: 'warn', question, why: 'The store has one copy.', findings: [] })
 
   /** The names of connection ends, read from the drawing as the caller would, falling back to the id. */
   const namesOf = (drawing: ReturnType<typeof base>) => (id: string) => drawing.nodes.find((n) => n.id === id)?.name ?? id

@@ -3,7 +3,7 @@ import type { Model, Props } from '../model/types.ts'
 import { core } from '../packs/core/manifest.ts'
 import { manifest as healthcare } from '../packs/healthcareIndia/manifest.ts'
 import type { PackManifest } from '../packs/types.ts'
-import { askedAbout, askedKey, groupFindings, runRules } from './engine.ts'
+import { questionsAbout, questionKey, groupFindings, runRules } from './engine.ts'
 import { findingKey } from './types.ts'
 import type { Rule } from './types.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
@@ -345,29 +345,29 @@ describe('the questions about one block or connection', () => {
 
   it('are the cards that ask of it, each cut down to that one thing, and each known as its card is', () => {
     const asked = findings()
-    const cards = new Map(groupFindings(asked, [pack('one', [])])[0]![1].map((card) => [askedKey(card), card]))
+    const cards = new Map(groupFindings(asked, [pack('one', [])])[0]![1].map((card) => [questionKey(card), card]))
 
     for (const target of ['b', 'a->b']) {
-      for (const mine of askedAbout(asked, target)) {
-        const card = cards.get(askedKey(mine))
+      for (const mine of questionsAbout(asked, target)) {
+        const card = cards.get(questionKey(mine))
         expect(card).toBeDefined()
         expect(mine).toEqual({ ...card, findings: card!.findings.filter((finding) => finding.targetId === target) })
       }
     }
 
-    expect(askedAbout(asked, 'b').length).toBe(2)
-    expect(askedAbout(asked, 'a->b').length).toBe(1)
+    expect(questionsAbout(asked, 'b').length).toBe(2)
+    expect(questionsAbout(asked, 'a->b').length).toBe(1)
   })
 
   it('are the most severe first, and none for a thing nothing is asked of', () => {
-    expect(askedAbout(findings(), 'a').map((asked) => asked.severity)).toEqual(['high', 'warn'])
-    expect(askedAbout(findings(), 'elsewhere')).toEqual([])
+    expect(questionsAbout(findings(), 'a').map((asked) => asked.severity)).toEqual(['high', 'warn'])
+    expect(questionsAbout(findings(), 'elsewhere')).toEqual([])
   })
 })
 
 describe('what a question is known by', () => {
   const keyOf = (rule: Rule, dismissed: string[] = []) =>
-    groupFindings(runRules(model([node('a', 'thing'), node('b', 'thing'), node('c', 'thing')], [], dismissed), [pack('one', [rule])]), [pack('one', [])])[0]?.[1].map(askedKey)
+    groupFindings(runRules(model([node('a', 'thing'), node('b', 'thing'), node('c', 'thing')], [], dismissed), [pack('one', [rule])]), [pack('one', [])])[0]?.[1].map(questionKey)
 
   it('stays the same when one of the blocks it asks about is put aside', () => {
     const asksTwoWays: Rule = {

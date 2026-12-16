@@ -66,9 +66,9 @@ describe('the answers shown beside their block', () => {
   })
 
   it('shows, beside its block, the answers to the questions about it', async () => {
-    const { askedKey, mergeFindings, runRules } = await import('../rules/engine.ts')
+    const { questionKey, mergeFindings, runRules } = await import('../rules/engine.ts')
     const asked = mergeFindings(runRules(useDiagram.getState().model, useDiagram.getState().packs))[0]!
-    useDiagram.getState().addComment(askedKey(asked), 'Asha', 'Accepted risk: the vendor guarantees failover.')
+    useDiagram.getState().addComment(questionKey(asked), 'Asha', 'Accepted risk: the vendor guarantees failover.')
 
     const said = renderToStaticMarkup(<CommentsSection target="svc1" about="svc1" />).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
 

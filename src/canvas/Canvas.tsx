@@ -4,7 +4,9 @@ import { Play } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { DragEvent, MouseEvent as ReactMouseEvent } from 'react'
 import '@xyflow/react/style.css'
-import './canvas.css'
+import './nodes.css'
+import './tools.css'
+import './present.css'
 import { startSizeOf } from '../model/blockText.ts'
 import { boundsOf, canJoin, groupKind, isGroup, rectOf } from '../model/groups.ts'
 import { isNote } from '../model/notes.ts'
@@ -93,7 +95,6 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const layerFocus = useUi((state) => state.layerFocus)
   const showRequest = useUi((state) => state.showRequest)
   const focusRequest = useUi((state) => state.focusRequest)
-  const panelOpen = useUi((state) => state.panelOpen)
   const nodesInitialized = useNodesInitialized()
   const recording = useUi((state) => state.recording)
   const viewOnly = useUi((state) => state.viewOnly)
@@ -417,19 +418,21 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   // button is given it too, for left to itself that button fits with the canvas library's room, 5 per cent, which is less, takes
   // no account of what stands at the foot, and laid the top of a tall diagram under the play pill.
   const fitOptions: FitViewOptions = presenting ? roomFor(WHOLE_VIEW) : { padding: withFootRoom(FIT_ROOM), maxZoom: 1 }
-  // Kept stable across re-renders so React Flow's StoreUpdater never clobbers a queued fitView({ nodes }) call.
+  // Stable across re-renders, so React Flow's StoreUpdater never clobbers a queued fitView({ nodes }) call.
+  // Refreshed from a store subscription when the panel or the presenting mode changes — but not while a
+  // zoom is queued (a queued fit keeps the options it was queued with).
   const [initialFitOptions, setInitialFitOptions] = useState<FitViewOptions>(() => fitOptions)
-  // The library reads these with the blocks, and honours a change of them said after: when the canvas
-  // begins or stops being shared with the floating panel, or with a talk, they are said again, and the
-  // opening fit reads the room left now. While a zoom is waiting to run — to a block asked for by a
-  // link or a search, or to blocks moved apart or dropped in — nothing is said here: the queued fit
-  // holds the options it queued with, and this would stand over them. (Skipped once, they stand
-  // until the panel or the talk changes again; a resize fits anyway.)
-  useEffect(() => {
-    const ui = useUi.getState()
-    if (ui.focusRequest !== null || ui.showRequest !== null) return
-    setInitialFitOptions(presenting ? roomFor(WHOLE_VIEW) : { padding: withFootRoom(FIT_ROOM), maxZoom: 1 })
-  }, [panelOpen, presenting])
+  const told = useRef({ panelOpen: useUi.getState().panelOpen, presenting: useUi.getState().presenting })
+  useEffect(
+    () =>
+      useUi.subscribe((ui) => {
+        if (ui.panelOpen === told.current.panelOpen && ui.presenting === told.current.presenting) return
+        told.current = { panelOpen: ui.panelOpen, presenting: ui.presenting }
+        if (ui.focusRequest !== null || ui.showRequest !== null) return
+        setInitialFitOptions(ui.presenting !== null ? roomFor(WHOLE_VIEW) : { padding: withFootRoom(FIT_ROOM), maxZoom: 1 })
+      }),
+    [],
+  )
 
   // A move of the view that has ended is kept as the diagram's view. One made by hand also ends the view following the whole
   // diagram: a drag and a turn of the wheel bring an event of their own, where a move made by code brings none. While a talk is on

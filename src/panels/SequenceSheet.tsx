@@ -6,7 +6,7 @@ import { mermaidSequenceOf, sequenceSvgOf } from '../io/sequence.ts'
 import { openFlowOf } from '../state/playback.ts'
 import { copyText } from '../io/systemClipboard.ts'
 import { useDiagram } from '../state/store.ts'
-import { diagramsKept, diagramsWithLive, useDiagrams } from '../state/diagrams.ts'
+import { diagramsWithLive, useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
 import type { SequenceScope } from '../model/sequence.ts'
 import { resolvedTheme, systemPrefersDark } from '../state/theme.ts'
 import { useUi } from '../state/ui.ts'
@@ -35,7 +35,8 @@ function SequenceForm() {
   const listing = useDiagrams((state) => state.listing)
   // The scenario open in the Flows tab, by the same rule that tab opens one by, so the sheet never shows another.
   const flow = openFlowOf(model, flowId)
-  const kept = useMemo(() => (openId === '' ? [] : diagramsWithLive(openId, model, diagramsKept(), name)), [openId, model, listing, name])
+  const keptDiagrams = useDiagramsKept()
+  const kept = useMemo(() => (openId === '' ? [] : diagramsWithLive(openId, model, keptDiagrams, name)), [openId, model, keptDiagrams, name])
   const scope = useMemo<SequenceScope | undefined>(
     () => (openId === '' ? undefined : { homeId: openId, diagrams: new Map(kept.map((own) => [own.id, own.model])) }),
     [openId, kept],
