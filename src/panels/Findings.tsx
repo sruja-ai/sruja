@@ -203,7 +203,7 @@ export function Findings() {
                     <span className="finding__severity">{severityLabel('info')}</span>
                   </span>
                   <span className="finding__question">
-                    {link.name}, inside has {link.count} open {link.count === 1 ? 'question' : 'questions'}.
+                    {link.name} has {link.count} open {link.count === 1 ? 'question' : 'questions'}.
                   </span>
                 </button>
               </li>
@@ -692,6 +692,9 @@ function SystemQuestionRow({ group, question }: { group: DiagramReview; question
 async function followTo(diagramId: string, targetId: string, flow: ReactFlowInstance): Promise<void> {
   await useDiagrams.getState().open(diagramId, { pick: targetId })
   if (useDiagrams.getState().id !== diagramId) return
+  // The landing picks the block, which would open its properties; the review stays on show, the way
+  // it does when a card is followed within one diagram.
+  useUi.getState().showReview()
   // The blocks are drawn after the landing, so the view is moved on the turn after it.
   requestAnimationFrame(() => {
     if (useDiagrams.getState().id !== diagramId) return

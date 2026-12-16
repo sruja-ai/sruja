@@ -6,7 +6,7 @@ import { useDiagram } from './store.ts'
 import { useDiagrams } from './diagrams.ts'
 
 /** What the review shows while it looks at nothing beyond one diagram. */
-const NO_SYSTEM_REVIEW: SystemReview = { diagrams: [], total: 0, own: new Map(), subtree: new Map() }
+const NO_SYSTEM_REVIEW: SystemReview = { children: [], diagrams: [], total: 0, own: new Map(), subtree: new Map() }
 
 /**
  * The whole-system review of the diagram on screen, as a view that follows what is kept and what is

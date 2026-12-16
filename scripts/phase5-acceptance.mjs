@@ -1,0 +1,286 @@
+/*
+ * The acceptance walk of Phase 5A, the whole-system review: the two scopes, the questions of the
+ * system grouped diagram by diagram in the order the tree hangs, the count under the canvas that
+ * says what the system asks, the pointing at the children that ask, and following a question to
+ * its diagram and back — with real clicks, real keys, real history. Nothing here reads the source;
+ * what is asserted is what the page does.
+ *
+ * Run `npm run build` first, then:
+ *   node scripts/phase5-acceptance.mjs                    (chromium)
+ *   SMOKE_BROWSER=webkit node scripts/phase5-acceptance.mjs
+ *   node scripts/phase5-acceptance.mjs --shots            (also writes the screenshots)
+ */
+import assert from 'node:assert/strict'
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { createServer } from 'node:http'
+import { extname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { chromium, firefox, webkit } from 'playwright'
+import { phase4Saved, PAYMENTS_ID, ROOT_ID, API_ID, FRAUD_ID, API_BLOCK } from './phase4-seed.mjs'
+
+const DIST = resolve(fileURLToPath(new URL('../dist', import.meta.url)))
+const SHOTS = process.argv.includes('--shots')
+const SHOT_DIR = resolve(fileURLToPath(new URL('../docs/superpowers/screenshots/phase5a', import.meta.url)))
+const ENGINE = process.env.SMOKE_BROWSER ?? 'chromium'
+
+const TYPES = new Map([
+  ['.html', 'text/html; charset=utf-8'],
+  ['.js', 'text/javascript; charset=utf-8'],
+  ['.css', 'text/css; charset=utf-8'],
+  ['.svg', 'image/svg+xml'],
+  ['.png', 'image/png'],
+  ['.ico', 'image/x-icon'],
+  ['.json', 'application/json'],
+  ['.woff2', 'font/woff2'],
+])
+
+let server = null
+function serve() {
+  return new Promise((done) => {
+    const server = createServer(async (request, response) => {
+      try {
+        const pathname = new URL(request.url ?? '/', 'http://localhost').pathname
+        const file = resolve(DIST, pathname === '/' ? 'index.html' : `.${pathname}`)
+        if (!file.startsWith(DIST)) return void response.writeHead(403).end()
+        response.writeHead(200, { 'Content-Type': TYPES.get(extname(file)) ?? 'application/octet-stream' })
+        response.end(await import('node:fs/promises').then((fs) => fs.readFile(file)))
+      } catch {
+        response.writeHead(404).end()
+      }
+    })
+    server.listen(0, '127.0.0.1', () => done(`http://127.0.0.1:${server.address().port}`))
+  })
+}
+
+const CMD = ENGINE === 'webkit' ? 'Meta' : 'Control'
+
+async function arrive(page, url) {
+  await page.goto(url, { waitUntil: 'load' })
+  await page.waitForSelector('.topbar')
+  await page.waitForSelector('.react-flow__node, .canvas-empty')
+}
+
+/** The diagram the page is on, as the address names it — written the moment a move lands. */
+const diagramInUrl = (page) => new URL(page.url()).searchParams.get('diagram')
+const waitDiagram = (page, id) => page.waitForFunction((want) => new URL(location.href).searchParams.get('diagram') === want, id, { timeout: 10_000 })
+const openId = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('sruja') ?? '{}').open)
+const address = (page) => page.url()
+
+async function shot(page, name) {
+  if (!SHOTS) return
+  await mkdir(SHOT_DIR, { recursive: true })
+  await page.screenshot({ path: join(SHOT_DIR, `${name}.png`), fullPage: false })
+}
+
+/** Where the canvas's camera stands, read off the drawn view. */
+const viewOf = (page) =>
+  page.evaluate(() => {
+    const drawn = document.querySelector('.react-flow__viewport')
+    const numbers = /translate\(([-\d.e]+)px,\s*([-\d.e]+)px\)\s*scale\(([-\d.e]+)\)/.exec(drawn?.style.transform ?? '')
+    return numbers ? { zoom: Number(numbers[3]), x: Number(numbers[1]), y: Number(numbers[2]) } : null
+  })
+
+/** What the line under the canvas says: this diagram's questions, and the system's beside them. */
+async function countsOf(page) {
+  return page.evaluate(() => {
+    const own = document.querySelector('.statusbar__questions')?.textContent?.trim() ?? ''
+    const system = document.querySelector('.statusbar__system')?.textContent?.trim() ?? ''
+    return { own, system }
+  })
+}
+
+async function openReview(page) {
+  const tab = page.locator('#tab-review')
+  if ((await tab.count()) > 0) await tab.click()
+  await page.waitForSelector('.review', { timeout: 5000 })
+}
+
+/** The scope the review looks at, chosen by name. */
+async function chooseScope(page, name) {
+  await page.getByRole('radio', { name }).click()
+  await page.waitForTimeout(200)
+}
+
+/** The names of the groups the whole-system review shows, in the order they hang. */
+async function groupsOf(page) {
+  return page.evaluate(() =>
+    Array.from(document.querySelectorAll('.review__group[aria-label] .review__pack-name')).map((one) => one.textContent?.trim() ?? ''),
+  )
+}
+
+/** A whole-system question row of the group named. */
+const rowOf = (page, group) => page.locator('.review__group', { hasText: group }).locator('.finding__main').first()
+
+async function run() {
+  const url = await serve()
+  const stop = () => { try { server?.closeAllConnections?.(); server?.close() } catch {} }
+  const kind = ENGINE === 'webkit' ? webkit : ENGINE === 'firefox' ? firefox : chromium
+  // A Firefox on a mac cannot make its profile under a home the sandbox moves, so it is given one
+  // of its own (the same courtesy the phase 4 walk pays it).
+  let home = null
+  const launch = async () => {
+    if (kind !== firefox || process.platform !== 'darwin' || process.env.CFFIXED_USER_HOME !== undefined) return kind.launch()
+    home = await mkdtemp(join(tmpdir(), 'phase5-acceptance-firefox-home-'))
+    return kind.launch({ env: { ...process.env, CFFIXED_USER_HOME: home } })
+  }
+  const browser = await launch()
+  try {
+    // The walk's system: the payments tree of the phase 4 walk, whose diagrams carry the trap
+    // drawing's questions, with the Ledger emptied so one child asks nothing — the pointing skips
+    // it, the whole-system list leaves it out. Each diagram carries the block its child hangs from.
+    const trapText = await readFile(new URL('../src/testing/trap.json', import.meta.url), 'utf8')
+    const trap = JSON.parse(trapText)
+    const service = (id, name) => ({ id, type: 'service', name, props: {} })
+    // A seed is kept as it is, with no read of a file to fill in the layout: every block it carries
+    // says where it stands, as a save does.
+    const withBlocks = (...blocks) => {
+      const nodes = [...trap.nodes, ...blocks.map(([id, name]) => service(id, name))]
+      return { ...trap, nodes, dismissed: [], layout: Object.fromEntries(nodes.map((node, i) => [node.id, { x: 40, y: 40 + i * 110, w: 210, h: 64 }])) }
+    }
+    const seed = phase4Saved()
+    const modelOf = (id, blocks = []) => {
+      const diagram = seed.diagrams.find((one) => one.id === id)
+      diagram.model = withBlocks(...blocks)
+      return diagram
+    }
+    modelOf(ROOT_ID, [['block-api', 'Payment API'], ['block-ledger', 'Ledger']])
+    modelOf(API_ID, [['block-auth', 'Authorization']])
+    modelOf('pay-auth', [['block-fraud', 'Fraud detection']])
+    modelOf(FRAUD_ID)
+    const ledger = modelOf('pay-ledger')
+    ledger.model.nodes = []
+    ledger.model.layout = {}
+    ledger.model.edges = []
+
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    const page = await context.newPage()
+    const pageErrors = []
+    page.on('pageerror', (error) => pageErrors.push(String(error)))
+    await page.addInitScript((text) => {
+      if (!sessionStorage.getItem('__phase5Seeded')) {
+        sessionStorage.setItem('__phase5Seeded', '1')
+        localStorage.setItem('sruja', text)
+      }
+    }, JSON.stringify(seed))
+
+    // ---------------------------------------------------------------- 1. the two scopes, this diagram first
+    console.error('step 1.');
+    await arrive(page, `${url}/?system=${PAYMENTS_ID}&diagram=${ROOT_ID}`)
+    assert.equal(await openId(page), ROOT_ID, 'the page opens on the payments root')
+    // While the review is not on show, its count on the line is the way to it.
+    await page.locator('.statusbar__questions').click()
+    await shot(page, '01-review-this-diagram')
+    assert.equal(await page.getByRole('radio', { name: 'This diagram', checked: true }).count(), 1, 'this diagram is the scope chosen at first')
+    assert.equal(await page.getByRole('radio', { name: 'Whole system' }).count(), 1, 'the whole system waits beside it')
+
+    // ---------------------------------------------------------------- 2. the line says what the system asks
+    console.error('step 2.');
+    const counts = await countsOf(page)
+    assert.match(counts.own, /\d+ questions?/, `the diagram's own questions are said: ${counts.own}`)
+    assert.match(counts.system, /\d+ in system/, `what the system asks is said beside them: ${counts.system}`)
+    const own = Number(/\d+/.exec(counts.own)?.[0])
+    const inSystem = Number(/\d+/.exec(counts.system)?.[0])
+    assert.ok(inSystem > own, `the system asks more than the root alone: ${inSystem} against ${own}`)
+
+    // ---------------------------------------------------------------- 3. the whole system, grouped the way the tree hangs
+    console.error('step 3.');
+    await chooseScope(page, 'Whole system')
+    await shot(page, '02-review-whole-system')
+    const groups = await groupsOf(page)
+    assert.deepEqual(groups, ['Payments overview', 'Payment API, inside', 'Authorization, inside', 'Fraud detection, inside'], `the groups hang in tree order: ${groups.join(', ')}`)
+    assert.ok(!groups.includes('Ledger, inside'), 'the child that asks nothing is not listed')
+    const said = await page.evaluate(() => document.querySelector('.review')?.textContent ?? '')
+    assert.ok(said.includes('Payments overview ›'), 'the way from the top is said under the name')
+    // The groups add up to what the line says the system asks.
+    const groupCounts = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('.review__group[aria-label] .review__pack-count')).map((one) => Number(/\d+/.exec(one.textContent ?? '')?.[0])),
+    )
+    assert.equal(groupCounts.reduce((sum, one) => sum + one, 0), inSystem, 'the groups add up to what the line says of the system')
+
+    // ---------------------------------------------------------------- 4. following a question to its diagram, and back
+    console.error('step 4.');
+    const viewBefore = await viewOf(page)
+    const historyBefore = await page.evaluate(() => history.length)
+    await rowOf(page, 'Fraud detection, inside').click()
+    await waitDiagram(page, FRAUD_ID)
+    assert.equal(await openId(page), FRAUD_ID, 'the question opens the diagram it is asked in')
+    assert.equal(await page.evaluate(() => history.length), historyBefore + 1, 'exactly one entry pushed')
+    assert.ok(address(page).includes(`diagram=${FRAUD_ID}`), `the address follows: ${address(page)}`)
+    assert.equal(await page.getByRole('radio', { name: 'Whole system', checked: true }).count(), 1, 'the scope is kept while the question is followed')
+    const way = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('.topbar__trail .topbar__crumb-name')).map((one) => one.textContent?.trim() ?? ''),
+    )
+    assert.ok(way.includes('Fraud detection, inside'), `the bar tells the way to what was followed: ${way.join(' › ')}`)
+    await shot(page, '03-followed-to-fraud')
+    await page.goBack()
+    await waitDiagram(page, ROOT_ID)
+    await page.waitForTimeout(400)
+    assert.equal(await openId(page), ROOT_ID, "the browser's own Back comes home")
+    const viewBack = await viewOf(page)
+    assert.ok(viewBefore && viewBack && Math.abs(viewBack.zoom - viewBefore.zoom) < 0.05, `the view comes back with you: ${JSON.stringify(viewBack)} against ${JSON.stringify(viewBefore)}`)
+
+    // ---------------------------------------------------------------- 5. pointing at the children that ask
+    console.error('step 5.');
+    await chooseScope(page, 'This diagram')
+    const pointing = await page.evaluate(() => document.querySelector('.review')?.textContent ?? '')
+    assert.match(pointing, /Payment API, inside has \d+ open questions?\./, 'the child that asks is pointed at, with what it asks alone')
+    assert.ok(!pointing.includes('Ledger, inside has'), 'the child that asks nothing is not pointed at')
+    assert.ok(!pointing.includes('Authorization, inside has'), 'a grandchild is pointed at only from its own parent')
+    // What the move itself does to the browser's history: one entry pushed, none stood in place of
+    // another. The count of entries is not read here — after a Back the browser prunes what is ahead,
+    // so the length says little about one move — what the page writes to the history is.
+    await page.evaluate(() => {
+      window.__historyWrites = []
+      const push = history.pushState.bind(history)
+      const replace = history.replaceState.bind(history)
+      history.pushState = (a, b, c) => { window.__historyWrites.push(['push', String(c ?? '')]); return push(a, b, c) }
+      history.replaceState = (a, b, c) => { window.__historyWrites.push(['replace', String(c ?? '')]); return replace(a, b, c) }
+    })
+    await page.getByRole('button', { name: 'Open Payment API, inside' }).click()
+    await waitDiagram(page, API_ID)
+    await page.waitForTimeout(400)
+    assert.equal(await openId(page), API_ID, 'following the pointing opens the child')
+    const writes = await page.evaluate(() => window.__historyWrites)
+    assert.deepEqual(writes.filter(([kind]) => kind === 'push').length, 1, `one entry pushed, as any move of the person's own: ${JSON.stringify(writes)}`)
+    assert.deepEqual(writes.filter(([kind]) => kind === 'replace').length, 0, `nothing stood in the place of another entry: ${JSON.stringify(writes)}`)
+    // Undo is not the way back from a visit: nothing of the drawing was changed by it.
+    await page.keyboard.press(`${CMD}+z`)
+    await page.waitForTimeout(300)
+    assert.equal(await openId(page), API_ID, 'undo does not take the visit back')
+    await shot(page, '04-in-the-api-by-the-pointing')
+
+    // ---------------------------------------------------------------- 6. putting one aside, before the save, and undo
+    console.error('step 6.');
+    const before = await countsOf(page)
+    const ownBefore = Number(/\d+/.exec(before.own)?.[0])
+    const systemBefore = Number(/\d+/.exec(before.system)?.[0])
+    await openReview(page)
+    await page.locator('.finding__action[title="Put aside"]').first().click()
+    await page.waitForTimeout(250)
+    const after = await countsOf(page)
+    const ownAfter = Number(/\d+/.exec(after.own)?.[0])
+    const systemAfter = Number(/\d+/.exec(after.system)?.[0])
+    assert.equal(ownAfter, ownBefore - 1, `this diagram asks one less, before the save: ${ownAfter} against ${ownBefore}`)
+    assert.equal(systemAfter, systemBefore - 1, `and the system with it: ${systemAfter} against ${systemBefore}`)
+    await page.keyboard.press(`${CMD}+z`)
+    await page.waitForTimeout(300)
+    const restored = await countsOf(page)
+    assert.equal(Number(/\d+/.exec(restored.own)?.[0]), ownBefore, 'undo asks the question again')
+    assert.equal(Number(/\d+/.exec(restored.system)?.[0]), systemBefore, 'and the system counts it again')
+
+    assert.deepEqual(pageErrors, [], 'the page raised no error')
+    console.error('phase 5A walk: every step held.')
+  } finally {
+    await browser.close()
+    stop()
+    // The home is the system's to sweep when it likes: Firefox keeps parts of it unreadable, and
+    // its removal is not worth a failure after the walk has held.
+    if (home !== null) await rm(home, { recursive: true, force: true }).catch(() => {})
+  }
+}
+
+run().catch((error) => {
+  console.error(error)
+  process.exitCode = 1
+}).finally(() => process.exit(process.exitCode ?? 0))

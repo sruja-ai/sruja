@@ -133,8 +133,8 @@ function membersFrom(byId: ReadonlyMap<string, StoredDiagram>, topId: string): S
  * Open questions of a diagram: what the rules ask that has not been put aside. Cached by the
  * diagram's id and when it was saved, since every read of storage makes new model objects.
  */
-const asked = new Map<string, number>()
-const LIVE_QUESTIONS = new WeakMap<Model, number>()
+const asked = new Map<string, Question[]>()
+const LIVE_QUESTIONS = new WeakMap<Model, Question[]>()
 /** How many counts are kept before the oldest are given up. */
 const ASKED_LIMIT = 500
 

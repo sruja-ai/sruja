@@ -29,6 +29,7 @@ export type DiagramReview = {
 /** The questions of the system the diagram on show belongs to, grouped and added up. */
 export type SystemReview = {
   /** The children of the diagram on show that ask something of their own, in the order their blocks sit. These pointing links are derived, never counted. */
+  children: ChildQuestionLink[]
   /** One group per diagram with questions, in tree order. Diagrams asking nothing are left out. */
   diagrams: DiagramReview[]
   /** What the review counts across the whole system. */

@@ -463,7 +463,7 @@ describe('the review of the whole system', () => {
 
     // Every row leads to the diagram it is asked in; none of the cards' ways of editing a question are here.
     expect(buttonNames(html)).toContain('Open this question in Payment API')
-    expect(buttonNames(html).filter((said) => said.startsWith('Put') || said.startsWith('Answer'))).toEqual([])
+    expect(buttonNames(html).filter((one) => one?.startsWith('Put') || one?.startsWith('Answer'))).toEqual([])
     // Each row is known by the diagram it is asked in, so two diagrams asking alike stay apart.
     expect(html).toContain('data-question="api::')
     expect(html).toContain('data-question="fraud::')
@@ -487,8 +487,8 @@ describe('the review of the whole system', () => {
     // This diagram's own review points down, at the children that ask something of their own.
     const html = renderToStaticMarkup(<Findings />)
     const said = words(html)
-    expect(said).toContain('Payment API, inside has 3 open questions.')
-    expect(said).not.toContain('Ledger, inside')
+    expect(said).toContain('Payment API has 3 open questions.')
+    expect(said).not.toContain('Ledger has')
     expect(buttonNames(html)).toContain('Open Payment API')
     // Pointing is all it does: it is not a question to put aside or answer.
     const inside = html.match(/<section class="review__aside" aria-label="Diagrams inside">[\s\S]*?<\/section>/)?.[0] ?? ''
@@ -496,7 +496,7 @@ describe('the review of the whole system', () => {
 
     // The whole system lists the child's questions itself; pointing at them again would say it twice.
     useUi.setState({ reviewScope: 'system' })
-    expect(words(renderToStaticMarkup(<Findings />))).not.toContain('Payment API, inside')
+    expect(words(renderToStaticMarkup(<Findings />))).not.toContain('Payment API has')
   })
 
   it('counts a question put aside on the diagram on screen as no longer asked, before the save', () => {
