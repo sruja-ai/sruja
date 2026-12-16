@@ -418,7 +418,9 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   // button is given it too, for left to itself that button fits with the canvas library's room, 5 per cent, which is less, takes
   // no account of what stands at the foot, and laid the top of a tall diagram under the play pill.
   const fitOptions: FitViewOptions = presenting ? roomFor(WHOLE_VIEW) : { padding: withFootRoom(FIT_ROOM), maxZoom: 1 }
-  // Kept stable across re-renders so React Flow's StoreUpdater never clobbers a queued fitView({ nodes }) call.
+  // Stable across re-renders, so React Flow's StoreUpdater never clobbers a queued fitView({ nodes }) call.
+  // Refreshed from a store subscription when the panel or the presenting mode changes — but not while a
+  // zoom is queued (a queued fit keeps the options it was queued with).
   const [initialFitOptions, setInitialFitOptions] = useState<FitViewOptions>(() => fitOptions)
   const told = useRef({ panelOpen: useUi.getState().panelOpen, presenting: useUi.getState().presenting })
   useEffect(

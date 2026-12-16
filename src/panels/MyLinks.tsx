@@ -134,7 +134,7 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
     () =>
       firebaseAuth().whenChanged((next) => {
         setWho(next)
-        // A sign-out seen here, or one from another tab, empties the lists at once: they belong to who was in.
+        // A sign-out (including one from another tab) clears the lists, which belong to the signed-out session.
         if (next === null) {
           setRows([])
           setWatching([])
@@ -144,8 +144,7 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
     [],
   )
 
-  // What the service says of the links this person made and watches. The lists are only shown while someone is in,
-  // so a sign-out needs no reset; where the watching list says nothing, the section says what became of the ask.
+  // Reads the links this person made and watches. The lists are cleared on sign-out, so a stale read is never shown.
   const readLinks = useCallback(async () => {
     const token = await firebaseAuth().idToken()
     const mine = token ? await listMyShares(token) : null
