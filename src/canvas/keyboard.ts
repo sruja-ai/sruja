@@ -138,14 +138,25 @@ export function useShortcuts(): void {
       // Any other key means the tool key was one.
       commitHeldTool()
 
-      if (event.metaKey || event.ctrlKey) {
-        onCommandKey(event, event.key.toLowerCase(), flow)
+      // Ctrl/Cmd+K is the one modified chord that works wherever the focus has gone: from a tree
+      // row it still reaches the map's filter box (spec 19, N.3). Every other modified command
+      // changes the diagram — the undoing, the saving, the copying, the cutting, the doubling, the
+      // grouping, the choosing of everything — and the guard below stands before it, the way it
+      // stands before the canvas's own keys.
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        onCommandKey(event, 'k', flow)
         return
       }
       // A surface that manages its own keys — the map's tree, a menu, the map's rail — has them all:
       // the canvas reads nothing pressed there, and holds nothing back, so a letter walks the tree's
       // names instead of opening the quick-add box, and an arrow moves its cursor instead of a block.
       if (event.target instanceof Element && event.target.closest('[role="tree"], [role="menu"], .map-rail')) return
+      // The rest of the keys held with Ctrl or Cmd change the diagram: they read only where the
+      // canvas does.
+      if (event.metaKey || event.ctrlKey) {
+        onCommandKey(event, event.key.toLowerCase(), flow)
+        return
+      }
       // While a name is being typed on the canvas, every other key is for that name, wherever the focus has gone.
       if (useUi.getState().renaming !== null) return
       // Alt and an arrow walks the diagrams visited, as the browser's own Back and Forward do.

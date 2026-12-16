@@ -355,12 +355,36 @@ describe("the keys of a row's own controls", () => {
     // The menu's first item takes the focus as soon as the menu opens, the way the switcher's and
     // the canvas's menus start: its own keys — Escape among them — are read there first.
     expect(source).toMatch(/menuRow === null\) return[\s\S]{0,300}?querySelector<HTMLElement>\('\[role="menuitem"\]'\)\?\.focus\(\)/)
-    // A press anywhere else puts it away, the way those menus close. The line the trigger stands on
-    // counts as inside, so a second press there still works the toggle.
+    // A press anywhere else puts it away, the way those menus close — and the row takes the keys
+    // back. The line the trigger stands on counts as inside, so a second press there still works
+    // the toggle.
     expect(source).toMatch(
-      /const onPointerDown = \(event: PointerEvent\) => \{\s*if \(event\.target instanceof Node && !openLine\(menuRow\)\?\.contains\(event\.target\)\) setMenuRow\(null\)/,
+      /const onPointerDown = \(event: PointerEvent\) => \{\s*if \(event\.target instanceof Node && !openLine\(menuRow\)\?\.contains\(event\.target\)\) putMenuAway\(menuRow, listRef\.current, setMenuRow\)/,
     )
     expect(source).toMatch(/document\.addEventListener\('pointerdown', onPointerDown\)/)
+  })
+
+  it('hands the keys back to the row when its menu is put away, and lets an action run its own course', () => {
+    // Escape and a press outside stand the menu down, and the row's line takes the focus again, the
+    // way the switcher's trigger does — otherwise the focus falls to the page, and the canvas reads
+    // the next key from nothing. An action the menu asked for — open, rename, show the block in the
+    // parent — runs its own course, and pulls no focus back.
+    expect(source).toMatch(/const putMenuAway = \(row: string, list: HTMLUListElement \| null, putDown: \(row: string \| null\) => void\): void => \{[\s\S]{0,140}?\.focus\(\)/)
+    expect(source).toMatch(/if \(asked === 'close'\) \{\s*putMenuAway\(id, listRef\.current, setMenuRow\)\s*return/)
+    expect(source).toMatch(/if \(event\.key === 'Escape' && menuRow !== null\) \{\s*putMenuAway\(menuRow, listRef\.current, setMenuRow\)/)
+    // The action branch stands the menu down without a focus restore.
+    expect(source).toMatch(/setMenuRow\(null\)\s*if \(asked === 'open'\) openRow\(id\)/)
+  })
+
+  it('reads the same fold lock the chevron stands behind when a key asks to fold', () => {
+    // ArrowLeft on an ancestor on the way, or on a row the filter holds open over its fold, would
+    // write a fold that nothing on the page shows — the hidden write that collapsed the tree later.
+    // The chevron and the keys consult the one predicate, and a locked toggle writes nothing.
+    expect(source).toMatch(
+      /const foldLocked = \(one: VisibleRow\): boolean =>\s*one\.row\.children\.length > 0 && \(ancestors\.has\(one\.row\.id\) \|\| \(keptOut\.includes\(one\.row\.id\) && !one\.folded\)\)/,
+    )
+    expect(source).toMatch(/chevronLocked = foldLocked\(one\)/)
+    expect(source).toMatch(/const target = rows\.find\(\(one\) => one\.row\.id === asked\.toggle\)\s*if \(target !== undefined && !foldLocked\(target\)\) toggle\(asked\.toggle\)/)
   })
 
   it('never reads a space as one of the letters typed: the key opens the row instead', () => {

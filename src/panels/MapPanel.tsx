@@ -5,7 +5,7 @@ import { LEVEL_LABEL } from '../model/levels.ts'
 import { formatChecked } from '../model/checked.ts'
 import { factsOf } from '../io/systemMap.ts'
 import { filterMatches, indentOf, systemTreeOf, treeKey, typeahead, visibleRows } from '../io/mapTree.ts'
-import type { TreeRow } from '../io/mapTree.ts'
+import type { TreeRow, VisibleRow } from '../io/mapTree.ts'
 import { pathOf } from '../io/systems.ts'
 import { SystemSwitcher } from './SystemSwitcher.tsx'
 import { packRegistry } from '../packs/registry.ts'
@@ -92,6 +92,13 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
   // A text that no row says empties the tree: the word of it, and the way back out, stand in its place.
   const foundNone = matches !== null && matches.size === 0
 
+  // The fold a row shows is not always the person's to change: an ancestor stands open because the
+  // way to the diagram on show runs through it, and a row the filter keeps open stands open over
+  // its own fold. The chevron stands disabled for them, and the keys read this same lock, so a
+  // fold is never written that nothing on the page shows.
+  const foldLocked = (one: VisibleRow): boolean =>
+    one.row.children.length > 0 && (ancestors.has(one.row.id) || (keptOut.includes(one.row.id) && !one.folded))
+
   const [cursor, setCursor] = useState<string | null>(null)
   const [menuRow, setMenuRow] = useState<string | null>(null)
   const [renamingId, setRenamingId] = useState<string | null>(null)
@@ -130,6 +137,14 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
       setMenuRow(menuRow === id ? null : id)
       return
     }
+    // The menu stood down for nothing but standing down: the row takes the keys back, the way the
+    // switcher's trigger does.
+    if (asked === 'close') {
+      putMenuAway(id, listRef.current, setMenuRow)
+      return
+    }
+    // The menu stood down for an action — opening the diagram, naming the row, showing its block
+    // in the parent — runs its own course, and pulls no focus back.
     setMenuRow(null)
     if (asked === 'open') openRow(id)
     else if (asked === 'rename') setRenamingId(id)
@@ -137,9 +152,10 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLUListElement>) => {
-    // A row's menu stands down first, whatever row the keys were about to move.
+    // A row's menu stands down first, whatever row the keys were about to move, and the row takes
+    // the keys back.
     if (event.key === 'Escape' && menuRow !== null) {
-      setMenuRow(null)
+      putMenuAway(menuRow, listRef.current, setMenuRow)
       return
     }
     // The row's own controls — its menu, its fold and actions buttons, its rename box — read their
@@ -151,7 +167,13 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
     if (asked !== null) {
       event.preventDefault()
       if (asked.cursor !== undefined) setCursor(asked.cursor)
-      if (asked.toggle !== undefined) toggle(asked.toggle)
+      // The keys read the same fold lock the chevron stands behind: a toggle of a row whose shown
+      // fold is not the person's — an ancestor on the way, or a row the filter holds open — would
+      // write a fold that nothing on the page shows, so it does nothing instead.
+      if (asked.toggle !== undefined) {
+        const target = rows.find((one) => one.row.id === asked.toggle)
+        if (target !== undefined && !foldLocked(target)) toggle(asked.toggle)
+      }
       if (asked.open !== undefined) openRow(asked.open)
       return
     }
@@ -188,6 +210,7 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
   // inside: the trigger stands on the same line, and a second press there is still the toggle.
   const openLine = (row: string) => listRef.current?.querySelector<HTMLDivElement>(`li[data-id="${CSS.escape(row)}"] > .map-tree__line`) ?? null
 
+
   // The menu's first item takes the focus as soon as the menu opens, the way the switcher's and the
   // canvas's menus start, so its own keys — Escape among them — are read there first.
   useEffect(() => {
@@ -195,11 +218,12 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
     openLine(menuRow)?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
   }, [menuRow])
 
-  // A press anywhere outside the open menu puts it away, the way those menus close.
+  // A press anywhere outside the open menu puts it away, the way those menus close, and the row
+  // takes the keys back — the press's own target then takes the focus, as the switcher's does.
   useEffect(() => {
     if (menuRow === null) return
     const onPointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Node && !openLine(menuRow)?.contains(event.target)) setMenuRow(null)
+      if (event.target instanceof Node && !openLine(menuRow)?.contains(event.target)) putMenuAway(menuRow, listRef.current, setMenuRow)
     }
     document.addEventListener('pointerdown', onPointerDown)
     return () => document.removeEventListener('pointerdown', onPointerDown)
@@ -229,20 +253,17 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
         </p>
       ) : (
         <ul ref={listRef} className="map-tree" role="tree" aria-label={system.name} onKeyDown={onKeyDown}>
-          {rows.map(({ row, depth, matched, folded }) => {
-            // The chevron is only for a fold a press can change. Where the shown state is held — an
-            // ancestor on the way to the diagram on show, or a row the filter keeps open over its
-            // own fold — it stands put away from pressing, says why, and writes nothing: a press
-            // there would land in the kept folds and change nothing on the page until another
-            // branch opened and the row collapsed by itself.
-            const onWay = ancestors.has(row.id)
-            const keptFolded = keptOut.includes(row.id)
-            const chevronLocked =
-              row.children.length > 0 && (onWay || (keptFolded && !folded))
-                ? onWay
-                  ? 'On the way to the open diagram'
-                  : 'Held open by the filter — it folds when the filter clears'
-                : undefined
+          {rows.map((one) => {
+            const { row, depth, matched, folded } = one
+            // The chevron is only for a fold a press can change. Where the shown state is held — the
+            // same lock the keys read — it stands put away from pressing, says why, and writes
+            // nothing: a press there would land in the kept folds and change nothing on the page
+            // until another branch opened and the row collapsed by itself.
+            const chevronLocked = foldLocked(one)
+              ? ancestors.has(row.id)
+                ? 'On the way to the open diagram'
+                : 'Held open by the filter — it folds when the filter clears'
+              : undefined
             return (
               <MapTreeRow
                 key={row.id}
@@ -311,6 +332,12 @@ function MapFilter({ text, onText }: { text: string; onText: (text: string) => v
       }}
     />
   )
+}
+
+/** The menu put away hands the keys back to the row it stood on, the way the switcher's menu hands them back to its trigger: Escape and a press outside would otherwise leave the focus on the page, where the canvas reads the next key. */
+const putMenuAway = (row: string, list: HTMLUListElement | null, putDown: (row: string | null) => void): void => {
+  putDown(null)
+  list?.querySelector<HTMLDivElement>(`li[data-id="${CSS.escape(row)}"] > .map-tree__line`)?.focus()
 }
 
 /** Where a line of a row says the filter's words: how much stands before them, or -1 when it says none of them. */

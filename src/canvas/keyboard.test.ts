@@ -61,21 +61,23 @@ describe('what a key does on the canvas', () => {
     // The tree, a menu and the map's rail read their own keys: the canvas stands down on everything
     // pressed there — a letter, an arrow, Enter, Space, Escape — and holds none of it back, or a
     // letter typed on a tree row would open the quick-add box, and an arrow would move a block.
-    // The chord is read first, so Ctrl/Cmd+K still reaches the map's filter box from a tree row:
-    // the guard stands after the keys held with Ctrl or Cmd are handed to the chord, and before
-    // the canvas reads a key of its own.
-    const chord = keys!.indexOf('onCommandKey(event, event.key.toLowerCase(), flow)')
+    // The chord is read first, so Ctrl/Cmd+K still reaches the map's filter box from a tree row;
+    // the guard stands after it and before everything else the canvas would read — the modified
+    // commands among them, so Ctrl/Cmd+D from the tree doubles no block.
+    const chord = keys!.indexOf("onCommandKey(event, 'k', flow)")
     const guard = keys!.indexOf(`event.target.closest('[role="tree"], [role="menu"], .map-rail')`)
+    const modified = keys!.indexOf('onCommandKey(event, event.key.toLowerCase(), flow)')
     const enter = keys!.indexOf("if (key === 'Enter' || key === 'F2') {")
     const space = keys!.indexOf("if (key === ' ' && !event.repeat")
     const arrows = keys!.indexOf('const direction = ARROWS[key]')
     const escape = keys!.indexOf("if (key === 'Escape') {")
     expect(chord).toBeGreaterThan(-1)
     expect(guard).toBeGreaterThan(chord)
-    expect(enter).toBeGreaterThan(guard)
-    expect(space).toBeGreaterThan(guard)
-    expect(arrows).toBeGreaterThan(guard)
-    expect(escape).toBeGreaterThan(guard)
+    expect(modified).toBeGreaterThan(guard)
+    expect(enter).toBeGreaterThan(modified)
+    expect(space).toBeGreaterThan(modified)
+    expect(arrows).toBeGreaterThan(modified)
+    expect(escape).toBeGreaterThan(modified)
   })
 
   // Space with a block selected is the peek (spec 19, N.2b), a way and not an edit; the rest of the time the key
