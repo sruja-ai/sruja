@@ -124,6 +124,8 @@ export type DiagramState = {
   replace: (model: Model) => Promise<void>
   /** Puts a diagram on screen as if it had always been there, with only the steps given to undo: the ones kept for it from an earlier visit in this tab. */
   open: (model: Model, kept?: History) => Promise<void>
+  /** Puts a model on screen as part of a structural step: no history entry of its own, so the step is the one undo of the whole change. */
+  assume: (model: Model) => void
   /** Lines blocks up, or spaces them out evenly. Locked blocks stay where they are. */
   alignBlocks: (ids: readonly string[], how: Align) => void
   distributeBlocks: (ids: readonly string[], how: Spread) => void
@@ -176,6 +178,7 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     const state = useDiagram.getState()
     if (sameDiagram(model, state.model)) return
     useDiagram.setState({ ...shown(model), gesture: null, history: record(closing(state), state.model) })
+    historyWatch?.recorded()
   }
   const change = (op: (model: Model, packs: readonly PackManifest[]) => Model) => {
     const state = useDiagram.getState()
@@ -324,6 +327,9 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
       await listed(model)
       useDiagram.setState({ ...shown(model), history: kept ?? emptyHistory(), gesture: null })
     },
+    assume: (model) => {
+      useDiagram.setState({ ...shown(model), gesture: null })
+    },
 
     alignBlocks: (ids, how) => change((model) => alignBlocks(model, ids, how)),
     distributeBlocks: (ids, how) => change((model) => distributeBlocks(model, ids, how)),
@@ -407,7 +413,12 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     endGesture: () => {
       const { gesture, model, history } = useDiagram.getState()
       if (!gesture) return
-      useDiagram.setState(sameDiagram(gesture, model) ? { gesture: null } : { gesture: null, history: record(history, gesture) })
+      if (sameDiagram(gesture, model)) {
+        useDiagram.setState({ gesture: null })
+        return
+      }
+      useDiagram.setState({ gesture: null, history: record(history, gesture) })
+      historyWatch?.recorded()
     },
     settleBlock: (id, height) => {
       const { model } = useDiagram.getState()
@@ -419,14 +430,31 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     undo: () => {
       const { history, model } = useDiagram.getState()
       const step = undo(history, model)
-      if (step) useDiagram.setState({ ...shown(step.model), history: step.history })
+      if (step) {
+        useDiagram.setState({ ...shown(step.model), history: step.history })
+        historyWatch?.takenBack()
+      }
     },
     redo: () => {
       const { history, model } = useDiagram.getState()
       const step = redo(history, model)
-      if (step) useDiagram.setState({ ...shown(step.model), history: step.history })
+      if (step) {
+        useDiagram.setState({ ...shown(step.model), history: step.history })
+        historyWatch?.doneAgain()
+      }
     },
   }
+}
+
+/**
+ * What the diagrams store is told whenever this store's history moves, so the order of every change
+ * — a diagram's own and a structural step's — can be kept in one place and "take that back" can
+ * answer to the newer of the two. Nothing is told when a model is put on screen without a step.
+ */
+export type HistoryWatch = { recorded: () => void; takenBack: () => void; doneAgain: () => void }
+let historyWatch: HistoryWatch | null = null
+export function watchHistory(watch: HistoryWatch | null): void {
+  historyWatch = watch
 }
 
 export const useDiagram = create<DiagramState>(() => createInitialState())

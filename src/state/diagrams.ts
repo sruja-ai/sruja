@@ -43,10 +43,11 @@ import { isRef, isStandIn, originalOf, standInRef, followingAll } from '../model
 import { retainDiagramMarks } from '../model/flows.ts'
 import { emptyModel } from '../model/defaults.ts'
 import type { Model } from '../model/types.ts'
-import { useDiagram } from './store.ts'
+import { useDiagram, watchHistory } from './store.ts'
 import { tellOverlapping } from './overlaps.ts'
 import { setOrigin } from './teamLinks.ts'
 import { keptUndo } from './undoKeeper.ts'
+import { contentWentBack, contentWentForward, forgetDiagramSeqs, noteContentChange } from './editClock.ts'
 import { useUi } from './ui.ts'
 
 /*
@@ -91,6 +92,8 @@ export type DiagramsState = Start & {
   missingOriginals: string[]
   /** Saves what is on screen now. The saving hook puts the real one in place. */
   flush: () => void
+  /** Writes a whole save as a structural step left it, and puts the open diagram's model on screen when the step changed it. */
+  applySaved: (saved: Saved) => void
   adopt: (start: Start) => void
   setViewport: (viewport: Viewport) => void
   /** Names a diagram — the open one by default, or another by id. An empty name goes back to "Untitled diagram". */
@@ -201,6 +204,11 @@ const read = (): Saved => loadSaved(storage()).saved ?? NOTHING_SAVED
 /** Every diagram kept in this browser, for the map and the diagrams list. */
 export function diagramsKept(): StoredDiagram[] {
   return read().diagrams
+}
+
+/** The whole save as it is kept this moment, for the structural steps to read and change. */
+export function keptSave(): Saved {
+  return read()
 }
 
 /** The systems kept in this browser, with the one the visitor was last in, for the map's headings. */
@@ -426,6 +434,7 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
     }
     useUi.getState().setFocusRequest(null)
     await useDiagram.getState().open(model, keptUndo(diagram.id))
+    forgetDiagramSeqs(diagram.id)
     const ui = useUi.getState()
     // Going back to the block that opened another diagram lands on it, chosen, so its properties open as they do for any block chosen.
     // Otherwise nothing is picked: a challenge opens on its goals, and any other diagram on the review — its questions are why it is looked at.
@@ -665,6 +674,15 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
     missingOriginals: [],
     file: null,
     flush: () => undefined,
+    applySaved: (saved) => {
+      write(saved)
+      useDiagrams.setState({ listing: summariesOf(saved) })
+      const openId = useDiagrams.getState().id
+      const open = saved.diagrams.find((diagram) => diagram.id === openId)
+      if (open !== undefined && JSON.stringify(open.model) !== JSON.stringify(useDiagram.getState().model)) {
+        useDiagram.getState().assume(open.model)
+      }
+    },
 
     adopt: (start) => {
       adoptFileIds(read())
@@ -1272,5 +1290,13 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
 }
 
 export const useDiagrams = create<DiagramsState>(createDiagramsState)
+
+// The order of every change is kept against this store's diagram: the watcher is told when the
+// diagram's own history moves, so "take that back" can answer to the newer of it and a step.
+watchHistory({
+  recorded: () => noteContentChange(useDiagrams.getState().id),
+  takenBack: () => contentWentBack(useDiagrams.getState().id),
+  doneAgain: () => contentWentForward(useDiagrams.getState().id),
+})
 
 const count = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
