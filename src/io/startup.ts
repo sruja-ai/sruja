@@ -7,7 +7,7 @@ import { useDiagram } from '../state/store.ts'
 import { tellOverlapping } from '../state/overlaps.ts'
 import { keptUndo } from '../state/undoKeeper.ts'
 import { useUi } from '../state/ui.ts'
-import { openOf, summariesOf, viewToShow, without } from './diagrams.ts'
+import { openOf, summariesOf, viewToShow, removeDiagram } from './diagrams.ts'
 import type { Start } from '../state/diagrams.ts'
 import { packRefsOf, tellLeftOut } from './importExport.ts'
 import { exampleLinkIn, talkAskedIn, withoutExample } from './exampleLink.ts'
@@ -178,7 +178,7 @@ async function restoreSaved(storage: StorageLike, registry: Registry): Promise<S
         stashUnreadable(serializeSaved(saved), storage)
         copyKept = true
       }
-      remaining = without(remaining, pick.id).saved
+      remaining = removeDiagram(remaining, pick.id).saved
       saveSaved(remaining, storage)
       tell(`The diagram "${pick.name}" no longer holds together, so it was set aside.`, checked.errors[0])
     }

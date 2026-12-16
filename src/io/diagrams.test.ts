@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { model, node, systemRecord } from '../testing/fixtures.ts'
 import { DEFAULT_VIEWPORT } from './storage.ts'
 import type { Saved, StoredDiagram } from './storage.ts'
-import { duplicated, linkedDiagrams, openOf, reidentified, renamed, storedDiagram, summariesOf, systemsCovering, unlinked, uniqueDiagramName, upsert, viewToShow, without } from './diagrams.ts'
+import { duplicateDiagram, linkedDiagrams, openOf, reidentified, renameDiagram, storedDiagram, summariesOf, systemsCovering, unlinked, uniqueDiagramName, upsertDiagram, viewToShow, removeDiagram } from './diagrams.ts'
 
 const orders: StoredDiagram = { id: 'd1', name: 'Orders', model: model([node('svc1', 'service')]), viewport: { x: 120, y: -40, zoom: 0.75 }, savedAt: 10, systemId: '', parent: null }
 const lake: StoredDiagram = { id: 'd2', name: 'Data lake', model: model([node('db1', 'database')]), viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 20, systemId: '', parent: null }
@@ -25,50 +25,50 @@ describe('the diagrams kept in this browser', () => {
   })
 
   it('adds a diagram at the end, or replaces the one with the same id where it is, and marks it open', () => {
-    const withOrders = upsert(empty, orders)
+    const withOrders = upsertDiagram(empty, orders)
     expect(withOrders.diagrams.map((diagram) => diagram.id)).toEqual(['d1'])
     expect(withOrders.open).toBe('d1')
 
-    const withLake = upsert(withOrders, lake)
+    const withLake = upsertDiagram(withOrders, lake)
     expect(withLake.diagrams.map((diagram) => diagram.id)).toEqual(['d1', 'd2'])
     expect(withLake.open).toBe('d2')
 
     // Saving the first one again does not move it to the end of the list.
-    const moved = upsert(withLake, { ...orders, viewport: { x: 9, y: 9, zoom: 2 } })
+    const moved = upsertDiagram(withLake, { ...orders, viewport: { x: 9, y: 9, zoom: 2 } })
     expect(moved.diagrams.map((diagram) => diagram.id)).toEqual(['d1', 'd2'])
     expect(moved.diagrams[0]?.viewport).toEqual({ x: 9, y: 9, zoom: 2 })
     expect(moved.open).toBe('d1')
   })
 
   it('renames one diagram and no other', () => {
-    const next = renamed(saved, 'd1', 'Orders, v2')
+    const next = renameDiagram(saved, 'd1', 'Orders, v2')
     expect(next.diagrams.map((diagram) => diagram.name)).toEqual(['Orders, v2', 'Data lake'])
-    expect(renamed(saved, 'd1', '  Orders  ').diagrams[0]?.name).toBe('Orders')
+    expect(renameDiagram(saved, 'd1', '  Orders  ').diagrams[0]?.name).toBe('Orders')
   })
 
   it('gives a copy its own id, the next free name, and the same content', () => {
-    const { saved: next, copy } = duplicated(saved, 'd1', 'd3')
+    const { saved: next, copy } = duplicateDiagram(saved, 'd1', 'd3')
 
     expect(copy).toMatchObject({ id: 'd3', name: 'Orders (2)', model: orders.model, viewport: orders.viewport })
     expect(next.diagrams).toHaveLength(3)
     expect(next.open).toBe('d3')
-    expect(duplicated(duplicated(saved, 'd1', 'd3').saved, 'd1', 'd4').copy.name).toBe('Orders (3)')
-    expect(duplicated(saved, 'd1', 'd3').saved.diagrams[0]).toBe(orders)
+    expect(duplicateDiagram(duplicateDiagram(saved, 'd1', 'd3').saved, 'd1', 'd4').copy.name).toBe('Orders (3)')
+    expect(duplicateDiagram(saved, 'd1', 'd3').saved.diagrams[0]).toBe(orders)
   })
 
   it('says which one to open when one goes: the next in the list, or the one before', () => {
-    const goneFirst = without(saved, 'd1')
+    const goneFirst = removeDiagram(saved, 'd1')
     expect(goneFirst.saved.diagrams.map((diagram) => diagram.id)).toEqual(['d2'])
     expect(goneFirst.saved.open).toBe('d2')
 
-    const goneOpen = without(saved, 'd2')
+    const goneOpen = removeDiagram(saved, 'd2')
     expect(goneOpen.openNext?.id).toBe('d1')
 
     // Removing one that is not open changes nothing about what is open.
-    const untouched = without({ ...saved, open: 'd1' }, 'd2')
+    const untouched = removeDiagram({ ...saved, open: 'd1' }, 'd2')
     expect(untouched.saved.open).toBe('d1')
     expect(untouched.openNext).toBeUndefined()
-    expect(without(without(saved, 'd1').saved, 'd2').openNext).toBeUndefined()
+    expect(removeDiagram(removeDiagram(saved, 'd1').saved, 'd2').openNext).toBeUndefined()
   })
 
   it('makes a stored diagram of what is on screen', () => {
