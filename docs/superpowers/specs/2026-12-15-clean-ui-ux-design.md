@@ -1,109 +1,40 @@
-# Design: one place for each thing — a cleaner interface, and a home for every kind of diagram
+# One place to find, review and share a diagram
 
-Written on 15 December 2026 for the coding agent, from a walk through the running app at 1440×900 and a
-read of the code. The owner asked for every feature to stay, for the app to be easy and obvious to use,
-and for diagrams kept by one person, by a team and for the public to be easy to keep up to date.
+Revised 16 December 2026 against [main at 54d2ee5](https://github.com/sruja-ai/sruja/commit/54d2ee5).
+The original walkthrough used a 1440×900 window. This revision checks the source and tests.
+The layouts below are proposals. Recheck the first-use experience in a browser before changing it.
 
-Calls marked **(my call)** were made by the writer of this page, not the owner. The owner can overturn
-any of them; until then, build them as written.
+## What remains
 
-## Intent
+Start with the question a teammate has after editing a diagram. **Where did I save this, and can
+the team see my changes?** Today Diagrams lists local work, Share contains My links and Watching,
+and More repeats several actions. A local save and a team publish have different effects.
 
-Sruja grew one surface per feature. Each surface is good on its own, but together they make a newcomer
-look in several places for one thing, and they leave nobody sure where the real copy of a diagram is.
-This design gives every feature **one** place, chosen by the job a person came to do:
+Give each job one primary place. The Library finds diagrams, the line under the name reports
+save and publication state, and Share or Publish tells others. Keep drawing and review visible
+together. Keep every current feature, its shortcuts and command search.
 
-1. **Keep** a diagram: find it, open it, know where it lives.
-2. **Draw and review** it: add blocks, set what the rules read, answer the questions.
-3. **Tell** others: present it, share it, publish an update.
+## Changes already on main
 
-Nothing is removed. Things move, merge, or lose a second copy.
+| Merged work | Preserve in subsequent changes |
+| --- | --- |
+| [#123](https://github.com/sruja-ai/sruja/pull/123) and [#126](https://github.com/sruja-ai/sruja/pull/126) | Map navigates the current system. Its narrow rail expands to a keyboard-accessible tree. Recent, Not linked and the owner filter are gone. Keep the assertions in `MapPanel.test.tsx`. |
+| [#127](https://github.com/sruja-ai/sruja/pull/127) | Block settings precede links and ownership. Keep palette search, the names toggle and tips that adapt to the visible panels. Test the remaining first-use concerns in section 7. |
 
-## What is wrong today (found on 15 December)
+The [public diagrams proposal](2026-12-16-public-diagrams-proposal.md) awaits a product decision.
+This plan keeps the existing encrypted and Workspace audiences, file formats, server permissions,
+review rules and packs unchanged.
 
-Seen in the app:
+## Constraints
 
-- **The top bar has eight buttons on a desktop** (Diagrams, Undo, Redo, Packs, Share, Present, Review panel,
-  More), plus the breadcrumb's own "Share a link to here…".
-- **The diagram's name is on the top bar twice**: in the breadcrumb on the left ("Orders system example ·
-  Containers", with "Share a link to here…") and again as the Diagrams button beside it.
-- **The same action lives in two or three menus.** Download and Export are in More and in Diagrams.
-  Examples are in More, in Diagrams and on the empty canvas.
-- **"Where are my diagrams?" has four answers**: the Diagrams menu, the Map tab (which also lists
-  "Recent" and "Not linked"), and My links and Watching, which are inside the Share sheet.
-- **The Share sheet does everything at once** (`src/panels/ShareDialog.tsx`, 1,020 lines): My links with
-  sign-in, the choice of who can open it, title, how long it works, the link, the note of what changed,
-  what watchers will be told, a conflict warning, and adding webhook channels.
-- **What the rules read is far down a block's properties.** The order in `BlockForm`
-  (`src/panels/Inspector.tsx`) is Name, Notes, Layer, Another diagram, Appears in, About (Owner,
-  Repository, Docs, API, Dashboard, Runbook), Group, then the pack's properties (Instances, Stateless,
-  Autoscaling, Who may call it, Numbers), then Comments. The fields that settle questions are below six
-  link fields.
-- **Selecting a block takes the panel away from Review** (`select` in `src/state/ui.ts` sets
-  `tab: 'properties'`), and the Properties tab does not show that block's questions, so the question
-  and the field that answers it are never on screen together.
-- **At 1440 wide with the review open, the blocks panel is icons only** (`src/panels/Palette.tsx`,
-  the rail rule). The empty canvas says "Drag a block from the left", where nothing is named.
-- **Packs is a top-bar button**, though packs only change which blocks and which questions there are.
-- **Layers is a tab of its own** for a setting most diagrams never use.
-- **A two-line tips bar** sits across the whole window on a first visit and pushes the canvas down.
-
-Bugs seen on the way (fix them first, each small):
-
-- **B1.** With the blocks panel as a rail, the Map tab draws its text one word per line, unreadable.
-- **B2.** "Start from a blank canvas" opens a blank canvas but leaves the tips bar, and its own button, on
-  show.
-- **B3.** After B2, the tips bar's first words were cut off at the left edge ("d a block").
-- **B4.** The link lifetimes are told two ways: the README says a link works for a year, and team links
-  default to 90 days (30, 90 or 365). Say each kind's lifetime once, the same way, in the sheet and in
-  the README.
-
-## Goals
-
-- Each feature reachable from **one** primary place, plus its key and the search box (`Ctrl/Cmd+K`).
-- A person can always tell, without opening anything, **where the open diagram lives** and whether
-  others have the latest of it.
-- Keeping a team diagram up to date is **edit → Publish**, the same loop every time.
-- A diagram can be made **public**: read by anyone, always the latest, with no expiry while kept.
-- A block's questions and the fields that answer them are **on screen together**.
-- First use: the blocks panel names its blocks, and nothing covers the canvas but one small card.
-
-## Non-goals
-
-- New review rules, packs or blocks.
-- Changing the file format, other than the share record's audience (below).
-- Embedding a live picture in other sites (README, Confluence). Later, if the owner asks; the public
-  link below makes it possible because the server can read a public diagram.
-- Email for watchers (W.5). It stays where spec 20 put it.
-- A redesign of the canvas, the nodes or the colours.
-
-## Anti-goals
-
-- A feature that can no longer be found. Every row of the README's "Everything you can do" must still
-  have a way in after this work; the README is updated to say where.
-- A second copy of a menu row "for convenience". One place, plus the key and search.
-- A top bar busier than today's (eight buttons on a desktop). The target is seven.
-- Wording that reads like machine output, or any verdict word (CONTRIBUTING.md: "No verdict words").
-- Losing the canvas to chrome on a laptop screen.
-
-## Constraints (from the project)
-
-- **One change per pull request**, `npm run check` green after each, and look at it in the browser at a
-  laptop window and at projector size (CONTRIBUTING.md).
-- **One undo step per change** through `commit` in `src/state/store.ts`. Moving UI must not add undo
-  steps.
-- **Look from tokens only** (`src/styles/tokens.css`); `system.test.ts` fails on hand-written values.
-- **Tests pin strings and button lists** (`Toolbar.test.tsx`, `MyLinks.test.tsx`, the More tests,
-  `wording.test.ts`). Update them with each change; never bypass them.
-- **The README's tables and `docs/build-status.md` are the product's manual.** Each PR updates the rows
-  it moves. Two rows are already wrong; fix them in the first PR: `build-status.md` says "2.8 review
-  comments: Not built", but comments are built and in the inspector; and the README says Share is
-  under More, but it has been on the top bar since the share-in-topbar design of 14 December.
-- **Phones** (under 600 wide) keep their look-first mode ("Edit diagram"). Nothing here may break it.
-- **Share is shown only where a share service is set up** (`sharingOn()` in `src/io/share.ts`). Every
-  place below that offers sharing keeps that condition.
-- **Anonymous links stay sealed** with the key in the link (spec 18). Team links stay readable by the
-  server and limited to the maker's Workspace.
+- Follow CONTRIBUTING.md. Use design tokens, preserve one undo step per diagram change and add
+  none for navigation. Update the relevant tests, README and build-status rows with each change.
+  Run `npm run check` and inspect the result at laptop and projector sizes for each UI change.
+- Preserve the look-first phone layout and **Edit diagram** below 600 pixels.
+- Gate sharing controls on `sharingOn()` and Drive controls on Drive availability. Keep anonymous
+  links encrypted with the key in the URL and team links restricted to the maker's Workspace.
+- Keep keyboard access and visible focus. Escape closes a sheet and restores focus to its opener.
+  Verify a replacement works before removing an existing route to a feature.
 
 ## Guidelines this design follows
 
@@ -113,34 +44,19 @@ settle something left to them should settle it the way these say.
 | Guideline | What it asks | Where this design answers it |
 | --- | --- | --- |
 | Nielsen: visibility of system status | Tell people what is going on, without their asking | Section 3, the "where it lives" line; the dot on Publish |
-| Nielsen: recognition rather than recall | Show the options; do not make people remember them | Section 8, block names at 1440; section 5, a block's questions beside its fields |
+| Nielsen: recognition rather than recall | Show the options; do not make people remember them | Section 7, finding blocks at 1440; section 5, a block's questions beside its fields |
 | Nielsen: consistency and standards | One thing, one name, one place | Sections 1, 2 and 6: the name once, one Library, no row in two menus |
-| Nielsen: aesthetic and minimalist design | Every extra thing competes with what matters | Section 6, More in four headings; section 8, the tips bar becomes a card |
+| Nielsen: aesthetic and minimalist design | Every extra thing competes with what matters | Section 6, More in four headings; section 7, test a smaller tips card |
 | Nielsen: error prevention | Stop the mistake before it happens | Section 4: the publish conflict warning stays; Stop sharing asks first |
 | Nielsen: user control and freedom | A clear way out and back | Undo for every change (CONTRIBUTING.md); Escape closes every sheet this design adds |
-| Jakob's law | People expect your app to work like the ones they already use | A labelled Share at the top right, a Library as the home of every file, `Ctrl/Cmd+K`, double-click to rename (Figma, Miro, Excalidraw, Google Docs) |
-| Hick's law | More choices, slower decisions | Section 4, Share asks one question with three answers; section 6 |
+| Jakob's law | People expect your app to work like the ones they already use | A labelled Share at the top right, a Library as the home of every file, `Ctrl/Cmd+K`, a visible Rename action (Figma, Miro, Excalidraw, Google Docs) |
+| Hick's law | More choices, slower decisions | Section 4, Share asks one question with two answers; section 6 |
 | Progressive disclosure (Nielsen Norman Group) | Common things first, the rest on request, never more than two levels deep | Section 5, collapsible About, Another diagram and Comments; section 4, Link settings apart from Share |
 | Tesler's law | Complexity that cannot be removed is carried by the app, not the person | Section 4, the app works out who owns a link and what is not published |
 | WCAG 2.2 AA, 2.5.7 dragging movements | Anything done by dragging can be done without | Connecting from the keyboard already exists; the Library and Share add no drag-only action |
 | WCAG 2.2 AA, 2.5.8 target size | Targets at least 24 by 24 CSS pixels | Check the question badges on blocks and the × on review cards and Library rows |
 | WCAG 2.2 AA, 2.4.11 focus not obscured | What has the keyboard's focus is never hidden | The first-use card and the Library sheet must not cover the focused element |
 | GOV.UK Design System: "do less" | Build only what a real need asks for | A new feature serves one of the three jobs (keep, draw and review, tell), in a place that already exists |
-
-Not adopted: Material Design and Apple's Human Interface Guidelines as wholes. Sruja has its own design
-system, with tokens a test enforces; one of their patterns can be borrowed where it helps, not the
-system.
-
-## Approaches considered
-
-| | A. Group by job (picked) | B. Modes (Draw / Review / Present) | C. Tidy in place |
-| --- | --- | --- | --- |
-| What | Keep today's frame (blocks left, canvas, panel right). Give each feature one home by the job it serves; merge the four "where is it" lists into one Library. | A switch on the top bar changes the whole screen per mode. | Remove the duplicates and fix the bugs; leave the structure. |
-| Good | Little to relearn; most moves are small PRs; fixes the "where does it live" problem at its root. | Each screen is very simple. | Cheapest. |
-| Bad | Several PRs; the Share and Library work is real work. | Breaks the core loop: a question disappearing as you draw is the point of the app, and needs drawing and review on one screen. | Leaves the four lists and the Share sheet as they are, which is the main problem for teams. |
-
-**Picked: A** (my call, following the owner's ask for no lost features and an easy UI). B fights the
-product's own loop. C does not touch team and public upkeep.
 
 ## The design
 
@@ -168,12 +84,13 @@ Left to right:
 
 1. **The mark**, as today.
 2. **The diagram's name, once**, as the button that opens the **Library** (section 2). Under it, one
-   quiet line says **where it lives** (section 3). Click the name to open the Library; double-click
-   to rename (today's rename stays available in the Library row and with Enter).
+   quiet line says **where it lives** (section 3). Open the Library with a click or Enter.
+   Keep Rename in the row menu so opening and renaming never compete for the same click.
 3. **The breadcrumb only when inside another diagram.** At the top level it is not drawn, so the name
    is not doubled. Inside, it reads `Orders system › Orders API, inside`, and the last part is the name
-   button. "Share a link to here…" leaves the bar: the block's right-click menu already offers it, under
-   the same label (`copyLinkLabel`, `src/canvas/contextMenuItems.ts`).
+   button. Preserve sharing a link to the current location for keyboard and pointer users.
+   Before removing the breadcrumb action, verify the replacement handles a diagram with no
+   selected block as well as a specific block.
 4. **Undo, Redo.**
 5. **Present**, as today (only when there is a scenario).
 6. **Share / Publish**, a labelled button, not an icon alone (section 4). Shown only where
@@ -188,9 +105,9 @@ Files: `src/panels/Toolbar.tsx`, `Toolbar.test.tsx`, the breadcrumb in the heade
 
 ### 2. The Library — one list of every diagram
 
-The Library replaces the Diagrams menu and takes in My links and Watching from the Share sheet, and the
-"Recent" and "Not linked" lists from the Map tab. It is a large sheet (the size of today's Diagrams
-menu or larger; a full-height side sheet is fine — **left to the builder**), opened from the name.
+Open the Library from the diagram name. It replaces Diagrams and brings My links and Watching
+out of Share. Sort local diagrams by recent use and include diagrams outside any system.
+Keep Map focused on navigating the current system.
 
 ```
 Library                                                     [ New ]  [ Open a file… ]  [ Drive ]
@@ -202,7 +119,7 @@ ON THIS DEVICE
 MY LINKS                                                   (signed in as … · Workspace)  Sign out
   Orders system            Team · version 4 · works until 15 Mar                       ⋯
   Old checkout             Anyone with the link · works until 2 Dec 2027               ⋯
-WATCHING                                                                                
+WATCHING
   ● Billing platform       version 7 · "the new worker" · not seen                    Open · Stop
 EXAMPLES
   Orders system example · Orders on AWS · Orders on Azure · Booking service · GCP data lake
@@ -211,8 +128,8 @@ EXAMPLES
 Rules:
 
 - **On this device** is today's list from `DiagramsMenu.tsx` (`DiagramRow`), with the "where it lives"
-  words of section 3 on each row. A diagram another one opens is shown as "part of …" and indented
-  under it; the Map tab still draws the full tree.
+  words of section 3 on each row. Show parent context where known. Keep every local diagram
+  reachable even if its parent is missing or it appears in multiple systems.
 - **My links** and **Watching** are today's `MyLinks` and `WatchingList` (`src/panels/MyLinks.tsx`),
   moved here unchanged in behaviour. Sign-in for sharing lives at the head of My links, as today.
   Shown only where `sharingOn()`.
@@ -229,8 +146,9 @@ Rules:
 - The Share sheet's count of unseen watched links (the `count` on More's Share row today,
   `unseenCount` in `src/panels/more.ts`) moves to a dot on the name button.
 
-Map tab after this: only the tree of the open system, its owner filter and the amber "not checked for
-90 days" marks. "Recent" and "Not linked" go, because the Library holds them **(my call)**.
+Verify a signed-out user can still open local diagrams while the service is unavailable.
+An error loading watched links must leave local actions usable. Preserve unread counts in the
+accessible label and clear them only under the existing seen rules.
 
 ### 3. "Where it lives" — the line under the name
 
@@ -245,33 +163,24 @@ share records in `src/io/shareRecords.ts` and `src/state/teamLinks.ts`, the save
 | Not saved (storage blocked) | Not saved — download a copy | Downloads |
 | Has an anonymous link | Anyone with the link · changed since the link was made | Opens Share |
 | Owns a team link | Team link · version 4 · 2 changes not published | Opens Publish |
-| Owns a public link | Public · version 2 · up to date | Opens Publish |
-| A copy of someone's team or public link | Copy of version 3 · version 4 is newer | Opens it beside this one (today's VersionBar action) |
+| A copy of someone's team link | Copy of version 3 · version 4 is newer | Opens it beside this one (today's VersionBar action) |
 
 It takes the place of "Saved in this browser" at the left of the status bar, so that word is said once.
 The VersionBar (`src/panels/VersionBar.tsx`) keeps its bar above the status line for a copy that is
 behind; this line is the short form of the same fact.
 
-"Changes not published" counts what the publish summary already counts (the lines "Watchers will be
-told" in `ShareDialog.tsx`). The exact count wording is **left to the builder**, held to the
-navigator-watcher design's bar: it must read as a person would say it.
+A save failure takes priority. Keep the file destination accessible when a diagram also has a link.
+Show a change count only when the existing comparison supports it. Otherwise say "Unpublished
+changes". If the latest version cannot be checked, show the last known version and say so.
+Never infer that teammates have the latest changes from a successful local save.
 
-### 4. Share and Publish — one question, then one action
+### 4. Share and Publish
 
-The top-bar button reads **Share** until the open diagram is a team or public link the person owns;
-then it reads **Publish**, with a dot while there are changes not yet published.
-
-**Who owns it, on any browser (my call).** Ownership comes from this browser's `TeamLinkRecord`
-(`src/state/teamLinks.ts`) where there is one, and otherwise from the signed-in person's My links
-(`listMyShares` in `src/io/share.ts`, which the server answers by owner): a link of theirs that matches
-the open diagram's source makes it theirs. On a second machine, then, the owner signs in and sees
-**Publish**. "Changes not published" compares the open diagram with the latest published version
-fetched from the server (the `head` route), not with a copy kept in this browser.
-
-- A **teammate's copy** of a team link, or a reader's copy of a public link, shows **Share** (which makes
-  a link of their own from their copy, as today), and the line under the name reads "Copy of version 3"
-  (or "· version 4 is newer").
-- A person who is **not signed in** sees **Share**, and the line says what this browser knows.
+Use the same ownership and version checks as `ShareDialog.tsx`. Show **Publish** for a confirmed
+owner of the active team link. Show **Share** for a teammate’s copy. Keep the source version
+visible and offer the existing newer-version action. On another browser, use the diagram’s
+origin and signed-in owner records. A matching title alone proves nothing. While signed out or
+ownership is uncertain, offer sign-in through Share and withhold Publish. Recheck on account changes.
 
 **Share** opens a short sheet that asks one thing: **who is this for?**
 
@@ -281,20 +190,20 @@ Share "Orders system"
                              We cannot read it. It does not follow your changes until you update it.
   ○ My team                  Teammates signed in to your Workspace open it. Each publish is a new
                              version; teammates can watch it. We can read it.
-  ○ Everyone                 Anyone can open it, read-only, always the latest you published.
-                             We can read it.                                     (section 7)
                                                                     [ Cancel ]  [ Make the link ]
 ```
 
-- Sign-in appears **inside the choice that needs it** (My team, Everyone), not at the top of the sheet.
+- Sign-in appears **inside the choice that needs it** (My team).
   Today's words for a personal account and an unsure Workspace stay.
-- After **Make the link**, the sheet shows the link and **Copy link**, and nothing else. Title defaults
-  to the diagram's name and can be changed in Link settings.
-- **Publish** (for a team or public link the person owns) opens a smaller sheet: the note ("What changed,
+- Default the title to the diagram name. Before making a team link, show the 90-day default
+  and let the owner choose 30, 90 or 365 days. After creation show the link and **Copy link**.
+- **Publish** (for a team link the person owns) opens a smaller sheet: the note ("What changed,
   in a line"), what watchers will be told, the conflict warning when someone published first, and
-  **Publish**. This is the loop for keeping team and public diagrams current.
-- **Link settings** (from the Library row's `⋯`, and a link at the foot of the Publish sheet) holds what
-  is set once: title, how long it works, chat channels (webhooks, "Send a test"), and **Stop sharing**.
+  **Publish**. This is the loop for keeping team diagrams current.
+- **Link settings** opens from the Library row or Publish. Show the expiry and only the actions
+  supported for that link, including channel tests and confirmed **Stop sharing** where available.
+  Explain when a change to title or lifetime takes effect on the next publish. Preserve the option
+  to share an encrypted copy even when the primary button says Publish.
 - For anonymous links, "Update link" stays where it is today: the Share sheet says the diagram has
   changed since the link was made and offers **Update link**.
 
@@ -321,20 +230,13 @@ sign-in button.
   questions**: a compact list of the cards the review asks of it, each with its fix hint, and the × to
   put it aside. Same for a connection (`LinkForm`). The list is the review's findings filtered by
   `targetId` (`Finding` in `src/rules/types.ts`).
-- **No marking of single fields (my call).** A `Finding` does not say which field it is about, and code
+- **No marking of single fields.** A `Finding` does not say which field it is about, and code
   rules could not say it either; marking fields would mean a change to the rule and pack format, which
   this work does not make. The questions at the top of the block, with their fix hints, are enough. (The
   existing `stateOf` in `BlockForm` only marks a field left at its default; it stays as it is.)
-- **A block's Properties, in order:**
-  1. Header (kind, lock), Name.
-  2. Its open questions (new, above).
-  3. The pack's sections: the properties the rules read, and Numbers.
-  4. Layer (only when the diagram has layers).
-  5. Notes.
-  6. Collapsible, closed by default unless filled: **About** (owner and links), **Another diagram**
-     (Opens, Appears in), **Comments** (shows its count in the heading).
-  `FormSection` (`src/panels/fields.tsx`) gains an optional `collapsible` with a remembered open state per
-  section title.
+- Keep the existing block field order, including Group controls. Insert questions after the name
+  and before settings. Make About, Another diagram and Comments collapsible, with the comment
+  count visible. Show populated sections on first open. Preserve lock and read-only behaviour.
 - Review stats (today a More page) moves to the **foot of the review**, beside "Design notes", as
   "What the review has asked, counted". Its download button stays.
 
@@ -348,75 +250,39 @@ LEARN         Challenges · Keyboard shortcuts  ?
 VIEW          Theme ▸ · Show or hide: blocks panel, review panel, mini-map, layer bands
 ```
 
-- Gone from More because they have one home elsewhere: New and Open (the Library's head), Documentation
-  (the status bar), Examples (Library, empty canvas), Share (top
-  bar), Review stats (review foot), Select everything (keep `Ctrl/Cmd+A`; also in the canvas right-click
-  menu).
-- The "Advanced" fold goes: four short headings are easier to scan than a fold to open **(my call)**.
+- Remove duplicate actions only as their destinations ship. Keep starting and opening in Library,
+  documentation in the status bar, Share on the top bar and review stats in Review. Keep Select
+  everything available through the canvas menu and `Ctrl/Cmd+A`. Verify each route in view-only
+  and editing modes where applicable.
+- The "Advanced" fold goes: four short headings are easier to scan than a fold to open.
 - Theme becomes one row that opens its four choices in place, so the menu is short.
 - Files: `src/panels/more.ts` (`moreItems`, `MoreAction`), `MoreMenu.tsx`, their tests.
 
-### 7. Public links (new; needs the server)
+### 7. First use
 
-**(my call — the owner was asked "where should readers of a public diagram find it?" and has not yet
-answered; build this last so the answer can still change it.)** The pick is a public Sruja link, not an
-embed.
+Test a fresh profile at 1440×900 with Review open, then repeat in a narrow window and look-first
+mode. Record whether a newcomer can find a named block using search or the names toggle, add it
+without dragging and return to the system tree. Check that the example still fits after expansion.
 
-- A third `mode` on the readable share that team links already use (spec 18, `shares/{id}` in
-  Firestore): records today have `mode: 'link' | 'team'` with `teamDomain` (`server/src/records.ts`);
-  add `'public'`. Same versions, history, watch and channels. The server can read it; the Share sheet
-  says so.
-- **Reading without a sign-in**: today a GET with no token never looks in Firestore (`mightBeTeam` in
-  `server/src/service.ts`). A public record must be found and served without one.
-- **Making** one needs sign-in with any Google account (a personal account is enough; no Workspace).
-- **Opening** one needs no sign-in. It opens like a team link's copy today (a copy that knows where it
-  came from, with the "newer version" bar). **Watch asks the reader to sign in** with any Google account,
-  because the watch route keeps a watcher by uid **(my call)**. It starts in the look-first mode phones
-  already have, with **Edit a copy** to start changing it **(my call)**.
-- **How long it works (my call)**: records keep their required `expiresAt` (it drives Firestore's TTL),
-  set to a year from the last publish; each publish, and each visit by the owner, moves it on. In
-  practice a public link the owner still keeps up never runs out, and Stop takes it down at once. Each owner may keep a limited
-  number of public links — **number left to the builder**. This is a new count per owner; the existing
-  `server/src/firestoreLimiter.ts` limits writes per minute from one address and is not that count.
-- Server: `server/src/service.ts` (the `/s/:id` routes and their sign-in check), `shareRecords.ts`,
-  `records.ts`, `server/firestore.rules` (which denies all client access, and should still) and their
-  tests. Client: `src/io/share.ts`, `shareProtocol.ts`,
-  `src/state/teamLinks.ts`.
-- If the owner later wants embedding, the server can render a picture of the latest public version at a
-  stable address. Not part of this work.
-
-### 8. First use
-
-- **The tips bar goes.** In its place, on a first visit only, one small card in the canvas's lower left
-  (above the zoom buttons), with the same four tips as short lines, **Start from a blank canvas**, and ×.
-  It is dismissed for good as the bar is today (`src/panels/Tips.tsx`, `src/io/tips.ts`). Starting from
-  a blank canvas dismisses it (fixes B2).
-- **The blocks panel names its blocks at 1440 wide with the review open.** Today `Palette.tsx` makes it a
-  rail at 1440 wide or narrower while the review is open. The new rule makes it a rail only below 1280
-  with the review open, a new threshold and not a tweak **(my call; the builder checks that the order
-  example still fits at "fit view" at 1440×900 and says so in the PR)**. The rail's hover names stay.
-- The empty canvas keeps "Load an example", "Describe your system" and the samples, as today.
+Choose **Start from a blank canvas**. On success the tips should disappear, stay dismissed on
+reload and leave focus on the drawing area. On cancellation keep the original diagram and tips.
+Check for clipped text and covered controls. Fix any reproduced issue in `src/panels/tips.ts`,
+`Tips.tsx` or the relevant styles. Try a smaller card only if the bar still obstructs work.
+Compare names and icons at 1440 before proposing a breakpoint change. Preserve manual overrides.
 
 ## Delivery order
 
-Each line is one pull request, in this order. Each updates the README rows and `build-status.md` rows it
-moves, and its tests.
-
-1. **Bugs B1–B4**, and the wrong "2.8 comments: Not built" row.
-2. **Block and connection Properties**: new order, their questions at the top, collapsible sections.
-3. **Right panel tabs**: Review first; Layers into the diagram's Properties; Packs into the diagram's
-   Properties, with the two "change packs" links; Packs leaves the top bar; Review stats to the review
-   foot.
-4. **First use**: tips bar to a card; the blocks panel names at 1440.
-5. **More's four headings**, and the duplicates removed.
-6. **The Library**: replaces the Diagrams menu; takes My links and Watching; Map loses Recent and Not
-   linked. The name button opens it; the breadcrumb only inside another diagram.
-7. **The "where it lives" line** under the name, replacing "Saved in this browser" in the status bar.
-8. **Share, Publish and Link settings** as three sheets; the button's two names.
-9. **Public links**, server then client, after the owner confirms section 7.
-
-1–5 change no behaviour, only where things are. 6–8 move behaviour without changing it. 9 adds a
-feature.
+1. **Library and navigation** (sections 1–2). Move local diagrams, My links, Watching and the
+   unseen count together. Remove duplicate opening actions once the Library works.
+2. **Save and publication status** (section 3). Route actions to existing sheets first. Test
+   blocked storage, file saves, offline status, an owner and a teammate with a stale copy.
+3. **Share, Publish and Link settings** (section 4). Test conflicts, account changes, expiry,
+   encrypted updates and stop sharing. Correct the README location and lifetime wording for each audience.
+4. **Questions in Properties** (section 5). Cover blocks and connections. Correct the stale
+   review comments entry in `docs/build-status.md` against the implemented comments feature.
+5. **Panel navigation** (section 5). Move Packs, Layers and review stats. Verify both Packs links.
+6. **More** (section 6). Audit remaining duplicates and check command search and shortcuts.
+7. **First-use validation** (section 7). Record findings and implement only confirmed fixes.
 
 ## How we know it worked
 
@@ -438,13 +304,3 @@ feature.
 - The wording of each "where it lives" state and of "changes not published", held to the bar of the
   navigator-watcher design (a person would say it so).
 - The look of the open-questions list in Properties, reusing the review card's parts.
-- Which sections of a block's Properties start open on a block that has filled them.
-- The public-link limit per owner.
-- Whether "Share a link to here…" is also worth a place in the Library row's `⋯`.
-
-## Open for the owner
-
-1. **Public diagrams**: a public Sruja link (built as section 7), or an always-current picture embedded
-   in other sites (README, Confluence), or both. Section 7 waits on this.
-2. **The blocks panel at 1440** (section 8): names instead of icons costs the canvas about 150 pixels
-   while the review is open. If that is too much, keep the rail and add the names on hover only.
