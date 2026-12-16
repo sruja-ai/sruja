@@ -41,8 +41,13 @@ import type { Theme } from './state/ui.ts'
 import { useShallow } from 'zustand/react/shallow'
 import './styles/tokens.css'
 import './styles/base.css'
-import './styles/app.css'
-import './panels/panels.css'
+import './styles/app-bar.css'
+import './styles/app-panels.css'
+import './styles/app-overlays.css'
+import './panels/inspector.css'
+import './panels/flows.css'
+import './panels/sheets.css'
+import './panels/map.css'
 
 // Read once, so React's development double-invocation of effects cannot restore twice.
 const startup = restore()

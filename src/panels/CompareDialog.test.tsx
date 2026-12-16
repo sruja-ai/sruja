@@ -68,7 +68,7 @@ describe('the comparison of two designs', () => {
   // long list fills is held to a height of its own in the style sheet.
   it('brings the result into view when a design is picked, and keeps the picker to a height of its own', () => {
     const [dialog] = Object.values(import.meta.glob<string>('./CompareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
-    const [sheet] = Object.values(import.meta.glob<string>('./panels.css', { eager: true, query: '?raw', import: 'default' }))
+    const [sheet] = Object.values(import.meta.glob<string>('./sheets.css', { eager: true, query: '?raw', import: 'default' }))
 
     // The result is drawn below the list, out of view once the list fills the sheet: a pick brings it into view...
     expect(dialog).toMatch(/scrollIntoView\(\{ block: 'nearest' \}\)/)

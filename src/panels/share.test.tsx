@@ -250,7 +250,7 @@ describe('the two modes', () => {
   // A choice is not a field of its own: the round choice stands at the left and its words beside it, the name on one
   // line and what it means under it, with no dash of its own. How it is laid out is in the sheet, read as text.
   it('stand as a row, the choice at the left and its words beside it, and say what they mean without a dash', () => {
-    const [sheet] = Object.values(import.meta.glob<string>('./panels.css', { eager: true, query: '?raw', import: 'default' }))
+    const [sheet] = Object.values(import.meta.glob<string>('./sheets.css', { eager: true, query: '?raw', import: 'default' }))
     const withTeam = draw({ canTeam: true, teamReady: true, mode: 'link' })
 
     // The class of a field is the one that stacks a label over its control; a choice is laid out its own way.

@@ -1,0 +1,367 @@
+/* What is laid over the page: a file dragged on, the sheets a choice is made in, and the narrow and phone windows. */
+
+/* ---------- A file dragged over the page ---------- */
+
+.drop-hint {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-drop-hint);
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--accent);
+  background: color-mix(in srgb, var(--canvas) 82%, transparent);
+  pointer-events: none;
+}
+
+.drop-hint p {
+  padding: var(--space-14) var(--space-24);
+  border-radius: var(--radius-l);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-l);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-900);
+}
+
+/* ---------- A sheet over everything, for a choice with a few options ---------- */
+
+.dialog {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-dialog);
+  display: grid;
+  place-items: center;
+  padding: var(--space-24);
+  background: color-mix(in srgb, var(--ink-900) 30%, transparent);
+  animation: fade-in var(--dur-fast) var(--ease);
+}
+
+.dialog__card {
+  width: 440px;
+  max-width: 100%;
+  /* However short the window, the sheet's buttons stay inside it: what does not fit is scrolled. In a window 375 tall, as a
+     phone on its side, the export and share sheets stood taller than the window, with their buttons below it. */
+  max-height: calc(100dvh - var(--space-48));
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-14);
+  padding: var(--space-18) var(--space-20) var(--space-16);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--raised);
+  box-shadow: var(--shadow-l);
+  animation: popover-in var(--dur-fast) var(--ease);
+  outline: none;
+}
+
+.dialog__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.dialog__title {
+  margin: 0;
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.01em;
+}
+
+.dialog__text {
+  margin: 0;
+  font-size: var(--text-xl);
+  line-height: var(--leading-body);
+  color: var(--ink-700);
+}
+
+.dialog__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  margin-top: var(--space-4);
+}
+
+/* A yes-or-no choice in a dialog, in a sentence. */
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  font-size: var(--text-m);
+  line-height: var(--leading-body);
+  color: var(--ink-700);
+  cursor: pointer;
+}
+
+.choice input {
+  flex: none;
+  width: var(--space-16);
+  height: var(--space-16);
+  margin: 1px 0 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.dialog__spacer {
+  flex: 1;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog,
+  .dialog__card {
+    animation: none;
+  }
+}
+
+/* Presenting: no top bar and no status line, so the canvas has the whole window. */
+.app.app--presenting {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+/* A wider card, for a choice with a preview beside it. */
+.dialog__card--wide {
+  width: min(860px, 100%);
+}
+
+/* ---------- A narrow window ---------- */
+
+/* Under 900px there is not room for two panels beside the canvas. The blocks panel shrinks to a rail of
+   icons (the app adds the class for it), and the review panel floats over the canvas, which keeps its width. */
+@media (width < 900px) {
+  .app__body {
+    position: relative;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .app__canvas {
+    grid-column: 2;
+  }
+
+  .inspector {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: var(--z-floating-panel);
+    box-shadow: var(--shadow-l);
+  }
+
+  /* Under the tips or tour bar, so the floating panel does not cover the bar's buttons. */
+  .app__body:has(> .tips) .inspector {
+    grid-row: 2;
+  }
+
+  .app__body:has(> .tour-bar) .inspector {
+    grid-row: 2;
+  }
+
+  .app__body:has(> .tips):has(> .tour-bar) .inspector {
+    grid-row: 3;
+  }
+
+  /* The panel floats over the right of the canvas here, so what sits in the middle of the canvas, or in its
+     corner, is moved into the part of the canvas that is left on show. */
+  .app__body:has(> .inspector) .canvas-play {
+    left: calc(50% - var(--panel-w) / 2);
+  }
+
+  .app__body:has(> .inspector) .canvas__minimap {
+    margin-right: calc(var(--panel-w) + var(--space-16));
+  }
+
+  /* What the empty canvas says stands in the middle of the part the floating panel leaves on show. */
+  .app__body:has(> .inspector) .canvas-empty {
+    padding-right: calc(var(--panel-w) + var(--space-16));
+  }
+}
+
+/* The bar holds more than a window this narrow has room for on one line: its actions go on to a second. */
+@media (width < 980px) {
+  .app {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+
+  .topbar {
+    flex-wrap: wrap;
+    gap: var(--space-4) var(--space-16);
+    padding: var(--space-6) var(--space-12) var(--space-6) var(--space-16);
+  }
+
+  /* The actions stand at the right on the second row too, as the tools of a talk do, and not at the left where a line's only
+     thing is put. The sheet under More hangs from its button: from the middle of the window it began off the left of it. */
+  .topbar__actions {
+    margin-left: auto;
+  }
+}
+
+/* ---------- A phone-sized window ---------- */
+
+/* Under 600 wide the window is looked at rather than drawn in. A sheet hangs from the bar and not from its button, and is the
+   window less a margin at each side, whatever button it came from: at 390 wide the one under Packs began 90 off the left of the
+   window, and the list of diagrams ended 24 past its right. The review covers the canvas while it is open, so each question
+   has the width of the window: at 288 wide, where it floated over the canvas, a card's words were broken four to a line. */
+@media (width < 600px) {
+  .topbar {
+    position: relative;
+  }
+
+  /* The actions never shrink, and stand at the right of the row they are on. */
+  .topbar__actions {
+    flex: none;
+    margin-left: auto;
+  }
+
+  /* While the diagram is only looked at there are four or five buttons (one more where the page can share), and they go
+     on the row of the name: the name takes what is left of it and is cut short. The bar is told which it is by its class,
+     and does not work it out for itself: WebKit, the engine of Safari, does not count the room between the two when it
+     decides whether they fit, and kept them on one row with the name under the buttons. While the diagram is being drawn
+     in there are seven or eight, and they take a row of their own. */
+  .topbar--viewing {
+    flex-wrap: nowrap;
+  }
+
+  .topbar--viewing .topbar__brand {
+    flex: 1 1 0;
+  }
+
+  /* So that the name can be cut short: without this its anchor asks for the whole of it. */
+  .topbar--viewing .topbar__brand .popover-anchor {
+    min-width: 0;
+  }
+
+  .topbar--viewing .topbar__diagram {
+    max-width: 100%;
+  }
+
+  /* A sheet is the bar less a margin at each side, from whatever button it comes, and never reaches below the window: its
+     height is the window's less the bar's, which is one row while the diagram is only looked at and two while it is drawn in. */
+  .topbar .popover-anchor {
+    position: static;
+  }
+
+  .topbar .popover {
+    left: var(--space-12);
+    right: var(--space-12);
+    width: auto;
+    max-width: none;
+    max-height: calc(100dvh - 100% - var(--space-20));
+  }
+
+  /* The review is the window wide, and covers the canvas. It is named with what holds it, since the panel's own rule for its
+     width is read after this one. It is taken out of the third track, which is not there at this width: placed in a track, such
+     a panel is placed by the track, and its edges were the edges of a track with nothing in it, one pixel wide. */
+  .app__body > .inspector {
+    grid-column: auto;
+    left: 0;
+    right: 0;
+    width: auto;
+  }
+
+  /* With the review covering the canvas there is no canvas left on show, so nothing on it is moved out from under it. */
+  .app__body:has(> .inspector) .canvas-play {
+    display: none;
+  }
+
+  .app__body:has(> .inspector) .canvas-empty {
+    padding-right: var(--space-24);
+  }
+
+  .app__body:has(> .inspector) .canvas__minimap {
+    margin-right: var(--space-16);
+  }
+}
+
+/* In iOS Safari 100vh is the window with the browser's bars put away, so a long sheet ended under them, where no scroll reaches.
+   The window as it is now is 100dvh. Where that is not known, the rule of the sheet above stands. */
+.popover {
+  max-height: calc(100dvh - 70px);
+}
+
+/* ---------- Touch ---------- */
+
+/* Where a finger is the pointer, a target under 44 points on a side is hard to hit. Every control is 44 on a side there, which
+   is a change to the three heights of a control (tokens.css). The few things that are no height of a control are made that here,
+   or at the end of the sheet that draws them. Nothing of this asks about the width of the window, so a laptop with a mouse is as
+   it was. */
+@media (pointer: coarse) {
+  /* The line under the canvas is a row of small words. Its buttons and links are as tall as a target, and so the line is: two
+     rows of it on a phone, where its sides do not fit on one. The way to the source is left out where the line is short, as it
+     is without a finger. */
+  .statusbar {
+    row-gap: 0;
+    min-height: var(--space-44);
+    padding-block: 0;
+  }
+
+  /* The buttons and links of the line are as tall as a target, and at least as wide. None is made to be shown here: the way to
+     the source stays left out where the line is short, as it is without a finger. */
+  .statusbar__link,
+  .statusbar__toggle,
+  .statusbar__count,
+  .statusbar__overlaps {
+    justify-content: center;
+    min-width: var(--space-44);
+    min-height: var(--space-44);
+    text-align: center;
+  }
+
+  /* The keys of the tools are said while nothing else is being done. They are no use where there is no keyboard. */
+  .statusbar__hint--quiet {
+    display: none;
+  }
+
+  /* A row of a sheet is a line of words with a little around it. */
+  .more__row,
+  .more__back,
+  .diagrams__row,
+  .diagrams__open,
+  .palette__item {
+    min-height: var(--space-44);
+  }
+
+  /* There is no pointer resting on a row, so its buttons are on show all the time. */
+  .diagrams__row > .icon-button {
+    opacity: 1;
+  }
+
+  /* What a button says while the pointer rests on it would stay on show after a tap, for a tap is a rest that never ends. */
+  .icon-button::after {
+    display: none;
+  }
+}
+
+/* The two words a system may be said in, beside each other on the sheet. */
+.describe__tabs {
+  display: flex;
+  gap: var(--space-2);
+  margin-bottom: var(--space-8);
+}
+
+.describe__tab {
+  padding: var(--space-6) var(--space-10);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: transparent;
+  font-size: var(--text-s);
+}
+
+.describe__tab.is-chosen {
+  border-color: var(--line-strong);
+  background: var(--panel-quiet);
+  font-weight: var(--weight-semibold);
+}

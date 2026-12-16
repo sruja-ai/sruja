@@ -26,7 +26,7 @@ describe('the wording', () => {
     // A file that was read as nothing checks nothing. The style sheets once were, without anyone noticing.
     for (const [path, text] of guarded) expect(text.length, path).toBeGreaterThan(0)
     expect(guarded.map(([path]) => path)).toEqual(
-      expect.arrayContaining(['./App.tsx', './panels/Inspector.tsx', './canvas/canvas.css', './packs/healthcareIndia/manifest.ts']),
+      expect.arrayContaining(['./App.tsx', './panels/Inspector.tsx', './canvas/nodes.css', './canvas/tools.css', './canvas/present.css', './packs/healthcareIndia/manifest.ts']),
     )
   })
 
