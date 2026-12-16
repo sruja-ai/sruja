@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { StorageLike } from './storage.ts'
-import { SHARES_KEY, forgetShare, mark, noteShare, shareOf } from './shareRecords.ts'
+import { SHARES_KEY, forgetShare, shareDigest, noteShare, shareOf } from './shareRecords.ts'
 import type { ShareRecord } from './shareRecords.ts'
 import { refusePageStorage } from '../testing/pageStorage.ts'
 
@@ -116,19 +116,19 @@ describe('the links this browser made', () => {
 
 describe('the mark of what was shared', () => {
   it('is the same for the same text', () => {
-    expect(mark('{"diagrams":[]}')).toBe(mark('{"diagrams":[]}'))
+    expect(shareDigest('{"diagrams":[]}')).toBe(shareDigest('{"diagrams":[]}'))
   })
 
   it('is different once the text changes, wherever the change is', () => {
     const text = '{"diagrams":[{"name":"Orders"},{"name":"Billing"}]}'
 
-    expect(mark(text)).not.toBe(mark(text.replace('Orders', 'Order')))
-    expect(mark(text)).not.toBe(mark(text.slice(0, -2) + text.slice(-1)))
-    expect(mark('')).not.toBe(mark(text))
+    expect(shareDigest(text)).not.toBe(shareDigest(text.replace('Orders', 'Order')))
+    expect(shareDigest(text)).not.toBe(shareDigest(text.slice(0, -2) + text.slice(-1)))
+    expect(shareDigest('')).not.toBe(shareDigest(text))
   })
 
   it('is short, and says nothing of the text', () => {
-    const markMade = mark('{"diagrams":[{"name":"Orders API","secret-property":"internal-hostname"}]}')
+    const markMade = shareDigest('{"diagrams":[{"name":"Orders API","secret-property":"internal-hostname"}]}')
 
     expect(markMade.length).toBeLessThan(20)
     expect(markMade).not.toMatch(/[Oo]rders/)

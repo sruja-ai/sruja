@@ -48,7 +48,7 @@ export function forgetShare(diagram: string, storage: StorageLike = pageStorage(
  * A short mark of a text: the same for the same text, and different for one that changed. It tells two versions of a
  * diagram apart. It hides nothing, and is not meant to.
  */
-export function mark(text: string): string {
+export function shareDigest(text: string): string {
   let sum = 0x811c9dc5
   for (let at = 0; at < text.length; at++) {
     sum ^= text.charCodeAt(at)
