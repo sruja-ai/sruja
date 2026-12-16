@@ -7,6 +7,7 @@ import { toolShortcut } from '../canvas/toolKeys.ts'
 import { overlappingIds } from '../model/overlaps.ts'
 import { useOverlaps } from '../state/overlaps.ts'
 import { useDiagram } from '../state/store.ts'
+import { useSystemReview } from '../state/systemReview.ts'
 import { useUi } from '../state/ui.ts'
 import type { UiState } from '../state/ui.ts'
 
@@ -31,6 +32,11 @@ export function StatusBar() {
   const model = useDiagram((state) => state.model)
   const packs = useDiagram((state) => state.packs)
   const questions = useDiagram((state) => state.findings.length)
+  // What the whole system asks, read from the same walk the review reads: a diagram's rules are
+  // asked once, wherever the count is looked at. Said beside the diagram's own only where it is
+  // not the same number again.
+  const system = useSystemReview(true)
+  const inSystem = system.diagrams.length > 0 && system.total !== questions ? system.total : null
   const selected = useUi((state) => state.selected.nodes.length + state.selected.edges.length)
   const overlaps = useOverlaps()
   const overlapped = useMemo(() => overlappingIds(overlaps), [overlaps])
@@ -88,6 +94,13 @@ export function StatusBar() {
             >
               {said}
             </button>
+          )}
+          {/* What every diagram of the system asks together. The review tab's badge stays this diagram's own. */}
+          {inSystem !== null && (
+            <span className="statusbar__system" title="What the whole system asks, every diagram of it together.">
+              {' · '}
+              {inSystem} in system
+            </span>
           )}
         </span>
         {overlapped.size > 0 && (

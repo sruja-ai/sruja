@@ -21,12 +21,21 @@ export type PaletteLook = 'names' | 'icons'
 
 /**
  * Whether the blocks panel shows the names of its blocks or only their icons, from the window and from what the person has set.
- * A window too narrow for two panels has no room for names, whatever is set. In one 1440 wide or narrower the names beside the
- * diagram and the review panel leave too little of the canvas, so the panel is a rail while the review is open, unless the person
- * has asked for the names there. And it is a rail where the person set it so.
+ * The panel the person set to icons is a rail whatever the window — except on the map, where the
+ * rail's own button asks for the whole tree, over the narrow rail's ask and over the compact
+ * setting alike. In one too narrow for two panels the panel is put away until the person asks for
+ * it, and opened it shows the names and the search, so that a block can be found there without
+ * knowing the icons; the rail there is for the visit alone, and does not follow the person to a
+ * wider window. In one 1440 wide or narrower the names beside the diagram and the review panel
+ * leave too little of the canvas, so the panel is a rail while the review is open, unless the
+ * person has asked for the names there.
  */
-export function paletteLooks(at: { narrow: boolean; tight: boolean }, set: { compact: boolean; namesByHand: boolean; panelOpen: boolean }): PaletteLook {
-  if (at.narrow || set.compact) return 'icons'
+export function paletteLooks(
+  at: { narrow: boolean; tight: boolean },
+  set: { compact: boolean; namesByHand: boolean; panelOpen: boolean; mapByHand?: boolean; narrowRail?: boolean },
+): PaletteLook {
+  if (at.narrow) return (set.narrowRail || set.compact) && !set.mapByHand ? 'icons' : 'names'
+  if (set.compact) return 'icons'
   return at.tight && set.panelOpen && !set.namesByHand ? 'icons' : 'names'
 }
 

@@ -5,13 +5,17 @@ import { clipboardText, clipboardToPaste } from '../io/systemClipboard.ts'
 import { fitWhole, fullyOnScreen, withFootRoom, FIT_ROOM, ZOOM_LIMITS } from './focus.ts'
 import { copiedInTab } from '../state/copied.ts'
 import { openSelected, peekSelected, present, stepPresentation, stopPresenting } from '../state/playback.ts'
-import { useDiagrams } from '../state/diagrams.ts'
+import { useDiagrams, diagramsKept } from '../state/diagrams.ts'
+import { childOfBlock } from '../io/systems.ts'
 import { joinsLikeBlock } from '../model/groups.ts'
 import { useDiagram } from '../state/store.ts'
+import { cutFromDiagram, forgetCut, markCut } from '../state/copied.ts'
 import { useUi } from '../state/ui.ts'
+import { focusMapFilter } from '../panels/mapFilter.ts'
 import { connectClick } from './connectTool.ts'
 import { openContextMenuAtSelection } from './openMenu.ts'
 import { requestRemoval } from './remove.ts'
+import { stepBackAny, stepForwardAny } from '../state/structural.ts'
 import { TYPING_GAP, TOOL_KEYS, WAY_KEYS, arrowsAreFor, keyWhileHeld, shiftCountsFor } from './toolKeys.ts'
 import type { HeldTool, Way } from './toolKeys.ts'
 import type { Tool } from '../state/ui.ts'
@@ -136,16 +140,39 @@ export function useShortcuts(): void {
       // Any other key means the tool key was one.
       commitHeldTool()
 
+      // Ctrl/Cmd+K is the one modified chord that works wherever the focus has gone: from a tree
+      // row it still reaches the map's filter box (spec 19, N.3). Every other modified command
+      // changes the diagram — the undoing, the saving, the copying, the cutting, the doubling, the
+      // grouping, the choosing of everything — and the guard below stands before it, the way it
+      // stands before the canvas's own keys.
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        onCommandKey(event, 'k', flow)
+        return
+      }
+      // A surface that manages its own keys — the map's tree, a menu, the map's rail — has them all:
+      // the canvas reads nothing pressed there, and holds nothing back, so a letter walks the tree's
+      // names instead of opening the quick-add box, and an arrow moves its cursor instead of a block.
+      if (inManagedSurface(event.target)) return
+      // The rest of the keys held with Ctrl or Cmd change the diagram: they read only where the
+      // canvas does.
       if (event.metaKey || event.ctrlKey) {
         onCommandKey(event, event.key.toLowerCase(), flow)
         return
       }
       // While a name is being typed on the canvas, every other key is for that name, wherever the focus has gone.
       if (useUi.getState().renaming !== null) return
-      // Alt and an arrow walks the diagrams visited, as the browser's own Back and Forward do.
-      // It is read here, before the nudge of the arrows below, which would move the block instead.
-      if (event.altKey && !event.metaKey && !event.ctrlKey && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+      // Alt and an arrow walks the diagrams visited, as the browser's own Back and Forward do, and
+      // Alt with the up arrow opens the diagram above. They are read here, before the nudge of the
+      // arrows below, which would move the block instead.
+      if (event.altKey && !event.metaKey && !event.ctrlKey && (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'ArrowUp')) {
         event.preventDefault()
+        if (key === 'ArrowUp') {
+          const ui = useUi.getState()
+          // A menu or a dialog that is open handles the keys itself; going up is a change of diagram.
+          if (ui.contextMenu || ui.exporting || ui.removing || ui.deleting || ui.detail) return
+          void useDiagrams.getState().up()
+          return
+        }
         useDiagrams.getState().historyStep(key === 'ArrowRight')
         return
       }
@@ -153,7 +180,7 @@ export function useShortcuts(): void {
 
       const ui = useUi.getState()
       // A menu or a dialog that is open handles the keys itself.
-      if (ui.contextMenu || ui.exporting || ui.removing || ui.detail) return
+      if (ui.contextMenu || ui.exporting || ui.removing || ui.deleting || ui.detail) return
       // While the diagram is only looked at, no key changes it. The keys that move the view and open a sheet go on.
       if (ui.viewOnly && editsTheDiagram(event)) return
       // In the connect tool, Enter makes the press a click would: the first one starts the link from the block chosen, and
@@ -172,7 +199,10 @@ export function useShortcuts(): void {
         const [only] = nodes
         if (only === undefined || nodes.length !== 1 || edges.length !== 0 || event.repeat || isControl(event.target)) return
         event.preventDefault()
-        ui.setRenaming(only)
+        // F2 always names. Enter goes in when the block has an inside, and names one that has none,
+        // so a child is made only through Zoom in (the change, open decisions).
+        if (key === 'F2' || childOfBlock(useDiagrams.getState().id, only, diagramsKept()) === undefined) ui.setRenaming(only)
+        else void useDiagrams.getState().zoomIn(only)
         return
       }
       // Space with one block selected peeks at what its marker opens (spec 19, N.2b): the card a rest of the pointer
@@ -297,6 +327,9 @@ export function useShortcuts(): void {
 
     // Pasting goes through the browser's own paste event, so no permission is asked for.
     const onPaste = (event: ClipboardEvent) => {
+      // A paste whose target is inside the tree, a menu or the rail is that surface's to take or
+      // leave: the canvas pastes no blocks from it, whatever the clipboard holds.
+      if (inManagedSurface(event.target)) return
       if (isTyping(event.target)) return
       // Nothing is pasted while the diagram is only looked at.
       if (useUi.getState().viewOnly) return
@@ -304,7 +337,10 @@ export function useShortcuts(): void {
       if (!clipboard) return
 
       event.preventDefault()
-      const result = useDiagram.getState().paste(clipboard)
+      // A cut pasted back into the diagram it was cut from keeps its ids, so what hangs from a block stays hanging from it.
+      const from = cutFromDiagram()
+      const keepIds = from !== null && from === useDiagrams.getState().id
+      const result = useDiagram.getState().paste(clipboard, undefined, keepIds)
       showPasted(flow, result.nodeIds, result.edgeIds)
     }
 
@@ -389,10 +425,11 @@ function onPresentKey(event: KeyboardEvent): void {
 function onCommandKey(event: KeyboardEvent, key: string, flow: ReactFlowInstance): void {
   if (key === 'z' || key === 'y') {
     event.preventDefault()
-    // Undo always means "the last change to the diagram", never "the last letter I typed".
+    // Undo always means "the last change", never "the last letter I typed": the newer of the
+    // diagram's own history and a structural step answers (the change, undo).
     finishEditing()
-    if (key === 'y' || event.shiftKey) useDiagram.getState().redo()
-    else useDiagram.getState().undo()
+    if (key === 'y' || event.shiftKey) void stepForwardAny()
+    else void stepBackAny()
     return
   }
 
@@ -403,11 +440,14 @@ function onCommandKey(event: KeyboardEvent, key: string, flow: ReactFlowInstance
     return
   }
 
-  // Ctrl/Cmd+K searches the whole system (spec 19, N.3), never while presenting or while another sheet is open.
+  // Ctrl/Cmd+K goes to the map's filter box when the map is showing it, and otherwise searches the
+  // whole system (spec 19, N.3), never while presenting or while a sheet, a menu or the search —
+  // itself a dialog — stands in front.
   if (key === 'k') {
     if (useUi.getState().presenting) return
-    if (!useUi.getState().searchOpen && aSheetIsOpen()) return
+    if (aSheetIsOpen()) return
     event.preventDefault()
+    if (focusMapFilter()) return
     useUi.getState().setSearchOpen(true)
     return
   }
@@ -422,7 +462,8 @@ function onCommandKey(event: KeyboardEvent, key: string, flow: ReactFlowInstance
   // While the diagram is only looked at, a chord may copy and choose, and may not cut, double or group.
   else if (key === 'x' && !viewOnly) {
     copySelection()
-    requestRemoval(selected.nodes, selected.edges)
+    markCut(useDiagrams.getState().id)
+    requestRemoval(selected.nodes, selected.edges, { cutting: true })
   } else if (key === 'd' && !viewOnly) {
     event.preventDefault()
     const result = useDiagram.getState().duplicate(selected.nodes)
@@ -440,6 +481,8 @@ function onCommandKey(event: KeyboardEvent, key: string, flow: ReactFlowInstance
 
 /** Copies the selected blocks, and the connections between them, to the system clipboard. */
 export function copySelection(): void {
+  // A plain copy is not a cut: whatever a cut said about its diagram is forgotten.
+  forgetCut()
   const clipboard = useDiagram.getState().copy(useUi.getState().selected.nodes)
   if (clipboard.nodes.length === 0) return
 
@@ -537,6 +580,11 @@ function aSheetIsOpen(): boolean {
 
 function isTyping(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') !== null
+}
+
+/** Whether the key or the paste landed on a surface that manages its own keys — the map's tree, a menu, the map's rail. The canvas reads nothing there. */
+function inManagedSurface(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('[role="tree"], [role="menu"], .map-rail') !== null
 }
 
 /** Whether the key was pressed on a button-like control, which handles Enter and Space itself. */

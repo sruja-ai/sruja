@@ -5,19 +5,28 @@ const labels = (sections: ReturnType<typeof contextMenuItems>) => sections.flatM
 const none = { blocks: 0, connections: 0, locked: 0, groups: 0, shared: false }
 
 describe('contextMenuItems', () => {
-  it('offers the canvas actions on empty canvas', () => {
-    expect(labels(contextMenuItems('pane', none))).toEqual(['Add a block', 'Paste here', 'Select everything', 'Fit the diagram in the view'])
+  it('offers the canvas actions on empty canvas, with the way to a link to there', () => {
+    expect(labels(contextMenuItems('pane', none))).toEqual([
+      'Add a block',
+      'Paste here',
+      'Select everything',
+      'Fit the diagram in the view',
+      'Share a link to here…',
+    ])
+    // Where the diagram is served by a share, the item copies the link.
+    expect(labels(contextMenuItems('pane', { ...none, shared: true }))).toContain('Copy link to here')
   })
 
-  it('offers rename and order for one block', () => {
-    expect(labels(contextMenuItems('node', { ...none, blocks: 1 }))).toEqual([
+  it('offers rename with F2, and order, for one block', () => {
+    const items = contextMenuItems('node', { ...none, blocks: 1 }).flatMap((section) => section.items)
+    expect(items.map((item) => item.label)).toEqual([
       'Rename',
       'Copy',
       'Cut',
       'Duplicate',
       'Delete',
+      'Zoom in',
       'Share a link to here…',
-      'Start a diagram for it…',
       'Group',
       'Bring forward',
       'Bring to front',
@@ -25,14 +34,28 @@ describe('contextMenuItems', () => {
       'Send to back',
       'Lock',
     ])
+    // F2 is the key that names, so Enter is free for the way in.
+    expect(items.find((item) => item.action === 'rename')?.shortcut).toBe('F2')
   })
 
-  it('offers to open the diagram a block opens, or to start one for a block that opens none', () => {
-    const opens = labels(contextMenuItems('node', { ...none, blocks: 1, opened: 'Ingestion detail' }))
-    expect(opens).toContain('Open “Ingestion detail”')
-    expect(opens).not.toContain('Start a diagram for it…')
+  it('offers Zoom in once, saying Enter only when the block has an inside to open', () => {
+    const withInside = contextMenuItems('node', { ...none, blocks: 1, opened: 'Ingestion, inside' }).flatMap((section) => section.items)
+    const zoom = withInside.filter((item) => item.action === 'zoom-in')
+    expect(zoom).toHaveLength(1)
+    expect(zoom[0]!.label).toBe('Zoom in')
+    expect(zoom[0]!.shortcut).toBe('Enter')
+    const withoutInside = contextMenuItems('node', { ...none, blocks: 1 }).flatMap((section) => section.items)
+    expect(withoutInside.find((item) => item.action === 'zoom-in')?.shortcut).toBeUndefined()
+    // The two ways of saying it are one now.
+    expect(withInside.map((item) => item.label)).not.toContain('Start a diagram for it…')
+    expect(withInside.map((item) => item.label)).not.toContain('Open “Ingestion, inside”')
     // A connection is no place for it.
-    expect(labels(contextMenuItems('edge', { ...none, connections: 1, opened: 'Ingestion detail' }))).toEqual(['Delete'])
+    expect(labels(contextMenuItems('edge', { ...none, connections: 1, opened: 'Ingestion, inside' }))).toEqual(['Delete'])
+  })
+
+  it('keeps Enter for writing in a note, where naming is writing', () => {
+    const note = contextMenuItems('node', { ...none, blocks: 1, notes: 1 }).flatMap((section) => section.items)
+    expect(note.find((item) => item.action === 'rename')?.shortcut).toBe('Enter')
   })
 
   it('offers to move several blocks to a new diagram, and never one alone', () => {
@@ -70,7 +93,7 @@ describe('the menu for a note', () => {
     expect(one).not.toContain('Rename')
     expect(one).not.toContain('Start a diagram for it…')
     expect(one).not.toContain('Move to a new diagram…')
-    expect(contextMenuItems('node', { ...none, blocks: 1, notes: 1, opened: 'Somewhere' }).some((section) => section.items.some((item) => item.action === 'open-diagram'))).toBe(false)
+    expect(contextMenuItems('node', { ...none, blocks: 1, notes: 1, opened: 'Somewhere' }).some((section) => section.items.some((item) => item.action === 'zoom-in'))).toBe(false)
   })
 
   it('counts only blocks towards moving several out to a diagram', () => {

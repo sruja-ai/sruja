@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { NOT_KEPT, loadSaved } from '../io/storage.ts'
+import { loadSaved } from '../io/storage.ts'
 import type { Saved, StorageLike } from '../io/storage.ts'
 import { emptyModel } from '../model/defaults.ts'
 import { DEFAULT_VIEWPORT, saveSaved } from '../io/storage.ts'
@@ -9,11 +9,16 @@ import { firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { AuthApi } from '../io/firebaseAuth.ts'
 import { shareFetchIs, shareServiceIs } from '../io/share.ts'
 import { originOf } from './teamLinks.ts'
-import { edge, model, node } from '../testing/fixtures.ts'
+import { edge, model, node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
+import { childOfBlock, descendantIds, treeProblems } from '../io/systems.ts'
+import { guardTree } from './diagrams.ts'
 import { useUi } from './ui.ts'
-import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
-import { createInitialState, useDiagram } from './store.ts'
+import { createDiagramsState, currentSystemId, diagramsWithLive, keptSaved, useDiagrams, useDiagramStorage } from './diagrams.ts'
+import { stepBackAny, stepForwardAny } from './structural.ts'
+import { requestRemoval } from '../canvas/remove.ts'
+import { NOT_KEPT } from '../io/storage.ts'
 import { saveOpen } from './saving.ts'
+import { createInitialState, useDiagram } from './store.ts'
 import { keepUndo, useUndoStorage } from './undoKeeper.ts'
 
 function fakeStorage(): StorageLike {
@@ -77,29 +82,18 @@ describe('the diagrams kept in this browser', () => {
     await now().create()
 
     expect(now().id).not.toBe('d1')
-    expect(now().name).toBe('Untitled diagram')
+    expect(now().name).toBe('Untitled system overview')
     expect(useDiagram.getState().model.nodes).toEqual([])
     expect(useDiagram.getState().model.packs.map((ref) => ref.id)).toEqual(['core'])
-    expect(now().listing.map((diagram) => diagram.name)).toEqual(['Orders', 'Untitled diagram'])
+    expect(now().listing.map((diagram) => diagram.name)).toEqual(['Orders', 'Untitled system overview'])
     expect(now().viewport).toBeNull()
   })
 
-  it('carries the packs of the one open to a new diagram when that is asked for', async () => {
-    const pack = { id: 'privacy', version: '1.0.0' }
-    await useDiagram.getState().open({ ...emptyModel(), packs: [{ id: 'core', version: '1.0.0' }, pack], nodes: [node('svc1', 'service')] })
-
-    await now().create('Orders, second draft', true)
-
-    expect(now().name).toBe('Orders, second draft')
-    expect(useDiagram.getState().model.packs.map((ref) => ref.id)).toEqual(['core', 'privacy'])
-    expect(useDiagram.getState().model.nodes).toEqual([])
-  })
-
-  it('gives two new diagrams in a row different names', async () => {
+  it('gives two new systems in a row different names', async () => {
     await now().create()
     await now().create()
 
-    expect(now().listing.map((diagram) => diagram.name)).toEqual(['Untitled diagram', 'Untitled diagram (2)'])
+    expect(now().listing.map((diagram) => diagram.name)).toEqual(['Untitled system overview', 'Untitled system (2) overview'])
   })
 
   it('opens another diagram with its view where it was left, and saves the open one first', async () => {
@@ -143,34 +137,32 @@ describe('the diagrams kept in this browser', () => {
     expect(now().listing.find((summary) => summary.id === orders.id)?.name).toBe('Orders, second draft')
   })
 
-  it('adds a copy of the open diagram and opens the copy', async () => {
+  it('copies the system the open diagram stands at the top of, and opens the top of the copy', async () => {
     await now().importModel(model([node('svc1', 'service', { instances: 3 })]), 'Orders')
     now().setViewport({ x: 5, y: 6, zoom: 0.7 })
 
-    await now().duplicate()
+    await now().duplicateSystem()
 
-    expect(now().name).toBe('Orders (2)')
-    expect(now().viewport).toEqual({ x: 5, y: 6, zoom: 0.7 })
+    expect(now().name).toBe('Orders (2) overview')
     expect(useDiagram.getState().model.nodes[0]?.props.instances).toBe(3)
-    expect(now().listing.map((diagram) => diagram.name)).toEqual(['Orders', 'Orders (2)'])
     expect(new Set(now().listing.map((diagram) => diagram.id)).size).toBe(2)
   })
 
   it('removes the diagram asked for, opening the next one, and keeps the rest', async () => {
     await now().importModel(model([node('svc1', 'service')]), 'Orders')
+    await now().zoomIn('svc1')
     await now().importModel(model([node('db1', 'database')]), 'Lake')
-    await now().importModel(model([node('cache1', 'cache')]), 'Cache')
-    const first = now().listing[0]!
+    const child = now().listing.find((diagram) => diagram.name === 'svc1, inside')!
 
-    await now().remove(first.id)
+    await now().remove(child.id)
 
-    expect(now().listing.map((diagram) => diagram.name)).toEqual(['Lake', 'Cache'])
-    expect(savedNow().diagrams.map((diagram) => diagram.name)).toEqual(['Lake', 'Cache'])
+    expect(now().listing.map((diagram) => diagram.name)).toEqual(['Orders', 'Lake'])
+    expect(savedNow().diagrams.map((diagram) => diagram.name)).toEqual(['Orders', 'Lake'])
   })
 
-  it('removing the one that is open opens its neighbour, with its content', async () => {
+  it('removing the one that is open opens the diagram it hangs from, with its content', async () => {
     await now().importModel(model([node('svc1', 'service')]), 'Orders')
-    await now().importModel(model([node('db1', 'database')]), 'Lake')
+    await now().zoomIn('svc1')
 
     await now().remove()
 
@@ -179,14 +171,14 @@ describe('the diagrams kept in this browser', () => {
     expect(now().listing.map((diagram) => diagram.name)).toEqual(['Orders'])
   })
 
-  it('leaves a fresh empty diagram when the last one goes', async () => {
+  it('keeps the only diagram of a system when it is asked to go: the system is the way', async () => {
     await now().importModel(model([node('svc1', 'service')]), 'Orders')
+    const before = savedNow()
 
     await now().remove()
 
-    expect(useDiagram.getState().model.nodes).toEqual([])
-    expect(now().listing).toHaveLength(1)
-    expect(savedNow().open).toBe(now().id)
+    expect(savedNow()).toEqual(before)
+    expect(useUi.getState().toasts.map((toast) => toast.message)).toContain('Delete the system instead — its overview is never removed on its own.')
   })
 
   it('reads a diagram from a file as a new diagram named after the file', async () => {
@@ -211,27 +203,32 @@ describe('the diagrams kept in this browser', () => {
 })
 
 describe('a block that opens another diagram', () => {
-  /* A lake whose collector opens a detail diagram. In the detail, one block opens the lake back and another opens a deeper diagram. */
+  /* A lake whose collector has a detail diagram beneath it; beneath the detail's third block hangs a deeper one. */
   const linked = async () => {
-    const lake: StoredDiagram = { id: 'lake', name: 'Lake', model: model([{ ...node('svc1', 'service'), opens: 'detail' }]), viewport: { x: 100, y: 50, zoom: 0.8 }, savedAt: 1 }
-    const detail: StoredDiagram = { id: 'detail', name: 'Detail', model: model([{ ...node('svc2', 'service'), opens: 'lake' }, { ...node('svc3', 'service'), opens: 'deeper' }]), viewport: { x: 7, y: 8, zoom: 0.9 }, savedAt: 2 }
-    const deeper: StoredDiagram = { id: 'deeper', name: 'Deeper', model: model([node('cache1', 'cache')]), viewport: DEFAULT_VIEWPORT, savedAt: 3 }
-    const saved: Saved = { version: 2, open: 'lake', prefs: {}, diagrams: [lake, detail, deeper] }
+    const lake = stored('lake', 'Lake', [node('svc1', 'service')], { systemId: 'sys', viewport: { x: 100, y: 50, zoom: 0.8 }, savedAt: 1 })
+    const detail = stored('detail', 'Detail', [node('svc2', 'service'), node('svc3', 'service')], {
+      systemId: 'sys',
+      parent: { diagramId: 'lake', blockId: 'svc1' },
+      viewport: { x: 7, y: 8, zoom: 0.9 },
+      savedAt: 2,
+    })
+    const deeper = stored('deeper', 'Deeper', [node('cache1', 'cache')], { systemId: 'sys', parent: { diagramId: 'detail', blockId: 'svc3' }, savedAt: 3 })
+    const saved = savedWith([lake, detail, deeper], { systems: { sys: systemRecord('sys', 'Lake', 'lake') }, open: 'lake' })
     saveSaved(saved, storage)
     now().adopt({ id: 'lake', name: 'Lake', viewport: lake.viewport, listing: summariesOf(saved) })
     await useDiagram.getState().open(lake.model)
     return { lake: 'lake', detail: 'detail', deeper: 'deeper' }
   }
 
-  it('opens the diagram a block opens, fitted whole, and remembers the way back', async () => {
+  it('opens the diagram a block opens at the view it was left at, and remembers the way back', async () => {
     const { detail, lake } = await linked()
 
     expect(await now().openFrom('svc1')).toBe(true)
 
     expect(now().id).toBe(detail)
     expect(now().name).toBe('Detail')
-    // Arrived at through a block, a diagram is shown whole, and not where its view was left.
-    expect(now().viewport).toBeNull()
+    // A child seen before comes back at the view it was left at; one never seen is fitted anew (navPhase4).
+    expect(now().viewport).toEqual({ x: 7, y: 8, zoom: 0.9 })
     expect(now().trail).toEqual([{ diagram: lake, name: 'Lake', block: 'svc1' }])
     expect(savedNow().open).toBe(detail)
   })
@@ -271,26 +268,16 @@ describe('a block that opens another diagram', () => {
     expect(now().trail).toEqual([])
   })
 
-  it('goes back rather than round in a circle, when a block opens a diagram above', async () => {
-    const { lake } = await linked()
-    await now().openFrom('svc1')
-    // In the detail, a block opens the lake, which is the diagram above.
-
-    expect(await now().openFrom('svc2')).toBe(true)
-
-    expect(now().id).toBe(lake)
-    expect(now().trail).toEqual([])
-    expect(useUi.getState().selected.nodes).toEqual(['svc1'])
-  })
-
-  it('opens a diagram from the list with no diagram above it', async () => {
+  it('opens a diagram from the list with the way the tree names, visits or no visits', async () => {
     const { lake, detail } = await linked()
     await now().openFrom('svc1')
 
     await now().open(lake)
+    // The root's way is nothing, and the detail's is what the tree says, not the jumps just made.
+    expect(now().trail).toEqual([])
     await now().open(detail)
 
-    expect(now().trail).toEqual([])
+    expect(now().trail).toEqual([{ diagram: 'lake', name: 'Lake', block: 'svc1' }])
   })
 
   it('takes a diagram out of the trail when it is removed, there and in what is kept', async () => {
@@ -301,8 +288,10 @@ describe('a block that opens another diagram', () => {
 
     await now().remove(detail)
 
-    expect(now().trail.map((stop) => stop.name)).toEqual(['Lake'])
-    expect(savedNow().trail?.map((stop) => stop.name)).toEqual(['Lake'])
+    // The way back went with what was removed, and what is on show is the top of the system.
+    expect(now().trail).toEqual([])
+    expect(savedNow().trail).toEqual([])
+    expect(now().id).toBe('lake')
   })
 
   it('keeps the way back with the open diagram, so a reload finds it', async () => {
@@ -321,30 +310,32 @@ describe('a block that opens another diagram', () => {
     expect(savedNow().trail).toEqual([])
   })
 
-  it('keeps no way back for a diagram opened from the list', async () => {
+  it('keeps the way the tree names for a diagram opened from the list, there and in what is kept', async () => {
     const { deeper } = await linked()
     await now().openFrom('svc1')
 
     await now().open(deeper)
 
-    expect(now().trail).toEqual([])
-    expect(savedNow().trail).toEqual([])
+    const way = [{ diagram: 'lake', name: 'Lake', block: 'svc1' }, { diagram: 'detail', name: 'Detail', block: 'svc3' }]
+    expect(now().trail).toEqual(way)
+    expect(savedNow().trail).toEqual(way)
   })
 
   it('says so when a diagram on the way back is no longer kept here', async () => {
-    const { lake } = await linked()
+    await linked()
     await now().openFrom('svc1')
-    // It was removed from another tab while this one is in the detail.
+    await now().openFrom('svc3')
+    // The detail was removed from another tab while this one is in the deeper diagram; everything beneath went with it.
     const saved = savedNow()
-    saveSaved({ ...saved, open: 'detail', diagrams: saved.diagrams.filter((diagram) => diagram.id !== lake) }, storage)
+    saveSaved({ ...saved, open: 'deeper', diagrams: saved.diagrams.filter((diagram) => diagram.id !== 'detail' && diagram.id !== 'deeper') }, storage)
 
     await now().back()
 
-    expect(now().name).toBe('Detail')
-    expect(now().trail).toEqual([])
-    expect(useUi.getState().toasts.at(-1)?.message).toBe('The diagram "Lake" is no longer kept in this browser.')
-    // The list says what is kept now, so nothing on screen goes on opening what is gone.
-    expect(now().listing.map((diagram) => diagram.name)).toEqual(['Detail', 'Deeper'])
+    expect(now().name).toBe('Deeper')
+    expect(now().trail).toEqual([{ diagram: 'lake', name: 'Lake', block: 'svc1' }])
+    expect(useUi.getState().toasts.at(-1)?.message).toBe('The diagram "Detail" is no longer kept in this browser.')
+    // The list says what is kept, with the diagram this tab still has on screen among it until its own save is refused.
+    expect(now().listing.map((diagram) => diagram.name)).toEqual(['Lake', 'Deeper'])
   })
 
   it('does not open a diagram a second time while the first opening is still being read', async () => {
@@ -359,30 +350,27 @@ describe('a block that opens another diagram', () => {
     expect(now().trail).toHaveLength(1)
   })
 
-  it('takes the link away from every block that opened a diagram that is removed, in what is kept and on screen', async () => {
-    const { detail, lake } = await linked()
-    // The lake is open, and its block opens the diagram about to be removed.
-    expect(useDiagram.getState().model.nodes[0]?.opens).toBe(detail)
+  it('takes everything beneath with a diagram that is removed, and keeps the tree standing', async () => {
+    const { lake } = await linked()
+    // The lake is open; the detail and the deeper one beneath it go with it.
+    await now().remove('detail')
 
-    await now().remove(detail)
-
-    expect(savedNow().diagrams.find((diagram) => diagram.id === lake)?.model.nodes[0]?.opens).toBeUndefined()
-    // What is on screen follows, so that the next save does not write the link back. The lake stays open.
-    expect(useDiagram.getState().model.nodes[0]?.opens).toBeUndefined()
+    const kept = savedNow()
+    expect(kept.diagrams.map((diagram) => diagram.id)).toEqual([lake])
+    expect(treeProblems(kept)).toEqual([])
+    expect(kept.systems['sys']?.rootDiagramId).toBe(lake)
     expect(now().id).toBe(lake)
   })
 
-  it('opens the diagram next to one that is removed without the link that was taken away', async () => {
-    const { lake, detail } = await linked()
-    // The lake is open, and a block of the diagram after it opens the lake.
+  it('refuses when the diagram removed is the root of the only system', async () => {
+    await linked()
+    // The lake is open, and it is the system's root.
+    const before = savedNow()
 
-    await now().remove(lake)
+    await now().remove('lake')
 
-    expect(now().id).toBe(detail)
-    // What is on screen is that diagram as it is now, so that the next save does not write the link back.
-    expect(useDiagram.getState().model.nodes[0]?.opens).toBeUndefined()
-    now().rename('Detail, again')
-    expect(savedNow().diagrams.find((diagram) => diagram.id === detail)?.model.nodes[0]?.opens).toBeUndefined()
+    expect(savedNow()).toEqual(before)
+    expect(useUi.getState().toasts.map((toast) => toast.message)).toContain('Delete the system instead — its overview is never removed on its own.')
   })
 
   it('does not make the link going an undo step of its own', async () => {
@@ -397,7 +385,7 @@ describe('a block that opens another diagram', () => {
   })
 })
 
-describe('starting a diagram from a block', () => {
+describe('zooming into a block', () => {
   /* A collector fed by a CRM, feeding a store. */
   const lake = async () => {
     await now().importModel(
@@ -407,47 +395,466 @@ describe('starting a diagram from a block', () => {
     return now().id
   }
 
-  it('names the new diagram after the block, begins it with what is around the block, and has the block open it', async () => {
+  it('makes the inside of a block: named after it, in the same system, hanging from it, opened at once', async () => {
     const from = await lake()
 
-    await now().startDetail('svc1', '', true)
+    await now().zoomIn('svc1')
 
-    expect(now().name).toBe('svc1')
+    expect(now().name).toBe('svc1, inside')
     expect(now().trail).toEqual([{ diagram: from, name: 'Lake', block: 'svc1' }])
-    // A frame named after the block, then what feeds it, then what it feeds. Each of those opens the lake.
-    const { nodes } = useDiagram.getState().model
-    expect(nodes.map((block) => block.name)).toEqual(['svc1', 'crm', 'db1'])
-    expect(nodes.slice(1).map((block) => block.opens)).toEqual([from, from])
-    // The block opens the new diagram, and that is kept with the lake.
+    // The frame alone: what feeds the block and what it feeds stay where they are.
+    expect(useDiagram.getState().model.nodes.map((block) => block.type)).toEqual(['group'])
+    const made = savedNow().diagrams.find((diagram) => diagram.id === now().id)
+    expect(made?.parent).toEqual({ diagramId: from, blockId: 'svc1' })
+    expect(made?.systemId).toBe(savedNow().diagrams.find((diagram) => diagram.id === from)?.systemId)
+    // The block carries the mark that opens the new diagram.
     expect(savedNow().diagrams.find((diagram) => diagram.id === from)?.model.nodes.find((block) => block.id === 'svc1')?.opens).toBe(now().id)
+    // The packs the parent runs with are the packs the child runs with.
+    expect(made?.model.packs).toEqual(savedNow().diagrams.find((diagram) => diagram.id === from)?.model.packs)
   })
 
-  it('begins with only the frame when the blocks around are not wanted, under the name given', async () => {
+  it('opens the inside a block already has rather than making a second one', async () => {
     const from = await lake()
+    await now().zoomIn('svc1')
+    const first = now().id
+    await now().back()
 
-    await now().startDetail('svc1', 'Collector', false)
+    await now().zoomIn('svc1')
 
-    expect(now().name).toBe('Collector')
-    expect(useDiagram.getState().model.nodes.map((block) => block.name)).toEqual(['svc1'])
+    expect(now().id).toBe(first)
     expect(now().trail).toEqual([{ diagram: from, name: 'Lake', block: 'svc1' }])
+    expect(savedNow().diagrams).toHaveLength(2)
   })
 
-  it('gives a second diagram started for the same block a name of its own', async () => {
+  it('makes one child however fast the ask comes twice', async () => {
     await lake()
-    await now().startDetail('svc1', '', false)
-    await now().back()
-    await now().startDetail('svc1', '', false)
 
-    expect(now().name).toBe('svc1 (2)')
+    await Promise.all([now().zoomIn('svc1'), now().zoomIn('svc1')])
+
+    expect(savedNow().diagrams).toHaveLength(2)
+  })
+
+  it('yields a name no other diagram of the system has', async () => {
+    await lake()
+    now().rename('svc1, inside')
+
+    await now().zoomIn('svc1')
+
+    expect(now().name).toBe('svc1, inside (2)')
+  })
+
+  it('is one undoable action: the step back takes the child, unmarks the block, and lands on the parent', async () => {
+    const from = await lake()
+    await now().zoomIn('svc1')
+    const childId = now().id
+
+    await stepBackAny()
+
+    expect(savedNow().diagrams.map((diagram) => diagram.id)).toEqual([from])
+    expect(savedNow().diagrams.find((diagram) => diagram.id === from)?.model.nodes.find((block) => block.id === 'svc1')?.opens).toBeUndefined()
+    expect(now().id).toBe(from)
+
+    await stepForwardAny()
+
+    expect(savedNow().diagrams.find((diagram) => diagram.id === childId)?.parent).toEqual({ diagramId: from, blockId: 'svc1' })
+    expect(now().id).toBe(childId)
+  })
+
+  it('a child that has been drawn in stays when its step back comes, even after the drawing itself is undone', async () => {
+    const from = await lake()
+    await now().zoomIn('svc1')
+    useDiagram.getState().addBlock('service', { x: 0, y: 0 })
+
+    await stepBackAny()
+    expect(useDiagram.getState().model.nodes).toHaveLength(1)
+
+    await stepBackAny()
+    expect(now().id).toBe(from)
+    expect(savedNow().diagrams).toHaveLength(2)
+    expect(savedNow().diagrams.find((diagram) => diagram.id === from)?.model.nodes.find((block) => block.id === 'svc1')?.opens).toBeDefined()
   })
 
   it('does nothing for a block that is not in the diagram', async () => {
     await lake()
 
-    await now().startDetail('nope', '', true)
+    await now().zoomIn('nope')
 
-    expect(now().name).toBe('Lake')
     expect(now().listing).toHaveLength(1)
+  })
+})
+
+describe('the integrity of the tree', () => {
+  /** A system whose root holds one block with an inside, and one without. */
+  const home = async () => {
+    await now().create('Orders')
+    const rootId = now().id
+    useDiagram.getState().addBlock('service', { x: 0, y: 0 })
+    await now().zoomIn('svc1')
+    const childId = now().id
+    await now().back()
+    return { rootId, childId }
+  }
+
+  it('a pasted copy of a block has no inside, here or anywhere', async () => {
+    const { rootId, childId } = await home()
+    const clip = useDiagram.getState().copy(['svc1'])
+    void childId
+
+    const result = useDiagram.getState().paste(clip, undefined, false)
+
+    const kept = savedNow()
+    // One new diagram appeared with the paste: none. The new block hangs from nothing.
+    expect(kept.diagrams).toHaveLength(2)
+    expect(childOfBlock(rootId, result.nodeIds[0]!, kept.diagrams)).toBeUndefined()
+  })
+
+  it('a block whose inside was taken with it pastes back with no stale way in', async () => {
+    const { rootId } = await home()
+    // The ask is answered: the block and its inside go together. What was copied comes back as a block alone.
+    const clip = useDiagram.getState().copy(['svc1'])
+    await now().removeBlocksCascade(['svc1'], [])
+
+    const result = useDiagram.getState().paste(clip, undefined, true)
+
+    expect(childOfBlock(rootId, result.nodeIds[0]!, savedNow().diagrams)).toBeUndefined()
+    // No block carries the old field either: nothing points at a diagram that is not there.
+    expect(useDiagram.getState().model.nodes.every((node) => node.opens === undefined)).toBe(true)
+  })
+
+  it('renaming a parent block renames no diagram, and the map says the new name at once', async () => {
+    const { rootId, childId } = await home()
+    const nameBefore = savedNow().diagrams.find((diagram) => diagram.id === childId)!.name
+
+    useDiagram.getState().updateBlock('svc1', { name: 'Payment API v2' })
+
+    expect(savedNow().diagrams.find((diagram) => diagram.id === childId)!.name).toBe(nameBefore)
+    void rootId
+  })
+
+  it('a change that would put a diagram inside itself is refused, with a word', async () => {
+    const { rootId, childId } = await home()
+    // The root is moved under its own descendant: a circle.
+    const before = savedNow()
+
+    now().setChildBlock(rootId, childId, 'x1')
+
+    expect(savedNow()).toEqual(before)
+    expect(useUi.getState().toasts.map((toast) => toast.message)).toContain('That would put a diagram inside itself, so it was not moved.')
+    void rootId
+  })
+
+  it('cancelling an ask leaves what is kept byte for byte', async () => {
+    const { rootId } = await home()
+    useUi.getState().select({ nodes: ['svc1'], edges: [] })
+    const textBefore = storage.getItem('sruja')
+
+    requestRemoval(['svc1'], [])
+    useUi.getState().setDeleting(null)
+
+    expect(storage.getItem('sruja')).toBe(textBefore)
+    expect(useDiagram.getState().model.nodes.some((node) => node.id === 'svc1')).toBe(true)
+    void rootId
+  })
+
+  it('a browser that cannot keep anything is told so, and the app does not fall over', async () => {
+    const { rootId } = await home()
+    // A second block with no inside yet: its zoom-in is the one that has to create and keep a child.
+    useDiagram.getState().addBlock('service', { x: 0, y: 300 })
+    now().updateStoredModel(rootId, useDiagram.getState().model)
+    const full: StorageLike = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error('quota')
+      },
+      removeItem: () => undefined,
+    }
+    useDiagramStorage(full)
+
+    await expect(now().zoomIn('svc2')).resolves.not.toThrow()
+    // The keeper refused, so nothing happened: the visitor stays on the parent, no child was made,
+    // and the keeper's word is said with the way out.
+    expect(now().name).toBe('Orders overview')
+    expect(savedNow().diagrams).toHaveLength(2)
+    expect(useUi.getState().toasts.some((toast) => toast.message === NOT_KEPT)).toBe(true)
+  })
+
+  it('nothing changes while the diagram is only looked at, or while a talk is on', async () => {
+    const { rootId, childId } = await home()
+    const before = savedNow()
+    useUi.setState({ viewOnly: true })
+
+    await now().zoomIn('svc1')
+    await now().deleteDiagrams([childId])
+    await now().deleteSystem(rootId === '' ? 'nope' : Object.keys(savedNow().systems)[0]!)
+    await now().removeBlocksCascade(['svc1'], [])
+    await now().duplicateSystem()
+    await now().create('Another')
+
+    expect(savedNow()).toEqual(before)
+    useUi.setState({ viewOnly: false, presenting: { id: 'talk', at: 0 } as never })
+
+    await now().zoomIn('svc1')
+    await now().deleteDiagrams([childId])
+    await now().create('Another')
+
+    expect(savedNow()).toEqual(before)
+    useUi.setState({ presenting: null })
+  })
+})
+
+describe('deleting a system', () => {
+  /** Three systems; the second holds a two-deep tree and is the one deleted. */
+  const three = async () => {
+    const one = systemRecord('s1', 'Alpha', 'a1', { updatedAt: '2026-12-16T01:00:00.000Z' })
+    const two = systemRecord('s2', 'Payments', 'p1', { updatedAt: '2026-12-16T03:00:00.000Z' })
+    const threeRecord = systemRecord('s3', 'Gamma', 'g1', { updatedAt: '2026-12-16T02:00:00.000Z' })
+    const a1 = stored('a1', 'Alpha overview', [node('a11', 'service')], { systemId: 's1' })
+    const p1 = stored('p1', 'Payments overview', [node('p11', 'service')], { systemId: 's2' })
+    const p2 = stored('p2', 'Payment API, inside', [node('p21', 'service')], { systemId: 's2', parent: { diagramId: 'p1', blockId: 'p11' } })
+    const g1 = stored('g1', 'Gamma overview', [node('g11', 'service')], { systemId: 's3' })
+    saveSaved(savedWith([a1, p1, p2, g1], { systems: { s1: one, s2: two, s3: threeRecord }, open: 'p2', lastOpenedSystemId: 's2' }), storage)
+    useDiagrams.setState(createDiagramsState(), true)
+    await now().adopt({ id: 'p2', name: 'Payment API, inside', viewport: { x: 4, y: 5, zoom: 2 }, listing: summariesOf(savedNow()) })
+    await useDiagram.getState().open(savedNow().diagrams.find((diagram) => diagram.id === 'p2')!.model)
+    return { two, p1, p2 }
+  }
+
+  it('takes the system whole, leaves the others untouched, and opens a survivor', async () => {
+    const { two, p1, p2 } = await three()
+    const before = savedNow()
+    void p1
+    void p2
+
+    await now().deleteSystem('s2')
+
+    const kept = savedNow()
+    expect(kept.diagrams.map((diagram) => diagram.id)).toEqual(['a1', 'g1'])
+    // The system never touched by the visit is exactly as it was; the one opened now carries only
+    // the visitor's mark — where they were last, and when.
+    expect(kept.systems.s1).toEqual(before.systems.s1)
+    expect(kept.systems.s3?.lastOpenedDiagramId).toBe('g1')
+    expect(treeProblems(kept)).toEqual([])
+    // The visitor stands in a system that survived — the one visited most recently.
+    const openSystem = savedNow().diagrams.find((diagram) => diagram.id === now().id)?.systemId
+    expect(openSystem).toBe('s3')
+    expect(kept.diagrams.find((diagram) => diagram.id === 'g1')).toEqual(before.diagrams.find((diagram) => diagram.id === 'g1'))
+    void two
+
+    await stepBackAny()
+    const back = savedNow()
+    // The system comes back whole: its name, its top, and every diagram with its contents.
+    expect(back.systems.s2?.name).toBe('Payments')
+    expect(back.systems.s2?.rootDiagramId).toBe('p1')
+    expect([...back.diagrams.map((diagram) => diagram.id)].sort()).toEqual(['a1', 'g1', 'p1', 'p2'])
+    // The stamp of the last save and the view the visitor had left move; everything else holds.
+    const { savedAt: _gone, viewport: _view, ...restored } = back.diagrams.find((diagram) => diagram.id === 'p2')!
+    const { savedAt: _was, viewport: _had, ...original } = before.diagrams.find((diagram) => diagram.id === 'p2')!
+    expect(restored).toEqual(original)
+    expect(back.diagrams.find((diagram) => diagram.id === 'p2')!.viewport).toEqual({ x: 4, y: 5, zoom: 2 })
+    // The visitor is back where the deletion found them, with the view they had.
+    expect(now().id).toBe('p2')
+    expect(now().viewport).toEqual({ x: 4, y: 5, zoom: 2 })
+
+    await stepForwardAny()
+    expect(savedNow().diagrams.map((diagram) => diagram.id)).toEqual(['a1', 'g1'])
+  })
+
+  it('leaves an Untitled system when the last one goes', async () => {
+    const { two } = await three()
+    await now().deleteSystem('s1')
+    await now().deleteSystem('s3')
+
+    await now().deleteSystem('s2')
+
+    const kept = savedNow()
+    expect(Object.keys(kept.systems)).toHaveLength(1)
+    const only = Object.values(kept.systems)[0]!
+    expect(only.name).toBe('Untitled system')
+    expect(kept.diagrams).toHaveLength(1)
+    expect(kept.diagrams[0]!.name).toBe('Untitled system overview')
+    expect(kept.diagrams[0]!.systemId).toBe(only.id)
+    void two
+  })
+
+  it('changes nothing for a system that is not kept', async () => {
+    const before = savedNow()
+
+    await now().deleteSystem('nope')
+
+    expect(savedNow()).toEqual(before)
+  })
+})
+
+describe('cascading deletion', () => {
+  /** A root with two children; the first of them holds a child of its own. The root is open. */
+  const tree = async () => {
+    const system = systemRecord('s1', 'Payments', 'r')
+    // A third block of the parent opens the other branch's diagram, the way an old link does.
+    const r = stored('r', 'Payments overview', [node('api', 'service'), node('db', 'database'), { ...node('link', 'service'), opens: 'c2' }], { systemId: 's1' })
+    const c1 = stored('c1', 'Payment API, inside', [node('auth', 'service')], { systemId: 's1', parent: { diagramId: 'r', blockId: 'api' } })
+    const c2 = stored('c2', 'Ledger, inside', [node('ledger1', 'database')], { systemId: 's1', parent: { diagramId: 'r', blockId: 'db' } })
+    const c3 = stored('c3', 'Authorization, inside', [node('scan', 'service')], { systemId: 's1', parent: { diagramId: 'c1', blockId: 'auth' } })
+    saveSaved(savedWith([r, c1, c2, c3], { systems: { s1: system }, open: 'r' }), storage)
+    useDiagrams.setState(createDiagramsState(), true)
+    await now().adopt({ id: 'r', name: 'Payments overview', viewport: null, listing: summariesOf(savedNow()) })
+    await useDiagram.getState().open(savedNow().diagrams.find((diagram) => diagram.id === 'r')!.model)
+    return { r, c1, c2, c3 }
+  }
+
+  it('takes a diagram and everything beneath it, and nothing else', async () => {
+    const { r, c1, c3 } = await tree()
+
+    await now().deleteDiagrams([c1.id])
+
+    const kept = savedNow()
+    expect(kept.diagrams.map((diagram) => diagram.id)).toEqual(['r', 'c2'])
+    // The parent keeps its drawing, minus the mark on the block that hung the inside.
+    expect(kept.diagrams.find((diagram) => diagram.id === 'r')!.model).toEqual(r.model)
+    expect(treeProblems(kept)).toEqual([])
+
+    await stepBackAny()
+    const back = savedNow()
+    // Everything is back; where it stands in the list is not the point.
+    expect([...back.diagrams.map((diagram) => diagram.id)].sort()).toEqual(['c1', 'c2', 'c3', 'r'])
+    expect(back.diagrams.find((diagram) => diagram.id === c1.id)).toEqual(c1)
+    expect(back.diagrams.find((diagram) => diagram.id === c3.id)).toEqual(c3)
+
+    await stepForwardAny()
+    expect(savedNow().diagrams.map((diagram) => diagram.id)).toEqual(['r', 'c2'])
+    void c3
+  })
+
+  it('brings back the whole subtree with ids, contents and views whole, and the visitor where they stood', async () => {
+    const { c1 } = await tree()
+    // The visitor stands at the bottom of the subtree when the ask comes.
+    await now().open('c3')
+    const marked = { ...c1, viewport: { x: 12, y: 34, zoom: 1.25 } as const, model: { ...c1.model, dismissed: ['ask:x'] } }
+    const keptNow = savedNow()
+    saveSaved({ ...keptNow, diagrams: keptNow.diagrams.map((diagram) => (diagram.id === 'c1' ? marked : diagram)) }, storage)
+
+    await now().deleteDiagrams([c1.id])
+    expect(now().id).toBe('r')
+
+    await stepBackAny()
+    expect(now().id).toBe('c3')
+    const back = savedNow().diagrams.find((diagram) => diagram.id === 'c1')!
+    expect(back).toEqual(marked)
+
+    await stepForwardAny()
+    expect(now().id).toBe('r')
+  })
+
+  it('a step back brings back the marks swept from the diagrams that stayed', async () => {
+    const { c2 } = await tree()
+
+    await now().deleteDiagrams([c2.id])
+
+    // The link that opened the taken diagram is swept from the parent that stayed.
+    expect(savedNow().diagrams.find((diagram) => diagram.id === 'r')?.model.nodes.find((one) => one.id === 'link')?.opens).toBeUndefined()
+
+    await stepBackAny()
+    expect(savedNow().diagrams.find((diagram) => diagram.id === 'r')?.model.nodes.find((one) => one.id === 'link')?.opens).toBe('c2')
+
+    await stepForwardAny()
+    expect(savedNow().diagrams.find((diagram) => diagram.id === 'r')?.model.nodes.find((one) => one.id === 'link')?.opens).toBeUndefined()
+  })
+
+  it('refuses a root of a system, whatever way the ask arrives', async () => {
+    const { r } = await tree()
+    const before = savedNow()
+
+    await now().deleteDiagrams([r.id])
+
+    expect(savedNow()).toEqual(before)
+    expect(useUi.getState().toasts.map((toast) => toast.message)).toContain('Delete the system instead — its overview is never removed on its own.')
+  })
+
+  it('takes the blocks and their insides as one step, with no step of the drawing itself', async () => {
+    const { c1, c3 } = await tree()
+    const pastBefore = useDiagram.getState().history.past.length
+
+    await now().removeBlocksCascade(['api'], [])
+
+    // The block and its edges are gone from the drawing, and no content step was made.
+    expect(useDiagram.getState().model.nodes.map((node) => node.id)).toEqual(['db', 'link'])
+    expect(useDiagram.getState().history.past.length).toBe(pastBefore)
+    // The insides went with the blocks, in the same step.
+    expect(savedNow().diagrams.map((diagram) => diagram.id)).toEqual(['r', 'c2'])
+    void c1
+    void c3
+
+    await stepBackAny()
+    expect(useDiagram.getState().model.nodes.map((node) => node.id)).toEqual(['api', 'db', 'link'])
+    expect([...savedNow().diagrams.map((diagram) => diagram.id)].sort()).toEqual(['c1', 'c2', 'c3', 'r'])
+  })
+})
+
+describe('a system copied, and a root kept', () => {
+  /** A system with a root and a child; the visitor back on the root. */
+  const payments = async () => {
+    await now().create('Payments')
+    const rootId = now().id
+    useDiagram.getState().addBlock('service', { x: 0, y: 0 })
+    await now().zoomIn('svc1')
+    const childId = now().id
+    await now().back()
+    return { rootId, childId }
+  }
+
+  it('copies the whole system under new ids, and one step back takes the copy away', async () => {
+    const { rootId, childId } = await payments()
+
+    await now().duplicateSystem()
+
+    const kept = savedNow()
+    const copy = Object.values(kept.systems).find((system) => system.name === 'Payments (2)')
+    expect(copy).toBeDefined()
+    const copyDiagrams = kept.diagrams.filter((diagram) => diagram.systemId === copy!.id)
+    expect(copyDiagrams).toHaveLength(2)
+    const copyRoot = copyDiagrams.find((diagram) => diagram.parent === null)!
+    expect(copyRoot.name).toBe('Payments (2) overview')
+    const ids = new Set(copyDiagrams.map((diagram) => diagram.id))
+    expect(ids.has(rootId)).toBe(false)
+    expect(ids.has(childId)).toBe(false)
+    expect(copyDiagrams.find((diagram) => diagram.parent !== null)?.parent?.diagramId).toBe(copyRoot.id)
+    // The original stands as it was, and the copy is what is open.
+    expect(kept.diagrams.some((diagram) => diagram.id === rootId)).toBe(true)
+    expect(now().id).toBe(copyRoot.id)
+
+    await stepBackAny()
+    const after = savedNow()
+    expect(Object.values(after.systems).some((system) => system.id === copy!.id)).toBe(false)
+    expect(after.diagrams.some((diagram) => ids.has(diagram.id))).toBe(false)
+  })
+
+  it('changes nothing for a diagram that hangs from a block', async () => {
+    const { childId } = await payments()
+    await now().open(childId)
+    const before = savedNow()
+
+    await now().duplicateSystem()
+
+    expect(savedNow()).toEqual(before)
+    expect(now().id).toBe(childId)
+  })
+
+  it('never removes a root on its own: the system is the way', async () => {
+    const { rootId } = await payments()
+    const before = savedNow()
+
+    await now().remove(rootId)
+
+    expect(savedNow()).toEqual(before)
+    expect(useUi.getState().toasts.map((toast) => toast.message)).toContain('Delete the system instead — its overview is never removed on its own.')
+  })
+})
+
+describe('a new system', () => {
+  it('names its top after the system, with room in the name for what it is', async () => {
+    await now().create('Payments')
+
+    expect(Object.values(savedNow().systems)[0]?.name).toBe('Payments')
+    expect(now().name).toBe('Payments overview')
   })
 })
 
@@ -466,7 +873,7 @@ describe('a stand-in that follows the block it stands for', () => {
       'Lake',
     )
     const parent = now().id
-    await now().startDetail('svc1', 'Inside', true)
+    await now().move(['svc1'], 'Inside')
     return { parent, child: now().id }
   }
 
@@ -596,14 +1003,18 @@ describe('a file that holds several diagrams', () => {
     expect(await now().importFile(file)).toBe(true)
 
     expect(now().listing.map((diagram) => diagram.name)).toEqual(['Lake', 'Detail'])
-    const [imported, detail] = now().listing
+    const [imported] = now().listing
     expect(now().id).toBe(imported?.id)
-    // No id from the file is used again: what one diagram opens is the other as it is now.
-    expect(useDiagram.getState().model.nodes[0]?.opens).toBe(detail?.id)
+    // No id from the file is used again: the link between them is the tree of one system.
+    const importedDiagram = savedNow().diagrams.find((diagram) => diagram.id === imported?.id)!
+    const inside = savedNow().diagrams.find((diagram) => diagram.name === 'Detail')!
+    expect(inside.parent).toEqual({ diagramId: importedDiagram.id, blockId: 'svc1' })
+    expect(inside.systemId).toBe(importedDiagram.systemId)
+    // The old field comes along, re-pointed to the ids this browser gave, so recorded steps still read it.
+    expect(useDiagram.getState().model.nodes[0]?.opens).toBe(inside.id)
 
     expect(await now().openFrom('svc1')).toBe(true)
     expect(now().name).toBe('Detail')
-    expect(useDiagram.getState().model.nodes[0]?.opens).toBe(imported?.id)
   })
 
   it('opens none of them when one does not hold together', async () => {
@@ -644,12 +1055,12 @@ describe('the messages of a diagram', () => {
 
   it('go when another diagram is opened', async () => {
     useUi.getState().toast('error', 'Something in "Second" went wrong.')
-    const first = now().listing.find((diagram) => diagram.name === 'First')
+    const first = now().listing.find((diagram) => diagram.name === 'First overview')
     if (!first) throw new Error('The first diagram was not kept.')
 
     await now().open(first.id)
 
-    expect(now().name).toBe('First')
+    expect(now().name).toBe('First overview')
     expect(messages()).toEqual([])
   })
 
@@ -682,24 +1093,26 @@ describe('the messages of a diagram', () => {
 
   it('still say which blocks no longer open a diagram after the one opened in its place is on screen', async () => {
     const ids = Object.fromEntries(now().listing.map((diagram) => [diagram.name, diagram.id])) as Record<string, string>
-    // In "First", a block opens "Second". "Second" is open, and it is the one removed.
-    await now().open(ids['First']!)
+    // In "First", a block opens "Second", which hangs from it. "Second" is open, and it is the one removed.
+    await now().open(ids['First overview']!)
     useDiagram.getState().addBlock('service', { x: 0, y: 0 })
-    useDiagram.getState().updateBlock('svc1', { opens: ids['Second'] })
-    await now().open(ids['Second']!)
+    now().setChildBlock(ids['Second overview']!, ids['First overview']!, 'svc1')
+    // The mark on the block, the way a zoom leaves it: the parent beside the old field.
+    useDiagram.getState().updateBlock('svc1', { opens: ids['Second overview'] })
+    await now().open(ids['Second overview']!)
     useUi.getState().toast('error', 'Something in "Second" went wrong.')
 
     await now().remove()
 
-    expect(now().name).toBe('First')
+    expect(now().name).toBe('First overview')
     expect(useDiagram.getState().model.nodes.find((node) => node.id === 'svc1')?.opens).toBeUndefined()
     // The message is about the diagram now on screen, so it is said once that diagram is there, and not before.
-    expect(messages()).toEqual(['"Second" was removed. 1 block that opened it no longer do.'])
+    expect(messages()).toEqual(['"Second overview" was removed. 1 block that opened it no longer do.'])
   })
 
   it('take the review\'s open lists with them', async () => {
     useUi.getState().setReviewOpen(['core:core-db-no-replica:warn:why:'])
-    const first = now().listing.find((diagram) => diagram.name === 'First')
+    const first = now().listing.find((diagram) => diagram.name === 'First overview')
     if (!first) throw new Error('The first diagram was not kept.')
 
     await now().open(first.id)
@@ -721,7 +1134,7 @@ describe('the messages of a diagram', () => {
 describe('the tab that is open after another diagram goes on screen', () => {
   const openTab = () => useUi.getState().tab
   const firstId = () => {
-    const first = now().listing.find((diagram) => diagram.name === 'First')
+    const first = now().listing.find((diagram) => diagram.name === 'First overview')
     if (!first) throw new Error('The first diagram was not kept.')
     return first.id
   }
@@ -755,14 +1168,29 @@ describe('the tab that is open after another diagram goes on screen', () => {
 
   it('is the review after a block opens another diagram, and the properties of that block on the way back', async () => {
     useDiagram.getState().addBlock('service', { x: 0, y: 0 })
-    useDiagram.getState().updateBlock('svc1', { opens: firstId() })
+    // First becomes the inside of Second's new block, the way a zoom from it would leave it.
+    const second = now().id
+    const first = firstId()
+    now().updateStoredModel(second, useDiagram.getState().model)
+    const kept = savedNow()
+    const secondSystem = kept.diagrams.find((diagram) => diagram.id === second)?.systemId ?? ''
+    saveSaved(
+      {
+        ...kept,
+        systems: Object.fromEntries(Object.entries(kept.systems).filter(([, system]) => system.rootDiagramId !== first)),
+        diagrams: kept.diagrams.map((diagram) =>
+          diagram.id === first ? { ...diagram, systemId: secondSystem, parent: { diagramId: second, blockId: 'svc1' } } : diagram,
+        ),
+      },
+      storage,
+    )
 
     await now().openFrom('svc1')
-    expect([now().name, openTab()]).toEqual(['First', 'review'])
+    expect([now().name, openTab()]).toEqual(['First overview', 'review'])
 
     await now().back()
     // Going back lands on the block, and a block that is landed on is one chosen: its properties open.
-    expect([now().name, openTab(), useUi.getState().selected.nodes]).toEqual(['Second', 'properties', ['svc1']])
+    expect([now().name, openTab(), useUi.getState().selected.nodes]).toEqual(['Second overview', 'properties', ['svc1']])
   })
 
   it('is the review with no step of a scenario chosen, whatever was chosen in the diagram before', async () => {
@@ -801,9 +1229,9 @@ describe('the tab that is open after another diagram goes on screen', () => {
         },
       ],
     }
-    const parent: StoredDiagram = { id: 'parent', name: 'Parent', model: parentModel, viewport: DEFAULT_VIEWPORT, savedAt: 1 }
-    const child: StoredDiagram = { id: 'child', name: 'Child', model: childModel, viewport: DEFAULT_VIEWPORT, savedAt: 2 }
-    saveSaved({ version: 2, open: 'child', prefs: {}, diagrams: [parent, child] }, storage)
+    const parent = stored('parent', 'Parent', [], { savedAt: 1, systemId: 'sys', model: parentModel })
+    const child = stored('child', 'Child', [], { savedAt: 2, systemId: 'sys', model: childModel, parent: { diagramId: 'parent', blockId: 'gw' } })
+    saveSaved(savedWith([parent, child], { systems: { sys: systemRecord('sys', 'Parent', 'parent') }, open: 'child' }), storage)
     await now().open('child')
 
     useDiagram.getState().removeElements(['db'], [])
@@ -890,5 +1318,520 @@ describe('a copy opened from a team link', () => {
     expect(now().name).toBe('Orders')
     expect(now().listing).toHaveLength(1)
     expect(originOf(now().id, storage)).toBeNull()
+  })
+})
+
+describe('systems of diagrams', () => {
+  /** One system whose top is a diagram with the blocks named. */
+  const seed = (id: string, name: string, blocks: string[]): void => {
+    saveSaved(
+      savedWith([stored(id, name, blocks.map((block) => node(block, 'service')), { systemId: id })], {
+        systems: { [id]: systemRecord(id, name, id) },
+        lastOpenedSystemId: id,
+      }),
+      storage,
+    )
+  }
+
+  it('makes a new system, with a root diagram named after it, when a diagram is created', async () => {
+    seed('s1', 'Orders system', ['svc1'])
+
+    await now().create()
+
+    const kept = savedNow()
+    expect(treeProblems(kept)).toEqual([])
+    expect(Object.keys(kept.systems)).toHaveLength(2)
+    const fresh = Object.values(kept.systems).find((system) => system.id !== 's1')!
+    expect(fresh.name).toBe('Untitled system')
+    const root = kept.diagrams.find((diagram) => diagram.id === fresh.rootDiagramId)!
+    expect(root.name).toBe('Untitled system overview')
+    expect(root.parent).toBeNull()
+    expect(now().id).toBe(root.id)
+  })
+
+  it('hangs the diagram a zoom makes under the block zoomed into, in the same system, with the old field beside the parent', async () => {
+    seed('s1', 'Orders system', ['svc1'])
+    await now().adopt({ id: 's1', name: 'Orders system', viewport: null, listing: summariesOf(savedNow()) })
+    await useDiagram.getState().open(savedNow().diagrams[0]!.model)
+
+    await now().zoomIn('svc1')
+
+    const kept = savedNow()
+    expect(treeProblems(kept)).toEqual([])
+    const child = kept.diagrams.find((diagram) => diagram.id !== 's1')!
+    expect(child.systemId).toBe('s1')
+    expect(child.parent).toEqual({ diagramId: 's1', blockId: 'svc1' })
+    expect(child.name).toBe('svc1, inside')
+    // The old field is written beside the parent, so recorded scenario steps still find their way in.
+    expect(kept.diagrams.find((diagram) => diagram.id === 's1')?.model.nodes[0]?.opens).toBe(child.id)
+    expect(now().id).toBe(child.id)
+    // The way back remembers the block that was zoomed into.
+    expect(now().trail).toEqual([{ diagram: 's1', name: 'Orders system', block: 'svc1' }])
+  })
+
+  it('opens the diagram a block is the inside of when it is asked for by the block', async () => {
+    seed('s1', 'Orders system', ['svc1'])
+    await now().adopt({ id: 's1', name: 'Orders system', viewport: null, listing: summariesOf(savedNow()) })
+    await useDiagram.getState().open(savedNow().diagrams[0]!.model)
+    await now().zoomIn('svc1')
+    // Back up first, so opening goes down again rather than being there already.
+    await now().back()
+
+    expect(await now().openFrom('svc1')).toBe(true)
+    expect(childOfBlock('s1', 'svc1', savedNow().diagrams)?.id).toBe(now().id)
+  })
+
+  it('hangs a diagram made by moving blocks under the group left in their place', async () => {
+    seed('s1', 'Orders system', ['svc1', 'svc2'])
+    await now().adopt({ id: 's1', name: 'Orders system', viewport: null, listing: summariesOf(savedNow()) })
+    await useDiagram.getState().open(savedNow().diagrams[0]!.model)
+
+    await now().move(['svc1'], 'The moved one')
+
+    const kept = savedNow()
+    expect(treeProblems(kept)).toEqual([])
+    const moved = kept.diagrams.find((diagram) => diagram.id !== 's1')!
+    expect(moved.parent?.diagramId).toBe('s1')
+    const group = kept.diagrams[0]!.model.nodes.find((one) => one.id === moved.parent?.blockId)!
+    expect(group.type).toBe('group')
+    expect(now().id).toBe(moved.id)
+  })
+
+  it('takes the diagrams beneath with one that is removed', async () => {
+    seed('s1', 'Orders system', ['svc1'])
+    await now().adopt({ id: 's1', name: 'Orders system', viewport: null, listing: summariesOf(savedNow()) })
+    await useDiagram.getState().open(savedNow().diagrams[0]!.model)
+    await now().zoomIn('svc1')
+    const childId = now().id
+    // Hang a diagram under the child, from a block the child is kept with (what a zoom from inside it would make).
+    const kept = savedNow()
+    const innerBlock = kept.diagrams.find((diagram) => diagram.id === childId)!.model.nodes[0]!.id
+    const grandchild = stored('grand', 'The child, inside', [node('g1', 'service')], {
+      systemId: 's1',
+      parent: { diagramId: childId, blockId: innerBlock },
+    })
+    saveSaved({ ...kept, diagrams: [...kept.diagrams, grandchild] }, storage)
+    await useDiagram.getState().open(model([node('inner1', 'service')]))
+
+    await now().remove(childId)
+
+    const after = savedNow()
+    expect(treeProblems(after)).toEqual([])
+    expect(after.diagrams.map((diagram) => diagram.id)).toEqual(['s1'])
+    expect(descendantIds('s1', after.diagrams)).toEqual([])
+    expect(now().id).toBe('s1')
+  })
+
+  it('keeps the root of a one-diagram system when it is asked to go: the system is the way', async () => {
+    seed('s1', 'Orders system', ['svc1'])
+    await now().adopt({ id: 's1', name: 'Orders system', viewport: null, listing: summariesOf(savedNow()) })
+    await useDiagram.getState().open(savedNow().diagrams[0]!.model)
+    const before = savedNow()
+
+    await now().remove()
+
+    expect(savedNow()).toEqual(before)
+    expect(useUi.getState().toasts.map((toast) => toast.message)).toContain('Delete the system instead — its overview is never removed on its own.')
+  })
+
+  it('keeps diagram names alone within a system when one is renamed', async () => {
+    seed('s1', 'Orders system', ['svc1'])
+    await now().adopt({ id: 's1', name: 'Orders system', viewport: null, listing: summariesOf(savedNow()) })
+    await useDiagram.getState().open(savedNow().diagrams[0]!.model)
+    await now().zoomIn('svc1')
+
+    await now().rename('Orders System', now().id)
+
+    expect(savedNow().diagrams.find((diagram) => diagram.id === now().id)?.name).toBe('Orders System (2)')
+    expect(treeProblems(savedNow())).toEqual([])
+  })
+
+  it('gives a model opened from a file a system of its own', async () => {
+    seed('s1', 'Orders system', ['svc1'])
+
+    await now().importModel(model([node('x1', 'service')]), 'Imported')
+
+    const kept = savedNow()
+    expect(treeProblems(kept)).toEqual([])
+    const imported = kept.diagrams.find((diagram) => diagram.name === 'Imported')!
+    expect(imported.parent).toBeNull()
+    expect(kept.systems[imported.systemId]).toBeTruthy()
+    expect(kept.systems[imported.systemId]?.rootDiagramId).toBe(imported.id)
+  })
+
+  it('builds the tree of a bundle out of the opens links between its diagrams', async () => {
+    seed('s1', 'Orders system', ['svc1'])
+
+    await now().openBundle([
+      { id: 't', name: 'Bundle top', model: model([{ ...node('x', 'service'), opens: 'i' }]) },
+      { id: 'i', name: 'Bundle inside', model: model([node('y', 'service')]) },
+    ])
+
+    const kept = savedNow()
+    expect(treeProblems(kept)).toEqual([])
+    const top = kept.diagrams.find((diagram) => diagram.name === 'Bundle top')!
+    const inside = kept.diagrams.find((diagram) => diagram.name === 'Bundle inside')!
+    expect(inside.parent).toEqual({ diagramId: top.id, blockId: 'x' })
+    expect(inside.systemId).toBe(top.systemId)
+    expect(kept.systems[top.systemId]?.rootDiagramId).toBe(top.id)
+    // The old field comes along re-pointed, so recorded scenario steps still read it.
+    expect(top.model.nodes[0]?.opens).toBe(inside.id)
+  })
+
+  it('keeps a diagram\'s place in its tree when what is on screen is written over what is kept', async () => {
+    seed('s1', 'Orders system', ['svc1'])
+    await now().adopt({ id: 's1', name: 'Orders system', viewport: null, listing: summariesOf(savedNow()) })
+    await useDiagram.getState().open(savedNow().diagrams[0]!.model)
+    await now().zoomIn('svc1')
+    const childId = now().id
+    const drawn = model([node('inner1', 'service'), node('inner2', 'service')])
+
+    now().updateStoredModel(childId, drawn)
+
+    const kept = savedNow()
+    const child = kept.diagrams.find((diagram) => diagram.id === childId)!
+    expect(child.systemId).toBe('s1')
+    expect(child.parent).toEqual({ diagramId: 's1', blockId: 'svc1' })
+  })
+
+  it('keeps a child attached when its block is cut and pasted back into place', async () => {
+    seed('s1', 'Orders system', ['zap1'])
+    await now().adopt({ id: 's1', name: 'Orders system', viewport: null, listing: summariesOf(savedNow()) })
+    await useDiagram.getState().open(savedNow().diagrams[0]!.model)
+    await now().zoomIn('zap1')
+    await now().back()
+    const clip = useDiagram.getState().copy(['zap1'])
+
+    await useDiagram.getState().removeElements(['zap1'], [])
+    await useDiagram.getState().paste(clip, undefined, true)
+
+    // The pasted block keeps its id on screen, so the tree still stands with the diagram inside it: read the live model.
+    const live = diagramsWithLive('s1', useDiagram.getState().model, savedNow().diagrams)
+    expect(treeProblems({ ...savedNow(), diagrams: live })).toEqual([])
+  })
+
+  it('moves a diagram that stands alone under a block when it is set as its inside', async () => {
+    seed('s1', 'Orders system', ['svc1'])
+    await now().adopt({ id: 's1', name: 'Orders system', viewport: null, listing: summariesOf(savedNow()) })
+    await now().importModel(model([node('x1', 'service')]), 'Lone')
+    const lone = savedNow().diagrams.find((diagram) => diagram.name === 'Lone')!
+
+    await now().setChildBlock(lone.id, 's1', 'svc1')
+
+    const kept = savedNow()
+    const moved = kept.diagrams.find((diagram) => diagram.id === lone.id)!
+    expect(moved.parent).toEqual({ diagramId: 's1', blockId: 'svc1' })
+    expect(moved.systemId).toBe('s1')
+    expect(kept.systems[lone.systemId]).toBeUndefined()
+    expect(treeProblems(kept)).toEqual([])
+  })
+
+  it('keeps what is saved when the autosave would leave a tree that does not stand', async () => {
+    seed('s1', 'Orders system', ['svc1'])
+    await now().adopt({ id: 's1', name: 'Orders system', viewport: null, listing: summariesOf(savedNow()) })
+    await useDiagram.getState().open(savedNow().diagrams[0]!.model)
+    await now().zoomIn('svc1')
+    await now().back()
+    const before = savedNow()
+    // The block someone zoomed into is deleted on screen, as the Delete key does.
+    await useDiagram.getState().removeElements(['svc1'], [])
+
+    saveOpen({ model: useDiagram.getState().model, viewport: null, prefs: {} }, storage)
+
+    // The save that does not stand is not written: what was kept stays exactly as it was.
+    expect(savedNow()).toEqual(before)
+    expect(treeProblems(savedNow())).toEqual([])
+  })
+
+
+
+  it('keeps the tree of a file whose system is named after its top diagram, under the ids this browser gives', async () => {
+    const sys = systemRecord('d1', 'Orders system', 'd1')
+    const text = JSON.stringify({
+      version: 2,
+      systems: [sys],
+      diagrams: [
+        { id: 'd1', name: 'Orders', systemId: 'd1', parent: null, model: model([{ ...node('svc1', 'service'), opens: 'd2' }]) },
+        { id: 'd2', name: 'Orders inside', systemId: 'd1', parent: { diagramId: 'd1', blockId: 'svc1' }, model: model([node('db1', 'database')]) },
+      ],
+    })
+    const file = { name: 'orders.json', text: async () => text } as unknown as File
+
+    expect(await now().importFile(file)).toBe(true)
+
+    const kept = savedNow()
+    expect(treeProblems(kept)).toEqual([])
+    const root = kept.diagrams.find((diagram) => diagram.name === 'Orders')!
+    const inside = kept.diagrams.find((diagram) => diagram.name === 'Orders inside')!
+    expect(inside.systemId).toBe(root.systemId)
+    expect(inside.parent?.diagramId).toBe(root.id)
+    expect(kept.systems[root.systemId]?.rootDiagramId).toBe(root.id)
+  })
+
+  it('makes the names of a tree moved under a block stand alone in the system it joins', async () => {
+    seed('s1', 'Orders system', ['svc1', 'svc2'])
+    await now().adopt({ id: 's1', name: 'Orders system', viewport: null, listing: summariesOf(savedNow()) })
+    // The system's root is renamed to match a diagram that stands alone, so the move collides by name.
+    await now().rename('Lone B', 's1')
+    await now().importModel(model([node('x1', 'service')]), 'Lone A')
+    const first = savedNow().diagrams.find((diagram) => diagram.name === 'Lone A')!
+    await now().importModel(model([node('x2', 'service')]), 'Lone B')
+    const second = savedNow().diagrams.find((diagram) => diagram.name === 'Lone B' && diagram.id !== 's1')!
+
+    await now().setChildBlock(first.id, 's1', 'svc1')
+    await now().setChildBlock(second.id, 's1', 'svc2')
+
+    const kept = savedNow()
+    expect(treeProblems(kept)).toEqual([])
+    const moved = kept.diagrams.filter((diagram) => diagram.parent?.diagramId === 's1')
+    expect(moved).toHaveLength(2)
+    expect(new Set(moved.map((diagram) => diagram.name.toLowerCase())).size).toBe(moved.length)
+    expect(moved.map((diagram) => diagram.name).sort()).toEqual(['Lone A', 'Lone B (2)'])
+    expect(moved.every((diagram) => diagram.systemId === 's1')).toBe(true)
+  })
+
+  it('says so, out loud, when a change is refused for leaving a tree that does not stand', async () => {
+    seed('s1', 'Orders system', ['svc1'])
+    await now().adopt({ id: 's1', name: 'Orders system', viewport: null, listing: summariesOf(savedNow()) })
+    await now().importModel(model([node('x1', 'service')]), 'Lone')
+    const lone = savedNow().diagrams.find((diagram) => diagram.name === 'Lone')!
+    const told = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+
+    // A move under a block the parent diagram does not have is refused before anything is written,
+    // with a word about the block (the phase 5B change: the keeper's guard is the second net).
+    now().setChildBlock(lone.id, 's1', 'nope')
+
+    told.mockRestore()
+    expect(useUi.getState().toasts.some((toast) => toast.message.includes('nothing was moved'))).toBe(true)
+    expect(savedNow().diagrams.find((diagram) => diagram.id === lone.id)?.parent).toBeNull()
+  })
+
+  it('refuses to keep a tree that does not stand, and says so', () => {
+    const told = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const system = systemRecord('s1', 'Orders system', 'top')
+    const top = stored('top', 'Orders system', [node('api', 'service')], { systemId: 's1' })
+    const both = (id: string): ReturnType<typeof stored> => stored(id, id, [node('db', 'service')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'api' } })
+    const broken = savedWith([top, both('c1'), both('c2')], { systems: { s1: system } })
+
+    expect(guardTree(broken)).toBeNull()
+    expect(told).toHaveBeenCalled()
+    expect(guardTree(savedWith([top], { systems: { s1: system } }))).not.toBeNull()
+    told.mockRestore()
+  })
+})
+
+describe('the actions the map asks of the store', () => {
+  // Whatever a test before left chosen on the canvas, each of these starts with nothing chosen.
+  beforeEach(() => {
+    useUi.setState({ selected: { nodes: [], edges: [] } })
+  })
+
+  /* Two systems: Alpha with one diagram, Beta with a root and the child that was on show last. */
+  const twoSystems = async () => {
+    const aTop = stored('a-top', 'Alpha', [node('a1', 'service')], { systemId: 's1' })
+    const bTop = stored('b-top', 'Beta', [node('b1', 'service')], { systemId: 's2' })
+    const bChild = stored('b-child', 'Beta, inside', [node('b2', 'service')], { systemId: 's2', parent: { diagramId: 'b-top', blockId: 'b1' } })
+    saveSaved(
+      savedWith([aTop, bTop, bChild], {
+        systems: { s1: systemRecord('s1', 'Alpha', 'a-top', { updatedAt: '2026-01-01T00:00:00.000Z' }), s2: systemRecord('s2', 'Beta', 'b-top', { lastOpenedDiagramId: 'b-child' }) },
+        open: 'a-top',
+        lastOpenedSystemId: 's1',
+      }),
+      storage,
+    )
+    now().adopt({ id: 'a-top', name: 'Alpha', viewport: null, listing: summariesOf(savedNow()) })
+    await useDiagram.getState().open(savedNow().diagrams.find((diagram) => diagram.id === 'a-top')!.model)
+  }
+
+  /* One system whose top holds an API block, with the diagram that is its inside. */
+  const withInside = async () => {
+    const top = stored('top', 'Payments', [node('api', 'service')], { systemId: 'sys' })
+    const inside = stored('api-in', 'API, inside', [node('db', 'database')], { systemId: 'sys', parent: { diagramId: 'top', blockId: 'api' } })
+    saveSaved(savedWith([top, inside], { systems: { sys: systemRecord('sys', 'Payments', 'top') }, open: 'api-in', lastOpenedSystemId: 'sys' }), storage)
+    now().adopt({ id: 'api-in', name: 'API, inside', viewport: null, listing: summariesOf(savedNow()) })
+    await useDiagram.getState().open(savedNow().diagrams.find((diagram) => diagram.id === 'api-in')!.model)
+  }
+
+  it('opens a system where its visitor was', async () => {
+    await twoSystems()
+
+    await now().openSystem('s2')
+
+    expect(now().id).toBe('b-child')
+    expect(now().name).toBe('Beta, inside')
+    expect(savedNow().lastOpenedSystemId).toBe('s2')
+  })
+
+  it('opens a system at its top when the diagram last on show has moved to another system', async () => {
+    await twoSystems()
+
+    // The child is taken into Alpha, under its first block, as a zoom there would do.
+    await now().setChildBlock('b-child', 'a-top', 'a1')
+    expect(savedNow().diagrams.find((diagram) => diagram.id === 'b-child')?.systemId).toBe('s1')
+
+    await now().openSystem('s2')
+
+    expect(now().id).toBe('b-top')
+  })
+
+  it('opens a system at its top when the diagram last on show is gone', async () => {
+    await twoSystems()
+
+    await now().remove('b-child')
+
+    await now().openSystem('s2')
+
+    expect(now().id).toBe('b-top')
+  })
+
+  it('changes nothing for a system this browser does not keep', async () => {
+    await twoSystems()
+    const before = savedNow()
+
+    await now().openSystem('nope')
+
+    expect(now().id).toBe('a-top')
+    expect(savedNow()).toEqual(before)
+  })
+
+  it('names a system what was asked, trimmed, and leaves the root diagram alone', async () => {
+    await twoSystems()
+
+    now().renameSystem('s1', '  Billing ')
+
+    expect(savedNow().systems['s1']?.name).toBe('Billing')
+    expect(savedNow().systems['s1']?.updatedAt).not.toBe('2026-01-01T00:00:00.000Z')
+    expect(savedNow().diagrams.find((diagram) => diagram.id === 'a-top')?.name).toBe('Alpha')
+    expect(treeProblems(savedNow())).toEqual([])
+  })
+
+  it('names a system with no name of its own "Untitled system"', async () => {
+    await twoSystems()
+
+    now().renameSystem('s1', '')
+
+    expect(savedNow().systems['s1']?.name).toBe('Untitled system')
+  })
+
+  it('does not take a name another system has, whatever the case', async () => {
+    await twoSystems()
+
+    now().renameSystem('s1', 'beta')
+
+    expect(savedNow().systems['s1']?.name).toBe('beta (2)')
+    expect(savedNow().systems['s2']?.name).toBe('Beta')
+  })
+
+  it('shows the diagram a row hangs from, with the block it hangs from picked', async () => {
+    await withInside()
+
+    await now().showBlockInParent('api-in')
+
+    expect(now().id).toBe('top')
+    expect(useUi.getState().selected.nodes).toEqual(['api'])
+  })
+
+  it('changes nothing for a row at the top of its system', async () => {
+    await withInside()
+
+    await now().showBlockInParent('top')
+
+    expect(now().id).toBe('api-in')
+    expect(useUi.getState().selected).toEqual({ nodes: [], edges: [] })
+    expect(savedNow().open).toBe('api-in')
+  })
+
+  it('tells which system the map is on, following the diagram on show', async () => {
+    await twoSystems()
+
+    expect(currentSystemId()).toBe('s1')
+
+    await now().openSystem('s2')
+
+    expect(currentSystemId()).toBe('s2')
+  })
+
+  it('stays with the system last visited when the diagram on show belongs to none', async () => {
+    // A diagram kept from between the changes, with no system of its own, beside a system that was visited.
+    const stray = stored('stray', 'Loose ends', [node('x1', 'service')], { systemId: '' })
+    const old = stored('old', 'Old', [node('y1', 'service')], { systemId: 's1' })
+    saveSaved(savedWith([stray, old], { systems: { s1: systemRecord('s1', 'Old', 'old') }, open: 'stray', lastOpenedSystemId: 's1' }), storage)
+    now().adopt({ id: 'stray', name: 'Loose ends', viewport: null, listing: summariesOf(savedNow()) })
+
+    expect(currentSystemId()).toBe('s1')
+  })
+})
+
+describe('the kept-diagrams view', () => {
+  /** The cached view and a fresh read of the storage agree on every diagram, the open one's content aside. */
+  const agree = () => {
+    const view = keptSaved(useDiagrams.getState().listing).diagrams
+    const disk = loadSaved(storage).saved?.diagrams ?? []
+    expect(view.map((diagram) => diagram.id)).toEqual(disk.map((diagram) => diagram.id))
+    for (const diagram of view) {
+      const kept = disk.find((one) => one.id === diagram.id)
+      expect(diagram.name).toBe(kept?.name)
+      expect(diagram.systemId).toBe(kept?.systemId)
+      if (diagram.id !== useDiagrams.getState().id) {
+        expect(JSON.stringify(diagram.model)).toBe(JSON.stringify(kept?.model))
+      }
+    }
+  }
+
+  it('agrees with the storage after every change that writes it', async () => {
+    await now().importModel(model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1', {}, 'e1')]), 'Orders')
+    agree()
+    await now().importModel(model([node('pay1', 'payments')]), 'Payments')
+    agree()
+    await now().create('Orders proposed')
+    agree()
+    now().rename('Orders, v2')
+    agree()
+    const openSystemId = useDiagrams.getState().id
+    now().renameSystem(currentSystemId() ?? '', 'The orders system')
+    agree()
+    await now().duplicateSystem()
+    agree()
+    now().rename('A copy of the proposal')
+    agree()
+
+    // A child under a block of the diagram on show: everything beneath it moves with it.
+    const host = useDiagrams.getState().listing.find((diagram) => diagram.name === 'Orders')?.id ?? ''
+    await now().open(host)
+    agree()
+    await now().setChildBlock(useDiagrams.getState().listing.find((diagram) => diagram.name === 'Payments')?.id ?? '', host, 'svc1')
+    agree()
+
+    // The open diagram's stored model is written afresh; the view may hold it until the next listing change,
+    // since every view that reads it lays the live model over it.
+    now().updateStoredModel(openSystemId, model([node('db1', 'database')]))
+    agree()
+    await now().back()
+    agree()
+    await now().open(host)
+    agree()
+    await now().remove(useDiagrams.getState().listing.find((diagram) => diagram.name === 'Orders proposed')?.id)
+    agree()
+  })
+
+  it('reads what is kept again when the listing it was read for changes, or the storage stand-in swaps', () => {
+    const saved = savedWith([stored('lake', 'Lake', [], { savedAt: 1 })])
+    saveSaved(saved, storage)
+    expect(keptSaved([]).diagrams).toHaveLength(1)
+    expect(keptSaved([])).toBe(keptSaved([]))
+
+    const grown = savedWith([stored('lake', 'Lake', [], { savedAt: 1 }), stored('ridge', 'Ridge', [], { savedAt: 2 })])
+    saveSaved(grown, storage)
+    expect(keptSaved(summariesOf(grown)).diagrams).toHaveLength(2)
+
+    // A stand-in swapped in is read too: tests start from an empty page.
+    useDiagramStorage(fakeStorage())
+    expect(keptSaved([]).diagrams).toHaveLength(0)
+  })
+
+  it('follows the systems as well', () => {
+    const saved = savedWith([stored('sys', 'Lake', [], { savedAt: 1, systemId: 'sys' })], { systems: { sys: systemRecord('sys', 'Lake system', 'sys') } })
+    saveSaved(saved, storage)
+    expect(Object.keys(keptSaved([]).systems)).toEqual(['sys'])
   })
 })

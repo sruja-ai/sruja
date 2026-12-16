@@ -1,14 +1,19 @@
 import { DEFAULT_VIEWPORT, UNTITLED_DIAGRAM, newDiagramId } from './storage.ts'
-import type { DiagramSummary, Saved, StoredDiagram } from './storage.ts'
+import type { DiagramParent, DiagramSummary, Saved, StoredDiagram, SystemId, SystemRecord } from './storage.ts'
 import type { Model, Step } from '../model/types.ts'
 import { dropDiagramSteps } from '../model/flows.ts'
 import { isRef } from '../model/standIn.ts'
+import { childrenOf, descendantIds, uniqueNameInSystem } from './systems.ts'
+import { emptyModel } from '../model/defaults.ts'
 import type { Viewport } from '@xyflow/react'
 
 /*
  * The diagrams kept in this browser, as plain changes to what is saved. Nothing here touches the
  * storage itself, so each one can be tried out on a value.
  */
+
+/** The name a system starts with. */
+export const UNTITLED_SYSTEM = 'Untitled system'
 
 export function summariesOf(saved: Saved): DiagramSummary[] {
   return saved.diagrams.map(({ id, name, savedAt }) => ({ id, name, savedAt }))
@@ -23,18 +28,18 @@ export function openOf(saved: Saved): StoredDiagram | undefined {
  * Puts a diagram among the saved ones and marks it open. One that is already there takes its own
  * place, so the list keeps the order the diagrams were made in.
  */
-export function upsert(saved: Saved, diagram: StoredDiagram): Saved {
+export function upsertDiagram(saved: Saved, diagram: StoredDiagram): Saved {
   const known = saved.diagrams.some((entry) => entry.id === diagram.id)
   const diagrams = known ? saved.diagrams.map((entry) => (entry.id === diagram.id ? diagram : entry)) : [...saved.diagrams, diagram]
   return { ...saved, diagrams, open: diagram.id }
 }
 
-export function renamed(saved: Saved, id: string, name: string): Saved {
+export function renameDiagram(saved: Saved, id: string, name: string): Saved {
   return { ...saved, diagrams: saved.diagrams.map((diagram) => (diagram.id === id ? { ...diagram, name: name.trim() || UNTITLED_DIAGRAM } : diagram)) }
 }
 
 /** A copy of a diagram with its own id and the next free name of the form "Orders (2)". */
-export function duplicated(saved: Saved, id: string, newId = newDiagramId()): { saved: Saved; copy: StoredDiagram } {
+export function duplicateDiagram(saved: Saved, id: string, newId = newDiagramId()): { saved: Saved; copy: StoredDiagram } {
   const original = saved.diagrams.find((diagram) => diagram.id === id)
   const copy: StoredDiagram = {
     id: newId,
@@ -42,17 +47,22 @@ export function duplicated(saved: Saved, id: string, newId = newDiagramId()): { 
     model: original?.model ?? { version: 1, nodes: [], edges: [], layout: {}, dismissed: [], packs: [] },
     viewport: original?.viewport ?? DEFAULT_VIEWPORT,
     savedAt: Date.now(),
+    // A copy belongs to no system and no block yet; what duplicating means in a tree is decided with the store.
+    systemId: '',
+    parent: null,
   }
-  return { saved: upsert(saved, copy), copy }
+  return { saved: upsertDiagram(saved, copy), copy }
 }
 
 /** Takes a diagram away. `openNext` is the one to open instead, when the one that went was open. */
-export function without(saved: Saved, id: string): { saved: Saved; openNext: StoredDiagram | undefined } {
+export function removeDiagram(saved: Saved, id: string): { saved: Saved; openNext: StoredDiagram | undefined } {
   const index = saved.diagrams.findIndex((diagram) => diagram.id === id)
   const diagrams = saved.diagrams.filter((diagram) => diagram.id !== id)
+  // A system whose last diagram went has nothing left to hold, so its record goes too.
+  const systems = Object.fromEntries(Object.entries(saved.systems).filter(([, system]) => diagrams.some((diagram) => diagram.systemId === system.id)))
   // The next in the list takes its place, or the one before if it was the last.
   const openNext = saved.open === id && index !== -1 ? (diagrams[index] ?? diagrams[index - 1]) : undefined
-  return { saved: { ...saved, diagrams, open: openNext?.id ?? saved.open }, openNext }
+  return { saved: { ...saved, diagrams, systems, open: openNext?.id ?? saved.open }, openNext }
 }
 
 /** The view to reopen a diagram with. One that was never moved is left out, so the canvas fits the diagram instead. */
@@ -62,8 +72,68 @@ export function viewToShow(diagram: StoredDiagram): Viewport | null {
 }
 
 /** What is on screen, ready to be kept. A view that was never set is the default one. */
-export function storedDiagram(model: Model, viewport: Viewport | null, identity: { id: string; name: string }, savedAt = Date.now()): StoredDiagram {
-  return { id: identity.id, name: identity.name, model, viewport: viewport ?? DEFAULT_VIEWPORT, savedAt }
+export function storedDiagram(
+  model: Model,
+  viewport: Viewport | null,
+  identity: { id: string; name: string; systemId?: SystemId; parent?: DiagramParent | null },
+  savedAt = Date.now(),
+): StoredDiagram {
+  return { id: identity.id, name: identity.name, model, viewport: viewport ?? DEFAULT_VIEWPORT, savedAt, systemId: identity.systemId ?? '', parent: identity.parent ?? null }
+}
+
+/**
+ * A new system with one root diagram named after it: the only way a diagram comes into being with
+ * no parent (the change, systems). Its id and the root's are fresh, so a second system never takes
+ * the first one's place.
+ */
+export function newSystem(saved: Saved, packs: Model['packs'], name?: string): { saved: Saved; system: SystemRecord; diagram: StoredDiagram } {
+  const systemId = newDiagramId()
+  const diagramId = newDiagramId()
+  const now = Date.now()
+  const system: SystemRecord = {
+    id: systemId,
+    name: uniqueNameInSystem(name?.trim() || UNTITLED_SYSTEM, Object.values(saved.systems).map((one) => one.name)),
+    rootDiagramId: diagramId,
+    createdAt: new Date(now).toISOString(),
+    updatedAt: new Date(now).toISOString(),
+  }
+  // The top diagram says what it is: the system's own name, with room in it for the drawing.
+  const diagram = storedDiagram({ ...emptyModel(), packs }, DEFAULT_VIEWPORT, { id: diagramId, name: `${system.name} overview`, systemId }, now)
+  return { saved: upsertDiagram({ ...saved, systems: { ...saved.systems, [systemId]: system } }, diagram), system, diagram }
+}
+
+/** The systems any of these diagrams belong to, in the order they are kept. A system none of them holds is not carried. */
+export function systemsCovering(diagrams: readonly StoredDiagram[], systems: readonly SystemRecord[]): SystemRecord[] {
+  return systems.filter((system) => diagrams.some((diagram) => diagram.systemId === system.id))
+}
+
+/**
+ * Rebases an exported slice of diagrams and its covering systems onto a self-contained root when
+ * the slice begins at a nested child diagram, so sharing or exporting a subtree imports as a
+ * valid tree.
+ */
+export function rebasedBundle(
+  diagrams: readonly StoredDiagram[],
+  systems: readonly SystemRecord[],
+): { diagrams: StoredDiagram[]; systems: SystemRecord[] } {
+  const [main] = diagrams
+  if (!main) return { diagrams: [...diagrams], systems: [...systems] }
+  const keptIds = new Set(diagrams.map((diagram) => diagram.id))
+  const nextDiagrams = main.parent === null ? [...diagrams] : [{ ...main, parent: null }, ...diagrams.slice(1)]
+  const nextSystems = systems.map((system) => {
+    if (keptIds.has(system.rootDiagramId)) {
+      if (system.lastOpenedDiagramId !== undefined && !keptIds.has(system.lastOpenedDiagramId)) {
+        const { lastOpenedDiagramId: _drop, ...rest } = system
+        return rest
+      }
+      return system
+    }
+    const localRoot = nextDiagrams.find((diagram) => diagram.systemId === system.id && diagram.parent === null)?.id ?? main.id
+    const { lastOpenedDiagramId: oldLast, ...rest } = system
+    const lastOpenedDiagramId = oldLast !== undefined && keptIds.has(oldLast) ? oldLast : localRoot
+    return { ...rest, rootDiagramId: localRoot, lastOpenedDiagramId }
+  })
+  return { diagrams: nextDiagrams, systems: nextSystems }
 }
 
 /** The name asked for, with " (2)", " (3)" and so on added until no other diagram has it. */
@@ -84,7 +154,58 @@ function baseNameOf(name: string): string {
   return name.replace(/ \(\d+\)$/, '')
 }
 
-/** The diagram named and every diagram a block in any of them opens, and so on, each once. The one named comes first. */
+/** The name a child diagram starts with: "<block>, inside". A block with no name yet is "Untitled block". */
+export function insideName(blockName: string): string {
+  const name = blockName.trim()
+  return `${name === '' ? 'Untitled block' : name}, inside`
+}
+
+/** The system named, its root and every diagram beneath it, taken away together. Nothing when the system is not kept. */
+export function withoutSystem(saved: Saved, systemId: string): { saved: Saved; removed: StoredDiagram[]; system: SystemRecord } | null {
+  const system = saved.systems[systemId]
+  if (system === undefined) return null
+  const going = new Set([system.rootDiagramId, ...descendantIds(system.rootDiagramId, saved.diagrams)])
+  const removed = saved.diagrams.filter((diagram) => going.has(diagram.id))
+  return {
+    saved: {
+      ...saved,
+      diagrams: saved.diagrams.filter((diagram) => !going.has(diagram.id)),
+      systems: Object.fromEntries(Object.entries(saved.systems).filter(([id]) => id !== systemId)),
+    },
+    removed,
+    system,
+  }
+}
+
+/**
+ * The system named copied whole, under new ids: the system and each of its diagrams, with every place in the tree
+ * re-pointed inside the copy. The copy is named after the original with " (2)", and its top after the copy.
+ * Nothing when the system is not kept.
+ */
+export function systemCopy(saved: Saved, systemId: string): { saved: Saved; system: SystemRecord; diagrams: StoredDiagram[] } | null {
+  const system = saved.systems[systemId]
+  if (system === undefined) return null
+  const own = [system.rootDiagramId, ...descendantIds(system.rootDiagramId, saved.diagrams)]
+  const diagrams = saved.diagrams.filter((diagram) => own.includes(diagram.id))
+  const ids = new Map<string, string>(own.map((id) => [id, newDiagramId()]))
+  const copiedSystemId = newDiagramId()
+  ids.set(systemId, copiedSystemId)
+  const name = uniqueNameInSystem(system.name, Object.values(saved.systems).map((one) => one.name))
+  const now = new Date().toISOString()
+  const copiedSystem: SystemRecord = { id: copiedSystemId, name, rootDiagramId: ids.get(system.rootDiagramId)!, createdAt: now, updatedAt: now }
+  const copied = reidentified(diagrams, ids).map((diagram) => ({ ...diagram, systemId: copiedSystemId, ...(diagram.parent === null ? { name: `${name} overview` } : {}) }))
+  return {
+    saved: {
+      ...saved,
+      systems: { ...saved.systems, [copiedSystemId]: copiedSystem },
+      diagrams: [...saved.diagrams, ...copied],
+    },
+    system: copiedSystem,
+    diagrams: copied,
+  }
+}
+
+/** The diagram named and every diagram beneath it, each once. The one named comes first. */
 export function linkedDiagrams(saved: Saved, id: string): StoredDiagram[] {
   const found: StoredDiagram[] = []
   const seen = new Set<string>()
@@ -96,7 +217,8 @@ export function linkedDiagrams(saved: Saved, id: string): StoredDiagram[] {
     // One that is named but not kept here is not listed, and does not stop the rest being.
     if (!diagram) continue
     found.push(diagram)
-    queue.push(...diagram.model.nodes.flatMap((node) => (node.opens === undefined ? [] : [node.opens])))
+    // The diagrams beneath it are the ones that hang from its blocks (the change, systems).
+    queue.push(...childrenOf(next, saved.diagrams).map((child) => child.id))
   }
   return found
 }
@@ -139,6 +261,8 @@ export function reidentified(diagrams: readonly StoredDiagram[], ids: ReadonlyMa
   return diagrams.map((diagram) => ({
     ...diagram,
     id: ids.get(diagram.id) ?? diagram.id,
+    // The place in its system travels with the new ids as well (the change, systems).
+    ...(diagram.parent === null ? {} : { parent: { diagramId: ids.get(diagram.parent.diagramId) ?? diagram.parent.diagramId, blockId: diagram.parent.blockId } }),
     model: {
       ...diagram.model,
       nodes: diagram.model.nodes.map((node) => {

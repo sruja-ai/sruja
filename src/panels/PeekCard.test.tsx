@@ -31,17 +31,20 @@ beforeEach(() => {
 
 /** A system of two diagrams; the one beneath carries an owner only when one is given. */
 const savedWith = (about?: { owner: string }): Saved => ({
-  version: 2,
+  version: 3,
+  systems: {},
   open: 'top',
   prefs: {},
   diagrams: [
-    { id: 'top', name: 'Top', model: model([{ ...node('a', 'service'), opens: 'beneath' }]), viewport: DEFAULT_VIEWPORT, savedAt: 1 },
+    { id: 'top', name: 'Top', model: model([{ ...node('a', 'service'), opens: 'beneath' }]), viewport: DEFAULT_VIEWPORT, savedAt: 1, systemId: '', parent: null },
     {
       id: 'beneath',
       name: 'Beneath',
       model: model(about ? [{ ...node('b', 'service'), about }] : [node('b', 'service')]),
       viewport: DEFAULT_VIEWPORT,
       savedAt: 2,
+      systemId: '',
+      parent: null,
     },
   ],
 })

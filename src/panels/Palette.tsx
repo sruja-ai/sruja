@@ -1,6 +1,6 @@
-import { GripVertical, Layers, Map as MapIcon, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react'
+import { GripVertical, Layers, Map as MapIcon, PanelLeftClose, PanelLeftOpen, Search, X } from 'lucide-react'
 import { useReactFlow } from '@xyflow/react'
-import { useMemo, useRef, useState } from 'react'
+import { Fragment, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, DragEvent } from 'react'
 import { BlockIcon } from '../canvas/icons.tsx'
 import { centreOfView, showAdded } from '../canvas/focus.ts'
@@ -14,8 +14,10 @@ import { paletteLooks, useNarrowWindow, useTightWindow } from '../state/layout.t
 import { useDiagram } from '../state/store.ts'
 import { dropIn } from '../state/starters.ts'
 import { useUi } from '../state/ui.ts'
+import { useDiagrams } from '../state/diagrams.ts'
 import { IconButton } from './IconButton.tsx'
 import { MapPanel } from './MapPanel.tsx'
+import { MapRail } from './MapRail.tsx'
 
 /**
  * The block types of the active packs. Drag one onto the canvas, or click to add it in the middle
@@ -32,16 +34,24 @@ export function Palette() {
   const paletteTab = useUi((state) => state.paletteTab)
   const compact = useUi((state) => state.paletteCompact)
   const namesByHand = useUi((state) => state.paletteNamesByHand)
+  const mapByHand = useUi((state) => state.mapByHand)
+  const narrowRail = useUi((state) => state.paletteNarrowRail)
   const panelOpen = useUi((state) => state.panelOpen)
   // A narrow window has no room for names, whatever is set. Nor has one 1440 wide or narrower while the right panel is open,
   // unless the person has asked for the names there.
   const narrow = useNarrowWindow()
   const tight = useTightWindow()
-  const iconsOnly = paletteLooks({ narrow, tight }, { compact, namesByHand, panelOpen }) === 'icons'
+  // The ask for the whole map in a narrow window is the Map tab's own: the whole tree shows there,
+  // while the Blocks tab keeps following the window, whatever was asked of the map. The rail in a
+  // narrow window is the header's own ask, for the visit alone.
+  const iconsOnly = paletteLooks({ narrow, tight }, { compact, namesByHand, panelOpen, mapByHand: paletteTab === 'map' && mapByHand, narrowRail }) === 'icons'
   // Down to icons because the window has no room for the names, and not because the person set it so.
-  const folded = tight && panelOpen && !compact && !namesByHand
+  // A window too narrow for two panels has no folding of its own: opened, the panel is with its names.
+  const folded = !narrow && tight && panelOpen && !compact && !namesByHand
   // With its names, because the person asked for them in a window that would fold them away.
-  const unfolded = tight && panelOpen && !compact && namesByHand
+  const unfolded = !narrow && tight && panelOpen && !compact && namesByHand
+  // The Map tab, down to icons, is not the blocks column narrowed but a rail of the way down.
+  const rail = paletteTab === 'map' && iconsOnly
   const recent = useUi((state) => state.recent)
   const selected = useUi((state) => state.selected.nodes)
   const flow = useReactFlow()
@@ -51,15 +61,29 @@ export function Palette() {
   const groups = useMemo(() => groupPalette(packs, recent), [packs, recent])
   const matches = useMemo(() => searchPalette(packs, query), [packs, query])
   const starters = useMemo(() => startersOf(packs), [packs])
+  // The search of the blocks belongs to the diagram it was typed for: a diagram opened empties it and
+  // rebuilds the list, the way the whole panel once started afresh with each one (the App used to key
+  // this component by the open diagram, which the map needs no more — its scroll and its tree stand).
+  // The Map tab needs nothing of the kind here: its filter resets itself on a change of system
+  // (MapPanel), and its folds are kept per system.
+  const openId = useDiagrams((state) => state.id)
+  const [queryFor, setQueryFor] = useState(openId)
+  if (openId !== queryFor) {
+    setQueryFor(openId)
+    setQuery('')
+  }
 
   // With one block selected, the palette lists what usually comes after it, and why, after the categories.
   const next = useMemo(() => {
     const node = selected.length === 1 ? model.nodes.find((candidate) => candidate.id === selected[0]) : undefined
     if (!node || isGroup(node)) return []
-    return suggestionsFor(packs, node.type).flatMap((suggestion) => {
+    const suggestions = suggestionsFor(packs, node.type).flatMap((suggestion) => {
       const entry = paletteEntry(packs, suggestion.type)
       return entry ? [{ entry, reasons: suggestion.reasons }] : []
     })
+    // These are added beside the block picked and joined to it, which the buttons say in their own
+    // names, so that they can be told apart from the same blocks of the categories by ear.
+    return suggestions.map((suggestion) => ({ ...suggestion, joinedTo: node.name }))
   }, [model, selected, packs])
 
   if (!open) return null
@@ -87,12 +111,17 @@ export function Palette() {
     useUi.getState().noteUsed(type)
   }
 
-  // The button of the header. Where the window decides that the panel is a rail, it shows the names for this visit; where the
-  // person set it to icons and the window would keep it so once they were shown, both are changed. Otherwise it is the setting
-  // kept from one visit to the next, as it always was.
+  // The button of the header. In a window too narrow for two panels it is the rail itself, for the
+  // names there are not folded away by the window: pressing it changes the setting, kept from one
+  // visit to the next. Where the window decides that the panel is a rail, it shows the names for
+  // this visit; where the person set it to icons and the window would keep it so once they were
+  // shown, both are changed. Otherwise it is the setting kept from one visit to the next, as it
+  // always was.
   const pressHeader = () => {
     const ui = useUi.getState()
-    if (narrow) return ui.togglePalette()
+    // In a window too narrow for two panels the rail is for the visit alone: it does not follow the
+    // person to a wider window, where the setting kept from one visit to the next stands as it was.
+    if (narrow) return ui.togglePaletteNarrowRail()
     if (compact && tight && panelOpen) {
       ui.togglePaletteCompact()
       ui.setPaletteNamesByHand(true)
@@ -117,30 +146,34 @@ export function Palette() {
   }
 
   return (
-    <aside ref={list} className={iconsOnly ? 'palette palette--compact' : 'palette'} aria-label={paletteTab === 'map' ? 'System map' : 'Blocks'}>
+    <aside ref={list} className={rail ? 'palette palette--rail' : iconsOnly ? 'palette palette--compact' : 'palette'} aria-label={paletteTab === 'map' ? 'System map' : 'Blocks'}>
       <header ref={header} className="palette__header">
         <div className="tabs quiet-scroll palette__tabs" role="tablist" aria-label="Left panel sections">
-          <button type="button" role="tab" id="palette-tab-blocks" aria-selected={paletteTab === 'blocks'} className={paletteTab === 'blocks' ? 'tab is-active' : 'tab'} onClick={() => useUi.getState().setPaletteTab('blocks')}>
+          <button type="button" role="tab" id="palette-tab-blocks" aria-selected={paletteTab === 'blocks'} aria-label="Blocks" title="Blocks" className={paletteTab === 'blocks' ? 'tab is-active' : 'tab'} onClick={() => useUi.getState().setPaletteTab('blocks')}>
             <GripVertical size={14} aria-hidden="true" />
-            Blocks
+            <span className="palette__tab-text">Blocks</span>
           </button>
-          <button type="button" role="tab" id="palette-tab-map" aria-selected={paletteTab === 'map'} className={paletteTab === 'map' ? 'tab is-active' : 'tab'} onClick={() => useUi.getState().setPaletteTab('map')}>
+          <button type="button" role="tab" id="palette-tab-map" aria-selected={paletteTab === 'map'} aria-label="Map" title="Map" className={paletteTab === 'map' ? 'tab is-active' : 'tab'} onClick={() => useUi.getState().setPaletteTab('map')}>
             <MapIcon size={14} aria-hidden="true" />
-            Map
+            <span className="palette__tab-text">Map</span>
           </button>
         </div>
         <div className="palette__bar">
           <h2 className="panel-title">{paletteTab === 'map' ? 'Map' : 'Blocks'}</h2>
-          <IconButton
-            label={narrow ? 'Hide the blocks panel' : iconsOnly ? 'Show block names' : 'Show only icons'}
-            onClick={pressHeader}
-          >
-            {narrow || !iconsOnly ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
+          <IconButton label={iconsOnly ? 'Show block names' : 'Show only icons'} onClick={pressHeader}>
+            {iconsOnly ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
           </IconButton>
+          {/* In a window too narrow for two panels the panel is put away again from here: with the
+              names and the search on show there is no other way back to the whole drawing. */}
+          {narrow && (
+            <IconButton label="Hide the blocks panel" onClick={() => useUi.getState().togglePalette()}>
+              <X size={16} />
+            </IconButton>
+          )}
         </div>
 
         {paletteTab === 'blocks' && !iconsOnly && (
-          <>
+          <Fragment key={openId}>
             <p className="panel-hint palette__hint">
               {next.length > 0 ? (
                 <button type="button" className="link-button palette__cue" onClick={showNext}>
@@ -154,59 +187,67 @@ export function Palette() {
               <Search size={14} aria-hidden="true" />
               <input id="palette-search" type="search" placeholder="Find a block" aria-label="Find a block" value={query} onChange={(event) => setQuery(event.target.value)} />
             </label>
-          </>
+          </Fragment>
         )}
       </header>
 
       {paletteTab === 'map' ? (
-        <MapPanel />
-      ) : searching ? (
-        matches.length === 0 ? (
-          <p className="palette__empty" role="status">
-            No block matches "{query.trim()}".
-          </p>
+        rail ? (
+          <MapRail onExpand={pressHeader} narrow={narrow} />
         ) : (
-          <ul className="palette__items">
-            {matches.map((entry) => (
-              <PaletteItem key={entry.type} entry={entry} onAdd={add} detail={entry.category} />
-            ))}
-          </ul>
+          <MapPanel />
         )
       ) : (
-        <>
-          {starters.length > 0 && (
-            <section className="palette__group" aria-label="Start from a piece">
-              <h3 className="palette__category">Start from a piece</h3>
+        <Fragment key={openId}>
+          {searching ? (
+            matches.length === 0 ? (
+              <p className="palette__empty" role="status">
+                No block matches "{query.trim()}".
+              </p>
+            ) : (
               <ul className="palette__items">
-                {starters.map((starter) => (
-                  <StarterItem key={`${starter.packId}:${starter.id}`} starter={starter} />
+                {matches.map((entry) => (
+                  <PaletteItem key={entry.type} entry={entry} onAdd={add} detail={entry.category} />
                 ))}
               </ul>
-            </section>
-          )}
+            )
+          ) : (
+            <>
+              {starters.length > 0 && (
+                <section className="palette__group" aria-label="Start from a piece">
+                  <h3 className="palette__category">Start from a piece</h3>
+                  <ul className="palette__items">
+                    {starters.map((starter) => (
+                      <StarterItem key={`${starter.packId}:${starter.id}`} starter={starter} />
+                    ))}
+                  </ul>
+                </section>
+              )}
 
-          {groups.map(([category, entries]) => (
-            <section key={category} className="palette__group">
-              <h3 className="palette__category">{category}</h3>
-              <ul className="palette__items">
-                {entries.map((entry) => (
-                  <PaletteItem key={`${category}:${entry.type}`} entry={entry} onAdd={add} />
-                ))}
-              </ul>
-            </section>
-          ))}
+              {groups.map(([category, entries]) => (
+                <section key={category} className="palette__group">
+                  <h3 className="palette__category">{category}</h3>
+                  <ul className="palette__items">
+                    {entries.map((entry) => (
+                      <PaletteItem key={`${category}:${entry.type}`} entry={entry} onAdd={add} />
+                    ))}
+                  </ul>
+                </section>
+              ))}
 
-          {next.length > 0 && (
-            <section className="palette__group palette__group--next" aria-label="Likely next">
-              <h3 className="palette__category">Likely next</h3>
-              <ul className="palette__items">
-                {next.map(({ entry, reasons }) => (
-                  <PaletteItem key={`next:${entry.type}`} entry={entry} onAdd={addBeside} detail={reasons[0]} tip={reasons.join(' ')} />
-                ))}
-              </ul>
-            </section>
+              {next.length > 0 && (
+                <section className="palette__group palette__group--next" aria-label="Likely next">
+                  <h3 className="palette__category">Likely next</h3>
+                  <ul className="palette__items">
+                    {next.map(({ entry, reasons, joinedTo }) => (
+                      <PaletteItem key={`next:${entry.type}`} entry={entry} onAdd={addBeside} detail={reasons[0]} tip={reasons.join(' ')} aria={`Add ${entry.label}, joined to ${joinedTo}`} />
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </>
           )}
-        </>
+        </Fragment>
       )}
       <footer className="palette__packs">
         Packs: {packs.map((pack) => pack.name).join(', ')} ·{' '}
@@ -226,8 +267,8 @@ export function Palette() {
   )
 }
 
-/** One block type: its icon, its name, and what it is for on hover. Drag it onto the canvas, or click to add. */
-function PaletteItem({ entry, onAdd, detail, tip }: { entry: PaletteEntry; onAdd: (type: string) => void; detail?: string; tip?: string }) {
+/** One block type: its icon, its name, and what it is for on hover. Drag it onto the canvas, or click to add. `aria` says the add in the button's own name, where this one differs from the others of the same block. */
+function PaletteItem({ entry, onAdd, detail, tip, aria }: { entry: PaletteEntry; onAdd: (type: string) => void; detail?: string; tip?: string; aria?: string }) {
   const hover = tip ?? (entry.description ? `${entry.label}: ${entry.description}` : `Add a ${entry.label.toLowerCase()}`)
   return (
     <li
@@ -240,7 +281,7 @@ function PaletteItem({ entry, onAdd, detail, tip }: { entry: PaletteEntry; onAdd
       }}
       onDragEnd={() => useUi.getState().setDragging(null)}
     >
-      <button type="button" className="palette__button" onClick={() => onAdd(entry.type)} title={hover} aria-label={`Add ${entry.label}`}>
+      <button type="button" className="palette__button" onClick={() => onAdd(entry.type)} title={hover} aria-label={aria ?? `Add ${entry.label}`}>
         <span className="palette__icon" style={{ '--block': entry.colour } as CSSProperties}>
           <BlockIcon icon={entry.icon} size={16} />
         </span>

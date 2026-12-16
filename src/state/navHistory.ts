@@ -1,10 +1,16 @@
+import { addressFor } from '../io/navLink.ts'
 import type { Stop } from '../io/storage.ts'
 
 /*
  * The browser's Back and Forward as a way through diagrams (spec 19, N.2b). Every move to another
- * diagram adds an entry whose state holds the diagram, the trail and the block to land on. The
- * address does not change for these moves, so a reload behaves as it always has.
+ * diagram adds an entry whose state holds the diagram, its system, the way to it and the block to
+ * land on. What is written, and whether anything is written at all, is the landing's own call: the
+ * caller says push, replace or none, so a landing the browser chose or a restore the undo made can
+ * never put an entry in of its own accord.
  */
+
+/** What a landing tells the browser's history to do: write a new entry, stand in the place of the current one, or leave the history alone. */
+export type HistoryPolicy = 'push' | 'replace' | 'none'
 
 export type NavEntry = {
   /** The diagram to show. */
@@ -13,46 +19,40 @@ export type NavEntry = {
   trail: Stop[]
   /** The block to pick on arrival, such as the one that opened the next diagram. */
   pick?: string | null
-}
-
-/** Whether the move on screen was asked for by the browser, so it is not written to the history again. */
-let placing = false
-
-/** Marks the next move as one the browser chose. Cleared once that move has been shown. */
-export function beginBrowserMove(): void {
-  placing = true
-}
-
-/** The move on screen is one the browser chose: do not write it to the history again. */
-export function isPlacing(): boolean {
-  return placing
+  /** The system the diagram belongs to, so the address can name where it lives. */
+  systemId?: string
 }
 
 /**
- * Puts a diagram on the browser's history. A move the browser asked for is not written again.
- * `replace` stands the entry in the place of the one the page is on, so the first Back after a
- * reload is a real step and not a no-op.
+ * Puts a diagram on the browser's history. `replace` stands the entry in the place of the one the
+ * page is on — the page the person is already on, or a landing that took the place of one that
+ * went. Nothing is written for a landing that was not the person's own move; the callers say so.
  */
 export function remember(entry: NavEntry, replace = false): void {
-  if (placing) {
-    placing = false
-    return
-  }
   try {
-    const state = { id: entry.id, trail: entry.trail, pick: entry.pick ?? null }
-    if (replace) history.replaceState(state, '')
-    else history.pushState(state, '')
+    const state = { id: entry.id, trail: entry.trail, pick: entry.pick ?? null, systemId: entry.systemId ?? null }
+    // The address names where the person is, so a reload comes back to it. A landing with no system
+    // to name (a save from between the changes) leaves the address as it stands.
+    const at =
+      entry.systemId === undefined || entry.systemId === ''
+        ? undefined
+        : addressFor(location.pathname, location.search, location.hash, entry.systemId, entry.id)
+    if (at === undefined) {
+      if (replace) history.replaceState(state, '')
+      else history.pushState(state, '')
+    } else if (replace) history.replaceState(state, '', at)
+    else history.pushState(state, '', at)
   } catch {
     // A browser that refuses history still works; only Back and Forward through diagrams are lost.
   }
 }
 
-/** Reads the entry the browser just chose. Nothing when the state is not one of these. */
+/** Reads the entry the browser just chose. Nothing when the state is not one of these. An entry from before the systems change is read without its system. */
 export function entryOf(state: unknown): NavEntry | null {
   if (typeof state !== 'object' || state === null) return null
   const entry = state as Partial<NavEntry>
   if (typeof entry.id !== 'string' || entry.id === '' || !Array.isArray(entry.trail)) return null
-  return { id: entry.id, trail: entry.trail as Stop[], pick: entry.pick ?? null }
+  return { id: entry.id, trail: entry.trail as Stop[], pick: entry.pick ?? null, ...(typeof entry.systemId === 'string' ? { systemId: entry.systemId } : {}) }
 }
 
 /** Whether the diagram an entry names is still kept here. */

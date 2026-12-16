@@ -2,15 +2,15 @@ import { Bell, BellRing, History } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { Landing } from '../io/compare.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
-import { fetchTeamVersion, fetchTeamVersions, listWatching, unwatchTeam, watchTeam, whyNot } from '../io/share.ts'
+import { fetchTeamVersions, listWatching, unwatchTeam, watchTeam, shareRefusalReason } from '../io/share.ts'
 import type { TeamVersionInfo } from '../io/share.ts'
 import { useTeamHead } from '../state/teamHead.ts'
-import { landAt } from '../io/startup.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { originOf } from '../state/teamLinks.ts'
 import type { Origin } from '../state/teamLinks.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
+import { openVersionAt } from './linkOpen.ts'
 
 /*
  * The strip a copy of a team link stands under, and the list of the link's versions. A copy remembers the link it was
@@ -126,25 +126,6 @@ export function VersionRows({ versions, onOpen }: { versions: readonly TeamVersi
   )
 }
 
-/**
- * Opens one version of a team link beside what is on screen and, when the version (or its head/history
- * row) names a landing, goes to the changed diagram and selects the changed block.
- */
-export async function openVersionAt(share: string, n: number, fallbackLanding?: Landing): Promise<void> {
-  const token = await firebaseAuth().idToken()
-  if (!token) {
-    useUi.getState().toast('error', 'Sign in to open a version of this team link.')
-    return
-  }
-  const fetched = await fetchTeamVersion(share, n, token)
-  if (!fetched.ok) {
-    useUi.getState().toast('error', whyNot(fetched.reason, 'open'))
-    return
-  }
-  const opened = await useDiagrams.getState().openTeamVersion(share, n, JSON.stringify(fetched.value.diagram))
-  const landing = fetched.value.landing ?? fallbackLanding
-  if (opened && landing) await landAt(landing)
-}
 
 /**
  * The bar's parent: it follows the open diagram, reads the link the diagram came from, and asks that link how far it
@@ -202,9 +183,9 @@ export function VersionBarFor() {
     void (async () => {
       const token = await firebaseAuth().idToken()
       if (!token || !live) return
-      const heard = await listWatching(token)
+      const watched = await listWatching(token)
       if (!live) return
-      setWatching(heard.ok ? heard.value.some((one) => one.id === share) : false)
+      setWatching(watched.ok ? watched.value.some((one) => one.id === share) : false)
     })()
     return () => {
       live = false
@@ -226,12 +207,12 @@ export function VersionBarFor() {
         useUi.getState().toast('error', 'Sign in to see the versions of this team link.')
         return
       }
-      const asked = await fetchTeamVersions(origin.share, token)
-      if (!asked.ok) {
-        useUi.getState().toast('error', whyNot(asked.reason, 'open'))
+      const history = await fetchTeamVersions(origin.share, token)
+      if (!history.ok) {
+        useUi.getState().toast('error', shareRefusalReason(history.reason, 'open'))
         return
       }
-      setVersions(asked.value)
+      setVersions(history.value)
     })()
   }
 
@@ -248,10 +229,10 @@ export function VersionBarFor() {
         useUi.getState().toast('error', 'Sign in to watch this team link.')
         return
       }
-      const back = next ? await watchTeam(origin.share, token) : await unwatchTeam(origin.share, token)
-      if (!back.ok) {
+      const turned = next ? await watchTeam(origin.share, token) : await unwatchTeam(origin.share, token)
+      if (!turned.ok) {
         setWatching(!next)
-        useUi.getState().toast('error', whyNot(back.reason, 'open'))
+        useUi.getState().toast('error', shareRefusalReason(turned.reason, 'open'))
       }
     })()
   }

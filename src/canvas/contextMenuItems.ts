@@ -22,8 +22,7 @@ export type MenuAction =
   | `align:${Align}`
   | `spread:${Spread}`
   | `order:${Order}`
-  | 'open-diagram'
-  | 'start-diagram'
+  | 'zoom-in'
   | 'move-diagram' | 'copy-link'
 
 type MenuItem = { label: string; action: MenuAction; shortcut?: string }
@@ -63,8 +62,8 @@ const SPREAD: MenuItem[] = [
   { label: 'Distribute vertically', action: 'spread:vertical' },
 ]
 
-/** Renaming a block is naming it; for a note it is writing in it. */
-const RENAME: MenuItem = { label: 'Rename', action: 'rename', shortcut: 'Enter' }
+/** Renaming a block is naming it. F2 always names: Enter is the way in, so the way in never fights the naming. */
+const RENAME: MenuItem = { label: 'Rename', action: 'rename', shortcut: 'F2' }
 const WRITE: MenuItem = { label: 'Edit', action: 'rename', shortcut: 'Enter' }
 
 const ORDER: MenuItem[] = [
@@ -92,6 +91,9 @@ export function contextMenuItems(
           { label: 'Paste here', action: 'paste-here', shortcut: `${CMD}+V` },
           { label: 'Select everything', action: 'select-all', shortcut: `${CMD}+A` },
           { label: 'Fit the diagram in the view', action: 'fit', shortcut: '1' },
+          // The canvas is where a link to here is asked for when nothing is selected to right-click,
+          // as in a window too narrow for the strip's last name.
+          { label: copyLinkLabel(selection.shared), action: 'copy-link' },
         ],
       },
     ]
@@ -102,12 +104,12 @@ export function contextMenuItems(
 
   const notes = selection.notes ?? 0
   const sections: MenuSection[] = [{ items: [...(selection.blocks === 1 ? [notes === 1 ? WRITE : RENAME] : []), ...ACTIONS] }]
-  // A block can open another diagram, and several can be moved to one of their own. A note does neither.
+  // A block has one way in — Zoom in, which opens the inside it has and makes it one it has not — and
+  // several can be moved to a diagram of their own. A note does neither.
   const diagrams: MenuItem[] = []
   const onlyBlock = selection.blocks === 1 && notes === 0
-  if (onlyBlock && selection.opened) diagrams.push({ label: `Open “${selection.opened}”`, action: 'open-diagram' })
+  if (onlyBlock) diagrams.push({ label: 'Zoom in', action: 'zoom-in', ...(selection.opened ? { shortcut: 'Enter' } : {}) })
   if (onlyBlock) diagrams.push({ label: copyLinkLabel(selection.shared), action: 'copy-link' })
-  if (onlyBlock && !selection.opened) diagrams.push({ label: 'Start a diagram for it…', action: 'start-diagram' })
   if (selection.blocks - notes >= 2) diagrams.push({ label: 'Move to a new diagram…', action: 'move-diagram' })
   if (diagrams.length > 0) sections.push({ items: diagrams })
   // Any block can go into a new group. Only a group can be taken away, leaving what is inside it.

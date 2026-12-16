@@ -5,7 +5,7 @@ import type { StorageLike } from '../io/storage.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
-import { edge, model, node } from '../testing/fixtures.ts'
+import { edge, model, node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
 
 // The panel is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
@@ -13,6 +13,19 @@ vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import
 
 import type { PackManifest } from '../packs/types.ts'
 import { core } from '../packs/core/manifest.ts'
+import { coreFindings } from '../testing/fixtures.ts'
+import type { StorageLike as TestStorage } from '../io/storage.ts'
+
+function fakeStorage(): TestStorage {
+  const entries = new Map<string, string>()
+  return {
+    getItem: (key) => entries.get(key) ?? null,
+    setItem: (key, value) => void entries.set(key, value),
+    removeItem: (key) => void entries.delete(key),
+  }
+}
+
+let storage: TestStorage
 import { Inspector } from './Inspector.tsx'
 import type { Finding } from '../rules/types.ts'
 
@@ -87,6 +100,36 @@ describe('the address of a block on the documentation of its provider', () => {
   })
 })
 
+describe('the inside of a block, in the properties', () => {
+  it('names the diagram inside the block as what it opens, and offers what stands alone to move under it', async () => {
+    const entries = new Map<string, string>()
+    const kept: StorageLike = {
+      getItem: (key) => entries.get(key) ?? null,
+      setItem: (key, value) => void entries.set(key, value),
+      removeItem: (key) => void entries.delete(key),
+    }
+    useDiagramStorage(kept)
+    useDiagrams.setState(createDiagramsState(), true)
+    const sys = systemRecord('s1', 'Orders system', 'top')
+    const top = stored('top', 'Orders system', [node('svc1', 'service')], { systemId: 's1' })
+    const inside = stored('inside', 'The one, inside', [node('x', 'service')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'svc1' } })
+    const lone = stored('lone', 'Lone drawing', [node('y', 'service')])
+    saveSaved(savedWith([top, inside, lone], { systems: { s1: sys }, open: 'top' }), kept)
+    useDiagram.setState(createInitialState(), true)
+    useDiagrams.setState({ id: 'top', name: 'Orders system', viewport: null, listing: [{ id: 'top', name: 'Orders system', savedAt: 1 }, { id: 'inside', name: 'The one, inside', savedAt: 2 }, { id: 'lone', name: 'Lone drawing', savedAt: 3 }] })
+    await useDiagram.getState().open(top.model)
+    useUi.setState({ tab: 'properties', selected: { nodes: ['svc1'], edges: [] } })
+
+    const html = renderToStaticMarkup(<Inspector />)
+
+    // The inside is the section's link; a diagram that stands alone is not offered here any more —
+    // a child comes only from Zoom in (the change, creating and linking).
+    expect(html).toContain('The one, inside')
+    expect(html).not.toContain('Lone drawing')
+    expect(html).not.toContain('Not in this browser')
+  })
+})
+
 describe('the form of what is selected', () => {
   beforeEach(() => {
     useDiagram.setState(createInitialState(), true)
@@ -113,6 +156,25 @@ describe('the form of what is selected', () => {
     expect(said.match(/>Comments<\/button>/g) ?? []).toHaveLength(1)
   })
 
+  // The settings of the block's kind are what a question points at: following a single-instance
+  // warning reaches Instances without passing the links and the ownership fields (P1.3).
+  it('puts the settings of the block before the diagram it opens and who owns it', () => {
+    useUi.setState({ selected: { nodes: ['svc1'], edges: [] } })
+
+    const said = renderToStaticMarkup(<Inspector />)
+
+    const settings = said.indexOf('>Instances<')
+    const inside = said.indexOf('>Inside this block<')
+    const about = said.indexOf('>About<')
+    expect(settings).toBeGreaterThan(-1)
+    expect(inside).toBeGreaterThan(-1)
+    expect(about).toBeGreaterThan(-1)
+    expect(settings).toBeLessThan(inside)
+    expect(settings).toBeLessThan(about)
+    // The rename stands at the top of the form, where it stood.
+    expect(said.indexOf('>Name<')).toBeLessThan(settings)
+  })
+
   it('shows Appears in with live unsaved stand-in edits before autosave', async () => {
     const entries = new Map<string, string>()
     const storage: StorageLike = {
@@ -126,12 +188,13 @@ describe('the form of what is selected', () => {
     const savedChild = model([])
     saveSaved(
       {
-        version: 2,
+        version: 3,
+        systems: {},
         open: 'leaf',
         prefs: {},
         diagrams: [
-          { id: 'top', name: 'Orders platform', model: topModel, viewport: DEFAULT_VIEWPORT, savedAt: 1 },
-          { id: 'leaf', name: 'Orders API, inside', model: savedChild, viewport: DEFAULT_VIEWPORT, savedAt: 2 },
+          { id: 'top', name: 'Orders platform', model: topModel, viewport: DEFAULT_VIEWPORT, savedAt: 1, systemId: '', parent: null },
+          { id: 'leaf', name: 'Orders API, inside', model: savedChild, viewport: DEFAULT_VIEWPORT, savedAt: 2, systemId: '', parent: null },
         ],
       },
       storage,
@@ -263,18 +326,17 @@ describe('the sections of a block\u2019s properties that fold', () => {
     useUi.setState({ panelOpen: true, tab: 'properties', selected: { nodes: ['svc1'], edges: [] }, toasts: [] })
   })
 
-  it('fold About, Another diagram and Comments, and stand open where they hold something', () => {
+  it('fold About and Comments, and stand open where they hold something', () => {
     const withAbout = drawing()
     withAbout.nodes[0]!.about = { owner: 'Payments team' }
-    withAbout.nodes[0]!.opens = 'd9'
     useDiagram.setState({ model: withAbout })
 
     const said = renderToStaticMarkup(<Inspector />)
 
     // A section that holds something stands open: its header says so, and its fields are there.
     expect(said).toMatch(/aria-expanded="true"[\s\S]{0,600}>About</)
-    expect(said).toMatch(/aria-expanded="true"[\s\S]{0,600}>Another diagram</)
-    // An empty one starts put away.
+    // An empty one starts put away. The block's inside has its own section now, which does not fold
+    // away: its word of nothing is the way in, so it is always on the page.
     expect(said).toMatch(/aria-expanded="false"[\s\S]{0,600}>Comments</)
   })
 
@@ -286,5 +348,78 @@ describe('the sections of a block\u2019s properties that fold', () => {
 
     expect(said).toMatch(/aria-expanded="true"[\s\S]{0,600}>Comments</)
     expect(said).toMatch(/questions__count[^>]*>2</)
+  })
+})
+
+// The Inside this block section: the one way a block's inside is shown, made and taken away.
+describe('Inside this block', () => {
+  const root = () => model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1')])
+  /** The root open with svc1 chosen; `withChild` says whether the block's inside is kept. */
+  const world = (withChild: boolean) => {
+    useDiagram.setState(createInitialState(), true)
+    useDiagram.setState({ model: root() })
+    const system = systemRecord('s1', 'Payments', 'top')
+    const diagrams = [stored('top', 'Payments overview', root().nodes, { systemId: 's1' })]
+    // A database, so the rules have a question to ask of the inside (a lone service has none to count).
+    if (withChild) diagrams.push(stored('child', 'Payment API, inside', [node('db1', 'database')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'svc1' } }))
+    saveSaved(savedWith(diagrams, { systems: { s1: system }, open: 'top' }), storage)
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagrams.getState().adopt({ id: 'top', name: 'Payments overview', viewport: null, listing: diagrams.map((diagram) => ({ id: diagram.id, name: diagram.name, savedAt: 1 })) })
+    useUi.setState({ panelOpen: true, tab: 'properties', selected: { nodes: ['svc1'], edges: [] }, toasts: [] })
+  }
+
+  beforeEach(() => {
+    storage = fakeStorage()
+    useDiagramStorage(storage)
+  })
+
+  it('says what is not there yet, and offers the way in', () => {
+    world(false)
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toContain('Inside this block')
+    expect(said).toContain('Nothing inside yet')
+    expect(said).toContain('Zoom in')
+    // The dropdown of every diagram in the browser is gone.
+    expect(said).not.toContain('Another diagram')
+    expect(said).not.toContain('id="block-opens"')
+  })
+
+  it('names the inside as a way in, with its open questions and a way to take it away', () => {
+    world(true)
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toContain('Payment API, inside')
+    expect(said).toContain('aria-label="Open Payment API, inside"')
+    // The count is the rules' own answer for the child, live.
+    const n = coreFindings(savedWith([stored('child', 'x', [node('db1', 'database')])]).diagrams[0]!.model).length
+    expect(n).toBeGreaterThan(0)
+    expect(said).toContain(`${n} open question${n === 1 ? '' : 's'}`)
+    // The section offers Zoom in too: it opens the inside that is there.
+    expect(said).toContain('Zoom in')
+    expect(said).not.toContain('Another diagram')
+  })
+
+  it('offers Remove inside diagram in its overflow, asked for before anything goes', () => {
+    world(true)
+    const said = renderToStaticMarkup(<Inspector />)
+    // The overflow button is on the page; its menu opens for a press.
+    expect(said).toContain('aria-label="Actions for the inside diagram"')
+    expect(said).not.toContain('Remove inside diagram')
+    // Drawn with the menu open, the one item is there.
+    const open = renderToStaticMarkup(<Inspector insideMenuShown />)
+    expect(open).toContain('Remove inside diagram')
+  })
+
+  it('a stand-in keeps its notice, with no way in and no count of its own', () => {
+    world(true)
+    useDiagram.setState({
+      model: model([{ ...node('svc1', 'service'), opens: 'top', standIn: { diagram: 'top', block: 'svc1' } }]),
+    })
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toContain('drawn in full in')
+    expect(said).not.toContain('Nothing inside yet')
+    expect(said).not.toContain('Remove inside diagram')
   })
 })

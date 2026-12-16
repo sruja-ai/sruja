@@ -39,9 +39,13 @@ export function Dialog({ title, onClose, children, wide = false }: DialogProps) 
     if (first) first.focus()
     else card.current?.focus()
 
-    // A press anywhere else puts the dialog away.
+    // A press anywhere else puts the dialog away — except a press inside another dialog, which is
+    // that dialog's own: the report of the migration stays open while its chooser is being used.
     const onPointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Node && !card.current?.contains(event.target)) close.current()
+      if (!(event.target instanceof Node)) return
+      const ofAnother = event.target instanceof Element && event.target.closest('.dialog') !== null && event.target.closest('.dialog') !== card.current
+      if (ofAnother || card.current?.contains(event.target)) return
+      close.current()
     }
     // Which of the two closes the card, since only the keys give the focus back: a press has put it where it was pressed.
     let closedWithTheKeys = true

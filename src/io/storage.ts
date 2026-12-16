@@ -2,6 +2,9 @@ import type { Viewport } from '@xyflow/react'
 import { isBag as isRecord } from '../model/guards.ts'
 import type { Model } from '../model/types.ts'
 import type { Theme } from '../state/ui.ts'
+import { migrateToSystems } from './migrate.ts'
+import type { MigrationReport } from './migrate.ts'
+import { treeProblems } from './systems.ts'
 
 /**
  * Everything kept in this browser between visits, under one key: the diagrams, which one is open,
@@ -18,6 +21,31 @@ export const UNREADABLE_KEY = `${STORAGE_KEY}:unreadable`
 
 /** Where the save that went before is kept, so an accidental wipe can be undone. */
 export const PREVIOUS_KEY = `${STORAGE_KEY}:previous`
+
+/** Where a migrated save is copied before anything is written, so a migration that goes wrong loses nothing. */
+export const BACKUP_PREFIX = `${STORAGE_KEY}.backup.`
+
+/** Says that the diagrams were gathered into systems and the report has not been shown yet, so it is shown once. */
+export const MIGRATED_FLAG = 'sruja.migrated-report-pending'
+
+/** How long the save a migration replaced is kept: a month, or until the report is dismissed (the change, migration). */
+const BACKUP_KEEP = 30 * 24 * 60 * 60 * 1000
+
+/** One software system: the container the map shows, holding one tree of diagrams. */
+export type SystemId = string
+
+/** A system as it is kept: its name, the diagram at its top, and where the visitor was last. */
+export type SystemRecord = {
+  id: SystemId
+  name: string
+  rootDiagramId: string
+  createdAt: string
+  updatedAt: string
+  lastOpenedDiagramId?: string
+}
+
+/** The block of a parent diagram that a child diagram is the inside of. */
+export type DiagramParent = { diagramId: string; blockId: string }
 
 export type Prefs = {
   theme?: Theme
@@ -36,14 +64,28 @@ export type Prefs = {
   recentDiagrams?: string[]
   /** Diagrams of a system that have been opened in this browser, so the map can mark those not yet seen. */
   seenDiagrams?: string[]
+  /** Which rows each system's map holds folded away: a system id → the diagram ids folded beneath it. */
+  mapFolded?: Record<string, string[]>
   /** Whether the tour has already been offered here, so it is not asked twice. */
   tourOffered?: boolean
   /** Ids a file gave its diagrams when it was last opened, mapped to the ids this browser gave them. */
   fileIds?: Record<string, string>
+  /** The systems a file named, mapped to the ids this browser gave them, so a link can find theirs here. */
+  systemIds?: Record<string, string>
 }
 
-/** One diagram as it is kept between visits, with its name and where its view was left. */
-export type StoredDiagram = { id: string; name: string; model: Model; viewport: Viewport; savedAt: number }
+/** One diagram as it is kept between visits, with its name, its system, its place in the tree, and where its view was left. */
+export type StoredDiagram = {
+  id: string
+  name: string
+  model: Model
+  viewport: Viewport
+  savedAt: number
+  /** The system the diagram belongs to. Every diagram is in exactly one. */
+  systemId: SystemId
+  /** The block this diagram is the inside of, or null on the system's root diagram. */
+  parent: DiagramParent | null
+}
 
 /** What a list of diagrams needs to know about each one. */
 export type DiagramSummary = Pick<StoredDiagram, 'id' | 'name' | 'savedAt'>
@@ -51,16 +93,40 @@ export type DiagramSummary = Pick<StoredDiagram, 'id' | 'name' | 'savedAt'>
 /** A diagram above the open one on the way back: the one that was left, and the block in it that opened the next. */
 export type Stop = { diagram: string; name: string; block: string | null }
 
-export type Saved = { version: 2; open: string | null; prefs: Prefs; diagrams: StoredDiagram[]; trail?: Stop[] }
+/** A save as it is kept now: the systems, each diagram's place in its system's tree, and the rest. */
+export type Saved = {
+  version: 3
+  open: string | null
+  prefs: Prefs
+  diagrams: StoredDiagram[]
+  systems: Record<SystemId, SystemRecord>
+  lastOpenedSystemId?: SystemId
+  trail?: Stop[]
+}
+
+/** A save as it was kept before diagrams knew their system, handed to the migration. */
+export type SavedV2 = { version: 2; open: string | null; prefs: Prefs; diagrams: StoredDiagram[]; trail?: Stop[] }
 
 export const DEFAULT_VIEWPORT: Viewport = { x: 0, y: 0, zoom: 1 }
 
 export const UNTITLED_DIAGRAM = 'Untitled diagram'
 
-export type Unpacked = { saved?: Saved; unreadable?: string }
+export type Unpacked = {
+  saved?: Saved
+  /** The text that could not be used, kept so nothing is written over it: what could not be read, or a tree that does not stand. */
+  unreadable?: string
+  /** Why the text was refused, where there is more to say than that it could not be read. */
+  error?: string
+}
 
 /** Just the part of the browser's storage that is used, so it can be swapped for a stand-in. */
-export type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+export type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> & {
+  /** Every key the storage holds, where it can say so; backups are let go of through this. */
+  keys?: () => string[]
+}
+
+/** What is said when the diagrams could not be gathered into systems, so they stay as they were. */
+const NOT_MOVED = 'The diagrams could not be gathered into systems, so they are kept as they were. Nothing is lost.'
 
 /**
  * Brings across what an earlier release kept, under the names this one uses. Each key is moved
@@ -88,8 +154,8 @@ export function newDiagramId(): string {
   return `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`
 }
 
-/** Reads the stored text. Anything it cannot make sense of is handed back as `unreadable`. */
-export function parseSaved(raw: string | null): Unpacked {
+/** Reads the stored text. Anything it cannot make sense of is handed back as `unreadable`; a tree that does not stand, as `error`. */
+export function parseSaved(raw: string | null, storage?: StorageLike): Unpacked {
   if (raw === null || raw.trim() === '') return {}
 
   let parsed: unknown
@@ -103,17 +169,45 @@ export function parseSaved(raw: string | null): Unpacked {
   // Saved before diagrams were kept several at a time: one diagram at the top level.
   if (isRecord(parsed.model) && Array.isArray(parsed.model.nodes)) {
     const id = newDiagramId()
-    return {
-      saved: {
-        version: 2,
-        open: id,
-        prefs: prefsOf(parsed.prefs),
-        diagrams: [{ id, name: UNTITLED_DIAGRAM, model: parsed.model as Model, viewport: viewportOf(parsed.viewport), savedAt: Date.now() }],
-      },
+    const view: SavedV2 = {
+      version: 2,
+      open: id,
+      prefs: prefsOf(parsed.prefs),
+      diagrams: [
+        {
+          id,
+          name: UNTITLED_DIAGRAM,
+          model: parsed.model as Model,
+          viewport: viewportOf(parsed.viewport),
+          savedAt: Date.now(),
+          systemId: '',
+          parent: null,
+        },
+      ],
     }
+    return movedIntoSystems(view, raw, storage)
   }
 
   if (!Array.isArray(parsed.diagrams)) return { unreadable: raw }
+
+  // Saved before diagrams knew their system (or by a page that lagged behind the change): gathered into systems here.
+  if (parsed.version !== 3) {
+    const diagrams = parsed.diagrams.flatMap(asStored)
+    // Nothing in the list was a diagram, so the text says nothing that can be shown.
+    if (parsed.diagrams.length > 0 && diagrams.length === 0) return { unreadable: raw }
+    const marked = typeof parsed.open === 'string' && diagrams.some((diagram) => diagram.id === parsed.open) ? parsed.open : null
+    const trail = trailOf(parsed.trail)
+    const view: SavedV2 = {
+      version: 2,
+      // The one marked open, or else the first.
+      open: marked ?? diagrams[0]?.id ?? null,
+      prefs: prefsOf(parsed.prefs),
+      diagrams,
+      ...(trail === undefined ? {} : { trail }),
+    }
+    return movedIntoSystems(view, raw, storage)
+  }
+
   const diagrams = parsed.diagrams.flatMap(asStored)
   // Nothing in the list was a diagram, so the text says nothing that can be shown.
   if (parsed.diagrams.length > 0 && diagrams.length === 0) return { unreadable: raw }
@@ -121,16 +215,70 @@ export function parseSaved(raw: string | null): Unpacked {
   const marked = typeof parsed.open === 'string' && diagrams.some((diagram) => diagram.id === parsed.open) ? parsed.open : null
   // A stop that names no diagram is left out; the rest of the way back is kept as it was.
   const trail = trailOf(parsed.trail)
-  return {
-    saved: {
-      version: 2,
-      // The one marked open, or else the first.
-      open: marked ?? diagrams[0]?.id ?? null,
-      prefs: prefsOf(parsed.prefs),
-      diagrams,
-      ...(trail === undefined ? {} : { trail }),
-    },
+  const lastOpenedSystemId = typeof parsed.lastOpenedSystemId === 'string' && parsed.lastOpenedSystemId !== '' ? parsed.lastOpenedSystemId : undefined
+  const saved: Saved = {
+    version: 3,
+    // The one marked open, or else the first.
+    open: marked ?? diagrams[0]?.id ?? null,
+    prefs: prefsOf(parsed.prefs),
+    diagrams,
+    systems: systemsOf(parsed.systems),
+    ...(lastOpenedSystemId === undefined ? {} : { lastOpenedSystemId }),
+    ...(trail === undefined ? {} : { trail }),
   }
+  const problems = treeProblems(saved)
+  if (problems.length > 0) {
+    return { unreadable: raw, error: `The tree of diagrams does not stand: ${problems.map((problem) => problem.detail).join(' ')}` }
+  }
+  return { saved }
+}
+
+/**
+ * Gathers a save from before systems into systems: the original text is kept under a backup key first, so a move that
+ * goes wrong leaves the save as it was (the change, migration). Says the report has not been shown yet, so it is shown
+ * once. Nothing here runs where no storage is handed in — reading the way back, or a test.
+ */
+function movedIntoSystems(view: SavedV2, raw: string, storage?: StorageLike): Unpacked {
+  // The backup and the flag are stamped with the one moment, so dismissing the report can take
+  // exactly the backup that belongs to it (the change, phase 5B).
+  const now = Date.now()
+  if (storage !== undefined) {
+    try {
+      storage.setItem(`${BACKUP_PREFIX}2.${now}`, raw)
+    } catch {
+      // The backup could not be kept, so the move must not happen: the save stays as it was.
+      return { unreadable: raw, error: NOT_MOVED }
+    }
+  }
+  try {
+    const { saved, report } = migrateToSystems(view)
+    if (storage !== undefined) {
+      const noted: { at: number; report: MigrationReport } = { at: now, report }
+      safely(() => storage.setItem(MIGRATED_FLAG, JSON.stringify(noted)))
+    }
+    return { saved }
+  } catch (error) {
+    console.error('The move of the diagrams into systems did not go through, so the save stays as it was.', error)
+    return { unreadable: raw, error: NOT_MOVED }
+  }
+}
+
+/** The systems as they were kept. One that cannot be read is left out; the rest stand as they were. */
+function systemsOf(value: unknown): Record<string, SystemRecord> {
+  if (!isRecord(value)) return {}
+  const systems: Record<string, SystemRecord> = {}
+  for (const [id, one] of Object.entries(value)) {
+    if (!isRecord(one) || typeof one.name !== 'string' || typeof one.rootDiagramId !== 'string') continue
+    systems[id] = {
+      id,
+      name: one.name,
+      rootDiagramId: one.rootDiagramId,
+      createdAt: typeof one.createdAt === 'string' ? one.createdAt : '',
+      updatedAt: typeof one.updatedAt === 'string' ? one.updatedAt : '',
+      ...(typeof one.lastOpenedDiagramId === 'string' ? { lastOpenedDiagramId: one.lastOpenedDiagramId } : {}),
+    }
+  }
+  return systems
 }
 
 /** The way back as it was kept. Nothing when none was; a stop that names no diagram is left out. */
@@ -148,25 +296,102 @@ export function serializeSaved(saved: Saved): string {
   return JSON.stringify(saved)
 }
 
+/**
+ * The last text read, and what it came to. A save is read many times between changes — for the map,
+ * for the markers, for the list — and reading it means making sense of it again each time: since
+ * systems are kept, that is a walk of the whole tree. The text of a save only changes when it is
+ * written, so the same text answers from here until then.
+ */
+let lastRead: { text: string; storage: StorageLike; unpacked: Unpacked } | null = null
+
 export function loadSaved(storage: StorageLike = pageStorage()): Unpacked {
-  return parseSaved(safely(() => storage.getItem(STORAGE_KEY)))
+  pruneBackups(storage)
+  const raw = safely(() => storage.getItem(STORAGE_KEY))
+  if (raw !== null && lastRead !== null && lastRead.storage === storage && lastRead.text === raw) return lastRead.unpacked
+  const unpacked = parseSaved(raw, storage)
+  // What could be read is worth keeping: what could not (unreadable, or refused) may have been
+  // mended by the page that holds the storage, so only a save that stands is remembered here.
+  if (raw !== null && unpacked.saved !== undefined) lastRead = { text: raw, storage, unpacked }
+  return unpacked
+}
+
+/**
+ * The report a migration left to be shown once, with the moment it happened. Nothing when there is
+ * none, or when what the flag holds is not a report.
+ */
+export function pendingMigrationReport(store: StorageLike): { at: number; report: MigrationReport } | null {
+  let raw: string | null
+  try {
+    raw = store.getItem(MIGRATED_FLAG)
+  } catch {
+    return null
+  }
+  if (raw === null) return null
+  try {
+    const read = JSON.parse(raw) as { at?: unknown; report?: MigrationReport }
+    if (typeof read.at !== 'number' || !Array.isArray(read.report?.systems) || !Array.isArray(read.report.dropped)) return null
+    return { at: read.at, report: read.report }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Done with the report: the flag goes, and so does the backup the migration kept at that very
+ * moment — the one that can be named as belonging to it. Every other backup keeps its own thirty
+ * days (the change, migration).
+ */
+export function dismissMigrationReport(store: StorageLike): void {
+  const pending = pendingMigrationReport(store)
+  try {
+    store.removeItem(MIGRATED_FLAG)
+    if (pending !== null) store.removeItem(`${BACKUP_PREFIX}2.${pending.at}`)
+  } catch {
+    // A storage that refuses the letting-go keeps the flag: the report may be shown again, which is
+    // the honest outcome next to a backup that cannot be lifted.
+  }
+}
+
+/** Lets go of the backups a migration kept longer than a month. Where the storage cannot say what it holds, nothing is let go. */
+function pruneBackups(storage: StorageLike): void {
+  if (storage.keys === undefined) return
+  const cutoff = Date.now() - BACKUP_KEEP
+  for (const key of storage.keys()) {
+    if (!key.startsWith(BACKUP_PREFIX)) continue
+    const savedAt = Number(key.slice(BACKUP_PREFIX.length + 2))
+    if (Number.isFinite(savedAt) && savedAt < cutoff) safely(() => storage.removeItem(key))
+  }
 }
 
 export function saveSaved(saved: Saved, storage: StorageLike = pageStorage()): boolean {
   return (
     safely(() => {
+      // What is written is not what was read: the next reading starts afresh.
+      lastRead = null
       const before = storage.getItem(STORAGE_KEY)
       const next = serializeSaved(saved)
       // The last save that held anything is kept one step back, so a page that goes wrong cannot
       // quietly erase a diagram: a save with no blocks anywhere never takes that place.
-      if (before !== null && blockCount(parseSaved(before)) > 0) storage.setItem(PREVIOUS_KEY, before)
+      if (before !== null && blocksInText(before) > 0) storage.setItem(PREVIOUS_KEY, before)
       storage.setItem(STORAGE_KEY, next)
       return true
     }) ?? false
   )
 }
 
-/** The save that went before the last one, if there was one worth keeping. */
+/** How many blocks a save's text holds, read plainly: counting them must never set a migration in motion. */
+function blocksInText(raw: string): number {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return 0
+  }
+  if (!isRecord(parsed) || !Array.isArray(parsed.diagrams)) return 0
+  return parsed.diagrams.reduce((total, one) => (isRecord(one) && isRecord(one.model) && Array.isArray(one.model.nodes) ? total + one.model.nodes.length : total), 0)
+}
+
+/** The save that went before the last one, if there was one worth keeping. Read alone: nothing is written, nothing moved. */
 export function previousSaved(storage: StorageLike = pageStorage()): Unpacked {
   return parseSaved(safely(() => storage.getItem(PREVIOUS_KEY)))
 }
@@ -207,9 +432,31 @@ export function readStorage(storage: () => StorageLike): StorageLike | null {
 /**
  * The storage the browser keeps for this page, wherever none is handed in. Where there is none, one that reads as
  * empty and takes nothing: the app starts fresh, and says that it cannot save.
+ *
+ * The same browser storage answers with the same keeper each time it is asked for, so the readings between saves
+ * recognise one another by the keeper they came from: the move into systems runs once per save, and its backup is
+ * made once, however many readings come between.
  */
+let pageKeeper: { for: StorageLike; keeper: StorageLike } | null = null
+
 export function pageStorage(): StorageLike {
-  return readStorage(() => localStorage) ?? NO_STORAGE
+  const browser = readStorage(() => localStorage)
+  if (browser === null) return NO_STORAGE
+  if (pageKeeper !== null && pageKeeper.for === browser) return pageKeeper.keeper
+  pageKeeper = { for: browser, keeper: keeperOf(browser) }
+  return pageKeeper.keeper
+}
+
+/** A storage wrapped round the browser's own, so the reading and the keeping go through one place. */
+function keeperOf(browser: StorageLike): StorageLike {
+  return {
+    getItem: (key) => browser.getItem(key),
+    setItem: (key, value) => browser.setItem(key, value),
+    removeItem: (key) => browser.removeItem(key),
+    // The browser's own storage can say what it holds, though not by a method named keys: the stored
+    // items are its own enumerable properties, so they are enumerated for the letting-go of backups.
+    keys: () => (browser == null ? [] : Object.keys(browser)),
+  }
 }
 
 /**
@@ -238,8 +485,17 @@ function asStored(value: unknown): StoredDiagram[] {
       model: value.model as Model,
       viewport: viewportOf(value.viewport),
       savedAt: typeof value.savedAt === 'number' ? value.savedAt : 0,
+      // A diagram saved before systems were kept reads as belonging to none yet; the migration gives it one.
+      systemId: typeof value.systemId === 'string' ? value.systemId : '',
+      parent: parentOf(value.parent),
     },
   ]
+}
+
+/** The block a diagram is the inside of, as it was kept. Anything else reads as a root. */
+function parentOf(value: unknown): DiagramParent | null {
+  if (!isRecord(value) || typeof value.diagramId !== 'string' || typeof value.blockId !== 'string') return null
+  return { diagramId: value.diagramId, blockId: value.blockId }
 }
 
 function viewportOf(value: unknown): Viewport {

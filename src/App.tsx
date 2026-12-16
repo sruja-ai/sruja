@@ -5,6 +5,9 @@ import { useShortcuts } from './canvas/keyboard.ts'
 import { exampleLinkIn } from './io/exampleLink.ts'
 import { sharedLinkIn } from './io/share.ts'
 import { firstVisit, followPageLinks, restore, welcome } from './io/startup.ts'
+import { pageStorage, pendingMigrationReport } from './io/storage.ts'
+import { MigrationReportSheet } from './panels/MigrationReport.tsx'
+import { MoveDialog } from './panels/MoveDialog.tsx'
 import { DetailDialog } from './panels/DetailDialog.tsx'
 import { CompareDialog } from './panels/CompareDialog.tsx'
 import { CustomBlocksSheet } from './panels/CustomBlocksSheet.tsx'
@@ -43,15 +46,23 @@ import type { Theme } from './state/ui.ts'
 import { useShallow } from 'zustand/react/shallow'
 import './styles/tokens.css'
 import './styles/base.css'
-import './styles/app.css'
-import './panels/panels.css'
+import './styles/app-bar.css'
+import './styles/app-panels.css'
+import './styles/app-overlays.css'
+import './panels/inspector.css'
+import './panels/flows.css'
+import './panels/sheets.css'
+import './panels/map.css'
 
 // Read once, so React's development double-invocation of effects cannot restore twice.
 const startup = restore()
 // Whether this page was reached by following a link to a shared diagram, read once for the same reason.
 const following = sharedLinkIn(window.location.hash) !== null
 // Whether it was reached by a link to an example (`?example=<id>`), read once for the same reason.
-const exampleAsked = exampleLinkIn(window.location.search)
+const requestedExample = exampleLinkIn(window.location.search)
+// The address the page arrived at, read once: the landing that follows writes the address of where
+// it actually stood, and the local route in the address has to be read before that can happen.
+const incomingSearch = window.location.search
 
 export function App() {
   const [ready, setReady] = useState(false)
@@ -63,6 +74,8 @@ export function App() {
   const theme = useUi((state) => state.theme)
   // While presenting, only the canvas and the caption bar are on show.
   const presenting = useUi((state) => state.presenting !== null)
+  const describing = useUi((state) => state.describing)
+  const deleting = useUi((state) => state.deleting)
   const tips = useUi((state) => state.tips)
   // A selector must return the same value until the state really changes, so several settings are selected through a
   // comparison of their values: what is kept of the interface between visits changes only when one of them does.
@@ -99,7 +112,7 @@ export function App() {
       const first = firstVisit(result)
       // A link that was followed is opened before anything is shown: its diagram is what the person came for. Once it has
       // opened, it is taken out of the address, so that a reload does not open another copy of it.
-      const followed = await followPageLinks(window.location, (search, keepHash) => history.replaceState(history.state, '', location.pathname + search + (keepHash ? location.hash : '')))
+      const followed = await followPageLinks({ hash: window.location.hash, search: incomingSearch }, (search, keepHash) => history.replaceState(history.state, '', location.pathname + search + (keepHash ? location.hash : '')))
       useUi.getState().setTips(await welcome(first, followed.opened))
       // A system opened from a link for the first time offers a tour of what is beneath it.
       if (followed.opened) offerTourIfNew()
@@ -110,6 +123,13 @@ export function App() {
       live = false
     }
   }, [])
+
+  // The report a migration left to be shown once, read after the startup and the links have settled,
+  // and held back while a talk is on show (the change, phase 5B) — read when it is not.
+  useEffect(() => {
+    if (!ready || presenting || describing || deleting !== null) return
+    useUi.getState().setMigrationReport(pendingMigrationReport(pageStorage()))
+  }, [ready, presenting, describing, deleting])
 
   // A talk a link asked for starts once the canvas is on screen to show it.
   useEffect(() => {
@@ -123,7 +143,7 @@ export function App() {
   if (!ready) {
     return (
       <div className="app app--loading">
-        <div className="app__loading">{following ? 'Opening the shared diagram…' : exampleAsked ? 'Opening the example…' : 'Restoring your diagram…'}</div>
+        <div className="app__loading">{following ? 'Opening the shared diagram…' : requestedExample ? 'Opening the example…' : 'Restoring your diagram…'}</div>
         <Toasts />
       </div>
     )
@@ -139,8 +159,10 @@ export function App() {
         <div className="app__body">
           {!presenting && tips && <Tips />}
         {!presenting && <TourBar />}
-          {/* Started afresh for each diagram, like the canvas: a search begun in one diagram does not carry into the next. */}
-          {!presenting && <Palette key={openId} />}
+          {/* The palette holds its place across diagram opens now (the systems change): the map's scroll and its tree stand
+              as they were. The fresh start lives where it still applies, the blocks list below: its search is emptied with
+              each diagram, so a search begun in one diagram does not carry into the next. */}
+          {!presenting && <Palette />}
           <main className="app__canvas" tabIndex={-1} aria-label="The drawing">
             {/* Started afresh for each diagram, so each one gets its own saved view, or a fit when it has none. */}
             <Canvas key={openId} viewport={viewport} onViewportChange={(next) => useDiagrams.getState().setViewport(next)} />
@@ -159,6 +181,8 @@ export function App() {
         <Shortcuts />
         {!presenting && <ExportDialog />}
         {!presenting && <CompareDialog />}
+        {!presenting && <MigrationReportSheet />}
+        <MoveDialog />
         {!presenting && <TidySheet />}
         {!presenting && <SequenceSheet />}
         {!presenting && <PolicySheet />}

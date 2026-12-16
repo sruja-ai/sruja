@@ -4,7 +4,7 @@ import { firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { AuthApi } from '../io/firebaseAuth.ts'
 import { shareFetchIs, shareServiceIs } from '../io/share.ts'
 import type { StorageLike } from '../io/storage.ts'
-import { createDiagramsState, useDiagrams } from '../state/diagrams.ts'
+import { createDiagramsState, useDiagramStorage, useDiagrams } from '../state/diagrams.ts'
 import { TEAM_LINKS_KEY, originOf, restoredTeamState, setTeamLinkRecord, teamLinkRecordOf } from '../state/teamLinks.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -251,7 +251,7 @@ describe('the two modes', () => {
   // A choice is not a field of its own: the round choice stands at the left and its words beside it, the name on one
   // line and what it means under it, with no dash of its own. How it is laid out is in the sheet, read as text.
   it('stand as a row, the choice at the left and its words beside it, and say what they mean without a dash', () => {
-    const [sheet] = Object.values(import.meta.glob<string>('./panels.css', { eager: true, query: '?raw', import: 'default' }))
+    const [sheet] = Object.values(import.meta.glob<string>('./sheets.css', { eager: true, query: '?raw', import: 'default' }))
     const withTeam = draw({ canTeam: true, teamReady: true, mode: 'link' })
 
     // The class of a field is the one that stacks a label over its control; a choice is laid out its own way.
@@ -584,6 +584,10 @@ describe('the publish flow', () => {
 
   beforeEach(() => {
     storage = fakeStorage()
+    // The store's own writes land in the same storage the flow is handed: a keeper that refuses a
+    // write holds an open back whole, so the tests keep a keeper that answers.
+    vi.stubGlobal('localStorage', storage)
+    useDiagramStorage(storage)
     said.length = 0
     shareServiceIs('https://share.example')
     firebaseAuthIs(asInApp())
@@ -688,6 +692,10 @@ describe('the publish flow', () => {
     setTeamLinkRecord(TEAM_ID, { version: 1, note: '', summary: '', diagramJson: asBundle(base), publishedAt: '2026-12-15T09:00:00.000Z', title: 'Orders', days: 90 }, storage)
     // The block and its connection went since the base; only the later drawing knows the ids it dropped.
     await useDiagram.getState().replace(model([], []))
+    // The app's own way of emptying writes the save as it goes (the structural deletes do), so the
+    // kept save carries the emptied drawing: settled() holds an empty canvas back where the diagram
+    // was never put on screen, and this one was.
+    useDiagrams.getState().updateStoredModel(useDiagrams.getState().id, model([], []))
     const sent: { body?: Record<string, unknown> } = {}
     shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
       if (init?.method === 'PUT' && String(url).endsWith(`/s/${TEAM_ID}`)) {

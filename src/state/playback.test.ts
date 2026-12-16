@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_VIEWPORT, loadSaved, saveSaved } from '../io/storage.ts'
-import type { Saved, StorageLike, StoredDiagram } from '../io/storage.ts'
-import { edge, model, node } from '../testing/fixtures.ts'
+import type { StorageLike } from '../io/storage.ts'
+import { edge, model, node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
 import type { Flow, Step } from '../model/types.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { enterDiagram, goToStep, leaveDiagram, openFromMarker, openSearchHit, openSelected, peekSelected, present, recordBackUp, recordBlock, recordDraftStep, stageOf, stageWhileAway, stepPresentation, stopPresenting, stopRecording } from './playback.ts'
@@ -34,9 +34,16 @@ beforeEach(() => {
   storage = fakeStorage()
   useDiagramStorage(storage)
   useUi.setState({ presenting: null, flowId: null, stepId: null, recording: false, toasts: [] })
-  const lake: StoredDiagram = { id: 'lake', name: 'Lake', model: withFlow(), viewport: { x: 100, y: 50, zoom: 0.8 }, savedAt: 1 }
-  const detail: StoredDiagram = { id: 'detail', name: 'Ingestion detail', model: model([node('cache1', 'cache')]), viewport: DEFAULT_VIEWPORT, savedAt: 2 }
-  const saved: Saved = { version: 2, open: 'lake', prefs: {}, diagrams: [lake, detail] }
+  // The lake hangs from a block of the system's overview, so it is a diagram a removal can take.
+  const top = stored('top', 'Lake overview', [node('svc1', 'service')], { systemId: 'sys' })
+  const lake = stored('lake', 'Lake', [], { systemId: 'sys', model: withFlow(), viewport: { x: 100, y: 50, zoom: 0.8 }, savedAt: 1, parent: { diagramId: 'top', blockId: 'svc1' } })
+  const detail = stored('detail', 'Ingestion detail', [], {
+    systemId: 'sys',
+    model: model([node('cache1', 'cache')]),
+    savedAt: 2,
+    parent: { diagramId: 'lake', blockId: 'svc1' },
+  })
+  const saved = savedWith([top, lake, detail], { systems: { sys: systemRecord('sys', 'Lake', 'top') }, open: 'lake' })
   saveSaved(saved, storage)
   useDiagrams.setState(createDiagramsState(), true)
   useDiagrams.setState({ id: 'lake', name: 'Lake', viewport: lake.viewport, listing: saved.diagrams.map(({ id, name, savedAt }) => ({ id, name, savedAt })) })
@@ -49,7 +56,8 @@ const inThePage = () => vi.stubGlobal('document', { fullscreenElement: undefined
 const lakeRemovedElsewhere = () => {
   const saved = loadSaved(storage).saved
   if (!saved) throw new Error('Nothing was saved.')
-  saveSaved({ ...saved, open: 'detail', diagrams: saved.diagrams.filter((diagram) => diagram.id !== 'lake'), trail: [] }, storage)
+  // A removal in another tab takes the diagrams beneath with it, so what is left here is a tree that stands.
+  saveSaved({ ...saved, open: 'detail', diagrams: saved.diagrams.filter((diagram) => diagram.id === 'detail'), systems: {}, trail: [] }, storage)
 }
 
 const setUp = async () => {
@@ -273,6 +281,8 @@ describe('the marker of a block that opens another diagram', () => {
             model: model([node('deep1', 'queue'), { ...node('back1', 'service'), opens: 'lake' }], [], [], [{ id: 'core', version: '1.0.0' }]),
             viewport: DEFAULT_VIEWPORT,
             savedAt: 3,
+            systemId: 'sys',
+            parent: { diagramId: 'detail', blockId: 'cache1' },
           },
         ],
       },
@@ -402,7 +412,7 @@ async function detailOpeningOthers(): Promise<void> {
   const saved = loadSaved(storage).saved
   if (!saved) throw new Error('Nothing was saved.')
   const modelWithLinks = model([{ ...node('cache1', 'cache'), opens: 'lake' }, { ...node('spare', 'cache'), opens: 'elsewhere' }])
-  saveSaved({ ...saved, diagrams: [...saved.diagrams.map((diagram) => (diagram.id === 'detail' ? { ...diagram, model: modelWithLinks } : diagram)), { id: 'elsewhere', name: 'Elsewhere', model: model([]), viewport: DEFAULT_VIEWPORT, savedAt: 3 }] }, storage)
+  saveSaved({ ...saved, diagrams: [...saved.diagrams.map((diagram) => (diagram.id === 'detail' ? { ...diagram, model: modelWithLinks } : diagram)), { id: 'elsewhere', name: 'Elsewhere', model: model([]), viewport: DEFAULT_VIEWPORT, savedAt: 3, systemId: '', parent: null }] }, storage)
 }
 
 describe('the O key', () => {
@@ -538,6 +548,39 @@ describe('the scenario open in the Flows tab', () => {
   })
 })
 
+describe('a talk and the drawing it came from', () => {
+  // Drawing, reviewing and presenting are separate concerns over one drawing (the diagramming review, P1.1):
+  // a talk takes the screen, not the work — what was picked and what was open is there when it is over.
+  it('keeps the selection and the panels through a talk', async () => {
+    vi.stubGlobal('document', { fullscreenElement: undefined, documentElement: {} })
+    await useDiagram.getState().open(withFlow())
+    useUi.getState().select({ nodes: ['svc1'], edges: [] })
+    useUi.setState({ tab: 'flows', panelOpen: true })
+
+    present()
+    expect(useUi.getState().presenting).not.toBeNull()
+    // The audience is shown the drawing alone: what was picked stays, hidden while the talk is on.
+    expect(useUi.getState().selected).toEqual({ nodes: ['svc1'], edges: [] })
+
+    stopPresenting()
+    expect(useUi.getState().presenting).toBeNull()
+    expect(useUi.getState().selected).toEqual({ nodes: ['svc1'], edges: [] })
+    expect([useUi.getState().tab, useUi.getState().panelOpen]).toEqual(['flows', true])
+    vi.unstubAllGlobals()
+  })
+
+  it('counts the questions while the review is put away', async () => {
+    // A drawing with something to ask about, with the review panel put away.
+    await useDiagram.getState().open(model([node('db1', 'database')]))
+    useUi.setState({ panelOpen: false, tab: 'review' })
+
+    expect(useDiagram.getState().findings.length).toBeGreaterThan(0)
+    // A change to the drawing is asked about at once, whether or not the review is on show.
+    useDiagram.getState().updateBlock('db1', { notes: 'Reads and writes.' })
+    expect(useDiagram.getState().findings.length).toBeGreaterThan(0)
+  })
+})
+
 describe('opening a block from search or Appears in', () => {
   it('waits for another diagram to open before selecting the block and queuing focus', async () => {
     await useDiagram.getState().open(withFlow())
@@ -574,6 +617,8 @@ describe('multi-level steps during preview and presentation', () => {
       model: model([node('db1', 'database'), node('svc', 'service')], [edge('svc', 'db1')]),
       viewport: DEFAULT_VIEWPORT,
       savedAt: 2,
+      systemId: 'sys',
+      parent: { diagramId: 'lake', blockId: 'svc1' },
     }
     const homeModel: ReturnType<typeof model> = {
       ...model([{ ...node('svc1', 'service'), opens: 'detail' }, node('db1', 'database')]),
@@ -590,8 +635,8 @@ describe('multi-level steps during preview and presentation', () => {
         },
       ],
     }
-    const home = { id: 'lake', name: 'Lake', model: homeModel, viewport: DEFAULT_VIEWPORT, savedAt: 1 }
-    saveSaved({ version: 2, open: 'lake', prefs: {}, diagrams: [home, child] }, storage)
+    const home = { id: 'lake', name: 'Lake', model: homeModel, viewport: DEFAULT_VIEWPORT, savedAt: 1, systemId: 'sys', parent: null }
+    saveSaved(savedWith([home, child], { systems: { sys: systemRecord('sys', 'Lake', 'lake') }, open: 'lake' }), storage)
     await useDiagram.getState().open(homeModel)
     useDiagrams.getState().adopt({ id: 'lake', name: 'Lake', viewport: null, listing: [{ id: 'lake', name: 'Lake', savedAt: 1 }, { id: 'detail', name: 'Detail', savedAt: 2 }] })
 

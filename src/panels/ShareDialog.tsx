@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { askShareService, linkTo, listWatching, newShareId, sendTeamShare, watchTeam, unwatchTeam, whyNot } from '../io/share.ts'
+import { askShareService, linkTo, listWatching, newShareId, sendTeamShare, watchTeam, unwatchTeam, shareRefusalReason } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { shareOf } from '../io/shareRecords.ts'
 import { copyText } from '../io/systemClipboard.ts'
@@ -60,7 +60,7 @@ function ShareForm() {
     void askShareService().then((asked) => {
       if (!live) return
       if (!asked.ok) {
-        setSheet((sheet) => ({ ...sheet, check: 'no-answer', trouble: whyNot(asked.reason, 'link') }))
+        setSheet((sheet) => ({ ...sheet, check: 'no-answer', trouble: shareRefusalReason(asked.reason, 'link') }))
         return
       }
       const had = shareOf(diagram.current)
@@ -157,7 +157,7 @@ function ShareForm() {
             // Without a note of it, this is the only time the link can be seen.
             trouble: made.remembered ? null : 'This browser could not keep a note of the link, so it cannot show it again. Copy it now.',
           }
-        : { ...sheet, doing: 'nothing', trouble: whyNot(made.reason, 'link') },
+        : { ...sheet, doing: 'nothing', trouble: shareRefusalReason(made.reason, 'link') },
     )
   }
 
@@ -224,7 +224,7 @@ function ShareForm() {
     setSheet((sheet) => ({
       ...sheet,
       doing: 'nothing',
-      trouble: made.reason === 'word' ? 'Your sign-in is too old for a team link. Sign in again, then try once more.' : whyNot(made.reason, 'link'),
+      trouble: made.reason === 'word' ? 'Your sign-in is too old for a team link. Sign in again, then try once more.' : shareRefusalReason(made.reason, 'link'),
     }))
   }
 
@@ -261,7 +261,7 @@ function ShareForm() {
       }
       const back = next ? await watchTeam(copy.share, token) : await unwatchTeam(copy.share, token)
       if (!back.ok) {
-        setSheet((sheet) => (sheet.copy ? { ...sheet, copy: { ...sheet.copy, watching: !next, trouble: whyNot(back.reason, 'open') } } : sheet))
+        setSheet((sheet) => (sheet.copy ? { ...sheet, copy: { ...sheet.copy, watching: !next, trouble: shareRefusalReason(back.reason, 'open') } } : sheet))
       }
     })()
   }

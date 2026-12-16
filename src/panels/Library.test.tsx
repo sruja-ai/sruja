@@ -124,17 +124,18 @@ describe('the Library', () => {
     vi.stubGlobal('localStorage', fakeStorage())
     try {
       // The kept diagrams say which system they belong to: a block of Orders system opens Orders API.
-      const systemTop = { id: 'd1', name: 'Orders system', savedAt: savedAt(1), viewport: DEFAULT_VIEWPORT, model: model([{ ...node('svc', 'service'), opens: 'd2' }]) }
+      const systemTop = { id: 'd1', name: 'Orders system', savedAt: savedAt(1), viewport: DEFAULT_VIEWPORT, model: model([{ ...node('svc', 'service'), opens: 'd2' }, node('payblk', 'service'), node('oldblk', 'service')]), systemId: 's1', parent: null }
       saveSaved(
         {
-          version: 2,
+          version: 3,
           open: 'd3',
           prefs: { recentDiagrams: ['d2', 'd4'] },
+          systems: { s1: { id: 's1', name: 'Orders system', rootDiagramId: 'd1', createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z' } },
           diagrams: [
             systemTop,
-            { id: 'd2', name: 'Orders API', savedAt: savedAt(2), viewport: DEFAULT_VIEWPORT, model: model([node('api', 'service')]) },
-            { id: 'd3', name: 'Payments sketch', savedAt: savedAt(3), viewport: DEFAULT_VIEWPORT, model: model([node('pay', 'service')]) },
-            { id: 'd4', name: 'Old checkout', savedAt: savedAt(4), viewport: DEFAULT_VIEWPORT, model: model([node('old', 'service')]) },
+            { id: 'd2', name: 'Orders API', savedAt: savedAt(2), viewport: DEFAULT_VIEWPORT, model: model([node('api', 'service')]), systemId: 's1', parent: { diagramId: 'd1', blockId: 'svc' } },
+            { id: 'd3', name: 'Payments sketch', savedAt: savedAt(3), viewport: DEFAULT_VIEWPORT, model: model([node('pay', 'service')]), systemId: 's1', parent: { diagramId: 'd1', blockId: 'payblk' } },
+            { id: 'd4', name: 'Old checkout', savedAt: savedAt(4), viewport: DEFAULT_VIEWPORT, model: model([node('old', 'service')]), systemId: 's1', parent: { diagramId: 'd1', blockId: 'oldblk' } },
           ],
         },
         localStorage as unknown as Parameters<typeof saveSaved>[1],

@@ -10,7 +10,8 @@ import { createInitialState, useDiagram } from '../state/store.ts'
 import type { Origin } from '../state/teamLinks.ts'
 import { useUi } from '../state/ui.ts'
 import { model, node } from '../testing/fixtures.ts'
-import { VersionBar, VersionRows, openVersionAt } from './VersionBar.tsx'
+import { VersionBar, VersionRows } from './VersionBar.tsx'
+import { openVersionAt } from './linkOpen.ts'
 import { headCheckDue } from './versionCheck.ts'
 
 /*
@@ -102,11 +103,11 @@ describe('the ask behind the Watch', () => {
   })
 
   it('turns the label back and says what went wrong where the service refuses', () => {
-    expect(bar).toMatch(/if \(!back\.ok\) \{\s*setWatching\(!next\)\s*useUi\.getState\(\)\.toast\('error', whyNot\(back\.reason, 'open'\)\)/)
+    expect(bar).toMatch(/if \(!turned\.ok\) \{\s*setWatching\(!next\)\s*useUi\.getState\(\)\.toast\('error', shareRefusalReason\(turned\.reason, 'open'\)\)/)
   })
 
   it('learns once whether this person watches the link, so the button starts where they left it', () => {
-    expect(bar).toMatch(/const heard = await listWatching\(token\)/)
+    expect(bar).toMatch(/const watched = await listWatching\(token\)/)
     expect(bar).toMatch(/\.some\(\(one\) => one\.id === share\)/)
   })
 })

@@ -8,12 +8,14 @@ import { GROUP_KINDS } from '../model/groups.ts'
  */
 
 // Every style sheet, as text. Read at build time, so this test needs nothing from the file system.
-const sheets = import.meta.glob<string>(['./tokens.css', './app.css', './base.css', '../canvas/canvas.css', '../panels/panels.css'], {
+const sheets = import.meta.glob<string>(['./*.css', '../canvas/**/*.css', '../panels/**/*.css'], {
   eager: true,
   query: '?raw',
   import: 'default',
 })
 const sheet = (file: string) => Object.entries(sheets).find(([path]) => path.endsWith(file))?.[1] ?? ''
+/** A sheet the split has parted, as the page reads it: its parts, in the order the page loads them. */
+const whole = (files: readonly string[]): string => files.map(sheet).join('\n')
 
 type Colour = { r: number; g: number; b: number; a: number }
 type Theme = Record<string, string>
@@ -120,7 +122,7 @@ describe('the themes', () => {
       expect(new Set(own).size, name).toBe(GROUP_KINDS.length)
     }
     for (const kind of GROUP_KINDS) {
-      expect(sheet('canvas.css')).toMatch(new RegExp(`\\.group--${kind}\\s*\\{[^}]*--group:\\s*var\\(--group-${kind}\\)`))
+      expect(whole(['nodes.css', 'tools.css', 'present.css'])).toMatch(new RegExp(`\\.group--${kind}\\s*\\{[^}]*--group:\\s*var\\(--group-${kind}\\)`))
     }
   })
 

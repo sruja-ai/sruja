@@ -20,12 +20,13 @@ describe('duplicating a diagram that is not open', () => {
     // The diagrams live in the browser's storage; the copy is made from what is kept there.
     saveSaved(
       {
-        version: 2,
+        version: 3,
         open: 'd2',
         prefs: {},
+        systems: {},
         diagrams: [
-          { id: 'd1', name: 'Orders system', savedAt: at(1), viewport: DEFAULT_VIEWPORT, model: model([node('a', 'service')]) },
-          { id: 'd2', name: 'Orders API', savedAt: at(2), viewport: DEFAULT_VIEWPORT, model: model([node('b', 'queue')]) },
+          { id: 'd1', name: 'Orders system', savedAt: at(1), viewport: DEFAULT_VIEWPORT, model: model([node('a', 'service')]), systemId: '', parent: null },
+          { id: 'd2', name: 'Orders API', savedAt: at(2), viewport: DEFAULT_VIEWPORT, model: model([node('b', 'queue')]), systemId: '', parent: null },
         ],
       },
       localStorage as unknown as Parameters<typeof saveSaved>[1],

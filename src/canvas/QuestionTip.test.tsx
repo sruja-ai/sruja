@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
 import { manifest as healthcare } from '../packs/healthcareIndia/manifest.ts'
-import { askedAbout, askedKey, groupFindings, mergeFindings } from '../rules/engine.ts'
+import { questionsAbout, questionKey, groupFindings, mergeFindings } from '../rules/engine.ts'
 import { severityLabel } from '../rules/severity.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -60,7 +60,7 @@ describe('the questions of a badge, listed beside it', () => {
   })
 
   it('are four at most, and the rest are counted', () => {
-    const own = askedAbout(useDiagram.getState().findings, 'raw')
+    const own = questionsAbout(useDiagram.getState().findings, 'raw')
     const said = listedFor('raw')
 
     expect(own.length).toBe(5)
@@ -123,9 +123,9 @@ describe('what pressing a badge does', () => {
     await useDiagram.getState().open(model([node('svc1', 'service'), node('db1', 'database'), node('svc2', 'service')], [edge('svc1', 'db1'), edge('svc2', 'db1')]))
     useUi.setState({ panelOpen: false, tab: 'properties', selected: { nodes: [], edges: [] }, reviewOpen: [], reviewFocus: null })
     const { findings, packs } = useDiagram.getState()
-    const drawn = new Set(groupFindings(findings, packs).flatMap(([, own]) => own.map(askedKey)))
+    const drawn = new Set(groupFindings(findings, packs).flatMap(([, own]) => own.map(questionKey)))
     // What each card about a thing is known by: a card's key comes from its words alone.
-    const cardsAbout = (target: string) => new Set(findings.filter((finding) => finding.targetId === target).map((finding) => askedKey(mergeFindings([finding])[0]!)))
+    const cardsAbout = (target: string) => new Set(findings.filter((finding) => finding.targetId === target).map((finding) => questionKey(mergeFindings([finding])[0]!)))
 
     pressBadge({ node: 'svc1' })
     const block = useUi.getState()

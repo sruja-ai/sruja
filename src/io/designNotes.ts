@@ -1,7 +1,7 @@
 import type { PackManifest } from '../packs/types.ts'
 import { LIMITS } from '../panels/reviewLimits.ts'
-import { askedKey, mergeFindings, runRules } from '../rules/engine.ts'
-import type { Asked } from '../rules/engine.ts'
+import { questionKey, mergeFindings, runRules } from '../rules/engine.ts'
+import type { Question } from '../rules/engine.ts'
 import { severityLabel } from '../rules/severity.ts'
 import { findingKey } from '../rules/types.ts'
 import type { Severity } from '../rules/types.ts'
@@ -20,8 +20,8 @@ import { downloadBlob } from './importExport.ts'
 const ORDER: readonly Severity[] = ['high', 'warn', 'info']
 
 /** What the question is about, in names: one, or several, each named. */
-function aboutOf(model: Model, asked: Asked): string {
-  const said = asked.findings.map((finding) => {
+function aboutOf(model: Model, question: Question): string {
+  const said = question.findings.map((finding) => {
     const block = model.nodes.find((node) => node.id === finding.targetId)
     if (block) return block.name
     const connection = model.edges.find((edge) => edge.id === finding.targetId)
@@ -35,12 +35,12 @@ function aboutOf(model: Model, asked: Asked): string {
   return said.join(', ')
 }
 
-function questionOf(model: Model, asked: Asked, noted: boolean): string {
-  const about = aboutOf(model, asked)
-  const lines = [`- **${asked.question}** — ${about}`, `  ${asked.why}`]
-  if (asked.suggestion) lines.push(`  Advice: ${asked.suggestion}`)
+function questionOf(model: Model, question: Question, noted: boolean): string {
+  const about = aboutOf(model, question)
+  const lines = [`- **${question.question}** — ${about}`, `  ${question.why}`]
+  if (question.suggestion) lines.push(`  Advice: ${question.suggestion}`)
   if (noted) {
-    const reason = model.dismissalNotes?.[askedKey(asked)]
+    const reason = model.dismissalNotes?.[questionKey(question)]
     lines.push(`  Why it was put aside: ${reason ?? 'no reason given.'}`)
   }
   return `${lines.join('\n')}\n`
@@ -52,9 +52,9 @@ export function designNotesOf(model: Model, packs: readonly PackManifest[], name
   const dismissed = new Set(model.dismissed)
   const answeredKeys = new Set((model.comments ?? []).map((comment) => comment.target))
   const cardOf = new Map<string, string>()
-  for (const asked of mergeFindings(findings)) {
-    const key = askedKey(asked)
-    for (const finding of asked.findings) cardOf.set(findingKey(finding), key)
+  for (const question of mergeFindings(findings)) {
+    const key = questionKey(question)
+    for (const finding of question.findings) cardOf.set(findingKey(finding), key)
   }
   const open = mergeFindings(findings.filter((finding) => !dismissed.has(findingKey(finding)) && !answeredKeys.has(cardOf.get(findingKey(finding)) ?? '')))
   const answered = mergeFindings(findings.filter((finding) => !dismissed.has(findingKey(finding)) && answeredKeys.has(cardOf.get(findingKey(finding)) ?? '')))
@@ -71,17 +71,17 @@ export function designNotesOf(model: Model, packs: readonly PackManifest[], name
   if (open.length > 0) {
     lines.push('', '## Open questions')
     for (const severity of ORDER) {
-      const asked = open.filter((question) => question.severity === severity)
-      if (asked.length === 0) continue
+      const severe = open.filter((question) => question.severity === severity)
+      if (severe.length === 0) continue
       lines.push('', `### ${severityLabel(severity)}`, '')
-      for (const question of asked) lines.push(questionOf(model, question, false).trimEnd())
+      for (const question of severe) lines.push(questionOf(model, question, false).trimEnd())
     }
   }
 
   if (answered.length > 0) {
     lines.push('', '## Answered', '', 'Decided, in the words that were given. The question is not asked again while its answer stands.', '')
     for (const question of answered) {
-      const answer = (model.comments ?? []).find((comment) => comment.target === askedKey(question))
+      const answer = (model.comments ?? []).find((comment) => comment.target === questionKey(question))
       lines.push(questionOf(model, question, false).trimEnd())
       lines.push(`  Answered by ${answer?.author ?? 'Someone'}: ${answer?.text ?? ''}\n`)
     }

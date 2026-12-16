@@ -3,7 +3,10 @@ import { addParallelStep as appendParallelStep, addStep as appendStep, flowsOf, 
 import { MAX_INTO_DEPTH, frameAt, frameOf, traceOf } from '../model/playback.ts'
 import type { Frame } from '../model/playback.ts'
 import type { Flow, Model, Step } from '../model/types.ts'
-import { diagramsKept, diagramsWithLive, useDiagrams } from './diagrams.ts'
+import { diagramsKept, diagramsWithLive, useDiagrams, useDiagramsKept } from './diagrams.ts'
+import type { StoredDiagram } from '../io/storage.ts'
+import { isRef } from '../model/standIn.ts'
+import { childOfBlock } from '../io/systems.ts'
 import { useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
 import type { Away, Presentation, UiState } from './ui.ts'
@@ -45,8 +48,8 @@ function shownAt(steps: readonly Step[], stepId: string): number {
 }
 
 /** Builds the live map of diagrams for multi-level playback. */
-function diagramMap(openId: string, model: Model): Map<string, Model> {
-  return new Map(diagramsWithLive(openId, model, diagramsKept()).map((diagram) => [diagram.id, diagram.model]))
+function diagramMap(openId: string, model: Model, kept: readonly StoredDiagram[]): Map<string, Model> {
+  return new Map(diagramsWithLive(openId, model, kept).map((diagram) => [diagram.id, diagram.model]))
 }
 
 /** Keeps the step's caption and whole-diagram view without lighting blocks on a diagram the step does not belong to. */
@@ -110,9 +113,9 @@ export function useStage(): Stage | null {
   const presenting = useUi((state) => state.presenting)
   // Which diagrams are kept matters as well: a step goes into another one only while that one is here.
   const openId = useDiagrams((state) => state.id)
-  const listing = useDiagrams((state) => state.listing)
-  const kept = useMemo(() => new Set(listing.map((diagram) => diagram.id)), [listing])
-  const diagrams = useMemo(() => (openId === '' ? undefined : diagramMap(openId, model)), [openId, model, listing])
+  const keptDiagrams = useDiagramsKept()
+  const kept = useMemo(() => new Set(keptDiagrams.map((diagram) => diagram.id)), [keptDiagrams])
+  const diagrams = useMemo(() => (openId === '' ? undefined : diagramMap(openId, model, keptDiagrams)), [openId, model, keptDiagrams])
   return useMemo(
     () => stageOf(model, { flowId, stepId, presenting }, kept, diagrams ? { openId, diagrams } : undefined),
     [model, flowId, stepId, presenting, kept, openId, diagrams],
@@ -236,7 +239,7 @@ async function moveTo(asked: number): Promise<void> {
   const homeId = presenting.away?.homeId ?? currentId
   const place = (() => {
     if (!steps || index >= steps.length || homeId === '') return undefined
-    const places = traceOf(homeId, steps, diagramMap(currentId, model))
+    const places = traceOf(homeId, steps, diagramMap(currentId, model, diagramsKept()))
     const hit = places[index]
     return hit && !hit.missing ? hit : undefined
   })()
@@ -250,7 +253,7 @@ async function moveTo(asked: number): Promise<void> {
 
   // Any other move from an entered diagram returns to the presentation's own diagram first.
   if (presenting.away) {
-    await useDiagrams.getState().back(presenting.away.homeId)
+    await useDiagrams.getState().back(presenting.away.homeId, { history: 'none' })
     // The presentation may have been stopped while the diagram was being read.
     if (!useUi.getState().presenting) return
     // The diagram the flow belongs to was removed from this browser meanwhile, so there is nowhere for the talk to go on.
@@ -261,10 +264,10 @@ async function moveTo(asked: number): Promise<void> {
   if (steps && targetId !== homeId) {
     for (const stop of place?.trail ?? []) {
       if (useDiagrams.getState().id === targetId) break
-      const ok = await useDiagrams.getState().openFrom(stop.block)
+      const ok = await useDiagrams.getState().openFrom(stop.block, { history: 'none' })
       if (!ok) break
     }
-    if (useDiagrams.getState().id !== targetId) await useDiagrams.getState().open(targetId)
+    if (useDiagrams.getState().id !== targetId) await useDiagrams.getState().open(targetId, { history: 'none' })
     const running = useUi.getState().presenting
     if (!running) return
     if (useDiagrams.getState().id === targetId) {
@@ -303,7 +306,7 @@ export async function enterDiagram(blockId: string, by: Away['by']): Promise<boo
   if (!flow) return false
   const steps = presenting.away ? presenting.away.steps : stepsOf(model, flow)
 
-  const opened = await useDiagrams.getState().openFrom(blockId)
+  const opened = await useDiagrams.getState().openFrom(blockId, { history: 'none' })
   // Only a presentation that is still running is taken into the diagram.
   const running = useUi.getState().presenting
   if (opened && running) useUi.getState().setPresenting({ ...running, away: { homeId, steps, flow: flow.name, by } })
@@ -314,7 +317,7 @@ export async function enterDiagram(blockId: string, by: Away['by']): Promise<boo
 export async function leaveDiagram(): Promise<void> {
   const { presenting } = useUi.getState()
   if (!presenting?.away || presenting.away.by !== 'presenter') return
-  await useDiagrams.getState().back()
+  await useDiagrams.getState().back(undefined, { history: 'none' })
   // The presentation may have been stopped while the diagram was being read.
   const running = useUi.getState().presenting
   if (!running) return
@@ -352,7 +355,10 @@ export function openFromMarker(blockId: string): void {
 export function openSelected(): boolean {
   const { nodes } = useUi.getState().selected
   const block = useDiagram.getState().model.nodes.find((node) => node.id === nodes[0])
-  if (nodes.length !== 1 || block?.opens === undefined) return false
+  if (nodes.length !== 1 || block === undefined) return false
+  // A stand-in opens the diagram it stands for; any other block opens what is the inside of it.
+  const hasSomewhereToGo = isRef(block.standIn) || childOfBlock(useDiagrams.getState().id, block.id, diagramsKept()) !== undefined
+  if (!hasSomewhereToGo) return false
   openFromMarker(block.id)
   return true
 }
@@ -384,7 +390,7 @@ async function returnByMarker(blockId: string): Promise<void> {
   const at = opens === undefined ? -1 : trail.findIndex((stop) => stop.diagram === opens)
   // Nothing opens, and nothing is said: no message is on show during a talk, and the caption bar already says how a diagram is left.
   if (at < 0) return
-  await useDiagrams.getState().back(opens)
+  await useDiagrams.getState().back(opens, { history: 'none' })
   // The presentation may have been stopped while the diagram was being read.
   const running = useUi.getState().presenting
   if (!running?.away) return
@@ -484,7 +490,7 @@ async function recordInto(blockId: string): Promise<void> {
   }
 
   const fromName = diagrams.name
-  const opened = await diagrams.openFrom(blockId, { keepRecording: true })
+  const opened = await diagrams.openFrom(blockId, { keepRecording: true, history: 'none' })
   if (!opened) return
   const entered = useDiagrams.getState()
   const visit = { diagramId: entered.id, diagramName: entered.name, blockId }
@@ -521,7 +527,7 @@ export async function recordBackUp(to?: string): Promise<void> {
   const at = to === undefined ? ctx.stack.length - 1 : ctx.stack.findIndex((visit) => visit.diagramId === to)
   const nextStack = at < 0 ? [] : ctx.stack.slice(0, to === undefined ? at : at + 1)
   const targetId = nextStack.at(-1)?.diagramId ?? ctx.homeId
-  await diagrams.back(targetId, { keepRecording: true })
+  await diagrams.back(targetId, { keepRecording: true, history: 'none' })
   useUi.getState().setRecordingContext(nextStack.length === 0 ? null : { ...ctx, stack: nextStack })
 }
 
@@ -530,7 +536,7 @@ export async function stopRecording(): Promise<void> {
   const ui = useUi.getState()
   const ctx = ui.recordingContext
   if (ctx && ctx.stack.length > 0) {
-    await useDiagrams.getState().back(ctx.homeId)
+    await useDiagrams.getState().back(ctx.homeId, { history: 'none' })
   }
   useUi.getState().setRecording(false)
   useUi.getState().setRecordingContext(null)

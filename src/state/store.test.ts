@@ -6,7 +6,7 @@ import { counted } from '../model/notes.ts'
 import { overlapsOf } from '../model/overlaps.ts'
 import { starters } from '../packs/gcpDataLake/starters.ts'
 import { dropIn } from './starters.ts'
-import { askedKey, mergeFindings } from '../rules/engine.ts'
+import { questionKey, mergeFindings } from '../rules/engine.ts'
 import { findingKey } from '../rules/types.ts'
 import { HISTORY_LIMIT } from './history.ts'
 import { createInitialState, useDiagram } from './store.ts'
@@ -168,12 +168,12 @@ describe('the diagram store', () => {
     const asked = mergeFindings(now().findings)[0]!
     const before = now().findings.map((f) => findingKey(f))
 
-    now().addComment(askedKey(asked), 'Asha', 'Because upstream retries cover it.')
+    now().addComment(questionKey(asked), 'Asha', 'Because upstream retries cover it.')
 
     expect(now().findings.map((f) => findingKey(f))).toEqual(before.filter((key) => !asked.findings.map(findingKey).includes(key)))
 
     // The card knows the answer it shows, and takes that comment away by its id.
-    const answer = now().model.comments?.find((comment) => comment.target === askedKey(asked))
+    const answer = now().model.comments?.find((comment) => comment.target === questionKey(asked))
     if (!answer) throw new Error('The answer was not kept.')
     now().removeComment(answer.id)
     expect(now().findings.map((f) => findingKey(f))).toEqual(before)

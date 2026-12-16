@@ -9,7 +9,7 @@ import { model } from '../testing/fixtures.ts'
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
 import { DescribePreview, DescribeSheet } from './DescribeSheet.tsx'
-import { withKindAt } from './describeKinds.ts'
+import { submitDescribed, withKindAt } from './describeKinds.ts'
 
 describe('the sheet for describing a system', () => {
   beforeEach(() => {
@@ -87,5 +87,29 @@ describe('the kinds shown before anything is drawn', () => {
     expect(said).toContain('Identity provider')
     expect(said).toContain('CDN')
     expect(said).toContain('Event log')
+  })
+
+  it('keeps the describe dialog open when persistence is refused', async () => {
+    const { createDiagramsState, useDiagrams, useDiagramStorage } = await import('../state/diagrams.ts')
+    const { node } = await import('../testing/fixtures.ts')
+    const entries = new Map<string, string>()
+    const okStorage = {
+      getItem: (key: string) => entries.get(key) ?? null,
+      setItem: (key: string, value: string) => void entries.set(key, value),
+      removeItem: (key: string) => void entries.delete(key),
+    }
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagramStorage(okStorage)
+    await useDiagrams.getState().importModel(model([node('orig', 'service')]), 'Existing')
+    useDiagramStorage({
+      ...okStorage,
+      setItem: () => {
+        throw new Error('full')
+      },
+    })
+    useUi.setState({ describing: true })
+
+    expect(await submitDescribed('outline', 'API gateway\n  Orders service', '', '', '', [], 'My system')).toBe(false)
+    expect(useUi.getState().describing).toBe(true)
   })
 })

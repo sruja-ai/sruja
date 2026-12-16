@@ -1,10 +1,11 @@
 /*
  * A smoke test in the browser `SMOKE_BROWSER` names (WebKit, the engine of Safari, when it names nothing): it serves what
  * was built into dist/, opens the app in it at the width of a laptop and at the width and touch of a phone, opens an
- * example, walks Back and Forward between the diagrams of it, opens a copied link to a block in a private window, and
- * looks for what would make the app unusable there: a page that goes wrong, an example that does not open, a sheet, the
- * review or the bar standing outside the window, or a control on a phone too small for a finger. It is a look at the
- * surface and not a test of behaviour: those are the unit tests.
+ * example, walks Back and Forward between the diagrams of it, opens a copied link to a block in a private window, walks
+ * the map of one system over a save of two systems written into the browser's storage first, and looks for what would
+ * make the app unusable there: a page that goes wrong, an example that does not open, a sheet, the review or the bar
+ * standing outside the window, or a control on a phone too small for a finger. It is a look at the surface and not a
+ * test of behaviour: those are the unit tests.
  *
  * Run `npm run build` first, then `npm run smoke:webkit` or `npm run smoke:chromium` or `npm run smoke:firefox`. The
  * browser is the one Playwright keeps: `npx playwright install webkit chromium firefox`.
@@ -23,7 +24,22 @@ import { extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { chromium, firefox, webkit } from 'playwright'
-import { CHILD_FIRST_ID, PARENT_ID, PARENT_BLOCKS, CHILD_BLOCKS, perfSaved } from './perf-seed.mjs'
+import {
+  CHILD_FIRST_ID,
+  PARENT_ID,
+  PARENT_BLOCKS,
+  CHILD_BLOCKS,
+  perfSaved,
+  mapSaved,
+  MAP_CHILDREN,
+  MAP_ROOT_ID,
+  CHAT_SYSTEM_ID,
+  CHAT_ROOT_ID,
+  CHAT_ROOT_NAME,
+  CHAT_CHILD_NAME,
+  LEDGER_CHILD_ID,
+  LEDGER_CHILD_NAME,
+} from './perf-seed.mjs'
 
 const DIST = resolve(fileURLToPath(new URL(process.env.SMOKE_DIST ? `../${process.env.SMOKE_DIST}` : '../dist', import.meta.url)))
 
@@ -408,16 +424,186 @@ if (PERF) {
     assert((await markers.count()) > 0, 'the example the smoke opens has no marker in it, so Back and Forward and the copied link to here have nothing to walk')
     await markers.first().click()
     await history.waitForTimeout(400)
-    const inChild = await history.locator('.topbar__crumb[title^="Back to"]').count()
+    const inChild = await history.locator('.topbar__crumb[title^="Open "]').count()
     await history.goBack()
     await history.waitForTimeout(400)
     const backOnParent = await history.locator('.react-flow__node').count()
     assert(backOnParent >= 7, 'the browser Back did not land on the diagram that opened the marker')
     await history.goForward()
     await history.waitForTimeout(400)
-    // The address does not change for these moves: a reload would still open the same diagram.
-    assert.equal(await history.evaluate(() => location.search), '', 'a move between diagrams changed the address')
+    // The address names the system and the diagram visited, so a reload lands on the same diagram.
+    assert.match(await history.evaluate(() => location.search), /^\?system=[^&]+&diagram=[^&]+$/, 'a move between diagrams did not write the address')
     console.log(`${LABEL}, 1440 by 900: Back and Forward walked the diagrams visited (${inChild > 0 ? 'trail shown' : 'no trail'}; ${backOnParent} blocks after Back).`)
+
+    // The map of one system (the systems change), at 1440 by 900. The save `mapSaved` builds is written into this
+    // browser's storage before the app's own scripts run, the way the perf run writes its, so the page comes up on the
+    // walk's system the way a returning visit does: the payments platform, thirty-one diagrams wide, with the
+    // two-diagram Chat kept beside it. The review is put away in the seed and the map left open, so the tree stands
+    // here with its names, and not as the rail the open review would fold it to in a window of this width.
+    const mapped = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+    await mapped.addInitScript(
+      ([key, tipsKey, saved]) => {
+        localStorage.setItem(key, saved)
+        localStorage.setItem(tipsKey, 'put away')
+      },
+      ['sruja', 'sruja:tips', JSON.stringify(mapSaved())],
+    )
+    const astray = await arrived(mapped, url)
+    assert(astray.length === 0, `the page went wrong: ${astray.join(' | ')}`)
+
+    // One tree, and this system's alone: nothing of Chat says itself on the page, and none of the lists that stood
+    // where the tree now stands — the diagrams of no system, the ones visited lately — is there either.
+    await mapped.locator('#palette-tab-map').click()
+    const tree = mapped.locator('[role="tree"]')
+    await tree.waitFor()
+    assert.equal(await mapped.locator('[role="tree"]').count(), 1, 'the Map tab holds more than one tree of diagrams')
+    assert.equal(await tree.getAttribute('aria-label'), 'Payments platform', 'the one tree on the Map tab is not the payments platform’s')
+    const rows = mapped.locator('[role="treeitem"]')
+    assert.equal(await rows.count(), 1 + MAP_CHILDREN, `the map of the payments platform holds ${await rows.count()} rows, and its tree is the root and its ${MAP_CHILDREN} children`)
+    for (const said of [CHAT_ROOT_NAME, CHAT_CHILD_NAME, 'Not linked', 'Recent']) {
+      assert.equal(await mapped.getByText(said).count(), 0, `“${said}” stands on the page, and the map of one system holds none of it`)
+    }
+
+    // The map keeps its place: scrolled down, a diagram opened from a row in view — the Ledger's, near the middle of
+    // the column — and neither the scroll nor the order of the rows moved.
+    const panel = mapped.locator('.palette')
+    await panel.evaluate((aside) => {
+      aside.scrollTop = 300
+    })
+    const scrolled = await panel.evaluate((aside) => aside.scrollTop)
+    assert.equal(scrolled, 300, `the map did not take the scroll the walk gave it: it stands at ${scrolled}`)
+    const order = await rows.evaluateAll((all) => all.map((row) => row.dataset.id))
+    const inView = await mapped.evaluate(([id]) => {
+      const aside = document.querySelector('.palette')
+      const box = aside?.querySelector(`li[data-id="${id}"]`)?.getBoundingClientRect()
+      const held = aside?.getBoundingClientRect()
+      return box != null && held != null && box.top >= held.top && box.bottom <= held.bottom
+    }, [LEDGER_CHILD_ID])
+    assert.equal(inView, true, 'the row of the Ledger’s diagram is not in view at the scroll the walk took')
+    await mapped.locator(`[role="treeitem"][data-id="${LEDGER_CHILD_ID}"] > .map-tree__line`).click()
+    await mapped.locator('.topbar__crumb--here .topbar__crumb-name').filter({ hasText: LEDGER_CHILD_NAME }).waitFor()
+    const kept = await panel.evaluate((aside) => aside.scrollTop)
+    assert(Math.abs(kept - scrolled) <= 1, `opening a diagram moved the map: the scroll stood at ${scrolled} and stands at ${kept}`)
+    assert.deepStrictEqual(await rows.evaluateAll((all) => all.map((row) => row.dataset.id)), order, 'opening a diagram reordered the rows of the map')
+
+    // The box narrows the tree to the rows that say its words: the root, whose blocks the word is drawn among, and the
+    // Ledger's diagram. Esc hands every row back.
+    const box = mapped.locator('#map-filter')
+    await box.fill('ledger')
+    assert.deepStrictEqual(
+      await rows.evaluateAll((all) => all.map((row) => row.querySelector('.map-tree__name')?.textContent?.trim() ?? '')),
+      ['Payments platform', LEDGER_CHILD_NAME],
+      'the filter left rows showing other than the root and the Ledger\u2019s diagram',
+    )
+
+    // The tree owns its keys (the review's first finding): with a row focused, an arrow steps within
+    // the tree — to the first child still showing, the way the filter holds open — and a letter walks
+    // the names. The canvas reads nothing pressed there, so no quick-add box opens over the tree and
+    // no block moves.
+    await mapped.locator(`[role="treeitem"][data-id="${MAP_ROOT_ID}"] > .map-tree__line`).focus()
+    await mapped.keyboard.press('ArrowRight')
+    assert.equal(
+      await mapped.evaluate(() => document.activeElement?.closest('[role="treeitem"]')?.getAttribute('data-id') ?? ''),
+      LEDGER_CHILD_ID,
+      'ArrowRight on the root did not step to the Ledger\u2019s diagram with the filter on',
+    )
+    await mapped.locator(`[role="treeitem"][data-id="${MAP_ROOT_ID}"] > .map-tree__line`).focus()
+    await mapped.keyboard.type(LEDGER_CHILD_NAME[0])
+    assert.equal(await mapped.locator('.quick-add').count(), 0, 'a letter typed on a tree row opened the quick-add box: the canvas read the key')
+    assert.equal(
+      await mapped.evaluate(() => document.activeElement?.closest('[role="treeitem"]')?.querySelector('.map-tree__name')?.textContent?.trim() ?? ''),
+      LEDGER_CHILD_NAME,
+      'the letter typed on a tree row did not walk the tree\u2019s names',
+    )
+
+    await box.press('Escape')
+    assert.equal(await rows.count(), 1 + MAP_CHILDREN, `Esc did not hand every row back: ${await rows.count()} stand`)
+
+    // The row of the diagram on show is the person's own to fold: its chevron folds its children
+    // while the row stays, still the one on show, and presses back open — the fold written is the
+    // kept one, so it stands on the next visit too.
+    await mapped.locator(`[role="treeitem"][data-id="${MAP_ROOT_ID}"] > .map-tree__line`).click()
+    const twisty = mapped.locator(`[role="treeitem"][data-id="${MAP_ROOT_ID}"] > .map-tree__line > .map-tree__twisty`)
+    assert.equal(await twisty.isDisabled(), false, 'the chevron of the diagram on show stands disabled, and the row is not the person\u2019s own to fold')
+    await twisty.click()
+    assert.equal(await rows.count(), 1, 'folding the diagram on show did not hide its children beneath it')
+    assert.equal(await rows.first().getAttribute('aria-expanded'), 'false', 'the folded row on show does not say it is folded')
+    assert.equal(await rows.first().getAttribute('aria-selected'), 'true', 'the folded row on show is no longer the one on show')
+    await twisty.click()
+    assert.equal(await rows.count(), 1 + MAP_CHILDREN, 'pressing the chevron again did not hand the children back')
+    // The walk's next steps read the Ledger's diagram as the one on show, so the show is handed back to it here.
+    await mapped.locator(`[role="treeitem"][data-id="${LEDGER_CHILD_ID}"] > .map-tree__line`).click()
+    await mapped.locator('.topbar__crumb--here .topbar__crumb-name').filter({ hasText: LEDGER_CHILD_NAME }).waitFor()
+
+    // The chord goes to the map's filter box while the map shows it, and to the search of the whole system wherever
+    // else: on the Blocks tab the same keys open the search.
+    const chord = BROWSER === 'webkit' ? 'Meta+k' : 'Control+k'
+    await mapped.keyboard.press(chord)
+    assert.equal(await mapped.evaluate(() => document.activeElement?.id ?? ''), 'map-filter', 'the chord did not put the focus in the map’s filter box')
+    await mapped.locator('#palette-tab-blocks').click()
+    await mapped.keyboard.press(chord)
+    const search = mapped.locator('[role="dialog"][aria-label="Search the system"]')
+    await search.waitFor()
+    await mapped.keyboard.press('Escape')
+    await search.waitFor({ state: 'detached' })
+
+    // The blocks search starts afresh with each diagram: the panel stopped being rebuilt whole when a
+    // diagram opened (which the map needs no more), and its search is what takes up that work alone —
+    // words typed on the Blocks tab, another diagram opened from the map, and the box stands empty
+    // again with the whole list back, nothing of the words left in it.
+    const blocksBox = mapped.locator('#palette-search')
+    await blocksBox.fill('service')
+    assert.equal(await mapped.locator('.palette__category').count(), 0, 'the words in the blocks search did not narrow the list: the categories still stand while the box holds words')
+    await mapped.locator('#palette-tab-map').click()
+    await mapped.locator(`[role="treeitem"][data-id="${MAP_ROOT_ID}"] > .map-tree__line`).click()
+    await mapped.locator('#palette-tab-blocks').click()
+    assert.equal(await blocksBox.inputValue(), '', 'opening a diagram left the words in the blocks search')
+    assert((await mapped.locator('.palette__category').count()) > 0, 'the blocks list did not come back whole after a diagram opened: no categories stand in it')
+
+    // The switcher above the tree moves between the systems kept here: Chat opens, and the tree becomes its two rows
+    // alone.
+    await mapped.locator('#palette-tab-map').click()
+    await mapped.locator('.palette .system-switcher__trigger').click()
+    await mapped.locator(`.system-switcher__menu [role="menuitemradio"][data-id="${CHAT_SYSTEM_ID}"]`).click()
+    await mapped.locator(`[role="treeitem"][data-id="${CHAT_ROOT_ID}"]`).waitFor()
+    assert.equal(await tree.getAttribute('aria-label'), CHAT_ROOT_NAME, 'the tree did not take the name of the system the switcher opened')
+    assert.deepStrictEqual(
+      await rows.evaluateAll((all) => all.map((row) => row.querySelector('.map-tree__name')?.textContent?.trim() ?? '')),
+      [CHAT_ROOT_NAME, CHAT_CHILD_NAME],
+      'the tree of Chat does not hold its two rows alone',
+    )
+
+    // Folded, the map is a column of the way down: a rail held to 48 of the window's width, every button in it saying
+    // what it is for, and nothing of it — the rail's own column included — pressed past its own edge.
+    await mapped.getByRole('button', { name: 'Show only icons' }).click()
+    const rail = mapped.locator('.map-rail')
+    await rail.waitFor()
+    const railBox = await rail.boundingBox()
+    assert(railBox !== null && railBox.width <= 48, `the folded map is ${railBox?.width ?? 'not on the page'} wide, over the 48 it is held to`)
+    for (const button of await rail.locator('button').all()) {
+      const label = (await button.getAttribute('aria-label')) ?? ''
+      const title = (await button.getAttribute('title')) ?? ''
+      assert(label.trim() !== '' && title.trim() !== '', `a button of the folded map says what it is for in neither its label nor its title (label “${label}”, title “${title}”)`)
+    }
+    // The tabs stand in the header above the rail, where their words are hidden: each still says
+    // what it is for in its accessible name.
+    for (const tab of await mapped.locator('[role="tab"]').all()) {
+      const label = (await tab.getAttribute('aria-label')) ?? ''
+      assert(label.trim() !== '', `a tab of the folded map says nothing in its accessible name (id ${await tab.getAttribute('id')})`)
+    }
+    const pressed = await rail.evaluate((nav) => [nav, ...nav.querySelectorAll('*')].filter((one) => one.scrollWidth > one.clientWidth + 1).map((one) => one.className || one.tagName))
+    assert.equal(pressed.length, 0, `something of the folded map, its own column included, stands past its own edge: ${JSON.stringify(pressed)}`)
+    // The switcher opens wide from the rail: the trigger holds only the initials, so its menu hangs
+    // out of the column over the canvas, wide enough for a system's name and its counts to read.
+    await rail.locator('.system-switcher__trigger').click()
+    const railMenu = mapped.locator('.system-switcher__menu')
+    await railMenu.waitFor()
+    const railMenuBox = await railMenu.boundingBox()
+    assert(railMenuBox !== null && railMenuBox.width >= 180, `the switcher's menu opened ${railMenuBox?.width ?? 'not at all'} wide from the folded map, under the 180 its rows need`)
+    await mapped.keyboard.press('Escape')
+    await railMenu.waitFor({ state: 'detached' })
+    console.log(`${LABEL}, 1440 by 900: the map of one system — ${1 + MAP_CHILDREN} diagrams alone on its page, its scroll and row order kept, the filter down to “${LEDGER_CHILD_NAME}” and back, the chord in its box, the blocks search starting afresh with each diagram, Chat a click away, folded to a rail that names every button and whose switcher opens wide.`)
+    await mapped.close()
 
     // A copied link to here, opened in a private window (spec 19, N.2b). The build this smoke serves has
     // no share service, so the app's own "Copy link to here" has no link to copy and offers the Share
@@ -448,7 +634,7 @@ if (PERF) {
     console.log(`${LABEL}, 1440 by 900: a copied link to here, opened in a private window, landed on \u201c${walkName}\u201d with the block chosen.`)
     await private_.close()
     await history.close()
-    console.log(`${LABEL}: all the checks held \u2014 the example open at the size of a laptop, a phone\u2019s touch, Back and Forward, and a copied link to here in a private window.`)
+    console.log(`${LABEL}: all the checks held \u2014 the example open at the size of a laptop, a phone\u2019s touch, Back and Forward, a copied link to here in a private window, and the map of one system kept its place, narrowed and folded to a rail.`)
   } finally {
     await browser.close()
     await putDown()

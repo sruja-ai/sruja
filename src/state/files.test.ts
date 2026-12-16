@@ -162,7 +162,7 @@ describe('opening and saving diagrams through a file provider', () => {
     expect(local.saveMock).toHaveBeenCalledOnce()
     const [calledRef, calledText, calledForce] = local.saveMock.mock.calls[0]!
     expect(calledRef).toEqual(ref)
-    expect(calledText).toBe(bundleText([{ id: now().id, name: now().name, model: useDiagram.getState().model, viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 0 }]))
+    expect(calledText).toBe(bundleText([{ id: now().id, name: now().name, model: useDiagram.getState().model, viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 0, systemId: '', parent: null }]))
     expect(calledForce).toBe(false)
     expect(now().file).toEqual(savedRef)
     expect(fileOf(now().id, storage)).toEqual(savedRef)
@@ -230,6 +230,10 @@ describe('opening and saving diagrams through a file provider', () => {
     await now().openRemote('local')
     const id = now().id
     expect(fileOf(id, storage)).toEqual(ref)
+    // The imported diagram hangs from a block of another system's overview, so it is one a removal can take.
+    await now().importModel(model([node('top1', 'service')]), 'Shelf')
+    const shelf = now().listing.find((diagram) => diagram.name === 'Shelf')!.id
+    now().setChildBlock(id, shelf, 'top1')
 
     await now().remove(id)
 
@@ -584,5 +588,29 @@ describe('opening and saving diagrams through a file provider', () => {
     expect(useUi.getState().toasts.at(-1)?.message).toBe(
       'That is a folder, not a diagram file. Open a .json diagram file instead. Nothing was opened.',
     )
+  })
+
+  it('does not link an incoming remote file to the current diagram when persistence is refused', async () => {
+    await now().importModel(model([node('orig1', 'service')]), 'Original')
+    const originalId = now().id
+    const incomingRef: FileRef = { provider: 'local', id: 'incoming-1', name: 'incoming.json', version: '1' }
+    local.openMock.mockResolvedValueOnce({ ok: true, ref: incomingRef, text: JSON.stringify(model([node('new1', 'service')])) })
+
+    const realSetItem = storage.setItem.bind(storage)
+    storage.setItem = () => {
+      throw new Error('QuotaExceededError')
+    }
+    useUi.getState().clearToasts()
+    expect(await now().openRemote('local')).toBe(false)
+    storage.setItem = realSetItem
+
+    // Original diagram stays on screen, incoming file is never linked to it, and no success toast was shown.
+    expect(now().id).toBe(originalId)
+    expect(now().file).toBeNull()
+    expect(fileOf(originalId, storage)).toBeNull()
+    expect(useUi.getState().toasts.some((toast) => toast.tone === 'success')).toBe(false)
+    // A subsequent save downloads instead of overwriting the unlinked incoming file.
+    expect(await now().save()).toBe(true)
+    expect(local.saveMock).not.toHaveBeenCalled()
   })
 })

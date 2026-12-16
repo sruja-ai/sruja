@@ -75,6 +75,7 @@ export async function exportDiagram(
   format: ExportFormat,
   options: ExportOptions,
   name?: string,
+  insides?: ReadonlySet<string>,
 ): Promise<void> {
   const filename = `${fileStem(name)}.${EXTENSIONS[format]}`
 
@@ -86,7 +87,7 @@ export async function exportDiagram(
   // For a PNG the scale is left to the canvas, which draws the picture as large as asked without losing any sharpness.
   // A transparent picture is coloured like the theme now in use, with nothing painted behind it.
   const colours = coloursOf(options.look === 'transparent' ? 'current' : options.look)
-  const svg = svgOf(model, packs, { ...options, scale: format === 'png' ? 1 : options.scale }, colours)
+  const svg = svgOf(model, packs, { ...options, scale: format === 'png' ? 1 : options.scale }, colours, insides)
   if (format === 'svg') {
     downloadBlob(new Blob([svg], { type: TYPES.svg }), filename)
     return

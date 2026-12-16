@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { createRegistry } from '../packs/registry.ts'
 import type { PackManifest } from '../packs/types.ts'
-import { node } from '../testing/fixtures.ts'
+import { core } from '../packs/core/manifest.ts'
+import { model, node, systemRecord } from '../testing/fixtures.ts'
+import { ordersBundle } from './example.ts'
 import { bundleText, diagramFilename, importDiagram } from './importExport.ts'
+import { DEFAULT_VIEWPORT } from './storage.ts'
 import type { StoredDiagram } from './storage.ts'
 
 const privacy: PackManifest = {
@@ -166,14 +169,53 @@ describe('a file that holds several diagrams', () => {
 })
 
 describe('diagramFilename', () => {
-  it('writes one diagram on its own, as it always was, and several together with their names', () => {
-    const one: StoredDiagram[] = [{ id: 'd1', name: 'Orders', model: { version: 1, nodes: [node('svc1', 'service')], edges: [], layout: {}, dismissed: [], packs: [] }, viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 1 }]
+  it('writes one diagram on its own, as it always was, and several together with their systems and their places in them', () => {
+    const one: StoredDiagram[] = [{ id: 'd1', name: 'Orders', model: { version: 1, nodes: [node('svc1', 'service')], edges: [], layout: {}, dismissed: [], packs: [] }, viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 1, systemId: '', parent: null }]
     expect(bundleText(one)).toBe(`${JSON.stringify(one[0]!.model, null, 2)}\n`)
 
-    const two = [...one, { ...one[0]!, id: 'd2', name: 'Orders detail' }]
-    expect(JSON.parse(bundleText(two))).toEqual({ diagrams: two.map(({ id, name, model }) => ({ id, name, model })) })
+    const sys = systemRecord('s1', 'Orders system', 'd1')
+    const two = [...one, { ...one[0]!, id: 'd2', name: 'Orders detail', systemId: 's1', parent: { diagramId: 'd1', blockId: 'svc1' } }]
+    const written = JSON.parse(bundleText(two, [sys]))
+    expect(written).toEqual({
+      version: 2,
+      systems: [sys],
+      diagrams: two.map(({ id, name, systemId, parent, model }) => ({ id, name, systemId, parent, model })),
+    })
     // Where each view was left is this browser's business, and is not written.
-    expect(bundleText(two)).not.toContain('viewport')
+    expect(bundleText(two, [sys])).not.toContain('viewport')
+  })
+
+  it('round-trips a system through the file: the system and the places survive as they were written', async () => {
+    const sys = systemRecord('s1', 'Orders system', 'd1')
+    const top: StoredDiagram = { id: 'd1', name: 'Orders', model: { version: 1, nodes: [node('svc1', 'service')], edges: [], layout: {}, dismissed: [], packs: [] }, viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 1, systemId: 's1', parent: null }
+    const inside: StoredDiagram = { id: 'd2', name: 'Orders detail', model: { version: 1, nodes: [node('db1', 'database')], edges: [], layout: {}, dismissed: [], packs: [] }, viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 2, systemId: 's1', parent: { diagramId: 'd1', blockId: 'svc1' } }
+
+    const result = await importDiagram(bundleText([top, inside], [sys]))
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.systems).toEqual([sys])
+    expect(result.model.nodes.map((one) => one.id)).toEqual(['svc1'])
+    const insideEntry = result.others[0]!
+    expect(insideEntry.name).toBe('Orders detail')
+    expect(insideEntry.systemId).toBe('s1')
+    expect(insideEntry.parent).toEqual({ diagramId: 'd1', blockId: 'svc1' })
+  })
+
+  it('reads a file that holds a whole system without knowing one: each diagram opens another, and the tree is read from that', async () => {
+    const legacy = JSON.stringify({
+      diagrams: [
+        { id: 'd1', name: 'Lake', model: model([{ ...node('svc1', 'service'), opens: 'd2' }]) },
+        { id: 'd2', name: 'Detail', model: model([node('db1', 'database')]) },
+      ],
+    })
+
+    const result = await importDiagram(legacy)
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.systems ?? []).toEqual([])
+    expect(result.model.nodes[0]?.opens).toBe(result.others[0]!.id)
   })
 
   it('names a download after the diagram', () => {
@@ -184,5 +226,35 @@ describe('diagramFilename', () => {
   it('falls back to the moment it was made when the diagram has no usable name', () => {
     expect(diagramFilename(undefined, new Date(2026, 11, 4, 9, 5))).toBe('diagram-2026-12-04-0905.json')
     expect(diagramFilename('***', new Date(2026, 11, 4, 9, 5))).toBe('diagram-2026-12-04-0905.json')
+  })
+})
+
+// A file the app itself writes opens again — the round trip of the diagramming review (P2.3): the
+// example of the first visit, downloaded as a file, is one this app can open, with everything it
+// carried coming back.
+describe('a file the app itself writes opens again', () => {
+  const kept = (id: string, name: string, model: StoredDiagram['model'], parent: StoredDiagram['parent'], savedAt: number): StoredDiagram => ({
+    id,
+    name,
+    model,
+    viewport: DEFAULT_VIEWPORT,
+    savedAt,
+    systemId: '',
+    parent,
+  })
+
+  it('is the example of the first visit, whole, with the diagrams its blocks open', async () => {
+    const bundle = ordersBundle([core])
+    const text = bundleText([
+      kept(bundle.id, bundle.name, bundle.model, null, 1),
+      ...bundle.others.map((other, at) => kept(other.id, other.name, other.model, { diagramId: bundle.id, blockId: 'svc2' }, 2 + at)),
+    ])
+
+    const result = await importDiagram(text, coreOnly)
+    expect(result.ok, result.ok ? '' : result.errors.join('; ')).toBe(true)
+    if (!result.ok) return
+    // Everything came back: the main diagram's blocks and connections, and the diagram beside it.
+    expect(result.model.nodes.length).toBe(bundle.model.nodes.length)
+    expect(result.others.length).toBe(bundle.others.length)
   })
 })

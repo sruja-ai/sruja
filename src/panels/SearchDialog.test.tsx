@@ -26,7 +26,8 @@ describe('the system search dialog', () => {
     useDiagram.setState(createInitialState(), true)
     useDiagrams.setState(createDiagramsState(), true)
     const saved: Saved = {
-      version: 2,
+      version: 3,
+      systems: {},
       open: 'top',
       prefs: {},
       diagrams: [
@@ -36,6 +37,8 @@ describe('the system search dialog', () => {
           model: { ...model([{ ...node('api', 'service'), name: 'Orders API', opens: 'leaf' }]), level: 'system-context' },
           viewport: DEFAULT_VIEWPORT,
           savedAt: 1,
+          systemId: '',
+          parent: null,
         },
         {
           id: 'leaf',
@@ -43,6 +46,8 @@ describe('the system search dialog', () => {
           model: { ...model([{ ...node('db1', 'database'), name: 'Orders store' }]), level: 'components' },
           viewport: DEFAULT_VIEWPORT,
           savedAt: 2,
+          systemId: '',
+          parent: null,
         },
         {
           id: 'other',
@@ -50,6 +55,8 @@ describe('the system search dialog', () => {
           model: { ...model([{ ...node('ext', 'service'), name: 'Orders legacy' }]), level: 'system-context' },
           viewport: DEFAULT_VIEWPORT,
           savedAt: 3,
+          systemId: '',
+          parent: null,
         },
       ],
     }

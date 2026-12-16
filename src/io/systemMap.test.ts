@@ -1,28 +1,27 @@
 import { describe, expect, it } from 'vitest'
-import { factsOf, openQuestionsOf, systemDiagrams, systemsOf, systemMapOf, topOf } from './systemMap.ts'
+import { factsOf, openCountOf, openQuestions, openQuestionsOf, systemDiagrams, systemsOf, systemMapOf, topOf } from './systemMap.ts'
 import type { StoredDiagram } from './storage.ts'
-import { DEFAULT_VIEWPORT } from './storage.ts'
 import { core } from '../packs/core/manifest.ts'
-import { model, node } from '../testing/fixtures.ts'
+import { edge, model, node, openedTrap, stored } from '../testing/fixtures.ts'
+import { questionKey } from '../rules/engine.ts'
 import type { Model } from '../model/types.ts'
+import type { PackManifest } from '../packs/types.ts'
 
-const diagram = (id: string, name: string, nodes: Model['nodes'], level?: Model['level']): StoredDiagram => ({
-  id,
-  name,
-  model: level === undefined ? model(nodes) : { ...model(nodes), level },
-  viewport: DEFAULT_VIEWPORT,
-  savedAt: 1,
-})
+const diagram = (id: string, name: string, nodes: Model['nodes'], level?: Model['level']): StoredDiagram =>
+  stored(id, name, nodes, { model: level === undefined ? model(nodes) : { ...model(nodes), level } })
+
+/** A diagram that hangs from a block of another, the way a zoom leaves it. */
+const hanging = (_id: string, of: string, block: string): Partial<StoredDiagram> => ({ systemId: 's', parent: { diagramId: of, blockId: block } })
 
 const facts = () => ({ name: '', level: undefined, questions: 0 })
 const named = (d: StoredDiagram) => ({ name: d.name, level: d.model.level, questions: 0 })
 
 describe('the system map', () => {
-  it('reads the tree from opens alone, with the top first', () => {
+  it('reads the tree from the parents, with the top first', () => {
     const diagrams = [
-      diagram('top', 'Orders platform', [{ ...node('a', 'service'), opens: 'mid' }], 'system-context'),
-      diagram('mid', 'Orders platform', [{ ...node('b', 'service'), opens: 'leaf' }], 'containers'),
-      diagram('leaf', 'Orders API', [node('c', 'service')], 'components'),
+      diagram('top', 'Orders platform', [node('a', 'service')], 'system-context'),
+      { ...diagram('mid', 'Orders platform', [node('b', 'service')], 'containers'), ...hanging('mid', 'top', 'a') },
+      { ...diagram('leaf', 'Orders API', [node('c', 'service')], 'components'), ...hanging('leaf', 'mid', 'b') },
     ]
 
     const map = systemMapOf(diagrams, 'leaf', named)
@@ -35,40 +34,36 @@ describe('the system map', () => {
     expect(map.unlinked).toEqual([])
   })
 
-  it('shows a loop once and does not hang', () => {
+  it('does not hang when a tree that cannot be kept has a circle of parents', () => {
+    // Two diagrams each the inside of the other: a state the checker refuses, tolerated here.
     const diagrams = [
-      diagram('a', 'A', [{ ...node('x', 'service'), opens: 'b' }]),
-      diagram('b', 'B', [{ ...node('y', 'service'), opens: 'a' }]),
+      { ...diagram('a', 'A', [node('x', 'service')]), ...hanging('a', 'b', 'y') },
+      { ...diagram('b', 'B', [node('y', 'service')]), ...hanging('b', 'a', 'x') },
     ]
 
     const map = systemMapOf(diagrams, 'a', named)
 
-    expect(map.root?.id).toBe('a')
-    expect(map.root?.children[0]?.id).toBe('b')
-    // B opens A, which is already on the path: A is shown again as a leaf, marked shared.
-    expect(map.root?.children[0]?.children[0]).toMatchObject({ id: 'a', shared: true, children: [] })
+    expect(['a', 'b']).toContain(map.root?.id)
+    expect(topOf(diagrams, 'a')).toBeTruthy()
   })
 
-  it('puts a diagram two parents open under both, marked as the same diagram', () => {
+  it('hangs a child whose parent is not kept from itself, rather than losing it', () => {
     const diagrams = [
-      diagram('top', 'Top', [{ ...node('a', 'service'), opens: 'left' }, { ...node('b', 'service'), opens: 'right' }]),
-      diagram('left', 'Left', [{ ...node('c', 'service'), opens: 'shared' }]),
-      diagram('right', 'Right', [{ ...node('d', 'service'), opens: 'shared' }]),
-      diagram('shared', 'Shared', [node('e', 'service')]),
+      diagram('top', 'Top', [node('a', 'service')]),
+      { ...diagram('lost', 'Lost inside', [node('c', 'service')]), ...hanging('lost', 'ghost', 'nope') },
     ]
 
     const map = systemMapOf(diagrams, 'top', named)
 
-    const left = map.root?.children.find((row) => row.id === 'left')
-    const right = map.root?.children.find((row) => row.id === 'right')
-    expect(left?.children[0]).toMatchObject({ id: 'shared', shared: true })
-    expect(right?.children[0]).toMatchObject({ id: 'shared', shared: true })
+    expect(map.root?.id).toBe('top')
+    expect(map.unlinked.map((row) => row.id)).toEqual(['lost'])
+    expect(topOf(diagrams, 'lost')).toBe('lost')
   })
 
   it('lists diagrams of no system under Not linked', () => {
     const diagrams = [
-      diagram('top', 'Top', [{ ...node('a', 'service'), opens: 'child' }]),
-      diagram('child', 'Child', [node('b', 'service')]),
+      diagram('top', 'Top', [node('a', 'service')]),
+      { ...diagram('child', 'Child', [node('b', 'service')]), ...hanging('child', 'top', 'a') },
       diagram('other', 'Other', [node('c', 'service')]),
     ]
 
@@ -85,8 +80,8 @@ describe('the system map', () => {
 
   it('groups the diagrams list by system, with the top first', () => {
     const diagrams = [
-      diagram('leaf', 'Leaf', [node('c', 'service')]),
-      diagram('top', 'Top', [{ ...node('a', 'service'), opens: 'leaf' }]),
+      { ...diagram('leaf', 'Leaf', [node('c', 'service')]), ...hanging('leaf', 'top', 'a') },
+      diagram('top', 'Top', [node('a', 'service')]),
       diagram('other', 'Other', [node('d', 'service')]),
     ]
 
@@ -107,9 +102,10 @@ describe('the system map', () => {
   })
 
   it('draws a map of fifty diagrams without a new pass over the tree', () => {
-    const diagrams: StoredDiagram[] = [diagram('d0', 'Root', [{ ...node('a', 'service'), opens: 'd1' }])]
+    const diagrams: StoredDiagram[] = [diagram('d0', 'Root', [node('a', 'service')])]
     for (let i = 1; i < 50; i++) {
-      diagrams.push(diagram(`d${i}`, `D${i}`, i < 49 ? [{ ...node('a', 'service'), opens: `d${i + 1}` }] : [node('a', 'service')]))
+      const one = diagram(`d${i}`, `D${i}`, [node('a', 'service')])
+      diagrams.push({ ...one, ...hanging(`d${i}`, `d${i - 1}`, 'a') })
     }
     const started = performance.now()
     const map = systemMapOf(diagrams, 'd0', facts)
@@ -129,5 +125,81 @@ describe('the question count of a map row', () => {
     expect(again.questions).toBe(first.questions)
     const changed = factsOf({ ...one, savedAt: 2, model: model([node('db1', 'database'), node('svc1', 'service')]) }, () => [core])
     expect(changed.questions).toBe(factsOf({ ...one, savedAt: 2, model: model([node('db1', 'database'), node('svc1', 'service')]) }, () => [core]).questions)
+  })
+})
+
+/*
+ * The packs a diagram runs with can arrive after it is first read (the bundled ones are fetched only
+ * when a diagram lists one). A count taken before they arrived must never be served for them (the
+ * PR #135 review reproduced this): what the packs resolved to is part of what a count is of.
+ */
+describe('the questions a diagram asks, as its packs arrive', () => {
+  /** A pack of its own, asking one question of every service, so a late arrival is visible. */
+  const slowPack: PackManifest = {
+    id: 'slow',
+    name: 'Slow',
+    version: '1.0.0',
+    description: 'A pack that pretends it took a while to load.',
+    palette: [],
+    rules: [
+      {
+        id: 'slow-asks',
+        severity: 'warn',
+        question: 'Does the pack that arrived late ask?',
+        why: 'To tell a pack that arrived late from one that never will.',
+        evaluate: (context) => context.raise(context.nodes.filter((node) => node.type === 'service')),
+      },
+    ],
+  }
+
+  it('does not serve what was asked before the pack arrived for the pack that arrived', async () => {
+    const model = await openedTrap()
+    const key = 'pack-stale@1'
+    const askedOfCore = openQuestions(model, [core], key)
+    const askedWithLatePack = openQuestions(model, [core, slowPack], key)
+    expect(askedWithLatePack.length).toBeGreaterThan(askedOfCore.length)
+    // And the same question again is served from the cache, not asked anew.
+    expect(openQuestions(model, [core, slowPack], key)).toEqual(askedWithLatePack)
+  })
+
+  it('does not serve a live count taken before the pack arrived, either', async () => {
+    const model = await openedTrap()
+    const askedOfCore = openQuestions(model, [core])
+    const askedWithLatePack = openQuestions(model, [core, slowPack])
+    expect(askedWithLatePack.length).toBeGreaterThan(askedOfCore.length)
+  })
+})
+
+/*
+ * One count everywhere (the PR #135 review): what the map's badge says of a diagram is what the
+ * review says of it — each block or connection asked about, with the answered left out — and not
+ * the number of merged cards, which says less as the questions span more blocks.
+ */
+describe('the count the map and the review share', () => {
+  /** Two caches in use with no time to live: one rule, asked of two blocks, as one question. */
+  const twoCaches = () =>
+    model([node('svc', 'service'), node('c1', 'cache'), node('c2', 'cache')], [edge('svc', 'c1'), edge('svc', 'c2')])
+
+  it('counts each block asked about, and not the merged cards', () => {
+    const m = twoCaches()
+    const packs = [core]
+    const cards = openQuestionsOf(m, packs, 'shared@1')
+    // At least one of the questions is asked of several blocks, or the two counts could not differ.
+    const askedAbout = openQuestions(m, packs, 'shared@1').reduce((sum, question) => sum + question.findings.length, 0)
+    expect(askedAbout).toBeGreaterThan(cards)
+    expect(openCountOf(m, packs, 'shared@1')).toBe(askedAbout)
+  })
+
+  it('leaves an answered question out, as the review does', () => {
+    const m = twoCaches()
+    const packs = [core]
+    const asked = openQuestions(m, packs, 'shared@2')
+    const answered: Model = {
+      ...m,
+      comments: asked.map((question, i) => ({ id: `c${i}`, target: questionKey(question), author: 'Ada', at: '', text: 'Kept as it is.' })),
+    }
+    const cards = openQuestionsOf(answered, packs, 'shared@3')
+    expect(cards).toBeGreaterThan(0)
+    expect(openCountOf(answered, packs, 'shared@3')).toBe(0)
   })
 })

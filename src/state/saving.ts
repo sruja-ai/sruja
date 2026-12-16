@@ -1,7 +1,8 @@
 import type { Viewport } from '@xyflow/react'
 import { useCallback, useEffect, useRef } from 'react'
 import { downloadDiagram } from '../io/importExport.ts'
-import { storedDiagram, upsert } from '../io/diagrams.ts'
+import { storedDiagram, upsertDiagram } from '../io/diagrams.ts'
+import { guardTree } from './diagrams.ts'
 import { DEFAULT_VIEWPORT, NOT_KEPT, loadSaved, pageStorage, saveSaved } from '../io/storage.ts'
 import type { Prefs, Saved, StorageLike } from '../io/storage.ts'
 import type { Model } from '../model/types.ts'
@@ -30,13 +31,29 @@ export function saveOpen(latest: { model: Model; viewport: Viewport | null; pref
   // Until a diagram is open there is nothing to save it under: writing would only add an empty one.
   if (id === '') return
   keepUndo(id, useDiagram.getState().history)
-  const current = storedDiagram(latest.model, latest.viewport ?? DEFAULT_VIEWPORT, { id, name })
+  // Where the diagram sits in its system is carried over from what is kept: only the drawing is written afresh.
+  const known = loadSaved(storage).saved?.diagrams.find((diagram) => diagram.id === id)
+  const current = storedDiagram(latest.model, latest.viewport ?? DEFAULT_VIEWPORT, { id, name, systemId: known?.systemId, parent: known?.parent })
   const kept = loadSaved(storage).saved
   // The UI's preferences never carry the recent list or the diagrams seen: those are kept with the
   // save and must not be thrown away every time the diagram is written (spec 19, N.2b).
   const prefs = { ...kept?.prefs, ...latest.prefs, recentDiagrams: kept?.prefs?.recentDiagrams, seenDiagrams: kept?.prefs?.seenDiagrams ?? latest.prefs.seenDiagrams }
-  const base: Saved = kept ? { ...kept, open: id, prefs } : { version: 2, open: id, prefs, diagrams: [] }
-  const saved = upsert(base, current)
+  // The systems stand as they were kept here; what the open diagram's place in them is comes with the store's own wiring.
+  const base: Saved = kept ? { ...kept, open: id, prefs } : { version: 3, open: id, prefs, diagrams: [], systems: {} }
+  const saved = upsertDiagram(base, current)
+  // A save that would leave a tree that does not stand (a block gone that a diagram is the inside
+  // of, until the change makes deleting it ask) is not written: what is kept stays as it was, so
+  // nothing else is lost with it.
+  const guarded = guardTree(saved)
+  if (guarded === null) {
+    const ui = useUi.getState()
+    ui.setSaved('unsaved')
+    ui.toast('error', NOT_KEPT, {
+      action: { label: 'Download it', run: () => downloadDiagram(useDiagram.getState().model, useDiagrams.getState().name) },
+      stays: true,
+    })
+    return
+  }
 
   const ui = useUi.getState()
   // Panning, zooming and preferences are saved too, but quietly: only a change to the diagram, or which one is open,
@@ -45,7 +62,7 @@ export function saveOpen(latest: { model: Model; viewport: Viewport | null; pref
   if (shown !== lastSaved) ui.setSaved('saving')
   lastSaved = shown
 
-  if (saveSaved(saved, storage)) {
+  if (saveSaved(guarded, storage)) {
     // Everything on screen is kept now, so a message still on show that says otherwise is taken away.
     const told = ui.toasts.find(isNotKept)
     if (told) ui.dismissToast(told.id)

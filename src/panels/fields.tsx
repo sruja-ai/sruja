@@ -300,7 +300,8 @@ export function Switch({
   )
 }
 
-function Segmented({ options, value, onChange }: { options: readonly Option[]; value: string; onChange: (value: string) => void }) {
+/** A short list of choices side by side, one chosen: the review's scopes, a format, a size. */
+export function Segmented({ options, value, onChange }: { options: readonly Option[]; value: string; onChange: (value: string) => void }) {
   return (
     <span className="segmented" role="radiogroup">
       {options.map((option) => (

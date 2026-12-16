@@ -7,7 +7,7 @@
 
 import { compareDesigns, diffDesigns, landingBlockOf, otherPacksOf, summarizeChanges } from '../io/compare.ts'
 import type { Landing } from '../io/compare.ts'
-import { addTeamHook, endTeamShare, fetchTeamHead, fetchTeamShare, fetchTeamVersion, listTeamHooks, removeTeamHook, sendTeamShare, testTeamHook, whyNot } from '../io/share.ts'
+import { addTeamHook, endTeamShare, fetchTeamHead, fetchTeamShare, fetchTeamVersion, listTeamHooks, removeTeamHook, sendTeamShare, testTeamHook, shareRefusalReason } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
 import { isBag as isRecord } from '../model/guards.ts'
@@ -174,7 +174,7 @@ export async function publishTeamUpdate(
     }
     say(
       { ...what.team, publishing: false, summary },
-      made.reason === 'word' ? 'Your sign-in is too old for a team link. Sign in again, then try once more.' : whyNot(made.reason, 'publish'),
+      made.reason === 'word' ? 'Your sign-in is too old for a team link. Sign in again, then try once more.' : shareRefusalReason(made.reason, 'publish'),
     )
   } catch {
     // Nothing leaves the sheet hanging busy, whatever went wrong on the way: the publish is stood down, and the way back is said.
@@ -197,7 +197,7 @@ export async function reloadLatestTeam(what: { id: string; team: TeamPublish }, 
   }
   const fetched = await fetchTeamShare(what.id, token)
   if (!fetched.ok) {
-    say({ ...what.team }, whyNot(fetched.reason, 'open'))
+    say({ ...what.team }, shareRefusalReason(fetched.reason, 'open'))
     return
   }
   const record = teamLinkRecordOf(what.id, storage)
@@ -243,7 +243,7 @@ export async function loadTeamHooks(id: string, say: HooksSaid): Promise<void> {
   say(
     heard.ok
       ? { list: heard.value, adding: false, url: '', trouble: null }
-      : { list: [], adding: false, url: '', trouble: whyNot(heard.reason, 'publish') },
+      : { list: [], adding: false, url: '', trouble: shareRefusalReason(heard.reason, 'publish') },
   )
 }
 
@@ -265,7 +265,7 @@ export async function addChannel(what: { id: string; hooks: TeamHooks }, say: Ho
     say({ list: [...what.hooks.list, made.value], adding: false, url: '', trouble: null })
     return
   }
-  say({ ...what.hooks, adding: false, trouble: made.reason === 'word' ? NOT_A_WEBHOOKS : whyNot(made.reason, 'publish') })
+  say({ ...what.hooks, adding: false, trouble: made.reason === 'word' ? NOT_A_WEBHOOKS : shareRefusalReason(made.reason, 'publish') })
 }
 
 /** Sends the test message to one channel, so its url can be tried without a publish. */
@@ -276,7 +276,7 @@ export async function testChannel(what: { id: string; n: number; hooks: TeamHook
     return
   }
   const back = await testTeamHook(what.id, what.n, token)
-  say(back.ok ? { ...what.hooks, trouble: null } : { ...what.hooks, trouble: whyNot(back.reason, 'publish') })
+  say(back.ok ? { ...what.hooks, trouble: null } : { ...what.hooks, trouble: shareRefusalReason(back.reason, 'publish') })
 }
 
 /** Takes one channel away, and brings the list back to what the service keeps now. */
@@ -288,11 +288,11 @@ export async function removeChannel(what: { id: string; n: number; hooks: TeamHo
   }
   const gone = await removeTeamHook(what.id, what.n, token)
   if (!gone.ok) {
-    say({ ...what.hooks, trouble: whyNot(gone.reason, 'publish') })
+    say({ ...what.hooks, trouble: shareRefusalReason(gone.reason, 'publish') })
     return
   }
   const heard = await listTeamHooks(what.id, token)
-  say(heard.ok ? { ...what.hooks, list: heard.value, trouble: null } : { ...what.hooks, trouble: whyNot(heard.reason, 'publish') })
+  say(heard.ok ? { ...what.hooks, list: heard.value, trouble: null } : { ...what.hooks, trouble: shareRefusalReason(heard.reason, 'publish') })
 }
 
 /** The URL Copy link puts on the clipboard for the active mode, or null when that mode has no link yet. */
@@ -325,7 +325,7 @@ export async function stopActiveShare(
       apply((sheet) => ({
         ...sheet,
         doing: 'nothing',
-        trouble: ended.reason === 'word' ? 'Your sign-in is too old for a team link. Sign in again, then try once more.' : whyNot(ended.reason, 'stop'),
+        trouble: ended.reason === 'word' ? 'Your sign-in is too old for a team link. Sign in again, then try once more.' : shareRefusalReason(ended.reason, 'stop'),
       }))
       return
     }
@@ -337,7 +337,7 @@ export async function stopActiveShare(
   apply((sheet) => ({ ...sheet, doing: 'ending', stopping: false, trouble: null }))
   const ended = await useDiagrams.getState().stopSharing()
   apply((sheet) =>
-    ended.ok ? { ...sheet, doing: 'nothing', link: null, copying: 'idle' } : { ...sheet, doing: 'nothing', trouble: whyNot(ended.reason, 'stop') },
+    ended.ok ? { ...sheet, doing: 'nothing', link: null, copying: 'idle' } : { ...sheet, doing: 'nothing', trouble: shareRefusalReason(ended.reason, 'stop') },
   )
 }
 

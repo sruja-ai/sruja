@@ -1,5 +1,6 @@
 import { Ungroup } from 'lucide-react'
 import { descendants, isGroup } from '../model/groups.ts'
+import { requestRemoval } from '../canvas/remove.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
@@ -27,7 +28,8 @@ function RemoveSheet({ request }: { request: Request }) {
   }
   const removeBlocks = () => {
     close()
-    useDiagram.getState().removeWithContents(request.nodes, request.edges)
+    // Through the one funnel: a block with an inside among the contents is asked about, with the count.
+    requestRemoval(request.nodes, request.edges, { withContents: true })
   }
 
   const one = inside.size === 1

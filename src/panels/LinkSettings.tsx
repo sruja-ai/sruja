@@ -1,6 +1,6 @@
 import { Check, Copy } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { fetchTeamShare, linkTo, whyNot, endOwnedShare, endTeamShare } from '../io/share.ts'
+import { fetchTeamShare, linkTo, shareRefusalReason, endOwnedShare, endTeamShare } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { copyText } from '../io/systemClipboard.ts'
 import { forgetShareOfShare } from '../io/shareRecords.ts'
@@ -109,7 +109,7 @@ export function LinkSettings({ row, onClose }: { row: LinkSettingsRow; onClose: 
         const heard = await fetchTeamShare(row.id, token)
         if (!live) return
         if (heard.ok) setInfo(heard.value)
-        else setTrouble(whyNot(heard.reason, 'open'))
+        else setTrouble(shareRefusalReason(heard.reason, 'open'))
         if (heard.ok && record === null) setTitle(heard.value.title || row.title)
       })()
       if (record !== null) void loadTeamHooks(row.id, (loaded) => live && setHooks(loaded))
@@ -145,7 +145,7 @@ export function LinkSettings({ row, onClose }: { row: LinkSettingsRow; onClose: 
       const ended = await endTeamShare(row.id, token)
       if (!ended.ok) {
         setEnding(false)
-        setTrouble(whyNot(ended.reason, 'stop'))
+        setTrouble(shareRefusalReason(ended.reason, 'stop'))
         return
       }
       forgetOrigin(useDiagrams.getState().id)
@@ -161,7 +161,7 @@ export function LinkSettings({ row, onClose }: { row: LinkSettingsRow; onClose: 
     const ended = isTeam ? await endTeamShare(row.id, token) : await endOwnedShare(row.id, token)
     if (!ended.ok) {
       setEnding(false)
-      setTrouble(whyNot(ended.reason, 'stop'))
+      setTrouble(shareRefusalReason(ended.reason, 'stop'))
       return
     }
     // The note this browser kept of the link goes too, so neither the line under the name nor the

@@ -7,10 +7,10 @@ beforeEach(() => {
 
 const now = () => useUi.getState()
 
-describe('a diagram being started', () => {
-  it('is remembered from the block or blocks it is started for, until it has a name', () => {
-    now().setDetail({ kind: 'start', block: 'svc1' })
-    expect(now().detail).toEqual({ kind: 'start', block: 'svc1' })
+describe('a diagram blocks are moved to', () => {
+  it('is remembered from the blocks it is started for, until it has a name', () => {
+    now().setDetail({ kind: 'move', blocks: ['svc1'] })
+    expect(now().detail).toEqual({ kind: 'move', blocks: ['svc1'] })
 
     now().setDetail({ kind: 'move', blocks: ['svc1', 'db1'] })
     expect(now().detail).toEqual({ kind: 'move', blocks: ['svc1', 'db1'] })
@@ -40,6 +40,21 @@ describe('the panel state', () => {
 
     now().setSelected('nodes', 'svc1', false)
     expect(now().selected).toEqual({ nodes: [], edges: [] })
+    expect(now().tab).toBe('review')
+  })
+
+  // Drawing and reviewing are separate concerns over one drawing: going from one to the other puts
+  // nothing of the drawing or of what was picked away (the diagramming review, P1.1).
+  it('opening the review, and putting it away again, keeps what was picked', () => {
+    now().setSelected('nodes', 'svc1', true)
+    useUi.setState({ selected: { nodes: [], edges: ['e1'] } })
+
+    now().showReview()
+    expect(now().selected).toEqual({ nodes: [], edges: ['e1'] })
+    expect(now().tab).toBe('review')
+
+    now().togglePanel()
+    expect(now().selected).toEqual({ nodes: [], edges: ['e1'] })
     expect(now().tab).toBe('review')
   })
 
@@ -127,6 +142,16 @@ describe('the panel state', () => {
 
     now().setPaletteNamesByHand(false)
     expect(now().paletteNamesByHand).toBe(false)
+  })
+
+  it('starts with the map following the window, and holds the whole map asked for in a window that keeps it a rail', () => {
+    expect(now().mapByHand).toBe(false)
+
+    now().setMapByHand(true)
+    expect(now().mapByHand).toBe(true)
+
+    now().setMapByHand(false)
+    expect(now().mapByHand).toBe(false)
   })
 
   it('remembers the blocks used lately, most recent first, and only a handful of them', () => {

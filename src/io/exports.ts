@@ -123,7 +123,9 @@ function mermaidText(text: string): string {
 /* ---------------------------------------------------------------------------------------------- */
 
 /** The diagram as an SVG picture, drawn the way the canvas shows it. */
-export function svgOf(model: Model, packs: readonly PackManifest[], options: ExportOptions, colours: ExportColours): string {
+export function svgOf(model: Model, packs: readonly PackManifest[], options: ExportOptions, colours: ExportColours, insides?: ReadonlySet<string>): string {
+  // Where the marks of a diagram's insides are drawn from: the caller knows the tree; a kept opens field says so too.
+  const opensOf = (block: ModelNode): boolean => block.opens !== undefined || insides?.has(block.id) === true
   const drawn = boundsOf(model.nodes.map((node) => rectOf(model, node.id)))
   // The key to the picture, when it is asked for, goes under the diagram. It is counted in the picture's height, and in its width.
   const legend = options.legend && drawn ? legendOf(model, packs) : null
@@ -171,13 +173,13 @@ export function svgOf(model: Model, packs: readonly PackManifest[], options: Exp
   }
   for (const thing of model.nodes) {
     const kind = kindOf(thing)
-    if (kind === 'block') parts.push(blockSvg(model, packs, thing, colours, ring))
+    if (kind === 'block') parts.push(blockSvg(model, packs, thing, colours, ring, insides))
     // A note is drawn over what it may sit on, as a note about it, so it comes after the blocks.
     else if (kind === 'note') parts.push(noteSvg(model, thing, paletteEntry(packs, thing.type)?.colour ?? colours.link, colours))
   }
   // Last of all, the marks of the groups that open another diagram, so that a block near the corner cannot hide them.
   for (const group of model.nodes.filter(isGroup)) {
-    if (group.opens !== undefined) {
+    if (opensOf(group)) {
       const { x, y, w } = rectOf(model, group.id)
       parts.push(opensMark(x + w - 1, y + 1, colours, ring))
     }
@@ -352,7 +354,7 @@ function wordsSvg(words: string, lines: readonly string[], whole: boolean, at: R
   return `${open}${whole ? '' : `<title>${escape(words)}</title>`}${set}</text>`
 }
 
-function blockSvg(model: Model, packs: readonly PackManifest[], block: ModelNode, colours: ExportColours, ring: string): string {
+function blockSvg(model: Model, packs: readonly PackManifest[], block: ModelNode, colours: ExportColours, ring: string, insides?: ReadonlySet<string>): string {
   const { x, y, w, h } = rectOf(model, block.id)
   const entry = paletteEntry(packs, block.type)
   // A type no active pack defines is drawn plain and grey, as it is on the canvas.
@@ -372,7 +374,7 @@ function blockSvg(model: Model, packs: readonly PackManifest[], block: ModelNode
     // The words are centred in the block, each line where the canvas puts it.
     columned(lines, y + (tall - wordsHeight(lines)) / 2, x + 54, colours),
     // The mark of another diagram sits on the bottom corner, half outside the block, so it takes no room from the words.
-    block.opens !== undefined ? opensMark(x + w - 1, y + tall - 1, colours, ring) : '',
+    block.opens !== undefined || insides?.has(block.id) === true ? opensMark(x + w - 1, y + tall - 1, colours, ring) : '',
     '</g>',
   ]
     .filter(Boolean)

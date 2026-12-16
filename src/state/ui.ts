@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { Point } from '../model/ops.ts'
 import type { Step } from '../model/types.ts'
 import type { Policy } from '../io/policy.ts'
+import type { MigrationReport } from '../io/migrate.ts'
 
 type Tab = 'review' | 'properties' | 'challenge' | 'flows'
 /** How the app looks. "system" follows the setting of the computer. */
@@ -63,7 +64,13 @@ export type RecordingContext = {
 export type Presentation = { flowId: string; index: number; away: Away | null; stayed?: number }
 
 /** A diagram being started from a block, or blocks being moved to one, waiting for a name. */
-export type DetailRequest = { kind: 'start'; block: string } | { kind: 'move'; blocks: string[] }
+export type DetailRequest = { kind: 'move'; blocks: string[] }
+
+/** The deletion the dialog asks about: blocks with their insides, one diagram with what is beneath it, or a whole system. */
+export type DeleteRequest =
+  | { kind: 'blocks'; blocks: { id: string; name: string }[]; edges: string[]; withContents?: boolean; diagrams: number }
+  | { kind: 'diagram'; diagramId: string; name: string; diagrams: number }
+  | { kind: 'system'; systemId: string; name: string; diagrams: number }
 
 /** What a badge on the canvas is on: a block, or a connection. */
 export type BadgeTarget = { node: string } | { edge: string }
@@ -78,6 +85,9 @@ export type BadgeHover = { target: string; anchor: Element }
  * away is not shown again when the review comes back.
  */
 export type ReviewFocus = { target: string; keys: readonly string[]; byKeys: boolean; at: number }
+
+/** What the review looks at: the diagram on screen, or the whole system it belongs to. */
+export type ReviewScope = 'diagram' | 'system'
 
 export type Toast = {
   id: number
@@ -118,6 +128,8 @@ export type UiState = {
   tourOffered: boolean
   /** Diagrams of a system opened in this browser, so the map can mark those not yet seen. */
   seenDiagrams: string[]
+  /** Which diagram ids each system's map holds folded away, kept from one visit to the next. */
+  mapFolded: Record<string, string[]>
   panelOpen: boolean
   /** What was open before both side panels were hidden, so the same ones come back. */
   panelsBeforeHide: { paletteOpen: boolean; panelOpen: boolean } | null
@@ -143,6 +155,16 @@ export type UiState = {
    * alone: the next starts with the panel following the window again.
    */
   paletteNamesByHand: boolean
+  /**
+   * The person asked for the whole map in a window that keeps the left panel a rail of the way down. For this visit alone:
+   * the next starts with the panel following the window again.
+   */
+  mapByHand: boolean
+  /**
+   * The person folded the blocks panel to its rail in a window too narrow for two panels, where the rail is for the visit
+   * alone: the next visit, and a wider window, are with the names again.
+   */
+  paletteNarrowRail: boolean
   /** Block types used lately, most recent first. */
   recent: string[]
   quickAdd: QuickAdd | null
@@ -156,6 +178,12 @@ export type UiState = {
   tidying: boolean
   /** Whether the sheet for describing a system in words is open. */
   describing: boolean
+  /** The diagram the visitor is choosing a new place for, by its id. Nothing when no such choosing is on. */
+  movingInto: { childId: string } | null
+  /** The system the open choosing has picked, by its id. Nothing until a system is picked, and nothing again when another choosing begins. */
+  movingIntoPicked: string | null
+  /** The report a migration left to be shown once, with the moment it happened. Nothing once it is shown and dismissed. */
+  migrationReport: { at: number; report: MigrationReport } | null
   /** Whether the sheet for the block types the drawing defines is open. */
   customBlocks: boolean
   /** Whether the sheet that shows a scenario as a sequence is open, for the flow open in the Flows tab. */
@@ -192,6 +220,8 @@ export type UiState = {
   layerFocus: string | null
   /** Groups about to be removed that have blocks inside them. They wait here until the person says whether those blocks go too. */
   removing: { nodes: string[]; edges: string[] } | null
+  /** The deletion waiting to be asked about: the dialog reads it and answers to the store. */
+  deleting: DeleteRequest | null
   /** Blocks a change has just moved. The canvas brings them into view when any of them is off screen. */
   showRequest: readonly string[] | null
   /** A block chosen from search or "Appears in", waiting for the canvas to draw it and bring it into view. */
@@ -230,6 +260,8 @@ export type UiState = {
   viewFollows: boolean
   /** The questions in the review whose list of blocks is open, by their key. Choosing a block opens its properties, so the list is kept for when the review is come back to. */
   reviewOpen: readonly string[]
+  /** What the review looks at: the diagram on screen, or every diagram of the system it belongs to. */
+  reviewScope: ReviewScope
   /** What the review is marking, from a badge pressed on the canvas, while the mark lasts. */
   reviewFocus: ReviewFocus | null
   /** The badge the pointer rests on or the keys hold, for its questions to be listed beside it. */
@@ -267,12 +299,18 @@ export type UiState = {
   setContextMenu: (menu: ContextMenu | null) => void
   setSaved: (saved: SavedState) => void
   togglePaletteCompact: () => void
+  /** Folds the blocks panel to its rail for this visit, in a window too narrow for two panels. */
+  togglePaletteNarrowRail: () => void
   /** Chooses the blocks or the system map in the left panel. */
   setPaletteTab: (tab: 'blocks' | 'map') => void
   /** Marks a diagram as having been opened here. */
   markSeen: (id: string) => void
+  /** Remembers which rows of one system's map are folded away, so they are folded next visit too. */
+  setMapFolded: (systemId: string, ids: readonly string[]) => void
   /** Says whether the names of the blocks were asked for in a window that would fold them away. */
   setPaletteNamesByHand: (asked: boolean) => void
+  /** Says whether the whole map was asked for in a window that would keep it a rail. */
+  setMapByHand: (asked: boolean) => void
   /** Notes that a block type was used, so it is offered first next time. */
   noteUsed: (type: string) => void
   setQuickAdd: (request: QuickAdd | null) => void
@@ -280,6 +318,9 @@ export type UiState = {
   setComparing: (open: boolean, mode?: 'diagrams' | 'deployed') => void
   setTidying: (open: boolean) => void
   setDescribing: (open: boolean) => void
+  /** Opens and shuts the choosing of a new place for a diagram. */
+  setMovingInto: (movingInto: { childId: string } | null) => void
+  setMigrationReport: (report: { at: number; report: MigrationReport } | null) => void
   setCustomBlocks: (open: boolean) => void
   setSequencing: (open: boolean) => void
   setChecking: (open: boolean) => void
@@ -303,6 +344,7 @@ export type UiState = {
   setLayersShown: (shown: boolean) => void
   setLayerFocus: (id: string | null) => void
   setRemoving: (request: { nodes: string[]; edges: string[] } | null) => void
+  setDeleting: (request: DeleteRequest | null) => void
   setShowRequest: (ids: readonly string[] | null) => void
   setFocusRequest: (request: { diagramId: string; blockId: string } | null) => void
   setFlow: (id: string | null) => void
@@ -320,6 +362,8 @@ export type UiState = {
   /** Says whether the view goes on showing the whole diagram as the canvas changes size. */
   setViewFollows: (follows: boolean) => void
   setReviewOpen: (keys: readonly string[]) => void
+  /** Chooses what the review looks at. The choice is kept while the questions of the system are followed. */
+  setReviewScope: (scope: ReviewScope) => void
   setReviewFocus: (focus: ReviewFocus | null) => void
   /** Lists the questions of a badge beside it: the pointer has come to rest on it, or the keys have reached it. */
   restOnBadge: (target: string, anchor: Element) => void
@@ -364,8 +408,11 @@ export const useUi = create<UiState>()((set, get) => ({
   tour: null,
   tourOffered: false,
   seenDiagrams: [],
+  mapFolded: {},
   paletteCompact: false,
   paletteNamesByHand: false,
+  mapByHand: false,
+  paletteNarrowRail: false,
   recent: [],
   quickAdd: null,
   exporting: false,
@@ -373,6 +420,9 @@ export const useUi = create<UiState>()((set, get) => ({
   compareMode: 'diagrams',
   tidying: false,
   describing: false,
+  movingInto: null,
+  movingIntoPicked: null,
+  migrationReport: null,
   customBlocks: false,
   sequencing: false,
   checking: false,
@@ -391,6 +441,7 @@ export const useUi = create<UiState>()((set, get) => ({
   layersShown: true,
   layerFocus: null,
   removing: null,
+  deleting: null,
   showRequest: null,
   focusRequest: null,
   flowId: null,
@@ -409,6 +460,7 @@ export const useUi = create<UiState>()((set, get) => ({
   miniMapShown: false,
   viewFollows: true,
   reviewOpen: [],
+  reviewScope: 'diagram',
   reviewFocus: null,
   questionTip: null,
   peekBlock: null,
@@ -459,16 +511,30 @@ export const useUi = create<UiState>()((set, get) => ({
   setContextMenu: (contextMenu) => set({ contextMenu }),
   setSaved: (saved) => set({ saved }),
   togglePaletteCompact: () => set((state) => ({ paletteCompact: !state.paletteCompact })),
+  togglePaletteNarrowRail: () => set((state) => ({ paletteNarrowRail: !state.paletteNarrowRail })),
   setPaletteTab: (paletteTab) => set({ paletteTab }),
   setSearchOpen: (searchOpen) => set((state) => ({ searchOpen: state.presenting ? false : searchOpen })),
   markSeen: (id) => set((state) => (state.seenDiagrams.includes(id) ? state : { seenDiagrams: [...state.seenDiagrams, id] })),
+  // A system with nothing folded away is not named in what is kept at all, so only what folds is held.
+  setMapFolded: (systemId, ids) =>
+    set((state) => {
+      const mapFolded = { ...state.mapFolded }
+      if (ids.length === 0) delete mapFolded[systemId]
+      else mapFolded[systemId] = [...ids]
+      return { mapFolded }
+    }),
   setPaletteNamesByHand: (paletteNamesByHand) => set({ paletteNamesByHand }),
+  setMapByHand: (mapByHand) => set({ mapByHand }),
   noteUsed: (type) => set((state) => ({ recent: [type, ...state.recent.filter((used) => used !== type)].slice(0, RECENT_LIMIT) })),
   setQuickAdd: (quickAdd) => set({ quickAdd }),
   setExporting: (exporting) => set({ exporting }),
   setComparing: (comparing, mode) => set((state) => ({ comparing, compareMode: mode ?? (comparing ? state.compareMode : 'diagrams') })),
   setTidying: (tidying) => set({ tidying }),
   setDescribing: (describing) => set({ describing }),
+  // A new choosing begins with no system picked: the one the choosing before it had picked says
+  // nothing of this one.
+  setMovingInto: (movingInto) => set({ movingInto, movingIntoPicked: null }),
+  setMigrationReport: (migrationReport) => set({ migrationReport }),
   setCustomBlocks: (customBlocks) => set({ customBlocks }),
   setSequencing: (sequencing) => set({ sequencing }),
   setChecking: (checking) => set({ checking }),
@@ -493,6 +559,7 @@ export const useUi = create<UiState>()((set, get) => ({
   setLayersShown: (layersShown) => set({ layersShown }),
   setLayerFocus: (layerFocus) => set({ layerFocus }),
   setRemoving: (removing) => set({ removing }),
+  setDeleting: (deleting) => set({ deleting }),
   setShowRequest: (showRequest) => set({ showRequest }),
   setFocusRequest: (focusRequest) => set({ focusRequest }),
   // Another flow open means no step of the old one is chosen, and nothing is being recorded into it.
@@ -510,6 +577,7 @@ export const useUi = create<UiState>()((set, get) => ({
   setMiniMapShown: (miniMapShown) => set({ miniMapShown }),
   setViewFollows: (viewFollows) => set({ viewFollows }),
   setReviewOpen: (reviewOpen) => set({ reviewOpen: [...reviewOpen] }),
+  setReviewScope: (reviewScope) => set({ reviewScope }),
   setReviewFocus: (reviewFocus) => set({ reviewFocus }),
   restOnBadge: (target, anchor) => set({ questionTip: { target, anchor } }),
   leaveBadge: (target) => set((state) => ({ questionTip: state.questionTip?.target === target ? null : state.questionTip })),

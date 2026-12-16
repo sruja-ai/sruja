@@ -111,16 +111,17 @@ export function bundledExamplesIfReady(): Sample[] | undefined {
  * opens as a new diagram beside it, with the packs it was drawn with switched on for it alone.
  * One from a challenge opens on its Challenge tab; any other opens on the review.
  */
-export async function openExample(sample: Pick<Sample, 'name' | 'model'> & { id?: string; others?: readonly ExampleBundleEntry[] }): Promise<'in place' | 'new'> {
+export async function openExample(sample: Pick<Sample, 'name' | 'model'> & { id?: string; others?: readonly ExampleBundleEntry[] }): Promise<'in place' | 'new' | 'refused'> {
   const diagram = useDiagram.getState()
   const diagrams = useDiagrams.getState()
   const inPlace = diagram.model.nodes.length === 0 && diagram.model.edges.length === 0 && diagrams.name === UNTITLED_DIAGRAM
 
   if (sample.others && sample.others.length > 0) {
-    await diagrams.openBundle(
+    const ok = await diagrams.openBundle(
       [{ id: sample.id ?? 'main', name: sample.name, model: sample.model }, ...sample.others],
       inPlace ? { replaceId: diagrams.id } : undefined,
     )
+    if (!ok) return 'refused'
     useUi.getState().setTab(sample.model.challenge ? 'challenge' : 'review')
     if (!inPlace) useUi.getState().toast('success', `Opened "${sample.name}" as a new diagram.`)
     return inPlace ? 'in place' : 'new'
@@ -137,7 +138,7 @@ export async function openExample(sample: Pick<Sample, 'name' | 'model'> & { id?
     return 'in place'
   }
 
-  await diagrams.importModel(sample.model, sample.name)
+  if (!(await diagrams.importModel(sample.model, sample.name))) return 'refused'
   useUi.getState().setTab(sample.model.challenge ? 'challenge' : 'review')
   useUi.getState().toast('success', `Opened "${sample.name}" as a new diagram.`)
   return 'new'
@@ -150,7 +151,7 @@ export async function openExample(sample: Pick<Sample, 'name' | 'model'> & { id?
  * guessed. The drawing is called what the person named it, or "Described system" when nothing was
  * given: the first line of the outline is one thing of the system, not the system itself.
  */
-export async function openDescribed(outline: string, overrides: readonly string[] = [], name?: string): Promise<'in place' | 'new'> {
+export async function openDescribed(outline: string, overrides: readonly string[] = [], name?: string): Promise<'in place' | 'new' | 'refused'> {
   const built = systemFromOutline(outline, [core], overrides)
   if (!built.ok) throw new Error(built.trouble)
   const tidied = await tidyDiagram(built.model)
@@ -162,7 +163,7 @@ export async function openDescribed(outline: string, overrides: readonly string[
  * blocks of the kinds the words name, its arrows as connections, opened as a described system is.
  * What was confirmed in the sheet is drawn as it was said, where it was said.
  */
-export async function openDescribedMermaid(text: string, overrides: readonly string[] = [], name?: string): Promise<'in place' | 'new'> {
+export async function openDescribedMermaid(text: string, overrides: readonly string[] = [], name?: string): Promise<'in place' | 'new' | 'refused'> {
   const built = systemFromMermaid(text, [core], overrides)
   if (!built.ok) throw new Error(built.trouble)
   const tidied = await tidyDiagram(built.model)
@@ -173,7 +174,7 @@ export async function openDescribedMermaid(text: string, overrides: readonly str
  * Draws a diagram from a deployed infrastructure file (`docker-compose.yml`, Kubernetes YAML/JSON,
  * or `terraform show -json`), laid out tidily and opened in place of an empty diagram or as a new one.
  */
-export async function openDescribedDeployed(text: string, filename = '', name?: string): Promise<'in place' | 'new'> {
+export async function openDescribedDeployed(text: string, filename = '', name?: string): Promise<'in place' | 'new' | 'refused'> {
   await packRegistry.whenLoaded()
   const packs = (await packRegistry.list()).flatMap((entry) => (entry.pack ? [entry.pack] : []))
   const read = readDeployedFile(text, filename, [core, ...packs.filter((p) => p.id !== core.id)])
@@ -181,13 +182,14 @@ export async function openDescribedDeployed(text: string, filename = '', name?: 
   const tidied = await tidyDiagram(read.model)
   const stem = filename.replace(/\.[^.]+$/, '').trim()
   const opened = await openExample({ name: name?.trim() || stem || 'Deployed system', model: tidied })
+  if (opened === 'refused') return 'refused'
   // What the reader left out is said once the drawing is on screen: said earlier, the messages of the diagram gone before would take them.
   for (const warning of read.warnings) useUi.getState().toast('info', warning)
   return opened
 }
 
 /** What came of a link to an example. */
-export type LinkOpened = 'in place' | 'new' | 'not known' | 'kept'
+export type LinkOpened = 'in place' | 'new' | 'not known' | 'kept' | 'refused'
 
 /**
  * Opens the example a link names: one of the app's examples by its id, or a drawing shipped in `examples/` by the name of
@@ -231,6 +233,7 @@ export async function openExampleLink(link: ExampleLink, { asked = false, confir
     return 'kept'
   }
   const where = await openExample(found)
+  if (where === 'refused') return 'refused'
   // The link may name one diagram of the example and one block on it (`&d=`, `&b=`): land there, or at the top with a
   // short message when they are not in the file (spec 19, N.2b).
   if (link.diagram !== undefined && (where === 'in place' || where === 'new')) {

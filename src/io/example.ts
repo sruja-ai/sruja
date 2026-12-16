@@ -111,7 +111,7 @@ export function ordersBundle(packs: readonly PackManifest[]): { id: string; name
           : node,
     ),
     edges: [
-      { id: 'ae1', from: handler, to: writer, props: { call: 'sync', timeoutMs: 250, retries: 0, circuitBreaker: false, interaction: 'calls' } },
+      { id: 'ae1', from: handler, to: writer, props: { call: 'sync', timeoutMs: 250, retries: 0, circuitBreaker: false, interaction: 'call' } },
       { id: 'ae2', from: writer, to: dbStandIn, props: { call: 'sync', timeoutMs: 200, retries: 0, circuitBreaker: false, interaction: 'writes' } },
       { id: 'ae3', from: writer, to: queueStandIn, props: { call: 'async', timeoutMs: null, retries: 0, circuitBreaker: false, interaction: 'sends' } },
     ],

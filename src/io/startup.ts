@@ -2,21 +2,24 @@ import { parseModel } from '../model/validate.ts'
 import type { Model } from '../model/types.ts'
 import { besidesCore, describeLeftOut, packRegistry } from '../packs/registry.ts'
 import type { LeftOut, Registry } from '../packs/registry.ts'
-import { localIdOf, useDiagrams } from '../state/diagrams.ts'
+import { keptSave, localIdOf, localSystemOf, useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { tellOverlapping } from '../state/overlaps.ts'
 import { keptUndo } from '../state/undoKeeper.ts'
 import { useUi } from '../state/ui.ts'
-import { openOf, summariesOf, viewToShow, without } from './diagrams.ts'
+import { stopsTo } from './systems.ts'
+import { landingFor, localRouteIn, searchFor } from './navLink.ts'
+import { newSystem, openOf, summariesOf, viewToShow, removeDiagram } from './diagrams.ts'
 import type { Start } from '../state/diagrams.ts'
 import { packRefsOf, tellLeftOut } from './importExport.ts'
 import { exampleLinkIn, talkAskedIn, withoutExample } from './exampleLink.ts'
 import type { Landing } from './compare.ts'
-import { hereIn, sharedLinkIn } from './share.ts'
+import { linkTargetIn, sharedLinkIn } from './share.ts'
 import { markTipsShown, tipsPutAway, tipsStillOpen } from './tips.ts'
 import { core } from '../packs/core/manifest.ts'
 import { examplesFor, openExample, openExampleLink } from '../state/examples.ts'
-import { adoptEarlierSave, blockCount, loadSaved, newDiagramId, pageStorage, previousSaved, saveSaved, serializeSaved, stashUnreadable, UNTITLED_DIAGRAM } from './storage.ts'
+import { adoptEarlierSave, blockCount, loadSaved, pageStorage, previousSaved, saveSaved, serializeSaved, stashUnreadable } from './storage.ts'
+import { emptyModel } from '../model/defaults.ts'
 import type { Prefs, Saved, StorageLike, Stop, StoredDiagram } from './storage.ts'
 import { UNREADABLE_KEY } from './storage.ts'
 import { presentFromLink } from '../state/playback.ts'
@@ -61,9 +64,28 @@ export async function followPageLinks(address: { hash: string; search: string },
     // Not where nothing was opened: a talk would then start on the person's own diagram.
     const opened = useDiagrams.getState().id !== before
     // A share link may name one diagram of the file and one block on it (`&d=`, `&b=`): land there.
-    const here = hereIn(address.hash)
+    const here = linkTargetIn(address.hash)
     if (opened && here) await landAt(here)
     return { talk: talk && opened, opened }
+  }
+  // The address's own way here: the system and diagram it names, when it does. What it names is
+  // decided once (navLink); the landing stands in the place of the entry the restore wrote, and the
+  // address is left saying exactly where the person has landed.
+  const route = localRouteIn(address.search)
+  if (route !== null) {
+    const landing = landingFor(route, keptSave())
+    if (landing !== null) {
+      const store = useDiagrams.getState()
+      let landed = landing.diagramId === store.id
+      if (!landed) {
+        await store.open(landing.diagramId, { history: 'replace' })
+        landed = useDiagrams.getState().id === landing.diagramId
+      }
+      if (!landed) return { talk: false, opened: false }
+      if (landing.stale) useUi.getState().toast('info', "That diagram isn't in this browser.")
+      takeOutOfAddress(searchFor(address.search, landing.systemId, landing.diagramId), true)
+    }
+    return { talk: false, opened: false }
   }
   const example = exampleLinkIn(address.search)
   if (!example) return { talk: false, opened: false }
@@ -85,14 +107,20 @@ export async function followPageLinks(address: { hash: string; search: string },
  * `here.diagram` is the id in the shared file; opening gave each diagram a new local id (`localIdOf`).
  */
 export async function landAt(here: Landing): Promise<void> {
-  // `d` names the diagram by its id in the shared file; opening gave each a new id (N.2b).
   const id = localIdOf(here.diagram)
   const listing = useDiagrams.getState().listing
   if (!listing.some((one) => one.id === id)) {
+    // `sys` names the system the file said the diagram belongs to; when the named diagram itself
+    // is not in the opened bundle, still take the visitor to that system without adding history.
+    if (here.system !== undefined) {
+      const local = localSystemOf(here.system)
+      const own = keptSave().diagrams.find((one) => one.id === useDiagrams.getState().id)?.systemId
+      if (local !== undefined && local !== own) await useDiagrams.getState().openSystem(local, { history: 'replace' })
+    }
     useUi.getState().toast('info', 'That diagram is not in the link that was opened.')
     return
   }
-  if (id !== useDiagrams.getState().id) await useDiagrams.getState().open(id)
+  if (id !== useDiagrams.getState().id) await useDiagrams.getState().open(id, { history: 'replace' })
   if (here.block) {
     const model = useDiagram.getState().model
     if (model.nodes.some((node) => node.id === here.block)) useUi.getState().select({ nodes: [here.block] })
@@ -126,7 +154,13 @@ export async function welcome(first: boolean, linkOpenedDiagram: boolean, storag
   return true
 }
 
-const fresh = (prefs: Prefs = {}): Startup => ({ id: newDiagramId(), name: UNTITLED_DIAGRAM, viewport: null, listing: [], prefs })
+const fresh = (prefs: Prefs = {}, where: StorageLike = pageStorage()): Startup => {
+  // The store is never empty: a fresh page mints a system of its own, so the first diagram is in one,
+  // and nothing saved later stands outside a system (the change, systems).
+  const made = newSystem({ version: 3, open: null, prefs, diagrams: [], systems: {} }, emptyModel().packs)
+  saveSaved(made.saved, where)
+  return { id: made.diagram.id, name: made.diagram.name, viewport: null, listing: summariesOf(made.saved), prefs }
+}
 
 /**
  * Puts back the diagram that was open last time, with the packs it lists. A diagram that cannot
@@ -141,14 +175,14 @@ export async function restore(storage: StorageLike = pageStorage(), registry: Re
 }
 
 async function restoreSaved(storage: StorageLike, registry: Registry): Promise<Startup> {
-  const { saved, unreadable } = loadSaved(storage)
+  const { saved, unreadable, error } = loadSaved(storage)
 
   if (unreadable) {
     stashUnreadable(unreadable, storage)
-    tell('What was saved could not be read, so you are starting fresh.')
-    return fresh()
+    tell(error ?? 'What was saved could not be read, so you are starting fresh.')
+    return fresh({}, storage)
   }
-  if (!saved) return fresh()
+  if (!saved) return fresh({}, storage)
 
   try {
     let remaining = saved
@@ -156,7 +190,7 @@ async function restoreSaved(storage: StorageLike, registry: Registry): Promise<S
     for (;;) {
       const pick = openOf(remaining)
       // Nothing is left to open: start with an empty diagram, and the preferences as they were.
-      if (!pick) return { ...fresh(saved.prefs), listing: summariesOf(remaining) }
+      if (!pick) return fresh(saved.prefs, storage)
 
       const around = (id: string) => remaining.diagrams.find((diagram) => diagram.id === id)?.model
       const checked = await check(pick, registry, around)
@@ -178,7 +212,7 @@ async function restoreSaved(storage: StorageLike, registry: Registry): Promise<S
         stashUnreadable(serializeSaved(saved), storage)
         copyKept = true
       }
-      remaining = without(remaining, pick.id).saved
+      remaining = removeDiagram(remaining, pick.id).saved
       saveSaved(remaining, storage)
       tell(`The diagram "${pick.name}" no longer holds together, so it was set aside.`, checked.errors[0])
     }
@@ -186,7 +220,7 @@ async function restoreSaved(storage: StorageLike, registry: Registry): Promise<S
     // Whatever went wrong, nothing that was saved is lost by starting fresh over it.
     stashUnreadable(serializeSaved(saved), storage)
     tell('The saved diagram could not be opened, so you are starting fresh.', error instanceof Error ? error.message : undefined)
-    return fresh(saved.prefs)
+    return fresh(saved.prefs, storage)
   }
 }
 
@@ -195,12 +229,10 @@ async function restoreSaved(storage: StorageLike, registry: Registry): Promise<S
  * than as it was when the way back was written. Nothing when none of them is.
  */
 function wayBackTo(saved: Saved, open: string): Stop[] | undefined {
-  const trail = (saved.trail ?? []).flatMap((stop) => {
-    const diagram = saved.diagrams.find((own) => own.id === stop.diagram)
-    // One that is gone is no way back, and neither is the open diagram itself.
-    return diagram && diagram.id !== open ? [{ diagram: diagram.id, name: diagram.name, block: stop.block }] : []
-  })
-  return trail.length === 0 ? undefined : trail
+  // The way is what the tree says now, so a reload arrives with the way the diagrams make, whatever
+  // visits an older save remembered.
+  const stops = stopsTo(open, saved.diagrams)
+  return stops.length === 0 ? undefined : stops
 }
 
 /**

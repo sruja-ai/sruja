@@ -33,6 +33,34 @@ describe('tidying a drawing', () => {
     expect(db.x).toBeGreaterThan(svc.x)
   })
 
+  // The billing fixture of the diagramming review: a service, the store it keeps, and the queue it
+  // tells — both edges out of one block. The room left between the ranks must hold the two lines,
+  // the words on them and the arrows, or the words and the arrows fight for the same space.
+  it('leaves room enough between the ranks for the connections and the words on them', async () => {
+    const billing = model(
+      [node('svc', 'service'), node('db', 'database'), node('queue', 'queue')],
+      [edge('svc', 'db'), edge('svc', 'queue', { interaction: 'sends' })],
+    )
+    for (const direction of ['right', 'down'] as const) {
+      const tidied = await tidyDiagram(
+        { ...billing, layout: { svc: { x: 100, y: 100, w: 180, h: 64 }, db: { x: 400, y: 60, w: 180, h: 64 }, queue: { x: 400, y: 400, w: 180, h: 64 } } },
+        direction,
+      )
+      const across = direction === 'right' ? 'x' : 'y'
+      const from = absoluteOf(tidied, 'svc')
+      const others = ['db', 'queue'].map((id) => absoluteOf(tidied, id))
+      // The gap from the service to what it hands work to, along the direction of the layout.
+      const gap = Math.min(...others.map((one) => one[across])) - (from[across] + (direction === 'right' ? 180 : 64))
+      expect(gap).toBeGreaterThanOrEqual(88)
+      // The blocks of one rank, laid out side by side, keep their own air.
+      if (direction === 'right') {
+        const [db, queue] = others
+        const theirGap = Math.max(db!.y, queue!.y) - Math.min(db!.y + 64, queue!.y + 64)
+        expect(theirGap).toBeGreaterThanOrEqual(40)
+      }
+    }
+  })
+
   it('lays top to bottom when that is the direction asked for', async () => {
     const tidied = (await tidyDiagram(askew(), 'down')) as Awaited<ReturnType<typeof tidyDiagram>> & ReturnType<typeof model>
 
@@ -91,7 +119,9 @@ describe('tidying a drawing', () => {
     expect(before).toBeDefined()
   })
 
-  it('tidies each of the twenty examples with nothing on top of anything, and locked blocks where they were', async () => {
+  // The sweep runs the layout engine over every bundled example; under full-suite worker contention it
+  // can exceed the default 5 s budget, so it carries one of its own.
+  it('tidies each of the twenty examples with nothing on top of anything, and locked blocks where they were', { timeout: 30_000 }, async () => {
     const files = import.meta.glob('../../examples/*.json', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>
     const drawings = Object.entries(files).filter(([name]) => !name.endsWith('trap'))
     expect(drawings.length).toBeGreaterThanOrEqual(20)

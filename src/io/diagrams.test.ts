@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { model, node } from '../testing/fixtures.ts'
+import { model, node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
 import { DEFAULT_VIEWPORT } from './storage.ts'
 import type { Saved, StoredDiagram } from './storage.ts'
-import { duplicated, linkedDiagrams, openOf, reidentified, renamed, storedDiagram, summariesOf, unlinked, uniqueDiagramName, upsert, viewToShow, without } from './diagrams.ts'
+import { duplicateDiagram, insideName, linkedDiagrams, openOf, reidentified, renameDiagram, storedDiagram, summariesOf, systemCopy, systemsCovering, unlinked, uniqueDiagramName, upsertDiagram, viewToShow, removeDiagram, withoutSystem } from './diagrams.ts'
 
-const orders: StoredDiagram = { id: 'd1', name: 'Orders', model: model([node('svc1', 'service')]), viewport: { x: 120, y: -40, zoom: 0.75 }, savedAt: 10 }
-const lake: StoredDiagram = { id: 'd2', name: 'Data lake', model: model([node('db1', 'database')]), viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 20 }
-const empty: Saved = { version: 2, open: null, prefs: {}, diagrams: [] }
-const saved: Saved = { version: 2, open: 'd2', prefs: {}, diagrams: [orders, lake] }
+const orders: StoredDiagram = { id: 'd1', name: 'Orders', model: model([node('svc1', 'service')]), viewport: { x: 120, y: -40, zoom: 0.75 }, savedAt: 10, systemId: '', parent: null }
+const lake: StoredDiagram = { id: 'd2', name: 'Data lake', model: model([node('db1', 'database')]), viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 20, systemId: '', parent: null }
+const empty: Saved = { version: 3, open: null, prefs: {}, diagrams: [], systems: {} }
+const saved: Saved = { version: 3, open: 'd2', prefs: {}, diagrams: [orders, lake], systems: {} }
 
 describe('the diagrams kept in this browser', () => {
   it('sums up what is there for a list', () => {
@@ -25,55 +25,55 @@ describe('the diagrams kept in this browser', () => {
   })
 
   it('adds a diagram at the end, or replaces the one with the same id where it is, and marks it open', () => {
-    const withOrders = upsert(empty, orders)
+    const withOrders = upsertDiagram(empty, orders)
     expect(withOrders.diagrams.map((diagram) => diagram.id)).toEqual(['d1'])
     expect(withOrders.open).toBe('d1')
 
-    const withLake = upsert(withOrders, lake)
+    const withLake = upsertDiagram(withOrders, lake)
     expect(withLake.diagrams.map((diagram) => diagram.id)).toEqual(['d1', 'd2'])
     expect(withLake.open).toBe('d2')
 
     // Saving the first one again does not move it to the end of the list.
-    const moved = upsert(withLake, { ...orders, viewport: { x: 9, y: 9, zoom: 2 } })
+    const moved = upsertDiagram(withLake, { ...orders, viewport: { x: 9, y: 9, zoom: 2 } })
     expect(moved.diagrams.map((diagram) => diagram.id)).toEqual(['d1', 'd2'])
     expect(moved.diagrams[0]?.viewport).toEqual({ x: 9, y: 9, zoom: 2 })
     expect(moved.open).toBe('d1')
   })
 
   it('renames one diagram and no other', () => {
-    const next = renamed(saved, 'd1', 'Orders, v2')
+    const next = renameDiagram(saved, 'd1', 'Orders, v2')
     expect(next.diagrams.map((diagram) => diagram.name)).toEqual(['Orders, v2', 'Data lake'])
-    expect(renamed(saved, 'd1', '  Orders  ').diagrams[0]?.name).toBe('Orders')
+    expect(renameDiagram(saved, 'd1', '  Orders  ').diagrams[0]?.name).toBe('Orders')
   })
 
   it('gives a copy its own id, the next free name, and the same content', () => {
-    const { saved: next, copy } = duplicated(saved, 'd1', 'd3')
+    const { saved: next, copy } = duplicateDiagram(saved, 'd1', 'd3')
 
     expect(copy).toMatchObject({ id: 'd3', name: 'Orders (2)', model: orders.model, viewport: orders.viewport })
     expect(next.diagrams).toHaveLength(3)
     expect(next.open).toBe('d3')
-    expect(duplicated(duplicated(saved, 'd1', 'd3').saved, 'd1', 'd4').copy.name).toBe('Orders (3)')
-    expect(duplicated(saved, 'd1', 'd3').saved.diagrams[0]).toBe(orders)
+    expect(duplicateDiagram(duplicateDiagram(saved, 'd1', 'd3').saved, 'd1', 'd4').copy.name).toBe('Orders (3)')
+    expect(duplicateDiagram(saved, 'd1', 'd3').saved.diagrams[0]).toBe(orders)
   })
 
   it('says which one to open when one goes: the next in the list, or the one before', () => {
-    const goneFirst = without(saved, 'd1')
+    const goneFirst = removeDiagram(saved, 'd1')
     expect(goneFirst.saved.diagrams.map((diagram) => diagram.id)).toEqual(['d2'])
     expect(goneFirst.saved.open).toBe('d2')
 
-    const goneOpen = without(saved, 'd2')
+    const goneOpen = removeDiagram(saved, 'd2')
     expect(goneOpen.openNext?.id).toBe('d1')
 
     // Removing one that is not open changes nothing about what is open.
-    const untouched = without({ ...saved, open: 'd1' }, 'd2')
+    const untouched = removeDiagram({ ...saved, open: 'd1' }, 'd2')
     expect(untouched.saved.open).toBe('d1')
     expect(untouched.openNext).toBeUndefined()
-    expect(without(without(saved, 'd1').saved, 'd2').openNext).toBeUndefined()
+    expect(removeDiagram(removeDiagram(saved, 'd1').saved, 'd2').openNext).toBeUndefined()
   })
 
   it('makes a stored diagram of what is on screen', () => {
     const diagram = storedDiagram(orders.model, null, { id: 'd9', name: 'New' }, 5)
-    expect(diagram).toEqual({ id: 'd9', name: 'New', model: orders.model, viewport: DEFAULT_VIEWPORT, savedAt: 5 })
+    expect(diagram).toEqual({ id: 'd9', name: 'New', model: orders.model, viewport: DEFAULT_VIEWPORT, savedAt: 5, systemId: '', parent: null })
   })
 
   it('has no view to reopen a diagram with until its view has been moved', () => {
@@ -90,14 +90,27 @@ describe('the diagrams kept in this browser', () => {
   })
 })
 
+describe('the systems a bundle carries', () => {
+  it('carries only the systems the diagrams belong to, and not the rest of the browser', () => {
+    const kept = systemsCovering(
+      [{ ...orders, systemId: 's1', parent: null }],
+      [
+        systemRecord('s1', 'Orders system', 'd1'),
+        systemRecord('s2', 'Chat system', 'zz'),
+      ],
+    )
+    expect(kept.map((system) => system.id)).toEqual(['s1'])
+  })
+})
+
 describe('diagrams that open one another', () => {
-  // The lake has a block that opens the detail; the detail has a stand-in that opens the lake.
+  // The detail is the inside of the lake's block; the detail keeps a stand-in that opens the lake.
   const withLinks: Saved = {
     ...saved,
     diagrams: [
       { ...orders, model: model([{ ...node('svc1', 'service'), opens: 'd2' }]) },
-      { ...lake, model: model([{ ...node('ext1', 'externalSystem'), opens: 'd1' }, node('svc9', 'service')]) },
-      { id: 'd3', name: 'Unrelated', model: model([node('svc3', 'service')]), viewport: DEFAULT_VIEWPORT, savedAt: 30 },
+      { ...lake, model: model([{ ...node('ext1', 'externalSystem'), opens: 'd1' }, node('svc9', 'service')]), systemId: 's', parent: { diagramId: 'd1', blockId: 'svc1' } },
+      { id: 'd3', name: 'Unrelated', model: model([node('svc3', 'service')]), viewport: DEFAULT_VIEWPORT, savedAt: 30, systemId: '', parent: null },
     ],
   }
 
@@ -200,14 +213,62 @@ describe('diagrams that open one another', () => {
       },
       viewport: DEFAULT_VIEWPORT,
       savedAt: 10,
+      systemId: '',
+      parent: null,
     }
 
-    const afterDelete = unlinked({ version: 2, open: 'd1', prefs: {}, diagrams: [parent] }, 'd2')
+    const afterDelete = unlinked({ version: 3, open: 'd1', prefs: {}, diagrams: [parent], systems: {} }, 'd2')
     expect(afterDelete.lost).toBe(0)
     expect(afterDelete.saved.diagrams[0]?.model.flows?.[0]?.steps[0]).toEqual({
       id: 's1',
       type: 'message',
       caption: 'In child',
     })
+  })
+})
+
+describe('the phase 3 moves', () => {
+  // One system, "Payments", with a root and a two-deep subtree; another, "Chat", with a root alone.
+  const payments = systemRecord('s1', 'Payments', 'r1')
+  const chat = systemRecord('s2', 'Chat', 'r2')
+  const root = stored('r1', 'Payments overview', [node('api', 'service')], { systemId: 's1' })
+  const child = stored('c1', 'Payment API, inside', [node('auth', 'service')], { systemId: 's1', parent: { diagramId: 'r1', blockId: 'api' } })
+  const grandchild = stored('c2', 'Authorization, inside', [node('scan', 'service')], { systemId: 's1', parent: { diagramId: 'c1', blockId: 'auth' } })
+  const chatRoot = stored('r2', 'Chat overview', [node('bot', 'service')], { systemId: 's2' })
+  const tree = savedWith([root, child, grandchild, chatRoot], { systems: { s1: payments, s2: chat } })
+
+  it('names a child after its block', () => {
+    expect(insideName('Payment API')).toBe('Payment API, inside')
+    expect(insideName('  Ledger  ')).toBe('Ledger, inside')
+    expect(insideName('')).toBe('Untitled block, inside')
+  })
+
+  it('takes a whole system away, and no other', () => {
+    const gone = withoutSystem(tree, 's1')
+    expect(gone).not.toBeNull()
+    expect(gone!.removed.map((diagram) => diagram.id)).toEqual(['r1', 'c1', 'c2'])
+    expect(gone!.system).toEqual(payments)
+    expect(gone!.saved.diagrams.map((diagram) => diagram.id)).toEqual(['r2'])
+    expect(gone!.saved.systems).toEqual({ s2: chat })
+    expect(tree.diagrams.map((diagram) => diagram.id)).toEqual(['r1', 'c1', 'c2', 'r2'])
+    expect(withoutSystem(tree, 'nope')).toBeNull()
+  })
+
+  it('copies a whole system under new ids', () => {
+    const made = systemCopy(tree, 's1')
+    expect(made).not.toBeNull()
+    expect(made!.system.name).toBe('Payments (2)')
+    expect(made!.system.rootDiagramId).not.toBe('r1')
+    expect(made!.diagrams.map((diagram) => diagram.name)).toEqual(['Payments (2) overview', 'Payment API, inside', 'Authorization, inside'])
+    const ids = new Set(made!.diagrams.map((diagram) => diagram.id))
+    expect(ids.has('r1')).toBe(false)
+    expect(ids.has('c1')).toBe(false)
+    const copyRoot = made!.diagrams[0]!
+    const copyChild = made!.diagrams[1]!
+    expect(copyChild.systemId).toBe(made!.system.id)
+    expect(copyChild.parent).toEqual({ diagramId: copyRoot.id, blockId: 'api' })
+    // The tree it came from stands exactly as it was.
+    expect(tree.diagrams.map((diagram) => diagram.id)).toEqual(['r1', 'c1', 'c2', 'r2'])
+    expect(systemCopy(tree, 'nope')).toBeNull()
   })
 })

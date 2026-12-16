@@ -1,0 +1,398 @@
+/* What the canvas says while something is on show: the questions of a badge, a step of a flow, recording, the way into a presentation, and picking a connection. */
+
+/* ---------- The questions of a badge ---------- */
+
+/* What a badge counts, said: beside it while the pointer rests on it or the keys hold it. It is drawn over everything on the
+   canvas, at the size it is read at whatever the zoom, and it takes no pointer: the badge above it takes the press. Out of
+   sight until the canvas has set it in its place (QuestionTip.tsx), so that it is never seen where the page first put it. */
+.question-tip {
+  position: absolute;
+  z-index: var(--z-tooltip);
+  visibility: hidden;
+  pointer-events: none;
+  width: max-content;
+  max-width: min(320px, calc(100% - 2 * var(--space-8)));
+  padding: var(--space-8) 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--raised);
+  box-shadow: var(--shadow-m);
+  font-size: var(--text-s);
+  line-height: var(--leading-body);
+  color: var(--ink-700);
+}
+
+/* How many there are, as the badge says it. */
+.question-tip__head {
+  margin: 0;
+  padding: 0 var(--space-10) var(--space-6);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-500);
+}
+
+.question-tip__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* One question: how serious it is, as a word in its colour, and then what is asked. */
+.question-tip__item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  padding: var(--space-4) var(--space-10);
+}
+
+.question-tip__severity {
+  flex: none;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.question-tip__item.is-high .question-tip__severity {
+  color: var(--high);
+}
+
+.question-tip__item.is-warn .question-tip__severity {
+  color: var(--warn);
+}
+
+.question-tip__item.is-info .question-tip__severity {
+  color: var(--info);
+}
+
+.question-tip__question {
+  color: var(--ink-900);
+}
+
+/* What is not named. */
+.question-tip__more {
+  margin: 0;
+  padding: var(--space-6) var(--space-10) 0;
+  color: var(--ink-500);
+}
+
+/* One frame around several selected blocks. */
+.selection-frame {
+  position: absolute;
+  z-index: 5;
+  border: 1px dashed color-mix(in srgb, var(--accent) 70%, transparent);
+  border-radius: var(--radius-m);
+  pointer-events: none;
+}
+
+/* ---------- A step of a flow on show ---------- */
+
+/* What the step lights is outlined. Everything else is dimmed. */
+.react-flow__node.is-lit .block,
+.react-flow__node.is-lit .group {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* A block the step shows as out of action: greyed, with a cross at its corner. The cross is drawn
+   on the node rather than on the block, so the greying leaves its colour alone. */
+.react-flow__node.is-down .block,
+.react-flow__node.is-down .group {
+  filter: grayscale(1);
+  opacity: 0.72;
+}
+
+.react-flow__node.is-down::before {
+  content: '✕';
+  position: absolute;
+  top: -9px;
+  right: -9px;
+  z-index: 2;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--high);
+  color: var(--on-high);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-none);
+  pointer-events: none;
+}
+
+/* The connections a step travels along are drawn in the accent colour, over the dimmed rest. */
+.react-flow__edge.is-travelling .react-flow__edge-path {
+  stroke: var(--accent);
+  stroke-width: calc(var(--link-width) + 1px);
+}
+
+/* The dot a step sends along a connection: filled on the way out, hollow on the way back. */
+.link__dot {
+  fill: var(--accent);
+  stroke: var(--panel);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+.link__dot--back {
+  fill: var(--panel);
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+
+/* The clock that fills while a step times out, the break a breaker opens, and the word that says a step tries again. All
+    hang beside the words on the connection, which are the middle of the line. */
+.link__clock circle {
+  fill: var(--panel);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+
+.link__clock-hand {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.link__clock-fill {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  animation: clock-fills 1.6s linear both;
+}
+
+@keyframes clock-fills {
+  from {
+    stroke-dasharray: 0 60;
+  }
+  to {
+    stroke-dasharray: 15 45;
+  }
+}
+
+.link__break path {
+  stroke: var(--warn);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.link__again text {
+  font-size: 10px;
+  font-weight: var(--weight-semibold);
+  fill: var(--accent);
+  paint-order: stroke;
+  stroke: var(--panel);
+  stroke-width: 3;
+}
+
+/* ---------- Recording: what a click on the canvas does ---------- */
+
+.canvas--recording .react-flow__pane,
+.canvas--recording .react-flow__node {
+  cursor: crosshair;
+}
+
+.canvas-banner {
+  position: absolute;
+  top: var(--space-16);
+  left: 50%;
+  translate: -50% 0;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  max-width: calc(100% - var(--space-32));
+  padding: var(--space-8) var(--space-8) var(--space-8) var(--space-14);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+  box-shadow: var(--shadow-m);
+  font-size: var(--text-l);
+  color: var(--ink-700);
+}
+
+.canvas-banner strong {
+  color: var(--ink-900);
+}
+
+.canvas-banner__dot {
+  flex: none;
+  width: var(--space-8);
+  height: var(--space-8);
+  border-radius: 50%;
+  background: var(--high);
+  animation: record-blink 1.4s ease-in-out infinite;
+}
+
+@keyframes record-blink {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+.canvas-banner .button {
+  flex: none;
+  border-radius: var(--radius-pill);
+}
+
+/* ---------- The way into a presentation: one button whenever a scenario can be played ---------- */
+
+.canvas-play {
+  position: absolute;
+  top: var(--space-16);
+  left: 50%;
+  translate: -50% 0;
+  z-index: 8;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  max-width: calc(100% - var(--space-32));
+  height: var(--space-40);
+  padding: 0 var(--space-10) 0 var(--space-8);
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  box-shadow: var(--shadow-m);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    translate var(--dur-fast) var(--ease);
+}
+
+.canvas-play:hover {
+  background: var(--accent-strong);
+  translate: -50% calc(var(--space-2) * -1);
+}
+
+.canvas-play svg {
+  flex: none;
+  margin-left: var(--space-4);
+}
+
+.canvas-play span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-play__count {
+  flex: none;
+  padding: 1px var(--space-8);
+  border-radius: var(--radius-pill);
+  /* The pill's strong shade, which stands away from the words on it in every theme. The words' own colour stood towards them:
+     at 24% it left this count at 3.0:1 in the light theme, where 4.5 is the least. */
+  background: color-mix(in srgb, var(--accent-strong) 24%, transparent);
+  font-size: var(--text-s);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* A reader who has asked for less motion sees the connection lit instead of a dot travelling along it. The marks that
+      hang beside the words stay: they say their meaning without anything moving. The filling clock does not fill. */
+  .link__dot {
+    display: none;
+  }
+
+  .link__clock-fill {
+    animation: none;
+  }
+
+  .canvas-banner__dot {
+    animation: none;
+  }
+
+  .canvas-play {
+    transition: none;
+  }
+
+  .canvas-play:hover {
+    translate: -50% 0;
+  }
+}
+
+/* ---------- Picking a connection, and the box tool ---------- */
+
+/* A wide, invisible line over each connection, so a pointer can pick it without landing exactly on a hairline. */
+/* Its width is set by the component, in canvas units, to keep the same width on screen at any zoom. */
+.link__hit {
+  fill: none;
+  stroke: transparent;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+.canvas--box .react-flow__pane {
+  cursor: crosshair;
+}
+
+/* While an audience is watching, a scenario is being recorded, or the canvas is in view-friendly mode, the dot a link is
+   drawn from is not shown. It is kept where it is, only unseen: connections are drawn from one such dot to another. */
+.canvas--presenting .block__connect,
+.canvas--recording .block__connect,
+.canvas--viewing .block__connect {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The room round the badge of a connection, for a finger. It is drawn only where a finger is the pointer, and is never
+   painted: the group it is in is filled with the colour of its questions. */
+.link__badge-hit {
+  display: none;
+  fill: none;
+}
+
+/* ---------- Touch ---------- */
+
+/* Where a finger is the pointer, a target under 44 points on a side is hard to hit. What is drawn on the canvas is drawn at
+   its zoom, so there a target is 44 on the screen divided by it: the canvas tells the styles its zoom as a number. Nothing of
+   this asks about the width of the window, and nothing of it is seen: each target is a room round what is. */
+@media (pointer: coarse) {
+  /* The way into a talk. */
+  .canvas-play {
+    min-height: var(--space-44);
+  }
+
+  /* The count of a block's questions, and the mark that a block or a group opens another diagram. */
+  .block__badge::before,
+  .opens-marker::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: calc(44px / var(--zoom, 1));
+    height: calc(44px / var(--zoom, 1));
+    translate: -50% -50%;
+  }
+
+  .opens-marker {
+    position: relative;
+  }
+
+  .link__badge-hit {
+    display: inline;
+  }
+
+  /* The dot a link is drawn from is on show all the time while the diagram is drawn in, since nothing rests on a block to
+     show it, and it is a target as the badges are. */
+  .canvas:not(.canvas--viewing, .canvas--presenting, .canvas--recording) .block__connect {
+    opacity: 1;
+  }
+
+  .block__connect::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: calc(44px / var(--zoom, 1));
+    height: calc(44px / var(--zoom, 1));
+    translate: -50% -50%;
+  }
+}

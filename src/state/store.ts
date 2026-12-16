@@ -21,7 +21,7 @@ import type { Align, Order, Spread } from '../model/arrange.ts'
 import { moveBlocks, resizeBlock, updateBlocks, updateConnections } from '../model/ops.ts'
 import type { BlockPatch, EdgePatch, Move, Point, Size } from '../model/ops.ts'
 import type { Finding } from '../rules/types.ts'
-import { askedKey, mergeFindings, runRules } from '../rules/engine.ts'
+import { questionKey, mergeFindings, runRules } from '../rules/engine.ts'
 import { findingKey } from '../rules/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { besidesCore, packRegistry, packsOfModel } from '../packs/registry.ts'
@@ -114,16 +114,22 @@ export type DiagramState = {
   moveStep: (flowId: string, stepId: string, by: -1 | 1) => void
   /** What is named, ready to be put somewhere else. Reads the diagram and changes nothing. */
   copy: (nodeIds: readonly string[]) => Clipboard
-  /** Puts what was copied back with new ids and selects nothing itself. One undo step. */
-  paste: (clipboard: Clipboard, at?: Point) => Pasted
+  /** Puts what was copied back with new ids and selects nothing itself. One undo step. With `keepIds`, a cut's ids come back as they were. */
+  paste: (clipboard: Clipboard, at?: Point, keepIds?: boolean) => Pasted
   /** Copies the blocks named and pastes them straight back, a little to the side. One undo step. */
   duplicate: (nodeIds: readonly string[], at?: Point) => Pasted
   /** Switches a pack on or off. A pack is part of the diagram, so this is a change like any other: saved with it, and undoable. */
   setPackActive: (id: string, on: boolean) => Promise<PackChange>
   /** Swaps in another diagram, for example one that was uploaded. The old one stays undoable. */
   replace: (model: Model) => Promise<void>
+  /** Ensures packs listed by `model` are loaded before replacing the open diagram. */
+  prepare: (model: Model) => Promise<void>
+  /** Replaces the open diagram synchronously once its packs are ready. */
+  openReady: (model: Model, kept?: History) => void
   /** Puts a diagram on screen as if it had always been there, with only the steps given to undo: the ones kept for it from an earlier visit in this tab. */
   open: (model: Model, kept?: History) => Promise<void>
+  /** Puts a model on screen as part of a structural step: no history entry of its own, so the step is the one undo of the whole change. */
+  assume: (model: Model) => void
   /** Lines blocks up, or spaces them out evenly. Locked blocks stay where they are. */
   alignBlocks: (ids: readonly string[], how: Align) => void
   distributeBlocks: (ids: readonly string[], how: Spread) => void
@@ -163,9 +169,9 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     const answered = new Set((model.comments ?? []).map((comment) => comment.target))
     if (answered.size === 0) return { model, packs, findings }
     const cardOf = new Map<string, string>()
-    for (const asked of mergeFindings(findings)) {
-      const key = askedKey(asked)
-      for (const finding of asked.findings) cardOf.set(findingKey(finding), key)
+    for (const question of mergeFindings(findings)) {
+      const key = questionKey(question)
+      for (const finding of question.findings) cardOf.set(findingKey(finding), key)
     }
     return { model, packs, findings: findings.filter((finding) => !answered.has(cardOf.get(findingKey(finding)) ?? '')) }
   }
@@ -176,6 +182,7 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     const state = useDiagram.getState()
     if (sameDiagram(model, state.model)) return
     useDiagram.setState({ ...shown(model), gesture: null, history: record(closing(state), state.model) })
+    historyWatch?.recorded()
   }
   const change = (op: (model: Model, packs: readonly PackManifest[]) => Model) => {
     const state = useDiagram.getState()
@@ -281,9 +288,9 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     updateComment: (id, text) => change((model) => ops.updateComment(model, id, text)),
     removeComment: (id) => change((model) => ops.removeComment(model, id)),
     copy: (nodeIds) => copyOf(useDiagram.getState().model, nodeIds),
-    paste: (clipboard, at) => {
+    paste: (clipboard, at, keepIds) => {
       const state = useDiagram.getState()
-      const result = pasted(clipboard, state.model, state.packs, at)
+      const result = pasted(clipboard, state.model, state.packs, at, keepIds === true)
       commit(result.model)
       return result
     },
@@ -320,9 +327,16 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
       await listed(model)
       commit(model)
     },
+    prepare: (model) => listed(model),
+    openReady: (model, kept) => {
+      useDiagram.setState({ ...shown(model), history: kept ?? emptyHistory(), gesture: null })
+    },
     open: async (model, kept) => {
       await listed(model)
       useDiagram.setState({ ...shown(model), history: kept ?? emptyHistory(), gesture: null })
+    },
+    assume: (model) => {
+      useDiagram.setState({ ...shown(model), gesture: null })
     },
 
     alignBlocks: (ids, how) => change((model) => alignBlocks(model, ids, how)),
@@ -407,7 +421,12 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     endGesture: () => {
       const { gesture, model, history } = useDiagram.getState()
       if (!gesture) return
-      useDiagram.setState(sameDiagram(gesture, model) ? { gesture: null } : { gesture: null, history: record(history, gesture) })
+      if (sameDiagram(gesture, model)) {
+        useDiagram.setState({ gesture: null })
+        return
+      }
+      useDiagram.setState({ gesture: null, history: record(history, gesture) })
+      historyWatch?.recorded()
     },
     settleBlock: (id, height) => {
       const { model } = useDiagram.getState()
@@ -419,14 +438,31 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     undo: () => {
       const { history, model } = useDiagram.getState()
       const step = undo(history, model)
-      if (step) useDiagram.setState({ ...shown(step.model), history: step.history })
+      if (step) {
+        useDiagram.setState({ ...shown(step.model), history: step.history })
+        historyWatch?.takenBack()
+      }
     },
     redo: () => {
       const { history, model } = useDiagram.getState()
       const step = redo(history, model)
-      if (step) useDiagram.setState({ ...shown(step.model), history: step.history })
+      if (step) {
+        useDiagram.setState({ ...shown(step.model), history: step.history })
+        historyWatch?.doneAgain()
+      }
     },
   }
+}
+
+/**
+ * What the diagrams store is told whenever this store's history moves, so the order of every change
+ * — a diagram's own and a structural step's — can be kept in one place and "take that back" can
+ * answer to the newer of the two. Nothing is told when a model is put on screen without a step.
+ */
+export type HistoryWatch = { recorded: () => void; takenBack: () => void; doneAgain: () => void }
+let historyWatch: HistoryWatch | null = null
+export function watchHistory(watch: HistoryWatch | null): void {
+  historyWatch = watch
 }
 
 export const useDiagram = create<DiagramState>(() => createInitialState())

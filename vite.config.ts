@@ -36,6 +36,9 @@ export default defineConfig({
     // running them too made the suite look twice the size it is. The share service under `server/` has its
     // own test run (`cd server && npm test`).
     exclude: ['**/.claude/**', '**/server/**', ...configDefaults.exclude],
+    // threads reuses worker threads across files (~35% less CPU time than spawning 199 child processes)
+    // without vmThreads' cross-realm instanceof caveats.
+    pool: 'threads',
     css: {
       // Two tests read the style sheets as text, to hold the wording and the colours to what they
       // should be. Left to itself, the test runner hands an imported style sheet back empty.

@@ -5,7 +5,7 @@ import { parseModel } from '../model/validate.ts'
 import { besidesCore, packRegistry } from '../packs/registry.ts'
 import type { LeftOut, Registry } from '../packs/registry.ts'
 import { emptyModel } from '../model/defaults.ts'
-import type { StoredDiagram } from './storage.ts'
+import type { StoredDiagram, SystemRecord } from './storage.ts'
 import { useUi } from '../state/ui.ts'
 
 /**
@@ -15,7 +15,18 @@ import { useUi } from '../state/ui.ts'
  * together; `leftOut` names packs that cannot be used here.
  */
 export type ImportResult =
-  | { ok: true; id: string; name: string; model: Model; others: { id: string; name: string; model: Model }[]; leftOut: LeftOut[]; warnings: string[] }
+  | {
+      ok: true
+      id: string
+      name: string
+      model: Model
+      systemId?: string
+      others: { id: string; name: string; model: Model; systemId?: string; parent?: { diagramId: string; blockId: string } | null }[]
+      /** The systems the file was written with. A file from before systems has none, and its tree is read from the opens links between its diagrams. */
+      systems?: SystemRecord[]
+      leftOut: LeftOut[]
+      warnings: string[]
+    }
   | { ok: false; errors: string[] }
 
 /**
@@ -38,7 +49,7 @@ export async function importDiagram(text: string, registry: Registry = packRegis
   }
 
   if (isRecord(parsed) && parsed.diagrams !== undefined && !Array.isArray(parsed.nodes)) {
-    return Array.isArray(parsed.diagrams) ? importBundle(parsed.diagrams, registry) : { ok: false, errors: ['diagrams: must be array'] }
+    return Array.isArray(parsed.diagrams) ? importBundle(parsed.diagrams, registry, parsed) : { ok: false, errors: ['diagrams: must be array'] }
   }
 
   const listed = packRefsOf(parsed)
@@ -50,9 +61,10 @@ export async function importDiagram(text: string, registry: Registry = packRegis
   return result.ok ? { ok: true, id: '', name: '', model: result.model, others: [], leftOut: active.leftOut, warnings: result.warnings } : result
 }
 
-/** Reads the diagrams of a file that holds several. The first is the one the file is about; the rest are saved beside it. */
-async function importBundle(entries: unknown[], registry: Registry): Promise<ImportResult> {
+/** Reads the diagrams of a file that holds several. The first is the one the file is about; the rest are saved beside it. A file written with systems carries them and each diagram's place in its system; one from before systems carries neither, and the tree is read from the opens links later. */
+async function importBundle(entries: unknown[], registry: Registry, whole?: Record<string, unknown>): Promise<ImportResult> {
   if (entries.length === 0) return { ok: false, errors: ['This file holds no diagram.'] }
+  const systems = systemsOf(whole)
 
   const listed = entries.flatMap((entry) => (isRecord(entry) ? packRefsOf(entry.model) : []))
   if (besidesCore(listed).length > 0) await registry.whenLoaded()
@@ -74,7 +86,15 @@ async function importBundle(entries: unknown[], registry: Registry): Promise<Imp
     // What was left out of a diagram beside the main one is said with its name, so it is known where to look.
     warnings.push(...(at === 0 ? result.warnings : result.warnings.map((warning) => `${entry.name}: ${warning}`)))
     for (const item of active.leftOut) if (!leftOut.some((own) => own.id === item.id)) leftOut.push(item)
-    diagrams.push({ id: entry.id, name: entry.name, model: result.model })
+    diagrams.push({
+      id: entry.id,
+      name: entry.name,
+      model: result.model,
+      ...(typeof entry.systemId === 'string' && entry.systemId !== '' ? { systemId: entry.systemId } : {}),
+      ...(isRecord(entry.parent) && typeof entry.parent.diagramId === 'string' && typeof entry.parent.blockId === 'string'
+        ? { parent: { diagramId: entry.parent.diagramId, blockId: entry.parent.blockId } }
+        : {}),
+    })
   }
 
   // Validate steps that belong to other diagrams now that every diagram in the bundle is parsed.
@@ -86,8 +106,39 @@ async function importBundle(entries: unknown[], registry: Registry): Promise<Imp
     return { ...diagram, model }
   })
 
-  const [main, ...others] = resolved
-  return { ok: true, id: resolved[0]?.id ?? '', name: resolved[0]?.name ?? '', model: main?.model ?? emptyModel(), others, leftOut, warnings }
+  const [main, ...others] = resolved as ({ id: string; name: string; model: Model; systemId?: string; parent?: { diagramId: string; blockId: string } | null })[]
+  return {
+    ok: true,
+    id: resolved[0]?.id ?? '',
+    name: resolved[0]?.name ?? '',
+    model: main?.model ?? emptyModel(),
+    ...(main?.systemId !== undefined ? { systemId: main.systemId } : {}),
+    others,
+    ...(systems.length > 0 ? { systems } : {}),
+    leftOut,
+    warnings,
+  }
+}
+
+/** The systems a file was written with, read without trusting the list to be well-formed. */
+function systemsOf(whole: Record<string, unknown> | undefined): SystemRecord[] {
+  const listed = whole?.systems
+  if (!Array.isArray(listed)) return []
+  return listed.flatMap((one) => {
+    if (typeof one !== 'object' || one === null) return []
+    const record = one as { id?: unknown; name?: unknown; rootDiagramId?: unknown; createdAt?: unknown; updatedAt?: unknown; lastOpenedDiagramId?: unknown }
+    if (typeof record.id !== 'string' || typeof record.name !== 'string' || typeof record.rootDiagramId !== 'string') return []
+    return [
+      {
+        id: record.id,
+        name: record.name,
+        rootDiagramId: record.rootDiagramId,
+        createdAt: typeof record.createdAt === 'string' ? record.createdAt : '',
+        updatedAt: typeof record.updatedAt === 'string' ? record.updatedAt : '',
+        ...(typeof record.lastOpenedDiagramId === 'string' ? { lastOpenedDiagramId: record.lastOpenedDiagramId } : {}),
+      },
+    ]
+  })
 }
 
 /** Tells what a file named that is not in the diagram, so what is missing from the canvas is no surprise. */
@@ -158,13 +209,21 @@ export function downloadDiagram(model: Model, name?: string): void {
  * reader of the file still knows it. Several, which happens when blocks in one open another, are
  * written together with their names, so the links between them survive the file.
  */
-export function bundleText(diagrams: readonly StoredDiagram[]): string {
+export function bundleText(diagrams: readonly StoredDiagram[], systems: readonly SystemRecord[] = []): string {
   const [only] = diagrams
   if (diagrams.length === 1 && only) return `${JSON.stringify(only.model, null, 2)}\n`
-  return `${JSON.stringify({ diagrams: diagrams.map(({ id, name, model }) => ({ id, name, model })) }, null, 2)}\n`
+  return `${JSON.stringify(
+    {
+      version: 2,
+      systems,
+      diagrams: diagrams.map(({ id, name, systemId, parent, model }) => ({ id, name, systemId, parent, model })),
+    },
+    null,
+    2,
+  )}\n`
 }
 
 /** Offers the diagram, with every diagram its blocks open, as a .json file. */
-export function downloadDiagrams(diagrams: readonly StoredDiagram[], name?: string): void {
-  downloadBlob(new Blob([bundleText(diagrams)], { type: 'application/json' }), diagramFilename(name))
+export function downloadDiagrams(diagrams: readonly StoredDiagram[], name?: string, systems: readonly SystemRecord[] = []): void {
+  downloadBlob(new Blob([bundleText(diagrams, systems)], { type: 'application/json' }), diagramFilename(name))
 }

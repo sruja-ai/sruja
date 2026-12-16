@@ -29,13 +29,15 @@ describe('with a browser that gives a page no storage', () => {
     }
   })
 
-  it('a new diagram still opens, and the message says that the browser could not keep it', async () => {
+  it('a new diagram is not made when nothing can be kept, and the message says so with the way out', async () => {
     useDiagrams.getState().adopt({ id: 'd1', name: 'Old', viewport: null, listing: [{ id: 'd1', name: 'Old', savedAt: 1 }] })
     const giveBack = refusePageStorage()
     try {
       await useDiagrams.getState().create('Orders')
 
-      expect(useDiagrams.getState().name).toBe('Orders')
+      // The keeper refused, so nothing happened: the visitor stays on what was there, and the word
+      // is said with the way out (download it).
+      expect(useDiagrams.getState().name).toBe('Old')
       expect(useUi.getState().toasts.map((toast) => toast.message)).toEqual([NOT_KEPT])
     } finally {
       giveBack()

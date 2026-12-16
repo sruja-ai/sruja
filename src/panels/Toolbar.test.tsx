@@ -1,9 +1,10 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createDiagramsState, useDiagrams } from '../state/diagrams.ts'
+import { createDiagramsState, useDiagramStorage, useDiagrams } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
-import { edge, model, node } from '../testing/fixtures.ts'
+import { edge, model, node, stored, savedWith, systemRecord } from '../testing/fixtures.ts'
+import { saveSaved } from '../io/storage.ts'
 
 // The top bar asks the canvas for its view only to move it. Nothing here has a canvas to move.
 vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import('@xyflow/react')>()), useReactFlow: () => ({}) }))
@@ -41,9 +42,10 @@ const full = () => ({
   flows: [{ id: 'nightly', name: 'Nightly load', steps: [{ id: 's1', type: 'process' as const, caption: 'The service calls the store.', nodes: ['svc1'] }] }],
 })
 
-/** The name of every button on the bar itself: what is drawn before any sheet it can open. The name block — the name, its line and the link under it — has its own tests. */
+/** The name of every button on the bar itself: what is drawn before any sheet it can open. The way here and the name block — the name, its line and the link under it — have their own tests. */
 const barButtons = (html: string) => {
-  const withoutName = html.replace(/<span class="topbar__line-row">[\s\S]*?<\/span><\/div>/, '</div>')
+  const withoutTrail = html.replace(/<nav class="topbar__trail"[\s\S]*?<\/nav>/, '')
+  const withoutName = withoutTrail.replace(/<span class="topbar__line-row">[\s\S]*?<\/span><\/div>/, '</div>')
   return [...withoutName.slice(0, withoutName.indexOf('role="dialog"') === -1 ? undefined : withoutName.indexOf('role="dialog"')).matchAll(/<button\b[^>]*\baria-label="([^"]*)"/g)].map((match) => match[1])
 }
 
@@ -192,26 +194,155 @@ describe('the top bar', () => {
     }
   })
 
-  it('draws the name once at the top of a system, with the way to share it under it', () => {
+  it('draws the name once at the top of a system, with Up and the system\u2019s switcher beside it', () => {
     const html = renderToStaticMarkup(<Toolbar />)
+    const here = strip(html)
 
-    // No breadcrumb at the top level: the name would be said twice.
-    expect(html).not.toContain('topbar__trail')
+    // The way stands even at the top — Up is put away there, and the switcher offers the systems —
+    // but no crumb is drawn, for the name would be said twice.
+    expect(here).toContain('Open the diagram above')
+    expect(here).not.toContain('topbar__crumb-name')
     expect(html.match(/topbar__diagram-name/g)?.length).toBe(1)
     // The link to here stands under the name, outside any strip.
     expect(html).toMatch(/aria-label="Share a link to here…"/)
   })
+})
 
-  it('shows the way here only inside another diagram, ending at the name that opens the Library', () => {
-    useDiagrams.setState({ trail: [{ diagram: 'd0', name: 'Orders API', block: null }] })
+/**
+ * The way here in the bar: it comes from the tree the diagrams make, not from the visits of the
+ * person, so a diagram opened straight from the Map still says where it is. Up stands to its left,
+ * the system's switcher beside it, and a long way folds its middle into one "…".
+ */
+describe('the way here in the bar', () => {
+  let storage: ReturnType<typeof fakeLocalStorage>
+
+  beforeEach(() => {
+    storage = fakeLocalStorage()
+    vi.stubGlobal('localStorage', storage)
+    useDiagramStorage(storage)
+    useUi.setState({ morePage: null, paletteOpen: true, panelOpen: true, layersShown: true, theme: 'system', sharing: false, viewOnly: false, unseenWatched: 0, library: false })
+    shareServiceIs('')
+  })
+
+  /** Payments, three deep, with a second branch and one deeper level. */
+  const seedWay = async (open: string) => {
+    useDiagram.setState(createInitialState(), true)
+    const top = stored('top', 'Payments overview', [node('api', 'service'), node('ledger', 'service')], { systemId: 's1' })
+    const api = stored('payment-api', 'Payment API, inside', [node('auth', 'service')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'api' } })
+    const auth = stored('authorization', 'Authorization, inside', [node('fraud', 'service')], { systemId: 's1', parent: { diagramId: 'payment-api', blockId: 'auth' } })
+    const fraud = stored('fraud', 'Fraud detection, inside', [node('db', 'database')], { systemId: 's1', parent: { diagramId: 'authorization', blockId: 'fraud' } })
+    const deep = stored('deep', 'Deep policy, inside', [node('pin', 'service')], { systemId: 's1', parent: { diagramId: 'fraud', blockId: 'db' } })
+    const ledger = stored('ledger', 'Ledger, inside', [node('book', 'database')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'ledger' } })
+    const all = [top, api, auth, fraud, deep, ledger]
+    saveSaved(savedWith(all, { systems: { s1: systemRecord('s1', 'Payments', 'top') }, open: 'top' }), storage)
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagrams.getState().adopt({ id: 'top', name: 'Payments overview', viewport: null, listing: all.map((one, at) => ({ id: one.id, name: one.name, savedAt: at + 1 })) })
+    if (open !== 'top') await useDiagrams.getState().open(open)
+    return all
+  }
+
+  it('derives the way from the tree, not from the visits', async () => {
+    await seedWay('payment-api')
     const html = renderToStaticMarkup(<Toolbar />)
     const here = strip(html)
 
-    expect(html).toContain('topbar__trail')
-    // The strip holds the crumbs alone; the name button follows it — where you are, and the way to every diagram.
-    expect(here).not.toContain('topbar__diagram')
-    expect(html.indexOf('topbar__trail')).toBeLessThan(html.indexOf('topbar__diagram'))
-    expect(html.match(/topbar__diagram-name/g)?.length).toBe(1)
+    // The way stands in the strip; the diagram on screen is named by the name block that follows it.
+    let at = here.indexOf('system-switcher__trigger')
+    expect(at).toBeGreaterThan(-1)
+    const found = here.indexOf('Payments overview')
+    expect(found).toBeGreaterThan(-1)
+    expect(found, 'Payments overview after the switcher').toBeGreaterThan(at)
+    const named = html.indexOf('Payment API, inside')
+    expect(named).toBeGreaterThan(-1)
+    expect(named, 'the open diagram named once, after the way').toBeGreaterThan(html.indexOf('topbar__trail'))
+  })
+
+  // The name no longer ends the strip — it is the name block's to say, once — so the way folds one
+  // stop later than it did: five stops of way and system, not four.
+  it('folds the middle once the way is long', async () => {
+    await seedWay('deep')
+
+    const here = strip(renderToStaticMarkup(<Toolbar />))
+
+    // System › Root › … : the middle names are the fold's to tell, and the name block says where you are.
+    expect(here).toContain('topbar__crumb-fold')
+    expect(here).not.toContain('Payment API, inside')
+    expect(here).toContain('Payments overview')
+  })
+
+  it('keeps the way unfolded while it is short', async () => {
+    await seedWay('payment-api')
+
+    const here = strip(renderToStaticMarkup(<Toolbar />))
+
+    expect(here).not.toContain('topbar__crumb-fold')
+    expect(here).toContain('Payments overview')
+    // The open diagram is named by the name block, once, not by a crumb here.
+    const html = renderToStaticMarkup(<Toolbar />)
+    expect(html.match(/topbar__diagram-name[^>]*>Payment API, inside</g)).toHaveLength(1)
+  })
+
+  it('stands Up to the left of the way, off at the root and on elsewhere', async () => {
+    await seedWay('top')
+    expect(strip(renderToStaticMarkup(<Toolbar />))).toMatch(/aria-label="Open the diagram above"[^>]*disabled/)
+
+    await seedWay('fraud')
+    const here = strip(renderToStaticMarkup(<Toolbar />))
+    const up = here.indexOf('Open the diagram above')
+    expect(up).toBeGreaterThan(-1)
+    expect(here.slice(up - 160, up + 120)).not.toMatch(/disabled/)
+  })
+
+  it('an ancestor crumb says it opens the diagram it names', async () => {
+    await seedWay('payment-api')
+
+    const here = strip(renderToStaticMarkup(<Toolbar />))
+
+    expect(here).toContain('title="Open &quot;Payments overview&quot;"')
+  })
+
+  it('the system segment is the system switcher, name and all', async () => {
+    await seedWay('fraud')
+
+    const here = strip(renderToStaticMarkup(<Toolbar />))
+
+    expect(here).toContain('system-switcher__trigger')
+    expect(here).toMatch(/aria-label="System: Payments"/)
+  })
+
+  // A window too narrow for the panels folds the way early: Up, the system and the fold stay, and
+  // the ancestors are the fold's to tell, while the name block keeps the name.
+  it('folds the way early in a narrow window, keeping Up, the system and the fold', async () => {
+    await seedWay('fraud')
+
+    vi.stubGlobal('window', { matchMedia: (query: string) => ({ matches: query === '(max-width: 899px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }) })
+    try {
+      const html = renderToStaticMarkup(<Toolbar />)
+
+      const here = strip(html)
+      expect(here).toContain('Open the diagram above')
+      expect(here).toContain('system-switcher__trigger')
+      expect(here).toContain('topbar__crumb-fold')
+      expect(here).not.toContain('Payment API, inside')
+      expect(html.match(/topbar__diagram-name[^>]*>Fraud detection, inside</g)).toHaveLength(1)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('the fold takes the keys: the first row focused as it opens, the arrows walking', async () => {
+    const sources = import.meta.glob<string>(['./Toolbar.tsx'], { eager: true, query: '?raw', import: 'default' })
+    const bar = sources['./Toolbar.tsx']!
+    expect(bar).toMatch(/querySelector<HTMLElement>\('\[role="menuitem"\]'\)\?\.focus\(\)/)
+    expect(bar).toMatch(/walkFold/)
+    expect(bar).toMatch(/rows\[\(at \+ \(event\.key === 'ArrowDown' \? 1 : rows\.length - 1\)\) % rows\.length\]\?\.focus\(\)/)
+  })
+
+  it('walks the way with the Alt and the up arrow (source pin), guarded against menus and sheets', async () => {
+    const sources = import.meta.glob<string>(['../canvas/keyboard.ts', './shortcuts.ts'], { eager: true, query: '?raw', import: 'default' })
+    expect(sources['../canvas/keyboard.ts']!).toMatch(/ArrowUp[\s\S]{0,400}?getState\(\)\.up\(\)/)
+    expect(sources['../canvas/keyboard.ts']!).toMatch(/ArrowUp[\s\S]{0,400}?ui\.deleting/)
+    expect(sources['./shortcuts.ts']!).toMatch(/Open the diagram above/)
   })
 })
 
@@ -238,13 +369,28 @@ describe('the link to here under the name', () => {
 
   const nameArea = (html: string) => html.match(/<div class="topbar__named">[\s\S]*?<\/div><\/div><div class="topbar__actions">/)?.[0] ?? ''
 
-  it('stands under the name, inside it or out, and offers the link to here', () => {
-    useDiagrams.setState({ id: 'd1', name: 'Payments', trail: [{ diagram: 'd0', name: 'Orders API', block: null }] })
-    const html = renderToStaticMarkup(<Toolbar />)
+  it('stands under the name, and offers the link to here', async () => {
+    const entries = new Map<string, string>()
+    const storage = { getItem: (key: string) => entries.get(key) ?? null, setItem: (key: string, value: string) => void entries.set(key, value), removeItem: (key: string) => void entries.delete(key) }
+    const top = stored('top', 'Payments overview', [node('api', 'service')], { systemId: 's1' })
+    const api = stored('payment-api', 'Payment API, inside', [node('auth', 'service')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'api' } })
+    saveSaved(savedWith([top, api], { systems: { s1: systemRecord('s1', 'Payments', 'top') }, open: 'top' }), storage)
+    vi.stubGlobal('localStorage', storage)
+    try {
+      useDiagramStorage(storage)
+      useDiagram.setState(createInitialState(), true)
+      useDiagrams.setState(createDiagramsState(), true)
+      useDiagrams.getState().adopt({ id: 'top', name: 'Payments overview', viewport: null, listing: [top, api].map((one, at) => ({ id: one.id, name: one.name, savedAt: at + 1 })) })
+      await useDiagrams.getState().open('payment-api')
 
-    // The crumbs stand before the name block; the link sits inside it, at the end of the line.
-    expect(html.indexOf('Orders API')).toBeLessThan(html.indexOf('topbar__named'))
-    expect(nameArea(html)).toMatch(/<button[^>]*class="topbar__line-icon"[^>]*aria-label="Share a link to here…"[^>]*>/)
+      const html = renderToStaticMarkup(<Toolbar />)
+
+      // The crumbs stand before the name block; the link sits inside it, at the end of the line.
+      expect(html.indexOf('Payments overview')).toBeLessThan(html.indexOf('topbar__named'))
+      expect(nameArea(html)).toMatch(/<button[^>]*class="topbar__line-icon"[^>]*aria-label="Share a link to here…"[^>]*>/)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('takes its wording from the share: Copy link to here where a link exists, Share a link to here… where not', () => {
@@ -273,7 +419,7 @@ describe('the link to here under the name', () => {
     // The name's item hands the one chosen block, and none where it would be ambiguous.
     expect(sources['./Toolbar.tsx']!).toMatch(/copyLinkToHere\(chosen\.length === 1 \? chosen\[0\] : undefined\)/)
     // The block menu's copy-link case and the name both reach the one handler.
-    expect(sources['../canvas/ContextMenu.tsx']!).toMatch(/case 'copy-link':\s*\n\s*if \(nodes\.length === 1 && nodes\[0\]\) void copyLinkToHere\(nodes\[0\]\)/)
+    expect(sources['../canvas/ContextMenu.tsx']!).toMatch(/case 'copy-link':\s*\n\s*if \(at\.target === 'pane'\) void copyLinkToHere\(\)\s*\n\s*else if \(nodes\.length === 1 && nodes\[0\]\) void copyLinkToHere\(nodes\[0\]\)/)
     expect(sources['../state/linkToHere.ts']!).toBeDefined()
     expect(sources['../state/linkToHere.ts']!).toMatch(/export async function copyLinkToHere\(blockId\?: string\)/)
   })

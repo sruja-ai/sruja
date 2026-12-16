@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { seal } from '../io/shareCrypto.ts'
+import { encryptShare } from '../io/shareCrypto.ts'
 import { shareFetchIs, shareServiceIs, sharedLinkIn } from '../io/share.ts'
 import { shareOf } from '../io/shareRecords.ts'
+import { loadSaved } from '../io/storage.ts'
+import type { StoredDiagram } from '../io/storage.ts'
 import type { StorageLike } from '../io/storage.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { fakeShareService } from '../testing/shareService.ts'
@@ -125,15 +127,21 @@ describe('making a link to the open diagram', () => {
 
   it('brings every diagram a block opens, with the blocks still opening them', async () => {
     await now().importModel(model([node('svc1', 'service')]), 'Orders')
-    await now().startDetail('svc1', 'Orders inside', false)
+    await now().zoomIn('svc1')
     await now().open(now().listing[0]!.id)
     const made = await now().share(null, PAGE)
     storage = useEmptyBrowser()
 
     await now().openShared(sharedLinkIn(new URL(linkOf(made)).hash)!, clear)
 
-    expect(now().listing.map((diagram) => diagram.name)).toEqual(['Orders', 'Orders inside'])
-    expect(useDiagram.getState().model.nodes[0]?.opens).toBe(now().listing[1]?.id)
+    expect(now().listing.map((diagram) => diagram.name)).toEqual(['Orders', 'svc1, inside'])
+    // The tree travels with the share: the inside one hangs from the same block, under new ids.
+    const kept = loadSaved(storage).saved!
+    const orders = kept.diagrams.find((diagram: StoredDiagram) => diagram.name === 'Orders')!
+    const inside = kept.diagrams.find((diagram: StoredDiagram) => diagram.name === 'svc1, inside')!
+    expect(inside.parent).toEqual({ diagramId: orders.id, blockId: 'svc1' })
+    expect(inside.systemId).toBe(orders.systemId)
+    expect(kept.systems[orders.systemId]?.rootDiagramId).toBe(orders.id)
   })
 
   it('keeps the same link when the diagram is shared again after a change', async () => {
@@ -244,6 +252,10 @@ describe('stopping a link', () => {
     await openOrders()
     await now().share(null, PAGE)
     const id = now().id
+    // The diagram hangs from a block of another system's overview, so it is one a removal can take.
+    await now().importModel(model([node('top1', 'service')]), 'Shelf')
+    const shelf = now().listing.find((diagram) => diagram.name === 'Shelf')!.id
+    now().setChildBlock(id, shelf, 'top1')
 
     await now().remove(id)
 
@@ -287,7 +299,7 @@ describe('a link that opens nothing', () => {
   })
 
   it('says so where what is there is not a diagram, and changes nothing', async () => {
-    const sealed = await seal(new TextEncoder().encode('a note that is not a diagram'))
+    const sealed = await encryptShare(new TextEncoder().encode('a note that is not a diagram'))
     await service.answer(`https://share.example/s/abcdefghijklmnop`, { method: 'PUT', headers: { 'X-Sruja-Edit': 'w'.repeat(43) }, body: sealed.bytes })
 
     await now().openShared({ id: 'abcdefghijklmnop', key: sealed.key }, clear)

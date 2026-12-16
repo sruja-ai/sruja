@@ -3,11 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { AuthApi } from '../io/firebaseAuth.ts'
 import type { Watching } from '../io/share.ts'
-import { createDiagramsState, useDiagrams } from '../state/diagrams.ts'
+import { createDiagramsState, useDiagramStorage, useDiagrams } from '../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
+import type { StorageLike } from '../io/storage.ts'
 import { useUi } from '../state/ui.ts'
 import { model, node } from '../testing/fixtures.ts'
-import { LinkRows, MyLinks, WatchingList, WatchingRows, openWatched } from './MyLinks.tsx'
+import { LinkRows, MyLinks, WatchingList, WatchingRows } from './MyLinks.tsx'
+import { openWatched } from './linkOpen.ts'
 
 /*
  * My links is drawn the way the Share sheet is: once, to markup. What it says about who is signed in, and whether it is
@@ -135,7 +137,7 @@ describe('My links', () => {
     const [auth] = Object.values(import.meta.glob<string>('../io/firebaseAuth.ts', { eager: true, query: '?raw', import: 'default' }))
 
     // The try again signs in once more, and the links are read back for whoever is in then.
-    expect(links).toMatch(/const tryAgain = async[\s\S]*?await firebaseAuth\(\)\.signInWithGoogle\(\)[\s\S]*?await load\(\)/)
+    expect(links).toMatch(/const tryAgain = async[\s\S]*?await firebaseAuth\(\)\.signInWithGoogle\(\)[\s\S]*?showLinks\(await readLinks\(\)\)/)
     // It asks once at a time: while a try stands, the press is held.
     expect(links).toMatch(/disabled=\{trying\}/)
     expect(links).toMatch(/Trying…/)
@@ -145,6 +147,16 @@ describe('My links', () => {
     expect(auth).toMatch(/sessionFailed: true/)
   })
 })
+
+/** A keeper the tests can look into, for the saves the app writes while a link opens. */
+function fakeStorage(): StorageLike {
+  const entries = new Map<string, string>()
+  return {
+    getItem: (key) => entries.get(key) ?? null,
+    setItem: (key, value) => void entries.set(key, value),
+    removeItem: (key) => void entries.delete(key),
+  }
+}
 
 describe('the watched links', () => {
   /** One row as the watching list says it, so the section can be drawn from a stand-in of the list. */
@@ -224,7 +236,7 @@ describe('the watched links', () => {
 
     expect(links).toMatch(/unwatchTeam\(one\.id, token\)/)
     expect(links).toMatch(/stopWatching\(one\)/)
-    expect(links).toMatch(/if \(back\.ok\) await load\(\)/)
+    expect(links).toMatch(/if \(ended\.ok\) showLinks\(await readLinks\(\)\)/)
   })
 
   // The list is asked beside the links this person made, and a row opens the link the way a shared link
@@ -232,9 +244,13 @@ describe('the watched links', () => {
   // source, as the try again above is.
   it('is read beside the made links once signed in, and a row opens its link through the store', () => {
     const [links] = Object.values(import.meta.glob<string>('./MyLinks.tsx', { eager: true, query: '?raw', import: 'default' }))
+    const [link] = Object.values(import.meta.glob<string>('./linkOpen.ts', { eager: true, query: '?raw', import: 'default' }))
 
     expect(links).toMatch(/listMyShares\(token\)[\s\S]*?listWatching\(token\)/)
-    expect(links).toMatch(/openShared\(\{ id: one\.id, key: null \}/)
+    // A sign-out seen here, or one that happened in another tab, clears the lists as who changes, so one account's
+    // rows are never shown for another while the reading is on its way.
+    expect(links).toMatch(/whenChanged\(\(next\) => \{\s*setWho\(next\)[\s\S]*?setRows\(\[\]\)/)
+    expect(link).toMatch(/openShared\(\{ id: one\.id, key: null \}/)
   })
 
   it('says nothing of watching where nobody is signed in', () => {
@@ -246,6 +262,8 @@ describe('the watched links', () => {
   describe('opening a watched row at its landing', () => {
     beforeEach(() => {
       vi.restoreAllMocks()
+      // The app's own saves need a keeper that takes them: a landing the keeper refuses changes nothing.
+      useDiagramStorage(fakeStorage())
       useDiagrams.setState(createDiagramsState(), true)
       useDiagram.setState(createInitialState(), true)
       useUi.setState({ toasts: [], sharing: true, selected: { nodes: [], edges: [] } })

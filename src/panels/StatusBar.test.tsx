@@ -1,8 +1,13 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createInitialState, useDiagram } from '../state/store.ts'
+import { createDiagramsState, useDiagramStorage, useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
-import { edge, model, node } from '../testing/fixtures.ts'
+import { coreFindings, edge, model, node, openedTrap, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
+import { summariesOf } from '../io/diagrams.ts'
+import { saveSaved } from '../io/storage.ts'
+import type { StorageLike, StoredDiagram } from '../io/storage.ts'
+import { findingKey } from '../rules/types.ts'
 
 // The status line asks the canvas only how far it is zoomed. Nothing here has a canvas to zoom.
 vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import('@xyflow/react')>()), useViewport: () => ({ x: 0, y: 0, zoom: 1 }) }))
@@ -102,5 +107,75 @@ describe('the status line', () => {
     expect(said).not.toContain('Saved in this browser')
     expect(said).not.toContain('Not saved')
     expect(said).not.toContain('Saving…')
+  })
+})
+
+/*
+ * The line under the canvas also says what the whole system asks (the systems change, phase 5A):
+ * the diagram's own count, and, when it is not the same, the system's beside it. The review tab's
+ * badge stays the diagram's own, wherever the questions sit.
+ */
+describe('the status line of a system', () => {
+  /** The browser's storage the diagrams are kept in, filled anew for each test. */
+  let backing: StorageLike
+
+  /** The plan's fixture, as kept: Payments asking 2 / 3 / 4 / 0, root on screen. */
+  const openPayments = async (): Promise<void> => {
+    const ask = async (id: string, name: string, open: number, over: Partial<StoredDiagram> = {}, blocks: string[] = []): Promise<StoredDiagram> => {
+      const kept = await openedTrap()
+      const drawn = { ...kept, nodes: [...kept.nodes, ...blocks.map((id) => node(id, 'service'))] }
+      const aside = coreFindings(drawn).slice(open).map((finding) => findingKey(finding))
+      return stored(id, name, [], { ...over, model: { ...drawn, dismissed: aside } })
+    }
+    const root = await ask('root', 'Payments overview', 2, { systemId: 'pay' }, ['api', 'ledger'])
+    const api = await ask('api', 'Payment API', 3, { systemId: 'pay', parent: { diagramId: 'root', blockId: 'api' } }, ['fraud'])
+    const fraud = await ask('fraud', 'Fraud detection', 4, { systemId: 'pay', parent: { diagramId: 'api', blockId: 'fraud' } })
+    const ledger = await ask('ledger', 'Ledger', 0, { systemId: 'pay', parent: { diagramId: 'root', blockId: 'ledger' } })
+    const diagrams = [root, api, fraud, ledger]
+    const entries = new Map<string, string>()
+    backing = {
+      getItem: (key: string) => entries.get(key) ?? null,
+      setItem: (key: string, value: string) => void entries.set(key, value),
+      removeItem: (key: string) => void entries.delete(key),
+    }
+    useDiagrams.setState(createDiagramsState(), true)
+    const saved = savedWith(diagrams, { open: 'root', systems: { pay: systemRecord('pay', 'Payments', 'root') } })
+    saveSaved(saved, backing)
+    useDiagrams.setState({ listing: summariesOf(saved), id: 'root', name: 'Payments overview' })
+    await useDiagram.getState().open(root.model)
+    useUi.setState({ tool: 'select', selected: { nodes: [], edges: [] }, linkFrom: null, saved: 'idle', toasts: [] })
+  }
+
+  beforeEach(async () => {
+    useDiagram.setState(createInitialState(), true)
+    useUi.setState({ tool: 'select', selected: { nodes: [], edges: [] }, linkFrom: null, saved: 'idle', toasts: [] })
+  })
+
+  it('adds what the whole system asks beside what this diagram asks', async () => {
+    await openPayments()
+    useDiagramStorage(backing)
+
+    const said = words(renderToStaticMarkup(<StatusBar />))
+    expect(said).toContain('2 questions')
+    expect(said).toContain('9 in system')
+  })
+
+  it('says the system count only where it is not the diagram count again', async () => {
+    // A system of one diagram asks what its one diagram asks: the same number twice says nothing.
+    const entries = new Map<string, string>()
+    backing = {
+      getItem: (key: string) => entries.get(key) ?? null,
+      setItem: (key: string, value: string) => void entries.set(key, value),
+      removeItem: (key: string) => void entries.delete(key),
+    }
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagramStorage(backing)
+    const alone = stored('alone', 'Alone', [], { systemId: 'solo', model: model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1')]) })
+    const saved = savedWith([alone], { open: 'alone', systems: { solo: systemRecord('solo', 'Alone', 'alone') } })
+    saveSaved(saved, backing)
+    useDiagrams.setState({ listing: summariesOf(saved), id: 'alone', name: 'Alone' })
+    await useDiagram.getState().open(alone.model)
+
+    expect(words(renderToStaticMarkup(<StatusBar />))).not.toContain('in system')
   })
 })

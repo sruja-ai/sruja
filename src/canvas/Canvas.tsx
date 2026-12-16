@@ -4,7 +4,9 @@ import { Play } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { DragEvent, MouseEvent as ReactMouseEvent } from 'react'
 import '@xyflow/react/style.css'
-import './canvas.css'
+import './nodes.css'
+import './tools.css'
+import './present.css'
 import { startSizeOf } from '../model/blockText.ts'
 import { boundsOf, canJoin, groupKind, isGroup, rectOf } from '../model/groups.ts'
 import { isNote } from '../model/notes.ts'
@@ -28,6 +30,7 @@ import { BlockNode } from './nodes/BlockNode.tsx'
 import { GroupNode } from './nodes/GroupNode.tsx'
 import { NoteNode } from './nodes/NoteNode.tsx'
 import { RemoveDialog } from '../panels/RemoveDialog.tsx'
+import { DeleteDialog } from '../panels/DeleteDialog.tsx'
 import { requestRemoval } from './remove.ts'
 import { LayerBands } from './LayerBands.tsx'
 import { LegendPanel } from './LegendPanel.tsx'
@@ -38,7 +41,7 @@ import { SelectionBar } from './SelectionBar.tsx'
 import { ToolHint } from './ToolHint.tsx'
 import { SelectionFrame } from './SelectionFrame.tsx'
 import { connectClick } from './connectTool.ts'
-import { centreOfView, fitViewNow, FIT_ROOM, followFromOpening, fullyOnScreen, keepWhole, openSample, putViewBack, roomFor, showBlock, showMoved, STEP_VIEW, START_VIEW, WHOLE_VIEW, withFootRoom, ZOOM_LIMITS } from './focus.ts'
+import { centreOfView, firstFitOptions, fitViewNow, FIT_ROOM, followFromOpening, fullyOnScreen, keepWhole, openSample, putViewBack, roomFor, showBlock, showMoved, STEP_VIEW, START_VIEW, WHOLE_VIEW, withFootRoom, ZOOM_LIMITS } from './focus.ts'
 import { toFlowEdges, toFlowNodes } from './toFlow.ts'
 import type { DiagramFlowNode, LinkFlowEdge } from './toFlow.ts'
 import { LinkWords } from './edges/linkWords.ts'
@@ -415,9 +418,23 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   // The fit of the whole diagram: 80 pixels around it, and more at the foot for what stands there. The canvas's own Fit View
   // button is given it too, for left to itself that button fits with the canvas library's room, 5 per cent, which is less, takes
   // no account of what stands at the foot, and laid the top of a tall diagram under the play pill.
-  const fitOptions: FitViewOptions = presenting ? roomFor(WHOLE_VIEW) : { padding: withFootRoom(FIT_ROOM), maxZoom: 1 }
-  // Kept stable across re-renders so React Flow's StoreUpdater never clobbers a queued fitView({ nodes }) call.
-  const [initialFitOptions] = useState<FitViewOptions>(() => fitOptions)
+  // Stable across re-renders, so React Flow's StoreUpdater never clobbers a queued fitView({ nodes }) call.
+  // Refreshed from a store subscription when the panel or the presenting mode changes — but not while a
+  // zoom is queued (a queued fit keeps the options it was queued with).
+  const [initialFitOptions, setInitialFitOptions] = useState<FitViewOptions>(() => firstFitOptions(presenting !== null))
+  // The Fit View button is not a first open: it fits with the usual room, and no floor of its own.
+  const fitButtonOptions: FitViewOptions = presenting ? roomFor(WHOLE_VIEW) : { padding: withFootRoom(FIT_ROOM), maxZoom: 1 }
+  const told = useRef({ panelOpen: useUi.getState().panelOpen, presenting: useUi.getState().presenting })
+  useEffect(
+    () =>
+      useUi.subscribe((ui) => {
+        if (ui.panelOpen === told.current.panelOpen && ui.presenting === told.current.presenting) return
+        told.current = { panelOpen: ui.panelOpen, presenting: ui.presenting }
+        if (ui.focusRequest !== null || ui.showRequest !== null) return
+        setInitialFitOptions(firstFitOptions(ui.presenting !== null))
+      }),
+    [],
+  )
 
   // A move of the view that has ended is kept as the diagram's view. One made by hand also ends the view following the whole
   // diagram: a drag and a turn of the wheel bring an event of their own, where a move made by code brings none. While a talk is on
@@ -510,7 +527,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           <Background variant={BackgroundVariant.Dots} gap={24} size={1.25} color="var(--grid-dot)" />
           {/* The controls and the small map are for drawing. A presentation shows the diagram and nothing else.
               The small map is off until it is switched on under More: it takes the corner a diagram often reaches. */}
-          {!presenting && <Controls position="bottom-left" showInteractive={false} fitViewOptions={fitOptions} onFitView={followWhole} onZoomIn={leaveWhole} onZoomOut={leaveWhole} />}
+          {!presenting && <Controls position="bottom-left" showInteractive={false} fitViewOptions={fitButtonOptions} onFitView={followWhole} onZoomIn={leaveWhole} onZoomOut={leaveWhole} />}
           {!presenting && miniMapShown && model.nodes.length > 0 && (
             <MiniMap
               position="bottom-right"
@@ -538,6 +555,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           <QuickAdd />
           <ContextMenu />
           <RemoveDialog />
+          <DeleteDialog />
         </>
       )}
       {recording && <RecordingBanner />}
@@ -622,6 +640,10 @@ export function EmptyCanvas() {
       </button>
       <button type="button" className="button" onClick={() => useUi.getState().setDescribing(true)}>
         Describe your system
+      </button>
+      {/* A fresh architecture starts here too: its system and its empty overview, beside whatever is kept. */}
+      <button type="button" className="button" onClick={() => void useDiagrams.getState().create()}>
+        New system
       </button>
       {!paletteOpen && (
         <div className="canvas-empty__starters">

@@ -2,8 +2,8 @@ import type { PackManifest } from '../packs/types.ts'
 import type { Model, ModelEdge, ModelNode } from '../model/types.ts'
 import { packRegistry, packsOfModel } from '../packs/registry.ts'
 import type { Registry } from '../packs/registry.ts'
-import { askedKey, mergeFindings, runRules } from '../rules/engine.ts'
-import type { Asked } from '../rules/engine.ts'
+import { questionKey, mergeFindings, runRules } from '../rules/engine.ts'
+import type { Question } from '../rules/engine.ts'
 
 /**
  * The case for a change, said by the review itself (story 7): the questions the proposed design
@@ -18,8 +18,8 @@ import type { Asked } from '../rules/engine.ts'
  */
 
 /** What a question is about, in the names of the drawing: one name, or several, or the two ends of a connection. */
-export function aboutOf(model: Model, asked: Asked): string {
-  const said = asked.findings.map((finding) => {
+export function aboutOf(model: Model, question: Question): string {
+  const said = question.findings.map((finding) => {
     const block = model.nodes.find((node) => node.id === finding.targetId)
     if (block) return block.name
     const connection = model.edges.find((edge) => edge.id === finding.targetId)
@@ -35,11 +35,11 @@ export function aboutOf(model: Model, asked: Asked): string {
 
 export type DesignComparison = {
   /** Questions this design is asked and the other is not: what the change settles. */
-  settled: Asked[]
+  settled: Question[]
   /** Questions both designs are asked. */
-  kept: Asked[]
+  kept: Question[]
   /** Questions the other design is asked and this one is not: what the change takes on. */
-  added: Asked[]
+  added: Question[]
 }
 
 /** What the other design runs: its packs, read after the packs of the build have been. The packs ship with the app and are read the first time something asks for one — asking here, so a design is read as it lists its packs however the drawing on screen was opened. */
@@ -49,7 +49,7 @@ export async function otherPacksOf(model: Model, registry: Registry = packRegist
 }
 
 export function compareDesigns(mine: Model, other: Model, minePacks: readonly PackManifest[], otherPacks: readonly PackManifest[]): DesignComparison {
-  const keysOf = (list: readonly Asked[]) => new Set(list.map(askedKey))
+  const keysOf = (list: readonly Question[]) => new Set(list.map(questionKey))
   // Each design is asked what its own packs make of it, as it would be asked with the drawing open: a block of a
   // pack this design does not read is a kind of nothing, and a review run without the pack asks nothing of it.
   const mineAsked = mergeFindings(runRules(mine, minePacks))
@@ -57,9 +57,9 @@ export function compareDesigns(mine: Model, other: Model, minePacks: readonly Pa
   const otherKeys = keysOf(otherAsked)
   const mineKeys = keysOf(mineAsked)
   return {
-    settled: mineAsked.filter((question) => !otherKeys.has(askedKey(question))),
-    kept: mineAsked.filter((question) => otherKeys.has(askedKey(question))),
-    added: otherAsked.filter((question) => !mineKeys.has(askedKey(question))),
+    settled: mineAsked.filter((question) => !otherKeys.has(questionKey(question))),
+    kept: mineAsked.filter((question) => otherKeys.has(questionKey(question))),
+    added: otherAsked.filter((question) => !mineKeys.has(questionKey(question))),
   }
 }
 
@@ -144,7 +144,7 @@ export function summarizeChanges(diff: DesignDiff, questions: DesignComparison, 
 }
 
 /** Where a link or watcher notice opens in a shared system (spec 19 N.2b, spec 20). */
-export type Landing = { diagram: string; block?: string }
+export type Landing = { diagram: string; block?: string; /** The system the shared file said the diagram belongs to, named as the file named it. */ system?: string }
 
 /**
  * The block a watcher notice opens at, read from what moved (spec 20, deep links): the first added

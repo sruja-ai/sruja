@@ -6,17 +6,19 @@ import { describe, expect, it } from 'vitest'
  */
 
 // Read at build time, so this test needs nothing from the file system.
-const [sheet] = Object.values(
-  import.meta.glob<string>(['./app.css'], { eager: true, query: '?raw', import: 'default' }),
-)
-const allSheets = import.meta.glob<string>(['./app.css', './base.css', './tokens.css', '../panels/panels.css', '../canvas/canvas.css'], {
+const sheets = import.meta.glob<string>(['./*.css', '../panels/**/*.css', '../canvas/**/*.css'], {
   eager: true,
   query: '?raw',
   import: 'default',
 })
-const app = allSheets['./app.css'] ?? ''
-const base = allSheets['./base.css'] ?? ''
-const tokens = allSheets['./tokens.css'] ?? ''
+/** The sheets as the page reads them: each group in the order the page loads it, so a rule stands where it stood. */
+const groupOf = (files: readonly string[]): string =>
+  files.map((file) => Object.entries(sheets).find(([path]) => path.endsWith(file))?.[1] ?? '').join('\n')
+const app = groupOf(['app-bar.css', 'app-panels.css', 'app-overlays.css'])
+const base = groupOf(['base.css'])
+const tokens = groupOf(['tokens.css'])
+const sheet = app
+const panels = groupOf(['inspector.css', 'flows.css', 'sheets.css', 'map.css'])
 
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -165,18 +167,18 @@ describe('the layout of the app shell', () => {
     expect(line).toMatch(/min-height:\s*var\(--space-44\);/)
     expect(line).not.toMatch(/display:/)
     expect(ruleOf(coarse, '.statusbar')).toMatch(/min-height:\s*var\(--space-44\);/)
-    expect(ruleListing(coarse, ['.more__row', '.more__back', '.diagrams__row', '.diagrams__open', '.palette__item'])).toMatch(/min-height:\s*var\(--space-44\);/)
+    expect(ruleListing(coarse, ['.more__row', '.more__back', '.library__row', '.library__open', '.palette__item'])).toMatch(/min-height:\s*var\(--space-44\);/)
     // The keys of the tools are no use without a keyboard, and what a button says on hover stays after a tap.
     expect(ruleOf(coarse, '.statusbar__hint--quiet')).toMatch(/display:\s*none;/)
     expect(ruleOf(coarse, '.icon-button::after')).toMatch(/display:\s*none;/)
     // iOS Safari zooms the page in on a field whose words are under 16 pixels. The fields are drawn by the panels' sheet.
-    const panels = block(allSheets['../panels/panels.css'] ?? '', '@media (pointer: coarse)', '.text-input')
-    expect(ruleListing(panels, ['.text-input', 'textarea', 'select'])).toMatch(/font-size:\s*var\(--text-2xl\);/)
+    const coarseFields = block(panels, '@media (pointer: coarse)', '.text-input')
+    expect(ruleListing(coarseFields, ['.text-input', 'textarea', 'select'])).toMatch(/font-size:\s*var\(--text-2xl\);/)
   })
 
   it('writes for Safari what it reads only with its own name, and measures a sheet by the window as it is', () => {
     // Every user-select in the sheets has its WebKit name beside it.
-    for (const [name, css] of Object.entries(allSheets)) {
+    for (const [name, css] of Object.entries(sheets)) {
       for (const [, declarations] of (css ?? '').matchAll(/\{([^{}]*)\}/g)) {
         if (/(^|;|\s)user-select:/.test(declarations ?? '')) expect(declarations, name).toMatch(/-webkit-user-select:/)
       }
@@ -279,7 +281,6 @@ describe('the layout of the app shell', () => {
     expect(sheet?.match(/\.popover\s*\{[^}]*max-width:\s*calc\(100vw - var\(--space-24\)\);/)?.[0]).toBeDefined()
   })
   it('keeps the tour bar and the newer-version bar from covering the canvas or the review panel', () => {
-    const panels = allSheets['../panels/panels.css'] ?? ''
     expect(body).toMatch(/overflow:\s*hidden;/)
     expect(ruleOf(panels, '.inspector')).toMatch(/min-height:\s*0;/)
     expect(ruleOf(app, '.app__foot')).toMatch(/flex-direction:\s*column;/)
@@ -296,7 +297,6 @@ describe('the layout of the app shell', () => {
 describe('the rows of the review panel', () => {
   it('keep the tab row and the panel it sits in the width of the window, however many tabs there are', () => {
     // Five tabs and a badge are wider than the panel: the row scrolls sideways rather than push the panel past the window.
-    const panels = allSheets['../panels/panels.css'] ?? ''
     expect(ruleOf(panels, '.tabs')).toMatch(/overflow-x:\s*auto/)
     expect(ruleOf(panels, '.inspector__body')).toMatch(/min-width:\s*0/)
   })

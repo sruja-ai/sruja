@@ -1,14 +1,18 @@
 import { useViewportStore } from '@xyflow/react'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { useDiagrams, diagramsKept } from '../../state/diagrams.ts'
+import { useDiagrams, useDiagramsKept } from '../../state/diagrams.ts'
 import { openFromMarker } from '../../state/playback.ts'
 import { isStandIn, standInRef } from '../../model/standIn.ts'
-import { beneathOf } from '../../state/peek.ts'
+import { beneathOf, packsOf } from '../../state/peek.ts'
+import { factsOf } from '../../io/systemMap.ts'
+import { usePacksReady } from '../../state/packsReady.ts'
 import { useDiagram } from '../../state/store.ts'
+import { childOfBlock } from '../../io/systems.ts'
 import { useUi } from '../../state/ui.ts'
 import { OpensIcon } from '../icons.tsx'
 import { markScale } from '../markSize.ts'
-import { PeekCard, PEEK_DELAY, LONG_PRESS } from '../../panels/PeekCard.tsx'
+import { PeekCard } from '../../panels/PeekCard.tsx'
+import { LONG_PRESS, PEEK_DELAY } from '../../state/peek.ts'
 
 /**
  * The mark on a block or a group that opens another diagram. It says so at a glance, and a click
@@ -23,7 +27,6 @@ import { PeekCard, PEEK_DELAY, LONG_PRESS } from '../../panels/PeekCard.tsx'
  */
 export function OpensMarker({ id, corner = false }: { id: string; corner?: boolean }) {
   const node = useDiagram((state) => state.model.nodes.find((candidate) => candidate.id === id))
-  const opens = node?.opens
   const standIn = isStandIn(node ?? { standIn: undefined })
   const ref = standInRef(node ?? { standIn: undefined })
   const listing = useDiagrams((state) => state.listing)
@@ -66,8 +69,30 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
     return () => document.removeEventListener('pointerdown', onAway, true)
   }, [peeking, closePeek])
 
-  // How many levels and questions lie beneath this marker (spec 19, N.2b). Worked out once per marker.
-  const beneath = useMemo(() => (opens === undefined ? null : beneathOf(diagramsKept(), opens)), [opens, listing])
+  // What this marker opens: a stand-in opens the diagram it is drawn in full in; any other block opens
+  // the diagram that is the inside of it (the change, systems).
+  const openId = useDiagrams((state) => state.id)
+  const kept = useDiagramsKept()
+  const insideId = useMemo(() => childOfBlock(openId, id, kept)?.id, [openId, id, kept])
+  const opens = standIn ? node?.opens : insideId
+
+  // The packs being all here is part of what this marker says (the PR #135 review): a marker that
+  // spoke before its diagram's pack arrived says it all again when the pack arrives.
+  const packsReady = usePacksReady()
+  // How many levels and questions lie beneath this marker (spec 19, N.2b). Worked out once per
+  // marker — and once more when the packs arrive, for the questions beneath are among them.
+  const beneath = useMemo(() => {
+    void packsReady
+    return opens === undefined ? null : beneathOf(kept, opens)
+  }, [opens, kept, packsReady])
+  // The count on the mark is the opened diagram's own open questions, and nothing more: not the
+  // total of everything beneath it, and not a number when there is nothing to count. Read from the
+  // one diagram, under the packs it is drawn with, and cached there.
+  const child = useMemo(() => (opens === undefined || standIn ? undefined : kept.find((one) => one.id === opens)), [opens, standIn, kept])
+  const count = useMemo(() => {
+    void packsReady
+    return child === undefined ? 0 : factsOf(child, packsOf).questions
+  }, [child, packsReady])
 
   if (opens === undefined) return null
 
@@ -115,7 +140,9 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
               ? originalGone
                 ? `The block this stands for is no longer in "${target.name}"`
                 : `Go to the diagram where "${node?.name ?? id}" is drawn in full, "${target.name}"`
-              : `"${node?.name ?? id}" opens the diagram "${target.name}"`
+              : count > 0
+                ? `Open "${target.name}", ${count} open questions`
+                : `Open "${target.name}"`
         }
         // Drawn about its middle, so it stays on the corner however much it is enlarged.
         style={corner ? { transform: `scale(${markScale(zoom)})` } : undefined}
@@ -153,6 +180,11 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
         onPointerUp={() => {
           if (press.current) clearTimeout(press.current)
         }}
+        // A second press on the marker is the one open its click already made: it must not reach the
+        // block beneath, whose own second press opens the child as well.
+        onDoubleClick={(event) => {
+          event.stopPropagation()
+        }}
         onKeyDown={(event) => {
           // Space on the marker the keys reached shows the card, as a rest of the pointer does; Enter alone opens.
           if (event.key === ' ') {
@@ -180,11 +212,9 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
         }}
       >
         <OpensIcon />
-        {(levels || questions) && (
+        {count > 0 && (
           <span className="opens-marker__counts" aria-hidden="true">
-            {levels ? `${beneath!.levels}L` : ''}
-            {levels && questions ? ' ' : ''}
-            {questions ? beneath!.questions : ''}
+            {count}
           </span>
         )}
       </button>

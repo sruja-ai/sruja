@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
  */
 
 // The sheets and the components, as text. Read at build time, so this test needs nothing from the file system.
-const sheets = import.meta.glob<string>(['./app.css', './base.css', '../panels/panels.css', '../canvas/canvas.css'], {
+const sheets = import.meta.glob<string>(['./*.css', '../panels/**/*.css', '../canvas/**/*.css'], {
   eager: true,
   query: '?raw',
   import: 'default',
@@ -168,7 +168,7 @@ const MARKS_ON_A_BLOCK = /canvas\/nodes\//
 describe('the look as a system', () => {
   it('is read, and each sheet has something in it', () => {
     // A sheet that was read as nothing checks nothing, so each one is made sure of.
-    for (const name of ['app.css', 'base.css', 'panels.css', 'canvas.css']) {
+    for (const name of ['app-bar.css', 'app-panels.css', 'app-overlays.css', 'base.css', 'inspector.css', 'flows.css', 'sheets.css', 'map.css', 'nodes.css', 'tools.css', 'present.css']) {
       const length = Object.entries(sheets).find(([path]) => path.endsWith(name))?.[1].length ?? 0
       expect(length, name).toBeGreaterThan(100)
     }
@@ -226,7 +226,7 @@ describe('the look as a system', () => {
     // 12 December it was a chip of the words' own colour, which stands towards them: the count read at 3.0:1 in the
     // light theme, where 4.5:1 is the least for words this small.
     const values = tokenValues(tokens)
-    const canvas = Object.entries(sheets).find(([path]) => path.endsWith('canvas.css'))?.[1] ?? ''
+    const canvas = ['nodes.css', 'tools.css', 'present.css'].map((file) => Object.entries(sheets).find(([path]) => path.endsWith(file))?.[1] ?? '').join('\n')
     const chip = declarations(canvas, 'canvas.css').find((rule) => rule.selector === '.canvas-play__count' && rule.property === 'background')
     const mixed = /color-mix\(in srgb, var\((--[\w-]+)\) (\d+)%/.exec(chip?.value ?? '')
     expect(mixed).not.toBeNull()

@@ -49,10 +49,17 @@ export function copyOf(model: Model, nodeIds: readonly string[]): Clipboard {
 
 /**
  * Puts what was copied back into the diagram with new ids. The set moves a little from where it
- * was, or its top-left corner goes to `at` when a point is given. The model given is left as it was.
+ * was, or its top-left corner goes to `at` when a point is given. With `keepIds`, the ids of a cut
+ * come back as they were, so what hangs from a block stays hanging from it; the ask is dropped when
+ * any id would clash with one already there. The old opens field never comes out of a paste. The
+ * model given is left as it was.
  */
-export function pasted(clipboard: Clipboard, model: Model, packs: readonly PackManifest[], at?: Point): Pasted {
+export function pasted(clipboard: Clipboard, model: Model, packs: readonly PackManifest[], at?: Point, keepIds = false): Pasted {
   if (clipboard.nodes.length === 0) return { model, nodeIds: [], edgeIds: [] }
+
+  // A cut's ids come back only when nothing in the diagram uses them already.
+  const takenNow = takenIds(model)
+  const safe = keepIds && !clipboard.nodes.some((node) => takenNow.has(node.id))
 
   // Top-level blocks move as one set. Blocks inside a copied group keep their place relative to it.
   const inside = new Set(clipboard.nodes.map((node) => node.id))
@@ -66,10 +73,14 @@ export function pasted(clipboard: Clipboard, model: Model, packs: readonly PackM
   )
   const shift = at ? { x: at.x - origin.x, y: at.y - origin.y } : { x: OFFSET, y: OFFSET }
 
-  const id = freshId(takenIds(model))
+  const id = freshId(takenNow)
   const ids = new Map<string, string>()
   const placed = ordered(clipboard.nodes).map((copy) => {
-    const next = { ...structuredClone(copy), id: id(idPrefix(packs, copy.type)) }
+    // The old opens field has no say any more: a paste never carries a link to another diagram.
+    const { opens: _gone, ...withoutOpens } = copy as typeof copy & { opens?: unknown }
+    const next = safe
+      ? { ...(structuredClone(withoutOpens) as ModelNode), id: copy.id }
+      : { ...(structuredClone(withoutOpens) as ModelNode), id: id(idPrefix(packs, copy.type)) }
     // A group that came along is known by now, because groups come first in the list.
     if (next.parent !== undefined) {
       const group = ids.get(next.parent)
@@ -83,8 +94,8 @@ export function pasted(clipboard: Clipboard, model: Model, packs: readonly PackM
   const edges = clipboard.edges.flatMap((edge) => {
     const from = ids.get(edge.from)
     const to = ids.get(edge.to)
-    // A connection whose end did not come along has nothing to join.
-    return from && to ? [{ ...structuredClone(edge), id: id('e'), from, to }] : []
+    // A connection whose end did not come along has nothing to join. A kept set keeps its own edge ids too.
+    return from && to ? [{ ...structuredClone(edge), id: safe ? edge.id : id('e'), from, to }] : []
   })
 
   const layout = { ...model.layout }

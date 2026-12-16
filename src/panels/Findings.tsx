@@ -1,11 +1,12 @@
 import { BookOpen, ChevronDown, ChevronRight, Info, Lightbulb, MessageCircleQuestionMark, RotateCcw, TriangleAlert, X } from 'lucide-react'
 import { useReactFlow } from '@xyflow/react'
+import type { ReactFlowInstance } from '@xyflow/react'
 import { useEffect, useMemo, useState } from 'react'
 import { revealTarget } from '../canvas/focus.ts'
 import type { Model } from '../model/types.ts'
 import { overlappingIds, separateOverlaps } from '../model/overlaps.ts'
-import { askedKey, groupFindings, mergeFindings, runRules } from '../rules/engine.ts'
-import type { Asked } from '../rules/engine.ts'
+import { questionKey, groupFindings, mergeFindings, runRules } from '../rules/engine.ts'
+import type { Question } from '../rules/engine.ts'
 import { findingKey } from '../rules/types.ts'
 import type { Comment } from '../model/types.ts'
 import type { Finding, Severity } from '../rules/types.ts'
@@ -21,7 +22,11 @@ import { downloadDesignNotes } from '../io/designNotes.ts'
 import { moveApart, useOverlaps } from '../state/overlaps.ts'
 import { useUi } from '../state/ui.ts'
 import { LIMITS } from './reviewLimits.ts'
-import { TextAreaField, TextField } from './fields.tsx'
+import { Segmented, TextAreaField, TextField } from './fields.tsx'
+import { useSystemReview } from '../state/systemReview.ts'
+import { reviewQuestionKey } from '../io/systemReview.ts'
+import type { DiagramReview, SystemReview } from '../io/systemReview.ts'
+import type { ReviewFocus, ReviewScope } from '../state/ui.ts'
 
 /** How long the cards a badge on the canvas stands for stay marked. */
 const MARK_HOLDS = 5000
@@ -41,6 +46,10 @@ export function Findings() {
   const [showAside, setShowAside] = useState(false)
   // What a badge on the canvas was pressed for, while its cards are marked.
   const focus = useUi((state) => state.reviewFocus)
+  // What the review looks at: the diagram on screen, or every diagram of the system it belongs to.
+  // The walk behind both is one and the same, cached; only what is drawn differs by the scope.
+  const scope = useUi((state) => state.reviewScope)
+  const system = useSystemReview(true)
 
   // The store keeps the open questions. The ones put aside are worked out here, only to offer them back, and the ones
   // answered with a comment (spec 15) are gathered to show what was answered. Each finding is known by the card the
@@ -53,9 +62,9 @@ export function Findings() {
     const answeredKeys = new Set((model.comments ?? []).map((comment) => comment.target))
     const included = runRules(model, packs, { includeDismissed: true })
     const cardOf = new Map<string, string>()
-    for (const asked of mergeFindings(included)) {
-      const key = askedKey(asked)
-      for (const finding of asked.findings) cardOf.set(findingKey(finding), key)
+    for (const question of mergeFindings(included)) {
+      const key = questionKey(question)
+      for (const finding of question.findings) cardOf.set(findingKey(finding), key)
     }
     return {
       putAside: included.filter((finding) => dismissed.has(findingKey(finding))),
@@ -63,7 +72,7 @@ export function Findings() {
     }
   }, [model, packs])
   // The answer of a question, when there is one.
-  const answerOf = (asked: Asked): Comment | undefined => (model.comments ?? []).find((comment) => comment.target === askedKey(asked))
+  const answerOf = (question: Question): Comment | undefined => (model.comments ?? []).find((comment) => comment.target === questionKey(question))
   const groups = useMemo(() => groupFindings(open, packs), [open, packs])
   // Blocks on top of each other are not a question about the design, but they hide it. Those that stay put cannot be moved.
   const overlapped = useMemo(() => [...overlappingIds(overlaps)], [overlaps])
@@ -76,10 +85,10 @@ export function Findings() {
     return edge ? `${nameOf(edge.from)} → ${nameOf(edge.to)}` : nameOf(finding.targetId)
   }
   // What a card says it is about: the one block or connection, or how many there are.
-  const aboutOf = (asked: Asked) => (asked.findings.length === 1 ? describe(asked.findings[0]!) : severalOf(asked.findings, model))
+  const aboutOf = (question: Question) => (question.findings.length === 1 ? describe(question.findings[0]!) : severalOf(question.findings, model))
   // A card is known among the others by what it asks, and not by the first block it asks about: that one can be put aside
   // while the card is open.
-  const keyOf = askedKey
+  const keyOf = questionKey
   // With one pack active its name is already on the group; with more, each question says which one raised it.
   const severalPacks = packs.length > 1
 
@@ -92,7 +101,10 @@ export function Findings() {
     if (!focus) return
     // One that lasted its time while the review was put away is not marked again when the review comes back.
     if (Date.now() - focus.at >= MARK_HOLDS) return useUi.getState().setReviewFocus(null)
-    const first = document.querySelector<HTMLElement>(`[data-question="${CSS.escape(focus.keys[0] ?? '')}"]`)
+    // A badge stands on the diagram on screen. In the whole system its cards are that diagram's rows,
+    // known by the diagram they are asked in; in this diagram's own review, the cards themselves.
+    const mark = (key: string) => (useUi.getState().reviewScope === 'system' ? `${useDiagrams.getState().id}::${key}` : key)
+    const first = document.querySelector<HTMLElement>(`[data-question="${CSS.escape(mark(focus.keys[0] ?? ''))}"]`)
     // A card about several things is brought into view whole where it fits in the review. Where it is taller than the
     // review, it is the row of what the badge is on that is brought into view.
     first?.scrollIntoView({ block: 'nearest' })
@@ -109,7 +121,17 @@ export function Findings() {
     <div className="review">
       <header className="review__header">
         <h2 className="panel-title">Questions to consider</h2>
-        {open.length > 0 && (
+        {/* The review looks at the diagram on screen, or at every diagram of the system it belongs to. The choice
+            is kept while a question of the system is followed from one diagram to another. */}
+        <Segmented
+          options={[
+            { value: 'diagram', label: 'This diagram' },
+            { value: 'system', label: 'Whole system' },
+          ]}
+          value={scope}
+          onChange={(value) => useUi.getState().setReviewScope(value as ReviewScope)}
+        />
+        {scope === 'diagram' && open.length > 0 && (
           <p className="review__summary">
             <SeverityCount severity="high" count={counts.high} />
             <SeverityCount severity="warn" count={counts.warn} />
@@ -133,21 +155,25 @@ export function Findings() {
         </p>
         {/* What someone takes to the design meeting: the questions, what was set aside and why, and what the
             review leaves to the room. It is offered here, where the questions it carries are. */}
-        <button
-          type="button"
-          className="link-button"
-          title="The questions, and what was put aside and why, as a Markdown file"
-          onClick={() => downloadDesignNotes(useDiagram.getState().model, useDiagram.getState().packs, useDiagrams.getState().name)}
-        >
-          Design notes
-        </button>
+        {scope === 'diagram' && (
+          <button
+            type="button"
+            className="link-button"
+            title="The questions, and what was put aside and why, as a Markdown file"
+            onClick={() => downloadDesignNotes(useDiagram.getState().model, useDiagram.getState().packs, useDiagrams.getState().name)}
+          >
+            Design notes
+          </button>
+        )}
       </header>
 
-      {overlapped.length > 0 && <OverlapNote count={overlapped.length} ids={overlapped} fixable={fixable} />}
+      {scope === 'diagram' && overlapped.length > 0 && <OverlapNote count={overlapped.length} ids={overlapped} fixable={fixable} />}
 
-      {open.length === 0 && <EmptyReview text={emptyReview(model, putAside.length)} />}
+      {scope === 'diagram' && open.length === 0 && <EmptyReview text={emptyReview(model, putAside.length)} />}
 
-      {groups.map(([pack, own]) => (
+      {scope === 'system' && <WholeSystem system={system} focus={focus} />}
+
+      {scope === 'diagram' && groups.map(([pack, own]) => (
         <section key={pack.id} className="review__group" aria-label={pack.name}>
           <div className="review__pack">
             <h3 className="review__pack-name">{pack.name}</h3>
@@ -163,16 +189,16 @@ export function Findings() {
             </p>
           )}
           <ul className="review__list">
-            {own.map((asked) => (
+            {own.map((question) => (
               <FindingCard
-                key={keyOf(asked)}
-                open={reviewOpen.includes(keyOf(asked))}
-                onToggle={() => useUi.getState().setReviewOpen(toggled(reviewOpen, keyOf(asked)))}
-                asked={asked}
-                about={aboutOf(asked)}
+                key={keyOf(question)}
+                open={reviewOpen.includes(keyOf(question))}
+                onToggle={() => useUi.getState().setReviewOpen(toggled(reviewOpen, keyOf(question)))}
+                question={question}
+                about={aboutOf(question)}
                 pack={severalPacks ? pack.name : undefined}
                 nameOf={nameOf}
-                marked={focus?.keys.includes(keyOf(asked)) === true}
+                marked={focus?.keys.includes(keyOf(question)) === true}
                 // In a card about several things, the row of what a badge on the canvas was pressed on.
                 markedRow={focus?.target}
               />
@@ -181,41 +207,69 @@ export function Findings() {
         </section>
       ))}
 
-      {answered.length > 0 && (
+      {/* The children that ask something of their own, pointed at from here. These are derived, and
+          asked by no rule: they never count towards this diagram's questions, the totals, the
+          dismissal records or the review statistics, or the child's questions would be counted
+          twice. Following one opens the child, the way zooming into its block does. */}
+      {scope === 'diagram' && system.children.length > 0 && (
+        <section className="review__aside" aria-label="Diagrams inside">
+          <ul className="review__list">
+            {system.children.map((link) => (
+              <li key={link.diagramId} className="finding is-info">
+                <button
+                  type="button"
+                  className="finding__main"
+                  aria-label={`Open ${link.name}`}
+                  onClick={() => void useDiagrams.getState().openFrom(link.blockId)}
+                >
+                  <span className="finding__top">
+                    <span className="finding__severity">{severityLabel('info')}</span>
+                  </span>
+                  <span className="finding__question">
+                    {link.name} has {link.count} open {link.count === 1 ? 'question' : 'questions'}.
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {scope === 'diagram' && answered.length > 0 && (
         <section className="review__aside review__answered" aria-label="Answered">
           <h3 className="review__aside-heading">Answered</h3>
           <ul className="review__list">
-            {mergeFindings(answered).map((asked) => (
+            {mergeFindings(answered).map((question) => (
               <FindingCard
-                key={keyOf(asked)}
-                open={reviewOpen.includes(keyOf(asked))}
-                onToggle={() => useUi.getState().setReviewOpen(toggled(reviewOpen, keyOf(asked)))}
-                asked={asked}
-                about={aboutOf(asked)}
-                pack={packs.length > 1 ? packOf(asked.findings[0]!) : undefined}
+                key={keyOf(question)}
+                open={reviewOpen.includes(keyOf(question))}
+                onToggle={() => useUi.getState().setReviewOpen(toggled(reviewOpen, keyOf(question)))}
+                question={question}
+                about={aboutOf(question)}
+                pack={packs.length > 1 ? packOf(question.findings[0]!) : undefined}
                 nameOf={nameOf}
-                answer={answerOf(asked)}
+                answer={answerOf(question)}
               />
             ))}
           </ul>
         </section>
       )}
 
-      {putAside.length > 0 && (
+      {scope === 'diagram' && putAside.length > 0 && (
         <section className="review__aside">
           <button type="button" className="link-button" aria-expanded={showAside} onClick={() => setShowAside(!showAside)}>
             {showAside ? 'Hide' : 'Show'} {putAside.length} put aside
           </button>
           {showAside && (
             <ul className="review__list">
-              {mergeFindings(putAside).map((asked) => (
+              {mergeFindings(putAside).map((question) => (
                 <FindingCard
-                  key={keyOf(asked)}
-                  open={reviewOpen.includes(keyOf(asked))}
-                  onToggle={() => useUi.getState().setReviewOpen(toggled(reviewOpen, keyOf(asked)))}
-                  asked={asked}
-                  about={aboutOf(asked)}
-                  pack={packs.length > 1 ? packOf(asked.findings[0]!) : undefined}
+                  key={keyOf(question)}
+                  open={reviewOpen.includes(keyOf(question))}
+                  onToggle={() => useUi.getState().setReviewOpen(toggled(reviewOpen, keyOf(question)))}
+                  question={question}
+                  about={aboutOf(question)}
+                  pack={packs.length > 1 ? packOf(question.findings[0]!) : undefined}
                   putAside
                   nameOf={nameOf}
                 />
@@ -393,7 +447,7 @@ function EmptyReview({ text }: { text: string }) {
 export function FindingCard({
   open,
   onToggle,
-  asked,
+  question,
   about,
   pack,
   putAside = false,
@@ -405,7 +459,7 @@ export function FindingCard({
   /** Whether the list of what it is about is open. */
   open: boolean
   onToggle: () => void
-  asked: Asked
+  question: Question
   /** What it says it is about: the one block or connection, or how many. */
   about: string
   pack?: string
@@ -421,9 +475,9 @@ export function FindingCard({
   const flow = useReactFlow()
   const model = useDiagram((state) => state.model)
   // Why it was put aside: one reason per question, kept with the diagram and said in the design notes.
-  const note = useDiagram((state) => state.model.dismissalNotes?.[askedKey(asked)] ?? '')
+  const note = useDiagram((state) => state.model.dismissalNotes?.[questionKey(question)] ?? '')
   // A question asked of several things opens to list them. One put aside starts open, so each can be brought back.
-  const several = asked.findings.length > 1
+  const several = question.findings.length > 1
   const shown = putAside || open
   const { setDismissed, setDismissalNote, addComment, removeComment } = useDiagram.getState()
   const { toast } = useUi.getState()
@@ -432,11 +486,13 @@ export function FindingCard({
   const [answerWords, setAnswerWords] = useState('')
   const remembered = useUi((state) => state.author)
   const [answerWho, setAnswerWho] = useState(remembered)
-  const keys = asked.findings.map(findingKey)
+  // The why and the suggestion of the question, opened on demand and put away again.
+  const [whyOpen, setWhyOpen] = useState(false)
+  const keys = question.findings.map(findingKey)
   // What the question is about that is picked on the canvas, if any. The review stays open while it is shown there, so the
   // way to its properties is offered from the card.
   const picked = useUi((state) =>
-    asked.findings.find((finding) => state.selected.nodes.includes(finding.targetId) || state.selected.edges.includes(finding.targetId)),
+    question.findings.find((finding) => state.selected.nodes.includes(finding.targetId) || state.selected.edges.includes(finding.targetId)),
   )
 
   // The words answer the question: they are kept as a comment pinned to it, so the question leaves
@@ -444,7 +500,7 @@ export function FindingCard({
   const saveAnswer = () => {
     const said = answerWords.trim()
     if (said === '') return
-    addComment(askedKey(asked), answerWho.trim() === '' ? 'Someone' : answerWho.trim(), said)
+    addComment(questionKey(question), answerWho.trim() === '' ? 'Someone' : answerWho.trim(), said)
     useUi.getState().setAuthor(answerWho.trim())
     setAnswering(false)
     setAnswerWords('')
@@ -453,43 +509,30 @@ export function FindingCard({
   // Putting the whole question aside is one step, so one undo brings the whole of it back.
   const putAsideAll = () => {
     setDismissed(keys, true)
-    toast('info', several ? `${asked.findings.length} questions put aside.` : 'Question put aside.', {
+    toast('info', several ? `${question.findings.length} questions put aside.` : 'Question put aside.', {
       action: { label: 'Undo', run: () => setDismissed(keys, false) },
     })
   }
 
   return (
     // What the card is asked is what it is found by, when a badge on the canvas names it.
-    <li className={`finding is-${asked.severity}${putAside ? ' is-aside' : ''}${marked ? ' is-marked' : ''}`} data-question={askedKey(asked)}>
+    <li className={`finding is-${question.severity}${putAside ? ' is-aside' : ''}${marked ? ' is-marked' : ''}`} data-question={questionKey(question)}>
       <button
         type="button"
         className="finding__main"
-        onClick={() => (several ? onToggle() : revealTarget(asked.findings[0]!.targetId, flow, model))}
+        onClick={() => (several ? onToggle() : revealTarget(question.findings[0]!.targetId, flow, model))}
         title={several ? 'Show the blocks it is about' : 'Select it on the canvas'}
         aria-expanded={several ? shown : undefined}
       >
         <span className="finding__top">
-          <span className="finding__severity">{severityLabel(asked.severity)}</span>
+          <span className="finding__severity">{severityLabel(question.severity)}</span>
           <span className={pack ? 'finding__target finding__target--named' : 'finding__target'}>
             {pack ? <span className="finding__block">{about}</span> : about}
             {pack && <span className="finding__pack"> · {pack}</span>}
           </span>
           {several && (shown ? <ChevronDown size={14} className="finding__chevron" aria-hidden="true" /> : <ChevronRight size={14} className="finding__chevron" aria-hidden="true" />)}
         </span>
-        <span className="finding__question">{asked.question}</span>
-        <span className="finding__why">{asked.why}</span>
-        {asked.suggestion && (
-          <span className="finding__suggestion">
-            <Lightbulb size={12} aria-hidden="true" />
-            {asked.suggestion}
-          </span>
-        )}
-        {asked.ref && (
-          <span className="finding__ref">
-            <BookOpen size={12} aria-hidden="true" />
-            {asked.ref}
-          </span>
-        )}
+        <span className="finding__question">{question.question}</span>
         {/* The card says what it is about, and then what pressing it does. Nothing is covered over with a name of its own. */}
         {several ? (
           <span className="visually-hidden">{shown ? 'Hide the blocks it is about.' : 'Show the blocks it is about.'}</span>
@@ -497,13 +540,39 @@ export function FindingCard({
           <span className="visually-hidden">Show it on the canvas.</span>
         )}
       </button>
-      {several && shown && <QuestionTargets asked={asked} nameOf={nameOf} putAside={putAside} marked={marked ? markedRow : undefined} />}
+      {/* The why and the suggestion open on demand, so a list of questions reads as a list of questions. */}
+      <button
+        type="button"
+        className="link-button finding__why-toggle"
+        aria-expanded={whyOpen}
+        onClick={() => setWhyOpen(!whyOpen)}
+      >
+        Why this question
+      </button>
+      {whyOpen && (
+        <div className="finding__details">
+          <span className="finding__why">{question.why}</span>
+          {question.suggestion && (
+            <span className="finding__suggestion">
+              <Lightbulb size={12} aria-hidden="true" />
+              {question.suggestion}
+            </span>
+          )}
+          {question.ref && (
+            <span className="finding__ref">
+              <BookOpen size={12} aria-hidden="true" />
+              {question.ref}
+            </span>
+          )}
+        </div>
+      )}
+      {several && shown && <QuestionTargets question={question} nameOf={nameOf} putAside={putAside} marked={marked ? markedRow : undefined} />}
       {putAside && (
         <TextField
           label="Why was this put aside?"
           value={note}
           placeholder="The answer that kept it, for the design notes"
-          onChange={(said) => setDismissalNote(askedKey(asked), said)}
+          onChange={(said) => setDismissalNote(questionKey(question), said)}
         />
       )}
       {picked && (
@@ -537,7 +606,7 @@ export function FindingCard({
             <button
               type="button"
               className="finding__action"
-              aria-label={several ? `Bring these ${asked.findings.length} questions back` : 'Bring this question back'}
+              aria-label={several ? `Bring these ${question.findings.length} questions back` : 'Bring this question back'}
               title="Bring back"
               onClick={() => setDismissed(keys, false)}
             >
@@ -558,7 +627,7 @@ export function FindingCard({
               <button
                 type="button"
                 className="finding__action"
-                aria-label={several ? `Put these ${asked.findings.length} questions aside` : 'Put this question aside'}
+                aria-label={several ? `Put these ${question.findings.length} questions aside` : 'Put this question aside'}
                 title={several ? 'Put aside, for every block' : 'Put aside'}
                 onClick={putAsideAll}
               >
@@ -576,7 +645,7 @@ export function FindingCard({
  * The things a question is about when there are several: each by name, to be chosen on the canvas,
  * and each with its own way to be put aside, or brought back.
  */
-export function QuestionTargets({ asked, nameOf, putAside, marked }: { asked: Asked; nameOf: (id: string) => string; putAside: boolean; marked?: string }) {
+export function QuestionTargets({ question, nameOf, putAside, marked }: { question: Question; nameOf: (id: string) => string; putAside: boolean; marked?: string }) {
   const flow = useReactFlow()
   const model = useDiagram((state) => state.model)
   const { setDismissed } = useDiagram.getState()
@@ -584,7 +653,7 @@ export function QuestionTargets({ asked, nameOf, putAside, marked }: { asked: As
 
   return (
     <ul className="finding__targets" aria-label="What the question is about">
-      {asked.findings.map((finding) => {
+      {question.findings.map((finding) => {
         const name = nameOf(finding.targetId)
         const key = findingKey(finding)
         return (
@@ -629,8 +698,8 @@ function toggled(keys: readonly string[], key: string): string[] {
 }
 
 /** How many questions a pack asks: one for each block or connection they are about, as the tab's count has it. */
-function countOf(questions: readonly Asked[]): number {
-  return questions.reduce((count, asked) => count + asked.findings.length, 0)
+function countOf(questions: readonly Question[]): number {
+  return questions.reduce((count, question) => count + question.findings.length, 0)
 }
 
 /** What a question is about when it is several things: "4 blocks", "2 connections", or both. */
@@ -643,4 +712,118 @@ function severalOf(findings: readonly Finding[], model: Model): string {
   }
   const count = (n: number, word: string) => (n === 0 ? '' : `${n} ${word}${n === 1 ? '' : 's'}`)
   return [count(blocks, 'block'), count(connections, 'connection')].filter((part) => part !== '').join(' · ')
+}
+
+/**
+ * The questions of the whole system, grouped diagram by diagram in the order the tree hangs: the
+ * diagram's name, the way to it from the top in muted text, and what it asks on its own. A diagram
+ * asking nothing is not listed. What is put aside, answered or edited about a question stays with
+ * the diagram it is asked in: from here, a question is followed there.
+ */
+function WholeSystem({ system, focus }: { system: SystemReview; focus: ReviewFocus | null }) {
+  if (system.diagrams.length === 0) return <EmptyReview text="No open questions in this system." />
+  return (
+    <>
+      {system.diagrams.map((group) => (
+        <section key={group.diagramId} className="review__group" aria-label={group.name}>
+          <div className="review__pack">
+            <h3 className="review__pack-name">{group.name}</h3>
+            <span className="review__pack-count">
+              {group.count} {group.count === 1 ? 'question' : 'questions'}
+            </span>
+          </div>
+          {group.path.length > 0 && <p className="review__path">{group.path.join(' › ')}</p>}
+          <ul className="review__list">
+            {group.questions.map((question) => (
+              <SystemQuestionRow
+                key={reviewQuestionKey(group.diagramId, question)}
+                group={group}
+                question={question}
+                marked={focus?.keys.includes(questionKey(question)) === true}
+              />
+            ))}
+          </ul>
+        </section>
+      ))}
+    </>
+  )
+}
+
+/**
+ * One question of another diagram, or of this one, in the whole-system review. Following it opens
+ * the diagram it is asked in and looks at the block it is about, the way a card does within one
+ * diagram. Nothing is put aside, answered or edited from here: that stays with the diagram.
+ */
+function SystemQuestionRow({ group, question, marked = false }: { group: DiagramReview; question: Question; marked?: boolean }) {
+  const flow = useReactFlow()
+  // A question of several things opens to name each one, the way a card does here; the choice of
+  // what is open is kept, by the diagram the question is asked in, for when the review is come back to.
+  const rowKey = reviewQuestionKey(group.diagramId, question)
+  const reviewOpen = useUi((state) => state.reviewOpen)
+  const several = question.findings.length > 1
+  const shown = reviewOpen.includes(rowKey)
+
+  const follow = (finding: Finding) => {
+    // The diagram on screen needs only the view moved; nothing is written to the browser's history.
+    if (useDiagrams.getState().id === group.diagramId) {
+      revealTarget(finding.targetId, flow, useDiagram.getState().model)
+      return
+    }
+    void followTo(group.diagramId, finding.targetId, flow)
+  }
+
+  return (
+    <li className={`finding is-${question.severity}${marked ? ' is-marked' : ''}`} data-question={rowKey}>
+      <button
+        type="button"
+        className="finding__main"
+        {...(several ? {} : { 'aria-label': `Open this question in ${group.name}` })}
+        onClick={() => (several ? useUi.getState().setReviewOpen(toggled(reviewOpen, rowKey)) : follow(question.findings[0]!))}
+        title={several ? 'Show the blocks it is about' : `Show it in ${group.name}`}
+        aria-expanded={several ? shown : undefined}
+      >
+        <span className="finding__top">
+          <span className="finding__severity">{severityLabel(question.severity)}</span>
+          {several && (shown ? <ChevronDown size={14} className="finding__chevron" aria-hidden="true" /> : <ChevronRight size={14} className="finding__chevron" aria-hidden="true" />)}
+        </span>
+        <span className="finding__question">{question.question}</span>
+        <span className="visually-hidden">{several ? (shown ? 'Hide the blocks it is about.' : 'Show the blocks it is about.') : `in ${group.name}`}</span>
+      </button>
+      {several && shown && (
+        <ul className="finding__targets" aria-label="What the question is about">
+          {question.findings.map((finding) => (
+            <li key={finding.targetId} className="finding__target-row">
+              <button
+                type="button"
+                className="finding__target-name"
+                aria-label={`Show ${group.nameOf(finding.targetId)} in ${group.name}`}
+                onClick={() => follow(finding)}
+              >
+                {group.nameOf(finding.targetId)}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  )
+}
+
+/**
+ * Opens the diagram a question is asked in and, once its blocks are on the page, looks at the one
+ * the question is about. The opening is the browser's own: one entry pushed, as any move of the
+ * person's own is, and no step of undo. Another ask may take this one's place, or the diagram may
+ * be gone by the time the landing settles; then nothing is looked at.
+ */
+async function followTo(diagramId: string, targetId: string, flow: ReactFlowInstance): Promise<void> {
+  await useDiagrams.getState().open(diagramId, { pick: targetId })
+  if (useDiagrams.getState().id !== diagramId) return
+  // The landing picks the block, which would open its properties; the review stays on show, the way
+  // it does when a card is followed within one diagram.
+  useUi.getState().showReview()
+  // The blocks are drawn after the landing, so the view is moved on the turn after it.
+  requestAnimationFrame(() => {
+    if (useDiagrams.getState().id !== diagramId) return
+    revealTarget(targetId, flow, useDiagram.getState().model)
+  })
 }
