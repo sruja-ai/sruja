@@ -1,6 +1,6 @@
 import { useViewportStore } from '@xyflow/react'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { useDiagrams, diagramsKept } from '../../state/diagrams.ts'
+import { useDiagrams, useDiagramsKept } from '../../state/diagrams.ts'
 import { openFromMarker } from '../../state/playback.ts'
 import { isStandIn, standInRef } from '../../model/standIn.ts'
 import { beneathOf } from '../../state/peek.ts'
@@ -69,11 +69,12 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
   // What this marker opens: a stand-in opens the diagram it is drawn in full in; any other block opens
   // the diagram that is the inside of it (the change, systems).
   const openId = useDiagrams((state) => state.id)
-  const insideId = useMemo(() => childOfBlock(openId, id, diagramsKept())?.id, [openId, id, listing])
+  const kept = useDiagramsKept()
+  const insideId = useMemo(() => childOfBlock(openId, id, kept)?.id, [openId, id, kept])
   const opens = standIn ? node?.opens : insideId
 
   // How many levels and questions lie beneath this marker (spec 19, N.2b). Worked out once per marker.
-  const beneath = useMemo(() => (opens === undefined ? null : beneathOf(diagramsKept(), opens)), [opens, listing])
+  const beneath = useMemo(() => (opens === undefined ? null : beneathOf(kept, opens)), [opens, kept])
 
   if (opens === undefined) return null
 

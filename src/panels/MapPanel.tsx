@@ -11,7 +11,7 @@ import { SystemSwitcher } from './SystemSwitcher.tsx'
 import { packRegistry } from '../packs/registry.ts'
 import type { Model } from '../model/types.ts'
 import type { StoredDiagram } from '../io/storage.ts'
-import { currentSystemId, diagramsWithLive, diagramsKept, systemsKept, useDiagrams } from '../state/diagrams.ts'
+import { currentSystemId, diagramsWithLive, useDiagrams, useDiagramsKept, useSystemsKept } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 
@@ -35,7 +35,6 @@ type MenuAsk = 'more' | 'close' | 'open' | 'rename' | 'parent'
  * filter box narrows the tree by text.
  */
 export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilter }: { diagrams?: readonly StoredDiagram[]; focus?: string | null; filter?: string } = {}) {
-  const listing = useDiagrams((state) => state.listing)
   const openIdFromStore = useDiagrams((state) => state.id)
   const open = useDiagram((state) => state.model)
   const seen = useUi((state) => state.seenDiagrams)
@@ -44,7 +43,9 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
   // drawn-once page reads the store as it was made, so the caller's word is what there is).
   const openId = openIdFromStore !== '' ? openIdFromStore : givenFocus ?? ''
 
-  const diagrams = useMemo(() => given ?? diagramsWithLive(openId, open, diagramsKept()), [given, openId, open, listing])
+  const keptDiagrams = useDiagramsKept()
+  const keptSystems = useSystemsKept()
+  const diagrams = useMemo(() => given ?? diagramsWithLive(openId, open, keptDiagrams), [given, openId, open, keptDiagrams])
 
   // The system the map shows, with its tree: the store's word (the open diagram's system, or the
   // one visited last), and its top with everything beneath it. The tree is worked out once per
@@ -52,13 +53,12 @@ export function MapPanel({ diagrams: given, focus: givenFocus, filter: givenFilt
   const system = useMemo(() => {
     const systemId = currentSystemId()
     if (systemId === null) return null
-    const record = systemsKept().systems[systemId]
+    const record = keptSystems[systemId]
     if (record === undefined) return null
     const own = diagrams.filter((diagram) => diagram.systemId === systemId)
     const facts = (diagram: StoredDiagram) => factsOf(diagram, packsOf, diagram.id === openId)
     return { id: systemId, name: record.name, root: systemTreeOf(own, record.rootDiagramId, facts) }
-  }, [diagrams, openId])
-  void listing
+  }, [keptSystems, diagrams, openId])
 
   // The words in the filter box are the system's they were typed for: a turn to another system
   // empties them, and a diagram opened within the same one leaves them as they are. The `filter`

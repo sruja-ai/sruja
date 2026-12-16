@@ -13,7 +13,7 @@ import { edge, model, node, savedWith, stored, systemRecord } from '../testing/f
 import { childOfBlock, descendantIds, treeProblems } from '../io/systems.ts'
 import { guardTree } from './diagrams.ts'
 import { useUi } from './ui.ts'
-import { createDiagramsState, currentSystemId, diagramsWithLive, useDiagrams, useDiagramStorage } from './diagrams.ts'
+import { createDiagramsState, currentSystemId, diagramsWithLive, keptSaved, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { saveOpen } from './saving.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { keepUndo, useUndoStorage } from './undoKeeper.ts'
@@ -1351,5 +1351,28 @@ describe('the actions the map asks of the store', () => {
     now().adopt({ id: 'stray', name: 'Loose ends', viewport: null, listing: summariesOf(savedNow()) })
 
     expect(currentSystemId()).toBe('s1')
+  })
+})
+
+describe('the kept-diagrams view', () => {
+  it('reads what is kept again when the listing it was read for changes, or the storage stand-in swaps', () => {
+    const saved = savedWith([stored('lake', 'Lake', [], { savedAt: 1 })])
+    saveSaved(saved, storage)
+    expect(keptSaved([]).diagrams).toHaveLength(1)
+    expect(keptSaved([])).toBe(keptSaved([]))
+
+    const grown = savedWith([stored('lake', 'Lake', [], { savedAt: 1 }), stored('ridge', 'Ridge', [], { savedAt: 2 })])
+    saveSaved(grown, storage)
+    expect(keptSaved(summariesOf(grown)).diagrams).toHaveLength(2)
+
+    // A stand-in swapped in is read too: tests start from an empty page.
+    useDiagramStorage(fakeStorage())
+    expect(keptSaved([]).diagrams).toHaveLength(0)
+  })
+
+  it('follows the systems as well', () => {
+    const saved = savedWith([stored('sys', 'Lake', [], { savedAt: 1, systemId: 'sys' })], { systems: { sys: systemRecord('sys', 'Lake system', 'sys') } })
+    saveSaved(saved, storage)
+    expect(Object.keys(keptSaved([]).systems)).toEqual(['sys'])
   })
 })

@@ -3,7 +3,8 @@ import { addParallelStep as appendParallelStep, addStep as appendStep, flowsOf, 
 import { MAX_INTO_DEPTH, frameAt, frameOf, traceOf } from '../model/playback.ts'
 import type { Frame } from '../model/playback.ts'
 import type { Flow, Model, Step } from '../model/types.ts'
-import { diagramsKept, diagramsWithLive, useDiagrams } from './diagrams.ts'
+import { diagramsKept, diagramsWithLive, useDiagrams, useDiagramsKept } from './diagrams.ts'
+import type { StoredDiagram } from '../io/storage.ts'
 import { isRef } from '../model/standIn.ts'
 import { childOfBlock } from '../io/systems.ts'
 import { useDiagram } from './store.ts'
@@ -47,8 +48,8 @@ function shownAt(steps: readonly Step[], stepId: string): number {
 }
 
 /** Builds the live map of diagrams for multi-level playback. */
-function diagramMap(openId: string, model: Model): Map<string, Model> {
-  return new Map(diagramsWithLive(openId, model, diagramsKept()).map((diagram) => [diagram.id, diagram.model]))
+function diagramMap(openId: string, model: Model, kept: readonly StoredDiagram[]): Map<string, Model> {
+  return new Map(diagramsWithLive(openId, model, kept).map((diagram) => [diagram.id, diagram.model]))
 }
 
 /** Keeps the step's caption and whole-diagram view without lighting blocks on a diagram the step does not belong to. */
@@ -112,9 +113,9 @@ export function useStage(): Stage | null {
   const presenting = useUi((state) => state.presenting)
   // Which diagrams are kept matters as well: a step goes into another one only while that one is here.
   const openId = useDiagrams((state) => state.id)
-  const listing = useDiagrams((state) => state.listing)
-  const kept = useMemo(() => new Set(listing.map((diagram) => diagram.id)), [listing])
-  const diagrams = useMemo(() => (openId === '' ? undefined : diagramMap(openId, model)), [openId, model, listing])
+  const keptDiagrams = useDiagramsKept()
+  const kept = useMemo(() => new Set(keptDiagrams.map((diagram) => diagram.id)), [keptDiagrams])
+  const diagrams = useMemo(() => (openId === '' ? undefined : diagramMap(openId, model, keptDiagrams)), [openId, model, keptDiagrams])
   return useMemo(
     () => stageOf(model, { flowId, stepId, presenting }, kept, diagrams ? { openId, diagrams } : undefined),
     [model, flowId, stepId, presenting, kept, openId, diagrams],
@@ -238,7 +239,7 @@ async function moveTo(asked: number): Promise<void> {
   const homeId = presenting.away?.homeId ?? currentId
   const place = (() => {
     if (!steps || index >= steps.length || homeId === '') return undefined
-    const places = traceOf(homeId, steps, diagramMap(currentId, model))
+    const places = traceOf(homeId, steps, diagramMap(currentId, model, diagramsKept()))
     const hit = places[index]
     return hit && !hit.missing ? hit : undefined
   })()
