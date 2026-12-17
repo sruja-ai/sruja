@@ -9,6 +9,8 @@ import { useProviders } from '../io/files/providers.ts'
 import type { FileProvider, FileRef, Opened, Written } from '../io/files/types.ts'
 import { model, node } from '../testing/fixtures.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
+import { fileWriteCurrent } from './diagramFiles.ts'
+import { fileWriteOf } from './fileWrites.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
 import { useUndoStorage } from './undoKeeper.ts'
@@ -167,6 +169,32 @@ describe('opening and saving diagrams through a file provider', () => {
     expect(now().file).toEqual(savedRef)
     expect(fileOf(now().id, storage)).toEqual(savedRef)
     expect(useUi.getState().toasts.at(-1)).toMatchObject({ tone: 'success', message: 'Saved to "orders.json" on this computer.' })
+  })
+
+  it('confirms the linked file as written only while what is kept is what the file was last told', async () => {
+    const ref: FileRef = { provider: 'local', id: 'f1', name: 'orders.json', version: '100' }
+    local.openMock.mockResolvedValueOnce({ ok: true, ref, text: JSON.stringify(model([node('svc1', 'service')])) })
+    await now().openRemote('local')
+    const id = now().id
+    // What was opened is what the file carries: the write stands confirmed, and the marks are kept.
+    expect(fileWriteOf(id, storage)).not.toBeNull()
+    expect(fileWriteCurrent(id, useDiagram.getState().model, storage)).toBe(true)
+
+    // An edit is not in the file, whether or not the browser has kept it yet: the autosave keeps
+    // the diagram here and says nothing of the file.
+    useDiagram.getState().addBlock('database', { x: 400, y: 100 })
+    expect(fileWriteCurrent(id, useDiagram.getState().model, storage)).toBe(false)
+
+    // The write goes out, and the file has what is on screen again.
+    local.saveMock.mockResolvedValueOnce({ ok: true, ref: { ...ref, version: '150' } })
+    expect(await now().save()).toBe(true)
+    expect(fileWriteCurrent(id, useDiagram.getState().model, storage)).toBe(true)
+
+    // A write that did not go out confirms nothing.
+    useDiagram.getState().addBlock('queue', { x: 600, y: 100 })
+    local.saveMock.mockResolvedValueOnce({ ok: false, problem: 'denied' })
+    expect(await now().save()).toBe(false)
+    expect(fileWriteCurrent(id, useDiagram.getState().model, storage)).toBe(false)
   })
 
   it('without a link, Ctrl+S still downloads', async () => {
@@ -338,8 +366,7 @@ describe('opening and saving diagrams through a file provider', () => {
     expect(savedToasts[0]?.message).toBe('Saved to "orders.json" on this computer.')
   })
 
-  it('saves the whole bundle to its linked file when Ctrl+S is pressed inside an inner diagram', async () => {
-    const ref: FileRef = { provider: 'local', id: 'f-bundle', name: 'system.json', version: '10' }
+  it('saves the whole bundle to its linked file when Ctrl+S is pressed inside an inner diagram', async () => {    const ref: FileRef = { provider: 'local', id: 'f-bundle', name: 'system.json', version: '10' }
     const detailModel = model([node('db1', 'database')])
     const mainModel = model([{ ...node('svc1', 'service'), opens: 'd-detail' }])
     const bundle = JSON.stringify({

@@ -6,6 +6,7 @@ import type { ImportResult } from '../io/importExport.ts'
 
 import { warmDrive } from '../io/files/driveProvider.ts'
 import { fileOf, forgetFile } from '../io/files/links.ts'
+import { forgetFileWrite } from './fileWrites.ts'
 import { providerOf } from '../io/files/providers.ts'
 import type { FileRef, ProviderId, SaveAsOptions } from '../io/files/types.ts'
 import type { SharedLink } from '../io/share.ts'
@@ -381,6 +382,11 @@ export function diagramsWithLive(openId: string, open: Model, diagrams: readonly
   return next
 }
 
+/** Every diagram kept in this browser, with the open one's live model in place of what was last kept — for views that compare what is on screen against what went out or was written, where what the browser last kept would answer a step late. */
+export function diagramsKeptWithLive(openId: string, open: Model): StoredDiagram[] {
+  return diagramsWithLive(openId, open, diagramsKept())
+}
+
 /** The last diagrams of this system that were on show, newest first. */
 export function recentDiagrams(): string[] {
   return recentOf(read())
@@ -429,6 +435,7 @@ function heldRef(diagramId: string, store: StorageLike): FileRef | null {
   const provider = providerOf(ref.provider)
   if (provider?.holds && !provider.holds(ref)) {
     forgetFile(diagramId, store)
+    forgetFileWrite(diagramId, store)
     return null
   }
   return ref
@@ -588,6 +595,7 @@ export function createDiagramsState(): DiagramsState {
     for (const gone of going) {
       forgetShare(gone, storage())
       forgetFile(gone, storage())
+      forgetFileWrite(gone, storage())
     }
     // The one on screen may be one that goes: its name is given up here, so no save can put it back.
     if (going.includes(openId)) useDiagrams.setState({ id: '' })
@@ -1040,6 +1048,7 @@ export function createDiagramsState(): DiagramsState {
       for (const gone of going.removed) {
         forgetShare(gone.id, storage())
         forgetFile(gone.id, storage())
+        forgetFileWrite(gone.id, storage())
       }
       if (going.removed.some((gone) => gone.id === openId)) useDiagrams.setState({ id: '' })
       pushStep({
@@ -1333,6 +1342,7 @@ export function createDiagramsState(): DiagramsState {
       for (const gone of unique) {
         forgetShare(gone, storage())
         forgetFile(gone, storage())
+        forgetFileWrite(gone, storage())
       }
       pushStep({
         label: 'the blocks and their insides',

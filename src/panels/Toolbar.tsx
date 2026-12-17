@@ -2,7 +2,7 @@ import { ArrowUp, ChevronDown, Eye, Link2, PanelRightClose, PanelRightOpen, Penc
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useDiagram } from '../state/store.ts'
 import { stepBackAny, stepForwardAny } from '../state/structural.ts'
-import { diagramsKept, useDiagrams, useDiagramsKept, useSystemsKept } from '../state/diagrams.ts'
+import { diagramsKeptWithLive, useDiagrams, useDiagramsKept, useSystemsKept } from '../state/diagrams.ts'
 import { copyLinkToHere } from '../state/linkToHere.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
 import { stopsTo } from '../io/systems.ts'
@@ -16,6 +16,7 @@ import { originOf, ownedRecordOf } from '../state/teamLinks.ts'
 import { useTeamHead } from '../state/teamHead.ts'
 import { copyLinkLabel } from '../canvas/contextMenuItems.ts'
 import { useNarrowWindow, usePhoneWindow } from '../state/layout.ts'
+import { fileWriteCurrent } from '../state/diagramFiles.ts'
 import { playableOf, present } from '../state/playback.ts'
 import { useUi } from '../state/ui.ts'
 import { unseenCount } from './more.ts'
@@ -316,11 +317,12 @@ function NameBlock() {
       return undefined
     }
     // The link ships the whole system, so the comparison is the whole system's: every drawing that
-    // went out is read against what this browser keeps of the same id, and what went out but is kept
-    // here no more is a change of its own.
+    // went out is read against what this browser has of the same id — the open one as it stands on
+    // screen, not as the browser last kept it, or an edit would read as "the latest" until the next
+    // autosave — and what went out but is kept here no more is a change of its own.
     const diagrams = Array.isArray(bundle.diagrams) ? bundle.diagrams : []
     if (diagrams.length === 0) return undefined
-    const kept = new Map(diagramsKept().map((one) => [one.id, one.model]))
+    const kept = new Map(diagramsKeptWithLive(openId, model).map((one) => [one.id, one.model]))
     let changes = 0
     for (const one of diagrams) {
       const live = kept.get(one.id ?? '')
@@ -330,11 +332,37 @@ function NameBlock() {
       }
       const diff = diffDesigns(one.model as Parameters<typeof diffDesigns>[0], live)
       changes +=
-        diff.blocksAdded.length + diff.blocksRemoved.length + diff.blocksRenamed.length + diff.blocksChanged.length + diff.connectionsAdded.length + diff.connectionsRemoved.length + diff.connectionsChanged.length + diff.diagramsBeneathAdded.length
+        diff.blocksAdded.length +
+        diff.blocksRemoved.length +
+        diff.blocksRenamed.length +
+        diff.blocksChanged.length +
+        diff.connectionsAdded.length +
+        diff.connectionsRemoved.length +
+        diff.connectionsChanged.length +
+        diff.diagramsBeneathAdded.length +
+        diff.commentsAdded.length +
+        diff.commentsRemoved.length +
+        diff.commentsChanged.length +
+        diff.flowsAdded.length +
+        diff.flowsRemoved.length +
+        diff.flowsChanged.length
     }
     return changes
   }, [origin, openId, model, sheetOpen, publishing, settingsFor])
-  const file = linkedFile ? { name: linkedFile.name, label: providerOf(linkedFile.provider)?.label ?? linkedFile.provider } : null
+  // The file, with whether the linked file was last confirmed written with what is on screen now:
+  // "Saved to" says a write, a link alone — or the browser's autosave — does not. Read again when a
+  // sheet that may save or link a file has closed.
+  const file = useMemo(() => {
+    void sheetOpen
+    void publishing
+    void settingsFor
+    if (linkedFile === null) return null
+    return {
+      name: linkedFile.name,
+      label: providerOf(linkedFile.provider)?.label ?? linkedFile.provider,
+      written: fileWriteCurrent(openId, model),
+    }
+  }, [linkedFile, openId, model, sheetOpen, publishing, settingsFor])
   const said = whereItLives({ saved, file, share: changed, origin, head, changes })
 
   // The click goes where the words point: every one to a place that already exists.

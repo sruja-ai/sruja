@@ -17,6 +17,9 @@ import { noteShare } from '../io/shareRecords.ts'
 import { firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { AuthApi } from '../io/firebaseAuth.ts'
 import { setOrigin, setTeamLinkRecord } from '../state/teamLinks.ts'
+import { useTeamHead } from '../state/teamHead.ts'
+import { noteFile } from '../io/files/links.ts'
+import { noteFileWrite } from '../state/fileWrites.ts'
 import { moreItems } from './more.ts'
 import { Toolbar } from './Toolbar.tsx'
 
@@ -441,32 +444,85 @@ describe('the link to here under the name', () => {
         title: 'Orders',
         days: 90,
       })
+      // The link's head, as the page's once-a-minute ask has said it: the service stands at version 4.
+      useTeamHead.setState({ head: { version: 4, publishedAt: '2026-12-17T00:00:00.000Z', note: '' } })
 
       const said = () => nameArea(renderToStaticMarkup(<Toolbar />))
 
-      // Straight after a publish the drawing and the link agree: the line says so, and no lie of
-      // unpublished changes stands under the name.
+      // Straight after a publish the drawing and the link agree, and the service says the link
+      // stands where this publish put it: the line says so, and no lie of unpublished changes
+      // stands under the name.
       expect(said()).toContain('Team link · version 4 · the latest')
 
-      // The drawing as the app keeps it moves with the edit (the app's own changes write through),
-      // so what the count reads is what the person sees.
+      // A newer version on the service — a teammate's, say — is said before anything local: "the
+      // latest" is never claimed while the link stands behind what the service has.
+      useTeamHead.setState({ head: { version: 5, publishedAt: '2026-12-17T00:05:00.000Z', note: '' } })
+      expect(said()).toContain('Team link · version 4 · version 5 is newer')
+      expect(said()).not.toContain('the latest')
+
+      // Where the ask said nothing, even a comparison that found nothing is not "the latest".
+      useTeamHead.setState({ head: null })
+      expect(said()).toContain('Team link · version 4 · no unpublished changes · could not check for a newer version')
+
+      // The count reads the drawing on screen, not what the browser last kept: an edit that only
+      // the live model holds (the autosave has not run) is still a change not published.
       const queued = model([node('svc1', 'service'), node('db1', 'database'), node('queue1', 'queue')], [edge('svc1', 'db1')])
       useDiagram.setState({ model: queued })
-      useDiagrams.getState().updateStoredModel('d1', queued)
       expect(said()).toContain('Team link · version 4 · 1 change not published')
 
       // A technology edited on a block whose id kept is a change too, though nothing was added.
       const postgres = model([{ ...node('svc1', 'service'), props: { technology: 'Postgres' } }, node('db1', 'database')], [edge('svc1', 'db1')])
       useDiagram.setState({ model: postgres })
-      useDiagrams.getState().updateStoredModel('d1', postgres)
       expect(said()).toContain('Team link · version 4 · 1 change not published')
+
+      // The drawing's own words are part of it: a comment written beside it went nowhere until a
+      // publish, and the count says so however little the drawing itself moved.
+      const commented = { ...postgres, comments: [{ id: 'cm1', target: 'svc1', author: 'Ana', at: '2026-12-17T10:00:00.000Z', text: 'Two replicas now.' }] }
+      useDiagram.setState({ model: commented })
+      expect(said()).toContain('Team link · version 4 · 2 changes not published')
     } finally {
       vi.unstubAllGlobals()
     }
   })
 
-  it('counts a changed child beneath the unchanged overview, the way the link ships the whole system', () => {
+  it('says a linked file as saved only where a write confirmed it, and as a link to update where not', () => {
     useDiagrams.setState({ id: 'd1' })
+    const entries = new Map<string, string>()
+    const storage = { getItem: (key: string) => entries.get(key) ?? null, setItem: (key: string, value: string) => void entries.set(key, value), removeItem: (key: string) => void entries.delete(key) }
+    vi.stubGlobal('localStorage', storage)
+    try {
+      const kept = model([node('svc1', 'service')])
+      const keptDiagram = { id: 'd1', name: 'Orders system example', savedAt: 1, viewport: { x: 0, y: 0, zoom: 1 }, systemId: 's1', parent: null, model: kept }
+      saveSaved({ version: 3, open: 'd1', prefs: {}, systems: { s1: systemRecord('s1', 'Orders system', 'd1') }, diagrams: [keptDiagram] }, storage)
+      useDiagramStorage(storage)
+      useDiagram.setState(createInitialState(), true)
+      useDiagram.setState({ model: kept })
+      const ref = { provider: 'drive' as const, id: 'file-1', name: 'orders.json', version: '10' }
+      noteFile('d1', ref, storage)
+      useDiagrams.setState({ file: ref })
+
+      const said = () => nameArea(renderToStaticMarkup(<Toolbar />))
+
+      // A link alone was never a save: with no confirmed write remembered, the line says what the
+      // file is and how to true it up, and never that the file has what is on screen.
+      expect(said()).toContain('Linked to &quot;orders.json&quot; on Google Drive · save to update it')
+      expect(said()).not.toContain('Saved to')
+
+      // The write goes out and is remembered: now the line may say saved.
+      noteFileWrite('d1', [keptDiagram], storage)
+      expect(said()).toContain('Saved to &quot;orders.json&quot; on Google Drive')
+
+      // An edit the browser has not even kept yet unconfirms it at once: the autosave is not a write.
+      const edited = model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1')])
+      useDiagram.setState({ model: edited })
+      expect(said()).toContain('Linked to &quot;orders.json&quot; on Google Drive · save to update it')
+      expect(said()).not.toContain('Saved to')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('counts a changed child beneath the unchanged overview, the way the link ships the whole system', () => {    useDiagrams.setState({ id: 'd1' })
     firebaseAuthIs(as({ current: () => ({ uid: 'user-1', email: 'a@example.com', hd: 'example.com' }), whenChanged: () => () => {} }))
     vi.stubGlobal('localStorage', fakeLocalStorage())
     try {

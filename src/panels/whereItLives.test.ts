@@ -27,7 +27,7 @@ describe('where it lives', () => {
   })
 
   it('names the file it is saved to, and the click saves now', () => {
-    const said = whereItLives(told({ file: { name: 'orders.json', label: 'this computer' } }))
+    const said = whereItLives(told({ file: { name: 'orders.json', label: 'this computer', written: true } }))
 
     expect(said.words).toBe('Saved to "orders.json" on this computer')
     expect(said.title).toMatch(/Ctrl\/Cmd\+S/)
@@ -35,13 +35,22 @@ describe('where it lives', () => {
   })
 
   it('names Drive the same way when the file is there', () => {
-    const said = whereItLives(told({ file: { name: 'orders.json', label: 'Google Drive' } }))
+    const said = whereItLives(told({ file: { name: 'orders.json', label: 'Google Drive', written: true } }))
 
     expect(said.words).toBe('Saved to "orders.json" on Google Drive')
   })
 
+  it('says a link, not a save, where the file has not been confirmed to have what is kept now', () => {
+    const said = whereItLives(told({ file: { name: 'orders.json', label: 'Google Drive', written: false } }))
+
+    expect(said.words).toBe('Linked to "orders.json" on Google Drive · save to update it')
+    expect(said.words).not.toContain('Saved to')
+    expect(said.title).toMatch(/Ctrl\/Cmd\+S/)
+    expect(said.act).toBe('save')
+  })
+
   it('puts a lost save first, with the way to keep a copy at once', () => {
-    const said = whereItLives(told({ saved: 'unsaved', file: { name: 'orders.json', label: 'this computer' } }))
+    const said = whereItLives(told({ saved: 'unsaved', file: { name: 'orders.json', label: 'this computer', written: true } }))
 
     expect(said.words).toBe('Not saved — download a copy')
     expect(said.act).toBe('download')
@@ -57,7 +66,7 @@ describe('where it lives', () => {
   })
 
   it('says the file beside the link, so neither is lost', () => {
-    const said = whereItLives(told({ file: { name: 'orders.json', label: 'this computer' }, share: { changed: false } }))
+    const said = whereItLives(told({ file: { name: 'orders.json', label: 'this computer', written: true }, share: { changed: false } }))
 
     expect(said.words).toBe('Saved to "orders.json" on this computer · Anyone with the link')
     expect(said.act).toBe('save')
@@ -65,14 +74,14 @@ describe('where it lives', () => {
 
   it('says the file beside the team link’s own state, so a local save never stands in for the team’s answer', () => {
     const said = whereItLives(
-      told({ file: { name: 'orders.json', label: 'this computer' }, origin: { share: 'abcdefghijklmnop', version: 4, own: true }, changes: 0 }),
+      told({ file: { name: 'orders.json', label: 'this computer', written: true }, origin: { share: 'abcdefghijklmnop', version: 4, own: true }, head: { version: 4 }, changes: 0 }),
     )
 
     expect(said.words).toBe('Saved to "orders.json" on this computer · Team link · version 4 · the latest')
     expect(said.act).toBe('save')
 
     const behind = whereItLives(
-      told({ file: { name: 'orders.json', label: 'this computer' }, origin: { share: 'abcdefghijklmnop', version: 4, own: true }, changes: 3 }),
+      told({ file: { name: 'orders.json', label: 'this computer', written: true }, origin: { share: 'abcdefghijklmnop', version: 4, own: true }, head: { version: 4 }, changes: 3 }),
     )
 
     expect(behind.words).toBe('Saved to "orders.json" on this computer · Team link · version 4 · 3 changes not published')
@@ -85,10 +94,30 @@ describe('where it lives', () => {
     expect(said.act).toBe('share')
   })
 
-  it('says the latest where the comparison finds nothing to publish — straight after a publish, there is no such lie', () => {
-    const said = whereItLives(told({ origin: { share: 'abcdefghijklmnop', version: 4, own: true }, changes: 0 }))
+  it('says the latest where the comparison finds nothing to publish and the service agrees — straight after a publish, there is no such lie', () => {
+    const said = whereItLives(told({ origin: { share: 'abcdefghijklmnop', version: 4, own: true }, head: { version: 4 }, changes: 0 }))
 
     expect(said.words).toBe('Team link · version 4 · the latest')
+  })
+
+  it('says a newer version on the service before anything local, for the publisher as for a copy', () => {
+    const said = whereItLives(told({ origin: { share: 'abcdefghijklmnop', version: 4, own: true }, head: { version: 5 }, changes: 0 }))
+
+    expect(said.words).toBe('Team link · version 4 · version 5 is newer')
+    expect(said.act).toBe('latest')
+  })
+
+  it('never says the latest of the publisher where the service could not be asked', () => {
+    const said = whereItLives(told({ origin: { share: 'abcdefghijklmnop', version: 4, own: true }, head: null, changes: 0 }))
+
+    expect(said.words).toBe('Team link · version 4 · no unpublished changes · could not check for a newer version')
+    expect(said.act).toBe('share')
+  })
+
+  it('still counts the publisher’s own changes where they stand, whatever the service says', () => {
+    const said = whereItLives(told({ origin: { share: 'abcdefghijklmnop', version: 4, own: true }, head: null, changes: 2 }))
+
+    expect(said.words).toBe('Team link · version 4 · 2 changes not published')
   })
 
   it('says unpublished changes without a count where the comparison cannot make one', () => {
