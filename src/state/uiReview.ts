@@ -1,0 +1,81 @@
+import type { StateCreator } from 'zustand'
+import type { UiState } from './ui.ts'
+
+/*
+ * The review: what it has open, what it looks at, and what a badge on the canvas was pressed for —
+ * with the badge's question tip and a marker's peek card beside it. Opening the review reaches into
+ * the panels and selection slices, as the picking of a block does.
+ */
+
+/** What a badge on the canvas is on: a block, or a connection. */
+export type BadgeTarget = { node: string } | { edge: string }
+
+/** A badge the pointer rests on or the keys hold, for its questions to be listed beside it. `anchor` is the badge itself. */
+export type BadgeHover = { target: string; anchor: Element }
+
+/**
+ * What a badge on the canvas was pressed for. The review marks the cards, and in a card about several things the row,
+ * of that block or connection, for as long as the mark lasts. `byKeys` says the keys pressed the badge, so the focus
+ * is to follow to the first card. `at` is when it was pressed: a mark that lasted its time while the review was put
+ * away is not shown again when the review comes back.
+ */
+export type ReviewFocus = { target: string; keys: readonly string[]; byKeys: boolean; at: number }
+
+/** What the review looks at: the diagram on screen, or the whole system it belongs to. */
+export type ReviewScope = 'diagram' | 'system'
+
+export type ReviewSlice = {
+  /** The questions in the review whose list of blocks is open, by their key. Choosing a block opens its properties, so the list is kept for when the review is come back to. */
+  reviewOpen: readonly string[]
+  /** What the review looks at: the diagram on screen, or every diagram of the system it belongs to. */
+  reviewScope: ReviewScope
+  /** What the review is marking, from a badge pressed on the canvas, while the mark lasts. */
+  reviewFocus: ReviewFocus | null
+  /** The badge the pointer rests on or the keys hold, for its questions to be listed beside it. */
+  questionTip: BadgeHover | null
+  /** The block whose marker's card is showing, from a rest of the pointer, the Space key or a long press. One at a time. */
+  peekBlock: string | null
+
+  setReviewOpen: (keys: readonly string[]) => void
+  /** Chooses what the review looks at. The choice is kept while the questions of the system are followed. */
+  setReviewScope: (scope: ReviewScope) => void
+  setReviewFocus: (focus: ReviewFocus | null) => void
+  /** Lists the questions of a badge beside it: the pointer has come to rest on it, or the keys have reached it. */
+  restOnBadge: (target: string, anchor: Element) => void
+  /** Ends that list: the pointer has left the badge, or the keys have moved on. The list of another badge is left alone. */
+  leaveBadge: (target: string) => void
+  /** The card of a marker shows: the pointer has come to rest on it, or its block's Space key or a long press asked. */
+  restOnMarker: (block: string) => void
+  /** Ends that card: the pointer has left, or Esc, a press away or the marker itself closed it. Another marker's card is left alone. */
+  leaveMarker: (block: string) => void
+  /**
+   * Shows the review at what a badge on the canvas is about, as `showReview` shows it, and picks that block or connection
+   * out with the tab kept. The cards it stands for are opened and marked.
+   */
+  showQuestions: (target: BadgeTarget, keys: readonly string[], byKeys?: boolean) => void
+}
+
+export const createReviewSlice: StateCreator<UiState, [], [], ReviewSlice> = (set) => ({
+  reviewOpen: [],
+  reviewScope: 'diagram',
+  reviewFocus: null,
+  questionTip: null,
+  peekBlock: null,
+
+  setReviewOpen: (reviewOpen) => set({ reviewOpen: [...reviewOpen] }),
+  setReviewScope: (reviewScope) => set({ reviewScope }),
+  setReviewFocus: (reviewFocus) => set({ reviewFocus }),
+  restOnBadge: (target, anchor) => set({ questionTip: { target, anchor } }),
+  leaveBadge: (target) => set((state) => ({ questionTip: state.questionTip?.target === target ? null : state.questionTip })),
+  restOnMarker: (peekBlock) => set({ peekBlock }),
+  leaveMarker: (block) => set((state) => ({ peekBlock: state.peekBlock === block ? null : state.peekBlock })),
+  showQuestions: (target, keys, byKeys = false) =>
+    set((state) => ({
+      panelOpen: true,
+      tab: 'review',
+      panelsChosen: state.panelOpen ? state.panelsChosen : { ...state.panelsChosen, panel: true },
+      selected: { nodes: 'node' in target ? [target.node] : [], edges: 'edge' in target ? [target.edge] : [] },
+      reviewOpen: [...state.reviewOpen, ...keys.filter((key) => !state.reviewOpen.includes(key))],
+      reviewFocus: { target: 'node' in target ? target.node : target.edge, keys: [...keys], byKeys, at: Date.now() },
+    })),
+})
