@@ -18,7 +18,7 @@ You need Node 24 or newer. There is no sign-in, and the app runs in the browser.
 Run the whole check. It is what CI runs on every push and pull request:
 
 ```sh
-npm run check      # lint, type-check, tests and build
+npm run check      # lint, type-check, tests, the share service type-check, and build
 ```
 
 Then look at the result in the browser, at a laptop window and at a projector size. The tests cover the model and the rules well and the canvas far less, so a change to what is drawn is not checked until someone has seen it.
