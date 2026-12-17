@@ -210,7 +210,12 @@ function DiagramRow({ row, current, context, onDone }: { row: DiagramSummary; cu
   const [confirming, setConfirming] = useState(false)
   const cancelled = useRef(false)
   const menu = usePopover()
-  const { open, rename, remove, duplicate } = useDiagrams.getState()
+  const { open, rename, remove, duplicate, duplicateSystem } = useDiagrams.getState()
+  // A system's top is copied whole, new ids throughout — a bare copy of it would hang in no system
+  // with its insides still opening the original's children — and a child is never duplicated alone
+  // (the change, edge cases). The row's place in the tree picks the copy the menu offers.
+  const own = diagramsKept().find((one) => one.id === row.id)
+  const copyRow = () => (own !== undefined && own.parent === null && own.systemId !== '' ? duplicateSystem(row.id) : duplicate(row.id))
 
   if (renaming) {
     return (
@@ -328,9 +333,9 @@ function DiagramRow({ row, current, context, onDone }: { row: DiagramSummary; cu
               </button>
             </li>
             <li role="none">
-              <button type="button" role="menuitem" className="menu__option" onClick={() => act(() => duplicate(row.id))}>
+              <button type="button" role="menuitem" className="menu__option" onClick={() => act(() => copyRow())}>
                 <span className="menu__label">
-                  <Copy size={14} aria-hidden="true" /> Duplicate
+                  <Copy size={14} aria-hidden="true" /> {own !== undefined && own.parent === null && own.systemId !== '' ? 'Duplicate system' : 'Duplicate'}
                 </span>
               </button>
             </li>

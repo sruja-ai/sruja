@@ -177,6 +177,9 @@ describe('the Library', () => {
     expect(library).toMatch(/rename\(/)
     expect(library).toMatch(/duplicate\(row\.id\)/)
     expect(library).toMatch(/remove\(row\.id\)/)
+    // A system's top is copied whole, new ids throughout: a bare copy of an overview would hang in
+    // no system with its insides still pointing at the original's children.
+    expect(library).toMatch(/duplicateSystem\(row\.id\)/)
   })
 
   // The rename box keeps the sheet's Tab to itself: only Enter and Escape are its own keys.

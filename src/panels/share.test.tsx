@@ -5,7 +5,7 @@ import type { AuthApi } from '../io/firebaseAuth.ts'
 import { shareFetchIs, shareServiceIs } from '../io/share.ts'
 import type { StorageLike } from '../io/storage.ts'
 import { createDiagramsState, useDiagramStorage, useDiagrams } from '../state/diagrams.ts'
-import { TEAM_LINKS_KEY, originOf, restoredTeamState, setTeamLinkRecord, teamLinkRecordOf } from '../state/teamLinks.ts'
+import { TEAM_LINKS_KEY, originOf, ownedRecordOf, restoredTeamState, setTeamLinkRecord, teamLinkRecordOf } from '../state/teamLinks.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
@@ -725,10 +725,29 @@ describe('the publish flow', () => {
     const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
 
     expect(dialog).toMatch(/restoredTeamState\(own\)/)
+    // The lifetime is the service's to say: the record's publish time is not one, and the reopened
+    // settings keep quiet until the service answers.
+    expect(dialog).toMatch(/until: '', version: own\.version/)
     expect(dialog).toMatch(/sheet=\{\{ \.\.\.sheet, mode, teamTitle, teamDays,/)
     // What a publish that went out says, and what it keeps, is the flow's to say.
     const [flows] = Object.values(import.meta.glob<string>('./shareFlows.ts', { eager: true, query: '?raw', import: 'default' }))
     expect(flows).toMatch(/note: what\.note, summary \}, null\)/)
+  })
+
+  it('the reload leaves the record the publisher\u2019s own, so the desk it belongs to keeps it', async () => {
+    await openOrders()
+    shareFetchIs((async (url: string | URL | Request) => {
+      if (String(url).endsWith(`/s/${TEAM_ID}`)) {
+        return new Response(JSON.stringify({ id: TEAM_ID, diagram: JSON.parse(asBundle(baseDrawing())), expiresAt: UNTIL, title: 'Orders', version: 3, publishedAt: '2026-12-15T09:32:00.000Z' }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
+    }) as unknown as typeof fetch)
+    const who = { uid: 'user-1', email: 'a@example.com', hd: 'example.com' }
+    setTeamLinkRecord(TEAM_ID, { version: 2, note: '', summary: '', diagramJson: asBundle(baseDrawing()), publishedAt: '2026-12-15T09:30:00.000Z', title: 'Orders', days: 90, publisherUid: who.uid }, storage)
+
+    await reloadLatestTeam({ id: TEAM_ID, team: { ...TEAM_LINK, version: 2 } }, hear, storage)
+
+    expect(ownedRecordOf(TEAM_ID, storage)?.publisherUid).toBe('user-1')
   })
 
   it('says when another publish got there first, and keeps what was known for the reload', async () => {

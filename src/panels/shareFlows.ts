@@ -215,6 +215,7 @@ export async function reloadLatestTeam(what: { id: string; team: TeamPublish }, 
         // The link's own answer carries its title; the lifetime is not in the answer, so what the record kept stands.
         title: fetched.value.title || record?.title || '',
         days: record?.days ?? 90,
+        publisherUid: record?.publisherUid,
       },
       storage,
     )

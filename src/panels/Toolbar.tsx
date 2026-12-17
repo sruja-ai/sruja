@@ -2,7 +2,7 @@ import { ArrowUp, ChevronDown, Eye, Link2, PanelRightClose, PanelRightOpen, Penc
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useDiagram } from '../state/store.ts'
 import { stepBackAny, stepForwardAny } from '../state/structural.ts'
-import { useDiagrams, useDiagramsKept, useSystemsKept } from '../state/diagrams.ts'
+import { diagramsKept, useDiagrams, useDiagramsKept, useSystemsKept } from '../state/diagrams.ts'
 import { copyLinkToHere } from '../state/linkToHere.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
 import { stopsTo } from '../io/systems.ts'
@@ -315,11 +315,24 @@ function NameBlock() {
     } catch {
       return undefined
     }
+    // The link ships the whole system, so the comparison is the whole system's: every drawing that
+    // went out is read against what this browser keeps of the same id, and what went out but is kept
+    // here no more is a change of its own.
     const diagrams = Array.isArray(bundle.diagrams) ? bundle.diagrams : []
-    const base = diagrams.find((one) => one.id === openId)?.model ?? diagrams[0]?.model
-    if (base === undefined) return undefined
-    const diff = diffDesigns(base as Parameters<typeof diffDesigns>[0], useDiagram.getState().model)
-    return diff.blocksAdded.length + diff.blocksRemoved.length + diff.blocksRenamed.length + diff.connectionsAdded.length + diff.connectionsRemoved.length + diff.connectionsChanged.length + diff.diagramsBeneathAdded.length
+    if (diagrams.length === 0) return undefined
+    const kept = new Map(diagramsKept().map((one) => [one.id, one.model]))
+    let changes = 0
+    for (const one of diagrams) {
+      const live = kept.get(one.id ?? '')
+      if (live === undefined) {
+        changes += 1
+        continue
+      }
+      const diff = diffDesigns(one.model as Parameters<typeof diffDesigns>[0], live)
+      changes +=
+        diff.blocksAdded.length + diff.blocksRemoved.length + diff.blocksRenamed.length + diff.blocksChanged.length + diff.connectionsAdded.length + diff.connectionsRemoved.length + diff.connectionsChanged.length + diff.diagramsBeneathAdded.length
+    }
+    return changes
   }, [origin, openId, model, sheetOpen, publishing, settingsFor])
   const file = linkedFile ? { name: linkedFile.name, label: providerOf(linkedFile.provider)?.label ?? linkedFile.provider } : null
   const said = whereItLives({ saved, file, share: changed, origin, head, changes })

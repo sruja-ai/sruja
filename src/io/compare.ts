@@ -87,6 +87,8 @@ export type DesignDiff = {
   connectionsChanged: { before: ModelEdge; after: ModelEdge }[]
   /** Blocks whose `opens` names a drawing the earlier version opened from nowhere: what is beneath is new. */
   diagramsBeneathAdded: ModelNode[]
+  /** Blocks that kept their id and changed their technology, words, place or notes: nothing added or taken away, and still not what went out. */
+  blocksChanged: { before: ModelNode; after: ModelNode }[]
 }
 
 /** The keys a kept connection changed: the properties whose values moved, and `label` when the few words on it moved. How the line is drawn alone is not a change. */
@@ -95,6 +97,16 @@ function changedKeysOf(before: ModelEdge, after: ModelEdge): string[] {
   const changed = [...keys].filter((key) => before.props[key] !== after.props[key])
   if (before.label !== after.label) changed.push('label')
   return changed
+}
+
+/** Whether a block's own words or settings stand as they did, its id and name aside: what it runs, what it says of itself, where it sits, what is noted on it. */
+function sameBlockKind(before: ModelNode, after: ModelNode): boolean {
+  return (
+    JSON.stringify(before.props ?? {}) === JSON.stringify(after.props ?? {}) &&
+    (before.notes ?? '') === (after.notes ?? '') &&
+    (before.layer ?? '') === (after.layer ?? '') &&
+    JSON.stringify(before.about ?? null) === JSON.stringify(after.about ?? null)
+  )
 }
 
 /** What changed between two versions of one drawing, matched by id. Pure, synchronous, and asked nothing about packs or questions. */
@@ -118,6 +130,10 @@ export function diffDesigns(before: Model, after: Model): DesignDiff {
       return was !== undefined && changedKeysOf(was, edge).length > 0 ? [{ before: was, after: edge }] : []
     }),
     diagramsBeneathAdded: after.nodes.filter((node) => node.opens !== undefined && !openedBefore.has(node.opens)),
+    blocksChanged: after.nodes.flatMap((node) => {
+      const was = beforeBlocks.get(node.id)
+      return was !== undefined && was.name === node.name && sameBlockKind(was, node) === false ? [{ before: was, after: node }] : []
+    }),
   }
 }
 

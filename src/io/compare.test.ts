@@ -176,6 +176,7 @@ describe('saying what changed between two versions', () => {
       blocksAdded: [],
       blocksRemoved: [],
       blocksRenamed: [],
+      blocksChanged: [],
       connectionsAdded: [],
       connectionsRemoved: [],
       connectionsChanged: [],
@@ -269,6 +270,7 @@ describe('landingBlockOf', () => {
     blocksAdded: [],
     blocksRemoved: [],
     blocksRenamed: [],
+    blocksChanged: [],
     connectionsAdded: [],
     connectionsRemoved: [],
     connectionsChanged: [],
@@ -297,5 +299,32 @@ describe('landingBlockOf', () => {
 
   it('opens at the diagram when nothing structural changed', () => {
     expect(landingBlockOf(noChange)).toBeNull()
+  })
+})
+
+describe('diffDesigns', () => {
+  const base = () => model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1', {}, 'e1')])
+
+  it('says a block whose technology or words changed, where its id kept', () => {
+    const after = base()
+    after.nodes[0]!.props = { technology: 'Postgres', replicas: 3 }
+    const diff = diffDesigns(base(), after)
+    expect(diff.blocksChanged).toHaveLength(1)
+    expect(diff.blocksChanged[0]!.before.id).toBe('svc1')
+  })
+
+  it('says nothing where only the name changed — that is a rename, said as one', () => {
+    const after = base()
+    after.nodes[0]!.name = 'Orders API'
+    const diff = diffDesigns(base(), after)
+    expect(diff.blocksChanged).toHaveLength(0)
+    expect(diff.blocksRenamed).toHaveLength(1)
+  })
+
+  it('says a block whose notes or about changed', () => {
+    const after = base()
+    after.nodes[1]!.notes = 'Holds the balances.'
+    const diff = diffDesigns(base(), after)
+    expect(diff.blocksChanged).toHaveLength(1)
   })
 })

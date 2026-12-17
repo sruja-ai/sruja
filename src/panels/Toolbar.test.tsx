@@ -412,10 +412,25 @@ describe('the link to here under the name', () => {
 
   it('says the latest under the name straight after a publish, and counts what has not gone out', () => {
     useDiagrams.setState({ id: 'd1' })
+    firebaseAuthIs(as({ current: () => ({ uid: 'user-1', email: 'a@example.com', hd: 'example.com' }), whenChanged: () => () => {} }))
     vi.stubGlobal('localStorage', fakeLocalStorage())
     try {
       const base = model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1')])
       useDiagram.setState({ model: base })
+      // What this browser keeps of the system is the drawing as it went out, so the count reads both.
+      const entries = new Map<string, string>()
+      const storage = { getItem: (key: string) => entries.get(key) ?? null, setItem: (key: string, value: string) => void entries.set(key, value), removeItem: (key: string) => void entries.delete(key) }
+      saveSaved(
+        {
+          version: 3,
+          open: 'd1',
+          prefs: {},
+          systems: { s1: { id: 's1', name: 'Orders system', rootDiagramId: 'd1', createdAt: '2026-12-17T00:00:00.000Z', updatedAt: '2026-12-17T00:00:00.000Z' } },
+          diagrams: [{ id: 'd1', name: 'Orders system example', savedAt: 1, viewport: { x: 0, y: 0, zoom: 1 }, systemId: 's1', parent: null, model: base }],
+        },
+        storage,
+      )
+      useDiagramStorage(storage)
       setOrigin('d1', { share: 'abcdefghijklmnop', version: 4 })
       setTeamLinkRecord('abcdefghijklmnop', {
         version: 4,
@@ -433,8 +448,72 @@ describe('the link to here under the name', () => {
       // unpublished changes stands under the name.
       expect(said()).toContain('Team link · version 4 · the latest')
 
-      useDiagram.setState({ model: model([node('svc1', 'service'), node('db1', 'database'), node('queue1', 'queue')], [edge('svc1', 'db1')]) })
+      // The drawing as the app keeps it moves with the edit (the app's own changes write through),
+      // so what the count reads is what the person sees.
+      const queued = model([node('svc1', 'service'), node('db1', 'database'), node('queue1', 'queue')], [edge('svc1', 'db1')])
+      useDiagram.setState({ model: queued })
+      useDiagrams.getState().updateStoredModel('d1', queued)
       expect(said()).toContain('Team link · version 4 · 1 change not published')
+
+      // A technology edited on a block whose id kept is a change too, though nothing was added.
+      const postgres = model([{ ...node('svc1', 'service'), props: { technology: 'Postgres' } }, node('db1', 'database')], [edge('svc1', 'db1')])
+      useDiagram.setState({ model: postgres })
+      useDiagrams.getState().updateStoredModel('d1', postgres)
+      expect(said()).toContain('Team link · version 4 · 1 change not published')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('counts a changed child beneath the unchanged overview, the way the link ships the whole system', () => {
+    useDiagrams.setState({ id: 'd1' })
+    firebaseAuthIs(as({ current: () => ({ uid: 'user-1', email: 'a@example.com', hd: 'example.com' }), whenChanged: () => () => {} }))
+    vi.stubGlobal('localStorage', fakeLocalStorage())
+    try {
+      const overview = model([node('svc1', 'service')])
+      const child = model([node('db1', 'database')])
+      useDiagram.setState({ model: overview })
+      setOrigin('d1', { share: 'abcdefghijklmnop', version: 4 })
+      // The record keeps the system as it went out: the overview and the child beneath it.
+      setTeamLinkRecord('abcdefghijklmnop', {
+        version: 4,
+        note: '',
+        summary: '',
+        diagramJson: JSON.stringify({
+          version: 2,
+          systems: {},
+          diagrams: [
+            { id: 'd1', name: 'Payments overview', systemId: 's1', parent: null, model: overview },
+            { id: 'd2', name: 'Payment API, inside', systemId: 's1', parent: { diagramId: 'd1', blockId: 'svc1' }, model: child },
+          ],
+        }),
+        publishedAt: '2026-12-17T00:00:00.000Z',
+        title: 'Orders',
+        days: 90,
+      })
+      // The child as this browser keeps it has changed since: a queue came between the database and the service.
+      const entries = new Map<string, string>()
+      const storage = { getItem: (key: string) => entries.get(key) ?? null, setItem: (key: string, value: string) => void entries.set(key, value), removeItem: (key: string) => void entries.delete(key) }
+      saveSaved(
+        {
+          version: 3,
+          open: 'd1',
+          prefs: {},
+          systems: { s1: { id: 's1', name: 'Payments', rootDiagramId: 'd1', createdAt: '2026-12-17T00:00:00.000Z', updatedAt: '2026-12-17T00:00:00.000Z' } },
+          diagrams: [
+            { id: 'd1', name: 'Payments overview', savedAt: 1, viewport: { x: 0, y: 0, zoom: 1 }, systemId: 's1', parent: null, model: overview },
+            { id: 'd2', name: 'Payment API, inside', savedAt: 2, viewport: { x: 0, y: 0, zoom: 1 }, systemId: 's1', parent: { diagramId: 'd1', blockId: 'svc1' }, model: model([node('db1', 'database'), node('queue1', 'queue')], [edge('db1', 'queue1')]) },
+          ],
+        },
+        storage,
+      )
+      useDiagramStorage(storage)
+
+      const said = () => nameArea(renderToStaticMarkup(<Toolbar />))
+
+      // The overview on screen agrees with the link; the child beneath it does not — a queue came,
+      // and the connection to it. "The latest" would be a lie said over changes the team has not got.
+      expect(said()).toContain('Team link · version 4 · 2 changes not published')
     } finally {
       vi.unstubAllGlobals()
     }

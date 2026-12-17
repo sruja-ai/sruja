@@ -69,13 +69,13 @@ function ShareForm() {
       const home = originOf(diagram.current)
       const own = home !== null ? teamLinkRecordOf(home.share) : null
       // The title stands where the last publish left it, or is the diagram's own name; the lifetime
-      // where the last publish left it. A reopened sheet sends them again.
+      // is the service's to say, so the restored block carries none. A reopened sheet sends them again.
       const again = restoredTeamState(own)
       setTeamTitle(again.title !== '' ? again.title : useDiagrams.getState().name)
       setTeamDays(again.days)
       const restored: TeamPublish | null =
         home && own
-          ? { url: linkTo(window.location.href, { id: home.share, key: null }), until: own.publishedAt, version: own.version, publishing: false, conflict: false, note: '', summary: null }
+          ? { url: linkTo(window.location.href, { id: home.share, key: null }), until: '', version: own.version, publishing: false, conflict: false, note: '', summary: null }
           : null
       if (restored && home) {
         teamId.current = home.share
@@ -204,7 +204,7 @@ function ShareForm() {
     if (made.ok) {
       // This browser's own team link: remembered with what went out, so the next change publishes as an update on it.
       const version = made.value.version ?? 1
-      setTeamLinkRecord(id, { version, note: '', summary: '', diagramJson: teamJson, publishedAt: made.value.publishedAt ?? new Date().toISOString(), title: what.title, days: what.days })
+      setTeamLinkRecord(id, { version, note: '', summary: '', diagramJson: teamJson, publishedAt: made.value.publishedAt ?? new Date().toISOString(), title: what.title, days: what.days, publisherUid: firebaseAuth().current()?.uid })
       setOrigin(useDiagrams.getState().id, { share: id, version })
       teamId.current = id
       const own: TeamPublish = {
