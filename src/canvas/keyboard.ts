@@ -87,11 +87,12 @@ const ARROWS: Readonly<Record<string, { dx: number; dy: number }>> = {
  */
 export function editsTheDiagram(event: { key: string; shiftKey: boolean }): boolean {
   const { key, shiftKey } = event
-  // The fit key as a keyboard makes it: "!" is Shift and the 1 key, and a fit with Shift as without.
-  if (key === '!') return false
+  // Leaving the selection, the help sheet, the panels, a fit, and the zoom keys, with Shift as without. A tool letter
+  // and the menu key are their edits only with Shift held, and a zoom key the same key with it, so the table is read
+  // as Shift makes the key when nobody takes it as pressed.
+  if (['Escape', '?', '\\', '1', '!', '+', '=', '-', '_', '0'].includes(key)) return false
   const ui = useUi.getState()
-  // What a key does is the table's to say: the first handler that takes it says whether it would change the drawing. A tool
-  // and F10's menu are theirs only with Shift held, so a key nobody takes as pressed is asked as Shift makes it.
+  // What a key does is the table's to say: the first handler that takes it says whether it would change the drawing.
   const taken = (pressed: PressedKey) => KEY_HANDLERS.find((handler) => handler.matches(pressed, ui))
   const asPressed = taken(event as PressedKey)
   if (asPressed) return asPressed.edits
@@ -674,6 +675,16 @@ const KEY_HANDLERS: KeyHandler[] = [
         event.preventDefault()
         openQuickAdd(flow, key === '/' ? '' : key)
       }
+    },
+  },
+  {
+    edits: true,
+    // The shift branch matched every key with Shift except the zoom keys, and handled only some of them: the rest it
+    // took and did nothing with. Of those, the menu key is the only one with a handler of its own further down, so this
+    // nothing stands before that handler and holds the menu shut with Shift held, as the branch did.
+    matches: (event) => event.key === 'ContextMenu' && event.shiftKey,
+    run() {
+      // Taken and left alone: no menu opened, and nothing held back from the browser, as the branch did.
     },
   },
   {

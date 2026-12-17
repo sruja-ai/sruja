@@ -80,6 +80,17 @@ describe('what a key does on the canvas', () => {
     expect(branch).toBeGreaterThan(connect)
   })
 
+  it('the menu key with Shift is taken and left alone, as the shift branch did', () => {
+    // The shift branch matched every key with Shift except the zoom keys, and handled only some of
+    // them: the rest it took and did nothing with. Of those, the menu key is the only one with a
+    // handler of its own further down, so a nothing of its own stands before that handler — without
+    // it the menu opens with Shift held, which the branch kept shut.
+    const swallowed = keys!.indexOf("matches: (event) => event.key === 'ContextMenu' && event.shiftKey")
+    const menu = keys!.indexOf("matches: (event) => event.key === 'ContextMenu',")
+    expect(swallowed).toBeGreaterThan(-1)
+    expect(swallowed).toBeLessThan(menu)
+  })
+
   it('leaves a surface that manages its own keys to itself, once the chord has had its say', () => {
     // The tree, a menu and the map's rail read their own keys: the canvas stands down on everything
     // pressed there — a letter, an arrow, Enter, Space, Escape — and holds none of it back, or a
