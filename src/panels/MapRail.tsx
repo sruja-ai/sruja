@@ -2,15 +2,13 @@ import { Map as MapIcon } from 'lucide-react'
 import { factsOf } from '../io/systemMap.ts'
 import { pathOf } from '../io/systems.ts'
 import type { StoredDiagram } from '../io/storage.ts'
-import { packRegistry } from '../packs/registry.ts'
-import type { Model } from '../model/types.ts'
+import { packsOf } from '../state/peek.ts'
 import { diagramsWithLive, diagramsKept, useDiagrams } from '../state/diagrams.ts'
 import { usePacksReady } from '../state/packsReady.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { SystemSwitcher } from './SystemSwitcher.tsx'
 
-const packsOf = (model: Model) => packRegistry.activeFor(model.packs).packs
 
 /** The letter a step shows where an icon would be: the name's first code point, whole, in capitals; "?" when the name says nothing. */
 const letterOf = (name: string): string => {

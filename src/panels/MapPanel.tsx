@@ -8,15 +8,13 @@ import { filterMatches, indentOf, systemTreeOf, treeKey, typeahead, visibleRows 
 import type { TreeRow, VisibleRow } from '../io/mapTree.ts'
 import { descendantIds, pathOf } from '../io/systems.ts'
 import { SystemSwitcher } from './SystemSwitcher.tsx'
-import { packRegistry } from '../packs/registry.ts'
-import type { Model } from '../model/types.ts'
+import { packsOf } from '../state/peek.ts'
 import type { StoredDiagram } from '../io/storage.ts'
 import { currentSystemId, diagramsWithLive, useDiagrams, useDiagramsKept, useSystemsKept } from '../state/diagrams.ts'
 import { usePacksReady } from '../state/packsReady.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 
-const packsOf = (model: Model) => packRegistry.activeFor(model.packs).packs
 
 /** How long the letters typed one after another still count as one search. */
 const TYPEAHEAD_MS = 500

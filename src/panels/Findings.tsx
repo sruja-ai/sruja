@@ -14,7 +14,7 @@ import { severityLabel } from '../rules/severity.ts'
 import { loadSaved } from '../io/storage.ts'
 import type { StoredDiagram } from '../io/storage.ts'
 import type { PackManifest } from '../packs/types.ts'
-import { packRegistry } from '../packs/registry.ts'
+import { packsOf } from '../state/peek.ts'
 import { downloadReviewStats, reviewStatsOf } from '../state/reviewStats.ts'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
@@ -285,8 +285,6 @@ export function Findings() {
   )
 }
 
-/** How each diagram kept here is asked its questions: with the packs it runs with. */
-const packsOf = (model: Model) => packRegistry.activeFor(model.packs).packs
 
 /**
  * What the review has asked, counted: one row per diagram kept in this browser, and all of them

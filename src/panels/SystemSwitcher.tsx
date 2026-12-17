@@ -4,8 +4,7 @@ import { UNTITLED_SYSTEM } from '../io/diagrams.ts'
 import { formatCheckedDate } from '../model/checked.ts'
 import { initialsOf } from '../io/mapTree.ts'
 import { factsOf } from '../io/systemMap.ts'
-import type { Model } from '../model/types.ts'
-import { packRegistry } from '../packs/registry.ts'
+import { packsOf } from '../state/peek.ts'
 import { systemSummaries } from './systemSummaries.ts'
 import { currentSystemId, diagramsKept, systemsKept, useDiagrams } from '../state/diagrams.ts'
 import { usePacksReady } from '../state/packsReady.ts'
@@ -22,8 +21,6 @@ import { useUi } from '../state/ui.ts'
 /** A count said the way counts are said here: one on its own, the rest with the s. */
 const saidCount = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
 
-/** What one diagram is asked: its open questions, read the same way the map's rows read theirs. */
-const packsOf = (model: Model) => packRegistry.activeFor(model.packs).packs
 
 /** What the menu is busy naming: a system to come, or the one the visitor is in. */
 type Asking = 'new' | 'rename' | null
