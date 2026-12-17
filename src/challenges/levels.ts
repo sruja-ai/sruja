@@ -33,11 +33,12 @@ const oneOfEverything: Challenge = {
     let model = emptyModel()
     let shopApi: string
     let shopDb: string
-    ;[model] = place(model, 'loadBalancer', 'Load balancer', { instances: 1 }, { x: 40, y: 180 }, [core])
+    let lb: string
+    ;[model, lb] = place(model, 'loadBalancer', 'Load balancer', { instances: 1 }, { x: 40, y: 180 }, [core])
     ;[model, shopApi] = place(model, 'service', 'Shop API', { instances: 1 }, { x: 320, y: 180 }, [core])
     // Backups are taken, so the database asks only about the one copy: a design settles one thing at a time.
     ;[model, shopDb] = place(model, 'database', 'Shop DB', { replicas: 2, backups: true }, { x: 600, y: 180 }, [core])
-    model = link(model, 'lb1', shopApi, { interaction: 'call' })
+    model = link(model, lb, shopApi, { interaction: 'call' })
     model = link(model, shopApi, shopDb, { interaction: 'read-write', timeoutMs: null })
     return { ...model, challenge: 'one-of-everything' }
   },
