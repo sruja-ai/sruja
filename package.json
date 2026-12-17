@@ -27,6 +27,7 @@
     "smoke:webkit": "node scripts/smoke-webkit.mjs",
     "smoke:chromium": "SMOKE_BROWSER=chromium node scripts/smoke-webkit.mjs",
     "smoke:crosstab": "SMOKE_BROWSER=chromium node scripts/smoke-crosstab.mjs",
+    "smoke:crash": "VITE_SMOKE_CRASH=1 vite build --emptyOutDir --outDir dist-crash && SMOKE_DIST=dist-crash SMOKE_BROWSER=chromium node scripts/smoke-crash.mjs",
     "smoke:firefox": "SMOKE_BROWSER=firefox node scripts/smoke-webkit.mjs",
     "smoke:perf": "vite build --minify false --emptyOutDir --outDir dist-perf && SMOKE_PERF=1 SMOKE_DIST=dist-perf SMOKE_BROWSER=chromium node scripts/smoke-webkit.mjs",
     "acceptance": "node scripts/phase3-acceptance.mjs",
