@@ -79,8 +79,8 @@ export function mermaidOf(model: Model, packs: readonly PackManifest[]): string 
   for (const edge of model.edges) {
     if (!ids.has(edge.from) || !ids.has(edge.to)) continue
     const arrow = callOf(edge) === 'async' ? '-.->' : '-->'
-    const words = wordsOf(edge)
-    const label = words ? `|"${mermaidText(words)}"|` : ''
+    const edgeWords = wordsOf(edge)
+    const label = edgeWords ? `|"${mermaidText(edgeWords)}"|` : ''
     lines.push(`  ${ids.get(edge.from)} ${arrow}${label} ${ids.get(edge.to)}`)
   }
   return `${lines.join('\n')}\n`
@@ -167,9 +167,9 @@ export function svgOf(model: Model, packs: readonly PackManifest[], options: Exp
   parts.push('</g>')
   for (const edge of model.edges) {
     const route = routes.get(edge.id)
-    const words = wordsOf(edge)
+    const edgeWords = wordsOf(edge)
     // Words that come from what a connection says it does are drawn lighter than a label someone wrote, so the two can be told apart.
-    if (route?.label && words) parts.push(wordsSvg(words, route.lines, route.whole, route.label, colours, !edge.label?.trim()))
+    if (route?.label && edgeWords) parts.push(wordsSvg(edgeWords, route.lines, route.whole, route.label, colours, !edge.label?.trim()))
   }
   for (const thing of model.nodes) {
     const kind = kindOf(thing)

@@ -503,7 +503,7 @@ export function showPasted(flow: ReactFlowInstance, nodeIds: readonly string[], 
 }
 
 /** The moves of one held-down key are one step, closed a moment after the last repeat. */
-let nudging: { selection: string; timer: ReturnType<typeof setTimeout> } | null = null
+let nudging: { selection: string; timer?: ReturnType<typeof setTimeout> } | null = null
 
 function nudge(event: KeyboardEvent, direction: { dx: number; dy: number }): void {
   const diagram = useDiagram.getState()
@@ -522,7 +522,7 @@ function nudge(event: KeyboardEvent, direction: { dx: number; dy: number }): voi
   if (nudging?.selection !== selection) {
     diagram.endGesture()
     diagram.beginGesture()
-    nudging = { selection, timer: setTimeout(() => undefined, 0) }
+    nudging = { selection }
   }
   diagram.gestureMove(
     movable.map((node) => ({

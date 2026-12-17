@@ -292,9 +292,7 @@ export function moveIntoSystem(
     const left = saved.diagrams.filter((diagram) => !moving.includes(diagram.id) && diagram.systemId === child.systemId)
     if (left.length === 0) {
       removedSystemId = child.systemId
-      for (const id of Object.keys(systems)) {
-        if (id === child.systemId) delete systems[id]
-      }
+      delete systems[child.systemId]
     }
   }
   // The names of the moved tree stand alone in the system they join, as any diagram's must.
@@ -610,7 +608,7 @@ export function createDiagramsState(): DiagramsState {
       }
     }
     const name = before.diagrams.find((diagram) => diagram.id === roots[0])?.name
-    const snapshots = going.map((gone) => before.diagrams.find((diagram) => diagram.id === gone)!).filter((found) => found !== undefined)
+    const snapshots = going.map((gone) => before.diagrams.find((diagram) => diagram.id === gone)!)
     let withoutIt = before
     let openNext: StoredDiagram | undefined
     for (const gone of going) {
@@ -1363,7 +1361,7 @@ export function createDiagramsState(): DiagramsState {
         if (child !== undefined) going.push(child.id, ...descendantIds(child.id, saved.diagrams))
       }
       const unique = [...new Set(going)]
-      const snapshots = unique.map((gone) => saved.diagrams.find((diagram) => diagram.id === gone)!).filter((found) => found !== undefined)
+      const snapshots = unique.map((gone) => saved.diagrams.find((diagram) => diagram.id === gone)!)
       // The drawing changes without a step of its own: the step below is the one undo of the whole thing.
       // Everything is worked out in memory and written once — a half-done tree is never offered to the keeper.
       const nextModel = ops.removeElements(live.model, named, edgeIds)

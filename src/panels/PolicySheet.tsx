@@ -30,7 +30,7 @@ function PolicyForm() {
   const imported = useUi((state) => state.importedPolicies)
   const aside = useUi((state) => state.policyAside)
   // What became of importing from a file or an address, said where it happened.
-  const [imported_, setImported] = useState<{ ok: boolean; said: string }[]>([])
+  const [importResults, setImportResults] = useState<{ ok: boolean; said: string }[]>([])
   const [address, setAddress] = useState('')
   const [fetching, setFetching] = useState(false)
 
@@ -44,13 +44,13 @@ function PolicyForm() {
 
   const admit = (result: ReturnType<typeof parsePolicy>, said: string) => {
     if (!result.ok) {
-      setImported((seen) => [...seen, { ok: false, said: `${said}: ${result.errors.slice(0, 4).join(' ')}` }])
+      setImportResults((seen) => [...seen, { ok: false, said: `${said}: ${result.errors.slice(0, 4).join(' ')}` }])
       return
     }
     const { setImportedPolicies, setCheckedPolicies } = useUi.getState()
     setImportedPolicies([...imported, result.policy])
     setCheckedPolicies([...checked, result.policy.id])
-    setImported((seen) => [...seen, { ok: true, said: `${said}: ${result.policy.rules.length} checks read.` }])
+    setImportResults((seen) => [...seen, { ok: true, said: `${said}: ${result.policy.rules.length} checks read.` }])
   }
 
   const fromFile = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -59,7 +59,7 @@ function PolicyForm() {
     try {
       admit(parsePolicy(JSON.parse(await file.text())), `"${file.name}"`)
     } catch (error) {
-      setImported((seen) => [...seen, { ok: false, said: `"${file.name}": is not valid JSON: ${error instanceof Error ? error.message : String(error)}` }])
+      setImportResults((seen) => [...seen, { ok: false, said: `"${file.name}": is not valid JSON: ${error instanceof Error ? error.message : String(error)}` }])
     }
     event.target.value = ''
   }
@@ -71,12 +71,12 @@ function PolicyForm() {
     try {
       const answer = await fetch(where)
       if (!answer.ok) {
-        setImported((seen) => [...seen, { ok: false, said: `"${where}": answered ${answer.status}.` }])
+        setImportResults((seen) => [...seen, { ok: false, said: `"${where}": answered ${answer.status}.` }])
         return
       }
       admit(parsePolicy(JSON.parse(await answer.text())), `"${where}"`)
     } catch (error) {
-      setImported((seen) => [...seen, { ok: false, said: `"${where}": could not be read: ${error instanceof Error ? error.message : String(error)}` }])
+      setImportResults((seen) => [...seen, { ok: false, said: `"${where}": could not be read: ${error instanceof Error ? error.message : String(error)}` }])
     } finally {
       setFetching(false)
     }
@@ -131,7 +131,7 @@ function PolicyForm() {
               </button>
             </span>
           </label>
-          {imported_.map((one, at) => (
+          {importResults.map((one, at) => (
             <p key={at} className={one.ok ? 'policy__said' : 'policy__said policy__said--wrong'} role="status">
               {one.said}
             </p>

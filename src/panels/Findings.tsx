@@ -89,7 +89,6 @@ export function Findings() {
   const aboutOf = (question: Question) => (question.findings.length === 1 ? describe(question.findings[0]!) : severalOf(question.findings, model))
   // A card is known among the others by what it asks, and not by the first block it asks about: that one can be put aside
   // while the card is open.
-  const keyOf = questionKey
   // With one pack active its name is already on the group; with more, each question says which one raised it.
   const severalPacks = packs.length > 1
 
@@ -192,14 +191,14 @@ export function Findings() {
           <ul className="review__list">
             {own.map((question) => (
               <FindingCard
-                key={keyOf(question)}
-                open={reviewOpen.includes(keyOf(question))}
-                onToggle={() => useUi.getState().setReviewOpen(toggled(reviewOpen, keyOf(question)))}
+                key={questionKey(question)}
+                open={reviewOpen.includes(questionKey(question))}
+                onToggle={() => useUi.getState().setReviewOpen(toggled(reviewOpen, questionKey(question)))}
                 question={question}
                 about={aboutOf(question)}
                 pack={severalPacks ? pack.name : undefined}
                 nameOf={nameOf}
-                marked={focus?.keys.includes(keyOf(question)) === true}
+                marked={focus?.keys.includes(questionKey(question)) === true}
                 // In a card about several things, the row of what a badge on the canvas was pressed on.
                 markedRow={focus?.target}
               />
@@ -242,9 +241,9 @@ export function Findings() {
           <ul className="review__list">
             {mergeFindings(answered).map((question) => (
               <FindingCard
-                key={keyOf(question)}
-                open={reviewOpen.includes(keyOf(question))}
-                onToggle={() => useUi.getState().setReviewOpen(toggled(reviewOpen, keyOf(question)))}
+                key={questionKey(question)}
+                open={reviewOpen.includes(questionKey(question))}
+                onToggle={() => useUi.getState().setReviewOpen(toggled(reviewOpen, questionKey(question)))}
                 question={question}
                 about={aboutOf(question)}
                 pack={packs.length > 1 ? packOf(question.findings[0]!) : undefined}
@@ -265,9 +264,9 @@ export function Findings() {
             <ul className="review__list">
               {mergeFindings(putAside).map((question) => (
                 <FindingCard
-                  key={keyOf(question)}
-                  open={reviewOpen.includes(keyOf(question))}
-                  onToggle={() => useUi.getState().setReviewOpen(toggled(reviewOpen, keyOf(question)))}
+                  key={questionKey(question)}
+                  open={reviewOpen.includes(questionKey(question))}
+                  onToggle={() => useUi.getState().setReviewOpen(toggled(reviewOpen, questionKey(question)))}
                   question={question}
                   about={aboutOf(question)}
                   pack={packs.length > 1 ? packOf(question.findings[0]!) : undefined}
