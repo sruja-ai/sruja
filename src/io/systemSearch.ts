@@ -1,13 +1,15 @@
 import type { StoredDiagram } from './storage.ts'
+import { ABOUT_FIELDS, resolveAbout } from '../model/about.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
 import { isStandIn, standInRef } from '../model/standIn.ts'
 import type { Model, ModelNode } from '../model/types.ts'
 
 /*
  * Search the whole system (spec 19, N.3). The search box, or Ctrl/Cmd+K, finds blocks by name
- * across every diagram of the system on screen, not only this one. Each result names its diagram
- * and level. A block's inspector lists every diagram where it appears: the original and every
- * stand-in that follows it.
+ * across every diagram of the system on screen, not only this one — and by what they say about
+ * themselves: owner, runbook, docs and the rest (roadmap #167), with the resolved values a block
+ * inherits. Each result names its diagram and level. A block's inspector lists every diagram where
+ * it appears: the original and every stand-in that follows it.
  */
 
 /** One hit: a block by name, in the diagram that holds it. */
@@ -19,6 +21,8 @@ export type SearchHit = {
   name: string
   /** How the block stands there: drawn in full, or as a stand-in for one elsewhere. */
   kind: 'original' | 'stand-in'
+  /** Which About field matched and what it says, when the name did not. Absent for a name match. */
+  why?: string
 }
 
 /** What searching the system gives back: up to `limit` hits, and how many blocks matched in all. */
@@ -27,31 +31,74 @@ export type SearchResults = {
   total: number
 }
 
+/** The text of an About value a query may match: the stored words, and the URL read out — percent-encoding decoded, punctuation as spaces. */
+function readableWords(value: string): string {
+  const lower = value.toLowerCase()
+  let decoded = lower
+  try {
+    decoded = decodeURIComponent(lower)
+  } catch {
+    // A value that is not valid percent-encoding is matched as it is stored.
+  }
+  return `${lower} ${decoded} ${decoded.split(/[^a-z0-9]+/).join(' ')}`
+}
+
+/** One field of a block's resolved About that all the query words appear in, the owner first. */
+function aboutMatch(diagram: StoredDiagram, node: ModelNode, words: readonly string[]): string | undefined {
+  const resolved = resolveAbout(diagram.model.nodes, diagram.model.about, node.id)
+  for (const field of ABOUT_FIELDS) {
+    const value = resolved[field.key]?.value
+    if (value === undefined) continue
+    const haystack = readableWords(value)
+    if (words.every((word) => haystack.includes(word))) return `${field.key}: ${value}`
+  }
+  return undefined
+}
+
 /**
- * Finds blocks whose name contains the words asked for, across every diagram given. Matching is
- * case-insensitive and by whole words as they appear in the name; results come in the order the
- * diagrams are kept, original before stand-in, capped at `limit` while `total` counts every match.
+ * Finds blocks whose name contains the words asked for, then blocks whose About says them (roadmap
+ * #167), across every diagram given. Matching is case-insensitive by the words as they appear; a
+ * block matches once, the name before the About; results come in the order the diagrams are kept,
+ * capped at `limit` while `total` counts every match.
  */
 export function searchSystem(diagrams: readonly StoredDiagram[], query: string, limit = 50): SearchResults {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
   if (words.length === 0) return { hits: [], total: 0 }
   const hits: SearchHit[] = []
   let total = 0
+  const take = (hit: SearchHit) => {
+    total++
+    if (hits.length < limit) hits.push(hit)
+  }
   for (const diagram of diagrams) {
     for (const node of diagram.model.nodes) {
       const name = node.name.toLowerCase()
       if (!words.every((word) => name.includes(word))) continue
-      total++
-      if (hits.length < limit) {
-        hits.push({
-          diagramId: diagram.id,
-          diagramName: diagram.name,
-          level: diagram.model.level === undefined ? undefined : LEVEL_LABEL[diagram.model.level],
-          blockId: node.id,
-          name: node.name,
-          kind: isStandIn(node) ? 'stand-in' : 'original',
-        })
-      }
+      take({
+        diagramId: diagram.id,
+        diagramName: diagram.name,
+        level: diagram.model.level === undefined ? undefined : LEVEL_LABEL[diagram.model.level],
+        blockId: node.id,
+        name: node.name,
+        kind: isStandIn(node) ? 'stand-in' : 'original',
+      })
+    }
+  }
+  for (const diagram of diagrams) {
+    for (const node of diagram.model.nodes) {
+      const name = node.name.toLowerCase()
+      if (words.every((word) => name.includes(word))) continue
+      const why = aboutMatch(diagram, node, words)
+      if (why === undefined) continue
+      take({
+        diagramId: diagram.id,
+        diagramName: diagram.name,
+        level: diagram.model.level === undefined ? undefined : LEVEL_LABEL[diagram.model.level],
+        blockId: node.id,
+        name: node.name,
+        kind: isStandIn(node) ? 'stand-in' : 'original',
+        why,
+      })
     }
   }
   return { hits, total }

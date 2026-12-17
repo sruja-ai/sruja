@@ -112,3 +112,96 @@ describe('where a block appears', () => {
     expect(appearsIn(system, { diagramId: 'leaf', blockId: 'nope' })).toEqual([])
   })
 })
+
+// About matches (roadmap #167): a teammate who knows the team or half a runbook title finds the block.
+describe('search by owner, runbook or docs (roadmap #167)', () => {
+  const owned = [
+    diagram('shop', 'Shop', [
+      { ...node('zone1', 'group'), name: 'Checkout zone', about: { owner: 'Checkout team' } },
+      { ...node('svc1', 'service'), name: 'Checkout API', parent: 'zone1' },
+      { ...node('svc2', 'service'), name: 'Orders API', about: { owner: 'Checkout team' } },
+      { ...node('svc3', 'service'), name: 'Billing API', about: { owner: 'Billing team' } },
+    ], 'containers'),
+    diagram('inside', 'Inside', [
+      { ...node('worker1', 'job'), name: 'Recovery worker', about: { runbook: 'https://wiki.example.com/runbooks/checkout-recovery' } },
+      { ...node('db1', 'database'), name: 'Replay store', about: { runbook: 'https://wiki.example.com/runbooks/checkout%20recovery' } },
+    ], 'components'),
+  ]
+
+  it('finds every block a team owns across the system, and says why', () => {
+    const { hits, total } = searchSystem(owned, 'checkout team')
+
+    expect(total).toBe(3)
+    // The group that says the owner matches too, before the blocks it answers for.
+    expect(hits.map((hit) => [hit.name, hit.why])).toEqual([
+      ['Checkout zone', 'owner: Checkout team'],
+      ['Checkout API', 'owner: Checkout team'],
+      ['Orders API', 'owner: Checkout team'],
+    ])
+  })
+
+  it('finds a runbook by its readable URL words, hyphenated or percent-encoded', () => {
+    const { hits, total } = searchSystem(owned, 'checkout recovery')
+
+    expect(total).toBe(2)
+    expect(hits.map((hit) => hit.name)).toEqual(['Recovery worker', 'Replay store'])
+    expect(hits[0]?.why).toContain('runbook:')
+  })
+
+  it('a name hit carries no why', () => {
+    const { hits } = searchSystem(owned, 'billing api')
+    expect(hits.map((hit) => hit.name)).toEqual(['Billing API'])
+    expect(hits[0]?.why).toBeUndefined()
+  })
+
+  it('an override removes the inherited owner match and answers as its own', () => {
+    const overridden = [
+      owned[0]!,
+      owned[1]!,
+    ]
+    overridden[0] = {
+      ...owned[0]!,
+      model: {
+        ...owned[0]!.model,
+        nodes: owned[0]!.model.nodes.map((one) => (one.id === 'svc1' ? { ...one, about: { owner: 'Billing team' } } : one)),
+      },
+    }
+
+    // The group's default still says Checkout team; the block no longer does.
+    expect(searchSystem(overridden, 'checkout team').hits.map((hit) => hit.name)).toEqual(['Checkout zone', 'Orders API'])
+    const { hits } = searchSystem(overridden, 'billing team')
+    expect(hits.map((hit) => [hit.name, hit.why])).toEqual([['Checkout API', 'owner: Billing team'], ['Billing API', 'owner: Billing team']])
+  })
+
+  it('name matches come first even when the list is capped', () => {
+    const mixed = [
+      diagram('mixed', 'Mixed', [
+        { ...node('n1', 'service'), name: 'Checkout team page' },
+        { ...node('a1', 'service'), name: 'Alpha', about: { owner: 'Checkout team' } },
+        { ...node('a2', 'service'), name: 'Beta', about: { owner: 'Checkout team' } },
+      ]),
+    ]
+
+    const { hits, total } = searchSystem(mixed, 'checkout team', 2)
+
+    expect(total).toBe(3)
+    expect(hits.map((hit) => [hit.name, hit.why])).toEqual([
+      ['Checkout team page', undefined],
+      ['Alpha', 'owner: Checkout team'],
+    ])
+  })
+
+  it('a block matches once, however many of its fields match', () => {
+    const both = [
+      diagram('both', 'Both', [
+        { ...node('x1', 'service'), name: 'Unrelated', about: { owner: 'Checkout team', runbook: 'https://wiki.example.com/checkout-team' } },
+      ]),
+    ]
+
+    const { hits, total } = searchSystem(both, 'checkout team')
+
+    expect(total).toBe(1)
+    expect(hits).toHaveLength(1)
+    expect(hits[0]?.why).toBe('owner: Checkout team')
+  })
+})

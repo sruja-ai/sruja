@@ -78,3 +78,13 @@ describe('the system search dialog', () => {
     expect(html).toContain('Find a block in this system')
   })
 })
+
+// The query is typed, so a page drawn once cannot show a hit; the way the hit says why it matched is read from the source, as the canvas's chrome is.
+describe('why a hit matched (roadmap #167)', () => {
+  it('says so beside the hit, when it was not the name', () => {
+    const [said] = Object.values(import.meta.glob<string>('./SearchDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    expect(said).toMatch(/hit\.why &&/)
+    expect(said).toContain('search-dialog__why')
+  })
+})

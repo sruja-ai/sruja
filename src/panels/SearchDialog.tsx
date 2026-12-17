@@ -103,6 +103,9 @@ function SearchDialogBox() {
                   {hit.level !== undefined ? ` · ${hit.level}` : ''}
                   {hit.kind === 'stand-in' ? ' · stand-in' : ''}
                 </span>
+                {hit.why && (
+                  <span className="search-dialog__why">{hit.why}</span>
+                )}
               </button>
             </li>
           ))}
