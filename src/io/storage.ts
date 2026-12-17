@@ -1,5 +1,5 @@
 import type { Viewport } from '@xyflow/react'
-import { isBag as isRecord } from '../model/guards.ts'
+import { isRecord } from '../model/guards.ts'
 import type { Model } from '../model/types.ts'
 import type { Theme } from '../state/ui.ts'
 import { migrateToSystems } from './migrate.ts'

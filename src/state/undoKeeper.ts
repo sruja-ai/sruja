@@ -1,4 +1,4 @@
-import { isBag } from '../model/guards.ts'
+import { isRecord } from '../model/guards.ts'
 import type { Model } from '../model/types.ts'
 import { emptyHistory } from './history.ts'
 import { readStorage } from '../io/storage.ts'
@@ -59,11 +59,11 @@ export function keptUndo(diagramId: string): History {
 
   try {
     const parsed: unknown = JSON.parse(where.getItem(UNDO_KEY) ?? 'null')
-    if (!isBag(parsed) || parsed.diagramId !== diagramId || !Array.isArray(parsed.past) || !parsed.past.every(isDiagram)) return emptyHistory()
+    if (!isRecord(parsed) || parsed.diagramId !== diagramId || !Array.isArray(parsed.past) || !parsed.past.every(isDiagram)) return emptyHistory()
     return { past: parsed.past as Model[], future: [] }
   } catch {
     return emptyHistory()
   }
 }
 
-const isDiagram = (value: unknown): boolean => isBag(value) && Array.isArray(value.nodes) && Array.isArray(value.edges)
+const isDiagram = (value: unknown): boolean => isRecord(value) && Array.isArray(value.nodes) && Array.isArray(value.edges)

@@ -1,4 +1,4 @@
-import { isBag, isText } from '../model/guards.ts'
+import { isRecord, isText } from '../model/guards.ts'
 import type { Model, PackRef } from '../model/types.ts'
 import { core } from './core/manifest.ts'
 import type { PackManifest } from './types.ts'
@@ -113,7 +113,7 @@ async function loadAll(folders: readonly Bundled[]): Promise<BundledPack[]> {
 
   for (const { folder, load } of folders) {
     const manifest = await load().catch(() => undefined)
-    const id = isBag(manifest) && isText(manifest.id) ? manifest.id : folder
+    const id = isRecord(manifest) && isText(manifest.id) ? manifest.id : folder
 
     // The folder is all that can be named when the pack has no usable id of its own.
     if (manifest === undefined) {

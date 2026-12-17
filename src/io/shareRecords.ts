@@ -1,4 +1,4 @@
-import { isBag, isText } from '../model/guards.ts'
+import { isRecord, isText } from '../model/guards.ts'
 import { KEY_AS_LINK } from './shareCrypto.ts'
 import { SHARE_ID, SHARE_WORD } from './shareProtocol.ts'
 import { pageStorage } from './storage.ts'
@@ -74,9 +74,9 @@ function read(storage: StorageLike): Book {
   } catch {
     return {}
   }
-  if (!isBag(parsed)) return {}
+  if (!isRecord(parsed)) return {}
   // What is kept is read back without being trusted, as a file is: one entry that is not whole takes nothing from the rest.
-  return Object.fromEntries(Object.entries(parsed).flatMap(([diagram, value]) => (isBag(value) && whole(value) ? [[diagram, value as ShareRecord]] : [])))
+  return Object.fromEntries(Object.entries(parsed).flatMap(([diagram, value]) => (isRecord(value) && whole(value) ? [[diagram, value as ShareRecord]] : [])))
 }
 
 function write(storage: StorageLike, book: Book): boolean {

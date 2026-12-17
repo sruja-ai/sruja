@@ -1,5 +1,5 @@
 import type { Landing } from '../io/compare.ts'
-import { isBag as isRecord, isNumber, isText } from '../model/guards.ts'
+import { isRecord, isNumber, isText } from '../model/guards.ts'
 import { SHARE_ID } from '../io/shareProtocol.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { pageStorage } from '../io/storage.ts'

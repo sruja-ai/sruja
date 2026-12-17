@@ -1,4 +1,4 @@
-import { isBag, isText } from '../../model/guards.ts'
+import { isRecord, isText } from '../../model/guards.ts'
 import type { FileRef, Opened, Problem, Written } from './types.ts'
 
 /*
@@ -171,9 +171,9 @@ async function errorReason(response: Response): Promise<string | null> {
   } catch {
     return null
   }
-  if (!isBag(parsed) || !isBag(parsed.error) || !Array.isArray(parsed.error.errors)) return null
+  if (!isRecord(parsed) || !isRecord(parsed.error) || !Array.isArray(parsed.error.errors)) return null
   const first: unknown = parsed.error.errors[0]
-  return isBag(first) && isText(first.reason) ? first.reason : null
+  return isRecord(first) && isText(first.reason) ? first.reason : null
 }
 
 async function parseMeta(response: Response): Promise<DriveMeta | null> {
@@ -183,7 +183,7 @@ async function parseMeta(response: Response): Promise<DriveMeta | null> {
   } catch {
     return null
   }
-  if (!isBag(parsed) || !isText(parsed.id) || !isText(parsed.name)) return null
+  if (!isRecord(parsed) || !isText(parsed.id) || !isText(parsed.name)) return null
   const version = isText(parsed.version) ? parsed.version : typeof parsed.version === 'number' ? String(parsed.version) : null
   return { id: parsed.id, name: parsed.name, version, trashed: parsed.trashed === true }
 }
