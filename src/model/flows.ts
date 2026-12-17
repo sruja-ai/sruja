@@ -1,5 +1,5 @@
 import { describeConnection } from './connections.ts'
-import { isBag, isText } from './guards.ts'
+import { isRecord, isText } from './guards.ts'
 import { isNote } from './notes.ts'
 import { isKindOf } from '../packs/resolve.ts'
 import type { PackManifest } from '../packs/types.ts'
@@ -531,7 +531,7 @@ export function readFlows(value: unknown, model: FlowScope, warnings: string[], 
 
   value.forEach((entry: unknown, index: number) => {
     const where = `flows[${index}]`
-    if (!isBag(entry) || !isText(entry.id) || !isText(entry.name) || !Array.isArray(entry.steps)) {
+    if (!isRecord(entry) || !isText(entry.id) || !isText(entry.name) || !Array.isArray(entry.steps)) {
       warnings.push(`${where}: needs an id, a name and a list of steps, so it is left out`)
       return
     }
@@ -565,7 +565,7 @@ function readSteps(value: unknown[], where: string, ids: Set<string>, home: Scop
 
   value.forEach((entry: unknown, index: number) => {
     const at = `${where}[${index}]`
-    if (!isBag(entry) || !isText(entry.id) || !isText(entry.caption) || !isText(entry.type)) {
+    if (!isRecord(entry) || !isText(entry.id) || !isText(entry.caption) || !isText(entry.type)) {
       warnings.push(`${at}: needs an id, a type and a caption, so it is left out`)
       return
     }

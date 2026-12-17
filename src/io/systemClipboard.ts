@@ -1,5 +1,5 @@
 import type { Clipboard } from '../model/clipboard.ts'
-import { asProps, isBag, isNumber, isText, type Bag } from '../model/guards.ts'
+import { asProps, isRecord, isNumber, isText } from '../model/guards.ts'
 import type { Layout, ModelEdge, ModelNode } from '../model/types.ts'
 
 /*
@@ -22,12 +22,12 @@ export function readClipboard(text: string): Clipboard | null {
   } catch {
     return null
   }
-  if (!isBag(parsed) || parsed.app !== MARKER || parsed.version !== 1) return null
+  if (!isRecord(parsed) || parsed.app !== MARKER || parsed.version !== 1) return null
 
   return {
     nodes: Array.isArray(parsed.nodes) ? parsed.nodes.flatMap(asNode) : [],
     edges: Array.isArray(parsed.edges) ? parsed.edges.flatMap(asEdge) : [],
-    layout: isBag(parsed.layout) ? asLayout(parsed.layout) : {},
+    layout: isRecord(parsed.layout) ? asLayout(parsed.layout) : {},
   }
 }
 
@@ -74,26 +74,26 @@ export async function copyText(text: string): Promise<boolean> {
 }
 
 function asNode(value: unknown): ModelNode[] {
-  if (!isBag(value) || !isText(value.id) || !isText(value.type)) return []
+  if (!isRecord(value) || !isText(value.id) || !isText(value.type)) return []
   const node: ModelNode = { id: value.id, type: value.type, name: isText(value.name) ? value.name : value.id, props: asProps(value.props) }
   for (const key of ['parent', 'layer', 'notes', 'opens'] as const) {
     if (isText(value[key])) node[key] = value[key]
   }
   if (typeof value.locked === 'boolean') node.locked = value.locked
   if (typeof value.standIn === 'boolean') node.standIn = value.standIn
-  else if (isBag(value.standIn) && isText(value.standIn.diagram) && isText(value.standIn.block)) node.standIn = { diagram: value.standIn.diagram, block: value.standIn.block }
+  else if (isRecord(value.standIn) && isText(value.standIn.diagram) && isText(value.standIn.block)) node.standIn = { diagram: value.standIn.diagram, block: value.standIn.block }
   return [node]
 }
 
 function asEdge(value: unknown): ModelEdge[] {
-  if (!isBag(value) || !isText(value.id) || !isText(value.from) || !isText(value.to)) return []
+  if (!isRecord(value) || !isText(value.id) || !isText(value.from) || !isText(value.to)) return []
   return [{ id: value.id, from: value.from, to: value.to, props: asProps(value.props) }]
 }
 
-function asLayout(value: Bag): Record<string, Layout> {
+function asLayout(value: Record<string, unknown>): Record<string, Layout> {
   const layout: Record<string, Layout> = {}
   for (const [id, box] of Object.entries(value)) {
-    if (isBag(box) && isNumber(box.x) && isNumber(box.y) && isNumber(box.w) && isNumber(box.h)) layout[id] = { x: box.x, y: box.y, w: box.w, h: box.h }
+    if (isRecord(box) && isNumber(box.x) && isNumber(box.y) && isNumber(box.w) && isNumber(box.h)) layout[id] = { x: box.x, y: box.y, w: box.w, h: box.h }
   }
   return layout
 }

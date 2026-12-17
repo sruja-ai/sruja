@@ -1,4 +1,4 @@
-import { isBag as isRecord, isText } from '../model/guards.ts'
+import { isRecord, isText } from '../model/guards.ts'
 import { resolveFlowDiagrams } from '../model/flows.ts'
 import type { Model, PackRef } from '../model/types.ts'
 import { parseModel } from '../model/validate.ts'

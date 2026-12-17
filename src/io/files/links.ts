@@ -1,4 +1,4 @@
-import { isBag, isText } from '../../model/guards.ts'
+import { isRecord, isText } from '../../model/guards.ts'
 import { pageStorage } from '../storage.ts'
 import type { StorageLike } from '../storage.ts'
 import type { FileRef, ProviderId } from './types.ts'
@@ -37,7 +37,7 @@ function read(storage: StorageLike): Book {
   } catch {
     return {}
   }
-  if (!isBag(parsed)) return {}
+  if (!isRecord(parsed)) return {}
   return Object.fromEntries(
     Object.entries(parsed).flatMap(([diagramId, value]) => {
       const ref = asRef(value)
@@ -60,7 +60,7 @@ function isProviderId(value: unknown): value is ProviderId {
 }
 
 function asRef(value: unknown): FileRef | null {
-  if (!isBag(value)) return null
+  if (!isRecord(value)) return null
   if (!isProviderId(value.provider) || !isText(value.id) || !isText(value.name)) return null
   if (value.id.length === 0 || value.name.length === 0) return null
   const version = value.version === undefined ? null : value.version

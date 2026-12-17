@@ -10,7 +10,7 @@ import type { DesignComparison, Landing, PublishedEntry } from '../io/compare.ts
 import { addTeamHook, endTeamShare, fetchTeamHead, fetchTeamShare, fetchTeamVersion, listTeamHooks, removeTeamHook, sendTeamShare, testTeamHook, shareRefusalReason } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
-import { isBag as isRecord } from '../model/guards.ts'
+import { isRecord } from '../model/guards.ts'
 import { emptyModel } from '../model/defaults.ts'
 import type { Model } from '../model/types.ts'
 import { pageStorage } from '../io/storage.ts'

@@ -1,4 +1,4 @@
-import { isBag as isRecord, isText } from '../model/guards.ts'
+import { isRecord, isText } from '../model/guards.ts'
 import { CONDITION_KEYS } from '../rules/conditions.ts'
 import type { Severity } from '../rules/types.ts'
 import type { PackManifest } from './types.ts'
