@@ -35,9 +35,16 @@ export type Registry = {
  * build, fetched the first time the registry needs it and never as part of the first page load.
  * Core is always on, so it is imported like any other module.
  */
-const bundledPacks: readonly Bundled[] = Object.entries(
-  import.meta.glob<unknown>(['./*/manifest.ts', '!./core/manifest.ts'], { import: 'manifest' }),
-).map(([path, load]) => ({ folder: path.split('/')[1] ?? path, load }))
+/** The pack folders of the build, read once. Guarded so the same sources also run outside the browser — the comparison command (roadmap #177) imports them, and node has no `import.meta.glob`. */
+function bundledPackFolders(): readonly Bundled[] {
+  if (typeof import.meta.glob !== 'function') return []
+  return Object.entries(import.meta.glob<unknown>(['./*/manifest.ts', '!./core/manifest.ts'], { import: 'manifest' })).map(([path, load]) => ({
+    folder: path.split('/')[1] ?? path,
+    load: load as Bundled['load'],
+  }))
+}
+
+const bundledPacks: readonly Bundled[] = bundledPackFolders()
 
 /** What to tell someone whose diagram lists a pack that is not running. */
 export function describeLeftOut(leftOut: LeftOut): string {

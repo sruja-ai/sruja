@@ -25,6 +25,7 @@
     "test:watch": "vitest",
     "check": "npm run lint && npm run typecheck && npm run test && npm run check:server && vite build",
     "check:server": "npm --prefix server run typecheck",
+    "compare": "node scripts/compare-diagrams.ts",
     "lines": "node scripts/line-count.mjs",
     "budget": "node scripts/bundle-budget.mjs",
     "smoke:webkit": "node scripts/smoke-webkit.mjs",

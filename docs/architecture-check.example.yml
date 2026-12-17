@@ -1,0 +1,38 @@
+# The architecture comparison as an optional pull-request check (roadmap #177).
+# Copy this file to .github/workflows/architecture-check.yml to switch it on; delete it to remove the check.
+# Nothing here needs an account, a hosted service, or a write permission.
+name: Architecture check
+
+on:
+  pull_request:
+    paths:
+      - '**/*.json'
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: Compare diagrams with the base branch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # The command is part of the repository; no install is needed to run it.
+      - name: Compare diagram files
+        run: |
+          BASE="$(git merge-base origin/${{ github.base_ref }} HEAD)"
+          FILES_BASE=$(git diff --name-only "$BASE" HEAD -- '*.json' | head -1)
+          if [ -z "$FILES_BASE" ]; then
+            echo "No diagram files changed; nothing to compare."
+            exit 0
+          fi
+          git show "$BASE:$FILES_BASE" > /tmp/base-diagram.json
+          node scripts/compare-diagrams.ts --base /tmp/base-diagram.json --head "$FILES_BASE" --output architecture-summary.md
+      - name: Put the summary in the job summary
+        if: always()
+        run: cat architecture-summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true

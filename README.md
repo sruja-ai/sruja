@@ -206,6 +206,18 @@ stays, drawn as a plain block with a warning.
 
 ![A block's properties, with the section the healthcare pack adds](docs/images/pack-properties.png)
 
+### The architecture comparison on your own machine and in CI
+
+The same comparison the browser makes can run as a local command, on two diagram files (roadmap #177):
+
+```sh
+npm run compare -- --base main.json --head branch.json
+```
+
+It prints the change summary a pull request would carry, and lists the findings that are new since the base. Findings are advisory: the command never blocks a merge on its own. To make named findings block, pass them: `--fail-on "core-db-no-backup:db1"`. A file that cannot be read is exit code 2 — a different thing from a question worth answering.
+
+To run it as an optional pull-request check, copy [docs/architecture-check.example.yml](docs/architecture-check.example.yml) to `.github/workflows/architecture-check.yml`; it needs only read permission, and its summary lands in the job summary. Delete the file to remove the check. Limitations: the command reads the two files you give it and asks nothing about packs beyond core; it fetches nothing, and it is the browser's review, not a second opinion.
+
 How to write a pack is in [docs/packs.md](docs/packs.md), with the guidance-only note. How to write a policy — a rule pack that is only data — is in [docs/policies.md](docs/policies.md), and the ones the app ships with are under **More → Check against a policy**.
 
 ### What the core pack asks
