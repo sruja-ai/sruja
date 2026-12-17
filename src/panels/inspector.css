@@ -1564,3 +1564,9 @@ select.text-input {
   margin: 0 0 var(--space-4);
   padding-left: var(--space-12);
 }
+
+.review-changes__actions {
+  display: flex;
+  gap: var(--space-8);
+  margin-top: var(--space-2);
+}

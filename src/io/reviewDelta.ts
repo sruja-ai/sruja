@@ -170,7 +170,8 @@ export function deltaSince(snapshot: string, live: Model, packs: readonly PackMa
   return deltaBetween(before, live, packs)
 }
 
-function readSnapshot(snapshot: string): Model | undefined {
+/** Reads a baseline snapshot back into a model to compare against; undefined when the text is not one of ours. */
+export function readSnapshot(snapshot: string): Model | undefined {
   try {
     const read = JSON.parse(snapshot) as Projection
     return {

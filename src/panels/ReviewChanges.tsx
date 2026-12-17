@@ -1,7 +1,10 @@
 import { useMemo, useState } from 'react'
-import { comparisonUnavailableOf, deltaSince, reviewBaselineOf } from '../io/reviewDelta.ts'
+import { comparisonUnavailableOf, deltaSince, readSnapshot, reviewBaselineOf } from '../io/reviewDelta.ts'
 import type { ReviewDelta } from '../io/reviewDelta.ts'
+import { changeSummaryOf } from '../io/changeSummary.ts'
+import { downloadBlob } from '../io/importExport.ts'
 import { useDiagram } from '../state/store.ts'
+import { useUi } from '../state/ui.ts'
 
 /*
  * What changed since the last human review (roadmap #173): one line where the review is marked, and
@@ -45,6 +48,31 @@ export function ReviewChanges() {
             {open ? 'Fold the changes away' : 'Show the changes'}
           </button>
           {open && <DeltaGroups delta={delta} />}
+          {/* The words a pull request carries (roadmap #175): copied or downloaded, never sent. */}
+          <div className="review-changes__actions">
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => {
+                const before = readSnapshot(baseline!.snapshot)
+                if (before === undefined) return
+                void navigator.clipboard.writeText(changeSummaryOf(before, model, packs)).then(() => useUi.getState().toast('info', 'The change summary is on the clipboard as Markdown.'))
+              }}
+            >
+              Copy summary for a pull request
+            </button>
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => {
+                const before = readSnapshot(baseline!.snapshot)
+                if (before === undefined) return
+                downloadBlob(new Blob([changeSummaryOf(before, model, packs)], { type: 'text/markdown' }), 'architecture-change.md')
+              }}
+            >
+              Download .md
+            </button>
+          </div>
         </>
       )}
     </div>
