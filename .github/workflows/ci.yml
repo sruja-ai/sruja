@@ -1,5 +1,5 @@
-# Runs the linter, the type-check, the tests and the build on every push and pull request. After a push to main, what was
-# built is published as the site.
+# Runs the linter, the type-check, the tests and the build on every push and pull request, and holds the entry chunk to its
+# byte budget. After a push to main, what was built is published as the site.
 name: Check
 
 on:
@@ -46,6 +46,11 @@ jobs:
           VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
           VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
           VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+      # The entry chunk held to its byte budget (scripts/bundle-budget.json): today's sizes plus
+      # ~15% headroom, a warning threshold rather than a target no change could meet. It reads the
+      # build the step above just made, so no second build; elkjs is lazy-loaded, so it sits under
+      # a warn-only budget and is only reported.
+      - run: npm run budget
       # What the build made is handed on, so that the site put out is the one that was checked. The file that keeps Jekyll
       # from running has a name that starts with a dot, and is left out unless asked for.
       - uses: actions/upload-artifact@v7
