@@ -150,3 +150,17 @@ describe('dossierMarkdown (roadmap #164)', () => {
     expect(said).not.toContain('Runbook:')
   })
 })
+
+describe('the dossier with the readiness profile (roadmap #165)', () => {
+  it('counts the readiness questions once they are switched on, the way Review does', () => {
+    const diagrams = [
+      {
+        ...stored('top', 'Payments overview', [node('svc1', 'service')], { systemId: 's1', savedAt: 9901 }),
+        model: { ...model([node('svc1', 'service')]), enabledRules: ['core-no-owner', 'core-no-runbook', 'core-no-dashboard'] },
+      },
+    ]
+    const entry = dossierOf(diagrams, 'top', packsOf).diagrams[0]?.blocks.find((one) => one.id === 'svc1')
+
+    expect(entry?.questions).toBe(3)
+  })
+})

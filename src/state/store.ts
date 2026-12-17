@@ -20,6 +20,7 @@ import { questionKey, mergeFindings, runRules } from '../rules/engine.ts'
 import { findingKey } from '../rules/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { besidesCore, packRegistry, packsOfModel } from '../packs/registry.ts'
+import { withReadinessProfile } from '../packs/core/readiness.ts'
 import type { Registry } from '../packs/registry.ts'
 import { emptyHistory, record, sameDiagram } from './history.ts'
 import { useUi } from './ui.ts'
@@ -85,6 +86,8 @@ export type DiagramState = ClipboardSlice &
     markChecked: (by: string, at?: string) => void
     /** Turns an optional rule (off by default) on or off for this diagram. */
     setRuleEnabled: (ruleId: string, on: boolean) => void
+    /** Switches the Production readiness profile (roadmap #165): its three questions together, one undo step. */
+    setReadinessProfile: (on: boolean) => void
     addComment: (target: string, author: string, text: string, at?: string) => void
     /** Lays the drawing out when the person asks for it (spec 09). One undo step. With a selection, only what is selected is laid out. */
     tidy: (direction: TidyDirection, only?: readonly string[]) => Promise<void>
@@ -261,6 +264,15 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
         const who = by.trim()
         if (who === '') return model
         return { ...model, checked: { by: who, at } }
+      }),
+    setReadinessProfile: (on) =>
+      change((model) => {
+        const nextList = withReadinessProfile(model.enabledRules, on)
+        if (nextList.length === 0) {
+          const { enabledRules: _gone, ...rest } = model
+          return rest
+        }
+        return { ...model, enabledRules: nextList }
       }),
     setRuleEnabled: (ruleId, on) =>
       change((model) => {

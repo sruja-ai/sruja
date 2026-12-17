@@ -100,6 +100,10 @@ Things to know when writing a pack:
 - `suggestions` say what usually comes after a block, and `interaction` is what the new connection
   then does: a line to a queue `sends` from the first moment. A reason is shown in the two lines the
   blocks panel gives it, so it has to be short enough to be read whole there: 45 characters or fewer.
+- A rule with `defaultOff: true` asks nothing until the diagram switches it on, under Packs. Core's
+  three readiness questions (`core-no-owner`, `core-no-runbook`, `core-no-dashboard`) also stand
+  together behind one switch, the Production readiness profile (`src/packs/core/readiness.ts`); each
+  is still available on its own, and the profile touches only those three.
 - Rule ids must be unique across the packs that are on. A pack that repeats one cannot be switched
   on while the other is, and a message says why.
 - A manifest that does not hold together is listed in the Packs menu with what is wrong, and cannot
