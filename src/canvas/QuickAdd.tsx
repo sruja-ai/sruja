@@ -51,7 +51,13 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
   // before anything is painted.
   useLayoutEffect(() => setHeight(root.current?.offsetHeight ?? 0), [matches, joins])
 
-  const close = () => useUi.getState().setQuickAdd(null)
+  const close = () => {
+    // The keyboard goes back to the drawing: the box is opened by a key, its input is unmounted
+    // here, and left alone the focus falls to the body with nothing saying where the next key
+    // went. The canvas surface takes it, the way beginning a new system gives it the keys.
+    if (typeof document !== 'undefined') document.querySelector<HTMLElement>('.app__canvas')?.focus()
+    useUi.getState().setQuickAdd(null)
+  }
 
   // A click anywhere else puts the box away.
   useEffect(() => {
