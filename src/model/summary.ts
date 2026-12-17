@@ -9,7 +9,7 @@ function count(value: unknown): number {
   return typeof value === 'number' ? value : 0
 }
 
-function plural(n: number, word: string): string {
+export function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? '' : 's'}`
 }
 

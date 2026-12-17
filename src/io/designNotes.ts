@@ -2,6 +2,7 @@ import type { PackManifest } from '../packs/types.ts'
 import { LIMITS } from '../panels/reviewLimits.ts'
 import { questionKey, mergeFindings, runRules } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
+import { namesOfTargets } from './targetName.ts'
 import { severityLabel } from '../rules/severity.ts'
 import { findingKey } from '../rules/types.ts'
 import type { Severity } from '../rules/types.ts'
@@ -21,18 +22,7 @@ const ORDER: readonly Severity[] = ['high', 'warn', 'info']
 
 /** What the question is about, in names: one, or several, each named. */
 function aboutOf(model: Model, question: Question): string {
-  const said = question.findings.map((finding) => {
-    const block = model.nodes.find((node) => node.id === finding.targetId)
-    if (block) return block.name
-    const connection = model.edges.find((edge) => edge.id === finding.targetId)
-    if (connection) {
-      const from = model.nodes.find((node) => node.id === connection.from)?.name ?? connection.from
-      const to = model.nodes.find((node) => node.id === connection.to)?.name ?? connection.to
-      return `${from} → ${to}`
-    }
-    return finding.targetId
-  })
-  return said.join(', ')
+  return namesOfTargets(model, question.findings).join(', ')
 }
 
 function questionOf(model: Model, question: Question, noted: boolean): string {

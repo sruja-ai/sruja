@@ -1,16 +1,14 @@
 import { Map as MapIcon } from 'lucide-react'
+import { plural } from '../model/summary.ts'
 import { factsOf } from '../io/systemMap.ts'
 import { pathOf } from '../io/systems.ts'
 import type { StoredDiagram } from '../io/storage.ts'
-import { packRegistry } from '../packs/registry.ts'
-import type { Model } from '../model/types.ts'
+import { packsOf } from '../state/peek.ts'
 import { diagramsWithLive, diagramsKept, useDiagrams } from '../state/diagrams.ts'
 import { usePacksReady } from '../state/packsReady.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { SystemSwitcher } from './SystemSwitcher.tsx'
-
-const packsOf = (model: Model) => packRegistry.activeFor(model.packs).packs
 
 /** The letter a step shows where an icon would be: the name's first code point, whole, in capitals; "?" when the name says nothing. */
 const letterOf = (name: string): string => {
@@ -20,7 +18,7 @@ const letterOf = (name: string): string => {
 
 /** What a step is called: the diagram's name, and how many open questions it asks, said the way the switcher's menu says a count. */
 const saidStep = (name: string, questions: number): string =>
-  questions === 0 ? name : `${name} · ${questions} open question${questions === 1 ? '' : 's'}`
+  questions === 0 ? name : `${name} · ${plural(questions, 'open question')}`
 
 /**
  * The Map tab folded to a column of icons: the system's initials above, the way down to the diagram

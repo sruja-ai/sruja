@@ -1,3 +1,4 @@
+import { plural } from '../model/summary.ts'
 import { BookOpen, ChevronDown, ChevronRight, Info, Lightbulb, MessageCircleQuestionMark, RotateCcw, TriangleAlert, X } from 'lucide-react'
 import { useReactFlow } from '@xyflow/react'
 import type { ReactFlowInstance } from '@xyflow/react'
@@ -14,7 +15,7 @@ import { severityLabel } from '../rules/severity.ts'
 import { loadSaved } from '../io/storage.ts'
 import type { StoredDiagram } from '../io/storage.ts'
 import type { PackManifest } from '../packs/types.ts'
-import { packRegistry } from '../packs/registry.ts'
+import { packsOf } from '../state/peek.ts'
 import { downloadReviewStats, reviewStatsOf } from '../state/reviewStats.ts'
 import { useDiagram } from '../state/store.ts'
 import { useDiagrams } from '../state/diagrams.ts'
@@ -285,8 +286,6 @@ export function Findings() {
   )
 }
 
-/** How each diagram kept here is asked its questions: with the packs it runs with. */
-const packsOf = (model: Model) => packRegistry.activeFor(model.packs).packs
 
 /**
  * What the review has asked, counted: one row per diagram kept in this browser, and all of them
@@ -710,7 +709,7 @@ function severalOf(findings: readonly Finding[], model: Model): string {
     if (model.edges.some((edge) => edge.id === finding.targetId)) connections += 1
     else blocks += 1
   }
-  const count = (n: number, word: string) => (n === 0 ? '' : `${n} ${word}${n === 1 ? '' : 's'}`)
+  const count = (n: number, word: string) => (n === 0 ? '' : plural(n, word))
   return [count(blocks, 'block'), count(connections, 'connection')].filter((part) => part !== '').join(' · ')
 }
 

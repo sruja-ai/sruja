@@ -1,5 +1,5 @@
 import { Lock } from 'lucide-react'
-import { Handle, NodeResizer, Position, useConnection } from '@xyflow/react'
+import { Handle, Position, useConnection } from '@xyflow/react'
 import type { NodeProps } from '@xyflow/react'
 import { useMemo } from 'react'
 import type { MouseEvent } from 'react'
@@ -13,6 +13,7 @@ import type { GroupFlowNode } from '../toFlow.ts'
 import { OpensMarker } from './OpensMarker.tsx'
 import { useDiagrams, useHasInside } from '../../state/diagrams.ts'
 import { RenameBox } from './RenameBox.tsx'
+import { ResizeGesture } from './ResizeGesture.tsx'
 
 /**
  * One group on the canvas: a tinted frame that holds other blocks and moves with them. Its name
@@ -69,18 +70,7 @@ export function GroupNode({ id, selected }: NodeProps<GroupFlowNode>) {
     >
       {/* The whole group accepts a link. It sits underneath everything else. */}
       {joined && <Handle type="target" position={Position.Left} className={underPointer ? 'block__target connectingto' : 'block__target'} isConnectableStart={false} />}
-      <NodeResizer
-        isVisible={selected && !node.locked && !viewOnly}
-        minWidth={180}
-        minHeight={72}
-        lineClassName="block__resize-line"
-        handleClassName="block__resize-handle"
-        onResizeStart={() => useDiagram.getState().beginGesture()}
-        onResizeEnd={(_event, params) => {
-          useDiagram.getState().gestureResize(id, { w: params.width, h: params.height })
-          useDiagram.getState().endGesture()
-        }}
-      />
+      <ResizeGesture id={id} visible={selected && !node.locked && !viewOnly} minWidth={180} minHeight={72} />
 
       <div className="group__title">
         {renaming ? (

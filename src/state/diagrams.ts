@@ -1,3 +1,4 @@
+import { plural } from '../model/summary.ts'
 import { useMemo } from 'react'
 import { create } from 'zustand'
 import type { Viewport } from '@xyflow/react'
@@ -684,7 +685,7 @@ export function createDiagramsState(): DiagramsState {
     // Said once the diagram opened in its place is on screen: it is about the blocks of that one, and a diagram going on
     // screen takes the messages of the one before it.
     const tellOfLost = () => {
-      if (lost > 0) useUi.getState().toast('info', `"${name ?? UNTITLED_DIAGRAM}" was removed. ${count(lost, 'block')} that opened it no longer do.`)
+      if (lost > 0) useUi.getState().toast('info', `"${name ?? UNTITLED_DIAGRAM}" was removed. ${plural(lost, 'block')} that opened it no longer do.`)
     }
     if (surviving !== undefined && surviving.id === openId) {
       // The open diagram stays. The list changes around it; when what is kept differs from what is on screen, the kept
@@ -855,7 +856,7 @@ export function createDiagramsState(): DiagramsState {
   async function importOne(model: Model, source: string, fileId?: string): Promise<string | null> {
     if (!(await current().importModel(model, source.replace(/\.[^.]+$/, '')))) return null
     if (fileId) rememberFileIds(new Map([...fileIds, [fileId, current().id]]))
-    return `Opened "${source}": ${count(model.nodes.length, 'block')}, ${count(model.edges.length, 'connection')}.`
+    return `Opened "${source}": ${plural(model.nodes.length, 'block')}, ${plural(model.edges.length, 'connection')}.`
   }
 
   // Imports one or more diagrams (a file bundle, share, or example), giving every diagram and every
@@ -939,7 +940,7 @@ export function createDiagramsState(): DiagramsState {
     const { made } = imported
     const blocks = made.reduce((sum, diagram) => sum + diagram.model.nodes.length, 0)
     const connections = made.reduce((sum, diagram) => sum + diagram.model.edges.length, 0)
-    const what = made.length === 1 ? `${count(blocks, 'block')}, ${count(connections, 'connection')}` : `${count(made.length, 'diagram')}, ${count(blocks, 'block')}, ${count(connections, 'connection')}`
+    const what = made.length === 1 ? `${plural(blocks, 'block')}, ${plural(connections, 'connection')}` : `${plural(made.length, 'diagram')}, ${plural(blocks, 'block')}, ${plural(connections, 'connection')}`
     return `Opened "${filename}"${from}: ${what}.`
   }
 
@@ -1118,7 +1119,7 @@ export function createDiagramsState(): DiagramsState {
       useDiagrams.setState({ trail, listing: summariesOf(finalSaved) })
       // A landing a deletion chose stands in the place of the entry that named what went.
       await show(spot.model, spot, { ...finalSaved, trail }, { history: 'replace' })
-      if (lost > 0) useUi.getState().toast('info', `${count(lost, 'block')} that opened what went no longer do.`)
+      if (lost > 0) useUi.getState().toast('info', `${plural(lost, 'block')} that opened what went no longer do.`)
     },
 
 
@@ -1409,7 +1410,7 @@ export function createDiagramsState(): DiagramsState {
         openAfter: { id, trail, viewport: current().viewport },
       })
       useDiagrams.setState({ trail, listing: summariesOf(next) })
-      if (lost > 0) useUi.getState().toast('info', `${count(lost, 'block')} that opened what went no longer do.`)
+      if (lost > 0) useUi.getState().toast('info', `${plural(lost, 'block')} that opened what went no longer do.`)
     },
 
     updateStoredModel: (id, model) => {
@@ -1461,4 +1462,3 @@ watchHistory({
 })
 
 
-const count = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`

@@ -5,29 +5,13 @@ import type { JsonValue } from '../model/types.ts'
 import type { Option, PropField } from '../packs/types.ts'
 import { numberProblem } from './numberField.ts'
 import type { NumberField } from './numberField.ts'
+import { useDraft } from './useDraft.ts'
 
 /*
  * The controls the inspector is built from. Each one edits a value that lives in the diagram
  * store, and writes it there when the person is done (on blur or Enter for typing, at once
  * for switches and choices), so one edit is one undo step. Escape puts the old value back.
  */
-
-/** Text that is being typed, committed on demand. The draft follows the value if it changes from elsewhere. */
-function useDraft(value: string) {
-  const [draft, setDraft] = useState(value)
-  const [followed, setFollowed] = useState(value)
-  // The value changed from elsewhere (an undo, for example): let the draft follow it.
-  if (followed !== value) {
-    setFollowed(value)
-    setDraft(value)
-  }
-  return {
-    draft,
-    setDraft,
-    /** True when the draft is something other than the value it started from. */
-    changed: draft !== value,
-  }
-}
 
 /** Where the value a field shows comes from, and what else can be done with it. */
 export type FieldState = {

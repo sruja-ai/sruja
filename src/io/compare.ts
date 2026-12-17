@@ -5,6 +5,7 @@ import { packRegistry, packsOfModel } from '../packs/registry.ts'
 import type { Registry } from '../packs/registry.ts'
 import { questionKey, mergeFindings, runRules } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
+import { namesOfTargets } from './targetName.ts'
 
 /**
  * The case for a change, said by the review itself (story 7): the questions the proposed design
@@ -20,18 +21,7 @@ import type { Question } from '../rules/engine.ts'
 
 /** What a question is about, in the names of the drawing: one name, or several, or the two ends of a connection. */
 export function aboutOf(model: Model, question: Question): string {
-  const said = question.findings.map((finding) => {
-    const block = model.nodes.find((node) => node.id === finding.targetId)
-    if (block) return block.name
-    const connection = model.edges.find((edge) => edge.id === finding.targetId)
-    if (connection) {
-      const from = model.nodes.find((node) => node.id === connection.from)?.name ?? connection.from
-      const to = model.nodes.find((node) => node.id === connection.to)?.name ?? connection.to
-      return `${from} → ${to}`
-    }
-    return finding.targetId
-  })
-  return said.join(', ')
+  return namesOfTargets(model, question.findings).join(', ')
 }
 
 export type DesignComparison = {

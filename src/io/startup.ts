@@ -1,3 +1,4 @@
+import { plural } from '../model/summary.ts'
 import { parseModel } from '../model/validate.ts'
 import type { Model } from '../model/types.ts'
 import { besidesCore, describeLeftOut, packRegistry } from '../packs/registry.ts'
@@ -251,7 +252,7 @@ async function offerKeptSave(storage: StorageLike, registry: Registry): Promise<
   const checked = await check(kept, registry, around)
   if (!checked.ok) return
 
-  useUi.getState().toast('info', `Nothing saved here holds any blocks, but an earlier save of "${kept.name}" is kept, with ${count(kept.model.nodes.length, 'block')} in it.`, {
+  useUi.getState().toast('info', `Nothing saved here holds any blocks, but an earlier save of "${kept.name}" is kept, with ${plural(kept.model.nodes.length, 'block')} in it.`, {
     action: { label: 'Open it', run: () => void useDiagrams.getState().importModel(checked.model, `${kept.name} (recovered)`) },
   })
 }
@@ -275,4 +276,3 @@ function tell(message: string, problem?: string): void {
   useUi.getState().toast('error', message, { detail: [problem, kept].filter(Boolean).join('\n') })
 }
 
-const count = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`

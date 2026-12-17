@@ -1,5 +1,5 @@
 import { Activity, BookCheck, BookOpen, CircleExclamationPoint, FileCode2, FolderGit2, Lock, MessageCircle, StickyNote } from 'lucide-react'
-import { Handle, NodeResizer, Position, useConnection } from '@xyflow/react'
+import { Handle, Position, useConnection } from '@xyflow/react'
 import type { NodeProps } from '@xyflow/react'
 import { useMemo } from 'react'
 import type { FocusEvent, MouseEvent, PointerEvent } from 'react'
@@ -17,6 +17,7 @@ import { BlockIcon } from '../icons.tsx'
 import { pressBadge } from '../focus.ts'
 import type { BlockFlowNode } from '../toFlow.ts'
 import { OpensMarker } from './OpensMarker.tsx'
+import { ResizeGesture } from './ResizeGesture.tsx'
 import { useDiagrams, useHasInside } from '../../state/diagrams.ts'
 import { openFromMarker } from '../../state/playback.ts'
 import { RenameBox } from './RenameBox.tsx'
@@ -112,18 +113,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
       // A line that ends in an ellipsis, because it is far too long for the block, is given whole on hover.
       title={summary || undefined}
     >
-      <NodeResizer
-        isVisible={selected && !node.locked && !viewOnly}
-        minWidth={140}
-        minHeight={52}
-        lineClassName="block__resize-line"
-        handleClassName="block__resize-handle"
-        onResizeStart={() => useDiagram.getState().beginGesture()}
-        onResizeEnd={(_event, params) => {
-          useDiagram.getState().gestureResize(id, { w: params.width, h: params.height })
-          useDiagram.getState().endGesture()
-        }}
-      />
+      <ResizeGesture id={id} visible={selected && !node.locked && !viewOnly} minWidth={140} minHeight={52} />
 
       {/* The whole block accepts a link. It sits underneath everything else. */}
       {acceptsLink && (

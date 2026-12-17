@@ -1,10 +1,11 @@
 import { isRecord, isText } from '../model/guards.ts'
+import { checkCondition } from '../packs/validate.ts'
 import type { PackManifest } from '../packs/types.ts'
-import { CONDITION_KEYS } from '../rules/conditions.ts'
 import type { Condition } from '../rules/conditions.ts'
 import type { ConditionRule, Severity } from '../rules/types.ts'
 import type { Finding, Target } from '../rules/types.ts'
 import { runRules } from '../rules/engine.ts'
+import { namesOfTargets } from './targetName.ts'
 import type { Model } from '../model/types.ts'
 import type { PackManifest as Packs } from '../packs/types.ts'
 
@@ -132,20 +133,9 @@ export function coverageOf(model: Model, packs: readonly Packs[], policy: Policy
   return { of: policy.rules.length, raised }
 }
 
-/** The names of what a check is about, in the words of the drawing. */
+/** The names of what a check is about, in the words of the drawing. A name said twice is said once. */
 export function aboutOf(model: Model, findings: readonly Finding[]): string {
-  const names = findings.map((finding) => {
-    const block = model.nodes.find((candidate) => candidate.id === finding.targetId)
-    if (block) return block.name
-    const connection = model.edges.find((candidate) => candidate.id === finding.targetId)
-    if (connection) {
-      const from = model.nodes.find((candidate) => candidate.id === connection.from)?.name ?? connection.from
-      const to = model.nodes.find((candidate) => candidate.id === connection.to)?.name ?? connection.to
-      return `${from} → ${to}`
-    }
-    return finding.targetId
-  })
-  return [...new Set(names)].join(', ')
+  return [...new Set(namesOfTargets(model, findings))].join(', ')
 }
 
 /** Re-exported so the sheet can say where a target sits, as the review does. */
@@ -156,47 +146,6 @@ export type { Target }
 function text(value: unknown, where: string, errors: string[]): void {
   if (value === undefined) errors.push(`${where}: is missing`)
   else if (!isText(value)) errors.push(`${where}: must be text`)
-}
-
-/**
- * A copy of the pack format's condition check, for a policy's `when`. One that names a comparison
- * this app does not know is said, and refused.
- */
-function checkCondition(value: unknown, where: string, errors: string[]): void {
-  if (!isRecord(value)) {
-    errors.push(`${where}: must be an object`)
-    return
-  }
-  const combinators = (['all', 'any', 'not'] as const).filter((key) => key in value)
-  if (combinators.length > 0) {
-    if (combinators.length > 1 || Object.keys(value).length > combinators.length) errors.push(`${where}: must hold only one of "all", "any" or "not"`)
-    if ('not' in value) checkCondition(value.not, `${where}.not`, errors)
-    for (const key of ['all', 'any'] as const) {
-      if (value[key] !== undefined && !Array.isArray(value[key])) errors.push(`${where}.${key}: must be a list of conditions`)
-      else if (Array.isArray(value[key])) value[key].forEach((part: unknown, index: number) => checkCondition(part, `${where}.${key}[${index}]`, errors))
-    }
-    return
-  }
-
-  for (const key of Object.keys(value)) {
-    if (!CONDITION_KEYS.includes(key)) errors.push(`${where}.${key}: is not a comparison this app knows`)
-  }
-  if (value.prop !== undefined) text(value.prop, `${where}.prop`, errors)
-  if (value.prop === undefined && !['hasIncoming', 'hasOutgoing', 'from', 'to'].some((key) => key in value)) {
-    errors.push(`${where}: must name a property ("prop") or ask about a connection`)
-  }
-  for (const key of ['in', 'includesAny'] as const) {
-    if (value[key] !== undefined && !Array.isArray(value[key])) errors.push(`${where}.${key}: must be a list`)
-  }
-  for (const key of ['from', 'to'] as const) {
-    if (value[key] !== undefined) checkCondition(value[key], `${where}.${key}`, errors)
-  }
-  for (const key of ['hasIncoming', 'hasOutgoing'] as const) {
-    const filter = value[key]
-    if (filter === undefined || filter === true) continue
-    if (isRecord(filter)) checkCondition(filter, `${where}.${key}`, errors)
-    else errors.push(`${where}.${key}: must be true, or a condition on the connection`)
-  }
 }
 
 export type { Condition }

@@ -179,7 +179,8 @@ function checkRule(value: unknown, where: string, errors: string[]): void {
   if (value.when !== undefined) checkCondition(value.when, `${where}.when`, errors)
 }
 
-function checkCondition(value: unknown, where: string, errors: string[]): void {
+/** One condition, in the pack format or a policy's `when`: every part it names must be a comparison this app knows, and hold together. */
+export function checkCondition(value: unknown, where: string, errors: string[]): void {
   if (!isRecord(value)) {
     errors.push(`${where}: must be an object`)
     return
