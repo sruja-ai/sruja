@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
 import { model, node, stored } from '../testing/fixtures.ts'
 import { questionKey } from '../rules/engine.ts'
+import { structuralSnapshot } from './reviewDelta.ts'
 import { openQuestions } from './systemMap.ts'
 import type { Model, ModelNode } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
@@ -162,5 +163,20 @@ describe('the dossier with the readiness profile (roadmap #165)', () => {
     const entry = dossierOf(diagrams, 'top', packsOf).diagrams[0]?.blocks.find((one) => one.id === 'svc1')
 
     expect(entry?.questions).toBe(3)
+  })
+})
+
+describe('freshness in the dossier (roadmap #174)', () => {
+  it('says, per diagram, who reviewed it and what changed since, in words', () => {
+    const plain = model([node('svc1', 'service')])
+    const reviewedModel = { ...plain, checked: { by: 'Asha', at: '2026-12-03' }, reviewBaseline: { at: '2026-12-03', by: 'Asha', snapshot: structuralSnapshot(plain) } }
+    const diagrams = [
+      { ...stored('d1', 'First', plain.nodes, { systemId: 's1', savedAt: 881 }), model: plain },
+      { ...stored('d2', 'Second', plain.nodes, { systemId: 's1', parent: { diagramId: 'd1', blockId: 'svc1' }, savedAt: 882 }), model: reviewedModel },
+    ]
+    const said = dossierMarkdown(dossierOf(diagrams, 'd1', packsOf))
+
+    expect(said).toContain('Reviewed by Asha on 2026-12-03')
+    expect(said).toContain('no changes since review')
   })
 })

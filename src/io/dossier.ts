@@ -7,6 +7,7 @@ import type { Model, ModelNode } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import type { StoredDiagram } from './storage.ts'
 import { askedQuestions, systemDiagrams } from './systemMap.ts'
+import { freshnessOf, freshnessWords } from './freshness.ts'
 
 /*
  * The system dossier (roadmap #164): every block of the system on show, diagram by diagram from the
@@ -38,6 +39,8 @@ export type DossierDiagram = {
   level?: DiagramLevel
   checked?: { by: string; at: string }
   stale?: boolean
+  /** The freshness in words (roadmap #174): who reviewed it, what changed since, what the last import saw. */
+  freshness?: string[]
   blocks: DossierEntry[]
 }
 
@@ -68,6 +71,7 @@ function diagramOf(diagram: StoredDiagram, packsOf: (model: Model) => readonly P
     name: diagram.name,
     level: diagram.model.level,
     ...(checked ? { checked, stale: isCheckedStale(checked) } : {}),
+    freshness: freshnessWords(freshnessOf(diagram.model, packs)),
     blocks: diagram.model.nodes
       .filter((node) => node.type !== 'note')
       .map((node): DossierEntry => {
@@ -105,6 +109,7 @@ export function dossierMarkdown(dossier: Dossier): string {
     if (diagram.checked) {
       out.push(`Checked by ${escapeMarkdown(diagram.checked.by)} on ${diagram.checked.at}${diagram.stale ? ' (over 90 days ago)' : ''}`)
     }
+    for (const word of diagram.freshness ?? []) out.push(`- ${escapeMarkdown(word)}`)
     out.push('')
     for (const entry of diagram.blocks) {
       out.push(`### ${escapeMarkdown(entry.name)} · ${escapeMarkdown(entry.type)}`)

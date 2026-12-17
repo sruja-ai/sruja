@@ -228,6 +228,11 @@ export function MapTreeRow({
             90d+
           </span>
         )}
+        {row.freshness !== undefined && freshnessMarkOf(row.freshness) !== undefined && (
+          <span className="map-tree__freshness" title={row.freshness.join(' · ')} aria-label={row.freshness.join(', ')}>
+            {freshnessMarkOf(row.freshness)}
+          </span>
+        )}
         {row.total > 0 && (
           <>
             <span className="map-tree__questions">{row.own}</span>
@@ -253,4 +258,14 @@ export function MapTreeRow({
       </div>
     </li>
   )
+}
+
+/** The one mark a row shows for its freshness (roadmap #174); the words behind it are in the title. A review that stands and matches says nothing. */
+function freshnessMarkOf(freshness: readonly string[]): string | undefined {
+  if (freshness.some((word) => word.startsWith('Never reviewed'))) return 'not reviewed'
+  if (freshness.some((word) => word === 'Comparison unavailable')) return 'no comparison'
+  const changed = freshness.find((word) => /^\d+ changes? since review$/.test(word))
+  if (changed !== undefined) return `+${changed.match(/\d+/)?.[0] ?? ''}`
+  if (freshness.some((word) => word.includes('partial'))) return 'partial'
+  return undefined
 }

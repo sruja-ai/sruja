@@ -26,6 +26,8 @@ export type TreeRow = {
   checked?: DiagramChecked
   /** True when the diagram has a checked record older than 90 days (spec 19, N.5). */
   stale?: boolean
+  /** The freshness in words (roadmap #174), as the map row read them. */
+  freshness?: string[]
   /** Labels of the blocks drawn inside, for the filter only. */
   inside: string[]
   children: TreeRow[]
@@ -59,6 +61,7 @@ function grow(diagram: StoredDiagram, from: string | null, diagrams: readonly St
     total: 0,
     ...(said.checked ? { checked: said.checked } : {}),
     ...(said.stale ? { stale: true } : {}),
+    ...(said.freshness !== undefined ? { freshness: said.freshness } : {}),
     inside: diagram.model.nodes.map((block) => block.name),
     children: [],
   }
