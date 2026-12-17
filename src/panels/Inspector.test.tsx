@@ -453,6 +453,27 @@ describe('inherited About values in the inspector', () => {
   })
 })
 
+// Show impact (roadmap #170): with a block selected, its impact is one press away.
+describe('the way in to a block\u2019s impact', () => {
+  beforeEach(() => {
+    useDiagram.setState(createInitialState(), true)
+    useDiagram.setState({ model: drawing() })
+    useUi.setState({ panelOpen: true, tab: 'properties', selected: { nodes: ['svc1'], edges: [] }, toasts: [], impact: null })
+  })
+
+  it('is offered beside the selected block\u2019s properties, and asks about that block', () => {
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toContain('Show impact')
+  })
+
+  it('is not offered with nothing selected', () => {
+    useUi.setState({ selected: { nodes: [], edges: [] } })
+
+    expect(renderToStaticMarkup(<Inspector />)).not.toContain('Show impact')
+  })
+})
+
 // The diagram's own About defaults, edited with nothing selected (roadmap #166).
 describe('About defaults for the whole diagram', () => {
   beforeEach(() => {

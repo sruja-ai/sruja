@@ -12,6 +12,7 @@ import { StaleTabDialog } from './panels/StaleTabDialog.tsx'
 import { DetailDialog } from './panels/DetailDialog.tsx'
 import { CompareDialog } from './panels/CompareDialog.tsx'
 import { DossierSheet } from './panels/DossierSheet.tsx'
+import { ImpactSheet } from './panels/ImpactSheet.tsx'
 import { CustomBlocksSheet } from './panels/CustomBlocksSheet.tsx'
 import { DescribeSheet } from './panels/DescribeSheet.tsx'
 import { TidySheet } from './panels/TidySheet.tsx'
@@ -189,6 +190,7 @@ export function App() {
         {!presenting && <ExportDialog />}
         {!presenting && <CompareDialog />}
         {!presenting && <DossierSheet />}
+        {!presenting && <ImpactSheet />}
         {!presenting && <MigrationReportSheet />}
         <MoveDialog />
         <StaleTabDialog />

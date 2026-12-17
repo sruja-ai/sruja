@@ -1443,3 +1443,55 @@ select.text-input {
   font-size: var(--text-s);
   color: var(--ink-500);
 }
+
+/* Change impact (roadmap #170) — the sheet's reading of the paths. */
+.impact__lead {
+  margin: 0 0 var(--space-12);
+  color: var(--ink-700);
+}
+.impact__toggle {
+  display: flex;
+  gap: var(--space-8);
+  margin-bottom: var(--space-12);
+}
+.impact__toggle .button.is-active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.impact__empty {
+  color: var(--ink-500);
+}
+.impact__group {
+  margin-bottom: var(--space-12);
+}
+.impact__heading {
+  font-size: var(--text-m);
+  margin: 0 0 var(--space-4);
+}
+.impact__paths {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.impact__path {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-8);
+  align-items: baseline;
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--line);
+}
+.impact__kind,
+.impact__reach,
+.impact__teams {
+  color: var(--ink-500);
+  font-size: var(--text-s);
+}
+.impact__teams {
+  color: var(--ink-700);
+}
+.impact__missing,
+.impact__cycles {
+  color: var(--ink-700);
+  font-size: var(--text-s);
+}

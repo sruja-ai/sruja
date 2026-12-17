@@ -1,4 +1,4 @@
-import { ArrowRight, CircleExclamationPoint, ExternalLink, Lock, LockOpen, MoreHorizontal, Ungroup } from 'lucide-react'
+import { ArrowRight, CircleExclamationPoint, ExternalLink, Lock, LockOpen, MoreHorizontal, Ungroup, Waypoints } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { BlockIcon } from '../canvas/icons.tsx'
@@ -96,6 +96,11 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
 
       <TextField label="Name" value={node.name} onChange={(name) => updateBlock(id, { name })} />
       <OpenQuestions targetId={id} />
+      {/* Change impact (roadmap #170): who depends on this block, and what it leans on, with the path behind each answer. */}
+      <button type="button" className="button" onClick={() => useUi.getState().setImpact({ diagramId: openId, blockId: id })}>
+        <Waypoints size={14} aria-hidden="true" />
+        Show impact
+      </button>
       <TextAreaField
         label="Notes"
         value={node.notes ?? ''}
