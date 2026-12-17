@@ -143,6 +143,13 @@ again unchanged. This is its shape, key by key.
   Mermaid, an SVG or a PNG, and nothing of it is written to the file.
 - A block can carry `about` (`owner`, `repository`, `docs`, `api`, `dashboard`, `runbook`): each field
   is optional and omitted when empty, never drawn in exported pictures, and never sent anywhere.
+- A group and the diagram itself can carry `about` too. It is the default for what is beneath it: a
+  block that names nothing for a field is answered by the nearest group above it that names one, then
+  by the diagram's `about`. Each field resolves on its own — a block can override its runbook while
+  inheriting its owner — and a sibling never supplies what is missing. The inherited value is read
+  when it is shown, asked about or searched, and is never written into the block's own `about`, so
+  changing the diagram's default changes every block that inherits it at once. Editing a field on the
+  block is the override; emptying it restores what it inherits.
 - `checked` is optional: `{ "by": "Asha", "at": "2026-12-03" }`, recording who last marked the diagram
   as checked and on what date.
 - `enabledRules` is optional: an array of optional (`defaultOff`) rule ids switched on for this

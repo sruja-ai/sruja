@@ -120,6 +120,20 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
           at: { type: 'string', minLength: 1, description: 'ISO date when the diagram was checked.' },
         },
       },
+      about: {
+        type: 'object',
+        additionalProperties: false,
+        description:
+          'Ownership and operational link defaults for the whole diagram: what a block that names nothing inherits, after the groups it sits inside. Omitted when empty.',
+        properties: {
+          owner: { type: 'string', minLength: 1, description: 'Default owner for blocks that name none.' },
+          repository: { type: 'string', minLength: 1, description: 'Default repository link.' },
+          docs: { type: 'string', minLength: 1, description: 'Default documentation link.' },
+          api: { type: 'string', minLength: 1, description: 'Default API definition link.' },
+          dashboard: { type: 'string', minLength: 1, description: 'Default operational dashboard link.' },
+          runbook: { type: 'string', minLength: 1, description: 'Default operational runbook link.' },
+        },
+      },
       enabledRules: {
         type: 'array',
         items: { type: 'string', minLength: 1 },

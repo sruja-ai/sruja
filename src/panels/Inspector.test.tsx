@@ -412,3 +412,68 @@ describe('Inside this block', () => {
     expect(said).not.toContain('Remove inside diagram')
   })
 })
+
+// Inherited About values (roadmap #166): a block that names nothing shows what it inherits,
+// and from where, while storing nothing; its own answer is the override.
+describe('inherited About values in the inspector', () => {
+  const inheriting = () => ({
+    ...model([
+      { ...node('zone1', 'group'), name: 'Raw zone', props: { kind: 'zone' }, about: { owner: 'Data team' } },
+      { ...node('svc1', 'service'), parent: 'zone1' },
+    ]),
+    about: { runbook: 'https://wiki.example.com/system' },
+  })
+
+  beforeEach(() => {
+    useDiagram.setState(createInitialState(), true)
+    useDiagram.setState({ model: inheriting() })
+    useUi.setState({ panelOpen: true, tab: 'properties', selected: { nodes: ['svc1'], edges: [] }, toasts: [] })
+  })
+
+  it('shows an inherited value and where it comes from, while the block stores nothing', () => {
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toContain('Inherited from “Raw zone”: Data team')
+    expect(said).toContain('Inherited from the diagram: https://wiki.example.com/system')
+    // Showing it writes nothing: the block still carries no about of its own.
+    expect(useDiagram.getState().model.nodes[1]?.about).toBeUndefined()
+  })
+
+  it('an override is what the field holds, and says no more of inheritance for that field', () => {
+    const overridden = inheriting()
+    overridden.nodes[1]!.about = { owner: 'Checkout team' }
+    useDiagram.setState({ model: overridden })
+
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toContain('Checkout team')
+    expect(said).not.toContain('Inherited from “Raw zone”')
+    // The other field still inherits.
+    expect(said).toContain('Inherited from the diagram: https://wiki.example.com/system')
+  })
+})
+
+// The diagram's own About defaults, edited with nothing selected (roadmap #166).
+describe('About defaults for the whole diagram', () => {
+  beforeEach(() => {
+    useDiagram.setState(createInitialState(), true)
+    useDiagram.setState({ model: drawing() })
+    useUi.setState({ panelOpen: true, tab: 'properties', selected: { nodes: [], edges: [] }, toasts: [] })
+  })
+
+  it('is offered with nothing selected, and shows the defaults the diagram carries', () => {
+    useDiagram.setState({ model: { ...drawing(), about: { owner: 'Payments team' } } })
+
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toContain('About defaults')
+    expect(said).toContain('Payments team')
+    expect(said).toContain('inherit')
+  })
+
+  it('says nothing of it while a block is selected', () => {
+    useUi.setState({ selected: { nodes: ['svc1'], edges: [] } })
+
+    expect(renderToStaticMarkup(<Inspector />)).not.toContain('About defaults')
+  })
+})

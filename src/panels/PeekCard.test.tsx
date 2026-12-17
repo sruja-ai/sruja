@@ -70,3 +70,16 @@ describe('the peek card', () => {
     expect(html).toContain('peek-card__facts')
   })
 })
+
+describe('the peek card with inherited owners (roadmap #166)', () => {
+  it('says who owns the diagram beneath when the owner comes from the diagram defaults', () => {
+    const saved = savedWith()
+    saved.diagrams[1]!.model = { ...saved.diagrams[1]!.model, about: { owner: 'Platform team' } }
+    saveSaved(saved, storage)
+
+    const html = renderToStaticMarkup(<PeekCard opensId="beneath" onClose={() => {}} />)
+
+    expect(html).toContain('peek-card__owner')
+    expect(html).toContain('Platform team')
+  })
+})

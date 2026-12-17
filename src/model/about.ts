@@ -1,4 +1,4 @@
-import type { BlockAbout } from './types.ts'
+import type { BlockAbout, Model, ModelNode } from './types.ts'
 
 /** Keys allowed on a block's `about` metadata (spec 19, N.5). */
 export const ABOUT_KEYS = ['owner', 'repository', 'docs', 'api', 'dashboard', 'runbook'] as const
@@ -44,6 +44,73 @@ export function aboutLinks(about: BlockAbout | undefined): { key: AboutLinkKey; 
     if (field.key === 'owner') continue
     const href = safeHref(about[field.key])
     if (href) out.push({ key: field.key, label: field.label, href })
+  }
+  return out
+}
+
+/** Where a resolved about value was read from, so an inherited one can be shown and traced. */
+export type AboutSource = { kind: 'block' } | { kind: 'group'; id: string; name: string } | { kind: 'diagram' }
+
+/** One about field as it answers for a block: the value, and where it came from. */
+export type AboutValue = { value: string; source: AboutSource }
+
+/** Every about field of a block, resolved through its parent groups and the diagram's defaults. */
+export type ResolvedAbout = Partial<Record<keyof BlockAbout, AboutValue>>
+
+/**
+ * Resolves each about field of a block (roadmap #166): the block's own value first, then the
+ * nearest parent group naming one, then the diagram's defaults. Fields resolve independently,
+ * and a sibling is never consulted. Inherited values are read here, never written into the block.
+ */
+export function resolveAbout(nodes: readonly ModelNode[], diagramAbout: BlockAbout | undefined, blockId: string): ResolvedAbout {
+  // The block, then each parent group outwards. A parent chain that loops stops where it started.
+  const chain: ModelNode[] = []
+  const seen = new Set<string>()
+  let at: ModelNode | undefined = nodes.find((node) => node.id === blockId)
+  while (at && !seen.has(at.id)) {
+    seen.add(at.id)
+    chain.push(at)
+    const parent = at.parent
+    at = parent === undefined ? undefined : nodes.find((node) => node.id === parent)
+  }
+
+  const out: ResolvedAbout = {}
+  for (const field of ABOUT_FIELDS) {
+    for (const node of chain) {
+      const value = node.about?.[field.key]
+      if (typeof value === 'string' && value.trim() !== '') {
+        out[field.key] = {
+          value,
+          // A group is a block of type `group`; its own about is a default for everything inside it.
+          source: node.type === 'group' ? { kind: 'group', id: node.id, name: node.name } : { kind: 'block' },
+        }
+        break
+      }
+    }
+    if (out[field.key] === undefined) {
+      const value = diagramAbout?.[field.key]
+      if (typeof value === 'string' && value.trim() !== '') out[field.key] = { value, source: { kind: 'diagram' } }
+    }
+  }
+  return out
+}
+
+/** Resolves a block's about from a whole model: the same chain, with the diagram's defaults at the end. */
+export function resolvedAboutOf(modelLike: Pick<Model, 'nodes' | 'about'>, blockId: string): ResolvedAbout {
+  return resolveAbout(modelLike.nodes, modelLike.about, blockId)
+}
+
+/** The plain value of one resolved field, when any source answers. */
+export function aboutValueOf(resolved: ResolvedAbout, key: keyof BlockAbout): string | undefined {
+  return resolved[key]?.value
+}
+
+/** The resolved values as a plain `BlockAbout`, ready for the readers that take one. Empty when nothing answers. */
+export function plainAboutOf(resolved: ResolvedAbout): BlockAbout {
+  const out: BlockAbout = {}
+  for (const field of ABOUT_FIELDS) {
+    const value = resolved[field.key]?.value
+    if (value !== undefined) out[field.key] = value
   }
   return out
 }

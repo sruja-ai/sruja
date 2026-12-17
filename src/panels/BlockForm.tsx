@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { BlockIcon } from '../canvas/icons.tsx'
 import { requestRemoval } from '../canvas/remove.ts'
-import { ABOUT_FIELDS, safeHref } from '../model/about.ts'
+import { ABOUT_FIELDS, resolveAbout, safeHref } from '../model/about.ts'
 import { sortedLayers } from '../model/layers.ts'
 import { blocksInside, GROUP_KINDS, GROUP_KIND_LABEL, groupKind, isGroup } from '../model/groups.ts'
 import { isStandIn } from '../model/standIn.ts'
@@ -194,14 +194,24 @@ function AppearsIn({ blockId, diagramId }: { blockId: string; diagramId: string 
   )
 }
 
-/** Ownership and operational links on a block (spec 19, N.5). Empty fields store nothing. */
+/** Ownership and operational links on a block (spec 19, N.5). Empty fields store nothing. A field the
+    block names nothing for shows what it inherits — its parent groups' value, then the diagram's
+    defaults (roadmap #166) — and typing one is the override; clearing it restores the inheritance. */
 function AboutSection({ id, about }: { id: string; about: BlockAbout | undefined }) {
+  const nodes = useDiagram((state) => state.model.nodes)
+  const diagramAbout = useDiagram((state) => state.model.about)
   const { updateBlock } = useDiagram.getState()
+  const resolved = resolveAbout(nodes, diagramAbout, id)
+  // The section stands open when the block holds a value of its own, or inherits one worth seeing:
+  // showing what a block inherits and where it comes from is the point of the section (roadmap #166).
+  const inherits = Object.values(resolved).some((one) => one !== undefined && one.source.kind !== 'block')
 
   return (
-    <FoldingSection title="About" defaultOpen={about !== undefined && Object.values(about).some((one) => one !== '')}>
+    <FoldingSection title="About" defaultOpen={(about !== undefined && Object.values(about).some((one) => one !== '')) || inherits}>
       {ABOUT_FIELDS.map((field) => {
         const value = about?.[field.key] ?? ''
+        const inherited = resolved[field.key]
+        const shown = inherited && inherited.source.kind !== 'block' ? inherited : undefined
         const href = field.kind === 'url' ? safeHref(value) : null
         return (
           <div key={field.key} className="form__about-field">
@@ -211,6 +221,11 @@ function AboutSection({ id, about }: { id: string; about: BlockAbout | undefined
               placeholder={field.placeholder}
               onChange={(next) => updateBlock(id, { about: { [field.key]: next } })}
             />
+            {shown && (
+              <p className="form__about-inherited">
+                Inherited from {shown.source.kind === 'group' ? `“${shown.source.name}”` : 'the diagram'}: {shown.value}
+              </p>
+            )}
             {href && (
               <a
                 className="icon-button form__about-link"

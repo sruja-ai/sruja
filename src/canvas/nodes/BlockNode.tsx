@@ -4,7 +4,7 @@ import type { NodeProps } from '@xyflow/react'
 import { useMemo } from 'react'
 import type { FocusEvent, MouseEvent, PointerEvent } from 'react'
 import type { CSSProperties } from 'react'
-import { aboutLinks } from '../../model/about.ts'
+import { aboutLinks, plainAboutOf, resolveAbout } from '../../model/about.ts'
 import type { AboutLinkKey } from '../../model/about.ts'
 import { blockHeight, blockLines, wordsHeight } from '../../model/blockText.ts'
 import type { BlockLines } from '../../model/blockText.ts'
@@ -30,6 +30,8 @@ import { useHeightFollow } from './useHeightFollow.ts'
 export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
   const node = useDiagram((state) => state.model.nodes.find((candidate) => candidate.id === id))
   const openId = useDiagrams((state) => state.id)
+  // The about card shows the block's own words, and what it inherits (roadmap #166); resolved from the model each time it is drawn.
+  const about = useDiagram((state) => plainAboutOf(resolveAbout(state.model.nodes, state.model.about, id)))
   const hasInside = useHasInside(openId, id)
   // How many comments were left beside this block, for the mark that says they are there.
   // How many comments were left beside this block, for the mark that says they are there.
@@ -207,13 +209,14 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
         </span>
       )}
 
-      {/* Ownership and operational links shown on hover when set (spec 19, N.5). */}
-      {(node.about?.owner || aboutLinks(node.about).length > 0) && (
+      {/* Ownership and operational links shown on hover when set — the block's own, or what it
+          inherits from its groups and the diagram (roadmap #166). */}
+      {(about.owner || aboutLinks(about).length > 0) && (
         <div className="block__about nodrag nopan" role="group" aria-label="About this block">
-          {node.about?.owner && <span className="block__about-owner">{node.about.owner}</span>}
-          {aboutLinks(node.about).length > 0 && (
+          {about.owner && <span className="block__about-owner">{about.owner}</span>}
+          {aboutLinks(about).length > 0 && (
             <span className="block__about-links">
-              {aboutLinks(node.about).map((link) => (
+              {aboutLinks(about).map((link) => (
                 <a
                   key={link.key}
                   className="block__about-link"

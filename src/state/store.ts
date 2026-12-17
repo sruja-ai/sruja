@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Model, Props } from '../model/types.ts'
+import type { BlockAbout, Model, Props } from '../model/types.ts'
 import type { DiagramLevel } from '../model/levels.ts'
 import { emptyModel, idPrefix, nextId } from '../model/defaults.ts'
 import * as ops from '../model/ops.ts'
@@ -79,6 +79,8 @@ export type DiagramState = ClipboardSlice &
     setDismissalNote: (key: string, note: string) => void
     /** The level the diagram is drawn at, from C4 (spec 12). None of them: it is taken away. */
     setLevel: (level: DiagramLevel | undefined) => void
+    /** Sets one of the diagram's About defaults (roadmap #166). A field emptied is taken away. */
+    setDiagramAbout: (patch: Partial<BlockAbout>) => void
     /** Marks the open diagram as checked by `by` today (or at `at`). */
     markChecked: (by: string, at?: string) => void
     /** Turns an optional rule (off by default) on or off for this diagram. */
@@ -253,6 +255,7 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     setDismissed: (key, dismissed) => change((model) => ops.setDismissed(model, key, dismissed)),
     setDismissalNote: (key, note) => change((model) => ops.setDismissalNote(model, key, note)),
     setLevel: (level) => change((model) => ops.setLevel(model, level)),
+    setDiagramAbout: (patch) => change((model) => ops.setDiagramAbout(model, patch)),
     markChecked: (by, at = new Date().toISOString().slice(0, 10)) =>
       change((model) => {
         const who = by.trim()

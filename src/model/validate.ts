@@ -241,6 +241,9 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
   else if (diagram.level !== undefined) warnings.push(`level: is "${String(diagram.level)}", which this version does not know, so it is left out`)
   const checked = cleanChecked(diagram.checked)
   if (checked) model.checked = checked
+  // The diagram's own about defaults (roadmap #166), cleaned the way a block's are.
+  const diagramAbout = cleanAbout(diagram.about)
+  if (diagramAbout) model.about = diagramAbout
   if (Array.isArray(diagram.enabledRules) && diagram.enabledRules.length > 0) {
     const cleanRules = diagram.enabledRules.filter((id): id is string => typeof id === 'string' && id.trim() !== '')
     if (cleanRules.length > 0) model.enabledRules = cleanRules
@@ -253,7 +256,7 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
   return { ...model, ...newer }
 }
 
-const KNOWN_KEYS = new Set(['version', 'nodes', 'edges', 'layout', 'dismissed', 'dismissalNotes', 'comments', 'blocks', 'packs', 'layers', 'flows', 'level', 'checked', 'enabledRules'])
+const KNOWN_KEYS = new Set(['version', 'nodes', 'edges', 'layout', 'dismissed', 'dismissalNotes', 'comments', 'blocks', 'packs', 'layers', 'flows', 'level', 'checked', 'enabledRules', 'about'])
 
 /** A layer with everything filled in: its place in the list when it says none, and drawn as a column when it says nothing. Keys this version does not know are kept. */
 function completeLayer({ order, orientation, ...rest }: LooseLayer, index: number): Layer {

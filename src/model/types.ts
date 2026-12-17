@@ -121,6 +121,12 @@ export type Model = {
   level?: DiagramLevel
   /** Who last marked this diagram as checked and on what date (spec 19, N.5). */
   checked?: DiagramChecked
+  /**
+   * Ownership and operational link defaults for the whole diagram (roadmap #166): what a block
+   * that names nothing inherits, after its parent groups. Left out when empty. Edited with
+   * nothing selected.
+   */
+  about?: BlockAbout
   /** Optional rules (off by default) switched on for this diagram. Left out when empty. */
   enabledRules?: string[]
   [key: string]: unknown

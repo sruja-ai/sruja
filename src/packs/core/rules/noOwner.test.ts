@@ -29,4 +29,22 @@ describe('core-no-owner (spec 19, N.5)', () => {
       ['db1', 'warn', 'Who owns this service?'],
     ])
   })
+
+  it('an inherited owner answers the question: group, then diagram defaults (roadmap #166)', () => {
+    const withGroup = {
+      ...model([
+        { ...node('zone1', 'group'), name: 'Raw zone', props: { kind: 'zone' }, about: { owner: 'Data team' } },
+        { ...node('svc1', 'service'), parent: 'zone1' },
+      ]),
+      enabledRules: ['core-no-owner'],
+    }
+    expect(runRules(withGroup, [core]).some((f) => f.ruleId === 'core-no-owner')).toBe(false)
+
+    const withDiagram = {
+      ...model([node('svc1', 'service')]),
+      about: { owner: 'Payments team' },
+      enabledRules: ['core-no-owner'],
+    }
+    expect(runRules(withDiagram, [core]).some((f) => f.ruleId === 'core-no-owner')).toBe(false)
+  })
 })

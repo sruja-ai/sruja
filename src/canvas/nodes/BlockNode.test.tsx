@@ -92,3 +92,36 @@ describe('the mark of comments on a block', () => {
     expect(drawn({ count: 0, severity: 'info' }, 'svc')).not.toContain('block__comments')
   })
 })
+
+describe('the about card on a block', () => {
+  beforeEach(async () => {
+    useDiagram.setState(createInitialState(), true)
+    await useDiagram.getState().open(model([node('svc', 'service')]))
+    useUi.setState({ questionTip: null })
+  })
+
+  it('shows the owner and links the block names (spec 19, N.5)', async () => {
+    await useDiagram.getState().open(model([{ ...node('svc', 'service'), about: { owner: 'Payments team', runbook: 'https://wiki.example.com/pay' } }]))
+
+    const said = drawn(null, 'svc')
+
+    expect(said).toContain('block__about-owner')
+    expect(said).toContain('Payments team')
+    expect(said).toContain('block__about-link')
+  })
+
+  it('shows what the block inherits from its group and the diagram, not only its own words (roadmap #166)', async () => {
+    await useDiagram.getState().open({
+      ...model([
+        { ...node('zone1', 'group'), name: 'Raw zone', props: { kind: 'zone' }, about: { owner: 'Data team' } },
+        { ...node('svc', 'service'), parent: 'zone1' },
+      ]),
+      about: { runbook: 'https://wiki.example.com/system' },
+    })
+
+    const said = drawn(null, 'svc')
+
+    expect(said).toContain('Data team')
+    expect(said).toContain('wiki.example.com/system')
+  })
+})
