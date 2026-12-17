@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { aboutOf, compareDesigns, otherPacksOf } from '../io/compare.ts'
-import { applyDeployedChanges, diffDeployed } from '../io/deployed/diff.ts'
+import { applyDeployedChanges, confirmAmbiguous, deployedRecordOf, diffDeployed, normalizeResourceName, toggleIgnoredIdentity } from '../io/deployed/diff.ts'
+import type { DeployedSource } from '../io/deployed/shared.ts'
+import type { AcceptedDeployed } from '../io/deployed/diff.ts'
+import type { ModelNode } from '../model/types.ts'
 import { readDeployedFile } from '../io/deployed/readDeployed.ts'
 import { loadSaved, pageStorage } from '../io/storage.ts'
 import type { Model } from '../model/types.ts'
@@ -105,6 +108,9 @@ function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly PackMan
   const [deployedPacks, setDeployedPacks] = useState<readonly PackManifest[]>([])
   const [error, setError] = useState<string | null>(null)
   const [warnings, setWarnings] = useState<string[]>([])
+  const [source, setSource] = useState<DeployedSource | null>(null)
+  const [scopeName, setScopeName] = useState('')
+  const [chosen, setChosen] = useState<Record<string, string>>({})
 
   const readFile = async (file: File) => {
     setError(null)
@@ -124,29 +130,48 @@ function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly PackMan
     setDeployed(res.model)
     setDeployedPacks(known.filter((pack) => res.model.packs.some((ref) => ref.id === pack.id)))
     setWarnings(res.warnings)
+    setSource(res.source)
+    setScopeName(res.source)
   }
 
   const applyPacks = useMemo(
     () => [...packs, ...deployedPacks.filter((pack) => !packs.some((own) => own.id === pack.id))],
     [packs, deployedPacks],
   )
-  const diff = useMemo(() => (deployed ? diffDeployed(mine, deployed, applyPacks) : null), [mine, deployed, applyPacks])
-  const hasChanges = diff ? diff.addedNodes.length + diff.addedEdges.length + diff.missingNodes.length + diff.missingEdges.length > 0 : false
+  const scope = scopeName.trim() === '' ? (source ?? 'deployed') : `${source ?? 'deployed'}:${scopeName.trim()}`
+  const memory = mine.deployed
+  const diff = useMemo(() => {
+    if (!deployed) return null
+    const raw = diffDeployed(mine, deployed, applyPacks, memory, scope)
+    return Object.entries(chosen).reduce((read, [deployedName, currentId]) => confirmAmbiguous(read, deployedName, currentId), raw)
+  }, [mine, deployed, applyPacks, memory, scope, chosen])
+  const hasChanges = diff ? diff.addedNodes.length + diff.addedEdges.length + diff.missingNodes.length + diff.missingEdges.length + diff.renameOptions.length + diff.ambiguous.length > 0 : false
+
+  // One accepted batch is one change to the drawing and one record of what the import saw (roadmap #171).
+  const applyAccepted = (accepted: AcceptedDeployed) => {
+    if (!diff) return
+    const next = applyDeployedChanges(mine, diff, accepted, applyPacks)
+    const recorded = deployedRecordOf(diff, accepted, memory, { scope, at: new Date().toISOString().slice(0, 10) })
+    void useDiagram.getState().replace({ ...next, deployed: recorded })
+  }
 
   const acceptAll = () => {
     if (!diff) return
-    const next = applyDeployedChanges(
-      mine,
-      diff,
-      {
-        addNodes: new Set(diff.addedNodes.map((n) => n.id)),
-        addEdges: new Set(diff.addedEdges.map((e) => e.edge.id)),
-        removeNodes: new Set(diff.missingNodes.map((n) => n.id)),
-        removeEdges: new Set(diff.missingEdges.map((e) => e.edge.id)),
-      },
-      applyPacks,
-    )
-    void useDiagram.getState().replace(next)
+    applyAccepted({
+      addNodes: new Set(diff.addedNodes.map((n) => n.id)),
+      addEdges: new Set(diff.addedEdges.map((e) => e.edge.id)),
+      removeNodes: new Set(diff.missingNodes.map((n) => n.id)),
+      removeEdges: new Set(diff.missingEdges.map((e) => e.edge.id)),
+      renames: new Set(diff.renameOptions.map((option) => option.deployed.name)),
+    })
+  }
+
+  const putAside = (dep: ModelNode) => {
+    if (!memory || memory.scope !== scope) {
+      void useDiagram.getState().replace({ ...mine, deployed: toggleIgnoredIdentity({ scope, mappings: {}, ignored: [] }, `${scope}:${dep.type}:${normalizeResourceName(dep.name)}`) })
+      return
+    }
+    void useDiagram.getState().replace({ ...mine, deployed: toggleIgnoredIdentity(memory, `${scope}:${dep.type}:${normalizeResourceName(dep.name)}`) })
   }
 
   return (
@@ -177,6 +202,20 @@ function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly PackMan
         )}
       </div>
 
+      {source && (
+        <label className="field">
+          <span className="field__label">Which environment is this?</span>
+          <input
+            id="compare-deployed-scope"
+            className="text-input"
+            value={scopeName}
+            placeholder="production, staging, the cluster's namespace…"
+            onChange={(event) => setScopeName(event.target.value)}
+          />
+          <span className="field__hint">A rename confirmed here is remembered for this environment only, so another one is never matched by mistake.</span>
+        </label>
+      )}
+
       {error && (
         <p className="form__notice is-warning" role="status">
           {error}
@@ -194,6 +233,73 @@ function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly PackMan
             <p className="dialog__text">This diagram matches every block and connection in {filename}.</p>
           ) : (
             <div className="compare__diffs">
+              {diff.renameOptions.length > 0 && (
+                <section className="compare__group" aria-label="Possible renames">
+                  <h3 className="compare__group-title">
+                    Might be a rename <span className="compare__group-count">{diff.renameOptions.length}</span>
+                  </h3>
+                  <ul className="compare__diff-list">
+                    {diff.renameOptions.map((option) => (
+                      <li key={option.deployed.id} className="compare__diff-row">
+                        <span>
+                          <strong>{option.deployed.name}</strong> might be a rename of {option.current.name}
+                        </span>
+                        <button type="button" className="button" onClick={() => applyAccepted({ renames: new Set([option.deployed.name]) })}>
+                          Rename {option.current.name}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {diff.ambiguous.length > 0 && (
+                <section className="compare__group" aria-label="Ambiguous names">
+                  <h3 className="compare__group-title">
+                    Could be any of these <span className="compare__group-count">{diff.ambiguous.length}</span>
+                  </h3>
+                  <ul className="compare__diff-list">
+                    {diff.ambiguous.map((one) => (
+                      <li key={one.deployed.id} className="compare__diff-row">
+                        <span>
+                          <strong>{one.deployed.name}</strong> could be any of these; nothing is chosen for you:
+                        </span>
+                        <span className="compare__options">
+                          {one.options.map((option) => (
+                            <button key={option.id} type="button" className="button" onClick={() => setChosen({ ...chosen, [one.deployed.name]: option.id })}>
+                              This is {option.name}
+                            </button>
+                          ))}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {diff.ignored.length > 0 && (
+                <section className="compare__group" aria-label="Put aside for this environment">
+                  <h3 className="compare__group-title">
+                    Put aside for this environment <span className="compare__group-count">{diff.ignored.length}</span>
+                  </h3>
+                  <ul className="compare__diff-list">
+                    {diff.ignored.map((dep) => (
+                      <li key={dep.id} className="compare__diff-row">
+                        <span>
+                          <strong>{dep.name}</strong> ({dep.type}) — put aside on purpose
+                        </span>
+                        <button
+                          type="button"
+                          className="button"
+                          onClick={() => {
+                            if (memory && memory.scope === scope) void useDiagram.getState().replace({ ...mine, deployed: toggleIgnoredIdentity(memory, `${scope}:${dep.type}:${normalizeResourceName(dep.name)}`) })
+                          }}
+                        >
+                          Bring back
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
               {(diff.addedNodes.length > 0 || diff.addedEdges.length > 0) && (
                 <section className="compare__group" aria-label="In deployed, missing from diagram">
                   <h3 className="compare__group-title">
@@ -208,9 +314,12 @@ function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly PackMan
                         <button
                           type="button"
                           className="button"
-                          onClick={() => void useDiagram.getState().replace(applyDeployedChanges(mine, diff, { addNodes: new Set([n.id]) }, applyPacks))}
+                          onClick={() => applyAccepted({ addNodes: new Set([n.id]) })}
                         >
                           Add
+                        </button>
+                        <button type="button" className="button" onClick={() => putAside(n)}>
+                          Put aside
                         </button>
                       </li>
                     ))}
@@ -223,7 +332,7 @@ function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly PackMan
                           <button
                             type="button"
                             className="button"
-                            onClick={() => void useDiagram.getState().replace(applyDeployedChanges(mine, diff, { addEdges: new Set([item.edge.id]) }, applyPacks))}
+                            onClick={() => applyAccepted({ addEdges: new Set([item.edge.id]) })}
                           >
                             Add
                           </button>
@@ -237,7 +346,7 @@ function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly PackMan
               {(diff.missingNodes.length > 0 || diff.missingEdges.length > 0) && (
                 <section className="compare__group" aria-label="In diagram, missing from deployed">
                   <h3 className="compare__group-title">
-                    In diagram, not in {filename} <span className="compare__group-count">{diff.missingNodes.length + diff.missingEdges.length}</span>
+                    In diagram, absent from this input <span className="compare__group-count">{diff.missingNodes.length + diff.missingEdges.length}</span>
                   </h3>
                   <ul className="compare__diff-list">
                     {diff.missingNodes.map((n) => (
@@ -248,7 +357,7 @@ function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly PackMan
                         <button
                           type="button"
                           className="button"
-                          onClick={() => void useDiagram.getState().replace(applyDeployedChanges(mine, diff, { removeNodes: new Set([n.id]) }, applyPacks))}
+                          onClick={() => applyAccepted({ removeNodes: new Set([n.id]) })}
                         >
                           Remove
                         </button>
@@ -262,7 +371,7 @@ function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly PackMan
                         <button
                           type="button"
                           className="button"
-                          onClick={() => void useDiagram.getState().replace(applyDeployedChanges(mine, diff, { removeEdges: new Set([item.edge.id]) }, applyPacks))}
+                          onClick={() => applyAccepted({ removeEdges: new Set([item.edge.id]) })}
                         >
                           Remove
                         </button>

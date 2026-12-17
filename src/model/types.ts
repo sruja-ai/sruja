@@ -96,6 +96,18 @@ export type Comment = {
 /** Who last marked a diagram as checked, and when (spec 19, N.5). */
 export type DiagramChecked = { by: string; at: string }
 
+/** What repeated imports of the same deployment remember (roadmap #171). */
+export type DeployedMemory = {
+  /** The scope these identifiers were confirmed in, such as `kubernetes:production`. A mapping confirmed in one scope is never reused in another. */
+  scope: string
+  /** Confirmed renames: a deployed identity, scope-prefixed, and the block it is. */
+  mappings: Record<string, string>
+  /** Differences put aside on purpose, by identity key. The key names the block kind, so a material change to the same name is raised again. */
+  ignored: string[]
+  /** What the last reconciliation saw, for the freshness reading (roadmap #174). */
+  last?: { at: string; unresolved: number; partial: boolean }
+}
+
 /** The standing of a decision: a superseded one is kept for its rationale, not as a claim about the present. */
 export type DecisionStatus = 'accepted' | 'superseded'
 
@@ -153,6 +165,10 @@ export type Model = {
   about?: BlockAbout
   /** Architecture decisions kept beside what they were about (roadmap #172). Left out when there are none. */
   decisions?: Decision[]
+  /** What the last import of a deployed snapshot confirmed (roadmap #171): the scope, the renames it
+   * was told about, the differences put aside, and what the last import saw. Left out until an import
+   * is confirmed. No raw infrastructure file or credential is ever kept here — only these identifiers. */
+  deployed?: DeployedMemory
   /** Optional rules (off by default) switched on for this diagram. Left out when empty. */
   enabledRules?: string[]
   [key: string]: unknown

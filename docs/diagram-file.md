@@ -158,6 +158,16 @@ again unchanged. This is its shape, key by key.
   `"status": "superseded"` and `"supersedes"` names the one it replaces, whose words stay for their
   reasoning. A `link` to an existing ADR is the record there; the ADR stays authoritative. Omitted
   when there are none.
+- `deployed` is optional: what repeated imports of one deployment remember (roadmap #171). It is
+  `{ "scope": "kubernetes:production", "mappings": { "kubernetes:production:service:checkoutapiv2": "svc1" },
+  "ignored": ["kubernetes:production:service:tempworker"], "last": { "at": "2026-12-17", "unresolved": 0, "partial": false } }`.
+  `mappings` holds the renames a person confirmed, by the deployed identity, so the next import of the
+  same environment has nothing to ask; one scope's mapping is never reused in another. `ignored` holds
+  the differences put aside on purpose; the key names the block kind, so a material change under the
+  same name is raised again, and bringing one back is one press. `last` says when the last import ran,
+  how many differences it left without a yes, and whether the input named fewer blocks than the
+  drawing has — such a partial reading cannot say the absent ones are gone, and removes nothing
+  without a yes. Only identifiers are kept here: never a raw infrastructure file or a credential.
 - `checked` is optional: `{ "by": "Asha", "at": "2026-12-03" }`, recording who last marked the diagram
   as checked and on what date.
 - `enabledRules` is optional: an array of optional (`defaultOff`) rule ids switched on for this

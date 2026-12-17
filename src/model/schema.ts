@@ -134,6 +134,28 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
           runbook: { type: 'string', minLength: 1, description: 'Default operational runbook link.' },
         },
       },
+      deployed: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['scope', 'mappings', 'ignored'],
+        description:
+          'What repeated imports of one deployment remember (roadmap #171): the scope, the renames confirmed in it, the differences put aside, and what the last import saw. Identifiers only — never a raw infrastructure file or a credential. Omitted until an import is confirmed.',
+        properties: {
+          scope: { type: 'string', minLength: 1, description: 'The scope the identifiers were confirmed in, such as "kubernetes:production".' },
+          mappings: { type: 'object', additionalProperties: { type: 'string' }, description: 'Confirmed renames: a deployed identity, scope-prefixed, and the block id it is.' },
+          ignored: { type: 'array', items: { type: 'string' }, description: 'Differences put aside on purpose, by identity key. The key names the block kind, so a material change to the same name is raised again.' },
+          last: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['at', 'unresolved', 'partial'],
+            properties: {
+              at: { type: 'string', description: 'When the last reconciliation ran, as an ISO date.' },
+              unresolved: { type: 'number', description: 'How many differences were left without a yes.' },
+              partial: { type: 'boolean', description: 'True when the input named fewer blocks than the drawing has: such a reading cannot say the absent ones are gone.' },
+            },
+          },
+        },
+      },
       decisions: {
         type: 'array',
         description:
