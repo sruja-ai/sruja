@@ -102,11 +102,21 @@ recommendations. Checked against `98d9b0c`:
 
    Some memos read external state. Preserve updates to library membership and share
    status when removing dependencies. Test edits and closing the settings sheet.
+   **In review** in [PR #144](https://github.com/sruja-ai/sruja/pull/144) at `cde55cc`,
+   on `main`. Nothing was removed: the Library's map names its own freshness keys, the
+   settings of a link take their title and lifetime where the sheet opens (lazily, from
+   the record the sheet was read for), `nameButtonLabel` stands in a sheet of its own,
+   and the bar's two watches name the model they are worked out against. A new test
+   holds the settings sheet to the record it opened on. `npm run lint` is green at
+   zero warnings.
 
 5. **CI gaps.** Strict lint currently exits 1. Once item 4 is green, add `--deny-warnings`
    to the root lint script so the existing `npm run check` enforces it. In the server job
    in `.github/workflows/ci.yml`, run `npm run typecheck` after installation in the existing
    `server` working directory. The equivalent root command already passes.
+   **In review** in [PR #144](https://github.com/sruja-ai/sruja/pull/144), the same one:
+   the lint script carries `--deny-warnings`, so `npm run check` — and CI's check job with
+   it — holds at zero warnings; the server job types where it tests.
 
 6. **`isBag as isRecord` at the import.** `CLAUDE.md` names this exact pattern as wrong.
    Present in `src/io/storage.ts:2`, `src/io/policy.ts:1`, `src/io/importExport.ts:1`,
