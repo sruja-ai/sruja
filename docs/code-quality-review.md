@@ -12,10 +12,10 @@ The code is in good shape overall. This is a list of what to clean up next, not 
 
 | Check | Result |
 | --- | --- |
-| `npm run lint` | Passes, with 3 warnings (see P1) |
+| `npm run lint` | Passes, with 7 warnings (see P1) |
 | `npm run typecheck` | Passes |
-| `npm test` | Passes: 224 files, all green, ~5s |
-| `npm run build` | Passes (the elkjs chunk warning remains; elkjs is lazy-loaded) |
+| `npm test` | Passes: 2,702 tests in 224 files |
+| `npm run build` | Passes (index and elkjs exceed 500 kB; elkjs is lazy-loaded) |
 | `npm --prefix server run typecheck` | Passes when run by hand, but CI does not run it |
 
 No `any`, `@ts-ignore`, lint-disable comment or `console.log` was found in non-test source.
@@ -32,7 +32,7 @@ recommendations. Checked against `98d9b0c`:
 | Recovery action may point at a different diagram | **By design, not a defect** | "Download it" reads the diagram at press time on purpose (`src/state/saving.ts`, comment above the toast): the unsaved model is still on screen, so what is downloaded is what is not kept. |
 | Cross-tab conflict protection | **Still open** | No `storage` listener, `BroadcastChannel` or `beforeunload` anywhere in `src/` or `server/src/`. Two tabs on one diagram silently last-writer-wins. |
 | Brittle source-reading tests | **Partly valid** | 41 test files read source as raw text. Some are deliberate invariants (no verdict words, style tokens, vendored deployed samples, `trap.json`). The brittle ones are wiring assertions in `src/panels/*.test.tsx`. |
-| Accessibility: `Dialog` focus trap | **Still open** | `src/panels/Dialog.tsx:83` traps only `button, select, input, [tabindex]`: it misses links and textareas and can focus disabled controls. |
+| Accessibility: `Dialog` focus trap | **Still open** | `src/panels/Dialog.tsx:83` traps only `button, select, input, [tabindex]`: it misses links and textareas, includes disabled controls and fails to wrap Shift+Tab from the card. |
 | Lint warnings should fail CI | **Still open, and now more pressing** | `oxlint` runs without `--deny-warnings`, and there are warnings at this commit. |
 | Server type checking in CI | **Still open** | The server CI job runs `npm test` only, though `server/package.json` defines `typecheck`. |
 | Performance budgets | **Partly done** | `smoke:perf` already gates level-move and peek timings. |
@@ -42,28 +42,55 @@ recommendations. Checked against `98d9b0c`:
 
 ### P0: reliability and accessibility
 
-1. **No error boundary.** `src/main.tsx`. A render exception leaves a blank page. Add a
-   boundary at the root with a reload button and a "download the open diagram" action, and
-   keep the export path independent of the crashed tree.
+1. **No error boundary.** `src/main.tsx` renders `App` directly. Add a root boundary with
+   reload and download actions. Read the open model from the store outside the failed tree.
+   **Test** by throwing during render after an unsaved edit. Verify that the fallback can
+   download a file containing that edit before the user reloads.
 
-2. **`Dialog` focus trap is incomplete.** `src/panels/Dialog.tsx:83`. The selector
-   `'button, select, input, [tabindex]:not([tabindex="-1"])'` leaves out `a[href]` and
-   `textarea`, and includes disabled controls. Use a selector that matches every focusable
-   element and filters out `disabled`, `aria-hidden` and `tabindex="-1"`.
+2. **Incomplete focus trap.** In `src/panels/Dialog.tsx:83`, `onKeyDown` misses links and
+   textareas and counts disabled controls. Use the actual tab order, excluding hidden,
+   inert, disabled and negative-tabindex controls. When there is no `data-first` target,
+   focus starts on the card itself. Handle Shift+Tab there explicitly and keep focus on
+   the card if there are no tab stops.
+   **Test** in a browser with no `data-first` target. Shift+Tab from the card must reach
+   the last tabbable element. Check wrapping in both directions with a link, a textarea
+   and a disabled final button. Escape should restore focus to the opener.
 
-3. **No guard against two tabs editing one diagram.** Nothing listens for the `storage`
-   event. At minimum, warn and offer a reload when the kept copy changes under an open tab;
-   ideally refuse the stale write.
+3. **Stale tabs can overwrite newer edits.** Start here. In `src/state/saving.ts`,
+   `useSaving` schedules a 400 ms autosave and calls `saveOpen` on `pagehide`. A reload
+   prompt alone can trigger the very overwrite it warns about. Navigation also calls
+   `settled` in `src/state/diagrams.ts`, which flushes and writes the live model again.
+
+   - Track the version of the diagram the tab loaded or last saved. Use `storage` events
+     for early warning and check for changes or deletion before writing, even if the
+     event has yet to arrive. Protect both `saveOpen` and `write`, including writes after
+     asynchronous preparation. Serialize the check and write across tabs to avoid races.
+   - On conflict, block stale saves and navigation, preserve the local model and offer
+     download before reload. Keep the guard active through `pagehide`.
+   - **Test** with two pages in one Playwright browser context. Open the same diagram,
+     queue an edit in B, then save A before B's timer fires. Verify A survives B's timer,
+     navigation attempt and reload, and B can export its edit before reloading. Repeat
+     with A deleting the diagram. Also verify edits to separate diagrams both persist.
 
 ### P1: correctness, rule violations, duplication
 
-4. **Lint warnings.** `src/panels/Toolbar.tsx:302` (`useMemo` has unnecessary deps `model`
-   and `sheetOpen`) and `src/panels/LinkSettings.tsx:115` (`setState` synchronously in an
-   effect). Fix both, then add `--deny-warnings` to the lint script so they cannot come back.
+4. **Seven lint warnings at five locations.** Reproduce with `npm run lint -- --deny-warnings`.
 
-5. **CI gaps.** `.github/workflows/ci.yml`. Add `oxlint --deny-warnings` (item 4) and
-   `npm --prefix server run typecheck` to the server job. Both pass today, so this costs
-   nothing.
+   | Location | Warning |
+   | --- | --- |
+   | `src/panels/Library.tsx:181` | `OnThisDevice` memo dependencies `listing` and `openId` |
+   | `src/panels/LinkSettings.tsx:115` | Synchronous state update in an effect |
+   | `src/panels/Toolbar.tsx:100` | Move `nameButtonLabel` to a sibling TypeScript module |
+   | `src/panels/Toolbar.tsx:292` | Share status memo dependency `model` |
+   | `src/panels/Toolbar.tsx:302` | Origin memo dependencies `model` and `sheetOpen` |
+
+   Some memos read external state. Preserve updates to library membership and share
+   status when removing dependencies. Test edits and closing the settings sheet.
+
+5. **CI gaps.** Strict lint currently exits 1. Once item 4 is green, add `--deny-warnings`
+   to the root lint script so the existing `npm run check` enforces it. In the server job
+   in `.github/workflows/ci.yml`, run `npm run typecheck` after installation in the existing
+   `server` working directory. The equivalent root command already passes.
 
 6. **`isBag as isRecord` at the import.** `CLAUDE.md` names this exact pattern as wrong.
    Present in `src/io/storage.ts:2`, `src/io/policy.ts:1`, `src/io/importExport.ts:1`,
@@ -90,7 +117,7 @@ recommendations. Checked against `98d9b0c`:
 
 11. **The "draft follows a value" pattern is written four times.** `src/panels/fields.tsx:16`
     (`useDraft`), `src/panels/LayersPanel.tsx:103`, `src/panels/FlowsPanel.tsx:209` and
-    `:619`. Export `useDraft` and use it in all four.
+    `:619`. Move `useDraft` into a sibling `.ts` module and use it in all four.
 
 12. **`NodeResizer` gesture boilerplate three times.** `src/canvas/nodes/BlockNode.tsx:115`,
     `src/canvas/nodes/GroupNode.tsx:72`, `src/canvas/nodes/NoteNode.tsx:36`. One small
@@ -174,9 +201,10 @@ recommendations. Checked against `98d9b0c`:
     flows, clipboard, packs, rules, gestures and history, against the "a store owns one
     concern" rule. Split layers, flows and clipboard into their own stores or slices.
 
-22. **`sameDiagram` compares by `JSON.stringify`** (`src/state/store.ts:484`) on every
-    commit, gesture end, undo and redo. Correct, but a silent cost on large diagrams. Note
-    the reason or compare a cheaper signature.
+22. **Diagram comparison cost.** `sameDiagram` in `src/state/store.ts:484` serializes both
+    models on the commit path, at gesture end and when `closing` finishes an active gesture.
+    Undo and redo do not call it directly. Profile large diagrams first. Preserve the
+    no-op history behavior if changing the comparison.
 
 23. **Source-reading tests.** 41 files read source text. Keep the deliberate ones
     (wording, style tokens, deployed samples). Convert the panel wiring assertions to
@@ -200,15 +228,14 @@ recommendations. Checked against `98d9b0c`:
 
 ## Suggested order of work
 
-Each step is one reviewable PR.
+Work in this order. Use separate PRs for independent changes.
 
-1. **Reliability:** error boundary with recovery and export; fix the `Dialog` focus trap.
-2. **CI protection:** fix the three lint warnings, then `oxlint --deny-warnings` and
-   `npm --prefix server run typecheck` in CI.
-3. **Deduplication and rule fix:** rename `isBag`; collapse `aboutOf`, `checkCondition`,
-   `packsOf`, the pluraliser, `useDraft` and the resizer wrapper.
-4. **Dead code:** items 13-17.
-5. **Cross-tab safety:** a `storage`-event guard, with a reload prompt at minimum.
+1. **Cross-tab safety** (item 3). Start with the two-page regression test above.
+2. **Crash recovery** (item 1). Verify export of unsaved edits from the fallback.
+3. **Dialog keyboard navigation** (item 2). Cover initial focus and both wrap directions.
+4. **CI protection** (items 4–5). Clear all seven warnings before enforcing strict lint.
+5. **Cleanup** (items 6–17). Separate helper consolidation from dead-code removal.
+
 6. **Continue the splits:** `diagrams.ts`, `service.ts`, then the panel files, one concern
    per PR.
 7. **Testing and accessibility:** convert the most brittle panel tests; audit interactive
@@ -222,4 +249,4 @@ Each step is one reviewable PR.
   `server/` changes.
 - Tick items off here with a line saying what changed and the commit, or move them to an issue
   if they are deferred.
-- One PR per step above; do not mix a refactor with a behavior change.
+- Keep behavior changes separate from refactors. Record the regression test and checks run in each PR.
