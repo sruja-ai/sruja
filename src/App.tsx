@@ -8,6 +8,7 @@ import { firstVisit, followPageLinks, restore, welcome } from './io/startup.ts'
 import { pageStorage, pendingMigrationReport } from './io/storage.ts'
 import { MigrationReportSheet } from './panels/MigrationReport.tsx'
 import { MoveDialog } from './panels/MoveDialog.tsx'
+import { StaleTabDialog } from './panels/StaleTabDialog.tsx'
 import { DetailDialog } from './panels/DetailDialog.tsx'
 import { CompareDialog } from './panels/CompareDialog.tsx'
 import { CustomBlocksSheet } from './panels/CustomBlocksSheet.tsx'
@@ -43,6 +44,8 @@ import { useDiagram } from './state/store.ts'
 import { resolvedTheme, systemPrefersDark } from './state/theme.ts'
 import { useUi } from './state/ui.ts'
 import type { Theme } from './state/ui.ts'
+import { throwOnSmokeEdit } from './testing/smokeCrash.ts'
+import { DialogProbe } from './testing/DialogProbe.tsx'
 import { useShallow } from 'zustand/react/shallow'
 import './styles/tokens.css'
 import './styles/base.css'
@@ -139,6 +142,8 @@ export function App() {
   useTheme(theme)
   useSaving(ready, model, viewport, prefs)
   const fileOver = useFileDrop()
+  if (import.meta.env.VITE_SMOKE_CRASH === '1') throwOnSmokeEdit(model.nodes.length)
+  const dialogProbe = import.meta.env.VITE_SMOKE_DIALOG === '1'
 
   if (!ready) {
     return (
@@ -179,10 +184,12 @@ export function App() {
         )}
         {presenting && <PresentBar />}
         <Shortcuts />
+        {dialogProbe && <DialogProbe />}
         {!presenting && <ExportDialog />}
         {!presenting && <CompareDialog />}
         {!presenting && <MigrationReportSheet />}
         <MoveDialog />
+        <StaleTabDialog />
         {!presenting && <TidySheet />}
         {!presenting && <SequenceSheet />}
         {!presenting && <PolicySheet />}

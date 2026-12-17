@@ -222,6 +222,8 @@ export type UiState = {
   removing: { nodes: string[]; edges: string[] } | null
   /** The deletion waiting to be asked about: the dialog reads it and answers to the store. */
   deleting: DeleteRequest | null
+  /** This tab has fallen behind another tab's save of the diagram on screen: the card reads it, and stays until it is answered. */
+  staleTab: { name: string; deleted: boolean } | null
   /** Blocks a change has just moved. The canvas brings them into view when any of them is off screen. */
   showRequest: readonly string[] | null
   /** A block chosen from search or "Appears in", waiting for the canvas to draw it and bring it into view. */
@@ -345,6 +347,7 @@ export type UiState = {
   setLayerFocus: (id: string | null) => void
   setRemoving: (request: { nodes: string[]; edges: string[] } | null) => void
   setDeleting: (request: DeleteRequest | null) => void
+  setStaleTab: (staleTab: { name: string; deleted: boolean } | null) => void
   setShowRequest: (ids: readonly string[] | null) => void
   setFocusRequest: (request: { diagramId: string; blockId: string } | null) => void
   setFlow: (id: string | null) => void
@@ -442,6 +445,7 @@ export const useUi = create<UiState>()((set, get) => ({
   layerFocus: null,
   removing: null,
   deleting: null,
+  staleTab: null,
   showRequest: null,
   focusRequest: null,
   flowId: null,
@@ -560,6 +564,7 @@ export const useUi = create<UiState>()((set, get) => ({
   setLayerFocus: (layerFocus) => set({ layerFocus }),
   setRemoving: (removing) => set({ removing }),
   setDeleting: (deleting) => set({ deleting }),
+  setStaleTab: (staleTab) => set({ staleTab }),
   setShowRequest: (showRequest) => set({ showRequest }),
   setFocusRequest: (focusRequest) => set({ focusRequest }),
   // Another flow open means no step of the old one is chosen, and nothing is being recorded into it.
