@@ -292,9 +292,6 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   const owner = kept?.customMetadata.owner
   const mine = signed && owner === signed.uid
   // A share that already has an owner cannot be taken over by someone else who happens to have the word and is signed in.
-  if (owner && signed && !mine && !(fingerprint && same(kept?.customMetadata.edit ?? '', fingerprint))) {
-    return reply(403, allowed, { error: 'word' })
-  }
   if (kept && !mine && !(fingerprint && same(kept.customMetadata.edit ?? '', fingerprint))) return reply(403, allowed, { error: 'word' })
 
   if (request.method === 'DELETE') {
@@ -348,9 +345,6 @@ export async function answer(request: Request, env: Env, now: () => number = Dat
   // A replace keeps what this request does not send, so the owner and the word survive a plain word-only update.
   const nextEdit = fingerprint ?? kept?.customMetadata.edit ?? ''
   const nextOwner = owner ?? (signed ? signed.uid : undefined)
-  if (signed && owner && !mine && nextOwner !== owner) {
-    return reply(403, allowed, { error: 'word' })
-  }
   await env.SHARES.put(name, bytes.buffer, {
     customMetadata: {
       edit: nextEdit,
@@ -585,7 +579,6 @@ async function putTeam(
 
   const payload = await readToLimit(request)
   if (!payload.ok) return reply(payload.reason === 'size' ? 413 : 400, allowed, { error: payload.reason })
-  if (payload.bytes.byteLength > SHARE_MAX_BYTES) return reply(413, allowed, { error: 'size' })
 
   let body: { title?: string; days?: number; diagram?: unknown; note?: string; summary?: string; landing?: unknown } = {}
   try {

@@ -37,9 +37,7 @@ function Ask({ request }: { request: DeleteRequest }) {
       ? many
         ? `Delete ${request.blocks.length} blocks?`
         : `Delete ${request.blocks[0]?.name ?? 'this block'}?`
-      : request.kind === 'diagram'
-        ? `Delete ${request.name}?`
-        : `Delete ${request.name}?`
+      : `Delete ${request.name}?`
 
   return (
     <Dialog title={title} onClose={close}>

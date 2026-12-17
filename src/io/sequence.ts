@@ -60,7 +60,7 @@ export function sequenceSvgOf(
 
   /* ---- The rows, measured first, so the lifelines know where to stop ---- */
 
-  const heights = seen.rows.map((row) => heightOf(row, at, name))
+  const heights = seen.rows.map((row) => heightOf(row, at))
   const body = heights.reduce((sum, own) => sum + own, 0)
   const height = bandTop + HEAD.height + HEAD.gap + body + MARGIN
   const width = Math.max(EMPTY.w, across + COL_GAP + 20)
@@ -128,14 +128,14 @@ export function sequenceSvgOf(
 }
 
 /** How tall one row is drawn. */
-function heightOf(row: SequenceRow, at: (id: string) => number, name: (id: string) => string): number {
+function heightOf(row: SequenceRow, at: (id: string) => number): number {
   switch (row.kind) {
     case 'message': {
       const room = Math.max(180, Math.abs(at(row.to) - at(row.from)) - 2 * PAD.x)
       return 22 + wrapText(row.step.caption, TEXT.caption, room, 2).length * 15
     }
     case 'note': {
-      const room = noteRoom(row.across, at, name)
+      const room = noteRoom(row.across, at)
       return PAD.y * 2 + wrapText(row.step.caption, TEXT.caption, room - 2 * PAD.x, 4).length * 16
     }
     case 'parallel':
@@ -148,7 +148,7 @@ function heightOf(row: SequenceRow, at: (id: string) => number, name: (id: strin
 }
 
 /** The width a note is drawn across: between the lifelines it sits over, or the whole drawing when it names none. */
-function noteRoom(across: readonly string[], at: (id: string) => number, _name: (id: string) => string): number {
+function noteRoom(across: readonly string[], at: (id: string) => number): number {
   if (across.length === 0) return 0 // whole width, decided where it is drawn
   const xs = across.map(at)
   return Math.max(...xs) - Math.min(...xs)
