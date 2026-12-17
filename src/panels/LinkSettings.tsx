@@ -1,10 +1,10 @@
 import { Check, Copy } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchTeamShare, linkTo, shareRefusalReason, endOwnedShare, endTeamShare } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { copyText } from '../io/systemClipboard.ts'
 import { forgetShareOfShare } from '../io/shareRecords.ts'
-import { forgetOrigin, originOf, teamLinkRecordOf } from '../state/teamLinks.ts'
+import { forgetOrigin, originOf, restoredTeamState, teamLinkRecordOf } from '../state/teamLinks.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { Dialog } from './Dialog.tsx'
 import { worksUntil } from './share.ts'
@@ -82,12 +82,13 @@ export function HooksBlock({
 
 export function LinkSettings({ row, onClose }: { row: LinkSettingsRow; onClose: () => void }) {
   const isTeam = row.mode === 'team'
+  const record = teamLinkRecordOf(row.id)
+  const owner = record !== null
   // What the service says of a team link: how far it has come, and when it stops. Read where it can be.
   const [info, setInfo] = useState<{ expiresAt: string; title: string; version?: number } | null>(null)
   const [trouble, setTrouble] = useState<string | null>(null)
-  // The title and lifetime of the owner's own link, as the next publish would send them.
-  const [title, setTitle] = useState('')
-  const [days, setDays] = useState<30 | 90 | 365>(90)
+  const [title, setTitle] = useState(() => restoredTeamState(record).title)
+  const [days, setDays] = useState(() => restoredTeamState(record).days)
   const [hooks, setHooks] = useState<TeamHooks | null>(null)
   // The stop asks first: it cannot be undone.
   const [stopping, setStopping] = useState(false)
@@ -99,22 +100,15 @@ export function LinkSettings({ row, onClose }: { row: LinkSettingsRow; onClose: 
 
   /** Makes one ask of the channels: its answer lands only while it is still the newest one, and the
       field is cleared only while it still holds what the ask sent. */
-  const askHooks = (run: (say: HooksSaid) => Promise<void>) => {
+  const askHooks = useCallback((run: (say: HooksSaid) => Promise<void>) => {
     const at = ++asks.current
     void run((said) => {
       if (at !== asks.current) return
       setHooks((current) => (current === null ? said : { ...said, url: said.url === '' && current.url !== '' ? current.url : said.url }))
     })
-  }
-
-  const record = teamLinkRecordOf(row.id)
-  const owner = record !== null
+  }, [])
 
   useEffect(() => {
-    if (record !== null) {
-      setTitle(record.title)
-      setDays(record.days)
-    }
     let live = true
     if (isTeam && firebaseAuth().available) {
       void (async () => {
@@ -124,16 +118,14 @@ export function LinkSettings({ row, onClose }: { row: LinkSettingsRow; onClose: 
         if (!live) return
         if (heard.ok) setInfo(heard.value)
         else setTrouble(shareRefusalReason(heard.reason, 'open'))
-        if (heard.ok && record === null) setTitle(heard.value.title || row.title)
+        if (heard.ok && !owner) setTitle(heard.value.title || row.title)
       })()
-      if (record !== null) askHooks((say) => loadTeamHooks(row.id, say))
+      if (owner) askHooks((say) => loadTeamHooks(row.id, say))
     }
     return () => {
       live = false
     }
-    // The record is read once, where the sheet opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [row.id])
+  }, [askHooks, isTeam, owner, row.id, row.title])
 
   useEffect(() => {
     if (copied !== 'copied') return

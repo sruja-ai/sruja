@@ -58,10 +58,11 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: server/package-lock.json
-      - name: Test the share service
+      - name: Check the types of the share service, then test it
         working-directory: server
         run: |
           npm ci --prefer-offline --no-audit --no-fund
+          npm run typecheck
           npx --yes firebase-tools@15.1.0 emulators:exec --only firestore 'npm test'
 
   chromium:

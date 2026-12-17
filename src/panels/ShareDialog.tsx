@@ -27,7 +27,7 @@ export function ShareDialog() {
   const publishing = useUi((state) => state.publishing)
   const settingsFor = useUi((state) => state.linkSettings)
   // The settings of a link are their own sheet, asked for by the Library's rows and by Publish.
-  if (settingsFor !== null) return <LinkSettings row={settingsFor} onClose={() => useUi.getState().setLinkSettings(null)} />
+  if (settingsFor !== null) return <LinkSettings key={settingsFor.id} row={settingsFor} onClose={() => useUi.getState().setLinkSettings(null)} />
   // Each time a sheet opens, it starts again from what is known now.
   if (!sharing && !publishing) return null
   return <ShareForm />

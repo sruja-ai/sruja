@@ -11,9 +11,8 @@ import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { bundledExamples, bundledExamplesIfReady } from '../state/examples.ts'
 import type { Sample } from '../state/examples.ts'
 import type { DiagramSummary } from '../io/storage.ts'
-import { diagramsKept, recentDiagrams } from '../state/diagrams.ts'
+import { diagramsKept, recentDiagrams, useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
 import { systemsOf } from '../io/systemMap.ts'
-import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 import { MyLinks } from './MyLinks.tsx'
@@ -168,17 +167,17 @@ function OnThisDevice({ onDone }: { onDone: () => void }) {
   const listing = useDiagrams((state) => state.listing)
   const openId = useDiagrams((state) => state.id)
 
-  // The system each diagram is part of, worked out once: the top of a system is named on no row of
-  // its own, and a diagram two systems hold is named by the first that came.
+  const diagrams = useDiagramsKept()
   const contextOf = useMemo(() => {
+    // Only children need a system label. If a child belongs to two systems, show the first.
     const context = new Map<string, string>()
-    for (const group of systemsOf(diagramsKept())) {
+    for (const group of systemsOf(diagrams)) {
       for (const member of group.members) {
         if (member.id !== group.top.id && !context.has(member.id)) context.set(member.id, group.top.name)
       }
     }
     return context
-  }, [listing, openId])
+  }, [diagrams])
 
   const recent = recentDiagrams()
   const rank = (id: string) => {

@@ -90,7 +90,7 @@ recommendations. Checked against `98d9b0c`:
 
 ### P1: correctness, rule violations, duplication
 
-4. **Seven lint warnings at five locations.** Reproduce with `npm run lint -- --deny-warnings`.
+4. **Seven lint warnings at five locations at `98d9b0c`.** Reproduce on that commit with `npm run lint -- --deny-warnings`.
 
    | Location | Warning |
    | --- | --- |
@@ -100,13 +100,15 @@ recommendations. Checked against `98d9b0c`:
    | `src/panels/Toolbar.tsx:292` | Share status memo dependency `model` |
    | `src/panels/Toolbar.tsx:302` | Origin memo dependencies `model` and `sheetOpen` |
 
-   Some memos read external state. Preserve updates to library membership and share
-   status when removing dependencies. Test edits and closing the settings sheet.
+   [PR #144](https://github.com/sruja-ai/sruja/pull/144) clears all seven warnings.
+   Library derives system labels from the saved diagrams. Toolbar refreshes share
+   status after edits and sheet actions. Link settings initialize from the stored
+   title and lifetime when a link opens.
 
-5. **CI gaps.** Strict lint currently exits 1. Once item 4 is green, add `--deny-warnings`
-   to the root lint script so the existing `npm run check` enforces it. In the server job
-   in `.github/workflows/ci.yml`, run `npm run typecheck` after installation in the existing
-   `server` working directory. The equivalent root command already passes.
+5. **CI gaps.** [PR #144](https://github.com/sruja-ai/sruja/pull/144) makes warnings
+   fail `npm run lint` and therefore `npm run check`. The server job runs
+   `npm run typecheck` in `server/` after installation and before the emulator tests.
+   Run `npm --prefix server run typecheck` from the repository root to check it locally.
 
 6. **`isBag as isRecord` at the import.** `CLAUDE.md` names this exact pattern as wrong.
    Present in `src/io/storage.ts:2`, `src/io/policy.ts:1`, `src/io/importExport.ts:1`,
@@ -244,12 +246,12 @@ recommendations. Checked against `98d9b0c`:
 
 ## Suggested order of work
 
-Steps 1–3 are complete. Start with step 4 on `main`. Use separate PRs for independent changes.
+After #144 merges, start with step 5 on `main`. Use separate PRs for independent changes.
 
 1. **Cross-tab safety** (item 3) merged in PR #141.
 2. **Crash recovery** (item 1) merged in PR #142.
 3. **Dialog keyboard navigation** (item 2) merged in PR #143.
-4. **CI protection** (items 4–5). Clear all seven warnings before enforcing strict lint.
+4. **CI protection** (items 4–5) is covered by PR #144.
 5. **Cleanup** (items 6–17). Separate helper consolidation from dead-code removal.
 6. **Continue the splits:** `diagrams.ts`, `service.ts`, then the panel files, one concern
    per PR.
