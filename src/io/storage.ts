@@ -454,7 +454,9 @@ let pageKeeper: { for: StorageLike; keeper: StorageLike } | null = null
 
 export function pageStorage(): StorageLike {
   const browser = readStorage(() => localStorage)
-  if (browser === null) return NO_STORAGE
+  // Loose null: on Node 22 and up the localStorage binding exists and answers undefined when no
+  // storage file is given, and only a blocked browser's reading throws its way to null here.
+  if (browser == null) return NO_STORAGE
   if (pageKeeper !== null && pageKeeper.for === browser) return pageKeeper.keeper
   pageKeeper = { for: browser, keeper: keeperOf(browser) }
   return pageKeeper.keeper
@@ -468,7 +470,7 @@ function keeperOf(browser: StorageLike): StorageLike {
     removeItem: (key) => browser.removeItem(key),
     // The browser's own storage can say what it holds, though not by a method named keys: the stored
     // items are its own enumerable properties, so they are enumerated for the letting-go of backups.
-    keys: () => (browser == null ? [] : Object.keys(browser)),
+    keys: () => Object.keys(browser),
   }
 }
 

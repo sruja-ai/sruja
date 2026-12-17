@@ -204,8 +204,9 @@ recommendations. Checked against `98d9b0c`:
     [#148](https://github.com/sruja-ai/sruja/issues/148) — except the storage.ts bullet, which
     the review retracts: a missing localStorage reaches `keeperOf` as `undefined` through
     `pageStorage`'s strict `=== null` check, so the loose `browser == null` guard in `keys()`
-    is live; 98 tests fail without it. (If the gap is ever closed, `pageStorage` could use
-    `browser == null` too.)
+    is live; 98 tests fail without it. The gap itself is closed now: `pageStorage` uses
+    `browser == null`, the redundant guard in `keys()` is gone, and the stand-in answers for a
+    missing `localStorage` as for a blocked one (tested in `src/io/storage.test.ts`).
 
 15. **Orphaned or duplicated doc comments.**
     - `src/model/flows.ts:45`: describes `stepIdsIn`, sits above `nextStepId`.
