@@ -138,5 +138,8 @@ describe('what a key does on the canvas', () => {
     const [quickAdd] = Object.values(import.meta.glob<string>('./QuickAdd.tsx', { eager: true, query: '?raw', import: 'default' }))
 
     expect(quickAdd).toMatch(/const close = \(\) => \{[\s\S]{0,460}?\.app__canvas'\)\?\.focus\(\)[\s\S]{0,160}setQuickAdd\(null\)/)
+    // The add itself goes out through the same door: an exit that skips close() would leave the
+    // keys on the body again.
+    expect(quickAdd).toMatch(/const choose[\s\S]{0,700}?return close\(\)/)
   })
 })

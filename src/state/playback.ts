@@ -234,11 +234,18 @@ export function stopPresenting(): void {
   const ui = useUi.getState()
   if (!ui.presenting) return
   ui.setPresenting(null)
-  // The keyboard goes back to the control the talk began from, as a sheet's Escape returns it to
-  // its opener. There is nothing to return to where no control was taken: a talk begun by a link
-  // on page load (presentFromLink) never takes one.
-  presentingOpener?.focus()
+  const opener = presentingOpener
   presentingOpener = null
+  // The keyboard goes back to the control the talk began from, as a sheet's Escape returns it to
+  // its opener. That control usually stands on the bar or a panel, which the page takes away while
+  // the talk is on — and a control out of the page cannot take the focus — so the drawing stands
+  // in: the one surface a talk leaves in place, and the one the keys are handed to when a box on
+  // the canvas is put away. Where no control was taken (a talk begun by a link on page load)
+  // nothing is moved.
+  if (opener !== null) {
+    if (opener.isConnected) opener.focus()
+    else if (typeof document !== 'undefined') document.querySelector<HTMLElement>('.app__canvas')?.focus()
+  }
   if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
 }
 
