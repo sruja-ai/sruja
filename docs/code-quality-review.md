@@ -123,27 +123,55 @@ recommendations. Checked against `98d9b0c`:
 7. **`aboutOf` written three times.** `src/io/policy.ts:136`, `src/io/compare.ts:22`,
    `src/io/designNotes.ts:23` (the last two are identical). Keep one in a shared module.
 
+   Consolidated in [PR #157](https://github.com/sruja-ai/sruja/pull/157), closing
+   [#147](https://github.com/sruja-ai/sruja/issues/147): the mapping from finding to name lives
+   in `src/io/targetName.ts`; policy still says a repeated name once.
+
 8. **`checkCondition` written twice.** `src/packs/validate.ts:182` and
    `src/io/policy.ts:165` (whose comment admits it is a copy). Export the one from
    `validate.ts` and reuse it.
+
+   Consolidated in [PR #157](https://github.com/sruja-ai/sruja/pull/157), closing
+   [#147](https://github.com/sruja-ai/sruja/issues/147): validate's `checkCondition` is
+   exported; policy imports it, so two policy refusal wordings follow the pack format's ("must
+   be an array").
 
 9. **`packsOf` copied five times.** `src/panels/MapPanel.tsx:19`,
    `src/panels/SystemSwitcher.tsx:26`, `src/panels/MapRail.tsx:13`,
    `src/panels/Findings.tsx:289`, though `src/state/peek.ts:19` already exports the same
    function. Import it from one place.
 
+   Consolidated in [PR #157](https://github.com/sruja-ai/sruja/pull/157), closing
+   [#146](https://github.com/sruja-ai/sruja/issues/146): the four panel copies import it from
+   `src/state/peek.ts`.
+
 10. **The pluraliser is copied.** `src/io/startup.ts:275` and `src/state/diagrams.ts:1434`
     are identical, and variants exist in `src/panels/StatusBar.tsx`,
     `src/panels/Findings.tsx:713`, `src/panels/MapRail.tsx`, `src/panels/PeekCard.tsx`. One
     helper in a shared module.
 
+    Consolidated in [PR #157](https://github.com/sruja-ai/sruja/pull/157), closing
+    [#146](https://github.com/sruja-ai/sruja/issues/146): `plural` in `src/model/summary.ts`
+    is exported; startup, diagrams, SystemSwitcher, Findings, MapRail and the selection heading
+    say it through the one helper. StatusBar keeps its own count — it says an irregular plural,
+    which `plural` does not. PeekCard's inline ternary stays with the other inline JSX.
+
 11. **The "draft follows a value" pattern is written four times.** `src/panels/fields.tsx:16`
     (`useDraft`), `src/panels/LayersPanel.tsx:103`, `src/panels/FlowsPanel.tsx:209` and
     `:619`. Move `useDraft` into a sibling `.ts` module and use it in all four.
 
+    Consolidated in [PR #157](https://github.com/sruja-ai/sruja/pull/157), closing
+    [#146](https://github.com/sruja-ai/sruja/issues/146): `useDraft` lives in
+    `src/panels/useDraft.ts`; all four sites call it.
+
 12. **`NodeResizer` gesture boilerplate three times.** `src/canvas/nodes/BlockNode.tsx:115`,
     `src/canvas/nodes/GroupNode.tsx:72`, `src/canvas/nodes/NoteNode.tsx:36`. One small
     wrapper component.
+
+    Consolidated in [PR #157](https://github.com/sruja-ai/sruja/pull/157), closing
+    [#146](https://github.com/sruja-ai/sruja/issues/146):
+    `src/canvas/nodes/ResizeGesture.tsx`; each node type says only when the frame shows and
+    how small it may go.
 
 13. **Non-null assertion followed by a dead filter.**
     `src/state/diagrams.ts:590` and `:1335`:
