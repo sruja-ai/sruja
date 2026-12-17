@@ -1,0 +1,88 @@
+import { useMemo } from 'react'
+import { boundsOf, groupKind, isGroup, rectOf } from '../model/groups.ts'
+import { spotOf } from '../model/playback.ts'
+import { paletteEntry } from '../packs/resolve.ts'
+import type { Finding } from '../rules/types.ts'
+import { useOverlappingIds } from '../state/overlaps.ts'
+import { useStage } from '../state/playback.ts'
+import { useDiagram } from '../state/store.ts'
+import { useUi } from '../state/ui.ts'
+import { routesOf } from './routing.ts'
+import { toFlowEdges, toFlowNodes } from './toFlow.ts'
+
+const NOTHING: ReadonlySet<string> = new Set()
+/** The questions on show while an audience is watching: none. */
+const NO_QUESTIONS: readonly Finding[] = []
+
+/**
+ * The diagram as the canvas draws it: its blocks and connections with what is picked out on them, dimmed and lit as the
+ * layer and the step on show make them, the words on the connections, the piece of the canvas their lines may be cut out
+ * of, and the colours of the small map.
+ */
+export function useDrawnDiagram() {
+  const model = useDiagram((state) => state.model)
+  const packs = useDiagram((state) => state.packs)
+  const findings = useDiagram((state) => state.findings)
+  const selectedNodes = useUi((state) => state.selected.nodes)
+  const selectedEdges = useUi((state) => state.selected.edges)
+  const presenting = useUi((state) => state.presenting)
+  const recording = useUi((state) => state.recording)
+  const layerFocus = useUi((state) => state.layerFocus)
+  // The step of a flow on show: the one being presented, or the one chosen in the Flows tab.
+  const stage = useStage()
+  const nodeSelection = useMemo(() => new Set(selectedNodes), [selectedNodes])
+  const edgeSelection = useMemo(() => new Set(selectedEdges), [selectedEdges])
+  // While an audience is watching, or a scenario is being recorded, nothing is picked out: the selection stays as it was, but is not shown.
+  const shown = presenting || recording
+  const pickedNodes = useMemo(() => (shown ? NOTHING : nodeSelection), [shown, nodeSelection])
+  const pickedEdges = useMemo(() => (shown ? NOTHING : edgeSelection), [shown, edgeSelection])
+  // While a layer is highlighted, or a step of a flow is on show, everything else is dimmed: blocks, groups and the
+  // connections that touch them. What the step lights up, or marks as down, is marked for the canvas to draw.
+  const marks = useMemo(() => {
+    const inLayer = new Set(model.nodes.filter((node) => node.layer === layerFocus).map((node) => node.id))
+    const spot = stage ? spotOf(model, stage.frame) : undefined
+    return {
+      nodes: new Set(model.nodes.filter((node) => (layerFocus !== null && !inLayer.has(node.id)) || spot?.dimmedBlocks.has(node.id)).map((node) => node.id)),
+      edges: new Set(model.edges.filter((edge) => (layerFocus !== null && (!inLayer.has(edge.from) || !inLayer.has(edge.to))) || spot?.dimmedLinks.has(edge.id)).map((edge) => edge.id)),
+      lit: spot?.lit,
+      down: spot?.down,
+      travelling: spot?.travelling,
+      // Which step is on show, so a connection's motion is begun again each time the step changes.
+      playing: spot ? (stage?.frame.step?.id ?? null) : null,
+    }
+  }, [model, layerFocus, stage])
+  // What sits on top of something else is outlined, so it can be found and moved.
+  const overlapping = useOverlappingIds()
+  // While an audience is watching, no question is counted on a block or a connection: the counts are for the people
+  // drawing, and a talk shows the diagram and nothing else.
+  const asked = useMemo(() => (presenting ? NO_QUESTIONS : findings), [presenting, findings])
+  // The connections with an open question about them carry a badge for it, as a block does, so the router finds each a place.
+  const askedLinks = useMemo(() => new Set(asked.map((finding) => finding.targetId)), [asked])
+  // Every connection's line is worked out from where the blocks sit: once for each change to the
+  // diagram, and not again when only the selection changes.
+  const routes = useMemo(() => routesOf(model, askedLinks), [model, askedLinks])
+  const nodes = useMemo(
+    () => toFlowNodes(model, pickedNodes, asked, { dimmed: marks.nodes, overlapping, lit: marks.lit, down: marks.down }, packs),
+    [model, pickedNodes, asked, marks, overlapping, packs],
+  )
+  const edges = useMemo(
+    () => toFlowEdges(model, pickedEdges, { dimmed: marks.edges, travelling: marks.travelling, playing: marks.playing }, routes, asked),
+    [model, pickedEdges, marks, routes, asked],
+  )
+  // The words on the connections, and the piece of the canvas they may be cut out of the lines in.
+  const words = useMemo(() => edges.flatMap((edge) => edge.data?.route?.label ?? []), [edges])
+  const cutAround = useMemo(() => boundsOf(model.nodes.map((node) => rectOf(model, node.id))), [model])
+  const blockColours = useMemo(
+    () =>
+      new Map(
+        model.nodes.map((node) => [
+          node.id,
+          // A group takes the colour of its kind on the small map, as it does on the canvas.
+          isGroup(node) ? `var(--group-${groupKind(node)})` : (paletteEntry(packs, node.type)?.colour ?? 'var(--ink-300)'),
+        ]),
+      ),
+    [model, packs],
+  )
+
+  return { nodes, edges, words, cutAround, blockColours }
+}

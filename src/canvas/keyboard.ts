@@ -87,15 +87,16 @@ const ARROWS: Readonly<Record<string, { dx: number; dy: number }>> = {
  */
 export function editsTheDiagram(event: { key: string; shiftKey: boolean }): boolean {
   const { key, shiftKey } = event
-  if (key === 'Enter' || key === 'F2' || key === 'F10' || key === 'ContextMenu' || key in ARROWS) return true
-  // Leaving the selection, the help sheet, the panels, a fit, and the zoom keys, with Shift as without.
-  if (['Escape', '?', '\\', '1', '!', '+', '=', '-', '_', '0'].includes(key)) return false
-  // Shift and O opens the diagram a selected block stands for; Shift and U or M are ways too, not changes.
-  if (shiftKey && ['o', 'u', 'm'].includes(key.toLowerCase())) return false
-  // Alt and an arrow walks the diagrams visited, as the browser's Back and Forward do.
-  if (key === 'ArrowLeft' || key === 'ArrowRight') return false
-  // Any other character starts a block: a search with its first letter, or a tool with Shift.
-  return key.length === 1 && key !== ' '
+  // The fit key as a keyboard makes it: "!" is Shift and the 1 key, and a fit with Shift as without.
+  if (key === '!') return false
+  const ui = useUi.getState()
+  // What a key does is the table's to say: the first handler that takes it says whether it would change the drawing. A tool
+  // and F10's menu are theirs only with Shift held, so a key nobody takes as pressed is asked as Shift makes it.
+  const taken = (pressed: PressedKey) => KEY_HANDLERS.find((handler) => handler.matches(pressed, ui))
+  const asPressed = taken(event as PressedKey)
+  if (asPressed) return asPressed.edits
+  if (shiftKey) return false
+  return taken({ key, shiftKey: true } as PressedKey)?.edits ?? false
 }
 
 /** In the connect tool, the arrows carry the choice to the next block that can be joined, and back: the link is picked from the keyboard. */
@@ -183,145 +184,12 @@ export function useShortcuts(): void {
       if (ui.contextMenu || ui.exporting || ui.removing || ui.deleting || ui.detail) return
       // While the diagram is only looked at, no key changes it. The keys that move the view and open a sheet go on.
       if (ui.viewOnly && editsTheDiagram(event)) return
-      // In the connect tool, Enter makes the press a click would: the first one starts the link from the block chosen, and
-      // the next, on another block, joins the two. A rename is reached again by the tool's Escape and a fresh Enter.
-      if (ui.tool === 'connect' && (key === 'Enter' || key === 'F2')) {
-        const { nodes, edges } = ui.selected
-        const [only] = nodes
-        if (only === undefined || nodes.length !== 1 || edges.length !== 0 || event.repeat || isControl(event.target)) return
-        event.preventDefault()
-        connectClick(only)
+      // What the key does from here is the table's to say: the first handler whose key it is takes it, the way the first
+      // matching branch of the chain this table came from did, and a key none of them takes is left to the browser.
+      for (const handler of KEY_HANDLERS) {
+        if (!handler.matches(event, ui)) continue
+        handler.run(event, ui, flow)
         return
-      }
-      if (key === 'Enter' || key === 'F2') {
-        // Enter on a button, a menu item or a tab is for that control.
-        const { nodes, edges } = ui.selected
-        const [only] = nodes
-        if (only === undefined || nodes.length !== 1 || edges.length !== 0 || event.repeat || isControl(event.target)) return
-        event.preventDefault()
-        // F2 always names. Enter goes in when the block has an inside, and names one that has none,
-        // so a child is made only through Zoom in (the change, open decisions).
-        if (key === 'F2' || childOfBlock(useDiagrams.getState().id, only, diagramsKept()) === undefined) ui.setRenaming(only)
-        else void useDiagrams.getState().zoomIn(only)
-        return
-      }
-      // Space with one block selected peeks at what its marker opens (spec 19, N.2b): the card a rest of the pointer
-      // shows. It is a way, not an edit, so it is read while the diagram is only looked at too. On the control the key
-      // was pressed on, and while a sheet or the More sheet is in front, the key is theirs. With nothing to peek at it
-      // goes on as it would: held, it pans the view.
-      if (key === ' ' && !event.repeat && !isControl(event.target) && ui.morePage === null && !aSheetIsOpen()) {
-        if (peekSelected()) event.preventDefault()
-        return
-      }
-      const direction = ARROWS[key]
-      if (direction) {
-        // On a tab, a menu item, a radio or an option the key moves that instead, and is left to it.
-        if (arrowsAreFor(event.target instanceof Element ? event.target : null)) return
-        // In the connect tool the arrows carry the choice, and move no block: the link is being picked, not placed.
-        if (ui.tool === 'connect') {
-          event.preventDefault()
-          chooseJoinable(direction)
-          return
-        }
-        nudge(event, direction)
-        return
-      }
-      if (key === 'Escape') {
-        // A sheet or menu that is open closes first. Only when none is does Escape clear the selection.
-        if (ui.morePage !== null || document.querySelector('.popover, [role="dialog"]')) return
-        event.preventDefault()
-        ui.select({})
-        ui.setLinkFrom(null)
-        ui.setLayerFocus(null)
-        ui.setTool('select')
-        // A step chosen in the Flows tab is no longer previewed, and recording stops.
-        ui.setStep(null)
-        ui.setRecording(false)
-        return
-      }
-      if (key === '?') {
-        event.preventDefault()
-        ui.setMorePage(ui.morePage === 'shortcuts' ? null : 'shortcuts')
-        return
-      }
-      if (key === '\\') {
-        event.preventDefault()
-        ui.toggleAllPanels()
-        return
-      }
-      // With Shift a letter chooses a tool or starts a name. A zoom key is the same with Shift as without, on a keyboard that
-      // has the plus on the equal key, and is read as one below.
-      if (event.shiftKey && shiftCountsFor(key)) {
-        // Shift and the 1 key, whatever character the keyboard layout makes of the two together.
-        if (key === '1' || event.code === 'Digit1') {
-          event.preventDefault()
-          fitSelection(flow)
-          return
-        }
-        if (key === 'F10') {
-          event.preventDefault()
-          openContextMenuAtSelection(flow)
-          return
-        }
-        // A tool is chosen with Shift and a letter, so that a letter on its own can always search for a block.
-        const tool = TOOL_KEYS[key.toLowerCase()]
-        if (tool) {
-          event.preventDefault()
-          if (!event.repeat) holdTool(tool, key, event.timeStamp)
-          return
-        }
-        const way = WAY_KEYS[key.toLowerCase() as keyof typeof WAY_KEYS]
-        if (way) {
-          event.preventDefault()
-          if (!event.repeat) holdWay(way, key, event.timeStamp)
-          return
-        }
-        if (key.toLowerCase() === 'o' && !event.repeat && openSelected()) {
-          event.preventDefault()
-          return
-        }
-        // Any other character with Shift starts a quick add, seeded with it: a name typed with a capital first letter. A slash
-        // starts it empty; on some keyboards it takes Shift to type one.
-        if (key.length === 1 && key !== ' ') {
-          event.preventDefault()
-          openQuickAdd(flow, key === '/' ? '' : key)
-        }
-        return
-      }
-      if (key === 'ContextMenu') {
-        event.preventDefault()
-        openContextMenuAtSelection(flow)
-        return
-      }
-
-      switch (key) {
-        case '+':
-        case '=':
-          event.preventDefault()
-          zoomBy(flow, 1.25)
-          break
-        case '-':
-        case '_':
-          event.preventDefault()
-          zoomBy(flow, 1 / 1.25)
-          break
-        case '0':
-          event.preventDefault()
-          // A zoom chosen by hand ends the view following the whole diagram.
-          useUi.getState().setViewFollows(false)
-          void flow.zoomTo(1, { duration: 200 })
-          break
-        case '1':
-          event.preventDefault()
-          fitWhole(flow)
-          break
-        default:
-          // Any other character starts a quick add, seeded with that character. A slash starts it empty. That is every letter,
-          // the ones that choose a tool with Shift among them.
-          if (key.length === 1 && key !== ' ') {
-            event.preventDefault()
-            openQuickAdd(flow, key === '/' ? '' : key)
-          }
       }
     }
 
@@ -591,3 +459,274 @@ function inManagedSurface(target: EventTarget | null): boolean {
 function isControl(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('button, a, summary, [role="button"], [role="menuitem"], [role="tab"], [role="radio"], [role="switch"], [role="checkbox"], [role="option"]') !== null
 }
+
+/** A look of the page's state, as the keydown handler holds it while it reads a key. */
+type UiState = ReturnType<typeof useUi.getState>
+
+/** A key pressed on the canvas, with what came with it. */
+type PressedKey = Pick<KeyboardEvent, 'key' | 'shiftKey' | 'code' | 'repeat' | 'target' | 'timeStamp'>
+
+/**
+ * One key's work once the gates in the keydown handler have had their say: whether the key is this handler's (`matches`),
+ * what it then does (`run`, given the keydown's own event), and whether taking it would change the drawing (`edits`, what
+ * `editsTheDiagram` reads, so what a key does and whether it would change the drawing cannot disagree).
+ */
+type KeyHandler = {
+  edits: boolean
+  matches(event: PressedKey, ui: UiState): boolean
+  run(event: KeyboardEvent, ui: UiState, flow: ReactFlowInstance): void
+}
+
+/**
+ * The keys' work, in the order the keydown handler reads them: the first handler whose key it is takes it, and a key
+ * none of them takes is left to the browser. Each handler's `run` keeps the branch it came from, word for word.
+ */
+const KEY_HANDLERS: KeyHandler[] = [
+  {
+    edits: true,
+    // In the connect tool, Enter makes the press a click would: the first one starts the link from the block chosen, and
+    // the next, on another block, joins the two. A rename is reached again by the tool's Escape and a fresh Enter.
+    matches: (event, ui) => ui.tool === 'connect' && (event.key === 'Enter' || event.key === 'F2'),
+    run(event, ui) {
+      const { key } = event
+      if (ui.tool === 'connect' && (key === 'Enter' || key === 'F2')) {
+        const { nodes, edges } = ui.selected
+        const [only] = nodes
+        if (only === undefined || nodes.length !== 1 || edges.length !== 0 || event.repeat || isControl(event.target)) return
+        event.preventDefault()
+        connectClick(only)
+      }
+    },
+  },
+  {
+    edits: true,
+    matches: (event) => event.key === 'Enter' || event.key === 'F2',
+    run(event, ui) {
+      const { key } = event
+      if (key === 'Enter' || key === 'F2') {
+        // Enter on a button, a menu item or a tab is for that control.
+        const { nodes, edges } = ui.selected
+        const [only] = nodes
+        if (only === undefined || nodes.length !== 1 || edges.length !== 0 || event.repeat || isControl(event.target)) return
+        event.preventDefault()
+        // F2 always names. Enter goes in when the block has an inside, and names one that has none,
+        // so a child is made only through Zoom in (the change, open decisions).
+        if (key === 'F2' || childOfBlock(useDiagrams.getState().id, only, diagramsKept()) === undefined) ui.setRenaming(only)
+        else void useDiagrams.getState().zoomIn(only)
+      }
+    },
+  },
+  {
+    edits: false,
+    // Space with one block selected peeks at what its marker opens (spec 19, N.2b): the card a rest of the pointer
+    // shows. It is a way, not an edit, so it is read while the diagram is only looked at too. On the control the key
+    // was pressed on, and while a sheet or the More sheet is in front, the key is theirs. With nothing to peek at it
+    // goes on as it would: held, it pans the view.
+    matches: (event, ui) => event.key === ' ' && !event.repeat && ui.morePage === null,
+    run(event, ui) {
+      const { key } = event
+      if (key === ' ' && !event.repeat && !isControl(event.target) && ui.morePage === null && !aSheetIsOpen()) {
+        if (peekSelected()) event.preventDefault()
+      }
+    },
+  },
+  {
+    edits: true,
+    matches: (event) => event.key in ARROWS,
+    run(event, ui) {
+      const { key } = event
+      const direction = ARROWS[key]
+      if (direction) {
+        // On a tab, a menu item, a radio or an option the key moves that instead, and is left to it.
+        if (arrowsAreFor(event.target instanceof Element ? event.target : null)) return
+        // In the connect tool the arrows carry the choice, and move no block: the link is being picked, not placed.
+        if (ui.tool === 'connect') {
+          event.preventDefault()
+          chooseJoinable(direction)
+          return
+        }
+        nudge(event, direction)
+      }
+    },
+  },
+  {
+    edits: false,
+    matches: (event) => event.key === 'Escape',
+    run(event, ui) {
+      const { key } = event
+      if (key === 'Escape') {
+        // A sheet or menu that is open closes first. Only when none is does Escape clear the selection.
+        if (ui.morePage !== null || document.querySelector('.popover, [role="dialog"]')) return
+        event.preventDefault()
+        ui.select({})
+        ui.setLinkFrom(null)
+        ui.setLayerFocus(null)
+        ui.setTool('select')
+        // A step chosen in the Flows tab is no longer previewed, and recording stops.
+        ui.setStep(null)
+        ui.setRecording(false)
+      }
+    },
+  },
+  {
+    edits: false,
+    matches: (event) => event.key === '?',
+    run(event, ui) {
+      const { key } = event
+      if (key === '?') {
+        event.preventDefault()
+        ui.setMorePage(ui.morePage === 'shortcuts' ? null : 'shortcuts')
+      }
+    },
+  },
+  {
+    edits: false,
+    matches: (event) => event.key === '\\',
+    run(event, ui) {
+      const { key } = event
+      if (key === '\\') {
+        event.preventDefault()
+        ui.toggleAllPanels()
+      }
+    },
+  },
+  {
+    edits: false,
+    // With Shift a letter chooses a tool or starts a name. A zoom key is the same with Shift as without, on a keyboard that
+    // has the plus on the equal key, and is read as one below.
+    matches(event) {
+      const { key } = event
+      if (event.shiftKey && shiftCountsFor(key)) {
+        // Shift and the 1 key, whatever character the keyboard layout makes of the two together.
+        return key === '1' || event.code === 'Digit1'
+      }
+      return false
+    },
+    run(event, _ui, flow) {
+      const { key } = event
+      if (key === '1' || event.code === 'Digit1') {
+        event.preventDefault()
+        fitSelection(flow)
+      }
+    },
+  },
+  {
+    edits: true,
+    matches: (event) => event.shiftKey && shiftCountsFor(event.key) && event.key === 'F10',
+    run(event, _ui, flow) {
+      const { key } = event
+      if (key === 'F10') {
+        event.preventDefault()
+        openContextMenuAtSelection(flow)
+      }
+    },
+  },
+  {
+    edits: true,
+    matches: (event) => event.shiftKey && shiftCountsFor(event.key) && TOOL_KEYS[event.key.toLowerCase()] !== undefined,
+    run(event) {
+      const { key } = event
+      // A tool is chosen with Shift and a letter, so that a letter on its own can always search for a block.
+      const tool = TOOL_KEYS[key.toLowerCase()]
+      if (tool) {
+        event.preventDefault()
+        if (!event.repeat) holdTool(tool, key, event.timeStamp)
+      }
+    },
+  },
+  {
+    edits: false,
+    matches: (event) => event.shiftKey && shiftCountsFor(event.key) && WAY_KEYS[event.key.toLowerCase() as keyof typeof WAY_KEYS] !== undefined,
+    run(event) {
+      const { key } = event
+      const way = WAY_KEYS[key.toLowerCase() as keyof typeof WAY_KEYS]
+      if (way) {
+        event.preventDefault()
+        if (!event.repeat) holdWay(way, key, event.timeStamp)
+      }
+    },
+  },
+  {
+    edits: false,
+    matches: (event) => event.shiftKey && shiftCountsFor(event.key) && event.key.toLowerCase() === 'o',
+    run(event, _ui, flow) {
+      const { key } = event
+      if (key.toLowerCase() === 'o' && !event.repeat && openSelected()) {
+        event.preventDefault()
+        return
+      }
+      // Any other character with Shift starts a quick add, seeded with it: a name typed with a capital first letter. A slash
+      // starts it empty; on some keyboards it takes Shift to type one.
+      if (key.length === 1 && key !== ' ') {
+        event.preventDefault()
+        openQuickAdd(flow, key === '/' ? '' : key)
+      }
+    },
+  },
+  {
+    edits: true,
+    matches: (event) => event.shiftKey && shiftCountsFor(event.key) && event.key.length === 1 && event.key !== ' ',
+    run(event, _ui, flow) {
+      const { key } = event
+      // Any other character with Shift starts a quick add, seeded with it: a name typed with a capital first letter. A slash
+      // starts it empty; on some keyboards it takes Shift to type one.
+      if (key.length === 1 && key !== ' ') {
+        event.preventDefault()
+        openQuickAdd(flow, key === '/' ? '' : key)
+      }
+    },
+  },
+  {
+    edits: true,
+    matches: (event) => event.key === 'ContextMenu',
+    run(event, _ui, flow) {
+      const { key } = event
+      if (key === 'ContextMenu') {
+        event.preventDefault()
+        openContextMenuAtSelection(flow)
+      }
+    },
+  },
+  {
+    edits: false,
+    matches: (event) => ['+', '=', '-', '_', '0', '1'].includes(event.key),
+    run(event, _ui, flow) {
+      const { key } = event
+      switch (key) {
+        case '+':
+        case '=':
+          event.preventDefault()
+          zoomBy(flow, 1.25)
+          break
+        case '-':
+        case '_':
+          event.preventDefault()
+          zoomBy(flow, 1 / 1.25)
+          break
+        case '0':
+          event.preventDefault()
+          // A zoom chosen by hand ends the view following the whole diagram.
+          useUi.getState().setViewFollows(false)
+          void flow.zoomTo(1, { duration: 200 })
+          break
+        case '1':
+          event.preventDefault()
+          fitWhole(flow)
+          break
+      }
+    },
+  },
+  {
+    edits: true,
+    matches: (event) => event.key.length === 1 && event.key !== ' ',
+    run(event, _ui, flow) {
+      const { key } = event
+      // Any other character starts a quick add, seeded with that character. A slash starts it empty. That is every letter,
+      // the ones that choose a tool with Shift among them.
+      if (key.length === 1 && key !== ' ') {
+        event.preventDefault()
+        openQuickAdd(flow, key === '/' ? '' : key)
+      }
+    },
+  },
+]
