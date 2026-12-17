@@ -30,6 +30,11 @@ jobs:
       # The check type-checks the share service too, so its dependencies are installed here: the
       # server job installs them again for its own emulator run.
       - run: npm ci --prefix server --prefer-offline --no-audit --no-fund
+      # A report of the files over the 400-line rule, printed to the log — above the check so a
+      # red run still shows it. The debt the baseline in scripts/line-count-baseline.json names
+      # never fails it; only a file that is over the limit and not in the baseline does, which is
+      # the ratchet's whole point.
+      - run: npm run lines
       # Where the share service is, for the build (server/README.md). A repository variable: a copy of the repository has none, and offers no Share.
       - run: npm run check
         env:

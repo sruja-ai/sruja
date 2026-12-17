@@ -1,0 +1,14 @@
+[
+  "src/canvas/focus.ts",
+  "src/canvas/keyboard.ts",
+  "src/canvas/routing.ts",
+  "src/io/exports.ts",
+  "src/io/share.ts",
+  "src/io/storage.ts",
+  "src/model/flows.ts",
+  "src/model/groups.ts",
+  "src/packs/core/manifest.ts",
+  "src/packs/gcpDataLake/palette.ts",
+  "src/state/diagrams.ts",
+  "src/state/playback.ts"
+]
