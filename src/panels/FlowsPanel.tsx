@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, Circle, Copy, CornerUpLeft, GitBranch, Play, Plus, Rows3, Trash2, X } from 'lucide-react'
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef } from 'react'
 import type { ChangeEvent } from 'react'
 import { OpensIcon } from '../canvas/icons.tsx'
 import { addVariant as appendVariant, duplicateFlow as cloneFlow, flowsOf, moveStep as shiftStep, removeFlow as dropFlow, removeStep as dropStep, renameFlow as titleFlow, STEP_TYPES, stepsOf, updateStep as patchStep, whatIfStep } from '../model/flows.ts'
@@ -13,6 +13,7 @@ import { childOfBlock } from '../io/systems.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { IconButton } from './IconButton.tsx'
+import { useDraft } from './useDraft.ts'
 
 /*
  * The Flows tab: the scenarios of the diagram, and the steps of the one open. A step chosen here
@@ -206,13 +207,7 @@ function FlowEditor({
   liveModel: Model
 }) {
   // The name is typed here and saved when the typing is done, so one renaming is one undo step.
-  const [draft, setDraft] = useState(flow.name)
-  const [followed, setFollowed] = useState(flow.name)
-  // The name changed from elsewhere, such as an undo: the draft follows it.
-  if (followed !== flow.name) {
-    setFollowed(flow.name)
-    setDraft(flow.name)
-  }
+  const { draft, setDraft } = useDraft(flow.name)
   const stepId = useUi((state) => state.stepId)
   const steps = useMemo(() => stepsOf(model, flow), [model, flow])
   const base = flow.base === undefined ? undefined : flowsOf(model).find((own) => own.id === flow.base)
@@ -616,15 +611,9 @@ function DraftInput({
   severalLines?: boolean
   onSave: (value: string) => void
 }) {
-  const [draft, setDraft] = useState(value)
-  const [followed, setFollowed] = useState(value)
+  const { draft, setDraft } = useDraft(value)
   const field = useRef<HTMLTextAreaElement>(null)
   const id = useId()
-  // The value changed from elsewhere, such as an undo: the draft follows it.
-  if (followed !== value) {
-    setFollowed(value)
-    setDraft(value)
-  }
   useEffect(() => {
     if (!field.current) return
     field.current.style.height = '0px'
