@@ -198,15 +198,12 @@ try {
    * refused, its edit is offered as a download, and a reload lands on what the first tab kept and
    * takes nothing away.
    */
-  await addBlock(b, 'Database')
-  // The rename is written the moment it is asked for (every step that lasts saves first), so it is
-  // in the browser's storage before the second tab's 400 ms are up.
+  // Prepare the rename first so only its confirmation races the queued autosave.
   await a.locator('.topbar__diagram').click()
   await a.getByRole('button', { name: 'Actions for Orders' }).click()
-  // Said to the item directly: the row menu's stacking over the sheet differs by engine, and the
-  // ask itself is the same either way.
   await a.getByRole('menuitem', { name: 'Rename' }).dispatchEvent('click')
   await a.locator('#library-rename-d1').fill('Orders from A')
+  await addBlock(b, 'Database')
   await a.locator('#library-rename-d1').press('Enter')
   const keptAfterA = await keptOf(a)
   assert.equal(keptAfterA?.diagrams.find((diagram) => diagram.id === 'd1')?.name, 'Orders from A', 'the first tab\u2019s rename did not reach the browser\u2019s storage')
@@ -215,6 +212,8 @@ try {
   // The name the card says is the one the kept diagram carried when the tab fell behind, which may
   // be the one it was seeded with or the one the first tab renamed it to.
   await b.getByText(/"Orders[^"]*" was saved in another tab while you were working on it\. Your version is still on screen\./).waitFor()
+  // The storage event can raise the dialog before the 400 ms autosave fires.
+  await b.waitForTimeout(550)
   const keptAfterB = await keptOf(a)
   assert.equal(keptAfterB?.diagrams.find((diagram) => diagram.id === 'd1')?.name, 'Orders from A', 'the second tab\u2019s save put its version over what the first tab kept')
   assert.equal(
@@ -263,37 +262,14 @@ try {
    */
   await restart(a, url, 'the first tab')
   await restart(b, url, 'the second tab')
+  // Leave only the final confirmation pending before queuing the edit in B.
+  await a.locator('[aria-label="Map"]').click()
+  await a.locator('.system-switcher__trigger:not(.is-compact)').click()
+  await a.getByRole('menuitem', { name: 'Delete system' }).click()
+  await a.locator('#delete-system-name').fill('Orders')
   await addBlock(b, 'Database')
-  // A root is never taken away on its own: the system goes whole, by its name in the map's switcher.
-  // The second tab keeps drawing while the ask is answered — every block puts its save off again,
-  // and a click takes less than the 400 ms the save waits — so its save is still due, and never
-  // lands, when the deletion does. The drawing stops when the tab is told.
-  const deleting = (async () => {
-    await a.locator('[aria-label="Map"]').click()
-    await a.locator('.system-switcher__trigger:not(.is-compact)').click()
-    await a.getByRole('menuitem', { name: 'Delete system' }).click()
-    await a.locator('#delete-system-name').fill('Orders')
-    await a.locator('.dialog').getByRole('button', { name: 'Delete system' }).click()
-  })()
-  let told = false
-  const keepDrawing = (async () => {
-    while (!told) {
-      if ((await b.locator('.dialog').count()) > 0) break
-      try {
-        await addBlock(b, 'Service')
-      } catch {
-        break
-      }
-      await b.waitForTimeout(120)
-    }
-  })()
-  for (let attempt = 0; attempt < 60 && !told; attempt += 1) {
-    if ((await keptOf(a))?.diagrams.some((diagram) => diagram.id === 'd1') !== true) told = true
-    else await a.waitForTimeout(150)
-  }
-  told = true
-  await keepDrawing
-  await deleting
+  await a.locator('.dialog').getByRole('button', { name: 'Delete system' }).click()
+  await b.waitForTimeout(550)
   const keptWithout = await keptOf(a)
   assert.equal(keptWithout?.diagrams.some((diagram) => diagram.id === 'd1'), false, 'the first tab\u2019s deletion of the system did not reach the browser\u2019s storage')
 

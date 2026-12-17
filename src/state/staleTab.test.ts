@@ -64,20 +64,37 @@ describe('knowing what this tab last saw', () => {
     expect(takenOverBy('d2', savedWith([stored('d1', 'Orders', [node('theirs', 'service')]), stored('d2', 'Stock', [node('sku1', 'service')])]))).toBe('clean')
   })
 
+  it('protects edits outside the node and edge lists', () => {
+    const drawn = stored('d1', 'Orders', [node('svc1', 'service')])
+    noteAuthored(savedWith([drawn]))
+    const changes = [
+      { layout: { svc1: { x: 80, y: 0, w: 200, h: 64 } } },
+      { layout: { svc1: { x: 0, y: 0, w: 250, h: 64 } } },
+      { layout: { svc1: { x: 0, y: 0, w: 200, h: 150 } } },
+      { layers: [{ id: 'l', name: 'API', orientation: 'row' as const, order: 0 }] },
+      { comments: [{ id: 'c', target: 'svc1', author: 'A', at: '2026-12-17T00:00:00Z', text: 'Why?' }] },
+      { enabledRules: ['review'] },
+      { futureField: true },
+    ]
+    for (const change of changes) {
+      const edited = { ...drawn, model: { ...drawn.model, ...change } }
+      expect(takenOverBy('d1', savedWith([edited]), drawn.model), JSON.stringify(change)).toBe('changed')
+    }
+  })
+
   it('says clean when what is kept differs only in the view or the sizes the canvas measured', () => {
     const drawn = stored('d1', 'Orders', [node('svc1', 'service')])
     noteAuthored(savedWith([drawn]))
-    const measured = { ...drawn, savedAt: 2, viewport: { x: 10, y: 20, zoom: 1.5 }, model: { ...drawn.model, layout: { svc1: { x: 40, y: 40, w: 210, h: 79 } } } }
-    expect(takenOverBy('d1', savedWith([measured]))).toBe('clean')
+    const measured = { ...drawn, savedAt: 2, viewport: { x: 10, y: 20, zoom: 1.5 }, model: { ...drawn.model, layout: { svc1: { x: 0, y: 0, w: 200, h: 79 } } } }
+    expect(takenOverBy('d1', savedWith([measured]), measured.model)).toBe('clean')
   })
 })
 
 describe('telling work from what the canvas measured', () => {
-  it('asks about the drawing, the name and the place, and not about the view or the sizes', () => {
+  it('checks the drawing, name and place independently of the viewport', () => {
     const drawn = stored('d1', 'Orders', [node('svc1', 'service')])
     expect(carriesWork(drawn, { ...drawn, savedAt: 2 })).toBe(false)
     expect(carriesWork(drawn, { ...drawn, viewport: { x: 10, y: 20, zoom: 1.5 } })).toBe(false)
-    expect(carriesWork(drawn, { ...drawn, model: { ...drawn.model, layout: { svc1: { x: 40, y: 40, w: 210, h: 79 } } } })).toBe(false)
     expect(carriesWork(drawn, { ...drawn, name: 'Renamed' })).toBe(true)
     expect(carriesWork(drawn, { ...drawn, model: { ...drawn.model, nodes: [node('svc1', 'service'), node('db1', 'database')] } })).toBe(true)
     expect(carriesWork(drawn, undefined)).toBe(true)
@@ -140,6 +157,23 @@ describe('the tab that fell behind', () => {
 })
 
 describe('the diagrams refuse to write for a tab that fell behind', () => {
+  it('does not revert a second diagram edited while navigation waits for packs', async () => {
+    const where = keeping()
+    const first = stored('d1', 'Orders', [node('svc1', 'service')])
+    const second = stored('d2', 'Stock', [node('sku1', 'service')])
+    saveSaved(savedWith([first, second]), where)
+    useDiagramStorage(where)
+    openedOn('d1', 'Orders')
+    const newer = JSON.stringify(savedWith([first, { ...second, name: 'Updated stock' }]))
+    useDiagram.setState({ prepare: async () => where.setItem(STORAGE_KEY, newer) })
+
+    await useDiagrams.getState().open('d2')
+
+    expect(where.getItem(STORAGE_KEY)).toBe(newer)
+    expect(useDiagrams.getState().id).toBe('d1')
+    expect(isStale()).toBe(false)
+  })
+
   it('writes nothing over what another tab saved of the open diagram', () => {
     const where = keeping()
     saveSaved(savedWith([stored('d1', 'Orders', [node('svc1', 'service')])]), where)

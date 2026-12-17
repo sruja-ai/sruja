@@ -35,7 +35,7 @@ export function isStale(): boolean {
 }
 
 /** How what is kept now stands against what this tab last knew of the diagram `id`. Nothing handed in is nothing readable. */
-export function takenOverBy(id: string, fresh: Saved | null | undefined): 'clean' | 'changed' | 'deleted' {
+export function takenOverBy(id: string, fresh: Saved | null | undefined, pending?: Model): 'clean' | 'changed' | 'deleted' {
   if (baseline === null || id === '') return 'clean'
   const known = baseline.diagrams.find((diagram) => diagram.id === id)
   // Nothing was known of it here — a diagram this tab has never read or written — so there is
@@ -46,26 +46,25 @@ export function takenOverBy(id: string, fresh: Saved | null | undefined): 'clean
   if (fresh === null || fresh === undefined) return 'clean'
   const kept = fresh.diagrams.find((diagram) => diagram.id === id)
   if (kept === undefined) return 'deleted'
-  return carriesWork(known, kept) ? 'changed' : 'clean'
+  return carriesWork(known, kept, pending) ? 'changed' : 'clean'
 }
 
-/** What of a drawing the conflict asks about: everything but the sizes the canvas measured. */
-const drawingOf = (model: Model): string => JSON.stringify({ version: model.version, nodes: model.nodes, edges: model.edges, dismissed: model.dismissed, packs: model.packs })
-
 /**
- * Whether one kept diagram holds work the other does not: the drawing, its name, or its place. Two
- * records that differ only in the view they were left at, the sizes their canvas measured, or the
- * moment of their last save hold the same work — whichever is written over the other, nothing of
- * anyone's is lost, so that difference is no takeover.
+ * Both canvases may independently measure the same text height on startup. Ignore a
+ * changed height only if the pending write preserves it. A manual resize also changes
+ * height, so dropping all heights would silently undo another tab's resize.
  */
-export function carriesWork(known: StoredDiagram | undefined, kept: StoredDiagram | undefined): boolean {
+export function carriesWork(known: StoredDiagram | undefined, kept: StoredDiagram | undefined, pending?: Model): boolean {
   if (known === undefined || kept === undefined) return known !== kept
-  return (
-    known.name !== kept.name ||
-    known.systemId !== kept.systemId ||
-    JSON.stringify(known.parent) !== JSON.stringify(kept.parent) ||
-    drawingOf(known.model) !== drawingOf(kept.model)
-  )
+  if (known.name !== kept.name || known.systemId !== kept.systemId || JSON.stringify(known.parent) !== JSON.stringify(kept.parent)) return true
+  if (JSON.stringify(known.model) === JSON.stringify(kept.model)) return false
+  if (!pending) return true
+  const layout = { ...known.model.layout }
+  for (const [id, box] of Object.entries(layout)) {
+    const height = kept.model.layout[id]?.h
+    if (height !== undefined && height === pending.layout[id]?.h) layout[id] = { ...box, h: height }
+  }
+  return JSON.stringify({ ...known.model, layout }) !== JSON.stringify(kept.model)
 }
 
 /** Whether two kept diagrams are the same one, apart from the moment of their last save. */
@@ -116,14 +115,13 @@ export function markStale(name: string, deleted: boolean): void {
 export function foreignSave(raw: string | null, open: { id: string; name: string }): void {
   if (stale || baseline === null || open.id === '') return
   const fresh = parseSaved(raw).saved ?? null
-  const verdict = takenOverBy(open.id, fresh)
+  const verdict = takenOverBy(open.id, fresh, useDiagram.getState().model)
   if (verdict === 'clean') return
   const drawn = useDiagram.getState()
   // An empty canvas before the first draw means "not loaded", not "emptied", so it holds no work.
   if (drawn.putOnScreen !== true && drawn.model.nodes.length === 0) return
   const known = baseline.diagrams.find((diagram) => diagram.id === open.id)
-  // This tab is warned of only where it holds work the kept save does not have: what is on its
-  // screen differing from what it loaded by the sizes the canvas measured is no work of its own.
+  // A tab with no local edits can defer the warning until its next write.
   if (known === undefined || !carriesWork(known, { ...known, name: open.name, model: drawn.model })) return
   markStale(fresh?.diagrams.find((diagram) => diagram.id === open.id)?.name ?? open.name, verdict === 'deleted')
 }

@@ -525,7 +525,7 @@ function write(saved: Saved): boolean {
   const openId = useDiagrams.getState().id
   if (openId !== '') {
     const fresh = loadSaved(storage()).saved ?? null
-    const verdict = takenOverBy(openId, fresh)
+    const verdict = takenOverBy(openId, fresh, saved.diagrams.find((entry) => entry.id === openId)?.model)
     if (verdict !== 'clean' && !keptEquals(saved, fresh, openId)) {
       markStale(fresh?.diagrams.find((diagram) => diagram.id === openId)?.name ?? useDiagrams.getState().name, verdict === 'deleted')
       return false
@@ -729,8 +729,16 @@ export function createDiagramsState(): DiagramsState {
   const show = async (model: Model, diagram: StoredDiagram, saved: Saved, arrival: Arrival = {}): Promise<boolean> => {
     // Load any packs listed by the diagram first, before writing or changing the screen, so a newer
     // navigation ask that arrives in the meantime can step in without leaving a stale write behind.
+    const beforePrepare = read()
     await useDiagram.getState().prepare(model)
     if (arrival.stale?.()) return false
+    // The pending write contains every diagram. A change to even a different diagram
+    // during pack loading invalidates that snapshot. Retry from a fresh read.
+    const afterPrepare = read()
+    if (beforePrepare !== afterPrepare && JSON.stringify(beforePrepare) !== JSON.stringify(afterPrepare)) {
+      useUi.getState().toast('info', 'The saved diagrams changed while opening. Please try again.')
+      return false
+    }
     // A stand-in names the block it stands for and takes its name and type, so every child agrees with
     // the original after a reload, a download and upload, or a share. An old `standIn: true` is
     // upgraded here too, once, when its diagram is opened.
