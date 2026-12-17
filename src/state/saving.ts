@@ -3,11 +3,12 @@ import { useCallback, useEffect, useRef } from 'react'
 import { downloadDiagram } from '../io/importExport.ts'
 import { storedDiagram, upsertDiagram } from '../io/diagrams.ts'
 import { guardTree } from './diagrams.ts'
-import { DEFAULT_VIEWPORT, NOT_KEPT, loadSaved, pageStorage, saveSaved } from '../io/storage.ts'
+import { DEFAULT_VIEWPORT, NOT_KEPT, STORAGE_KEY, loadSaved, pageStorage, saveSaved } from '../io/storage.ts'
 import type { Prefs, Saved, StorageLike } from '../io/storage.ts'
 import type { Model } from '../model/types.ts'
-import { useDiagrams } from './diagrams.ts'
+import { refreshKeptViews, useDiagrams } from './diagrams.ts'
 import { useDiagram } from './store.ts'
+import { foreignSave, isStale, markStale, takenOverBy } from './staleTab.ts'
 import { keepUndo } from './undoKeeper.ts'
 import { useUi } from './ui.ts'
 import type { Toast } from './ui.ts'
@@ -35,6 +36,16 @@ export function saveOpen(latest: { model: Model; viewport: Viewport | null; pref
   const known = loadSaved(storage).saved?.diagrams.find((diagram) => diagram.id === id)
   const current = storedDiagram(latest.model, latest.viewport ?? DEFAULT_VIEWPORT, { id, name, systemId: known?.systemId, parent: known?.parent })
   const kept = loadSaved(storage).saved
+  // A tab that has fallen behind writes nothing: another tab has saved this diagram since this one
+  // last saw or kept it, and what is drawn here would go over the newer version. What is on screen
+  // stays as it is, with the way out on show. The ask is made again on the way out, since the page
+  // hides through this same save, and a reload must take nothing that is kept away.
+  if (isStale()) return
+  const verdict = takenOverBy(id, kept, current.model)
+  if (verdict !== 'clean') {
+    markStale(kept?.diagrams.find((diagram) => diagram.id === id)?.name ?? name, verdict === 'deleted')
+    return
+  }
   // The UI's preferences never carry the recent list or the diagrams seen: those are kept with the
   // save and must not be thrown away every time the diagram is written (spec 19, N.2b).
   const prefs = { ...kept?.prefs, ...latest.prefs, recentDiagrams: kept?.prefs?.recentDiagrams, seenDiagrams: kept?.prefs?.seenDiagrams ?? latest.prefs.seenDiagrams }
@@ -115,4 +126,18 @@ export function useSaving(ready: boolean, model: Model, viewport: Viewport | nul
     window.addEventListener('pagehide', save)
     return () => window.removeEventListener('pagehide', save)
   }, [ready, save])
+
+  // What another tab saves is told to this one by the browser as it happens: the kept views read it
+  // again, and where this tab is holding work the kept save does not have, the tab is held apart
+  // before its own save can put it over the newer one.
+  useEffect(() => {
+    if (!ready) return
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== STORAGE_KEY) return
+      refreshKeptViews()
+      foreignSave(event.newValue, useDiagrams.getState())
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [ready])
 }

@@ -6,6 +6,7 @@ import { keptSave, localIdOf, localSystemOf, useDiagrams } from '../state/diagra
 import { useDiagram } from '../state/store.ts'
 import { tellOverlapping } from '../state/overlaps.ts'
 import { keptUndo } from '../state/undoKeeper.ts'
+import { noteLoaded } from '../state/staleTab.ts'
 import { useUi } from '../state/ui.ts'
 import { stopsTo } from './systems.ts'
 import { landingFor, localRouteIn, searchFor } from './navLink.ts'
@@ -204,6 +205,8 @@ async function restoreSaved(storage: StorageLike, registry: Registry): Promise<S
         tellOverlapping(checked.model)
         // The way back to it as it was kept, so a reload, or a new tab, opens where the last one stood.
         const trail = wayBackTo(remaining, pick.id)
+        // What was read here is what this tab knows of the kept diagrams, so its saves can tell their own writing from another tab's.
+        noteLoaded(remaining)
         return { id: pick.id, name: pick.name, viewport: viewToShow(pick), listing: summariesOf(remaining), prefs: saved.prefs, ...(trail ? { trail } : {}) }
       }
 
