@@ -394,4 +394,22 @@ describe('a browser that gives a page no storage', () => {
       giveBack()
     }
   })
+
+  it('is read as empty when localStorage exists but holds nothing, as Node does without its storage file', () => {
+    // On Node 22 and up the binding is there and answers undefined rather than throwing, so the reading
+    // comes back undefined: the stand-in must be reached the same way as for a blocked browser.
+    const was = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: undefined })
+    try {
+      const storage = pageStorage()
+      expect(storage.getItem(STORAGE_KEY)).toBeNull()
+      expect(() => storage.setItem(STORAGE_KEY, '{}')).toThrow()
+      expect(() => storage.removeItem(STORAGE_KEY)).not.toThrow()
+
+      expect(loadSaved()).toEqual({})
+    } finally {
+      if (was) Object.defineProperty(globalThis, 'localStorage', was)
+      else Reflect.deleteProperty(globalThis, 'localStorage')
+    }
+  })
 })
