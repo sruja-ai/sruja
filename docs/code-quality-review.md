@@ -63,6 +63,15 @@ recommendations. Checked against `98d9b0c`:
    the last tabbable element. Check wrapping in both directions with a link, a textarea
    and a disabled final button. Escape should restore focus to the opener.
 
+   **In review** in [PR #143](https://github.com/sruja-ai/sruja/pull/143) at `b73db70`,
+   stacked on #142. The stops are the browser's own order, with the disabled, the marked-out,
+   the inert and the not-on-show left out; from the card, Tab takes the first stop and
+   Shift+Tab the last, past either end coming round the other way, and a card with no stop
+   keeps the keys where they are. One engine truth left as it was: a dialog opened by a
+   press in WebKit has no opener focus to go back to. Run `npm run smoke:dialog` on the
+   implementation branch to walk both directions with the link, the textarea and the disabled
+   button. Retarget #143 to main as the stack merges.
+
 3. **Stale tabs can overwrite newer edits.** Start here. In `src/state/saving.ts`,
    `useSaving` schedules a 400 ms autosave and calls `saveOpen` on `pagehide`. A reload
    prompt alone can trigger the very overwrite it warns about. Navigation also calls
