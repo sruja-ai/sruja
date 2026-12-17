@@ -63,14 +63,12 @@ recommendations. Checked against `98d9b0c`:
    the last tabbable element. Check wrapping in both directions with a link, a textarea
    and a disabled final button. Escape should restore focus to the opener.
 
-   **In review** in [PR #143](https://github.com/sruja-ai/sruja/pull/143) at `b73db70`,
-   stacked on #142. The stops are the browser's own order, with the disabled, the marked-out,
-   the inert and the not-on-show left out; from the card, Tab takes the first stop and
-   Shift+Tab the last, past either end coming round the other way, and a card with no stop
-   keeps the keys where they are. One engine truth left as it was: a dialog opened by a
-   press in WebKit has no opener focus to go back to. Run `npm run smoke:dialog` on the
-   implementation branch to walk both directions with the link, the textarea and the disabled
-   button. Retarget #143 to main as the stack merges.
+   **In review** in [PR #143](https://github.com/sruja-ai/sruja/pull/143) at `c007b6f`,
+   stacked on #142. Run `npm run smoke:dialog` on the implementation branch. The test
+   covers wrapping, radio groups, tab order, disabled fieldsets, an empty tab order,
+   Escape and the Delete system dialog. In WebKit a pointer click may leave the opener
+   unfocused, so focus restoration is verified with a keyboard opener. Retarget #143
+   to main once the preceding changes merge.
 
 3. **Stale tabs can overwrite newer edits.** Start here. In `src/state/saving.ts`,
    `useSaving` schedules a 400 ms autosave and calls `saveOpen` on `pagehide`. A reload
@@ -254,7 +252,7 @@ Work in this order. Use separate PRs for independent changes.
 
 1. **Cross-tab safety** (item 3) is in review in PR #141.
 2. **Crash recovery** (item 1) is in review in PR #142.
-3. **Dialog keyboard navigation** (item 2). Cover initial focus and both wrap directions.
+3. **Dialog keyboard navigation** (item 2) is in review in PR #143.
 4. **CI protection** (items 4–5). Clear all seven warnings before enforcing strict lint.
 5. **Cleanup** (items 6–17). Separate helper consolidation from dead-code removal.
 
