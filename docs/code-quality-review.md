@@ -178,6 +178,9 @@ recommendations. Checked against `98d9b0c`:
     `find(...)!.filter((found) => found !== undefined)`. Either drop the `!` and filter with a
     type guard, or drop the filter.
 
+    Cleared in [PR #158](https://github.com/sruja-ai/sruja/pull/158): the filter is gone; the
+    `!` stands, as the review allowed.
+
 14. **Dead or misleading code.**
     - `src/state/diagrams.ts:292`: a loop over `Object.keys(systems)` to delete one key.
       Use `delete systems[child.systemId]`.
