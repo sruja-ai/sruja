@@ -97,8 +97,8 @@ function intoSystems(diagrams: readonly StoredDiagram[]): { diagrams: StoredDiag
 
 /**
  * The import plumbing over the deps the store shares with its action groups: the five functions that
- * open what came in from outside, with the id maps kept beside them. `importOne` stays private to the
- * module; the rest are handed to the store's context and its thin actions.
+ * open what came in from outside, with the id maps kept beside them. All five are handed back;
+ * the store destructures the four its context and thin actions need, and leaves importOne to them.
  */
 export function importPlumbing(deps: Pick<DiagramsContext, 'current' | 'settled' | 'show' | 'followedDiagrams'>) {
   const { current, settled, show, followedDiagrams } = deps
