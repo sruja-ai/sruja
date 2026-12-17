@@ -20,15 +20,30 @@ beforeEach(() => {
   useDiagram.getState().open(model([node('svc1', 'service')]))
 })
 
-describe('the net under the page', () => {
-  it('keeps the error where the drawing of the page can ask for it', () => {
+describe('CrashBoundary', () => {
+  it('offers only reload if startup crashed before a diagram opened', () => {
+    useDiagrams.setState(createDiagramsState(), true)
+    const boundary = new CrashBoundary({ children: null })
+    boundary.state = CrashBoundary.getDerivedStateFromError(new Error('Startup crashed'))
+    const html = renderToStaticMarkup(boundary.render())
+    expect(html).not.toContain('Download it')
+    expect(html).toContain('Reload')
+  })
+
+  it('shows recovery even when a component throws null', () => {
+    const boundary = new CrashBoundary({ children: 'broken tree' })
+    boundary.state = CrashBoundary.getDerivedStateFromError(null)
+    expect(renderToStaticMarkup(boundary.render())).toContain('role="alert"')
+  })
+
+  it('records a render error', () => {
     const error = new Error('The page went wrong while it was being drawn.')
-    expect(CrashBoundary.getDerivedStateFromError(error)).toEqual({ error })
+    expect(CrashBoundary.getDerivedStateFromError(error)).toEqual({ crashed: true })
   })
 
   it('stands in the place of the page, says what is still here, and offers the two ways past it', () => {
     const boundary = new CrashBoundary({ children: null })
-    boundary.state = { error: new Error('The page went wrong.') }
+    boundary.state = { crashed: true }
     const html = renderToStaticMarkup(boundary.render())
     expect(html).toContain('role="alert"')
     const drawn = words(html)

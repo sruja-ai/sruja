@@ -44,7 +44,7 @@ import { useDiagram } from './state/store.ts'
 import { resolvedTheme, systemPrefersDark } from './state/theme.ts'
 import { useUi } from './state/ui.ts'
 import type { Theme } from './state/ui.ts'
-import { throwIfTheWalkAsked } from './testing/smokeCrash.ts'
+import { throwOnSmokeEdit } from './testing/smokeCrash.ts'
 import { useShallow } from 'zustand/react/shallow'
 import './styles/tokens.css'
 import './styles/base.css'
@@ -141,6 +141,7 @@ export function App() {
   useTheme(theme)
   useSaving(ready, model, viewport, prefs)
   const fileOver = useFileDrop()
+  if (import.meta.env.VITE_SMOKE_CRASH === '1') throwOnSmokeEdit(model.nodes.length)
 
   if (!ready) {
     return (
@@ -181,7 +182,6 @@ export function App() {
         )}
         {presenting && <PresentBar />}
         <Shortcuts />
-        <SmokeCrash />
         {!presenting && <ExportDialog />}
         {!presenting && <CompareDialog />}
         {!presenting && <MigrationReportSheet />}
@@ -271,11 +271,5 @@ function useTheme(theme: Theme): void {
 /** The keys that work anywhere on the page. It needs the canvas, so it sits inside the provider. */
 function Shortcuts() {
   useShortcuts()
-  return null
-}
-
-/** The crash a walk of a crashed page asks for, in builds made for it. Nothing in any other build. */
-function SmokeCrash() {
-  throwIfTheWalkAsked()
   return null
 }

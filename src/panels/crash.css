@@ -38,6 +38,7 @@
 .crash__text {
   margin: 0;
   font-size: var(--text-xl);
+  overflow-wrap: anywhere;
   line-height: var(--leading-body);
   color: var(--ink-700);
 }

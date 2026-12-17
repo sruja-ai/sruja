@@ -150,28 +150,27 @@ async function launchBrowser() {
 const { browser, putDown } = await launchBrowser()
 
 try {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-  const page = await context.newPage()
-  await page.addInitScript(([key, tipsKey, saved]) => {
-    localStorage.setItem(key, saved)
-    localStorage.setItem(tipsKey, 'put away')
-  }, [...KEYS, SEED])
-  const wrongBefore = await arrived(page, url)
-  // The boot's own first save — the sizes the canvas measured — is left behind: the ask goes up
-  // once the page stands still, so the crash that follows is the drawn block's and nothing else's.
-  await page.waitForTimeout(700)
-
-  // The ask goes up first, then one more block is drawn: the drawing of it throws, before the
-  // 400 ms save can carry the edit, so the edit is unsaved when the page goes wrong. The click's
-  // own going away is the crash — the panel it stood in goes with the page — so the click is not
-  // waited for.
-  await page.evaluate(() => {
-    window.srujaSmokeCrash = true
+  // Seed once. A reload must read the storage left by the crashed app.
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    storageState: {
+      cookies: [],
+      origins: [{ origin: new URL(url).origin, localStorage: [
+        { name: KEYS[0], value: SEED },
+        { name: KEYS[1], value: 'put away' },
+      ] }],
+    },
   })
+  const page = await context.newPage()
+  const wrongBefore = await arrived(page, url)
+  await page.evaluate((target) => {
+    window.srujaSmokeCrash = target
+  }, ORDERS_BLOCKS + 1)
   try {
     await addBlock(page, 'Database')
-  } catch {
-    // The page went wrong under the click, as the walk asked.
+  } catch (error) {
+    // WebKit can detach the button while Playwright is still completing the click.
+    if (!(await page.locator('.crash').isVisible())) throw error
   }
 
   // The net stands in the place of everything else, and says what is still here.
@@ -179,6 +178,8 @@ try {
   assert.equal(await page.getByRole('button', { name: 'Download it' }).count(), 1, 'the net did not offer the download')
   assert.equal(await page.getByRole('button', { name: 'Reload' }).count(), 1, 'the net did not offer the reload')
   assert.equal(await blocksOn(page), 0, 'the net left what went wrong standing under it')
+  // Give any outstanding debounce a chance to write before checking persistence.
+  await page.waitForTimeout(550)
   const keptNow = await keptOf(page)
   assert.equal(keptNow?.diagrams.find((diagram) => diagram.id === 'd1')?.model.nodes.length, ORDERS_BLOCKS, 'the crash took what was kept with it, or saved the unsaved edit on its way down')
   console.log(`${LABEL}: the page went wrong with an unsaved edit, and the net stood in its place, saying what is still here.`)
@@ -198,11 +199,16 @@ try {
   console.log(`${LABEL}: the download carried the drawing as it stood on screen, unsaved edit included.`)
 
   // The reload is the other way: the page starts again on what was kept, and nothing is corrupted.
-  await page.reload({ waitUntil: 'load' })
+  await Promise.all([
+    page.waitForEvent('load', { timeout: 10_000 }),
+    page.getByRole('button', { name: 'Reload' }).click(),
+  ])
   await page.locator('.topbar').waitFor()
+  await page.locator('.react-flow__node').nth(ORDERS_BLOCKS - 1).waitFor()
   assert.equal(await nameOn(page), 'Orders', 'the page did not start again on what was kept')
   assert.equal(await blocksOn(page), ORDERS_BLOCKS, 'the page did not come back to what was kept')
-  assert.equal((await keptOf(page))?.diagrams.find((diagram) => diagram.id === 'd1')?.model.nodes.length, ORDERS_BLOCKS, 'what was kept did not stand after the reload')
+  const modelBefore = keptNow.diagrams.find((diagram) => diagram.id === 'd1').model
+  assert.deepEqual((await keptOf(page)).diagrams.find((diagram) => diagram.id === 'd1')?.model, modelBefore, 'reload changed the saved model')
   // A crash the net catches is the net's to say; nothing of it runs loose on the page, before or after.
   assert.equal(wrongBefore.length, 0, `the page went wrong of its own accord: ${wrongBefore.join(' | ')}`)
   console.log(`${LABEL}: the reload started the page again on what was kept, and nothing was corrupted.`)

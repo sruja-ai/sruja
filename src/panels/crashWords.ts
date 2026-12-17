@@ -1,3 +1,4 @@
-/** What the net under the page says: the drawing on screen, and the two ways past the crash. */
-export const crashWords = (name: string): string =>
-  `"${name}" is still on screen, exactly as you left it. Download it to keep a copy, or reload to start the page again.`
+export function crashWords(name: string | null): string {
+  if (name === null) return 'The page could not finish opening. Reload to try again.'
+  return `Download "${name}" to keep a copy of your latest edits. Reloading will discard any unsaved changes.`
+}

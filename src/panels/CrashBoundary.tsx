@@ -6,19 +6,14 @@ import { crashWords } from './crashWords.ts'
 import './crash.css'
 
 type CrashProps = { children: ReactNode }
-type CrashState = { error: Error | null }
+type CrashState = { crashed: boolean }
 
-/**
- * The one net under the whole page: a crash while the drawing is put on screen lands here, in the
- * place of everything else, instead of leaving a blank page over a diagram someone was working on.
- * The card offers the two ways past it. The name and the drawing are read from the stores, which
- * live outside the page's tree, so the crash cannot take them — or the download they feed — with it.
- */
+/** The stores survive an App render error, so the fallback can export unsaved edits. */
 export class CrashBoundary extends Component<CrashProps, CrashState> {
-  override state: CrashState = { error: null }
+  override state: CrashState = { crashed: false }
 
-  static getDerivedStateFromError(error: Error): CrashState {
-    return { error }
+  static getDerivedStateFromError(_error: unknown): CrashState {
+    return { crashed: true }
   }
 
   override componentDidCatch(error: Error, info: ErrorInfo): void {
@@ -26,18 +21,19 @@ export class CrashBoundary extends Component<CrashProps, CrashState> {
   }
 
   override render(): ReactNode {
-    const { error } = this.state
-    if (error === null) return this.props.children
-    const name = useDiagrams.getState().name
+    if (!this.state.crashed) return this.props.children
+    const { id, name } = useDiagrams.getState()
     return (
       <div className="crash" role="alert">
         <div className="crash__card">
           <h2 className="crash__title">The page went wrong</h2>
-          <p className="crash__text">{crashWords(name)}</p>
+          <p className="crash__text">{crashWords(id ? name : null)}</p>
           <div className="crash__actions">
-            <button type="button" className="button" onClick={downloadOpenDiagram}>
-              Download it
-            </button>
+            {id && (
+              <button type="button" className="button" onClick={downloadOpenDiagram}>
+                Download it
+              </button>
+            )}
             <button type="button" className="button button--danger" onClick={() => window.location.reload()}>
               Reload
             </button>
