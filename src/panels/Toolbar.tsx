@@ -2,27 +2,20 @@ import { ArrowUp, ChevronDown, Eye, Link2, PanelRightClose, PanelRightOpen, Penc
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useDiagram } from '../state/store.ts'
 import { stepBackAny, stepForwardAny } from '../state/structural.ts'
-import { publishBundleOf, useDiagrams, useDiagramsKept, useSystemsKept } from '../state/diagrams.ts'
+import { useDiagrams, useDiagramsKept, useSystemsKept } from '../state/diagrams.ts'
 import { copyLinkToHere } from '../state/linkToHere.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
 import { stopsTo } from '../io/systems.ts'
-import { diffDesigns, publishedAside } from '../io/compare.ts'
-import type { PublishedEntry } from '../io/compare.ts'
 import { downloadDiagram } from '../io/importExport.ts'
-import { providerOf } from '../io/files/providers.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { listWatching, sharingOn } from '../io/share.ts'
-import { shareOf } from '../io/shareRecords.ts'
 import { originOf, ownedRecordOf } from '../state/teamLinks.ts'
-import { useTeamHead } from '../state/teamHead.ts'
-import { copyLinkLabel } from '../canvas/contextMenuItems.ts'
 import { useNarrowWindow, usePhoneWindow } from '../state/layout.ts'
-import { fileWriteCurrent } from '../state/diagramFiles.ts'
 import { playableOf, present } from '../state/playback.ts'
 import { useUi } from '../state/ui.ts'
 import { unseenCount } from './more.ts'
 import type { WhereItLivesAct } from './whereItLives.ts'
-import { whereItLives } from './whereItLives.ts'
+import { useWhereItLives } from './whereItLives.ts'
 import { openVersionAt } from './linkOpen.ts'
 import { SystemSwitcher } from './SystemSwitcher.tsx'
 import { usePopover } from './popover.ts'
@@ -265,112 +258,9 @@ function Crumbs() {
 function NameBlock() {
   const name = useDiagrams((state) => state.name)
   const level = useDiagram((state) => state.model.level)
-  const openId = useDiagrams((state) => state.id)
   const unseen = useUi((state) => state.unseenWatched)
-  const saved = useUi((state) => state.saved)
-  const linkedFile = useDiagrams((state) => state.file)
-  const model = useDiagram((state) => state.model)
-  // The copy-link wording is the one predicate's answer — the open diagram is served by a share
-  // (spec 19, N.2b) — worked out at each draw. The Share sheet is watched beside the diagram, so a
-  // link made in it is followed the moment the sheet closes.
-  const sheetOpen = useUi((state) => state.sharing)
-  const publishing = useUi((state) => state.publishing)
-  const settingsFor = useUi((state) => state.linkSettings)
   const chosen = useUi((state) => state.selected.nodes)
-  const { record, changed } = useMemo(() => {
-    // toShare reads the live model from the store. Sheet actions can change the stored link.
-    void sheetOpen
-    void publishing
-    void settingsFor
-    void model
-    const share = shareOf(openId)
-    return { record: share, changed: share ? { changed: share.of !== useDiagrams.getState().toShare().of } : null }
-  }, [openId, sheetOpen, publishing, settingsFor, model])
-  const label = useMemo(() => copyLinkLabel(record !== null), [record])
-
-  // Where the diagram lives: the file, the link, the team link and the save, as the app knows them.
-  const origin = useMemo(() => {
-    // originOf reads storage outside React. Refresh after edits and sheet actions.
-    void model
-    void sheetOpen
-    void publishing
-    void settingsFor
-    const from = originOf(openId)
-    if (from === null) return null
-    return { share: from.share, version: from.version, own: ownedRecordOf(from.share) !== null }
-  }, [openId, model, sheetOpen, publishing, settingsFor])
-  const head = useTeamHead((state) => state.head)
-  // How much of what is on screen has not gone out, said only where the link's own last publish can
-  // be read. Whether changes stand at all is the published bundle's own word: every drawing's name,
-  // its place and its content, compared whole as the link carries them — so a question put aside, a
-  // drawing checked, a level moved, a block shifted, anything the publish takes along, is a change
-  // however little the blocks and connections moved. The number is the detailed diff's to say where
-  // it can count it; where it cannot, the line stays vague rather than countless. Read again when a
-  // sheet that may publish has closed, so "the latest" follows a publish at once.
-  const changes = useMemo(() => {
-    void sheetOpen
-    void publishing
-    void settingsFor
-    if (origin === null || !origin.own) return undefined
-    const record = ownedRecordOf(origin.share)
-    if (record === null) return undefined
-    let bundle: { diagrams?: PublishedEntry[] }
-    try {
-      bundle = JSON.parse(record.diagramJson) as { diagrams?: PublishedEntry[] }
-    } catch {
-      return undefined
-    }
-    // The link ships the whole system, so the comparison is the whole system's — against exactly
-    // what a publish would carry now: the drawings this one opens beneath, selected, brought up to
-    // date and rebased as the publish selects them, the open one read live. What this browser keeps
-    // of other systems says nothing here.
-    const diagrams = Array.isArray(bundle.diagrams) ? bundle.diagrams : []
-    if (diagrams.length === 0) return undefined
-    const kept = publishBundleOf(openId, model)
-    const aside = publishedAside(diagrams, kept)
-    if (aside.same) return 0
-    let changes = 0
-    for (const one of diagrams) {
-      if (typeof one?.id !== 'string') {
-        changes += 1
-        continue
-      }
-      const live = kept.find((has) => has.id === one.id)
-      if (live === undefined || typeof one.model !== 'object' || one.model === null) continue
-      const diff = diffDesigns(one.model as Parameters<typeof diffDesigns>[0], live.model)
-      changes +=
-        diff.blocksAdded.length +
-        diff.blocksRemoved.length +
-        diff.blocksRenamed.length +
-        diff.blocksChanged.length +
-        diff.connectionsAdded.length +
-        diff.connectionsRemoved.length +
-        diff.connectionsChanged.length +
-        diff.diagramsBeneathAdded.length +
-        diff.commentsAdded.length +
-        diff.commentsRemoved.length +
-        diff.commentsChanged.length +
-        diff.flowsAdded.length +
-        diff.flowsRemoved.length +
-        diff.flowsChanged.length
-    }
-    return changes > 0 ? changes : undefined
-  }, [origin, openId, model, sheetOpen, publishing, settingsFor])
-  // The file, with whether the linked file was last confirmed written with what is on screen now:
-  // "Saved to" says a write, a link alone — or the browser's autosave — does not. Read again when a
-  // sheet that may save or link a file has closed.
-  const file = useMemo(() => {
-    void sheetOpen
-    void publishing
-    void settingsFor
-    if (linkedFile === null) return null
-    return {
-      name: linkedFile.name,
-      label: providerOf(linkedFile.provider)?.label ?? linkedFile.provider,
-      written: fileWriteCurrent(openId, model),
-    }
-  }, [linkedFile, openId, model, sheetOpen, publishing, settingsFor])
-  const said = whereItLives({ saved, file, share: changed, origin, head, changes })
+  const { said, label, origin, head } = useWhereItLives()
 
   // The click goes where the words point: every one to a place that already exists.
   const doAct = (act: WhereItLivesAct) => {

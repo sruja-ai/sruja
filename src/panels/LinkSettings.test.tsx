@@ -62,12 +62,13 @@ describe('the settings of one link', () => {
   })
 
   it('follows the sheets that may change what the line says', () => {
-    const [toolbar] = Object.values(import.meta.glob<string>('./Toolbar.tsx', { eager: true, query: '?raw', import: 'default' }))
+    // The line's inputs are gathered in the where-it-lives hook, which the bar reads it from.
+    const [line] = Object.values(import.meta.glob<string>('./whereItLives.ts', { eager: true, query: '?raw', import: 'default' }))
     const [versionbar] = Object.values(import.meta.glob<string>('./VersionBar.tsx', { eager: true, query: '?raw', import: 'default' }))
 
     // The line under the name reads the links book again when Publish, the settings or the Library
     // have closed — each of them may have moved what it says.
-    expect(toolbar).toMatch(/void publishing[\s\S]{0,80}void settingsFor/)
+    expect(line).toMatch(/void publishing[\s\S]{0,80}void settingsFor/)
     expect(versionbar).toMatch(/linkSettings/)
   })
 })

@@ -12,6 +12,7 @@ import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { model, node } from '../testing/fixtures.ts'
 import { nameButtonLabel } from './nameButtonLabel.ts'
+import { whereItLives } from './whereItLives.ts'
 import { Library } from './Library.tsx'
 
 vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import('@xyflow/react')>()), useReactFlow: () => ({}) }))
@@ -242,6 +243,21 @@ describe('the Library', () => {
     expect(nameButtonLabel('Orders system', 2)).toBe('Library — Orders system — 2 watched links with news')
     expect(nameButtonLabel('Orders system', 1)).toBe('Library — Orders system — 1 watched link with news')
     expect(renderToStaticMarkup(<Library />)).not.toContain('topbar__level')
+  })
+
+  // A shared link lands on a view-only page, and under 600 wide the bar hides the line that says
+  // where the diagram lives. The Library is the one place such a visit is sent to (the diagram
+  // button always shows), so it carries the sentence — plain words, no button of its own: its own
+  // action would open the Library it stands in.
+  it('says where the diagram lives under On this device while only looking, and not while editing', () => {
+    // The state kept here is a plain diagram: no file, no share, no team link — the line's bare words.
+    const said = whereItLives({ saved: useUi.getState().saved, file: null, share: null, origin: null, head: null })
+
+    useUi.setState({ viewOnly: true })
+    expect(renderToStaticMarkup(<Library />)).toContain(`<p class="library__where">${said.words}</p>`)
+
+    useUi.setState({ viewOnly: false })
+    expect(renderToStaticMarkup(<Library />)).not.toContain('library__where')
   })
 })
 

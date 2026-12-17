@@ -119,22 +119,23 @@ describe('the copy-link wording', () => {
   // The two places that offer the item — the block's menu and, under the breadcrumb's last name, the
   // top bar — must grow the wording from the one predicate, or they will drift (source-read pin).
   it('is one wording, taken from the one predicate, in both places that offer the item', () => {
-    const sources = import.meta.glob<string>(['./contextMenuItems.ts', './ContextMenu.tsx', '../panels/Toolbar.tsx'], {
+    const sources = import.meta.glob<string>(['./contextMenuItems.ts', './ContextMenu.tsx', '../panels/whereItLives.ts'], {
       eager: true,
       query: '?raw',
       import: 'default',
     })
     const items = sources['./contextMenuItems.ts']!
     const menu = sources['./ContextMenu.tsx']!
-    const bar = sources['../panels/Toolbar.tsx']!
+    const line = sources['../panels/whereItLives.ts']!
 
     // The menu data builds the label with the one wording function, from the fact it is handed.
     expect(items).toMatch(/label: copyLinkLabel\(selection\.shared\), action: 'copy-link' \}/)
     // The menu's fact is the share predicate the copy-link handler itself reads.
     expect(menu).toMatch(/shared: shareOf\(useDiagrams\.getState\(\)\.id\) !== null/)
     // The breadcrumb derives its label from the same call on the same fact.
-    // The bar reads the share where it stands, and names the item from that one fact.
-    expect(bar).toMatch(/const share = shareOf\(openId\)/)
-    expect(bar).toMatch(/copyLinkLabel\(record !== null\)/)
+    // The bar's line reads the share where it stands, and names the item from that one fact —
+    // worked out in the where-it-lives hook, which the bar reads it from.
+    expect(line).toMatch(/const share = shareOf\(openId\)/)
+    expect(line).toMatch(/copyLinkLabel\(record !== null\)/)
   })
 })

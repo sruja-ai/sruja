@@ -4,7 +4,7 @@ import type { StorageLike } from '../io/storage.ts'
 import { edge, model, node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
 import type { Flow, Step } from '../model/types.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
-import { enterDiagram, goToStep, leaveDiagram, openFromMarker, openSearchHit, openSelected, peekSelected, present, recordBackUp, recordBlock, recordDraftStep, stageOf, stageWhileAway, stepPresentation, stopPresenting, stopRecording } from './playback.ts'
+import { enterDiagram, goToStep, leaveDiagram, openFromMarker, openSearchHit, openSelected, peekSelected, present, presentFromLink, recordBackUp, recordBlock, recordDraftStep, stageOf, stageWhileAway, stepPresentation, stopPresenting, stopRecording } from './playback.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
 
@@ -548,6 +548,40 @@ describe('the scenario open in the Flows tab', () => {
   })
 })
 
+/**
+ * A page for a talk to run in, with the focus kept the way a browser keeps it: on the body — an
+ * element itself, as the body is — until something takes it, and a control that has left the page
+ * cannot take it back. The tests run with no page, so each talk test stands one up.
+ */
+function aPage() {
+  class PageElement {
+    isConnected = true
+    focusCount = 0
+    focus(): void {
+      // A control out of the page cannot take the focus: the keys stay where they lie.
+      if (!this.isConnected) return
+      this.focusCount += 1
+      page.activeElement = this
+    }
+    blur(): void {
+      page.activeElement = page.body
+    }
+  }
+  const body = new PageElement()
+  const opener = new PageElement()
+  const drawing = new PageElement()
+  const page = {
+    documentElement: {},
+    fullscreenElement: undefined,
+    body,
+    activeElement: body as unknown,
+    querySelector: (selector: string) => (selector === '.app__canvas' ? drawing : null),
+  }
+  vi.stubGlobal('HTMLElement', PageElement)
+  vi.stubGlobal('document', page)
+  return { page, body, opener, drawing }
+}
+
 describe('a talk and the drawing it came from', () => {
   // Drawing, reviewing and presenting are separate concerns over one drawing (the diagramming review, P1.1):
   // a talk takes the screen, not the work — what was picked and what was open is there when it is over.
@@ -567,6 +601,61 @@ describe('a talk and the drawing it came from', () => {
     expect(useUi.getState().selected).toEqual({ nodes: ['svc1'], edges: [] })
     expect([useUi.getState().tab, useUi.getState().panelOpen]).toEqual(['flows', true])
     vi.unstubAllGlobals()
+  })
+
+  it('puts focus back on the button that began the talk when it ends', async () => {
+    await useDiagram.getState().open(withFlow())
+    // The keyboard persona holds the talk to the standard the Library's dialog keeps: its opener
+    // has the focus back when it is over.
+    const { page, body, opener } = aPage()
+    opener.focus()
+    expect(page.activeElement === opener).toBe(true)
+
+    present()
+    // The blur stands where a talk leaves the keys — off the control that began it. It is what
+    // makes the last assertion falsifiable: with the keys still on the opener, an unfixed page
+    // would pass it too.
+    opener.blur()
+    expect(page.activeElement === body).toBe(true)
+
+    stopPresenting()
+    // The comparisons are by identity, with the words beside them: the stand-ins are HTMLElements
+    // to the code under test, and the assertion printer would read them as markup.
+    expect(page.activeElement === opener, 'the talk is over, and the control that began it has the focus back').toBe(true)
+  })
+
+  it('hands the keys to the drawing when the control that began the talk is gone from the page', async () => {
+    await useDiagram.getState().open(withFlow())
+    // The bar and the panels stand down while a talk is on, so the control that began it is
+    // usually out of the page by the time it ends — and a control out of the page cannot take the
+    // focus, so the keys would be left on the body. The drawing is the surface a talk leaves
+    // standing, so it takes the keys, the way it takes them when the quick-add box is put away.
+    const { page, opener, drawing } = aPage()
+    opener.focus()
+    expect(page.activeElement === opener).toBe(true)
+
+    present()
+    // The screen taken, the bar goes with it: the control that began the talk is no longer in the page.
+    opener.isConnected = false
+    opener.blur()
+
+    stopPresenting()
+    expect(page.activeElement === drawing, 'the opener is gone from the page, and the drawing has the keys').toBe(true)
+  })
+
+  it('a talk begun by a link takes no opener: ending it leaves the keys where they lie', async () => {
+    await useDiagram.getState().open(withFlow())
+    // Page load finds the keys on the body — an element, as in a browser — and nothing was pressed
+    // to come back to. Had the talk taken the body for its opener, ending it would focus the body
+    // over again; the count says nothing on the page was given the keys a second time.
+    const { page, body } = aPage()
+    expect(page.activeElement === body).toBe(true)
+
+    presentFromLink()
+    stopPresenting()
+
+    expect(page.activeElement === body, 'the keys are where the page loaded them').toBe(true)
+    expect(body.focusCount, 'nothing on the page was given the focus again').toBe(0)
   })
 
   it('counts the questions while the review is put away', async () => {

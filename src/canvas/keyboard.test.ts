@@ -128,4 +128,18 @@ describe('what a key does on the canvas', () => {
     )
     expect(keys).toMatch(/if \(key === ' ' && !event\.repeat && !isControl\(event\.target\) && ui\.morePage === null && !aSheetIsOpen\(\)\) \{\s*if \(peekSelected\(\)\) event\.preventDefault\(\)/)
   })
+
+  // The box is opened by a key, so the person closing it is usually on the keyboard too (issue #139):
+  // the input is unmounted on close, and left alone the focus falls to the body — the next key is
+  // read all the same (the canvas keys listen to the document), but nothing says where they went.
+  // The drawing takes the focus back, the way beginning a new system gives it to the canvas. Read
+  // from the source, as the wiring-only facts are: these tests have no page to close a box in.
+  it('the quick-add box is put away into the drawing: the canvas has the focus when it closes, not the body', () => {
+    const [quickAdd] = Object.values(import.meta.glob<string>('./QuickAdd.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    expect(quickAdd).toMatch(/const close = \(\) => \{[\s\S]{0,460}?\.app__canvas'\)\?\.focus\(\)[\s\S]{0,160}setQuickAdd\(null\)/)
+    // The add itself goes out through the same door: an exit that skips close() would leave the
+    // keys on the body again.
+    expect(quickAdd).toMatch(/const choose[\s\S]{0,700}?return close\(\)/)
+  })
 })

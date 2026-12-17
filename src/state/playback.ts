@@ -178,6 +178,18 @@ export function fillScreen(): void {
   if (asked) void asked.catch(() => undefined)
 }
 
+/** The control a talk was begun from: where the keyboard goes back when the talk ends. */
+let presentingOpener: HTMLElement | null = null
+
+/**
+ * Remembers the control that asked for the talk, where there is a page to ask (a test, or the
+ * server drawing a page, has none) and the page has given it the focus.
+ */
+function takeOpener(): void {
+  if (typeof document === 'undefined' || typeof HTMLElement === 'undefined') return
+  if (document.activeElement instanceof HTMLElement) presentingOpener = document.activeElement
+}
+
 /**
  * Starts presenting at the first step of a flow. The page asks to fill the screen; when that is
  * not allowed, the presentation still runs in the window, and its bar has the way to the screen.
@@ -187,6 +199,7 @@ export function present(flowId?: string): void {
   const flow = flowToTalk(model, flowId)
   if (!flow || stepsOf(model, flow).length === 0) return
 
+  takeOpener()
   startTalk(flow)
   fillScreen()
 }
@@ -210,7 +223,10 @@ export function presentFromLink(): void {
 /** Carries on presenting another flow, from its first step. The view is left where it is, so the difference shows. */
 export function presentFlow(flowId: string): void {
   const { presenting, setPresenting } = useUi.getState()
-  if (presenting) setPresenting({ flowId, index: 0, away: null })
+  if (presenting) {
+    takeOpener()
+    setPresenting({ flowId, index: 0, away: null })
+  }
 }
 
 /** Leaves the presentation, and the full screen if the page is filling it. The diagram on screen stays, with the way back above it. */
@@ -218,6 +234,18 @@ export function stopPresenting(): void {
   const ui = useUi.getState()
   if (!ui.presenting) return
   ui.setPresenting(null)
+  const opener = presentingOpener
+  presentingOpener = null
+  // The keyboard goes back to the control the talk began from, as a sheet's Escape returns it to
+  // its opener. That control usually stands on the bar or a panel, which the page takes away while
+  // the talk is on — and a control out of the page cannot take the focus — so the drawing stands
+  // in: the one surface a talk leaves in place, and the one the keys are handed to when a box on
+  // the canvas is put away. Where no control was taken (a talk begun by a link on page load)
+  // nothing is moved.
+  if (opener !== null) {
+    if (opener.isConnected) opener.focus()
+    else if (typeof document !== 'undefined') document.querySelector<HTMLElement>('.app__canvas')?.focus()
+  }
   if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
 }
 
