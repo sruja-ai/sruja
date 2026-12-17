@@ -45,6 +45,7 @@ import { resolvedTheme, systemPrefersDark } from './state/theme.ts'
 import { useUi } from './state/ui.ts'
 import type { Theme } from './state/ui.ts'
 import { throwOnSmokeEdit } from './testing/smokeCrash.ts'
+import { DialogProbe } from './testing/DialogProbe.tsx'
 import { useShallow } from 'zustand/react/shallow'
 import './styles/tokens.css'
 import './styles/base.css'
@@ -142,6 +143,7 @@ export function App() {
   useSaving(ready, model, viewport, prefs)
   const fileOver = useFileDrop()
   if (import.meta.env.VITE_SMOKE_CRASH === '1') throwOnSmokeEdit(model.nodes.length)
+  const dialogProbe = import.meta.env.VITE_SMOKE_DIALOG === '1'
 
   if (!ready) {
     return (
@@ -182,6 +184,7 @@ export function App() {
         )}
         {presenting && <PresentBar />}
         <Shortcuts />
+        {dialogProbe && <DialogProbe />}
         {!presenting && <ExportDialog />}
         {!presenting && <CompareDialog />}
         {!presenting && <MigrationReportSheet />}

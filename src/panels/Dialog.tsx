@@ -2,6 +2,7 @@ import { X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
 import { IconButton } from './IconButton.tsx'
+import { tabbablesIn, whereTabGoes } from './focusTrap.ts'
 
 type DialogProps = {
   title: string
@@ -13,11 +14,13 @@ type DialogProps = {
 
 /**
  * A card over a dimmed page, for a choice with a few options. It takes the focus until it is
- * closed, so keys pressed in it are not taken as shortcuts for the canvas: Tab goes round its
- * controls and no further, and Escape, or a press outside it, closes it. The control marked
- * `data-first` is focused to begin with; with none, the card itself is. When the keys close it and
- * nothing else has the focus, the focus goes back to where it was before the card took it; when a
- * press closes it, the focus stays where the press put it.
+ * closed, so keys pressed in it are not taken as shortcuts for the canvas: Tab goes round what the
+ * keys can reach and no further — what is held disabled, marked out of the order, inert or not on
+ * show is no stop at all — and Escape, or a press outside it, closes it. The control marked
+ * `data-first` is focused to begin with; with none, the card itself is, and the Tab answers to it
+ * there as anywhere. When the keys close it and nothing else has the focus, the focus goes back to
+ * where it was before the card took it; when a press closes it, the focus stays where the press put
+ * it.
  */
 export function Dialog({ title, onClose, children, wide = false }: DialogProps) {
   const card = useRef<HTMLDivElement>(null)
@@ -63,9 +66,12 @@ export function Dialog({ title, onClose, children, wide = false }: DialogProps) 
       document.removeEventListener('pointerdown', onAnyPointerDown, true)
       document.removeEventListener('keydown', onAnyKeyDown, true)
       // Given back only where nothing else has the focus: a press outside the card put it where it was pressed, and
-      // what had it may be gone with the choice the card was about.
+      // what had it may be gone with the choice the card was about. Where the card went, the focus
+      // goes too — nothing holds it then, whatever an engine calls that: no page, the page itself,
+      // or what was taken away.
       const focused = document.activeElement
-      const nowhere = focused === document.body || (focused instanceof HTMLElement && !focused.isConnected)
+      const nowhere =
+        focused === null || focused === document.body || focused === document.documentElement || (focused instanceof HTMLElement && !focused.isConnected)
       const back = before.current
       if (closedWithTheKeys && back?.isConnected && (nowhere || element?.contains(focused))) back.focus()
     }
@@ -80,16 +86,11 @@ export function Dialog({ title, onClose, children, wide = false }: DialogProps) 
       return
     }
     if (event.key !== 'Tab') return
-    const controls = Array.from(card.current?.querySelectorAll<HTMLElement>('button, select, input, [tabindex]:not([tabindex="-1"])') ?? [])
-    const first = controls[0]
-    const last = controls.at(-1)
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault()
-      last?.focus()
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault()
-      first?.focus()
-    }
+    // The keys go round the card and no further: the next stop is chosen here, and the browser's own
+    // going is always held back — where the card holds no stop at all, the focus stays where it is.
+    const target = whereTabGoes(tabbablesIn(card.current), event.shiftKey, document.activeElement)
+    event.preventDefault()
+    target?.focus()
   }
 
   return (
