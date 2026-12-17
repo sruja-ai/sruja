@@ -2,23 +2,16 @@ import { X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
 import { IconButton } from './IconButton.tsx'
+import { tabbablesIn, whereTabGoes } from './focusTrap.ts'
 
 type DialogProps = {
   title: string
   onClose: () => void
   children: ReactNode
-  /** A wider card, for a choice with a preview beside it. */
   wide?: boolean
 }
 
-/**
- * A card over a dimmed page, for a choice with a few options. It takes the focus until it is
- * closed, so keys pressed in it are not taken as shortcuts for the canvas: Tab goes round its
- * controls and no further, and Escape, or a press outside it, closes it. The control marked
- * `data-first` is focused to begin with; with none, the card itself is. When the keys close it and
- * nothing else has the focus, the focus goes back to where it was before the card took it; when a
- * press closes it, the focus stays where the press put it.
- */
+/** Trap Tab inside the card and restore the opener when the keyboard closes it. */
 export function Dialog({ title, onClose, children, wide = false }: DialogProps) {
   const card = useRef<HTMLDivElement>(null)
   // The effect that uses it is set up once, so it reads the latest through here.
@@ -35,9 +28,9 @@ export function Dialog({ title, onClose, children, wide = false }: DialogProps) 
     if (before.current === undefined) before.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     // Read here: by the time the card is gone, the ref of it has been cleared.
     const element = card.current
-    const first = card.current?.querySelector<HTMLElement>('[data-first]')
-    if (first) first.focus()
-    else card.current?.focus()
+    const first = element?.querySelector<HTMLElement>('[data-first]')
+    first?.focus()
+    if (!first || document.activeElement !== first) element?.focus()
 
     // A press anywhere else puts the dialog away — except a press inside another dialog, which is
     // that dialog's own: the report of the migration stays open while its chooser is being used.
@@ -63,15 +56,18 @@ export function Dialog({ title, onClose, children, wide = false }: DialogProps) 
       document.removeEventListener('pointerdown', onAnyPointerDown, true)
       document.removeEventListener('keydown', onAnyKeyDown, true)
       // Given back only where nothing else has the focus: a press outside the card put it where it was pressed, and
-      // what had it may be gone with the choice the card was about.
+      // what had it may be gone with the choice the card was about. Where the card went, the focus
+      // goes too — nothing holds it then, whatever an engine calls that: no page, the page itself,
+      // or what was taken away.
       const focused = document.activeElement
-      const nowhere = focused === document.body || (focused instanceof HTMLElement && !focused.isConnected)
+      const nowhere =
+        focused === null || focused === document.body || focused === document.documentElement || (focused instanceof HTMLElement && !focused.isConnected)
       const back = before.current
       if (closedWithTheKeys && back?.isConnected && (nowhere || element?.contains(focused))) back.focus()
     }
   }, [])
 
-  const onKeyDown = (event: ReactKeyboardEvent) => {
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     event.stopPropagation()
     // The canvas leaves Escape alone while a dialog is open, so the dialog closes itself.
     if (event.key === 'Escape') {
@@ -80,16 +76,11 @@ export function Dialog({ title, onClose, children, wide = false }: DialogProps) 
       return
     }
     if (event.key !== 'Tab') return
-    const controls = Array.from(card.current?.querySelectorAll<HTMLElement>('button, select, input, [tabindex]:not([tabindex="-1"])') ?? [])
-    const first = controls[0]
-    const last = controls.at(-1)
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault()
-      last?.focus()
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault()
-      first?.focus()
-    }
+    const element = event.currentTarget
+    const stops = tabbablesIn(element, event.shiftKey)
+    const target = whereTabGoes(stops, event.shiftKey, document.activeElement) ?? element
+    event.preventDefault()
+    target.focus()
   }
 
   return (
