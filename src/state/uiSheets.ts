@@ -1,0 +1,172 @@
+import type { StateCreator } from 'zustand'
+import type { MigrationReport } from '../io/migrate.ts'
+import type { Policy } from '../io/policy.ts'
+import type { UiState } from './ui.ts'
+
+/*
+ * The sheets, dialogs and choosers: whether each stands over the page, and the little state some of
+ * them hold while they are open — the comparison's tab, the choosing of a new place, the migration's
+ * report, the policies a check runs against, the asking about a removal. Opening the system search
+ * yields to a talk, so the slice reads the presentation slice.
+ */
+
+/** A page of the sheet under the top bar's More button: its rows, the challenges, or every shortcut. */
+export type MorePage = 'main' | 'challenges' | 'shortcuts'
+
+/** A diagram being started from a block, or blocks being moved to one, waiting for a name. */
+export type DetailRequest = { kind: 'move'; blocks: string[] }
+
+/** The deletion the dialog asks about: blocks with their insides, one diagram with what is beneath it, or a whole system. */
+export type DeleteRequest =
+  | { kind: 'blocks'; blocks: { id: string; name: string }[]; edges: string[]; withContents?: boolean; diagrams: number }
+  | { kind: 'diagram'; diagramId: string; name: string; diagrams: number }
+  | { kind: 'system'; systemId: string; name: string; diagrams: number }
+
+export type SheetsSlice = {
+  /** Whether the system search (`Ctrl/Cmd+K`) is open. */
+  searchOpen: boolean
+  /** The page the More sheet is on, under the top bar, or null when it is closed. The ? key opens it on the shortcuts. */
+  morePage: MorePage | null
+  /** Whether the sheet for exporting the diagram is open. */
+  exporting: boolean
+  /** Whether the sheet for comparing the open design with another (or deployed file) is open. */
+  comparing: boolean
+  /** Which tab CompareDialog opens on. */
+  compareMode: 'diagrams' | 'deployed'
+  /** Whether the sheet for tidying the drawing is open. */
+  tidying: boolean
+  /** Whether the sheet for describing a system in words is open. */
+  describing: boolean
+  /** The diagram the visitor is choosing a new place for, by its id. Nothing when no such choosing is on. */
+  movingInto: { childId: string } | null
+  /** The system the open choosing has picked, by its id. Nothing until a system is picked, and nothing again when another choosing begins. */
+  movingIntoPicked: string | null
+  /** The report a migration left to be shown once, with the moment it happened. Nothing once it is shown and dismissed. */
+  migrationReport: { at: number; report: MigrationReport } | null
+  /** Whether the sheet for the block types the drawing defines is open. */
+  customBlocks: boolean
+  /** Whether the sheet that shows a scenario as a sequence is open, for the flow open in the Flows tab. */
+  sequencing: boolean
+  /** Whether the sheet that checks the drawing against policies is open. */
+  checking: boolean
+  /** The ids of the policies chosen in that sheet: the standard ones, and any imported here. */
+  checkedPolicies: readonly string[]
+  /** Policies read from a file or an address in this visit, kept until the page is left. */
+  importedPolicies: readonly Policy[]
+  /** Why a check of a policy is not for this drawing, by "policyId:ruleId". Left out while nothing is said. */
+  policyAside: Record<string, string>
+  /** Whether the sheet for sharing the diagram by a link is open. */
+  sharing: boolean
+  /** Whether the Library — the one list of every diagram — is open. It is opened from the name on the bar. */
+  library: boolean
+  /** How many watched links have something not seen yet: said on the name button, and cleared by the seen rules. */
+  unseenWatched: number
+  /** Whether the sheet that saves the diagram to Google Drive is open. */
+  driveSaving: boolean
+  /** Whether the sheet that publishes the next version of the diagram's team link is open. */
+  publishing: boolean
+  /** The link whose settings are open, with what the sheet needs of it, or null when none is. */
+  linkSettings: { id: string; mode: 'team' | 'link'; title: string; expiresAt: string } | null
+  /** Groups about to be removed that have blocks inside them. They wait here until the person says whether those blocks go too. */
+  removing: { nodes: string[]; edges: string[] } | null
+  /** The deletion waiting to be asked about: the dialog reads it and answers to the store. */
+  deleting: DeleteRequest | null
+  /** This tab has fallen behind another tab's save of the diagram on screen: the card reads it, and stays until it is answered. */
+  staleTab: { name: string; deleted: boolean } | null
+  /** A diagram about to be started from a block, or blocks about to be moved to one, while it is asked what to call it. */
+  detail: DetailRequest | null
+
+  /** Opens or closes the system search (`Ctrl/Cmd+K`). */
+  setSearchOpen: (open: boolean) => void
+  setMorePage: (page: MorePage | null) => void
+  setExporting: (open: boolean) => void
+  setComparing: (open: boolean, mode?: 'diagrams' | 'deployed') => void
+  setTidying: (open: boolean) => void
+  setDescribing: (open: boolean) => void
+  /** Opens and shuts the choosing of a new place for a diagram. */
+  setMovingInto: (movingInto: { childId: string } | null) => void
+  setMigrationReport: (report: { at: number; report: MigrationReport } | null) => void
+  setCustomBlocks: (open: boolean) => void
+  setSequencing: (open: boolean) => void
+  setChecking: (open: boolean) => void
+  /** Chooses a policy to check the drawing against, or leaves it out. Its findings follow. */
+  setCheckedPolicies: (ids: readonly string[]) => void
+  /** Adds policies read from a file or an address, already chosen. */
+  setImportedPolicies: (policies: readonly Policy[]) => void
+  /** Says why a check is not for this drawing. No reason given: it is not put aside. */
+  setPolicyAside: (key: string, reason: string) => void
+  setSharing: (open: boolean) => void
+  /** Opens or closes the Library. */
+  setLibrary: (open: boolean) => void
+  /** Says how many watched links have something not seen. */
+  setUnseenWatched: (count: number) => void
+  setDriveSaving: (open: boolean) => void
+  setPublishing: (open: boolean) => void
+  setLinkSettings: (row: { id: string; mode: 'team' | 'link'; title: string; expiresAt: string } | null) => void
+  setRemoving: (request: { nodes: string[]; edges: string[] } | null) => void
+  setDeleting: (request: DeleteRequest | null) => void
+  setStaleTab: (staleTab: { name: string; deleted: boolean } | null) => void
+  setDetail: (request: DetailRequest | null) => void
+}
+
+export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (set) => ({
+  searchOpen: false,
+  morePage: null,
+  exporting: false,
+  comparing: false,
+  compareMode: 'diagrams',
+  tidying: false,
+  describing: false,
+  movingInto: null,
+  movingIntoPicked: null,
+  migrationReport: null,
+  customBlocks: false,
+  sequencing: false,
+  checking: false,
+  checkedPolicies: [],
+  importedPolicies: [],
+  policyAside: {},
+  sharing: false,
+  library: false,
+  unseenWatched: 0,
+  driveSaving: false,
+  publishing: false,
+  linkSettings: null,
+  removing: null,
+  deleting: null,
+  staleTab: null,
+  detail: null,
+
+  setSearchOpen: (searchOpen) => set((state) => ({ searchOpen: state.presenting ? false : searchOpen })),
+  setMorePage: (morePage) => set({ morePage }),
+  setExporting: (exporting) => set({ exporting }),
+  setComparing: (comparing, mode) => set((state) => ({ comparing, compareMode: mode ?? (comparing ? state.compareMode : 'diagrams') })),
+  setTidying: (tidying) => set({ tidying }),
+  setDescribing: (describing) => set({ describing }),
+  // A new choosing begins with no system picked: the one the choosing before it had picked says
+  // nothing of this one.
+  setMovingInto: (movingInto) => set({ movingInto, movingIntoPicked: null }),
+  setMigrationReport: (migrationReport) => set({ migrationReport }),
+  setCustomBlocks: (customBlocks) => set({ customBlocks }),
+  setSequencing: (sequencing) => set({ sequencing }),
+  setChecking: (checking) => set({ checking }),
+  setCheckedPolicies: (checkedPolicies) => set({ checkedPolicies: [...checkedPolicies] }),
+  setImportedPolicies: (importedPolicies) => set({ importedPolicies: [...importedPolicies] }),
+  setPolicyAside: (key, reason) =>
+    set((state) => {
+      const aside = { ...state.policyAside }
+      if (reason.trim() === '') delete aside[key]
+      else aside[key] = reason.trim()
+      return { policyAside: aside }
+    }),
+  setSharing: (sharing) => set({ sharing }),
+  setLibrary: (library) => set({ library }),
+  setUnseenWatched: (unseenWatched) => set({ unseenWatched }),
+  setDriveSaving: (driveSaving) => set({ driveSaving }),
+  setPublishing: (publishing) => set({ publishing }),
+  setLinkSettings: (linkSettings) => set({ linkSettings }),
+  setRemoving: (removing) => set({ removing }),
+  setDeleting: (deleting) => set({ deleting }),
+  setStaleTab: (staleTab) => set({ staleTab }),
+  setDetail: (detail) => set({ detail }),
+})
