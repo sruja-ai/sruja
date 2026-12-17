@@ -1,4 +1,4 @@
-import { aboutValueOf, resolveAbout } from '../model/about.ts'
+import { aboutValueOf, resolveAbout, safeHref } from '../model/about.ts'
 import type { Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { deltaBetween } from './reviewDelta.ts'
@@ -93,7 +93,9 @@ export function changeSummaryOf(before: Model, after: Model, packs: readonly Pac
     if (relevant.length > 0) {
       lines.push('', '### Decisions')
       for (const decision of relevant) {
-        lines.push(`- ${escape(decision.statement)}${decision.link !== undefined ? ` — ${decision.link}` : ''}`)
+        // A link leaves only when a browser could open it: whatever else the file says stays behind.
+        const href = safeHref(decision.link)
+        lines.push(`- ${escape(decision.statement)}${href !== null ? ` — ${href}` : ''}`)
       }
     }
   }

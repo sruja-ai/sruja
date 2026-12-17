@@ -130,14 +130,17 @@ export function deltaBetween(before: Model, after: Model, packs: readonly PackMa
     }),
   ]
 
-  // A change that only moves the owner is the ownership story; other retyped settings are property edits.
+  // A change that only moves the owner is the ownership story; every other retyped thing is a property edit.
   const ownership = ownershipOf(before, after, diff.blocksChanged)
   const propertyEdits = diff.blocksChanged
-    .filter((pair) => !sameOwnerStory(before, after, pair.before, pair.after) && !isRenamed(diff, pair.after.id))
+    .filter((pair) => !sameOwnerStory(pair.before, pair.after) && !isRenamed(diff, pair.after.id))
     .map((pair) => {
       const keys = new Set([...Object.keys(pair.before.props ?? {}), ...Object.keys(pair.after.props ?? {})].filter((key) => (pair.before.props ?? {})[key] !== (pair.after.props ?? {})[key]))
       if ((pair.before.notes ?? '') !== (pair.after.notes ?? '')) keys.add('notes')
       if (pair.before.layer !== pair.after.layer) keys.add('layer')
+      // An About link that moved is a change a reviewer acts on, even though no owner did.
+      const aboutKeys = new Set([...Object.keys(pair.before.about ?? {}), ...Object.keys(pair.after.about ?? {})] as (keyof NonNullable<ModelNode['about']>)[])
+      for (const key of aboutKeys) if ((pair.before.about ?? {})[key] !== (pair.after.about ?? {})[key] && key !== 'owner') keys.add(key)
       const words = [...keys]
       if (words.length === 0) return `${pair.after.name} was edited`
       return `${pair.after.name}: ${words.join(', ')} changed`
@@ -147,7 +150,8 @@ export function deltaBetween(before: Model, after: Model, packs: readonly PackMa
   const askedAfter = new Set(mergeFindings(runRules(after, packs)).map(questionKey))
   const questionOf = (modelLike: Model, key: string): string => {
     const found = mergeFindings(runRules(modelLike, packs)).find((question) => questionKey(question) === key)
-    return found?.question ?? key
+    // The key carries what the file named its blocks: said as data, never as Markdown.
+    return found?.question ?? key.replace(/([\\`*_[\]<>#|])/g, '\\$1')
   }
   const questions = {
     new: [...askedAfter].filter((key) => !askedBefore.has(key)).map((key) => questionOf(after, key)),
@@ -229,15 +233,17 @@ function ownershipOf(before: Model, after: Model, changed: { before: ModelNode; 
   return lines
 }
 
-/** Whether this changed block's story is its owner alone, so it is said once in the ownership words. */
-function sameOwnerStory(before: Model, after: Model, one: ModelNode, other: ModelNode): boolean {
-  const keys = new Set([...Object.keys(one.props ?? {}), ...Object.keys(other.props ?? {})].filter((key) => (one.props ?? {})[key] !== (other.props ?? {})[key]))
+/** Whether this changed block's story is its owner alone, so it is said once in the ownership words.
+    Any other About field — a docs or dashboard link — is a change of its own (the whole-branch review
+    caught them vanishing into the ownership story and never being said). */
+function sameOwnerStory(one: ModelNode, other: ModelNode): boolean {
+  const propsMoved = [...Object.keys(one.props ?? {}), ...Object.keys(other.props ?? {})].some((key) => (one.props ?? {})[key] !== (other.props ?? {})[key])
   const notesMoved = (one.notes ?? '') !== (other.notes ?? '')
   const layerMoved = one.layer !== other.layer
-  const aboutMoved = JSON.stringify(one.about ?? null) !== JSON.stringify(other.about ?? null)
-  void before
-  void after
-  return keys.size === 0 && !notesMoved && !layerMoved && aboutMoved
+  const ownerMoved = (one.about?.owner ?? '') !== (other.about?.owner ?? '')
+  const otherAboutMoved = (Object.keys(one.about ?? {}) as (keyof NonNullable<ModelNode['about']>)[]).some((key) => key !== 'owner' && (one.about ?? {})[key] !== (other.about ?? {})[key])
+    || (Object.keys(other.about ?? {}) as (keyof NonNullable<ModelNode['about']>)[]).some((key) => key !== 'owner' && (one.about ?? {})[key] !== (other.about ?? {})[key])
+  return !propsMoved && !notesMoved && !layerMoved && ownerMoved && !otherAboutMoved
 }
 
 function isRenamed(diff: ReturnType<typeof diffDesigns>, id: string): boolean {

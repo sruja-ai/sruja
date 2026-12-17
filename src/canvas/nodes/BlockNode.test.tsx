@@ -125,3 +125,17 @@ describe('the about card on a block', () => {
     expect(said).toContain('wiki.example.com/system')
   })
 })
+
+// The whole-branch review found the canvas crashing on a selector that computed a fresh object on
+// every read: React requires the value a store hands out to be the same object until the state moves.
+describe('the store reads of a block on the canvas', () => {
+  it('selects only what the state holds, and works the About card out beside the render', () => {
+    const [source] = Object.values(import.meta.glob<string>('./BlockNode.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    // No selector may compute: what is selected is a piece of the state, nothing else.
+    expect(source).not.toMatch(/useDiagram\(\(state\) =>[^)]*resolveAbout/)
+    expect(source).not.toMatch(/useDiagram\(\(state\) =>[^)]*plainAboutOf/)
+    // The card is worked out in the render, from the pieces, and only when they move.
+    expect(source).toMatch(/useMemo\(\(\) => plainAboutOf\(resolveAbout\(/)
+  })
+})

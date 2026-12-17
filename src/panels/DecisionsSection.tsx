@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { BookmarkPlus } from 'lucide-react'
 import { decisionsAbout } from '../model/decisions.ts'
 import type { Decision, DecisionInput } from '../model/decisions.ts'
@@ -14,7 +14,10 @@ import { FormSection, TextField, TextAreaField } from './fields.tsx'
 
 /** The decisions of one target — a block or connection id, or `diagram` for the drawing itself. */
 export function DecisionsSection({ target }: { target: string }) {
-  const decisions = useDiagram((state) => decisionsAbout(state.model, target))
+  // The store is asked only for the list it holds; the filter runs beside the render. A selector that
+  // filtered handed React a fresh array on every read, which never settles (the whole-branch review).
+  const stored = useDiagram((state) => state.model.decisions)
+  const decisions = useMemo(() => decisionsAbout({ decisions: stored } as Parameters<typeof decisionsAbout>[0], target), [stored, target])
   const [recording, setRecording] = useState(false)
   const [superseding, setSuperseding] = useState<string | null>(null)
   const [draft, setDraft] = useState<DecisionInput>({ statement: '' })

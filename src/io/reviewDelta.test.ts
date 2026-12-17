@@ -158,3 +158,25 @@ describe('marking as checked records the baseline (roadmap #173)', () => {
     expect(undone.checked).toBeUndefined()
   })
 })
+
+describe('about edits other than the owner (whole-branch review)', () => {
+  it('a docs or dashboard link changed since the review is said, not swallowed as the owner story', () => {
+    const m = reviewed()
+    const relinked = updateBlock(m, 'db1', { about: { docs: 'https://docs.example.com/orders' } })
+
+    const delta = deltaSince(m.reviewBaseline!.snapshot, relinked, [core])
+
+    expect(delta.propertyEdits.length).toBeGreaterThan(0)
+    expect(delta.propertyEdits.join(' ')).toContain('docs')
+  })
+
+  it('an owner-only change still reads as the ownership story, once', () => {
+    const m = reviewed()
+    const reowned = updateBlock(m, 'svc1', { about: { owner: 'Checkout team' } })
+
+    const delta = deltaSince(m.reviewBaseline!.snapshot, reowned, [core])
+
+    expect(delta.ownership.length).toBe(1)
+    expect(delta.propertyEdits).toEqual([])
+  })
+})

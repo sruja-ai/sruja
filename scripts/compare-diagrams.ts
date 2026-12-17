@@ -48,6 +48,15 @@ export async function compareDiagramFiles(baseText: string, headText: string): P
   return { ok: true, summary, newFindingKeys }
 }
 
+/** The report the command prints or writes: the summary, then the new findings as data — escaped, since a
+    block id comes from the file and travels through Markdown. */
+export function reportOf(result: { summary: string; newFindingKeys: string[] }, failed: readonly string[]): string {
+  const escape = (text: string): string => text.replace(/([\\`*_[\]<>#|])/g, '\\$1')
+  const said = result.newFindingKeys.length === 0 ? 'none' : result.newFindingKeys.map(escape).join(', ')
+  const named = failed.length > 0 ? `\n\nFindings the team named as blocking: ${failed.map(escape).join(', ')}.` : ''
+  return [result.summary, '', `New findings: ${said}.${named}`].join('\n')
+}
+
 /** The flags the command takes; anything else is named as not understood. */
 export function parseArgs(argv: readonly string[]): { base: string; head: string; failOn: string[]; output?: string } {
   let base: string | undefined
@@ -88,7 +97,7 @@ async function main(argv: readonly string[]): Promise<number> {
     return 2
   }
   const failed = args.failOn.filter((key) => result.newFindingKeys.includes(key))
-  const report = [result.summary, '', `New findings: ${result.newFindingKeys.length === 0 ? 'none' : result.newFindingKeys.join(', ')}.`].join('\n')
+  const report = reportOf(result, failed)
   if (args.output !== undefined) {
     await writeFile(args.output, report)
     console.log(`Wrote ${args.output}`)

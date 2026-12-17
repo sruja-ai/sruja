@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { model, node, edge } from '../src/testing/fixtures.ts'
-import { compareDiagramFiles, parseArgs } from './compare-diagrams.ts'
+import { compareDiagramFiles, parseArgs, reportOf } from './compare-diagrams.ts'
 
 const jsonOf = (value: unknown) => JSON.stringify(value)
 
@@ -56,5 +56,21 @@ describe('compare-diagrams (roadmap #177)', () => {
     const parsed = parseArgs(['--base', 'a.json', '--head', 'b.json', '--fail-on', 'core-db-no-backup:db1', '--output', 'summary.md'])
     expect(parsed).toEqual({ base: 'a.json', head: 'b.json', failOn: ['core-db-no-backup:db1'], output: 'summary.md' })
     expect(parseArgs(['--base', 'a.json', '--head', 'b.json']).failOn).toEqual([])
+  })
+})
+
+describe('the report the command prints (whole-branch review)', () => {
+  it('escapes the finding keys, so a block id from the file cannot inject Markdown', async () => {
+    const hostile = jsonOf(model([{ ...node('svc [x](javascript:alert(1))', 'service'), name: 'Odd' }, { ...node('db [y](#)', 'database'), name: 'Kept' }]))
+    const quiet = jsonOf(model([{ ...node('svc [x](javascript:alert(1))', 'service'), name: 'Odd' }]))
+
+    const result = await compareDiagramFiles(quiet, hostile)
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    // The keys travel as data; what is printed escapes them.
+    const printed = reportOf(result, [])
+    expect(printed).not.toContain('[y](#)')
+    expect(printed).toContain('\\[y\\]')
   })
 })

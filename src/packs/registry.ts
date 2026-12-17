@@ -37,11 +37,18 @@ export type Registry = {
  */
 /** The pack folders of the build, read once. Guarded so the same sources also run outside the browser — the comparison command (roadmap #177) imports them, and node has no `import.meta.glob`. */
 function bundledPackFolders(): readonly Bundled[] {
-  if (typeof import.meta.glob !== 'function') return []
-  return Object.entries(import.meta.glob<unknown>(['./*/manifest.ts', '!./core/manifest.ts'], { import: 'manifest' })).map(([path, load]) => ({
-    folder: path.split('/')[1] ?? path,
-    load: load as Bundled['load'],
-  }))
+  // The build rewrites this call into the map of pack folders, so nothing is thrown here in a browser
+  // or a test. Node has no `import.meta.glob` at all, and the comparison command imports this file:
+  // there the call itself throws, and the command needs core alone (the whole-branch review caught the
+  // value read that quietly emptied every pack in the browser).
+  try {
+    return Object.entries(import.meta.glob<unknown>(['./*/manifest.ts', '!./core/manifest.ts'], { import: 'manifest' })).map(([path, load]) => ({
+      folder: path.split('/')[1] ?? path,
+      load: load as Bundled['load'],
+    }))
+  } catch {
+    return []
+  }
 }
 
 const bundledPacks: readonly Bundled[] = bundledPackFolders()

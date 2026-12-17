@@ -30,8 +30,12 @@ import { useHeightFollow } from './useHeightFollow.ts'
 export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
   const node = useDiagram((state) => state.model.nodes.find((candidate) => candidate.id === id))
   const openId = useDiagrams((state) => state.id)
-  // The about card shows the block's own words, and what it inherits (roadmap #166); resolved from the model each time it is drawn.
-  const about = useDiagram((state) => plainAboutOf(resolveAbout(state.model.nodes, state.model.about, id)))
+  // The store is asked only for pieces it holds; the About card is worked out beside the render, and
+  // only when they move. A selector that computed it handed React a fresh object on every read, which
+  // never settles (the whole-branch review caught the crash).
+  const nodes = useDiagram((state) => state.model.nodes)
+  const diagramAbout = useDiagram((state) => state.model.about)
+  const about = useMemo(() => plainAboutOf(resolveAbout(nodes, diagramAbout, id)), [nodes, diagramAbout, id])
   const hasInside = useHasInside(openId, id)
   // How many comments were left beside this block, for the mark that says they are there.
   // How many comments were left beside this block, for the mark that says they are there.

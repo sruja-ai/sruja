@@ -109,3 +109,26 @@ describe('changeSummaryOf (roadmap #175)', () => {
     expect(said).toContain('Audit log now reaches Orders DB')
   })
 })
+
+describe('untrusted content in the summary (whole-branch review)', () => {
+  it('a decision link that would not open is left out, however it is dressed up', () => {
+    const hostile: Model = {
+      ...base(),
+      decisions: [{ id: 'd1', target: 'svc1', statement: 'Keep the gateway.', link: '[click here](javascript:alert(document.cookie))', status: 'accepted' }],
+    }
+    const after = updateBlock(hostile, 'svc1', { props: { instances: 4 } })
+
+    const said = changeSummaryOf(hostile, after, [core], { includeDecisions: true })
+
+    expect(said).toContain('Keep the gateway.')
+    expect(said).not.toContain('javascript:')
+    expect(said).not.toContain('[click here]')
+  })
+
+  it('a safe decision link still travels', () => {
+    const decided: Model = { ...base(), decisions: [{ id: 'd1', target: 'svc1', statement: 'Keep the gateway.', link: 'https://example.com/adr/7', status: 'accepted' }] }
+    const after = updateBlock(decided, 'svc1', { props: { instances: 4 } })
+
+    expect(changeSummaryOf(decided, after, [core], { includeDecisions: true })).toContain('https://example.com/adr/7')
+  })
+})

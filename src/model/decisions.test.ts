@@ -91,3 +91,13 @@ describe('architecture decisions (roadmap #172)', () => {
     expect(m.edges).toEqual(before.edges)
   })
 })
+
+// The review found the same fault here: a selector that filtered a fresh array on every read.
+describe('the store reads of a decisions list', () => {
+  it('selects the stored decisions, and filters them beside the render', () => {
+    const [source] = Object.values(import.meta.glob<string>('./../panels/DecisionsSection.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    expect(source).not.toMatch(/useDiagram\(\(state\) => decisionsAbout/)
+    expect(source).toMatch(/useMemo\(\(\) => decisionsAbout\(/)
+  })
+})
