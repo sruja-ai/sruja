@@ -20,7 +20,7 @@ The code is in good shape overall. This is a list of what to clean up next, not 
 
 No `any`, `@ts-ignore`, lint-disable comment or `console.log` was found in non-test source.
 
-## Status of the earlier Codex report
+## Status of the earlier Codex report at `98d9b0c`
 
 An earlier report (written against `05490a3`) made a set of production-hardening
 recommendations. Checked against `98d9b0c`:
@@ -47,12 +47,10 @@ recommendations. Checked against `98d9b0c`:
    **Test** by throwing during render after an unsaved edit. Verify that the fallback can
    download a file containing that edit before the user reloads.
 
-   **In review** in [PR #142](https://github.com/sruja-ai/sruja/pull/142) at `937047d`,
-   stacked on #141. The recovery card offers a download of the live model and warns
-   that reloading discards unsaved changes. Before a diagram opens, only Reload is
-   available. Run `npm run smoke:crash` on the implementation branch to check the
-   download and reload against the same browser storage. Retarget #142 to main
-   after #141 merges.
+   **Merged** in [PR #142](https://github.com/sruja-ai/sruja/pull/142) as `89729f3`.
+   The recovery card offers a download of the live model and warns that reloading
+   discards unsaved changes. Only Reload is available before a diagram opens.
+   Run `npm run smoke:crash` to verify both actions against the same browser storage.
 
 2. **Incomplete focus trap.** In `src/panels/Dialog.tsx:83`, `onKeyDown` misses links and
    textareas and counts disabled controls. Use the actual tab order, excluding hidden,
@@ -63,14 +61,12 @@ recommendations. Checked against `98d9b0c`:
    the last tabbable element. Check wrapping in both directions with a link, a textarea
    and a disabled final button. Escape should restore focus to the opener.
 
-   **In review** in [PR #143](https://github.com/sruja-ai/sruja/pull/143) at `c007b6f`,
-   stacked on #142. Run `npm run smoke:dialog` on the implementation branch. The test
-   covers wrapping, radio groups, tab order, disabled fieldsets, an empty tab order,
-   Escape and the Delete system dialog. In WebKit a pointer click may leave the opener
-   unfocused, so focus restoration is verified with a keyboard opener. Retarget #143
-   to main once the preceding changes merge.
+   **Merged** in [PR #143](https://github.com/sruja-ai/sruja/pull/143) as `26edc6a`.
+   Run `npm run smoke:dialog` to check wrapping, radio groups, tab order, disabled
+   fieldsets, an empty tab order, Escape and the Delete system dialog. In WebKit a
+   pointer click may leave the opener unfocused, so the test opens it by keyboard.
 
-3. **Stale tabs can overwrite newer edits.** Start here. In `src/state/saving.ts`,
+3. **Stale tabs can overwrite newer edits.** In `src/state/saving.ts`,
    `useSaving` schedules a 400 ms autosave and calls `saveOpen` on `pagehide`. A reload
    prompt alone can trigger the very overwrite it warns about. Navigation also calls
    `settled` in `src/state/diagrams.ts`, which flushes and writes the live model again.
@@ -86,11 +82,11 @@ recommendations. Checked against `98d9b0c`:
      navigation attempt and reload, and B can export its edit before reloading. Repeat
      with A deleting the diagram. Also verify edits to separate diagrams both persist.
 
-   **In review** in [PR #141](https://github.com/sruja-ai/sruja/pull/141) at `bf1fb54`.
+   **Merged** in [PR #141](https://github.com/sruja-ai/sruja/pull/141) as `d253205`.
    The guard compares the full model and cancels navigation if storage changes during
-   pack loading. Run `npm run build && npm run smoke:crosstab` on the implementation branch.
+   pack loading. Run `npm run build && npm run smoke:crosstab`.
    The check and write are separate localStorage operations. Two simultaneous writers
-   can still race between them. Record the merge commit here once the PR lands.
+   can still race between them.
 
 ### P1: correctness, rule violations, duplication
 
@@ -248,14 +244,13 @@ recommendations. Checked against `98d9b0c`:
 
 ## Suggested order of work
 
-Work in this order. Use separate PRs for independent changes.
+Steps 1–3 are complete. Start with step 4 on `main`. Use separate PRs for independent changes.
 
-1. **Cross-tab safety** (item 3) is in review in PR #141.
-2. **Crash recovery** (item 1) is in review in PR #142.
-3. **Dialog keyboard navigation** (item 2) is in review in PR #143.
+1. **Cross-tab safety** (item 3) merged in PR #141.
+2. **Crash recovery** (item 1) merged in PR #142.
+3. **Dialog keyboard navigation** (item 2) merged in PR #143.
 4. **CI protection** (items 4–5). Clear all seven warnings before enforcing strict lint.
 5. **Cleanup** (items 6–17). Separate helper consolidation from dead-code removal.
-
 6. **Continue the splits:** `diagrams.ts`, `service.ts`, then the panel files, one concern
    per PR.
 7. **Testing and accessibility:** convert the most brittle panel tests; audit interactive
