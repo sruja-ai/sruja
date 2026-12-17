@@ -16,6 +16,8 @@ import { shareServiceIs } from '../io/share.ts'
 import { noteShare } from '../io/shareRecords.ts'
 import { firebaseAuthIs } from '../io/firebaseAuth.ts'
 import type { AuthApi } from '../io/firebaseAuth.ts'
+import { restore } from '../io/startup.ts'
+import { saveOpen } from '../state/saving.ts'
 import { setOrigin, setTeamLinkRecord } from '../state/teamLinks.ts'
 import { useTeamHead } from '../state/teamHead.ts'
 import { noteFile } from '../io/files/links.ts'
@@ -614,7 +616,7 @@ describe('the link to here under the name', () => {
     }
   })
 
-  it('says an emptied drawing unpublished, its undo as the latest, and a canvas not yet put on screen as what is kept', () => {
+  it('says an emptied drawing unpublished, its undo as the latest, over the startup path itself — and a canvas not yet put on screen as what is kept', async () => {
     useDiagrams.setState({ id: 'd1' })
     firebaseAuthIs(as({ current: () => ({ uid: 'user-1', email: 'a@example.com', hd: 'example.com' }), whenChanged: () => () => {} }))
     vi.stubGlobal('localStorage', fakeLocalStorage())
@@ -633,8 +635,18 @@ describe('the link to here under the name', () => {
         storage,
       )
       useDiagramStorage(storage)
-      useDiagram.setState(createInitialState(), true)
-      useDiagram.setState({ model: base, putOnScreen: true })
+
+      /** A page brought up again: the canvas born empty, the saved drawing restored the way start-up restores it. */
+      const reload = async () => {
+        useDiagram.setState(createInitialState(), true)
+        useDiagrams.getState().adopt(await restore(storage))
+      }
+      /** What the app's own save keeps now. */
+      const save = () => saveOpen({ model: useDiagram.getState().model, viewport: null, prefs: {} }, storage)
+
+      await reload()
+      expect(useDiagram.getState().putOnScreen).toBe(true)
+      useDiagrams.setState({ id: 'd1', name: 'Orders system example' })
       setOrigin('d1', { share: 'abcdefghijklmnop', version: 4 })
       setTeamLinkRecord('abcdefghijklmnop', {
         version: 4,
@@ -664,11 +676,28 @@ describe('the link to here under the name', () => {
       expect(useDiagram.getState().model.nodes).toHaveLength(2)
       expect(said()).toContain('Team link · version 4 · the latest')
 
+      // Kept, then the page brought up again: the restore puts the drawing on the canvas the same
+      // way, and it is still what went out.
+      save()
+      await reload()
+      expect(said()).toContain('Team link · version 4 · the latest')
+
+      // And the reviewer's own road: emptied on a restored page, kept, and the page brought up
+      // again — the emptying comes back as what is kept, and is still not "the latest".
+      useDiagram.getState().removeElements(['svc1', 'db1'], ['svc1->db1'])
+      save()
+      await reload()
+      expect(useDiagram.getState().model.nodes).toHaveLength(0)
+      expect(said()).toContain('Team link · version 4 · 3 changes not published')
+      expect(said()).not.toContain('the latest')
+
       // A canvas that holds nothing before any diagram has been put on it is a page still bringing
-      // one in: what is kept stands for it, and what is kept is exactly what went out.
+      // one in: what is kept stands for it — and what is kept, at this point in the story, is the
+      // emptied drawing the last save carried, so that is what the count reads.
       useDiagram.setState(createInitialState(), true)
       expect(useDiagram.getState().putOnScreen).toBe(false)
-      expect(said()).toContain('Team link · version 4 · the latest')
+      expect(said()).toContain('Team link · version 4 · 3 changes not published')
+      expect(said()).not.toContain('the latest')
     } finally {
       vi.unstubAllGlobals()
     }
