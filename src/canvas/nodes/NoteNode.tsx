@@ -1,4 +1,4 @@
-import { NodeResizer } from '@xyflow/react'
+import { ResizeGesture } from './ResizeGesture.tsx'
 import type { NodeProps } from '@xyflow/react'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
@@ -33,18 +33,7 @@ export function NoteNode({ id, selected }: NodeProps<NoteFlowNode>) {
 
   return (
     <div className="note" style={{ '--block': paletteEntry(packs, node.type)?.colour ?? 'var(--ink-400)' } as CSSProperties}>
-      <NodeResizer
-        isVisible={selected && !node.locked && !viewOnly}
-        minWidth={NOTE_LEAST.w}
-        minHeight={NOTE_LEAST.h}
-        lineClassName="block__resize-line"
-        handleClassName="block__resize-handle"
-        onResizeStart={() => useDiagram.getState().beginGesture()}
-        onResizeEnd={(_event, params) => {
-          useDiagram.getState().gestureResize(id, { w: params.width, h: params.height })
-          useDiagram.getState().endGesture()
-        }}
-      />
+      <ResizeGesture id={id} visible={selected && !node.locked && !viewOnly} minWidth={NOTE_LEAST.w} minHeight={NOTE_LEAST.h} />
       <div ref={words}>
         {renaming ? (
           <NoteEditor id={id} text={node.name} />
