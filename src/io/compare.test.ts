@@ -181,6 +181,12 @@ describe('saying what changed between two versions', () => {
       connectionsRemoved: [],
       connectionsChanged: [],
       diagramsBeneathAdded: [],
+      commentsAdded: [],
+      commentsRemoved: [],
+      commentsChanged: [],
+      flowsAdded: [],
+      flowsRemoved: [],
+      flowsChanged: [],
     })
     expect(summarizeChanges(diff, noQuestions, namesOf(withGroup))).toEqual([])
   })
@@ -275,6 +281,12 @@ describe('landingBlockOf', () => {
     connectionsRemoved: [],
     connectionsChanged: [],
     diagramsBeneathAdded: [],
+    commentsAdded: [],
+    commentsRemoved: [],
+    commentsChanged: [],
+    flowsAdded: [],
+    flowsRemoved: [],
+    flowsChanged: [],
   }
 
   it('opens at the first added block', () => {
@@ -304,6 +316,8 @@ describe('landingBlockOf', () => {
 
 describe('diffDesigns', () => {
   const base = () => model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1', {}, 'e1')])
+  const noQuestions: DesignComparison = { settled: [], kept: [], added: [] }
+  const namesOf = (drawing: ReturnType<typeof base>) => (id: string) => drawing.nodes.find((n) => n.id === id)?.name ?? id
 
   it('says a block whose technology or words changed, where its id kept', () => {
     const after = base()
@@ -326,5 +340,69 @@ describe('diffDesigns', () => {
     after.nodes[1]!.notes = 'Holds the balances.'
     const diff = diffDesigns(base(), after)
     expect(diff.blocksChanged).toHaveLength(1)
+  })
+
+  it('says a comment written beside the drawing, and names what it is pinned to', () => {
+    const comment = { id: 'cm1', target: 'svc1', author: 'Ana', at: '2026-12-17T10:00:00.000Z', text: 'Why one replica?' }
+    const after = { ...base(), comments: [comment] }
+
+    const diff = diffDesigns(base(), after)
+
+    expect(diff.commentsAdded).toEqual([comment])
+    expect(summarizeChanges(diff, noQuestions, namesOf(base()))).toEqual(['+ comment on svc1'])
+  })
+
+  it('says a comment whose words moved, and one taken away', () => {
+    const comment = { id: 'cm1', target: 'svc1', author: 'Ana', at: '2026-12-17T10:00:00.000Z', text: 'Why one replica?' }
+    const before = { ...base(), comments: [comment] }
+    const edited = { ...before, comments: [{ ...comment, text: 'Two replicas now.' }] }
+    const gone = { ...before, comments: [] }
+
+    const changed = diffDesigns(before, edited)
+    expect(changed.commentsChanged).toHaveLength(1)
+    expect(summarizeChanges(changed, noQuestions, namesOf(before))).toEqual(['comment on svc1: other words'])
+
+    const removed = diffDesigns(before, gone)
+    expect(removed.commentsRemoved).toEqual([comment])
+    expect(summarizeChanges(removed, noQuestions, namesOf(before))).toEqual(['− comment on svc1'])
+  })
+
+  it('says a flow the drawing tells, and one whose steps moved', () => {
+    const steps = [
+      { id: 's1', type: 'intro' as const, caption: 'A patient arrives.' },
+      { id: 's2', type: 'message' as const, caption: 'The clinic reads the record.' },
+    ]
+    const flow = { id: 'f1', name: 'The visit', steps }
+    const told = { ...base(), flows: [flow] }
+
+    const added = diffDesigns(base(), told)
+    expect(added.flowsAdded).toEqual([flow])
+    expect(summarizeChanges(added, noQuestions, namesOf(base()))).toEqual(['+ flow "The visit"'])
+
+    const retold = { ...told, flows: [{ ...flow, steps: [steps[0]!, { ...steps[1]!, caption: 'The clinic reads the summary.' }] }] }
+    const changed = diffDesigns(told, retold)
+    expect(changed.flowsChanged).toHaveLength(1)
+    expect(summarizeChanges(changed, noQuestions, namesOf(base()))).toEqual(['flow "The visit": the steps moved'])
+
+    const untold = { ...told, flows: [] }
+    const removed = diffDesigns(told, untold)
+    expect(removed.flowsRemoved).toEqual([flow])
+    expect(summarizeChanges(removed, noQuestions, namesOf(base()))).toEqual(['− flow "The visit"'])
+  })
+
+  it('a flow whose steps stand as they did is said as nothing, and a reordered one is said', () => {
+    const steps = [
+      { id: 's1', type: 'intro' as const, caption: 'A patient arrives.' },
+      { id: 's2', type: 'message' as const, caption: 'The clinic reads the record.' },
+    ]
+    const told = { ...base(), flows: [{ id: 'f1', name: 'The visit', steps }] }
+
+    // The steps as they stand, read again from what was kept, are the story as it went out.
+    const same = diffDesigns(told, { ...told, flows: [{ id: 'f1', name: 'The visit', steps: JSON.parse(JSON.stringify(steps)) }] })
+    expect(same.flowsChanged).toHaveLength(0)
+
+    // The order is what the audience reads, so a retold order is a change.
+    const moved = diffDesigns(told, { ...told, flows: [{ id: 'f1', name: 'The visit', steps: [...steps].reverse() }] })
+    expect(moved.flowsChanged).toHaveLength(1)
   })
 })
