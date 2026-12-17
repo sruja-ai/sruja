@@ -27,6 +27,9 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci --prefer-offline --no-audit --no-fund
+      # The check type-checks the share service too, so its dependencies are installed here: the
+      # server job installs them again for its own emulator run.
+      - run: npm ci --prefix server --prefer-offline --no-audit --no-fund
       # Where the share service is, for the build (server/README.md). A repository variable: a copy of the repository has none, and offers no Share.
       - run: npm run check
         env:
