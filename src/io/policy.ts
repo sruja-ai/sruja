@@ -5,6 +5,7 @@ import type { Condition } from '../rules/conditions.ts'
 import type { ConditionRule, Severity } from '../rules/types.ts'
 import type { Finding, Target } from '../rules/types.ts'
 import { runRules } from '../rules/engine.ts'
+import { namesOfTargets } from './targetName.ts'
 import type { Model } from '../model/types.ts'
 import type { PackManifest as Packs } from '../packs/types.ts'
 
@@ -132,20 +133,9 @@ export function coverageOf(model: Model, packs: readonly Packs[], policy: Policy
   return { of: policy.rules.length, raised }
 }
 
-/** The names of what a check is about, in the words of the drawing. */
+/** The names of what a check is about, in the words of the drawing. A name said twice is said once. */
 export function aboutOf(model: Model, findings: readonly Finding[]): string {
-  const names = findings.map((finding) => {
-    const block = model.nodes.find((candidate) => candidate.id === finding.targetId)
-    if (block) return block.name
-    const connection = model.edges.find((candidate) => candidate.id === finding.targetId)
-    if (connection) {
-      const from = model.nodes.find((candidate) => candidate.id === connection.from)?.name ?? connection.from
-      const to = model.nodes.find((candidate) => candidate.id === connection.to)?.name ?? connection.to
-      return `${from} → ${to}`
-    }
-    return finding.targetId
-  })
-  return [...new Set(names)].join(', ')
+  return [...new Set(namesOfTargets(model, findings))].join(', ')
 }
 
 /** Re-exported so the sheet can say where a target sits, as the review does. */
