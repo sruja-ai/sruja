@@ -108,3 +108,13 @@ describe('impactOf (roadmap #170)', () => {
     expect(impactOf(system(), 'main', 'nobody')).toEqual({ dependents: [], dependencies: [], missing: [], cycles: [] })
   })
 })
+
+describe('cycles and the block asked about (whole-PR review)', () => {
+  it('an unrelated block does not inherit the system-wide cycle', () => {
+    const result = impactOf(system(), 'main', 'audit')
+
+    expect(result.cycles).toEqual([])
+    // Its own reading is untouched.
+    expect(names(result.dependencies)).toEqual([['Shared orders DB']])
+  })
+})

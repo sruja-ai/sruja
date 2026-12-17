@@ -180,3 +180,36 @@ describe('about edits other than the owner (whole-branch review)', () => {
     expect(delta.propertyEdits).toEqual([])
   })
 })
+
+// The whole-PR review: a diagram's own About defaults are part of what a review stands on.
+describe('the diagram defaults in the baseline', () => {
+  it('a review of a diagram with About defaults reports no phantom owner change', () => {
+    const m: Model = { ...reviewed(), about: { owner: 'Data team' } }
+    m.reviewBaseline = { at: m.reviewBaseline!.at, by: m.reviewBaseline!.by, snapshot: structuralSnapshot(m) }
+
+    const delta = deltaSince(m.reviewBaseline.snapshot, m, [core])
+
+    expect(delta.ownership).toEqual([])
+  })
+
+  it('a diagram default other than the owner, changed after the review, is said', () => {
+    const m: Model = { ...reviewed(), about: { runbook: 'https://wiki.example.com/system' } }
+    m.reviewBaseline = { at: '2026-12-03', by: 'Asha', snapshot: structuralSnapshot(m) }
+    const changed: Model = { ...m, about: { runbook: 'https://wiki.example.com/new-place' } }
+
+    const delta = deltaBetween(m, changed, [core])
+
+    expect(delta.propertyEdits.join(' ')).toContain('runbook')
+  })
+
+  it('the diagram default owner changed after the review reads as the ownership story', () => {
+    const m: Model = { ...reviewed() }
+    m.reviewBaseline = { at: '2026-12-03', by: 'Asha', snapshot: structuralSnapshot(m) }
+    const reowned: Model = { ...m, about: { owner: 'Data team' } }
+
+    const delta = deltaBetween(m, reowned, [core])
+
+    expect(delta.ownership.length).toBe(1)
+    expect(delta.ownership[0]).toContain('Data team')
+  })
+})

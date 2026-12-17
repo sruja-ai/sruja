@@ -1,6 +1,10 @@
 # The architecture comparison as an optional pull-request check (roadmap #177).
 # Copy this file to .github/workflows/architecture-check.yml to switch it on; delete it to remove the check.
 # Nothing here needs an account, a hosted service, or a write permission.
+#
+# The trigger watches every JSON file, since a diagram is one; the step reads each changed file as a
+# diagram and passes the ones that are not (package.json and friends), so the check fails on nothing
+# but a named finding. To watch only where your team keeps diagrams, list those paths under `paths`.
 name: Architecture check
 
 on:
@@ -13,7 +17,7 @@ permissions:
 
 jobs:
   compare:
-    name: Compare diagrams with the base branch
+    name: Compare changed diagrams with the base branch
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,16 +27,28 @@ jobs:
         with:
           node-version: 24
       # The command is part of the repository; no install is needed to run it.
-      - name: Compare diagram files
+      - name: Compare the changed diagram files
         run: |
           BASE="$(git merge-base origin/${{ github.base_ref }} HEAD)"
-          FILES_BASE=$(git diff --name-only "$BASE" HEAD -- '*.json' | head -1)
-          if [ -z "$FILES_BASE" ]; then
-            echo "No diagram files changed; nothing to compare."
-            exit 0
+          : > architecture-summary.md
+          COMPARED=0
+          for FILE in $(git diff --name-only "$BASE" HEAD -- '*.json'); do
+            # A file the base branch does not have is new: there is nothing to compare it against yet.
+            if ! git show "$BASE:$FILE" > /tmp/base-diagram.json 2>/dev/null; then
+              echo "- \`$FILE\` is new on this branch; nothing to compare it against yet." >> architecture-summary.md
+              continue
+            fi
+            # Exit 2 says the file is not a diagram at all. package.json and friends pass by in silence.
+            OUT=$(node scripts/compare-diagrams.ts --base /tmp/base-diagram.json --head "$FILE" 2>/tmp/compare-error.txt)
+            if [ $? -eq 2 ]; then continue; fi
+            COMPARED=$((COMPARED + 1))
+            echo "## $FILE" >> architecture-summary.md
+            echo "$OUT" >> architecture-summary.md
+            echo >> architecture-summary.md
+          done
+          if [ "$COMPARED" -eq 0 ] && [ ! -s architecture-summary.md ]; then
+            echo "No diagram files changed; nothing to compare." >> architecture-summary.md
           fi
-          git show "$BASE:$FILES_BASE" > /tmp/base-diagram.json
-          node scripts/compare-diagrams.ts --base /tmp/base-diagram.json --head "$FILES_BASE" --output architecture-summary.md
       - name: Put the summary in the job summary
         if: always()
-        run: cat architecture-summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+        run: cat architecture-summary.md >> "$GITHUB_STEP_SUMMARY"

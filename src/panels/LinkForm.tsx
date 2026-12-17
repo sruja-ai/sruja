@@ -12,6 +12,7 @@ import { defaultsOfEdge, sectionKeyOf, sectionsOfEdge } from '../packs/propertie
 import type { PropField } from '../packs/types.ts'
 import { useDiagram } from '../state/store.ts'
 import { FormSection, PropertyField } from './fields.tsx'
+import { DecisionsSection } from './DecisionsSection.tsx'
 import { OpenQuestions } from './OpenQuestions.tsx'
 import { CommentsSection } from './CommentsSection.tsx'
 import type { FieldState } from './fields.tsx'
@@ -114,6 +115,7 @@ export function LinkForm({ id }: { id: string }) {
       ))}
 
       <CommentsSection target={edge.id} about={edge.id} />
+      <DecisionsSection target={edge.id} />
 
       <FormSection title="Appearance">
         <PropertyField

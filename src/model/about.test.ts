@@ -151,3 +151,13 @@ describe('resolved about with inheritance (roadmap #166)', () => {
     expect('about' in plain.model).toBe(false)
   })
 })
+
+describe('a group reading its own words (whole-PR review)', () => {
+  it('a group says its own About as its own, not as inherited from itself', () => {
+    const m = model([{ ...node('zone1', 'group'), name: 'Raw zone', props: { kind: 'zone' }, about: { owner: 'Data team' } }])
+
+    const resolved = resolveAbout(m.nodes, m.about, 'zone1')
+
+    expect(resolved.owner?.source).toEqual({ kind: 'block' })
+  })
+})

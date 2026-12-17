@@ -54,7 +54,7 @@ describe('compare-diagrams (roadmap #177)', () => {
 
   it('parses the flags the command takes', () => {
     const parsed = parseArgs(['--base', 'a.json', '--head', 'b.json', '--fail-on', 'core-db-no-backup:db1', '--output', 'summary.md'])
-    expect(parsed).toEqual({ base: 'a.json', head: 'b.json', failOn: ['core-db-no-backup:db1'], output: 'summary.md' })
+    expect(parsed).toEqual({ base: 'a.json', head: 'b.json', failOn: ['core-db-no-backup:db1'], unknowns: [], output: 'summary.md' })
     expect(parseArgs(['--base', 'a.json', '--head', 'b.json']).failOn).toEqual([])
   })
 })
@@ -72,5 +72,13 @@ describe('the report the command prints (whole-branch review)', () => {
     const printed = reportOf(result, [])
     expect(printed).not.toContain('[y](#)')
     expect(printed).toContain('\\[y\\]')
+  })
+})
+
+describe('flags the command does not know (whole-PR review)', () => {
+  it('names what it did not understand, instead of dropping it without a word', () => {
+    const parsed = parseArgs(['--base', 'a.json', '--head', 'b.json', '--faill-on', 'x'])
+    expect(parsed.unknowns).toEqual(['--faill-on'])
+    expect(parseArgs(['--base', 'a.json', '--head', 'b.json']).unknowns).toEqual([])
   })
 })

@@ -96,20 +96,20 @@ export function diffDeployed(current: Model, deployed: Model, packs: readonly Pa
   }
 
   // What is left over on both sides is where a rename may have happened: offer the plausible one,
-  // explain the ambiguous one, and never choose for the person.
-  const leftovers = deployed.nodes.filter((dep) => !ignored.includes(dep) && !addedNodes.includes(dep) === false && !deployedToCurrent.has(dep.id) && !addedNodes.includes(dep))
+  // explain the ambiguous one, and never choose for the person. A block that is offered to one
+  // deployed name is taken off the table, so one block is never the answer to two names.
   const openCandidates = candidates.filter((node) => !claimedCurrent.has(node.id))
   for (const dep of addedNodes.slice()) {
     const options = openCandidates.filter((node) => renameCandidate(node.name, dep.name))
     if (options.length === 1) {
       addedNodes.splice(addedNodes.indexOf(dep), 1)
       renameOptions.push({ current: options[0]!, deployed: dep })
+      openCandidates.splice(openCandidates.indexOf(options[0]!), 1)
     } else if (options.length > 1) {
       addedNodes.splice(addedNodes.indexOf(dep), 1)
       ambiguous.push({ deployed: dep, options })
     }
   }
-  void leftovers
 
   const missingNodes = candidates.filter((node) => !claimedCurrent.has(node.id) && !renameOptions.some((option) => option.current.id === node.id) && !ambiguous.some((one) => one.options.some((option) => option.id === node.id)))
 
@@ -187,11 +187,14 @@ export function deployedRecordOf(diff: DeployedDiff, accepted: AcceptedDeployed,
       mappings[`${at.scope}:${option.deployed.type}:${normalizeResourceName(option.deployed.name)}`] = option.current.id
     }
   }
-  const absentees = diff.missingNodes.length + diff.missingEdges.length
+  // What a yes was still wanted for: the additions and removals nobody accepted (roadmap #171).
   const unresolved =
     diff.addedNodes.filter((dep) => !accepted.addNodes?.has(dep.id)).length +
-    absentees +
-    diff.addedEdges.filter((item) => !accepted.addEdges?.has(item.edge.id)).length
+    diff.missingNodes.filter((node) => !accepted.removeNodes?.has(node.id)).length +
+    diff.addedEdges.filter((item) => !accepted.addEdges?.has(item.edge.id)).length +
+    diff.missingEdges.filter((item) => !accepted.removeEdges?.has(item.edge.id)).length +
+    diff.renameOptions.filter((option) => !accepted.renames?.has(option.deployed.name)).length +
+    diff.ambiguous.length
   return {
     scope: at.scope,
     mappings,
@@ -222,10 +225,14 @@ export function applyDeployedChanges(
   let next: Model = current
   const depToNewId = new Map<string, string>()
 
-  // A confirmed rename keeps the block exactly as it is — id, place, about, decisions — and says its new name.
+  // A confirmed rename keeps the block exactly as it is — id, place, about, decisions — and says its new
+  // name. A block already renamed stands where its first ask put it: one block cannot be two names.
   if (accepted.renames && accepted.renames.size > 0) {
+    const renamed = new Set<string>()
     for (const option of diff.renameOptions) {
       if (!accepted.renames.has(option.deployed.name)) continue
+      if (renamed.has(option.current.id)) continue
+      renamed.add(option.current.id)
       next = updateBlock(next, option.current.id, { name: option.deployed.name })
     }
   }

@@ -47,7 +47,9 @@ export function CompareDeployed({ mine, packs }: { mine: Model; packs: readonly 
     setDeployedPacks(known.filter((pack) => res.model.packs.some((ref) => ref.id === pack.id)))
     setWarnings(res.warnings)
     setSource(res.source)
-    setScopeName(res.source)
+    // The field starts empty: its own word names the environment, and the scope then reads `compose:production`,
+    // not `compose:compose` (the whole-PR review caught the doubled name).
+    setScopeName('')
   }
 
   const applyPacks = useMemo(

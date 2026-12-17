@@ -8,6 +8,7 @@ import type { Model, ModelNode } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import type { StoredDiagram } from './storage.ts'
 import { dossierMarkdown, dossierOf } from './dossier.ts'
+import { edge } from '../testing/fixtures.ts'
 
 const packsOf = (): readonly PackManifest[] => [core]
 
@@ -178,5 +179,28 @@ describe('freshness in the dossier (roadmap #174)', () => {
 
     expect(said).toContain('Reviewed by Asha on 2026-12-03')
     expect(said).toContain('no changes since review')
+  })
+})
+
+describe('the live diagram in the dossier (whole-PR review)', () => {
+  it('counts the unsaved questions of the open diagram, not the last save', () => {
+    const plain = model([node('db1', 'database')])
+    const savedAt = 4242
+    const first = [{ ...stored('d1', 'First', plain.nodes, { systemId: 's1', savedAt }), model: plain }]
+    const beforeCount = dossierOf(first, 'd1', packsOf).diagrams[0]?.blocks.find((one) => one.id === 'db1')?.questions
+
+    // The same diagram, edited and not yet saved: a second service now writes the store too, and a
+    // new question asks which service owns it.
+    const edited = model(
+      [node('db1', 'database'), { ...node('svc2', 'service'), name: 'Fresh service' }],
+      [edge('svc1', 'db1', { interaction: 'writes' }), edge('svc2', 'db1', { interaction: 'writes' })],
+      [],
+      [],
+    )
+    const second = [{ ...stored('d1', 'First', edited.nodes, { systemId: 's1', savedAt }), model: edited }]
+    const afterCount = dossierOf(second, 'd1', packsOf, 'd1').diagrams[0]?.blocks.find((one) => one.id === 'db1')?.questions
+
+    expect(beforeCount).toBeDefined()
+    expect(afterCount).toBeGreaterThan(beforeCount!)
   })
 })

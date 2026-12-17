@@ -138,3 +138,22 @@ describe('mapping and applying (roadmap #178)', () => {
     expect(applied.nodes.find((one) => one.id === 'svc1')!.about!.owner).toBe('team-payments')
   })
 })
+
+describe('the techdocs word (whole-PR review)', () => {
+  it('names the techdocs annotation where Backstage keeps it, under annotations', () => {
+    const result = readBackstageCatalog(`
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: orders-api
+  annotations:
+    backstage.io/techdocs-ref: dir:.
+spec:
+  owner: team-payments
+`)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+
+    expect(result.components[0]!.unsupported.join(' ')).toContain('techdocs-ref points at a folder')
+  })
+})

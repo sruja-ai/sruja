@@ -53,7 +53,7 @@ export function readBackstageCatalog(text: string): BackstageResult {
     const slug = asText(annotations?.['github.com/project-slug'])
     if (slug !== undefined) links.repository = `https://github.com/${slug}`
     for (const key of Object.keys(annotations ?? {})) {
-      if (key === 'github.com/project-slug') continue
+      if (key === 'github.com/project-slug' || key === 'backstage.io/techdocs-ref') continue
       unsupported.push(`annotation ${key} is not carried`)
     }
     const catalogLinks = Array.isArray(metadata?.links) ? (metadata?.links as unknown[]) : []
@@ -71,7 +71,7 @@ export function readBackstageCatalog(text: string): BackstageResult {
       else if (lower.includes('doc')) links.docs = url
       else unsupported.push(`link "${title}" is not named as a dashboard, runbook or docs`)
     }
-    if (asText(metadata?.['techdocs-ref']) !== undefined && links.docs === undefined) {
+    if (asText(annotations?.['backstage.io/techdocs-ref']) !== undefined && links.docs === undefined) {
       unsupported.push('techdocs-ref points at a folder, not a link a browser opens')
     }
     const rawOwner = asText(spec?.owner)

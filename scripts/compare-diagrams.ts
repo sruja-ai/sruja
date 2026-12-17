@@ -42,7 +42,7 @@ export async function compareDiagramFiles(baseText: string, headText: string): P
   const head = await readDiagram(headText)
   if (!head.ok) return { ok: false, error: `The head file ${head.error}` }
 
-  const summary = changeSummaryOf(base.model, head.model, [core], { includeDecisions: true })
+  const summary = changeSummaryOf(base.model, head.model, [core], { includeDecisions: true, forCommand: true })
   const beforeKeys = new Set(runRules(base.model, [core]).map(findingKey))
   const newFindingKeys = runRules(head.model, [core]).map(findingKey).filter((key) => !beforeKeys.has(key))
   return { ok: true, summary, newFindingKeys }
@@ -57,27 +57,35 @@ export function reportOf(result: { summary: string; newFindingKeys: string[] }, 
   return [result.summary, '', `New findings: ${said}.${named}`].join('\n')
 }
 
-/** The flags the command takes; anything else is named as not understood. */
-export function parseArgs(argv: readonly string[]): { base: string; head: string; failOn: string[]; output?: string } {
+/** The flags the command takes; anything else is named as not understood, not dropped. */
+export function parseArgs(argv: readonly string[]): { base: string; head: string; failOn: string[]; unknowns: string[]; output?: string } {
   let base: string | undefined
   let head: string | undefined
   let output: string | undefined
   const failOn: string[] = []
+  const unknowns: string[] = []
   for (let at = 0; at < argv.length; at++) {
     const flag = argv[at]
+    if (flag === undefined) continue
     if (flag === '--base') base = argv[++at]
     else if (flag === '--head') head = argv[++at]
     else if (flag === '--output') output = argv[++at]
     else if (flag === '--fail-on') {
       const value = argv[++at]
       if (value !== undefined) failOn.push(value)
+    } else {
+      unknowns.push(flag)
+      // An unknown flag's value, if it took one, goes with it and is not mistaken for a position.
+      const next = argv[at + 1]
+      if (next !== undefined && !next.startsWith('--')) at++
     }
   }
-  return { base: base ?? '', head: head ?? '', failOn, ...(output !== undefined ? { output } : {}) }
+  return { base: base ?? '', head: head ?? '', failOn, unknowns, ...(output !== undefined ? { output } : {}) }
 }
 
 async function main(argv: readonly string[]): Promise<number> {
   const args = parseArgs(argv)
+  for (const unknown of args.unknowns) console.error(`compare-diagrams: the flag "${unknown}" is not one of this command's; it was left out.`)
   if (args.base === '' || args.head === '') {
     console.error('Usage: node scripts/compare-diagrams.ts --base <file> --head <file> [--output <file>] [--fail-on <finding-key>…]')
     return 2

@@ -139,3 +139,10 @@ describe('the store reads of a block on the canvas', () => {
     expect(source).toMatch(/useMemo\(\(\) => plainAboutOf\(resolveAbout\(/)
   })
 })
+
+describe('the words beside a presented step (whole-PR review)', () => {
+  it('carry their own stylesheet, wherever the bar is drawn from', () => {
+    const [source] = Object.values(import.meta.glob<string>('./../../panels/PresentBar.tsx', { eager: true, query: '?raw', import: 'default' }))
+    expect(source).toMatch(/import '\.\/present\.css'/)
+  })
+})

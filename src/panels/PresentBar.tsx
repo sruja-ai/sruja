@@ -9,6 +9,7 @@ import { roomFor, WHOLE_VIEW } from '../canvas/focus.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { IconButton } from './IconButton.tsx'
+import './present.css'
 
 /**
  * What the presenter and the audience see while a scenario plays: which scenario, the line to

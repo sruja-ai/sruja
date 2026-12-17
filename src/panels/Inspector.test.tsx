@@ -634,3 +634,11 @@ describe('the change summary for a pull request', () => {
     expect(source).not.toMatch(/fetch\(|XMLHttpRequest|sendBeacon/)
   })
 })
+
+// The connection's decisions have a home too (whole-PR review note).
+describe('decisions on a connection', () => {
+  it('are recorded where the connection is edited', () => {
+    const [source] = Object.values(import.meta.glob<string>('./LinkForm.tsx', { eager: true, query: '?raw', import: 'default' }))
+    expect(source).toContain('DecisionsSection')
+  })
+})

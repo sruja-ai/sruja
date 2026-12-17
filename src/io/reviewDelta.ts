@@ -34,6 +34,7 @@ type BlockProjection = {
 type Projection = {
   version: 1
   level?: string
+  about?: Model['about']
   nodes: BlockProjection[]
   edges: { id: string; from: string; to: string; props: Model['edges'][number]['props']; label?: string }[]
   dismissed: string[]
@@ -47,6 +48,7 @@ export function structuralSnapshot(modelLike: Model): string {
   const projection: Projection = {
     version: 1,
     ...(modelLike.level !== undefined ? { level: modelLike.level } : {}),
+    ...(modelLike.about !== undefined ? { about: modelLike.about } : {}),
     nodes: modelLike.nodes
       .map((node): BlockProjection => {
         const out: BlockProjection = { id: node.id, type: node.type, name: node.name, props: node.props }
@@ -158,6 +160,16 @@ export function deltaBetween(before: Model, after: Model, packs: readonly PackMa
     resolved: [...askedBefore].filter((key) => !askedAfter.has(key)).map((key) => questionOf(before, key)),
   }
 
+  const diagramDefaultsChanged = (Object.keys(before.about ?? {}) as (keyof NonNullable<Model['about']>)[])
+    .some((key) => (before.about ?? {})[key] !== (after.about ?? {})[key])
+    || (Object.keys(after.about ?? {}) as (keyof NonNullable<Model['about']>)[])
+      .some((key) => (before.about ?? {})[key] !== (after.about ?? {})[key])
+  if (diagramDefaultsChanged && (before.about?.owner ?? '') === (after.about?.owner ?? '')) {
+    const keys = new Set([...Object.keys(before.about ?? {}), ...Object.keys(after.about ?? {})] as (keyof NonNullable<Model['about']>)[])
+    const moved = [...keys].filter((key) => (before.about ?? {})[key] !== (after.about ?? {})[key])
+    propertyEdits.push(`the diagram's defaults: ${moved.join(', ')} changed`)
+  }
+
   const rules = ruleDiff(before.enabledRules, after.enabledRules)
   const ruleChanges = [
     ...rules.on.map((rule) => `${rule} switched on`),
@@ -198,6 +210,7 @@ export function readSnapshot(snapshot: string): Model | undefined {
       ...(read.dismissalNotes !== undefined ? { dismissalNotes: read.dismissalNotes } : {}),
       ...(read.enabledRules !== undefined ? { enabledRules: read.enabledRules } : {}),
       ...(read.level !== undefined ? { level: read.level as Model['level'] } : {}),
+      ...(read.about !== undefined ? { about: read.about } : {}),
       packs: read.packs ?? [],
     }
   } catch {

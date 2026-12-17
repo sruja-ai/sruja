@@ -119,3 +119,11 @@ describe('the comparison of two designs', () => {
     expect(said).not.toContain('Orders today')
   })
 })
+
+describe('the environment of a deployed import (whole-PR review)', () => {
+  it('starts empty, so the scope is not the source twice over', () => {
+    const [source] = Object.values(import.meta.glob<string>('./CompareDeployed.tsx', { eager: true, query: '?raw', import: 'default' }))
+    expect(source).toMatch(/setScopeName\(''\)/)
+    expect(source).not.toMatch(/setScopeName\(res\.source\)/)
+  })
+})

@@ -107,3 +107,11 @@ describe('the system dossier sheet (roadmap #164)', () => {
     expect(said).toContain('dossier__empty')
   })
 })
+
+describe('the level of a diagram in the dossier sheet (whole-PR review note)', () => {
+  it('is said in the words a person reads, as the Markdown says it', () => {
+    const [source] = Object.values(import.meta.glob<string>('./DossierSheet.tsx', { eager: true, query: '?raw', import: 'default' }))
+    expect(source).toContain('LEVEL_LABEL')
+    expect(source).not.toMatch(/\{diagram\.level\}/)
+  })
+})

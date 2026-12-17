@@ -132,3 +132,32 @@ describe('untrusted content in the summary (whole-branch review)', () => {
     expect(changeSummaryOf(decided, after, [core], { includeDecisions: true })).toContain('https://example.com/adr/7')
   })
 })
+
+describe('the teams a change could affect (whole-PR review)', () => {
+  it('names the teams of the changed connections only, not of every connection in the drawing', () => {
+    const before = model(
+      [
+        { ...node('a', 'service'), name: 'A service', about: { owner: 'Team A' } },
+        { ...node('b', 'database'), name: 'B store' },
+        { ...node('c', 'service'), name: 'C service', about: { owner: 'Team C' } },
+        { ...node('d', 'database'), name: 'D store' },
+      ],
+      [edge('a', 'b', { interaction: 'read-write' }), edge('c', 'd', { interaction: 'read-write' })],
+    )
+    const after = removeElements(before, [], ['a->b'])
+
+    const said = changeSummaryOf(before, after, [core])
+
+    expect(said).toContain('Team A')
+    expect(said).not.toContain('Team C')
+  })
+})
+
+describe('where the comparison ran (whole-PR review)', () => {
+  it('the command says the command, not the browser', () => {
+    const after = updateBlock(base(), 'svc1', { props: { instances: 4 } })
+
+    expect(changeSummaryOf(base(), after, [core], { forCommand: true })).toContain('Compared where the command ran')
+    expect(changeSummaryOf(base(), after, [core])).toContain('Compared in this browser')
+  })
+})

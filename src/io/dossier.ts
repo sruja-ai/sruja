@@ -52,18 +52,19 @@ export type Dossier = { name: string; diagrams: DossierDiagram[] }
  * diagram asks, the way the map and the review count; a block's owner is the resolved one (roadmap
  * #166), with where it came from. A note is words beside the drawing, and is not listed.
  */
-export function dossierOf(diagrams: readonly StoredDiagram[], focusId: string, packsOf: (model: Model) => readonly PackManifest[]): Dossier {
+export function dossierOf(diagrams: readonly StoredDiagram[], focusId: string, packsOf: (model: Model) => readonly PackManifest[], liveId?: string): Dossier {
   const members = systemDiagrams(diagrams, focusId)
   const top = members[0]
   return {
     name: top?.name ?? '',
-    diagrams: members.map((diagram) => diagramOf(diagram, packsOf)),
+    diagrams: members.map((diagram) => diagramOf(diagram, packsOf, diagram.id === liveId)),
   }
 }
 
-function diagramOf(diagram: StoredDiagram, packsOf: (model: Model) => readonly PackManifest[]): DossierDiagram {
+function diagramOf(diagram: StoredDiagram, packsOf: (model: Model) => readonly PackManifest[], live = false): DossierDiagram {
   const packs = packsOf(diagram.model)
-  const questions = askedQuestions(diagram.model, packs, `${diagram.id}@${diagram.savedAt}`)
+  // The open diagram is asked afresh, like the map does (systemMap.factsOf): its savedAt lags behind the edits.
+  const questions = askedQuestions(diagram.model, packs, live ? undefined : `${diagram.id}@${diagram.savedAt}`)
   const openAbout = (node: ModelNode) => questions.reduce((sum, question) => sum + question.findings.filter((finding) => finding.targetId === node.id).length, 0)
   const checked = diagram.model.checked
   return {

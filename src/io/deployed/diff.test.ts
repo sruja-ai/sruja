@@ -283,3 +283,51 @@ services:
     expect(said).toContain('might be a rename of')
   })
 })
+
+describe('rename claiming and the record (whole-PR review)', () => {
+  it('one block is offered for one deployed name, not for every name that could be it', () => {
+    const current = model([{ ...node('a1', 'service'), name: 'Orders worker' }])
+    const snapshot = readCompose(`
+services:
+  orders-worker-eu:
+    image: node:22
+  orders-worker-v2:
+    image: node:22
+`)
+    if (!snapshot.ok) throw new Error(snapshot.error)
+
+    const diff = diffDeployed(current, snapshot.model, [core], undefined, 'compose:staging')
+
+    expect(diff.renameOptions).toHaveLength(1)
+    expect(diff.renameOptions[0]!.current.id).toBe('a1')
+    // The second name has nothing left to be: it stands as a block the drawing lacks.
+    expect(diff.addedNodes).toHaveLength(1)
+    const offered = diff.renameOptions[0]!.deployed.name
+    expect(offered).not.toBe(diff.addedNodes[0]!.name)
+    expect(['orders-worker-eu', 'orders-worker-v2']).toContain(offered)
+    expect(['orders-worker-eu', 'orders-worker-v2']).toContain(diff.addedNodes[0]!.name)
+
+    // Accepting every question at once cannot rename one block twice: the first ask wins.
+    const updated = applyDeployedChanges(current, diff, { renames: new Set(['orders-worker-eu', 'orders-worker-v2']) }, [core])
+    const renamed = updated.nodes.find((one) => one.id === 'a1')!
+    expect([renamed.name, diff.renameOptions[0]!.deployed.name]).toEqual([diff.renameOptions[0]!.deployed.name, renamed.name] as unknown as [string, string])
+  })
+
+  it('a removal accepted is not counted as left without a yes', () => {
+    const current = model([
+      { ...node('svc1', 'service'), name: 'Checkout API' },
+      { ...node('db1', 'database'), name: 'Orders DB' },
+    ])
+    const partial = readCompose(`
+services:
+  checkout-api:
+    image: node:22
+`)
+    if (!partial.ok) throw new Error(partial.error)
+    const diff = diffDeployed(current, partial.model, [core], undefined, 'compose:staging')
+
+    const memory = deployedRecordOf(diff, { removeNodes: new Set(['db1']) }, undefined, { scope: 'compose:staging', at: '2026-12-18' })
+
+    expect(memory.last).toEqual({ at: '2026-12-18', unresolved: 0, partial: true })
+  })
+})

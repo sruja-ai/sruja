@@ -265,10 +265,15 @@ export function impactOf(diagrams: readonly StoredDiagram[], startDiagramId: str
   const up = traverse(graph, startKey, 'out')
   const missing = [...down.missing, ...up.missing]
   const seenMissing = new Set<string>()
+  // Only circles the asked block's own web touches are said: a cycle elsewhere in the system is not
+  // this change's story (the whole-PR review caught an unrelated block inheriting one).
+  const affectedKeys = new Set<string>([startKey, ...down.paths.flatMap((path) => path.steps.map((step) => `${step.diagramId}:${step.blockId}`)), ...up.paths.flatMap((path) => path.steps.map((step) => `${step.diagramId}:${step.blockId}`))])
+  // Cycles are named by the blocks' names; the web is known by keys, so one is read into the other.
+  const affectedNames = new Set([...affectedKeys].map((key) => graph.placeOf.get(key)?.name ?? key))
   return {
     dependents: down.paths,
     dependencies: up.paths,
     missing: missing.filter((one) => (seenMissing.has(one.diagramId) ? false : (seenMissing.add(one.diagramId), true))),
-    cycles: cyclesOf(graph),
+    cycles: cyclesOf(graph).filter((ring) => ring.some((name) => affectedNames.has(name))),
   }
 }

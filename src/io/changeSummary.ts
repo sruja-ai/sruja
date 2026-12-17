@@ -1,4 +1,5 @@
 import { aboutValueOf, resolveAbout, safeHref } from '../model/about.ts'
+import { diffDesigns } from './compare.ts'
 import type { Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { deltaBetween } from './reviewDelta.ts'
@@ -15,6 +16,8 @@ import { runRules } from '../rules/engine.ts'
 export type ChangeSummaryOptions = {
   /** Name the decisions kept beside the changed blocks, with their ADR links. Off by default. */
   includeDecisions?: boolean
+  /** True when the comparison runs as a command (roadmap #177), which is not a browser and says so. */
+  forCommand?: boolean
 }
 
 /** Escapes the words people typed, so the Markdown cannot break or inject. */
@@ -39,24 +42,41 @@ export function changeSummaryOf(before: Model, after: Model, packs: readonly Pac
   if (total === 0) {
     lines.push('No architectural changes: the drawing means what it meant at the last review.', '')
     if (before.checked !== undefined) lines.push(`Baseline: ${before.checked.by}’s review on ${before.checked.at}.`)
-    lines.push('', 'Compared in this browser; nothing was posted anywhere.')
+    lines.push('', options.forCommand === true ? 'Compared where the command ran; nothing was posted anywhere.' : 'Compared in this browser; nothing was posted anywhere.')
     return lines.join('\n')
   }
 
   if (before.checked !== undefined) lines.push(`Compared against ${before.checked.by}’s review of ${before.checked.at}.`)
 
-  // The dependencies move first: what now reaches what, and who could feel it. The ends of a
-  // connection that is gone are read from the earlier drawing, since the later one has no edge to name.
+  // The dependencies move first: what now reaches what, and who could feel it. Only the connections
+  // that moved are asked after: the ends of a gone one come from the earlier drawing, since the later
+  // one has no edge to name (the whole-PR review caught every team in the drawing being named).
   if (delta.connections.length > 0) {
     lines.push('', '### Dependencies')
     for (const line of delta.connections) lines.push(`- ${escape(line)}`)
+    const diff = diffDesigns(before, after)
+    const beforeById = new Map(before.nodes.map((node) => [node.id, node]))
     const touched = new Set<string>()
-    for (const edge of [...before.edges, ...after.edges]) {
+    for (const edge of diff.connectionsAdded) {
       touched.add(edge.from)
       touched.add(edge.to)
     }
+    for (const edge of diff.connectionsRemoved) {
+      const from = beforeById.get(edge.from)
+      const to = beforeById.get(edge.to)
+      if (from) touched.add(from.id)
+      if (to) touched.add(to.id)
+    }
+    for (const pair of diff.connectionsChanged) {
+      touched.add(pair.after.from)
+      touched.add(pair.after.to)
+    }
     const teams = new Set<string>()
-    for (const id of touched) for (const team of teamsOf(after, id)) teams.add(team)
+    for (const id of touched) {
+      for (const team of teamsOf(after, id)) teams.add(team)
+      const was = beforeById.get(id)
+      if (was) for (const team of teamsOf(before, id)) teams.add(team)
+    }
     if (teams.size > 0) lines.push('', `Could affect ${[...teams].map(escape).join(', ')}.`)
   }
 
@@ -104,7 +124,7 @@ export function changeSummaryOf(before: Model, after: Model, packs: readonly Pac
   const standing = standingQuestionsOf(before, after, packs)
   if (standing > 0) lines.push('', `${standing} existing question${standing === 1 ? '' : 's'} stand${standing === 1 ? 's' : ''} as they were.`)
 
-  lines.push('', 'Compared in this browser; nothing was posted anywhere. What the review does not check at all is in the design notes.')
+  lines.push('', options.forCommand === true ? 'Compared where the command ran; nothing was posted anywhere. What the review does not check at all is in the design notes.' : 'Compared in this browser; nothing was posted anywhere. What the review does not check at all is in the design notes.')
   return lines.join('\n')
 }
 

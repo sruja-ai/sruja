@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Copy, Download } from 'lucide-react'
 import { packRegistry } from '../packs/registry.ts'
+import { LEVEL_LABEL } from '../model/levels.ts'
 import { dossierMarkdown, dossierOf } from '../io/dossier.ts'
 import type { Dossier } from '../io/dossier.ts'
 import { downloadBlob } from '../io/importExport.ts'
@@ -18,7 +19,7 @@ export function DossierSheet() {
   const dossier = useUi((state) => state.dossier)
   const model = useDiagram((state) => state.model)
   const openId = useDiagrams((state) => state.id)
-  const read = useMemo(() => dossierOf(diagramsKeptWithLive(openId, model), openId, (one) => packRegistry.activeFor(one.packs).packs), [openId, model])
+  const read = useMemo(() => dossierOf(diagramsKeptWithLive(openId, model), openId, (one) => packRegistry.activeFor(one.packs).packs, openId), [openId, model])
   const [copied, setCopied] = useState(false)
 
   if (!dossier) return null
@@ -77,7 +78,7 @@ function DossierBody({ dossier }: { dossier: Dossier }) {
         <section key={diagram.id} className="dossier__diagram">
           <h3 className="dossier__diagram-name">
             {diagram.name}
-            {diagram.level !== undefined && <span className="dossier__level"> · {diagram.level}</span>}
+            {diagram.level !== undefined && <span className="dossier__level"> · {LEVEL_LABEL[diagram.level]}</span>}
           </h3>
           {diagram.checked && (
             <p className={diagram.stale ? 'dossier__checked is-stale' : 'dossier__checked'}>

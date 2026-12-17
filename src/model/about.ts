@@ -79,10 +79,13 @@ export function resolveAbout(nodes: readonly ModelNode[], diagramAbout: BlockAbo
     for (const node of chain) {
       const value = node.about?.[field.key]
       if (typeof value === 'string' && value.trim() !== '') {
+        // The block's own words — including a group's, which are its own before they are anyone's
+        // default — read as their own; only an ancestor group is said to be what was inherited (the
+        // whole-PR review caught a group reading its own owner as inherited from itself).
+        const isSelf = node.id === blockId
         out[field.key] = {
           value,
-          // A group is a block of type `group`; its own about is a default for everything inside it.
-          source: node.type === 'group' ? { kind: 'group', id: node.id, name: node.name } : { kind: 'block' },
+          source: !isSelf && node.type === 'group' ? { kind: 'group', id: node.id, name: node.name } : { kind: 'block' },
         }
         break
       }
