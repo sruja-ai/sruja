@@ -620,3 +620,17 @@ describe('changes since the last review', () => {
     expect(renderToStaticMarkup(<Inspector />)).not.toContain('Comparison unavailable')
   })
 })
+
+// The summary a pull request carries (roadmap #175), offered where the changes are.
+describe('the change summary for a pull request', () => {
+  it('is offered beside the changes, built from the same comparison, and nothing posts by itself', () => {
+    const [source] = Object.values(import.meta.glob<string>('./ReviewChanges.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    expect(source).toContain('Copy summary for a pull request')
+    expect(source).toContain('changeSummaryOf')
+    expect(source).toContain('clipboard')
+    // A download is offered too; no post, no publish, no send.
+    expect(source).toContain('Download .md')
+    expect(source).not.toMatch(/fetch\(|XMLHttpRequest|sendBeacon/)
+  })
+})
