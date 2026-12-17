@@ -64,20 +64,19 @@ recommendations. Checked against `98d9b0c`:
    - Track the version of the diagram the tab loaded or last saved. Use `storage` events
      for early warning and check for changes or deletion before writing, even if the
      event has yet to arrive. Protect both `saveOpen` and `write`, including writes after
-     asynchronous preparation. Serialize the check and write across tabs to avoid races.
+     asynchronous preparation.
    - On conflict, block stale saves and navigation, preserve the local model and offer
      download before reload. Keep the guard active through `pagehide`.
    - **Test** with two pages in one Playwright browser context. Open the same diagram,
-   queue an edit in B, then save A before B's timer fires. Verify A survives B's timer,
-   navigation attempt and reload, and B can export its edit before reloading. Repeat
-   with A deleting the diagram. Also verify edits to separate diagrams both persist.
+     queue an edit in B, then save A before B's timer fires. Verify A survives B's timer,
+     navigation attempt and reload, and B can export its edit before reloading. Repeat
+     with A deleting the diagram. Also verify edits to separate diagrams both persist.
 
-   **Done** (PR #141, the change, cross-tab): the tab remembers what it last read or wrote, both
-   `saveOpen` and `write` ask before writing, differences that carry no work are no takeover,
-   `storage` events warn early, a tab that fell behind keeps its version under a card with
-   Download it and Reload, and writes nothing on the way out. The two-page walk of it is
-   `npm run smoke:crosstab`, in the CI chromium job.
-
+   **In review** in [PR #141](https://github.com/sruja-ai/sruja/pull/141) at `bf1fb54`.
+   The guard compares the full model and cancels navigation if storage changes during
+   pack loading. Run `npm run build && npm run smoke:crosstab` on the implementation branch.
+   The check and write are separate localStorage operations. Two simultaneous writers
+   can still race between them. Record the merge commit here once the PR lands.
 
 ### P1: correctness, rule violations, duplication
 
@@ -237,7 +236,7 @@ recommendations. Checked against `98d9b0c`:
 
 Work in this order. Use separate PRs for independent changes.
 
-1. **Cross-tab safety** (item 3). Start with the two-page regression test above.
+1. **Cross-tab safety** (item 3) is in review in PR #141.
 2. **Crash recovery** (item 1). Verify export of unsaved edits from the fallback.
 3. **Dialog keyboard navigation** (item 2). Cover initial focus and both wrap directions.
 4. **CI protection** (items 4–5). Clear all seven warnings before enforcing strict lint.
