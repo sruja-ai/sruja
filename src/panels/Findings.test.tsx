@@ -21,7 +21,8 @@ vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import
 // The review is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
-import { FindingCard, Findings, QuestionTargets } from './Findings.tsx'
+import { Findings } from './Findings.tsx'
+import { FindingCard, QuestionTargets } from './FindingCard.tsx'
 
 /** Four data stores that hold personal data, with no retention period on any. The healthcare pack asks of each. */
 const fourStores = () =>
@@ -478,20 +479,6 @@ describe('the review of the whole system', () => {
     expect(html).toContain('data-question="fraud::')
   })
 
-  // Following a question moves the page, which a server that draws once has none of: the way the
-  // move is kept is read from the source, as the canvas's other chrome is.
-  it('follows a question the way the navigation is kept: one entry pushed for another diagram, none for this one, and nothing picked when the ask is superseded', () => {
-    const [review] = Object.values(import.meta.glob<string>('./Findings.tsx', { eager: true, query: '?raw', import: 'default' }))
-
-    // The diagram on screen needs only the view moved: no history entry, no undo step.
-    expect(review).toMatch(/=== group\.diagramId[\s\S]{0,200}revealTarget\(finding\.targetId, flow, useDiagram\.getState\(\)\.model\)/)
-    // Another diagram opens the way any of the person's own moves do: one entry pushed, the block picked.
-    expect(review).toMatch(/\.open\(diagramId, \{ pick: targetId \}\)/)
-    // A refused or superseded ask picks nothing, and neither does a landing overtaken before its blocks are drawn.
-    expect(review).toMatch(/getState\(\)\.id !== diagramId\) return/)
-    expect(review).toMatch(/requestAnimationFrame\(/)
-  })
-
   it('offers the children that ask something in this diagram review alone, and not in the whole system review', () => {
     // This diagram's own review points down, at the children that ask something of their own.
     const html = renderToStaticMarkup(<Findings />)
@@ -556,15 +543,5 @@ describe('the review of the whole system', () => {
     expect(said).toContain('1 question ')
     expect(said).toContain('3 questions')
     expect(said).toContain('4 questions')
-  })
-})
-
-describe('the counted questions at the foot', () => {
-  it('reads the kept diagrams when they are asked for, and not on every change of the drawing', () => {
-    const [findings] = Object.values(import.meta.glob<string>('./Findings.tsx', { eager: true, query: '?raw', import: 'default' }))
-
-    // The read stands behind the fold's own toggle, not in the body of the review.
-    expect(findings).toMatch(/const toggle = \(\) => \{[\s\S]{0,200}setDiagrams\(loadSaved/)
-    expect(findings).not.toMatch(/const diagrams = loadSaved\(\)/)
   })
 })

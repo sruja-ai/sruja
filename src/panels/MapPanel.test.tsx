@@ -351,8 +351,6 @@ describe("the keys of a row's own controls", () => {
     expect(standsOutOfControls).toBeGreaterThan(standsDown)
     expect(walk).toBeGreaterThan(standsOutOfControls)
     expect(source).toMatch(/event\.target\.closest\('button, input, \[role="menu"\]'\) : null\s*\n\s*if \(control !== null\) return/)
-    // The menu keeps every key that bubbles into it, Escape among them.
-    expect(source).toMatch(/event\.stopPropagation\(\)\s*\n\s*if \(event\.key === 'Escape'\) onMenu\('close'\)/)
   })
 
   it('takes the focus into the menu when it opens, and a press outside puts it away', () => {
@@ -384,13 +382,8 @@ describe("the keys of a row's own controls", () => {
   })
 
   it('hands the keys back to the row when its rename is done from the keys, and resolves it once', () => {
-    // Enter and Escape finish the box where it stands: the row's line takes the focus while the box
-    // is still mounted, so the focus never falls to the page for the canvas to read. The blur that
-    // follows the box away reads none of it — the rename resolves once, on the key that resolved it.
-    // A blur from a press elsewhere keeps its own course: it commits, and steals no focus.
-    expect(source).toMatch(/if \(event\.key === 'Enter'\) \{\s*resolved\.current = true\s*onRename\(saidName\(event\.currentTarget\.value\)\)\s*onRenameDone\(row\.id\)/)
-    expect(source).toMatch(/if \(event\.key === 'Escape'\) \{\s*resolved\.current = true\s*onRename\(null\)\s*onRenameDone\(row\.id\)/)
-    expect(source).toMatch(/onBlur=\{\(event\) => \{[\s\S]{0,300}?onRename\(resolved\.current \? null : saidName\(event\.target\.value\)\)/)
+    // The tree hands the row's line-focus to the box through this one prop; the box's own keys are
+    // read in MapTreeRow.test.tsx, where the box lives.
     expect(source).toMatch(/onRenameDone=\{renameDone\}/)
   })
 

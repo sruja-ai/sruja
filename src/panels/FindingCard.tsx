@@ -1,0 +1,260 @@
+import { BookOpen, ChevronDown, ChevronRight, Lightbulb, MessageCircleQuestionMark, RotateCcw, X } from 'lucide-react'
+import { useState } from 'react'
+import { useReactFlow } from '@xyflow/react'
+import { revealTarget } from '../canvas/focus.ts'
+import type { Comment } from '../model/types.ts'
+import { questionKey } from '../rules/engine.ts'
+import type { Question } from '../rules/engine.ts'
+import { findingKey } from '../rules/types.ts'
+import { severityLabel } from '../rules/severity.ts'
+import { useDiagram } from '../state/store.ts'
+import { useUi } from '../state/ui.ts'
+import { TextAreaField, TextField } from './fields.tsx'
+
+export function FindingCard({
+  open,
+  onToggle,
+  question,
+  about,
+  pack,
+  putAside = false,
+  nameOf,
+  marked = false,
+  markedRow,
+  answer,
+}: {
+  /** Whether the list of what it is about is open. */
+  open: boolean
+  onToggle: () => void
+  question: Question
+  /** What it says it is about: the one block or connection, or how many. */
+  about: string
+  pack?: string
+  putAside?: boolean
+  nameOf: (id: string) => string
+  /** Whether a badge on the canvas was pressed for it, so that it is marked until the mark goes. */
+  marked?: boolean
+  /** What that badge is on, when the question is about several things: its row is the one marked. */
+  markedRow?: string
+  /** The comment that answers this question, when there is one. */
+  answer?: Comment
+}) {
+  const flow = useReactFlow()
+  const model = useDiagram((state) => state.model)
+  // Why it was put aside: one reason per question, kept with the diagram and said in the design notes.
+  const note = useDiagram((state) => state.model.dismissalNotes?.[questionKey(question)] ?? '')
+  // A question asked of several things opens to list them. One put aside starts open, so each can be brought back.
+  const several = question.findings.length > 1
+  const shown = putAside || open
+  const { setDismissed, setDismissalNote, addComment, removeComment } = useDiagram.getState()
+  const { toast } = useUi.getState()
+  // The answer being written: opened by the Answer button, kept until it is given or given up.
+  const [answering, setAnswering] = useState(false)
+  const [answerWords, setAnswerWords] = useState('')
+  const remembered = useUi((state) => state.author)
+  const [answerWho, setAnswerWho] = useState(remembered)
+  // The why and the suggestion of the question, opened on demand and put away again.
+  const [whyOpen, setWhyOpen] = useState(false)
+  const keys = question.findings.map(findingKey)
+  // What the question is about that is picked on the canvas, if any. The review stays open while it is shown there, so the
+  // way to its properties is offered from the card.
+  const picked = useUi((state) =>
+    question.findings.find((finding) => state.selected.nodes.includes(finding.targetId) || state.selected.edges.includes(finding.targetId)),
+  )
+
+  // The words answer the question: they are kept as a comment pinned to it, so the question leaves
+  // the open ones, sits under Answered, and its answer goes with the file and a link.
+  const saveAnswer = () => {
+    const said = answerWords.trim()
+    if (said === '') return
+    addComment(questionKey(question), answerWho.trim() === '' ? 'Someone' : answerWho.trim(), said)
+    useUi.getState().setAuthor(answerWho.trim())
+    setAnswering(false)
+    setAnswerWords('')
+  }
+
+  // Putting the whole question aside is one step, so one undo brings the whole of it back.
+  const putAsideAll = () => {
+    setDismissed(keys, true)
+    toast('info', several ? `${question.findings.length} questions put aside.` : 'Question put aside.', {
+      action: { label: 'Undo', run: () => setDismissed(keys, false) },
+    })
+  }
+
+  return (
+    // What the card is asked is what it is found by, when a badge on the canvas names it.
+    <li className={`finding is-${question.severity}${putAside ? ' is-aside' : ''}${marked ? ' is-marked' : ''}`} data-question={questionKey(question)}>
+      <button
+        type="button"
+        className="finding__main"
+        onClick={() => (several ? onToggle() : revealTarget(question.findings[0]!.targetId, flow, model))}
+        title={several ? 'Show the blocks it is about' : 'Select it on the canvas'}
+        aria-expanded={several ? shown : undefined}
+      >
+        <span className="finding__top">
+          <span className="finding__severity">{severityLabel(question.severity)}</span>
+          <span className={pack ? 'finding__target finding__target--named' : 'finding__target'}>
+            {pack ? <span className="finding__block">{about}</span> : about}
+            {pack && <span className="finding__pack"> · {pack}</span>}
+          </span>
+          {several && (shown ? <ChevronDown size={14} className="finding__chevron" aria-hidden="true" /> : <ChevronRight size={14} className="finding__chevron" aria-hidden="true" />)}
+        </span>
+        <span className="finding__question">{question.question}</span>
+        {/* The card says what it is about, and then what pressing it does. Nothing is covered over with a name of its own. */}
+        {several ? (
+          <span className="visually-hidden">{shown ? 'Hide the blocks it is about.' : 'Show the blocks it is about.'}</span>
+        ) : (
+          <span className="visually-hidden">Show it on the canvas.</span>
+        )}
+      </button>
+      {/* The why and the suggestion open on demand, so a list of questions reads as a list of questions. */}
+      <button
+        type="button"
+        className="link-button finding__why-toggle"
+        aria-expanded={whyOpen}
+        onClick={() => setWhyOpen(!whyOpen)}
+      >
+        Why this question
+      </button>
+      {whyOpen && (
+        <div className="finding__details">
+          <span className="finding__why">{question.why}</span>
+          {question.suggestion && (
+            <span className="finding__suggestion">
+              <Lightbulb size={12} aria-hidden="true" />
+              {question.suggestion}
+            </span>
+          )}
+          {question.ref && (
+            <span className="finding__ref">
+              <BookOpen size={12} aria-hidden="true" />
+              {question.ref}
+            </span>
+          )}
+        </div>
+      )}
+      {several && shown && <QuestionTargets question={question} nameOf={nameOf} putAside={putAside} marked={marked ? markedRow : undefined} />}
+      {putAside && (
+        <TextField
+          label="Why was this put aside?"
+          value={note}
+          placeholder="The answer that kept it, for the design notes"
+          onChange={(said) => setDismissalNote(questionKey(question), said)}
+        />
+      )}
+      {picked && (
+        <button type="button" className="link-button finding__open" onClick={() => useUi.getState().setTab('properties')}>
+          Open the properties of {nameOf(picked.targetId)}
+        </button>
+      )}
+      {answer ? (
+        <div className="finding__answer">
+          <p className="finding__answer-words">{answer.text}</p>
+          <span className="comments__meta">
+            <span className="comments__author">{answer.author}</span>
+            <span className="comments__when">{answer.at}</span>
+          </span>
+          <button type="button" className="link-button" onClick={() => removeComment(answer.id)}>
+            Take the answer away
+          </button>
+        </div>
+      ) : (
+        <>
+          {answering && !putAside && (
+            <div className="finding__answer-form">
+              <TextAreaField label="The answer" value={answerWords} placeholder="The decision, for the design notes" onChange={setAnswerWords} />
+              <TextField label="Your name" value={answerWho} placeholder="Who is answering" onChange={setAnswerWho} />
+              <button type="button" className="link-button" onClick={saveAnswer}>
+                Answer with these words
+              </button>
+            </div>
+          )}
+          {putAside ? (
+            <button
+              type="button"
+              className="finding__action"
+              aria-label={several ? `Bring these ${question.findings.length} questions back` : 'Bring this question back'}
+              title="Bring back"
+              onClick={() => setDismissed(keys, false)}
+            >
+              <RotateCcw size={14} />
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="finding__action finding__action--answer"
+                aria-label={several ? 'Answer these with a comment' : 'Answer with a comment'}
+                title="Answer"
+                aria-expanded={answering}
+                onClick={() => setAnswering(!answering)}
+              >
+                <MessageCircleQuestionMark size={14} />
+              </button>
+              <button
+                type="button"
+                className="finding__action"
+                aria-label={several ? `Put these ${question.findings.length} questions aside` : 'Put this question aside'}
+                title={several ? 'Put aside, for every block' : 'Put aside'}
+                onClick={putAsideAll}
+              >
+                <X size={14} />
+              </button>
+            </>
+          )}
+        </>
+      )}
+    </li>
+  )
+}
+
+/**
+ * The things a question is about when there are several: each by name, to be chosen on the canvas,
+ * and each with its own way to be put aside, or brought back.
+ */
+export function QuestionTargets({ question, nameOf, putAside, marked }: { question: Question; nameOf: (id: string) => string; putAside: boolean; marked?: string }) {
+  const flow = useReactFlow()
+  const model = useDiagram((state) => state.model)
+  const { setDismissed } = useDiagram.getState()
+  const { toast } = useUi.getState()
+
+  return (
+    <ul className="finding__targets" aria-label="What the question is about">
+      {question.findings.map((finding) => {
+        const name = nameOf(finding.targetId)
+        const key = findingKey(finding)
+        return (
+          <li key={finding.targetId} className={marked === finding.targetId ? 'finding__target-row is-marked' : 'finding__target-row'}>
+            <button type="button" className="finding__target-name" aria-label={`Show ${name} on the canvas`} onClick={() => revealTarget(finding.targetId, flow, model)}>
+              {name}
+            </button>
+            {putAside ? (
+              <button
+                type="button"
+                className="finding__row-action"
+                aria-label={`Bring the question about ${name} back`}
+                title="Bring back"
+                onClick={() => setDismissed(key, false)}
+              >
+                <RotateCcw size={14} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="finding__row-action"
+                aria-label={`Put the question about ${name} aside`}
+                title="Put aside"
+                onClick={() => {
+                  setDismissed(key, true)
+                  toast('info', 'Question put aside.', { action: { label: 'Undo', run: () => setDismissed(key, false) } })
+                }}
+              >
+                <X size={14} />
+              </button>
+            )}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
