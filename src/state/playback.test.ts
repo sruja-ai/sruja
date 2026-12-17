@@ -569,6 +569,45 @@ describe('a talk and the drawing it came from', () => {
     vi.unstubAllGlobals()
   })
 
+  it('puts focus back on the button that began the talk when it ends', async () => {
+    await useDiagram.getState().open(withFlow())
+    // These tests run with no page: this one is stood up here, with the focus kept the way a
+    // browser keeps it — on the control the talk begins from, and on the body once the screen is
+    // taken. The keyboard persona holds the talk to the standard the Library's dialog keeps: its
+    // opener has the focus back when it is over.
+    const page = {
+      body: {},
+      documentElement: {},
+      fullscreenElement: undefined,
+      activeElement: null as unknown,
+    }
+    page.activeElement = page.body
+    class FakeButton {
+      focus(): void {
+        page.activeElement = opener
+      }
+      blur(): void {
+        page.activeElement = page.body
+      }
+    }
+    const opener = new FakeButton()
+    vi.stubGlobal('HTMLElement', FakeButton)
+    vi.stubGlobal('document', page)
+
+    opener.focus()
+    expect(page.activeElement === opener).toBe(true)
+
+    present()
+    // Taking the screen moves the focus off the control, as a browser does when it fills it.
+    opener.blur()
+    expect(page.activeElement).toBe(page.body)
+
+    stopPresenting()
+    // The comparison is by identity, with the words beside it: the stand-in control is an
+    // HTMLElement to the code under test, and the assertion printer would read it as markup.
+    expect(page.activeElement === opener, 'the talk is over, and the control that began it has the focus back').toBe(true)
+  })
+
   it('counts the questions while the review is put away', async () => {
     // A drawing with something to ask about, with the review panel put away.
     await useDiagram.getState().open(model([node('db1', 'database')]))
