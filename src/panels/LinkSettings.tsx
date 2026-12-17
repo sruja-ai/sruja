@@ -82,12 +82,17 @@ export function HooksBlock({
 
 export function LinkSettings({ row, onClose }: { row: LinkSettingsRow; onClose: () => void }) {
   const isTeam = row.mode === 'team'
+  // The record is read once, where the sheet opens: the sheet stands alone while it is open, and a
+  // fresh one is made the next time it is asked for.
+  const record = teamLinkRecordOf(row.id)
+  const owner = record !== null
   // What the service says of a team link: how far it has come, and when it stops. Read where it can be.
   const [info, setInfo] = useState<{ expiresAt: string; title: string; version?: number } | null>(null)
   const [trouble, setTrouble] = useState<string | null>(null)
-  // The title and lifetime of the owner's own link, as the next publish would send them.
-  const [title, setTitle] = useState('')
-  const [days, setDays] = useState<30 | 90 | 365>(90)
+  // The title and lifetime of the owner's own link, as the next publish would send them: taken from
+  // the record where the sheet opens, and the person's own from there on.
+  const [title, setTitle] = useState(() => record?.title ?? '')
+  const [days, setDays] = useState<30 | 90 | 365>(() => record?.days ?? 90)
   const [hooks, setHooks] = useState<TeamHooks | null>(null)
   // The stop asks first: it cannot be undone.
   const [stopping, setStopping] = useState(false)
@@ -107,14 +112,7 @@ export function LinkSettings({ row, onClose }: { row: LinkSettingsRow; onClose: 
     })
   }
 
-  const record = teamLinkRecordOf(row.id)
-  const owner = record !== null
-
   useEffect(() => {
-    if (record !== null) {
-      setTitle(record.title)
-      setDays(record.days)
-    }
     let live = true
     if (isTeam && firebaseAuth().available) {
       void (async () => {

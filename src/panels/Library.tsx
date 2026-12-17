@@ -163,22 +163,30 @@ function NewActions({ create }: { create: (name?: string, samePacks?: boolean) =
   )
 }
 
+/**
+ * The system each diagram is part of, worked out from what is kept: the top of a system is named on
+ * no row of its own, and a diagram two systems hold is named by the first that came. The listing and
+ * the open id are not what the map is made of — what is kept is — but they are how the walk knows the
+ * kept set has moved on, so they are named as the keys the answer is held for.
+ */
+function contextFor(listing: readonly DiagramSummary[], openId: string): Map<string, string> {
+  void listing
+  void openId
+  const context = new Map<string, string>()
+  for (const group of systemsOf(diagramsKept())) {
+    for (const member of group.members) {
+      if (member.id !== group.top.id && !context.has(member.id)) context.set(member.id, group.top.name)
+    }
+  }
+  return context
+}
+
 /** The diagrams kept in this browser: the open one first, then the recent order, then the rest. */
 function OnThisDevice({ onDone }: { onDone: () => void }) {
   const listing = useDiagrams((state) => state.listing)
   const openId = useDiagrams((state) => state.id)
 
-  // The system each diagram is part of, worked out once: the top of a system is named on no row of
-  // its own, and a diagram two systems hold is named by the first that came.
-  const contextOf = useMemo(() => {
-    const context = new Map<string, string>()
-    for (const group of systemsOf(diagramsKept())) {
-      for (const member of group.members) {
-        if (member.id !== group.top.id && !context.has(member.id)) context.set(member.id, group.top.name)
-      }
-    }
-    return context
-  }, [listing, openId])
+  const contextOf = useMemo(() => contextFor(listing, openId), [listing, openId])
 
   const recent = recentDiagrams()
   const rank = (id: string) => {

@@ -11,7 +11,7 @@ import { bundledExamples } from '../state/examples.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { model, node } from '../testing/fixtures.ts'
-import { nameButtonLabel } from './Toolbar.tsx'
+import { nameButtonLabel } from './nameButtonLabel.ts'
 import { Library } from './Library.tsx'
 
 vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import('@xyflow/react')>()), useReactFlow: () => ({}) }))
