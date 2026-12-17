@@ -94,6 +94,7 @@ const whereFocus = (page) =>
   page.evaluate(() => {
     const a = document.activeElement
     if (a === null || a === document.body) return 'nowhere'
+    if (document.querySelector('.dialog') && !a.closest('.dialog')) return 'outside'
     // What is named is said by its name first — the opener, given the focus back, stands outside the card.
     if (a.id !== '') return `#${a.id}`
     const label = a.getAttribute('aria-label')
@@ -169,6 +170,7 @@ try {
   assert.equal(await whereFocus(page), '#dialog-probe-write', 'Shift+Tab from the card did not reach the last stop, past the disabled button at the end')
   console.log(`${LABEL}: with no \`data-first\` anywhere, the card took the focus first, and Shift+Tab from it reached the last stop.`)
 
+  await page.getByRole('dialog').focus()
   // Round the card, both ways: from the card, Tab takes the first stop — the closing button — and
   // past the end the order comes round the other way, the disabled button never in it.
   await page.keyboard.press('Tab')
@@ -188,6 +190,40 @@ try {
   assert.notEqual(await whereFocus(page), 'outside', 'the keys were let out of the card')
   console.log(`${LABEL}: Tab and Shift+Tab went round the card both ways, and the disabled button at the end was no stop at all.`)
 
+  // Change the available controls while the dialog stays mounted.
+  const card = page.getByRole('dialog')
+  await card.evaluate((element) => {
+    const extra = document.createElement('div')
+    extra.innerHTML = `
+      <button tabindex="-2">Skipped</button>
+      <fieldset disabled><button>Unavailable</button></fieldset>
+      <div inert><button>Inert</button></div>
+      <button hidden>Hidden</button>
+      <button style="visibility:hidden">Invisible</button>
+      <input type="radio" name="mode" id="one">
+      <input type="radio" name="mode" id="two" checked>
+      <button tabindex="2" id="second">Second</button>
+      <button tabindex="1" id="first">First</button>`
+    element.append(extra)
+  })
+  await card.focus()
+  for (const [key, target] of [
+    ['Tab', '#first'], ['Tab', '#second'], ['Tab', '[Close]'],
+    ['Tab', 'A'], ['Tab', '#dialog-probe-write'], ['Tab', '#two'],
+    ['Shift+Tab', '#dialog-probe-write'], ['Tab', '#two'], ['Tab', '#first'],
+  ]) {
+    await page.keyboard.press(key)
+    assert.equal(await whereFocus(page), target, `${key} should reach ${target}`)
+  }
+  // Remove all sequential stops while keeping the active control focusable by script.
+  await card.evaluate((element) => {
+    for (const control of element.querySelectorAll('a, textarea, input, button')) control.tabIndex = -1
+  })
+  for (const key of ['Tab', 'Shift+Tab']) {
+    await page.keyboard.press(key)
+    assert.equal(await whereFocus(page), '[The walk of the keys]', 'empty tab order must focus the card')
+  }
+
   // Escape puts the card away, and the focus goes back to what opened it.
   await page.keyboard.press('Escape')
   await page.locator('.dialog').waitFor({ state: 'detached' })
@@ -204,7 +240,7 @@ try {
   assert.equal(await whereFocus(page), '#delete-system-name', 'the ask before a system goes did not start on what it marks `data-first`')
   for (let step = 0; step < 6; step += 1) {
     await page.keyboard.press('Tab')
-    assert.notEqual(await whereFocus(page), 'outside', 'the keys were let out of the ask before a system goes')
+    assert.ok(await page.getByRole('dialog').evaluate((element) => element.contains(document.activeElement)), 'focus escaped Delete system')
   }
   await page.keyboard.press('Escape')
   await page.locator('.dialog').waitFor({ state: 'detached' })

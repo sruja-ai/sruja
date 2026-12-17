@@ -1,38 +1,34 @@
-/**
- * Where the keys may travel inside a card over a dimmed page, and where the Tab is to land next.
- * The order is the browser's own: what stands first in the card is reached first. What is held
- * disabled, marked out of the order, inert — by itself or through what holds it — or not on show at
- * all is left out, since none of them can take the focus, and naming one of them as the next stop
- * would put the keys nowhere and let them out of the card.
- */
+const CONTROLS = 'a[href], button, input, select, textarea, [tabindex], [contenteditable], details > summary:first-of-type'
 
-/** What the keys may reach, as the browser names it. */
-const TABBABLE = 'a[href], button, input, select, textarea, [tabindex]'
-
-/** What is on the way of the keys, in the order they reach it, inside what was handed in. */
-export function tabbablesIn(card: Element | null): HTMLElement[] {
-  if (card === null) return []
-  return Array.from(card.querySelectorAll<HTMLElement>(TABBABLE)).filter((one) => {
-    if (one.getAttribute('tabindex') === '-1') return false
-    if ((one as HTMLButtonElement).disabled === true) return false
-    if (one.inert) return false
-    if (one.closest('[inert]') !== null) return false
-    if (one.getClientRects().length === 0) return false
-    return window.getComputedStyle(one).visibility !== 'hidden'
-  })
+function tabOrder(element: HTMLElement): number {
+  return element.tabIndex > 0 ? element.tabIndex : Infinity
 }
 
-/**
- * The stop the Tab is to land on: the next in the order, past either end coming round the other
- * way, and from the card itself — or from wherever the order does not reach — into its nearest end.
- * Nothing when the card holds no stop at all, for the keys to stay where they are.
- */
-export function whereTabGoes(stops: readonly HTMLElement[], goingBack: boolean, active: Element | null): HTMLElement | null {
-  const first = stops[0]
-  const last = stops.at(-1)
-  if (first === undefined || last === undefined) return null
-  const at = active === null ? -1 : stops.indexOf(active as HTMLElement)
-  if (at === -1) return goingBack ? last : first
-  const next = goingBack ? at - 1 : at + 1
-  return stops[(next + stops.length) % stops.length]!
+/** A named radio group has one Tab stop. Arrow keys move within it. */
+function radioStop(element: HTMLElement, controls: HTMLElement[], backwards: boolean): boolean {
+  if (!(element instanceof HTMLInputElement) || element.type !== 'radio' || !element.name) return true
+  const group = controls.filter((other): other is HTMLInputElement =>
+    other instanceof HTMLInputElement && other.type === 'radio' && other.name === element.name && other.form === element.form,
+  )
+  const selected = group.find((radio) => radio.checked)
+  return element === (selected ?? group.at(backwards ? -1 : 0))
+}
+
+/** Recompute sequential focus order because dialog controls can change between key presses. */
+export function tabbablesIn(card: Element, backwards: boolean): HTMLElement[] {
+  const controls = Array.from(card.querySelectorAll<HTMLElement>(CONTROLS)).filter((element) => {
+    if (element.matches(':disabled') || element.closest('[inert]')) return false
+    if (element.tabIndex < 0 && (element.hasAttribute('tabindex') || !element.isContentEditable)) return false
+    return element.getClientRects().length > 0 && getComputedStyle(element).visibility === 'visible'
+  })
+  // Positive tabindex values come first. Equal priorities retain DOM order.
+  controls.sort((a, b) => tabOrder(a) - tabOrder(b))
+  return controls.filter((element) => radioStop(element, controls, backwards))
+}
+
+/** From the card or a removed stop, enter the order at the appropriate end. */
+export function whereTabGoes(stops: readonly HTMLElement[], backwards: boolean, active: Element | null): HTMLElement | null {
+  const at = stops.findIndex((element) => element === active)
+  if (backwards) return stops.at(at <= 0 ? -1 : at - 1) ?? null
+  return stops[at + 1] ?? stops[0] ?? null
 }

@@ -8,20 +8,10 @@ type DialogProps = {
   title: string
   onClose: () => void
   children: ReactNode
-  /** A wider card, for a choice with a preview beside it. */
   wide?: boolean
 }
 
-/**
- * A card over a dimmed page, for a choice with a few options. It takes the focus until it is
- * closed, so keys pressed in it are not taken as shortcuts for the canvas: Tab goes round what the
- * keys can reach and no further — what is held disabled, marked out of the order, inert or not on
- * show is no stop at all — and Escape, or a press outside it, closes it. The control marked
- * `data-first` is focused to begin with; with none, the card itself is, and the Tab answers to it
- * there as anywhere. When the keys close it and nothing else has the focus, the focus goes back to
- * where it was before the card took it; when a press closes it, the focus stays where the press put
- * it.
- */
+/** Trap Tab inside the card and restore the opener when the keyboard closes it. */
 export function Dialog({ title, onClose, children, wide = false }: DialogProps) {
   const card = useRef<HTMLDivElement>(null)
   // The effect that uses it is set up once, so it reads the latest through here.
@@ -38,9 +28,9 @@ export function Dialog({ title, onClose, children, wide = false }: DialogProps) 
     if (before.current === undefined) before.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     // Read here: by the time the card is gone, the ref of it has been cleared.
     const element = card.current
-    const first = card.current?.querySelector<HTMLElement>('[data-first]')
-    if (first) first.focus()
-    else card.current?.focus()
+    const first = element?.querySelector<HTMLElement>('[data-first]')
+    first?.focus()
+    if (!first || document.activeElement !== first) element?.focus()
 
     // A press anywhere else puts the dialog away — except a press inside another dialog, which is
     // that dialog's own: the report of the migration stays open while its chooser is being used.
@@ -77,7 +67,7 @@ export function Dialog({ title, onClose, children, wide = false }: DialogProps) 
     }
   }, [])
 
-  const onKeyDown = (event: ReactKeyboardEvent) => {
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     event.stopPropagation()
     // The canvas leaves Escape alone while a dialog is open, so the dialog closes itself.
     if (event.key === 'Escape') {
@@ -86,11 +76,11 @@ export function Dialog({ title, onClose, children, wide = false }: DialogProps) 
       return
     }
     if (event.key !== 'Tab') return
-    // The keys go round the card and no further: the next stop is chosen here, and the browser's own
-    // going is always held back — where the card holds no stop at all, the focus stays where it is.
-    const target = whereTabGoes(tabbablesIn(card.current), event.shiftKey, document.activeElement)
+    const element = event.currentTarget
+    const stops = tabbablesIn(element, event.shiftKey)
+    const target = whereTabGoes(stops, event.shiftKey, document.activeElement) ?? element
     event.preventDefault()
-    target?.focus()
+    target.focus()
   }
 
   return (
