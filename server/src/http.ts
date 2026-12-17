@@ -1,0 +1,116 @@
+import { SHARE_DAYS, SHARE_MAX_BYTES } from '../../src/io/shareProtocol.ts'
+import type { Env } from './service.ts'
+
+/*
+ * The plumbing every answer shares: the two answer shapes with their CORS, the bearer identity behind a request, the
+ * body read up to a limit, the address a limit is counted against, and Cloudflare's person check.
+ */
+
+const CHECK = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
+export const DAY = 24 * 60 * 60 * 1000
+
+/** The page that asked, if it is one that was named. Nothing when it is not, or when nothing asked from a page. */
+export type Allowed = { origin: string } | null
+
+export type Who = { uid: string; hd?: string; authTime?: number; signInProvider?: string; email?: string }
+
+export type Read = { ok: true; bytes: Uint8Array<ArrayBuffer> } | { ok: false; reason: 'size' | 'empty' }
+
+export function allowedFrom(request: Request, env: Env): Allowed {
+  const origin = request.headers.get('Origin')
+  return origin && (env.ALLOWED_ORIGINS ?? '').split(',').some((named) => named.trim() === origin) ? { origin } : null
+}
+
+/** On everything the service gives, so nothing it gives is taken for a page. */
+export const KEPT_FROM_SHOWING = { 'X-Content-Type-Options': 'nosniff' }
+
+export const corsOf = (allowed: Allowed): Record<string, string> => ({ Vary: 'Origin', ...(allowed ? { 'Access-Control-Allow-Origin': allowed.origin } : {}) })
+
+/** An answer in the two shapes the service gives: a few words as JSON, or nothing. */
+export function reply(status: number, allowed: Allowed, body?: Record<string, unknown>, headers: Record<string, string> = {}): Response {
+  return body === undefined
+    ? new Response(null, { status, headers: { ...KEPT_FROM_SHOWING, ...corsOf(allowed), ...headers } })
+    : new Response(JSON.stringify(body), { status, headers: { ...KEPT_FROM_SHOWING, ...corsOf(allowed), 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers } })
+}
+
+/**
+ * Who sent a Firebase ID token: their identity, nothing when no token was sent, or `'refused'` when a token was sent
+ * that will not verify (including one from a revoked or deleted account). The owner path only takes Google sign-in;
+ * other providers would let anyone with a token skip Turnstile if they were ever turned on.
+ */
+export async function signedIn(request: Request, env: Env): Promise<Who | 'refused' | null> {
+  const header = request.headers.get('Authorization') ?? ''
+  const token = /^Bearer\s+(.+)$/i.exec(header)?.[1]
+  if (!token) return null
+  if (!env.verifyFirebase) return 'refused'
+  const who = await env.verifyFirebase(token)
+  if (!who) return 'refused'
+  if (who.signInProvider !== 'google.com') return 'refused'
+  return who
+}
+
+/**
+ * The bytes of a put, read a piece at a time and only up to what a share may hold. A sender may say nothing about how
+ * much is coming, or say too little, so what is read is counted and the rest of the request is cut off: it is never
+ * read into memory.
+ */
+export async function readToLimit(request: Request, max: number = SHARE_MAX_BYTES): Promise<Read> {
+  const reader = request.body?.getReader()
+  if (!reader) return { ok: false, reason: 'empty' }
+  const pieces: Uint8Array[] = []
+  let length = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    length += value.byteLength
+    if (length > max) {
+      await reader.cancel()
+      return { ok: false, reason: 'size' }
+    }
+    pieces.push(value)
+  }
+  if (length === 0) return { ok: false, reason: 'empty' }
+  const bytes = new Uint8Array(length)
+  let at = 0
+  for (const piece of pieces) {
+    bytes.set(piece, at)
+    at += piece.byteLength
+  }
+  return { ok: true, bytes }
+}
+
+/** The address a request came from, as it is counted against the limit. A connection is given a whole stretch of the newer addresses, so one stretch counts as one address. */
+export function counted(from: string): string {
+  const address = from.toLowerCase()
+  if (!address.includes(':')) return address
+  // Written out in eight groups, for an address that leaves some out between two colons.
+  const [head = '', tail = ''] = address.split('::')
+  const left = head === '' ? [] : head.split(':')
+  const right = tail === '' ? [] : tail.split(':')
+  const missing = Math.max(0, 8 - left.length - right.length)
+  const groups = [...left, ...Array<string>(missing).fill('0'), ...right]
+  return groups.slice(0, 4).join(':')
+}
+
+/**
+ * Asks Cloudflare's Turnstile whether the proof was made by a person in a browser. No proof, no answer, or an answer
+ * that will not read, is no proof.
+ */
+export async function proves(proof: string | null, from: string, secret: string): Promise<boolean> {
+  if (!proof) return false
+  const asked = new FormData()
+  asked.set('secret', secret)
+  asked.set('response', proof)
+  asked.set('remoteip', from)
+  try {
+    const response = await fetch(CHECK, { method: 'POST', body: asked })
+    return ((await response.json()) as { success?: unknown }).success === true
+  } catch {
+    return false
+  }
+}
+
+/** How long a link works. A number of days that is not one is the usual year. */
+export function daysIn(env: Env): number {
+  return Math.max(1, Math.floor(Number(env.SHARE_DAYS) || SHARE_DAYS))
+}
