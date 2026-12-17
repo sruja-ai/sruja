@@ -1,0 +1,225 @@
+# Code-quality review
+
+A snapshot review of the codebase on 2026-12-17, at commit `98d9b0c` (one commit after
+`3df28ec`). Line numbers are for `98d9b0c` and will drift; each item names the function or
+construct as well, so it can still be found.
+
+The aim is maintainability and freedom from "AI slop": verbose restating comments, duplicated
+helpers, dead code, and functions that have grown past what one person can hold in their head.
+The code is in good shape overall. This is a list of what to clean up next, not a rescue plan.
+
+## Baseline at this commit
+
+| Check | Result |
+| --- | --- |
+| `npm run lint` | Passes, with 3 warnings (see P1) |
+| `npm run typecheck` | Passes |
+| `npm test` | Passes: 224 files, all green, ~5s |
+| `npm run build` | Passes (the elkjs chunk warning remains; elkjs is lazy-loaded) |
+| `npm --prefix server run typecheck` | Passes when run by hand, but CI does not run it |
+
+No `any`, `@ts-ignore`, lint-disable comment or `console.log` was found in non-test source.
+
+## Status of the earlier Codex report
+
+An earlier report (written against `05490a3`) made a set of production-hardening
+recommendations. Checked against `98d9b0c`:
+
+| Recommendation | Status | Evidence |
+| --- | --- | --- |
+| App-level error boundary | **Still open** | `src/main.tsx` renders `<App />` directly; no `componentDidCatch`/`getDerivedStateFromError` anywhere. |
+| Storage failures while navigation continues | **Mostly addressed already** | `show()` refuses to land when the write fails (`src/state/diagrams.ts:749`), and removals return early (`:611`). Save failures surface `NOT_KEPT` with a Download action (`src/state/saving.ts`). |
+| Recovery action may point at a different diagram | **By design, not a defect** | "Download it" reads the diagram at press time on purpose (`src/state/saving.ts`, comment above the toast): the unsaved model is still on screen, so what is downloaded is what is not kept. |
+| Cross-tab conflict protection | **Still open** | No `storage` listener, `BroadcastChannel` or `beforeunload` anywhere in `src/` or `server/src/`. Two tabs on one diagram silently last-writer-wins. |
+| Brittle source-reading tests | **Partly valid** | 41 test files read source as raw text. Some are deliberate invariants (no verdict words, style tokens, vendored deployed samples, `trap.json`). The brittle ones are wiring assertions in `src/panels/*.test.tsx`. |
+| Accessibility: `Dialog` focus trap | **Still open** | `src/panels/Dialog.tsx:83` traps only `button, select, input, [tabindex]`: it misses links and textareas and can focus disabled controls. |
+| Lint warnings should fail CI | **Still open, and now more pressing** | `oxlint` runs without `--deny-warnings`, and there are warnings at this commit. |
+| Server type checking in CI | **Still open** | The server CI job runs `npm test` only, though `server/package.json` defines `typecheck`. |
+| Performance budgets | **Partly done** | `smoke:perf` already gates level-move and peek timings. |
+| Oversized modules | **Still open, and growing** | See P2. |
+
+## Findings
+
+### P0: reliability and accessibility
+
+1. **No error boundary.** `src/main.tsx`. A render exception leaves a blank page. Add a
+   boundary at the root with a reload button and a "download the open diagram" action, and
+   keep the export path independent of the crashed tree.
+
+2. **`Dialog` focus trap is incomplete.** `src/panels/Dialog.tsx:83`. The selector
+   `'button, select, input, [tabindex]:not([tabindex="-1"])'` leaves out `a[href]` and
+   `textarea`, and includes disabled controls. Use a selector that matches every focusable
+   element and filters out `disabled`, `aria-hidden` and `tabindex="-1"`.
+
+3. **No guard against two tabs editing one diagram.** Nothing listens for the `storage`
+   event. At minimum, warn and offer a reload when the kept copy changes under an open tab;
+   ideally refuse the stale write.
+
+### P1: correctness, rule violations, duplication
+
+4. **Lint warnings.** `src/panels/Toolbar.tsx:302` (`useMemo` has unnecessary deps `model`
+   and `sheetOpen`) and `src/panels/LinkSettings.tsx:115` (`setState` synchronously in an
+   effect). Fix both, then add `--deny-warnings` to the lint script so they cannot come back.
+
+5. **CI gaps.** `.github/workflows/ci.yml`. Add `oxlint --deny-warnings` (item 4) and
+   `npm --prefix server run typecheck` to the server job. Both pass today, so this costs
+   nothing.
+
+6. **`isBag as isRecord` at the import.** `CLAUDE.md` names this exact pattern as wrong.
+   Present in `src/io/storage.ts:2`, `src/io/policy.ts:1`, `src/io/importExport.ts:1`,
+   `src/packs/validate.ts:1`, `src/state/teamLinks.ts:2`, `src/panels/shareFlows.ts:13`.
+   Rename `isBag` to `isRecord` at its source in `src/model/guards.ts`, or keep `isBag`
+   everywhere.
+
+7. **`aboutOf` written three times.** `src/io/policy.ts:136`, `src/io/compare.ts:22`,
+   `src/io/designNotes.ts:23` (the last two are identical). Keep one in a shared module.
+
+8. **`checkCondition` written twice.** `src/packs/validate.ts:182` and
+   `src/io/policy.ts:165` (whose comment admits it is a copy). Export the one from
+   `validate.ts` and reuse it.
+
+9. **`packsOf` copied five times.** `src/panels/MapPanel.tsx:19`,
+   `src/panels/SystemSwitcher.tsx:26`, `src/panels/MapRail.tsx:13`,
+   `src/panels/Findings.tsx:289`, though `src/state/peek.ts:19` already exports the same
+   function. Import it from one place.
+
+10. **The pluraliser is copied.** `src/io/startup.ts:275` and `src/state/diagrams.ts:1434`
+    are identical, and variants exist in `src/panels/StatusBar.tsx`,
+    `src/panels/Findings.tsx:713`, `src/panels/MapRail.tsx`, `src/panels/PeekCard.tsx`. One
+    helper in a shared module.
+
+11. **The "draft follows a value" pattern is written four times.** `src/panels/fields.tsx:16`
+    (`useDraft`), `src/panels/LayersPanel.tsx:103`, `src/panels/FlowsPanel.tsx:209` and
+    `:619`. Export `useDraft` and use it in all four.
+
+12. **`NodeResizer` gesture boilerplate three times.** `src/canvas/nodes/BlockNode.tsx:115`,
+    `src/canvas/nodes/GroupNode.tsx:72`, `src/canvas/nodes/NoteNode.tsx:36`. One small
+    wrapper component.
+
+13. **Non-null assertion followed by a dead filter.**
+    `src/state/diagrams.ts:590` and `:1335`:
+    `find(...)!.filter((found) => found !== undefined)`. Either drop the `!` and filter with a
+    type guard, or drop the filter.
+
+14. **Dead or misleading code.**
+    - `src/state/diagrams.ts:292`: a loop over `Object.keys(systems)` to delete one key.
+      Use `delete systems[child.systemId]`.
+    - `src/io/storage.ts:458`: `browser == null ? [] : ...` where `browser` is required.
+    - `src/io/exports.ts:170`: `const words = wordsOf(edge)` shadows the outer `words`
+      (declared at `:149`) with a different meaning. Rename the inner one.
+    - `src/io/sequence.ts:151`: `_name` parameter of `noteRoom` is unused.
+    - `src/canvas/keyboard.ts:525`: `setTimeout(() => undefined, 0)` is created and never
+      used.
+    - `src/panels/DeleteDialog.tsx:41-42`: both branches of the ternary return the same
+      string.
+    - `src/panels/PolicySheet.tsx:33`: `imported_` / `setImported` - a trailing underscore to
+      dodge a name clash. Rename to `importResults`.
+    - `src/panels/Findings.tsx:91`: `const keyOf = questionKey` hides the real function.
+      Call `questionKey` directly.
+    - `server/src/service.ts:351`: `nextOwner !== owner` can never be true, since
+      `nextOwner = owner ?? ...`. `:295` is subsumed by the check at `:298`. `:588`
+      re-checks a size limit that `readToLimit` already enforced.
+
+15. **Orphaned or duplicated doc comments.**
+    - `src/model/flows.ts:45`: describes `stepIdsIn`, sits above `nextStepId`.
+    - `src/model/ops.ts:312-313`: two comments above `defineBlockType` that belong to
+      `setDismissed`.
+    - `src/canvas/focus.ts:350`: "The view of the whole diagram while presenting" sits above
+      `firstFitOptions`'s own comment.
+
+16. **Context-free comments.** `src/io/systemMap.ts:151` and `:186` cite "the PR #135
+    review". Move that to the commit message; the code should explain itself.
+
+17. **Hardcoded id.** `src/challenges/levels.ts:40` calls `link(model, 'lb1', ...)` after
+    discarding the id `place()` returned. Capture the id like the other challenges do.
+
+### P2: structure and size
+
+18. **Files over the ~400-line rule (21 of them).** Biggest at this commit:
+
+    | File | Lines |
+    | --- | --- |
+    | `src/state/diagrams.ts` | 1434 |
+    | `src/panels/Findings.tsx` | 829 |
+    | `server/src/service.ts` | 775 |
+    | `src/panels/Inspector.tsx` | 759 |
+    | `src/canvas/Canvas.tsx` | 734 |
+    | `src/model/flows.ts` | 700 |
+    | `src/panels/FlowsPanel.tsx` | 668 |
+    | `src/state/playback.ts` | 619 |
+    | `src/state/ui.ts` | 611 |
+    | `src/canvas/keyboard.ts` | 593 |
+
+    Suggested splits along existing seams:
+    - `diagrams.ts`: import/export plumbing (`importBundle`, `importMany`, `importText`) and
+      the structural-step builders (`takeAway`, `move`, `zoomIn`, `setChildBlock`).
+    - `service.ts`: route modules for team, sealed share and session, with `answer` as a
+      dispatcher; `answer()` alone spans roughly lines 58-364.
+    - `Inspector.tsx`: one file per form (`BlockForm`, `LinkForm`, `NoteForm`,
+      `SharedForm`, `InsideSection`, `AboutSection`).
+    - `Findings.tsx`: move `followTo` (an async service call) and the pure helpers
+      (`severalOf`, `countOf`, `emptyReview`) to sibling `.ts` files, per the repo rule.
+
+19. **Very large components.** `CanvasSurface` (`src/canvas/Canvas.tsx:88`) is roughly 480
+    lines owning ~25 hooks (routing, selection sync, resize observer, presentation camera,
+    drag handlers, fit options). `onKeyDown` in `src/canvas/keyboard.ts:123` is ~200 lines.
+    Extract hooks and a table of `{ matches, run }` key handlers.
+
+20. **`straysOutFromUnder`** (`src/model/groups.ts:297`) is ~135 lines doing five jobs
+    (picking strays, shifting the band, a collision fixed-point loop, growing holder zones,
+    a second collision loop) and repeats the same overlap predicate five times. Extract
+    `intersects`, `straysUnder`, `shiftBandClear` and one shared push-clear loop.
+
+21. **`useDiagram` owns too much.** `src/state/store.ts` holds blocks, edges, groups, layers,
+    flows, clipboard, packs, rules, gestures and history, against the "a store owns one
+    concern" rule. Split layers, flows and clipboard into their own stores or slices.
+
+22. **`sameDiagram` compares by `JSON.stringify`** (`src/state/store.ts:484`) on every
+    commit, gesture end, undo and redo. Correct, but a silent cost on large diagrams. Note
+    the reason or compare a cheaper signature.
+
+23. **Source-reading tests.** 41 files read source text. Keep the deliberate ones
+    (wording, style tokens, deployed samples). Convert the panel wiring assertions to
+    behavioral tests with the existing Vitest/Playwright setup.
+
+## What is done well
+
+- Strict TypeScript throughout (`strict`, `noUncheckedIndexedAccess`,
+  `noUnusedLocals/Parameters`) with no escape hatches.
+- 224 test files that run in seconds, with real behavioral coverage and well-built fixtures
+  in `src/testing/`.
+- A pure `model`/`rules`/`packs` layer with a stated immutability contract and preserved
+  referential identity, so no-op edits never create an undo step.
+- Small, single-purpose, data-driven rules, each explaining the question and why it
+  matters.
+- Clean seams in the share service (`ShareDb`, `ObjectStore`, `FileProvider`) and
+  defensive, `any`-free parsing of untrusted input.
+- Documentation (`docs/build-status.md`, `docs/decisions.md`) is current and detailed.
+- Accessibility is handled systematically in most places: icon-only controls are labelled,
+  and tabs and menus have proper roles and arrow-key navigation.
+
+## Suggested order of work
+
+Each step is one reviewable PR.
+
+1. **Reliability:** error boundary with recovery and export; fix the `Dialog` focus trap.
+2. **CI protection:** fix the three lint warnings, then `oxlint --deny-warnings` and
+   `npm --prefix server run typecheck` in CI.
+3. **Deduplication and rule fix:** rename `isBag`; collapse `aboutOf`, `checkCondition`,
+   `packsOf`, the pluraliser, `useDraft` and the resizer wrapper.
+4. **Dead code:** items 13-17.
+5. **Cross-tab safety:** a `storage`-event guard, with a reload prompt at minimum.
+6. **Continue the splits:** `diagrams.ts`, `service.ts`, then the panel files, one concern
+   per PR.
+7. **Testing and accessibility:** convert the most brittle panel tests; audit interactive
+   components against WCAG 2.2 AA.
+
+## How to continue
+
+- Follow `CLAUDE.md`: conventional commits, no `any`/`@ts-ignore`/lint disables, files under
+  ~400 lines, helpers in sibling `.ts` files.
+- `npm run check` must pass before finishing, plus `npm --prefix server run typecheck` when
+  `server/` changes.
+- Tick items off here with a line saying what changed and the commit, or move them to an issue
+  if they are deferred.
+- One PR per step above; do not mix a refactor with a behavior change.
