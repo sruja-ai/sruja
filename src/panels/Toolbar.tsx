@@ -278,9 +278,7 @@ function NameBlock() {
   const settingsFor = useUi((state) => state.linkSettings)
   const chosen = useUi((state) => state.selected.nodes)
   const { record, changed } = useMemo(() => {
-    // Read so the wording is worked out again when a sheet that may have moved a link closes, and
-    // so the mark of what would go out is taken against the drawing as it stands now: the model is
-    // the ask's own key, named here so the recompute is said in the open.
+    // toShare reads the live model from the store. Sheet actions can change the stored link.
     void sheetOpen
     void publishing
     void settingsFor
@@ -292,7 +290,7 @@ function NameBlock() {
 
   // Where the diagram lives: the file, the link, the team link and the save, as the app knows them.
   const origin = useMemo(() => {
-    // Watched beside the drawing and the sheets: where it lives changes when either does.
+    // originOf reads storage outside React. Refresh after edits and sheet actions.
     void model
     void sheetOpen
     void publishing

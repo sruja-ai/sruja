@@ -11,9 +11,8 @@ import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { bundledExamples, bundledExamplesIfReady } from '../state/examples.ts'
 import type { Sample } from '../state/examples.ts'
 import type { DiagramSummary } from '../io/storage.ts'
-import { diagramsKept, recentDiagrams } from '../state/diagrams.ts'
+import { diagramsKept, recentDiagrams, useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
 import { systemsOf } from '../io/systemMap.ts'
-import { useDiagrams } from '../state/diagrams.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 import { MyLinks } from './MyLinks.tsx'
@@ -163,30 +162,22 @@ function NewActions({ create }: { create: (name?: string, samePacks?: boolean) =
   )
 }
 
-/**
- * The system each diagram is part of, worked out from what is kept: the top of a system is named on
- * no row of its own, and a diagram two systems hold is named by the first that came. The listing and
- * the open id are not what the map is made of — what is kept is — but they are how the walk knows the
- * kept set has moved on, so they are named as the keys the answer is held for.
- */
-function contextFor(listing: readonly DiagramSummary[], openId: string): Map<string, string> {
-  void listing
-  void openId
-  const context = new Map<string, string>()
-  for (const group of systemsOf(diagramsKept())) {
-    for (const member of group.members) {
-      if (member.id !== group.top.id && !context.has(member.id)) context.set(member.id, group.top.name)
-    }
-  }
-  return context
-}
-
 /** The diagrams kept in this browser: the open one first, then the recent order, then the rest. */
 function OnThisDevice({ onDone }: { onDone: () => void }) {
   const listing = useDiagrams((state) => state.listing)
   const openId = useDiagrams((state) => state.id)
 
-  const contextOf = useMemo(() => contextFor(listing, openId), [listing, openId])
+  const diagrams = useDiagramsKept()
+  const contextOf = useMemo(() => {
+    // Only children need a system label. If a child belongs to two systems, show the first.
+    const context = new Map<string, string>()
+    for (const group of systemsOf(diagrams)) {
+      for (const member of group.members) {
+        if (member.id !== group.top.id && !context.has(member.id)) context.set(member.id, group.top.name)
+      }
+    }
+    return context
+  }, [diagrams])
 
   const recent = recentDiagrams()
   const rank = (id: string) => {
