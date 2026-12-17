@@ -10,7 +10,6 @@ import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { SystemSwitcher } from './SystemSwitcher.tsx'
 
-
 /** The letter a step shows where an icon would be: the name's first code point, whole, in capitals; "?" when the name says nothing. */
 const letterOf = (name: string): string => {
   const first = Array.from(name.trim())[0]

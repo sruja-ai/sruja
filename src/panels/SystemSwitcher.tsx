@@ -19,9 +19,6 @@ import { useUi } from '../state/ui.ts'
  */
 
 
-/** A count said the way counts are said here: one on its own, the rest with the s. */
-
-
 /** What the menu is busy naming: a system to come, or the one the visitor is in. */
 type Asking = 'new' | 'rename' | null
 

@@ -15,7 +15,6 @@ import { usePacksReady } from '../state/packsReady.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 
-
 /** How long the letters typed one after another still count as one search. */
 const TYPEAHEAD_MS = 500
 
