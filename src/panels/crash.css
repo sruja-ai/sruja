@@ -1,0 +1,52 @@
+/* The net under the whole page. It shows in the place of everything else, so it brings its own
+   tokens with it: the sheet styles that come with the app are not there when this one is. */
+@import '../styles/tokens.css';
+
+.crash {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-dialog);
+  display: grid;
+  place-items: center;
+  padding: var(--space-24);
+  background: color-mix(in srgb, var(--ink-900) 40%, transparent);
+}
+
+.crash__card {
+  width: 440px;
+  max-width: 100%;
+  max-height: calc(100dvh - var(--space-48));
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-14);
+  padding: var(--space-18) var(--space-20) var(--space-16);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--raised);
+  box-shadow: var(--shadow-l);
+  outline: none;
+}
+
+.crash__title {
+  margin: 0;
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.01em;
+}
+
+.crash__text {
+  margin: 0;
+  font-size: var(--text-xl);
+  overflow-wrap: anywhere;
+  line-height: var(--leading-body);
+  color: var(--ink-700);
+}
+
+.crash__actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}

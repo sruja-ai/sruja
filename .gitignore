@@ -3,6 +3,8 @@ node_modules
 dist
 # The development build the perf smoke runs against (npm run smoke:perf).
 dist-perf
+# The build with the walk's crash in it (npm run smoke:crash).
+dist-crash
 
 # Logs, and what a browser tool leaves behind after a session.
 *.log

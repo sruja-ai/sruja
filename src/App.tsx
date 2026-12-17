@@ -44,6 +44,7 @@ import { useDiagram } from './state/store.ts'
 import { resolvedTheme, systemPrefersDark } from './state/theme.ts'
 import { useUi } from './state/ui.ts'
 import type { Theme } from './state/ui.ts'
+import { throwOnSmokeEdit } from './testing/smokeCrash.ts'
 import { useShallow } from 'zustand/react/shallow'
 import './styles/tokens.css'
 import './styles/base.css'
@@ -140,6 +141,7 @@ export function App() {
   useTheme(theme)
   useSaving(ready, model, viewport, prefs)
   const fileOver = useFileDrop()
+  if (import.meta.env.VITE_SMOKE_CRASH === '1') throwOnSmokeEdit(model.nodes.length)
 
   if (!ready) {
     return (

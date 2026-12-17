@@ -93,6 +93,10 @@ jobs:
       # The race of two tabs on one diagram (the change, cross-tab): the tab that fell behind keeps
       # its version, is refused, and writes nothing on the way out.
       - run: npm run smoke:crosstab
+      # A page that goes wrong while it is drawn (the change, crash): the net under it offers the
+      # drawing as it stands on screen before the reload, and what was kept stands. It builds its
+      # own build for it (dist-crash, with the walk's ask in it).
+      - run: npm run smoke:crash
       # The timed checks of spec 19 (N.2b): the move between levels and the peek card, held to their
       # margins on a development build (minify off) at 300 blocks. It builds into dist-perf, its own.
       # The rendering margin cannot hold on a shared runner (no GPU); CI records the numbers, the
