@@ -20,6 +20,7 @@ import { SampleList } from './SampleList.tsx'
 import { IconButton } from './IconButton.tsx'
 import { CMD } from './more.ts'
 import { usePopover } from './popover.ts'
+import { useWhereItLives } from './whereItLives.ts'
 
 /*
  * The Library: the one list of every diagram, opened from the name on the bar. Starting and opening
@@ -166,6 +167,8 @@ function NewActions({ create }: { create: (name?: string, samePacks?: boolean) =
 function OnThisDevice({ onDone }: { onDone: () => void }) {
   const listing = useDiagrams((state) => state.listing)
   const openId = useDiagrams((state) => state.id)
+  const viewOnly = useUi((state) => state.viewOnly)
+  const { said } = useWhereItLives()
 
   const diagrams = useDiagramsKept()
   const contextOf = useMemo(() => {
@@ -190,6 +193,10 @@ function OnThisDevice({ onDone }: { onDone: () => void }) {
   return (
     <section className="library__section">
       <h3 className="help__heading">On this device</h3>
+      {/* While only looking, a window under 600 wide hides the bar's line, and this sheet is where
+          such a visit is sent — so the sentence stands here, plain words, with no button: its own
+          action ('library') would open the sheet it already stands in. */}
+      {viewOnly && <p className="library__where">{said.words}</p>}
       {rows.length === 0 ? (
         <p className="share__note">No diagrams kept here yet. New, or an example below, begins one.</p>
       ) : (
