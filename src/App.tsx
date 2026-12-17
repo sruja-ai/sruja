@@ -8,6 +8,7 @@ import { firstVisit, followPageLinks, restore, welcome } from './io/startup.ts'
 import { pageStorage, pendingMigrationReport } from './io/storage.ts'
 import { MigrationReportSheet } from './panels/MigrationReport.tsx'
 import { MoveDialog } from './panels/MoveDialog.tsx'
+import { StaleTabDialog } from './panels/StaleTabDialog.tsx'
 import { DetailDialog } from './panels/DetailDialog.tsx'
 import { CompareDialog } from './panels/CompareDialog.tsx'
 import { CustomBlocksSheet } from './panels/CustomBlocksSheet.tsx'
@@ -183,6 +184,7 @@ export function App() {
         {!presenting && <CompareDialog />}
         {!presenting && <MigrationReportSheet />}
         <MoveDialog />
+        <StaleTabDialog />
         {!presenting && <TidySheet />}
         {!presenting && <SequenceSheet />}
         {!presenting && <PolicySheet />}

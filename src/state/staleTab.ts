@@ -1,0 +1,138 @@
+import { parseSaved, watchSaved } from '../io/storage.ts'
+import type { Saved, StoredDiagram } from '../io/storage.ts'
+import type { Model } from '../model/types.ts'
+import { useDiagram } from './store.ts'
+import { useUi } from './ui.ts'
+
+/*
+ * Two tabs in one browser keep their diagrams in the same place, and each one saves the diagram on
+ * its screen without knowing of the other. A tab that has fallen behind — the page was opened
+ * before, or its last save lost the race — would write its own drawing over the newer one and
+ * nothing would say so. What this tab last saw or last wrote is remembered here, so the saves can
+ * ask before writing, and a tab that has fallen behind keeps its version on screen, with a way to
+ * download it, instead of putting it over what another tab kept.
+ */
+
+/** The save this tab read at boot, or the last one this tab wrote: what it believes is kept. */
+let baseline: Saved | null = null
+
+/** Set once this tab has fallen behind: nothing here writes again until the page is reloaded. */
+let stale = false
+
+/** The save the page just read back, at boot: what this tab knows from here on. */
+export function noteLoaded(saved: Saved | null): void {
+  baseline = saved
+}
+
+/** The save this tab has just written: what it knows from here on. */
+export function noteAuthored(saved: Saved): void {
+  baseline = saved
+}
+
+/** Whether this tab has fallen behind and is holding its version apart until the page is reloaded. */
+export function isStale(): boolean {
+  return stale
+}
+
+/** How what is kept now stands against what this tab last knew of the diagram `id`. Nothing handed in is nothing readable. */
+export function takenOverBy(id: string, fresh: Saved | null | undefined): 'clean' | 'changed' | 'deleted' {
+  if (baseline === null || id === '') return 'clean'
+  const known = baseline.diagrams.find((diagram) => diagram.id === id)
+  // Nothing was known of it here — a diagram this tab has never read or written — so there is
+  // nothing of this tab's to write over, and the save may go ahead.
+  if (known === undefined) return 'clean'
+  // Nothing readable is kept — storage was emptied, or holds text that cannot be made sense of.
+  // There is no newer version to be stale against, and writing is how the app mends such storage.
+  if (fresh === null || fresh === undefined) return 'clean'
+  const kept = fresh.diagrams.find((diagram) => diagram.id === id)
+  if (kept === undefined) return 'deleted'
+  return carriesWork(known, kept) ? 'changed' : 'clean'
+}
+
+/** What of a drawing the conflict asks about: everything but the sizes the canvas measured. */
+const drawingOf = (model: Model): string => JSON.stringify({ version: model.version, nodes: model.nodes, edges: model.edges, dismissed: model.dismissed, packs: model.packs })
+
+/**
+ * Whether one kept diagram holds work the other does not: the drawing, its name, or its place. Two
+ * records that differ only in the view they were left at, the sizes their canvas measured, or the
+ * moment of their last save hold the same work — whichever is written over the other, nothing of
+ * anyone's is lost, so that difference is no takeover.
+ */
+export function carriesWork(known: StoredDiagram | undefined, kept: StoredDiagram | undefined): boolean {
+  if (known === undefined || kept === undefined) return known !== kept
+  return (
+    known.name !== kept.name ||
+    known.systemId !== kept.systemId ||
+    JSON.stringify(known.parent) !== JSON.stringify(kept.parent) ||
+    drawingOf(known.model) !== drawingOf(kept.model)
+  )
+}
+
+/** Whether two kept diagrams are the same one, apart from the moment of their last save. */
+export function sameRecord(one: StoredDiagram | undefined, other: StoredDiagram | undefined): boolean {
+  if (one === undefined || other === undefined) return one === other
+  if (one === other) return true
+  return (
+    one.name === other.name &&
+    one.systemId === other.systemId &&
+    JSON.stringify(one.parent) === JSON.stringify(other.parent) &&
+    JSON.stringify(one.model) === JSON.stringify(other.model) &&
+    JSON.stringify(one.viewport) === JSON.stringify(other.viewport)
+  )
+}
+
+/**
+ * Whether a save carries the open diagram exactly as it is kept now. It does when a landing writes
+ * back the newer version it has just read — and when both sides no longer name the diagram at all,
+ * as when a removal is written back.
+ */
+export function keptEquals(saved: Saved, fresh: Saved | null | undefined, id: string): boolean {
+  const mine = saved.diagrams.find((diagram) => diagram.id === id)
+  const kept = fresh?.diagrams.find((diagram) => diagram.id === id)
+  if (mine === undefined || kept === undefined) return mine === kept
+  return sameRecord(mine, kept)
+}
+
+/**
+ * Says that this tab has fallen behind, and holds its version apart: the card goes over the page
+ * once, with the words about what happened, and the light says this tab's version is not kept.
+ */
+export function markStale(name: string, deleted: boolean): void {
+  if (stale) return
+  stale = true
+  const ui = useUi.getState()
+  ui.setSaved('unsaved')
+  ui.setStaleTab({ name, deleted })
+}
+
+/**
+ * What a save from another tab is to this one, read from the text the browser's own event carries;
+ * `open` is the diagram on this tab's screen. The card goes up only where this tab is holding work
+ * the kept save does not have: seeing another tab's version is no reason to put a card over a page
+ * that has nothing of its own to lose — and a page whose canvas has not come in yet has nothing of
+ * its own either. A tab that draws after this is still caught by the ask before the write, whether
+ * this event has arrived or not.
+ */
+export function foreignSave(raw: string | null, open: { id: string; name: string }): void {
+  if (stale || baseline === null || open.id === '') return
+  const fresh = parseSaved(raw).saved ?? null
+  const verdict = takenOverBy(open.id, fresh)
+  if (verdict === 'clean') return
+  const drawn = useDiagram.getState()
+  // An empty canvas before the first draw means "not loaded", not "emptied", so it holds no work.
+  if (drawn.putOnScreen !== true && drawn.model.nodes.length === 0) return
+  const known = baseline.diagrams.find((diagram) => diagram.id === open.id)
+  // This tab is warned of only where it holds work the kept save does not have: what is on its
+  // screen differing from what it loaded by the sizes the canvas measured is no work of its own.
+  if (known === undefined || !carriesWork(known, { ...known, name: open.name, model: drawn.model })) return
+  markStale(fresh?.diagrams.find((diagram) => diagram.id === open.id)?.name ?? open.name, verdict === 'deleted')
+}
+
+/** Lets go of what this tab knew, for a test that sets up its own. */
+export function resetForTests(): void {
+  baseline = null
+  stale = false
+}
+
+// Every save this page writes is what it knows from then on, wherever in the page it was written from.
+watchSaved((saved) => noteAuthored(saved))

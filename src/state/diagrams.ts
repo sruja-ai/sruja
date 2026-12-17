@@ -53,6 +53,7 @@ import { tellOverlapping } from './overlaps.ts'
 import { keptUndo } from './undoKeeper.ts'
 import { contentWentBack, contentWentForward, restoreContentSeqs, noteContentChange } from './editClock.ts'
 import { pushStep } from './structural.ts'
+import { isStale, keptEquals, markStale, noteLoaded, takenOverBy } from './staleTab.ts'
 import { navActions } from './diagramNav.ts'
 import { shareActions } from './diagramShare.ts'
 import { fileActions } from './diagramFiles.ts'
@@ -237,6 +238,8 @@ const storage = () => backing ?? pageStorage()
 export function useDiagramStorage(where: StorageLike): void {
   backing = where
   storageEpoch++
+  // What is kept is known from the storage it is kept in now: a stand-in holds what no other one wrote.
+  noteLoaded(loadSaved(where).saved ?? null)
 }
 
 const NOTHING_SAVED: Saved = { version: 3, open: null, prefs: {}, diagrams: [], systems: {} }
@@ -505,10 +508,29 @@ export function guardTree(saved: Saved): Saved | null {
   return null
 }
 
+/** The kept views read again. A save from another tab does not change the list on the page, so the cache is let go by hand. */
+export function refreshKeptViews(): void {
+  storageEpoch++
+}
+
 function write(saved: Saved): boolean {
+  // A tab that has fallen behind writes nothing, so what another tab kept stands; its card is already on show.
+  if (isStale()) return false
   // A tree that does not stand is never kept; the change that made it is refused with a word in the console.
   const guarded = guardTree(saved)
   if (guarded === null) return false
+  // Where another tab has saved the open diagram since this one last saw or kept it, this save would
+  // go over the newer version — unless it carries exactly what is kept, as a landing does when it
+  // writes back the version it has just read.
+  const openId = useDiagrams.getState().id
+  if (openId !== '') {
+    const fresh = loadSaved(storage()).saved ?? null
+    const verdict = takenOverBy(openId, fresh)
+    if (verdict !== 'clean' && !keptEquals(saved, fresh, openId)) {
+      markStale(fresh?.diagrams.find((diagram) => diagram.id === openId)?.name ?? useDiagrams.getState().name, verdict === 'deleted')
+      return false
+    }
+  }
   // In the words of the save after a change, with the same action, so that where both have something to say there is one
   // message. About the browser and not about a diagram, so it is not taken away with the messages of the diagram on screen.
   if (!saveSaved(guarded, storage())) {

@@ -363,6 +363,18 @@ function pruneBackups(storage: StorageLike): void {
   }
 }
 
+/**
+ * What is told of every save this page writes, once it is written. A save this page writes is what
+ * this page knows of what is kept; a save another tab writes never comes through here, and arrives
+ * only as the browser's own event. The watcher is set once, where what is known is kept (the change,
+ * cross-tab): the save stands before the telling, so nothing the watcher does can stop it.
+ */
+let watch: ((saved: Saved) => void) | null = null
+
+export function watchSaved(told: (saved: Saved) => void): void {
+  watch = told
+}
+
 export function saveSaved(saved: Saved, storage: StorageLike = pageStorage()): boolean {
   return (
     safely(() => {
@@ -374,6 +386,7 @@ export function saveSaved(saved: Saved, storage: StorageLike = pageStorage()): b
       // quietly erase a diagram: a save with no blocks anywhere never takes that place.
       if (before !== null && blocksInText(before) > 0) storage.setItem(PREVIOUS_KEY, before)
       storage.setItem(STORAGE_KEY, next)
+      watch?.(saved)
       return true
     }) ?? false
   )
