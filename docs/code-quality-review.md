@@ -68,9 +68,16 @@ recommendations. Checked against `98d9b0c`:
    - On conflict, block stale saves and navigation, preserve the local model and offer
      download before reload. Keep the guard active through `pagehide`.
    - **Test** with two pages in one Playwright browser context. Open the same diagram,
-     queue an edit in B, then save A before B's timer fires. Verify A survives B's timer,
-     navigation attempt and reload, and B can export its edit before reloading. Repeat
-     with A deleting the diagram. Also verify edits to separate diagrams both persist.
+   queue an edit in B, then save A before B's timer fires. Verify A survives B's timer,
+   navigation attempt and reload, and B can export its edit before reloading. Repeat
+   with A deleting the diagram. Also verify edits to separate diagrams both persist.
+
+   **Done** (PR #141, the change, cross-tab): the tab remembers what it last read or wrote, both
+   `saveOpen` and `write` ask before writing, differences that carry no work are no takeover,
+   `storage` events warn early, a tab that fell behind keeps its version under a card with
+   Download it and Reload, and writes nothing on the way out. The two-page walk of it is
+   `npm run smoke:crosstab`, in the CI chromium job.
+
 
 ### P1: correctness, rule violations, duplication
 
