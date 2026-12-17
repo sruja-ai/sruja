@@ -51,6 +51,8 @@ export type SheetsSlice = {
   dossier: boolean
   /** The block the impact sheet is asked about, or null when it is closed. */
   impact: { diagramId: string; blockId: string } | null
+  /** Whether the sheet that reads a Backstage catalog is open. */
+  backstage: boolean
   /** Whether the sheet that checks the drawing against policies is open. */
   checking: boolean
   /** The ids of the policies chosen in that sheet: the standard ones, and any imported here. */
@@ -94,6 +96,7 @@ export type SheetsSlice = {
   setSequencing: (open: boolean) => void
   setDossier: (open: boolean) => void
   setImpact: (at: { diagramId: string; blockId: string } | null) => void
+  setBackstage: (open: boolean) => void
   setChecking: (open: boolean) => void
   /** Chooses a policy to check the drawing against, or leaves it out. Its findings follow. */
   setCheckedPolicies: (ids: readonly string[]) => void
@@ -130,6 +133,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   sequencing: false,
   dossier: false,
   impact: null,
+  backstage: false,
   checking: false,
   checkedPolicies: [],
   importedPolicies: [],
@@ -159,6 +163,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   setSequencing: (sequencing) => set({ sequencing }),
   setDossier: (dossier) => set({ dossier }),
   setImpact: (impact) => set({ impact }),
+  setBackstage: (backstage) => set({ backstage }),
   setChecking: (checking) => set({ checking }),
   setCheckedPolicies: (checkedPolicies) => set({ checkedPolicies: [...checkedPolicies] }),
   setImportedPolicies: (importedPolicies) => set({ importedPolicies: [...importedPolicies] }),

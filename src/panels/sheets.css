@@ -1205,3 +1205,45 @@
 .dossier__empty {
   color: var(--ink-500);
 }
+
+/* The Backstage import preview (roadmap #178). */
+.backstage__component {
+  margin-bottom: var(--space-12);
+}
+.backstage__name {
+  font-size: var(--text-m);
+  margin: 0 0 var(--space-4);
+}
+.backstage__none {
+  color: var(--ink-500);
+  font-weight: var(--weight-regular);
+}
+.backstage__fields {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.backstage__field {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-8);
+  align-items: baseline;
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--line);
+}
+.backstage__field.is-conflict .backstage__field-name::after {
+  content: ' (conflict)';
+  color: var(--warn);
+}
+.backstage__field-name {
+  font-weight: var(--weight-medium);
+  font-size: var(--text-s);
+}
+.backstage__source {
+  color: var(--ink-500);
+  font-size: var(--text-s);
+}
+.backstage__unsupported {
+  color: var(--ink-500);
+  font-size: var(--text-s);
+}

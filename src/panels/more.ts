@@ -13,6 +13,7 @@ export type MoreAction =
   | 'compare'
   | 'compare-deployed'
   | 'dossier'
+  | 'backstage'
   | 'tidy'
   | 'describe'
   | 'custom-blocks'
@@ -113,6 +114,7 @@ export function moreItems(view: MoreView): MoreSection[] {
         { label: 'Compare designs', action: 'compare', hint: 'What a change settles, keeps and adds' },
         { label: 'Compare with what is deployed…', action: 'compare-deployed', hint: 'Check docker-compose, Kubernetes or Terraform against this diagram' },
         { label: 'System dossier', action: 'dossier', hint: 'Owners, runbooks, docs and open questions, diagram by diagram' },
+        { label: 'Import from Backstage…', action: 'backstage', hint: 'Owners and links from a catalog-info.yaml' },
         { label: 'Check against a policy', action: 'policy', hint: 'Questions from a policy, and what it does not reach' },
         { label: 'Custom blocks', action: 'custom-blocks', hint: 'Block types this drawing defines' },
       ],
@@ -157,6 +159,11 @@ export function carryOut(action: MoreAction): void {
   }
   if (action === 'dossier') {
     ui.setDossier(true)
+    ui.setMorePage(null)
+    return
+  }
+  if (action === 'backstage') {
+    ui.setBackstage(true)
     ui.setMorePage(null)
     return
   }
