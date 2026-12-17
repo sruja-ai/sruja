@@ -197,6 +197,13 @@ recommendations. Checked against `98d9b0c`:
       `nextOwner = owner ?? ...`. `:295` is subsumed by the check at `:298`. `:588`
       re-checks a size limit that `readToLimit` already enforced.
 
+    Cleared in [PR #158](https://github.com/sruja-ai/sruja/pull/158), closing
+    [#148](https://github.com/sruja-ai/sruja/issues/148) — except the storage.ts bullet, which
+    the review retracts: a missing localStorage reaches `keeperOf` as `undefined` through
+    `pageStorage`'s strict `=== null` check, so the loose `browser == null` guard in `keys()`
+    is live; 98 tests fail without it. (If the gap is ever closed, `pageStorage` could use
+    `browser == null` too.)
+
 15. **Orphaned or duplicated doc comments.**
     - `src/model/flows.ts:45`: describes `stepIdsIn`, sits above `nextStepId`.
     - `src/model/ops.ts:312-313`: two comments above `defineBlockType` that belong to
@@ -204,11 +211,20 @@ recommendations. Checked against `98d9b0c`:
     - `src/canvas/focus.ts:350`: "The view of the whole diagram while presenting" sits above
       `firstFitOptions`'s own comment.
 
+    Fixed in [PR #158](https://github.com/sruja-ai/sruja/pull/158): each comment sits above
+    what it describes; the two that describe `setDismissed` are merged onto it.
+
 16. **Context-free comments.** `src/io/systemMap.ts:151` and `:186` cite "the PR #135
     review". Move that to the commit message; the code should explain itself.
 
+    Fixed in [PR #158](https://github.com/sruja-ai/sruja/pull/158): the why stays, the
+    citation is gone.
+
 17. **Hardcoded id.** `src/challenges/levels.ts:40` calls `link(model, 'lb1', ...)` after
     discarding the id `place()` returned. Capture the id like the other challenges do.
+
+    Fixed in [PR #158](https://github.com/sruja-ai/sruja/pull/158): the level captures the id
+    `place()` gave; the drawing is unchanged.
 
 ### P2: structure and size
 
