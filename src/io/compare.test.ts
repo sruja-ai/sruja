@@ -476,3 +476,25 @@ describe('publishedAside', () => {
     expect(publishedAside([published()], [kept(), kept({ id: 'd2', name: 'X', model: model([]) })])).toEqual({ same: false, drawings: 1 })
   })
 })
+
+describe('summarizeChanges', () => {
+  const base = () => model([{ ...node('pay', 'service'), name: 'Payments', notes: 'Runs the till.' }], [])
+  const noQuestions: DesignComparison = { settled: [], kept: [], added: [] }
+  const namesOf = (drawing: ReturnType<typeof base>) => (id: string) => drawing.nodes.find((n) => n.id === id)?.name ?? id
+
+  it('says a kept block whose settings moved, with which of them moved', () => {
+    const after = model([{ ...node('pay', 'service'), name: 'Payments', notes: 'Runs the till.', props: { replicas: 2 } }], [])
+
+    const diff = diffDesigns(base(), after)
+    expect(summarizeChanges(diff, noQuestions, namesOf(base()))).toEqual(['Payments: replicas'])
+  })
+
+  it('says a kept block whose words moved, and its layer and about when they do', () => {
+    const retold = model([{ ...node('pay', 'service'), name: 'Payments', notes: 'Runs the till, and the float.' }], [])
+    expect(summarizeChanges(diffDesigns(base(), retold), noQuestions, namesOf(base()))).toEqual(['Payments: notes'])
+
+    const layered = model([{ ...node('pay', 'service'), name: 'Payments', notes: 'Runs the till.', layer: 'business' }], [])
+    expect(summarizeChanges(diffDesigns(base(), layered), noQuestions, namesOf(base()))).toEqual(['Payments: layer'])
+  })
+})
+

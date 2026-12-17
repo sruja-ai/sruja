@@ -687,6 +687,65 @@ describe('the publish flow', () => {
     expect(sent.body?.summary).not.toContain('+ Orders')
   })
 
+  it('tells the team of a change to a block of a drawing beneath, where only its words moved', async () => {
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagram.setState(createInitialState(), true)
+    useUi.setState({ toasts: [] })
+    await useDiagrams.getState().openBundle(
+      [
+        { id: 'd1', name: 'Orders', systemId: 's1', parent: null, model: model([{ ...node('svc1', 'service'), opens: 'd2' }]) },
+        { id: 'd2', name: 'Payment API, inside', systemId: 's1', parent: { diagramId: 'd1', blockId: 'svc1' }, model: model([node('db1', 'database')]) },
+      ],
+      { systems: [{ id: 's1', name: 'Orders system', rootDiagramId: 'd1', createdAt: '2026-12-15T09:00:00.000Z', updatedAt: '2026-12-15T09:00:00.000Z' }] },
+    )
+    const mainId = useDiagrams.getState().id
+    const child = useDiagrams.getState().listing.find((one) => one.id !== mainId)!
+    setTeamLinkRecord(TEAM_ID, { version: 1, note: '', summary: '', diagramJson: useDiagrams.getState().toTeamJson(), publishedAt: '2026-12-15T09:00:00.000Z', title: 'Orders', days: 90 }, storage)
+
+    // A note came on the store of the drawing beneath: nothing came, went or was renamed.
+    await useDiagrams.getState().openFrom('svc1')
+    const blockId = useDiagram.getState().model.nodes[0]!.id
+    const blockName = useDiagram.getState().model.nodes[0]!.name
+    useDiagram.getState().updateBlock(blockId, { notes: 'Holds the balances.' })
+    await useDiagrams.getState().up()
+
+    const sent: { body?: Record<string, unknown> } = {}
+    shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === 'PUT' && String(url).endsWith(`/s/${TEAM_ID}`)) {
+        sent.body = JSON.parse(String(init.body)) as Record<string, unknown>
+        return new Response(JSON.stringify({ id: TEAM_ID, expiresAt: UNTIL, version: 2, publishedAt: '2026-12-15T09:31:00.000Z' }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
+    }) as unknown as typeof fetch)
+
+    await publishTeamUpdate({ id: TEAM_ID, diagramId: mainId, title: 'Orders', days: 90, note: 'The store keeps its words', team: { ...TEAM_LINK } }, hear, storage)
+
+    expect(sent.body?.summary).toContain(`"${child.name}": ${blockName}: notes`)
+    expect(sent.body?.summary).not.toBe('')
+  })
+
+  it('says the drawing changed where the change is beyond the blocks and connections', async () => {
+    const diagramId = await openOrders()
+    const sent: { body?: Record<string, unknown> } = {}
+    shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === 'PUT' && String(url).endsWith(`/s/${TEAM_ID}`)) {
+        sent.body = JSON.parse(String(init.body)) as Record<string, unknown>
+        return new Response(JSON.stringify({ id: TEAM_ID, expiresAt: UNTIL, version: 2, publishedAt: '2026-12-15T09:31:00.000Z' }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
+    }) as unknown as typeof fetch)
+
+    // The drawing was checked: nothing moved on it that the blocks and connections can say.
+    const checked = { ...baseDrawing(), checked: { by: 'Ana', at: '2026-12-17T11:00:00.000Z' } }
+    useDiagram.setState({ model: checked })
+
+    await publishTeamUpdate({ id: TEAM_ID, diagramId, title: 'Orders', days: 90, note: 'Marked checked', team: { ...TEAM_LINK } }, hear, storage)
+
+    // The note is never empty over what went out: the drawing is named as changed beyond the words
+    // the blocks and connections carry.
+    expect(sent.body?.summary).toBe('changed beyond the blocks and connections')
+  })
+
   it('remembers the version and the note it sent, so the next publish stands on them', async () => {
     const diagramId = await openOrders()
     shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {

@@ -29,6 +29,8 @@ import {
   upsertDiagram,
   viewToShow,
   removeDiagram,
+  rebasedBundle,
+  systemsCovering,
 } from '../io/diagrams.ts'
 import { childOfBlock, descendantIds, pathOf, stopsTo, treeProblems, uniqueNameInSystem } from '../io/systems.ts'
 import { resolveOpens } from '../io/migrate.ts'
@@ -385,6 +387,29 @@ export function diagramsWithLive(openId: string, open: Model, diagrams: readonly
 /** Every diagram kept in this browser, with the open one's live model in place of what was last kept — for views that compare what is on screen against what went out or was written, where what the browser last kept would answer a step late. */
 export function diagramsKeptWithLive(openId: string, open: Model): StoredDiagram[] {
   return diagramsWithLive(openId, open, diagramsKept())
+}
+
+/** The same diagrams, with every stand-in and cross-diagram step brought up to date against the others in the set. This is the publishing's own bringing up to date, shared with the store's context. */
+function followedSetOf(diagrams: readonly StoredDiagram[]): StoredDiagram[] {
+  const around = (id: string) => diagrams.find((own) => own.id === id)?.model
+  return diagrams.map((diagram) => {
+    let model = followingAll(diagram.model, around)
+    for (const other of diagrams) {
+      if (other.id !== diagram.id) model = retainDiagramMarks(model, other.id, other.model)
+    }
+    return model === diagram.model ? diagram : { ...diagram, model }
+  })
+}
+
+/** What a publish of the named diagram would carry now: the drawings it opens beneath, selected the way a publish selects them, brought up to date against one another, and rebased so the one that goes out stands first — the open one read live, and an empty canvas left to what is kept of it, the way the save before a publish settles it. This is the comparison's one selection: what would go out if it went out now. */
+export function publishBundleOf(openId: string, open: Model): StoredDiagram[] {
+  const saved = keptSave()
+  const known = saved.diagrams.find((one) => one.id === openId)
+  const drawn = open.nodes.length === 0 && (known?.model.nodes.length ?? 0) > 0 ? (known!.model as Model) : open
+  const live = { ...saved, diagrams: diagramsWithLive(openId, drawn, saved.diagrams) }
+  const linked = linkedDiagrams(live, openId)
+  const bundle = rebasedBundle(followedSetOf(linked), systemsCovering(linked, Object.values(live.systems)))
+  return bundle.diagrams
 }
 
 /** The last diagrams of this system that were on show, newest first. */
@@ -789,14 +814,7 @@ export function createDiagramsState(): DiagramsState {
 
   /** The same diagrams, with every stand-in and cross-diagram step brought up to date against the others in the set. */
   function followedDiagrams(diagrams: readonly StoredDiagram[]): StoredDiagram[] {
-    const around = (id: string) => diagrams.find((own) => own.id === id)?.model
-    return diagrams.map((diagram) => {
-      let model = followingAll(diagram.model, around)
-      for (const other of diagrams) {
-        if (other.id !== diagram.id) model = retainDiagramMarks(model, other.id, other.model)
-      }
-      return model === diagram.model ? diagram : { ...diagram, model }
-    })
+    return followedSetOf(diagrams)
   }
 
   // A file of one diagram: it is named after the file, without the file's ending.

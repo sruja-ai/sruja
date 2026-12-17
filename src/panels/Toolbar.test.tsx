@@ -566,6 +566,103 @@ describe('the link to here under the name', () => {
     }
   })
 
+  it('keeps what this browser keeps of other systems out of the count', () => {
+    useDiagrams.setState({ id: 'd1' })
+    firebaseAuthIs(as({ current: () => ({ uid: 'user-1', email: 'a@example.com', hd: 'example.com' }), whenChanged: () => () => {} }))
+    vi.stubGlobal('localStorage', fakeLocalStorage())
+    try {
+      const base = model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1')])
+      useDiagram.setState({ model: base })
+      const entries = new Map<string, string>()
+      const storage = { getItem: (key: string) => entries.get(key) ?? null, setItem: (key: string, value: string) => void entries.set(key, value), removeItem: (key: string) => void entries.delete(key) }
+      saveSaved(
+        {
+          version: 3,
+          open: 'd1',
+          prefs: {},
+          systems: {
+            s1: { id: 's1', name: 'Orders system', rootDiagramId: 'd1', createdAt: '2026-12-17T00:00:00.000Z', updatedAt: '2026-12-17T00:00:00.000Z' },
+            s2: { id: 's2', name: 'Billing system', rootDiagramId: 'd9', createdAt: '2026-12-17T00:00:00.000Z', updatedAt: '2026-12-17T00:00:00.000Z' },
+          },
+          diagrams: [
+            { id: 'd1', name: 'Orders system example', savedAt: 1, viewport: { x: 0, y: 0, zoom: 1 }, systemId: 's1', parent: null, model: base },
+            { id: 'd9', name: 'Billing overview', savedAt: 2, viewport: { x: 0, y: 0, zoom: 1 }, systemId: 's2', parent: null, model: model([node('bill1', 'service')]) },
+          ],
+        },
+        storage,
+      )
+      useDiagramStorage(storage)
+      setOrigin('d1', { share: 'abcdefghijklmnop', version: 4 })
+      setTeamLinkRecord('abcdefghijklmnop', {
+        version: 4,
+        note: '',
+        summary: '',
+        diagramJson: JSON.stringify({ version: 2, systems: {}, diagrams: [{ id: 'd1', name: 'Orders system example', systemId: 's1', parent: null, model: base }] }),
+        publishedAt: '2026-12-17T00:00:00.000Z',
+        title: 'Orders',
+        days: 90,
+      })
+      useTeamHead.setState({ head: { version: 4, publishedAt: '2026-12-17T00:00:00.000Z', note: '' } })
+
+      const said = () => nameArea(renderToStaticMarkup(<Toolbar />))
+
+      // A Billing system kept beside the published one is no business of the Orders link: what a
+      // publish would carry is the Orders drawings, and against those, nothing stands unpublished.
+      expect(said()).toContain('Team link · version 4 · the latest')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('says the latest of a publish that went out from a drawing beneath, as the link carried it', () => {
+    useDiagrams.setState({ id: 'd2' })
+    firebaseAuthIs(as({ current: () => ({ uid: 'user-1', email: 'a@example.com', hd: 'example.com' }), whenChanged: () => () => {} }))
+    vi.stubGlobal('localStorage', fakeLocalStorage())
+    try {
+      const overview = model([{ ...node('svc1', 'service'), opens: 'd2' }])
+      const child = model([node('db1', 'database')])
+      const entries = new Map<string, string>()
+      const storage = { getItem: (key: string) => entries.get(key) ?? null, setItem: (key: string, value: string) => void entries.set(key, value), removeItem: (key: string) => void entries.delete(key) }
+      saveSaved(
+        {
+          version: 3,
+          open: 'd2',
+          prefs: {},
+          systems: { s1: { id: 's1', name: 'Orders system', rootDiagramId: 'd1', createdAt: '2026-12-17T00:00:00.000Z', updatedAt: '2026-12-17T00:00:00.000Z' } },
+          diagrams: [
+            { id: 'd1', name: 'Orders system example', savedAt: 1, viewport: { x: 0, y: 0, zoom: 1 }, systemId: 's1', parent: null, model: overview },
+            { id: 'd2', name: 'Payment API, inside', savedAt: 2, viewport: { x: 0, y: 0, zoom: 1 }, systemId: 's1', parent: { diagramId: 'd1', blockId: 'svc1' }, model: child },
+          ],
+        },
+        storage,
+      )
+      useDiagramStorage(storage)
+      useDiagram.setState(createInitialState(), true)
+      useDiagram.setState({ model: child })
+      useDiagrams.setState({ id: 'd2', name: 'Payment API, inside' })
+      setOrigin('d2', { share: 'abcdefghijklmnop', version: 4 })
+      // The publish went out from the drawing beneath: the link carries it first, rebased to stand alone.
+      setTeamLinkRecord('abcdefghijklmnop', {
+        version: 4,
+        note: '',
+        summary: '',
+        diagramJson: useDiagrams.getState().toTeamJson(),
+        publishedAt: '2026-12-17T00:00:00.000Z',
+        title: 'Payment API',
+        days: 90,
+      })
+      useTeamHead.setState({ head: { version: 4, publishedAt: '2026-12-17T00:00:00.000Z', note: '' } })
+
+      const said = () => nameArea(renderToStaticMarkup(<Toolbar />))
+
+      // The rebase is the publish's own, and the comparison repeats it: the drawing beneath stands
+      // where the link put it, and nothing of it stands unpublished.
+      expect(said()).toContain('Team link · version 4 · the latest')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('says a linked file as saved only where a write confirmed it, and as a link to update where not', () => {
     useDiagrams.setState({ id: 'd1' })
     const entries = new Map<string, string>()

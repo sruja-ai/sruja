@@ -2,7 +2,7 @@ import { ArrowUp, ChevronDown, Eye, Link2, PanelRightClose, PanelRightOpen, Penc
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useDiagram } from '../state/store.ts'
 import { stepBackAny, stepForwardAny } from '../state/structural.ts'
-import { diagramsKeptWithLive, useDiagrams, useDiagramsKept, useSystemsKept } from '../state/diagrams.ts'
+import { publishBundleOf, useDiagrams, useDiagramsKept, useSystemsKept } from '../state/diagrams.ts'
 import { copyLinkToHere } from '../state/linkToHere.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
 import { stopsTo } from '../io/systems.ts'
@@ -321,12 +321,13 @@ function NameBlock() {
     } catch {
       return undefined
     }
-    // The link ships the whole system, so the comparison is the whole system's, against what this
-    // browser has of the same drawings — the open one as it stands on screen, not as the browser
-    // last kept it, or an edit would read as gone out until the next autosave.
+    // The link ships the whole system, so the comparison is the whole system's — against exactly
+    // what a publish would carry now: the drawings this one opens beneath, selected, brought up to
+    // date and rebased as the publish selects them, the open one read live. What this browser keeps
+    // of other systems says nothing here.
     const diagrams = Array.isArray(bundle.diagrams) ? bundle.diagrams : []
     if (diagrams.length === 0) return undefined
-    const kept = diagramsKeptWithLive(openId, model)
+    const kept = publishBundleOf(openId, model)
     const aside = publishedAside(diagrams, kept)
     if (aside.same) return 0
     let changes = 0

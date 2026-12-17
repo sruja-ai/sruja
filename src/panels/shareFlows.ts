@@ -122,11 +122,14 @@ export async function publishTeamUpdate(
     const nothingAsked: DesignComparison = { settled: [], kept: [], added: [] }
     const lines: string[] = []
     let landing: Landing | undefined
+    // The record entry the first drawing stood in where no id matched it: one pair, said once.
+    const stoodInPositionally = new Set<PublishedEntry>()
     for (const [at, out] of outgoing.entries()) {
       const prefix = at === 0 ? '' : `"${typeof out.name === 'string' && out.name !== '' ? out.name : out.id}": `
       // The first drawing is matched as the old records stood on it — the drawing the link carried first — for a
       // browser that took its drawings in again gives them ids of their own. The ones beneath are matched by id.
-      const was = publishedById.get(typeof out.id === 'string' ? out.id : '') ?? (at === 0 ? published[0] : undefined)
+      const positional = at === 0 ? published[0] : undefined
+      const was = (typeof out.id === 'string' ? publishedById.get(out.id) : undefined) ?? positional
       // A drawing the link never carried is a drawing the team has not got — the first of them
       // included, where the record stood on another drawing. The first publish stands against
       // nothing, so nothing is said there: what went out with it went out whole.
@@ -135,21 +138,38 @@ export async function publishTeamUpdate(
         if (landing === undefined) landing = { diagram: typeof out.id === 'string' ? out.id : what.diagramId }
         continue
       }
-      if (publishedTextOf(was) === publishedTextOf(out)) continue
+      if (positional !== undefined) stoodInPositionally.add(positional)
+      // A pair that met only by its place in the link is compared by its content alone: the ids it
+      // was given are the browser's own, and say nothing of what went out. And a record that stands
+      // on a drawing alone — an older link's answer — carries no name, place or system of its own,
+      // so those say nothing there either.
+      const unknownOnRecord = was.name === undefined && was.systemId === undefined && was.parent === undefined
+      const asContent = (one: PublishedEntry): PublishedEntry => ({
+        ...one,
+        ...(positional !== undefined || unknownOnRecord ? { id: undefined } : {}),
+        ...(unknownOnRecord ? { name: undefined, systemId: undefined, parent: undefined } : {}),
+      })
+      const same = publishedTextOf(asContent(was)) === publishedTextOf(asContent(out))
+      if (same) continue
       const before = (was.model ?? emptyModel()) as Model
       const after = (out.model ?? emptyModel()) as Model
       const inAfter = named(after)
       const inBase = named(before)
       const diff = diffDesigns(before, after)
       const questions = at === 0 ? compareDesigns(before, after, packs, packs) : nothingAsked
+      const saidBefore = lines.length
       for (const line of summarizeChanges(diff, questions, (id: string) => inAfter(id) || inBase(id))) lines.push(prefix + line)
+      // A change the block words cannot say — a diagram checked, a level moved, a block shifted —
+      // is a change all the same, and the drawing is named: the note never stands empty over what
+      // went out.
+      if (lines.length === saidBefore) lines.push(`${prefix}changed beyond the blocks and connections`)
       const block = landingBlockOf(diff)
       if (landing === undefined && (block !== null || diff.blocksRemoved.length > 0 || diff.connectionsRemoved.length > 0)) {
         landing = { diagram: typeof out.id === 'string' ? out.id : what.diagramId, ...(block ? { block } : {}) }
       }
     }
     for (const was of published) {
-      if (typeof was.id !== 'string' || outgoing.some((out) => out.id === was.id)) continue
+      if (typeof was.id !== 'string' || stoodInPositionally.has(was) || outgoing.some((out) => out.id === was.id)) continue
       lines.push(`− drawing "${typeof was.name === 'string' && was.name !== '' ? was.name : was.id}"`)
     }
     const summary = lines.join('\n')

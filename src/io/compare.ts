@@ -113,6 +113,16 @@ function changedKeysOf(before: ModelEdge, after: ModelEdge): string[] {
   return changed
 }
 
+/** The keys a kept block changed: the properties whose values moved, and its words, layer and about when they did. */
+function changedKeysOfBlock(before: ModelNode, after: ModelNode): string[] {
+  const keys = new Set([...Object.keys(before.props ?? {}), ...Object.keys(after.props ?? {})])
+  const changed = [...keys].filter((key) => (before.props ?? {})[key] !== (after.props ?? {})[key])
+  if ((before.notes ?? '') !== (after.notes ?? '')) changed.push('notes')
+  if ((before.layer ?? '') !== (after.layer ?? '')) changed.push('layer')
+  if (JSON.stringify(before.about ?? null) !== JSON.stringify(after.about ?? null)) changed.push('about')
+  return changed
+}
+
 /** Whether a block's own words or settings stand as they did, its id and name aside: what it runs, what it says of itself, where it sits, what is noted on it. */
 function sameBlockKind(before: ModelNode, after: ModelNode): boolean {
   return (
@@ -192,6 +202,7 @@ export function summarizeChanges(diff: DesignDiff, questions: DesignComparison, 
   for (const connection of diff.connectionsAdded) lines.push(`+ ${nameOf(connection.from)} → ${nameOf(connection.to)}${connection.label ? ` (${connection.label})` : ''}`)
   for (const connection of diff.connectionsRemoved) lines.push(`− ${nameOf(connection.from)} → ${nameOf(connection.to)}`)
   for (const change of diff.connectionsChanged) lines.push(`${nameOf(change.after.from)} → ${nameOf(change.after.to)}: ${changedKeysOf(change.before, change.after).join(', ')}`)
+  for (const change of diff.blocksChanged) lines.push(`${change.after.name}: ${changedKeysOfBlock(change.before, change.after).join(', ')}`)
   if (questions.settled.length > 0 || questions.added.length > 0) {
     lines.push(`${questions.settled.length} settled · ${questions.added.length} new${questions.added[0] ? `: "${questions.added[0].question}"` : ''}`)
   }
