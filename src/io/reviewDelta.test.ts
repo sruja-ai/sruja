@@ -1,0 +1,160 @@
+import { describe, expect, it } from 'vitest'
+import { core } from '../packs/core/manifest.ts'
+import { edge, model, node } from '../testing/fixtures.ts'
+import { addConnection, updateBlock, updateConnections } from '../model/ops.ts'
+import type { Model } from '../model/types.ts'
+import { comparisonUnavailableOf, deltaBetween, deltaSince, structuralSnapshot } from './reviewDelta.ts'
+
+const base = (): Model =>
+  model(
+    [
+      { ...node('client', 'client'), name: 'Storefront' },
+      { ...node('svc1', 'service'), name: 'Orders API' },
+      { ...node('db1', 'database'), name: 'Orders DB' },
+    ],
+    [edge('client', 'svc1', { interaction: 'call', call: 'sync' }), edge('svc1', 'db1', { interaction: 'read-write' })],
+  )
+
+/** The drawing as a review left it: checked, with the baseline of what it meant then. */
+const reviewed = (): Model => {
+  const m = base()
+  return { ...m, checked: { by: 'Asha', at: '2026-12-03' }, reviewBaseline: { at: '2026-12-03', by: 'Asha', snapshot: structuralSnapshot(m) } }
+}
+
+describe('structuralSnapshot (roadmap #173)', () => {
+  it('is unmoved by dragging, and moved by what a block means', () => {
+    const m = base()
+    const dragged: Model = { ...m, layout: { ...m.layout, svc1: { ...m.layout.svc1!, x: m.layout.svc1!.x + 200 } } }
+    expect(structuralSnapshot(dragged)).toBe(structuralSnapshot(m))
+
+    const retyped = updateBlock(m, 'svc1', { props: { instances: 3 } })
+    expect(structuralSnapshot(retyped)).not.toBe(structuralSnapshot(m))
+  })
+
+  it('reads the same whichever order the blocks were written in', () => {
+    const a = model([node('a', 'service'), node('b', 'service')])
+    const b = model([node('b', 'service'), node('a', 'service')])
+    expect(structuralSnapshot(a)).toBe(structuralSnapshot(b))
+  })
+})
+
+describe('deltaBetween (roadmap #173)', () => {
+  it('names an added dependency by both of its ends, and a new question beside it', () => {
+    const before = base()
+    // The connection needs its block first: one new service that writes the store.
+    const grown: Model = { ...before, nodes: [...before.nodes, { ...node('audit', 'service'), name: 'Audit log' }] }
+    const connected = addConnection(grown, 'audit', 'db1', [core])
+
+    const delta = deltaBetween(before, connected, [core])
+
+    expect(delta.additions).toEqual(['Audit log'])
+    expect(delta.connections.some((line) => line.includes('Audit log') && line.includes('Orders DB'))).toBe(true)
+    // A store written by another service is asked about: the new question is named.
+    expect(delta.questions.new.length).toBeGreaterThan(0)
+  })
+
+  it('names a rename as one change, not a removal and an addition', () => {
+    const before = base()
+    const after = updateBlock(before, 'svc1', { name: 'Checkout API' })
+
+    const delta = deltaBetween(before, after, [core])
+
+    expect(delta.renames).toEqual([{ from: 'Orders API', to: 'Checkout API' }])
+    expect(delta.additions).toEqual([])
+    expect(delta.removals).toEqual([])
+  })
+
+  it('summarizes an inherited owner change once, not once per block', () => {
+    const inherited: Model = {
+      ...model([
+        { ...node('zone1', 'group'), name: 'Raw zone', props: { kind: 'zone' } },
+        { ...node('a', 'service'), name: 'A', parent: 'zone1' },
+        { ...node('b', 'service'), name: 'B', parent: 'zone1' },
+        { ...node('c', 'service'), name: 'C' },
+      ]),
+    }
+    const reowned: Model = { ...inherited, about: { owner: 'Data team' } }
+
+    const delta = deltaBetween(inherited, reowned, [core])
+
+    expect(delta.ownership).toEqual(['the diagram\u2019s default owner changed to "Data team", which 3 blocks follow'])
+  })
+
+  it('keeps a rule change apart from a structural one', () => {
+    const before = base()
+    const after: Model = { ...before, enabledRules: ['core-no-owner'] }
+
+    const delta = deltaBetween(before, after, [core])
+
+    expect(delta.ruleChanges.length).toBe(1)
+    expect(delta.ruleChanges[0]).toContain('core-no-owner')
+    expect(delta.additions).toEqual([])
+    expect(delta.removals).toEqual([])
+  })
+
+  it('says what a property edit moved, and what a connection changed', () => {
+    const before = base()
+    const sized = updateBlock(before, 'svc1', { props: { instances: 4 } })
+    const slowed = updateConnections(sized, ['svc1->db1'], { timeoutMs: 0 })
+
+    const delta = deltaBetween(before, slowed, [core])
+
+    expect(delta.propertyEdits.some((line) => line.includes('Orders API') && line.includes('instances'))).toBe(true)
+    expect(delta.connections.some((line) => line.includes('Orders DB'))).toBe(true)
+  })
+
+  it('answers an unchanged pair with nothing to say', () => {
+    const m = base()
+    const delta = deltaBetween(m, m, [core])
+    expect(delta.additions).toEqual([])
+    expect(delta.removals).toEqual([])
+    expect(delta.renames).toEqual([])
+    expect(delta.connections).toEqual([])
+    expect(delta.propertyEdits).toEqual([])
+    expect(delta.ownership).toEqual([])
+    expect(delta.questions.new).toEqual([])
+    expect(delta.questions.resolved).toEqual([])
+    expect(delta.ruleChanges).toEqual([])
+  })
+})
+
+describe('the baseline and the delta since it (roadmap #173)', () => {
+  it('reads the baseline back from the model, and a change since it is said, and undone it is gone', () => {
+    const m = reviewed()
+    const edited = updateConnections(m, ['client->svc1'], { timeoutMs: 0 })
+    const delta = deltaSince(m.reviewBaseline!.snapshot, edited, [core])
+    expect(delta.connections.length + delta.questions.new.length).toBeGreaterThan(0)
+
+    const undone = deltaSince(m.reviewBaseline!.snapshot, m, [core])
+    expect(undone.connections).toEqual([])
+    expect(undone.questions.new).toEqual([])
+  })
+
+  it('says comparison is unavailable for an old checked date with no baseline, and keeps the date', () => {
+    const old: Model = { ...model([node('svc1', 'service')]), checked: { by: 'Asha', at: '2026-01-01' } }
+    expect(comparisonUnavailableOf(old)).toBe(true)
+    expect(old.checked).toEqual({ by: 'Asha', at: '2026-01-01' })
+
+    expect(comparisonUnavailableOf(reviewed())).toBe(false)
+    expect(comparisonUnavailableOf(model([node('svc1', 'service')]))).toBe(false)
+  })
+})
+
+describe('marking as checked records the baseline (roadmap #173)', () => {
+  it('records who and when, and what the drawing meant, in one step; undo takes it back', async () => {
+    const { createInitialState, useDiagram } = await import('../state/store.ts')
+    useDiagram.setState(createInitialState(), true)
+    await useDiagram.getState().open(base())
+    const beforeModel = useDiagram.getState().model
+
+    useDiagram.getState().markChecked('Asha')
+    const marked = useDiagram.getState().model
+    expect(marked.reviewBaseline).toEqual({ at: marked.checked?.at, by: 'Asha', snapshot: structuralSnapshot(beforeModel) })
+    expect(marked.checked?.by).toBe('Asha')
+
+    useDiagram.getState().undo()
+    const undone = useDiagram.getState().model
+    expect(undone.reviewBaseline).toBeUndefined()
+    expect(undone.checked).toBeUndefined()
+  })
+})

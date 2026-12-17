@@ -23,6 +23,7 @@ import type { PackManifest } from '../packs/types.ts'
 import { besidesCore, packRegistry, packsOfModel } from '../packs/registry.ts'
 import { withReadinessProfile } from '../packs/core/readiness.ts'
 import * as decisions from '../model/decisions.ts'
+import { structuralSnapshot } from '../io/reviewDelta.ts'
 import type { Registry } from '../packs/registry.ts'
 import { emptyHistory, record, sameDiagram } from './history.ts'
 import { useUi } from './ui.ts'
@@ -269,7 +270,8 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
       change((model) => {
         const who = by.trim()
         if (who === '') return model
-        return { ...model, checked: { by: who, at } }
+        // The baseline is what the drawing means as it is reviewed (roadmap #173): changes after this are said against it.
+        return { ...model, checked: { by: who, at }, reviewBaseline: { at, by: who, snapshot: structuralSnapshot(model) } }
       }),
     setReadinessProfile: (on) =>
       change((model) => {

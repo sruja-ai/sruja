@@ -27,6 +27,7 @@ function fakeStorage(): TestStorage {
 
 let storage: TestStorage
 import { Inspector } from './Inspector.tsx'
+import { structuralSnapshot } from '../io/reviewDelta.ts'
 import type { Finding } from '../rules/types.ts'
 
 /**
@@ -566,5 +567,56 @@ describe('the decisions of the diagram', () => {
 
     expect(said).toContain('One region for now; the second waits for the pilot.')
     expect(said).toContain('Record a decision')
+  })
+})
+
+// What changed since the last human review (roadmap #173), said where the review is marked.
+describe('changes since the last review', () => {
+  const reviewedModel = () => {
+    const m = drawing()
+    return { ...m, checked: { by: 'Asha', at: '2026-12-03' }, reviewBaseline: { at: '2026-12-03', by: 'Asha', snapshot: structuralSnapshot(m) } }
+  }
+
+  beforeEach(() => {
+    useDiagram.setState(createInitialState(), true)
+    useUi.setState({ panelOpen: true, tab: 'properties', selected: { nodes: [], edges: [] }, toasts: [] })
+  })
+
+  it('says the review stands while the drawing matches its baseline', () => {
+    useDiagram.setState({ model: reviewedModel() })
+
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toContain('Unchanged since Asha')
+  })
+
+  it('says what changed, and names the new questions first', () => {
+    useDiagram.setState({
+      model: {
+        ...reviewedModel(),
+        nodes: [{ ...node('q1', 'database'), name: 'Orders DB' }],
+        edges: [],
+      },
+    })
+
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toMatch(/Changed since Asha/)
+    // The groups are a press away, not shown all at once.
+    expect(said).toContain('Show the changes')
+  })
+
+  it('says the comparison is unavailable for an old checked date with no baseline, and keeps the date', () => {
+    useDiagram.setState({ model: { ...drawing(), checked: { by: 'Asha', at: '2026-01-01' } } })
+
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toContain('Comparison unavailable')
+    expect(said).toContain('2026-01-01')
+  })
+
+  it('says nothing of changes while the drawing was never checked', () => {
+    expect(renderToStaticMarkup(<Inspector />)).not.toContain('changed since')
+    expect(renderToStaticMarkup(<Inspector />)).not.toContain('Comparison unavailable')
   })
 })

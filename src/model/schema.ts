@@ -134,6 +134,18 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
           runbook: { type: 'string', minLength: 1, description: 'Default operational runbook link.' },
         },
       },
+      reviewBaseline: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['at', 'by', 'snapshot'],
+        description:
+          'The compact baseline marking the diagram as checked recorded (roadmap #173): what the drawing meant then, as a projection with the layout left out. Kept locally, so an old checked date without one says comparison unavailable. Omitted on diagrams checked before baselines were kept.',
+        properties: {
+          at: { type: 'string', description: 'When the review was marked, as an ISO date.' },
+          by: { type: 'string', description: 'Who marked it.' },
+          snapshot: { type: 'string', description: 'The projection of the drawing as reviewed: blocks, connections, settings, questions put aside, rules switched on — layout aside.' },
+        },
+      },
       deployed: {
         type: 'object',
         additionalProperties: false,

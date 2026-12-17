@@ -169,6 +169,10 @@ export type Model = {
    * was told about, the differences put aside, and what the last import saw. Left out until an import
    * is confirmed. No raw infrastructure file or credential is ever kept here — only these identifiers. */
   deployed?: DeployedMemory
+  /** The compact baseline marking the diagram as checked recorded (roadmap #173): what the drawing
+   * meant then, so the live drawing can be compared against it. Left out on diagrams checked before
+   * baselines were kept, which are said to have no comparison available. */
+  reviewBaseline?: { at: string; by: string; snapshot: string }
   /** Optional rules (off by default) switched on for this diagram. Left out when empty. */
   enabledRules?: string[]
   [key: string]: unknown

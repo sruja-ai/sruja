@@ -168,6 +168,13 @@ again unchanged. This is its shape, key by key.
   how many differences it left without a yes, and whether the input named fewer blocks than the
   drawing has — such a partial reading cannot say the absent ones are gone, and removes nothing
   without a yes. Only identifiers are kept here: never a raw infrastructure file or a credential.
+- `reviewBaseline` is optional: `{ "at": "2026-12-03", "by": "Asha", "snapshot": "…" }`, recorded when
+  the diagram is marked as checked (roadmap #173). The snapshot is a projection of what the drawing
+  meant then — its blocks, connections, settings, what was put aside, which optional rules were on —
+  with the layout left out, so dragging says nothing. The live drawing is compared against it in this
+  browser, and only a reviewer's marking writes it: saving, importing or publishing alone never does.
+  Marking again replaces it. A diagram with a `checked` date and no baseline (one checked before this
+  key existed) is said to have no comparison available, and keeps its date.
 - `checked` is optional: `{ "by": "Asha", "at": "2026-12-03" }`, recording who last marked the diagram
   as checked and on what date.
 - `enabledRules` is optional: an array of optional (`defaultOff`) rule ids switched on for this

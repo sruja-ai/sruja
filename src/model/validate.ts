@@ -252,6 +252,9 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
   // What repeated imports remember (roadmap #171), the well-shaped identifiers only.
   const deployedMemory = cleanDeployedMemory(diagram.deployed)
   if (deployedMemory) model.deployed = deployedMemory
+  // The baseline of the last human review (roadmap #173), when the file carries a well-shaped one.
+  const baseline = cleanReviewBaseline(diagram.reviewBaseline)
+  if (baseline) model.reviewBaseline = baseline
   if (Array.isArray(diagram.enabledRules) && diagram.enabledRules.length > 0) {
     const cleanRules = diagram.enabledRules.filter((id): id is string => typeof id === 'string' && id.trim() !== '')
     if (cleanRules.length > 0) model.enabledRules = cleanRules
@@ -264,7 +267,7 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
   return { ...model, ...newer }
 }
 
-const KNOWN_KEYS = new Set(['version', 'nodes', 'edges', 'layout', 'dismissed', 'dismissalNotes', 'comments', 'blocks', 'packs', 'layers', 'flows', 'level', 'checked', 'enabledRules', 'about', 'decisions', 'deployed'])
+const KNOWN_KEYS = new Set(['version', 'nodes', 'edges', 'layout', 'dismissed', 'dismissalNotes', 'comments', 'blocks', 'packs', 'layers', 'flows', 'level', 'checked', 'enabledRules', 'about', 'decisions', 'deployed', 'reviewBaseline'])
 
 /** A layer with everything filled in: its place in the list when it says none, and drawn as a column when it says nothing. Keys this version does not know are kept. */
 function completeLayer({ order, orientation, ...rest }: LooseLayer, index: number): Layer {
@@ -295,6 +298,15 @@ function describe(error: ErrorObject): string {
     default:
       return `${where}: ${message}`
   }
+}
+
+/** Normalizes the baseline of the last review (roadmap #173): who, when, and the snapshot as text. */
+function cleanReviewBaseline(raw: unknown): { at: string; by: string; snapshot: string } | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const source = raw as Record<string, unknown>
+  if (typeof source.at !== 'string' || typeof source.by !== 'string' || typeof source.snapshot !== 'string') return undefined
+  if (source.at === '' || source.by === '' || source.snapshot === '') return undefined
+  return { at: source.at, by: source.by, snapshot: source.snapshot }
 }
 
 /** Normalizes what repeated imports remember (roadmap #171): identifiers only, shaped. */
