@@ -148,8 +148,8 @@ const ASKED_LIMIT = 500
 export function openQuestions(model: Model, packs: readonly PackManifest[], cacheKey?: string): Question[] {
   // What the packs resolved to is part of what a count is of: the bundled ones are fetched only when
   // a diagram lists one, so a diagram read before its pack arrived was read with the pack missing.
-  // A count taken then must never be served for the pack once it is here (the PR #135 review caught
-  // this), so what the packs resolved to stands in the key, for the live model as well.
+  // A count taken then must never be served for the pack once it is here, so what the packs resolved
+  // to stands in the key, for the live model as well.
   const ids = packs.map((pack) => pack.id).join('+')
   // A live model (the diagram on screen) is read on the object itself: its savedAt lags behind
   // the edits until the next autosave, so a key of id@savedAt would answer with the last save's questions.
@@ -183,7 +183,7 @@ export function askedQuestions(model: Model, packs: readonly PackManifest[], cac
 }
 
 /**
- * The one count of a diagram's open questions (the PR #135 review): one for each block or connection
+ * The one count of a diagram's open questions: one for each block or connection
  * asked about, the answered ones left out, the way the review tab counts. The map's badges, the
  * markers and the summaries all say this, so no two places disagree about what a number counts.
  */

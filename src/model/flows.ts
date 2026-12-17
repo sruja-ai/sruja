@@ -42,12 +42,12 @@ function freshId(taken: ReadonlySet<string>, prefix: string): string {
   return `${prefix}${n}`
 }
 
-/** Every id of step in these flows, those inside parallel steps included. */
 /** The id the next step added to any flow will have: fresh among every step of every flow. */
 export function nextStepId(model: Pick<Model, 'flows'>): string {
   return freshId(stepIdsIn(flowsOf(model)), 's')
 }
 
+/** Every id of step in these flows, those inside parallel steps included. */
 function stepIdsIn(flows: readonly Flow[]): Set<string> {
   const ids = new Set<string>()
   const visit = (step: Step): void => {

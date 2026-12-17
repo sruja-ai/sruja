@@ -309,8 +309,6 @@ export function setPackActive(model: Model, pack: PackRef | string, active: bool
   return { ...model, packs: active ? [coreRef(model), ...others, switchedOn] : [coreRef(model), ...others] }
 }
 
-/** Records or clears the dismissal of one finding, by its "ruleId:targetId" key. */
-/** Puts one question aside or brings it back. Several keys, as for a question asked of several blocks, are one change. */
 /** A block type the drawing defines (spec 10). One that would share another's id is not added, and the
     sheet says so. */
 export function defineBlockType(model: Model, entry: PaletteEntry): { model: Model; warnings: string[] } {
@@ -381,6 +379,8 @@ export function setLevel(model: Model, level: DiagramLevel | undefined): Model {
   return model.level === level ? model : { ...model, level }
 }
 
+/** Puts one question aside or brings it back — the dismissal of one finding, by its "ruleId:targetId" key.
+    Several keys, as for a question asked of several blocks, are one change. */
 export function setDismissed(model: Model, key: string | readonly string[], dismissed: boolean): Model {
   const kept = new Set(model.dismissed)
   const changing = (typeof key === 'string' ? [key] : key).filter((one) => kept.has(one) !== dismissed)

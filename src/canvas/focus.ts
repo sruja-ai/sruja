@@ -347,10 +347,6 @@ export function showBlock(flow: ReactFlowInstance, id: string, duration = 250): 
 }
 
 /**
- * The view of the whole diagram while presenting: all of it, with room along the bottom for the
- * caption bar, so nothing it shows is behind it.
- */
-/**
  * The fit a diagram gets when it has never been seen. The labels stay readable, so the fit has a
  * floor of 0.6 under it — a big drawing is better panned than shrunk into illegibility — and the
  * usual ceiling of 1 over it. A talk keeps its own room, with no floor of its own. Only the
@@ -360,6 +356,7 @@ export function firstFitOptions(presenting: boolean): FitViewOptions {
   return presenting ? roomFor(WHOLE_VIEW) : { padding: withFootRoom(FIT_ROOM), maxZoom: 1, minZoom: 0.6 }
 }
 
+/** The view of the whole diagram while presenting: all of it, with room along the bottom for the caption bar, so nothing it shows is behind it. */
 export const WHOLE_VIEW: FitViewOptions = { padding: { top: 64, right: 80, bottom: 260, left: 80 }, maxZoom: 1 }
 
 /** The view of one step while presenting: the blocks it lights, large, with air around them and the same room for the caption bar. */
