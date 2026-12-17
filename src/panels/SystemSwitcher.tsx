@@ -1,3 +1,4 @@
+import { plural } from '../model/summary.ts'
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { UNTITLED_SYSTEM } from '../io/diagrams.ts'
@@ -19,7 +20,6 @@ import { useUi } from '../state/ui.ts'
 
 
 /** A count said the way counts are said here: one on its own, the rest with the s. */
-const saidCount = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
 
 
 /** What the menu is busy naming: a system to come, or the one the visitor is in. */
@@ -175,8 +175,8 @@ export function SystemSwitcher({ compact = false, initiallyOpen = false }: { com
             >
               <span className="system-switcher__name">{one.name}</span>
               <span className="system-switcher__meta">
-                {saidCount(one.diagrams, 'diagram')}
-                {one.questions > 0 && ` · ${saidCount(one.questions, 'open question')}`}
+                {plural(one.diagrams, 'diagram')}
+                {one.questions > 0 && ` · ${plural(one.questions, 'open question')}`}
                 {` · opened ${formatCheckedDate(one.lastOpened)}`}
               </span>
             </button>

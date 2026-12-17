@@ -1,3 +1,4 @@
+import { plural } from '../model/summary.ts'
 import { BookOpen, ChevronDown, ChevronRight, Info, Lightbulb, MessageCircleQuestionMark, RotateCcw, TriangleAlert, X } from 'lucide-react'
 import { useReactFlow } from '@xyflow/react'
 import type { ReactFlowInstance } from '@xyflow/react'
@@ -708,7 +709,7 @@ function severalOf(findings: readonly Finding[], model: Model): string {
     if (model.edges.some((edge) => edge.id === finding.targetId)) connections += 1
     else blocks += 1
   }
-  const count = (n: number, word: string) => (n === 0 ? '' : `${n} ${word}${n === 1 ? '' : 's'}`)
+  const count = (n: number, word: string) => (n === 0 ? '' : plural(n, word))
   return [count(blocks, 'block'), count(connections, 'connection')].filter((part) => part !== '').join(' · ')
 }
 

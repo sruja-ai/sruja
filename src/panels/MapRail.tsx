@@ -1,4 +1,5 @@
 import { Map as MapIcon } from 'lucide-react'
+import { plural } from '../model/summary.ts'
 import { factsOf } from '../io/systemMap.ts'
 import { pathOf } from '../io/systems.ts'
 import type { StoredDiagram } from '../io/storage.ts'
@@ -18,7 +19,7 @@ const letterOf = (name: string): string => {
 
 /** What a step is called: the diagram's name, and how many open questions it asks, said the way the switcher's menu says a count. */
 const saidStep = (name: string, questions: number): string =>
-  questions === 0 ? name : `${name} · ${questions} open question${questions === 1 ? '' : 's'}`
+  questions === 0 ? name : `${name} · ${plural(questions, 'open question')}`
 
 /**
  * The Map tab folded to a column of icons: the system's initials above, the way down to the diagram
