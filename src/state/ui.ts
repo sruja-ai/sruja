@@ -4,7 +4,7 @@ import type { Step } from '../model/types.ts'
 import type { Policy } from '../io/policy.ts'
 import type { MigrationReport } from '../io/migrate.ts'
 
-type Tab = 'properties' | 'review' | 'challenge' | 'layers' | 'flows'
+type Tab = 'review' | 'properties' | 'challenge' | 'flows'
 /** How the app looks. "system" follows the setting of the computer. */
 export type Theme = 'system' | 'light' | 'dark' | 'projector'
 export type ResolvedTheme = Exclude<Theme, 'system'>
@@ -13,8 +13,8 @@ type Tone = 'info' | 'success' | 'error'
 /** What the pointer does on the canvas. */
 export type Tool = 'select' | 'hand' | 'connect' | 'box'
 
-/** A page of the sheet under the top bar's More button: its rows, the examples, the challenges, or every shortcut. */
-export type MorePage = 'main' | 'examples' | 'challenges' | 'shortcuts' | 'stats'
+/** A page of the sheet under the top bar's More button: its rows, the challenges, or every shortcut. */
+export type MorePage = 'main' | 'challenges' | 'shortcuts'
 
 /** A menu opened with a right click: where on the screen, and on what. */
 export type ContextMenu = { x: number; y: number; target: 'node' | 'edge' | 'pane' }
@@ -198,6 +198,16 @@ export type UiState = {
   policyAside: Record<string, string>
   /** Whether the sheet for sharing the diagram by a link is open. */
   sharing: boolean
+  /** Whether the Library — the one list of every diagram — is open. It is opened from the name on the bar. */
+  library: boolean
+  /** How many watched links have something not seen yet: said on the name button, and cleared by the seen rules. */
+  unseenWatched: number
+  /** Whether the sheet that saves the diagram to Google Drive is open. */
+  driveSaving: boolean
+  /** Whether the sheet that publishes the next version of the diagram's team link is open. */
+  publishing: boolean
+  /** The link whose settings are open, with what the sheet needs of it, or null when none is. */
+  linkSettings: { id: string; mode: 'team' | 'link'; title: string; expiresAt: string } | null
   /** The block type being dragged from the palette, if any. */
   dragging: string | null
   /** The group a dragged block will land in, if any, so that group can be lit up. */
@@ -321,6 +331,13 @@ export type UiState = {
   /** Says why a check is not for this drawing. No reason given: it is not put aside. */
   setPolicyAside: (key: string, reason: string) => void
   setSharing: (open: boolean) => void
+  /** Opens or closes the Library. */
+  setLibrary: (open: boolean) => void
+  /** Says how many watched links have something not seen. */
+  setUnseenWatched: (count: number) => void
+  setDriveSaving: (open: boolean) => void
+  setPublishing: (open: boolean) => void
+  setLinkSettings: (row: { id: string; mode: 'team' | 'link'; title: string; expiresAt: string } | null) => void
   setDragging: (type: string | null) => void
   setGroupOver: (id: string | null) => void
   setDragged: (ids: readonly string[]) => void
@@ -413,6 +430,11 @@ export const useUi = create<UiState>()((set, get) => ({
   importedPolicies: [],
   policyAside: {},
   sharing: false,
+  library: false,
+  unseenWatched: 0,
+  driveSaving: false,
+  publishing: false,
+  linkSettings: null,
   dragging: null,
   groupOver: null,
   dragged: [],
@@ -526,6 +548,11 @@ export const useUi = create<UiState>()((set, get) => ({
       return { policyAside: aside }
     }),
   setSharing: (sharing) => set({ sharing }),
+  setLibrary: (library) => set({ library }),
+  setUnseenWatched: (unseenWatched) => set({ unseenWatched }),
+  setDriveSaving: (driveSaving) => set({ driveSaving }),
+  setPublishing: (publishing) => set({ publishing }),
+  setLinkSettings: (linkSettings) => set({ linkSettings }),
   setDragging: (type) => set({ dragging: type }),
   setGroupOver: (groupOver) => set({ groupOver }),
   setDragged: (dragged) => set({ dragged: [...dragged] }),

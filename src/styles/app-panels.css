@@ -978,7 +978,17 @@ kbd {
   }
 }
 
-/* ---------- The name of the open diagram, and the list of diagrams ---------- */
+/* ---------- The name of the open diagram, the Library it opens, and the list of diagrams ---------- */
+
+/* Where the diagram is named: the name button on top — the way into the Library — and the quiet line under it. */
+.topbar__named {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0;
+  min-width: 0;
+  margin-left: var(--space-6);
+}
 
 .topbar__diagram {
   display: inline-flex;
@@ -986,7 +996,6 @@ kbd {
   gap: var(--space-6);
   max-width: 280px;
   height: var(--control-l);
-  margin-left: var(--space-6);
   padding: 0 var(--space-8) 0 var(--space-10);
   border: 0;
   border-radius: var(--radius-s);
@@ -996,8 +1005,7 @@ kbd {
   font-weight: var(--weight-semibold);
 }
 
-.topbar__diagram:hover,
-.popover-anchor.is-open .topbar__diagram {
+.topbar__diagram:hover {
   background: var(--panel-quiet);
 }
 
@@ -1021,6 +1029,72 @@ kbd {
 .topbar__diagram svg {
   flex: none;
   color: var(--ink-400);
+}
+
+/* A dot on the name: watched links with something to see, counted in the button's label for ears. */
+.topbar__dot {
+  flex: none;
+  width: var(--space-8);
+  height: var(--space-8);
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+}
+
+/* The quiet line under the name: where the diagram lives, and, at its end, the link to here.
+   Its own box is 24 tall, the least a target may be, tucked tight under the name. */
+.topbar__line-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.topbar__line {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-s);
+  max-width: 280px;
+  padding: 0 var(--space-10);
+  margin: 0 0 0 calc(var(--space-10) * -1);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--ink-500);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.topbar__line:hover,
+.topbar__line:focus-visible {
+  background: var(--panel-quiet);
+  color: var(--ink-900);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  outline: none;
+}
+
+/* The link to here, a mark at the end of the line, as tall as the line itself. */
+.topbar__line-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--control-s);
+  height: var(--control-s);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--ink-500);
+  cursor: pointer;
+}
+
+.topbar__line-icon:hover,
+.topbar__line-icon:focus-visible {
+  background: var(--panel-quiet);
+  color: var(--ink-900);
+  outline: none;
 }
 
 /* The diagrams above the open one, each a way back to it, ending at the diagram on screen — the strip's last name — so the line reads as a path. */
@@ -1150,11 +1224,63 @@ kbd {
   right: auto;
 }
 
-.popover--diagrams {
-  width: 380px;
+/* ---------- The Library ---------- */
+
+/* Starting and opening stand at the head, above every list, so they are found without scrolling. */
+.library__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  padding-bottom: var(--space-12);
+  margin-bottom: var(--space-12);
+  border-bottom: 1px solid var(--line);
 }
 
-.diagrams {
+.library__new {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-right: var(--space-8);
+}
+
+.library__action {
+  height: var(--control-l);
+}
+
+.library__arrow {
+  width: var(--control-l);
+  padding: 0;
+}
+
+/* The choice under the small arrow: one quiet row, so the head stays short. */
+.library__same-packs {
+  flex: 1 1 100%;
+  height: var(--control-l);
+  padding: 0 var(--space-8);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  font-size: var(--text-m);
+  font-weight: var(--weight-medium);
+  color: var(--ink-700);
+  text-align: left;
+}
+
+.library__same-packs:hover {
+  background: var(--panel-quiet);
+  color: var(--ink-900);
+}
+
+.library__section {
+  margin-top: var(--space-16);
+}
+
+.library__section .help__heading {
+  margin: 0 0 var(--space-8);
+}
+
+.library__diagrams {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -1163,35 +1289,45 @@ kbd {
   gap: var(--space-2);
 }
 
-.diagrams__row {
+.library__row {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
   border-radius: var(--radius-s);
 }
 
-.diagrams__row:hover {
+.library__row:hover {
   background: var(--panel-quiet);
 }
 
-.diagrams__open {
+/* The row itself opens the diagram; its menu of actions stands beside it. */
+.library__row > .popover-anchor {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.library__open {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-2);
+  height: auto;
+  min-height: var(--control-l);
   padding: var(--space-8);
   border: 0;
   background: none;
   text-align: left;
 }
 
-.diagrams__open:disabled {
+.library__open:disabled {
   cursor: default;
 }
 
-.diagrams__name {
+.library__name {
   max-width: 100%;
   font-size: var(--text-l);
   font-weight: var(--weight-semibold);
@@ -1201,101 +1337,43 @@ kbd {
   text-overflow: ellipsis;
 }
 
-.diagrams__row.is-current .diagrams__name {
+.library__row.is-current .library__name {
   color: var(--accent-strong);
 }
 
-.diagrams__when {
+/* What the row says of the diagram: when it was last kept, and which system holds it. */
+.library__when {
   font-size: var(--text-xs);
   color: var(--ink-500);
 }
 
-/* Changing and deleting wait for the pointer, so the names stay calm. */
-.diagrams__row > .icon-button {
-  opacity: 0;
-  margin-right: var(--space-4);
-}
-
-.diagrams__row:hover > .icon-button,
-.diagrams__row:focus-within > .icon-button {
-  opacity: 1;
-}
-
-.diagrams__rename {
-  flex: 1;
-  margin: var(--space-4) 0 var(--space-4) var(--space-6);
-}
-
-.diagrams__row.is-confirming {
+/* Deleting asks first: the row becomes the question and its two answers. */
+.library__row.is-confirming {
+  align-items: center;
+  gap: var(--space-8);
   padding: var(--space-6) var(--space-6) var(--space-6) var(--space-10);
 }
 
-.diagrams__ask {
+.library__ask {
   flex: 1;
   font-size: var(--text-m);
   line-height: var(--leading-body);
   color: var(--ink-700);
 }
 
-.diagrams__choice {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-4);
-  flex: none;
-  height: var(--control-m);
-  padding: 0 var(--space-8);
-  border: 0;
-  border-radius: var(--radius-s);
-  background: var(--panel);
-  font-size: var(--text-m);
-  font-weight: var(--weight-semibold);
-  color: var(--ink-700);
+.library__rename {
+  flex: 1;
+  margin: var(--space-4) 0;
 }
 
-.diagrams__choice:hover {
-  color: var(--ink-900);
-}
-
-.diagrams__choice.is-danger {
-  color: var(--high);
-}
-
-.diagrams__actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-2);
-  margin-top: var(--space-12);
-  padding-top: var(--space-12);
-  border-top: 1px solid var(--line);
-}
-
-.diagrams__action {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  height: var(--control-l);
-  padding: 0 var(--space-8);
-  border: 0;
-  border-radius: var(--radius-s);
-  background: none;
-  font-size: var(--text-l);
-  font-weight: var(--weight-medium);
-  color: var(--ink-900);
-  text-align: left;
-  white-space: nowrap;
-}
-
-/* An action whose name is too long for half the width. */
-.diagrams__action--wide {
-  grid-column: 1 / -1;
-}
-
-.diagrams__action:hover {
-  background: var(--panel-quiet);
-}
-
-.diagrams__action svg {
-  color: var(--ink-500);
+/* A row's actions, in one menu beside the row. */
+.library__menu {
+  position: absolute;
+  top: 100%;
+  left: auto;
+  right: 0;
+  margin: 0;
+  min-width: 140px;
 }
 
 /* The Inside this block section of the inspector: the child as a way in, its questions, its overflow. */
@@ -1380,4 +1458,15 @@ kbd {
 
 .inside__menu-item:hover {
   background: var(--panel-quiet);
+}
+
+/* ---------- The one place for packs, and the links to it ---------- */
+
+/* The foot of the blocks panel: the packs this diagram runs with, and the way to their switches. */
+.palette__packs {
+  margin-top: auto;
+  padding: var(--space-10) var(--space-12);
+  border-top: 1px solid var(--line);
+  font-size: var(--text-xs);
+  color: var(--ink-500);
 }

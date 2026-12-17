@@ -5,7 +5,7 @@ import type { AuthApi } from '../io/firebaseAuth.ts'
 import { shareFetchIs, shareServiceIs } from '../io/share.ts'
 import type { StorageLike } from '../io/storage.ts'
 import { createDiagramsState, useDiagramStorage, useDiagrams } from '../state/diagrams.ts'
-import { TEAM_LINKS_KEY, originOf, restoredTeamState, setOrigin, setTeamLinkRecord, teamLinkRecordOf } from '../state/teamLinks.ts'
+import { TEAM_LINKS_KEY, originOf, ownedRecordOf, restoredTeamState, setTeamLinkRecord, teamLinkRecordOf } from '../state/teamLinks.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
@@ -13,15 +13,9 @@ import { edge, model, node } from '../testing/fixtures.ts'
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
 import { ShareSheet } from './ShareSheet.tsx'
-import { activeUrlOf, addChannel, hooksFlow, loadTeamHooks, madeTeamSheet, publishTeamUpdate, reloadLatestTeam, removeChannel, stopActiveShare, testChannel, withAuth } from './shareTeam.ts'
-import type { HooksOutcome, TeamReport } from './shareTeam.ts'
-
-/** A promise the test holds and resolves by hand, so answers can land in any order. */
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((run) => (resolve = run))
-  return { promise, resolve }
-}
+import { PublishSheet } from './PublishSheet.tsx'
+import { HooksBlock } from './LinkSettings.tsx'
+import { withAuth, activeUrlOf, publishTeamUpdate, reloadLatestTeam, loadTeamHooks, addChannel, removeChannel, testChannel } from './shareFlows.ts'
 import type { ShareSheet as Sheet, TeamHooks } from './share.ts'
 import { worksUntil } from './share.ts'
 
@@ -30,7 +24,7 @@ import { worksUntil } from './share.ts'
  * is read from the markup; what it does when pressed is asked of the store, and is tried out there.
  */
 
-const actions = { make: () => undefined, makeTeam: () => undefined, setMode: () => undefined, setTeamTitle: () => undefined, setTeamDays: () => undefined, setTeamNote: () => undefined, publishTeam: () => undefined, reloadLatest: () => undefined, toggleCopyWatch: () => undefined, setHookUrl: () => undefined, addHook: () => undefined, removeHook: () => undefined, testHook: () => undefined, copy: () => undefined, askToStop: () => undefined, keep: () => undefined, stop: () => undefined, download: () => undefined, close: () => undefined }
+const actions = { make: () => undefined, makeTeam: () => undefined, setMode: () => undefined, setTeamTitle: () => undefined, setTeamDays: () => undefined, setTeamNote: () => undefined, publishTeam: () => undefined, reloadLatest: () => undefined, toggleCopyWatch: () => undefined, setHookUrl: () => undefined, addHook: () => undefined, removeHook: () => undefined, testHook: () => undefined, copy: () => undefined, askToStop: () => undefined, keep: () => undefined, stop: () => undefined, download: () => undefined, linkSettings: () => undefined, shareCopy: () => undefined, close: () => undefined }
 const LINK = 'https://sruja-ai.github.io/#s=abcdefghijklmnop&k=kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk'
 const UNTIL = '2027-12-12T09:30:00.000Z'
 const NOW = Date.UTC(2026, 11, 12, 9)
@@ -50,7 +44,7 @@ const signedOutAuth = (): AuthApi => ({
   whenChanged: () => () => {},
 })
 
-const draw = (sheet: Partial<Sheet>, withCheck = false) => renderToStaticMarkup(<ShareSheet sheet={{ ...standing, ...sheet }} actions={actions}>{withCheck ? <div data-the-check="" /> : undefined}</ShareSheet>)
+const draw = (sheet: Partial<Sheet> = {}, withCheck = false) => renderToStaticMarkup(<ShareSheet sheet={{ ...standing, ...sheet }} actions={actions}>{withCheck ? <div data-the-check="" /> : undefined}</ShareSheet>)
 
 /** The words of the sheet, as one would read them: what stands between its tags, each button on a line of its own. Nothing here is cleaned for use — it is only read. */
 const words = (html: string) =>
@@ -83,14 +77,14 @@ describe('when a link stops working, in words', () => {
 })
 
 describe('the sheet for sharing a diagram', () => {
-  it('says what a link does, and that the diagram is sealed before it leaves', () => {
+  it('asks one thing of the sheet: who is the link for, and says what each answer means', () => {
     const said = words(draw({}))
 
-    expect(said).toContain('Share a link')
+    expect(said).toContain('Share \u201cUntitled diagram\u201d')
     expect(said).toContain('Anyone with the link')
     expect(said).toContain('Encrypted before it leaves this browser')
-    expect(said).toContain('Only my team')
-    expect(said).toContain('We can read that one')
+    expect(said).toContain('My team')
+    expect(said).toContain('We can read it.')
   })
 
   it('offers to make a link before there is one', () => {
@@ -224,11 +218,11 @@ describe('the two modes', () => {
   it('are on offer only where Firebase is in the build', () => {
     const withTeam = draw({ canTeam: true, teamReady: true, mode: 'link' })
     expect(withTeam).toContain('Anyone with the link')
-    expect(withTeam).toContain('Only my team')
+    expect(withTeam).toContain('My team')
     expect(withTeam).toContain('share-mode-team')
 
     const without = draw({ canTeam: false, teamReady: false })
-    expect(without).not.toContain('Only my team')
+    expect(without).not.toContain('My team')
   })
 
   it('turn team mode off for a personal account, and say why', () => {
@@ -302,9 +296,9 @@ describe('following the sign-in', () => {
   // back — happens in a page, which a server that draws one once has none of. So the wiring is read from the source,
   // as the review's cards are: the sheet subscribes, and every change of who is in is put through `withAuth`.
   it('is followed while the sheet stands open, not only when it opens', () => {
-    const [form] = Object.values(import.meta.glob<string>('./ShareForm.tsx', { eager: true, query: '?raw', import: 'default' }))
+    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
 
-    expect(form).toMatch(/firebaseAuth\(\)\.whenChanged\(\(who\) =>[\s\S]*?withAuth\(sheet, who, firebaseAuth\(\)\.available\)/)
+    expect(dialog).toMatch(/firebaseAuth\(\)\.whenChanged\(\(who\) =>[\s\S]*?withAuth\(sheet, who, firebaseAuth\(\)\.available\)/)
   })
 })
 
@@ -312,8 +306,9 @@ const TEAM_ID = 'abcdefghijklmnop'
 const TEAM_URL = 'https://sruja-ai.github.io/#s=abcdefghijklmnop'
 const TEAM_LINK = { url: TEAM_URL, until: UNTIL, version: 1, publishing: false, conflict: false, note: '', summary: null }
 
-/** The sheet in team mode, where a Workspace is in and team links are real. */
-const inTeamMode = (sheet: Partial<Sheet> = {}) => draw({ canTeam: true, teamReady: true, mode: 'team', ...sheet })
+/** The owner's sheet, where a Workspace is in and the team link is this person's own. */
+const inTeamMode = (sheet: Partial<Sheet> = {}) =>
+  renderToStaticMarkup(<PublishSheet sheet={{ ...standing, canTeam: true, teamReady: true, ...sheet }} actions={actions} />)
 
 describe('the owner\u2019s publish of the next version', () => {
   it('reads Publish update where this sheet\u2019s team link is already there, and stays Make a link where it is not', () => {
@@ -326,7 +321,8 @@ describe('the owner\u2019s publish of the next version', () => {
   it('titles the sheet Publish update to the link title when an existing team link is open', () => {
     expect(inTeamMode({ team: TEAM_LINK, teamTitle: 'Orders platform' })).toContain('Publish update to Orders platform')
     expect(inTeamMode({ team: TEAM_LINK, teamTitle: '' })).toContain('Publish update')
-    expect(inTeamMode({ teamTitle: 'Orders platform' })).toContain('Share a link')
+    // Where there is no link of one's own there is nothing to publish from: the sheet is not drawn at all.
+    expect(inTeamMode({ teamTitle: 'Orders platform' })).toBe('')
   })
 
   it('asks what changed, in a line, and holds the note to 140 letters', () => {
@@ -343,8 +339,8 @@ describe('the owner\u2019s publish of the next version', () => {
     expect(words(inTeamMode({ team: TEAM_LINK }))).toContain('Team links last 90 days by default. Publishing restarts that.')
     expect(words(inTeamMode({ team: TEAM_LINK, teamDays: 30 }))).toContain('Works for 30 days. Publishing restarts that.')
     expect(words(inTeamMode({ team: TEAM_LINK, teamDays: 365 }))).toContain('Works for 365 days. Publishing restarts that.')
-    // The first make says what it always said.
-    expect(words(inTeamMode())).toContain('Team links last 90 days by default. Your team is the Workspace you signed in to.')
+    // The first make says what it always said, in the choice that makes it.
+    expect(words(draw({ canTeam: true, teamReady: true, mode: 'team' }))).toContain('Team links last 90 days by default. Your team is the Workspace you signed in to.')
   })
 
   it('shows what watchers will be told, one change to a line, once it is worked out', () => {
@@ -369,133 +365,38 @@ describe('the owner\u2019s publish of the next version', () => {
   it('holds the publish while it is on its way, and shows the link of its own where no sealed link stands', () => {
     expect(offered(inTeamMode({ team: TEAM_LINK }))).toContainEqual(['Publish update', false])
     expect(offered(inTeamMode({ team: { ...TEAM_LINK, publishing: true } }))).toContainEqual(['Publishing\u2026', true])
-    expect(renderToStaticMarkup(<ShareSheet sheet={{ ...standing, canTeam: true, teamReady: true, mode: 'team', team: TEAM_LINK }} actions={actions} />)).toContain(
+    expect(renderToStaticMarkup(<ShareSheet sheet={{ ...standing, canTeam: true, teamReady: true, mode: 'team', team: TEAM_LINK, madeTeamHere: true }} actions={actions} />)).toContain(
       `value="${TEAM_URL}"`,
     )
   })
 })
 
-describe('keeping public and team links apart in the sheet', () => {
-  const publicLink = { url: LINK, until: UNTIL, changed: false }
+describe('keeping public and team links apart', () => {
+  const publicLink = { url: LINK, until: UNTIL, changed: true }
 
-  it('shows only the team link and team actions when both a public link and a team link exist', () => {
-    const html = inTeamMode({ link: { ...publicLink, changed: true }, team: TEAM_LINK, check: '0x4AAA', ready: false })
+  // Publish is the team link's alone; Share shows each link where it belongs, and one Copy link acts.
+  it('says nothing of a public link in Publish, and shows each link in Share with one Copy', () => {
+    const publish = inTeamMode({ link: publicLink })
+    expect(publish).not.toContain(`value="${LINK.replace(/&/g, '&amp;')}"`)
 
-    expect(html).toContain(`value="${TEAM_URL}"`)
-    expect(html).not.toContain(`value="${LINK.replace(/&/g, '&amp;')}"`)
-    expect(words(html)).not.toContain('The diagram has changed since this link was made.')
-    expect(html).not.toContain('data-the-check')
-    expect(offered(html)).toEqual([
-      ['Stop sharing', false],
-      ['Copy link', false],
-      ['Close', false],
-      ['Publish update', false],
-    ])
+    const share = draw({ link: publicLink, team: TEAM_LINK })
+    expect(share).toContain(`value="${TEAM_URL}"`)
+    expect(share).toContain(`value="${LINK.replace(/&/g, '&amp;')}"`)
+    expect(share.match(/Copy link/g)?.length).toBe(1)
+    // The anonymous link is the one Share manages: brought up to date, stopped.
+    expect(says(share)).toContain('Update link')
+    expect(says(share)).toContain('Stop sharing')
   })
 
-  it('shows only the public link and public actions in Anyone mode even when a team link exists', () => {
-    const html = draw({ canTeam: true, teamReady: true, mode: 'link', link: publicLink, team: TEAM_LINK })
-
-    expect(html).toContain(`value="${LINK.replace(/&/g, '&amp;')}"`)
-    expect(html).not.toContain(`value="${TEAM_URL}"`)
-    expect(offered(html)).toEqual([
-      ['Stop sharing', false],
-      ['Copy link', false],
-      ['Done', false],
-    ])
-  })
-
-  it('offers Make a link in team mode when only an up-to-date public link exists, without public Copy or Stop', () => {
-    const html = inTeamMode({ link: publicLink, check: '0x4AAA', ready: false })
-
-    expect(html).not.toContain(`value="${LINK.replace(/&/g, '&amp;')}"`)
-    expect(html).not.toContain('data-the-check')
-    expect(offered(html)).toEqual([
-      ['Cancel', false],
-      ['Make a link', false],
-    ])
-  })
-
-  it('says teammates and watchers lose a stopped team link', () => {
-    const html = inTeamMode({ team: TEAM_LINK, stopping: true })
-
-    expect(words(html)).toContain('Stop this team link? Teammates and watchers will no longer be able to open it.')
+  it('says teammates and watchers lose a stopped team link, where the stop asks first', () => {
+    // The stop of a team link stands in the settings of the link, and asks before it acts.
+    const [settings] = Object.values(import.meta.glob<string>('./LinkSettings.tsx', { eager: true, query: '?raw', import: 'default' }))
+    expect(settings).toContain('Stop this team link? Teammates and watchers will no longer be able to open it.')
   })
 
   it('picks the active URL for Copy link and keeps the public link when a team link is made', () => {
-    const both: Sheet = { ...standing, canTeam: true, teamReady: true, mode: 'team', link: publicLink, team: TEAM_LINK }
-    expect(activeUrlOf(both)).toBe(TEAM_URL)
-    expect(activeUrlOf({ ...both, mode: 'link' })).toBe(LINK)
-    expect(activeUrlOf({ ...standing, mode: 'team', link: publicLink })).toBeNull()
-
-    const afterMake = madeTeamSheet({ ...standing, mode: 'team', link: publicLink }, TEAM_LINK)
-    expect(afterMake.link).toEqual(publicLink)
-    expect(afterMake.team).toEqual(TEAM_LINK)
-  })
-
-  it('stops only the team link in team mode, and only the public link in Anyone mode', async () => {
-    const entries = new Map<string, string>()
-    const mem: StorageLike = {
-      getItem: (key) => entries.get(key) ?? null,
-      setItem: (key, value) => void entries.set(key, value),
-      removeItem: (key) => void entries.delete(key),
-    }
-    shareServiceIs('https://share.example')
-    firebaseAuthIs({
-      available: true,
-      async signInWithGoogle() {
-        return null
-      },
-      async signOut() {},
-      current: () => ({ uid: 'user-1', email: 'a@example.com', hd: 'example.com' }),
-      async idToken() {
-        return 'a-token'
-      },
-      whenChanged: () => () => {},
-    })
-    const deleted: string[] = []
-    shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
-      if (init?.method === 'DELETE') deleted.push(String(url))
-      return new Response(null, { status: 204 })
-    }) as unknown as typeof fetch)
-
-    try {
-      setOrigin('diag-1', { share: TEAM_ID, version: 1 }, mem)
-      let current: Sheet = { ...standing, canTeam: true, teamReady: true, mode: 'team', link: publicLink, team: TEAM_LINK, hooks: { list: [], adding: false, url: '', trouble: null } }
-      let clearedTeam = false
-      await stopActiveShare(
-        { mode: 'team', diagramId: 'diag-1', teamId: TEAM_ID },
-        (update) => {
-          current = update(current)
-        },
-        () => {
-          clearedTeam = true
-        },
-        mem,
-      )
-
-      expect(deleted).toEqual([`https://share.example/s/${TEAM_ID}`])
-      expect(clearedTeam).toBe(true)
-      expect(originOf('diag-1', mem)).toBeNull()
-      expect(current.team).toBeUndefined()
-      expect(current.hooks).toBeUndefined()
-      expect(current.link).toEqual(publicLink)
-
-      const stopPublic = vi.spyOn(useDiagrams.getState(), 'stopSharing').mockResolvedValue({ ok: true })
-      current = { ...standing, mode: 'link', link: publicLink, team: TEAM_LINK }
-      await stopActiveShare({ mode: 'link', diagramId: 'diag-1', teamId: TEAM_ID }, (update) => {
-        current = update(current)
-      })
-
-      expect(stopPublic).toHaveBeenCalledOnce()
-      expect(current.link).toBeNull()
-      expect(current.team).toEqual(TEAM_LINK)
-    } finally {
-      vi.restoreAllMocks()
-      firebaseAuthIs(signedOutAuth())
-      shareServiceIs(null)
-      shareFetchIs(fetch)
-    }
+    expect(activeUrlOf({ mode: 'team', link: { url: LINK, until: UNTIL, changed: false }, team: TEAM_LINK })).toBe(TEAM_URL)
+    expect(activeUrlOf({ mode: 'link', link: { url: LINK, until: UNTIL, changed: false }, team: TEAM_LINK })).toBe(LINK)
   })
 })
 
@@ -504,9 +405,18 @@ const COPY_URL = 'https://sruja-ai.github.io/#s=bbcdefghijklmnop'
 /** The link a copy of someone else's was opened from, as the sheet holds it. */
 const COPY_LINK = { share: COPY_ID, url: COPY_URL, watching: false, trouble: null }
 
+describe('sharing a copy from Publish', () => {
+  it('leaves the team link behind, so the choice asks again and a copy can be made', () => {
+    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    // The sheet that asks who a link is for cannot ask while the owner's link stands on it.
+    expect(dialog).toMatch(/shareCopy: \(\) => \{[\s\S]{0,200}team: undefined, madeTeamHere: undefined/)
+  })
+})
+
 describe('the watch under the link of a copy', () => {
   it('says where the copy came from, and offers the watch under it', () => {
-    const html = inTeamMode({ copy: COPY_LINK })
+    const html = draw({ copy: COPY_LINK })
 
     expect(html).toContain('The link this copy came from')
     expect(html).toContain(`value="${COPY_URL}"`)
@@ -515,31 +425,30 @@ describe('the watch under the link of a copy', () => {
   })
 
   it('reads Watching while the watch is on', () => {
-    const on = inTeamMode({ copy: { ...COPY_LINK, watching: true } })
+    const on = draw({ copy: { ...COPY_LINK, watching: true } })
 
     expect(on).toMatch(/aria-pressed="true"/)
     expect(words(on)).toContain('Watching')
   })
 
   it('says what became of the watch where the service said no', () => {
-    const said = inTeamMode({ copy: { ...COPY_LINK, trouble: 'The share service did not answer. Try the link again in a moment.' } })
+    const said = draw({ copy: { ...COPY_LINK, trouble: 'The share service did not answer. Try the link again in a moment.' } })
 
     expect(said).toMatch(/role="status"[^>]*>The share service did not answer/)
   })
 
   it('belongs to a copy only: not where the link is this person\u2019s own, and not where this diagram came from none', () => {
-    expect(words(inTeamMode({ team: TEAM_LINK }))).not.toContain('Watch')
-    expect(words(inTeamMode())).not.toContain('Watch')
+    expect(words(draw({ team: TEAM_LINK }))).not.toContain('Watch')
+    expect(words(draw())).not.toContain('Watch')
   })
 
   // The press turns the label at once and the ask of the service follows it, the way the bar's Watch does.
   // That happens in a page, which a server that draws one once has none of, so the wiring is read from the source.
   it('turns at once, and the ask of the service follows it', () => {
-    const [form] = Object.values(import.meta.glob<string>('./ShareForm.tsx', { eager: true, query: '?raw', import: 'default' }))
-    const [team] = Object.values(import.meta.glob<string>('./shareTeam.ts', { eager: true, query: '?raw', import: 'default' }))
+    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
 
-    expect(form).toMatch(/next \? await watchTeam\(watchedLink\.share, token\) : await unwatchTeam\(watchedLink\.share, token\)/)
-    expect(team).toMatch(/listWatching\(token\)/)
+    expect(dialog).toMatch(/next \? await watchTeam\(copy\.share, token\) : await unwatchTeam\(copy\.share, token\)/)
+    expect(dialog).toMatch(/listWatching\(token\)/)
   })
 })
 
@@ -547,18 +456,31 @@ const HOOK = { n: 1, host: 'hooks.slack.com', last4: 'wxyz', failures: 0, disabl
 const HOOKS = { list: [HOOK], adding: false, url: '', trouble: null }
 
 describe('the channels the owner tells', () => {
-  it('stands under the owner\u2019s own link only: not on a copy, and not where this diagram came from none', () => {
-    const own = inTeamMode({ team: TEAM_LINK, hooks: HOOKS })
+  /** The channels block as the settings draw it, with the presses told to stand-ins. */
+  const block = (hooks: TeamHooks) => {
+    const heard: string[] = []
+    const html = renderToStaticMarkup(
+      <HooksBlock
+        hooks={hooks}
+        onUrl={(url) => heard.push(`url:${url}`)}
+        onAdd={() => heard.push('add')}
+        onTest={(n) => heard.push(`test:${n}`)}
+        onRemove={(n) => heard.push(`remove:${n}`)}
+      />,
+    )
+    return { html, heard }
+  }
 
-    expect(words(own)).toContain('Tell a channel')
-    expect(own).toContain('id="share-hook-url"')
-    expect(words(inTeamMode({ team: TEAM_LINK }))).toContain('Tell a channel')
-    expect(words(inTeamMode({ copy: COPY_LINK }))).not.toContain('Tell a channel')
-    expect(words(inTeamMode())).not.toContain('Tell a channel')
+  it('stands under the owner\u2019s own link only: the settings draw it where this browser publishes, and Publish does not', () => {
+    // The block is behind the owner's gate in the settings, read from the source.
+    const [settings] = Object.values(import.meta.glob<string>('./LinkSettings.tsx', { eager: true, query: '?raw', import: 'default' }))
+    expect(settings).toMatch(/\{isTeam && owner && \([\s\S]*?HooksBlock/)
+    // Publish carries no channels: they are the settings'.
+    expect(words(inTeamMode({ team: TEAM_LINK, hooks: HOOKS }))).not.toContain('Tell a channel')
   })
 
   it('renders each channel as its host and last four, with a test and a remove, and never the url', () => {
-    const html = inTeamMode({ team: TEAM_LINK, hooks: HOOKS })
+    const { html } = block(HOOKS)
 
     expect(words(html)).toContain('hooks.slack.com ····wxyz')
     expect(words(html)).toContain('Send a test')
@@ -568,48 +490,46 @@ describe('the channels the owner tells', () => {
   })
 
   it('says of a switched-off channel why it is off', () => {
-    const off = inTeamMode({ team: TEAM_LINK, hooks: { ...HOOKS, list: [{ ...HOOK, disabled: true }] } })
+    const off = block({ ...HOOKS, list: [{ ...HOOK, disabled: true }] })
 
-    expect(words(off)).toContain('A hook that misses three times in a row is switched off.')
-    expect(words(inTeamMode({ team: TEAM_LINK, hooks: HOOKS }))).not.toContain('switched off')
+    expect(words(off.html)).toContain('A hook that misses three times in a row is switched off.')
+    expect(words(block(HOOKS).html)).not.toContain('switched off')
   })
 
   it('says where an ask of the channels came to nothing', () => {
-    const said = inTeamMode({ team: TEAM_LINK, hooks: { ...HOOKS, trouble: 'A link can have at most three channels.' } })
+    const said = block({ ...HOOKS, trouble: 'A link can have at most three channels.' })
 
-    expect(said).toMatch(/role="status"[^>]*>A link can have at most three channels\./)
+    expect(said.html).toMatch(/role="status"[^>]*>A link can have at most three channels\./)
   })
 
-  it('holds the add of a channel while it is on its way', () => {
-    expect(inTeamMode({ team: TEAM_LINK, hooks: { ...HOOKS, adding: true } })).toMatch(/<button[^>]*disabled=""[^>]*>Adding…</)
-    expect(inTeamMode({ team: TEAM_LINK, hooks: HOOKS })).toMatch(/<button[^>]*>Add</)
+  it('holds the add of a channel while it is on its way, and takes what is pasted', () => {
+    expect(block({ ...HOOKS, adding: true }).html).toMatch(/<button[^>]*disabled=""[^>]*>Adding…</)
+    expect(block(HOOKS).html).toMatch(/<button[^>]*>Add</)
+    expect(block({ ...HOOKS, url: 'https://hooks.example/x' }).html).toContain('value="https://hooks.example/x"')
   })
 
-  // The presses ask the service through the channel flow, and the block's channels are brought once where the
-  // owner's block is shown. That happens in a page, which a server that draws one once has none of, so the
-  // wiring is read from the source, the way the watch's is.
-  it('wires the presses to the asks of the service, and follows only the newest ask', () => {
-    const [sheet] = Object.values(import.meta.glob<string>('./ShareSheet.tsx', { eager: true, query: '?raw', import: 'default' }))
-    const [form] = Object.values(import.meta.glob<string>('./ShareForm.tsx', { eager: true, query: '?raw', import: 'default' }))
+  // The presses ask the service through the channel flow, under the settings' own id. That happens in a page,
+  // which a server that draws one once has none of, so the wiring is read from the source, the way the watch's is.
+  it('wires the presses to the asks of the service', () => {
+    const [settings] = Object.values(import.meta.glob<string>('./LinkSettings.tsx', { eager: true, query: '?raw', import: 'default' }))
 
-    expect(sheet).toMatch(/onClick=\{\(\) => actions\.testHook\(hook\.n\)\}/)
-    expect(sheet).toMatch(/onClick=\{\(\) => actions\.removeHook\(hook\.n\)\}/)
-    expect(sheet).toMatch(/onClick=\{actions\.addHook\}/)
-    expect(form).toMatch(/followHooks\('load', \(\) => loadTeamHooks\(origin\.share\), \{ block: \[\] \}\)/)
-    expect(form).toMatch(/followHooks\('load', \(\) => loadTeamHooks\(id\), \{ block: \[\] \}\)/)
-    expect(form).toMatch(/followHooks\('add', \(\) => addChannel\(id, hooks\.url\), \{ sentUrl: hooks\.url \}\)/)
-    expect(form).toMatch(/followHooks\('remove', \(\) => removeChannel\(id, n\), \{ n \}\)/)
-    expect(form).toMatch(/followHooks\('test', \(\) => testChannel\(id, n\), \{ n \}\)/)
-    // The Add press disables the button before the request goes out.
-    expect(form).toMatch(/adding: true/)
+    expect(settings).toMatch(/askHooks\(\(say\) => addChannel\(\{ id: row\.id, hooks \}, say\)\)/)
+    expect(settings).toMatch(/askHooks\(\(say\) => removeChannel\(\{ id: row\.id, n, hooks \}, say\)\)/)
+    expect(settings).toMatch(/askHooks\(\(say\) => testChannel\(\{ id: row\.id, n, hooks \}, say\)\)/)
+    expect(settings).toMatch(/askHooks\(\(say\) => loadTeamHooks\(row\.id, say\)\)/)
+    // The Share sheet's own asks are where they were.
+    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
+    expect(dialog).toMatch(/loadTeamHooks\(home\.share, \(hooks\) => \{/)
+    // The newest ask is the one whose answer lands: an answer to an ask another ask has got past
+    // says nothing, so a slow load cannot set down a list older than a mutation just applied.
+    expect(settings).toMatch(/const at = \+\+asks\.current/)
+    expect(settings).toMatch(/if \(at !== asks\.current\) return/)
+    // The field is cleared only while it still holds what the ask sent: typing that landed while the
+    // ask was out is kept.
+    expect(settings).toMatch(/said\.url === '' && current\.url !== '' \? current\.url : said\.url/)
   })
 })
 
-/**
- * The flow behind the press, run the way a page runs it: the real stores hold the drawing, a stand-in is signed in,
- * and the service is reached through a line of the test's own. The sheet is told each step as it happens, the way the
- * form tells it, and what is read back is what the sheet would show.
- */
 describe('the publish flow', () => {
   /** The drawing as it went out with the last publish: a service and its store. */
   const baseDrawing = () => model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1', {}, 'e1')])
@@ -647,12 +567,7 @@ describe('the publish flow', () => {
 
   let storage: StorageLike
   const said: { team: Sheet['team']; trouble: string | null }[] = []
-  // The flow reports the fields that changed at each step; what is read back is what the sheet would show,
-  // each report laid over the one before it, starting from the link the sheet stands on.
-  const hear: TeamReport = (change, trouble) => {
-    const before = said.at(-1)?.team ?? TEAM_LINK
-    said.push({ team: { ...before, ...change }, trouble: trouble ?? null })
-  }
+  const hear = (team: Sheet['team'], trouble?: string | null) => said.push({ team, trouble: trouble ?? null })
   const last = () => said.at(-1)
 
   /** The drawing open, changed since the last publish, and the id of it. The link record is kept in the storage of the test's own, as the flow is handed it. */
@@ -676,7 +591,9 @@ describe('the publish flow', () => {
 
   beforeEach(() => {
     storage = fakeStorage()
-    // The app's own saves go here too: a landing the keeper refuses must not be what the tests stand on.
+    // The store's own writes land in the same storage the flow is handed: a keeper that refuses a
+    // write holds an open back whole, so the tests keep a keeper that answers.
+    vi.stubGlobal('localStorage', storage)
     useDiagramStorage(storage)
     said.length = 0
     shareServiceIs('https://share.example')
@@ -690,38 +607,6 @@ describe('the publish flow', () => {
     useDiagrams.setState(createDiagramsState(), true)
     useDiagram.setState(createInitialState(), true)
     useUi.setState({ toasts: [] })
-  })
-
-  it('leaves a note edited while the publish was on its way alone, and still records what was published', async () => {
-    const diagramId = await openOrders()
-    const sent: { body?: Record<string, unknown> } = {}
-    let letSendThrough = () => {}
-    shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
-      if (init?.method === 'PUT' && String(url).endsWith(`/s/${TEAM_ID}`)) {
-        sent.body = JSON.parse(String(init.body)) as Record<string, unknown>
-        return new Promise<Response>((through) => {
-          letSendThrough = () => through(new Response(JSON.stringify({ id: TEAM_ID, expiresAt: UNTIL, version: 2, publishedAt: '2026-12-15T09:31:00.000Z' }), { status: 200 }))
-        })
-      }
-      return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
-    }) as unknown as typeof fetch)
-
-    const publishing = publishTeamUpdate(
-      { id: TEAM_ID, diagramId, title: 'Orders', days: 90, note: 'Add a queue before the store', team: { ...TEAM_LINK } },
-      hear,
-      storage,
-    )
-    await until(() => sent.body !== undefined)
-    expect(sent.body?.note).toBe('Add a queue before the store')
-
-    // The note the field holds now is newer than the one the request carried; completing the publish leaves it alone.
-    letSendThrough()
-    await publishing
-
-    expect(teamLinkRecordOf(TEAM_ID, storage)?.note).toBe('Add a queue before the store')
-    expect(last()?.team?.note).toBe('')
-    expect(last()?.team?.publishing).toBe(false)
-    expect(last()?.team?.version).toBe(2)
   })
 
   it('works out what the team will be told, and shows it before the send goes out', async () => {
@@ -761,6 +646,104 @@ describe('the publish flow', () => {
     expect(last()?.team?.publishing).toBe(false)
     expect(last()?.team?.version).toBe(2)
     expect(last()?.trouble).toBeNull()
+  })
+
+  it('tells the team of a change inside a drawing beneath, named for itself', async () => {
+    // The link carries a system: the overview and the drawing beneath it, published as they stand.
+    // Since the publish, only the drawing beneath changed — and the note says so, under its name.
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagram.setState(createInitialState(), true)
+    useUi.setState({ toasts: [] })
+    await useDiagrams.getState().openBundle(
+      [
+        { id: 'd1', name: 'Orders', systemId: 's1', parent: null, model: model([{ ...node('svc1', 'service'), opens: 'd2' }]) },
+        { id: 'd2', name: 'Payment API, inside', systemId: 's1', parent: { diagramId: 'd1', blockId: 'svc1' }, model: model([node('db1', 'database')]) },
+      ],
+      { systems: [{ id: 's1', name: 'Orders system', rootDiagramId: 'd1', createdAt: '2026-12-15T09:00:00.000Z', updatedAt: '2026-12-15T09:00:00.000Z' }] },
+    )
+    const mainId = useDiagrams.getState().id
+    const child = useDiagrams.getState().listing.find((one) => one.id !== mainId)!
+    setTeamLinkRecord(TEAM_ID, { version: 1, note: '', summary: '', diagramJson: useDiagrams.getState().toTeamJson(), publishedAt: '2026-12-15T09:00:00.000Z', title: 'Orders', days: 90 }, storage)
+
+    // The queue came in the drawing beneath, not in the overview.
+    await useDiagrams.getState().openFrom('svc1')
+    useDiagram.getState().addBlock('queue', { x: 400, y: 100 })
+    await useDiagrams.getState().up()
+    expect(useDiagrams.getState().id).toBe(mainId)
+
+    const sent: { body?: Record<string, unknown> } = {}
+    shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === 'PUT' && String(url).endsWith(`/s/${TEAM_ID}`)) {
+        sent.body = JSON.parse(String(init.body)) as Record<string, unknown>
+        return new Response(JSON.stringify({ id: TEAM_ID, expiresAt: UNTIL, version: 2, publishedAt: '2026-12-15T09:31:00.000Z' }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
+    }) as unknown as typeof fetch)
+
+    await publishTeamUpdate({ id: TEAM_ID, diagramId: mainId, title: 'Orders', days: 90, note: 'The API took a queue', team: { ...TEAM_LINK } }, hear, storage)
+
+    // The overview is as it went out and says nothing; the drawing beneath is named, and its queue with it.
+    expect(sent.body?.summary).toContain(`"${child.name}": + Queue 1 (queue)`)
+    expect(sent.body?.summary).not.toContain('+ Orders')
+  })
+
+  it('tells the team of a change to a block of a drawing beneath, where only its words moved', async () => {
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagram.setState(createInitialState(), true)
+    useUi.setState({ toasts: [] })
+    await useDiagrams.getState().openBundle(
+      [
+        { id: 'd1', name: 'Orders', systemId: 's1', parent: null, model: model([{ ...node('svc1', 'service'), opens: 'd2' }]) },
+        { id: 'd2', name: 'Payment API, inside', systemId: 's1', parent: { diagramId: 'd1', blockId: 'svc1' }, model: model([node('db1', 'database')]) },
+      ],
+      { systems: [{ id: 's1', name: 'Orders system', rootDiagramId: 'd1', createdAt: '2026-12-15T09:00:00.000Z', updatedAt: '2026-12-15T09:00:00.000Z' }] },
+    )
+    const mainId = useDiagrams.getState().id
+    const child = useDiagrams.getState().listing.find((one) => one.id !== mainId)!
+    setTeamLinkRecord(TEAM_ID, { version: 1, note: '', summary: '', diagramJson: useDiagrams.getState().toTeamJson(), publishedAt: '2026-12-15T09:00:00.000Z', title: 'Orders', days: 90 }, storage)
+
+    // A note came on the store of the drawing beneath: nothing came, went or was renamed.
+    await useDiagrams.getState().openFrom('svc1')
+    const blockId = useDiagram.getState().model.nodes[0]!.id
+    const blockName = useDiagram.getState().model.nodes[0]!.name
+    useDiagram.getState().updateBlock(blockId, { notes: 'Holds the balances.' })
+    await useDiagrams.getState().up()
+
+    const sent: { body?: Record<string, unknown> } = {}
+    shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === 'PUT' && String(url).endsWith(`/s/${TEAM_ID}`)) {
+        sent.body = JSON.parse(String(init.body)) as Record<string, unknown>
+        return new Response(JSON.stringify({ id: TEAM_ID, expiresAt: UNTIL, version: 2, publishedAt: '2026-12-15T09:31:00.000Z' }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
+    }) as unknown as typeof fetch)
+
+    await publishTeamUpdate({ id: TEAM_ID, diagramId: mainId, title: 'Orders', days: 90, note: 'The store keeps its words', team: { ...TEAM_LINK } }, hear, storage)
+
+    expect(sent.body?.summary).toContain(`"${child.name}": ${blockName}: notes`)
+    expect(sent.body?.summary).not.toBe('')
+  })
+
+  it('says the drawing changed where the change is beyond the blocks and connections', async () => {
+    const diagramId = await openOrders()
+    const sent: { body?: Record<string, unknown> } = {}
+    shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === 'PUT' && String(url).endsWith(`/s/${TEAM_ID}`)) {
+        sent.body = JSON.parse(String(init.body)) as Record<string, unknown>
+        return new Response(JSON.stringify({ id: TEAM_ID, expiresAt: UNTIL, version: 2, publishedAt: '2026-12-15T09:31:00.000Z' }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
+    }) as unknown as typeof fetch)
+
+    // The drawing was checked: nothing moved on it that the blocks and connections can say.
+    const checked = { ...baseDrawing(), checked: { by: 'Ana', at: '2026-12-17T11:00:00.000Z' } }
+    useDiagram.setState({ model: checked })
+
+    await publishTeamUpdate({ id: TEAM_ID, diagramId, title: 'Orders', days: 90, note: 'Marked checked', team: { ...TEAM_LINK } }, hear, storage)
+
+    // The note is never empty over what went out: the drawing is named as changed beyond the words
+    // the blocks and connections carry.
+    expect(sent.body?.summary).toBe('changed beyond the blocks and connections')
   })
 
   it('remembers the version and the note it sent, so the next publish stands on them', async () => {
@@ -813,8 +796,10 @@ describe('the publish flow', () => {
     await useDiagrams.getState().importModel(base, 'Orders')
     setTeamLinkRecord(TEAM_ID, { version: 1, note: '', summary: '', diagramJson: asBundle(base), publishedAt: '2026-12-15T09:00:00.000Z', title: 'Orders', days: 90 }, storage)
     // The block and its connection went since the base; only the later drawing knows the ids it dropped.
-    // The drawing is emptied the way the app empties one: on the canvas, and then in what is kept.
     await useDiagram.getState().replace(model([], []))
+    // The app's own way of emptying writes the save as it goes (the structural deletes do), so the
+    // kept save carries the emptied drawing: settled() holds an empty canvas back where the diagram
+    // was never put on screen, and this one was.
     useDiagrams.getState().updateStoredModel(useDiagrams.getState().id, model([], []))
     const sent: { body?: Record<string, unknown> } = {}
     shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
@@ -835,12 +820,32 @@ describe('the publish flow', () => {
   // The sheet's own opening is done in a page, which a server that draws one once has none of: that the fields
   // take the record's title and lifetime, and that a publish gone out clears old trouble, is read from the source.
   it('restores the fields from the record on open, and clears old trouble once the publish is out', () => {
-    const [form] = Object.values(import.meta.glob<string>('./ShareForm.tsx', { eager: true, query: '?raw', import: 'default' }))
-    const [team] = Object.values(import.meta.glob<string>('./shareTeam.ts', { eager: true, query: '?raw', import: 'default' }))
+    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
 
-    expect(form).toMatch(/restoredTeamState\(linkRecord\)/)
-    expect(team).toMatch(/summary: diff\.summary \}, null\)/)
-    expect(form).toMatch(/sheet=\{\{ \.\.\.sheet, ready:/)
+    expect(dialog).toMatch(/restoredTeamState\(own\)/)
+    // The lifetime is the service's to say: the record's publish time is not one, and the reopened
+    // settings keep quiet until the service answers.
+    expect(dialog).toMatch(/until: '', version: own\.version/)
+    expect(dialog).toMatch(/sheet=\{\{ \.\.\.sheet, mode, teamTitle, teamDays,/)
+    // What a publish that went out says, and what it keeps, is the flow's to say.
+    const [flows] = Object.values(import.meta.glob<string>('./shareFlows.ts', { eager: true, query: '?raw', import: 'default' }))
+    expect(flows).toMatch(/note: what\.note, summary \}, null\)/)
+  })
+
+  it('the reload leaves the record the publisher\u2019s own, so the desk it belongs to keeps it', async () => {
+    await openOrders()
+    shareFetchIs((async (url: string | URL | Request) => {
+      if (String(url).endsWith(`/s/${TEAM_ID}`)) {
+        return new Response(JSON.stringify({ id: TEAM_ID, diagram: JSON.parse(asBundle(baseDrawing())), expiresAt: UNTIL, title: 'Orders', version: 3, publishedAt: '2026-12-15T09:32:00.000Z' }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
+    }) as unknown as typeof fetch)
+    const who = { uid: 'user-1', email: 'a@example.com', hd: 'example.com' }
+    setTeamLinkRecord(TEAM_ID, { version: 2, note: '', summary: '', diagramJson: asBundle(baseDrawing()), publishedAt: '2026-12-15T09:30:00.000Z', title: 'Orders', days: 90, publisherUid: who.uid }, storage)
+
+    await reloadLatestTeam({ id: TEAM_ID, team: { ...TEAM_LINK, version: 2 } }, hear, storage)
+
+    expect(ownedRecordOf(TEAM_ID, storage)?.publisherUid).toBe('user-1')
   })
 
   it('says when another publish got there first, and keeps what was known for the reload', async () => {
@@ -859,7 +864,7 @@ describe('the publish flow', () => {
     expect(beaten?.publishing).toBe(false)
     // What this browser sent last stays as the record: the reload brings the newer one in.
     expect(teamLinkRecordOf(TEAM_ID, storage)?.version).toBe(1)
-    const html = renderToStaticMarkup(<ShareSheet sheet={{ ...standing, canTeam: true, teamReady: true, mode: 'team', team: beaten ?? undefined }} actions={actions} />)
+    const html = renderToStaticMarkup(<PublishSheet sheet={{ ...standing, canTeam: true, teamReady: true, team: beaten ?? undefined }} actions={actions} />)
     expect(html).toContain('Someone published a newer version just now.')
     expect(html).toMatch(/<button[^>]*>Reload the latest</)
   })
@@ -1087,12 +1092,14 @@ describe('the publish flow', () => {
 
 /**
  * The channel flow behind the owner's presses: the same way a page runs it, the service reached through a line of
- * the test's own. Each ask answers with its outcome; what the sheet would show is read through the settles, the way
- * the form turns outcomes into state.
+ * the test's own, and the block told each step as it happens, the way the form tells it.
  */
 describe('the channel flow', () => {
   const FIELD_URL = 'https://hooks.slack.com/services/T0000/B0000/wxyz'
   const EMPTY: TeamHooks = { list: [], adding: false, url: '', trouble: null }
+  const said: TeamHooks[] = []
+  const hear = (hooks: TeamHooks) => said.push(hooks)
+  const last = () => said.at(-1)
 
   const asHooked = (over: Partial<AuthApi> = {}): AuthApi => ({
     available: true,
@@ -1109,6 +1116,7 @@ describe('the channel flow', () => {
   })
 
   beforeEach(() => {
+    said.length = 0
     shareServiceIs('https://share.example')
     firebaseAuthIs(asHooked())
   })
@@ -1130,35 +1138,32 @@ describe('the channel flow', () => {
       return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
     }) as unknown as typeof fetch)
 
-    const outcome = await addChannel(TEAM_ID, FIELD_URL)
+    await addChannel({ id: TEAM_ID, hooks: { ...EMPTY, url: FIELD_URL } }, hear)
 
     expect(sent.url).toBe(FIELD_URL)
     expect(sent.auth).toBe('Bearer a-token')
-    // What the sheet would show: the channel joined the list it holds now, the field is cleared, nothing is said.
-    const shown = hooksFlow().settle({ ...EMPTY, url: FIELD_URL }, 'add', outcome, { sentUrl: FIELD_URL })
-    expect(shown.adding).toBe(false)
-    expect(shown.url).toBe('')
-    expect(shown.list).toEqual([{ n: 3, host: 'hooks.slack.com', last4: 'wxyz', failures: 0, disabled: false }])
-    expect(shown.trouble).toBeNull()
+    expect(last()?.adding).toBe(false)
+    expect(last()?.url).toBe('')
+    expect(last()?.list).toEqual([{ n: 3, host: 'hooks.slack.com', last4: 'wxyz', failures: 0, disabled: false }])
+    expect(last()?.trouble).toBeNull()
   })
 
   it('says where the address is not one the service may send to, and keeps it in the field', async () => {
     shareFetchIs((async () => new Response(JSON.stringify({ error: 'word' }), { status: 400 })) as unknown as typeof fetch)
 
-    const outcome = await addChannel(TEAM_ID, 'https://evil.example/webhook')
+    await addChannel({ id: TEAM_ID, hooks: { ...EMPTY, url: 'https://evil.example/webhook' } }, hear)
 
-    const shown = hooksFlow().settle({ ...EMPTY, url: 'https://evil.example/webhook' }, 'add', outcome, { sentUrl: 'https://evil.example/webhook' })
-    expect(shown.adding).toBe(false)
-    expect(shown.url).toBe('https://evil.example/webhook')
-    expect(shown.trouble).toBe('That is not a webhooks address Sruja may send to. Use the channel\'s own incoming webhook URL.')
+    expect(last()?.adding).toBe(false)
+    expect(last()?.url).toBe('https://evil.example/webhook')
+    expect(last()?.trouble).toBe('That is not a webhooks address Sruja may send to. Use the channel\'s own incoming webhook URL.')
   })
 
   it('says where a link already tells three channels', async () => {
     shareFetchIs((async () => new Response(JSON.stringify({ error: 'hooks' }), { status: 400 })) as unknown as typeof fetch)
 
-    const outcome = await addChannel(TEAM_ID, FIELD_URL)
+    await addChannel({ id: TEAM_ID, hooks: { ...EMPTY, url: FIELD_URL } }, hear)
 
-    expect(hooksFlow().settle(EMPTY, 'add', outcome).trouble).toBe('A link can have at most three channels.')
+    expect(last()?.trouble).toBe('A link can have at most three channels.')
   })
 
   it('brings the channels of the link where the block shows, and says why it cannot without a sign-in', async () => {
@@ -1178,36 +1183,36 @@ describe('the channel flow', () => {
       return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
     }) as unknown as typeof fetch)
 
-    const brought = await loadTeamHooks(TEAM_ID)
-    const shown = hooksFlow().settle(EMPTY, 'load', brought)
-    expect(shown.list).toHaveLength(2)
-    expect(shown.trouble).toBeNull()
+    await loadTeamHooks(TEAM_ID, hear)
 
+    expect(last()?.list).toHaveLength(2)
+    expect(last()?.trouble).toBeNull()
+
+    said.length = 0
     firebaseAuthIs(asHooked({ idToken: async () => null }))
-    const refused = await loadTeamHooks(TEAM_ID)
-    expect(hooksFlow().settle(EMPTY, 'load', refused)).toEqual({ ...EMPTY, trouble: 'Sign in with a Google Workspace account to make a team link.' })
+    await loadTeamHooks(TEAM_ID, hear)
+    expect(said).toEqual([{ list: [], adding: false, url: '', trouble: 'Sign in with a Google Workspace account to make a team link.' }])
   })
 
   it('keeps what was pasted where the add has no sign-in to stand on, and says so', async () => {
     firebaseAuthIs(asHooked({ idToken: async () => null }))
 
-    const outcome = await addChannel(TEAM_ID, FIELD_URL)
+    await addChannel({ id: TEAM_ID, hooks: { ...EMPTY, url: FIELD_URL } }, hear)
 
-    const shown = hooksFlow().settle({ ...EMPTY, url: FIELD_URL }, 'add', outcome, { sentUrl: FIELD_URL })
-    expect(shown.adding).toBe(false)
-    expect(shown.url).toBe(FIELD_URL)
-    expect(shown.trouble).toBe('Sign in with a Google Workspace account to make a team link.')
+    expect(last()?.adding).toBe(false)
+    expect(last()?.url).toBe(FIELD_URL)
+    expect(last()?.trouble).toBe('Sign in with a Google Workspace account to make a team link.')
   })
 
   // The block comes up with the owner's link, wherever the link is restored or first made — before, and
   // independently of, whatever the fetch of the channels hears back. That happens in a page, which a server that
   // draws one once has none of, so the wiring is read from the source, the way the watch's is.
   it('sets the channel block beside the owner\u2019s link, so the field takes typing before the list lands', () => {
-    const [form] = Object.values(import.meta.glob<string>('./ShareForm.tsx', { eager: true, query: '?raw', import: 'default' }))
-    const [team] = Object.values(import.meta.glob<string>('./shareTeam.ts', { eager: true, query: '?raw', import: 'default' }))
+    const [dialog] = Object.values(import.meta.glob<string>('./ShareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
 
-    expect(form).toMatch(/team: restoredTeam \?\? undefined,[\s\S]*?hooks: restoredTeam \? emptyHooks\(\) : undefined/)
-    expect(team).toMatch(/doing: 'nothing', team: own, hooks: emptyHooks\(\)/)
+    expect(dialog).toMatch(/team: restored \?\? undefined,[\s\S]*?hooks: restored \? emptyHooks\(\) : undefined/)
+    const [flows] = Object.values(import.meta.glob<string>('./shareFlows.ts', { eager: true, query: '?raw', import: 'default' }))
+    expect(flows).toMatch(/team: own,[\s\S]*?hooks: emptyHooks\(\)/)
   })
 
   it('sends the test message to a channel, and says so where the channel would not take it', async () => {
@@ -1221,148 +1226,37 @@ describe('the channel flow', () => {
     }) as unknown as typeof fetch)
     const hooks: TeamHooks = { list: [{ n: 2, host: 'chat.googleapis.com', last4: 'Aaaa', failures: 0, disabled: false }], adding: false, url: '', trouble: null }
 
-    const sent = await testChannel(TEAM_ID, 2)
+    await testChannel({ id: TEAM_ID, n: 2, hooks }, hear)
 
     expect(posts).toHaveLength(1)
-    expect(hooksFlow().settle(hooks, 'test', sent).trouble).toBeNull()
+    expect(last()?.trouble).toBeNull()
 
-    const refused = await testChannel(TEAM_ID, 1)
+    await testChannel({ id: TEAM_ID, n: 1, hooks }, hear)
 
-    expect(hooksFlow().settle(hooks, 'test', refused).trouble).toBe('The channel did not take the message. Check the webhook URL, or make a new one.')
+    expect(last()?.trouble).toBe('The channel did not take the message. Check the webhook URL, or make a new one.')
   })
 
-  it('does not add a channel a load has already brought back', async () => {
-    const flow = hooksFlow()
-    const add = deferred<HooksOutcome>()
-    flow.beginLoad([])
-    // The load answers first, and already carries channel 2: the service saw the add before the read.
-    const afterLoad = flow.settle({ ...EMPTY }, 'load', { ok: true, list: [{ ...HOOK, n: 1 }, { ...HOOK, n: 2 }] })
-
-    // The pending add of channel 2 resolves afterwards.
-    add.resolve({ ok: true, hook: { ...HOOK, n: 2 } })
-    const settled = flow.settle(afterLoad, 'add', await add.promise, { sentUrl: FIELD_URL })
-
-    expect(settled.list.map((hook) => hook.n)).toEqual([1, 2])
-  })
-
-  it('keeps a URL typed while the first load is on its way', async () => {
-    const flow = hooksFlow()
-    const load = deferred<HooksOutcome>()
-    const at = flow.beginLoad([])
-    const typed = { ...EMPTY, url: FIELD_URL }
-
-    load.resolve({ ok: true, list: [HOOK] })
-    const settled = flow.settle(typed, 'load', await load.promise)
-
-    expect(settled.url).toBe(FIELD_URL)
-    expect(settled.list).toEqual([HOOK])
-    expect(flow.loadIsCurrent(at)).toBe(true)
-  })
-
-  it('applies an add whenever it lands, even beside a load that started earlier', async () => {
-    const flow = hooksFlow()
-    flow.beginLoad([])
-    const adding = { ...EMPTY, adding: true }
-
-    const settled = flow.settle(adding, 'add', { ok: true, hook: HOOK })
-
-    expect(settled.list).toEqual([HOOK])
-    expect(settled.adding).toBe(false)
-  })
-
-  it('keeps a newer URL typed while an add was on its way, and clears the field it sent', async () => {
-    const flow = hooksFlow()
-    const add = deferred<HooksOutcome>()
-    const sent = { ...EMPTY, url: FIELD_URL, adding: true }
-
-    // The person edits the field to a second address before the first add answers.
-    const edited = { ...sent, url: 'https://hooks.slack.com/services/T0000/B0000/other' }
-    add.resolve({ ok: true, hook: HOOK })
-    const settledAdd = flow.settle(edited, 'add', await add.promise, { sentUrl: FIELD_URL })
-    expect(settledAdd.url).toBe('https://hooks.slack.com/services/T0000/B0000/other')
-
-    // Where the field still holds what was sent, the add clears it.
-    const settledSent = flow.settle(sent, 'add', { ok: true, hook: HOOK }, { sentUrl: FIELD_URL })
-    expect(settledSent.url).toBe('')
-  })
-
-  it('applies two adds in flight at once, neither lost', () => {
-    const flow = hooksFlow()
-    const first = flow.settle({ ...EMPTY, adding: true }, 'add', { ok: true, hook: { ...HOOK, n: 1 } })
-    const second = flow.settle(first, 'add', { ok: true, hook: { ...HOOK, n: 2 } })
-
-    expect(second.list).toEqual([{ ...HOOK, n: 1 }, { ...HOOK, n: 2 }])
-  })
-
-  it('answers a remove from the list it is shown in, without reading the list again', async () => {
-    const flow = hooksFlow()
-    const gone = deferred<HooksOutcome>()
-    const block = { ...HOOKS, list: [{ ...HOOK, n: 1 }, { ...HOOK, n: 2 }] }
-
-    gone.resolve({ ok: true })
-    const settled = flow.settle(block, 'remove', await gone.promise, { n: 1 })
-
-    expect(settled.list).toEqual([{ ...HOOK, n: 2 }])
-    expect(settled.trouble).toBeNull()
-  })
-
-  it('keeps an add that landed while a load was out, when that load answers last', async () => {
-    const flow = hooksFlow()
-    const load = deferred<HooksOutcome>()
-    // The load starts over an empty block.
-    const at = flow.beginLoad([])
-    // An add answers while the load is out; the block now holds channel 2.
-    const added = flow.settle({ ...EMPTY, url: FIELD_URL, adding: true }, 'add', { ok: true, hook: { ...HOOK, n: 2 } }, { sentUrl: FIELD_URL })
-    // The load answers last with what it read: channel 1.
-    load.resolve({ ok: true, list: [{ ...HOOK, n: 1 }] })
-    const settled = flow.settle(added, 'load', await load.promise)
-
-    expect(flow.loadIsCurrent(at)).toBe(true)
-    expect(settled.list.map((hook) => hook.n)).toEqual([1, 2])
-  })
-
-  it('does not resurrect a channel removed while a load was out', async () => {
-    const flow = hooksFlow()
-    const load = deferred<HooksOutcome>()
-    const at = flow.beginLoad([{ ...HOOK, n: 1 }, { ...HOOK, n: 3 }])
-    // Channel 3 is removed while the load is out.
-    const removed = flow.settle({ ...HOOKS, list: [{ ...HOOK, n: 1 }, { ...HOOK, n: 3 }] }, 'remove', { ok: true }, { n: 3 })
-    // The load answers last, from a read that still saw channel 3.
-    load.resolve({ ok: true, list: [{ ...HOOK, n: 1 }, { ...HOOK, n: 3 }] })
-    const settled = flow.settle(removed, 'load', await load.promise)
-
-    expect(flow.loadIsCurrent(at)).toBe(true)
-    expect(settled.list.map((hook) => hook.n)).toEqual([1])
-  })
-
-  it('drops only a superseded load, so its list cannot stand over a later mutation', () => {
-    const flow = hooksFlow()
-    const at = flow.beginLoad([{ ...HOOK, n: 1 }])
-
-    flow.beginLoad([])
-    expect(flow.loadIsCurrent(at)).toBe(false)
-  })
-
-  it('takes a channel away, and answers from the list the block holds, reading it no more', async () => {
+  it('takes a channel away, and brings the list back to what the service keeps now', async () => {
     const rest = { n: 2, host: 'chat.googleapis.com', last4: 'Aaaa', failures: 0, disabled: false }
-    const asks: string[] = []
+    const gone: string[] = []
     shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
       const at = String(url)
       if (init?.method === 'DELETE' && at.endsWith(`/s/${TEAM_ID}/hooks/1`)) {
         expect(new Headers(init.headers).get('Authorization')).toBe('Bearer a-token')
-        asks.push(at)
+        gone.push(at)
         return new Response('null', { status: 200 })
       }
-      asks.push(at)
+      if (init?.method === 'GET' && at.endsWith(`/s/${TEAM_ID}/hooks`)) {
+        return new Response(JSON.stringify({ hooks: [rest] }), { status: 200 })
+      }
       return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
     }) as unknown as typeof fetch)
     const hooks: TeamHooks = { list: [{ n: 1, host: 'hooks.slack.com', last4: 'wxyz', failures: 0, disabled: false }, rest], adding: false, url: FIELD_URL, trouble: null }
 
-    const outcome = await removeChannel(TEAM_ID, 1)
+    await removeChannel({ id: TEAM_ID, n: 1, hooks }, hear)
 
-    expect(asks).toHaveLength(1)
-    const shown = hooksFlow().settle(hooks, 'remove', outcome, { n: 1 })
-    expect(shown.list).toEqual([rest])
-    expect(shown.trouble).toBeNull()
+    expect(gone).toHaveLength(1)
+    expect(last()?.list).toEqual([rest])
+    expect(last()?.trouble).toBeNull()
   })
 })

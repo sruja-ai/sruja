@@ -67,6 +67,37 @@ describe('My links', () => {
     expect(said).toContain('s2')
   })
 
+  it('says no date where the service gave none, and the sheet still stands', () => {
+    const html = renderToStaticMarkup(
+      <LinkRows
+        rows={[{ id: 's9', title: 'Odd row', mode: 'team', expiresAt: undefined as unknown as string, updatedAt: '2026-12-15T00:00:00.000Z' }]}
+        onSettings={() => undefined}
+        onStop={() => undefined}
+      />,
+    )
+
+    // The words of a date are the service's to give: none said, none shown, and no fall-over.
+    expect(html).toContain('Odd row')
+    expect(html).not.toMatch(/until\s*undefined|until\s*NaN/)
+    expect(html).not.toMatch(/class="share__row-until"/)
+  })
+
+  it('carries the settings of each link beside its stop, and hands the row over when asked', () => {
+    const asked: string[] = []
+    const said = renderToStaticMarkup(
+      <LinkRows
+        rows={[{ id: 's1', title: 'Deploy plan', mode: 'team', expiresAt: '2027-03-01T00:00:00.000Z', updatedAt: '2026-12-15T00:00:00.000Z' }]}
+        onSettings={(one) => asked.push(one.id)}
+        onOpen={(one) => asked.push(`open:${one.mode}`)}
+      />,
+    )
+
+    expect(said).toMatch(/<button[^>]*>Link settings</)
+    const [rows] = Object.values(import.meta.glob<string>('./MyLinks.tsx', { eager: true, query: '?raw', import: 'default' }))
+    expect(rows).toMatch(/onOpen\?\.\(one\)/)
+    expect(asked).toEqual([])
+  })
+
   it('says who is signed in, and that team links are readable by the server', () => {
     firebaseAuthIs(
       as({

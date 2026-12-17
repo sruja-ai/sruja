@@ -139,7 +139,8 @@
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 
   /* Chrome */
-  --topbar-h: 52px;
+  /* The bar holds the name and the quiet line under it — two rows of 32 and 24 — so it is 56 tall. */
+  --topbar-h: 56px;
   --statusbar-h: 26px;
   --palette-w: 220px;
   --panel-w: 320px;

@@ -133,6 +133,8 @@ describe('the copy-link wording', () => {
     // The menu's fact is the share predicate the copy-link handler itself reads.
     expect(menu).toMatch(/shared: shareOf\(useDiagrams\.getState\(\)\.id\) !== null/)
     // The breadcrumb derives its label from the same call on the same fact.
-    expect(bar).toMatch(/copyLinkLabel\(shareOf\(openId\) !== null\)/)
+    // The bar reads the share where it stands, and names the item from that one fact.
+    expect(bar).toMatch(/const share = shareOf\(openId\)/)
+    expect(bar).toMatch(/copyLinkLabel\(record !== null\)/)
   })
 })

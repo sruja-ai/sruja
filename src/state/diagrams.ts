@@ -6,6 +6,7 @@ import type { ImportResult } from '../io/importExport.ts'
 
 import { warmDrive } from '../io/files/driveProvider.ts'
 import { fileOf, forgetFile } from '../io/files/links.ts'
+import { forgetFileWrite } from './fileWrites.ts'
 import { providerOf } from '../io/files/providers.ts'
 import type { FileRef, ProviderId, SaveAsOptions } from '../io/files/types.ts'
 import type { SharedLink } from '../io/share.ts'
@@ -15,6 +16,7 @@ import {
   insideName,
   withoutSystem,
   systemCopy,
+  duplicateDiagram,
   linkedDiagrams,
   renameDiagram,
   reidentified,
@@ -27,6 +29,8 @@ import {
   upsertDiagram,
   viewToShow,
   removeDiagram,
+  rebasedBundle,
+  systemsCovering,
 } from '../io/diagrams.ts'
 import { childOfBlock, descendantIds, pathOf, stopsTo, treeProblems, uniqueNameInSystem } from '../io/systems.ts'
 import { resolveOpens } from '../io/migrate.ts'
@@ -177,8 +181,10 @@ export type DiagramsState = Start & {
   removeBlocksCascade: (nodeIds: readonly string[], edgeIds: readonly string[]) => Promise<void>
   /** Moves blocks to a diagram of their own. A group that opens it takes their place, and the new diagram is opened. */
   move: (nodeIds: readonly string[], name: string) => Promise<void>
-  /** Copies the whole system the open diagram stands at the top of, new ids throughout, and opens the copy's top. Nothing for a diagram that hangs from a block. */
-  duplicateSystem: () => Promise<void>
+  /** Copies a diagram — the open one by default, or one named by id — and opens the copy. The copy belongs to no system and no block yet. */
+  duplicate: (id?: string) => Promise<void>
+  /** Copies the whole system the named diagram (the open one by default) stands at the top of, new ids throughout, and opens the copy's top. Nothing for a diagram that hangs from a block. */
+  duplicateSystem: (at?: string) => Promise<void>
   /** Takes a diagram away, and with it every block's link to it. Removing the open one opens its neighbour, or a fresh one if it was the last. */
   remove: (id?: string) => Promise<void>
   /** The file the open diagram is linked to, if any. Set by `show`, `openRemote`, `saveRemoteAs`, and cleared when the file is gone. */
@@ -378,6 +384,37 @@ export function diagramsWithLive(openId: string, open: Model, diagrams: readonly
   return next
 }
 
+/** Every diagram kept in this browser, with the open one's live model in place of what was last kept — for views that compare what is on screen against what went out or was written, where what the browser last kept would answer a step late. */
+export function diagramsKeptWithLive(openId: string, open: Model): StoredDiagram[] {
+  return diagramsWithLive(openId, open, diagramsKept())
+}
+
+/** The same diagrams, with every stand-in and cross-diagram step brought up to date against the others in the set. This is the publishing's own bringing up to date, shared with the store's context. */
+function followedSetOf(diagrams: readonly StoredDiagram[]): StoredDiagram[] {
+  const around = (id: string) => diagrams.find((own) => own.id === id)?.model
+  return diagrams.map((diagram) => {
+    let model = followingAll(diagram.model, around)
+    for (const other of diagrams) {
+      if (other.id !== diagram.id) model = retainDiagramMarks(model, other.id, other.model)
+    }
+    return model === diagram.model ? diagram : { ...diagram, model }
+  })
+}
+
+/** What a publish of the named diagram would carry now: the drawings it opens beneath, selected the way a publish selects them, brought up to date against one another, and rebased so the one that goes out stands first — the open one read live, and an empty canvas left to what is kept of it where no diagram has been put on the canvas at all, the way the save before a publish settles it. This is the comparison's one selection: what would go out if it went out now. */
+export function publishBundleOf(openId: string, open: Model): StoredDiagram[] {
+  const saved = keptSave()
+  const known = saved.diagrams.find((one) => one.id === openId)
+  // An empty canvas says "emptied" only once a diagram has been put on the canvas at all: before
+  // `openReady` it means the page is still bringing one in, and what is kept stands for it.
+  const onScreen = useDiagram.getState().putOnScreen === true
+  const drawn = !onScreen && open.nodes.length === 0 && (known?.model.nodes.length ?? 0) > 0 ? (known!.model as Model) : open
+  const live = { ...saved, diagrams: diagramsWithLive(openId, drawn, saved.diagrams) }
+  const linked = linkedDiagrams(live, openId)
+  const bundle = rebasedBundle(followedSetOf(linked), systemsCovering(linked, Object.values(live.systems)))
+  return bundle.diagrams
+}
+
 /** The last diagrams of this system that were on show, newest first. */
 export function recentDiagrams(): string[] {
   return recentOf(read())
@@ -426,6 +463,7 @@ function heldRef(diagramId: string, store: StorageLike): FileRef | null {
   const provider = providerOf(ref.provider)
   if (provider?.holds && !provider.holds(ref)) {
     forgetFile(diagramId, store)
+    forgetFileWrite(diagramId, store)
     return null
   }
   return ref
@@ -585,6 +623,7 @@ export function createDiagramsState(): DiagramsState {
     for (const gone of going) {
       forgetShare(gone, storage())
       forgetFile(gone, storage())
+      forgetFileWrite(gone, storage())
     }
     // The one on screen may be one that goes: its name is given up here, so no save can put it back.
     if (going.includes(openId)) useDiagrams.setState({ id: '' })
@@ -651,11 +690,12 @@ export function createDiagramsState(): DiagramsState {
     const { flush, id, name, viewport } = current()
     flush()
     if (id === '') return read()
-    // A canvas that holds nothing while the diagram kept is not empty means the diagram was never put
-    // on screen (a first open among them): what is kept must not be written over with that nothing.
+    // An empty canvas means "not loaded", not "emptied", only where no diagram has been put on the
+    // canvas at all yet (a first open among them): what is kept must not be written over with that
+    // nothing. Once a diagram has been put there, an emptied one is an emptied one, and it is kept.
     const known = read().diagrams.find((diagram) => diagram.id === id)
     const drawn = useDiagram.getState().model
-    if (drawn.nodes.length === 0 && (known?.model.nodes.length ?? 0) > 0) return read()
+    if (useDiagram.getState().putOnScreen !== true && drawn.nodes.length === 0 && (known?.model.nodes.length ?? 0) > 0) return read()
     // Written here as well, not only by that save, so what is kept is what is on screen right now.
     // Where the diagram sits in its system is carried over from what is kept: only the drawing is written afresh.
     const kept = upsertDiagram(read(), storedDiagram(drawn, viewport, { id, name, systemId: known?.systemId, parent: known?.parent }))
@@ -778,14 +818,7 @@ export function createDiagramsState(): DiagramsState {
 
   /** The same diagrams, with every stand-in and cross-diagram step brought up to date against the others in the set. */
   function followedDiagrams(diagrams: readonly StoredDiagram[]): StoredDiagram[] {
-    const around = (id: string) => diagrams.find((own) => own.id === id)?.model
-    return diagrams.map((diagram) => {
-      let model = followingAll(diagram.model, around)
-      for (const other of diagrams) {
-        if (other.id !== diagram.id) model = retainDiagramMarks(model, other.id, other.model)
-      }
-      return model === diagram.model ? diagram : { ...diagram, model }
-    })
+    return followedSetOf(diagrams)
   }
 
   // A file of one diagram: it is named after the file, without the file's ending.
@@ -1037,6 +1070,7 @@ export function createDiagramsState(): DiagramsState {
       for (const gone of going.removed) {
         forgetShare(gone.id, storage())
         forgetFile(gone.id, storage())
+        forgetFileWrite(gone.id, storage())
       }
       if (going.removed.some((gone) => gone.id === openId)) useDiagrams.setState({ id: '' })
       pushStep({
@@ -1220,18 +1254,21 @@ export function createDiagramsState(): DiagramsState {
       await show(moved.detail, made, upsertDiagram(saved, made), { trail: [...from.trail, { diagram: from.id, name: from.name, block: group }], whole: true })
     },
 
-    duplicateSystem: async () => {
+    duplicate: async (id = current().id) => {
+      const { saved, copy } = duplicateDiagram(settled(), id)
+      await show(copy.model, copy, saved)
+    },
+
+    duplicateSystem: async (at = current().id) => {
       // Nothing changes in what is only looked at, and nothing in a talk.
       const ui = useUi.getState()
       if (ui.viewOnly || ui.presenting !== null) return
-      const { id } = current()
       // Only a system's top is copied, and with it everything beneath: a child alone is never duplicated (the change,
       // edge cases). Read on what is kept, before anything is written.
-      if (diagramsKept().find((diagram) => diagram.id === id)?.parent !== null) return
+      const top = diagramsKept().find((diagram) => diagram.id === at)
+      if (top?.parent !== null) return
       const saved = settled()
-      const open = saved.diagrams.find((diagram) => diagram.id === id)
-      if (open === undefined) return
-      const made = systemCopy(saved, open.systemId)
+      const made = systemCopy(saved, top.systemId)
       if (made === null) return
       const copyRoot = made.diagrams.find((diagram) => diagram.parent === null)!
       // Kept first: a browser that cannot keep anything is told so, and nothing is made.
@@ -1241,7 +1278,7 @@ export function createDiagramsState(): DiagramsState {
         diagrams: made.diagrams.map((diagram) => ({ id: diagram.id, before: null, after: diagram })),
         systemsBefore: saved.systems,
         systemsAfter: made.saved.systems,
-        openBefore: { id, trail: current().trail, viewport: current().viewport },
+        openBefore: { id: current().id, trail: current().trail, viewport: current().viewport },
         openAfter: { id: copyRoot.id, trail: [], viewport: null },
       })
       await show(copyRoot.model, copyRoot, made.saved, { history: 'replace' })
@@ -1327,6 +1364,7 @@ export function createDiagramsState(): DiagramsState {
       for (const gone of unique) {
         forgetShare(gone, storage())
         forgetFile(gone, storage())
+        forgetFileWrite(gone, storage())
       }
       pushStep({
         label: 'the blocks and their insides',

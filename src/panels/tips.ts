@@ -33,9 +33,13 @@ export function putTheTipsAway(): void {
   useUi.getState().setTips(false)
 }
 
-/** Starts a new system: an unnamed system and its empty overview, beside whatever is kept. */
+/** Starts a new system: an unnamed system and its empty overview, beside whatever is kept. Choosing it is an answer to
+    the tips: they go away for good, and the keys go to the drawing area. */
 export async function startANewSystem(): Promise<void> {
   await useDiagrams.getState().create()
+  putTheTipsAway()
+  // The keys go to the drawing area, where the next thing is added. There is no page in the tests.
+  if (typeof document !== 'undefined') document.querySelector<HTMLElement>('.app__canvas')?.focus()
   // Where the panels have no room, the review floats over the canvas; on a blank diagram there is
   // nothing to read in it, and the drawing space is what starting blank asks for. It is not said to
   // be the person's own choice, so the panel follows the window again once there is room for it.

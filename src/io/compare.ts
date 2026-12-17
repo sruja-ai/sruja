@@ -1,5 +1,6 @@
 import type { PackManifest } from '../packs/types.ts'
-import type { Model, ModelEdge, ModelNode } from '../model/types.ts'
+import type { Comment, Flow, Model, ModelEdge, ModelNode } from '../model/types.ts'
+import type { StoredDiagram } from './storage.ts'
 import { packRegistry, packsOfModel } from '../packs/registry.ts'
 import type { Registry } from '../packs/registry.ts'
 import { questionKey, mergeFindings, runRules } from '../rules/engine.ts'
@@ -67,7 +68,8 @@ export function compareDesigns(mine: Model, other: Model, minePacks: readonly Pa
  * What moved between two versions of one drawing, matched by id (story W.2): the blocks and connections that
  * came and went, the ones that kept their id and changed their name or their meaning, and the drawings a block
  * now opens beneath. Where a block sits is not what it means, so a move into a group is nothing here, and
- * neither is how a connection is drawn.
+ * neither is how a connection is drawn. The drawing's own comments and flows are part of it too: what was
+ * said beside the drawing, and the stories it tells, went out with the version they were written in.
  *
  * This knows nothing of packs or questions: what a change settles is the other review's case, said by
  * `compareDesigns`, and the two are joined by whoever says the change to someone.
@@ -87,6 +89,20 @@ export type DesignDiff = {
   connectionsChanged: { before: ModelEdge; after: ModelEdge }[]
   /** Blocks whose `opens` names a drawing the earlier version opened from nowhere: what is beneath is new. */
   diagramsBeneathAdded: ModelNode[]
+  /** Blocks that kept their id and changed their technology, words, place or notes: nothing added or taken away, and still not what went out. */
+  blocksChanged: { before: ModelNode; after: ModelNode }[]
+  /** Comments the later version has that the earlier one did not. */
+  commentsAdded: Comment[]
+  /** Comments the earlier version had that the later one does not. */
+  commentsRemoved: Comment[]
+  /** Comments that kept their id and moved: other words, another writer or time, or another place pinned to. */
+  commentsChanged: { before: Comment; after: Comment }[]
+  /** Flows the later version has that the earlier one did not. */
+  flowsAdded: Flow[]
+  /** Flows the earlier version had that the later one does not. */
+  flowsRemoved: Flow[]
+  /** Flows that kept their id and moved: another name, or steps that came, went or changed. */
+  flowsChanged: { before: Flow; after: Flow }[]
 }
 
 /** The keys a kept connection changed: the properties whose values moved, and `label` when the few words on it moved. How the line is drawn alone is not a change. */
@@ -97,6 +113,36 @@ function changedKeysOf(before: ModelEdge, after: ModelEdge): string[] {
   return changed
 }
 
+/** The keys a kept block changed: the properties whose values moved, and its words, layer and about when they did. */
+function changedKeysOfBlock(before: ModelNode, after: ModelNode): string[] {
+  const keys = new Set([...Object.keys(before.props ?? {}), ...Object.keys(after.props ?? {})])
+  const changed = [...keys].filter((key) => (before.props ?? {})[key] !== (after.props ?? {})[key])
+  if ((before.notes ?? '') !== (after.notes ?? '')) changed.push('notes')
+  if ((before.layer ?? '') !== (after.layer ?? '')) changed.push('layer')
+  if (JSON.stringify(before.about ?? null) !== JSON.stringify(after.about ?? null)) changed.push('about')
+  return changed
+}
+
+/** Whether a block's own words or settings stand as they did, its id and name aside: what it runs, what it says of itself, where it sits, what is noted on it. */
+function sameBlockKind(before: ModelNode, after: ModelNode): boolean {
+  return (
+    JSON.stringify(before.props ?? {}) === JSON.stringify(after.props ?? {}) &&
+    (before.notes ?? '') === (after.notes ?? '') &&
+    (before.layer ?? '') === (after.layer ?? '') &&
+    JSON.stringify(before.about ?? null) === JSON.stringify(after.about ?? null)
+  )
+}
+
+/** Whether a comment stands as it did, its id aside: whose words they are, when they were written, what they say, and what they are pinned to. */
+function sameComment(before: Comment, after: Comment): boolean {
+  return before.target === after.target && before.author === after.author && before.at === after.at && before.text === after.text
+}
+
+/** Whether a flow stands as it did, its id aside: its name, the steps it tells, and where it branches from. */
+function sameFlow(before: Flow, after: Flow): boolean {
+  return before.name === after.name && JSON.stringify(before.steps) === JSON.stringify(after.steps) && (before.base ?? '') === (after.base ?? '') && (before.branchAfter ?? '') === (after.branchAfter ?? '')
+}
+
 /** What changed between two versions of one drawing, matched by id. Pure, synchronous, and asked nothing about packs or questions. */
 export function diffDesigns(before: Model, after: Model): DesignDiff {
   const beforeBlocks = new Map(before.nodes.map((node) => [node.id, node]))
@@ -104,6 +150,10 @@ export function diffDesigns(before: Model, after: Model): DesignDiff {
   const beforeConnections = new Map(before.edges.map((edge) => [edge.id, edge]))
   const afterConnections = new Map(after.edges.map((edge) => [edge.id, edge]))
   const openedBefore = new Set(before.nodes.flatMap((node) => (node.opens === undefined ? [] : [node.opens])))
+  const beforeComments = new Map((before.comments ?? []).map((one) => [one.id, one]))
+  const afterComments = new Map((after.comments ?? []).map((one) => [one.id, one]))
+  const beforeFlows = new Map((before.flows ?? []).map((one) => [one.id, one]))
+  const afterFlows = new Map((after.flows ?? []).map((one) => [one.id, one]))
   return {
     blocksAdded: after.nodes.filter((node) => !beforeBlocks.has(node.id)),
     blocksRemoved: before.nodes.filter((node) => !afterBlocks.has(node.id)),
@@ -118,13 +168,29 @@ export function diffDesigns(before: Model, after: Model): DesignDiff {
       return was !== undefined && changedKeysOf(was, edge).length > 0 ? [{ before: was, after: edge }] : []
     }),
     diagramsBeneathAdded: after.nodes.filter((node) => node.opens !== undefined && !openedBefore.has(node.opens)),
+    blocksChanged: after.nodes.flatMap((node) => {
+      const was = beforeBlocks.get(node.id)
+      return was !== undefined && was.name === node.name && sameBlockKind(was, node) === false ? [{ before: was, after: node }] : []
+    }),
+    commentsAdded: (after.comments ?? []).filter((one) => !beforeComments.has(one.id)),
+    commentsRemoved: (before.comments ?? []).filter((one) => !afterComments.has(one.id)),
+    commentsChanged: (after.comments ?? []).flatMap((one) => {
+      const was = beforeComments.get(one.id)
+      return was !== undefined && sameComment(was, one) === false ? [{ before: was, after: one }] : []
+    }),
+    flowsAdded: (after.flows ?? []).filter((one) => !beforeFlows.has(one.id)),
+    flowsRemoved: (before.flows ?? []).filter((one) => !afterFlows.has(one.id)),
+    flowsChanged: (after.flows ?? []).flatMap((one) => {
+      const was = beforeFlows.get(one.id)
+      return was !== undefined && sameFlow(was, one) === false ? [{ before: was, after: one }] : []
+    }),
   }
 }
 
 /**
  * The lines a watcher reads about a change, one change to a line: the blocks first, then the connections, then
- * the questions the change settles and takes on, then the diagrams beneath. Every line is said — keeping the
- * list short with a count of the rest is a matter of where it is shown, not of this.
+ * the questions the change settles and takes on, then the diagrams beneath, then the comments and the flows.
+ * Every line is said — keeping the list short with a count of the rest is a matter of where it is shown, not of this.
  */
 export function summarizeChanges(diff: DesignDiff, questions: DesignComparison, names: (id: string) => string): string[] {
   // The ends of a connection are named as `aboutOf` names them: from the drawing, or else the id itself.
@@ -136,10 +202,17 @@ export function summarizeChanges(diff: DesignDiff, questions: DesignComparison, 
   for (const connection of diff.connectionsAdded) lines.push(`+ ${nameOf(connection.from)} → ${nameOf(connection.to)}${connection.label ? ` (${connection.label})` : ''}`)
   for (const connection of diff.connectionsRemoved) lines.push(`− ${nameOf(connection.from)} → ${nameOf(connection.to)}`)
   for (const change of diff.connectionsChanged) lines.push(`${nameOf(change.after.from)} → ${nameOf(change.after.to)}: ${changedKeysOf(change.before, change.after).join(', ')}`)
+  for (const change of diff.blocksChanged) lines.push(`${change.after.name}: ${changedKeysOfBlock(change.before, change.after).join(', ')}`)
   if (questions.settled.length > 0 || questions.added.length > 0) {
     lines.push(`${questions.settled.length} settled · ${questions.added.length} new${questions.added[0] ? `: "${questions.added[0].question}"` : ''}`)
   }
   for (const node of diff.diagramsBeneathAdded) lines.push(`+ "${node.name} inside"`)
+  for (const one of diff.commentsAdded) lines.push(`+ comment on ${nameOf(one.target)}`)
+  for (const one of diff.commentsRemoved) lines.push(`− comment on ${nameOf(one.target)}`)
+  for (const one of diff.commentsChanged) lines.push(`comment on ${nameOf(one.after.target)}: other words`)
+  for (const one of diff.flowsAdded) lines.push(`+ flow "${one.name}"`)
+  for (const one of diff.flowsRemoved) lines.push(`− flow "${one.name}"`)
+  for (const one of diff.flowsChanged) lines.push(`flow "${one.after.name}": the steps moved`)
   return lines
 }
 
@@ -161,4 +234,59 @@ export function landingBlockOf(diff: DesignDiff): string | null {
     diff.diagramsBeneathAdded[0]?.id ??
     null
   )
+}
+
+/** The collections of a drawing that have no order of their own stand in one settled order: blocks, connections, comments and flows by their id, and the questions put aside as their keys sort. */
+function normalizedModelOf(model: Model): Model {
+  const byId = (one: { id: string }, other: { id: string }) => (one.id < other.id ? -1 : one.id > other.id ? 1 : 0)
+  return {
+    ...model,
+    nodes: [...model.nodes].sort(byId),
+    edges: [...model.edges].sort(byId),
+    ...(model.comments === undefined ? {} : { comments: [...model.comments].sort(byId) }),
+    ...(model.flows === undefined ? {} : { flows: [...model.flows].sort(byId) }),
+    dismissed: [...model.dismissed].sort(),
+  }
+}
+
+/** The text of a value: every object's keys in one order, whatever order they were written in. Arrays stand as they are, save where the drawing's own collections were settled. */
+function stableTextOf(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableTextOf).join(',')}]`
+  if (typeof value === 'object' && value !== null) {
+    const entries = Object.entries(value as Record<string, unknown>).sort(([one], [other]) => (one < other ? -1 : one > other ? 1 : 0))
+    return `{${entries.map(([key, held]) => `${JSON.stringify(key)}:${stableTextOf(held)}`).join(',')}}`
+  }
+  return value === undefined ? 'null' : JSON.stringify(value)
+}
+
+/** One drawing as a link carries it, read without being trusted: what went out and what is kept are both of this shape, and the browser's own bookkeeping (its view, its save times) is not part of it. */
+export type PublishedEntry = { id?: unknown; name?: unknown; systemId?: unknown; parent?: unknown; model?: unknown }
+
+/** The text of what a publish carried for one drawing: its name, its place, and its content as it stands. Same text, same content — whatever order anything was written in, and however the browser's own records of it differ. */
+export function publishedTextOf(entry: PublishedEntry): string {
+  return stableTextOf({
+    id: entry.id,
+    name: entry.name,
+    systemId: entry.systemId ?? '',
+    parent: entry.parent ?? null,
+    model: normalizedModelOf(entry.model as Model),
+  })
+}
+
+/** What went out beside what is kept now, said as one fact: whether the link's drawings are exactly what this browser has, and how many differ. A drawing that went out and is kept here no more differs of its own, and so does one kept that never went out; the browser's view and save times say nothing either way. */
+export function publishedAside(published: readonly PublishedEntry[], kept: readonly StoredDiagram[]): { same: boolean; drawings: number } {
+  let drawings = 0
+  const keptById = new Map(kept.map((one) => [one.id, one]))
+  const publishedIds = new Set<string>()
+  for (const one of published) {
+    if (typeof one.id !== 'string' || one.id === '') {
+      drawings += 1
+      continue
+    }
+    publishedIds.add(one.id)
+    const has = keptById.get(one.id)
+    if (has === undefined || publishedTextOf(one) !== publishedTextOf(has)) drawings += 1
+  }
+  for (const one of kept) if (!publishedIds.has(one.id)) drawings += 1
+  return { same: drawings === 0, drawings }
 }

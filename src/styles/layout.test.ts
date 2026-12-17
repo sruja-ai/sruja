@@ -151,7 +151,7 @@ describe('the layout of the app shell', () => {
     expect(ruleOf(phone, '.topbar__actions')).toMatch(/margin-left:\s*auto;/)
     expect(ruleOf(phone, '.topbar--viewing')).toMatch(/flex-wrap:\s*nowrap;/)
     expect(ruleOf(phone, '.topbar--viewing .topbar__brand')).toMatch(/flex:\s*1 1 0;/)
-    expect(ruleOf(phone, '.topbar--viewing .topbar__brand .popover-anchor')).toMatch(/min-width:\s*0;/)
+    expect(ruleOf(phone, '.topbar--viewing .topbar__named')).toMatch(/min-width:\s*0;/)
     expect(ruleOf(phone, '.topbar--viewing .topbar__diagram')).toMatch(/max-width:\s*100%;/)
   })
 
@@ -167,7 +167,7 @@ describe('the layout of the app shell', () => {
     expect(line).toMatch(/min-height:\s*var\(--space-44\);/)
     expect(line).not.toMatch(/display:/)
     expect(ruleOf(coarse, '.statusbar')).toMatch(/min-height:\s*var\(--space-44\);/)
-    expect(ruleListing(coarse, ['.more__row', '.more__back', '.diagrams__row', '.diagrams__open', '.palette__item'])).toMatch(/min-height:\s*var\(--space-44\);/)
+    expect(ruleListing(coarse, ['.more__row', '.more__back', '.library__row', '.library__open', '.palette__item'])).toMatch(/min-height:\s*var\(--space-44\);/)
     // The keys of the tools are no use without a keyboard, and what a button says on hover stays after a tap.
     expect(ruleOf(coarse, '.statusbar__hint--quiet')).toMatch(/display:\s*none;/)
     expect(ruleOf(coarse, '.icon-button::after')).toMatch(/display:\s*none;/)

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
 import { createRegistry, packRegistry, packsOfModel } from '../packs/registry.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { aboutOf, compareDesigns, diffDesigns, landingBlockOf, otherPacksOf, summarizeChanges } from './compare.ts'
+import { aboutOf, compareDesigns, diffDesigns, landingBlockOf, otherPacksOf, publishedAside, summarizeChanges } from './compare.ts'
 import type { DesignComparison, DesignDiff } from './compare.ts'
 import { manifest as aws } from '../packs/aws/manifest.ts'
 import type { Question } from '../rules/engine.ts'
@@ -176,10 +176,17 @@ describe('saying what changed between two versions', () => {
       blocksAdded: [],
       blocksRemoved: [],
       blocksRenamed: [],
+      blocksChanged: [],
       connectionsAdded: [],
       connectionsRemoved: [],
       connectionsChanged: [],
       diagramsBeneathAdded: [],
+      commentsAdded: [],
+      commentsRemoved: [],
+      commentsChanged: [],
+      flowsAdded: [],
+      flowsRemoved: [],
+      flowsChanged: [],
     })
     expect(summarizeChanges(diff, noQuestions, namesOf(withGroup))).toEqual([])
   })
@@ -269,10 +276,17 @@ describe('landingBlockOf', () => {
     blocksAdded: [],
     blocksRemoved: [],
     blocksRenamed: [],
+    blocksChanged: [],
     connectionsAdded: [],
     connectionsRemoved: [],
     connectionsChanged: [],
     diagramsBeneathAdded: [],
+    commentsAdded: [],
+    commentsRemoved: [],
+    commentsChanged: [],
+    flowsAdded: [],
+    flowsRemoved: [],
+    flowsChanged: [],
   }
 
   it('opens at the first added block', () => {
@@ -299,3 +313,188 @@ describe('landingBlockOf', () => {
     expect(landingBlockOf(noChange)).toBeNull()
   })
 })
+
+describe('diffDesigns', () => {
+  const base = () => model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1', {}, 'e1')])
+  const noQuestions: DesignComparison = { settled: [], kept: [], added: [] }
+  const namesOf = (drawing: ReturnType<typeof base>) => (id: string) => drawing.nodes.find((n) => n.id === id)?.name ?? id
+
+  it('says a block whose technology or words changed, where its id kept', () => {
+    const after = base()
+    after.nodes[0]!.props = { technology: 'Postgres', replicas: 3 }
+    const diff = diffDesigns(base(), after)
+    expect(diff.blocksChanged).toHaveLength(1)
+    expect(diff.blocksChanged[0]!.before.id).toBe('svc1')
+  })
+
+  it('says nothing where only the name changed — that is a rename, said as one', () => {
+    const after = base()
+    after.nodes[0]!.name = 'Orders API'
+    const diff = diffDesigns(base(), after)
+    expect(diff.blocksChanged).toHaveLength(0)
+    expect(diff.blocksRenamed).toHaveLength(1)
+  })
+
+  it('says a block whose notes or about changed', () => {
+    const after = base()
+    after.nodes[1]!.notes = 'Holds the balances.'
+    const diff = diffDesigns(base(), after)
+    expect(diff.blocksChanged).toHaveLength(1)
+  })
+
+  it('says a comment written beside the drawing, and names what it is pinned to', () => {
+    const comment = { id: 'cm1', target: 'svc1', author: 'Ana', at: '2026-12-17T10:00:00.000Z', text: 'Why one replica?' }
+    const after = { ...base(), comments: [comment] }
+
+    const diff = diffDesigns(base(), after)
+
+    expect(diff.commentsAdded).toEqual([comment])
+    expect(summarizeChanges(diff, noQuestions, namesOf(base()))).toEqual(['+ comment on svc1'])
+  })
+
+  it('says a comment whose words moved, and one taken away', () => {
+    const comment = { id: 'cm1', target: 'svc1', author: 'Ana', at: '2026-12-17T10:00:00.000Z', text: 'Why one replica?' }
+    const before = { ...base(), comments: [comment] }
+    const edited = { ...before, comments: [{ ...comment, text: 'Two replicas now.' }] }
+    const gone = { ...before, comments: [] }
+
+    const changed = diffDesigns(before, edited)
+    expect(changed.commentsChanged).toHaveLength(1)
+    expect(summarizeChanges(changed, noQuestions, namesOf(before))).toEqual(['comment on svc1: other words'])
+
+    const removed = diffDesigns(before, gone)
+    expect(removed.commentsRemoved).toEqual([comment])
+    expect(summarizeChanges(removed, noQuestions, namesOf(before))).toEqual(['− comment on svc1'])
+  })
+
+  it('says a flow the drawing tells, and one whose steps moved', () => {
+    const steps = [
+      { id: 's1', type: 'intro' as const, caption: 'A patient arrives.' },
+      { id: 's2', type: 'message' as const, caption: 'The clinic reads the record.' },
+    ]
+    const flow = { id: 'f1', name: 'The visit', steps }
+    const told = { ...base(), flows: [flow] }
+
+    const added = diffDesigns(base(), told)
+    expect(added.flowsAdded).toEqual([flow])
+    expect(summarizeChanges(added, noQuestions, namesOf(base()))).toEqual(['+ flow "The visit"'])
+
+    const retold = { ...told, flows: [{ ...flow, steps: [steps[0]!, { ...steps[1]!, caption: 'The clinic reads the summary.' }] }] }
+    const changed = diffDesigns(told, retold)
+    expect(changed.flowsChanged).toHaveLength(1)
+    expect(summarizeChanges(changed, noQuestions, namesOf(base()))).toEqual(['flow "The visit": the steps moved'])
+
+    const untold = { ...told, flows: [] }
+    const removed = diffDesigns(told, untold)
+    expect(removed.flowsRemoved).toEqual([flow])
+    expect(summarizeChanges(removed, noQuestions, namesOf(base()))).toEqual(['− flow "The visit"'])
+  })
+
+  it('a flow whose steps stand as they did is said as nothing, and a reordered one is said', () => {
+    const steps = [
+      { id: 's1', type: 'intro' as const, caption: 'A patient arrives.' },
+      { id: 's2', type: 'message' as const, caption: 'The clinic reads the record.' },
+    ]
+    const told = { ...base(), flows: [{ id: 'f1', name: 'The visit', steps }] }
+
+    // The steps as they stand, read again from what was kept, are the story as it went out.
+    const same = diffDesigns(told, { ...told, flows: [{ id: 'f1', name: 'The visit', steps: JSON.parse(JSON.stringify(steps)) }] })
+    expect(same.flowsChanged).toHaveLength(0)
+
+    // The order is what the audience reads, so a retold order is a change.
+    const moved = diffDesigns(told, { ...told, flows: [{ id: 'f1', name: 'The visit', steps: [...steps].reverse() }] })
+    expect(moved.flowsChanged).toHaveLength(1)
+  })
+})
+
+describe('publishedAside', () => {
+  /** A drawing as a link carries it, and as this browser keeps it: the content fields alone. */
+  const published = (over: Record<string, unknown> = {}) => ({
+    id: 'd1',
+    name: 'Orders',
+    systemId: 's1',
+    parent: null,
+    model: model([node('svc1', 'service')], [edge('svc1', 'db1', {}, 'e1')]),
+    ...over,
+  })
+  const kept = (over: Record<string, unknown> = {}) => ({
+    id: 'd1',
+    name: 'Orders',
+    savedAt: 1,
+    viewport: { x: 0, y: 0, zoom: 1 },
+    systemId: 's1',
+    parent: null,
+    model: model([node('svc1', 'service')], [edge('svc1', 'db1', {}, 'e1')]),
+    ...over,
+  })
+
+  it('what went out and what is kept stand as one, whatever order anything was written in', () => {
+    const shuffled = published({
+      model: {
+        ...model([node('svc1', 'service')], [edge('svc1', 'db1', {}, 'e1')]),
+        nodes: [node('svc1', 'service')],
+        edges: [edge('svc1', 'db1', {}, 'e1')],
+        dismissed: ['core-db-no-replica:db1', 'core-single-instance-service:svc1'],
+      },
+    })
+    const sameContent = kept({ model: { ...kept().model, dismissed: ['core-single-instance-service:svc1', 'core-db-no-replica:db1'] } })
+
+    expect(publishedAside([shuffled], [sameContent])).toEqual({ same: true, drawings: 0 })
+  })
+
+  it('a drawing checked, a question put aside, or its level moved is a difference', () => {
+    const checked = published({ model: { ...published().model, checked: { by: 'Ana', at: '2026-12-17T10:00:00.000Z' } } })
+    expect(publishedAside([checked], [kept()])).toEqual({ same: false, drawings: 1 })
+
+    const aside = published({ model: { ...published().model, dismissed: ['core-db-no-replica:db1'] } })
+    expect(publishedAside([aside], [kept()]).same).toBe(false)
+
+    const levelled = published({ model: { ...published().model, level: 'container' } })
+    expect(publishedAside([levelled], [kept()]).same).toBe(false)
+  })
+
+  it('a block moved, or a drawing renamed, is a difference the link carries', () => {
+    const moved = published({ model: { ...published().model, layout: { svc1: { x: 10, y: 10, w: 200, h: 64 } } } })
+    expect(publishedAside([moved], [kept()]).same).toBe(false)
+
+    expect(publishedAside([published({ name: 'Orders renamed' })], [kept()]).same).toBe(false)
+  })
+
+  it('a drawing that came or went differs of its own', () => {
+    const both = [kept(), kept({ id: 'd2', name: 'Payment API, inside' })]
+    expect(publishedAside([published()], both)).toEqual({ same: false, drawings: 1 })
+
+    const gone = published({ id: 'd3', name: 'Left behind' })
+    // The one that went and is kept no more, and the one kept that never went, each differ of their own.
+    expect(publishedAside([published(), gone], both)).toEqual({ same: false, drawings: 2 })
+
+    expect(publishedAside([], [])).toEqual({ same: true, drawings: 0 })
+  })
+
+  it('an entry the bundle cannot read differs, and does not take the rest with it', () => {
+    expect(publishedAside([published({ id: undefined }), published()], [kept()])).toEqual({ same: false, drawings: 1 })
+    expect(publishedAside([published()], [kept(), kept({ id: 'd2', name: 'X', model: model([]) })])).toEqual({ same: false, drawings: 1 })
+  })
+})
+
+describe('summarizeChanges', () => {
+  const base = () => model([{ ...node('pay', 'service'), name: 'Payments', notes: 'Runs the till.' }], [])
+  const noQuestions: DesignComparison = { settled: [], kept: [], added: [] }
+  const namesOf = (drawing: ReturnType<typeof base>) => (id: string) => drawing.nodes.find((n) => n.id === id)?.name ?? id
+
+  it('says a kept block whose settings moved, with which of them moved', () => {
+    const after = model([{ ...node('pay', 'service'), name: 'Payments', notes: 'Runs the till.', props: { replicas: 2 } }], [])
+
+    const diff = diffDesigns(base(), after)
+    expect(summarizeChanges(diff, noQuestions, namesOf(base()))).toEqual(['Payments: replicas'])
+  })
+
+  it('says a kept block whose words moved, and its layer and about when they do', () => {
+    const retold = model([{ ...node('pay', 'service'), name: 'Payments', notes: 'Runs the till, and the float.' }], [])
+    expect(summarizeChanges(diffDesigns(base(), retold), noQuestions, namesOf(base()))).toEqual(['Payments: notes'])
+
+    const layered = model([{ ...node('pay', 'service'), name: 'Payments', notes: 'Runs the till.', layer: 'business' }], [])
+    expect(summarizeChanges(diffDesigns(base(), layered), noQuestions, namesOf(base()))).toEqual(['Payments: layer'])
+  })
+})
+

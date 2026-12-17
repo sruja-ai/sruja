@@ -45,6 +45,15 @@ export function forgetShare(diagram: string, storage: StorageLike = pageStorage(
   write(storage, book)
 }
 
+/** Forgets the note this browser kept of a share, by the share's own id, wherever it stood. */
+export function forgetShareOfShare(shareId: string, storage: StorageLike = pageStorage()): void {
+  const book = read(storage)
+  const owner = Object.entries(book).find(([, record]) => record.id === shareId)
+  if (owner === undefined) return
+  delete book[owner[0]]
+  write(storage, book)
+}
+
 /**
  * A short mark of a text: the same for the same text, and different for one that changed. It tells two versions of a
  * diagram apart. It hides nothing, and is not meant to.

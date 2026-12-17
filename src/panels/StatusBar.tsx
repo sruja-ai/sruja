@@ -1,5 +1,5 @@
 import { useViewport } from '@xyflow/react'
-import { CircleCheck, CircleDashed, CloudOff, ExternalLink } from 'lucide-react'
+import { ExternalLink } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
 import type { MouseEvent } from 'react'
 import { counted } from '../model/notes.ts'
@@ -9,7 +9,7 @@ import { useOverlaps } from '../state/overlaps.ts'
 import { useDiagram } from '../state/store.ts'
 import { useSystemReview } from '../state/systemReview.ts'
 import { useUi } from '../state/ui.ts'
-import type { SavedState, UiState } from '../state/ui.ts'
+import type { UiState } from '../state/ui.ts'
 
 /*
  * The two places outside the app worth going to from it. Both are the one repository, which holds the documentation with
@@ -42,7 +42,6 @@ export function StatusBar() {
   const overlapped = useMemo(() => overlappingIds(overlaps), [overlaps])
   // A note is not a block, and is counted apart.
   const tally = useMemo(() => counted(model.nodes), [model.nodes])
-  const saved = useUi((state) => state.saved)
   const tool = useUi((state) => state.tool)
   const legendShown = useUi((state) => state.legendShown)
   const reviewShowing = useUi(showsReview)
@@ -79,7 +78,6 @@ export function StatusBar() {
   return (
     <footer className="statusbar" role="group" aria-label="Status">
       <span className="statusbar__side">
-        <SavedLight state={saved} />
         <span className="statusbar__counts">
           {count(tally.blocks, 'block')}
           {tally.notes > 0 && ` · ${count(tally.notes, 'note')}`} · {count(model.edges.length, 'connection')} ·{' '}
@@ -163,6 +161,9 @@ function ZoomLevel() {
   return <span className="statusbar__zoom">{Math.round(zoom * 100)} %</span>
 }
 
+/* Where the last save went is said by the line under the name (the Library's design), said once, so
+   the status line carries no light of its own any more. */
+
 /**
  * A way out of the app. It is a link and not a word that opens a window, so the browser's own ways with a link work on it,
  * and it opens in a tab of its own: the diagram, its view and its undo steps stay as they are here. One that is spare is
@@ -176,32 +177,6 @@ function WayOut({ to, spare = false, children }: { to: string; spare?: boolean; 
       {/* What the arrow says, for someone who cannot see it. */}
       <span className="visually-hidden">(opens in a new tab)</span>
     </a>
-  )
-}
-
-function SavedLight({ state }: { state: SavedState }) {
-  if (state === 'idle') return <span className="statusbar__saved" />
-  if (state === 'saving') {
-    return (
-      <span className="statusbar__saved">
-        <CircleDashed size={12} aria-hidden="true" />
-        Saving…
-      </span>
-    )
-  }
-  if (state === 'unsaved') {
-    return (
-      <span className="statusbar__saved is-unsaved">
-        <CloudOff size={12} aria-hidden="true" />
-        Not saved
-      </span>
-    )
-  }
-  return (
-    <span className="statusbar__saved" title="Kept in this browser's storage. Clearing the browser's site data for this page clears it — save a file or save to Drive to keep it elsewhere.">
-      <CircleCheck size={12} aria-hidden="true" />
-      Saved in this browser
-    </span>
   )
 }
 

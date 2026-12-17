@@ -1,14 +1,375 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { askShareService, linkTo, listWatching, newShareId, sendTeamShare, watchTeam, unwatchTeam, shareRefusalReason } from '../io/share.ts'
+import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { shareOf } from '../io/shareRecords.ts'
+import { copyText } from '../io/systemClipboard.ts'
+import { setOrigin, setTeamLinkRecord, originOf, teamLinkRecordOf, restoredTeamState } from '../state/teamLinks.ts'
+import { useDiagrams } from '../state/diagrams.ts'
+import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
-import { ShareForm } from './ShareForm.tsx'
+import { Dialog } from './Dialog.tsx'
+import { NOTHING_ASKED } from './share.ts'
+import type { ShareActions, ShareSheet as Sheet, TeamHooks, TeamPublish } from './share.ts'
+import { COPIED_FOR, asksPerson, madeTeamSheet, publishTeamUpdate, reloadLatestTeam, stopActiveShare, loadTeamHooks, activeUrlOf, emptyHooks, addChannel, removeChannel, testChannel, withAuth } from './shareFlows.ts'
+import { ShareSheet } from './ShareSheet.tsx'
+import { PublishSheet } from './PublishSheet.tsx'
+import { LinkSettings } from './LinkSettings.tsx'
 
 /**
- * The sheet for sharing the open diagram as a link. Nothing is sent until a link is asked for. The
- * service calls and the state behind the sheet live in shareTeam.ts; this file draws the sheet.
+ * The sheets for telling others: Share asks who a new link is for; Publish sends the next version of
+ * this diagram's team link; the settings of a link stand apart, reached from the Library's rows and
+ * from Publish. What is asked of the service, and what the sheets hear of it, is in `shareFlows.ts`;
+ * what each sheet says is its own file. Nothing is sent until a sheet is asked to send it.
  */
 
 export function ShareDialog() {
-  const open = useUi((state) => state.sharing)
-  // Each time it opens, it starts again from what is known now.
-  if (!open) return null
+  const sharing = useUi((state) => state.sharing)
+  const publishing = useUi((state) => state.publishing)
+  const settingsFor = useUi((state) => state.linkSettings)
+  // The settings of a link are their own sheet, asked for by the Library's rows and by Publish.
+  if (settingsFor !== null) return <LinkSettings row={settingsFor} onClose={() => useUi.getState().setLinkSettings(null)} />
+  // Each time a sheet opens, it starts again from what is known now.
+  if (!sharing && !publishing) return null
   return <ShareForm />
+}
+
+/** Asks the service what it wants, keeps the sheet up to date, and does what the sheet is asked to do. */
+function ShareForm() {
+  const empty = useDiagram((state) => state.model.nodes.length === 0)
+  const [sheet, setSheet] = useState<Sheet>(NOTHING_ASKED)
+  const [mode, setMode] = useState<'link' | 'team'>('link')
+  const [teamTitle, setTeamTitle] = useState('')
+  const [teamDays, setTeamDays] = useState<30 | 90 | 365>(90)
+  // The name of this diagram's own team link, kept beside the sheet so a publish names it without reading it out of the link again.
+  const teamId = useRef<string | null>(null)
+  // The proof that a person is here, where the service asks for one. It is good for one ask of the service.
+  const [proof, setProof] = useState<string | null>(null)
+  // Goes up by one each time a proof was used, so that the check is made again.
+  const [asks, setAsks] = useState(0)
+  const close = () => {
+    const ui = useUi.getState()
+    if (ui.publishing) ui.setPublishing(false)
+    else ui.setSharing(false)
+  }
+  const diagram = useRef(useDiagrams.getState().id)
+  // How the channels block hears of each step: the block is replaced by what the flow last said of it.
+  const onHooks = (hooks: TeamHooks) => setSheet((current) => ({ ...current, hooks }))
+
+  useEffect(() => {
+    let live = true
+    void askShareService().then((asked) => {
+      if (!live) return
+      if (!asked.ok) {
+        setSheet((sheet) => ({ ...sheet, check: 'no-answer', trouble: shareRefusalReason(asked.reason, 'link') }))
+        return
+      }
+      const had = shareOf(diagram.current)
+      const now = useDiagrams.getState().toShare()
+      // A team link this browser published from this diagram is the sheet's own; a link it only opened is a copy, and stays out of it.
+      const home = originOf(diagram.current)
+      const own = home !== null ? teamLinkRecordOf(home.share) : null
+      // The title stands where the last publish left it, or is the diagram's own name; the lifetime
+      // is the service's to say, so the restored block carries none. A reopened sheet sends them again.
+      const again = restoredTeamState(own)
+      setTeamTitle(again.title !== '' ? again.title : useDiagrams.getState().name)
+      setTeamDays(again.days)
+      const restored: TeamPublish | null =
+        home && own
+          ? { url: linkTo(window.location.href, { id: home.share, key: null }), until: '', version: own.version, publishing: false, conflict: false, note: '', summary: null }
+          : null
+      if (restored && home) {
+        teamId.current = home.share
+      }
+      setSheet({
+        check: asked.value.turnstile ?? 'none',
+        link: had ? { url: linkTo(window.location.href, had), until: had.expiresAt, changed: had.of !== now.of } : null,
+        tooLarge: now.size > asked.value.maxBytes,
+        doing: 'nothing',
+        ready: asked.value.turnstile === null,
+        trouble: null,
+        copying: 'idle',
+        stopping: false,
+        canTeam: firebaseAuth().available,
+        teamReady: Boolean(firebaseAuth().current()?.hd),
+        mode: 'link',
+        teamTitle: again.title !== '' ? again.title : useDiagrams.getState().name,
+        teamDays: again.days,
+        team: restored ?? undefined,
+        // The channels block comes up beside the link, before anything is heard back: the field takes typing from
+        // the first moment, and the fetch that follows only fills the list or says why it could not.
+        hooks: restored ? emptyHooks() : undefined,
+      })
+      // A copy of someone else's link says where it came from, with the Watch under it. Whether this person watches
+      // is learned once, from the watching list, so it starts where they left it.
+      if (home && !own && firebaseAuth().available) {
+        setSheet((sheet) => ({ ...sheet, copy: { share: home.share, url: linkTo(window.location.href, { id: home.share, key: null }), watching: false, trouble: null } }))
+        void (async () => {
+          const token = await firebaseAuth().idToken()
+          if (!token || !live) return
+          const heard = await listWatching(token)
+          if (!live) return
+          const mine = heard.ok ? heard.value.some((one) => one.id === home.share) : false
+          setSheet((sheet) => (sheet.copy?.share === home.share ? { ...sheet, copy: { ...sheet.copy, watching: mine } } : sheet))
+        })()
+      }
+      // The owner's channels are brought once, where the owner's block is shown. A teammate's copy shows none, and
+      // with no sign-in nothing is asked of the service.
+      if (restored && home && firebaseAuth().available) {
+        void loadTeamHooks(home.share, (hooks) => {
+          if (live) onHooks(hooks)
+        })
+      }
+    })
+    return () => {
+      live = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (sheet.copying !== 'copied') return
+    const timer = setTimeout(() => setSheet((sheet) => ({ ...sheet, copying: 'idle' })), COPIED_FOR)
+    return () => clearTimeout(timer)
+  }, [sheet.copying])
+
+  // The person may sign in from My links while this sheet is open: team links follow, the moment the sign-in is known.
+  useEffect(
+    () =>
+      firebaseAuth().whenChanged((who) => {
+        setSheet((sheet) => withAuth(sheet, who, firebaseAuth().available))
+      }),
+    [],
+  )
+
+  const onProof = useCallback((proof: string | null) => setProof(proof), [])
+
+  const make = async () => {
+    setSheet((sheet) => ({ ...sheet, doing: 'sending', trouble: null }))
+    const made = await useDiagrams.getState().share(proof, window.location.href)
+    // The proof was good for that ask. The check asks again wherever it is still on show.
+    setProof(null)
+    setAsks((asks) => asks + 1)
+    setSheet((sheet) =>
+      made.ok
+        ? {
+            ...sheet,
+            doing: 'nothing',
+            link: { url: made.link, until: made.expiresAt, changed: false },
+            // Without a note of it, this is the only time the link can be seen.
+            trouble: made.remembered ? null : 'This browser could not keep a note of the link, so it cannot show it again. Copy it now.',
+          }
+        : { ...sheet, doing: 'nothing', trouble: shareRefusalReason(made.reason, 'link') },
+    )
+  }
+
+  const stop = () =>
+    stopActiveShare({ mode, diagramId: diagram.current, teamId: teamId.current }, setSheet, () => {
+      teamId.current = null
+    })
+
+  const copy = async () => {
+    const url = activeUrlOf({ mode, link: sheet.link, team: sheet.team })
+    if (!url) return
+    const ok = await copyText(url)
+    setSheet((sheet) => ({ ...sheet, copying: ok ? 'copied' : 'refused' }))
+  }
+
+  const publishing = useUi((state) => state.publishing)
+
+  if (empty) {
+    return (
+      <Dialog title="Share a link" onClose={close}>
+        <p className="panel-hint">There is nothing to share yet. Add a block first.</p>
+        <div className="dialog__actions">
+          <span className="dialog__spacer" />
+          <button type="button" className="button" onClick={close}>
+            Close
+          </button>
+        </div>
+      </Dialog>
+    )
+  }
+
+  const makeTeam = async (what: { title: string; days: 30 | 90 | 365 }) => {
+    const token = await firebaseAuth().idToken(true)
+    if (!token) {
+      setSheet((sheet) => ({ ...sheet, trouble: 'Sign in with a Google Workspace account to make a team link.' }))
+      return
+    }
+    setSheet((sheet) => ({ ...sheet, doing: 'sending', trouble: null }))
+    // The same packing as an anonymous link: the open diagram and every diagram its blocks open.
+    const teamJson = useDiagrams.getState().toTeamJson()
+    const id = newShareId()
+    // A first make has seen no version, so it names none, and carries no note yet.
+    const made = await sendTeamShare(id, { title: what.title, days: what.days, diagram: JSON.parse(teamJson), note: '', summary: '', lastSeen: null }, token)
+    if (made.ok) {
+      // This browser's own team link: remembered with what went out, so the next change publishes as an update on it.
+      const version = made.value.version ?? 1
+      setTeamLinkRecord(id, { version, note: '', summary: '', diagramJson: teamJson, publishedAt: made.value.publishedAt ?? new Date().toISOString(), title: what.title, days: what.days, publisherUid: firebaseAuth().current()?.uid })
+      setOrigin(useDiagrams.getState().id, { share: id, version })
+      teamId.current = id
+      const own: TeamPublish = {
+        url: linkTo(window.location.href, { id, key: null }),
+        until: made.value.expiresAt,
+        version,
+        publishing: false,
+        conflict: false,
+        note: '',
+        summary: null,
+      }
+      setSheet((sheet) => madeTeamSheet(sheet, own))
+      // The channels block shows with the link: what channels it has is heard now, once.
+      void loadTeamHooks(id, onHooks)
+      return
+    }
+    setSheet((sheet) => ({
+      ...sheet,
+      doing: 'nothing',
+      trouble: made.reason === 'word' ? 'Your sign-in is too old for a team link. Sign in again, then try once more.' : shareRefusalReason(made.reason, 'link'),
+    }))
+  }
+
+  // The flow says each step as it happens, and the sheet follows: trouble is replaced only where the flow says one.
+  const onTeam = (next: TeamPublish, trouble?: string | null) => {
+    setSheet((current) => ({ ...current, team: next, ...(trouble === undefined ? {} : { trouble }) }))
+  }
+
+  const publish = (note: string) => {
+    if (!sheet.team || teamId.current === null) return
+    void publishTeamUpdate(
+      { id: teamId.current, diagramId: useDiagrams.getState().id, title: teamTitle || 'Team link', days: teamDays, note, team: sheet.team },
+      onTeam,
+    )
+  }
+
+  const reloadLatest = () => {
+    if (!sheet.team || teamId.current === null) return
+    void reloadLatestTeam({ id: teamId.current, team: sheet.team }, onTeam)
+  }
+
+  // The Watch under a copy's link: the label turns at once, the ask of the service follows, and where it is
+  // refused, the label turns back and the reason is said where the row is.
+  const toggleCopyWatch = () => {
+    const copy = sheet.copy
+    if (!copy) return
+    const next = !copy.watching
+    setSheet((sheet) => (sheet.copy ? { ...sheet, copy: { ...sheet.copy, watching: next, trouble: null } } : sheet))
+    void (async () => {
+      const token = await firebaseAuth().idToken()
+      if (!token) {
+        setSheet((sheet) => (sheet.copy ? { ...sheet, copy: { ...sheet.copy, watching: !next, trouble: 'Sign in to watch this team link.' } } : sheet))
+        return
+      }
+      const back = next ? await watchTeam(copy.share, token) : await unwatchTeam(copy.share, token)
+      if (!back.ok) {
+        setSheet((sheet) => (sheet.copy ? { ...sheet, copy: { ...sheet.copy, watching: !next, trouble: shareRefusalReason(back.reason, 'open') } } : sheet))
+      }
+    })()
+  }
+
+  const actions: ShareActions = {
+    make: () => void (mode === 'team' ? makeTeam({ title: teamTitle || 'Team link', days: teamDays }) : make()),
+    makeTeam: (what) => void makeTeam(what),
+    setMode: (next) => {
+      setMode(next)
+      setSheet((current) => ({ ...current, mode: next, stopping: false, copying: 'idle', trouble: null }))
+    },
+    setTeamTitle: (title) => setTeamTitle(title),
+    setTeamDays: (days) => setTeamDays(days),
+    setTeamNote: (note) =>
+      setSheet((current) => (current.team ? { ...current, team: { ...current.team, note } } : current)),
+    publishTeam: publish,
+    reloadLatest,
+    toggleCopyWatch: () => toggleCopyWatch(),
+    setHookUrl: (url) => setSheet((current) => (current.hooks ? { ...current, hooks: { ...current.hooks, url } } : current)),
+    addHook: () => {
+      if (sheet.hooks && teamId.current !== null) void addChannel({ id: teamId.current, hooks: sheet.hooks }, onHooks)
+    },
+    removeHook: (n) => {
+      if (sheet.hooks && teamId.current !== null) void removeChannel({ id: teamId.current, n, hooks: sheet.hooks }, onHooks)
+    },
+    testHook: (n) => {
+      if (sheet.hooks && teamId.current !== null) void testChannel({ id: teamId.current, n, hooks: sheet.hooks }, onHooks)
+    },
+    copy: () => void copy(),
+    askToStop: () => setSheet((sheet) => ({ ...sheet, stopping: true, trouble: null })),
+    keep: () => setSheet((sheet) => ({ ...sheet, stopping: false })),
+    stop: () => void stop(),
+    download: () => useDiagrams.getState().saveAs(),
+    linkSettings: () => {
+      if (teamId.current === null) return
+      useUi.getState().setPublishing(false)
+      useUi.getState().setLinkSettings({ id: teamId.current, mode: 'team', title: teamTitle || 'Team link', expiresAt: sheet.team?.until ?? '' })
+    },
+    shareCopy: () => {
+      // The sheet that asks who a link is for cannot ask while the owner's link stands on it.
+      setSheet((current) => ({ ...current, team: undefined, madeTeamHere: undefined }))
+      useUi.getState().setPublishing(false)
+      useUi.getState().setSharing(true)
+    },
+    close,
+  }
+
+  if (publishing) {
+    return (
+      <PublishSheet
+        sheet={{ ...sheet, mode, teamTitle, teamDays, ready: sheet.check !== 'asking' && (asksPerson(sheet.check) ? proof !== null : true) }}
+        actions={actions}
+      />
+    )
+  }
+
+  return (
+    <ShareSheet
+      sheet={{ ...sheet, mode, teamTitle, teamDays, ready: sheet.check !== 'asking' && (asksPerson(sheet.check) ? proof !== null : true) }}
+      actions={actions}
+    >
+      {asksPerson(sheet.check) && <PersonCheck site={sheet.check} onProof={onProof} askAgain={asks} />}
+    </ShareSheet>
+  )
+}
+
+import { personCheck } from '../io/personCheck.ts'
+import type { PersonCheck as CheckApi } from '../io/personCheck.ts'
+import { resolvedTheme, systemPrefersDark } from '../state/theme.ts'
+
+/** Cloudflare's check that a person is here, drawn where the share service asks for it. */
+function PersonCheck({ site, onProof, askAgain }: { site: string; onProof: (proof: string | null) => void; askAgain: number }) {
+  const holder = useRef<HTMLDivElement>(null)
+  const loaded = useRef<CheckApi | null>(null)
+  const widget = useRef<string | null>(null)
+  const [couldNotLoad, setCouldNotLoad] = useState(false)
+
+  useEffect(() => {
+    const at = holder.current
+    if (!at) return
+    let live = true
+    const theme = resolvedTheme(useUi.getState().theme, systemPrefersDark()) === 'dark' ? 'dark' : 'light'
+    void personCheck()
+      .then((check) => {
+        if (!live) return
+        loaded.current = check
+        // With nothing to show for a while, or when the check itself goes wrong, there is no proof to send.
+        widget.current = check.render(at, { sitekey: site, theme, callback: onProof, 'expired-callback': () => onProof(null), 'error-callback': () => onProof(null) })
+      })
+      .catch(() => {
+        if (live) setCouldNotLoad(true)
+      })
+    return () => {
+      live = false
+      if (loaded.current && widget.current !== null) loaded.current.remove(widget.current)
+    }
+  }, [site, onProof])
+
+  // A proof was used: the check is made again, and says so when there is another.
+  useEffect(() => {
+    if (askAgain > 0 && loaded.current && widget.current !== null) loaded.current.reset(widget.current)
+  }, [askAgain])
+
+  return couldNotLoad ? (
+    <p className="share__note is-warning" role="status">
+      The check that a person is here could not be loaded. Check the connection, then close this sheet and open it again.
+    </p>
+  ) : (
+    <div className="share__check" ref={holder} />
+  )
 }

@@ -1,0 +1,367 @@
+import { Check, ChevronDown, ChevronUp, Copy, Ellipsis, FolderOpen, Pencil, Plus, Trash } from 'lucide-react'
+import { useReactFlow } from '@xyflow/react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { openSample } from '../canvas/focus.ts'
+import { availableProviders, providerOf } from '../io/files/providers.ts'
+import { linkTo } from '../io/share.ts'
+import { copyText } from '../io/systemClipboard.ts'
+import type { MyShare } from '../io/share.ts'
+import { sharingOn } from '../io/share.ts'
+import { firebaseAuth } from '../io/firebaseAuth.ts'
+import { bundledExamples, bundledExamplesIfReady } from '../state/examples.ts'
+import type { Sample } from '../state/examples.ts'
+import type { DiagramSummary } from '../io/storage.ts'
+import { diagramsKept, recentDiagrams } from '../state/diagrams.ts'
+import { systemsOf } from '../io/systemMap.ts'
+import { useDiagrams } from '../state/diagrams.ts'
+import { useUi } from '../state/ui.ts'
+import { Dialog } from './Dialog.tsx'
+import { MyLinks } from './MyLinks.tsx'
+import { SampleList } from './SampleList.tsx'
+import { IconButton } from './IconButton.tsx'
+import { CMD } from './more.ts'
+import { usePopover } from './popover.ts'
+
+/*
+ * The Library: the one list of every diagram, opened from the name on the bar. Starting and opening
+ * live at the head — New, Open a file, Drive — and the sections follow: the diagrams kept on this
+ * device, most recently used first; My links and Watching, moved here from Share; the examples.
+ * Saving and exporting the open diagram are More's to offer, and marking one as checked is the
+ * diagram's Properties: none of them are copied here.
+ */
+
+/** The Library sheet. App draws it, as it draws the other sheets. */
+export function Library() {
+  const open = useUi((state) => state.library)
+  if (!open) return null
+  return <LibrarySheet />
+}
+
+function LibrarySheet() {
+  const close = () => useUi.getState().setLibrary(false)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const flow = useReactFlow()
+  const linkedFile = useDiagrams((state) => state.file)
+  const providers = availableProviders()
+  const hasLocal = providers.some((provider) => provider.id === 'local')
+  const remoteProviders = providers.filter((provider) => provider.id !== 'local')
+  const { create, importFile, openRemote } = useDiagrams.getState()
+  // The examples, once the bundled packs have been read: read already, drawn at once; still being read, drawn by the
+  // effect below the moment they arrive.
+  const [samples, setSamples] = useState<Sample[] | null>(() => bundledExamplesIfReady() ?? null)
+  useEffect(() => {
+    void bundledExamples().then(setSamples)
+  }, [])
+
+  // Every action here is the last thing the sheet does.
+  const then = (action: () => void | Promise<unknown>) => {
+    void action()
+    close()
+  }
+
+  return (
+    <Dialog title="Library" onClose={close}>
+      <div className="library">
+        <div className="library__head">
+          <NewActions create={create} />
+          <button type="button" className="library__action button" onClick={() => (hasLocal ? then(() => openRemote('local')) : fileInput.current?.click())}>
+            <FolderOpen size={14} aria-hidden="true" />
+            Open a file…
+          </button>
+          {remoteProviders.map((provider) => (
+            <button type="button" className="library__action button" key={provider.id} onClick={() => then(() => openRemote(provider.id))}>
+              <FolderOpen size={14} aria-hidden="true" />
+              Open from {provider.label}…
+            </button>
+          ))}
+        </div>
+
+        <OnThisDevice onDone={close} />
+
+        {sharingOn() && firebaseAuth().available && (
+          <section className="library__section">
+            <h3 className="help__heading">My links</h3>
+            <MyLinks
+              onOpen={(one: MyShare) => {
+                // A team link opens by its id, so its link can be copied from a row. An anonymous one
+                // opens by its key, which only the browser that made it has: its settings stand in.
+                if (one.mode === 'team') void copyText(linkTo(window.location.href, { id: one.id, key: null }))
+                else useUi.getState().setLinkSettings({ id: one.id, mode: one.mode, title: one.title || one.id, expiresAt: one.expiresAt })
+              }}
+            />
+          </section>
+        )}
+
+        {samples && samples.length > 0 && (
+          <section className="library__section">
+            <h3 className="help__heading">Examples</h3>
+            <SampleList
+              samples={samples}
+              onOpen={(sample) => {
+                openSample(sample, flow)
+                close()
+              }}
+            />
+          </section>
+        )}
+
+        <p className="popover__foot">
+          {linkedFile
+            ? `${CMD}+S saves to "${linkedFile.name}" on ${providerOf(linkedFile.provider)?.label ?? linkedFile.provider}.`
+            : 'A diagram file dropped anywhere on the page opens as a new diagram.'}
+        </p>
+        <input
+          id="diagram-file"
+          ref={fileInput}
+          type="file"
+          accept=".json,application/json"
+          className="visually-hidden"
+          aria-hidden="true"
+          tabIndex={-1}
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            if (file) then(() => importFile(file))
+            event.target.value = ''
+          }}
+        />
+      </div>
+    </Dialog>
+  )
+}
+
+/** Starting a diagram: New, with the same packs to be had under its small arrow. */
+function NewActions({ create }: { create: (name?: string, samePacks?: boolean) => Promise<void> }) {
+  const [moreAsked, setMoreAsked] = useState(false)
+  const close = () => useUi.getState().setLibrary(false)
+  const then = (action: () => void | Promise<unknown>) => {
+    void action()
+    close()
+  }
+
+  return (
+    <div className="library__new">
+      <button type="button" className="library__action button button--primary" onClick={() => then(() => create())}>
+        <Plus size={14} aria-hidden="true" />
+        New
+      </button>
+      <button
+        type="button"
+        className="library__action button library__arrow"
+        title="For the new diagram, switches on the packs this one has"
+        aria-label="New with the same packs"
+        aria-expanded={moreAsked}
+        onClick={() => setMoreAsked((asked) => !asked)}
+      >
+        {moreAsked ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+      </button>
+      {moreAsked && (
+        <button type="button" className="library__action library__same-packs" onClick={() => then(() => create(undefined, true))}>
+          New with the same packs
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** The diagrams kept in this browser: the open one first, then the recent order, then the rest. */
+function OnThisDevice({ onDone }: { onDone: () => void }) {
+  const listing = useDiagrams((state) => state.listing)
+  const openId = useDiagrams((state) => state.id)
+
+  // The system each diagram is part of, worked out once: the top of a system is named on no row of
+  // its own, and a diagram two systems hold is named by the first that came.
+  const contextOf = useMemo(() => {
+    const context = new Map<string, string>()
+    for (const group of systemsOf(diagramsKept())) {
+      for (const member of group.members) {
+        if (member.id !== group.top.id && !context.has(member.id)) context.set(member.id, group.top.name)
+      }
+    }
+    return context
+  }, [listing, openId])
+
+  const recent = recentDiagrams()
+  const rank = (id: string) => {
+    if (id === openId) return -1
+    const at = recent.indexOf(id)
+    return at === -1 ? Number.MAX_SAFE_INTEGER : at
+  }
+  const rows = [...listing].sort((one, other) => rank(one.id) - rank(other.id) || other.savedAt - one.savedAt)
+
+  return (
+    <section className="library__section">
+      <h3 className="help__heading">On this device</h3>
+      {rows.length === 0 ? (
+        <p className="share__note">No diagrams kept here yet. New, or an example below, begins one.</p>
+      ) : (
+        <ul className="library__diagrams">
+          {rows.map((row) => (
+            <DiagramRow key={row.id} row={row} current={row.id === openId} context={contextOf.get(row.id)} onDone={onDone} />
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+/** One diagram kept here: opening it, and its actions in one menu. Deleting asks first, because it cannot be undone. */
+function DiagramRow({ row, current, context, onDone }: { row: DiagramSummary; current: boolean; context: string | undefined; onDone: () => void }) {
+  const [renaming, setRenaming] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const cancelled = useRef(false)
+  const menu = usePopover()
+  const { open, rename, remove, duplicate, duplicateSystem } = useDiagrams.getState()
+  // A system's top is copied whole, new ids throughout — a bare copy of it would hang in no system
+  // with its insides still opening the original's children — and a child is never duplicated alone
+  // (the change, edge cases). The row's place in the tree picks the copy the menu offers.
+  const own = diagramsKept().find((one) => one.id === row.id)
+  const copyRow = () => (own !== undefined && own.parent === null && own.systemId !== '' ? duplicateSystem(row.id) : duplicate(row.id))
+
+  if (renaming) {
+    return (
+      <li className="library__row">
+        <input
+          id={`library-rename-${row.id}`}
+          className="text-input library__rename"
+          autoFocus
+          defaultValue={row.name}
+          aria-label={`New name for ${row.name}`}
+          // The whole name is selected, so typing replaces it.
+          onFocus={(event) => event.currentTarget.select()}
+          onBlur={(event) => {
+            const name = event.target.value.trim()
+            if (!cancelled.current && name !== '' && name !== row.name) rename(name, row.id)
+            onDone()
+          }}
+          onKeyDown={(event) => {
+            // Enter and Escape are this box's alone: the sheet stays open either way. Every other
+            // key, Tab among them, goes on to the sheet, whose order of Tab belongs to it.
+            if (event.key !== 'Enter' && event.key !== 'Escape') return
+            event.stopPropagation()
+            if (event.key === 'Enter') event.currentTarget.blur()
+            if (event.key === 'Escape') {
+              cancelled.current = true
+              setRenaming(false)
+            }
+          }}
+        />
+      </li>
+    )
+  }
+
+  if (confirming) {
+    return (
+      <li className="library__row is-confirming">
+        <span className="library__ask">Delete “{row.name}”? There is no way to undo that.</span>
+        <button
+          type="button"
+          className="button is-danger"
+          onClick={() => {
+            void remove(row.id)
+            onDone()
+          }}
+        >
+          <Trash size={14} aria-hidden="true" />
+          Delete
+        </button>
+        <button type="button" className="button" onClick={() => setConfirming(false)}>
+          <Check size={14} aria-hidden="true" />
+          Keep
+        </button>
+      </li>
+    )
+  }
+
+  // The row's actions, in one place: opening is the row itself, so the menu holds the rest.
+  const act = (action: () => void | Promise<unknown>) => {
+    menu.close()
+    void action()
+    onDone()
+  }
+
+  return (
+    <li className={current ? 'library__row is-current' : 'library__row'}>
+      <div
+        className="popover-anchor"
+        ref={menu.root}
+        onKeyDown={(event) => {
+          // Escape is the menu's way back first: it closes the menu and is not let on to the sheet,
+          // which the next Escape closes, as a sheet's Escape does.
+          if (menu.open && event.key === 'Escape') {
+            event.stopPropagation()
+            menu.close()
+          }
+        }}
+      >        <button
+          type="button"
+          className="library__open"
+          disabled={current}
+          aria-current={current ? 'true' : undefined}
+          title={current ? 'This is the open diagram' : `Open ${row.name}`}
+          onClick={() => act(() => open(row.id))}
+        >
+          <span className="library__name">{row.name}</span>
+          <span className="library__when">
+            {current ? 'Open now' : `Saved ${when(row.savedAt)}`}
+            {context !== undefined && ` · part of ${context}`}
+          </span>
+        </button>
+        <IconButton label={`Actions for ${row.name}`} onClick={menu.toggle} hasPopup="menu" expanded={menu.open}>
+          <Ellipsis size={14} />
+        </IconButton>
+        {menu.open && (
+          <ul className="menu library__menu" role="menu" aria-label={`Actions for ${row.name}`}>
+            <li role="none">
+              <button type="button" role="menuitem" className="menu__option" disabled={current} onClick={() => act(() => open(row.id))}>
+                <span className="menu__label">Open</span>
+              </button>
+            </li>
+            <li role="none">
+              <button
+                type="button"
+                role="menuitem"
+                className="menu__option"
+                onClick={() => {
+                  cancelled.current = false
+                  menu.close()
+                  setRenaming(true)
+                }}
+              >
+                <span className="menu__label">
+                  <Pencil size={14} aria-hidden="true" /> Rename
+                </span>
+              </button>
+            </li>
+            <li role="none">
+              <button type="button" role="menuitem" className="menu__option" onClick={() => act(() => copyRow())}>
+                <span className="menu__label">
+                  <Copy size={14} aria-hidden="true" /> {own !== undefined && own.parent === null && own.systemId !== '' ? 'Duplicate system' : 'Duplicate'}
+                </span>
+              </button>
+            </li>
+            <li role="none">
+              <button
+                type="button"
+                role="menuitem"
+                className="menu__option"
+                onClick={() => {
+                  menu.close()
+                  setConfirming(true)
+                }}
+              >
+                <span className="menu__label">
+                  <Trash size={14} aria-hidden="true" /> Delete
+                </span>
+              </button>
+            </li>
+          </ul>
+        )}
+      </div>
+    </li>
+  )
+}
+
+/** When a diagram was saved, shortly: "Dec 5, 14:03". */
+function when(stamp: number): string {
+  return new Date(stamp).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+}

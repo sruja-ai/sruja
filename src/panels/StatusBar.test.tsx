@@ -99,13 +99,14 @@ describe('the status line', () => {
     expect(button).toMatch(/title="[^"]+"/)
   })
 
-  it('says where a save was kept, since only this browser holds it and clearing its site data clears the diagram with it', () => {
+  it('says nothing of the save any more: the line under the name says where the diagram lives, said once', () => {
     useUi.setState({ saved: 'saved' })
 
     const said = renderToStaticMarkup(<StatusBar />)
 
-    expect(said).toContain('Saved in this browser')
-    expect(said).toMatch(/title="[^"]*(clear|Clear)[^"]*"/)
+    expect(said).not.toContain('Saved in this browser')
+    expect(said).not.toContain('Not saved')
+    expect(said).not.toContain('Saving…')
   })
 })
 

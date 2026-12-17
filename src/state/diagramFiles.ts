@@ -3,8 +3,12 @@ import { bundleText, downloadDiagrams, fileStem } from '../io/importExport.ts'
 import { forgetFile, noteFile } from '../io/files/links.ts'
 import { providerOf } from '../io/files/providers.ts'
 import type { FileProvider, FileRef, Problem, SaveAsOptions } from '../io/files/types.ts'
-import { useDiagrams, linkedFileFor } from './diagrams.ts'
+import type { Model } from '../model/types.ts'
+import { useDiagrams, diagramsKeptWithLive, keptSave, linkedFileFor } from './diagrams.ts'
 import type { DiagramsContext, DiagramsState } from './diagrams.ts'
+import { fileWriteConfirmed, forgetFileWrite, noteFileWrite } from './fileWrites.ts'
+import type { StorageLike } from '../io/storage.ts'
+import { pageStorage } from '../io/storage.ts'
 import { useUi } from './ui.ts'
 
 /*
@@ -80,6 +84,15 @@ function tellProblem(ctx: DiagramsContext, problem: Problem, provider: Pick<File
     useUi.getState().toast('error', `${label} could not be reached. The diagram is still kept in this browser.`)
   }
 
+/** Whether the open diagram's linked file has what is on screen now: the owner link is read from what is kept, the open diagram read live, so an edit the autosave has not kept yet says not. The marks compared are the ones a confirmed write left. */
+export function fileWriteCurrent(openId: string, open: Model, storage: StorageLike = pageStorage()): boolean {
+  const saved = keptSave()
+  const linked = linkedFileFor(saved, openId, storage)
+  if (linked === null) return false
+  const live = { ...saved, diagrams: diagramsKeptWithLive(openId, open) }
+  return fileWriteConfirmed(linked.owner, linkedDiagrams(live, linked.owner), storage)
+}
+
 export function fileActions(ctx: DiagramsContext): Pick<DiagramsState, 'file' | 'saveAs' | 'openRemote' | 'saveRemoteAs' | 'save'> {
   // Whether a linked file is being written now, and whether another Ctrl+S arrived in the meantime.
   let saving = false
@@ -106,6 +119,8 @@ export function fileActions(ctx: DiagramsContext): Pick<DiagramsState, 'file' | 
       const mainId = await ctx.importText(opened.text, opened.ref.name)
       if (mainId === null) return false
       noteFile(mainId, opened.ref, ctx.storage())
+      // What was opened is what the file carries, so the write stands confirmed until a change moves it.
+      noteFileWrite(mainId, linkedDiagrams(keptSave(), mainId), ctx.storage())
       if (ctx.current().id === mainId) useDiagrams.setState({ file: opened.ref })
       return true
     },
@@ -129,6 +144,8 @@ export function fileActions(ctx: DiagramsContext): Pick<DiagramsState, 'file' | 
         return false
       }
       noteFile(id, written.ref, ctx.storage())
+      // The write went out: what the file was told is remembered, so "Saved to" says a write and not a link.
+      noteFileWrite(id, linked, ctx.storage())
       if (ctx.current().id === id) useDiagrams.setState({ file: written.ref })
       useUi.getState().toast('success', `Saved to "${written.ref.name}" on ${provider.label}.`)
       return true
@@ -165,12 +182,15 @@ export function fileActions(ctx: DiagramsContext): Pick<DiagramsState, 'file' | 
           if (!written.ok) {
             if (written.problem === 'gone') {
               forgetFile(linked.owner, ctx.storage())
+              forgetFileWrite(linked.owner, ctx.storage())
               if (ctx.current().id === id) useDiagrams.setState({ file: null })
             }
             tellProblem(ctx, written.problem, provider, 'save', linked.ref)
             return false
           }
           noteFile(linked.owner, written.ref, ctx.storage())
+          // The write went out: what the file was told is remembered, so "Saved to" says a write and not a link.
+          noteFileWrite(linked.owner, ownerLinked, ctx.storage())
           if (ctx.current().id === id) useDiagrams.setState({ file: written.ref })
           if (again) {
             again = false

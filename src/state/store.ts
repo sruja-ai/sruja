@@ -43,6 +43,8 @@ export type DiagramState = {
   history: History
   /** The model as it was before the drag or resize under way, if there is one. */
   gesture: Model | null
+  /** Whether a diagram has been put on the canvas at all. False from the store's birth until `openReady` — the window where an empty canvas means not loaded, not emptied. */
+  putOnScreen: boolean
 
   /**
    * Adds a block and returns its id, so the canvas can select it. With `connectFrom`, a connection from that block comes in the
@@ -160,6 +162,14 @@ export type DiagramState = {
 /** A fresh diagram with only the core pack active. A registry can be given, so tests can supply their own packs. */
 export function createInitialState(registry: Registry = packRegistry): DiagramState {
   // Which packs a diagram runs with follows from the list it carries, so it is worked out afresh every time a model is set.
+  /** What the store holds once a drawing has been put on the canvas — its packs, its findings, nothing pending, and the canvas no longer waiting for one: from here an empty canvas is an emptied drawing, not a page still bringing one in. */
+  const broughtOn = (model: Model, kept: History) => ({
+    ...shown(model),
+    history: kept,
+    gesture: null,
+    putOnScreen: true,
+  })
+
   const shown = (model: Model) => {
     const packs = packsOfModel(model, registry)
     // The rules read the pack made up for the drawing's own block types, beside the packs of the file.
@@ -204,6 +214,7 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     ...shown(emptyModel()),
     history: emptyHistory(),
     gesture: null,
+    putOnScreen: false,
 
     addBlock: (type, at, connectFrom) => {
       const state = useDiagram.getState()
@@ -329,11 +340,13 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     },
     prepare: (model) => listed(model),
     openReady: (model, kept) => {
-      useDiagram.setState({ ...shown(model), history: kept ?? emptyHistory(), gesture: null })
+      useDiagram.setState(broughtOn(model, kept ?? emptyHistory()))
     },
     open: async (model, kept) => {
       await listed(model)
-      useDiagram.setState({ ...shown(model), history: kept ?? emptyHistory(), gesture: null })
+      // The restore's way in, and every other putting of a drawing on a canvas that was waiting for
+      // one: the same initialization `openReady` does, for an empty canvas here means the same thing.
+      useDiagram.setState(broughtOn(model, kept ?? emptyHistory()))
     },
     assume: (model) => {
       useDiagram.setState({ ...shown(model), gesture: null })

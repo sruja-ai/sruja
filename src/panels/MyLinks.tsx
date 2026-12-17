@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
 import { endOwnedShare, endTeamShare, listMyShares, listWatching, unwatchTeam, shareRefusalReason } from '../io/share.ts'
 import { openWatched } from './linkOpen.ts'
 import type { MyShare, Watching } from '../io/share.ts'
+import { useUi } from '../state/ui.ts'
 
 /*
  * The list of shares this person made on any device, once they sign in. Anonymous notes kept only in this browser
@@ -38,23 +40,29 @@ function GoogleG() {
 export function LinkRows({
   rows,
   onOpen,
+  onSettings,
   onStop,
 }: {
   rows: readonly MyShare[]
-  onOpen?: (id: string) => void
+  onOpen?: (one: MyShare) => void
+  onSettings?: (one: MyShare) => void
   onStop?: (one: MyShare) => void
 }) {
   return (
     <ul className="share__list">
       {rows.map((one) => (
         <li key={one.id} className="share__row">
-          <button type="button" className="text-button" onClick={() => onOpen?.(one.id)}>
+          <button type="button" className="text-button" onClick={() => onOpen?.(one)}>
             {one.title || one.id}
           </button>
           <span className={one.mode === 'team' ? 'share__badge share__badge--team' : 'share__badge share__badge--anyone'}>
             {one.mode === 'team' ? 'team' : 'anyone'}
           </span>
-          <span className="share__row-until">until {one.expiresAt.slice(0, 10)}</span>
+          {/* The date is the service's to give: none said, none shown, and no date of the page's own invention. */}
+          {typeof one.expiresAt === 'string' && one.expiresAt !== '' && <span className="share__row-until">until {one.expiresAt.slice(0, 10)}</span>}
+          <button type="button" className="text-button" onClick={() => onSettings?.(one)}>
+            Link settings
+          </button>
           <button type="button" className="text-button" onClick={() => onStop?.(one)}>
             Stop
           </button>
@@ -120,7 +128,25 @@ export function WatchingList({ rows, said, onOpen, onStop }: { rows: readonly Wa
   )
 }
 
-export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
+/** The branded sign-in, for the sheet whose choice needs it: My links, and the team choice of Share. */
+export function SignInWithGoogle({ then }: { then?: () => void } = {}): ReactNode {
+  return (
+    <button
+      type="button"
+      className="share__google"
+      data-testid="sign-in"
+      onClick={async () => {
+        await firebaseAuth().signInWithGoogle()
+        then?.()
+      }}
+    >
+      <GoogleG />
+      Sign in with Google
+    </button>
+  )
+}
+
+export function MyLinks({ onOpen }: { onOpen?: (one: MyShare) => void }) {
   const [who, setWho] = useState<SignedIn | null>(() => firebaseAuth().current())
   const [rows, setRows] = useState<MyShare[]>([])
   // The team links this person watches, with why the list said nothing, where it said nothing.
@@ -256,7 +282,7 @@ export function MyLinks({ onOpen }: { onOpen?: (id: string) => void }) {
       {rows.length === 0 ? (
         <p className="share__note">No links yet.</p>
       ) : (
-        <LinkRows rows={rows} onOpen={onOpen} onStop={(one) => void stop(one)} />
+        <LinkRows rows={rows} onOpen={onOpen} onSettings={(one) => useUi.getState().setLinkSettings({ id: one.id, mode: one.mode, title: one.title || one.id, expiresAt: one.expiresAt })} onStop={(one) => void stop(one)} />
       )}
       {/* The links this person watches. Opening one is the last thing the sheet does: the copy that opens remembers
          how far it had come, which is what takes the dot away. */}

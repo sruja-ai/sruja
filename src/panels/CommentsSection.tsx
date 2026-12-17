@@ -4,7 +4,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { questionsAbout, questionKey, runRules } from '../rules/engine.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
-import { TextAreaField, TextField } from './fields.tsx'
+import { FoldingSection, TextAreaField, TextField } from './fields.tsx'
 import { IconButton } from './IconButton.tsx'
 
 /**
@@ -48,8 +48,8 @@ export function CommentsSection({ target, about }: { target: string; about?: str
   }
 
   return (
-    <section className="comments" aria-label="Comments">
-      <h3 className="comments__heading">Comments</h3>
+    <FoldingSection title="Comments" count={comments.length} defaultOpen={comments.length > 0}>
+      <section className="comments" aria-label="Comments">
       {comments.length > 0 && (
         <ul className="comments__list">
           {comments.map((comment) => (
@@ -103,5 +103,6 @@ export function CommentsSection({ target, about }: { target: string; about?: str
         </button>
       </div>
     </section>
+    </FoldingSection>
   )
 }

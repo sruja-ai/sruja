@@ -2,15 +2,15 @@ import { Bell, BellRing, History } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { Landing } from '../io/compare.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
-import { fetchTeamHead, fetchTeamVersions, listWatching, unwatchTeam, watchTeam, shareRefusalReason } from '../io/share.ts'
-import type { TeamHead, TeamVersionInfo } from '../io/share.ts'
+import { fetchTeamVersions, listWatching, unwatchTeam, watchTeam, shareRefusalReason } from '../io/share.ts'
+import type { TeamVersionInfo } from '../io/share.ts'
+import { useTeamHead } from '../state/teamHead.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { originOf } from '../state/teamLinks.ts'
 import type { Origin } from '../state/teamLinks.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 import { openVersionAt } from './linkOpen.ts'
-import { headCheckDue } from './versionCheck.ts'
 
 /*
  * The strip a copy of a team link stands under, and the list of the link's versions. A copy remembers the link it was
@@ -30,7 +30,7 @@ const lines = (summary: string): string[] => summary.split('\n').filter((line) =
 
 export type VersionBarProps = {
   /** How far the link has come, as the last ask of its head said. Null where it has not been asked yet. */
-  head: TeamHead | null
+  head: ReturnType<typeof useTeamHead.getState>['head']
   /** The team link this diagram was opened from, or null where it came from none. */
   origin: Origin | null
   /** Whether this person is watching the link. */
@@ -139,32 +139,29 @@ export function VersionBarFor() {
   // The Share sheet moves a copy's origin where it publishes from it; its going and coming is heard only so that the
   // read below happens again, and the bar is not left saying a newer version the sheet has just caught up with.
   const sharing = useUi((state) => state.sharing)
+  const publishing = useUi((state) => state.publishing)
+  const settingsFor = useUi((state) => state.linkSettings)
   // The link this copy came from, read where it is kept each time this draws, so what it says is never a step behind.
   const origin = originOf(openId)
-  const [head, setHead] = useState<TeamHead | null>(null)
+  // How far the link has come, asked once a minute for the whole page and shared with the line under the name.
+  const head = useTeamHead((state) => state.head)
   const [versions, setVersions] = useState<TeamVersionInfo[] | null>(null)
   const [watching, setWatching] = useState(false)
-  // When the head was last asked, so the asks stay at most one to a minute.
-  const lastCheck = useRef<number | null>(null)
   // The link whose watching was last asked, so the ask is made once for each link the bar stands under.
   const askedWatching = useRef<string | null>(null)
 
   useEffect(() => {
-    const check = async () => {
+    const check = () => {
       const fresh = originOf(openId)
-      if (fresh === null || !headCheckDue(lastCheck.current, Date.now())) return
-      // Where nobody is signed in, an ask would wake Firebase for nothing: the head wants a token.
-      if (firebaseAuth().current() === null) return
-      lastCheck.current = Date.now()
-      const token = await firebaseAuth().idToken()
-      if (!token) return
-      const head = await fetchTeamHead(fresh.share, token)
-      // A link that says nothing any more (it may have run out) is taken as no news, not as an old one held on to.
-      setHead(head.ok ? head.value : null)
+      if (fresh === null) {
+        useTeamHead.getState().clear()
+        return
+      }
+      void useTeamHead.getState().ask(openId, fresh.share)
     }
-    void check()
+    check()
     const onWake = () => {
-      if (document.visibilityState === 'visible') void check()
+      if (document.visibilityState === 'visible') check()
     }
     document.addEventListener('visibilitychange', onWake)
     window.addEventListener('focus', onWake)
@@ -172,7 +169,7 @@ export function VersionBarFor() {
       document.removeEventListener('visibilitychange', onWake)
       window.removeEventListener('focus', onWake)
     }
-  }, [openId, sharing])
+  }, [openId, sharing, publishing, settingsFor])
 
   // Whether this person watches the link is asked once for each link the bar stands under, so the Watch starts
   // where they left it. Where nobody is signed in, the ask waits: it, too, would wake Firebase for nothing — and

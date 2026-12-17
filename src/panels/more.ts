@@ -1,6 +1,5 @@
 import type { Watching } from '../io/share.ts'
 import { useDiagrams } from '../state/diagrams.ts'
-import { useDiagram } from '../state/store.ts'
 import type { Theme } from '../state/ui.ts'
 import { useUi } from '../state/ui.ts'
 
@@ -10,7 +9,6 @@ import { useUi } from '../state/ui.ts'
  */
 
 export type MoreAction =
-  | 'examples'
   | 'challenges'
   | 'compare'
   | 'compare-deployed'
@@ -19,11 +17,9 @@ export type MoreAction =
   | 'custom-blocks'
   | 'policy'
   | 'download'
+  | 'save-drive'
   | 'export'
-  | 'share'
-  | 'select-all'
   | 'help'
-  | 'review-stats'
   | 'toggle-bands'
   | 'toggle-blocks-panel'
   | 'toggle-review-panel'
@@ -49,8 +45,8 @@ export type MoreSection = {
   items: readonly MoreItem[]
   /** The rows are one choice among several, to be marked, and not things done one at a time. */
   choices?: boolean
-  /** The rows not everyone needs: the sheet starts with them put away, under their heading. */
-  advanced?: boolean
+  /** The heading folds its rows, so the menu stays short until they are wanted. */
+  fold?: boolean
 }
 
 /** What the rows depend on, so they can be worked out without drawing anything. */
@@ -62,12 +58,10 @@ export type MoreView = {
   panelOpen: boolean
   theme: Theme
   miniMapShown: boolean
-  /** Whether this page has a share service to make a link through. */
-  canShare: boolean
   /** The file the open diagram is linked to, if any, with its provider's label. */
   file: { name: string; label: string } | null
-  /** How many watched links have something not seen yet: what the row that opens My links says. */
-  unseen: number
+  /** Whether Google Drive (or another place to keep files) is set up on this page. */
+  hasDriveProvider?: boolean
 }
 
 export const CMD = 'Ctrl/Cmd'
@@ -97,49 +91,46 @@ export function moreItems(view: MoreView): MoreSection[] {
     ? { label: 'Save', action: 'download', shortcut: `${CMD}+S`, hint: `To "${view.file.name}" on ${view.file.label}` }
     : { label: 'Download', action: 'download', shortcut: `${CMD}+S`, hint: 'The diagram as a file' }
 
+  // Four short headings, easier to scan than a fold to open. Starting and opening are the Library's,
+  // documentation is the status line's, Share is the top bar's, and what is chosen everything on the
+  // canvas is the canvas menu's and Ctrl/Cmd+A's: none of them are said twice here.
   return [
     {
+      title: 'File',
       items: [
-        { label: 'Examples', action: 'examples' },
-        { label: 'Describe a system', action: 'describe', hint: 'A starter drawing from an outline or a Mermaid flowchart' },
         saveItem,
+        // Where a place to keep files is set up: the sheet asks which folder, and links the diagram to what it made.
+        ...(view.hasDriveProvider ? [{ label: 'Save to Google Drive…', action: 'save-drive' as const }] : []),
         { label: 'Export', action: 'export', hint: 'A picture, or Mermaid text' },
-        // Only where a link can be made: a page without a share service has nothing to offer. Where watched links
-        // have something unseen, the row says how many, so My links is opened for a reason.
-        ...(view.canShare ? [{ label: 'Share', action: 'share' as const, hint: 'A link for anyone, or for your team', ...(view.unseen > 0 ? { count: view.unseen } : {}) }] : []),
+      ],
+    },
+    {
+      title: 'Tools',
+      items: [
+        { label: 'Describe a system', action: 'describe', hint: 'A starter drawing from an outline or a Mermaid flowchart' },
         { label: 'Tidy diagram', action: 'tidy', hint: 'Lay it out left to right, along its connections' },
-        { label: 'Select everything', action: 'select-all', shortcut: `${CMD}+A` },
+        { label: 'Compare designs', action: 'compare', hint: 'What a change settles, keeps and adds' },
+        { label: 'Compare with what is deployed…', action: 'compare-deployed', hint: 'Check docker-compose, Kubernetes or Terraform against this diagram' },
+        { label: 'Check against a policy', action: 'policy', hint: 'Questions from a policy, and what it does not reach' },
+        { label: 'Custom blocks', action: 'custom-blocks', hint: 'Block types this drawing defines' },
+      ],
+    },
+    {
+      title: 'Learn',
+      items: [
+        { label: 'Challenges', action: 'challenges', hint: 'Fix a small design until every goal is met' },
         { label: 'Keyboard shortcuts', action: 'help', shortcut: '?' },
       ],
     },
     {
-      // The four that a first visit has no call for: still offered, but not in the way.
-      title: 'Advanced',
-      advanced: true,
-      items: [
-        { label: 'Compare designs', action: 'compare', hint: 'What a change settles, keeps and adds' },
-        { label: 'Compare with what is deployed…', action: 'compare-deployed', hint: 'Check docker-compose, Kubernetes or Terraform against this diagram' },
-        { label: 'Custom blocks', action: 'custom-blocks', hint: 'Block types this drawing defines' },
-        { label: 'Check against a policy', action: 'policy', hint: 'Questions from a policy, and what it does not reach' },
-        { label: 'Challenges', action: 'challenges', hint: 'Fix a small design until every goal is met' },
-        { label: 'Review stats', action: 'review-stats', hint: 'What the review asked here, counted — and sent nowhere' },
-      ],
-    },
-    {
-      title: 'Theme',
+      title: 'View',
+      // One row that opens its four choices where it stands, so the menu is short.
+      fold: true,
       choices: true,
       items: THEMES.map((theme) => ({ label: theme.label, action: `theme:${theme.value}`, hint: theme.hint, chosen: theme.value === view.theme })),
     },
-    { title: 'Show and hide', items: showing },
+    { items: showing },
   ]
-}
-
-/**
- * What the list of diagrams says about where they are kept. A link is named only where one can be made: on a page with
- * no share service, naming one would lead to nothing.
- */
-export function whereKept(canShare: boolean): string {
-  return canShare ? 'Kept in this browser only. Save one as a file, or share a link, to keep it somewhere else.' : 'Kept in this browser only. Save one as a file to keep it somewhere else.'
 }
 
 /**
@@ -148,16 +139,8 @@ export function whereKept(canShare: boolean): string {
  */
 export function carryOut(action: MoreAction): void {
   const ui = useUi.getState()
-  if (action === 'examples') {
-    ui.setMorePage('examples')
-    return
-  }
   if (action === 'challenges') {
     ui.setMorePage('challenges')
-    return
-  }
-  if (action === 'review-stats') {
-    ui.setMorePage('stats')
     return
   }
   if (action === 'compare') {
@@ -217,11 +200,7 @@ export function carryOut(action: MoreAction): void {
 
   ui.setMorePage(null)
   if (action === 'download') void useDiagrams.getState().save()
-  // Everything on the canvas, chosen at once: a way to it for someone without the keyboard. The tab stays as it is.
-  else if (action === 'select-all') {
-    const { nodes, edges } = useDiagram.getState().model
-    ui.select({ nodes: nodes.map((node) => node.id), edges: edges.map((edge) => edge.id) }, { keepTab: true })
-  } else if (action === 'export') ui.setExporting(true)
-  // The sheet says itself whether a link can be made, and what became of making one.
-  else ui.setSharing(true)
+  // The Drive sheet asks which folder, then links what it made to this diagram.
+  else if (action === 'save-drive') ui.setDriveSaving(true)
+  else if (action === 'export') ui.setExporting(true)
 }

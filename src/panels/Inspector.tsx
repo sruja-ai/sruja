@@ -29,7 +29,8 @@ import { isStandIn } from '../model/standIn.ts'
 import { appearsIn } from '../io/systemSearch.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
-import { FormSection, PropertyField, TextAreaField, TextField } from './fields.tsx'
+import { FoldingSection, FormSection, PropertyField, TextAreaField, TextField } from './fields.tsx'
+import { OpenQuestions } from './OpenQuestions.tsx'
 import { CommentsSection } from './CommentsSection.tsx'
 import type { FieldState } from './fields.tsx'
 import { ChallengePanel } from './ChallengePanel.tsx'
@@ -37,6 +38,7 @@ import { useChallengeProgress } from './challengeProgress.ts'
 import { Findings } from './Findings.tsx'
 import { FlowsPanel } from './FlowsPanel.tsx'
 import { LayersPanel } from './LayersPanel.tsx'
+import { PacksPanel } from './PacksPanel.tsx'
 import { IconButton } from './IconButton.tsx'
 import { selectionTitle } from './selection.ts'
 import { commonValue, isSet, sharedFields } from './shared.ts'
@@ -53,10 +55,11 @@ export function Inspector({ insideMenuShown = false }: { insideMenuShown?: boole
   // A Challenge tab that is not drawn cannot be the one the panel is labelled by or shows as open: the review stands in for it.
   const shown = tab === 'challenge' && !progress ? 'review' : tab
 
-  const rest: { id: 'challenge' | 'properties' | 'review' | 'layers' | 'flows'; label: string; badge?: number }[] = [
-    { id: 'properties', label: 'Properties' },
+  // The review stands first: it is the app's reason to exist. The layers live in the diagram's own
+  // page, with nothing selected, where they belong to the drawing rather than to a thing on it.
+  const rest: { id: 'challenge' | 'properties' | 'review' | 'flows'; label: string; badge?: number }[] = [
     { id: 'review', label: 'Review', badge: openQuestions },
-    { id: 'layers', label: 'Layers' },
+    { id: 'properties', label: 'Properties' },
     { id: 'flows', label: 'Flows' },
   ]
   const tabs = progress ? [{ id: 'challenge' as const, label: 'Challenge', badge: progress.states.filter((state) => !state.met).length }, ...rest] : rest
@@ -101,8 +104,6 @@ export function Inspector({ insideMenuShown = false }: { insideMenuShown?: boole
           <ChallengePanel />
         ) : shown === 'review' ? (
           <Findings />
-        ) : shown === 'layers' ? (
-          <LayersPanel />
         ) : shown === 'flows' ? (
           <FlowsPanel />
         ) : (
@@ -125,17 +126,30 @@ function Properties({ insideMenuShown = false }: { insideMenuShown?: boolean } =
   }
   if (onlyLink && edges.length === 1 && nodes.length === 0) return <LinkForm key={onlyLink} id={onlyLink} />
   if (nodes.length + edges.length > 1) return <SharedForm nodes={nodes} edges={edges} />
+  return <DiagramPage />
+}
+
+/**
+ * The diagram's own page, with nothing selected: its name, the packs it runs with, its layers, who
+ * checked it, and the level it is drawn at. The layers fold away where there are none, and both the
+ * blocks panel's foot and the review's head are links here, at the packs.
+ */
+function DiagramPage() {
+  const name = useDiagrams((state) => state.name)
+  const hasLayers = useDiagram((state) => (state.model.layers?.length ?? 0) > 0)
+
   return (
     <div className="empty-state">
-      <span className="empty-state__icon">
-        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-          <rect x="2.75" y="2.75" width="12.5" height="12.5" rx="3" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 2.5" />
-        </svg>
-      </span>
-      <h2 className="empty-state__title">Nothing selected</h2>
-      <p className="empty-state__text">Select a block or a connection on the canvas to see and change its properties. Double-click a block, or press Enter, to rename it.</p>
-      <LevelForm />
+      <p className="empty-state__line">Nothing selected. Select a block or a connection to see and change its properties.</p>
+      <TextField label="Name" value={name} onChange={(name) => void useDiagrams.getState().rename(name)} />
+      <FormSection title="Packs">
+        <PacksPanel />
+      </FormSection>
+      <FoldingSection title="Layers" defaultOpen={hasLayers}>
+        <LayersPanel />
+      </FoldingSection>
       <CheckedForm />
+      <LevelForm />
     </div>
   )
 }
@@ -324,6 +338,7 @@ function BlockForm({ id, insideMenuShown = false }: { id: string; insideMenuShow
       )}
 
       <TextField label="Name" value={node.name} onChange={(name) => updateBlock(id, { name })} />
+      <OpenQuestions targetId={id} />
       <TextAreaField
         label="Notes"
         value={node.notes ?? ''}
@@ -481,6 +496,7 @@ function LinkForm({ id }: { id: string }) {
         </div>
       </header>
 
+      <OpenQuestions targetId={id} />
       <FormSection title="Joins">
         <div className="link-ends">
           <label className="field">
@@ -581,7 +597,7 @@ function AboutSection({ id, about }: { id: string; about: BlockAbout | undefined
   const { updateBlock } = useDiagram.getState()
 
   return (
-    <FormSection title="About">
+    <FoldingSection title="About" defaultOpen={about !== undefined && Object.values(about).some((one) => one !== '')}>
       {ABOUT_FIELDS.map((field) => {
         const value = about?.[field.key] ?? ''
         const href = field.kind === 'url' ? safeHref(value) : null
@@ -608,7 +624,7 @@ function AboutSection({ id, about }: { id: string; about: BlockAbout | undefined
           </div>
         )
       })}
-    </FormSection>
+    </FoldingSection>
   )
 }
 

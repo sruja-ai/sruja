@@ -245,6 +245,17 @@
     display: none;
   }
 
+  /* So that the name can be cut short: without this its column asks for the whole of it. */
+  .topbar--viewing .topbar__named {
+    min-width: 0;
+  }
+
+  /* The bar is one row here, and the name shares it with the buttons: the quiet line under the name
+     stands in no row of its own, so it goes. The link to here is the canvas menu's and the Library's. */
+  .topbar--viewing .topbar__line-row {
+    display: none;
+  }
+
   /* So that the name can be cut short: without this its anchor asks for the whole of it. */
   .topbar--viewing .topbar__brand .popover-anchor {
     min-width: 0;
@@ -338,14 +349,14 @@
   /* A row of a sheet is a line of words with a little around it. */
   .more__row,
   .more__back,
-  .diagrams__row,
-  .diagrams__open,
+  .library__row,
+  .library__open,
   .palette__item {
     min-height: var(--space-44);
   }
 
   /* There is no pointer resting on a row, so its buttons are on show all the time. */
-  .diagrams__row > .icon-button {
+  .library__row > .icon-button {
     opacity: 1;
   }
 

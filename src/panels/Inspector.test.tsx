@@ -27,6 +27,7 @@ function fakeStorage(): TestStorage {
 
 let storage: TestStorage
 import { Inspector } from './Inspector.tsx'
+import type { Finding } from '../rules/types.ts'
 
 /**
  * With nothing selected, the inspector is where the level the diagram is drawn at is set (spec 12):
@@ -152,7 +153,7 @@ describe('the form of what is selected', () => {
 
     const said = renderToStaticMarkup(<Inspector />)
 
-    expect(said.match(/aria-label="Comments"/g) ?? []).toHaveLength(1)
+    expect(said.match(/>Comments<\/button>/g) ?? []).toHaveLength(1)
   })
 
   // The settings of the block's kind are what a question points at: following a single-instance
@@ -242,6 +243,111 @@ describe('the form of what is selected', () => {
     const html = renderToStaticMarkup(<Inspector />)
     expect(html).toContain('Checked by Asha, 3 Dec')
     expect(html).toContain('Mark as checked')
+  })
+})
+
+/** One question as the rules ask it, of the block given. */
+const asked = (targetId: string, over: Partial<Finding> = {}): Finding => ({
+  ruleId: 'single-instance',
+  packId: 'core',
+  severity: 'high',
+  targetId,
+  question: 'What happens when this instance dies?',
+  why: 'With one instance, a deploy takes the service out entirely.',
+  suggestion: 'Run at least two instances.',
+  ...over,
+})
+
+describe('the questions a selected thing is asked', () => {
+  beforeEach(() => {
+    useDiagram.setState(createInitialState(), true)
+    useDiagram.setState({ model: drawing() })
+    useUi.setState({ panelOpen: true, tab: 'properties', selected: { nodes: ['svc1'], edges: [] }, toasts: [] })
+  })
+
+  it('opens a block\u2019s properties with its open questions, before the settings', () => {
+    useDiagram.setState({ findings: [asked('svc1'), asked('db1', { ruleId: 'no-replica', question: 'What happens if the primary goes down?' })] })
+
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toContain('Open questions')
+    expect(said).toContain('What happens when this instance dies?')
+    expect(said).toContain('Run at least two instances.')
+    // Only the questions of the block on screen: the database's are the review's to hold.
+    expect(said).not.toContain('What happens if the primary goes down?')
+    // The questions stand between the name and the rest.
+    expect(said.indexOf('questions__item')).toBeLessThan(said.indexOf('Notes'))
+  })
+
+  it('says each question with its weight, and puts it aside from the x with a way back', () => {
+    useDiagram.setState({ findings: [asked('svc1')] })
+
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toContain('High')
+    expect(said).toMatch(/aria-label="Put this question aside"/)
+    // The press dismisses through the one store action, with the undo beside it — done in a page, which
+    // a server that draws one once has none of, so the wiring is read from the source.
+    const [questions] = Object.values(import.meta.glob<string>('./OpenQuestions.tsx', { eager: true, query: '?raw', import: 'default' }))
+    expect(questions).toMatch(/setDismissed\(\[findingKey\(finding\)\], true\)/)
+    expect(questions).toMatch(/action: \{ label: 'Undo', run:/)
+  })
+
+  it('says nothing of questions where the review asks none of the block', () => {
+    useDiagram.setState({ findings: [asked('db1')] })
+
+    expect(renderToStaticMarkup(<Inspector />)).not.toContain('Open questions')
+  })
+
+  it('asks a connection its questions in the same place', () => {
+    useUi.setState({ selected: { nodes: [], edges: ['svc1->db1'] } })
+    useDiagram.setState({ findings: [asked('svc1->db1', { question: 'What happens when the downstream hangs?' })] })
+
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toContain('Open questions')
+    expect(said).toContain('What happens when the downstream hangs?')
+  })
+
+  it('points to the review for the answer, with the questions named', () => {
+    useDiagram.setState({ findings: [asked('svc1')] })
+
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toContain('questions__more')
+    expect(said).toMatch(/Answer them in the review/)
+  })
+})
+
+describe('the sections of a block\u2019s properties that fold', () => {
+  beforeEach(() => {
+    useDiagram.setState(createInitialState(), true)
+    useDiagram.setState({ model: drawing() })
+    useUi.setState({ panelOpen: true, tab: 'properties', selected: { nodes: ['svc1'], edges: [] }, toasts: [] })
+  })
+
+  it('fold About and Comments, and stand open where they hold something', () => {
+    const withAbout = drawing()
+    withAbout.nodes[0]!.about = { owner: 'Payments team' }
+    useDiagram.setState({ model: withAbout })
+
+    const said = renderToStaticMarkup(<Inspector />)
+
+    // A section that holds something stands open: its header says so, and its fields are there.
+    expect(said).toMatch(/aria-expanded="true"[\s\S]{0,600}>About</)
+    // An empty one starts put away. The block's inside has its own section now, which does not fold
+    // away: its word of nothing is the way in, so it is always on the page.
+    expect(said).toMatch(/aria-expanded="false"[\s\S]{0,600}>Comments</)
+  })
+
+  it('says on the Comments header how many there are, and opens when there are any', () => {
+    useDiagram.getState().addComment('svc1', 'Asha', 'Do we need a read replica before launch?')
+    useDiagram.getState().addComment('svc1', 'Dev', 'The vendor guarantees failover, so no.')
+
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toMatch(/aria-expanded="true"[\s\S]{0,600}>Comments</)
+    expect(said).toMatch(/questions__count[^>]*>2</)
   })
 })
 

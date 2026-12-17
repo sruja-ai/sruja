@@ -55,7 +55,7 @@ let tab: StorageLike = fakeStorage()
 beforeEach(() => {
   // A stand-in put on the store by an earlier test must not carry over.
   vi.restoreAllMocks()
-  useDiagram.setState({ model: emptyModel(), findings: [], history: { past: [], future: [] } })
+  useDiagram.setState({ model: emptyModel(), findings: [], history: { past: [], future: [] }, putOnScreen: false })
   useUi.setState({ toasts: [] })
   useDiagrams.setState(createDiagramsState(), true)
   useDiagramStorage(storage)

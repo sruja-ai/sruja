@@ -249,6 +249,20 @@ export function Palette() {
           )}
         </Fragment>
       )}
+      <footer className="palette__packs">
+        Packs: {packs.map((pack) => pack.name).join(', ')} ·{' '}
+        <button
+          type="button"
+          className="link-button"
+          onClick={() => {
+            const ui = useUi.getState()
+            ui.select({ nodes: [], edges: [] })
+            ui.setTab('properties')
+          }}
+        >
+          change
+        </button>
+      </footer>
     </aside>
   )
 }

@@ -117,4 +117,17 @@ describe('the tips of a first visit', () => {
     expect(html).not.toContain('Type anywhere on the canvas')
     expect(html).toMatch(/Add a block Press the pencil on the bar/)
   })
+
+  // The chosen start is an answer to the tips: they go away for good, and the drawing area takes the
+  // keys. Both happen in a page, which a server that draws one once has none of, so where the focus
+  // lands is read from the source.
+  it('are put away for good by the blank canvas too, and the drawing area takes the focus', async () => {
+    await startANewSystem()
+
+    expect(putTipsAway).toHaveBeenCalledOnce()
+    expect(useUi.getState().tips).toBe(false)
+
+    const [tips] = Object.values(import.meta.glob<string>('./tips.ts', { eager: true, query: '?raw', import: 'default' }))
+    expect(tips).toMatch(/app__canvas/)
+  })
 })
