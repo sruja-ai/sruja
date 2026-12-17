@@ -1,0 +1,64 @@
+import { structuralSnapshot } from '../io/reviewDelta.ts'
+import * as decisions from '../model/decisions.ts'
+import type { BlockAbout, DecisionInput } from '../model/types.ts'
+import { withReadinessProfile } from '../packs/core/readiness.ts'
+import * as ops from '../model/ops.ts'
+import type { DiagramCore } from './store.ts'
+
+/*
+ * The review's own controls (roadmaps #165–#173): marking a drawing as checked and the baseline that
+ * goes with it, the optional-rule switches, the decisions kept beside what they are about, and the
+ * diagram's About defaults. Each is one lasting change through the core, like every slice's.
+ */
+
+export type ReviewSlice = {
+  /** Sets one of the diagram's About defaults (roadmap #166). A field emptied is taken away. */
+  setDiagramAbout: (patch: Partial<BlockAbout>) => void
+  /** Marks the open diagram as checked by `by` today (or at `at`). */
+  markChecked: (by: string, at?: string) => void
+  /** Turns an optional rule (off by default) on or off for this diagram. */
+  setRuleEnabled: (ruleId: string, on: boolean) => void
+  /** Switches the Production readiness profile (roadmap #165): its three questions together, one undo step. */
+  setReadinessProfile: (on: boolean) => void
+  /** Records a decision beside a block, connection or the drawing itself (roadmap #172). */
+  addDecision: (target: string, input: DecisionInput) => void
+  /** Supersedes a decision with a new one; the old words stand. */
+  supersedeDecision: (oldId: string, input: DecisionInput) => void
+}
+
+export function createReviewSlice(core: DiagramCore): ReviewSlice {
+  const change = core.change
+  return {
+    setDiagramAbout: (patch) => change((model) => ops.setDiagramAbout(model, patch)),
+    markChecked: (by, at = new Date().toISOString().slice(0, 10)) =>
+      change((model) => {
+        const who = by.trim()
+        if (who === '') return model
+        // The baseline is what the drawing means as it is reviewed (roadmap #173): changes after this are said against it.
+        return { ...model, checked: { by: who, at }, reviewBaseline: { at, by: who, snapshot: structuralSnapshot(model) } }
+      }),
+    setRuleEnabled: (ruleId, on) =>
+      change((model) => {
+        const current = new Set(model.enabledRules ?? [])
+        if (on) current.add(ruleId)
+        else current.delete(ruleId)
+        const nextList = [...current]
+        if (nextList.length === 0) {
+          const { enabledRules: _gone, ...rest } = model
+          return rest
+        }
+        return { ...model, enabledRules: nextList }
+      }),
+    setReadinessProfile: (on) =>
+      change((model) => {
+        const nextList = withReadinessProfile(model.enabledRules, on)
+        if (nextList.length === 0) {
+          const { enabledRules: _gone, ...rest } = model
+          return rest
+        }
+        return { ...model, enabledRules: nextList }
+      }),
+    addDecision: (target, input) => change((model) => decisions.addDecision(model, target, input)),
+    supersedeDecision: (oldId, input) => change((model) => decisions.supersedeDecision(model, oldId, input)),
+  }
+}

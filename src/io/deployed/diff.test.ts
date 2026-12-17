@@ -272,7 +272,7 @@ services:
   })
 
   it('the sheet offers the renames, the ambiguous pairs, the put-aside section and the scope of the import', () => {
-    const [source] = Object.values(import.meta.glob<string>('./../../panels/CompareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
+    const [source] = Object.values(import.meta.glob<string>('./../../panels/CompareDeployed.tsx', { eager: true, query: '?raw', import: 'default' }))
     const said = source ?? ''
 
     expect(said).toContain('deployedRecordOf')

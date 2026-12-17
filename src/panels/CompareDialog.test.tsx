@@ -9,7 +9,8 @@ import { edge, model, node } from '../testing/fixtures.ts'
 // The sheet is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
-import { CompareDialog, ComparisonResult } from './CompareDialog.tsx'
+import { CompareDialog } from './CompareDialog.tsx'
+import { ComparisonResult } from './ComparisonResult.tsx'
 
 /** A design and a proposed one: two replicas, and a service sized for 1,200 requests a second. */
 const mine = () =>
@@ -67,14 +68,15 @@ describe('the comparison of two designs', () => {
   // read from the source, as the review's cards are. The sheet itself is the one that scrolls, so the picker that a
   // long list fills is held to a height of its own in the style sheet.
   it('brings the result into view when a design is picked, and keeps the picker to a height of its own', () => {
+    const [result] = Object.values(import.meta.glob<string>('./ComparisonResult.tsx', { eager: true, query: '?raw', import: 'default' }))
     const [dialog] = Object.values(import.meta.glob<string>('./CompareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
     const [sheet] = Object.values(import.meta.glob<string>('./sheets.css', { eager: true, query: '?raw', import: 'default' }))
 
     // The result is drawn below the list, out of view once the list fills the sheet: a pick brings it into view...
-    expect(dialog).toMatch(/scrollIntoView\(\{ block: 'nearest' \}\)/)
+    expect(result).toMatch(/scrollIntoView\(\{ block: 'nearest' \}\)/)
     // ...and the focus stays where it was, in the list: whoever picked with the keys keeps their place in it.
-    expect(dialog).not.toMatch(/querySelector<HTMLElement>\('\.compare__group-title'\)\?\.focus\(\)/)
-    expect(dialog).not.toContain('tabIndex={-1}')
+    expect(result).not.toMatch(/querySelector<HTMLElement>\('\.compare__group-title'\)\?\.focus\(\)/)
+    expect(result).not.toContain('tabIndex={-1}')
     // Each pick of its own is brought into view, not only the first.
     expect(dialog).toMatch(/key=\{picked\.id\}/)
     // The list of diagrams scrolls on its own, so a long one does not push the result out of the sheet.
@@ -85,7 +87,7 @@ describe('the comparison of two designs', () => {
   // opened, which a page drawn once cannot show. So the asking is read from the source: the result
   // reads the other design's packs after the packs of the build are in, and says the comparison again.
   it('asks for the packs of the build before it says what the other design runs', () => {
-    const [dialog] = Object.values(import.meta.glob<string>('./CompareDialog.tsx', { eager: true, query: '?raw', import: 'default' }))
+    const [dialog] = Object.values(import.meta.glob<string>('./ComparisonResult.tsx', { eager: true, query: '?raw', import: 'default' }))
 
     expect(dialog).toMatch(/otherPacksOf\(other\)/)
     expect(dialog).toMatch(/setOtherPacks\(read\)/)

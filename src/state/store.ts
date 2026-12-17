@@ -1,6 +1,5 @@
 import { create } from 'zustand'
-import type { BlockAbout, Model, Props } from '../model/types.ts'
-import type { DecisionInput } from '../model/decisions.ts'
+import type { Model, Props } from '../model/types.ts'
 import type { DiagramLevel } from '../model/levels.ts'
 import { emptyModel, idPrefix, nextId } from '../model/defaults.ts'
 import * as ops from '../model/ops.ts'
@@ -21,9 +20,6 @@ import { questionKey, mergeFindings, runRules } from '../rules/engine.ts'
 import { findingKey } from '../rules/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { besidesCore, packRegistry, packsOfModel } from '../packs/registry.ts'
-import { withReadinessProfile } from '../packs/core/readiness.ts'
-import * as decisions from '../model/decisions.ts'
-import { structuralSnapshot } from '../io/reviewDelta.ts'
 import type { Registry } from '../packs/registry.ts'
 import { emptyHistory, record, sameDiagram } from './history.ts'
 import { useUi } from './ui.ts'
@@ -37,6 +33,8 @@ import type { GesturesSlice } from './storeGestures.ts'
 import { createHistorySlice } from './storeHistory.ts'
 import type { HistorySlice } from './storeHistory.ts'
 import { createLayersSlice } from './storeLayers.ts'
+import { createReviewSlice } from './storeReview.ts'
+import type { ReviewSlice } from './storeReview.ts'
 import type { LayersSlice } from './storeLayers.ts'
 
 /** Why a pack could not be switched on, in a sentence. */
@@ -52,7 +50,8 @@ export type DiagramState = ClipboardSlice &
   FlowsSlice &
   GesturesSlice &
   HistorySlice &
-  LayersSlice & {
+  LayersSlice &
+  ReviewSlice & {
     /** The diagram, as plain JSON. */
     model: Model
     /** The packs whose blocks, properties and rules are active: core, then those the model lists and that can be used. */
@@ -83,18 +82,6 @@ export type DiagramState = ClipboardSlice &
     setDismissalNote: (key: string, note: string) => void
     /** The level the diagram is drawn at, from C4 (spec 12). None of them: it is taken away. */
     setLevel: (level: DiagramLevel | undefined) => void
-    /** Sets one of the diagram's About defaults (roadmap #166). A field emptied is taken away. */
-    setDiagramAbout: (patch: Partial<BlockAbout>) => void
-    /** Marks the open diagram as checked by `by` today (or at `at`). */
-    markChecked: (by: string, at?: string) => void
-    /** Turns an optional rule (off by default) on or off for this diagram. */
-    setRuleEnabled: (ruleId: string, on: boolean) => void
-    /** Switches the Production readiness profile (roadmap #165): its three questions together, one undo step. */
-    setReadinessProfile: (on: boolean) => void
-    /** Records a decision beside a block, connection or the drawing itself (roadmap #172). */
-    addDecision: (target: string, input: DecisionInput) => void
-    /** Supersedes a decision with a new one; the old words stand. */
-    supersedeDecision: (oldId: string, input: DecisionInput) => void
     addComment: (target: string, author: string, text: string, at?: string) => void
     /** Lays the drawing out when the person asks for it (spec 09). One undo step. With a selection, only what is selected is laid out. */
     tidy: (direction: TidyDirection, only?: readonly string[]) => Promise<void>
@@ -227,6 +214,7 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     ...createGesturesSlice(core),
     ...createHistorySlice(core),
     ...createLayersSlice(core),
+    ...createReviewSlice(core),
 
     addBlock: (type, at, connectFrom) => {
       const state = useDiagram.getState()
@@ -265,37 +253,6 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     setDismissed: (key, dismissed) => change((model) => ops.setDismissed(model, key, dismissed)),
     setDismissalNote: (key, note) => change((model) => ops.setDismissalNote(model, key, note)),
     setLevel: (level) => change((model) => ops.setLevel(model, level)),
-    setDiagramAbout: (patch) => change((model) => ops.setDiagramAbout(model, patch)),
-    markChecked: (by, at = new Date().toISOString().slice(0, 10)) =>
-      change((model) => {
-        const who = by.trim()
-        if (who === '') return model
-        // The baseline is what the drawing means as it is reviewed (roadmap #173): changes after this are said against it.
-        return { ...model, checked: { by: who, at }, reviewBaseline: { at, by: who, snapshot: structuralSnapshot(model) } }
-      }),
-    setReadinessProfile: (on) =>
-      change((model) => {
-        const nextList = withReadinessProfile(model.enabledRules, on)
-        if (nextList.length === 0) {
-          const { enabledRules: _gone, ...rest } = model
-          return rest
-        }
-        return { ...model, enabledRules: nextList }
-      }),
-    addDecision: (target, input) => change((model) => decisions.addDecision(model, target, input)),
-    supersedeDecision: (oldId, input) => change((model) => decisions.supersedeDecision(model, oldId, input)),
-    setRuleEnabled: (ruleId, on) =>
-      change((model) => {
-        const current = new Set(model.enabledRules ?? [])
-        if (on) current.add(ruleId)
-        else current.delete(ruleId)
-        const nextList = [...current]
-        if (nextList.length === 0) {
-          const { enabledRules: _gone, ...rest } = model
-          return rest
-        }
-        return { ...model, enabledRules: nextList }
-      }),
     addComment: (target, author, text, at) => change((model) => ops.addComment(model, target, author, text, at)),
     tidy: async (direction, only) => {
       // The places are laid over the drawing as it is by the time the library answers, so nothing
