@@ -2,13 +2,12 @@ import { createServer } from 'node:http'
 import { Storage } from '@google-cloud/storage'
 import { Firestore } from '@google-cloud/firestore'
 import { onThisMachine } from '../../src/io/shareProtocol.ts'
-import { answer, watchingList } from './service.ts'
+import { answer } from './service.ts'
 import type { Env } from './service.ts'
 import { gcsStore } from './gcsStore.ts'
 import { firestoreLimiter } from './firestoreLimiter.ts'
 import { addressOf, toRequest, writeResponse } from './nodeAdapter.ts'
-import { readToLimit } from './service.ts'
-import { startSession } from './session.ts'
+import { meSession, meShares, meWatching } from './routes/session.ts'
 import { shareRecords } from './shareRecords.ts'
 import { sessionDeps } from './firebaseSession.ts'
 
@@ -76,16 +75,6 @@ const env: Omit<Env, 'clientAddress'> = {
   APP_ORIGIN: process.env.APP_ORIGIN ?? 'https://sruja.ai',
 }
 
-/** On everything the service gives, so nothing it gives is taken for a page. */
-const keptFromShowing = { 'X-Content-Type-Options': 'nosniff' }
-
-function corsFor(req: { headers: { origin?: string | string[] } }): Record<string, string> {
-  const origin = req.headers.origin
-  const one = Array.isArray(origin) ? origin[0] : origin
-  const allowedNow = (allowed.split(',').some((named) => named.trim() === one) && one) || ''
-  return { Vary: 'Origin', ...(allowedNow ? { 'Access-Control-Allow-Origin': allowedNow } : {}) }
-}
-
 const server = createServer((req, res) => {
   void (async () => {
     // Not /healthz: on run.app URLs Cloud Run's front end answers some paths ending in z itself,
@@ -99,148 +88,20 @@ const server = createServer((req, res) => {
 
     // My links: what this Firebase user made. List fields only; never a diagram body.
     if (req.url === '/me/shares') {
-      const cors = corsFor(req)
-      const replyList = (status: number, body: Record<string, unknown>) => {
-        res.statusCode = status
-        for (const [name, value] of Object.entries({ ...keptFromShowing, ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })) {
-          res.setHeader(name, value)
-        }
-        res.end(JSON.stringify(body))
-      }
-      // A browser asks this before it may send Authorization.
-      if (req.method === 'OPTIONS') {
-        res.statusCode = 204
-        for (const [name, value] of Object.entries({
-          ...keptFromShowing,
-          ...cors,
-          'Access-Control-Allow-Methods': 'GET, OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-          'Access-Control-Max-Age': '86400',
-        })) {
-          res.setHeader(name, value)
-        }
-        res.end()
-        return
-      }
-      if (req.method !== 'GET' || !session) {
-        replyList(404, { error: 'unknown' })
-        return
-      }
-      const request = toRequest(req)
-      const bearer = (request.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
-      const who = bearer ? await session.verifyFirebase(bearer) : null
-      if (!who) {
-        replyList(401, { error: 'word' })
-        return
-      }
-      const all = env.RECORDS ? await env.RECORDS.listFor(who.uid) : []
-      // TTL can take a day; expired links are not listed.
-      const live = all.filter((one) => one.expiresAt.getTime() > Date.now())
-      replyList(200, {
-        shares: live.map((one) => ({
-          id: one.id,
-          title: one.title,
-          mode: one.mode,
-          expiresAt: one.expiresAt.toISOString(),
-          updatedAt: one.updatedAt.toISOString(),
-        })),
-      })
+      await meShares(toRequest(req), res, env, session)
       return
     }
 
     // Watching: the team links this Firebase user watches, the newest publish first. List fields only; never a
     // diagram body.
     if (req.url === '/me/watching') {
-      const cors = corsFor(req)
-      const replyList = (status: number, body: Record<string, unknown>) => {
-        res.statusCode = status
-        for (const [name, value] of Object.entries({ ...keptFromShowing, ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })) {
-          res.setHeader(name, value)
-        }
-        res.end(JSON.stringify(body))
-      }
-      // A browser asks this before it may send Authorization.
-      if (req.method === 'OPTIONS') {
-        res.statusCode = 204
-        for (const [name, value] of Object.entries({
-          ...keptFromShowing,
-          ...cors,
-          'Access-Control-Allow-Methods': 'GET, OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-          'Access-Control-Max-Age': '86400',
-        })) {
-          res.setHeader(name, value)
-        }
-        res.end()
-        return
-      }
-      if (req.method !== 'GET' || !session) {
-        replyList(404, { error: 'unknown' })
-        return
-      }
-      const request = toRequest(req)
-      const bearer = (request.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
-      const who = bearer ? await session.verifyFirebase(bearer) : null
-      if (!who) {
-        replyList(401, { error: 'word' })
-        return
-      }
-      // The expired and the gone are left out in the list itself, which sorts newest publish first.
-      const watching = env.RECORDS ? await watchingList(env.RECORDS, who.uid, Date.now()) : []
-      replyList(200, { watching })
+      await meWatching(toRequest(req), res, env, session)
       return
     }
 
     // A browser asks what it may do before it sends the session post.
     if (req.url === '/me/session') {
-      const cors = corsFor(req)
-      if (req.method === 'OPTIONS') {
-        res.statusCode = 204
-        for (const [name, value] of Object.entries({ ...keptFromShowing, ...cors, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Max-Age': '86400' })) {
-          res.setHeader(name, value)
-        }
-        res.end()
-        return
-      }
-      const reply = (status: number, body: Record<string, unknown>) => {
-        res.statusCode = status
-        for (const [name, value] of Object.entries({ ...keptFromShowing, ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })) {
-          res.setHeader(name, value)
-        }
-        res.end(JSON.stringify(body))
-      }
-      if (req.method !== 'POST' || !session) {
-        reply(404, { error: 'unknown' })
-        return
-      }
-      // Two tokens fit in a kilobyte. Refuse on Content-Length first, then read in pieces and stop past 16 kB so a
-      // large post is never fully pulled into memory (Cloud Run allows 32 MB).
-      const request = toRequest(req)
-      const said = Number(request.headers.get('Content-Length'))
-      if (said > 16 * 1024) {
-        reply(413, { error: 'size' })
-        return
-      }
-      const read = await readToLimit(request, 16 * 1024)
-      if (!read.ok) {
-        reply(read.reason === 'size' ? 413 : 400, { error: read.reason === 'size' ? 'size' : 'word' })
-        return
-      }
-      let body: { googleIdToken?: string } | null = null
-      try {
-        body = JSON.parse(new TextDecoder().decode(read.bytes)) as { googleIdToken?: string } | null
-      } catch {
-        reply(400, { error: 'word' })
-        return
-      }
-      const bearer = (request.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '') || null
-      const back = await startSession({ bearer, googleIdToken: body?.googleIdToken }, session)
-      if (!back.ok) {
-        // A token that does not verify is 401; the word is the same one the share routes use.
-        reply(401, { error: back.error })
-        return
-      }
-      reply(200, back.value)
+      await meSession(toRequest(req), res, env, session)
       return
     }
 

@@ -1,0 +1,177 @@
+import { SHARE_MAX_BYTES } from '../../../src/io/shareProtocol.ts'
+import { daysIn, readToLimit, reply, type Allowed } from '../http.ts'
+import type { Landing, ShareStore } from '../records.ts'
+import { startSession, type SessionDeps } from '../session.ts'
+import type { Env } from '../service.ts'
+
+/*
+ * The config answer and the `/me` routes: what a browser may do, what this Firebase user made and watches, and the
+ * session post. `main.ts` serves them beside the share paths, so this file stays plain TypeScript, like service.ts.
+ */
+
+function checked(env: Env): boolean {
+  return (env.TURNSTILE_SITE_KEY ?? '') !== '' && (env.TURNSTILE_SECRET_KEY ?? '') !== ''
+}
+
+export function answerConfig(request: Request, env: Env, allowed: Allowed): Response {
+  return request.method === 'GET'
+    ? reply(200, allowed, { turnstile: checked(env) ? env.TURNSTILE_SITE_KEY : null, maxBytes: SHARE_MAX_BYTES, days: daysIn(env) })
+    : reply(404, allowed, { error: 'unknown' })
+}
+
+/** One row of the Watching list: what a watcher needs, and never a diagram body. */
+export type WatchingRow = { id: string; title: string; latestVersion: number; lastSeenVersion: number; note?: string; summary: string; publishedAt: string; landing?: Landing }
+
+/**
+ * The list behind `GET /me/watching`: every live team link this person watches, the newest publish first. A watcher
+ * doc can outlive its link for a while — a link that is gone, one that is not a team link, and one whose time ran
+ * out are all left out.
+ */
+export async function watchingList(records: ShareStore, uid: string, at: number): Promise<WatchingRow[]> {
+  const rows: WatchingRow[] = []
+  for (const watch of await records.watchingFor(uid)) {
+    const record = await records.get(watch.id)
+    if (!record || record.mode !== 'team' || record.expiresAt.getTime() <= at) continue
+    rows.push({
+      id: watch.id,
+      title: record.title,
+      latestVersion: record.version ?? 1,
+      lastSeenVersion: watch.watcher.lastSeenVersion,
+      ...(record.note ? { note: record.note } : {}),
+      summary: record.summary ?? '',
+      publishedAt: record.publishedAt?.toISOString() ?? '',
+      ...(record.landing !== undefined ? { landing: record.landing } : {}),
+    })
+  }
+  // ISO times read in order as text, so the newest publish comes first.
+  return rows.sort((a, b) => (a.publishedAt > b.publishedAt ? -1 : a.publishedAt < b.publishedAt ? 1 : 0))
+}
+
+/** What a `/me` route writes through: the parts of the Node answer these routes use. */
+type MeRes = { statusCode: number; setHeader(name: string, value: string): unknown; end(body?: string): unknown }
+
+/** What the `/me` routes need of the service's world, without the address the share paths count against. */
+type MeEnv = Omit<Env, 'clientAddress'>
+
+/**
+ * The one answer the three `/me` routes share: the JSON reply with the headers every answer carries, the OPTIONS
+ * preflight a browser asks first, and the bearer read and verified. The caller checks `session` before `bearer`.
+ */
+function meAnswers(request: Request, res: MeRes, env: MeEnv, session: SessionDeps | null, methods: string) {
+  // A browser names one origin. The header can repeat, and the first name is the one that asked.
+  const origin = request.headers.get('origin')
+  const one = origin?.split(',')[0]
+  const allowedNow = ((env.ALLOWED_ORIGINS ?? '').split(',').some((named) => named.trim() === one) && one) || ''
+  const cors = { Vary: 'Origin', ...(allowedNow ? { 'Access-Control-Allow-Origin': allowedNow } : {}) }
+  const reply = (status: number, body: Record<string, unknown>) => {
+    res.statusCode = status
+    for (const [name, value] of Object.entries({ 'X-Content-Type-Options': 'nosniff', ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })) {
+      res.setHeader(name, value)
+    }
+    res.end(JSON.stringify(body))
+  }
+  const preflight = () => {
+    res.statusCode = 204
+    for (const [name, value] of Object.entries({
+      'X-Content-Type-Options': 'nosniff',
+      ...cors,
+      'Access-Control-Allow-Methods': methods,
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+      'Access-Control-Max-Age': '86400',
+    })) {
+      res.setHeader(name, value)
+    }
+    res.end()
+  }
+  const bearer = async (): Promise<{ uid: string; email?: string } | null> => {
+    const token = (request.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
+    if (!session) return null
+    return token ? await session.verifyFirebase(token) : null
+  }
+  return { reply, preflight, bearer }
+}
+
+// My links: what this Firebase user made. List fields only; never a diagram body.
+export async function meShares(request: Request, res: MeRes, env: MeEnv, session: SessionDeps | null): Promise<void> {
+  const { reply, preflight, bearer } = meAnswers(request, res, env, session, 'GET, OPTIONS')
+  // A browser asks this before it may send Authorization.
+  if (request.method === 'OPTIONS') return preflight()
+  if (request.method !== 'GET' || !session) {
+    reply(404, { error: 'unknown' })
+    return
+  }
+  const who = await bearer()
+  if (!who) {
+    reply(401, { error: 'word' })
+    return
+  }
+  const all = env.RECORDS ? await env.RECORDS.listFor(who.uid) : []
+  // TTL can take a day; expired links are not listed.
+  const live = all.filter((one) => one.expiresAt.getTime() > Date.now())
+  reply(200, {
+    shares: live.map((one) => ({
+      id: one.id,
+      title: one.title,
+      mode: one.mode,
+      expiresAt: one.expiresAt.toISOString(),
+      updatedAt: one.updatedAt.toISOString(),
+    })),
+  })
+}
+
+// Watching: the team links this Firebase user watches, the newest publish first. List fields only; never a
+// diagram body.
+export async function meWatching(request: Request, res: MeRes, env: MeEnv, session: SessionDeps | null): Promise<void> {
+  const { reply, preflight, bearer } = meAnswers(request, res, env, session, 'GET, OPTIONS')
+  // A browser asks this before it may send Authorization.
+  if (request.method === 'OPTIONS') return preflight()
+  if (request.method !== 'GET' || !session) {
+    reply(404, { error: 'unknown' })
+    return
+  }
+  const who = await bearer()
+  if (!who) {
+    reply(401, { error: 'word' })
+    return
+  }
+  // The expired and the gone are left out in the list itself, which sorts newest publish first.
+  const watching = env.RECORDS ? await watchingList(env.RECORDS, who.uid, Date.now()) : []
+  reply(200, { watching })
+}
+
+// A browser asks what it may do before it sends the session post.
+export async function meSession(request: Request, res: MeRes, env: MeEnv, session: SessionDeps | null): Promise<void> {
+  const { reply, preflight } = meAnswers(request, res, env, session, 'POST, OPTIONS')
+  if (request.method === 'OPTIONS') return preflight()
+  if (request.method !== 'POST' || !session) {
+    reply(404, { error: 'unknown' })
+    return
+  }
+  // Two tokens fit in a kilobyte. Refuse on Content-Length first, then read in pieces and stop past 16 kB so a
+  // large post is never fully pulled into memory (Cloud Run allows 32 MB).
+  const said = Number(request.headers.get('Content-Length'))
+  if (said > 16 * 1024) {
+    reply(413, { error: 'size' })
+    return
+  }
+  const read = await readToLimit(request, 16 * 1024)
+  if (!read.ok) {
+    reply(read.reason === 'size' ? 413 : 400, { error: read.reason === 'size' ? 'size' : 'word' })
+    return
+  }
+  let body: { googleIdToken?: string } | null = null
+  try {
+    body = JSON.parse(new TextDecoder().decode(read.bytes)) as { googleIdToken?: string } | null
+  } catch {
+    reply(400, { error: 'word' })
+    return
+  }
+  const bearer = (request.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '') || null
+  const back = await startSession({ bearer, googleIdToken: body?.googleIdToken }, session)
+  if (!back.ok) {
+    // A token that does not verify is 401; the word is the same one the share routes use.
+    reply(401, { error: back.error })
+    return
+  }
+  reply(200, back.value)
+}
