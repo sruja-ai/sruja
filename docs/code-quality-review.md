@@ -116,6 +116,10 @@ recommendations. Checked against `98d9b0c`:
    Rename `isBag` to `isRecord` at its source in `src/model/guards.ts`, or keep `isBag`
    everywhere.
 
+   Standardized in [PR #145](https://github.com/sruja-ai/sruja/pull/145): `isRecord` at the
+   source, no import aliases, and the `Bag` type alias removed — `Record<string, unknown>`
+   said directly.
+
 7. **`aboutOf` written three times.** `src/io/policy.ts:136`, `src/io/compare.ts:22`,
    `src/io/designNotes.ts:23` (the last two are identical). Keep one in a shared module.
 
