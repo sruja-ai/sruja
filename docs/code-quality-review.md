@@ -47,6 +47,12 @@ recommendations. Checked against `98d9b0c`:
    **Test** by throwing during render after an unsaved edit. Verify that the fallback can
    download a file containing that edit before the user reloads.
 
+   **Done** (PR #142, stacked on #141): the net under the whole page stands in the place of
+   everything else, says what is still on screen, and offers Download it — the diagram read
+   straight from the stores, which live outside the tree the crash took — and Reload. What was
+   kept stands, and the unsaved edit lives only in the download. The walk of it is
+   `npm run smoke:crash`, in the CI chromium job (it builds its own build, dist-crash).
+
 2. **Incomplete focus trap.** In `src/panels/Dialog.tsx:83`, `onKeyDown` misses links and
    textareas and counts disabled controls. Use the actual tab order, excluding hidden,
    inert, disabled and negative-tabindex controls. When there is no `data-first` target,
