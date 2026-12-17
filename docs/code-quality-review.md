@@ -47,11 +47,12 @@ recommendations. Checked against `98d9b0c`:
    **Test** by throwing during render after an unsaved edit. Verify that the fallback can
    download a file containing that edit before the user reloads.
 
-   **Done** (PR #142, stacked on #141): the net under the whole page stands in the place of
-   everything else, says what is still on screen, and offers Download it — the diagram read
-   straight from the stores, which live outside the tree the crash took — and Reload. What was
-   kept stands, and the unsaved edit lives only in the download. The walk of it is
-   `npm run smoke:crash`, in the CI chromium job (it builds its own build, dist-crash).
+   **In review** in [PR #142](https://github.com/sruja-ai/sruja/pull/142) at `937047d`,
+   stacked on #141. The recovery card offers a download of the live model and warns
+   that reloading discards unsaved changes. Before a diagram opens, only Reload is
+   available. Run `npm run smoke:crash` on the implementation branch to check the
+   download and reload against the same browser storage. Retarget #142 to main
+   after #141 merges.
 
 2. **Incomplete focus trap.** In `src/panels/Dialog.tsx:83`, `onKeyDown` misses links and
    textareas and counts disabled controls. Use the actual tab order, excluding hidden,
@@ -243,7 +244,7 @@ recommendations. Checked against `98d9b0c`:
 Work in this order. Use separate PRs for independent changes.
 
 1. **Cross-tab safety** (item 3) is in review in PR #141.
-2. **Crash recovery** (item 1). Verify export of unsaved edits from the fallback.
+2. **Crash recovery** (item 1) is in review in PR #142.
 3. **Dialog keyboard navigation** (item 2). Cover initial focus and both wrap directions.
 4. **CI protection** (items 4–5). Clear all seven warnings before enforcing strict lint.
 5. **Cleanup** (items 6–17). Separate helper consolidation from dead-code removal.
