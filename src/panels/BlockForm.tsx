@@ -22,6 +22,7 @@ import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { FoldingSection, FormSection, PropertyField, TextAreaField, TextField } from './fields.tsx'
 import { OpenQuestions } from './OpenQuestions.tsx'
+import { DecisionsSection } from './DecisionsSection.tsx'
 import { CommentsSection } from './CommentsSection.tsx'
 import type { FieldState } from './fields.tsx'
 import { IconButton } from './IconButton.tsx'
@@ -161,6 +162,7 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
       <InsideSection id={id} standIn={isStandIn(node)} listing={listing} current={openId} thing={group ? 'group' : 'block'} menuShown={insideMenuShown} />
       <AppearsIn blockId={id} diagramId={openId} />
       <AboutSection id={id} about={node.about} />
+      <DecisionsSection target={id} />
 
       <CommentsSection target={id} about={id} />
 

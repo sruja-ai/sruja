@@ -498,3 +498,73 @@ describe('About defaults for the whole diagram', () => {
     expect(renderToStaticMarkup(<Inspector />)).not.toContain('About defaults')
   })
 })
+
+// Decisions kept beside what they were about (roadmap #172).
+describe('the decisions of a block', () => {
+  beforeEach(() => {
+    useDiagram.setState(createInitialState(), true)
+    useUi.setState({ panelOpen: true, tab: 'properties', selected: { nodes: ['svc1'], edges: [] }, toasts: [] })
+  })
+
+  it('are listed where the block is, with their words and a way to record one', () => {
+    useDiagram.setState({
+      model: {
+        ...drawing(),
+        decisions: [{ id: 'd1', target: 'svc1', statement: 'Queue the fulfilment, do not call it.', context: 'The queue smooths the lunchtime peak.', status: 'accepted' }],
+      },
+    })
+
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toContain('Queue the fulfilment, do not call it.')
+    expect(said).toContain('The queue smooths the lunchtime peak.')
+    expect(said).toContain('Record a decision')
+  })
+
+  it('mark a superseded one as such, and keep its words', () => {
+    useDiagram.setState({
+      model: {
+        ...drawing(),
+        decisions: [
+          { id: 'd1', target: 'svc1', statement: 'Call fulfilment directly.', status: 'superseded' },
+          { id: 'd2', target: 'svc1', statement: 'Queue the fulfilment instead.', status: 'accepted', supersedes: 'd1' },
+        ],
+      },
+    })
+
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toContain('Call fulfilment directly.')
+    expect(said).toContain('superseded')
+  })
+
+  it('a link that would not open is not offered', () => {
+    useDiagram.setState({
+      model: {
+        ...drawing(),
+        decisions: [{ id: 'd1', target: 'svc1', statement: 'Keep the store in the zone.', link: 'javascript:alert(1)', status: 'accepted' }],
+      },
+    })
+
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toContain('Keep the store in the zone.')
+    expect(said).not.toContain('javascript:')
+  })
+})
+
+// The same record for the drawing itself, with nothing selected (roadmap #172).
+describe('the decisions of the diagram', () => {
+  beforeEach(() => {
+    useDiagram.setState(createInitialState(), true)
+    useDiagram.setState({ model: { ...drawing(), decisions: [{ id: 'd1', target: 'diagram', statement: 'One region for now; the second waits for the pilot.', status: 'accepted' }] } })
+    useUi.setState({ panelOpen: true, tab: 'properties', selected: { nodes: [], edges: [] }, toasts: [] })
+  })
+
+  it('are listed on the diagram page, beside its own words', () => {
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toContain('One region for now; the second waits for the pilot.')
+    expect(said).toContain('Record a decision')
+  })
+})

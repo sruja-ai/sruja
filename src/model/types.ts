@@ -96,6 +96,30 @@ export type Comment = {
 /** Who last marked a diagram as checked, and when (spec 19, N.5). */
 export type DiagramChecked = { by: string; at: string }
 
+/** The standing of a decision: a superseded one is kept for its rationale, not as a claim about the present. */
+export type DecisionStatus = 'accepted' | 'superseded'
+
+/** One architecture decision, kept beside what it was about (roadmap #172). */
+export type Decision = {
+  id: string
+  /** The id of the block or connection it was about — or the literal `diagram` for the drawing itself. */
+  target: string
+  /** One sentence: what was decided. */
+  statement: string
+  context?: string
+  tradeoffs?: string
+  /** A link to the ADR that says more. Opens only where `safeHref` allows it. */
+  link?: string
+  /** When it was decided, as an ISO date, when one was given. */
+  date?: string
+  status: DecisionStatus
+  /** The decision this one replaces, which stays in the file for its rationale. */
+  supersedes?: string
+}
+
+/** What making a decision needs; the rest is the model's to give. */
+export type DecisionInput = Pick<Decision, 'statement'> & Partial<Pick<Decision, 'context' | 'tradeoffs' | 'link' | 'date'>>
+
 export type Model = {
   version: 1
   nodes: ModelNode[]
@@ -127,6 +151,8 @@ export type Model = {
    * nothing selected.
    */
   about?: BlockAbout
+  /** Architecture decisions kept beside what they were about (roadmap #172). Left out when there are none. */
+  decisions?: Decision[]
   /** Optional rules (off by default) switched on for this diagram. Left out when empty. */
   enabledRules?: string[]
   [key: string]: unknown

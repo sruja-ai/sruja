@@ -8,6 +8,7 @@ import { LAYER_ORIENTATIONS, sortedLayers } from './layers.ts'
 import { parentsFirst } from './groups.ts'
 import { buildModelSchema } from './schema.ts'
 import { cleanAbout } from './about.ts'
+import { cleanDecisions } from './decisions.ts'
 import { cleanChecked } from './checked.ts'
 import { DIAGRAM_LEVELS } from './levels.ts'
 import type { DiagramLevel } from './levels.ts'
@@ -244,6 +245,9 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
   // The diagram's own about defaults (roadmap #166), cleaned the way a block's are.
   const diagramAbout = cleanAbout(diagram.about)
   if (diagramAbout) model.about = diagramAbout
+  // The decisions the drawing keeps (roadmap #172), the well-shaped ones only.
+  const decisions = cleanDecisions(diagram.decisions)
+  if (decisions) model.decisions = decisions
   if (Array.isArray(diagram.enabledRules) && diagram.enabledRules.length > 0) {
     const cleanRules = diagram.enabledRules.filter((id): id is string => typeof id === 'string' && id.trim() !== '')
     if (cleanRules.length > 0) model.enabledRules = cleanRules
@@ -256,7 +260,7 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
   return { ...model, ...newer }
 }
 
-const KNOWN_KEYS = new Set(['version', 'nodes', 'edges', 'layout', 'dismissed', 'dismissalNotes', 'comments', 'blocks', 'packs', 'layers', 'flows', 'level', 'checked', 'enabledRules', 'about'])
+const KNOWN_KEYS = new Set(['version', 'nodes', 'edges', 'layout', 'dismissed', 'dismissalNotes', 'comments', 'blocks', 'packs', 'layers', 'flows', 'level', 'checked', 'enabledRules', 'about', 'decisions'])
 
 /** A layer with everything filled in: its place in the list when it says none, and drawn as a column when it says nothing. Keys this version does not know are kept. */
 function completeLayer({ order, orientation, ...rest }: LooseLayer, index: number): Layer {

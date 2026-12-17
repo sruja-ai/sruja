@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { BlockAbout, Model, Props } from '../model/types.ts'
+import type { DecisionInput } from '../model/decisions.ts'
 import type { DiagramLevel } from '../model/levels.ts'
 import { emptyModel, idPrefix, nextId } from '../model/defaults.ts'
 import * as ops from '../model/ops.ts'
@@ -21,6 +22,7 @@ import { findingKey } from '../rules/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { besidesCore, packRegistry, packsOfModel } from '../packs/registry.ts'
 import { withReadinessProfile } from '../packs/core/readiness.ts'
+import * as decisions from '../model/decisions.ts'
 import type { Registry } from '../packs/registry.ts'
 import { emptyHistory, record, sameDiagram } from './history.ts'
 import { useUi } from './ui.ts'
@@ -88,6 +90,10 @@ export type DiagramState = ClipboardSlice &
     setRuleEnabled: (ruleId: string, on: boolean) => void
     /** Switches the Production readiness profile (roadmap #165): its three questions together, one undo step. */
     setReadinessProfile: (on: boolean) => void
+    /** Records a decision beside a block, connection or the drawing itself (roadmap #172). */
+    addDecision: (target: string, input: DecisionInput) => void
+    /** Supersedes a decision with a new one; the old words stand. */
+    supersedeDecision: (oldId: string, input: DecisionInput) => void
     addComment: (target: string, author: string, text: string, at?: string) => void
     /** Lays the drawing out when the person asks for it (spec 09). One undo step. With a selection, only what is selected is laid out. */
     tidy: (direction: TidyDirection, only?: readonly string[]) => Promise<void>
@@ -274,6 +280,8 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
         }
         return { ...model, enabledRules: nextList }
       }),
+    addDecision: (target, input) => change((model) => decisions.addDecision(model, target, input)),
+    supersedeDecision: (oldId, input) => change((model) => decisions.supersedeDecision(model, oldId, input)),
     setRuleEnabled: (ruleId, on) =>
       change((model) => {
         const current = new Set(model.enabledRules ?? [])

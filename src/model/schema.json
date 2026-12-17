@@ -255,6 +255,65 @@
         }
       }
     },
+    "decisions": {
+      "type": "array",
+      "description": "Architecture decisions kept beside what they were about (roadmap #172): one sentence, or a link to the ADR that says more, with why and the trade-offs. A decision whose block or connection is gone stays, and is listed apart. Omitted when there are none.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "target",
+          "statement",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Unique across the diagram's decisions."
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The id of the block or connection it was about, or the literal \"diagram\" for the drawing itself. A target that is gone leaves the decision discoverable."
+          },
+          "statement": {
+            "type": "string",
+            "minLength": 1,
+            "description": "One sentence: what was decided."
+          },
+          "context": {
+            "type": "string",
+            "description": "What was known when it was made."
+          },
+          "tradeoffs": {
+            "type": "string",
+            "description": "What the choice gives up."
+          },
+          "link": {
+            "type": "string",
+            "description": "A link to the ADR that says more. Restricted to http(s) links where it opens."
+          },
+          "date": {
+            "type": "string",
+            "description": "When it was decided, as an ISO date, when one was given."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "superseded"
+            ],
+            "description": "A superseded decision is kept for its rationale."
+          },
+          "supersedes": {
+            "type": "string",
+            "description": "The id of the decision this one replaces."
+          }
+        }
+      }
+    },
     "enabledRules": {
       "type": "array",
       "items": {

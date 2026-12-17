@@ -7,6 +7,7 @@ import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { PacksPanel } from './PacksPanel.tsx'
+import { DecisionsSection } from './DecisionsSection.tsx'
 import { LayersPanel } from './LayersPanel.tsx'
 import { FoldingSection, FormSection, TextField } from './fields.tsx'
 
@@ -32,6 +33,7 @@ export function DiagramPage() {
       <CheckedForm />
       <LevelForm />
       <AboutDefaults />
+      <DecisionsSection target="diagram" />
     </div>
   )
 }

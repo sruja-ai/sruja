@@ -150,6 +150,14 @@ again unchanged. This is its shape, key by key.
   when it is shown, asked about or searched, and is never written into the block's own `about`, so
   changing the diagram's default changes every block that inherits it at once. Editing a field on the
   block is the override; emptying it restores what it inherits.
+- `decisions` lists the architecture decisions kept beside what they were about: each is
+  `{ "id": "d1", "target": "svc1", "statement": "Queue the fulfilment, do not call it.", "context": …,
+  "tradeoffs": …, "link": …, "date": …, "status": "accepted" }`. `target` names the block or the
+  connection by its id, or the literal `"diagram"` for the drawing itself; a target that is gone
+  leaves the decision in the file, listed apart as belonging to nothing. A decision with
+  `"status": "superseded"` and `"supersedes"` names the one it replaces, whose words stay for their
+  reasoning. A `link` to an existing ADR is the record there; the ADR stays authoritative. Omitted
+  when there are none.
 - `checked` is optional: `{ "by": "Asha", "at": "2026-12-03" }`, recording who last marked the diagram
   as checked and on what date.
 - `enabledRules` is optional: an array of optional (`defaultOff`) rule ids switched on for this
