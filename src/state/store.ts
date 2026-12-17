@@ -43,6 +43,8 @@ export type DiagramState = {
   history: History
   /** The model as it was before the drag or resize under way, if there is one. */
   gesture: Model | null
+  /** Whether a diagram has been put on the canvas at all. False from the store's birth until `openReady` — the window where an empty canvas means not loaded, not emptied. */
+  putOnScreen: boolean
 
   /**
    * Adds a block and returns its id, so the canvas can select it. With `connectFrom`, a connection from that block comes in the
@@ -204,6 +206,7 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     ...shown(emptyModel()),
     history: emptyHistory(),
     gesture: null,
+    putOnScreen: false,
 
     addBlock: (type, at, connectFrom) => {
       const state = useDiagram.getState()
@@ -329,7 +332,9 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     },
     prepare: (model) => listed(model),
     openReady: (model, kept) => {
-      useDiagram.setState({ ...shown(model), history: kept ?? emptyHistory(), gesture: null })
+      // The one step that puts a diagram on the canvas: from here, an empty canvas is an emptied
+      // drawing, not a page still bringing one in.
+      useDiagram.setState({ ...shown(model), history: kept ?? emptyHistory(), gesture: null, putOnScreen: true })
     },
     open: async (model, kept) => {
       await listed(model)

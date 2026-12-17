@@ -401,11 +401,14 @@ function followedSetOf(diagrams: readonly StoredDiagram[]): StoredDiagram[] {
   })
 }
 
-/** What a publish of the named diagram would carry now: the drawings it opens beneath, selected the way a publish selects them, brought up to date against one another, and rebased so the one that goes out stands first — the open one read live, and an empty canvas left to what is kept of it, the way the save before a publish settles it. This is the comparison's one selection: what would go out if it went out now. */
+/** What a publish of the named diagram would carry now: the drawings it opens beneath, selected the way a publish selects them, brought up to date against one another, and rebased so the one that goes out stands first — the open one read live, and an empty canvas left to what is kept of it where no diagram has been put on the canvas at all, the way the save before a publish settles it. This is the comparison's one selection: what would go out if it went out now. */
 export function publishBundleOf(openId: string, open: Model): StoredDiagram[] {
   const saved = keptSave()
   const known = saved.diagrams.find((one) => one.id === openId)
-  const drawn = open.nodes.length === 0 && (known?.model.nodes.length ?? 0) > 0 ? (known!.model as Model) : open
+  // An empty canvas says "emptied" only once a diagram has been put on the canvas at all: before
+  // `openReady` it means the page is still bringing one in, and what is kept stands for it.
+  const onScreen = useDiagram.getState().putOnScreen === true
+  const drawn = !onScreen && open.nodes.length === 0 && (known?.model.nodes.length ?? 0) > 0 ? (known!.model as Model) : open
   const live = { ...saved, diagrams: diagramsWithLive(openId, drawn, saved.diagrams) }
   const linked = linkedDiagrams(live, openId)
   const bundle = rebasedBundle(followedSetOf(linked), systemsCovering(linked, Object.values(live.systems)))
@@ -687,11 +690,12 @@ export function createDiagramsState(): DiagramsState {
     const { flush, id, name, viewport } = current()
     flush()
     if (id === '') return read()
-    // A canvas that holds nothing while the diagram kept is not empty means the diagram was never put
-    // on screen (a first open among them): what is kept must not be written over with that nothing.
+    // An empty canvas means "not loaded", not "emptied", only where no diagram has been put on the
+    // canvas at all yet (a first open among them): what is kept must not be written over with that
+    // nothing. Once a diagram has been put there, an emptied one is an emptied one, and it is kept.
     const known = read().diagrams.find((diagram) => diagram.id === id)
     const drawn = useDiagram.getState().model
-    if (drawn.nodes.length === 0 && (known?.model.nodes.length ?? 0) > 0) return read()
+    if (useDiagram.getState().putOnScreen !== true && drawn.nodes.length === 0 && (known?.model.nodes.length ?? 0) > 0) return read()
     // Written here as well, not only by that save, so what is kept is what is on screen right now.
     // Where the diagram sits in its system is carried over from what is kept: only the drawing is written afresh.
     const kept = upsertDiagram(read(), storedDiagram(drawn, viewport, { id, name, systemId: known?.systemId, parent: known?.parent }))

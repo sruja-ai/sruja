@@ -153,8 +153,9 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
         if (stale()) return
         // A diagram that is only adopted — its canvas never loaded — is put on screen without settling
         // first: settling would write the empty canvas over what is kept. One that is on show already
-        // stays as it is.
-        const firstLoad = id === ctx.current().id && useDiagram.getState().model.nodes.length === 0
+        // stays as it is. What says the canvas was never loaded is that no diagram has been put on it
+        // at all, not that it holds nothing: an emptied drawing is an emptied drawing.
+        const firstLoad = id === ctx.current().id && useDiagram.getState().putOnScreen !== true
         const saved = firstLoad ? ctx.read() : ctx.settled()
         const target = saved.diagrams.find((diagram) => diagram.id === id)
         if (!target) return

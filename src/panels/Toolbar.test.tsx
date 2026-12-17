@@ -614,6 +614,66 @@ describe('the link to here under the name', () => {
     }
   })
 
+  it('says an emptied drawing unpublished, its undo as the latest, and a canvas not yet put on screen as what is kept', () => {
+    useDiagrams.setState({ id: 'd1' })
+    firebaseAuthIs(as({ current: () => ({ uid: 'user-1', email: 'a@example.com', hd: 'example.com' }), whenChanged: () => () => {} }))
+    vi.stubGlobal('localStorage', fakeLocalStorage())
+    try {
+      const base = model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1')])
+      const entries = new Map<string, string>()
+      const storage = { getItem: (key: string) => entries.get(key) ?? null, setItem: (key: string, value: string) => void entries.set(key, value), removeItem: (key: string) => void entries.delete(key) }
+      saveSaved(
+        {
+          version: 3,
+          open: 'd1',
+          prefs: {},
+          systems: { s1: { id: 's1', name: 'Orders system', rootDiagramId: 'd1', createdAt: '2026-12-17T00:00:00.000Z', updatedAt: '2026-12-17T00:00:00.000Z' } },
+          diagrams: [{ id: 'd1', name: 'Orders system example', savedAt: 1, viewport: { x: 0, y: 0, zoom: 1 }, systemId: 's1', parent: null, model: base }],
+        },
+        storage,
+      )
+      useDiagramStorage(storage)
+      useDiagram.setState(createInitialState(), true)
+      useDiagram.setState({ model: base, putOnScreen: true })
+      setOrigin('d1', { share: 'abcdefghijklmnop', version: 4 })
+      setTeamLinkRecord('abcdefghijklmnop', {
+        version: 4,
+        note: '',
+        summary: '',
+        diagramJson: JSON.stringify({ version: 2, systems: {}, diagrams: [{ id: 'd1', name: 'Orders system example', systemId: 's1', parent: null, model: base }] }),
+        publishedAt: '2026-12-17T00:00:00.000Z',
+        title: 'Orders',
+        days: 90,
+      })
+      useTeamHead.setState({ head: { version: 4, publishedAt: '2026-12-17T00:00:00.000Z', note: '' } })
+
+      const said = () => nameArea(renderToStaticMarkup(<Toolbar />))
+
+      expect(said()).toContain('Team link · version 4 · the latest')
+
+      // Both blocks deleted: what went out carries two blocks and the connection between them, and
+      // the drawing on screen carries none of it. An emptied drawing is an emptied drawing — the
+      // count says what has not gone out, and "the latest" is never said over it.
+      useDiagram.getState().removeElements(['svc1', 'db1'], ['svc1->db1'])
+      expect(useDiagram.getState().model.nodes).toHaveLength(0)
+      expect(said()).toContain('Team link · version 4 · 3 changes not published')
+      expect(said()).not.toContain('the latest')
+
+      // The deletion taken back, the drawing is what went out again.
+      useDiagram.getState().undo()
+      expect(useDiagram.getState().model.nodes).toHaveLength(2)
+      expect(said()).toContain('Team link · version 4 · the latest')
+
+      // A canvas that holds nothing before any diagram has been put on it is a page still bringing
+      // one in: what is kept stands for it, and what is kept is exactly what went out.
+      useDiagram.setState(createInitialState(), true)
+      expect(useDiagram.getState().putOnScreen).toBe(false)
+      expect(said()).toContain('Team link · version 4 · the latest')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('says the latest of a publish that went out from a drawing beneath, as the link carried it', () => {
     useDiagrams.setState({ id: 'd2' })
     firebaseAuthIs(as({ current: () => ({ uid: 'user-1', email: 'a@example.com', hd: 'example.com' }), whenChanged: () => () => {} }))
