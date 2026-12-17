@@ -648,6 +648,45 @@ describe('the publish flow', () => {
     expect(last()?.trouble).toBeNull()
   })
 
+  it('tells the team of a change inside a drawing beneath, named for itself', async () => {
+    // The link carries a system: the overview and the drawing beneath it, published as they stand.
+    // Since the publish, only the drawing beneath changed — and the note says so, under its name.
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagram.setState(createInitialState(), true)
+    useUi.setState({ toasts: [] })
+    await useDiagrams.getState().openBundle(
+      [
+        { id: 'd1', name: 'Orders', systemId: 's1', parent: null, model: model([{ ...node('svc1', 'service'), opens: 'd2' }]) },
+        { id: 'd2', name: 'Payment API, inside', systemId: 's1', parent: { diagramId: 'd1', blockId: 'svc1' }, model: model([node('db1', 'database')]) },
+      ],
+      { systems: [{ id: 's1', name: 'Orders system', rootDiagramId: 'd1', createdAt: '2026-12-15T09:00:00.000Z', updatedAt: '2026-12-15T09:00:00.000Z' }] },
+    )
+    const mainId = useDiagrams.getState().id
+    const child = useDiagrams.getState().listing.find((one) => one.id !== mainId)!
+    setTeamLinkRecord(TEAM_ID, { version: 1, note: '', summary: '', diagramJson: useDiagrams.getState().toTeamJson(), publishedAt: '2026-12-15T09:00:00.000Z', title: 'Orders', days: 90 }, storage)
+
+    // The queue came in the drawing beneath, not in the overview.
+    await useDiagrams.getState().openFrom('svc1')
+    useDiagram.getState().addBlock('queue', { x: 400, y: 100 })
+    await useDiagrams.getState().up()
+    expect(useDiagrams.getState().id).toBe(mainId)
+
+    const sent: { body?: Record<string, unknown> } = {}
+    shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === 'PUT' && String(url).endsWith(`/s/${TEAM_ID}`)) {
+        sent.body = JSON.parse(String(init.body)) as Record<string, unknown>
+        return new Response(JSON.stringify({ id: TEAM_ID, expiresAt: UNTIL, version: 2, publishedAt: '2026-12-15T09:31:00.000Z' }), { status: 200 })
+      }
+      return new Response(JSON.stringify({ error: 'none' }), { status: 404 })
+    }) as unknown as typeof fetch)
+
+    await publishTeamUpdate({ id: TEAM_ID, diagramId: mainId, title: 'Orders', days: 90, note: 'The API took a queue', team: { ...TEAM_LINK } }, hear, storage)
+
+    // The overview is as it went out and says nothing; the drawing beneath is named, and its queue with it.
+    expect(sent.body?.summary).toContain(`"${child.name}": + Queue 1 (queue)`)
+    expect(sent.body?.summary).not.toContain('+ Orders')
+  })
+
   it('remembers the version and the note it sent, so the next publish stands on them', async () => {
     const diagramId = await openOrders()
     shareFetchIs((async (url: string | URL | Request, init?: RequestInit) => {

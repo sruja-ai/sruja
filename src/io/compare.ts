@@ -1,5 +1,6 @@
 import type { PackManifest } from '../packs/types.ts'
 import type { Comment, Flow, Model, ModelEdge, ModelNode } from '../model/types.ts'
+import type { StoredDiagram } from './storage.ts'
 import { packRegistry, packsOfModel } from '../packs/registry.ts'
 import type { Registry } from '../packs/registry.ts'
 import { questionKey, mergeFindings, runRules } from '../rules/engine.ts'
@@ -222,4 +223,59 @@ export function landingBlockOf(diff: DesignDiff): string | null {
     diff.diagramsBeneathAdded[0]?.id ??
     null
   )
+}
+
+/** The collections of a drawing that have no order of their own stand in one settled order: blocks, connections, comments and flows by their id, and the questions put aside as their keys sort. */
+function normalizedModelOf(model: Model): Model {
+  const byId = (one: { id: string }, other: { id: string }) => (one.id < other.id ? -1 : one.id > other.id ? 1 : 0)
+  return {
+    ...model,
+    nodes: [...model.nodes].sort(byId),
+    edges: [...model.edges].sort(byId),
+    ...(model.comments === undefined ? {} : { comments: [...model.comments].sort(byId) }),
+    ...(model.flows === undefined ? {} : { flows: [...model.flows].sort(byId) }),
+    dismissed: [...model.dismissed].sort(),
+  }
+}
+
+/** The text of a value: every object's keys in one order, whatever order they were written in. Arrays stand as they are, save where the drawing's own collections were settled. */
+function stableTextOf(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableTextOf).join(',')}]`
+  if (typeof value === 'object' && value !== null) {
+    const entries = Object.entries(value as Record<string, unknown>).sort(([one], [other]) => (one < other ? -1 : one > other ? 1 : 0))
+    return `{${entries.map(([key, held]) => `${JSON.stringify(key)}:${stableTextOf(held)}`).join(',')}}`
+  }
+  return value === undefined ? 'null' : JSON.stringify(value)
+}
+
+/** One drawing as a link carries it, read without being trusted: what went out and what is kept are both of this shape, and the browser's own bookkeeping (its view, its save times) is not part of it. */
+export type PublishedEntry = { id?: unknown; name?: unknown; systemId?: unknown; parent?: unknown; model?: unknown }
+
+/** The text of what a publish carried for one drawing: its name, its place, and its content as it stands. Same text, same content — whatever order anything was written in, and however the browser's own records of it differ. */
+export function publishedTextOf(entry: PublishedEntry): string {
+  return stableTextOf({
+    id: entry.id,
+    name: entry.name,
+    systemId: entry.systemId ?? '',
+    parent: entry.parent ?? null,
+    model: normalizedModelOf(entry.model as Model),
+  })
+}
+
+/** What went out beside what is kept now, said as one fact: whether the link's drawings are exactly what this browser has, and how many differ. A drawing that went out and is kept here no more differs of its own, and so does one kept that never went out; the browser's view and save times say nothing either way. */
+export function publishedAside(published: readonly PublishedEntry[], kept: readonly StoredDiagram[]): { same: boolean; drawings: number } {
+  let drawings = 0
+  const keptById = new Map(kept.map((one) => [one.id, one]))
+  const publishedIds = new Set<string>()
+  for (const one of published) {
+    if (typeof one.id !== 'string' || one.id === '') {
+      drawings += 1
+      continue
+    }
+    publishedIds.add(one.id)
+    const has = keptById.get(one.id)
+    if (has === undefined || publishedTextOf(one) !== publishedTextOf(has)) drawings += 1
+  }
+  for (const one of kept) if (!publishedIds.has(one.id)) drawings += 1
+  return { same: drawings === 0, drawings }
 }

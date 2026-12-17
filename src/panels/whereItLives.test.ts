@@ -153,6 +153,20 @@ describe('where it lives', () => {
     expect(said.act).toBe('share')
   })
 
+  it('never says the latest of a copy where the service stands behind what it holds', () => {
+    const said = whereItLives(told({ origin: { share: 'abcdefghijklmnop', version: 4, own: false }, head: { version: 3 } }))
+
+    expect(said.words).toBe('Copy of version 4 · the service says version 3')
+    expect(said.act).toBe('share')
+  })
+
+  it('never says the latest of the publisher where the service stands behind the record', () => {
+    const said = whereItLives(told({ origin: { share: 'abcdefghijklmnop', version: 4, own: true }, head: { version: 3 }, changes: 0 }))
+
+    expect(said.words).toBe('Team link · version 4 · no unpublished changes · the service says version 3')
+    expect(said.act).toBe('share')
+  })
+
   it('says a saving in progress as it goes', () => {
     const said = whereItLives(told({ saved: 'saving' }))
 

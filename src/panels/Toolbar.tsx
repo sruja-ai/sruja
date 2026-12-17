@@ -6,7 +6,8 @@ import { diagramsKeptWithLive, useDiagrams, useDiagramsKept, useSystemsKept } fr
 import { copyLinkToHere } from '../state/linkToHere.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
 import { stopsTo } from '../io/systems.ts'
-import { diffDesigns } from '../io/compare.ts'
+import { diffDesigns, publishedAside } from '../io/compare.ts'
+import type { PublishedEntry } from '../io/compare.ts'
 import { downloadDiagram } from '../io/importExport.ts'
 import { providerOf } from '../io/files/providers.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
@@ -301,8 +302,12 @@ function NameBlock() {
   }, [openId, model, sheetOpen, publishing, settingsFor])
   const head = useTeamHead((state) => state.head)
   // How much of what is on screen has not gone out, said only where the link's own last publish can
-  // be read: the record keeps the drawing as it went out, and the comparison counts what differs.
-  // Read again when a sheet that may publish has closed, so "the latest" follows a publish at once.
+  // be read. Whether changes stand at all is the published bundle's own word: every drawing's name,
+  // its place and its content, compared whole as the link carries them — so a question put aside, a
+  // drawing checked, a level moved, a block shifted, anything the publish takes along, is a change
+  // however little the blocks and connections moved. The number is the detailed diff's to say where
+  // it can count it; where it cannot, the line stays vague rather than countless. Read again when a
+  // sheet that may publish has closed, so "the latest" follows a publish at once.
   const changes = useMemo(() => {
     void sheetOpen
     void publishing
@@ -310,27 +315,29 @@ function NameBlock() {
     if (origin === null || !origin.own) return undefined
     const record = ownedRecordOf(origin.share)
     if (record === null) return undefined
-    let bundle: { diagrams?: { id?: string; model?: unknown }[] }
+    let bundle: { diagrams?: PublishedEntry[] }
     try {
-      bundle = JSON.parse(record.diagramJson) as { diagrams?: { id?: string; model?: unknown }[] }
+      bundle = JSON.parse(record.diagramJson) as { diagrams?: PublishedEntry[] }
     } catch {
       return undefined
     }
-    // The link ships the whole system, so the comparison is the whole system's: every drawing that
-    // went out is read against what this browser has of the same id — the open one as it stands on
-    // screen, not as the browser last kept it, or an edit would read as "the latest" until the next
-    // autosave — and what went out but is kept here no more is a change of its own.
+    // The link ships the whole system, so the comparison is the whole system's, against what this
+    // browser has of the same drawings — the open one as it stands on screen, not as the browser
+    // last kept it, or an edit would read as gone out until the next autosave.
     const diagrams = Array.isArray(bundle.diagrams) ? bundle.diagrams : []
     if (diagrams.length === 0) return undefined
-    const kept = new Map(diagramsKeptWithLive(openId, model).map((one) => [one.id, one.model]))
+    const kept = diagramsKeptWithLive(openId, model)
+    const aside = publishedAside(diagrams, kept)
+    if (aside.same) return 0
     let changes = 0
     for (const one of diagrams) {
-      const live = kept.get(one.id ?? '')
-      if (live === undefined) {
+      if (typeof one?.id !== 'string') {
         changes += 1
         continue
       }
-      const diff = diffDesigns(one.model as Parameters<typeof diffDesigns>[0], live)
+      const live = kept.find((has) => has.id === one.id)
+      if (live === undefined || typeof one.model !== 'object' || one.model === null) continue
+      const diff = diffDesigns(one.model as Parameters<typeof diffDesigns>[0], live.model)
       changes +=
         diff.blocksAdded.length +
         diff.blocksRemoved.length +
@@ -347,7 +354,7 @@ function NameBlock() {
         diff.flowsRemoved.length +
         diff.flowsChanged.length
     }
-    return changes
+    return changes > 0 ? changes : undefined
   }, [origin, openId, model, sheetOpen, publishing, settingsFor])
   // The file, with whether the linked file was last confirmed written with what is on screen now:
   // "Saved to" says a write, a link alone — or the browser's autosave — does not. Read again when a

@@ -480,6 +480,87 @@ describe('the link to here under the name', () => {
       const commented = { ...postgres, comments: [{ id: 'cm1', target: 'svc1', author: 'Ana', at: '2026-12-17T10:00:00.000Z', text: 'Two replicas now.' }] }
       useDiagram.setState({ model: commented })
       expect(said()).toContain('Team link · version 4 · 2 changes not published')
+
+      // What the publish takes along goes with the drawing whole: a diagram checked, a question put
+      // aside, a level moved — none of it moves the blocks, and none of it reads as gone out. The
+      // detailed diff cannot count these, so the line stays vague rather than countless — but it
+      // never says "the latest" over them. Each stands alone on the drawing as it went out.
+      const checked = { ...base, checked: { by: 'Ana', at: '2026-12-17T11:00:00.000Z' } }
+      useDiagram.setState({ model: checked })
+      expect(said()).toContain('Team link · version 4 · unpublished changes')
+      expect(said()).not.toContain('the latest')
+
+      const dismissed = { ...base, dismissed: ['core-db-no-replica:db1'] }
+      useDiagram.setState({ model: dismissed })
+      expect(said()).toContain('Team link · version 4 · unpublished changes')
+      expect(said()).not.toContain('the latest')
+
+      const levelled = { ...base, level: 'containers' as const }
+      useDiagram.setState({ model: levelled })
+      expect(said()).toContain('Team link · version 4 · unpublished changes')
+      expect(said()).not.toContain('the latest')
+
+      // A drawing kept here that never went out is unpublished too: a child beneath this diagram,
+      // made after the publish, stands in nothing the link carries. The line stays vague, for a
+      // drawing that never went out is not a count of edits — but it never says "the latest".
+      const child = model([node('db1', 'database')])
+      saveSaved(
+        {
+          version: 3,
+          open: 'd1',
+          prefs: {},
+          systems: { s1: { id: 's1', name: 'Orders system', rootDiagramId: 'd1', createdAt: '2026-12-17T00:00:00.000Z', updatedAt: '2026-12-17T00:00:00.000Z' } },
+          diagrams: [
+            { id: 'd1', name: 'Orders system example', savedAt: 1, viewport: { x: 0, y: 0, zoom: 1 }, systemId: 's1', parent: null, model: base },
+            { id: 'd2', name: 'Payment API, inside', savedAt: 2, viewport: { x: 0, y: 0, zoom: 1 }, systemId: 's1', parent: { diagramId: 'd1', blockId: 'svc1' }, model: child },
+          ],
+        },
+        storage,
+      )
+      expect(said()).toContain('Team link · version 4 · unpublished changes')
+      expect(said()).not.toContain('the latest')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('never says the latest where the service stands behind the record, for the publisher', () => {
+    useDiagrams.setState({ id: 'd1' })
+    firebaseAuthIs(as({ current: () => ({ uid: 'user-1', email: 'a@example.com', hd: 'example.com' }), whenChanged: () => () => {} }))
+    vi.stubGlobal('localStorage', fakeLocalStorage())
+    try {
+      const base = model([node('svc1', 'service'), node('db1', 'database')], [edge('svc1', 'db1')])
+      useDiagram.setState({ model: base })
+      const entries = new Map<string, string>()
+      const storage = { getItem: (key: string) => entries.get(key) ?? null, setItem: (key: string, value: string) => void entries.set(key, value), removeItem: (key: string) => void entries.delete(key) }
+      saveSaved(
+        {
+          version: 3,
+          open: 'd1',
+          prefs: {},
+          systems: { s1: { id: 's1', name: 'Orders system', rootDiagramId: 'd1', createdAt: '2026-12-17T00:00:00.000Z', updatedAt: '2026-12-17T00:00:00.000Z' } },
+          diagrams: [{ id: 'd1', name: 'Orders system example', savedAt: 1, viewport: { x: 0, y: 0, zoom: 1 }, systemId: 's1', parent: null, model: base }],
+        },
+        storage,
+      )
+      useDiagramStorage(storage)
+      setOrigin('d1', { share: 'abcdefghijklmnop', version: 4 })
+      setTeamLinkRecord('abcdefghijklmnop', {
+        version: 4,
+        note: '',
+        summary: '',
+        diagramJson: JSON.stringify({ version: 2, systems: {}, diagrams: [{ id: 'd1', name: 'Orders system example', systemId: 's1', parent: null, model: base }] }),
+        publishedAt: '2026-12-17T00:00:00.000Z',
+        title: 'Orders',
+        days: 90,
+      })
+      // The service says version 3 — behind the record, whatever it was that made it so.
+      useTeamHead.setState({ head: { version: 3, publishedAt: '2026-12-16T00:00:00.000Z', note: '' } })
+
+      const said = () => nameArea(renderToStaticMarkup(<Toolbar />))
+
+      expect(said()).toContain('Team link · version 4 · no unpublished changes · the service says version 3')
+      expect(said()).not.toContain('the latest')
     } finally {
       vi.unstubAllGlobals()
     }

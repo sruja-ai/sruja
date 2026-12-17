@@ -87,8 +87,11 @@ function teamOf(told: WhereItLivesTold): WhereItLives {
 
   if (!own) {
     // A copy says how far the link has come, as far as this page knows, and how far it has really gone where it asked.
+    // "The latest" is said only where the service agreed the link stands at the version this copy holds: a service
+    // standing behind it — a rollback, or a word out of the past — is said as the mismatch it is, never as fresh.
     if (told.head === null) return { words: `Copy of version ${version} · could not check for a newer version`, title: TITLES.share, act: 'share' }
     if (told.head.version > version) return { words: `Copy of version ${version} · version ${told.head.version} is newer`, title: TITLES.latest, act: 'latest' }
+    if (told.head.version < version) return { words: `Copy of version ${version} · the service says version ${told.head.version}`, title: TITLES.share, act: 'share' }
     return { words: `Copy of version ${version} · the latest`, title: TITLES.share, act: 'share' }
   }
 
@@ -100,19 +103,22 @@ function teamOf(told: WhereItLivesTold): WhereItLives {
   }
 
   // The count is said only where the comparison made one, and what it found is what is said: nothing
-  // found is "the latest" only where the service agreed the link stands there, so a publish just gone
-  // out leaves no lie of unpublished changes standing under the name, and a head that said nothing —
-  // however few changes stand — is never dressed up as fresh. Where no comparison can be made, the
-  // line promises neither way.
+  // found is "the latest" only where the service agreed the link stands exactly there — a head
+  // behind the record is said as the mismatch it is — so a publish just gone out leaves no lie of
+  // unpublished changes standing under the name, and a head that said nothing — however few changes
+  // stand — is never dressed up as fresh. Where no comparison can be made, the line promises neither way.
+  const behind = told.head !== null && told.head.version < version ? ` · the service says version ${told.head.version}` : ''
   const unpublished =
     told.changes === undefined
-      ? 'unpublished changes'
+      ? `unpublished changes${behind}`
       : told.changes === 0
         ? told.head === null
           ? 'no unpublished changes · could not check for a newer version'
-          : 'the latest'
+          : told.head.version < version
+            ? `no unpublished changes${behind}`
+            : 'the latest'
         : told.changes === 1
-          ? '1 change not published'
-          : `${told.changes} changes not published`
+          ? `1 change not published${behind}`
+          : `${told.changes} changes not published${behind}`
   return { words: `Team link · version ${version} · ${unpublished}`, title: TITLES.share, act: 'share' }
 }

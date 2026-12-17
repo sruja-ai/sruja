@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
 import { createRegistry, packRegistry, packsOfModel } from '../packs/registry.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { aboutOf, compareDesigns, diffDesigns, landingBlockOf, otherPacksOf, summarizeChanges } from './compare.ts'
+import { aboutOf, compareDesigns, diffDesigns, landingBlockOf, otherPacksOf, publishedAside, summarizeChanges } from './compare.ts'
 import type { DesignComparison, DesignDiff } from './compare.ts'
 import { manifest as aws } from '../packs/aws/manifest.ts'
 import type { Question } from '../rules/engine.ts'
@@ -404,5 +404,75 @@ describe('diffDesigns', () => {
     // The order is what the audience reads, so a retold order is a change.
     const moved = diffDesigns(told, { ...told, flows: [{ id: 'f1', name: 'The visit', steps: [...steps].reverse() }] })
     expect(moved.flowsChanged).toHaveLength(1)
+  })
+})
+
+describe('publishedAside', () => {
+  /** A drawing as a link carries it, and as this browser keeps it: the content fields alone. */
+  const published = (over: Record<string, unknown> = {}) => ({
+    id: 'd1',
+    name: 'Orders',
+    systemId: 's1',
+    parent: null,
+    model: model([node('svc1', 'service')], [edge('svc1', 'db1', {}, 'e1')]),
+    ...over,
+  })
+  const kept = (over: Record<string, unknown> = {}) => ({
+    id: 'd1',
+    name: 'Orders',
+    savedAt: 1,
+    viewport: { x: 0, y: 0, zoom: 1 },
+    systemId: 's1',
+    parent: null,
+    model: model([node('svc1', 'service')], [edge('svc1', 'db1', {}, 'e1')]),
+    ...over,
+  })
+
+  it('what went out and what is kept stand as one, whatever order anything was written in', () => {
+    const shuffled = published({
+      model: {
+        ...model([node('svc1', 'service')], [edge('svc1', 'db1', {}, 'e1')]),
+        nodes: [node('svc1', 'service')],
+        edges: [edge('svc1', 'db1', {}, 'e1')],
+        dismissed: ['core-db-no-replica:db1', 'core-single-instance-service:svc1'],
+      },
+    })
+    const sameContent = kept({ model: { ...kept().model, dismissed: ['core-single-instance-service:svc1', 'core-db-no-replica:db1'] } })
+
+    expect(publishedAside([shuffled], [sameContent])).toEqual({ same: true, drawings: 0 })
+  })
+
+  it('a drawing checked, a question put aside, or its level moved is a difference', () => {
+    const checked = published({ model: { ...published().model, checked: { by: 'Ana', at: '2026-12-17T10:00:00.000Z' } } })
+    expect(publishedAside([checked], [kept()])).toEqual({ same: false, drawings: 1 })
+
+    const aside = published({ model: { ...published().model, dismissed: ['core-db-no-replica:db1'] } })
+    expect(publishedAside([aside], [kept()]).same).toBe(false)
+
+    const levelled = published({ model: { ...published().model, level: 'container' } })
+    expect(publishedAside([levelled], [kept()]).same).toBe(false)
+  })
+
+  it('a block moved, or a drawing renamed, is a difference the link carries', () => {
+    const moved = published({ model: { ...published().model, layout: { svc1: { x: 10, y: 10, w: 200, h: 64 } } } })
+    expect(publishedAside([moved], [kept()]).same).toBe(false)
+
+    expect(publishedAside([published({ name: 'Orders renamed' })], [kept()]).same).toBe(false)
+  })
+
+  it('a drawing that came or went differs of its own', () => {
+    const both = [kept(), kept({ id: 'd2', name: 'Payment API, inside' })]
+    expect(publishedAside([published()], both)).toEqual({ same: false, drawings: 1 })
+
+    const gone = published({ id: 'd3', name: 'Left behind' })
+    // The one that went and is kept no more, and the one kept that never went, each differ of their own.
+    expect(publishedAside([published(), gone], both)).toEqual({ same: false, drawings: 2 })
+
+    expect(publishedAside([], [])).toEqual({ same: true, drawings: 0 })
+  })
+
+  it('an entry the bundle cannot read differs, and does not take the rest with it', () => {
+    expect(publishedAside([published({ id: undefined }), published()], [kept()])).toEqual({ same: false, drawings: 1 })
+    expect(publishedAside([published()], [kept(), kept({ id: 'd2', name: 'X', model: model([]) })])).toEqual({ same: false, drawings: 1 })
   })
 })

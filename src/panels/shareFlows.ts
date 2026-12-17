@@ -5,8 +5,8 @@
  * that draws has no service in it and the part that asks has no sheet in it.
  */
 
-import { compareDesigns, diffDesigns, landingBlockOf, otherPacksOf, summarizeChanges } from '../io/compare.ts'
-import type { Landing } from '../io/compare.ts'
+import { compareDesigns, diffDesigns, landingBlockOf, otherPacksOf, publishedTextOf, summarizeChanges } from '../io/compare.ts'
+import type { DesignComparison, Landing, PublishedEntry } from '../io/compare.ts'
 import { addTeamHook, endTeamShare, fetchTeamHead, fetchTeamShare, fetchTeamVersion, listTeamHooks, removeTeamHook, sendTeamShare, testTeamHook, shareRefusalReason } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import type { SignedIn } from '../io/firebaseAuth.ts'
@@ -50,17 +50,11 @@ const RECORD_UNREADABLE = 'What this browser kept of the last publish could not 
 /** What is said where the reload brought the latest back: it opens beside this drawing, and choosing what to keep is left to the person. */
 const THE_LATEST_BESIDE = 'The latest opens beside this one; bring over what you want to keep.'
 
-/** The drawing a team link carries as its own: the model alone where the link holds one, the first of them where it holds several. */
-const mainModelOf = (parsed: unknown): Model => {
-  if (isRecord(parsed) && Array.isArray(parsed.nodes)) return parsed as Model
+/** The drawings a link bundle carries, read without being trusted: each one's id, name, place and drawing, the model alone standing for the whole where the record holds one. */
+const bundleDiagramsOf = (parsed: unknown, fallbackId: string): PublishedEntry[] => {
+  if (isRecord(parsed) && Array.isArray(parsed.nodes)) return [{ id: fallbackId, model: parsed }]
   const diagrams = isRecord(parsed) ? parsed.diagrams : undefined
-  const first = Array.isArray(diagrams) && isRecord(diagrams[0]) && isRecord(diagrams[0].model) ? diagrams[0].model : null
-  return (first ?? emptyModel()) as Model
-}
-
-const mainDiagramIdOf = (parsed: unknown, fallback: string): string => {
-  const diagrams = isRecord(parsed) ? parsed.diagrams : undefined
-  return Array.isArray(diagrams) && isRecord(diagrams[0]) && typeof diagrams[0].id === 'string' && diagrams[0].id !== '' ? diagrams[0].id : fallback
+  return Array.isArray(diagrams) ? (diagrams as PublishedEntry[]).filter((one) => isRecord(one)) : []
 }
 
 /** How the sheet hears of a publish as it goes along: the team block as it now stands, and why an ask came to nothing, where it did. */
@@ -108,12 +102,15 @@ export async function publishTeamUpdate(
       return
     }
 
-    // The change is said from the drawing as it went out to the drawing as it stands, both read as the team link reads.
+    // The change is said from what went out to what stands, as the team link carries them: every
+    // drawing of the link, not the first alone — a change inside a drawing beneath is a change the
+    // team is told of. The first drawing is said as it always was; the ones beneath are named, and
+    // the questions are asked of the first, as the sheet has always asked them.
     const teamJson = useDiagrams.getState().toTeamJson()
     const parsedTeam = JSON.parse(teamJson) as unknown
-    const after = mainModelOf(parsedTeam)
-    const base = record === null ? after : mainModelOf(JSON.parse(record.diagramJson))
-    const packs = await otherPacksOf(after)
+    const outgoing = bundleDiagramsOf(parsedTeam, what.diagramId)
+    const published = record === null ? outgoing : bundleDiagramsOf(JSON.parse(record.diagramJson), what.diagramId)
+    const packs = await otherPacksOf((outgoing[0]?.model ?? emptyModel()) as Model)
     // A connection that went, or one whose ends moved, is named from the drawing it stands in first, then from the
     // one it came from: a block the later version dropped is still a name, never a raw id.
     const named = (drawing: Model) => {
@@ -121,14 +118,41 @@ export async function publishTeamUpdate(
       const labelled = new Map(drawing.edges.map((edge) => [edge.id, edge.label ?? '']))
       return (id: string) => blocks.get(id) ?? labelled.get(id) ?? ''
     }
-    const inAfter = named(after)
-    const inBase = named(base)
-    const names = (id: string) => inAfter(id) || inBase(id)
-    const diff = diffDesigns(base, after)
-    const summary = summarizeChanges(diff, compareDesigns(base, after, packs, packs), names).join('\n')
-    const block = landingBlockOf(diff)
-    const structural = block !== null || diff.blocksRemoved.length > 0 || diff.connectionsRemoved.length > 0
-    const landing: Landing | undefined = structural ? { diagram: mainDiagramIdOf(parsedTeam, what.diagramId), ...(block ? { block } : {}) } : undefined
+    const publishedById = new Map(published.flatMap((one) => (typeof one.id === 'string' ? [[one.id, one] as const] : [])))
+    const nothingAsked: DesignComparison = { settled: [], kept: [], added: [] }
+    const lines: string[] = []
+    let landing: Landing | undefined
+    for (const [at, out] of outgoing.entries()) {
+      const prefix = at === 0 ? '' : `"${typeof out.name === 'string' && out.name !== '' ? out.name : out.id}": `
+      // The first drawing is matched as the old records stood on it — the drawing the link carried first — for a
+      // browser that took its drawings in again gives them ids of their own. The ones beneath are matched by id.
+      const was = publishedById.get(typeof out.id === 'string' ? out.id : '') ?? (at === 0 ? published[0] : undefined)
+      // A drawing the link never carried is a drawing the team has not got — the first of them
+      // included, where the record stood on another drawing. The first publish stands against
+      // nothing, so nothing is said there: what went out with it went out whole.
+      if (was === undefined) {
+        lines.push(`${prefix}+ drawing "${typeof out.name === 'string' && out.name !== '' ? out.name : out.id}"`)
+        if (landing === undefined) landing = { diagram: typeof out.id === 'string' ? out.id : what.diagramId }
+        continue
+      }
+      if (publishedTextOf(was) === publishedTextOf(out)) continue
+      const before = (was.model ?? emptyModel()) as Model
+      const after = (out.model ?? emptyModel()) as Model
+      const inAfter = named(after)
+      const inBase = named(before)
+      const diff = diffDesigns(before, after)
+      const questions = at === 0 ? compareDesigns(before, after, packs, packs) : nothingAsked
+      for (const line of summarizeChanges(diff, questions, (id: string) => inAfter(id) || inBase(id))) lines.push(prefix + line)
+      const block = landingBlockOf(diff)
+      if (landing === undefined && (block !== null || diff.blocksRemoved.length > 0 || diff.connectionsRemoved.length > 0)) {
+        landing = { diagram: typeof out.id === 'string' ? out.id : what.diagramId, ...(block ? { block } : {}) }
+      }
+    }
+    for (const was of published) {
+      if (typeof was.id !== 'string' || outgoing.some((out) => out.id === was.id)) continue
+      lines.push(`− drawing "${typeof was.name === 'string' && was.name !== '' ? was.name : was.id}"`)
+    }
+    const summary = lines.join('\n')
     // What the watchers will be told stands on the sheet before the send goes out.
     say({ ...what.team, publishing: true, conflict: false, summary })
 
