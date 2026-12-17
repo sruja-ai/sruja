@@ -11,6 +11,7 @@ import { MoveDialog } from './panels/MoveDialog.tsx'
 import { StaleTabDialog } from './panels/StaleTabDialog.tsx'
 import { DetailDialog } from './panels/DetailDialog.tsx'
 import { CompareDialog } from './panels/CompareDialog.tsx'
+import { DossierSheet } from './panels/DossierSheet.tsx'
 import { CustomBlocksSheet } from './panels/CustomBlocksSheet.tsx'
 import { DescribeSheet } from './panels/DescribeSheet.tsx'
 import { TidySheet } from './panels/TidySheet.tsx'
@@ -187,6 +188,7 @@ export function App() {
         {dialogProbe && <DialogProbe />}
         {!presenting && <ExportDialog />}
         {!presenting && <CompareDialog />}
+        {!presenting && <DossierSheet />}
         {!presenting && <MigrationReportSheet />}
         <MoveDialog />
         <StaleTabDialog />

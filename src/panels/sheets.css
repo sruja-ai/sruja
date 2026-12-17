@@ -1153,3 +1153,55 @@
   font-size: var(--text-m);
   color: var(--ink-700);
 }
+
+/* The system dossier (roadmap #164): one reading per diagram, an entry per block. */
+.dossier__actions {
+  display: flex;
+  gap: var(--space-8);
+  align-items: center;
+  margin-bottom: var(--space-12);
+}
+.dossier__diagram {
+  margin-bottom: var(--space-16);
+}
+.dossier__diagram-name {
+  font-size: var(--text-m);
+  margin: 0 0 var(--space-2);
+}
+.dossier__level {
+  color: var(--ink-500);
+  font-weight: var(--weight-regular);
+}
+.dossier__checked {
+  margin: 0 0 var(--space-8);
+  font-size: var(--text-s);
+  color: var(--ink-500);
+}
+.dossier__checked.is-stale {
+  color: var(--warn);
+}
+.dossier__blocks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.dossier__block {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-12);
+  align-items: baseline;
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--line);
+}
+.dossier__block-type {
+  color: var(--ink-500);
+  font-size: var(--text-s);
+}
+.dossier__owner-from,
+.dossier__questions {
+  color: var(--ink-500);
+  font-size: var(--text-s);
+}
+.dossier__empty {
+  color: var(--ink-500);
+}
