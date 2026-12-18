@@ -68,7 +68,7 @@ export function LinkForm({ id }: { id: string }) {
       </header>
 
       <OpenQuestions targetId={id} />
-      {edge.evidence?.[''] && <EvidenceLine entry={edge.evidence['']} onConfirm={() => confirmEvidence(id, '')} />}
+      {edge.evidence?.[''] && <EvidenceLine entry={edge.evidence['']} what="the connection itself" onConfirm={() => confirmEvidence(id, '')} />}
       <FormSection title="Joins">
         <div className="link-ends">
           <label className="field">
@@ -113,7 +113,7 @@ export function LinkForm({ id }: { id: string }) {
                   onChange={(value: JsonValue) => set(field.key, value)}
                   state={stateOf(field.key)}
                 />
-                {evidence && <EvidenceLine entry={evidence} onConfirm={() => confirmEvidence(id, field.key)} />}
+                {evidence && <EvidenceLine entry={evidence} what={field.label} onConfirm={() => confirmEvidence(id, field.key)} />}
               </div>
             )
           })}

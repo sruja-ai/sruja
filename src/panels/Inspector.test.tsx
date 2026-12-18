@@ -680,5 +680,16 @@ describe('evidence in the inspector', () => {
     expect(said).toContain('agent')
     expect(said).toContain('confidence 0.4')
     expect(said).toContain('Confirm this value')
+    // With several values on one form, each button says which value it is for.
+    expect(said).toContain('aria-label="Confirm Timeout (ms)"')
+  })
+
+  it('shows a guess about the block itself, saying what the button confirms', () => {
+    const guessed = model([{ ...node('svc1', 'service'), evidence: { '': { origin: 'inferred', tool: 'outline import' } } }, node('db1', 'database')], [edge('svc1', 'db1')])
+
+    const said = show(guessed, { nodes: ['svc1'], edges: [] })
+
+    expect(said).toContain('Inferred')
+    expect(said).toContain('aria-label="Confirm the block itself"')
   })
 })

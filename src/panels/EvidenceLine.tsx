@@ -16,7 +16,7 @@ const dayOf = (at: string): string => at.slice(0, 10)
  * Where one value came from: its origin, the person or tool that supplied it, when, how sure it is,
  * and whether a person has confirmed it. An unconfirmed guess offers the way to confirm it.
  */
-export function EvidenceLine({ entry, onConfirm }: { entry: Evidence; onConfirm?: () => void }) {
+export function EvidenceLine({ entry, onConfirm, what }: { entry: Evidence; onConfirm?: () => void; what?: string }) {
   const by = entry.tool ?? entry.actor
   return (
     <span className={`evidence evidence--${entry.origin}`}>
@@ -32,7 +32,7 @@ export function EvidenceLine({ entry, onConfirm }: { entry: Evidence; onConfirm?
       ) : (
         needsConfirmation(entry) &&
         onConfirm !== undefined && (
-          <button type="button" className="evidence__confirm" onClick={onConfirm}>
+          <button type="button" className="evidence__confirm" aria-label={what === undefined ? undefined : `Confirm ${what}`} onClick={onConfirm}>
             <Check size={12} aria-hidden="true" />
             Confirm this value
           </button>

@@ -242,7 +242,9 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     setDismissed: (key, dismissed) => change((model) => ops.setDismissed(model, key, dismissed)),
     setDismissalNote: (key, note) => change((model) => ops.setDismissalNote(model, key, note)),
     confirmEvidence: (targetId, key) => {
-      const by = useUi.getState().author.trim() || 'You'
+      // Said as the comments and the review say it: the app holds no account, and a name it wrote itself
+      // ('You') would read as someone else's when the file is opened elsewhere.
+      const by = useUi.getState().author.trim() || 'Someone'
       change((model) => confirmValue(model, targetId, key, by, new Date().toISOString()))
     },
     setLevel: (level) => change((model) => ops.setLevel(model, level)),

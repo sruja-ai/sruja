@@ -1151,7 +1151,6 @@ select.text-input {
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--space-6);
-  margin-top: calc(var(--space-4) * -1);
   font-size: var(--text-s);
   line-height: var(--leading-body);
   color: var(--ink-500);

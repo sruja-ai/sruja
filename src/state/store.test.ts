@@ -108,6 +108,16 @@ describe('the diagram store', () => {
     expect(guessed()?.confirmedBy).toBe('Ada')
   })
 
+  it('says a confirmation was made by someone when no name is remembered', async () => {
+    useDiagram.setState(createInitialState(), true)
+    await now().open(model([{ ...node('svc', 'service', { instances: 2 }), evidence: { instances: { origin: 'inferred' } } }], []))
+    useUi.setState({ author: '' })
+
+    now().confirmEvidence('svc', 'instances')
+
+    expect(now().model.nodes[0]?.evidence?.instances?.confirmedBy).toBe('Someone')
+  })
+
   it('sets a property on several blocks and connections at once, as one undo step', () => {
     now().addBlock('service', { x: 0, y: 0 })
     now().addBlock('cache', { x: 320, y: 0 })

@@ -6,7 +6,9 @@ function whyOf(key: string, evidence: Evidence): string {
   const made = evidence.origin === 'generated' ? 'generated' : 'inferred'
   const by = evidence.tool ?? evidence.actor
   const sure = evidence.confidence === undefined ? '' : ` with confidence ${evidence.confidence}`
-  return `${key} was ${made}${by === undefined ? '' : ` by ${by}`}${sure}, and nobody has confirmed it. A value no person decided cannot settle an invariant.`
+  // The '' key is the block or connection itself, not one of its properties, so it has no name to quote.
+  const what = key === '' ? 'The block or connection' : key
+  return `${what} was ${made}${by === undefined ? '' : ` by ${by}`}${sure}, and nobody has confirmed it. A value no person decided cannot settle an invariant.`
 }
 
 /**

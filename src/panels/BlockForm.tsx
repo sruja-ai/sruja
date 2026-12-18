@@ -88,7 +88,7 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
       )}
 
       {/* The block's own origin, under '' : what was guessed about the block itself, such as its kind from an outline. */}
-      {node.evidence?.[''] && <EvidenceLine entry={node.evidence['']} onConfirm={() => confirmEvidence(id, '')} />}
+      {node.evidence?.[''] && <EvidenceLine entry={node.evidence['']} what="the block itself" onConfirm={() => confirmEvidence(id, '')} />}
 
       {/* The page of the provider's own documentation that names this service, for a check of what the block says (spec 13). */}
       {entry?.docs !== undefined && !group && (
@@ -144,7 +144,7 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
                   onChange={(value: JsonValue) => set(field.key, value)}
                   state={stateOf(field.key)}
                 />
-                {evidence && <EvidenceLine entry={evidence} onConfirm={() => confirmEvidence(id, field.key)} />}
+                {evidence && <EvidenceLine entry={evidence} what={field.label} onConfirm={() => confirmEvidence(id, field.key)} />}
               </div>
             )
           })}
