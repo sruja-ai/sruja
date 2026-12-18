@@ -76,6 +76,6 @@ describe('the drawing of the context', () => {
     const shown = renderToStaticMarkup(<OverviewContextMap context={context} systemName="Payments platform" />)
     expect(shown).toContain('Zoom out of the context')
     expect(shown).toContain('Zoom into the context')
-    expect(shown).toContain('Fit the context to the sheet')
+    expect(shown).toContain('Fit the context to its sheet')
   })
 })

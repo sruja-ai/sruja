@@ -1664,6 +1664,7 @@
     }
   },
   "dismissed": [],
+  "overview": { "purpose": "Lets a hospital's staff book, run and look back on patient appointments, and keeps the records behind them." },
   "packs": [
     {
       "id": "core",

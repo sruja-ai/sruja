@@ -15,7 +15,7 @@ import { OverviewOwnership, OverviewReview } from './OverviewOps.tsx'
 import { questionRowsOf } from './overviewOps.ts'
 import { derivedPathsOf, overviewWordsOf, recordsJourneysOf, recordedJourneysOf } from './overviewJourneys.ts'
 import type { OverviewWords } from './overviewJourneys.ts'
-import { blockRowsOf, overviewDataOf, systemContextOf } from './systemOverview.ts'
+import { blockRowsOf, compactContextOf, overviewDataOf, systemContextOf } from './systemOverview.ts'
 import type { OverviewBlockRow, OverviewDiagramRow, OverviewSystem, OverviewTarget, SystemContext } from './systemOverview.ts'
 
 /*
@@ -209,16 +209,27 @@ function OverviewHome({
   const children = system.diagrams.slice(1)
   const containers = children.filter((row) => row.level === 'containers')
   const components = children.filter((row) => row.level === 'components' || (row.level === undefined && root?.model.level === undefined))
+  // The first glance holds a compacted context — apps folded into the joins they carry, and, when
+  // even that is crowded, the least-joined held back. One ask unfolds everything.
+  const [unfolded, setUnfolded] = useState(false)
+  const compact = compactContextOf(context)
+  const seen = unfolded ? context : compact.shown
+  const held = unfolded ? 0 : context.participants.length - seen.participants.length
 
   return (
-    <div className="overview">
+    <div className="overview overview--home">
       {context.participants.length > 1 ? (
-        <section className="overview__section" aria-labelledby="overview-context-heading">
+        <section className="overview__section overview__context" aria-labelledby="overview-context-heading">
           <h3 className="overview__subheading" id="overview-context-heading">
             System context
             <span className="overview__context-from">{context.authored ? 'C4 · level 1, as drawn' : 'C4 · derived from the diagrams, no level 1 drawn'}</span>
           </h3>
-          <OverviewContextMap context={context} systemName={system.name} onOpen={onOpen} />
+          <OverviewContextMap context={seen} systemName={system.name} onOpen={onOpen} />
+          {held > 0 && (
+            <button type="button" className="overview__unfold" onClick={() => setUnfolded(true)}>
+              Show every participant ({held} folded out of this sketch)
+            </button>
+          )}
           {deeper.length > 0 && (
             <p className="overview__note">
               Also drawn deeper in, not on this map:{' '}
@@ -244,7 +255,7 @@ function OverviewHome({
         </p>
       )}
 
-      <section className="overview__section" aria-labelledby="overview-keyjourneys-heading">
+      <section className="overview__section overview__keyjourneys" aria-labelledby="overview-keyjourneys-heading">
         <h3 className="overview__subheading" id="overview-keyjourneys-heading">
           Key journeys
           <span className="overview__context-from">{recorded ? (words.chosen ? 'as chosen' : 'first of the recordings, in drawing order') : 'none recorded'}</span>

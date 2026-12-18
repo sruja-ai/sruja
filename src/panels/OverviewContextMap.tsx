@@ -1,5 +1,5 @@
 import { Maximize, Minus, Plus } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { chipWidthOf, contextLayoutOf } from './overviewLayout.ts'
 import type { OverviewTarget, SystemContext } from './systemOverview.ts'
 import { IconButton } from './IconButton.tsx'
@@ -12,10 +12,8 @@ import { IconButton } from './IconButton.tsx'
  */
 
 const ZOOM_STEP = 0.2
-const ZOOM_MIN = 0.4
+const ZOOM_MIN = 0.6
 const ZOOM_MAX = 2.4
-/** The smallest zoom the fit starts at: below this the words stop being words, and scrolling reads better. */
-const FIT_FLOOR = 0.55
 
 const ROLE_WORD: Record<SystemContext['participants'][number]['role'], string> = {
   person: 'Person',
@@ -32,15 +30,6 @@ export function OverviewContextMap({ context, systemName, onOpen }: { context: S
   const people = context.participants.filter((one) => one.role === 'person' || one.role === 'client').length
   const outside = context.participants.filter((one) => one.role === 'external').length
   const said = `${context.participants.length} around ${systemName}: ${people} people or apps, ${outside} outside, with the drawn joins between them. Each of them opens the drawing it is named in.`
-
-  // The drawing starts fitted to the page, but never smaller than words can be read at: below the
-  // floor, scrolling reads better than shrinking, so the fit stops and the sheet scrolls.
-  const fit = () => {
-    const seen = sheet.current?.clientWidth ?? 0
-    const fitted = seen > 0 && layout.width > 0 ? seen / layout.width : 1
-    setZoom(Math.max(FIT_FLOOR, Math.min(1, fitted)))
-  }
-  useEffect(fit, [layout])
 
   const step = (by: number) => setZoom((at) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round((at + by) * 10) / 10)))
   const openParticipant = (one: SystemContext['participants'][number]) => {
@@ -123,7 +112,7 @@ export function OverviewContextMap({ context, systemName, onOpen }: { context: S
         <IconButton label="Zoom into the context" onClick={() => step(ZOOM_STEP)}>
           <Plus size={16} />
         </IconButton>
-        <IconButton label="Fit the context to the sheet" onClick={fit}>
+        <IconButton label="Fit the context to its sheet" onClick={() => setZoom(1)}>
           <Maximize size={16} />
         </IconButton>
       </div>

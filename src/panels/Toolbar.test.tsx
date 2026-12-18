@@ -73,7 +73,20 @@ describe('the top bar', () => {
     const bar = barButtons(renderToStaticMarkup(<Toolbar />))
 
     expect(bar.length).toBeLessThanOrEqual(7)
-    expect(bar).toEqual(['Library — Orders system example', 'Undo', 'Redo', 'Present a scenario', 'System overview', 'Review panel', 'More'])
+    expect(bar).toEqual(['Library — Orders system example', 'Undo', 'Redo', 'Present a scenario', 'Review panel', 'More'])
+  })
+
+  it('names the two sides of the drawing and the overview, and marks the one on show', () => {
+    const html = renderToStaticMarkup(<Toolbar />)
+    // The switch is two named sides, not an icon to decode: what is on show is pressed.
+    expect(html).toContain('aria-label="The drawing, or the overview"')
+    expect(html).toMatch(/id="topbar-diagram"[^>]*aria-pressed="true"/)
+    expect(html).toMatch(/id="topbar-overview"[^>]*aria-pressed="false"/)
+
+    useUi.setState({ overview: true })
+    const open = renderToStaticMarkup(<Toolbar />)
+    expect(open).toMatch(/id="topbar-diagram"[^>]*aria-pressed="false"/)
+    expect(open).toMatch(/id="topbar-overview"[^>]*aria-pressed="true"/)
   })
 
   it('opens the Library from the name, and says so', () => {
@@ -94,7 +107,7 @@ describe('the top bar', () => {
   it('has no Present button when there is nothing to play', async () => {
     await useDiagram.getState().open(model())
 
-    expect(barButtons(renderToStaticMarkup(<Toolbar />))).toEqual(['Library — Orders system example', 'Undo', 'Redo', 'System overview', 'Review panel', 'More'])
+    expect(barButtons(renderToStaticMarkup(<Toolbar />))).toEqual(['Library — Orders system example', 'Undo', 'Redo', 'Review panel', 'More'])
   })
 
   // The panel can start put away, in a window too narrow for both beside the canvas, so its button is the way to it.
@@ -181,7 +194,7 @@ describe('the top bar', () => {
     const html = renderToStaticMarkup(<Toolbar />)
     const bar = barButtons(html)
 
-    expect(bar).toEqual(['Library — Orders system example', 'Present a scenario', 'System overview', 'Review panel', 'Edit diagram', 'More'])
+    expect(bar).toEqual(['Library — Orders system example', 'Present a scenario', 'Review panel', 'Edit diagram', 'More'])
     // The bar says it is for looking, since under 600 wide its rows depend on it.
     expect(html).toMatch(/<header class="topbar topbar--viewing">/)
   })

@@ -5,6 +5,8 @@ import type { StoredDiagram } from '../io/storage.ts'
 import { model, node } from '../testing/fixtures.ts'
 import { contextLayoutOf } from './overviewLayout.ts'
 import { derivedPathsOf, journeySummariesOf, overviewWordsOf } from './overviewJourneys.ts'
+import { compactContextOf } from './systemOverview.ts'
+import type { SystemContext } from './systemOverview.ts'
 import { blockRowsOf, countBlocksOf, overviewDataOf, systemContextOf } from './systemOverview.ts'
 import type { ContextParticipant } from './systemOverview.ts'
 
@@ -364,5 +366,54 @@ describe('where the context draws its participants', () => {
     for (const id of ['r2', 'r3', 'r4']) expect(layout.edges.find((edge) => edge.id === id)!.points.length).toBe(2)
     expect(layout.width).toBeGreaterThan(0)
     expect(layout.height).toBeGreaterThan(0)
+  })
+})
+
+describe('the context at a first glance', () => {
+  const person = (id: string, name: string): ContextParticipant => ({ id, name, role: 'person', typeLabel: null, indirect: false, unconnected: false, target: { diagramId: 'd', blockId: id } })
+  const other = (id: string, name: string, role: ContextParticipant['role']): ContextParticipant => ({ id, name, role, typeLabel: null, indirect: false, unconnected: false, target: { diagramId: 'd', blockId: id } })
+
+  it("folds the app of a person into the join it carries, so the first glance holds no middleman", () => {
+    const context: SystemContext = {
+      authored: false,
+      participants: [person('p', 'Patient'), other('app', 'Patient mobile app', 'client'), other('sys', 'Hospital', 'system'), other('net', 'HL7 bus', 'external')],
+      relations: [
+        { id: 'r1', from: 'p', to: 'app', label: 'uses' },
+        { id: 'r2', from: 'app', to: 'sys', label: '' },
+        { id: 'r3', from: 'sys', to: 'net', label: 'HL7 order' },
+      ],
+      unshown: [],
+    }
+    const { shown, hidden } = compactContextOf(context)
+    expect(hidden).toBe(1)
+    expect(shown.participants.map((one) => one.name)).toEqual(['Patient', 'Hospital', 'HL7 bus'])
+    const join = shown.relations.find((one) => one.from.startsWith('p'))!
+    expect(join.to).toBe('sys')
+    expect(join.label).toBe('uses')
+    expect(shown.relations.some((one) => one.label === 'HL7 order')).toBe(true)
+  })
+
+  it('keeps the system, the people and the most-joined when even the compact map would overflow', () => {
+    const participants = [person('p', 'Patient'), other('sys', 'Hospital', 'system')]
+    for (let at = 0; at < 14; at++) participants.push(other(`ext${at}`, `Outside ${at}`, 'external'))
+    const relations = participants.filter((one) => one.role === 'external').map((one, at) => ({ id: `r${at}`, from: 'sys', to: one.id, label: '' }))
+    const { shown, hidden } = compactContextOf({ authored: false, participants, relations, unshown: [] }, 8)
+    expect(shown.participants.some((one) => one.role === 'system')).toBe(true)
+    expect(shown.participants.some((one) => one.role === 'person')).toBe(true)
+    expect(shown.participants.length).toBeLessThanOrEqual(8)
+    expect(hidden).toBe(8)
+  })
+
+  it('changes nothing for a context that already fits', () => {
+    const context: SystemContext = {
+      authored: true,
+      participants: [person('s', 'Shopper'), other('sys', 'Platform', 'system'), other('net', 'Network', 'external')],
+      relations: [{ id: 'r1', from: 's', to: 'sys', label: 'buys' }],
+      unshown: [],
+    }
+    const { shown, hidden } = compactContextOf(context)
+    expect(hidden).toBe(0)
+    expect(shown.participants).toHaveLength(3)
+    expect(shown.relations).toHaveLength(1)
   })
 })

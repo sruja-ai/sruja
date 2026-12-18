@@ -74,12 +74,23 @@ export function Toolbar() {
             <Play size={16} />
           </IconButton>
         )}
-        {/* The whole system, one step back from whatever diagram is open — in view-friendly mode too,
-            where a new reader is the one who needs it most. The page it opens replaces the drawing
-            below the bar, and this button stands as the switch back. */}
-        <IconButton id="topbar-overview" label="System overview" pressed={overviewOpen} onClick={() => useUi.getState().setOverview(!overviewOpen)}>
-          <Telescope size={16} />
-        </IconButton>
+        {/* The switch between the drawing and the overview, named on both sides where there is room
+            to name them — the overview is not a side a reader should have to discover by an icon
+            alone. On a phone the bar keeps its width, and the icon carries the same switch. */}
+        {phone ? (
+          <IconButton id="topbar-overview" label={overviewOpen ? 'Back to the diagram' : 'System overview'} pressed={overviewOpen} onClick={() => useUi.getState().setOverview(!overviewOpen)}>
+            <Telescope size={16} />
+          </IconButton>
+        ) : (
+          <div className="topbar__switch" role="group" aria-label="The drawing, or the overview">
+            <button type="button" id="topbar-diagram" className="topbar__switch-side" aria-pressed={!overviewOpen} onClick={() => useUi.getState().setOverview(false)}>
+              Diagram
+            </button>
+            <button type="button" id="topbar-overview" className="topbar__switch-side" aria-pressed={overviewOpen} onClick={() => useUi.getState().setOverview(true)}>
+              Overview
+            </button>
+          </div>
+        )}
         {/* The review panel has a button of its own, as the blocks panel has on the canvas. In a window too narrow for
             both beside the canvas it starts put away, and the questions are what the app is for. */}
         <IconButton label="Review panel" pressed={panelOpen} onClick={() => useUi.getState().togglePanel()}>
