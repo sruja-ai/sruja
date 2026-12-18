@@ -7,10 +7,28 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { nodeRegistry } from '../packs.ts'
 import { MAX_FILE_BYTES } from '../readInput.ts'
-import { allowedRoots } from './paths.ts'
+import { allowedRoots, resolveAllowedFile } from './paths.ts'
 import { MAX_MESSAGE_BYTES, PROTOCOL_VERSION, handleMessage, serveMcp } from './server.ts'
 import { MAX_RESPONSE_BYTES, boundedText } from './tools.ts'
 import type { McpContext } from './tools.ts'
+
+// Every path the resolver hands to the filesystem, so a test can hold the calls to the grants.
+const touched = vi.hoisted(() => [] as string[])
+
+vi.mock('node:fs/promises', async (original) => {
+  const actual = await original<typeof import('node:fs/promises')>()
+  return {
+    ...actual,
+    realpath: async (path: string) => {
+      touched.push(`realpath ${path}`)
+      return actual.realpath(path)
+    },
+    lstat: async (path: string) => {
+      touched.push(`lstat ${path}`)
+      return actual.lstat(path)
+    },
+  }
+})
 
 /*
  * The boundary end to end, over the protocol rather than the helpers: what may be reached, what
@@ -83,6 +101,20 @@ describe('the MCP trust boundary', () => {
     for (const path of refused) {
       expect((await call('review_open', { path })).isError, path).toBe(true)
     }
+  })
+
+  it('hands no outside path to the filesystem', async () => {
+    touched.length = 0
+    const refused = ['../outside/secret.json', join(outside, 'secret.json'), '/etc/hosts', '//example.invalid/share/x.json']
+    for (const path of refused) {
+      await expect(resolveAllowedFile(path, context.roots), path).rejects.toThrow('outside the directories')
+    }
+    expect(touched).toEqual([])
+  })
+
+  it('reads by the path a grant was typed with, even when a link is in front of it', async () => {
+    // The temporary directory on macOS is reached through /var, a link to /private/var: the typed grant must still match.
+    await expect(resolveAllowedFile(join(root, 'diagram.json'), context.roots)).resolves.toContain('diagram.json')
   })
 
   it('refuses a null byte in the path', async () => {
@@ -193,13 +225,16 @@ describe('the MCP trust boundary', () => {
     expect(connect).not.toHaveBeenCalled()
   })
 
-  it('serves the four tools over the real stdio process', async () => {
+  it('serves all four tools over the real stdio process', async () => {
     const main = fileURLToPath(new URL('../main.ts', import.meta.url))
     const input = [
       { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} },
       { jsonrpc: '2.0', method: 'notifications/initialized' },
       { jsonrpc: '2.0', id: 2, method: 'tools/list' },
       { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'review_open', arguments: { path: 'diagram.json' } } },
+      { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'review_questions', arguments: { path: 'diagram.json' } } },
+      { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'review_diff', arguments: { beforePath: 'diagram.json', afterPath: 'diagram.json' } } },
+      { jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'review_preview', arguments: { path: 'diagram.json', baseRevision: 'sha256:00', proposal: DIAGRAM } } },
     ]
       .map((message) => JSON.stringify(message))
       .join('\n')
@@ -216,12 +251,17 @@ describe('the MCP trust boundary', () => {
     })
 
     expect(run.code).toBe(0)
-    const answers = run.stdout.trim().split('\n').map((line) => JSON.parse(line) as { result?: Record<string, unknown> })
+    type Answer = { result?: { protocolVersion?: unknown; tools?: unknown; content?: { text: string }[]; isError?: boolean } }
+    const answers = run.stdout.trim().split('\n').map((line) => JSON.parse(line) as Answer)
     expect(answers[0]?.result?.protocolVersion).toBe(PROTOCOL_VERSION)
     const listed = answers[1]?.result?.tools
     expect(Array.isArray(listed) ? listed.length : 0).toBe(4)
-    const reviewed = answers[2]?.result as { content: { text: string }[] }
-    expect(reviewed.content[0]?.text).toContain('"revision"')
+    expect(answers[2]?.result?.content?.[0]?.text).toContain('"revision"')
+    expect(answers[3]?.result?.content?.[0]?.text).toContain('"questions"')
+    expect(answers[4]?.result?.content?.[0]?.text).toContain('"lines"')
+    // The revision is made up, so the preview is refused, which still proves the tool is wired in.
+    expect(answers[5]?.result?.isError).toBe(true)
+    expect(answers[5]?.result?.content?.[0]?.text).toContain('stale revision')
     expect(run.stderr).toBe('')
   })
 })

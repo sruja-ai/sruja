@@ -21,8 +21,9 @@ apply operation, by design.
   The transport has already read a line into memory when it is checked, so it does not bound what
   the transport holds; a stream-level cap is left to the host.
 - One answer may be at most 16 MiB (`MAX_RESPONSE_BYTES`). An answer over it is replaced by a
-  refusal that says its size. Measured answers run about twice the file, so this is above a file
-  at the 5 MiB cap, and it exists so no answer is unbounded.
+  refusal that says its size. The size is measured once the answer is built, so this bounds what
+  is sent, not what is held while building it. Measured answers run about twice the file, so the
+  cap sits above a file at the 5 MiB cap, and it exists so no answer is unbounded.
 - A file must be UTF-8 text that is JSON, and must hold exactly one diagram. A save holding
   several is refused rather than reviewed by its first.
 
@@ -31,6 +32,8 @@ apply operation, by design.
 The operator grants directories with `--allow`. Nothing else is reachable.
 
 - A relative path is read under the first granted directory. An absolute path must be inside one.
+  Matching is exact, so on a case-insensitive filesystem a path whose case differs from the grant
+  is refused: the grant is the path the operator wrote.
 - The path is normalized first and held to the granted directories, so `..` cannot walk out. An
   obvious escape is refused before the filesystem is touched.
 - The real path is checked again after resolution, so a symbolic link in a parent directory
@@ -57,11 +60,14 @@ versions, and questions with their rule, severity, kind, outcome, words and targ
 refusal is `{ trust, error }` with `isError: true`; the error may quote a pack id, a block id or a
 schema message from the file, but always inside that labelled field, never as plain text.
 
-Native diagram content (names, notes, labels, ids) and imported content (from a deployment file or
-an outline) arrive through the same review fields and carry the same label. The server does not
-tell them apart: `evidence` origins are data about a value, not a statement that the value is
-trusted. Nothing returned is an instruction, and the label says so on every answer that carries
-diagram text.
+Native diagram content (names, notes, labels, ids), imported content (from a deployment file, an
+outline, a shared link or Mermaid) and evidence origins all arrive through the same review fields
+and carry the same label. The server does not tell them apart: `evidence` origins are data about a
+value, not a statement that the value is trusted. Nothing returned is an instruction, and the
+label says so on every answer that carries diagram text.
+
+A malformed request, or one for an unknown method, is answered by the protocol layer with a
+JSON-RPC `error` object instead: it names the caller's own method, never text from a file.
 
 ## Who may accept a proposal
 
@@ -76,7 +82,10 @@ The server's part is to make the preview accurate and to leave the source bytes 
   server labels the data; it cannot make the agent treat it as data.
 - The operator granting a directory that holds secrets, or a whole home directory. Grant the
   narrowest directory that holds the drawings.
-- A malicious host process, or an attacker who already runs as the same user.
+- A malicious host process, or an attacker who already runs as the same user. A writer inside a
+  granted directory could still swap a parent directory for a link between the real-path check
+  and the read; the server only reads, so this cannot make it write, but it could make it read
+  another file the same user can read.
 - Denial of service within the limits: a 5 MiB diagram can still take time to review.
 - A change to the file between the revision check and the preview. The preview only reads, so
   there is nothing to write with a stale value; a future apply operation must compare the
@@ -93,5 +102,6 @@ outside this server.
 
 - `cli/src/mcp/paths.test.ts` - granted directories, traversal, links, missing files.
 - `cli/src/mcp/server.test.ts` - the protocol, labelled output, revisions, stale refusals.
-- `cli/src/mcp/security.test.ts` - the boundary end to end: refused paths and sizes, no
-  writes, no network, no apply tool.
+- `cli/src/mcp/security.test.ts` - the boundary end to end: refused paths without a filesystem
+  call, refused sizes, labelled refusals, no writes, no network, no apply tool, and the real
+  stdio process serving all four tools.
