@@ -815,6 +815,9 @@ mark.map-tree__hit {
 
 /* Freshness (roadmap #174): one mark, its words in the title and the screen reader's label. */
 .map-tree__freshness {
+  background: none;
+  border: none;
+  padding: 0;
   color: var(--ink-500);
   font-size: var(--text-s);
   white-space: nowrap;

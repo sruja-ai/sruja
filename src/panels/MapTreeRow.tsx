@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, Map as MapIcon, MoreHorizontal } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import { LEVEL_LABEL } from '../model/levels.ts'
 import { formatChecked } from '../model/checked.ts'
 import { indentOf } from '../io/mapTree.ts'
@@ -86,7 +86,6 @@ function MapTreeMenu({ row, onMenu }: { row: TreeRow; onMenu: (command: MenuComm
       className="map-tree__menu"
       role="menu"
       aria-label={`Actions for ${row.name}`}
-      onClick={(event) => event.stopPropagation()}
       onKeyDown={(event) => {
         // The keys are for the menu alone, so the tree does not read them as its own: Enter
         // works the item it is on, and the arrows do not walk the rows behind the menu.
@@ -158,7 +157,6 @@ export function MapTreeRow({
   /** The rename box is done: the name it holds, or null when it was put back. */
   onRename: (name: string | null) => void
 }) {
-  const [freshOpen, setFreshOpen] = useState(false)
   const hasChildren = row.children.length > 0
   const checkedTitle = row.checked ? `${formatChecked(row.checked)}${row.stale ? ' (over 90 days ago)' : ''}` : undefined
   // The filter's words in the row's own words: the name says them first, then the block it expands,
@@ -229,28 +227,18 @@ export function MapTreeRow({
             90d+
           </span>
         )}
-        {row.freshness !== undefined && freshnessMarkOf(row.freshness) !== undefined && (
-          // On touch there is no hover, so the words the mark stands for are a press away, on the page.
-          <button
-            type="button"
-            className={freshOpen ? 'map-tree__freshness is-open' : 'map-tree__freshness'}
-            title={row.freshness.join(' · ')}
-            aria-label={row.freshness.join(', ')}
-            aria-expanded={freshOpen}
-            tabIndex={-1}
-            onClick={(event) => {
-              event.stopPropagation()
-              setFreshOpen(!freshOpen)
-            }}
-          >
-            {freshnessMarkOf(row.freshness)}
-          </button>
-        )}
         {row.total > 0 && (
           <>
             <span className="map-tree__questions">{row.own}</span>
             {row.total !== row.own && <span className="map-tree__total">· {row.total}</span>}
           </>
+        )}
+        {row.freshness !== undefined && freshnessMarkOf(row.freshness) !== undefined && (
+          // The mark is never a press target: a press on a row is the row's own, and the freshness
+          // words travel with the row's overflow menu, where touch can reach them (PR review).
+          <span className="map-tree__freshness" title={row.freshness.join(' · ')} aria-label={row.freshness.join(', ')}>
+            {freshnessMarkOf(row.freshness)}
+          </span>
         )}
         <button
           type="button"
@@ -269,9 +257,6 @@ export function MapTreeRow({
         </button>
         {menuOpen && <MapTreeMenu row={row} onMenu={onMenu} />}
       </div>
-      {freshOpen && row.freshness !== undefined && (
-        <p className="map-tree__fresh-words">{row.freshness.join(' · ')}</p>
-      )}
     </li>
   )
 }

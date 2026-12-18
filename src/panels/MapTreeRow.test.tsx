@@ -93,10 +93,49 @@ describe('the freshness of a row', () => {
 })
 
 describe('the freshness words on touch (PR review)', () => {
-  it('the mark is its own control, and the words are on the page, not only in the tooltip', () => {
-    const [source] = Object.values(import.meta.glob<string>('./MapTreeRow.tsx', { eager: true, query: '?raw', import: 'default' }))
+  const base = (over: Record<string, unknown> = {}) => ({
+    id: 'd1',
+    name: 'Payments overview',
+    level: undefined,
+    from: null,
+    own: 0,
+    total: 0,
+    inside: [],
+    children: [],
+    freshness: ['Reviewed by Asha on 2026-12-18', '1 change since review'],
+    ...over,
+  })
+  const noop = () => {}
+  const drawn = (row: Record<string, unknown>, menuOpen = false) =>
+    renderToStaticMarkup(
+      <MapTreeRow
+        row={row as never}
+        depth={0}
+        matched={false}
+        needle=""
+        folded={false}
+        current={false}
+        focused={false}
+        onRenameDone={noop}
+        onToggle={noop}
+        onOpen={noop}
+        onFocusRow={noop}
+        onMenu={noop}
+        onRename={noop}
+        menuOpen={menuOpen}
+      />,
+    )
 
-    expect(source).toMatch(/aria-expanded/)
-    expect(source).toMatch(/map-tree__fresh-words/)
+  it('the mark stays out of the press path: a span, not a control', () => {
+    const said = drawn(base())
+
+    expect(said).toMatch(/<span class="map-tree__freshness"/)
+    expect(said).not.toContain('map-tree__freshness is-open')
+  })
+
+  it('with the row menu open, the words stand on the page where touch can read them', () => {
+    const said = drawn(base(), true)
+
+    expect(said).toContain('Reviewed by Asha on 2026-12-18 · 1 change since review')
   })
 })
