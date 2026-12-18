@@ -36,9 +36,41 @@
 
 .overview__heading {
   margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-12);
+  flex-wrap: wrap;
   font-size: var(--text-2xl);
   font-weight: var(--weight-semibold);
   color: var(--ink-900);
+}
+
+/* The fold that opens a part of the overview: the heading row is the whole control. */
+.overview__disclose {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  border: none;
+  background: none;
+  padding: var(--space-4) var(--space-6);
+  margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-6));
+  border-radius: var(--radius-xs);
+  color: var(--ink-900);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-semibold);
+  text-align: start;
+  min-height: var(--control-l);
+}
+
+.overview__disclose:hover {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.overview__section-said {
+  color: var(--ink-500);
+  font-size: var(--text-s);
+  font-weight: var(--weight-regular);
 }
 
 .overview__subheading {
@@ -348,8 +380,13 @@
 }
 
 .overview-map__words {
-  fill: var(--ink-500);
+  fill: var(--ink-700);
   font-size: var(--text-s);
+}
+
+.overview-map__chip {
+  fill: var(--panel);
+  stroke: var(--line);
 }
 
 .overview-map__box {

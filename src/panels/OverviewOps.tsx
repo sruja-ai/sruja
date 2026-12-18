@@ -35,13 +35,10 @@ export function OverviewOps({
   const rows = useMemo(() => questionRowsOf(review.diagrams, members), [review, members])
 
   return (
-    <section className="overview__section" aria-labelledby="overview-ops-heading">
-      <h3 className="overview__heading" id="overview-ops-heading">
-        Who owns it, and what deserves a look
-      </h3>
+    <>
       <Ownership dossier={dossier} />
       <Questions rows={rows} total={review.total} members={members} />
-    </section>
+    </>
   )
 }
 

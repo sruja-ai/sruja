@@ -89,17 +89,25 @@ describe('the system overview', () => {
     expect(renderToStaticMarkup(<SystemOverview />)).toBe('')
   })
 
-  it('names the system and every diagram from the top down, wherever it was opened from', () => {
+  it('opens on a small first screen: the purpose, the context, and the rest as one ask away', () => {
     openOn('pay-components')
     const shown = renderToStaticMarkup(<SystemOverview />)
     expect(shown).toContain('System overview')
     expect(shown).toContain('· 4 diagrams ·')
-    expect(shown).toContain('Payments platform, the containers')
-    expect(shown).toContain('Card network adapter, inside')
-    expect(shown).toContain('on screen')
-    expect(shown).toContain('System context')
-    expect(shown).toContain('Containers')
-    expect(shown).toContain('Components')
+    // The context is the shared starting point, so it stands open; the rest say what they hold and wait.
+    expect(shown).toContain('Where it sits')
+    expect(shown).toContain('from the level 1 drawing')
+    expect(shown).toContain('aria-expanded="true"')
+    expect(shown).toContain('aria-expanded="false"')
+    expect(shown).toContain('How it works')
+    expect(shown).toContain('1 journey recorded · in drawing order')
+    expect(shown).toContain('Who owns it, and what deserves a look')
+    expect(shown).toMatch(/(no questions waiting|\d+ questions? waiting · \d+ places? asked about)/)
+    expect(shown).toContain('4 diagrams · 7 parts')
+    // The bodies of the closed parts are not drawn until they are asked for.
+    expect(shown).not.toContain('Card network adapter, inside')
+    expect(shown).not.toContain('Payments platform, the containers')
+    expect(shown).not.toContain('Show the parts of &quot;Payment service, inside&quot;')
   })
 
   it('draws the authored context, and says so', () => {
@@ -110,13 +118,13 @@ describe('the system overview', () => {
     expect(shown).not.toContain('No system context is drawn.')
   })
 
-  it('lists the people and the outside systems as ways in, and keeps the parts of a diagram one ask away', () => {
+  it('lists the people and the outside systems as ways in', () => {
     openOn('pay-components')
     const shown = renderToStaticMarkup(<SystemOverview />)
     expect(shown).toContain('People and their apps')
     expect(shown).toContain('Outside systems')
-    // The parts sit behind a fold that says what it opens, so the row stays short until they are wanted.
-    expect(shown).toContain('Show the parts of &quot;Payment service, inside&quot;')
+    expect(shown).toContain('through another')
+    expect(shown).toContain('stands outside')
   })
 
   it('says a context is derived when no level 1 is drawn', () => {
@@ -125,6 +133,7 @@ describe('the system overview', () => {
     openOn('pay-components')
     const shown = renderToStaticMarkup(<SystemOverview />)
     expect(shown).toContain('No system context is drawn.')
+    expect(shown).toContain('derived — no level 1 is drawn')
     expect(shown).toContain('Shopper')
     expect(shown).toContain('Card network')
   })
@@ -138,27 +147,14 @@ describe('the system overview', () => {
     expect(shown).toContain('Who it is for, as the context draws them: Shopper.')
   })
 
-  it('leads with the written purpose and the chosen journeys, told in their own words', () => {
+  it('says how many journeys were chosen, in the fold that opens them', () => {
     saved = paymentsSaved('system-context', { purpose: 'Moves money between people and shops.', journeys: [{ diagram: 'pay-top', flow: 'flow-tap' }] })
     saveSaved(saved, storage)
     openOn('pay-components')
     const shown = renderToStaticMarkup(<SystemOverview />)
     expect(shown).toContain('Moves money between people and shops.')
-    expect(shown).toContain('How it works, for the people who use it')
-    expect(shown).toContain('A tap to a confirmation email')
-    expect(shown).toContain('2 steps')
-    expect(shown).toContain('Paid; the receipt follows.')
+    expect(shown).toContain('1 journey recorded')
     expect(shown).not.toContain('in drawing order')
-  })
-
-  it('falls back to recorded order under a neutral telling when nothing was chosen', () => {
-    saved = paymentsSaved('system-context')
-    saveSaved(saved, storage)
-    openOn('pay-components')
-    const shown = renderToStaticMarkup(<SystemOverview />)
-    expect(shown).toContain('How it works')
-    expect(shown).toContain('A tap to a confirmation email')
-    expect(shown).toContain('in drawing order')
   })
 
   it('lets a maintainer write the words while editing, and only reads them in view-friendly mode', () => {
@@ -166,8 +162,9 @@ describe('the system overview', () => {
     saveSaved(saved, storage)
     openOn('pay-components')
     const editing = renderToStaticMarkup(<SystemOverview />)
-    expect(editing).toContain('The system&#x27;s purpose, in a sentence')
-    expect(editing).toContain('Journeys chosen to stand for the outcomes')
+    // The writing stands behind one fold, so the summary stays the first thing a reader sees.
+    expect(editing).toContain('Write what it is for: the purpose and the journeys that stand for it')
+    expect(editing).not.toContain('The system&#x27;s purpose, in a sentence')
 
     useUi.setState({ viewOnly: true })
     const viewing = renderToStaticMarkup(<SystemOverview />)

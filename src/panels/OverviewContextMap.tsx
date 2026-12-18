@@ -1,6 +1,6 @@
 import { Maximize, Minus, Plus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { contextLayoutOf } from './overviewLayout.ts'
+import { chipWidthOf, contextLayoutOf } from './overviewLayout.ts'
 import type { SystemContext } from './systemOverview.ts'
 import { IconButton } from './IconButton.tsx'
 
@@ -57,14 +57,12 @@ export function OverviewContextMap({ context, systemName }: { context: SystemCon
             </marker>
           </defs>
           {layout.edges.map((edge) => (
-            <g key={edge.id}>
-              <polyline className="overview-map__join" points={edge.points.map((point) => `${point.x},${point.y}`).join(' ')} markerEnd="url(#overview-map-arrow)" />
-              {edge.labelAt && (
-                <text className="overview-map__words" x={edge.labelAt.x} y={edge.labelAt.y} textAnchor="middle">
-                  {labelOf(context, edge.id)}
-                </text>
-              )}
-            </g>
+            <polyline
+              key={edge.id}
+              className="overview-map__join"
+              points={edge.points.map((point) => `${point.x},${point.y}`).join(' ')}
+              markerEnd="url(#overview-map-arrow)"
+            />
           ))}
           {layout.nodes.map((node) => {
             const one = context.participants.find((candidate) => candidate.id === node.id)
@@ -82,6 +80,17 @@ export function OverviewContextMap({ context, systemName }: { context: SystemCon
               </g>
             )
           })}
+          {/* The words of the joins, on chips drawn last, so a line or a box beneath never cuts them. */}
+          {layout.edges.map((edge) =>
+            edge.labelAt ? (
+              <g key={`${edge.id}:words`} transform={`translate(${edge.labelAt.x} ${edge.labelAt.y})`}>
+                <rect className="overview-map__chip" x={-chipWidthOf(labelOf(context, edge.id)) / 2} y={-9} width={chipWidthOf(labelOf(context, edge.id))} height={17} rx={5} />
+                <text className="overview-map__words" y={3.5} textAnchor="middle">
+                  {labelOf(context, edge.id)}
+                </text>
+              </g>
+            ) : null,
+          )}
         </svg>
       </div>
       <div className="overview-map__tools">

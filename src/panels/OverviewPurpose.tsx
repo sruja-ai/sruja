@@ -1,4 +1,5 @@
 import { ArrowDown, ArrowUp, X } from 'lucide-react'
+import { useState } from 'react'
 import type { OverviewJourneyRef, OverviewMeta } from '../model/types.ts'
 import { setSystemOverview } from '../state/overviewWrite.ts'
 import { useUi } from '../state/ui.ts'
@@ -10,8 +11,9 @@ import type { OverviewJourney, OverviewWords } from './overviewJourneys.ts'
  * What the system is for, as the overview says it: the purpose a maintainer wrote, and the people
  * the context draws. What nobody wrote stays unknown on screen — no note, no count and no first
  * scenario is promoted into a mission. The journeys themselves are told in their own section;
- * here is only the writing of what the system says of itself. In view-friendly mode the summary
- * is there to read, with the writing put away.
+ * here is only the writing of what the system says of itself, folded away until a maintainer
+ * asks for it, so the summary stays the first thing a reader sees. In view-friendly mode the
+ * summary is there to read, with the writing put away entirely.
  */
 
 export function OverviewPurpose({
@@ -27,6 +29,8 @@ export function OverviewPurpose({
   audiences: readonly string[]
   viewOnly: boolean
 }) {
+  const [writing, setWriting] = useState(false)
+
   return (
     <section className="overview__section" aria-labelledby="overview-purpose-heading">
       <h3 className="overview__heading" id="overview-purpose-heading">
@@ -34,7 +38,14 @@ export function OverviewPurpose({
       </h3>
       {words.purpose !== null ? <p className="overview__purpose">{words.purpose}</p> : <p className="overview__note">The purpose is not written down yet.</p>}
       {audiences.length > 0 && <p className="overview__note">{`Who it is for, as the context draws them: ${audiences.join(', ')}.`}</p>}
-      {!viewOnly && <PurposeEditor key={words.purpose ?? ''} words={words} all={all} />}
+      {!viewOnly && (
+        <>
+          <button type="button" className="overview__fold-line" aria-expanded={writing} onClick={() => setWriting((at) => !at)}>
+            {writing ? 'Put the writing away' : 'Write what it is for: the purpose and the journeys that stand for it'}
+          </button>
+          {writing && <PurposeEditor key={words.purpose ?? ''} words={words} all={all} />}
+        </>
+      )}
     </section>
   )
 }

@@ -11,7 +11,8 @@ const COLUMN_OF: Record<ContextRole, number> = { person: 0, client: 1, system: 2
 
 const NODE_W = 168
 const NODE_H = 64
-const GAP_X = 56
+/** Wide enough that the words of a join fit between two columns, beside the line they belong to. */
+const GAP_X = 150
 const GAP_Y = 28
 const MARGIN = 16
 /** The column the indirect participants move out to, one step beyond the direct ones. */
@@ -62,50 +63,75 @@ export function contextLayoutOf(participants: readonly ContextParticipant[], rel
   const channelY = nodes.length === 0 ? 0 : Math.max(...nodes.map((node) => node.y + node.h)) + GAP_Y / 2
   const others = (edge: { from: string; to: string }) => nodes.filter((node) => node.id !== edge.from && node.id !== edge.to)
 
-  const edges: ContextLayoutEdge[] = relations.flatMap((relation) => {
-    const from = boxOf.get(relation.from)
-    const to = boxOf.get(relation.to)
-    if (!from || !to) return []
-    const fromY = from.y + NODE_H / 2
-    const toY = to.y + NODE_H / 2
+  const known = relations.filter((relation) => boxOf.has(relation.from) && boxOf.has(relation.to))
+
+  // Where each join leaves and lands. When several leave one side of a box, they spread along that
+  // side in the order of what they reach, so no two run from the same point and cross on the way.
+  const anchor = new Map<string, { x: number; y: number }>()
+  const spread = (at: 'out' | 'in'): void => {
+    const groups = new Map<string, { side: 'right' | 'left'; node: ContextLayoutNode; relations: ContextRelation[] }>()
+    for (const relation of known) {
+      const from = boxOf.get(relation.from)!
+      const to = boxOf.get(relation.to)!
+      const node = at === 'out' ? from : to
+      const side: 'right' | 'left' = to.x > from.x ? (at === 'out' ? 'right' : 'left') : at === 'out' ? 'left' : 'right'
+      const key = `${node.id}|${at}|${side}`
+      const group = groups.get(key)
+      if (group) group.relations.push(relation)
+      else groups.set(key, { side, node, relations: [relation] })
+    }
+    for (const { side, node, relations: group } of groups.values()) {
+      const ordered = group.toSorted((first, second) => {
+        const firstOther = boxOf.get(at === 'out' ? first.to : first.from)!
+        const secondOther = boxOf.get(at === 'out' ? second.to : second.from)!
+        return firstOther.y - secondOther.y
+      })
+      ordered.forEach((relation, index) => {
+        anchor.set(`${relation.id}|${at}`, { x: side === 'right' ? node.x + node.w : node.x, y: node.y + ((index + 1) / (ordered.length + 1)) * node.h })
+      })
+    }
+  }
+  spread('out')
+  spread('in')
+
+  const placed: { x1: number; x2: number; y: number }[] = []
+  const edges: ContextLayoutEdge[] = known.flatMap((relation) => {
+    const from = boxOf.get(relation.from)!
+    const to = boxOf.get(relation.to)!
+    const leave = anchor.get(`${relation.id}|out`)!
+    const land = anchor.get(`${relation.id}|in`)!
     // A join leaves the side that faces the one it reaches: out at the right when the way runs to
     // the right, out at the left when it runs back.
-    const straight =
-      to.x > from.x
-        ? [
-            { x: from.x + from.w, y: fromY },
-            { x: to.x, y: toY },
-          ]
-        : [
-            { x: from.x, y: fromY },
-            { x: to.x + to.w, y: toY },
-          ]
+    const straight = [
+      { x: leave.x, y: leave.y },
+      { x: land.x, y: land.y },
+    ]
     const crossed = others(relation).find((node) => segmentMeets(node, straight[0]!, straight[1]!))
-    if (crossed === undefined) return [asEdge(relation, straight, midway(straight, relation.label))]
+    if (crossed === undefined) return [asEdge(relation, straight, labelAtOf(midway(straight, relation.label), relation.label, nodes, placed))]
     // Led under: out of the box it leaves, down the gap beside its column, along the channel below
     // the drawing, up the gap beside the one it reaches, and in at its side. Every leg runs through
     // a gap, so it crosses nothing.
     const points =
       to.x > from.x
         ? [
-            { x: from.x + from.w, y: fromY },
-            { x: from.x + from.w + GAP_X / 2, y: fromY },
+            { x: from.x + from.w, y: leave.y },
+            { x: from.x + from.w + GAP_X / 2, y: leave.y },
             { x: from.x + from.w + GAP_X / 2, y: channelY },
             { x: to.x - GAP_X / 2, y: channelY },
-            { x: to.x - GAP_X / 2, y: toY },
-            { x: to.x, y: toY },
+            { x: to.x - GAP_X / 2, y: land.y },
+            { x: to.x, y: land.y },
           ]
         : [
-            { x: from.x, y: fromY },
-            { x: from.x - GAP_X / 2, y: fromY },
+            { x: from.x, y: leave.y },
+            { x: from.x - GAP_X / 2, y: leave.y },
             { x: from.x - GAP_X / 2, y: channelY },
             { x: to.x + to.w + GAP_X / 2, y: channelY },
-            { x: to.x + to.w + GAP_X / 2, y: toY },
-            { x: to.x + to.w, y: toY },
+            { x: to.x + to.w + GAP_X / 2, y: land.y },
+            { x: to.x + to.w, y: land.y },
           ]
     const across = points[2]!
     const back = points[3]!
-    return [asEdge(relation, points, relation.label.trim() === '' ? null : { x: (across.x + back.x) / 2, y: (across.y + back.y) / 2 - 6 })]
+    return [asEdge(relation, points, labelAtOf({ x: (across.x + back.x) / 2, y: (across.y + back.y) / 2 - 6 }, relation.label, nodes, placed))]
   })
 
   const columns = [...columnAt.keys()]
@@ -122,6 +148,40 @@ function midway(points: { x: number; y: number }[], label: string): { x: number;
   const first = points[0]!
   const last = points[1]!
   return label.trim() === '' ? null : { x: (first.x + last.x) / 2, y: (first.y + last.y) / 2 - 6 }
+}
+
+/** How wide the chip behind a label is drawn: a near guess at the text's width, a word over is fine. */
+export function chipWidthOf(label: string): number {
+  return Math.round(label.length * 6.1) + 12
+}
+
+/** Where a label is set: at the middle of its line, moved to the nearest clear band when a box, or
+    the chip of a label already placed, would sit under it. The placed ones are left behind so the
+    next label takes the next band instead of the same one. */
+function labelAtOf(
+  middle: { x: number; y: number } | null,
+  label: string,
+  nodes: readonly ContextLayoutNode[],
+  placed: { x1: number; x2: number; y: number }[],
+): { x: number; y: number } | null {
+  if (middle === null) return null
+  const width = chipWidthOf(label)
+  const x1 = middle.x - width / 2
+  const x2 = middle.x + width / 2
+  const covered = (y: number) =>
+    nodes.some((node) => x2 > node.x && x1 < node.x + node.w && y - 10 < node.y + node.h && y + 10 > node.y) ||
+    placed.some((one) => x2 > one.x1 && x1 < one.x2 && Math.abs(y - one.y) < 20)
+  if (!covered(middle.y)) {
+    placed.push({ x1, x2, y: middle.y })
+    return middle
+  }
+  const bands: number[] = []
+  for (const node of nodes) bands.push(node.y - 13, node.y + node.h + 13)
+  const ordered = [...new Set(bands)].toSorted((first, second) => Math.abs(first - middle.y) - Math.abs(second - middle.y))
+  const clear = ordered.find((y) => y >= 12 && !covered(y))
+  const said = clear === undefined ? middle.y : clear
+  placed.push({ x1, x2, y: said })
+  return { x: middle.x, y: said }
 }
 
 /** Whether the straight line between two points runs across a box. */

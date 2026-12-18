@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
 import { packRegistry } from '../packs/appRegistry.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
 import type { Model } from '../model/types.ts'
@@ -15,6 +16,7 @@ import { OverviewContextMap } from './OverviewContextMap.tsx'
 import { OverviewJourneys } from './OverviewJourneys.tsx'
 import { OverviewOps } from './OverviewOps.tsx'
 import { OverviewPurpose } from './OverviewPurpose.tsx'
+import { questionRowsOf } from './overviewOps.ts'
 import { derivedPathsOf, overviewWordsOf, recordsJourneysOf, recordedJourneysOf } from './overviewJourneys.ts'
 import { blockRowsOf, overviewDataOf, systemContextOf } from './systemOverview.ts'
 import type { OverviewBlockRow, OverviewDiagramRow, OverviewSystem, OverviewTarget, SystemContext } from './systemOverview.ts'
@@ -93,6 +95,7 @@ function OverviewBody({
   const words = overviewWordsOf(members)
   const recorded = recordsJourneysOf(members)
   const traced = recorded ? [] : derivedPathsOf(context.participants, context.relations)
+  const questions = questionRowsOf(review.diagrams, members)
 
   const said = `${system.name} · ${system.diagrams.length} diagram${system.diagrams.length === 1 ? '' : 's'} · ${system.blocks} part${system.blocks === 1 ? '' : 's'} · ${system.questions} open question${system.questions === 1 ? '' : 's'}`
 
@@ -103,10 +106,7 @@ function OverviewBody({
       <OverviewPurpose words={words} all={recordedJourneysOf(members)} audiences={using.filter((one) => one.role === 'person').map((one) => one.name)} viewOnly={viewOnly} />
 
       {context.participants.length > 1 ? (
-        <section className="overview__section" aria-labelledby="overview-context-heading">
-          <h3 className="overview__heading" id="overview-context-heading">
-            Where it sits
-          </h3>
+        <OverviewSection id="context" heading="Where it sits" said={context.authored ? 'from the level 1 drawing' : 'derived — no level 1 is drawn'} open>
           <p className="overview__note">
             {context.authored
               ? 'From the system context drawn at level 1.'
@@ -123,28 +123,83 @@ function OverviewBody({
           {context.unshown.length > 0 && (
             <ParticipantList heading="In the rest of the system, not named by the context" said="drawn deeper in" list={context.unshown} onOpen={onOpen} />
           )}
-        </section>
+        </OverviewSection>
       ) : (
         <p className="overview__empty">
           {system.blocks === 0 ? 'Nothing is drawn yet. The blocks you add are counted here, and the context around them is drawn.' : 'No people, apps or outside systems are drawn yet.'}
         </p>
       )}
 
-      <OverviewJourneys members={members} words={words} derived={traced} onOpen={onOpen} />
+      <OverviewSection
+        id="journeys"
+        heading="How it works"
+        said={
+          recorded
+            ? `${words.journeys.length} journey${words.journeys.length === 1 ? '' : 's'} recorded${words.chosen ? '' : ' · in drawing order'}`
+            : traced.length > 0
+              ? `none recorded · ${traced.length} way${traced.length === 1 ? '' : 's'} through traced from the drawing`
+              : 'none recorded'
+        }
+      >
+        <OverviewJourneys members={members} words={words} derived={traced} onOpen={onOpen} />
+      </OverviewSection>
 
-      <OverviewOps members={members} review={review} focusId={system.currentDiagramId} />
+      <OverviewSection
+        id="ops"
+        heading="Who owns it, and what deserves a look"
+        said={
+          questions.length === 0
+            ? 'no questions waiting'
+            : `${questions.length} question${questions.length === 1 ? '' : 's'} waiting · ${review.total} place${review.total === 1 ? '' : 's'} asked about`
+        }
+      >
+        <OverviewOps members={members} review={review} focusId={system.currentDiagramId} />
+      </OverviewSection>
 
-      <section className="overview__section" aria-labelledby="overview-diagrams-heading">
-        <h3 className="overview__heading" id="overview-diagrams-heading">
-          Diagrams, from the whole system to its parts
-        </h3>
+      <OverviewSection id="diagrams" heading="Diagrams, from the whole system to its parts" said={`${system.diagrams.length} diagram${system.diagrams.length === 1 ? '' : 's'} · ${system.blocks} part${system.blocks === 1 ? '' : 's'}`}>
         <ol className="overview__diagrams">
           {system.diagrams.map((row) => (
             <DiagramRow key={row.id} row={row} members={members} current={row.id === system.currentDiagramId} onOpen={onOpen} />
           ))}
         </ol>
-      </section>
+      </OverviewSection>
     </div>
+  )
+}
+
+/** One foldable part of the overview: its heading and a line of what is inside stand always; the
+    body is one ask away. The context starts open — it is the shared starting point — the rest wait. */
+function OverviewSection({
+  id,
+  heading,
+  said,
+  open = false,
+  children,
+}: {
+  id: string
+  heading: string
+  said: string
+  open?: boolean
+  children: ReactNode
+}) {
+  const [shown, setShown] = useState(open)
+  const headingId = `overview-${id}-heading`
+  const bodyId = `overview-${id}-body`
+  return (
+    <section className="overview__section" aria-labelledby={headingId}>
+      <h3 className="overview__heading">
+        <button type="button" className="overview__disclose" aria-expanded={shown} aria-controls={bodyId} onClick={() => setShown((at) => !at)}>
+          {shown ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
+          {heading}
+        </button>
+        <span className="overview__section-said">{said}</span>
+      </h3>
+      {shown && (
+        <div className="overview__section-body" id={bodyId}>
+          {children}
+        </div>
+      )}
+    </section>
   )
 }
 

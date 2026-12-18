@@ -29,25 +29,16 @@ export function OverviewJourneys({
   const summaries = journeySummariesOf(members, words)
   const recorded = summaries.length > 0
 
-  return (
-    <section className="overview__section" aria-labelledby="overview-journeys-heading">
-      <h3 className="overview__heading" id="overview-journeys-heading">
-        {words.chosen ? 'How it works, for the people who use it' : 'How it works'}
-      </h3>
-      {recorded ? (
-        <JourneyList summaries={summaries} neutral={!words.chosen} />
-      ) : derived.length > 0 ? (
-        <>
-          <p className="overview__note">
-            No journeys are recorded. These are traced from the drawn connections, so read them as a sketch of a way through, not as a run.
-          </p>
-          <DerivedList derived={derived} onOpen={onOpen} />
-        </>
-      ) : (
-        <p className="overview__note">No journeys are recorded, and no way through is drawn to trace.</p>
-      )}
-    </section>
-  )
+  if (recorded) return <JourneyList summaries={summaries} neutral={!words.chosen} />
+  if (derived.length > 0) {
+    return (
+      <>
+        <p className="overview__note">No journeys are recorded. These are traced from the drawn connections, so read them as a sketch of a way through, not as a run.</p>
+        <DerivedList derived={derived} onOpen={onOpen} />
+      </>
+    )
+  }
+  return <p className="overview__note">No journeys are recorded, and no way through is drawn to trace.</p>
 }
 
 /** The recorded scenarios, each a way into the Flows tab and the canvas, as any scenario opens. */
