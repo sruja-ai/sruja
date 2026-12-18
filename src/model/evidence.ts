@@ -1,3 +1,4 @@
+import { isRecord } from './guards.ts'
 import type { Evidence, EvidenceRecord, Model } from './types.ts'
 
 /**
@@ -27,6 +28,58 @@ export function evidenceAfterChange(evidence: EvidenceRecord | undefined, change
     next[key] = rest
   }
   return Object.keys(next).length === 0 ? undefined : next
+}
+
+/**
+ * An evidence question key as it is known now: the property and the origin, with none of the tool,
+ * actor or confidence an older version wrote between them. A key of another rule is left alone, and
+ * so is one whose words are already stable. The metadata is read from the key itself, so a comment
+ * on a property that has since been removed is normalized too. Multiline is allowed: a tool or actor
+ * name may hold a line break, and schema-valid as it is, it must not survive in a key.
+ */
+export function normalizedEvidenceQuestionKey(key: string): string {
+  const said = /^([^:]+:core-unconfirmed-evidence:[^:]+:)(.*? was (?:inferred|generated)).*?(, and nobody has confirmed it\..*)$/s.exec(key)
+  return said === null ? key : `${said[1]}${said[2]}${said[3]}`
+}
+
+/** Notes by their stable key, keeping each distinct reason when two legacy keys become one. */
+function notesByStableKey(notes: Record<string, string>): Record<string, string> {
+  const kept = new Map<string, string[]>()
+  for (const [key, note] of Object.entries(notes)) {
+    const stable = normalizedEvidenceQuestionKey(key)
+    const reasons = kept.get(stable) ?? []
+    if (!reasons.includes(note)) reasons.push(note)
+    kept.set(stable, reasons)
+  }
+  return Object.fromEntries([...kept].map(([key, reasons]) => [key, reasons.join('\n')]))
+}
+
+/** A baseline snapshot with only its dismissal-note keys normalized: the drawing it records is never rewritten. */
+function normalizedBaseline(baseline: NonNullable<Model['reviewBaseline']>): NonNullable<Model['reviewBaseline']> {
+  try {
+    const read = JSON.parse(baseline.snapshot) as unknown
+    if (!isRecord(read) || !isRecord(read.dismissalNotes)) return baseline
+    const notes = Object.fromEntries(Object.entries(read.dismissalNotes).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
+    return { ...baseline, snapshot: JSON.stringify({ ...read, dismissalNotes: notesByStableKey(notes) }) }
+  } catch {
+    // Not a snapshot this version can read: it is left exactly as it is.
+    return baseline
+  }
+}
+
+/**
+ * The model with every saved question key in its stable form: comment targets, dismissal notes and
+ * the notes inside a review baseline. Applied when a file is read, so an answer saved under a key of
+ * an older version still finds its question, and again when a copy is shared, so nothing legacy
+ * travels even if it was not read through here.
+ */
+export function withNormalizedEvidenceKeys(model: Model): Model {
+  return {
+    ...model,
+    ...(model.comments === undefined ? {} : { comments: model.comments.map((comment) => ({ ...comment, target: normalizedEvidenceQuestionKey(comment.target) })) }),
+    ...(model.dismissalNotes === undefined ? {} : { dismissalNotes: notesByStableKey(model.dismissalNotes) }),
+    ...(model.reviewBaseline === undefined ? {} : { reviewBaseline: normalizedBaseline(model.reviewBaseline) }),
+  }
 }
 
 /**

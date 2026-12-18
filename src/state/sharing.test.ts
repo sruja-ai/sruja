@@ -254,8 +254,8 @@ describe('what a shared copy carries of evidence', () => {
   })
 
   // The key an older version wrote, with the tool and confidence in it, and the stable one it means.
-  const LEGACY = `core:core-unconfirmed-evidence:warn:instances was inferred by outline import with confidence 0.6, and nobody has confirmed it.:Check the value against its source and confirm it, or enter it yourself.`
-  const STABLE = `core:core-unconfirmed-evidence:warn:instances was inferred, and nobody has confirmed it.:Check the value against its source and confirm it, or enter it yourself.`
+  const LEGACY = `core:core-unconfirmed-evidence:warn:instances was inferred by outline import with confidence 0.6, and nobody has confirmed it. A value no person decided cannot settle an invariant.:Check the value against its source and confirm it, or enter it yourself.`
+  const STABLE = `core:core-unconfirmed-evidence:warn:instances was inferred, and nobody has confirmed it. A value no person decided cannot settle an invariant.:Check the value against its source and confirm it, or enter it yourself.`
   const sharedDiagram = (json: string) => (JSON.parse(json) as { diagrams: { model: { comments?: { target: string }[]; dismissalNotes?: Record<string, string>; reviewBaseline?: { snapshot: string } } }[] }).diagrams[0]!.model
 
   it('brings a saved question key to its stable form, wherever it is kept', async () => {

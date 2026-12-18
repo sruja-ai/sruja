@@ -10,8 +10,7 @@ import { UNTITLED_DIAGRAM } from '../io/storage.ts'
 import { setOrigin } from './teamLinks.ts'
 import { useUi } from './ui.ts'
 import { useDiagrams } from './diagrams.ts'
-import { needsConfirmation } from '../model/evidence.ts'
-import { isRecord } from '../model/guards.ts'
+import { needsConfirmation, withNormalizedEvidenceKeys } from '../model/evidence.ts'
 import type { EvidenceRecord, Model, ModelEdge, ModelNode } from '../model/types.ts'
 import type { DiagramsContext, DiagramsState } from './diagrams.ts'
 
@@ -35,39 +34,10 @@ function sharedEvidence(evidence: EvidenceRecord | undefined): EvidenceRecord | 
   return Object.keys(kept).length === 0 ? undefined : kept
 }
 
-/**
- * An evidence question key as it is known now: the property and the origin, with none of the tool,
- * actor or confidence an older version wrote between them. A key of another rule is left alone, and
- * so is one whose words are already stable. The metadata is read from the key itself, so a comment
- * on a property that has since been removed is normalized too.
- */
-function normalizedQuestionKey(key: string): string {
-  const said = /^([^:]+:core-unconfirmed-evidence:[^:]+:)(.*? was (?:inferred|generated)).*?(, and nobody has confirmed it\..*)$/.exec(key)
-  return said === null ? key : `${said[1]}${said[2]}${said[3]}`
-}
-
-/** The keys of a baseline's dismissal notes, normalized, with the rest of the snapshot read and written back untouched. */
-function sharedBaseline(baseline: NonNullable<Model['reviewBaseline']>): NonNullable<Model['reviewBaseline']> {
-  try {
-    const read = JSON.parse(baseline.snapshot) as unknown
-    if (!isRecord(read) || !isRecord(read.dismissalNotes)) return baseline
-    const dismissalNotes = Object.fromEntries(Object.entries(read.dismissalNotes).map(([key, note]) => [normalizedQuestionKey(key), note]))
-    return { ...baseline, snapshot: JSON.stringify({ ...read, dismissalNotes }) }
-  } catch {
-    // Not a snapshot this version can read: it is left exactly as it is.
-    return baseline
-  }
-}
-
 /** The model of a shared copy: evidence stripped, and the saved question keys that named it brought to their stable form. */
 function sharedModel(model: Model): Model {
   return {
-    ...model,
-    ...(model.comments === undefined ? {} : { comments: model.comments.map((comment) => ({ ...comment, target: normalizedQuestionKey(comment.target) })) }),
-    ...(model.dismissalNotes === undefined
-      ? {}
-      : { dismissalNotes: Object.fromEntries(Object.entries(model.dismissalNotes).map(([key, note]) => [normalizedQuestionKey(key), note])) }),
-    ...(model.reviewBaseline === undefined ? {} : { reviewBaseline: sharedBaseline(model.reviewBaseline) }),
+    ...withNormalizedEvidenceKeys(model),
     nodes: model.nodes.map(sharedNode),
     edges: model.edges.map(sharedEdge),
   }

@@ -9,6 +9,8 @@ import { dropIn } from './starters.ts'
 import { questionKey, mergeFindings } from '../rules/engine.ts'
 import { findingKey } from '../rules/types.ts'
 import { HISTORY_LIMIT } from './history.ts'
+import { core } from '../packs/core/manifest.ts'
+import { parseModel } from '../model/validate.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
 
@@ -211,6 +213,25 @@ describe('the diagram store', () => {
     if (!answer) throw new Error('The answer was not kept.')
     now().removeComment(answer.id)
     expect(now().findings.map((f) => findingKey(f))).toEqual(before)
+  })
+
+  it('keeps an answer given under an older evidence question key', async () => {
+    const legacy = `core:core-unconfirmed-evidence:warn:instances was inferred by outline import with confidence 0.6, and nobody has confirmed it. A value no person decided cannot settle an invariant.:Check the value against its source and confirm it, or enter it yourself.`
+    const stable = `core:core-unconfirmed-evidence:warn:instances was inferred, and nobody has confirmed it. A value no person decided cannot settle an invariant.:Check the value against its source and confirm it, or enter it yourself.`
+    const parsed = await parseModel(
+      {
+        ...model([{ ...node('svc', 'service', { instances: 1 }), evidence: { instances: { origin: 'inferred', tool: 'outline import' } } }]),
+        comments: [{ id: 'c1', target: legacy, author: 'Ada', at: '2026-12-18T00:00:00Z', text: 'Checked.' }],
+      },
+      [core],
+    )
+    if (!parsed.ok) throw new Error(parsed.errors.join('; '))
+
+    await now().open(parsed.model)
+
+    expect(now().model.comments?.[0]?.target).toBe(stable)
+    // The answer still hides the question, so opening an old file does not ask it again.
+    expect(now().findings.some((finding) => finding.ruleId === 'core-unconfirmed-evidence')).toBe(false)
   })
 
   it('runs the rules and fills the palette with the blocks the drawing defines', async () => {
