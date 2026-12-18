@@ -1,8 +1,6 @@
 import { interactionOf } from '../model/connections.ts'
 import { INTERACTIONS } from '../model/connections.ts'
-import { flowsOf } from '../model/flows.ts'
 import { kindOf } from '../model/groups.ts'
-import { overviewOf } from '../model/overview.ts'
 import { isStandIn } from '../model/standIn.ts'
 import type { DiagramLevel } from '../model/levels.ts'
 import type { Model, ModelEdge, ModelNode } from '../model/types.ts'
@@ -172,48 +170,6 @@ export type SystemContext = {
    * name. Empty for a derived context, which is read from every diagram already.
    */
   unshown: ContextParticipant[]
-}
-
-/** One journey as the overview tells it: the flow by name, and the diagram that records it. */
-export type OverviewJourney = { diagramId: string; flowId: string; name: string; diagramName: string }
-
-/** What the system says of itself, and what is read when it says nothing. */
-export type OverviewWords = {
-  /** The purpose in the maintainer's own words, or null when none is written: it stays unknown. */
-  purpose: string | null
-  /** The journeys that stand for the outcomes, in the order they are told. */
-  journeys: OverviewJourney[]
-  /** Whether that order is the maintainer's own choice. False: recorded order, and the view says so. */
-  chosen: boolean
-}
-
-/**
- * The overview words of the system: what its top diagram carries, with every journey it names
- * resolved against the diagrams as they are now. A reference to a diagram or flow that is gone
- * drops out — it never opens a different journey in its place. When nothing was chosen, the
- * recorded scenarios come in drawing and author order under a neutral flag.
- */
-export function overviewWordsOf(members: readonly StoredDiagram[]): OverviewWords {
-  const root = members[0]
-  const meta = root ? overviewOf(root.model) : undefined
-  const chosen = meta?.journeys ?? []
-  if (chosen.length > 0) {
-    const journeys: OverviewJourney[] = []
-    for (const ref of chosen) {
-      const diagram = members.find((one) => one.id === ref.diagram)
-      const flow = diagram ? flowsOf(diagram.model).find((own) => own.id === ref.flow) : undefined
-      if (!diagram || !flow) continue
-      journeys.push({ diagramId: diagram.id, flowId: flow.id, name: flow.name, diagramName: diagram.name })
-    }
-    if (journeys.length > 0) return { purpose: meta?.purpose ?? null, journeys, chosen: true }
-  }
-  const journeys = members.flatMap((diagram) => flowsOf(diagram.model).map((flow) => ({ diagramId: diagram.id, flowId: flow.id, name: flow.name, diagramName: diagram.name })))
-  return { purpose: meta?.purpose ?? null, journeys, chosen: false }
-}
-
-/** Every recorded journey of the system, for the chooser: the flows of each diagram, in drawing and author order. */
-export function recordedJourneysOf(members: readonly StoredDiagram[]): OverviewJourney[] {
-  return members.flatMap((diagram) => flowsOf(diagram.model).map((flow) => ({ diagramId: diagram.id, flowId: flow.id, name: flow.name, diagramName: diagram.name })))
 }
 
 /** The role a block plays in the context, or null when it belongs to the inside of the system. */

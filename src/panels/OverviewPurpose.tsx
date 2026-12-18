@@ -4,33 +4,29 @@ import { setSystemOverview } from '../state/overviewWrite.ts'
 import { useUi } from '../state/ui.ts'
 import { TextField } from './fields.tsx'
 import { IconButton } from './IconButton.tsx'
-import { overviewWordsOf, recordedJourneysOf } from './systemOverview.ts'
-import type { OverviewJourney, OverviewTarget, OverviewWords } from './systemOverview.ts'
-import type { StoredDiagram } from '../io/storage.ts'
+import type { OverviewJourney, OverviewWords } from './overviewJourneys.ts'
 
 /*
- * What the system is for, as the overview says it: the purpose a maintainer wrote, the people the
- * context draws, and the journeys that stand for the outcomes. What nobody wrote stays unknown on
- * screen — no note, no count and no first scenario is promoted into a mission. In view-friendly
- * mode the same summary is there to read, with the writing put away.
+ * What the system is for, as the overview says it: the purpose a maintainer wrote, and the people
+ * the context draws. What nobody wrote stays unknown on screen — no note, no count and no first
+ * scenario is promoted into a mission. The journeys themselves are told in their own section;
+ * here is only the writing of what the system says of itself. In view-friendly mode the summary
+ * is there to read, with the writing put away.
  */
 
 export function OverviewPurpose({
-  members,
+  words,
+  all,
   audiences,
   viewOnly,
-  onOpen,
 }: {
-  members: readonly StoredDiagram[]
+  words: OverviewWords
+  /** Every recorded journey, for the chooser. */
+  all: readonly OverviewJourney[]
   /** The people the context draws, as the audiences of the summary. */
   audiences: readonly string[]
   viewOnly: boolean
-  onOpen: (target: OverviewTarget) => void
 }) {
-  const words = overviewWordsOf(members)
-  const all = recordedJourneysOf(members)
-  const openJourney = (journey: OverviewJourney) => onOpen({ diagramId: journey.diagramId })
-
   return (
     <section className="overview__section" aria-labelledby="overview-purpose-heading">
       <h3 className="overview__heading" id="overview-purpose-heading">
@@ -38,34 +34,8 @@ export function OverviewPurpose({
       </h3>
       {words.purpose !== null ? <p className="overview__purpose">{words.purpose}</p> : <p className="overview__note">The purpose is not written down yet.</p>}
       {audiences.length > 0 && <p className="overview__note">{`Who it is for, as the context draws them: ${audiences.join(', ')}.`}</p>}
-
-      {words.chosen ? <JourneyList heading="Outcomes, in the order chosen for them" journeys={words.journeys} onOpen={openJourney} /> : <JourneyList heading="Journeys recorded, in drawing order" journeys={words.journeys} onOpen={openJourney} />}
-
       {!viewOnly && <PurposeEditor key={words.purpose ?? ''} words={words} all={all} />}
     </section>
-  )
-}
-
-/** The journeys as ways in: each opens the diagram that records it. */
-function JourneyList({ heading, journeys, onOpen }: { heading: string; journeys: readonly OverviewJourney[]; onOpen: (journey: OverviewJourney) => void }) {
-  return (
-    <div className="overview__participants">
-      <h4 className="overview__subheading">{heading}</h4>
-      {journeys.length === 0 ? (
-        <p className="overview__note">No journeys are recorded yet.</p>
-      ) : (
-        <ul className="overview__participant-list">
-          {journeys.map((journey) => (
-            <li key={`${journey.diagramId}:${journey.flowId}`}>
-              <button type="button" className="overview__participant" onClick={() => onOpen(journey)}>
-                {journey.name}
-                <span className="overview__participant-how">{journey.diagramName}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
   )
 }
 

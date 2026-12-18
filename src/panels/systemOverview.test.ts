@@ -4,7 +4,8 @@ import type { PackManifest } from '../packs/types.ts'
 import type { StoredDiagram } from '../io/storage.ts'
 import { model, node } from '../testing/fixtures.ts'
 import { contextLayoutOf } from './overviewLayout.ts'
-import { blockRowsOf, countBlocksOf, overviewDataOf, overviewWordsOf, systemContextOf } from './systemOverview.ts'
+import { derivedPathsOf, journeySummariesOf, overviewWordsOf } from './overviewJourneys.ts'
+import { blockRowsOf, countBlocksOf, overviewDataOf, systemContextOf } from './systemOverview.ts'
 import type { ContextParticipant } from './systemOverview.ts'
 
 /** A block that says its own name, the way a drawn one does. */
@@ -247,6 +248,86 @@ describe('what the system says of itself', () => {
       ...storedDiagramOf([named('words', 'note', 'Drawn as one whole here'), named('api', 'service', 'API')]),
     }
     expect(overviewWordsOf([drawn]).purpose).toBeNull()
+  })
+})
+
+describe('the journeys as the overview tells them', () => {
+  const told = (flows: unknown[], over: Partial<StoredDiagram> = {}): StoredDiagram => ({
+    ...storedDiagramOf([named('api', 'service', 'API')]),
+    model: { ...storedDiagramOf([named('api', 'service', 'API')]).model, flows: flows as never },
+    ...over,
+  })
+
+  it('sums a recording up: its beats, its start, its conclusion', () => {
+    const diagram = told([
+      {
+        id: 'f1',
+        name: 'A tap to a confirmation email',
+        steps: [
+          { id: 's1', type: 'intro', caption: 'Someone taps pay.' },
+          { id: 's2', type: 'message', caption: 'The app asks for a charge.' },
+          { id: 's3', type: 'conclusion', caption: 'Paid; the receipt follows.' },
+        ],
+      },
+    ])
+    const summaries = journeySummariesOf([diagram], overviewWordsOf([diagram]))
+    expect(summaries).toHaveLength(1)
+    expect(summaries[0]).toMatchObject({ name: 'A tap to a confirmation email', steps: 3, variants: 0, start: 'Someone taps pay.', outcome: 'Paid; the receipt follows.' })
+  })
+
+  it('counts the variants recorded beside a telling', () => {
+    const diagram = told([{ id: 's1', type: 'intro', caption: 'Tap.' }], {
+      model: {
+        ...storedDiagramOf([named('api', 'service', 'API')]).model,
+        flows: [
+          { id: 'f1', name: 'Main telling', steps: [{ id: 's1', type: 'intro', caption: 'Tap.' }] },
+          { id: 'f2', name: 'When the card is refused', base: 'f1', branchAfter: 0, steps: [{ id: 'v1', type: 'fallback', caption: 'Refused.' }] },
+        ],
+      } as never,
+    })
+    const summaries = journeySummariesOf([diagram], overviewWordsOf([diagram]))
+    expect(summaries[0]).toMatchObject({ steps: 1, variants: 1 })
+  })
+
+  it('traces one path per way a person reaches out, stopping where everything funnels into the system', () => {
+    const people: ContextParticipant[] = [
+      { id: 'patient', name: 'Patient', role: 'person', typeLabel: null, indirect: false, unconnected: false, target: { diagramId: 'hosp', blockId: 'patient' } },
+      { id: 'app', name: 'Patient mobile app', role: 'client', typeLabel: null, indirect: false, unconnected: false, target: { diagramId: 'hosp', blockId: 'patientApp' } },
+      { id: 'web', name: 'Patient web portal', role: 'client', typeLabel: null, indirect: false, unconnected: false, target: { diagramId: 'hosp', blockId: 'patientWeb' } },
+      { id: 'sys', name: 'Hospital appointments', role: 'system', typeLabel: null, indirect: false, unconnected: false, target: { diagramId: 'hosp' } },
+    ]
+    const relations = [
+      { id: 'r1', from: 'patient', to: 'app', label: '' },
+      { id: 'r2', from: 'patient', to: 'web', label: 'books' },
+      { id: 'r3', from: 'app', to: 'sys', label: '' },
+      { id: 'r4', from: 'web', to: 'sys', label: '' },
+    ]
+    const paths = derivedPathsOf(people, relations)
+    expect(paths).toHaveLength(2)
+    expect(paths[0]!.hops.map((hop) => hop.to)).toEqual(['Patient mobile app', 'Hospital appointments'])
+    expect(paths[1]!.hops.map((hop) => [hop.to, hop.label])).toEqual([
+      ['Patient web portal', 'books'],
+      ['Hospital appointments', null],
+    ])
+    expect(paths[0]!.hops[0]).toMatchObject({ from: 'Patient', diagramId: 'hosp', toBlockId: 'patientApp' })
+  })
+
+  it('never repeats the tail of another path, and walks no further than three hops', () => {
+    const people: ContextParticipant[] = [
+      { id: 'p', name: 'Patient', role: 'person', typeLabel: null, indirect: false, unconnected: false, target: null },
+      { id: 'hub', name: 'Hub', role: 'client', typeLabel: null, indirect: false, unconnected: false, target: null },
+      { id: 'a', name: 'Service A', role: 'external', typeLabel: null, indirect: false, unconnected: false, target: null },
+      { id: 'b', name: 'Service B', role: 'external', typeLabel: null, indirect: false, unconnected: false, target: null },
+    ]
+    const relations = [
+      { id: 'r1', from: 'p', to: 'hub', label: '' },
+      { id: 'r2', from: 'hub', to: 'a', label: '' },
+      { id: 'r3', from: 'a', to: 'b', label: '' },
+      { id: 'r4', from: 'b', to: 'hub', label: '' },
+    ]
+    const paths = derivedPathsOf(people, relations)
+    expect(paths).toHaveLength(1)
+    expect(paths[0]!.hops.map((hop) => hop.to)).toEqual(['Hub', 'Service A', 'Service B'])
   })
 })
 

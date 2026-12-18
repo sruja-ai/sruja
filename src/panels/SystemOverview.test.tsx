@@ -45,7 +45,7 @@ function paymentsSaved(levelOfTop: 'system-context' | undefined, words?: { purpo
       { id: 'e3', from: 'platform', to: 'network', props: { interaction: 'sends' } },
     ],
   )
-  topDrawing.flows = [{ id: 'flow-tap', name: 'A tap to a confirmation email', steps: [] }]
+  topDrawing.flows = [{ id: 'flow-tap', name: 'A tap to a confirmation email', steps: [{ id: 's1', type: 'intro', caption: 'Someone taps pay.' }, { id: 's2', type: 'conclusion', caption: 'Paid; the receipt follows.' }] }]
   if (words !== undefined) topDrawing.overview = words
   const containers = model([named('svc', 'service', 'Payment service')])
   const components = model([{ ...named('chargeApi', 'service', 'Charge API'), opens: 'pay-psp' }])
@@ -138,24 +138,27 @@ describe('the system overview', () => {
     expect(shown).toContain('Who it is for, as the context draws them: Shopper.')
   })
 
-  it('leads with the written purpose and the chosen journeys, and says where the order came from', () => {
+  it('leads with the written purpose and the chosen journeys, told in their own words', () => {
     saved = paymentsSaved('system-context', { purpose: 'Moves money between people and shops.', journeys: [{ diagram: 'pay-top', flow: 'flow-tap' }] })
     saveSaved(saved, storage)
     openOn('pay-components')
     const shown = renderToStaticMarkup(<SystemOverview />)
     expect(shown).toContain('Moves money between people and shops.')
-    expect(shown).toContain('Outcomes, in the order chosen for them')
+    expect(shown).toContain('How it works, for the people who use it')
     expect(shown).toContain('A tap to a confirmation email')
-    expect(shown).not.toContain('Journeys recorded, in drawing order')
+    expect(shown).toContain('2 steps')
+    expect(shown).toContain('Paid; the receipt follows.')
+    expect(shown).not.toContain('in drawing order')
   })
 
-  it('falls back to a neutral heading and recorded order when nothing was chosen', () => {
+  it('falls back to recorded order under a neutral telling when nothing was chosen', () => {
     saved = paymentsSaved('system-context')
     saveSaved(saved, storage)
     openOn('pay-components')
     const shown = renderToStaticMarkup(<SystemOverview />)
-    expect(shown).toContain('Journeys recorded, in drawing order')
+    expect(shown).toContain('How it works')
     expect(shown).toContain('A tap to a confirmation email')
+    expect(shown).toContain('in drawing order')
   })
 
   it('lets a maintainer write the words while editing, and only reads them in view-friendly mode', () => {

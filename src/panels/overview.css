@@ -107,6 +107,102 @@
   background: var(--accent-soft);
 }
 
+/* The journeys: each recorded scenario a way in; each traced path opening its hops. */
+.overview__journeys {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.overview__journey {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.overview__journey-order {
+  color: var(--ink-500);
+  font-size: var(--text-xs);
+}
+
+.overview__journey-open {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: var(--space-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-s);
+  background: var(--panel);
+  padding: var(--space-10) var(--space-12);
+  color: var(--ink-900);
+  text-align: start;
+  min-height: var(--control-l);
+}
+
+.overview__journey-open:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.overview__journey-name {
+  font-size: var(--text-m);
+  font-weight: var(--weight-medium);
+}
+
+.overview__journey-said,
+.overview__journey-arc {
+  color: var(--ink-500);
+  font-size: var(--text-xs);
+  line-height: var(--leading-body);
+}
+
+.overview__journey-outcome {
+  color: var(--ink-700);
+}
+
+.overview__hops {
+  margin: 0;
+  padding: 0 0 0 var(--space-20);
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.overview__hop {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-12);
+}
+
+.overview__hop-said {
+  color: var(--ink-700);
+  font-size: var(--text-s);
+}
+
+.overview__hop-label {
+  color: var(--ink-500);
+}
+
+.overview__hop-open {
+  border: none;
+  background: none;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-xs);
+  color: var(--accent-strong);
+  font-size: var(--text-s);
+  text-decoration: underline;
+  min-height: var(--control-m);
+}
+
+.overview__hop-open:hover {
+  background: var(--accent-soft);
+}
+
 /* The context drawing, and the three buttons that size it. */
 .overview-map {
   margin: 0;

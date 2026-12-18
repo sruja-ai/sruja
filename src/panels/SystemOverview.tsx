@@ -11,7 +11,9 @@ import { usePacksReady } from '../state/packsReady.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 import { OverviewContextMap } from './OverviewContextMap.tsx'
+import { OverviewJourneys } from './OverviewJourneys.tsx'
 import { OverviewPurpose } from './OverviewPurpose.tsx'
+import { derivedPathsOf, overviewWordsOf, recordsJourneysOf, recordedJourneysOf } from './overviewJourneys.ts'
 import { blockRowsOf, overviewDataOf, systemContextOf } from './systemOverview.ts'
 import type { OverviewBlockRow, OverviewDiagramRow, OverviewSystem, OverviewTarget, SystemContext } from './systemOverview.ts'
 
@@ -84,6 +86,9 @@ function OverviewBody({
   const using = context.participants.filter((one) => one.role === 'person' || one.role === 'client')
   const outside = context.participants.filter((one) => one.role === 'external')
   const alone = context.participants.filter((one) => one.unconnected)
+  const words = overviewWordsOf(members)
+  const recorded = recordsJourneysOf(members)
+  const traced = recorded ? [] : derivedPathsOf(context.participants, context.relations)
 
   const said = `${system.name} · ${system.diagrams.length} diagram${system.diagrams.length === 1 ? '' : 's'} · ${system.blocks} part${system.blocks === 1 ? '' : 's'} · ${system.questions} open question${system.questions === 1 ? '' : 's'}`
 
@@ -91,7 +96,7 @@ function OverviewBody({
     <div className="overview">
       <p className="overview__line">{said}</p>
 
-      <OverviewPurpose members={members} audiences={using.filter((one) => one.role === 'person').map((one) => one.name)} viewOnly={viewOnly} onOpen={onOpen} />
+      <OverviewPurpose words={words} all={recordedJourneysOf(members)} audiences={using.filter((one) => one.role === 'person').map((one) => one.name)} viewOnly={viewOnly} />
 
       {context.participants.length > 1 ? (
         <section className="overview__section" aria-labelledby="overview-context-heading">
@@ -120,6 +125,8 @@ function OverviewBody({
           {system.blocks === 0 ? 'Nothing is drawn yet. The blocks you add are counted here, and the context around them is drawn.' : 'No people, apps or outside systems are drawn yet.'}
         </p>
       )}
+
+      <OverviewJourneys members={members} words={words} derived={traced} onOpen={onOpen} />
 
       <section className="overview__section" aria-labelledby="overview-diagrams-heading">
         <h3 className="overview__heading" id="overview-diagrams-heading">
