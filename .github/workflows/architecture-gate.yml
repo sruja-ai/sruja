@@ -38,7 +38,9 @@ jobs:
           base=$(git merge-base "$BASE_SHA" HEAD)
           before="$RUNNER_TEMP/base-diagram.json"
           changes="$RUNNER_TEMP/changes"
-          git diff --name-status -z -M "$base" HEAD -- 'examples/*.json' > "$changes"
+          # The same exclusion as the trigger: a save of several diagrams is compared none of,
+          # even when another example changed beside it.
+          git diff --name-status -z -M "$base" HEAD -- 'examples/*.json' ':!examples/payments-platform.json' > "$changes"
           if [[ ! -s "$changes" ]]; then
             echo "No example diagrams changed." >> "$GITHUB_STEP_SUMMARY"
             exit 0
