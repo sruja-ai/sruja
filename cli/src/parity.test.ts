@@ -22,8 +22,9 @@ import { reviewDiagram } from './review.ts'
  * One review, three ways of asking it: the app's own review function (over Vite's pack glob, which
  * the test runner also provides), the CLI's registry of imported manifests, and the MCP server over
  * JSON-RPC. The tuple is (pack, rule, severity, kind, outcome, targets), per question with its
- * targets joined; today every question holds one finding. The gate is the same tuple for the
- * invariant findings, dismissed and answered ones included.
+ * targets joined, since one question can group several findings; a question's findings share a
+ * kind and outcome. The gate is the same tuple for the invariant findings, dismissed and answered
+ * ones included.
  */
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 
@@ -154,6 +155,8 @@ describe('the same review on every surface', () => {
         edges,
         // One invariant and one advisory put aside, the guessed invariant too, and one question answered in words.
         dismissed: ['core-timeout-budget:e4', 'core-load-balancer-one-instance:lb', 'core-unconfirmed-evidence:e7'],
+        // A rule that is off unless switched on, so the pin on enabled rules has something to hold.
+        enabledRules: ['core-no-owner'],
         comments: [{ id: 'c1', target: answered, author: 'Ada', at: '2026-12-18T00:00:00Z', text: 'One database on purpose.' }],
       }
       dir = await mkdtemp(join(tmpdir(), 'sruja-parity-'))
@@ -176,6 +179,8 @@ describe('the same review on every surface', () => {
       expect(visible).not.toContain('core-load-balancer-one-instance@lb')
       expect(visible.some((pair) => pair.startsWith('core-shared-database@'))).toBe(false)
       expect(visible).not.toContain('core-unconfirmed-evidence@e7')
+      // A switched-on rule really runs: this one is off by default and the fixture turns it on.
+      expect(visible.some((pair) => pair.startsWith('core-no-owner@'))).toBe(true)
       // And the gate still has them all, the unverified outcome included.
       expect(browser.gate.join('\n')).toContain('core-timeout-budget@e4')
       expect(browser.gate.join('\n')).toContain('core-unconfirmed-evidence@e7:warn:invariant:unverified')
