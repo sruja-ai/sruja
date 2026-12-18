@@ -90,7 +90,9 @@ network requests. Its tools are:
   checked `baseRevision`. The file's packs and block definitions are merged into the proposal,
   so dropping one cannot hide its questions. Nothing is written.
 
-Diagram text is returned labelled as untrusted data, never as instructions.
+Diagram text is returned labelled as untrusted data, never as instructions. The trust boundary
+is set out in [security/mcp.md](security/mcp.md): what the server may read, what it returns, and
+what it cannot protect against.
 
 ## Input limits
 
