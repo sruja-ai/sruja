@@ -253,6 +253,29 @@ describe('what a shared copy carries of evidence', () => {
     expect(copy.edges[0]?.evidence).toEqual({ retries: { origin: 'inferred' } })
   })
 
+  it('leaves the evidence metadata out of the saved question keys too', async () => {
+    const target = `core:core-unconfirmed-evidence:warn:instances was inferred by outline import with confidence 0.6, and nobody has confirmed it.:Check the value against its source and confirm it, or enter it yourself.`
+    const note = { [target]: 'Waiting on the owner.' }
+    await now().importModel(
+      {
+        ...marked(),
+        comments: [{ id: 'c1', target, author: 'Ada', at: AT, text: 'This one needs a look.' }],
+        dismissalNotes: note,
+        reviewBaseline: { at: AT, by: 'Ada', snapshot: JSON.stringify({ dismissalNotes: note }) },
+      },
+      'Marked',
+    )
+
+    const shared = now().toTeamJson()
+
+    // The same words the copy's own review will make from the origin alone, so its comment still finds it.
+    expect(shared).not.toContain('outline import')
+    expect(shared).not.toContain('confidence 0.6')
+    expect(shared).toContain('instances was inferred, and nobody has confirmed it.')
+    // Asked for in full, nothing is taken out.
+    expect(now().toTeamJson(true)).toContain(target)
+  })
+
   it('carries it whole where it is explicitly included', async () => {
     await now().importModel(marked(), 'Marked')
     const made = await now().share(null, PAGE, true)

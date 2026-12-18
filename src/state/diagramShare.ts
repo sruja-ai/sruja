@@ -11,7 +11,7 @@ import { setOrigin } from './teamLinks.ts'
 import { useUi } from './ui.ts'
 import { useDiagrams } from './diagrams.ts'
 import { needsConfirmation } from '../model/evidence.ts'
-import type { EvidenceRecord, ModelEdge, ModelNode } from '../model/types.ts'
+import type { EvidenceRecord, Model, ModelEdge, ModelNode } from '../model/types.ts'
 import type { DiagramsContext, DiagramsState } from './diagrams.ts'
 
 /*
@@ -34,6 +34,40 @@ function sharedEvidence(evidence: EvidenceRecord | undefined): EvidenceRecord | 
   return Object.keys(kept).length === 0 ? undefined : kept
 }
 
+/**
+ * The words of an evidence entry that a saved question key copies into itself: the tool or person
+ * that supplied the value, and how sure it was. A shared copy must not carry them in a comment's
+ * target or a dismissal note's key, any more than in the evidence they came from.
+ */
+function metadataOf(evidence: EvidenceRecord | undefined): string[] {
+  if (evidence === undefined) return []
+  return Object.values(evidence).flatMap((entry) => [
+    ...(entry.actor === undefined ? [] : [` by ${entry.actor}`]),
+    ...(entry.tool === undefined ? [] : [` by ${entry.tool}`]),
+    ...(entry.confidence === undefined ? [] : [` with confidence ${entry.confidence}`]),
+  ])
+}
+
+/** Takes the given phrases out of a text, the longest first so one cannot leave half of another behind. */
+function scrubber(phrases: readonly string[]): (text: string) => string {
+  const ordered = [...new Set(phrases)].sort((one, other) => other.length - one.length)
+  return (text) => ordered.reduce((said, phrase) => said.split(phrase).join(''), text)
+}
+
+/** The model of a shared copy: evidence stripped, and the metadata it left behind taken out of saved question keys. */
+function sharedModel(model: Model, scrub: (text: string) => string): Model {
+  return {
+    ...model,
+    ...(model.comments === undefined ? {} : { comments: model.comments.map((comment) => ({ ...comment, target: scrub(comment.target) })) }),
+    ...(model.dismissalNotes === undefined
+      ? {}
+      : { dismissalNotes: Object.fromEntries(Object.entries(model.dismissalNotes).map(([key, note]) => [scrub(key), note])) }),
+    ...(model.reviewBaseline === undefined ? {} : { reviewBaseline: { ...model.reviewBaseline, snapshot: scrub(model.reviewBaseline.snapshot) } }),
+    nodes: model.nodes.map(sharedNode),
+    edges: model.edges.map(sharedEdge),
+  }
+}
+
 function sharedNode(node: ModelNode): ModelNode {
   const evidence = sharedEvidence(node.evidence)
   const { evidence: _dropped, ...rest } = node
@@ -52,6 +86,7 @@ function sharedText(ctx: DiagramsContext, includeEvidence = false): string {
   const linked = linkedDiagrams(saved, ctx.current().id)
   const followed = ctx.followedDiagrams(linked)
   const bundle = rebasedBundle(followed, systemsCovering(followed, Object.values(saved.systems)))
+  const scrub = scrubber(bundle.diagrams.flatMap(({ model }) => [...model.nodes, ...model.edges].flatMap((one) => metadataOf(one.evidence))))
   return JSON.stringify({
     version: 2,
     systems: bundle.systems,
@@ -60,7 +95,7 @@ function sharedText(ctx: DiagramsContext, includeEvidence = false): string {
       name,
       systemId,
       parent,
-      model: includeEvidence ? model : { ...model, nodes: model.nodes.map(sharedNode), edges: model.edges.map(sharedEdge) },
+      model: includeEvidence ? model : sharedModel(model, scrub),
     })),
   })
 }
