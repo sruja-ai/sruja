@@ -26,8 +26,8 @@ import {
   updateConnection,
   updateConnections,
   updateEdge,
-  confirmEvidence,
 } from './ops.ts'
+import { confirmEvidence } from './evidence.ts'
 
 const packs = [core]
 

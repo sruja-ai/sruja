@@ -1,4 +1,4 @@
-import { withCall } from './connections.ts'
+import { propertiesOf, without } from './connections.ts'
 import { freshConnectionProps } from './connectionDefaults.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { typeLabel } from '../packs/resolve.ts'
@@ -10,7 +10,8 @@ import type { DiagramLevel } from './levels.ts'
 import { coreRef, defaultProps, idPrefix, nextId, targetOf, uniqueName } from './defaults.ts'
 import type { PaletteEntry } from '../packs/types.ts'
 import { cleanAbout } from './about.ts'
-import type { BlockAbout, Comment, Evidence, EvidenceRecord, LineStyle, Model, ModelEdge, ModelNode, PackRef, Props, StandInRef } from './types.ts'
+import { withoutConfirmation } from './evidence.ts'
+import type { BlockAbout, Comment, LineStyle, Model, ModelEdge, ModelNode, PackRef, Props, StandInRef } from './types.ts'
 
 export type Point = { x: number; y: number }
 
@@ -152,55 +153,6 @@ export function updateConnections(model: Model, ids: readonly string[], props: P
 /** Merges new properties into one connection, and takes away the ones in `removeProps`. */
 export function updateConnection(model: Model, id: string, props: Props, removeProps: readonly string[] = []): Model {
   return updateConnections(model, [id], props, removeProps)
-}
-
-function without(props: Props, keys: readonly string[]): Props {
-  return Object.fromEntries(Object.entries(props).filter(([key]) => !keys.includes(key)))
-}
-
-/**
- * Evidence after a value changed: the entries for the changed keys lose their confirmation, since
- * it was given for the old value, and keep their origin. Returns undefined when nothing is left.
- */
-function withoutConfirmation(evidence: EvidenceRecord | undefined, changed: readonly string[]): EvidenceRecord | undefined {
-  if (evidence === undefined) return undefined
-  const next = Object.fromEntries(
-    Object.entries(evidence).map(([key, entry]) => {
-      if (!changed.includes(key) || entry.confirmedBy === undefined) return [key, entry]
-      const { confirmedBy: _by, confirmedAt: _at, ...rest } = entry
-      return [key, rest]
-    }),
-  )
-  return Object.keys(next).length === 0 ? undefined : next
-}
-
-/**
- * Confirms the value of one property without changing its origin, so an inferred value stays
- * inferred and is known to have been checked. Returns the model as it was when there is no such
- * evidence to confirm.
- */
-export function confirmEvidence(model: Model, targetId: string, key: string, by: string, at: string): Model {
-  const confirm = (entry: Evidence): Evidence => ({ ...entry, confirmedBy: by, confirmedAt: at })
-  const nodes = model.nodes.map((node) => {
-    const entry = node.evidence?.[key]
-    return node.id === targetId && entry !== undefined ? { ...node, evidence: { ...node.evidence, [key]: confirm(entry) } } : node
-  })
-  const edges = model.edges.map((edge) => {
-    const entry = edge.evidence?.[key]
-    return edge.id === targetId && entry !== undefined ? { ...edge, evidence: { ...edge.evidence, [key]: confirm(entry) } } : edge
-  })
-  return { ...model, nodes, edges }
-}
-
-/**
- * A connection's properties after a change. This is the one place where what a connection does is
- * turned into whether the caller waits, which is written beside it as `call` for a version that
- * reads only that. A change that does not touch what the connection does leaves that alone, as a
- * connection from an older file has it.
- */
-function propertiesOf(stored: Props, props: Props, removeProps: readonly string[]): Props {
-  const next = without({ ...stored, ...props }, removeProps)
-  return 'interaction' in props || removeProps.includes('interaction') ? withCall(next) : next
 }
 
 /**
