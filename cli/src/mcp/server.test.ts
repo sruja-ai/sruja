@@ -113,6 +113,21 @@ describe('the MCP server over stdio', () => {
     expect(await readFile(join(dir, 'diagram.json'))).toEqual(before)
   })
 
+  it('does not let a dependency change clear a violation without a confirmation', async () => {
+    const opened = await call('review_open', { path: 'diagram.json' })
+    const revision = (JSON.parse(opened.text) as { revision: string }).revision
+    // A dependency line has no traffic to decide, so the timeout rule is not asked of it. The
+    // change is still the agent's guess, and the review must keep saying so.
+    const proposal = { ...DIAGRAM, edges: DIAGRAM.edges.map((edge) => (edge.id === 'e2' ? { ...edge, props: { ...edge.props, interaction: 'depends' } } : edge)) }
+
+    const { text, isError } = await call('review_preview', { path: 'diagram.json', baseRevision: revision, proposal })
+
+    expect(isError).toBe(false)
+    const data = JSON.parse(text) as { blocking: { ruleId: string; targetId: string }[] }
+    expect(data.blocking.map((finding) => finding.ruleId)).not.toContain('core-timeout-budget')
+    expect(data.blocking).toContainEqual(expect.objectContaining({ ruleId: 'core-unconfirmed-evidence', targetId: 'e2' }))
+  })
+
   it('marks nothing as a guess where the agent changed nothing', async () => {
     const opened = await call('review_open', { path: 'diagram.json' })
     const revision = (JSON.parse(opened.text) as { revision: string }).revision

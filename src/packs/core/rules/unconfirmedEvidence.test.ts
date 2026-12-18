@@ -32,6 +32,15 @@ describe(rule, () => {
     expect(findings[0]?.why).toContain('confidence 0.4')
   })
 
+  it('still asks on a line that depends on something, where no traffic rule is asked', () => {
+    const findings = askedBy(
+      rule,
+      model([node('a', 'service'), node('b', 'database')], [{ ...edge('a', 'b', { interaction: 'depends' }), evidence: { depends: { origin: 'generated', tool: 'agent proposal' } } }]),
+    )
+    expect(findings).toHaveLength(1)
+    expect(findings[0]?.targetId).toBe('a->b')
+  })
+
   it('asks once for each unconfirmed property', () => {
     const findings = askedBy(rule, model([{ ...node('svc', 'service'), evidence: { timeoutMs: { origin: 'inferred' }, retries: { origin: 'generated' } } }]))
     expect(findings).toHaveLength(2)
