@@ -1,6 +1,6 @@
 import { aboutValueOf, resolveAbout } from '../model/about.ts'
 import { diffDesigns } from './compare.ts'
-import type { Model, ModelNode } from '../model/types.ts'
+import type { EvidenceRecord, Model, ModelNode } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { runRules } from '../rules/engine.ts'
 import type { Finding } from '../rules/types.ts'
@@ -17,6 +17,13 @@ import type { Finding } from '../rules/types.ts'
 /** The compact record marking a drawing as checked leaves: who checked it, when, and what it meant. */
 export type ReviewBaseline = { at: string; by: string; snapshot: string }
 
+/**
+ * What the snapshot keeps of where a value came from: the origin the review reads, and whether a
+ * person confirmed it. Never who, when, with what tool, or how sure: those are shown in the
+ * diagram, and a baseline is not the place they travel from.
+ */
+type EvidenceProjection = Record<string, { origin: EvidenceRecord[string]['origin']; confirmed?: true }>
+
 /** What one block says, as the snapshot keeps it: what it is, not where it sits. */
 type BlockProjection = {
   id: string
@@ -29,6 +36,7 @@ type BlockProjection = {
   props: ModelNode['props']
   notes?: string
   about?: ModelNode['about']
+  evidence?: EvidenceProjection
 }
 
 /** What the snapshot keeps of a drawing. Sorted everywhere, so equal meanings give equal text. */
@@ -37,11 +45,30 @@ type Projection = {
   level?: string
   about?: Model['about']
   nodes: BlockProjection[]
-  edges: { id: string; from: string; to: string; props: Model['edges'][number]['props']; label?: string }[]
+  edges: { id: string; from: string; to: string; props: Model['edges'][number]['props']; label?: string; evidence?: EvidenceProjection }[]
   dismissed: string[]
   dismissalNotes?: Record<string, string>
   enabledRules?: string[]
   packs: { id: string; version?: string }[]
+}
+
+/** Evidence as a snapshot keeps it: the origin, and whether it was confirmed, with nothing of who or when. */
+function projectedEvidence(evidence: EvidenceRecord | undefined): EvidenceProjection | undefined {
+  if (evidence === undefined) return undefined
+  const out: EvidenceProjection = {}
+  for (const key of Object.keys(evidence).sort()) {
+    const entry = evidence[key]!
+    out[key] = { origin: entry.origin, ...(entry.confirmedBy !== undefined || entry.confirmed === true ? { confirmed: true as const } : {}) }
+  }
+  return Object.keys(out).length === 0 ? undefined : out
+}
+
+/** The evidence a snapshot kept, read back as the rules read it: a confirmation is known, its name is not. */
+function evidenceOf(projected: EvidenceProjection | undefined): EvidenceRecord | undefined {
+  if (projected === undefined) return undefined
+  return Object.fromEntries(
+    Object.entries(projected).map(([key, entry]) => [key, { origin: entry.origin, ...(entry.confirmed === true ? { confirmed: true } : {}) }]),
+  )
 }
 
 /** The drawing reduced to what it means, ignoring layout and anything a reviewer would not act on. */
@@ -59,11 +86,23 @@ export function structuralSnapshot(modelLike: Model): string {
         if (node.standIn !== undefined) out.standIn = node.standIn
         if (node.notes !== undefined && node.notes !== '') out.notes = node.notes
         if (node.about !== undefined) out.about = node.about
+        const evidence = projectedEvidence(node.evidence)
+        if (evidence !== undefined) out.evidence = evidence
         return out
       })
       .sort((one, other) => one.id.localeCompare(other.id)),
     edges: modelLike.edges
-      .map((edge) => ({ id: edge.id, from: edge.from, to: edge.to, props: edge.props, ...(edge.label !== undefined ? { label: edge.label } : {}) }))
+      .map((edge) => {
+        const evidence = projectedEvidence(edge.evidence)
+        return {
+          id: edge.id,
+          from: edge.from,
+          to: edge.to,
+          props: edge.props,
+          ...(edge.label !== undefined ? { label: edge.label } : {}),
+          ...(evidence !== undefined ? { evidence } : {}),
+        }
+      })
       .sort((one, other) => one.id.localeCompare(other.id)),
     dismissed: [...modelLike.dismissed].sort(),
     ...(modelLike.dismissalNotes !== undefined ? { dismissalNotes: modelLike.dismissalNotes } : {}),
@@ -207,8 +246,16 @@ export function readSnapshot(snapshot: string): Model | undefined {
         ...(one.standIn !== undefined ? { standIn: one.standIn } : {}),
         ...(one.notes !== undefined ? { notes: one.notes } : {}),
         ...(one.about !== undefined ? { about: one.about } : {}),
+        ...(one.evidence !== undefined ? { evidence: evidenceOf(one.evidence) } : {}),
       })),
-      edges: read.edges.map((one) => ({ id: one.id, from: one.from, to: one.to, props: one.props ?? {}, ...(one.label !== undefined ? { label: one.label } : {}) })),
+      edges: read.edges.map((one) => ({
+        id: one.id,
+        from: one.from,
+        to: one.to,
+        props: one.props ?? {},
+        ...(one.label !== undefined ? { label: one.label } : {}),
+        ...(one.evidence !== undefined ? { evidence: evidenceOf(one.evidence) } : {}),
+      })),
       layout: Object.fromEntries(read.nodes.map((one) => [one.id, { x: 0, y: 0, w: 10, h: 10 }])),
       dismissed: read.dismissed ?? [],
       ...(read.dismissalNotes !== undefined ? { dismissalNotes: read.dismissalNotes } : {}),

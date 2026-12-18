@@ -19,17 +19,18 @@ export function ReviewChanges() {
   const packs = useDiagram((state) => state.packs)
   const baseline = reviewBaselineOf(model)
   const unavailable = comparisonUnavailableOf(model)
+  const unreadable = baseline !== undefined && readSnapshot(baseline.snapshot) === undefined
   const [open, setOpen] = useState(false)
   const delta: ReviewDelta | null = useMemo(
-    () => (baseline === undefined ? null : deltaSince(baseline.snapshot, model, packs)),
-    [baseline, model, packs],
+    () => (baseline === undefined || unreadable ? null : deltaSince(baseline.snapshot, model, packs)),
+    [baseline, unreadable, model, packs],
   )
 
   if (model.checked === undefined) return null
-  if (unavailable || delta === null) {
+  if (unavailable || unreadable || delta === null) {
     return (
       <p className="review-changes is-unavailable">
-        Comparison unavailable — this diagram was checked before baselines were kept ({model.checked.at}). Mark it as checked again to start one.
+        Comparison unavailable — {unreadable ? 'the saved review could not be read' : `this diagram was checked before baselines were kept (${model.checked.at})`}. Mark it as checked again to start one.
       </p>
     )
   }

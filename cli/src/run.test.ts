@@ -138,6 +138,7 @@ describe('sruja on the command line', () => {
     })
     // A saved review that cannot be read, and one whose checked record is gone but whose date is not.
     await file('unreadable-baseline.json', { ...ADVISORY, checked: { by: 'Asha', at: '2026-12-01' }, reviewBaseline: { at: '2026-12-01', by: 'Asha', snapshot: 'oops' } })
+    await file('empty-baseline.json', { ...ADVISORY, checked: { by: 'Asha', at: '2026-12-01' }, reviewBaseline: { at: '2026-12-01', by: 'Asha', snapshot: '' } })
     await file('baseline-only.json', { ...ADVISORY, reviewBaseline: { at: '2026-12-01', by: 'Asha', snapshot } })
     await file('custom.json', CUSTOM)
     await file('one-of-two.json', { version: 3, diagrams: [{ id: 'a', name: 'A', model: ADVISORY }] })
@@ -315,6 +316,8 @@ describe('sruja on the command line', () => {
     const broken = recorder()
     expect(await runCli(['freshness', '--gate', join(dir, 'unreadable-baseline.json')], broken.io)).toBe(2)
     expect(broken.out.join('\n')).toContain('the saved review could not be read')
+    // An empty snapshot is kept by the reader, so it is a review that cannot be read, not no review.
+    expect(await runCli(['freshness', '--gate', join(dir, 'empty-baseline.json')], recorder().io)).toBe(2)
 
     // The baseline is the review's own record: a missing checked date does not make it never reviewed.
     const only = recorder()

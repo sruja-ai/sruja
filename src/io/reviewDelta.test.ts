@@ -38,6 +38,24 @@ describe('structuralSnapshot (roadmap #173)', () => {
     expect(structuralSnapshot(a)).toBe(structuralSnapshot(b))
   })
 
+  // What the review reads of evidence is kept, so a question about a guess is not new after every
+  // review; who made it, when and how sure is not, since a baseline travels with the file.
+  it('keeps the evidence the review reads, and nothing of who, when or how sure', () => {
+    const m = model([
+      { ...node('svc1', 'service'), evidence: { instances: { origin: 'inferred', actor: 'Ada', tool: 'outline import', at: '2026-12-18T00:00:00Z', confidence: 0.6 } } },
+      { ...node('db1', 'database'), evidence: { replicas: { origin: 'generated', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } } },
+    ])
+    const snapshot = structuralSnapshot(m)
+
+    expect(snapshot).not.toContain('Ada')
+    expect(snapshot).not.toContain('outline import')
+    expect(snapshot).not.toContain('0.6')
+    const back = readSnapshot(snapshot)
+    expect(back?.nodes.find((one) => one.id === 'svc1')?.evidence).toEqual({ instances: { origin: 'inferred' } })
+    expect(back?.nodes.find((one) => one.id === 'db1')?.evidence).toEqual({ replicas: { origin: 'generated', confirmed: true } })
+    expect(deltaBetween(back!, m, [core]).questions).toEqual({ new: [], resolved: [] })
+  })
+
   // A snapshot sorts its blocks, so a rule that names them as it walked may word a question in
   // another order. The first review of #214 caught this on both examples: each was said to have
   // one question resolved and one new, with the same words on each side.
