@@ -339,6 +339,24 @@
   pointer-events: none;
 }
 
+/* The invisible wide ask over a join: pointing at it, or focusing it, says its words. */
+.overview-map__hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 16px;
+  cursor: pointer;
+  pointer-events: stroke;
+}
+
+.overview-map__hit:focus {
+  outline: none;
+}
+
+.overview-map__hit:focus-visible + .overview-map__join,
+.overview-map__hit:hover ~ .overview-map__join {
+  stroke: var(--accent);
+}
+
 .overview {
   display: flex;
   flex-direction: column;

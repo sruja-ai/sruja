@@ -39,7 +39,7 @@ describe('the journeys section of the overview', () => {
   it('tells each recorded journey with its beat count, its start and its outcome', () => {
     const members = [withFlows([flow], { id: 'top', name: 'Payments platform' })]
     const words = overviewWordsOf(members)
-    const shown = renderToStaticMarkup(<OverviewJourneys members={members} words={words} derived={[]} onOpen={() => {}} />)
+    const shown = renderToStaticMarkup(<OverviewJourneys members={members} words={words} derived={[]} openPath={null} onOpen={() => {}} />)
     expect(shown).toContain('A tap to a confirmation email')
     expect(shown).toContain('2 steps')
     expect(shown).toContain('Someone taps pay.')
@@ -63,7 +63,7 @@ describe('the journeys section of the overview', () => {
       { id: 'r4', from: 'web', to: 'sys', label: '' },
     ]
     const derived: DerivedPath[] = derivedPathsOf(people, relations)
-    const shown = renderToStaticMarkup(<OverviewJourneys members={members} words={words} derived={derived} onOpen={() => {}} />)
+    const shown = renderToStaticMarkup(<OverviewJourneys members={members} words={words} derived={derived} openPath={null} onOpen={() => {}} />)
     expect(shown).toContain('No journeys are recorded.')
     expect(shown).toContain('Patient mobile app → Hospital appointments · traced, not recorded')
     expect(shown).toContain('Patient web portal → Hospital appointments · traced, not recorded')
@@ -75,7 +75,7 @@ describe('the journeys section of the overview', () => {
   it('says plainly when there is nothing recorded and nothing to trace', () => {
     const members = [withFlows([], { id: 'top', name: 'Top' })]
     const words: OverviewWords = { purpose: null, journeys: [], chosen: false }
-    const shown = renderToStaticMarkup(<OverviewJourneys members={members} words={words} derived={[]} onOpen={() => {}} />)
+    const shown = renderToStaticMarkup(<OverviewJourneys members={members} words={words} derived={[]} openPath={null} onOpen={() => {}} />)
     expect(shown).toContain('No journeys are recorded, and no way through is drawn to trace.')
   })
 

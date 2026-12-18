@@ -65,10 +65,12 @@ describe('the drawing of the context', () => {
     expect(shown).toContain('is-alone')
   })
 
-  it('writes the words of the joins, in the direction drawn', () => {
+  it("says a join's words when the join is asked for, and keeps the first glance quiet", () => {
     const shown = renderToStaticMarkup(<OverviewContextMap context={context} systemName="Payments platform" />)
-    expect(shown).toContain('>uses</text>')
-    expect(shown).toContain('>sends</text>')
+    // The first glance holds no words; each join is a focusable ask that carries them.
+    expect(shown).not.toContain('>uses</text>')
+    expect(shown).toMatch(/role="button" aria-label="From Shopper to Merchant store: uses"/)
+    expect(shown).toMatch(/aria-label="From Card network to Issuing bank: sends"/)
     expect(shown).toContain('marker-end="url(#overview-map-arrow)"')
   })
 

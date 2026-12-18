@@ -52,6 +52,9 @@ export function OverviewContextMap({ context, systemName, onOpen }: { context: S
   const openParticipant = (one: SystemContext['participants'][number]) => {
     if (one.target && onOpen) onOpen(one.target)
   }
+  // The words of the joins stand out of the first glance: a join says its words when it is pointed
+  // at or focused, and the rest stay quiet.
+  const [saidJoin, setSaidJoin] = useState<string | null>(null)
 
   return (
     <figure className="overview-map">
@@ -77,6 +80,25 @@ export function OverviewContextMap({ context, systemName, onOpen }: { context: S
               markerEnd="url(#overview-map-arrow)"
             />
           ))}
+          {layout.edges.map((edge) => {
+            const from = context.participants.find((one) => one.id === edge.from)?.name ?? edge.from
+            const to = context.participants.find((one) => one.id === edge.to)?.name ?? edge.to
+            const words = labelOf(context, edge.id)
+            return (
+              <polyline
+                key={`${edge.id}:ask`}
+                className="overview-map__hit"
+                points={edge.points.map((point) => `${point.x},${point.y}`).join(' ')}
+                tabIndex={0}
+                role="button"
+                aria-label={`From ${from} to ${to}${words === '' ? '' : `: ${words}`}`}
+                onFocus={() => setSaidJoin(edge.id)}
+                onBlur={() => setSaidJoin((at) => (at === edge.id ? null : at))}
+                onMouseEnter={() => setSaidJoin(edge.id)}
+                onMouseLeave={() => setSaidJoin((at) => (at === edge.id ? null : at))}
+              />
+            )
+          })}
           {layout.nodes.map((node) => {
             const one = context.participants.find((candidate) => candidate.id === node.id)
             if (!one) return null
@@ -108,10 +130,9 @@ export function OverviewContextMap({ context, systemName, onOpen }: { context: S
               </g>
             )
           })}
-          {/* The words of the joins, on chips drawn last, so a line or a box beneath never cuts them.
-              They take no pointer, so a chip over a box never steals the box's press. */}
+          {/* The words of the one join asked for, on a chip drawn last. */}
           {layout.edges.map((edge) =>
-            edge.labelAt ? (
+            edge.labelAt !== null && saidJoin === edge.id ? (
               <g key={`${edge.id}:words`} className="overview-map__label" transform={`translate(${edge.labelAt.x} ${edge.labelAt.y})`}>
                 <rect className="overview-map__chip" x={-chipWidthOf(labelOf(context, edge.id)) / 2} y={-9} width={chipWidthOf(labelOf(context, edge.id))} height={17} rx={5} />
                 <text className="overview-map__words" y={3.5} textAnchor="middle">

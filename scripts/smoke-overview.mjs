@@ -111,6 +111,10 @@ try {
     assert((await page.getByRole('button', { name: 'Diagram', exact: true }).count()) > 0, 'the switch names the drawing side')
     assert((await page.getByRole('button', { name: 'Overview', exact: true }).count()) > 0, 'the switch names the overview side')
     assert(await overview.getByRole('img', { name: /around Payments platform/ }).isVisible(), 'the context map is drawn, wide as the page')
+    // The first glance is quiet: the joins say their words only when one is asked for.
+    assert.equal(await overview.locator('.overview-map__words').count(), 0, 'no join words stand on the first glance')
+    await overview.locator('.overview-map__hit').first().focus()
+    assert.equal(await overview.locator('.overview-map__words').count(), 1, 'pointing at a join says its words')
     const mapWords = await overview.getByRole('img', { name: /around Payments platform/ }).textContent()
     assert(mapWords.includes("Merchant's online store"), 'the intermediary stands in the authored level 1')
     assert((await overview.getByText('Key journeys').count()) > 0, 'the key journeys stand on the first screen')
@@ -234,6 +238,14 @@ try {
     await overview.locator('#overview-panel-journeys').getByRole('button', { name: /Patient mobile app/ }).click()
     await overview.getByText('Open where it is drawn').first().waitFor()
     assert((await overview.getByText('Open where it is drawn').count()) >= 2, 'a traced path opens into its hops')
+
+    // From the first screen, a derived card lands on the Journeys tab with its own hops already open.
+    await overview.getByRole('tab', { name: 'Overview' }).click()
+    await overview.locator('.overview__card-badge').first().waitFor()
+    await overview.locator('.overview__card').nth(1).click()
+    await overview.getByRole('tab', { name: /Journeys/ }).waitFor()
+    const openHops = await overview.locator('#overview-panel-journeys').getByText('Open where it is drawn').count()
+    assert(openHops >= 1, 'the card the reader pressed opens with its hops standing')
 
     // Back on the first screen, the traced ways stand as cards too, said on each to be derived.
     await overview.getByRole('tab', { name: 'Overview' }).click()

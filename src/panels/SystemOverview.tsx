@@ -52,6 +52,7 @@ export function SystemOverview() {
   const page = useRef<HTMLDivElement>(null)
   const [tab, setTab] = useState<TabId>('home')
   const [writing, setWriting] = useState(false)
+  const [journeysPath, setJourneysPath] = useState<string | null>(null)
 
   const read = useMemo(() => {
     void packsReady
@@ -76,6 +77,12 @@ export function SystemOverview() {
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [])
+
+/** Shows the Journeys tab, with the traced path named opened as the reader lands. */
+  const seeJourneys = (pathId?: string): void => {
+    setJourneysPath(pathId ?? null)
+    setTab('journeys')
+  }
 
   if (read === null) {
     return (
@@ -146,10 +153,10 @@ export function SystemOverview() {
               recorded={recorded}
               traced={traced}
               onOpen={go}
-              onSeeJourneys={() => setTab('journeys')}
+              onSeeJourneys={seeJourneys}
             />
           )}
-          {tab === 'journeys' && <OverviewJourneys members={members} words={words} derived={traced} onOpen={go} />}
+          {tab === 'journeys' && <OverviewJourneys members={members} words={words} derived={traced} openPath={journeysPath} onOpen={go} />}
           {tab === 'diagrams' && <DiagramsTree system={system} members={members} onOpen={go} />}
           {tab === 'ownership' && <OverviewOwnership members={members} focusId={system.currentDiagramId} />}
           {tab === 'review' && <OverviewReview members={members} review={review} />}

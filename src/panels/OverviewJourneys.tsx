@@ -38,11 +38,14 @@ export function OverviewJourneys({
   members,
   words,
   derived,
+  openPath,
   onOpen,
 }: {
   members: readonly StoredDiagram[]
   words: OverviewWords
   derived: readonly DerivedPath[]
+  /** The traced path the reader asked for from the first screen, opened as they land here. */
+  openPath: string | null
   onOpen: (target: OverviewTarget) => void
 }) {
   const summaries = journeySummariesOf(members, words)
@@ -53,7 +56,7 @@ export function OverviewJourneys({
     return (
       <>
         <p className="overview__note">No journeys are recorded. These are traced from the drawn connections, so read them as a sketch of a way through, not as a run.</p>
-        <DerivedList derived={derived} onOpen={onOpen} />
+        <DerivedList derived={derived} openPath={openPath} onOpen={onOpen} />
       </>
     )
   }
@@ -88,8 +91,9 @@ function JourneyList({ summaries, neutral }: { summaries: readonly JourneySummar
 }
 
 /** The traced paths: each opens its hops, and each hop opens the drawing it is drawn in. */
-function DerivedList({ derived, onOpen }: { derived: readonly DerivedPath[]; onOpen: (target: OverviewTarget) => void }) {
-  const [shown, setShown] = useState<string | null>(null)
+function DerivedList({ derived, openPath, onOpen }: { derived: readonly DerivedPath[]; openPath: string | null; onOpen: (target: OverviewTarget) => void }) {
+  // The path the first screen asked for stands open as the reader lands here.
+  const [shown, setShown] = useState<string | null>(openPath)
 
   return (
     <ul className="overview__journeys">
@@ -144,8 +148,8 @@ export function OverviewKeyJourneys({
   members: readonly StoredDiagram[]
   words: OverviewWords
   traced: readonly DerivedPath[]
-  /** Asks the page to show the Journeys tab, where every journey and every traced path stands. */
-  onSeeAll: () => void
+  /** Asks the page to show the Journeys tab, with the traced path named when one is meant. */
+  onSeeAll: (pathId?: string) => void
 }) {
   const summaries = journeySummariesOf(members, words)
   const shown = (words.chosen ? summaries : summaries.slice(0, 3)).slice(0, words.chosen ? summaries.length : 3)
@@ -159,7 +163,7 @@ export function OverviewKeyJourneys({
         <ul className="overview__cards">
           {traced.slice(0, 3).map((path) => (
             <li key={path.id}>
-              <button type="button" className="overview__card" onClick={onSeeAll}>
+              <button type="button" className="overview__card" onClick={() => onSeeAll(path.id)}>
                 <span className="overview__card-name">{path.hops.map((hop) => hop.from).at(0)}</span>
                 <span className="overview__card-said">{path.hops.map((hop) => hop.to).join(' → ')}</span>
                 <span className="overview__card-badge">Derived · traced from the drawing</span>
@@ -171,7 +175,7 @@ export function OverviewKeyJourneys({
           ))}
         </ul>
         {traced.length > 3 && (
-          <button type="button" className="overview__choose" onClick={onSeeAll}>
+          <button type="button" className="overview__choose" onClick={() => onSeeAll()}>
             All {traced.length} traced ways
           </button>
         )}
@@ -205,7 +209,7 @@ export function OverviewKeyJourneys({
         ))}
       </ul>
       {summaries.length > shown.length && (
-        <button type="button" className="overview__choose" onClick={onSeeAll}>
+        <button type="button" className="overview__choose" onClick={() => onSeeAll()}>
           All {summaries.length} journeys
         </button>
       )}
