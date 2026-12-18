@@ -3,7 +3,7 @@ import { core } from '../packs/core/manifest.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { addConnection, updateBlock, updateConnections } from '../model/ops.ts'
 import type { Model } from '../model/types.ts'
-import { comparisonUnavailableOf, deltaBetween, deltaSince, structuralSnapshot } from './reviewDelta.ts'
+import { comparisonUnavailableOf, deltaBetween, deltaCountOf, deltaSince, structuralSnapshot } from './reviewDelta.ts'
 
 const base = (): Model =>
   model(
@@ -211,5 +211,26 @@ describe('the diagram defaults in the baseline', () => {
 
     expect(delta.ownership.length).toBe(1)
     expect(delta.ownership[0]).toContain('Data team')
+  })
+})
+
+describe('deltaCountOf (PR-200 review: one count, two readers)', () => {
+  it('counts every group the delta carries, the rules included', () => {
+    const before: Model = { ...reviewed(), enabledRules: ['core-no-owner'], about: { owner: 'Data team' } }
+    before.reviewBaseline = { at: '2026-12-03', by: 'Asha', snapshot: structuralSnapshot(before) }
+    const after: Model = { ...updateBlock(before, 'svc1', { name: 'Checkout API' }), enabledRules: [] }
+
+    const delta = deltaBetween(before, after, [core])
+    const total = deltaCountOf(delta)
+    const structural = delta.additions.length + delta.removals.length + delta.renames.length + delta.connections.length + delta.propertyEdits.length + delta.ownership.length + delta.questions.new.length + delta.questions.resolved.length
+
+    expect(delta.ruleChanges).toEqual(['core-no-owner switched off'])
+    expect(total).toBe(structural + delta.ruleChanges.length)
+    expect(total).toBeGreaterThan(structural)
+  })
+
+  it('answers an empty delta with zero', () => {
+    const m = reviewed()
+    expect(deltaCountOf(deltaBetween(m, m, [core]))).toBe(0)
   })
 })

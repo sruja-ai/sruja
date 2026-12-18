@@ -266,3 +266,19 @@ function isRenamed(diff: ReturnType<typeof diffDesigns>, id: string): boolean {
 function emptyDelta(): ReviewDelta {
   return { additions: [], removals: [], renames: [], connections: [], propertyEdits: [], ownership: [], questions: { new: [], resolved: [] }, ruleChanges: [] }
 }
+
+/** The one count of a delta, for every reader that says "N changes since the review" (roadmap #173,
+ * #174): the review panel, the map's freshness and the dossier all say the same number the same way. */
+export function deltaCountOf(delta: ReviewDelta): number {
+  return (
+    delta.additions.length +
+    delta.removals.length +
+    delta.renames.length +
+    delta.connections.length +
+    delta.propertyEdits.length +
+    delta.ownership.length +
+    delta.questions.new.length +
+    delta.questions.resolved.length +
+    delta.ruleChanges.length
+  )
+}

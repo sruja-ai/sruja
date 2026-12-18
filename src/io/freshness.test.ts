@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { structuralSnapshot } from './reviewDelta.ts'
-import { freshnessOf, freshnessWords } from './freshness.ts'
+import { changesSinceReviewOf, freshnessOf, freshnessWords } from './freshness.ts'
 import type { Model } from '../model/types.ts'
 
 const reviewed = (over: Partial<Model> = {}): Model => {
@@ -49,5 +49,17 @@ describe('freshnessWords (roadmap #174)', () => {
     expect(freshnessWords(freshnessOf({ ...model([node('svc1', 'service')]), checked: { by: 'Asha', at: '2026-01-01' } }, [core]))).toContain('Comparison unavailable')
     const partial = freshnessOf(reviewed({ deployed: { scope: 'compose:staging', mappings: {}, ignored: [], last: { at: '2026-12-10', unresolved: 2, partial: true } } }), [core])
     expect(freshnessWords(partial).join(' ')).toContain('partial')
+  })
+})
+
+describe('a rules-only change on the map (PR-200 review)', () => {
+  it('counts a rule switch the same way the review panel does', () => {
+    // The rule is on but answers itself (the diagram's default owner), so switching it off moves the
+    // rule and nothing else — the delta is the rule alone.
+    const m: Model = { ...reviewed(), about: { owner: 'Data team' }, enabledRules: ['core-no-owner'] }
+    m.reviewBaseline = { at: m.reviewBaseline!.at, by: 'Asha', snapshot: structuralSnapshot(m) }
+    const switched: Model = { ...m, enabledRules: [] }
+
+    expect(changesSinceReviewOf(switched, [core])).toBe(1)
   })
 })

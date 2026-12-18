@@ -33,13 +33,11 @@ const startsTicked = (component: BackstageComponent, block: ModelNode | undefine
 
 
 /** The preview the sheet shows once a file is read: components against blocks, before anything changes. */
-export function BackstagePreview({ result, model, onApply }: { result: Extract<BackstageResult, { ok: true }>; model: Model; onApply: (selections: BackstageSelection[]) => void }) {
+export function BackstagePreview({ result, model, chosen, onTick, selections, onApply }: { result: Extract<BackstageResult, { ok: true }>; model: Model; chosen: BackstagePreviewChoices; onTick: (key: string, ticked: boolean) => void; selections: BackstageSelection[]; onApply: (selections: BackstageSelection[]) => void }) {
   const rows = result.components.map((component) => ({ component, block: blockForComponent(component, model) }))
   // Every field carries its own box (the PR review caught the copy promising a confirm with no
   // control): a field the block already carries starts unticked, so overwriting it is one press.
-  const [chosen, setChosen] = useState<BackstagePreviewChoices>({})
-  const tick = (key: string, ticked: boolean) => setChosen((state) => ({ ...state, [key]: ticked }))
-  const anyFill = rows.some((row) => row.block !== undefined && fieldsOf(row.component, row.block).some((entry) => startsTicked(row.component, row.block, entry.field) || chosen[`${row.component.name}:${entry.field}`] === true))
+
 
   return (
     <div className="backstage">
@@ -59,7 +57,7 @@ export function BackstagePreview({ result, model, onApply }: { result: Extract<B
                       id={`backstage-${key}`}
                       type="checkbox"
                       checked={ticked}
-                      onChange={(event) => tick(key, event.target.checked)}
+                      onChange={(event) => onTick(key, event.target.checked)}
                     />
                     <label htmlFor={`backstage-${key}`} className="backstage__field-name">
                       {field}
@@ -81,8 +79,8 @@ export function BackstagePreview({ result, model, onApply }: { result: Extract<B
       <button
         type="button"
         className="button button--primary"
-        disabled={!anyFill}
-        onClick={() => onApply(collectSelections(result, model, chosen))}
+        disabled={selections.length === 0}
+        onClick={() => onApply(selections)}
       >
         Fill About from Backstage
       </button>
@@ -96,6 +94,12 @@ export function BackstageSheet() {
   const model = useDiagram((state) => state.model)
   const fileInput = useRef<HTMLInputElement>(null)
   const [result, setResult] = useState<BackstageResult | null>(null)
+  // The confirmations live here, one level above the preview, so reading a new file can forget them.
+  const [chosen, setChosen] = useState<BackstagePreviewChoices>({})
+  const tick = (key: string, ticked: boolean) => setChosen((state) => ({ ...state, [key]: ticked }))
+  // The button and the submission draw from the one array: whatever is ticked is what applies, and an
+  // empty set disables the button instead of reporting an import that did nothing (PR-200 review).
+  const selections = result !== null && result.ok ? collectSelections(result, model, chosen) : []
 
   if (!open) return null
   const close = () => {
@@ -105,6 +109,9 @@ export function BackstageSheet() {
 
   const readFile = async (file: File) => {
     const text = await file.text()
+    // A new catalog forgets what was confirmed for the last one: an overwrite decided for one file
+    // must never silently stand for the next (the PR-200 review caught it surviving).
+    setChosen({})
     setResult(readBackstageCatalog(text))
   }
 
@@ -139,8 +146,11 @@ export function BackstageSheet() {
         <BackstagePreview
           result={result}
           model={model}
-          onApply={(selections) => {
-            void useDiagram.getState().replace(applyBackstage(model, selections))
+          chosen={chosen}
+          onTick={tick}
+          selections={selections}
+          onApply={(applied) => {
+            void useDiagram.getState().replace(applyBackstage(model, applied))
             useUi.getState().toast('info', 'The About fields were filled from the catalog. One undo takes them back.')
             close()
           }}

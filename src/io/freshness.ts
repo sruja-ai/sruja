@@ -1,7 +1,6 @@
 import type { Model } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
-import { deltaSince, reviewBaselineOf } from './reviewDelta.ts'
-import type { ReviewDelta } from './reviewDelta.ts'
+import { deltaCountOf, deltaSince, reviewBaselineOf } from './reviewDelta.ts'
 
 /*
  * Freshness (roadmap #174): never reviewed, last reviewed by whom and when, what has changed since
@@ -21,21 +20,12 @@ export type Freshness = {
   deployment?: { at: string; unresolved: number; partial: boolean }
 }
 
-/** Counts what a reviewer would act on between the baseline and the live drawing. */
+/** Counts what a reviewer would act on between the baseline and the live drawing — the same number
+    the review panel says, a rule switch included (the PR-200 review caught the two disagreeing). */
 export function changesSinceReviewOf(modelLike: Model, packs: readonly PackManifest[]): number {
   const baseline = reviewBaselineOf(modelLike)
   if (baseline === undefined) return 0
-  const delta: ReviewDelta = deltaSince(baseline.snapshot, modelLike, packs)
-  return (
-    delta.additions.length +
-    delta.removals.length +
-    delta.renames.length +
-    delta.connections.length +
-    delta.propertyEdits.length +
-    delta.ownership.length +
-    delta.questions.new.length +
-    delta.questions.resolved.length
-  )
+  return deltaCountOf(deltaSince(baseline.snapshot, modelLike, packs))
 }
 
 /** The freshness of one drawing. Pure; asks the packs so the question count is the review's own. */
