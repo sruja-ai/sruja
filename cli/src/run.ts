@@ -1,4 +1,5 @@
 import { createInterface } from 'node:readline'
+import { freshnessOf, freshnessWords } from '../../src/io/freshness.ts'
 import { diffData } from './diffData.ts'
 import { allowedRoots } from './mcp/paths.ts'
 import { serveMcp } from './mcp/server.ts'
@@ -25,6 +26,8 @@ Usage:
   sruja questions [--json] <file...> Review files and always exit 0 when the review completed
   sruja diff [--json] [--gate] <before> <after>  What changed between two versions of a drawing;
                                     --gate exits 1 when the change adds an invariant
+  sruja freshness [--json] [--gate] <file...>  What changed since the saved review in each file;
+                                    --gate exits 1 when one has changed since it was reviewed
   sruja mcp --allow <dir> [--allow <dir>...]  Serve the review over stdio for an agent
   sruja --help                      This text
 
@@ -59,6 +62,7 @@ export async function runCli(argv: readonly string[], io: Io = consoleIo): Promi
     if (command === 'check') return await check(rest, io)
     if (command === 'questions') return await questions(rest, io)
     if (command === 'diff') return await diff(rest, io)
+    if (command === 'freshness') return await freshness(rest, io)
     if (command === 'mcp') return await mcp(rest, io)
     throw new InputError(`unknown command "${command}"`)
   } catch (error) {
@@ -141,6 +145,25 @@ async function diff(args: readonly string[], io: Io): Promise<number> {
     }
   }
   return gate && added.length > 0 ? 1 : 0
+}
+
+/**
+ * Says, for each file, what changed since the review saved in it (roadmap #173). `--gate` exits 1
+ * when a drawing changed after it was reviewed; a drawing never reviewed, or one whose checked
+ * date has no baseline to compare against, does not fail it.
+ */
+async function freshness(args: readonly string[], io: Io): Promise<number> {
+  const { json, gate, files } = parseArgs(args, 'freshness', { gate: true })
+  if (files.length === 0) throw new InputError('freshness: name at least one diagram file')
+  const reviews = await reviewsOf(files)
+  let changed = false
+  for (const review of reviews) {
+    const fresh = freshnessOf(review.model, review.packs)
+    if (fresh.changedSince > 0) changed = true
+    if (json) io.out(JSON.stringify({ file: review.file.path, ...fresh }, null, 2))
+    else io.out(`${review.file.path}: ${freshnessWords(fresh).join('; ')}`)
+  }
+  return gate && changed ? 1 : 0
 }
 
 /**

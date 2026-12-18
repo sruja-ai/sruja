@@ -1,0 +1,76 @@
+name: Architecture gate
+
+on:
+  pull_request:
+    paths:
+      - 'examples/**/*.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Compare the actual PR head, not GitHub's synthetic merge commit.
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      # Diagram validation loads ajv even though --help runs without dependencies.
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      - name: Compare changed examples and report saved reviews
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          base=$(git merge-base "$BASE_SHA" HEAD)
+          before="$RUNNER_TEMP/base-diagram.json"
+          changes="$RUNNER_TEMP/changes"
+          git diff --name-status -z -M "$base" HEAD -- 'examples/*.json' > "$changes"
+          if [[ ! -s "$changes" ]]; then
+            echo "No example diagrams changed." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          failed=0
+          while IFS= read -r -d '' status && IFS= read -r -d '' file; do
+            old="$file"
+            case "$status" in
+              D*) printf 'Removed %s.\n\n' "$file"; continue ;;
+              R*|C*) IFS= read -r -d '' file ;;
+            esac
+
+            printf '## %s\n\n' "$file"
+            if [[ "$status" == A* ]]; then
+              echo "New diagram. No previous version to compare."
+              # Validate new examples without gating their initial invariants.
+              if ! node cli/src/main.ts questions "$file" >/dev/null 2>> "$GITHUB_STEP_SUMMARY"; then
+                failed=1
+                continue
+              fi
+            else
+              git show "$base:$old" > "$before"
+              echo '```'
+              # Every example must parse. Fail on added invariants or CLI errors.
+              node cli/src/main.ts diff --gate "$before" "$file" 2>&1 || failed=1
+              echo '```'
+            fi
+
+            if grep -q '"reviewBaseline"' "$file"; then
+              echo "### Since the saved review"
+              echo '```'
+              node cli/src/main.ts freshness "$file" 2>&1 || true
+              echo '```'
+            fi
+            echo
+          done < "$changes" >> "$GITHUB_STEP_SUMMARY"
+          exit "$failed"
