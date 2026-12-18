@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { addConnection, updateBlock, updateConnections } from '../model/ops.ts'
+import { parseModel } from '../model/validate.ts'
 import type { Model } from '../model/types.ts'
-import { comparisonUnavailableOf, deltaBetween, deltaCountOf, deltaSince, structuralSnapshot } from './reviewDelta.ts'
+import { comparisonUnavailableOf, deltaBetween, deltaCountOf, deltaSince, readSnapshot, structuralSnapshot } from './reviewDelta.ts'
 
 const base = (): Model =>
   model(
@@ -35,6 +36,24 @@ describe('structuralSnapshot (roadmap #173)', () => {
     const a = model([node('a', 'service'), node('b', 'service')])
     const b = model([node('b', 'service'), node('a', 'service')])
     expect(structuralSnapshot(a)).toBe(structuralSnapshot(b))
+  })
+
+  // A snapshot sorts its blocks, so a rule that names them as it walked may word a question in
+  // another order. The first review of #214 caught this on both examples: each was said to have
+  // one question resolved and one new, with the same words on each side.
+  it('finds nothing changed between an example and a snapshot of itself', async () => {
+    const texts = import.meta.glob<string>('../../examples/{order-saga,payments-api}.json', { eager: true, query: '?raw', import: 'default' })
+    for (const [path, text] of Object.entries(texts)) {
+      const raw = JSON.parse(text) as { nodes?: unknown; diagrams?: { model: Record<string, unknown> }[] }
+      const diagram = Array.isArray(raw.nodes) ? (raw as Record<string, unknown>) : raw.diagrams?.[0]?.model
+      if (diagram === undefined) throw new Error(`${path} holds no diagram`)
+      const opened = await parseModel(diagram, [core])
+      if (!opened.ok) throw new Error(`${path} does not open: ${opened.errors.join('; ')}`)
+      const back = readSnapshot(structuralSnapshot(opened.model))
+      if (back === undefined) throw new Error(`${path}'s snapshot does not read back`)
+
+      expect(deltaBetween(back, opened.model, [core]).questions, path).toEqual({ new: [], resolved: [] })
+    }
   })
 })
 

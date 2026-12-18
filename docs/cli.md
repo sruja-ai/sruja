@@ -45,9 +45,9 @@ For `check`:
 Input errors take precedence over rule evaluation: a file that cannot be read makes the run
 exit 2 even if another file would have blocked.
 
-For `diff` and `freshness`, 2 is the same: a usage error or a file that cannot be read. Without
-`--gate` they exit 0 once they have read; with it they exit 1 only when the change they gate on
-is there.
+For `diff` and `freshness`, 2 is the same: a usage error, a file that cannot be read, or (for
+`freshness --gate`) a saved review that cannot be read at all. Without `--gate` they exit 0 once
+they have read; with it they exit 1 only when the change they gate on is there.
 
 ## Invariants and advisories
 

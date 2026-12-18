@@ -28,6 +28,21 @@ describe('freshnessOf (roadmap #174)', () => {
     expect(freshnessOf(old, [core])).toEqual({ reviewed: { by: 'Asha', at: '2026-01-01' }, comparisonUnavailable: true, changedSince: 0 })
   })
 
+  it('does not say nothing changed when the saved review cannot be read', () => {
+    const broken: Model = { ...reviewed(), reviewBaseline: { at: '2026-12-03', by: 'Asha', snapshot: 'oops' } }
+    const fresh = freshnessOf(broken, [core])
+
+    expect(fresh.baselineUnreadable).toBe(true)
+    expect(fresh.changedSince).toBe(0)
+    expect(freshnessWords(fresh)).toContain('the saved review could not be read')
+  })
+
+  it('takes the reviewed name and date from the baseline when the checked record is missing', () => {
+    const { checked: _gone, ...withoutChecked } = reviewed()
+
+    expect(freshnessOf(withoutChecked, [core])).toEqual({ reviewed: { by: 'Asha', at: '2026-12-03' }, changedSince: 0 })
+  })
+
   it('carries what the last deployment comparison saw, when there was one', () => {
     const withDeployment = reviewed({
       deployed: { scope: 'compose:staging', mappings: {}, ignored: [], last: { at: '2026-12-10', unresolved: 2, partial: true } },

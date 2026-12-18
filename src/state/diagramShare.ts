@@ -1,6 +1,6 @@
 import { linkedDiagrams, rebasedBundle, systemsCovering } from '../io/diagrams.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
-import { importDiagram } from '../io/importExport.ts'
+import { downloadDiagrams, importDiagram } from '../io/importExport.ts'
 import { endShare, fetchShare, fetchTeamShare, linkTo, newShareId, newShareWord, sendShare, shareRefusalReason } from '../io/share.ts'
 import { decryptShare, encryptShare } from '../io/shareCrypto.ts'
 import { SHARE_MAX_BYTES } from '../io/shareProtocol.ts'
@@ -86,11 +86,20 @@ function sharedText(ctx: DiagramsContext, includeEvidence = false): string {
   })
 }
 
-export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare' | 'shareHasEvidence' | 'share' | 'stopSharing' | 'toTeamJson' | 'openShared' | 'openTeamVersion'> {
+export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare' | 'downloadShared' | 'shareHasEvidence' | 'share' | 'stopSharing' | 'toTeamJson' | 'openShared' | 'openTeamVersion'> {
   return {
     toShare: (includeEvidence = false) => {
       const text = sharedText(ctx, includeEvidence)
       return { of: shareDigest(text), size: new TextEncoder().encode(text).byteLength }
+    },
+
+    downloadShared: (includeEvidence = false) => {
+      const bundle = sharedBundle(ctx)
+      downloadDiagrams(
+        bundle.diagrams.map((one) => ({ ...one, model: includeEvidence ? one.model : sharedModel(one.model) })),
+        ctx.current().name,
+        bundle.systems,
+      )
     },
 
     shareHasEvidence: () => bundleHasEvidence(ctx),

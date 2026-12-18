@@ -308,7 +308,8 @@ function ShareForm() {
     askToStop: () => setSheet((sheet) => ({ ...sheet, stopping: true, trouble: null })),
     keep: () => setSheet((sheet) => ({ ...sheet, stopping: false })),
     stop: () => void stop(),
-    download: () => useDiagrams.getState().saveAs(),
+    // The file offered here stands in for the link: it follows the same choice about evidence.
+    download: () => useDiagrams.getState().downloadShared(sheet.includeEvidence),
     linkSettings: () => {
       if (teamId.current === null) return
       useUi.getState().setPublishing(false)

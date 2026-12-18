@@ -149,8 +149,9 @@ async function diff(args: readonly string[], io: Io): Promise<number> {
 
 /**
  * Says, for each file, what changed since the review saved in it (roadmap #173). `--gate` exits 1
- * when a drawing changed after it was reviewed; a drawing never reviewed, or one whose checked
- * date has no baseline to compare against, does not fail it.
+ * when a drawing changed after it was reviewed, and 2 when a saved review cannot be read at all; a
+ * drawing never reviewed, or one whose checked date has no baseline to compare against, does not
+ * fail it.
  */
 async function freshness(args: readonly string[], io: Io): Promise<number> {
   const { json, gate, files } = parseArgs(args, 'freshness', { gate: true })
@@ -158,7 +159,10 @@ async function freshness(args: readonly string[], io: Io): Promise<number> {
   const all = (await reviewsOf(files)).map((review) => ({ file: review.file.path, fresh: freshnessOf(review.model, review.packs) }))
   if (json) io.out(JSON.stringify(all.map(({ file, fresh }) => ({ file, ...fresh })), null, 2))
   else for (const { file, fresh } of all) io.out(`${file}: ${freshnessWords(fresh).join('; ')}`)
-  return gate && all.some(({ fresh }) => fresh.changedSince > 0) ? 1 : 0
+  if (!gate) return 0
+  // A baseline that cannot be read is an input fault, not a clean drawing: it is never a pass.
+  if (all.some(({ fresh }) => fresh.baselineUnreadable)) return 2
+  return all.some(({ fresh }) => fresh.changedSince > 0) ? 1 : 0
 }
 
 /**

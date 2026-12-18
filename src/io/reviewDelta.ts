@@ -2,7 +2,8 @@ import { aboutValueOf, resolveAbout } from '../model/about.ts'
 import { diffDesigns } from './compare.ts'
 import type { Model, ModelNode } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
-import { mergeFindings, questionKey, runRules } from '../rules/engine.ts'
+import { runRules } from '../rules/engine.ts'
+import type { Finding } from '../rules/types.ts'
 
 /*
  * Changes since the last human review (roadmap #173). Marking a drawing as checked records a compact
@@ -148,16 +149,19 @@ export function deltaBetween(before: Model, after: Model, packs: readonly PackMa
       return `${pair.after.name}: ${words.join(', ')} changed`
     })
 
-  const askedBefore = new Set(mergeFindings(runRules(before, packs)).map(questionKey))
-  const askedAfter = new Set(mergeFindings(runRules(after, packs)).map(questionKey))
-  const questionOf = (modelLike: Model, key: string): string => {
-    const found = mergeFindings(runRules(modelLike, packs)).find((question) => questionKey(question) === key)
-    // The key carries what the file named its blocks: said as data, never as Markdown.
-    return found?.question ?? key.replace(/([\\`*_[\]<>#|])/g, '\\$1')
-  }
+  // A finding is known by what it is, not by the words it was said in: a snapshot sorts its blocks,
+  // so a rule that names them as it walked may word the same question in another order (the first
+  // review of #214 caught two such pairs, each counted as one resolved and one new).
+  const identityOf = (finding: Finding): string =>
+    [finding.packId, finding.ruleId, finding.targetId, finding.severity, finding.kind ?? '', finding.outcome ?? '', finding.propertyKey ?? ''].join(':')
+  const beforeFindings = runRules(before, packs)
+  const afterFindings = runRules(after, packs)
+  const had = new Set(beforeFindings.map(identityOf))
+  const has = new Set(afterFindings.map(identityOf))
+  // The words are still what a person reads, once per distinct sentence.
   const questions = {
-    new: [...askedAfter].filter((key) => !askedBefore.has(key)).map((key) => questionOf(after, key)),
-    resolved: [...askedBefore].filter((key) => !askedAfter.has(key)).map((key) => questionOf(before, key)),
+    new: [...new Set(afterFindings.filter((finding) => !had.has(identityOf(finding))).map((finding) => finding.question))],
+    resolved: [...new Set(beforeFindings.filter((finding) => !has.has(identityOf(finding))).map((finding) => finding.question))],
   }
 
   const diagramDefaultsChanged = (Object.keys(before.about ?? {}) as (keyof NonNullable<Model['about']>)[])

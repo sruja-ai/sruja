@@ -136,6 +136,9 @@ describe('sruja on the command line', () => {
       checked: { by: 'Asha', at: '2026-12-01' },
       reviewBaseline: { at: '2026-12-01', by: 'Asha', snapshot },
     })
+    // A saved review that cannot be read, and one whose checked record is gone but whose date is not.
+    await file('unreadable-baseline.json', { ...ADVISORY, checked: { by: 'Asha', at: '2026-12-01' }, reviewBaseline: { at: '2026-12-01', by: 'Asha', snapshot: 'oops' } })
+    await file('baseline-only.json', { ...ADVISORY, reviewBaseline: { at: '2026-12-01', by: 'Asha', snapshot } })
     await file('custom.json', CUSTOM)
     await file('one-of-two.json', { version: 3, diagrams: [{ id: 'a', name: 'A', model: ADVISORY }] })
     await file('two.json', { version: 3, diagrams: [{ id: 'a', name: 'A', model: ADVISORY }, { id: 'b', name: 'B', model: ADVISORY }] })
@@ -306,6 +309,17 @@ describe('sruja on the command line', () => {
     // Without the gate it is only read; a drawing never reviewed is not a failure.
     expect(await runCli(['freshness', join(dir, 'changed-since.json')], recorder().io)).toBe(0)
     expect(await runCli(['freshness', '--gate', join(dir, 'advisory.json')], recorder().io)).toBe(0)
+  })
+
+  it('never passes a saved review it cannot read, and reads the date a baseline carries', async () => {
+    const broken = recorder()
+    expect(await runCli(['freshness', '--gate', join(dir, 'unreadable-baseline.json')], broken.io)).toBe(2)
+    expect(broken.out.join('\n')).toContain('the saved review could not be read')
+
+    // The baseline is the review's own record: a missing checked date does not make it never reviewed.
+    const only = recorder()
+    expect(await runCli(['freshness', '--gate', join(dir, 'baseline-only.json')], only.io)).toBe(0)
+    expect(only.out.join('\n')).toContain('Reviewed by Asha on 2026-12-01')
   })
 
   it('writes the freshness as JSON when asked', async () => {

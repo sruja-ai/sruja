@@ -216,6 +216,8 @@ export type DiagramsState = Start & {
   stopSharing: () => Promise<StopOutcome>
   /** What would be shared now: a mark of it, which changes with the diagram, and how large it is in bytes. Evidence is left out unless asked for. */
   toShare: (includeEvidence?: boolean) => { of: string; size: number }
+  /** Offers the copy a link would carry as a file, with evidence only when asked for. */
+  downloadShared: (includeEvidence?: boolean) => void
   /** Whether the copy that would be sent records where any value came from, in this diagram or one it carries. */
   shareHasEvidence: () => boolean
   /** Opens what a shared link holds, as new diagrams, and then calls `clear`: the link is taken out of the page's address. */
