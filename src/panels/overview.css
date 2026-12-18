@@ -1,0 +1,269 @@
+/*
+ * The system overview: the sheet that reads the whole system from any diagram. Its layout tokens
+ * are the interface's; the drawing of the context inside it is measured in its own numbers, as the
+ * canvas is.
+ */
+
+.overview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-20);
+  min-width: 0;
+}
+
+.overview__line,
+.overview__note {
+  margin: 0;
+  color: var(--ink-500);
+  font-size: var(--text-s);
+  line-height: var(--leading-body);
+}
+
+.overview__empty {
+  margin: 0;
+  max-width: 46ch;
+  color: var(--ink-500);
+  font-size: var(--text-m);
+  line-height: var(--leading-body);
+}
+
+.overview__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+.overview__heading {
+  margin: 0;
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-900);
+}
+
+.overview__subheading {
+  margin: 0 0 var(--space-8);
+  font-size: var(--text-m);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-700);
+}
+
+/* The context drawing, and the three buttons that size it. */
+.overview-map {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.overview-map__scroll {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel-quiet);
+  overflow: auto;
+  max-height: 320px;
+  max-width: 100%;
+}
+
+.overview-map__svg {
+  display: block;
+}
+
+.overview-map__join {
+  fill: none;
+  stroke: var(--link-strong);
+  stroke-width: var(--link-width);
+}
+
+.overview-map__arrow {
+  fill: var(--link-arrow);
+}
+
+.overview-map__words {
+  fill: var(--ink-500);
+  font-size: var(--text-s);
+}
+
+.overview-map__box {
+  fill: var(--panel);
+  stroke: var(--line-strong);
+}
+
+.overview-map__box.is-system {
+  stroke: var(--accent);
+  stroke-width: 2px;
+}
+
+.overview-map__box.is-indirect {
+  stroke-dasharray: var(--link-dash);
+}
+
+.overview-map__box.is-alone {
+  fill: var(--panel-quiet);
+}
+
+.overview-map__name {
+  fill: var(--ink-900);
+  font-size: var(--text-m);
+  font-weight: var(--weight-medium);
+}
+
+.overview-map__role {
+  fill: var(--ink-500);
+  font-size: var(--text-xs);
+}
+
+.overview-map__tools {
+  display: flex;
+  gap: var(--space-8);
+}
+
+/* The lists of people, apps and outside systems under the drawing. */
+.overview__participants {
+  min-width: 0;
+}
+
+.overview__participant-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.overview__participant {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  min-height: var(--control-m);
+  padding: var(--space-4) var(--space-12);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+  color: var(--ink-900);
+  font-size: var(--text-m);
+  text-align: start;
+}
+
+button.overview__participant:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.overview__participant-how {
+  color: var(--ink-500);
+  font-size: var(--text-xs);
+}
+
+/* The diagrams of the system, from the top down to the parts. */
+.overview__diagrams {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.overview__diagram {
+  border-top: 1px solid var(--line);
+}
+
+.overview__diagram:first-child {
+  border-top: none;
+}
+
+.overview__diagram-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-height: var(--control-l);
+  padding-block: var(--space-4);
+}
+
+.overview__diagram-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  border: none;
+  background: none;
+  padding: var(--space-4) var(--space-6);
+  border-radius: var(--radius-xs);
+  color: var(--ink-900);
+  font-size: var(--text-l);
+  font-weight: var(--weight-medium);
+  text-align: start;
+  min-height: var(--control-m);
+}
+
+.overview__diagram-name:hover {
+  background: var(--accent-soft);
+}
+
+.overview__diagram-name[aria-current] {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.overview__level,
+.overview__here {
+  color: var(--ink-500);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+}
+
+.overview__counts {
+  color: var(--ink-500);
+  font-size: var(--text-s);
+}
+
+.overview__fold {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-m);
+  height: var(--control-m);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-xs);
+  background: var(--panel);
+  color: var(--ink-700);
+}
+
+.overview__fold:hover {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+.overview__blocks {
+  margin: 0 0 var(--space-8);
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.overview__block {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  border: none;
+  background: none;
+  padding: var(--space-4) var(--space-6);
+  border-radius: var(--radius-xs);
+  color: var(--ink-700);
+  font-size: var(--text-m);
+  text-align: start;
+  min-height: var(--control-m);
+}
+
+.overview__block:hover {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.overview__block-type,
+.overview__block-opens {
+  color: var(--ink-500);
+  font-size: var(--text-xs);
+}

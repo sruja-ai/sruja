@@ -1,4 +1,4 @@
-import { ArrowUp, ChevronDown, Eye, Link2, PanelRightClose, PanelRightOpen, Pencil, Play, Redo2, Share2, Undo2, Upload } from 'lucide-react'
+import { ArrowUp, ChevronDown, Eye, Link2, PanelRightClose, PanelRightOpen, Pencil, Play, Redo2, Share2, Telescope, Undo2, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useDiagram } from '../state/store.ts'
 import { stepBackAny, stepForwardAny } from '../state/structural.ts'
@@ -73,6 +73,11 @@ export function Toolbar() {
             <Play size={16} />
           </IconButton>
         )}
+        {/* The whole system, one step back from whatever diagram is open — in view-friendly mode too,
+            where a new reader is the one who needs it most. */}
+        <IconButton label="System overview" hasPopup="dialog" onClick={() => useUi.getState().setOverview(true)}>
+          <Telescope size={16} />
+        </IconButton>
         {/* The review panel has a button of its own, as the blocks panel has on the canvas. In a window too narrow for
             both beside the canvas it starts put away, and the questions are what the app is for. */}
         <IconButton label="Review panel" pressed={panelOpen} onClick={() => useUi.getState().togglePanel()}>

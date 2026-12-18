@@ -12,6 +12,7 @@ import { StaleTabDialog } from './panels/StaleTabDialog.tsx'
 import { DetailDialog } from './panels/DetailDialog.tsx'
 import { CompareDialog } from './panels/CompareDialog.tsx'
 import { DossierSheet } from './panels/DossierSheet.tsx'
+import { SystemOverview } from './panels/SystemOverview.tsx'
 import { ImpactSheet } from './panels/ImpactSheet.tsx'
 import { BackstageSheet } from './panels/BackstageSheet.tsx'
 import { CustomBlocksSheet } from './panels/CustomBlocksSheet.tsx'
@@ -59,6 +60,7 @@ import './panels/inspector.css'
 import './panels/flows.css'
 import './panels/sheets.css'
 import './panels/map.css'
+import './panels/overview.css'
 
 // Read once, so React's development double-invocation of effects cannot restore twice.
 const startup = restore()
@@ -191,6 +193,7 @@ export function App() {
         {!presenting && <ExportDialog />}
         {!presenting && <CompareDialog />}
         {!presenting && <DossierSheet />}
+        {!presenting && <SystemOverview />}
         {!presenting && <ImpactSheet />}
         {!presenting && <BackstageSheet />}
         {!presenting && <MigrationReportSheet />}

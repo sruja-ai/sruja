@@ -49,6 +49,8 @@ export type SheetsSlice = {
   sequencing: boolean
   /** Whether the sheet that reads the whole system's dossier is open. */
   dossier: boolean
+  /** Whether the system overview — the one view of the whole system, its context and its diagrams — is open. */
+  overview: boolean
   /** The block the impact sheet is asked about, or null when it is closed. */
   impact: { diagramId: string; blockId: string } | null
   /** Whether the sheet that reads a Backstage catalog is open. */
@@ -95,6 +97,8 @@ export type SheetsSlice = {
   setCustomBlocks: (open: boolean) => void
   setSequencing: (open: boolean) => void
   setDossier: (open: boolean) => void
+  /** Opens or closes the system overview. */
+  setOverview: (open: boolean) => void
   setImpact: (at: { diagramId: string; blockId: string } | null) => void
   setBackstage: (open: boolean) => void
   setChecking: (open: boolean) => void
@@ -132,6 +136,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   customBlocks: false,
   sequencing: false,
   dossier: false,
+  overview: false,
   impact: null,
   backstage: false,
   checking: false,
@@ -162,6 +167,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   setCustomBlocks: (customBlocks) => set({ customBlocks }),
   setSequencing: (sequencing) => set({ sequencing }),
   setDossier: (dossier) => set({ dossier }),
+  setOverview: (overview) => set({ overview }),
   setImpact: (impact) => set({ impact }),
   setBackstage: (backstage) => set({ backstage }),
   setChecking: (checking) => set({ checking }),

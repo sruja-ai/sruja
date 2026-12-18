@@ -1,0 +1,81 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { core } from '../packs/core/manifest.ts'
+import type { PackManifest } from '../packs/types.ts'
+import type { StoredDiagram } from '../io/storage.ts'
+import { model, node } from '../testing/fixtures.ts'
+import { systemContextOf } from './systemOverview.ts'
+import { OverviewContextMap } from './OverviewContextMap.tsx'
+
+/** A block that says its own name, the way a drawn one does. */
+const named = (id: string, type: string, name = id) => ({ ...node(id, type), name })
+
+const packs = (): readonly PackManifest[] => [core]
+
+/** An authored context like the payments example. */
+function paymentsTop(): StoredDiagram {
+  const nodes = [
+    named('shopper', 'user', 'Shopper'),
+    named('store', 'externalSystem', "Merchant store"),
+    named('platform', 'softwareSystem', 'Payments platform'),
+    named('network', 'externalSystem', 'Card network'),
+    named('issuer', 'externalSystem', 'Issuing bank'),
+    named('hermit', 'user', 'Hermit'),
+  ]
+  return {
+    id: 'top',
+    name: 'Payments platform',
+    model: {
+      ...model(nodes, [
+        { id: 'e1', from: 'shopper', to: 'store', props: { interaction: 'uses' } },
+        { id: 'e2', from: 'store', to: 'platform', props: {} },
+        { id: 'e3', from: 'platform', to: 'network', props: { interaction: 'sends' } },
+        { id: 'e4', from: 'network', to: 'issuer', props: { interaction: 'sends' } },
+      ]),
+      level: 'system-context' as const,
+    },
+    viewport: { x: 0, y: 0, zoom: 1 },
+    savedAt: 1,
+    systemId: '',
+    parent: null,
+  }
+}
+
+describe('the drawing of the context', () => {
+  const context = systemContextOf([paymentsTop()], packs)
+
+  it('says what it shows, so a screen reader need not read the drawing', () => {
+    const shown = renderToStaticMarkup(<OverviewContextMap context={context} systemName="Payments platform" />)
+    expect(shown).toContain('role="img"')
+    expect(shown).toContain('6 around Payments platform: 2 people or apps, 3 outside, with the drawn joins between them.')
+  })
+
+  it('draws every participant by name, with the role of each under it', () => {
+    const shown = renderToStaticMarkup(<OverviewContextMap context={context} systemName="Payments platform" />)
+    for (const name of ['Shopper', 'Payments platform', 'Card network', 'Issuing bank', 'Hermit']) expect(shown).toContain(`>${name}</text>`)
+    expect(shown).toContain('This system')
+    expect(shown).toContain('User')
+    expect(shown).toContain('External system')
+  })
+
+  it('marks the indirect ones, the system, and the ones drawn alone', () => {
+    const shown = renderToStaticMarkup(<OverviewContextMap context={context} systemName="Payments platform" />)
+    expect(shown).toContain('is-indirect')
+    expect(shown).toContain('is-system')
+    expect(shown).toContain('is-alone')
+  })
+
+  it('writes the words of the joins, in the direction drawn', () => {
+    const shown = renderToStaticMarkup(<OverviewContextMap context={context} systemName="Payments platform" />)
+    expect(shown).toContain('>uses</text>')
+    expect(shown).toContain('>sends</text>')
+    expect(shown).toContain('marker-end="url(#overview-map-arrow)"')
+  })
+
+  it('offers the zoom on buttons of its own, for the keyboard', () => {
+    const shown = renderToStaticMarkup(<OverviewContextMap context={context} systemName="Payments platform" />)
+    expect(shown).toContain('Zoom out of the context')
+    expect(shown).toContain('Zoom into the context')
+    expect(shown).toContain('Fit the context to the sheet')
+  })
+})

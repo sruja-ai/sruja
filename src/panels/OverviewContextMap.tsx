@@ -1,0 +1,105 @@
+import { Maximize, Minus, Plus } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { contextLayoutOf } from './overviewLayout.ts'
+import type { SystemContext } from './systemOverview.ts'
+import { IconButton } from './IconButton.tsx'
+
+/*
+ * The context drawing of the overview: the people and apps on one side, the system in the middle,
+ * what is outside it on the other, and the drawn joins between them, with their direction. It is a
+ * picture, so it says what it shows to a screen reader and the lists beneath it are the way in.
+ */
+
+const ZOOM_STEP = 0.2
+const ZOOM_MIN = 0.4
+const ZOOM_MAX = 2.4
+
+const ROLE_WORD: Record<SystemContext['participants'][number]['role'], string> = {
+  person: 'Person',
+  client: 'Client app',
+  system: 'This system',
+  external: 'External system',
+}
+
+/** The picture of who and what surrounds the system, sized to its own drawing. */
+export function OverviewContextMap({ context, systemName }: { context: SystemContext; systemName: string }) {
+  const [zoom, setZoom] = useState(1)
+  const sheet = useRef<HTMLDivElement>(null)
+  const layout = useMemo(() => contextLayoutOf(context.participants, context.relations), [context])
+  const people = context.participants.filter((one) => one.role === 'person' || one.role === 'client').length
+  const outside = context.participants.filter((one) => one.role === 'external').length
+  const said = `${context.participants.length} around ${systemName}: ${people} people or apps, ${outside} outside, with the drawn joins between them.`
+
+  // The drawing starts fitted to the sheet, so nothing stands outside it to be discovered by
+  // scrolling; from there the buttons step it in and out.
+  const fit = () => {
+    const seen = sheet.current?.clientWidth ?? 0
+    setZoom(Math.min(1, seen > 0 && layout.width > 0 ? seen / layout.width : 1))
+  }
+  useEffect(fit, [layout])
+
+  const step = (by: number) => setZoom((at) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round((at + by) * 10) / 10)))
+
+  return (
+    <figure className="overview-map">
+      <div className="overview-map__scroll" ref={sheet}>
+        <svg
+          className="overview-map__svg"
+          width={Math.round(layout.width * zoom)}
+          height={Math.round(layout.height * zoom)}
+          viewBox={`0 0 ${layout.width} ${layout.height}`}
+          role="img"
+          aria-label={said}
+        >
+          <defs>
+            <marker id="overview-map-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path className="overview-map__arrow" d="M 0 1 L 9 5 L 0 9 z" />
+            </marker>
+          </defs>
+          {layout.edges.map((edge) => (
+            <g key={edge.id}>
+              <polyline className="overview-map__join" points={edge.points.map((point) => `${point.x},${point.y}`).join(' ')} markerEnd="url(#overview-map-arrow)" />
+              {edge.labelAt && (
+                <text className="overview-map__words" x={edge.labelAt.x} y={edge.labelAt.y} textAnchor="middle">
+                  {labelOf(context, edge.id)}
+                </text>
+              )}
+            </g>
+          ))}
+          {layout.nodes.map((node) => {
+            const one = context.participants.find((candidate) => candidate.id === node.id)
+            if (!one) return null
+            const kind = one.unconnected ? 'overview-map__box is-alone' : one.indirect ? 'overview-map__box is-indirect' : one.role === 'system' ? 'overview-map__box is-system' : 'overview-map__box'
+            return (
+              <g key={node.id} transform={`translate(${node.x} ${node.y})`}>
+                <rect className={kind} width={node.w} height={node.h} rx={8} />
+                <text className="overview-map__name" x={node.w / 2} y={one.typeLabel === null ? node.h / 2 + 4 : node.h / 2 - 4} textAnchor="middle">
+                  {one.name}
+                </text>
+                <text className="overview-map__role" x={node.w / 2} y={node.h / 2 + 16} textAnchor="middle">
+                  {one.role === 'system' ? 'This system' : (one.typeLabel ?? ROLE_WORD[one.role])}
+                </text>
+              </g>
+            )
+          })}
+        </svg>
+      </div>
+      <div className="overview-map__tools">
+        <IconButton label="Zoom out of the context" onClick={() => step(-ZOOM_STEP)}>
+          <Minus size={16} />
+        </IconButton>
+        <IconButton label="Zoom into the context" onClick={() => step(ZOOM_STEP)}>
+          <Plus size={16} />
+        </IconButton>
+        <IconButton label="Fit the context to the sheet" onClick={fit}>
+          <Maximize size={16} />
+        </IconButton>
+      </div>
+    </figure>
+  )
+}
+
+/** The words of one join, looked up from the context it was laid out from. */
+function labelOf(context: SystemContext, relationId: string): string {
+  return context.relations.find((relation) => relation.id === relationId)?.label ?? ''
+}
