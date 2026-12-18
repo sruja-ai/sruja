@@ -19,14 +19,15 @@ import { revisionOf } from './readInput.ts'
 import { reviewDiagram } from './review.ts'
 
 /*
- * One review, three ways of asking it: the app's own store (over Vite's pack glob, which the test
- * runner also provides), the CLI's registry of imported manifests, and the MCP server over
- * JSON-RPC. The tuple is (pack, rule, severity, kind, outcome, targets), per finding; the gate is
- * the same tuple for the invariant findings, dismissed and answered ones included.
+ * One review, three ways of asking it: the app's own review function (over Vite's pack glob, which
+ * the test runner also provides), the CLI's registry of imported manifests, and the MCP server over
+ * JSON-RPC. The tuple is (pack, rule, severity, kind, outcome, targets), per question with its
+ * targets joined; today every question holds one finding. The gate is the same tuple for the
+ * invariant findings, dismissed and answered ones included.
  */
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 
-type Surface = { packs: string[]; visible: string[]; gate: string[] }
+type Surface = { packs: string[]; visible: string[]; gate: string[]; rules?: string[]; dismissed?: string[] }
 
 type Drawing = { path: string; text: string; diagram: Record<string, unknown> }
 
@@ -41,6 +42,15 @@ const DRAWINGS: Drawing[] = [...(await readdir(join(ROOT, 'examples'))).filter((
 function tupleOf(question: Question): string {
   const targets = question.findings.map((finding) => finding.targetId).sort().join(',')
   return `${question.packId}:${question.ruleId}:${question.severity}:${question.kind ?? 'advisory'}:${question.outcome ?? ''}:${targets}`
+}
+
+/** The `rule@target` pairs inside a list of tuples, to say what is or is not in a review. */
+function pairsOf(tuples: readonly string[]): string[] {
+  return tuples.flatMap((tuple) => {
+    const parts = tuple.split(':')
+    const rule = parts[1] ?? ''
+    return (parts.at(-1) ?? '').split(',').filter(Boolean).map((target) => `${rule}@${target}`)
+  })
 }
 
 /** The gate as tuples: one per rule and target, with the severity and outcome kept. */
@@ -63,6 +73,8 @@ async function browserSurface(diagram: Record<string, unknown>): Promise<Surface
     packs: shown.packs.map((pack) => `${pack.id}@${pack.version}`),
     visible: mergeFindings(shown.findings).map(tupleOf),
     gate: gateOf(runRules(opened.model, shown.packs, { includeDismissed: true })),
+    rules: opened.model.enabledRules ?? [],
+    dismissed: opened.model.dismissed,
   }
 }
 
@@ -73,6 +85,8 @@ async function cliSurface(path: string, text: string, diagram: Record<string, un
     packs: review.packs.map((pack) => `${pack.id}@${pack.version}`),
     visible: review.questions.map(tupleOf),
     gate: gateOf(review.blocking),
+    rules: review.model.enabledRules ?? [],
+    dismissed: review.model.dismissed,
   }
 }
 
@@ -99,6 +113,9 @@ function expectAgreement(browser: Surface, cli: Surface, mcp: Surface): void {
   expect(mcp.visible).toEqual(browser.visible)
   expect(cli.gate).toEqual(browser.gate)
   expect(mcp.gate).toEqual(browser.gate)
+  // The rules switched on and the questions put aside travel with the drawing, unchanged.
+  expect(cli.rules).toEqual(browser.rules)
+  expect(cli.dismissed).toEqual(browser.dismissed)
 }
 
 describe('the same review on every surface', () => {
@@ -109,7 +126,12 @@ describe('the same review on every surface', () => {
   })
 
   it.each(DRAWINGS)('$path', async ({ path, text, diagram }) => {
-    expectAgreement(await browserSurface(diagram), await cliSurface(path, text, diagram), await mcpSurface(context, path))
+    const browser = await browserSurface(diagram)
+    const cli = await cliSurface(path, text, diagram)
+    expectAgreement(browser, cli, await mcpSurface(context, path))
+    // Pinned per fixture: what the drawing says about its rules and its put-aside questions.
+    expect(cli.rules).toEqual(Array.isArray(diagram.enabledRules) ? diagram.enabledRules : [])
+    expect(cli.dismissed).toEqual(Array.isArray(diagram.dismissed) ? diagram.dismissed : [])
   })
 
   describe('with dismissals and an answered question', () => {
@@ -125,10 +147,13 @@ describe('the same review on every surface', () => {
       const card = mergeFindings(runRules(opened.model, packsOfModel(opened.model))).find((question) => question.ruleId === 'core-shared-database')
       if (card === undefined) throw new Error('the trap no longer asks about the shared database')
       answered = questionKey(card)
+      // e7's timeout is a guess, so the gate carries an unverified outcome that the visible review hides.
+      const edges = (trap.edges as { id: string }[]).map((edge) => (edge.id === 'e7' ? { ...edge, evidence: { timeoutMs: { origin: 'inferred' } } } : edge))
       fixture = {
         ...trap,
-        // One invariant and one advisory put aside, and one question answered in words.
-        dismissed: ['core-timeout-budget:e4', 'core-load-balancer-one-instance:lb'],
+        edges,
+        // One invariant and one advisory put aside, the guessed invariant too, and one question answered in words.
+        dismissed: ['core-timeout-budget:e4', 'core-load-balancer-one-instance:lb', 'core-unconfirmed-evidence:e7'],
         comments: [{ id: 'c1', target: answered, author: 'Ada', at: '2026-12-18T00:00:00Z', text: 'One database on purpose.' }],
       }
       dir = await mkdtemp(join(tmpdir(), 'sruja-parity-'))
@@ -140,14 +165,20 @@ describe('the same review on every surface', () => {
       await rm(dir, { recursive: true, force: true })
     })
 
-    it('agrees, and really hides them from the review while the gate keeps the invariant', async () => {
+    it('agrees, and really hides them from the review while the gate keeps the invariants', async () => {
       const granted: McpContext = { roots: await allowedRoots([ROOT, dir]), registry: nodeRegistry() }
       const browser = await browserSurface(fixture)
       expectAgreement(browser, await cliSurface(path, JSON.stringify(fixture), fixture), await mcpSurface(granted, path))
 
+      const visible = pairsOf(browser.visible)
+      // Each is hidden for its own reason: a dismissed invariant, a dismissed advisory, an answered question, a dismissed guess.
+      expect(visible).not.toContain('core-timeout-budget@e4')
+      expect(visible).not.toContain('core-load-balancer-one-instance@lb')
+      expect(visible.some((pair) => pair.startsWith('core-shared-database@'))).toBe(false)
+      expect(visible).not.toContain('core-unconfirmed-evidence@e7')
+      // And the gate still has them all, the unverified outcome included.
       expect(browser.gate.join('\n')).toContain('core-timeout-budget@e4')
-      expect(browser.visible.join('\n')).not.toContain('core-timeout-budget@e4:')
-      expect(browser.visible.join('\n')).not.toContain('core-shared-database:d')
+      expect(browser.gate.join('\n')).toContain('core-unconfirmed-evidence@e7:warn:invariant:unverified')
       expect(answered).not.toBe('')
     })
   })

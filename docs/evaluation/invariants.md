@@ -53,7 +53,7 @@ Each case and why it is labelled as it is:
 - **latency-target-too-small** (known fault): The outer call promises 100 ms while the call behind it already promises 200 ms.
 - **latency-target-large-enough** (valid control): The outer target is larger than everything it waits for.
 - **latency-target-exact** (valid control): The outer target equals the call behind it: the rule asks only when the sum exceeds, so this is the boundary that must stay quiet.
-- **timeout-budget-exact** (valid control): The call takes exactly what its caller waits, which the rule allows: only taking longer is a contradiction.
+- **timeout-budget-exact** (valid control): One retry doubles a 500 ms timeout to exactly the 1 s its caller waits. The rule asks only when the call takes longer, so this boundary must stay quiet.
 - **inferred-retry-unconfirmed** (ambiguous): The retry count was inferred by an importer and nobody has confirmed it; even a harmless number cannot be relied on.
 - **inferred-retry-confirmed** (valid control): A person confirmed the inferred number; the origin stays inferred and the question is settled.
 - **imported-value-control** (valid control): An imported value is not a guess made by the review; only inferred or generated values are asked to be confirmed.

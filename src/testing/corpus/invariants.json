@@ -152,7 +152,7 @@
     {
       "id": "timeout-budget-exact",
       "source": "valid control",
-      "rationale": "The call takes exactly what its caller waits, which the rule allows: only taking longer is a contradiction.",
+      "rationale": "One retry doubles a 500 ms timeout to exactly the 1 s its caller waits. The rule asks only when the call takes longer, so this boundary must stay quiet.",
       "diagram": {
         "version": 1,
         "nodes": [
@@ -162,7 +162,7 @@
         ],
         "edges": [
           { "id": "e1", "from": "caller", "to": "svc", "props": { "call": "sync", "timeoutMs": 1000 } },
-          { "id": "e2", "from": "svc", "to": "db", "props": { "call": "sync", "timeoutMs": 1000, "retries": 0 } }
+          { "id": "e2", "from": "svc", "to": "db", "props": { "call": "sync", "timeoutMs": 500, "retries": 1 } }
         ]
       },
       "expect": []

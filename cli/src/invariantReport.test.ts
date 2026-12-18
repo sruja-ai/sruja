@@ -30,6 +30,14 @@ describe('the labelled invariant corpus', () => {
     expect(tallyOf(cases, (finding) => finding.invariant === 'asks', (finding) => `${finding.invariant}:${finding.target}`)).toEqual({ tp: 1, fp: 0, fn: 0 })
   })
 
+  it('tells a false positive from a false negative', () => {
+    const onlyFound = [{ expect: [], actual: [{ invariant: 'asks', target: 't', outcome: 'violated' as const }] }]
+    const onlyExpected = [{ expect: [{ invariant: 'asks', target: 't', outcome: 'violated' as const }], actual: [] }]
+
+    expect(tallyOf(onlyFound, (finding) => finding.invariant === 'asks')).toEqual({ tp: 0, fp: 1, fn: 0 })
+    expect(tallyOf(onlyExpected, (finding) => finding.invariant === 'asks')).toEqual({ tp: 0, fp: 0, fn: 1 })
+  })
+
   it('says N/A when there is nothing to divide by', () => {
     expect(rate(0, 0)).toBe('N/A')
     expect(rate(1, 2)).toBe('0.50')
