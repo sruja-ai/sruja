@@ -245,4 +245,26 @@ describe('sruja on the command line', () => {
     const { io } = recorder()
     expect(await runCli(['diff', join(dir, 'advisory.json')], io)).toBe(2)
   })
+
+  it('gates a change that adds an invariant, and only then', async () => {
+    const worse = recorder()
+    expect(await runCli(['diff', '--gate', join(dir, 'advisory.json'), join(dir, 'blocking.json')], worse.io)).toBe(1)
+    expect(worse.out.join('\n')).toContain('new invariant: core-timeout-budget@e2:violated')
+
+    // The same change without the gate is only read.
+    expect(await runCli(['diff', join(dir, 'advisory.json'), join(dir, 'blocking.json')], recorder().io)).toBe(0)
+
+    const settled = recorder()
+    expect(await runCli(['diff', '--gate', join(dir, 'blocking.json'), join(dir, 'advisory.json')], settled.io)).toBe(0)
+    expect(settled.out.join('\n')).toContain('no invariant was added')
+
+    const same = recorder()
+    expect(await runCli(['diff', '--gate', join(dir, 'advisory.json'), join(dir, 'advisory.json')], same.io)).toBe(0)
+  })
+
+  it('takes --gate only where it means something', async () => {
+    const { io, err } = recorder()
+    expect(await runCli(['check', '--gate', join(dir, 'advisory.json')], io)).toBe(2)
+    expect(err.join('\n')).toContain('unknown option "--gate"')
+  })
 })

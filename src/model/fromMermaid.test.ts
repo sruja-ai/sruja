@@ -71,6 +71,22 @@ describe('a drawing from a Mermaid flowchart', () => {
     expect(built.model.nodes.map((n) => n.type)).toEqual(['queue', 'externalSystem'])
   })
 
+  it('records a guessed kind as inferred, and a kind the person chose as given', () => {
+    const guessed = systemFromMermaid(['flowchart TD', '  a[Orders API]', '  b[Kafka]'].join('\n'), [core])
+    expect(guessed.ok).toBe(true)
+    if (!guessed.ok) return
+    expect(guessed.model.nodes.map((node) => node.evidence)).toEqual([
+      { '': { origin: 'inferred', tool: 'mermaid import' } },
+      { '': { origin: 'inferred', tool: 'mermaid import' } },
+    ])
+
+    const chosen = systemFromMermaid(['flowchart TD', '  a[Orders API]', '  b[Kafka]'].join('\n'), [core], ['', 'queue'])
+    expect(chosen.ok).toBe(true)
+    if (!chosen.ok) return
+    expect(chosen.model.nodes[1]?.type).toBe('queue')
+    expect(chosen.model.nodes[1]?.evidence).toBeUndefined()
+  })
+
   it('says so when the text holds no box, or is not a flowchart at all', () => {
     expect(systemFromMermaid('   \n', [core]).ok).toBe(false)
     expect(systemFromMermaid('Just a sentence about a system.', [core]).ok).toBe(false)

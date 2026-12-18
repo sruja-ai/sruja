@@ -133,6 +133,18 @@ describe('parseModel', () => {
     expect(result.ok && result.model.edges[0]?.evidence).toEqual(linkEvidence)
   })
 
+  it('refuses an evidence field that is present but empty', async () => {
+    const marked = {
+      ...diagram(),
+      nodes: [{ ...node('svc1', 'service'), evidence: { instances: { origin: 'inferred' as const, tool: '' } } }],
+    }
+
+    const result = await parseModel(marked, [core])
+
+    expect(result.ok).toBe(false)
+    expect(!result.ok && result.errors.join(' ')).toContain('tool')
+  })
+
   it('keeps that a block only stands for one drawn in full in another diagram', async () => {
     const result = await parseModel({ ...diagram(), nodes: [node('svc1', 'service'), { ...node('db1', 'database'), standIn: true }] }, [core])
 

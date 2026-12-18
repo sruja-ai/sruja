@@ -1091,14 +1091,17 @@
           },
           "actor": {
             "type": "string",
+            "minLength": 1,
             "description": "The person or agent that supplied it."
           },
           "tool": {
             "type": "string",
+            "minLength": 1,
             "description": "The tool that generated it, such as an importer."
           },
           "at": {
             "type": "string",
+            "minLength": 1,
             "description": "ISO time when it was supplied."
           },
           "confidence": {
@@ -1109,10 +1112,12 @@
           },
           "confirmedBy": {
             "type": "string",
+            "minLength": 1,
             "description": "Who confirmed the value. A changed value loses its confirmation."
           },
           "confirmedAt": {
             "type": "string",
+            "minLength": 1,
             "description": "ISO time when it was confirmed."
           }
         }

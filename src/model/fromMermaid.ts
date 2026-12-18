@@ -2,7 +2,7 @@ import type { PackManifest } from '../packs/types.ts'
 import { idPrefix, nextId } from './defaults.ts'
 import { kindOfWord } from './fromOutline.ts'
 import type { OutlineOutcome } from './fromOutline.ts'
-import type { Model, ModelEdge, ModelNode } from './types.ts'
+import type { EvidenceRecord, Model, ModelEdge, ModelNode } from './types.ts'
 
 /**
  * A flowchart in Mermaid's words, as a starter drawing: the boxes become blocks of the kinds the
@@ -167,7 +167,10 @@ export function systemFromMermaid(text: string, packs: readonly PackManifest[], 
     let withNumber = 2
     while (takenNames.has(name)) name = `${box.label ?? box.id} (${withNumber++})`
     takenNames.add(name)
-    const node: ModelNode = { id, type: kind, name, props: {} }
+    // The kind is guessed from the label unless the person chose it in the sheet; a guess is recorded
+    // as inferred, so the review asks for it to be confirmed before trusting it.
+    const evidence: EvidenceRecord | undefined = overrides[at] ? undefined : { '': { origin: 'inferred', tool: 'mermaid import' } }
+    const node: ModelNode = { id, type: kind, name, props: {}, ...(evidence ? { evidence } : {}) }
     nodes.push(node)
     nodeOf.set(box.id, node)
   })

@@ -208,13 +208,13 @@ export type DiagramsState = Start & {
   /**
    * Puts the open diagram on the share service, sealed in this browser: as a new share, or in place of the one this
    * diagram already has, so that its link stays the same. `proof` is what the service asked for, where it asks.
-   * `page` is the address of this page, which the link is built on.
+   * `page` is the address of this page, which the link is built on. Evidence is left out unless `includeEvidence` is true.
    */
-  share: (proof: string | null, page: string) => Promise<ShareOutcome>
+  share: (proof: string | null, page: string, includeEvidence?: boolean) => Promise<ShareOutcome>
   /** Takes away the share the open diagram was given, on the word kept for it. */
   stopSharing: () => Promise<StopOutcome>
-  /** What would be shared now: a mark of it, which changes with the diagram, and how large it is in bytes. */
-  toShare: () => { of: string; size: number }
+  /** What would be shared now: a mark of it, which changes with the diagram, and how large it is in bytes. Evidence is left out unless asked for. */
+  toShare: (includeEvidence?: boolean) => { of: string; size: number }
   /** Opens what a shared link holds, as new diagrams, and then calls `clear`: the link is taken out of the page's address. */
   openShared: (link: SharedLink | { id: string; key: null }, clear: () => void) => Promise<void>
   /**
@@ -223,8 +223,8 @@ export type DiagramsState = Start & {
    * holds. Says whether it did.
    */
   openTeamVersion: (share: string, n: number, text: string) => Promise<boolean>
-  /** The open diagram and what it opens, as JSON — the same thing an anonymous link seals. */
-  toTeamJson: () => string
+  /** The open diagram and what it opens, as JSON — the same thing an anonymous link seals. Evidence is left out unless asked for. */
+  toTeamJson: (includeEvidence?: boolean) => string
 }
 
 /** The storage the diagrams are kept in. Swapped for a stand-in by tests. */

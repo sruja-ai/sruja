@@ -222,6 +222,50 @@ describe('making a link to the open diagram', () => {
   })
 })
 
+describe('what a shared copy carries of evidence', () => {
+  const AT = '2026-12-18T00:00:00.000Z'
+  const marked = () =>
+    model(
+      [
+        {
+          ...node('svc1', 'service', { instances: 2 }),
+          evidence: {
+            instances: { origin: 'inferred', tool: 'outline import', at: AT, confidence: 0.6, confirmedBy: 'Ada', confirmedAt: AT },
+            '': { origin: 'generated', actor: 'an agent', at: AT },
+          },
+        },
+        { ...node('db1', 'database', { replicas: 1 }), evidence: { replicas: { origin: 'human', actor: 'Ada' } } },
+      ],
+      [{ ...edge('svc1', 'db1', { retries: 3 }, 'e1'), evidence: { retries: { origin: 'inferred', tool: 'an importer' } } }],
+    )
+
+  it('leaves evidence out by default, keeping only that a guess is unconfirmed', async () => {
+    await now().importModel(marked(), 'Marked')
+    const made = await now().share(null, PAGE)
+    storage = useEmptyBrowser()
+    await now().openShared(sharedLinkIn(new URL(linkOf(made)).hash)!, clear)
+    const copy = useDiagram.getState().model
+
+    // A value still a guess keeps just its origin, so the copy is still asked about it; the tool, the
+    // person, the time and the confidence stay behind.
+    expect(copy.nodes[0]?.evidence).toEqual({ '': { origin: 'generated' } })
+    expect(copy.nodes[1]?.evidence).toBeUndefined()
+    expect(copy.edges[0]?.evidence).toEqual({ retries: { origin: 'inferred' } })
+  })
+
+  it('carries it whole where it is explicitly included', async () => {
+    await now().importModel(marked(), 'Marked')
+    const made = await now().share(null, PAGE, true)
+    storage = useEmptyBrowser()
+    await now().openShared(sharedLinkIn(new URL(linkOf(made)).hash)!, clear)
+    const copy = useDiagram.getState().model
+
+    expect(copy.nodes[0]?.evidence).toEqual(marked().nodes[0]?.evidence)
+    expect(copy.nodes[1]?.evidence).toEqual(marked().nodes[1]?.evidence)
+    expect(copy.edges[0]?.evidence).toEqual(marked().edges[0]?.evidence)
+  })
+})
+
 describe('stopping a link', () => {
   it('takes the share away from the service, and is forgotten here', async () => {
     await openOrders()

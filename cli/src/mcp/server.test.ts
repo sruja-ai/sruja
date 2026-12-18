@@ -103,12 +103,25 @@ describe('the MCP server over stdio', () => {
     const { text, isError } = await call('review_preview', { path: 'diagram.json', baseRevision: revision, proposal })
 
     expect(isError).toBe(false)
-    const data = JSON.parse(text) as { revision: string; applied: boolean; blocking: { ruleId: string }[] }
+    const data = JSON.parse(text) as { revision: string; applied: boolean; blocking: { ruleId: string; targetId: string }[] }
     expect(data.revision).toBe(revision)
     expect(data.applied).toBe(false)
     expect(data.blocking.map((finding) => finding.ruleId)).not.toContain('core-timeout-budget')
+    // The changed timeout is the agent's guess, so the review asks for it to be confirmed.
+    expect(data.blocking).toContainEqual(expect.objectContaining({ ruleId: 'core-unconfirmed-evidence', targetId: 'e2' }))
     // Nothing was written: the file still holds exactly the bytes the revision names.
     expect(await readFile(join(dir, 'diagram.json'))).toEqual(before)
+  })
+
+  it('marks nothing as a guess where the agent changed nothing', async () => {
+    const opened = await call('review_open', { path: 'diagram.json' })
+    const revision = (JSON.parse(opened.text) as { revision: string }).revision
+
+    const { text, isError } = await call('review_preview', { path: 'diagram.json', baseRevision: revision, proposal: DIAGRAM })
+
+    expect(isError).toBe(false)
+    const data = JSON.parse(text) as { questions: { ruleId: string }[] }
+    expect(data.questions.map((question) => question.ruleId)).not.toContain('core-unconfirmed-evidence')
   })
 
   it('previews a drawing that defines its own block types, without losing their rules', async () => {
