@@ -1,0 +1,218 @@
+{
+  "version": 1,
+  "labelledBy": "SubQ Savant 1.4 (agent), 18 December 2026",
+  "reviewNote": "Labelled by the agent that wrote the rules, with no independent human review. It is a regression pin for the invariants, not an independent validation of them.",
+  "cases": [
+    {
+      "id": "retry-budget-overrun",
+      "source": "known fault",
+      "rationale": "The one call out of the service retries three times at 1 s each, so it can take 4 s while its only caller waits 1 s.",
+      "diagram": {
+        "version": 1,
+        "nodes": [
+          { "id": "caller", "type": "service", "name": "Caller", "props": { "instances": 2 } },
+          { "id": "svc", "type": "service", "name": "Service", "props": { "instances": 2 } },
+          { "id": "db", "type": "database", "name": "DB", "props": { "replicas": 2, "backups": true } }
+        ],
+        "edges": [
+          { "id": "e1", "from": "caller", "to": "svc", "props": { "call": "sync", "timeoutMs": 1000 } },
+          { "id": "e2", "from": "svc", "to": "db", "props": { "call": "sync", "timeoutMs": 1000, "retries": 3 } }
+        ]
+      },
+      "expect": [{ "invariant": "core-timeout-budget", "target": "e2", "outcome": "violated" }]
+    },
+    {
+      "id": "retry-budget-within-caller",
+      "source": "valid control",
+      "rationale": "No retry, so the call takes at most the 1 s it waits, which its caller allows.",
+      "diagram": {
+        "version": 1,
+        "nodes": [
+          { "id": "caller", "type": "service", "name": "Caller", "props": { "instances": 2 } },
+          { "id": "svc", "type": "service", "name": "Service", "props": { "instances": 2 } },
+          { "id": "db", "type": "database", "name": "DB", "props": { "replicas": 2, "backups": true } }
+        ],
+        "edges": [
+          { "id": "e1", "from": "caller", "to": "svc", "props": { "call": "sync", "timeoutMs": 1000 } },
+          { "id": "e2", "from": "svc", "to": "db", "props": { "call": "sync", "timeoutMs": 1000, "retries": 0 } }
+        ]
+      },
+      "expect": []
+    },
+    {
+      "id": "ambiguous-many-callers",
+      "source": "ambiguous",
+      "rationale": "The call outlasts the impatient caller but not the patient one; nothing says whose requests reach it, so it stays advisory and must not block.",
+      "diagram": {
+        "version": 1,
+        "nodes": [
+          { "id": "a", "type": "service", "name": "Patient API", "props": { "instances": 2 } },
+          { "id": "c", "type": "service", "name": "Impatient API", "props": { "instances": 2 } },
+          { "id": "b", "type": "service", "name": "Middle service", "props": { "instances": 2 } },
+          { "id": "db", "type": "database", "name": "DB", "props": { "replicas": 2, "backups": true } }
+        ],
+        "edges": [
+          { "id": "ea", "from": "a", "to": "b", "props": { "call": "sync", "timeoutMs": 10000 } },
+          { "id": "ec", "from": "c", "to": "b", "props": { "call": "sync", "timeoutMs": 1000 } },
+          { "id": "ed", "from": "b", "to": "db", "props": { "call": "sync", "timeoutMs": 1000, "retries": 3 } }
+        ]
+      },
+      "expect": []
+    },
+    {
+      "id": "retry-amplification",
+      "source": "known fault",
+      "rationale": "Four tries arrive at b and b retries four times, so one call from a can reach c sixteen times.",
+      "diagram": {
+        "version": 1,
+        "nodes": [
+          { "id": "a", "type": "service", "name": "A", "props": { "instances": 2 } },
+          { "id": "b", "type": "service", "name": "B", "props": { "instances": 2 } },
+          { "id": "c", "type": "service", "name": "C", "props": { "instances": 2 } }
+        ],
+        "edges": [
+          { "id": "ab", "from": "a", "to": "b", "props": { "call": "sync", "timeoutMs": 5000, "retries": 3 } },
+          { "id": "bc", "from": "b", "to": "c", "props": { "call": "sync", "timeoutMs": 500, "retries": 3 } }
+        ]
+      },
+      "expect": [{ "invariant": "core-retry-amplification", "target": "bc", "outcome": "violated" }]
+    },
+    {
+      "id": "retry-amplification-control",
+      "source": "valid control",
+      "rationale": "One retry on each line multiplies to four, which is the threshold and not past it.",
+      "diagram": {
+        "version": 1,
+        "nodes": [
+          { "id": "a", "type": "service", "name": "A", "props": { "instances": 2 } },
+          { "id": "b", "type": "service", "name": "B", "props": { "instances": 2 } },
+          { "id": "c", "type": "service", "name": "C", "props": { "instances": 2 } }
+        ],
+        "edges": [
+          { "id": "ab", "from": "a", "to": "b", "props": { "call": "sync", "timeoutMs": 5000, "retries": 1 } },
+          { "id": "bc", "from": "b", "to": "c", "props": { "call": "sync", "timeoutMs": 500, "retries": 1 } }
+        ]
+      },
+      "expect": []
+    },
+    {
+      "id": "latency-target-too-small",
+      "source": "known fault",
+      "rationale": "The outer call promises 100 ms while the call behind it already promises 200 ms.",
+      "diagram": {
+        "version": 1,
+        "nodes": [
+          { "id": "a", "type": "service", "name": "A", "props": { "instances": 2 } },
+          { "id": "b", "type": "service", "name": "B", "props": { "instances": 2 } },
+          { "id": "c", "type": "database", "name": "C", "props": { "replicas": 2, "backups": true } }
+        ],
+        "edges": [
+          { "id": "ab", "from": "a", "to": "b", "props": { "call": "sync", "timeoutMs": 500, "latencyTargetMs": 100 } },
+          { "id": "bc", "from": "b", "to": "c", "props": { "call": "sync", "timeoutMs": 500, "latencyTargetMs": 200 } }
+        ]
+      },
+      "expect": [{ "invariant": "core-latency-budget-chain", "target": "ab", "outcome": "violated" }]
+    },
+    {
+      "id": "latency-target-large-enough",
+      "source": "valid control",
+      "rationale": "The outer target is larger than everything it waits for.",
+      "diagram": {
+        "version": 1,
+        "nodes": [
+          { "id": "a", "type": "service", "name": "A", "props": { "instances": 2 } },
+          { "id": "b", "type": "service", "name": "B", "props": { "instances": 2 } },
+          { "id": "c", "type": "database", "name": "C", "props": { "replicas": 2, "backups": true } }
+        ],
+        "edges": [
+          { "id": "ab", "from": "a", "to": "b", "props": { "call": "sync", "timeoutMs": 500, "latencyTargetMs": 300 } },
+          { "id": "bc", "from": "b", "to": "c", "props": { "call": "sync", "timeoutMs": 500, "latencyTargetMs": 200 } }
+        ]
+      },
+      "expect": []
+    },
+    {
+      "id": "inferred-retry-unconfirmed",
+      "source": "ambiguous",
+      "rationale": "The retry count was inferred by an importer and nobody has confirmed it; even a harmless number cannot be relied on.",
+      "diagram": {
+        "version": 1,
+        "nodes": [
+          { "id": "caller", "type": "service", "name": "Caller", "props": { "instances": 2 } },
+          { "id": "svc", "type": "service", "name": "Service", "props": { "instances": 2 } },
+          { "id": "db", "type": "database", "name": "DB", "props": { "replicas": 2, "backups": true } }
+        ],
+        "edges": [
+          { "id": "e1", "from": "caller", "to": "svc", "props": { "call": "sync", "timeoutMs": 1000 } },
+          {
+            "id": "e2",
+            "from": "svc",
+            "to": "db",
+            "props": { "call": "sync", "timeoutMs": 1000, "retries": 0 },
+            "evidence": { "retries": { "origin": "inferred", "tool": "outline import", "confidence": 0.6 } }
+          }
+        ]
+      },
+      "expect": [{ "invariant": "core-unconfirmed-evidence", "target": "e2", "outcome": "unverified" }]
+    },
+    {
+      "id": "inferred-retry-confirmed",
+      "source": "valid control",
+      "rationale": "A person confirmed the inferred number; the origin stays inferred and the question is settled.",
+      "diagram": {
+        "version": 1,
+        "nodes": [
+          { "id": "caller", "type": "service", "name": "Caller", "props": { "instances": 2 } },
+          { "id": "svc", "type": "service", "name": "Service", "props": { "instances": 2 } },
+          { "id": "db", "type": "database", "name": "DB", "props": { "replicas": 2, "backups": true } }
+        ],
+        "edges": [
+          { "id": "e1", "from": "caller", "to": "svc", "props": { "call": "sync", "timeoutMs": 1000 } },
+          {
+            "id": "e2",
+            "from": "svc",
+            "to": "db",
+            "props": { "call": "sync", "timeoutMs": 1000, "retries": 0 },
+            "evidence": { "retries": { "origin": "inferred", "tool": "outline import", "confirmedBy": "Ada", "confirmedAt": "2026-12-18T00:00:00Z" } }
+          }
+        ]
+      },
+      "expect": []
+    },
+    {
+      "id": "imported-value-control",
+      "source": "valid control",
+      "rationale": "An imported value is not a guess made by the review; only inferred or generated values are asked to be confirmed.",
+      "diagram": {
+        "version": 1,
+        "nodes": [
+          { "id": "caller", "type": "service", "name": "Caller", "props": { "instances": 2 } },
+          { "id": "svc", "type": "service", "name": "Service", "props": { "instances": 2 } },
+          { "id": "db", "type": "database", "name": "DB", "props": { "replicas": 2, "backups": true } }
+        ],
+        "edges": [
+          { "id": "e1", "from": "caller", "to": "svc", "props": { "call": "sync", "timeoutMs": 1000 } },
+          {
+            "id": "e2",
+            "from": "svc",
+            "to": "db",
+            "props": { "call": "sync", "timeoutMs": 1000, "retries": 0 },
+            "evidence": { "retries": { "origin": "imported", "tool": "terraform" } }
+          }
+        ]
+      },
+      "expect": []
+    },
+    {
+      "id": "the-trap",
+      "source": "trap",
+      "rationale": "The drawing built to catch rules that fire on the wrong thing. Its invariant findings are pinned as they stand.",
+      "diagramFile": "../trap.json",
+      "expect": [
+        { "invariant": "core-timeout-budget", "target": "e4", "outcome": "violated" },
+        { "invariant": "core-timeout-budget", "target": "e7", "outcome": "violated" },
+        { "invariant": "core-retry-amplification", "target": "e4", "outcome": "violated" }
+      ]
+    }
+  ]
+}

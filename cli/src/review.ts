@@ -47,6 +47,8 @@ export async function reviewSource(file: SourceFile, registry: Registry): Promis
  * its bytes are not read again.
  */
 export async function reviewDiagram(diagram: Record<string, unknown>, registry: Registry, file: SourceFile, name?: string): Promise<Review> {
+  // The registry finds its packs the first time it is asked: a headless run must wait for that like the browser does.
+  await registry.whenLoaded()
   const active = registry.activeFor(packRefsOf(diagram))
   if (active.leftOut.length > 0) throw new InputError(active.leftOut.map((leftOut) => `${file.path}: ${describeLeftOut(leftOut)}`).join('\n'))
 
