@@ -69,7 +69,7 @@ export type TeamSaid = (team: TeamPublish, trouble?: string | null) => void
  * version and note it carried, so the next one stands on it.
  */
 export async function publishTeamUpdate(
-  what: { id: string; diagramId: string; title: string; days: 30 | 90 | 365; note: string; team: TeamPublish },
+  what: { id: string; diagramId: string; title: string; days: 30 | 90 | 365; note: string; team: TeamPublish; includeEvidence?: boolean },
   say: TeamSaid,
   storage: StorageLike = pageStorage(),
 ): Promise<void> {
@@ -107,7 +107,7 @@ export async function publishTeamUpdate(
     // drawing of the link, not the first alone — a change inside a drawing beneath is a change the
     // team is told of. The first drawing is said as it always was; the ones beneath are named, and
     // the questions are asked of the first, as the sheet has always asked them.
-    const teamJson = useDiagrams.getState().toTeamJson()
+    const teamJson = useDiagrams.getState().toTeamJson(what.includeEvidence ?? false)
     const parsedTeam = JSON.parse(teamJson) as unknown
     const outgoing = bundleDiagramsOf(parsedTeam, what.diagramId)
     const published = record === null ? outgoing : bundleDiagramsOf(JSON.parse(record.diagramJson), what.diagramId)

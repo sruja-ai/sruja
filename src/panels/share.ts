@@ -24,6 +24,8 @@ export type ShareSheet = {
   copying: 'idle' | 'copied' | 'refused'
   /** Whether the sheet is asking whether its link should be stopped. */
   stopping: boolean
+  /** Whether the copy sent carries where each value came from, or only the origin of an unconfirmed guess. */
+  includeEvidence: boolean
   /** Whether Firebase sign-in is set up in this build, so team mode is real. */
   canTeam: boolean
   /** True while the person can make a team link (signed in to a Workspace). */
@@ -86,6 +88,8 @@ export type ShareActions = {
   /** Sends the test message to one channel. */
   testHook: (n: number) => void
   copy: () => void
+  /** Whether the copy sent carries where each value came from. */
+  setIncludeEvidence: (include: boolean) => void
   askToStop: () => void
   keep: () => void
   stop: () => void
@@ -107,6 +111,7 @@ export const NOTHING_ASKED: ShareSheet = {
   trouble: null,
   copying: 'idle',
   stopping: false,
+  includeEvidence: false,
   canTeam: false,
   teamReady: false,
   mode: 'link',

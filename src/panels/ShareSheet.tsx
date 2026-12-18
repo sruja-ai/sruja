@@ -23,6 +23,10 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
   // The comments of the drawing go with the link, the file being what the link carries. A comment has a name in it,
   // which is worth knowing before the link is sent to anyone.
   const commentCount = useDiagram((state) => state.model.comments?.length ?? 0)
+  // Where a value came from is only worth asking about when the drawing records any.
+  const hasEvidence = useDiagram(
+    (state) => state.model.nodes.some((node) => node.evidence !== undefined) || state.model.edges.some((edge) => edge.evidence !== undefined),
+  )
   const busy = sheet.doing !== 'nothing'
   // Nothing can be made where the diagram is too large or the service said nothing.
   const nothingToMake = sheet.tooLarge || sheet.check === 'no-answer'
@@ -145,6 +149,21 @@ export function ShareSheet({ sheet, actions, children }: { sheet: Sheet; actions
               </p>
             )}
           </>
+        )}
+        {!nothingToMake && hasEvidence && (
+          <label className="share__option">
+            <input
+              id="share-include-evidence"
+              type="checkbox"
+              checked={sheet.includeEvidence}
+              disabled={busy}
+              onChange={(event) => actions.setIncludeEvidence(event.target.checked)}
+            />
+            <span className="share__option-words">
+              <strong>Include where values came from</strong>
+              <span>The person or tool that set each value, when, and how sure it is. Left off, an unconfirmed guess keeps only its origin.</span>
+            </span>
+          </label>
         )}
         {!nothingToMake && commentCount > 0 && (
           <p className="dialog__text">

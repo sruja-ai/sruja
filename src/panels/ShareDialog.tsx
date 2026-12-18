@@ -44,6 +44,8 @@ function ShareForm() {
   const teamId = useRef<string | null>(null)
   // The proof that a person is here, where the service asks for one. It is good for one ask of the service.
   const [proof, setProof] = useState<string | null>(null)
+  // What the service said a link may hold, kept so that a choice made after it was heard (evidence in or out) is weighed against it too.
+  const maxBytes = useRef<number | null>(null)
   // Goes up by one each time a proof was used, so that the check is made again.
   const [asks, setAsks] = useState(0)
   const close = () => {
@@ -65,6 +67,7 @@ function ShareForm() {
       }
       const had = shareOf(diagram.current)
       const now = useDiagrams.getState().toShare()
+      maxBytes.current = asked.value.maxBytes
       // A team link this browser published from this diagram is the sheet's own; a link it only opened is a copy, and stays out of it.
       const home = originOf(diagram.current)
       const own = home !== null ? teamLinkRecordOf(home.share) : null
@@ -89,6 +92,7 @@ function ShareForm() {
         trouble: null,
         copying: 'idle',
         stopping: false,
+        includeEvidence: false,
         canTeam: firebaseAuth().available,
         teamReady: Boolean(firebaseAuth().current()?.hd),
         mode: 'link',
@@ -144,7 +148,7 @@ function ShareForm() {
 
   const make = async () => {
     setSheet((sheet) => ({ ...sheet, doing: 'sending', trouble: null }))
-    const made = await useDiagrams.getState().share(proof, window.location.href)
+    const made = await useDiagrams.getState().share(proof, window.location.href, sheet.includeEvidence)
     // The proof was good for that ask. The check asks again wherever it is still on show.
     setProof(null)
     setAsks((asks) => asks + 1)
@@ -197,7 +201,7 @@ function ShareForm() {
     }
     setSheet((sheet) => ({ ...sheet, doing: 'sending', trouble: null }))
     // The same packing as an anonymous link: the open diagram and every diagram its blocks open.
-    const teamJson = useDiagrams.getState().toTeamJson()
+    const teamJson = useDiagrams.getState().toTeamJson(sheet.includeEvidence)
     const id = newShareId()
     // A first make has seen no version, so it names none, and carries no note yet.
     const made = await sendTeamShare(id, { title: what.title, days: what.days, diagram: JSON.parse(teamJson), note: '', summary: '', lastSeen: null }, token)
@@ -236,7 +240,7 @@ function ShareForm() {
   const publish = (note: string) => {
     if (!sheet.team || teamId.current === null) return
     void publishTeamUpdate(
-      { id: teamId.current, diagramId: useDiagrams.getState().id, title: teamTitle || 'Team link', days: teamDays, note, team: sheet.team },
+      { id: teamId.current, diagramId: useDiagrams.getState().id, title: teamTitle || 'Team link', days: teamDays, note, team: sheet.team, includeEvidence: sheet.includeEvidence },
       onTeam,
     )
   }
@@ -291,6 +295,16 @@ function ShareForm() {
       if (sheet.hooks && teamId.current !== null) void testChannel({ id: teamId.current, n, hooks: sheet.hooks }, onHooks)
     },
     copy: () => void copy(),
+    setIncludeEvidence: (include) => {
+      const now = useDiagrams.getState().toShare(include)
+      const had = shareOf(diagram.current)
+      setSheet((sheet) => ({
+        ...sheet,
+        includeEvidence: include,
+        tooLarge: maxBytes.current !== null && now.size > maxBytes.current,
+        link: sheet.link === null || had === null ? sheet.link : { ...sheet.link, changed: had.of !== now.of },
+      }))
+    },
     askToStop: () => setSheet((sheet) => ({ ...sheet, stopping: true, trouble: null })),
     keep: () => setSheet((sheet) => ({ ...sheet, stopping: false })),
     stop: () => void stop(),
