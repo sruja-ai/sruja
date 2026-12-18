@@ -1,10 +1,6 @@
+import { needsConfirmation } from '../../../model/evidence.ts'
 import type { Evidence } from '../../../model/types.ts'
 import type { Rule } from '../../../rules/types.ts'
-
-/** The reasons a value was guessed: supplied by inference or generation rather than by a person or an import. */
-function needsAPerson(origin: Evidence['origin']): boolean {
-  return origin === 'inferred' || origin === 'generated'
-}
 
 function whyOf(key: string, evidence: Evidence): string {
   const made = evidence.origin === 'generated' ? 'generated' : 'inferred'
@@ -28,7 +24,7 @@ export const unconfirmedEvidence: Rule = {
   evaluate: ({ nodes, edges, raise }) =>
     [...nodes, ...edges].flatMap((target) =>
       Object.entries(target.evidence ?? {}).flatMap(([key, evidence]) => {
-        if (!needsAPerson(evidence.origin) || evidence.confirmedBy !== undefined) return []
+        if (!needsConfirmation(evidence)) return []
         return raise([target], { outcome: 'unverified', why: whyOf(key, evidence) })
       }),
     ),

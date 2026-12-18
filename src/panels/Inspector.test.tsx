@@ -642,3 +642,43 @@ describe('decisions on a connection', () => {
     expect(source).toContain('DecisionsSection')
   })
 })
+
+// Where a value came from (roadmap #195): shown beside the value, with the way to confirm a guess.
+describe('evidence in the inspector', () => {
+  const show = (m: ReturnType<typeof drawing>, selected: { nodes: string[]; edges: string[] }) => {
+    useDiagram.setState(createInitialState(), true)
+    useDiagram.setState({ model: m })
+    useUi.setState({ panelOpen: true, tab: 'properties', selected, toasts: [] })
+    return renderToStaticMarkup(<Inspector />)
+  }
+
+  it('shows the origin of a guessed block value, and offers to confirm it', () => {
+    const guessed = model([{ ...node('svc1', 'service', { instances: 2 }), evidence: { instances: { origin: 'inferred', tool: 'outline import' } } }, node('db1', 'database')], [edge('svc1', 'db1')])
+
+    const said = show(guessed, { nodes: ['svc1'], edges: [] })
+
+    expect(said).toContain('Inferred')
+    expect(said).toContain('outline import')
+    expect(said).toContain('Confirm this value')
+  })
+
+  it('shows a confirmed value as confirmed, and offers nothing more', () => {
+    const checked = model([{ ...node('svc1', 'service', { instances: 2 }), evidence: { instances: { origin: 'inferred', tool: 'outline import', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } } }, node('db1', 'database')], [edge('svc1', 'db1')])
+
+    const said = show(checked, { nodes: ['svc1'], edges: [] })
+
+    expect(said).toContain('Confirmed by Ada')
+    expect(said).not.toContain('Confirm this value')
+  })
+
+  it('does the same for a property of a connection', () => {
+    const guessed = model([node('svc1', 'service'), node('db1', 'database')], [{ ...edge('svc1', 'db1', { timeoutMs: 2000 }), evidence: { timeoutMs: { origin: 'generated', actor: 'agent', confidence: 0.4 } } }])
+
+    const said = show(guessed, { nodes: [], edges: ['svc1->db1'] })
+
+    expect(said).toContain('Generated')
+    expect(said).toContain('agent')
+    expect(said).toContain('confidence 0.4')
+    expect(said).toContain('Confirm this value')
+  })
+})

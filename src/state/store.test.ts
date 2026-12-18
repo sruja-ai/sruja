@@ -84,6 +84,30 @@ describe('the diagram store', () => {
     expect(now().findings.map((f) => f.ruleId)).toEqual(['core-db-no-backup'])
   })
 
+  it('confirms a guessed value as one undo step, and an edit drops the confirmation', async () => {
+    useDiagram.setState(createInitialState(), true)
+    await now().open(model([{ ...node('svc', 'service', { instances: 2 }), evidence: { instances: { origin: 'inferred', tool: 'outline import' } } }], []))
+    useUi.setState({ author: 'Ada' })
+    const guessed = () => now().model.nodes[0]?.evidence?.instances
+    const asked = () => now().findings.some((finding) => finding.ruleId === 'core-unconfirmed-evidence')
+    expect(asked()).toBe(true)
+
+    now().confirmEvidence('svc', 'instances')
+    expect(now().history.past.length).toBe(1)
+    expect(asked()).toBe(false)
+
+    now().undo()
+    expect(guessed()?.confirmedBy).toBeUndefined()
+    now().redo()
+    expect(guessed()?.confirmedBy).toBe('Ada')
+
+    // Changing the value is a new fact, so the confirmation given for the old one goes with it.
+    now().updateBlock('svc', { props: { instances: 3 } })
+    expect(guessed()?.confirmedBy).toBeUndefined()
+    now().undo()
+    expect(guessed()?.confirmedBy).toBe('Ada')
+  })
+
   it('sets a property on several blocks and connections at once, as one undo step', () => {
     now().addBlock('service', { x: 0, y: 0 })
     now().addBlock('cache', { x: 320, y: 0 })

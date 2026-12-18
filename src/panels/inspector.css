@@ -1144,6 +1144,62 @@ select.text-input {
   color: var(--warn);
 }
 
+/* ---------- Where a value came from ---------- */
+
+.evidence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-6);
+  margin-top: calc(var(--space-4) * -1);
+  font-size: var(--text-s);
+  line-height: var(--leading-body);
+  color: var(--ink-500);
+}
+
+.evidence__origin {
+  font-weight: var(--weight-semibold);
+  color: var(--ink-700);
+}
+
+.evidence--inferred .evidence__origin,
+.evidence--generated .evidence__origin {
+  color: var(--warn);
+}
+
+.evidence__detail {
+  white-space: nowrap;
+}
+
+.evidence__confirmed {
+  color: var(--ink-500);
+}
+
+.evidence__confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: var(--text-s);
+  font-weight: var(--weight-semibold);
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.evidence__confirm:hover {
+  color: var(--ink-900);
+}
+
+/* A property and what is known about its value, kept together. */
+.field-with-evidence {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
 .text-input[aria-invalid='true'] {
   border-color: var(--warn);
 }

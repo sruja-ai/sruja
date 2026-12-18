@@ -99,6 +99,23 @@ describe('a system from an outline', () => {
     ])
   })
 
+  it('records a guessed kind as inferred, and a kind the person chose as given', () => {
+    const guessed = systemFromOutline('Orders API\n  Kafka', [core])
+    expect(guessed.ok).toBe(true)
+    if (!guessed.ok) return
+    expect(guessed.model.nodes.map((node) => node.evidence)).toEqual([
+      { '': { origin: 'inferred', tool: 'outline import' } },
+      { '': { origin: 'inferred', tool: 'outline import' } },
+    ])
+
+    // The sheet's overrides are the person's own choice of kind, so nothing about them is a guess.
+    const chosen = systemFromOutline('Orders API\n  Kafka', [core], ['', 'queue'])
+    expect(chosen.ok).toBe(true)
+    if (!chosen.ok) return
+    expect(chosen.model.nodes[1]?.type).toBe('queue')
+    expect(chosen.model.nodes[1]?.evidence).toBeUndefined()
+  })
+
   it('starts a fresh flow at a line as deep as its line above, and reads bullets and tabs as depth too', () => {
     const text = ['Web app', '- Orders API', '  - Orders DB', 'Billing app', '  Billing DB'].join('\n')
 
@@ -185,11 +202,15 @@ describe('what the review asks of a described system', () => {
     let drawn = model([node('api', 'service'), node('db', 'database'), node('cache', 'cache'), node('ext', 'externalSystem'), node('queue', 'queue')])
     for (const to of ['db', 'cache', 'ext', 'queue']) drawn = addConnection(drawn, 'api', to, [core])
     // What was asked, of what kind of thing: the ids of the two drawings differ, the questions and their targets do not.
+    // The outline records its guessed kinds as inferred (roadmap #195), which the hand-drawn system has no reason to be
+    // asked; that one question is counted on its own below, and every other must agree.
     const asked = (m: Model) =>
       coreFindings(m)
+        .filter((f) => f.ruleId !== 'core-unconfirmed-evidence')
         .map((f) => `${f.ruleId}@${m.nodes.find((n) => n.id === f.targetId)?.type ?? 'connection'}`)
         .sort()
     expect(asked(built.model)).toEqual(asked(drawn))
+    expect(askedBy('core-unconfirmed-evidence', built.model)).toHaveLength(built.model.nodes.length)
   })
 
   it('asks the dual-write question once the person says the store line writes, and not while it is unset or reads', () => {

@@ -21,6 +21,7 @@ import { openSearchHit } from '../state/playback.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { FoldingSection, FormSection, PropertyField, TextAreaField, TextField } from './fields.tsx'
+import { EvidenceLine } from './EvidenceLine.tsx'
 import { OpenQuestions } from './OpenQuestions.tsx'
 import { DecisionsSection } from './DecisionsSection.tsx'
 import { CommentsSection } from './CommentsSection.tsx'
@@ -41,7 +42,7 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
   const entry = paletteEntry(packs, node.type)
   const layerList = sortedLayers(storedLayers ?? [])
   const defaults = defaultsOfNode(packs, node.type)
-  const { updateBlock, ungroup, setLayer } = useDiagram.getState()
+  const { updateBlock, ungroup, setLayer, confirmEvidence } = useDiagram.getState()
   const group = isGroup(node)
   // A group is shown in the colour of its kind, as it is on the canvas.
   const colour = group ? `var(--group-${groupKind(node)})` : (entry?.colour ?? 'var(--ink-400)')
@@ -85,6 +86,9 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
           No active pack defines the type "{node.type}", so this block is shown as a plain one. Switch its pack on under Packs to edit what it is.
         </p>
       )}
+
+      {/* The block's own origin, under '' : what was guessed about the block itself, such as its kind from an outline. */}
+      {node.evidence?.[''] && <EvidenceLine entry={node.evidence['']} onConfirm={() => confirmEvidence(id, '')} />}
 
       {/* The page of the provider's own documentation that names this service, for a check of what the block says (spec 13). */}
       {entry?.docs !== undefined && !group && (
@@ -130,15 +134,20 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
           the ownership below are filled in once, when the drawing is settled (spec 19, N.5). */}
       {sectionsOfNode(packs, node.type).map((section) => (
         <FormSection key={sectionKeyOf(section)} title={section.title}>
-          {section.fields.map((field) => (
-            <PropertyField
-              key={field.key}
-              field={field}
-              value={node.props[field.key] ?? defaults[field.key]}
-              onChange={(value: JsonValue) => set(field.key, value)}
-              state={stateOf(field.key)}
-            />
-          ))}
+          {section.fields.map((field) => {
+            const evidence = node.evidence?.[field.key]
+            return (
+              <div key={field.key} className="field-with-evidence">
+                <PropertyField
+                  field={field}
+                  value={node.props[field.key] ?? defaults[field.key]}
+                  onChange={(value: JsonValue) => set(field.key, value)}
+                  state={stateOf(field.key)}
+                />
+                {evidence && <EvidenceLine entry={evidence} onConfirm={() => confirmEvidence(id, field.key)} />}
+              </div>
+            )
+          })}
           {section.notice && <p className="form__notice">{section.notice}</p>}
         </FormSection>
       ))}

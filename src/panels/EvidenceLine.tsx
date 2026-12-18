@@ -1,0 +1,43 @@
+import { Check } from 'lucide-react'
+import { needsConfirmation } from '../model/evidence.ts'
+import type { Evidence, EvidenceOrigin } from '../model/types.ts'
+
+/** How each origin is said, in the words a person reads in the inspector. */
+const ORIGIN_WORD: Record<EvidenceOrigin, string> = {
+  human: 'Entered by a person',
+  imported: 'Imported',
+  inferred: 'Inferred',
+  generated: 'Generated',
+}
+
+const dayOf = (at: string): string => at.slice(0, 10)
+
+/**
+ * Where one value came from: its origin, the person or tool that supplied it, when, how sure it is,
+ * and whether a person has confirmed it. An unconfirmed guess offers the way to confirm it.
+ */
+export function EvidenceLine({ entry, onConfirm }: { entry: Evidence; onConfirm?: () => void }) {
+  const by = entry.tool ?? entry.actor
+  return (
+    <span className={`evidence evidence--${entry.origin}`}>
+      <span className="evidence__origin">{ORIGIN_WORD[entry.origin]}</span>
+      {by !== undefined && <span className="evidence__detail">by {by}</span>}
+      {entry.at !== undefined && <span className="evidence__detail">on {dayOf(entry.at)}</span>}
+      {entry.confidence !== undefined && <span className="evidence__detail">confidence {entry.confidence}</span>}
+      {entry.confirmedBy !== undefined ? (
+        <span className="evidence__confirmed">
+          Confirmed by {entry.confirmedBy}
+          {entry.confirmedAt !== undefined ? ` on ${dayOf(entry.confirmedAt)}` : ''}
+        </span>
+      ) : (
+        needsConfirmation(entry) &&
+        onConfirm !== undefined && (
+          <button type="button" className="evidence__confirm" onClick={onConfirm}>
+            <Check size={12} aria-hidden="true" />
+            Confirm this value
+          </button>
+        )
+      )}
+    </span>
+  )
+}

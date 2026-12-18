@@ -122,6 +122,17 @@ describe('parseModel', () => {
     expect(result.ok && result.warnings).toEqual([])
   })
 
+  it('keeps where each value came from, and whether a person confirmed it', async () => {
+    const blockEvidence = { instances: { origin: 'inferred' as const, tool: 'outline import', confidence: 0.4, confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } }
+    const linkEvidence = { timeoutMs: { origin: 'generated' as const, actor: 'agent' } }
+    const marked = { ...diagram(), nodes: [{ ...node('svc1', 'service'), evidence: blockEvidence }, node('db1', 'database')], edges: [{ ...edge('svc1', 'db1'), evidence: linkEvidence }] }
+
+    const result = await parseModel(marked, [core])
+
+    expect(result.ok && result.model.nodes[0]?.evidence).toEqual(blockEvidence)
+    expect(result.ok && result.model.edges[0]?.evidence).toEqual(linkEvidence)
+  })
+
   it('keeps that a block only stands for one drawn in full in another diagram', async () => {
     const result = await parseModel({ ...diagram(), nodes: [node('svc1', 'service'), { ...node('db1', 'database'), standIn: true }] }, [core])
 

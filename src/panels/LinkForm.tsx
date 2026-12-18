@@ -12,6 +12,7 @@ import { defaultsOfEdge, sectionKeyOf, sectionsOfEdge } from '../packs/propertie
 import type { PropField } from '../packs/types.ts'
 import { useDiagram } from '../state/store.ts'
 import { FormSection, PropertyField } from './fields.tsx'
+import { EvidenceLine } from './EvidenceLine.tsx'
 import { DecisionsSection } from './DecisionsSection.tsx'
 import { OpenQuestions } from './OpenQuestions.tsx'
 import { CommentsSection } from './CommentsSection.tsx'
@@ -29,7 +30,7 @@ export function LinkForm({ id }: { id: string }) {
 
   // What a connection does is read from what is stored, or from the call type a file written earlier has. Left at that, it is shown as a default.
   const defaults: Props = { ...defaultsOfEdge(packs), interaction: DEFAULT_INTERACTION }
-  const { updateConnection, updateEdge } = useDiagram.getState()
+  const { updateConnection, updateEdge, confirmEvidence } = useDiagram.getState()
   const nameOf = (blockId: string) => model.nodes.find((node) => node.id === blockId)?.name ?? blockId
   const shown = (key: string) => (key === 'interaction' ? interactionOf(edge) : (edge.props[key] ?? defaults[key]))
 
@@ -67,6 +68,7 @@ export function LinkForm({ id }: { id: string }) {
       </header>
 
       <OpenQuestions targetId={id} />
+      {edge.evidence?.[''] && <EvidenceLine entry={edge.evidence['']} onConfirm={() => confirmEvidence(id, '')} />}
       <FormSection title="Joins">
         <div className="link-ends">
           <label className="field">
@@ -101,15 +103,20 @@ export function LinkForm({ id }: { id: string }) {
 
       {sectionsOfEdge(packs, edge, model).map((section) => (
         <FormSection key={sectionKeyOf(section)} title={section.title}>
-          {section.fields.map((field) => (
-            <PropertyField
-              key={field.key}
-              field={field}
-              value={shown(field.key)}
-              onChange={(value: JsonValue) => set(field.key, value)}
-              state={stateOf(field.key)}
-            />
-          ))}
+          {section.fields.map((field) => {
+            const evidence = edge.evidence?.[field.key]
+            return (
+              <div key={field.key} className="field-with-evidence">
+                <PropertyField
+                  field={field}
+                  value={shown(field.key)}
+                  onChange={(value: JsonValue) => set(field.key, value)}
+                  state={stateOf(field.key)}
+                />
+                {evidence && <EvidenceLine entry={evidence} onConfirm={() => confirmEvidence(id, field.key)} />}
+              </div>
+            )
+          })}
           {section.notice && <p className="form__notice">{section.notice}</p>}
         </FormSection>
       ))}
