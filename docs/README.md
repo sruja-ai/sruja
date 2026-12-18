@@ -13,6 +13,7 @@
 | [evaluation/](evaluation/SUMMARY.md) | What came of drawing real systems with the app: a report for each, and a summary across them. [Outside testing](evaluation/outside-testing.md) is the task, the form and the notes for trying it on engineers who did not build it |
 | [../server/README.md](../server/README.md) | The share service: what it refuses, how it is run from here, and how it is put out |
 | [security/share-links.md](security/share-links.md) | A review of the security of share links: what holds, five faults found and fixed, and six decisions for the owner |
+| [security/mcp.md](security/mcp.md) | The trust boundary of the MCP server: what it may read, what it returns, and what it cannot protect against |
 | [images/](images/) | Pictures used by the README and the docs |
 
 ## Reading order

@@ -90,13 +90,17 @@ network requests. Its tools are:
   checked `baseRevision`. The file's packs and block definitions are merged into the proposal,
   so dropping one cannot hide its questions. Nothing is written.
 
-Diagram text is returned labelled as untrusted data, never as instructions.
+Diagram text is returned labelled as untrusted data, never as instructions. The trust boundary
+is set out in [security/mcp.md](security/mcp.md): what the server may read, what it returns, and
+what it cannot protect against.
 
 ## Input limits
 
-One file may be at most 5 MiB. A JSON-RPC message may be at most 8 MiB. Both are refused
-before the content reaches a review. The message cap is checked after the transport has read a
-line, so it bounds what is parsed, not what the transport buffers.
+One file may be at most 5 MiB. A JSON-RPC message may be at most 8 MiB, and one answer may be
+at most 16 MiB. A file or an answer over its cap is refused with a refusal that says the size;
+a message over its cap is answered with "Invalid Request: the message is too large". The file and
+message caps are checked before the content reaches a review; the message cap is checked after
+the transport has read a line, so it bounds what is parsed, not what the transport buffers.
 
 ## Not in this slice
 

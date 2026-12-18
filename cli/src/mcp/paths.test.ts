@@ -3,11 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { allowedRoots, resolveAllowedFile } from './paths.ts'
+import type { GrantedRoot } from './paths.ts'
 
 describe('the files an MCP request may reach', () => {
   let root: string
   let outside: string
-  let roots: string[]
+  let roots: GrantedRoot[]
 
   beforeAll(async () => {
     const base = await mkdtemp(join(tmpdir(), 'sruja-mcp-paths-'))
