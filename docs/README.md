@@ -4,6 +4,7 @@
 | --- | --- |
 | [spec/](spec/README.md) | Product specification: overview, canvas UX, flows, rule packs, palettes, animation, linked diagrams, evaluation |
 | [diagram-file.md](diagram-file.md) | The shape of a diagram file, key by key |
+| [cli.md](cli.md) | The headless review: `check`, `questions`, `diff` and the MCP server, their exit codes and what they may read |
 | [packs.md](packs.md) | How to write a pack, and the guidance-only note |
 | [design-system.md](design-system.md) | The look as a system: the tokens, the scales, and how to add to it without the look drifting |
 | [decisions.md](decisions.md) | Every choice made where the specification was silent, by area |

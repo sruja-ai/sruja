@@ -12,10 +12,14 @@ type Answer = { id: unknown; result?: Record<string, unknown>; error?: { code: n
 const DIAGRAM = {
   version: 1,
   nodes: [
+    { id: 'caller', type: 'service', name: 'Caller', props: { instances: 2 } },
     { id: 'svc', type: 'service', name: 'Service', props: { instances: 2 } },
     { id: 'db', type: 'database', name: 'DB', props: { replicas: 2, backups: true } },
   ],
-  edges: [{ id: 'e1', from: 'svc', to: 'db', props: { call: 'sync', timeoutMs: 0 } }],
+  edges: [
+    { id: 'e1', from: 'caller', to: 'svc', props: { call: 'sync', timeoutMs: 1000 } },
+    { id: 'e2', from: 'svc', to: 'db', props: { call: 'sync', timeoutMs: 1000, retries: 3 } },
+  ],
 }
 
 describe('the MCP server over stdio', () => {
@@ -66,7 +70,7 @@ describe('the MCP server over stdio', () => {
     expect(data.trust).toContain('untrusted')
     expect(data.revision).toMatch(/^sha256:[0-9a-f]{64}$/)
     expect(data.questions.some((question) => question.kind === 'invariant')).toBe(true)
-    expect(data.blocking).toContain('core-no-timeout:e1')
+    expect(data.blocking).toContain('core-timeout-budget:e2')
   })
 
   it('previews a proposal in memory when the revision is current', async () => {
@@ -74,14 +78,20 @@ describe('the MCP server over stdio', () => {
     const revision = (JSON.parse(opened.text) as { revision: string }).revision
     const before = await readFile(join(dir, 'diagram.json'))
 
-    const proposal = { ...DIAGRAM, edges: [{ id: 'e1', from: 'svc', to: 'db', props: { call: 'sync', timeoutMs: 500 } }] }
+    const proposal = {
+      ...DIAGRAM,
+      edges: [
+        { id: 'e1', from: 'caller', to: 'svc', props: { call: 'sync', timeoutMs: 1000 } },
+        { id: 'e2', from: 'svc', to: 'db', props: { call: 'sync', timeoutMs: 500 } },
+      ],
+    }
     const { text, isError } = await call('review_preview', { path: 'diagram.json', baseRevision: revision, proposal })
 
     expect(isError).toBe(false)
     const data = JSON.parse(text) as { revision: string; applied: boolean; blocking: string[] }
     expect(data.revision).toBe(revision)
     expect(data.applied).toBe(false)
-    expect(data.blocking).not.toContain('core-no-timeout:e1')
+    expect(data.blocking).not.toContain('core-timeout-budget:e2')
     // Nothing was written: the file still holds exactly the bytes the revision names.
     expect(await readFile(join(dir, 'diagram.json'))).toEqual(before)
   })
@@ -103,7 +113,7 @@ describe('the MCP server over stdio', () => {
     const revision = (JSON.parse(opened.text) as { revision: string }).revision
     const { text, isError } = await call('review_preview', { path: 'diagram.json', baseRevision: revision, proposal: { nothing: true } })
     expect(isError).toBe(true)
-    expect(text).toContain('holds no diagram')
+    expect(text).toContain('must be one diagram object')
   })
 
   it('diffs two versions of a drawing', async () => {
@@ -113,6 +123,14 @@ describe('the MCP server over stdio', () => {
     expect((JSON.parse(text) as { lines: string[] }).lines).toContain('+ API (service)')
   })
 
+  it('answers the questions alone when asked for them', async () => {
+    const { text, isError } = await call('review_questions', { path: 'diagram.json' })
+    expect(isError).toBe(false)
+    const data = JSON.parse(text) as { questions: unknown[]; blocking?: unknown }
+    expect(data.questions.length).toBeGreaterThan(0)
+    expect(data.blocking).toBeUndefined()
+  })
+
   it('answers malformed and unknown requests with JSON-RPC errors', async () => {
     const malformed = JSON.parse((await handleMessage('{ no', context)) ?? '') as Answer
     expect(malformed.error?.code).toBe(-32700)
@@ -120,5 +138,7 @@ describe('the MCP server over stdio', () => {
     expect(unknown.error?.code).toBe(-32601)
     const noName = await ask({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: {} })
     expect(noName.error?.code).toBe(-32602)
+    const noTool = await ask({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'no/such' } })
+    expect(noTool.error?.code).toBe(-32602)
   })
 })

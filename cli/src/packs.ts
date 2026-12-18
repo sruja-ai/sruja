@@ -1,7 +1,6 @@
 import { manifest as aws } from '../../src/packs/aws/manifest.ts'
 import { manifest as azure } from '../../src/packs/azure/manifest.ts'
 import { manifest as componentDesign } from '../../src/packs/componentDesign/manifest.ts'
-import { core } from '../../src/packs/core/manifest.ts'
 import { manifest as gcpDataLake } from '../../src/packs/gcpDataLake/manifest.ts'
 import { manifest as healthcareIndia } from '../../src/packs/healthcareIndia/manifest.ts'
 import { createRegistry } from '../../src/packs/registry.ts'
@@ -21,5 +20,3 @@ const bundled = bundledManifests.map((pack) => ({ folder: pack.id, load: () => P
 export function nodeRegistry(): Registry {
   return createRegistry(bundled)
 }
-
-export { core }

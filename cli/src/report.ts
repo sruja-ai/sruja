@@ -52,25 +52,3 @@ export function blockingText(review: Review): string[] {
     ...hidden.map((finding) => `${blockingLine(finding)} (dismissed in the drawing)`),
   ]
 }
-
-/** A review as data, with each part labelled: what the file is, what ran, and what was asked. */
-export function reviewJson(review: Review): Record<string, unknown> {
-  return {
-    file: review.file.path,
-    ...(review.name === undefined ? {} : { name: review.name }),
-    revision: review.file.revision,
-    packs: review.packs.map((pack) => ({ id: pack.id, version: pack.version })),
-    questions: review.questions.map((question) => ({
-      ruleId: question.ruleId,
-      packId: question.packId,
-      severity: question.severity,
-      kind: question.kind ?? 'advisory',
-      ...(question.outcome === undefined ? {} : { outcome: question.outcome }),
-      question: question.question,
-      why: question.why,
-      ...(question.suggestion === undefined ? {} : { suggestion: question.suggestion }),
-      targets: question.findings.map((finding) => finding.targetId),
-    })),
-    blocking: review.blocking.map(findingKey),
-  }
-}

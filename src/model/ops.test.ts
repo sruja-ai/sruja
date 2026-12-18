@@ -601,4 +601,20 @@ describe('evidence', () => {
 
     expect(after.edges[0]?.evidence?.retries).toEqual({ origin: 'inferred' })
   })
+
+  it('keeps a confirmation when the same value is written again', () => {
+    const before = model([{ ...node('svc', 'service', { instances: 1 }), evidence: { instances: kept } }])
+
+    const after = updateBlock(before, 'svc', { props: { instances: 1 } })
+
+    expect(after.nodes[0]?.evidence?.instances).toEqual(kept)
+  })
+
+  it('drops the evidence of a property that was removed', () => {
+    const before = model([{ ...node('svc', 'service', { ttlSeconds: 60 }), evidence: { ttlSeconds: kept } }])
+
+    const after = updateBlock(before, 'svc', { removeProps: ['ttlSeconds'] })
+
+    expect(after.nodes[0]?.evidence).toBeUndefined()
+  })
 })

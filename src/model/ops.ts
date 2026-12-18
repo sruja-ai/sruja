@@ -10,7 +10,7 @@ import type { DiagramLevel } from './levels.ts'
 import { coreRef, defaultProps, idPrefix, nextId, targetOf, uniqueName } from './defaults.ts'
 import type { PaletteEntry } from '../packs/types.ts'
 import { cleanAbout } from './about.ts'
-import { withoutConfirmation } from './evidence.ts'
+import { evidenceAfterChange } from './evidence.ts'
 import type { BlockAbout, Comment, LineStyle, Model, ModelEdge, ModelNode, PackRef, Props, StandInRef } from './types.ts'
 
 export type Point = { x: number; y: number }
@@ -103,8 +103,12 @@ function patched(node: ModelNode, patch: BlockPatch): ModelNode {
   const next = { ...node }
   if (patch.name !== undefined) next.name = patch.name
   if (patch.props || patch.removeProps) {
-    next.props = without({ ...node.props, ...patch.props }, patch.removeProps ?? [])
-    const evidence = withoutConfirmation(node.evidence, [...Object.keys(patch.props ?? {}), ...(patch.removeProps ?? [])])
+    const removed = patch.removeProps ?? []
+    const merged = { ...node.props, ...patch.props }
+    // Only a value that really changed drops its confirmation, and only a property that went away drops its entry.
+    const changed = Object.keys(patch.props ?? {}).filter((key) => JSON.stringify(node.props[key]) !== JSON.stringify(merged[key]))
+    next.props = without(merged, removed)
+    const evidence = evidenceAfterChange(node.evidence, changed, removed)
     if (evidence === undefined) delete next.evidence
     else next.evidence = evidence
   }
@@ -136,13 +140,13 @@ export function updateBlocks(model: Model, ids: readonly string[], patch: BlockP
 /** Merges new properties into each connection named, and takes away the ones in `removeProps`. */
 export function updateConnections(model: Model, ids: readonly string[], props: Props, removeProps: readonly string[] = []): Model {
   const chosen = new Set(ids)
-  const changed = [...Object.keys(props), ...removeProps]
   return {
     ...model,
     edges: model.edges.map((edge) => {
       if (!chosen.has(edge.id)) return edge
+      const changed = Object.keys(props).filter((key) => JSON.stringify(edge.props[key]) !== JSON.stringify(props[key]))
       const next: ModelEdge = { ...edge, props: propertiesOf(edge.props, props, removeProps) }
-      const evidence = withoutConfirmation(edge.evidence, changed)
+      const evidence = evidenceAfterChange(edge.evidence, changed, removeProps)
       if (evidence === undefined) delete next.evidence
       else next.evidence = evidence
       return next

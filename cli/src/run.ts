@@ -1,10 +1,11 @@
 import { createInterface } from 'node:readline'
-import { compareDesigns, diffDesigns, summarizeChanges } from '../../src/io/compare.ts'
+import { diffData } from './diffData.ts'
 import { allowedRoots } from './mcp/paths.ts'
 import { serveMcp } from './mcp/server.ts'
 import { nodeRegistry } from './packs.ts'
 import { InputError, readSourceFile } from './readInput.ts'
-import { blockingText, reviewJson, reviewText } from './report.ts'
+import { blockingText, reviewText } from './report.ts'
+import { reviewData } from './reviewData.ts'
 import { reviewSource } from './review.ts'
 import type { Review } from './review.ts'
 
@@ -72,7 +73,7 @@ async function reviewsOf(files: readonly string[]): Promise<Review[]> {
 
 function writeReviews(reviews: readonly Review[], json: boolean, io: Io): void {
   if (json) {
-    io.out(JSON.stringify(reviews.map(reviewJson), null, 2))
+    io.out(JSON.stringify(reviews.map(reviewData), null, 2))
     return
   }
   for (const review of reviews) {
@@ -103,11 +104,7 @@ async function diff(args: readonly string[], io: Io): Promise<number> {
   const [beforePath, afterPath] = files as [string, string]
   const [before, after] = await reviewsOf([beforePath, afterPath]) as [Review, Review]
 
-  const changes = diffDesigns(before.model, after.model)
-  // The earlier drawing is "mine" here: what it asks and the later one does not is what the change settles.
-  const questions = compareDesigns(before.model, after.model, before.packs, after.packs)
-  const nameOf = (id: string) => after.model.nodes.find((node) => node.id === id)?.name ?? before.model.nodes.find((node) => node.id === id)?.name ?? id
-  const lines = summarizeChanges(changes, questions, nameOf)
+  const diff = diffData(before, after)
 
   if (json) {
     io.out(
@@ -115,10 +112,7 @@ async function diff(args: readonly string[], io: Io): Promise<number> {
         {
           before: { file: before.file.path, revision: before.file.revision },
           after: { file: after.file.path, revision: after.file.revision },
-          lines,
-          settled: questions.settled.map((question) => question.question),
-          added: questions.added.map((question) => question.question),
-          kept: questions.kept.map((question) => question.question),
+          ...diff,
         },
         null,
         2,
@@ -128,8 +122,8 @@ async function diff(args: readonly string[], io: Io): Promise<number> {
   }
 
   io.out(`${before.file.path} → ${after.file.path}`)
-  if (lines.length === 0) io.out('  nothing changed')
-  for (const line of lines) io.out(`  ${line}`)
+  if (diff.lines.length === 0) io.out('  nothing changed')
+  for (const line of diff.lines) io.out(`  ${line}`)
   return 0
 }
 

@@ -37,6 +37,7 @@ async function dispatch(method: string, params: unknown, context: McpContext): P
     case 'tools/call': {
       const name = isRecord(params) && typeof params.name === 'string' ? params.name : ''
       if (name === '') throw new RpcError(-32602, 'Invalid params: a tool call needs a name')
+      if (!TOOLS.some((tool) => tool.name === name)) throw new RpcError(-32602, `Invalid params: there is no tool named "${name}"`)
       const args = isRecord(params) && isRecord(params.arguments) ? params.arguments : {}
       return await callTool(name, args, context)
     }

@@ -1,12 +1,13 @@
-import { compareDesigns, diffDesigns, summarizeChanges } from '../../../src/io/compare.ts'
+import { isRecord } from '../../../src/model/guards.ts'
 import { packRefsOf } from '../../../src/packs/registry.ts'
 import type { Registry } from '../../../src/packs/registry.ts'
 import { parseModel } from '../../../src/model/validate.ts'
 import { mergeFindings, runRules } from '../../../src/rules/engine.ts'
 import { findingKey } from '../../../src/rules/types.ts'
-import { diagramOf } from '../diagramFile.ts'
+import { diffData } from '../diffData.ts'
 import { readSourceFile } from '../readInput.ts'
 import type { SourceFile } from '../readInput.ts'
+import { reviewData, questionData } from '../reviewData.ts'
 import { reviewSource } from '../review.ts'
 import type { Review } from '../review.ts'
 import { resolveAllowedFile } from './paths.ts'
@@ -66,7 +67,7 @@ export const TOOLS: readonly ToolDefinition[] = [
 /** One tool's answer, or a refusal said in the same shape. */
 export async function callTool(name: string, args: Record<string, unknown>, context: McpContext): Promise<ToolResult> {
   try {
-    if (name === 'review_open' || name === 'review_questions') return await reviewTool(args, context)
+    if (name === 'review_open' || name === 'review_questions') return await reviewTool(name, args, context)
     if (name === 'review_diff') return await diffTool(args, context)
     if (name === 'review_preview') return await previewTool(args, context)
     return refused(`there is no tool named "${name}"`)
@@ -89,59 +90,33 @@ function stringArg(args: Record<string, unknown>, key: string): string {
   return value
 }
 
-/** A review as the tools say it: the file, its revision, and the questions with their classification. */
-function reviewData(review: Review): Record<string, unknown> {
-  return {
-    trust: TRUST,
-    file: review.file.path,
-    ...(review.name === undefined ? {} : { name: review.name }),
-    revision: review.file.revision,
-    packs: review.packs.map((pack) => ({ id: pack.id, version: pack.version })),
-    questions: review.questions.map((question) => ({
-      ruleId: question.ruleId,
-      packId: question.packId,
-      severity: question.severity,
-      kind: question.kind ?? 'advisory',
-      ...(question.outcome === undefined ? {} : { outcome: question.outcome }),
-      question: question.question,
-      why: question.why,
-      ...(question.suggestion === undefined ? {} : { suggestion: question.suggestion }),
-      targets: question.findings.map((finding) => finding.targetId),
-    })),
-    blocking: review.blocking.map(findingKey),
-  }
-}
-
 async function reviewFile(path: string, context: McpContext): Promise<Review> {
   const file = await readSourceFile(await resolveAllowedFile(path, context.roots))
   return await reviewSource(file, context.registry)
 }
 
-async function reviewTool(args: Record<string, unknown>, context: McpContext): Promise<ToolResult> {
+async function reviewTool(name: string, args: Record<string, unknown>, context: McpContext): Promise<ToolResult> {
   const review = await reviewFile(stringArg(args, 'path'), context)
-  return text(reviewData(review))
+  const questions = review.questions.map(questionData)
+  if (name === 'review_questions') return text({ trust: TRUST, file: review.file.path, revision: review.file.revision, questions })
+  return text({ trust: TRUST, ...reviewData(review) })
 }
 
 async function diffTool(args: Record<string, unknown>, context: McpContext): Promise<ToolResult> {
   const before = await reviewFile(stringArg(args, 'beforePath'), context)
   const after = await reviewFile(stringArg(args, 'afterPath'), context)
-  const changes = diffDesigns(before.model, after.model)
-  const questions = compareDesigns(before.model, after.model, before.packs, after.packs)
-  const nameOf = (id: string) => after.model.nodes.find((node) => node.id === id)?.name ?? before.model.nodes.find((node) => node.id === id)?.name ?? id
   return text({
     trust: TRUST,
     before: { file: before.file.path, revision: before.file.revision },
     after: { file: after.file.path, revision: after.file.revision },
-    lines: summarizeChanges(changes, questions, nameOf),
-    settled: questions.settled.map((question) => question.question),
-    added: questions.added.map((question) => question.question),
+    ...diffData(before, after),
   })
 }
 
-/** The diagram a proposal holds, or a refusal: a proposal is one diagram, never a saved bundle. */
+/** The diagram a proposal holds, or a refusal: a proposal is one diagram object, never a saved bundle. */
 function proposalOf(proposal: unknown): Record<string, unknown> {
-  const { diagram } = diagramOf(proposal, 'proposal')
-  return diagram
+  if (!isRecord(proposal) || !Array.isArray(proposal.nodes)) throw new Error('proposal: must be one diagram object, with a nodes array')
+  return proposal
 }
 
 async function previewTool(args: Record<string, unknown>, context: McpContext): Promise<ToolResult> {
@@ -155,7 +130,11 @@ async function previewTool(args: Record<string, unknown>, context: McpContext): 
     return refused(`stale revision: the file is now ${file.revision}, and the preview was asked for ${baseRevision}. Open it again.`)
   }
 
-  const packs = context.registry.activeFor(packRefsOf(proposal))
+  // The packs of the file and of the proposal together: a proposal cannot hide a question by leaving one out.
+  const review = await reviewSource(file, context.registry)
+  const byId = new Map<string, { id: string; version?: string }>()
+  for (const ref of [...review.packs.map((pack) => ({ id: pack.id, version: pack.version })), ...packRefsOf(proposal)]) byId.set(ref.id, ref)
+  const packs = context.registry.activeFor([...byId.values()])
   if (packs.leftOut.length > 0) return refused(packs.leftOut.map((leftOut) => `the pack "${leftOut.id}" ${leftOut.reason}`).join('\n'))
   const parsed = await parseModel(proposal, packs.packs)
   if (!parsed.ok) return refused(parsed.errors.join('\n'))
@@ -168,15 +147,8 @@ async function previewTool(args: Record<string, unknown>, context: McpContext): 
     // Echoed from the file as read now, not from the request: this is the revision the check was made against.
     revision: file.revision,
     applied: false,
-    questions: questions.map((question) => ({
-      ruleId: question.ruleId,
-      packId: question.packId,
-      severity: question.severity,
-      kind: question.kind ?? 'advisory',
-      ...(question.outcome === undefined ? {} : { outcome: question.outcome }),
-      question: question.question,
-      targets: question.findings.map((finding) => finding.targetId),
-    })),
-    blocking: findings.filter((finding) => finding.kind === 'invariant').map(findingKey),
+    packs: packs.packs.map((pack) => ({ id: pack.id, version: pack.version })),
+    questions: questions.map(questionData),
+    blocking: [...new Set(findings.filter((finding) => finding.kind === 'invariant').map(findingKey))],
   })
 }

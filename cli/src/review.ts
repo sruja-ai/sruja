@@ -1,6 +1,6 @@
 import type { Model } from '../../src/model/types.ts'
 import { parseModel } from '../../src/model/validate.ts'
-import { describeLeftOut, packRefsOf } from '../../src/packs/registry.ts'
+import { describeLeftOut, packRefsOf, packsFor } from '../../src/packs/registry.ts'
 import type { Registry } from '../../src/packs/registry.ts'
 import type { PackManifest } from '../../src/packs/types.ts'
 import { mergeFindings, runRules } from '../../src/rules/engine.ts'
@@ -44,9 +44,12 @@ export async function reviewSource(file: SourceFile, registry: Registry): Promis
   const result = await parseModel(diagram, active.packs)
   if (!result.ok) throw new InputError(result.errors.map((problem) => `${file.path}: ${problem}`).join('\n'))
 
+  // The same packs the browser runs: the installed ones, plus one made from the block types the
+  // drawing defines, so a block that extends a core kind is read as that kind by the rules.
+  const packs = packsFor(result.model, registry)
   // The gate reads every finding, since putting a question aside in the app cannot suppress a
   // decidable violation; the review a person reads leaves the dismissed ones out.
-  const everyFinding = runRules(result.model, active.packs, { includeDismissed: true })
+  const everyFinding = runRules(result.model, packs, { includeDismissed: true })
   const dismissed = new Set(result.model.dismissed)
   const findings = everyFinding.filter((finding) => !dismissed.has(findingKey(finding)))
 
@@ -54,7 +57,7 @@ export async function reviewSource(file: SourceFile, registry: Registry): Promis
     file,
     ...(name === undefined ? {} : { name }),
     model: result.model,
-    packs: active.packs,
+    packs,
     findings,
     questions: mergeFindings(findings),
     blocking: everyFinding.filter((finding) => finding.kind === 'invariant'),

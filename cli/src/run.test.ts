@@ -13,14 +13,18 @@ function recorder(): Recorder {
   return { io: { out: (line) => out.push(line), err: (line) => err.push(line) }, out, err }
 }
 
-/** A diagram with a decided timeout of 0: the no-timeout rule proves this one. */
+/** A call whose retries can outlast every caller: the timeout-budget rule proves this one. */
 const BLOCKING = {
   version: 1,
   nodes: [
+    { id: 'caller', type: 'service', name: 'Caller', props: { instances: 2 } },
     { id: 'svc', type: 'service', name: 'Service', props: { instances: 2 } },
     { id: 'db', type: 'database', name: 'DB', props: { replicas: 2, backups: true } },
   ],
-  edges: [{ id: 'e1', from: 'svc', to: 'db', props: { call: 'sync', timeoutMs: 0 } }],
+  edges: [
+    { id: 'e1', from: 'caller', to: 'svc', props: { call: 'sync', timeoutMs: 1000 } },
+    { id: 'e2', from: 'svc', to: 'db', props: { call: 'sync', timeoutMs: 1000, retries: 3 } },
+  ],
 }
 
 /** A drawing whose one question is advisory: a database with no cache in front of it. */
@@ -71,6 +75,32 @@ function guessed(evidence: Record<string, unknown>, timeoutMs = 500) {
   }
 }
 
+/** The blocking drawing, with evidence on the connection whose retries outlast its caller. */
+function contradiction(evidence: Record<string, unknown>) {
+  return {
+    ...BLOCKING,
+    edges: [
+      { id: 'e1', from: 'caller', to: 'svc', props: { call: 'sync', timeoutMs: 1000 } },
+      { id: 'e2', from: 'svc', to: 'db', props: { call: 'sync', timeoutMs: 1000, retries: 3 }, evidence },
+    ],
+  }
+}
+
+/** A drawing that defines its own block type as a kind of service, with a retry budget longer than its caller waits. */
+const CUSTOM = {
+  version: 1,
+  blocks: [{ type: 'queueWorker', label: 'Queue worker', colour: '#123456', category: 'Compute', extends: 'service' }],
+  nodes: [
+    { id: 'caller', type: 'service', name: 'Caller', props: { instances: 2 } },
+    { id: 'worker', type: 'queueWorker', name: 'Queue worker', props: { instances: 2 } },
+    { id: 'db', type: 'database', name: 'DB', props: { replicas: 2, backups: true } },
+  ],
+  edges: [
+    { id: 'e1', from: 'caller', to: 'worker', props: { call: 'sync', timeoutMs: 1000 } },
+    { id: 'e2', from: 'worker', to: 'db', props: { call: 'sync', timeoutMs: 1000, retries: 3 } },
+  ],
+}
+
 describe('sruja on the command line', () => {
   let dir: string
   const file = (name: string, value: unknown) => writeFile(join(dir, name), JSON.stringify(value))
@@ -78,15 +108,18 @@ describe('sruja on the command line', () => {
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), 'sruja-cli-'))
     await file('blocking.json', BLOCKING)
-    await file('dismissed.json', { ...BLOCKING, dismissed: ['core-no-timeout:e1'] })
+    await file('dismissed.json', { ...BLOCKING, dismissed: ['core-timeout-budget:e2'] })
     await file('advisory.json', ADVISORY)
     await file('numeric.json', NUMERIC)
     await file('ambiguous.json', AMBIGUOUS)
     await file('guessed.json', guessed({ timeoutMs: { origin: 'generated', tool: 'outline import' } }))
     await file('confirmed.json', guessed({ timeoutMs: { origin: 'generated', tool: 'outline import', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } }))
-    await file('confirmed-contradiction.json', guessed({ timeoutMs: { origin: 'generated', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } }, 0))
+    await file('confirmed-contradiction.json', contradiction({ retries: { origin: 'generated', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } }))
     await file('inferred-nobody.json', guessed({ timeoutMs: { origin: 'inferred' } }))
     await file('changed.json', { ...ADVISORY, nodes: [...ADVISORY.nodes, { id: 'api', type: 'service', name: 'API', props: { instances: 2 } }] })
+    await file('custom.json', CUSTOM)
+    await file('one-of-two.json', { version: 3, diagrams: [{ id: 'a', name: 'A', model: ADVISORY }] })
+    await file('two.json', { version: 3, diagrams: [{ id: 'a', name: 'A', model: ADVISORY }, { id: 'b', name: 'B', model: ADVISORY }] })
     await writeFile(join(dir, 'broken.json'), '{ not json')
     await writeFile(join(dir, 'huge.json'), Buffer.alloc(5 * 1024 * 1024 + 1))
   })
@@ -98,7 +131,7 @@ describe('sruja on the command line', () => {
   it('exits 1 when an invariant is violated, and shows which one', async () => {
     const { io, out } = recorder()
     expect(await runCli(['check', join(dir, 'blocking.json')], io)).toBe(1)
-    expect(out.join('\n')).toContain('core/core-no-timeout')
+    expect(out.join('\n')).toContain('core/core-timeout-budget')
     expect(out.join('\n')).toContain('invariant')
   })
 
@@ -121,6 +154,19 @@ describe('sruja on the command line', () => {
     expect(out.join('\n')).toContain('advisory')
   })
 
+  it('runs the rules with the block types the drawing defines, as the browser does', async () => {
+    const { io, out } = recorder()
+    expect(await runCli(['check', join(dir, 'custom.json')], io)).toBe(1)
+    expect(out.join('\n')).toContain('core/core-timeout-budget')
+  })
+
+  it('reviews a save that holds one diagram, and refuses one that holds several', async () => {
+    expect(await runCli(['check', join(dir, 'one-of-two.json')], recorder().io)).toBe(0)
+    const { io, err } = recorder()
+    expect(await runCli(['check', join(dir, 'two.json')], io)).toBe(2)
+    expect(err.join('\n')).toContain('holds 2 diagrams')
+  })
+
   it('blocks an otherwise valid generated value until it is confirmed', async () => {
     const { io, out } = recorder()
     expect(await runCli(['check', join(dir, 'guessed.json')], io)).toBe(1)
@@ -136,7 +182,7 @@ describe('sruja on the command line', () => {
   it('still blocks a confirmed contradiction', async () => {
     const { io, out } = recorder()
     expect(await runCli(['check', join(dir, 'confirmed-contradiction.json')], io)).toBe(1)
-    expect(out.join('\n')).toContain('core/core-no-timeout')
+    expect(out.join('\n')).toContain('core/core-timeout-budget')
     expect(out.join('\n')).toContain('violated')
   })
 
@@ -180,7 +226,7 @@ describe('sruja on the command line', () => {
     expect(review?.revision).toMatch(/^sha256:[0-9a-f]{64}$/)
     expect(review?.packs[0]?.id).toBe('core')
     expect(review?.questions.some((question) => question.kind === 'invariant')).toBe(true)
-    expect(review?.blocking).toContain('core-no-timeout:e1')
+    expect(review?.blocking).toContain('core-timeout-budget:e2')
   })
 
   it('says nothing changed between a drawing and itself', async () => {

@@ -30,7 +30,10 @@ export type Question = Omit<Finding, 'targetId'> & { findings: Finding[] }
  * two strengths, or with two reasons, are known apart.
  */
 export function questionKey(question: Question): string {
-  return `${question.packId}:${question.ruleId}:${question.severity}:${question.kind ?? 'advisory'}:${question.outcome ?? ''}:${question.why}:${question.suggestion ?? ''}`
+  // The key is saved in the diagram: dismissal notes and comment targets are pinned to it. It stays
+  // as it was, without the classification, so those still find their question; a rule's own words
+  // (`why`, `suggestion`) already keep an invariant and an advisory apart.
+  return `${question.packId}:${question.ruleId}:${question.severity}:${question.why}:${question.suggestion ?? ''}`
 }
 
 /**

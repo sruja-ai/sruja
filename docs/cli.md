@@ -40,9 +40,9 @@ exit 2 even if another file would have blocked.
 
 A finding is either an **invariant** or an **advisory** question:
 
-- An invariant is a fact the rules can prove from the drawing: a timeout of 0 on a waiting
-  call, a retry budget longer than every caller waits, retries multiplying along a path, a
-  decided peak arriving at one copy, a latency target smaller than the calls behind it.
+- An invariant is a fact the rules can prove from the drawing: a retry budget longer than
+  every caller waits, retries multiplying along a path, a latency target smaller than the
+  calls behind it, or a value that was inferred or generated and not confirmed.
 - An advisory question is one a person has to answer: whether a store needs a cache, who may
   call a block, whether an idempotency key is kept elsewhere. It stays in the review, but it
   never blocks a check on its own.
@@ -78,9 +78,10 @@ verified with the preview. Every tool reads only; there is no apply operation.
 ## MCP server
 
 `sruja mcp --allow <dir>` speaks newline-delimited JSON-RPC 2.0 over stdio. At least one
-directory must be granted, and a request may reach only files under one of them. Traversal out
-of a granted directory, symbolic links, non-regular files and anything outside are refused;
-the server makes no network requests. Its tools are:
+directory must be granted, and a request may reach only files under one of them. A relative
+path is read under the first granted directory. Traversal out of a granted directory,
+symbolic links, non-regular files and anything outside are refused; the server makes no
+network requests. Its tools are:
 
 - `review_open` — review a file; returns its revision, packs and classified questions.
 - `review_questions` — the questions alone.
@@ -93,7 +94,8 @@ Diagram text is returned labelled as untrusted data, never as instructions.
 ## Input limits
 
 One file may be at most 5 MiB. A JSON-RPC message may be at most 8 MiB. Both are refused
-before the content reaches a review.
+before the content reaches a review. The message cap is checked after the transport has read a
+line, so it bounds what is parsed, not what the transport buffers.
 
 ## Not in this slice
 
