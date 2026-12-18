@@ -6,6 +6,12 @@ have asked. What they showed was used to change the app, and the same systems we
 see what the changes did. This page says how it was done and what came of it. Each system has its
 own page, listed below.
 
+What the review can now prove rather than only ask is scored against a labelled corpus in
+[invariants.md](invariants.md), with the drawings that now block a headless check. Before the
+classification every finding was advisory, so none blocked; no drawing gained or lost a question,
+since the classification is recorded on each finding and the one rule that reads evidence asks
+nothing of a drawing that has none.
+
 ## How it was done
 
 - **By agents, at the builder's request.** Each system was drawn by an agent from a short

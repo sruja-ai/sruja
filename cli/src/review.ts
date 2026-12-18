@@ -3,6 +3,7 @@ import { parseModel } from '../../src/model/validate.ts'
 import { describeLeftOut, packRefsOf, packsFor } from '../../src/packs/registry.ts'
 import type { Registry } from '../../src/packs/registry.ts'
 import type { PackManifest } from '../../src/packs/types.ts'
+import { unansweredFindings } from '../../src/rules/answered.ts'
 import { mergeFindings, runRules } from '../../src/rules/engine.ts'
 import type { Question } from '../../src/rules/engine.ts'
 import { findingKey } from '../../src/rules/types.ts'
@@ -47,6 +48,8 @@ export async function reviewSource(file: SourceFile, registry: Registry): Promis
  * its bytes are not read again.
  */
 export async function reviewDiagram(diagram: Record<string, unknown>, registry: Registry, file: SourceFile, name?: string): Promise<Review> {
+  // The registry finds its packs the first time it is asked: a headless run must wait for that like the browser does.
+  await registry.whenLoaded()
   const active = registry.activeFor(packRefsOf(diagram))
   if (active.leftOut.length > 0) throw new InputError(active.leftOut.map((leftOut) => `${file.path}: ${describeLeftOut(leftOut)}`).join('\n'))
 
@@ -60,7 +63,9 @@ export async function reviewDiagram(diagram: Record<string, unknown>, registry: 
   // decidable violation; the review a person reads leaves the dismissed ones out.
   const everyFinding = runRules(result.model, packs, { includeDismissed: true })
   const dismissed = new Set(result.model.dismissed)
-  const findings = everyFinding.filter((finding) => !dismissed.has(findingKey(finding)))
+  // A question answered with a comment is hidden too, as the app hides it; neither answer nor dismissal
+  // keeps a violation out of the gate, which reads every finding.
+  const findings = unansweredFindings(result.model, everyFinding.filter((finding) => !dismissed.has(findingKey(finding))))
 
   return {
     file,

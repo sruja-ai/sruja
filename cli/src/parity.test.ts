@@ -1,0 +1,190 @@
+import { readFileSync } from 'node:fs'
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { parseModel } from '../../src/model/validate.ts'
+import { packRegistry, packsOfModel } from '../../src/packs/appRegistry.ts'
+import { packRefsOf } from '../../src/packs/registry.ts'
+import { mergeFindings, questionKey, runRules } from '../../src/rules/engine.ts'
+import type { Question } from '../../src/rules/engine.ts'
+import type { Finding } from '../../src/rules/types.ts'
+import { shownReview } from '../../src/rules/shown.ts'
+import { allowedRoots } from './mcp/paths.ts'
+import { handleMessage } from './mcp/server.ts'
+import type { McpContext } from './mcp/tools.ts'
+import { nodeRegistry } from './packs.ts'
+import { revisionOf } from './readInput.ts'
+import { reviewDiagram } from './review.ts'
+
+/*
+ * One review, three ways of asking it: the app's own review function (over Vite's pack glob, which
+ * the test runner also provides), the CLI's registry of imported manifests, and the MCP server over
+ * JSON-RPC. The tuple is (pack, rule, severity, kind, outcome, targets), per question with its
+ * targets joined, since one question can group several findings; a question's findings share a
+ * kind and outcome. The gate is the same tuple for the invariant findings, dismissed and answered
+ * ones included.
+ */
+const ROOT = fileURLToPath(new URL('../../', import.meta.url))
+
+type Surface = { packs: string[]; visible: string[]; gate: string[]; rules?: string[]; dismissed?: string[] }
+
+type Drawing = { path: string; text: string; diagram: Record<string, unknown> }
+
+/** Every example that is one diagram, and the trap. A save holding several is refused by the CLI, and tested there. */
+const DRAWINGS: Drawing[] = [...(await readdir(join(ROOT, 'examples'))).filter((name) => name.endsWith('.json')).sort().map((name) => `examples/${name}`), 'src/testing/trap.json']
+  .flatMap((path) => {
+    const text = readFileSync(join(ROOT, path), 'utf8')
+    const diagram: unknown = JSON.parse(text)
+    return typeof diagram === 'object' && diagram !== null && Array.isArray((diagram as { nodes?: unknown }).nodes) ? [{ path, text, diagram: diagram as Record<string, unknown> }] : []
+  })
+
+function tupleOf(question: Question): string {
+  const targets = question.findings.map((finding) => finding.targetId).sort().join(',')
+  return `${question.packId}:${question.ruleId}:${question.severity}:${question.kind ?? 'advisory'}:${question.outcome ?? ''}:${targets}`
+}
+
+/** The `rule@target` pairs inside a list of tuples, to say what is or is not in a review. */
+function pairsOf(tuples: readonly string[]): string[] {
+  return tuples.flatMap((tuple) => {
+    const parts = tuple.split(':')
+    const rule = parts[1] ?? ''
+    return (parts.at(-1) ?? '').split(',').filter(Boolean).map((target) => `${rule}@${target}`)
+  })
+}
+
+/** The gate as tuples: one per rule and target, with the severity and outcome kept. */
+function gateOf(findings: readonly Finding[]): string[] {
+  const tuples = findings
+    .filter((finding) => finding.kind === 'invariant')
+    .map((finding) => `${finding.ruleId}@${finding.targetId}:${finding.severity}:${finding.kind}:${finding.outcome ?? 'violated'}`)
+  return [...new Set(tuples)].sort()
+}
+
+/** The app's review, through the store's own `shown`: packs resolved, rules run, dismissed and answered questions hidden. */
+async function browserSurface(diagram: Record<string, unknown>): Promise<Surface> {
+  await packRegistry.whenLoaded()
+  const active = packRegistry.activeFor(packRefsOf(diagram))
+  const opened = await parseModel(diagram, active.packs)
+  if (!opened.ok) throw new Error(opened.errors.join('; '))
+  // The same function the app's store calls to show a drawing, so this is the review the app shows.
+  const shown = shownReview(opened.model, packRegistry)
+  return {
+    packs: shown.packs.map((pack) => `${pack.id}@${pack.version}`),
+    visible: mergeFindings(shown.findings).map(tupleOf),
+    gate: gateOf(runRules(opened.model, shown.packs, { includeDismissed: true })),
+    rules: opened.model.enabledRules ?? [],
+    dismissed: opened.model.dismissed,
+  }
+}
+
+async function cliSurface(path: string, text: string, diagram: Record<string, unknown>): Promise<Surface> {
+  const bytes = new TextEncoder().encode(text)
+  const review = await reviewDiagram(diagram, nodeRegistry(), { path, bytes, revision: revisionOf(bytes) })
+  return {
+    packs: review.packs.map((pack) => `${pack.id}@${pack.version}`),
+    visible: review.questions.map(tupleOf),
+    gate: gateOf(review.blocking),
+    rules: review.model.enabledRules ?? [],
+    dismissed: review.model.dismissed,
+  }
+}
+
+type McpQuestion = { packId: string; ruleId: string; severity: string; kind: string; outcome?: string; targets: string[] }
+type McpBlocking = { ruleId: string; targetId: string; severity: string; kind: string; outcome: string }
+
+async function mcpSurface(context: McpContext, path: string): Promise<Surface> {
+  const request = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'review_open', arguments: { path } } }
+  const answer = await handleMessage(JSON.stringify(request), context)
+  const message = JSON.parse(answer ?? '') as { error?: { message: string }; result?: { content: { text: string }[] } }
+  if (message.error) throw new Error(message.error.message)
+  const data = JSON.parse(message.result?.content[0]?.text ?? '') as { packs: { id: string; version: string }[]; questions: McpQuestion[]; blocking: McpBlocking[] }
+  return {
+    packs: data.packs.map((pack) => `${pack.id}@${pack.version}`),
+    visible: data.questions.map((question) => [question.packId, question.ruleId, question.severity, question.kind, question.outcome ?? '', [...question.targets].sort().join(',')].join(':')),
+    gate: data.blocking.map((finding) => `${finding.ruleId}@${finding.targetId}:${finding.severity}:${finding.kind}:${finding.outcome}`).sort(),
+  }
+}
+
+function expectAgreement(browser: Surface, cli: Surface, mcp: Surface): void {
+  expect(cli.packs).toEqual(browser.packs)
+  expect(mcp.packs).toEqual(browser.packs)
+  expect(cli.visible).toEqual(browser.visible)
+  expect(mcp.visible).toEqual(browser.visible)
+  expect(cli.gate).toEqual(browser.gate)
+  expect(mcp.gate).toEqual(browser.gate)
+  // The rules switched on and the questions put aside travel with the drawing, unchanged.
+  expect(cli.rules).toEqual(browser.rules)
+  expect(cli.dismissed).toEqual(browser.dismissed)
+}
+
+describe('the same review on every surface', () => {
+  let context: McpContext
+
+  beforeAll(async () => {
+    context = { roots: await allowedRoots([ROOT]), registry: nodeRegistry() }
+  })
+
+  it.each(DRAWINGS)('$path', async ({ path, text, diagram }) => {
+    const browser = await browserSurface(diagram)
+    const cli = await cliSurface(path, text, diagram)
+    expectAgreement(browser, cli, await mcpSurface(context, path))
+    // Pinned per fixture: what the drawing says about its rules and its put-aside questions.
+    expect(cli.rules).toEqual(Array.isArray(diagram.enabledRules) ? diagram.enabledRules : [])
+    expect(cli.dismissed).toEqual(Array.isArray(diagram.dismissed) ? diagram.dismissed : [])
+  })
+
+  describe('with dismissals and an answered question', () => {
+    let dir: string
+    let path: string
+    let fixture: Record<string, unknown>
+    let answered: string
+
+    beforeAll(async () => {
+      const trap = JSON.parse(readFileSync(join(ROOT, 'src/testing/trap.json'), 'utf8')) as Record<string, unknown>
+      const opened = await parseModel(trap, packRegistry.activeFor(packRefsOf(trap)).packs)
+      if (!opened.ok) throw new Error(opened.errors.join('; '))
+      const card = mergeFindings(runRules(opened.model, packsOfModel(opened.model))).find((question) => question.ruleId === 'core-shared-database')
+      if (card === undefined) throw new Error('the trap no longer asks about the shared database')
+      answered = questionKey(card)
+      // e7's timeout is a guess, so the gate carries an unverified outcome that the visible review hides.
+      const edges = (trap.edges as { id: string }[]).map((edge) => (edge.id === 'e7' ? { ...edge, evidence: { timeoutMs: { origin: 'inferred' } } } : edge))
+      fixture = {
+        ...trap,
+        edges,
+        // One invariant and one advisory put aside, the guessed invariant too, and one question answered in words.
+        dismissed: ['core-timeout-budget:e4', 'core-load-balancer-one-instance:lb', 'core-unconfirmed-evidence:e7'],
+        // A rule that is off unless switched on, so the pin on enabled rules has something to hold.
+        enabledRules: ['core-no-owner'],
+        comments: [{ id: 'c1', target: answered, author: 'Ada', at: '2026-12-18T00:00:00Z', text: 'One database on purpose.' }],
+      }
+      dir = await mkdtemp(join(tmpdir(), 'sruja-parity-'))
+      path = join(dir, 'trap-dismissed.json')
+      await writeFile(path, JSON.stringify(fixture))
+    })
+
+    afterAll(async () => {
+      await rm(dir, { recursive: true, force: true })
+    })
+
+    it('agrees, and really hides them from the review while the gate keeps the invariants', async () => {
+      const granted: McpContext = { roots: await allowedRoots([ROOT, dir]), registry: nodeRegistry() }
+      const browser = await browserSurface(fixture)
+      expectAgreement(browser, await cliSurface(path, JSON.stringify(fixture), fixture), await mcpSurface(granted, path))
+
+      const visible = pairsOf(browser.visible)
+      // Each is hidden for its own reason: a dismissed invariant, a dismissed advisory, an answered question, a dismissed guess.
+      expect(visible).not.toContain('core-timeout-budget@e4')
+      expect(visible).not.toContain('core-load-balancer-one-instance@lb')
+      expect(visible.some((pair) => pair.startsWith('core-shared-database@'))).toBe(false)
+      expect(visible).not.toContain('core-unconfirmed-evidence@e7')
+      // A switched-on rule really runs: this one is off by default and the fixture turns it on.
+      expect(visible.some((pair) => pair.startsWith('core-no-owner@'))).toBe(true)
+      // And the gate still has them all, the unverified outcome included.
+      expect(browser.gate.join('\n')).toContain('core-timeout-budget@e4')
+      expect(browser.gate.join('\n')).toContain('core-unconfirmed-evidence@e7:warn:invariant:unverified')
+      expect(answered).not.toBe('')
+    })
+  })
+})

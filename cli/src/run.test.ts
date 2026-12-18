@@ -222,11 +222,11 @@ describe('sruja on the command line', () => {
   it('writes a review as labelled JSON when asked', async () => {
     const { io, out } = recorder()
     expect(await runCli(['check', '--json', join(dir, 'blocking.json')], io)).toBe(1)
-    const [review] = JSON.parse(out.join('\n')) as { revision: string; packs: { id: string }[]; questions: { kind: string }[]; blocking: string[] }[]
+    const [review] = JSON.parse(out.join('\n')) as { revision: string; packs: { id: string }[]; questions: { kind: string }[]; blocking: { ruleId: string; targetId: string; outcome: string }[] }[]
     expect(review?.revision).toMatch(/^sha256:[0-9a-f]{64}$/)
     expect(review?.packs[0]?.id).toBe('core')
     expect(review?.questions.some((question) => question.kind === 'invariant')).toBe(true)
-    expect(review?.blocking).toContain('core-timeout-budget:e2')
+    expect(review?.blocking).toContainEqual(expect.objectContaining({ ruleId: 'core-timeout-budget', targetId: 'e2', outcome: 'violated' }))
   })
 
   it('says nothing changed between a drawing and itself', async () => {
