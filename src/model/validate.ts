@@ -13,7 +13,7 @@ import type { DeployedMemory } from './types.ts'
 import { cleanChecked } from './checked.ts'
 import { DIAGRAM_LEVELS } from './levels.ts'
 import type { DiagramLevel } from './levels.ts'
-import type { Layer, Layout, LineStyle, Model, ModelEdge, ModelNode, PackRef, Props } from './types.ts'
+import type { EvidenceRecord, Layer, Layout, LineStyle, Model, ModelEdge, ModelNode, PackRef, Props } from './types.ts'
 import type { PaletteEntry } from '../packs/types.ts'
 
 /** `warnings` say what was left out or moved for the diagram to hold together; the diagram itself is fine to use. */
@@ -60,8 +60,8 @@ async function validatorFor(packs: readonly PackManifest[]): Promise<ValidateFun
   return validate
 }
 
-type LooseNode = { id: string; type: string; name: string; props?: Props; notes?: string; parent?: string; layer?: string; locked?: boolean; opens?: string; standIn?: boolean | { diagram?: unknown; block?: unknown }; about?: unknown }
-type LooseEdge = { id: string; from: string; to: string; props?: Props; line?: LineStyle; label?: string }
+type LooseNode = { id: string; type: string; name: string; props?: Props; notes?: string; parent?: string; layer?: string; locked?: boolean; opens?: string; standIn?: boolean | { diagram?: unknown; block?: unknown }; about?: unknown; evidence?: EvidenceRecord }
+type LooseEdge = { id: string; from: string; to: string; props?: Props; line?: LineStyle; label?: string; evidence?: EvidenceRecord }
 type LooseLayer = { id: string; name: string; order?: number; orientation?: unknown }
 type LooseDiagram = {
   version?: unknown
@@ -170,7 +170,7 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
     }
     layout[node.id] = placed
 
-    const { id, type, name, props = {}, notes, layer, locked, opens, standIn, about } = node
+    const { id, type, name, props = {}, notes, layer, locked, opens, standIn, about, evidence } = node
     const block: ModelNode = { id, type, name, props }
     if (notes !== undefined) block.notes = notes
     // A group that is not there, is not a group, or loops, is left out: the block stays at the top level.
@@ -187,6 +187,7 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
     }
     const cleanedAbout = cleanAbout(about)
     if (cleanedAbout) block.about = cleanedAbout
+    if (evidence !== undefined) block.evidence = evidence
     return block
   })
 
@@ -205,10 +206,11 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
     // A connection to a block that is not there cannot be drawn, so it is not kept.
     edges: diagram.edges
       .filter((edge) => blockIds.has(edge.from) && blockIds.has(edge.to))
-      .map(({ id, from, to, props = {}, line, label }) => {
+      .map(({ id, from, to, props = {}, line, label, evidence }) => {
         const connection: ModelEdge = { id, from, to, props }
         if (line !== undefined) connection.line = line
         if (label !== undefined) connection.label = label
+        if (evidence !== undefined) connection.evidence = evidence
         return connection
       }),
     layout,

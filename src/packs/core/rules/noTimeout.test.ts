@@ -13,7 +13,7 @@ describe(rule, () => {
   it('asks firmly what happens when the downstream hangs, of a call with no timeout on purpose', () => {
     const findings = askedBy(rule, model([node('svc', 'service'), node('db', 'database')], [edge('svc', 'db', { call: 'sync', timeoutMs: 0 })]))
 
-    expect(findings).toEqual([{ ruleId: 'core-no-timeout', packId: 'core', severity: 'high', targetId: 'svc->db', question, why: noTimeout.why, suggestion: noTimeout.suggestion, kind: 'invariant' }])
+    expect(findings).toEqual([{ ruleId: 'core-no-timeout', packId: 'core', severity: 'high', targetId: 'svc->db', question, why: noTimeout.why, suggestion: noTimeout.suggestion, kind: 'invariant', outcome: 'violated' }])
   })
 
   it('asks the same question gently, and says what to do, while no timeout has been chosen', () => {

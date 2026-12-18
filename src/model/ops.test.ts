@@ -26,6 +26,7 @@ import {
   updateConnection,
   updateConnections,
   updateEdge,
+  confirmEvidence,
 } from './ops.ts'
 
 const packs = [core]
@@ -569,5 +570,35 @@ describe('setDismissalNote', () => {
     expect(setDismissalNote(m, 'core-cache-no-expiry:cache1', 'Warming happens at deploy time.').dismissalNotes).toEqual({
       'core-cache-no-expiry:cache1': 'Warming happens at deploy time.',
     })
+  })
+})
+
+describe('evidence', () => {
+  const kept = { origin: 'inferred' as const, confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' }
+
+  it('drops a confirmation when its value changes, and keeps the origin', () => {
+    const before = model([{ ...node('svc', 'service', { instances: 1 }), evidence: { instances: kept, ttlSeconds: { origin: 'generated' as const, confirmedBy: 'Ada' } } }])
+
+    const after = updateBlock(before, 'svc', { props: { instances: 2 } })
+
+    expect(after.nodes[0]?.evidence?.instances).toEqual({ origin: 'inferred' })
+    // A confirmation of another property, whose value did not change, stays.
+    expect(after.nodes[0]?.evidence?.ttlSeconds).toEqual({ origin: 'generated', confirmedBy: 'Ada' })
+  })
+
+  it('confirms one property without changing its origin', () => {
+    const before = model([{ ...node('svc', 'service'), evidence: { instances: { origin: 'inferred' as const } } }])
+
+    const after = confirmEvidence(before, 'svc', 'instances', 'Ada', '2026-12-18T00:00:00Z')
+
+    expect(after.nodes[0]?.evidence?.instances).toEqual({ origin: 'inferred', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' })
+  })
+
+  it('drops a connection property confirmation when that property changes', () => {
+    const before = model([node('a', 'service'), node('b', 'database')], [{ ...edge('a', 'b'), evidence: { retries: kept } }])
+
+    const after = updateConnection(before, 'a->b', { retries: 3 })
+
+    expect(after.edges[0]?.evidence?.retries).toEqual({ origin: 'inferred' })
   })
 })

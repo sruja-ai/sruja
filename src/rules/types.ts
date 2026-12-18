@@ -11,6 +11,13 @@ export type Severity = 'info' | 'warn' | 'high'
  */
 export type FindingKind = 'invariant' | 'advisory'
 
+/**
+ * How an invariant came out. A `violated` invariant is proven by the recorded facts; an
+ * `unverified` one depends on a value that was inferred or generated and not confirmed, so the
+ * review cannot decide it. Both block a check.
+ */
+export type FindingOutcome = 'violated' | 'unverified'
+
 /** A review question raised by a rule, about one block or one connection. */
 export type Finding = {
   ruleId: string
@@ -28,6 +35,8 @@ export type Finding = {
   ref?: string
   /** Left out when the rule is an advisory question, which is the usual case. */
   kind?: FindingKind
+  /** For an invariant: whether it is proven or waits on unconfirmed evidence. Left out for an advisory. */
+  outcome?: FindingOutcome
 }
 
 export type Target = ModelNode | ModelEdge
@@ -55,7 +64,7 @@ export type RuleContext = {
    * than its own: the same question, asked gently while a decision is still open. The question
    * itself stays, so a question put aside stays put aside.
    */
-  raise: (targets: readonly Target[], as?: Partial<Pick<Finding, 'severity' | 'why' | 'suggestion' | 'kind'>>) => Finding[]
+  raise: (targets: readonly Target[], as?: Partial<Pick<Finding, 'severity' | 'why' | 'suggestion' | 'kind' | 'outcome'>>) => Finding[]
 }
 
 type RuleBase = {

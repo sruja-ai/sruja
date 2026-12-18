@@ -14,8 +14,9 @@ function plural(count: number, one: string, many: string): string {
 function questionLines(review: Review, question: Question): string[] {
   const names = namesOfTargets(review.model, question.findings)
   const kind = question.kind ?? 'advisory'
+  const outcome = question.outcome === undefined ? '' : ` · ${question.outcome}`
   const lines = [
-    `  ${SEVERITY_MARK[question.severity]}  ${question.packId}/${question.ruleId} · ${names.join(', ')} · ${kind}`,
+    `  ${SEVERITY_MARK[question.severity]}  ${question.packId}/${question.ruleId} · ${names.join(', ')} · ${kind}${outcome}`,
     `    ${question.question}`,
     `    Why: ${question.why}`,
   ]
@@ -64,6 +65,7 @@ export function reviewJson(review: Review): Record<string, unknown> {
       packId: question.packId,
       severity: question.severity,
       kind: question.kind ?? 'advisory',
+      ...(question.outcome === undefined ? {} : { outcome: question.outcome }),
       question: question.question,
       why: question.why,
       ...(question.suggestion === undefined ? {} : { suggestion: question.suggestion }),

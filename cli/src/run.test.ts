@@ -56,6 +56,14 @@ const AMBIGUOUS = {
   ],
 }
 
+/** The advisory drawing, with evidence on its one connection and a timeout that may be chosen. */
+function guessed(evidence: Record<string, unknown>, timeoutMs = 500) {
+  return {
+    ...ADVISORY,
+    edges: [{ id: 'e1', from: 'svc', to: 'db', props: { call: 'sync', timeoutMs }, evidence }],
+  }
+}
+
 describe('sruja on the command line', () => {
   let dir: string
   const file = (name: string, value: unknown) => writeFile(join(dir, name), JSON.stringify(value))
@@ -67,6 +75,10 @@ describe('sruja on the command line', () => {
     await file('advisory.json', ADVISORY)
     await file('numeric.json', NUMERIC)
     await file('ambiguous.json', AMBIGUOUS)
+    await file('guessed.json', guessed({ timeoutMs: { origin: 'generated', tool: 'outline import' } }))
+    await file('confirmed.json', guessed({ timeoutMs: { origin: 'generated', tool: 'outline import', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } }))
+    await file('confirmed-contradiction.json', guessed({ timeoutMs: { origin: 'generated', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } }, 0))
+    await file('inferred-nobody.json', guessed({ timeoutMs: { origin: 'inferred' } }))
     await file('changed.json', { ...ADVISORY, nodes: [...ADVISORY.nodes, { id: 'api', type: 'service', name: 'API', props: { instances: 2 } }] })
     await writeFile(join(dir, 'broken.json'), '{ not json')
     await writeFile(join(dir, 'huge.json'), Buffer.alloc(5 * 1024 * 1024 + 1))
@@ -100,6 +112,31 @@ describe('sruja on the command line', () => {
     expect(await runCli(['check', join(dir, 'ambiguous.json')], io)).toBe(0)
     expect(out.join('\n')).toContain('core/core-timeout-budget')
     expect(out.join('\n')).toContain('advisory')
+  })
+
+  it('blocks an otherwise valid generated value until it is confirmed', async () => {
+    const { io, out } = recorder()
+    expect(await runCli(['check', join(dir, 'guessed.json')], io)).toBe(1)
+    expect(out.join('\n')).toContain('core/core-unconfirmed-evidence')
+    expect(out.join('\n')).toContain('unverified')
+  })
+
+  it('passes a confirmed generated value', async () => {
+    const { io } = recorder()
+    expect(await runCli(['check', join(dir, 'confirmed.json')], io)).toBe(0)
+  })
+
+  it('still blocks a confirmed contradiction', async () => {
+    const { io, out } = recorder()
+    expect(await runCli(['check', join(dir, 'confirmed-contradiction.json')], io)).toBe(1)
+    expect(out.join('\n')).toContain('core/core-no-timeout')
+    expect(out.join('\n')).toContain('violated')
+  })
+
+  it('does not let missing author details turn an unverified result into a pass', async () => {
+    const { io, out } = recorder()
+    expect(await runCli(['check', join(dir, 'inferred-nobody.json')], io)).toBe(1)
+    expect(out.join('\n')).toContain('unverified')
   })
 
   it('still blocks on a finding dismissed in the drawing', async () => {

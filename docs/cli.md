@@ -53,6 +53,21 @@ ambiguous path gently when nothing in the drawing says whose requests reach a ca
 Dismissing a question in the drawing hides it from the review a person reads. It does not
 suppress the gate: a dismissed invariant still blocks, and `check` says so.
 
+## Evidence and unverified results
+
+A block or connection may record where each property value came from, under `evidence` by
+property key: an origin (`human`, `imported`, `inferred` or `generated`), the actor or tool,
+the time, a confidence for estimates, and confirmation kept separately from the origin.
+
+A value that was inferred or generated and not confirmed is asked about by
+`core-unconfirmed-evidence`. That finding is an invariant with outcome `unverified`, and
+`check` exits 1: a review that takes a guess for a decision can pass on something nobody
+chose. Confirming the value keeps its origin and ends the question. Changing the value drops
+its confirmation, since it was given for the old one. A confirmed contradiction still blocks,
+as `violated`.
+
+A legacy diagram with no evidence is read exactly as before.
+
 ## Revisions
 
 A file is known by `baseRevision`: `sha256:` and the lowercase hex of its exact bytes. This is
@@ -82,7 +97,8 @@ before the content reaches a review.
 
 ## Not in this slice
 
-- Evidence provenance and `unverified` findings (#195), beyond the invariant/advisory split.
+- The inspector's evidence display, confirmation workflow and outline-import origin (#195's
+  browser slice).
 - Cross-surface parity fixtures and per-invariant precision and recall (#197, #198).
-- Incremental evaluation (#196), concurrent-edit merging (#194) and the GitHub Actions check
-  (#177).
+- Incremental evaluation (#196), concurrent-edit merging (#194) and the saved-review and
+  CI-comparison flows (#173, #177).

@@ -10,7 +10,7 @@ import type { DiagramLevel } from './levels.ts'
 import { coreRef, defaultProps, idPrefix, nextId, targetOf, uniqueName } from './defaults.ts'
 import type { PaletteEntry } from '../packs/types.ts'
 import { cleanAbout } from './about.ts'
-import type { BlockAbout, Comment, LineStyle, Model, ModelEdge, ModelNode, PackRef, Props, StandInRef } from './types.ts'
+import type { BlockAbout, Comment, Evidence, EvidenceRecord, LineStyle, Model, ModelEdge, ModelNode, PackRef, Props, StandInRef } from './types.ts'
 
 export type Point = { x: number; y: number }
 
@@ -101,7 +101,12 @@ export function updateBlock(model: Model, id: string, patch: BlockPatch): Model 
 function patched(node: ModelNode, patch: BlockPatch): ModelNode {
   const next = { ...node }
   if (patch.name !== undefined) next.name = patch.name
-  if (patch.props || patch.removeProps) next.props = without({ ...node.props, ...patch.props }, patch.removeProps ?? [])
+  if (patch.props || patch.removeProps) {
+    next.props = without({ ...node.props, ...patch.props }, patch.removeProps ?? [])
+    const evidence = withoutConfirmation(node.evidence, [...Object.keys(patch.props ?? {}), ...(patch.removeProps ?? [])])
+    if (evidence === undefined) delete next.evidence
+    else next.evidence = evidence
+  }
   if (patch.notes === '') delete next.notes
   else if (patch.notes !== undefined) next.notes = patch.notes
   // Unlocked is the usual state, so it is left out of the file rather than written as false.
@@ -130,11 +135,16 @@ export function updateBlocks(model: Model, ids: readonly string[], patch: BlockP
 /** Merges new properties into each connection named, and takes away the ones in `removeProps`. */
 export function updateConnections(model: Model, ids: readonly string[], props: Props, removeProps: readonly string[] = []): Model {
   const chosen = new Set(ids)
+  const changed = [...Object.keys(props), ...removeProps]
   return {
     ...model,
     edges: model.edges.map((edge) => {
       if (!chosen.has(edge.id)) return edge
-      return { ...edge, props: propertiesOf(edge.props, props, removeProps) }
+      const next: ModelEdge = { ...edge, props: propertiesOf(edge.props, props, removeProps) }
+      const evidence = withoutConfirmation(edge.evidence, changed)
+      if (evidence === undefined) delete next.evidence
+      else next.evidence = evidence
+      return next
     }),
   }
 }
@@ -146,6 +156,40 @@ export function updateConnection(model: Model, id: string, props: Props, removeP
 
 function without(props: Props, keys: readonly string[]): Props {
   return Object.fromEntries(Object.entries(props).filter(([key]) => !keys.includes(key)))
+}
+
+/**
+ * Evidence after a value changed: the entries for the changed keys lose their confirmation, since
+ * it was given for the old value, and keep their origin. Returns undefined when nothing is left.
+ */
+function withoutConfirmation(evidence: EvidenceRecord | undefined, changed: readonly string[]): EvidenceRecord | undefined {
+  if (evidence === undefined) return undefined
+  const next = Object.fromEntries(
+    Object.entries(evidence).map(([key, entry]) => {
+      if (!changed.includes(key) || entry.confirmedBy === undefined) return [key, entry]
+      const { confirmedBy: _by, confirmedAt: _at, ...rest } = entry
+      return [key, rest]
+    }),
+  )
+  return Object.keys(next).length === 0 ? undefined : next
+}
+
+/**
+ * Confirms the value of one property without changing its origin, so an inferred value stays
+ * inferred and is known to have been checked. Returns the model as it was when there is no such
+ * evidence to confirm.
+ */
+export function confirmEvidence(model: Model, targetId: string, key: string, by: string, at: string): Model {
+  const confirm = (entry: Evidence): Evidence => ({ ...entry, confirmedBy: by, confirmedAt: at })
+  const nodes = model.nodes.map((node) => {
+    const entry = node.evidence?.[key]
+    return node.id === targetId && entry !== undefined ? { ...node, evidence: { ...node.evidence, [key]: confirm(entry) } } : node
+  })
+  const edges = model.edges.map((edge) => {
+    const entry = edge.evidence?.[key]
+    return edge.id === targetId && entry !== undefined ? { ...edge, evidence: { ...edge.evidence, [key]: confirm(entry) } } : edge
+  })
+  return { ...model, nodes, edges }
 }
 
 /**

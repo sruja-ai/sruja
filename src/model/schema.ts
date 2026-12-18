@@ -316,6 +316,7 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
               runbook: { type: 'string', minLength: 1, description: 'Link to an operational runbook.' },
             },
           },
+          evidence: { $ref: '#/$defs/evidence' },
         },
         allOf: palette.map((entry) => ({
           if: { required: ['type'], properties: { type: { const: entry.type } } },
@@ -333,6 +334,25 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
           props: { $ref: '#/$defs/props-connection' },
           line: { type: 'string', enum: LINE_STYLES.map((style) => style.value), description: 'How the connection is drawn. One left out is "smooth".' },
           label: { type: 'string', description: 'A few words shown on the connection, such as what it carries. With none, what the connection does and how it is carried are shown instead.' },
+          evidence: { $ref: '#/$defs/evidence' },
+        },
+      },
+      evidence: {
+        type: 'object',
+        description: 'Where each property value came from, by property key, and whether a person confirmed it. Left out when nothing is recorded.',
+        additionalProperties: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['origin'],
+          properties: {
+            origin: { type: 'string', enum: ['human', 'imported', 'inferred', 'generated'], description: 'Who or what supplied the value.' },
+            actor: { type: 'string', description: 'The person or agent that supplied it.' },
+            tool: { type: 'string', description: 'The tool that generated it, such as an importer.' },
+            at: { type: 'string', description: 'ISO time when it was supplied.' },
+            confidence: { type: 'number', minimum: 0, maximum: 1, description: 'How sure an estimate is, from 0 to 1.' },
+            confirmedBy: { type: 'string', description: 'Who confirmed the value. A changed value loses its confirmation.' },
+            confirmedAt: { type: 'string', description: 'ISO time when it was confirmed.' },
+          },
         },
       },
       position: {
