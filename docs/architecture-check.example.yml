@@ -43,12 +43,14 @@ jobs:
                 continue
                 ;;
             esac
-            # A rename names two paths; the second is where the file now lives, and is the head to read.
+            # A rename names two paths, old then new; $FILE holds the old one here. The comparison runs
+            # old (what the base branch has) against new (what this branch carries).
+            OLD="$FILE"
             if case "$STATUS" in R*|C*) true ;; *) false ;; esac; then
               IFS= read -r -d '' FILE
             fi
             # A file the base branch does not have is new: there is nothing to compare it against yet.
-            if ! git show "$BASE:$FILE" > /tmp/base-diagram.json 2>/dev/null; then
+            if ! git show "$BASE:$OLD" > /tmp/base-diagram.json 2>/dev/null; then
               echo "- \`$FILE\` is not on the base branch; nothing to compare it against yet." >> architecture-summary.md
               continue
             fi

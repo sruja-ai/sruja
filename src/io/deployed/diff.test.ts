@@ -379,3 +379,51 @@ services:
     expect(again.renameOptions.filter((option) => option.current.id === 'a1')).toHaveLength(1)
   })
 })
+
+describe('the promotion of an ambiguity left with one block (residual, verified trace)', () => {
+  it('a claimed block leaves the ambiguous row, is claimed as its promotion, and the name is not also an added node', () => {
+    const current = model([
+      { ...node('a1', 'service'), name: 'Orders worker' },
+      { ...node('a2', 'service'), name: 'Orders worker helper' },
+    ])
+    const snapshot = readCompose(`
+services:
+  orders:
+    image: node:22
+  helper:
+    image: node:22
+`)
+    if (!snapshot.ok) throw new Error(snapshot.error)
+
+    const diff = diffDeployed(current, snapshot.model, [core], undefined, 'compose:staging')
+
+    // helper answers itself with a2 alone; orders, left with a1, is a rename of it — and not an added block.
+    expect(diff.renameOptions.map((option) => [option.current.id, option.deployed.name]).sort()).toEqual([
+      ['a1', 'orders'],
+      ['a2', 'helper'],
+    ])
+    expect(diff.ambiguous).toEqual([])
+    expect(diff.addedNodes).toEqual([])
+  })
+
+  it('confirming a conflict onto a block that already has a rename leaves the row asking, without inventing a rename', () => {
+    const a1 = node('a1', 'service')
+    const a2 = node('a2', 'service')
+    const diff: DeployedDiff = {
+      matched: [],
+      addedNodes: [],
+      missingNodes: [],
+      addedEdges: [],
+      missingEdges: [],
+      renameOptions: [{ current: a1, deployed: model([{ ...node('x', 'service'), name: 'orders' }]).nodes[0]! }],
+      ambiguous: [{ deployed: model([{ ...node('y', 'service'), name: 'helper' }]).nodes[0]!, options: [a1, a2] }],
+      ignored: [],
+    }
+
+    const chosen = confirmAmbiguous(diff, 'helper', 'a1')
+
+    // a1 is spoken for, so the row keeps asking — with a1 off its list — and no rename of a2 is invented.
+    expect(chosen.renameOptions).toHaveLength(1)
+    expect(chosen.ambiguous.map((entry) => entry.options.map((option) => option.id))).toEqual([['a2']])
+  })
+})

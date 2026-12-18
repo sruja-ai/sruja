@@ -166,8 +166,11 @@ export function diffDeployed(current: Model, deployed: Model, packs: readonly Pa
 }
 
 /** Takes a claimed block off every list still offering it: the open candidates, and any ambiguous
-    row that named it. A row left with one block reads as the rename it has become (residual from the
-    whole-PR review: the ambiguous rows kept offering a block another name had already claimed). */
+    row that named it. A row left with one block reads as the rename it has become — and that block is
+    claimed here too, so a later name cannot pair with it. A row left with nothing means the deployed
+    name is no longer represented anywhere, and goes back to being an unmatched block (both faults
+    caught by the review of the pull request: the promoted rename stayed an added node as well, and
+    its block stayed open for the next name to claim). */
 function claimCandidate(
   claimed: ModelNode,
   addedNodes: ModelNode[],
@@ -181,9 +184,12 @@ function claimCandidate(
     const left = entry.options.filter((option) => option.id !== claimed.id)
     if (left.length === entry.options.length) continue
     ambiguous.splice(ambiguous.indexOf(entry), 1)
-    addedNodes.push(entry.deployed)
-    if (left.length === 1) renameOptions.push({ current: left[0]!, deployed: entry.deployed })
-    else if (left.length > 1) ambiguous.push({ deployed: entry.deployed, options: left })
+    if (left.length === 0) addedNodes.push(entry.deployed)
+    else if (left.length === 1) {
+      renameOptions.push({ current: left[0]!, deployed: entry.deployed })
+      const claimedAt = openCandidates.indexOf(left[0]!)
+      if (claimedAt >= 0) openCandidates.splice(claimedAt, 1)
+    } else ambiguous.push({ deployed: entry.deployed, options: left })
   }
 }
 
@@ -337,13 +343,15 @@ export function confirmAmbiguous(diff: DeployedDiff, deployedName: string, curre
   if (!pair) return diff
   const current = pair.options.find((option) => option.id === currentId)
   if (!current) return diff
-  // A block that is already the answer to another name is not asked about this one: one block, one answer.
+  // A block that is already the answer to another name cannot be the answer here too. The row keeps
+  // asking — with that block off its list — rather than recording a rename of some other block the
+  // person did not choose (residual from the review of the pull request).
   if (diff.renameOptions.some((option) => option.current.id === currentId)) {
-    return {
-      ...diff,
-      ambiguous: diff.ambiguous.filter((one) => one.deployed.name !== deployedName),
-      renameOptions: [...diff.renameOptions, { current: pair.options.find((option) => option.id !== currentId) ?? current, deployed: pair.deployed }],
-    }
+    const left = pair.options.filter((option) => option.id !== currentId)
+    const ambiguous = left.length > 0
+      ? [...diff.ambiguous.filter((one) => one.deployed.name !== deployedName), { deployed: pair.deployed, options: left }]
+      : diff.ambiguous.filter((one) => one.deployed.name !== deployedName)
+    return { ...diff, ambiguous }
   }
   return {
     ...diff,
