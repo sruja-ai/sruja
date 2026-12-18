@@ -16,8 +16,18 @@ const BLOCK_LEVEL = ['name', 'type', 'notes', 'parent', 'layer', 'locked', 'open
 /** The same for a connection. */
 const CONNECTION_LEVEL = ['from', 'to', 'line', 'label'] as const
 
+/** Whether two read values are the same, whatever order an object's keys were written in. */
 function same(a: unknown, b: unknown): boolean {
-  return JSON.stringify(a) === JSON.stringify(b)
+  if (a === b) return true
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
+    return a.every((one, at) => same(one, b[at]))
+  }
+  if (isRecord(a) && isRecord(b)) {
+    const keys = Object.keys(a)
+    return keys.length === Object.keys(b).length && keys.every((key) => key in b && same(a[key], b[key]))
+  }
+  return false
 }
 
 /**
@@ -58,11 +68,18 @@ function markedElement(base: ModelNode | ModelEdge | undefined, proposed: Record
 export function markProposalEvidence(base: Model, proposal: Record<string, unknown>): Record<string, unknown> {
   const baseNodes = new Map(base.nodes.map((node) => [node.id, node]))
   const baseEdges = new Map(base.edges.map((edge) => [edge.id, edge]))
-  const nodes = Array.isArray(proposal.nodes) ? proposal.nodes : []
-  const edges = Array.isArray(proposal.edges) ? proposal.edges : []
-  return {
-    ...proposal,
-    nodes: nodes.map((one) => (isRecord(one) ? markedElement(baseNodes.get(String(one.id)), one, BLOCK_LEVEL) : one)),
-    edges: edges.map((one) => (isRecord(one) ? markedElement(baseEdges.get(String(one.id)), one, CONNECTION_LEVEL) : one)),
-  }
+  // A malformed list is left as it is, for the schema to refuse in its own words, rather than
+  // quietly read as an empty one.
+  const marked = (list: unknown, baseById: Map<string, ModelNode | ModelEdge>, level: readonly string[]): unknown =>
+    Array.isArray(list)
+      ? list.map((one) => {
+          if (!isRecord(one)) return one
+          const id = typeof one.id === 'string' ? one.id : undefined
+          return markedElement(id === undefined ? undefined : baseById.get(id), one, level)
+        })
+      : list
+  const out = { ...proposal }
+  if ('nodes' in proposal) out.nodes = marked(proposal.nodes, baseNodes, BLOCK_LEVEL)
+  if ('edges' in proposal) out.edges = marked(proposal.edges, baseEdges, CONNECTION_LEVEL)
+  return out
 }

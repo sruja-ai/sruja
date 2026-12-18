@@ -66,4 +66,30 @@ describe('a value an agent left as the file has it', () => {
 
     expect(evidenceOf(one)).toEqual({ instances: { origin: 'inferred', tool: 'outline import' }, '': GENERATED })
   })
+
+  it('is judged the same whatever order an object’s keys came in', () => {
+    const withAbout = { ...base, nodes: [{ ...base.nodes[0]!, about: { owner: 'Ada', docs: 'https://example.test' } }] }
+    const reordered = markProposalEvidence(withAbout, {
+      nodes: [{ ...withAbout.nodes[0]!, about: { docs: 'https://example.test', owner: 'Ada' }, evidence: undefined }],
+      edges: [],
+    })
+
+    expect(evidenceOf(reordered)).toEqual(withAbout.nodes[0]?.evidence)
+  })
+})
+
+describe('a proposal that does not hold together', () => {
+  it('is left as it is, for the schema to refuse in its own words', () => {
+    const one = markProposalEvidence(base, { nodes: 'bad', edges: 'bad' })
+
+    expect(one.nodes).toBe('bad')
+    expect(one.edges).toBe('bad')
+  })
+
+  it('keeps fields it was not given absent', () => {
+    const one = markProposalEvidence(base, { version: 1 })
+
+    expect('nodes' in one).toBe(false)
+    expect('edges' in one).toBe(false)
+  })
 })
