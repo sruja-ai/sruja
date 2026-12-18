@@ -1,0 +1,918 @@
+/*
+ * The system overview: the whole page below the top bar while it is asked for, in place of the
+ * drawing. Its layout tokens are the interface's; the drawing of the context inside it is measured
+ * in its own numbers, as the canvas is.
+ */
+
+/* The page: a head that says what the system is for, a row of tabs, and the part asked for. */
+.ovpage {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  background: var(--panel);
+  outline: none;
+}
+
+.ovpage__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-16) var(--space-32) var(--space-48);
+  max-width: 1240px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.ovpage__head {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--space-24);
+  margin-bottom: var(--space-12);
+}
+
+.ovpage__head-main {
+  min-width: 0;
+  max-width: 72ch;
+}
+
+.ovpage__name {
+  margin: 0 0 var(--space-6);
+  font-size: var(--text-3xl);
+  font-weight: var(--weight-bold);
+  color: var(--ink-900);
+  line-height: var(--leading-tight);
+}
+
+.ovpage__purpose {
+  margin: 0;
+  font-size: var(--text-xl);
+  line-height: var(--leading-body);
+  color: var(--ink-700);
+}
+
+.ovpage__purpose--unknown {
+  color: var(--ink-500);
+}
+
+.ovpage__improve {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  border: none;
+  background: none;
+  padding: var(--space-4) var(--space-6);
+  margin: var(--space-8) 0 0;
+  border-radius: var(--radius-xs);
+  color: var(--ink-500);
+  font-size: var(--text-s);
+  min-height: var(--control-m);
+}
+
+.ovpage__improve:hover {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.ovpage__switch {
+  flex: none;
+}
+
+/* The tabs, and the panel under them. */
+.ovpage__tabs {
+  display: flex;
+  gap: var(--space-2);
+  border-bottom: 1px solid var(--line-strong);
+  margin-bottom: var(--space-16);
+  overflow-x: auto;
+}
+
+.ovpage__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  border: none;
+  background: none;
+  padding: var(--space-10) var(--space-14);
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--ink-500);
+  font-size: var(--text-m);
+  font-weight: var(--weight-medium);
+  min-height: var(--control-l);
+  white-space: nowrap;
+}
+
+.ovpage__tab:hover {
+  color: var(--ink-900);
+}
+
+.ovpage__tab[aria-selected='true'] {
+  color: var(--accent-strong);
+  border-bottom-color: var(--accent);
+}
+
+.ovpage__tab-count {
+  padding: 0 var(--space-6);
+  border-radius: var(--radius-pill);
+  background: var(--panel-quiet);
+  color: var(--ink-700);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.ovpage__tab[aria-selected='true'] .ovpage__tab-count {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.ovpage__panel {
+  min-width: 0;
+}
+
+/* The first screen: the context and the key journeys stand side by side where the page is wide
+   enough, so both answers are in sight without a scroll; a narrow page stacks them. */
+.overview.overview--home {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
+  grid-template-areas: 'context journeys' 'inside journeys';
+  align-items: start;
+  gap: var(--space-24);
+}
+
+.overview--home .overview__context {
+  grid-area: context;
+}
+
+.overview--home .overview__keyjourneys {
+  grid-area: journeys;
+  position: sticky;
+  top: 0;
+}
+
+.overview--home .overview__section[aria-labelledby='overview-inside-heading'] {
+  grid-area: inside;
+}
+
+@media (width < 1180px) {
+  .overview.overview--home {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: none;
+  }
+
+  .overview--home .overview__context,
+  .overview--home .overview__keyjourneys,
+  .overview--home .overview__section[aria-labelledby='overview-inside-heading'] {
+    grid-area: auto;
+  }
+}
+
+/* The tabs stay visible on a narrow page: the row wraps instead of sliding out of sight. */
+@media (width < 720px) {
+  .ovpage__tabs {
+    flex-wrap: wrap;
+  }
+
+  .ovpage__scroll {
+    padding: var(--space-16) var(--space-16) var(--space-48);
+  }
+
+  .ovpage__head {
+    margin-bottom: var(--space-16);
+  }
+}
+
+/* The ask that unfolds what the first glance held back. */
+.overview__unfold {
+  margin-top: var(--space-8);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-s);
+  background: var(--panel);
+  padding: var(--space-8) var(--space-12);
+  color: var(--accent-strong);
+  font-size: var(--text-m);
+  min-height: var(--control-l);
+}
+
+.overview__unfold:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* The context's own line under its heading: where the reading came from. */
+.overview__context-from {
+  color: var(--ink-500);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+  margin-inline-start: var(--space-10);
+}
+
+.overview__subheading {
+  margin: 0 0 var(--space-12);
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  font-size: var(--text-l);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-900);
+}
+
+/* The key journeys of the first tab, as cards. */
+.overview__cards {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: var(--space-12);
+}
+
+.overview__card {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: var(--space-6);
+  width: 100%;
+  min-height: var(--control-l);
+  padding: var(--space-14) var(--space-16);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-m);
+  background: var(--panel);
+  color: var(--ink-900);
+  text-align: start;
+}
+
+.overview__card:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.overview__card-name {
+  font-size: var(--text-m);
+  font-weight: var(--weight-semibold);
+}
+
+.overview__card-said,
+.overview__card-arc {
+  color: var(--ink-500);
+  font-size: var(--text-s);
+  line-height: var(--leading-body);
+}
+
+.overview__card-arc {
+  color: var(--ink-700);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.overview__card-badge {
+  padding: var(--space-2) var(--space-8);
+  border-radius: var(--radius-pill);
+  background: var(--info-soft);
+  color: var(--info);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.overview__card-go {
+  color: var(--accent-strong);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+/* Inside the system: the ways into the diagrams beneath the context. */
+.overview__inside {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-10);
+}
+
+.overview__inside-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-10) var(--space-14);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-s);
+  background: var(--panel);
+  color: var(--ink-900);
+  font-size: var(--text-m);
+  min-height: var(--control-l);
+  text-align: start;
+}
+
+.overview__inside-link:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.overview__inside-name {
+  color: var(--ink-500);
+  font-size: var(--text-s);
+}
+
+/* The quiet words beside a name: the diagram it is recorded in. */
+.overview__participant-how {
+  color: var(--ink-500);
+  font-size: var(--text-xs);
+}
+
+/* A participant of the context map is itself the way in. */
+.overview-map__group {
+  cursor: pointer;
+}
+
+.overview-map__group:focus {
+  outline: none;
+}
+
+.overview-map__group:focus-visible .overview-map__box {
+  stroke: var(--accent);
+  stroke-width: 2px;
+}
+
+.overview-map__label {
+  pointer-events: none;
+}
+
+/* The invisible wide ask over a join: pointing at it, or focusing it, says its words. */
+.overview-map__hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 16px;
+  cursor: pointer;
+  pointer-events: stroke;
+}
+
+.overview-map__hit:focus {
+  outline: none;
+}
+
+.overview-map__hit:focus-visible + .overview-map__join,
+.overview-map__hit:hover ~ .overview-map__join {
+  stroke: var(--accent);
+}
+
+.overview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-20);
+  min-width: 0;
+}
+
+.overview__line,
+.overview__note {
+  margin: 0;
+  color: var(--ink-500);
+  font-size: var(--text-s);
+  line-height: var(--leading-body);
+}
+
+.overview__empty {
+  margin: 0;
+  max-width: 46ch;
+  color: var(--ink-500);
+  font-size: var(--text-m);
+  line-height: var(--leading-body);
+}
+
+.overview__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+.overview__heading {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-12);
+  flex-wrap: wrap;
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-900);
+}
+
+/* The fold that opens a part of the overview: the heading row is the whole control. */
+.overview__disclose {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  border: none;
+  background: none;
+  padding: var(--space-4) var(--space-6);
+  margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-6));
+  border-radius: var(--radius-xs);
+  color: var(--ink-900);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-semibold);
+  text-align: start;
+  min-height: var(--control-l);
+}
+
+.overview__disclose:hover {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.overview__section-said {
+  color: var(--ink-500);
+  font-size: var(--text-s);
+  font-weight: var(--weight-regular);
+}
+
+.overview__subheading {
+  margin: 0 0 var(--space-8);
+  font-size: var(--text-m);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-700);
+}
+
+/* What the system is for: the purpose in the words written for it, and the journeys beneath. */
+.overview__purpose {
+  margin: 0;
+  max-width: 70ch;
+  font-size: var(--text-l);
+  line-height: var(--leading-body);
+  color: var(--ink-900);
+}
+
+.overview__editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-12);
+}
+
+.overview__chosen {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.overview__chosen-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  min-height: var(--control-m);
+}
+
+.overview__chosen-name {
+  color: var(--ink-900);
+  font-size: var(--text-m);
+}
+
+.overview__chosen-tools {
+  display: inline-flex;
+  gap: var(--space-4);
+}
+
+.overview__choose {
+  border: none;
+  background: none;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-xs);
+  color: var(--accent-strong);
+  font-size: var(--text-s);
+  text-decoration: underline;
+  min-height: var(--control-m);
+}
+
+.overview__choose:hover {
+  background: var(--accent-soft);
+}
+
+/* The journeys: each recorded scenario a way in; each traced path opening its hops. */
+.overview__journeys {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.overview__journey {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.overview__journey-order {
+  color: var(--ink-500);
+  font-size: var(--text-xs);
+}
+
+.overview__journey-open {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: var(--space-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-s);
+  background: var(--panel);
+  padding: var(--space-10) var(--space-12);
+  color: var(--ink-900);
+  text-align: start;
+  min-height: var(--control-l);
+}
+
+.overview__journey-open:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.overview__journey-name {
+  font-size: var(--text-m);
+  font-weight: var(--weight-medium);
+}
+
+.overview__journey-said,
+.overview__journey-arc {
+  color: var(--ink-500);
+  font-size: var(--text-xs);
+  line-height: var(--leading-body);
+}
+
+.overview__journey-outcome {
+  color: var(--ink-700);
+}
+
+.overview__hops {
+  margin: 0;
+  padding: 0 0 0 var(--space-20);
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.overview__hop {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-12);
+}
+
+.overview__hop-said {
+  color: var(--ink-700);
+  font-size: var(--text-s);
+}
+
+.overview__hop-label {
+  color: var(--ink-500);
+}
+
+.overview__hop-open {
+  border: none;
+  background: none;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-xs);
+  color: var(--accent-strong);
+  font-size: var(--text-s);
+  text-decoration: underline;
+  min-height: var(--control-m);
+}
+
+.overview__hop-open:hover {
+  background: var(--accent-soft);
+}
+
+/* Ownership and the waiting questions: what an operational reader asks first. */
+.overview__ownership,
+.overview__questions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.overview__fold-line {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-xs);
+  background: var(--panel);
+  padding: var(--space-4) var(--space-12);
+  color: var(--ink-700);
+  font-size: var(--text-m);
+  text-align: start;
+  min-height: var(--control-m);
+}
+
+.overview__fold-line:hover {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+.overview__ownership-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+
+.overview__owned {
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.overview__owned-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-12);
+  flex-wrap: wrap;
+}
+
+.overview__owned-links {
+  display: inline-flex;
+  gap: var(--space-8);
+}
+
+.overview__question-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+
+.overview__question {
+  display: flex;
+  align-items: start;
+  gap: var(--space-10);
+}
+
+.overview__severity {
+  flex: none;
+  padding: var(--space-2) var(--space-8);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.overview__severity.is-high {
+  background: var(--high-soft);
+  color: var(--high);
+}
+
+.overview__severity.is-warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.overview__severity.is-info {
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.overview__question-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.overview__question-ask {
+  color: var(--ink-900);
+  font-size: var(--text-m);
+  font-weight: var(--weight-medium);
+}
+
+.overview__question-why,
+.overview__question-targets {
+  color: var(--ink-500);
+  font-size: var(--text-s);
+  line-height: var(--leading-body);
+}
+
+/* The context drawing, and the three buttons that size it. */
+.overview-map {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.overview-map__scroll {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--panel-quiet);
+  overflow: auto;
+  max-height: min(62vh, 540px);
+  max-width: 100%;
+}
+
+.overview-map__svg {
+  display: block;
+}
+
+.overview-map__join {
+  fill: none;
+  stroke: var(--link-strong);
+  stroke-width: var(--link-width);
+}
+
+.overview-map__arrow {
+  fill: var(--link-arrow);
+}
+
+.overview-map__words {
+  fill: var(--ink-700);
+  font-size: var(--text-s);
+}
+
+.overview-map__chip {
+  fill: var(--panel);
+  stroke: var(--line);
+}
+
+.overview-map__box {
+  fill: var(--panel);
+  stroke: var(--line-strong);
+}
+
+.overview-map__box.is-system {
+  stroke: var(--accent);
+  stroke-width: 2px;
+}
+
+.overview-map__box.is-indirect {
+  stroke-dasharray: var(--link-dash);
+}
+
+.overview-map__box.is-alone {
+  fill: var(--panel-quiet);
+}
+
+.overview-map__name {
+  fill: var(--ink-900);
+  font-size: var(--text-m);
+  font-weight: var(--weight-medium);
+}
+
+.overview-map__role {
+  fill: var(--ink-500);
+  font-size: var(--text-s);
+}
+
+.overview-map__tools {
+  display: flex;
+  gap: var(--space-8);
+}
+
+/* The diagrams of the system, from the top down to the parts. */
+.overview__diagrams {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.overview__diagram {
+  border-top: 1px solid var(--line);
+}
+
+.overview__diagram:first-child {
+  border-top: none;
+}
+
+.overview__diagram-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-height: var(--control-l);
+  padding-block: var(--space-4);
+}
+
+.overview__diagram-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  border: none;
+  background: none;
+  padding: var(--space-4) var(--space-6);
+  border-radius: var(--radius-xs);
+  color: var(--ink-900);
+  font-size: var(--text-l);
+  font-weight: var(--weight-medium);
+  text-align: start;
+  min-height: var(--control-m);
+}
+
+.overview__diagram-name:hover {
+  background: var(--accent-soft);
+}
+
+.overview__diagram-name[aria-current] {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.overview__level,
+.overview__here {
+  color: var(--ink-500);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+}
+
+.overview__counts {
+  color: var(--ink-500);
+  font-size: var(--text-s);
+}
+
+.overview__fold {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-m);
+  height: var(--control-m);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-xs);
+  background: var(--panel);
+  color: var(--ink-700);
+}
+
+.overview__fold:hover {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+.overview__blocks {
+  margin: 0 0 var(--space-8);
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.overview__block {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  border: none;
+  background: none;
+  padding: var(--space-4) var(--space-6);
+  border-radius: var(--radius-xs);
+  color: var(--ink-700);
+  font-size: var(--text-m);
+  text-align: start;
+  min-height: var(--control-m);
+}
+
+.overview__block:hover {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.overview__block-type,
+.overview__block-opens {
+  color: var(--ink-500);
+  font-size: var(--text-xs);
+}
+
+/* The switch between the drawing and the overview: two named sides, the one on show marked. */
+.topbar__switch {
+  display: inline-flex;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+}
+
+.topbar__switch-side {
+  border: none;
+  background: none;
+  padding: var(--space-4) var(--space-12);
+  color: var(--ink-500);
+  font-size: var(--text-s);
+  font-weight: var(--weight-medium);
+  min-height: var(--control-m);
+  display: inline-flex;
+  align-items: center;
+}
+
+.topbar__switch-side:hover {
+  color: var(--ink-900);
+}
+
+.topbar__switch-side[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}

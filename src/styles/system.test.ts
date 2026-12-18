@@ -53,6 +53,7 @@ function declarations(css: string, sheet: string): Rule[] {
  */
 const BY_HAND: readonly (readonly [selector: string, what: string, length: string, reason: string])[] = [
   ['.visually-hidden', 'margin', '-1px', 'the usual way of keeping a thing for a screen reader alone'],
+  ['.ovpage__tab', 'margin-bottom', '-1px', "the tab's own underline lies over the row's line, one pixel into it, so the two read as one"],
   ['.app:has(.selection-bar) .toasts', 'bottom', '2px', 'the border of the bar for a selection, which the messages stand above'],
   ['.layer-bands', 'z-index', '-1000', 'behind all that React Flow draws, which it numbers from a thousand'],
   ['.switch__knob', 'background', '#fff', 'a physical knob stays light on the off track and on the accent track, in every theme'],

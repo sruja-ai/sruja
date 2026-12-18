@@ -1,4 +1,4 @@
-import { ArrowUp, ChevronDown, Eye, Link2, PanelRightClose, PanelRightOpen, Pencil, Play, Redo2, Share2, Undo2, Upload } from 'lucide-react'
+import { ArrowUp, ChevronDown, Eye, Link2, PanelRightClose, PanelRightOpen, Pencil, Play, Redo2, Share2, Telescope, Undo2, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useDiagram } from '../state/store.ts'
 import { stepBackAny, stepForwardAny } from '../state/structural.ts'
@@ -33,6 +33,7 @@ export function Toolbar() {
   const playable = useDiagram((state) => playableOf(state.model).length)
   const panelOpen = useUi((state) => state.panelOpen)
   const viewOnly = useUi((state) => state.viewOnly)
+  const overviewOpen = useUi((state) => state.overview)
   const phone = usePhoneWindow()
   const openId = useDiagrams((state) => state.id)
   const publishOffer = usePublishOffer(openId)
@@ -72,6 +73,23 @@ export function Toolbar() {
           <IconButton label="Present a scenario" shortcut="Ctrl/Cmd+Enter" onClick={() => present()}>
             <Play size={16} />
           </IconButton>
+        )}
+        {/* The switch between the drawing and the overview, named on both sides where there is room
+            to name them — the overview is not a side a reader should have to discover by an icon
+            alone. On a phone the bar keeps its width, and the icon carries the same switch. */}
+        {phone ? (
+          <IconButton id="topbar-overview" label={overviewOpen ? 'Back to the diagram' : 'System overview'} pressed={overviewOpen} onClick={() => useUi.getState().setOverview(!overviewOpen)}>
+            <Telescope size={16} />
+          </IconButton>
+        ) : (
+          <div className="topbar__switch" role="group" aria-label="The drawing, or the overview">
+            <button type="button" id="topbar-diagram" className="topbar__switch-side" aria-pressed={!overviewOpen} onClick={() => useUi.getState().setOverview(false)}>
+              Diagram
+            </button>
+            <button type="button" id="topbar-overview" className="topbar__switch-side" aria-pressed={overviewOpen} onClick={() => useUi.getState().setOverview(true)}>
+              Overview
+            </button>
+          </div>
         )}
         {/* The review panel has a button of its own, as the blocks panel has on the canvas. In a window too narrow for
             both beside the canvas it starts put away, and the questions are what the app is for. */}

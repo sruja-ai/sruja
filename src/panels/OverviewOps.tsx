@@ -1,0 +1,144 @@
+import { useMemo, useState } from 'react'
+import { packRegistry } from '../packs/appRegistry.ts'
+import { severityLabel } from '../rules/severity.ts'
+import { dossierOf } from '../io/dossier.ts'
+import type { Dossier } from '../io/dossier.ts'
+import type { SystemReview } from '../io/systemReview.ts'
+import type { StoredDiagram } from '../io/storage.ts'
+import { useDiagrams } from '../state/diagrams.ts'
+import { usePacksReady } from '../state/packsReady.ts'
+import { useUi } from '../state/ui.ts'
+import { freshnessWordsOf, ownershipWordsOf, questionRowsOf } from './overviewOps.ts'
+import type { QuestionRow } from './overviewOps.ts'
+
+/*
+ * What an operational reader needs from the overview: who owns each part and where to verify it,
+ * which questions are waiting, why each one matters, and where to read the review it came from.
+ * It reads what the dossier and the review already count — the same numbers, the same semantics —
+ * and says plainly when nothing is recorded. No count here is a word about production.
+ */
+
+/** The Ownership tab: who owns each part, inherited values said as such, the safe links, and how
+    fresh the reading of the system is. Reads the dossier, the way the dossier sheet reads it. */
+export function OverviewOwnership({ members, focusId }: { members: readonly StoredDiagram[]; focusId: string }) {
+  const packsReady = usePacksReady()
+  const dossier = useMemo(() => {
+    void packsReady
+    return dossierOf(members, focusId, (one) => packRegistry.activeFor(one.packs).packs, focusId)
+  }, [members, focusId, packsReady])
+  return <Ownership dossier={dossier} />
+}
+
+/** The Review tab: the questions the review waits on, worst first, each precise to its diagram and
+    target. Counts exactly what the review counts, and no more. */
+export function OverviewReview({ members, review }: { members: readonly StoredDiagram[]; review: SystemReview }) {
+  const rows = useMemo(() => questionRowsOf(review.diagrams, members), [review, members])
+  return <Questions rows={rows} total={review.total} members={members} />
+}
+
+/** Ownership across the system: who is named, who is not, and the links each part keeps. */
+function Ownership({ dossier }: { dossier: Dossier }) {
+  const [shown, setShown] = useState(false)
+  const { owned, unowned } = ownershipWordsOf(dossier)
+  const fresh = freshnessWordsOf(dossier)
+
+  return (
+    <div className="overview__ownership">
+      <p className="overview__note">
+        {owned} of {owned + unowned} part{owned + unowned === 1 ? '' : 's'} name an owner.{' '}
+        {unowned > 0 ? `${unowned} have no owner recorded — that is missing metadata, not a gap in production.` : 'Freshness of the reading is said below.'}
+        {fresh !== null && ` The reading is fresh as of: ${fresh.said}.`}
+      </p>
+      <button type="button" className="overview__fold-line" aria-expanded={shown} onClick={() => setShown((at) => !at)}>
+        {shown ? 'Put the owners away' : 'Show the owners, diagram by diagram'}
+      </button>
+      {shown && (
+        <ul className="overview__ownership-list">
+          {dossier.diagrams.map((diagram) => (
+            <li key={diagram.id}>
+              <span className="overview__chosen-name">{diagram.name}</span>
+              <ul className="overview__owned">
+                {diagram.blocks.map((block) => (
+                  <li key={block.id} className="overview__owned-row">
+                    <span className="overview__hop-said">
+                      {block.name}
+                      {block.owner !== undefined ? (
+                        <>
+                          {' '}
+                          · {block.owner}
+                          {block.ownerFrom !== undefined && <span className="overview__participant-how"> (from {block.ownerFrom})</span>}
+                        </>
+                      ) : (
+                        <span className="overview__participant-how"> · no owner recorded</span>
+                      )}
+                    </span>
+                    <span className="overview__owned-links">
+                      {block.links.map((link) => (
+                        <a key={link.key} className="overview__hop-open" href={link.href} target="_blank" rel="noopener noreferrer">
+                          {link.label}
+                        </a>
+                      ))}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/** The waiting questions, worst first. Each target jumps to the precise diagram, target and review. */
+function Questions({ rows, total, members }: { rows: readonly QuestionRow[]; total: number; members: readonly StoredDiagram[] }) {
+  return (
+    <div className="overview__questions">
+      {rows.length === 0 ? (
+        <p className="overview__note">No questions are waiting on this system. That says nothing about how it runs in production.</p>
+      ) : (
+        <>
+          <p className="overview__note">
+            {rows.length} question{rows.length === 1 ? '' : 's'} waiting · {total} place{total === 1 ? '' : 's'} asked about. The two counts are different
+            things: one question may name several places.
+          </p>
+          <ul className="overview__question-list">
+            {rows.map((row, at) => (
+              <li key={`${row.diagramId}:${at}`} className="overview__question">
+                <span className={`overview__severity is-${row.severity}`}>{severityLabel(row.severity)}</span>
+                <span className="overview__question-body">
+                  <span className="overview__question-ask">{row.question}</span>
+                  <span className="overview__question-why">{row.why}</span>
+                  {row.unconfirmed && <span className="overview__participant-how">Part of what this reads was never confirmed by a person.</span>}
+                  <span className="overview__question-targets">
+                    In {row.diagramName}:{' '}
+                    {row.targets.map((target) => (
+                      <button
+                        key={target.targetId}
+                        type="button"
+                        className="overview__choose"
+                        onClick={() => void jumpTo(row.diagramId, target.targetId, target.key, members)}
+                      >
+                        {target.name}
+                      </button>
+                    ))}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  )
+}
+
+/** Lands on the diagram, picks the very block or connection, and opens the review at its question. */
+async function jumpTo(diagramId: string, targetId: string, key: string, members: readonly StoredDiagram[]): Promise<void> {
+  useUi.getState().setOverview(false)
+  await useDiagrams.getState().open(diagramId)
+  if (useDiagrams.getState().id !== diagramId) return
+  const model = members.find((one) => one.id === diagramId)?.model
+  const isNode = model?.nodes.some((node) => node.id === targetId) ?? false
+  useUi.getState().showQuestions(isNode ? { node: targetId } : { edge: targetId }, [key])
+}

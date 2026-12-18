@@ -1,6 +1,7 @@
 import { structuralSnapshot } from '../io/reviewDelta.ts'
 import * as decisions from '../model/decisions.ts'
-import type { BlockAbout, DecisionInput } from '../model/types.ts'
+import * as overview from '../model/overview.ts'
+import type { BlockAbout, DecisionInput, OverviewMeta } from '../model/types.ts'
 import { withReadinessProfile } from '../packs/core/readiness.ts'
 import * as ops from '../model/ops.ts'
 import type { DiagramCore } from './store.ts'
@@ -14,6 +15,13 @@ import type { DiagramCore } from './store.ts'
 export type ReviewSlice = {
   /** Sets one of the diagram's About defaults (roadmap #166). A field emptied is taken away. */
   setDiagramAbout: (patch: Partial<BlockAbout>) => void
+  /**
+   * Writes the overview words (roadmap #206) on the diagram on screen: its purpose and the journeys
+   * that stand for its outcomes. Where the words belong is the caller's to know — they live on the
+   * system's top diagram, and when that is not the one on screen they are written to it directly
+   * (state/overviewWrite.ts).
+   */
+  setOverviewWords: (meta: OverviewMeta | undefined) => void
   /** Marks the open diagram as checked by `by` today (or at `at`). */
   markChecked: (by: string, at?: string) => void
   /** Turns an optional rule (off by default) on or off for this diagram. */
@@ -30,6 +38,7 @@ export function createReviewSlice(core: DiagramCore): ReviewSlice {
   const change = core.change
   return {
     setDiagramAbout: (patch) => change((model) => ops.setDiagramAbout(model, patch)),
+    setOverviewWords: (meta) => change((model) => overview.setOverviewMeta(model, meta)),
     markChecked: (by, at = new Date().toISOString().slice(0, 10)) =>
       change((model) => {
         const who = by.trim()

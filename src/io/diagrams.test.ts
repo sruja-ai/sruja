@@ -147,7 +147,18 @@ describe('diagrams that open one another', () => {
     expect(reidentified([withLinks.diagrams[0]!], new Map())[0]?.model.nodes[0]?.opens).toBe('d2')
   })
 
-  it('have every stand-in point at the new id of the diagram where its original is drawn', () => {
+  it("have the overview's chosen journeys name the new id of the diagram that records them", () => {
+    const described = storedDiagram({ ...model([{ ...node('api', 'service'), opens: 'd2' }]) }, DEFAULT_VIEWPORT, { id: 'd1', name: 'Orders platform' })
+    described.model.overview = { purpose: 'Moves orders.', journeys: [{ diagram: 'd2', flow: 'f1' }, { diagram: 'd9', flow: 'f2' }] }
+    const [renamed] = reidentified([described], new Map([['d1', 'n1'], ['d2', 'n2']]))
+
+    // The journey recorded in a diagram that came along names its new id; one recorded elsewhere
+    // goes on naming it, and is dropped from the telling when it opens nothing.
+    expect(renamed?.model.overview?.journeys).toEqual([{ diagram: 'n2', flow: 'f1' }, { diagram: 'd9', flow: 'f2' }])
+    expect(renamed?.model.overview?.purpose).toBe('Moves orders.')
+  })
+
+    it('have every stand-in point at the new id of the diagram where its original is drawn', () => {
     const detail = {
       ...withLinks.diagrams[1]!,
       model: {

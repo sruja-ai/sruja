@@ -6,6 +6,10 @@
       "model": {
         "version": 1,
         "level": "system-context",
+      "overview": {
+        "purpose": "Takes a shopper's payment from a shop's checkout and sees it through to a confirmation email.",
+        "journeys": [{ "diagram": "pay-top", "flow": "flow-tap-email" }]
+      },
         "checked": { "by": "Asha", "at": "2026-12-08" },
         "nodes": [
           {

@@ -255,6 +255,42 @@
         }
       }
     },
+    "overview": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What the system says of itself in the overview (roadmap #206): a purpose in plain words, and the journeys chosen to stand for its outcomes, in the order they are told. Written on the system's top diagram. Omitted until a maintainer writes any of it.",
+      "properties": {
+        "purpose": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The system's purpose, in the maintainer's own words."
+        },
+        "journeys": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "diagram",
+              "flow"
+            ],
+            "properties": {
+              "diagram": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Id of the diagram that records the journey."
+              },
+              "flow": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Id of the flow, in that diagram, that tells it."
+              }
+            }
+          },
+          "description": "The journeys that stand for the system's outcomes, in the order they are told."
+        }
+      }
+    },
     "reviewBaseline": {
       "type": "object",
       "additionalProperties": false,

@@ -6,7 +6,7 @@ import { manifest as componentDesign } from '../packs/componentDesign/manifest.t
 import { manifest as gcpDataLake } from '../packs/gcpDataLake/manifest.ts'
 import { model, node } from '../testing/fixtures.ts'
 import { BUNDLED_SAMPLES, bundledExamples, examplesFor, openDescribed, openDescribedMermaid, openExample } from './examples.ts'
-import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
+import { createDiagramsState, diagramsKept, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { useUi } from './ui.ts'
 import { useUndoStorage } from './undoKeeper.ts'
@@ -29,7 +29,31 @@ beforeEach(() => {
 })
 
 describe('the examples', () => {
-  it('start with the core one, drawn with the packs that are on', () => {
+it('keep the chosen journeys of a described system pointing at their new ids', async () => {
+    // A bundle whose root names one of the diagrams beside it as the journey that stands for the
+    // system's outcomes — the way the shipped payments example does (roadmap #206).
+    const rootId = 'pay-top'
+    const bundle = JSON.stringify({
+      diagrams: [
+        { id: rootId, name: 'Payments platform', model: { ...model([node('platform', 'softwareSystem')]), overview: { purpose: 'Moves money.', journeys: [{ diagram: 'inner', flow: 'f1' }] } } },
+        { id: 'inner', name: 'Payment service, inside', model: model([node('chargeApi', 'service')]) },
+      ],
+    })
+    useUi.setState({ saved: 'unsaved' })
+    await useDiagram.getState().replace(model([node('scratch', 'service')]))
+
+    const where = await openExample({ name: 'Payments platform', model: JSON.parse(bundle).diagrams[0].model, others: [{ id: 'inner', name: 'Payment service, inside', model: JSON.parse(bundle).diagrams[1].model }] })
+    expect(where).toBe('new')
+
+    const diagrams = diagramsKept()
+    const root = diagrams.find((one) => one.model.overview !== undefined)
+    expect(root).toBeDefined()
+    const inner = diagrams.find((one) => one.id !== root!.id)!
+    // The journey names the new id of the diagram that records it, so the choice still resolves.
+    expect(root!.model.overview!.journeys).toEqual([{ diagram: inner.id, flow: 'f1' }])
+  })
+
+    it('start with the core one, drawn with the packs that are on', () => {
     const [orders] = examplesFor([core])
 
     expect(orders?.packName).toBe('Core building blocks')

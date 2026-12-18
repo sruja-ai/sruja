@@ -1,5 +1,5 @@
 import { ReactFlowProvider } from '@xyflow/react'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Canvas } from './canvas/Canvas.tsx'
 import { useShortcuts } from './canvas/keyboard.ts'
 import { exampleLinkIn } from './io/exampleLink.ts'
@@ -12,6 +12,9 @@ import { StaleTabDialog } from './panels/StaleTabDialog.tsx'
 import { DetailDialog } from './panels/DetailDialog.tsx'
 import { CompareDialog } from './panels/CompareDialog.tsx'
 import { DossierSheet } from './panels/DossierSheet.tsx'
+// The overview is the one page-sized part of the shell, and it is not needed until it is asked
+// for: it loads when the reader first opens it, so the drawing's first paint carries none of it.
+const SystemOverview = lazy(() => import('./panels/SystemOverview.tsx').then((part) => ({ default: part.SystemOverview })))
 import { ImpactSheet } from './panels/ImpactSheet.tsx'
 import { BackstageSheet } from './panels/BackstageSheet.tsx'
 import { CustomBlocksSheet } from './panels/CustomBlocksSheet.tsx'
@@ -59,6 +62,7 @@ import './panels/inspector.css'
 import './panels/flows.css'
 import './panels/sheets.css'
 import './panels/map.css'
+import './panels/overview.css'
 
 // Read once, so React's development double-invocation of effects cannot restore twice.
 const startup = restore()
@@ -80,6 +84,7 @@ export function App() {
   const theme = useUi((state) => state.theme)
   // While presenting, only the canvas and the caption bar are on show.
   const presenting = useUi((state) => state.presenting !== null)
+  const overview = useUi((state) => state.overview)
   const describing = useUi((state) => state.describing)
   const deleting = useUi((state) => state.deleting)
   const tips = useUi((state) => state.tips)
@@ -164,6 +169,14 @@ export function App() {
             the wordmark leaves the bar in a narrow window and the bar is put away while a talk is on. */}
         <h1 className="visually-hidden">Sruja</h1>
         {!presenting && <Toolbar />}
+        {overview ? (
+          // The whole page below the bar becomes the system overview: the drawing waits, exactly as
+          // it was, until the reader asks for it back. The page loads on this first ask.
+          <Suspense fallback={<div className="app--loading">Opening the overview…</div>}>
+            <SystemOverview />
+          </Suspense>
+        ) : (
+          <>
         <div className="app__body">
           {!presenting && tips && <Tips />}
         {!presenting && <TourBar />}
@@ -184,6 +197,8 @@ export function App() {
             <VersionBarFor key={openId} />
             <StatusBar />
           </div>
+        )}
+          </>
         )}
         {presenting && <PresentBar />}
         <Shortcuts />

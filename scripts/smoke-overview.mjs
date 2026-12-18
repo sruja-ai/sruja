@@ -1,0 +1,334 @@
+/*
+ * A smoke test of the system overview (roadmap #204, validation #209), against a build of the app:
+ * that the page opens from a diagram deep in the system on a small first screen — the purpose, the
+ * context, the key journeys — with everything else one tab away; that a reader walks L1 → L2 → L3 →
+ * a block from the page and the browser's Back follows; that switching back to the drawing keeps
+ * the drawing, the selection and the model byte for byte; that a system with no level 1 says its
+ * summary is derived and traces its ways through; that the page works from the keyboard alone and
+ * at the width of a phone, in the dark theme as in the light; and that an empty drawing is read
+ * honestly.
+ *
+ * Run `npm run smoke:overview` (it builds into dist-overview first). The browser is Chromium
+ * unless `SMOKE_BROWSER` names another (`npx playwright install chromium`).
+ */
+import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
+import { readFile, rm } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { extname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
+import { chromium, firefox, webkit } from 'playwright'
+
+const DIST = resolve(fileURLToPath(new URL(process.env.SMOKE_DIST ? `../${process.env.SMOKE_DIST}` : '../dist-overview', import.meta.url)))
+
+const run = promisify(execFile)
+
+const TYPES = new Map([
+  ['.html', 'text/html; charset=utf-8'],
+  ['.js', 'text/javascript; charset=utf-8'],
+  ['.css', 'text/css; charset=utf-8'],
+  ['.svg', 'image/svg+xml'],
+  ['.png', 'image/png'],
+  ['.ico', 'image/x-icon'],
+])
+
+/** Serves the build on a port of its own, the way a static host does. */
+function serve() {
+  const server = createServer(async (request, response) => {
+    try {
+      const pathname = new URL(request.url ?? '/', 'http://localhost').pathname
+      const file = resolve(DIST, pathname === '/' ? 'index.html' : `.${pathname}`)
+      if (!file.startsWith(DIST)) return void response.writeHead(403).end()
+      response.writeHead(200, { 'Content-Type': TYPES.get(extname(file)) ?? 'application/octet-stream' })
+      response.end(await readFile(file))
+    } catch {
+      response.writeHead(404).end()
+    }
+  })
+  return new Promise((done, broken) => {
+    server.once('error', broken)
+    server.listen(0, '127.0.0.1', () => done({ server, url: `http://127.0.0.1:${server.address().port}/` }))
+  })
+}
+
+const ENGINES = { chromium, firefox, webkit }
+const LABELS = { chromium: 'Chromium', firefox: 'Firefox', webkit: 'WebKit' }
+const BROWSER = process.env.SMOKE_BROWSER ?? 'chromium'
+const engine = ENGINES[BROWSER]
+assert(engine, `SMOKE_BROWSER names no engine this smoke speaks: "${BROWSER}" (speak chromium, firefox or webkit)`)
+const LABEL = LABELS[BROWSER]
+
+/** The model bytes of every diagram in the save, as one string, so a before and an after are compared.
+    `measured` leaves the layout out: the canvas sizes a block to its marks the first time its diagram
+    opens, which is the app's own doing on any open, not the overview's. */
+const modelBytes = (page, { measured = true } = {}) =>
+  page.evaluate((measured) => {
+    const raw = localStorage.getItem('sruja')
+    if (raw === null) return null
+    const saved = JSON.parse(raw)
+    const strip = (model) => {
+      const { layout: _layout, ...rest } = model
+      return measured ? model : rest
+    }
+    return JSON.stringify([...saved.diagrams].toSorted((first, second) => (first.id < second.id ? -1 : 1)).map((one) => strip(one.model)))
+  }, measured)
+
+/** Waits until the autosave has written, so a model read means what is on screen. */
+const settled = (page) => page.waitForTimeout(1200)
+
+await run('npx', ['playwright', 'install', BROWSER]).catch(() => {})
+
+const { server, url } = await serve()
+const browser = await engine.launch()
+try {
+  const said = []
+
+  // — — — The payments system, entered at a block three levels down — — —
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    const page = await context.newPage()
+    const wrong = []
+    page.on('pageerror', (error) => wrong.push(error.message))
+    await page.goto(`${url}?example=payments-platform&d=pay-components&b=chargeApi`, { waitUntil: 'load' })
+    await page.locator('.topbar').waitFor()
+    await page.locator('.react-flow__node').first().waitFor()
+    await settled(page)
+
+    const before = await modelBytes(page)
+    assert(before !== null && before.includes('chargeApi'), 'the example is kept with its Charge API')
+
+    // The switch opens the whole page: the purpose at the head, the context, the key journeys, and
+    // the other parts as tabs that say what they hold.
+    await page.getByRole('button', { name: 'Overview', exact: true }).click()
+    const overview = page.locator('.ovpage')
+    await overview.waitFor()
+    assert.equal(await page.locator('#topbar-overview').getAttribute('aria-pressed'), 'true', 'the bar says the overview is the side on show')
+    const tabs = overview.getByRole('tablist', { name: 'Parts of the overview' })
+    assert.equal(await tabs.getByRole('tab', { name: 'Overview' }).getAttribute('aria-selected'), 'true', 'the first tab stands open')
+    // The examples are shipped with their systems described: the head says what this one is for.
+    assert((await overview.getByText("Takes a shopper's payment from a shop's checkout and sees it through to a confirmation email.", { exact: false }).count()) > 0, 'the authored purpose stands at the head')
+    assert((await page.getByRole('button', { name: 'Diagram', exact: true }).count()) > 0, 'the switch names the drawing side')
+    assert((await page.getByRole('button', { name: 'Overview', exact: true }).count()) > 0, 'the switch names the overview side')
+    assert(await overview.getByRole('img', { name: /around Payments platform/ }).isVisible(), 'the context map is drawn, wide as the page')
+    // The first glance is quiet: the joins say their words only when one is asked for.
+    assert.equal(await overview.locator('.overview-map__words').count(), 0, 'no join words stand on the first glance')
+    await overview.locator('.overview-map__hit').first().focus()
+    assert.equal(await overview.locator('.overview-map__words').count(), 1, 'pointing at a join says its words')
+    const mapWords = await overview.getByRole('img', { name: /around Payments platform/ }).textContent()
+    assert(mapWords.includes("Merchant's online store"), 'the intermediary stands in the authored level 1')
+    assert((await overview.getByText('Key journeys').count()) > 0, 'the key journeys stand on the first screen')
+    const card = overview.getByRole('button', { name: /A tap to a confirmation email/ }).first()
+    assert((await card.count()) > 0, 'a journey card is on the first screen, no fold in the way')
+    await card.waitFor()
+    // Actual visibility, not presence: at 1440 by 768 — the reviewer's window — the purpose, the
+    // tabs, the map and the first journey card stand inside the window, and the words on the map
+    // are at least twelve pixels.
+    await page.setViewportSize({ width: 1440, height: 768 })
+    await page.waitForTimeout(400)
+    const seen = await page.evaluate(() => {
+      const box = (selector) => {
+        const element = document.querySelector(selector)
+        if (element === null) return null
+        const rect = element.getBoundingClientRect()
+        return { top: rect.top, bottom: rect.bottom, height: rect.height }
+      }
+      const words = document.querySelector('.ovpage .overview-map__name')
+      const style = words === null ? null : getComputedStyle(words)
+      return {
+        head: box('.ovpage__name'),
+        tabs: box('.ovpage__tabs'),
+        map: box('.ovpage .overview-map'),
+        card: box('.ovpage .overview__card'),
+        wordSize: style === null ? 0 : Number.parseFloat(style.fontSize),
+        window: window.innerHeight,
+      }
+    })
+    assert(seen.head !== null && seen.head.top >= 0 && seen.head.bottom <= seen.window, "the name of the system is inside the window")
+    assert(seen.tabs !== null && seen.tabs.bottom <= seen.window, 'the tabs are inside the window')
+    assert(seen.map !== null && seen.map.top <= seen.window && seen.map.bottom > seen.map.top + 100, 'the map stands in the window with room to read')
+    assert(seen.card !== null && seen.card.top < seen.window, 'a journey card is visible without a scroll')
+    assert(seen.wordSize >= 12, `the words on the map are at least 12px (got ${seen.wordSize}px)`)
+
+    // Switching back keeps everything: the drawing, the selection, the model.
+    await overview.getByRole('button', { name: 'Edit diagram' }).click()
+    await overview.waitFor({ state: 'detached' })
+    assert.equal(await page.locator('#topbar-overview').getAttribute('aria-pressed'), 'false', 'the bar says the drawing is back')
+    assert((await page.getByText('1 selected').count()) > 0, 'the block picked before the page stays selected after it')
+    await settled(page)
+    const afterDismiss = await modelBytes(page)
+    assert.equal(afterDismiss, before, 'opening and leaving the page writes nothing to the model')
+
+    // Walking down: L1 → L2 → L3 → the block, from the page, with Back following behind.
+    const walk = async () => {
+      await page.getByRole('button', { name: 'Overview', exact: true }).click()
+      await overview.waitFor()
+      await overview.getByRole('tab', { name: 'Diagrams' }).click()
+    }
+    await walk()
+    await overview.getByRole('button', { name: /^Payments platform System context/ }).click()
+    await page.locator('.react-flow__node', { hasText: "Merchant's online store" }).first().waitFor()
+    assert((await page.locator('.react-flow__node').count()) >= 5, 'level 1 is on the canvas after walking down from the page')
+
+    await walk()
+    await overview.getByRole('button', { name: /^Payments platform, the containers Containers/ }).click()
+    await page.locator('.react-flow__node', { hasText: 'Payment service' }).first().waitFor()
+
+    await walk()
+    await overview.getByRole('button', { name: /^Show the parts of "Payment service, inside/ }).click()
+    await overview.getByRole('button', { name: /^Charge API/ }).click()
+    await page.locator('.react-flow__node', { hasText: 'Charge API' }).first().waitFor()
+    assert((await page.getByText('1 selected').count()) > 0, 'the block walked to is selected')
+
+    // Back walks the diagrams visited, without a duplicate for putting the page away.
+    const backAddress = page.url()
+    await page.goBack()
+    await page.locator('.react-flow__node', { hasText: 'Payment service' }).first().waitFor()
+    await page.goBack()
+    await page.locator('.react-flow__node', { hasText: "Merchant's online store" }).first().waitFor()
+    assert(page.url() !== backAddress, 'Back moved through the diagrams the page opened')
+
+    await settled(page)
+    const afterWalk = await modelBytes(page, { measured: false })
+    const beforeWalk = JSON.parse(before).map((one) => {
+      const { layout: _layout, ...rest } = one
+      return rest
+    })
+    assert.equal(afterWalk, JSON.stringify(beforeWalk), 'walking the system from the page writes nothing to the model beyond what any open measures')
+    assert.equal(afterDismiss, before, 'the page itself wrote nothing at all')
+
+    // The recorded journey card opens into the Flows tab with all of its beats.
+    await page.getByRole('button', { name: 'Overview', exact: true }).click()
+    await overview.waitFor()
+    await overview.getByRole('button', { name: /A tap to a confirmation email/ }).first().click()
+    await page.locator('.react-flow__node').first().waitFor()
+    await settled(page)
+    const flowTab = page.getByRole('tabpanel', { name: 'Flows' })
+    await flowTab.waitFor()
+    const chosen = flowTab.getByRole('button', { name: /A tap to a confirmation email 16 steps/ })
+    await chosen.waitFor()
+    assert.equal(await chosen.getAttribute('aria-pressed'), 'true', 'the journey is the scenario chosen in the Flows tab, all 16 beats of it')
+
+    await context.close()
+    said.push(`${LABEL}, 1440 by 900: from a block three levels down, the page opens on purpose, context and journey cards, walks L1→L2→L3→block with Back behind it, keeps the model byte for byte, and opens the 16-step journey into the Flows tab.`)
+  }
+
+  // — — — The hospital system: no level 1, nothing recorded — — —
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    const page = await context.newPage()
+    const wrong = []
+    page.on('pageerror', (error) => wrong.push(error.message))
+    await page.goto(`${url}?example=hospital-appointments`, { waitUntil: 'load' })
+    await page.locator('.topbar').waitFor()
+    await page.locator('.react-flow__node').first().waitFor()
+    await settled(page)
+
+    await page.getByRole('button', { name: 'Overview', exact: true }).click()
+    const overview = page.locator('.ovpage')
+    await overview.waitFor()
+    assert((await overview.getByText('derived from the diagrams, no level 1 drawn').count()) > 0, 'the summary says it is derived, not authored')
+    assert((await overview.getByText("Lets a hospital's staff book, run and look back on patient appointments, and keeps the records behind them.", { exact: false }).count()) > 0, 'the authored purpose stands at the head')
+
+    await overview.getByRole('tab', { name: /Journeys/ }).click()
+    const journeys = await overview.locator('#overview-panel-journeys').innerText()
+    assert(journeys.includes('traced, not recorded'), 'the traced ways say they are inferred')
+    assert(journeys.includes('Patient mobile app'), 'the first way in is traced with the drawn name')
+    assert(journeys.includes('Patient web portal'), 'the second way in is traced too')
+    await overview.locator('#overview-panel-journeys').getByRole('button', { name: /Patient mobile app/ }).click()
+    await overview.getByText('Open where it is drawn').first().waitFor()
+    assert((await overview.getByText('Open where it is drawn').count()) >= 2, 'a traced path opens into its hops')
+
+    // From the first screen, a derived card lands on the Journeys tab with its own hops already open.
+    await overview.getByRole('tab', { name: 'Overview' }).click()
+    await overview.locator('.overview__card-badge').first().waitFor()
+    await overview.locator('.overview__card').nth(1).click()
+    await overview.getByRole('tab', { name: /Journeys/ }).waitFor()
+    const openHops = await overview.locator('#overview-panel-journeys').getByText('Open where it is drawn').count()
+    assert(openHops >= 1, 'the card the reader pressed opens with its hops standing')
+
+    // Back on the first screen, the traced ways stand as cards too, said on each to be derived.
+    await overview.getByRole('tab', { name: 'Overview' }).click()
+    await overview.locator('.overview__card-badge').first().waitFor()
+    assert((await overview.locator('.overview__card-badge').count()) >= 2, 'derived journeys stand as cards on the first screen, badged')
+
+    // Back on the first tab, the first glance is the compacted context: the apps folded into the
+    // joins they carry, one ask away from the whole of it.
+    await overview.getByRole('tab', { name: 'Overview' }).click()
+    await page.waitForTimeout(300)
+    assert((await overview.locator('#overview-panel-home .overview-map__group').count()) <= 12, 'the first glance holds a compacted context')
+    assert((await overview.getByText(/Show every participant/).count()) > 0, 'what was folded out says how much, and asks')
+
+    // Keyboard only: open the page, put it away with Escape, and the focus comes back to the switch.
+    await page.keyboard.press('Escape')
+    await overview.waitFor({ state: 'detached' })
+    await page.locator('#topbar-overview').focus()
+    await page.keyboard.press('Enter')
+    await overview.waitFor()
+    await page.keyboard.press('Escape')
+    await overview.waitFor({ state: 'detached' })
+    const back = await page.evaluate(() => document.activeElement?.id ?? '')
+    assert.equal(back, 'topbar-overview', 'the focus returns to what opened the page')
+
+    // The dark theme draws the same page.
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.getByRole('button', { name: 'Overview', exact: true }).click()
+    await overview.waitFor()
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark', 'the app is in its dark theme')
+    assert(await overview.getByRole('img', { name: /around Hospital appointments/ }).isVisible(), 'the derived map is drawn in the dark')
+    await context.close()
+    said.push(`${LABEL}, 1440 by 900: a system with no level 1 says its summary is derived, traces both patient ways in without inventing a purpose, opens from the keyboard and gives the focus back, and draws in the dark theme.`)
+  }
+
+  // — — — The width of a phone — — —
+  {
+    const context = await browser.newContext({ viewport: { width: 375, height: 812 }, hasTouch: true })
+    const page = await context.newPage()
+    const wrong = []
+    page.on('pageerror', (error) => wrong.push(error.message))
+    await page.goto(`${url}?example=payments-platform`, { waitUntil: 'load' })
+    await page.locator('.topbar').waitFor()
+    await page.locator('.react-flow__node').first().waitFor()
+    await page.getByRole('button', { name: 'System overview', exact: true }).click()
+    const overview = page.locator('.ovpage')
+    await overview.waitFor()
+    const clipping = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    assert(clipping <= 1, `the page holds the width of the phone (over by ${clipping}px)`)
+    // The map keeps its words readable: the fit has a floor, and the sheet scrolls instead.
+    const wordSize = await page.evaluate(() => {
+      const words = document.querySelector('.ovpage .overview-map__name')
+      return words === null ? 0 : Number.parseFloat(getComputedStyle(words).fontSize)
+    })
+    assert(wordSize >= 12, `the words on the map are at their own size on a phone (got ${wordSize}px)`)
+    await page.keyboard.press('Escape')
+    await overview.waitFor({ state: 'detached' })
+    await context.close()
+    said.push(`${LABEL}, 375 by 812: the page holds the width of a phone, and the context map keeps its words readable by scrolling instead of shrinking.`)
+  }
+
+  // — — — An empty drawing — — —
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    const page = await context.newPage()
+    await page.goto(url, { waitUntil: 'load' })
+    await page.locator('.topbar').waitFor()
+    // The first visit offers an example; the empty case is read with none loaded.
+    await page.evaluate(() => localStorage.clear())
+    await page.reload({ waitUntil: 'load' })
+    await page.locator('.topbar').waitFor()
+    await page.getByRole('button', { name: 'Overview', exact: true }).click()
+    const overview = page.locator('.ovpage')
+    await overview.waitFor()
+    const words = await overview.innerText()
+    assert(words.includes('Nothing is drawn yet.') || words.includes('No people, apps or outside systems are drawn yet.'), 'an empty drawing is read honestly')
+    await context.close()
+    said.push(`${LABEL}: an empty drawing is read honestly, with nothing invented.`)
+  }
+
+  for (const line of said) console.log(line)
+  console.log(`${LABEL}: the overview held — the first screen of purpose, context and journey cards, the walk down, the byte-for-byte model, the derived summary, the keyboard, the phone and the dark.`)
+} finally {
+  await browser.close()
+  server.close()
+  await rm(DIST, { recursive: true, force: true }).catch(() => {})
+}

@@ -274,6 +274,19 @@ export function reidentified(diagrams: readonly StoredDiagram[], ids: ReadonlyMa
       ...(diagram.model.flows
         ? { flows: diagram.model.flows.map((flow) => ({ ...flow, steps: flow.steps.map(repointStep) })) }
         : {}),
+      // The overview's journeys name the diagrams that record them, so they travel to the new ids
+      // with the rest of the cross-diagram references (roadmap #206).
+      ...(diagram.model.overview?.journeys
+        ? {
+            overview: {
+              ...diagram.model.overview,
+              journeys: diagram.model.overview.journeys.map((journey) => {
+                const recorded = ids.get(journey.diagram) ?? journey.diagram
+                return recorded === journey.diagram ? journey : { ...journey, diagram: recorded }
+              }),
+            },
+          }
+        : {}),
     },
   }))
 }

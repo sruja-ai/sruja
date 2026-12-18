@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 
 /** A square icon button that explains itself on hover. */
 export function IconButton({
+  id,
   label,
   shortcut,
   disabled = false,
@@ -12,6 +13,7 @@ export function IconButton({
   children,
 }: {
   label: string
+  id?: string
   shortcut?: string
   disabled?: boolean
   /** For a button that stands for one of several choices: whether this one is in use. */
@@ -28,6 +30,7 @@ export function IconButton({
     <button
       type="button"
       className={className}
+      id={id}
       data-tip={shortcut ? `${label} (${shortcut})` : label}
       aria-label={label}
       aria-pressed={pressed === undefined ? undefined : pressed}

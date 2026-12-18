@@ -76,6 +76,19 @@ describe('the top bar', () => {
     expect(bar).toEqual(['Library — Orders system example', 'Undo', 'Redo', 'Present a scenario', 'Review panel', 'More'])
   })
 
+  it('names the two sides of the drawing and the overview, and marks the one on show', () => {
+    const html = renderToStaticMarkup(<Toolbar />)
+    // The switch is two named sides, not an icon to decode: what is on show is pressed.
+    expect(html).toContain('aria-label="The drawing, or the overview"')
+    expect(html).toMatch(/id="topbar-diagram"[^>]*aria-pressed="true"/)
+    expect(html).toMatch(/id="topbar-overview"[^>]*aria-pressed="false"/)
+
+    useUi.setState({ overview: true })
+    const open = renderToStaticMarkup(<Toolbar />)
+    expect(open).toMatch(/id="topbar-diagram"[^>]*aria-pressed="false"/)
+    expect(open).toMatch(/id="topbar-overview"[^>]*aria-pressed="true"/)
+  })
+
   it('opens the Library from the name, and says so', () => {
     const html = renderToStaticMarkup(<Toolbar />)
 

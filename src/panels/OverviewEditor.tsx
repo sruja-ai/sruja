@@ -1,0 +1,113 @@
+import { ArrowDown, ArrowUp, X } from 'lucide-react'
+import type { OverviewJourneyRef, OverviewMeta } from '../model/types.ts'
+import { setSystemOverview } from '../state/overviewWrite.ts'
+import { useUi } from '../state/ui.ts'
+import { Dialog } from './Dialog.tsx'
+import { TextField } from './fields.tsx'
+import { IconButton } from './IconButton.tsx'
+import type { OverviewJourney, OverviewWords } from './overviewJourneys.ts'
+
+/*
+ * The sheet a maintainer opens from the overview's head to write what the system says of itself:
+ * its purpose, and the journeys chosen to stand for its outcomes, in order. Writing lives here, in
+ * a sheet of its own, so the page a reader sees carries no editor chrome. The purpose saves the way
+ * text fields save here — when the field is left, or Enter is pressed — and the words go to the
+ * system's top diagram, wherever the reader was when they opened this.
+ */
+
+export function OverviewEditor({ words, all, onClose }: { words: OverviewWords; all: readonly OverviewJourney[]; onClose: () => void }) {
+  const savePurpose = (next: string) => {
+    const said = next.trim()
+    setSystemOverview(metaWith(words, { purpose: said === '' ? undefined : said }))
+    useUi.getState().toast('info', said === '' ? 'The purpose is taken out.' : "The purpose is saved on the system's top diagram.")
+  }
+
+  const choose = (journey: OverviewJourney) => {
+    const next = [...journeyRefsOf(words), { diagram: journey.diagramId, flow: journey.flowId }]
+    setSystemOverview(metaWith(words, { journeys: next }))
+  }
+  const takeOut = (journey: OverviewJourney) => {
+    setSystemOverview(metaWith(words, { journeys: journeyRefsOf(words).filter((ref) => !(ref.diagram === journey.diagramId && ref.flow === journey.flowId)) }))
+  }
+  const move = (journey: OverviewJourney, by: -1 | 1) => {
+    const refs = journeyRefsOf(words)
+    const at = refs.findIndex((ref) => ref.diagram === journey.diagramId && ref.flow === journey.flowId)
+    const other = at + by
+    if (at === -1 || other < 0 || other >= refs.length) return
+    const moved = [...refs]
+    const hold = moved[at]!
+    moved[at] = moved[other]!
+    moved[other] = hold
+    setSystemOverview(metaWith(words, { journeys: moved }))
+  }
+
+  const chosenKeys = new Set(words.journeys.map((one) => `${one.diagramId}:${one.flowId}`))
+  const rest = all.filter((one) => !chosenKeys.has(`${one.diagramId}:${one.flowId}`))
+
+  return (
+    <Dialog title="Describe this system" onClose={onClose}>
+      <div className="overview__editor">
+        <TextField
+          label="The system's purpose, in a sentence"
+          value={words.purpose ?? ''}
+          hint="Saved when you leave the field or press Enter. Emptying it says the purpose is unknown."
+          onChange={savePurpose}
+        />
+        <div className="overview__participants">
+          <h4 className="overview__subheading">Journeys chosen to stand for the outcomes</h4>
+          {words.journeys.length === 0 ? (
+            <p className="overview__note">None chosen. Every recorded journey is told in drawing order until some are.</p>
+          ) : (
+            <ul className="overview__chosen">
+              {words.journeys.map((journey) => (
+                <li key={`${journey.diagramId}:${journey.flowId}`} className="overview__chosen-row">
+                  <span className="overview__chosen-name">
+                    {journey.name} <span className="overview__participant-how">{journey.diagramName}</span>
+                  </span>
+                  <span className="overview__chosen-tools">
+                    <IconButton label={`Move "${journey.name}" earlier`} onClick={() => move(journey, -1)}>
+                      <ArrowUp size={14} />
+                    </IconButton>
+                    <IconButton label={`Move "${journey.name}" later`} onClick={() => move(journey, 1)}>
+                      <ArrowDown size={14} />
+                    </IconButton>
+                    <IconButton label={`Take "${journey.name}" out`} onClick={() => takeOut(journey)}>
+                      <X size={14} />
+                    </IconButton>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {rest.length > 0 && (
+            <p className="overview__note">
+              Not chosen:{' '}
+              {rest.map((journey) => (
+                <span key={`${journey.diagramId}:${journey.flowId}`}>
+                  <button type="button" className="overview__choose" onClick={() => choose(journey)}>
+                    {journey.name}
+                  </button>{' '}
+                </span>
+              ))}
+            </p>
+          )}
+        </div>
+      </div>
+    </Dialog>
+  )
+}
+
+/** The journeys the words name now, as references. */
+function journeyRefsOf(words: OverviewWords): OverviewJourneyRef[] {
+  return words.journeys.map((one) => ({ diagram: one.diagramId, flow: one.flowId }))
+}
+
+/** The words with one part replaced, keeping the other as it is. */
+function metaWith(words: OverviewWords, part: { purpose?: string; journeys?: OverviewJourneyRef[] }): OverviewMeta | undefined {
+  const meta: OverviewMeta = {}
+  const purpose = 'purpose' in part ? part.purpose : (words.purpose ?? undefined)
+  const journeys = 'journeys' in part ? part.journeys : journeyRefsOf(words)
+  if (purpose !== undefined) meta.purpose = purpose
+  if (journeys !== undefined && journeys.length > 0) meta.journeys = journeys
+  return meta
+}
