@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { core } from './core/manifest.ts'
-import { createRegistry, packRegistry } from './registry.ts'
+import { packRegistry } from './appRegistry.ts'
+import { createRegistry } from './registry.ts'
 import type { Bundled } from './registry.ts'
 import type { PackManifest } from './types.ts'
 

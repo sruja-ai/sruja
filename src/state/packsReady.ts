@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { besidesCore, packRegistry } from '../packs/registry.ts'
+import { packRegistry } from '../packs/appRegistry.ts'
+import { besidesCore } from '../packs/registry.ts'
 import { keptSaved, useDiagrams } from './diagrams.ts'
 import type { StoredDiagram } from '../io/storage.ts'
 

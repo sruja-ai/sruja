@@ -1,6 +1,6 @@
 import { questionKey } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
-import { packsOfModel } from '../packs/registry.ts'
+import { packsOfModel } from '../packs/appRegistry.ts'
 import { askedQuestions, topOf } from './systemMap.ts'
 import { childrenOf } from './systems.ts'
 import type { StoredDiagram } from './storage.ts'

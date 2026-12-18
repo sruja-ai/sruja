@@ -3,7 +3,7 @@ import type { MapRow } from '../io/systemMap.ts'
 import { factsOf, systemMapOf } from '../io/systemMap.ts'
 import { aboutValueOf, resolveAbout } from '../model/about.ts'
 import type { Model } from '../model/types.ts'
-import { packRegistry } from '../packs/registry.ts'
+import { packRegistry } from '../packs/appRegistry.ts'
 
 /*
  * What lies beneath a block, at a glance (spec 19, N.2b): how many levels are under its marker and
