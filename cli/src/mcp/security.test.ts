@@ -113,8 +113,12 @@ describe('the MCP trust boundary', () => {
   })
 
   it('reads by the path a grant was typed with, even when a link is in front of it', async () => {
-    // The temporary directory on macOS is reached through /var, a link to /private/var: the typed grant must still match.
-    await expect(resolveAllowedFile(join(root, 'diagram.json'), context.roots)).resolves.toContain('diagram.json')
+    // A link made here, so the case holds on Linux too, where no link is in front of the temporary directory.
+    const typed = join(base, 'link-to-allowed')
+    await symlink(root, typed)
+    const throughLink = await allowedRoots([typed])
+    await expect(resolveAllowedFile(join(typed, 'diagram.json'), throughLink)).resolves.toContain('diagram.json')
+    await expect(resolveAllowedFile('diagram.json', throughLink)).resolves.toContain('diagram.json')
   })
 
   it('refuses a null byte in the path', async () => {
