@@ -387,3 +387,13 @@ export function setDismissed(model: Model, key: string | readonly string[], dism
   if (changing.length === 0) return model
   return { ...model, dismissed: dismissed ? [...model.dismissed, ...changing] : model.dismissed.filter((one) => !changing.includes(one)) }
 }
+
+/** Sets one of the diagram's own About defaults (roadmap #166). A field emptied is taken away, and with
+    the last one the whole key leaves the file. What the blocks inherit is read from it, never copied. */
+export function setDiagramAbout(model: Model, patch: Partial<BlockAbout>): Model {
+  const cleaned = cleanAbout({ ...model.about, ...patch })
+  const next = { ...model }
+  if (cleaned) next.about = cleaned
+  else delete next.about
+  return next
+}

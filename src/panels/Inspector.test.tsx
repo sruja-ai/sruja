@@ -27,6 +27,7 @@ function fakeStorage(): TestStorage {
 
 let storage: TestStorage
 import { Inspector } from './Inspector.tsx'
+import { structuralSnapshot } from '../io/reviewDelta.ts'
 import type { Finding } from '../rules/types.ts'
 
 /**
@@ -410,5 +411,234 @@ describe('Inside this block', () => {
     expect(said).toContain('drawn in full in')
     expect(said).not.toContain('Nothing inside yet')
     expect(said).not.toContain('Remove inside diagram')
+  })
+})
+
+// Inherited About values (roadmap #166): a block that names nothing shows what it inherits,
+// and from where, while storing nothing; its own answer is the override.
+describe('inherited About values in the inspector', () => {
+  const inheriting = () => ({
+    ...model([
+      { ...node('zone1', 'group'), name: 'Raw zone', props: { kind: 'zone' }, about: { owner: 'Data team' } },
+      { ...node('svc1', 'service'), parent: 'zone1' },
+    ]),
+    about: { runbook: 'https://wiki.example.com/system' },
+  })
+
+  beforeEach(() => {
+    useDiagram.setState(createInitialState(), true)
+    useDiagram.setState({ model: inheriting() })
+    useUi.setState({ panelOpen: true, tab: 'properties', selected: { nodes: ['svc1'], edges: [] }, toasts: [] })
+  })
+
+  it('shows an inherited value and where it comes from, while the block stores nothing', () => {
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toContain('Inherited from “Raw zone”: Data team')
+    expect(said).toContain('Inherited from the diagram: https://wiki.example.com/system')
+    // Showing it writes nothing: the block still carries no about of its own.
+    expect(useDiagram.getState().model.nodes[1]?.about).toBeUndefined()
+  })
+
+  it('an override is what the field holds, and says no more of inheritance for that field', () => {
+    const overridden = inheriting()
+    overridden.nodes[1]!.about = { owner: 'Checkout team' }
+    useDiagram.setState({ model: overridden })
+
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toContain('Checkout team')
+    expect(said).not.toContain('Inherited from “Raw zone”')
+    // The other field still inherits.
+    expect(said).toContain('Inherited from the diagram: https://wiki.example.com/system')
+  })
+})
+
+// Show impact (roadmap #170): with a block selected, its impact is one press away.
+describe('the way in to a block\u2019s impact', () => {
+  beforeEach(() => {
+    useDiagram.setState(createInitialState(), true)
+    useDiagram.setState({ model: drawing() })
+    useUi.setState({ panelOpen: true, tab: 'properties', selected: { nodes: ['svc1'], edges: [] }, toasts: [], impact: null })
+  })
+
+  it('is offered beside the selected block\u2019s properties, and asks about that block', () => {
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toContain('Show impact')
+  })
+
+  it('is not offered with nothing selected', () => {
+    useUi.setState({ selected: { nodes: [], edges: [] } })
+
+    expect(renderToStaticMarkup(<Inspector />)).not.toContain('Show impact')
+  })
+})
+
+// The diagram's own About defaults, edited with nothing selected (roadmap #166).
+describe('About defaults for the whole diagram', () => {
+  beforeEach(() => {
+    useDiagram.setState(createInitialState(), true)
+    useDiagram.setState({ model: drawing() })
+    useUi.setState({ panelOpen: true, tab: 'properties', selected: { nodes: [], edges: [] }, toasts: [] })
+  })
+
+  it('is offered with nothing selected, and shows the defaults the diagram carries', () => {
+    useDiagram.setState({ model: { ...drawing(), about: { owner: 'Payments team' } } })
+
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toContain('About defaults')
+    expect(said).toContain('Payments team')
+    expect(said).toContain('inherit')
+  })
+
+  it('says nothing of it while a block is selected', () => {
+    useUi.setState({ selected: { nodes: ['svc1'], edges: [] } })
+
+    expect(renderToStaticMarkup(<Inspector />)).not.toContain('About defaults')
+  })
+})
+
+// Decisions kept beside what they were about (roadmap #172).
+describe('the decisions of a block', () => {
+  beforeEach(() => {
+    useDiagram.setState(createInitialState(), true)
+    useUi.setState({ panelOpen: true, tab: 'properties', selected: { nodes: ['svc1'], edges: [] }, toasts: [] })
+  })
+
+  it('are listed where the block is, with their words and a way to record one', () => {
+    useDiagram.setState({
+      model: {
+        ...drawing(),
+        decisions: [{ id: 'd1', target: 'svc1', statement: 'Queue the fulfilment, do not call it.', context: 'The queue smooths the lunchtime peak.', status: 'accepted' }],
+      },
+    })
+
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toContain('Queue the fulfilment, do not call it.')
+    expect(said).toContain('The queue smooths the lunchtime peak.')
+    expect(said).toContain('Record a decision')
+  })
+
+  it('mark a superseded one as such, and keep its words', () => {
+    useDiagram.setState({
+      model: {
+        ...drawing(),
+        decisions: [
+          { id: 'd1', target: 'svc1', statement: 'Call fulfilment directly.', status: 'superseded' },
+          { id: 'd2', target: 'svc1', statement: 'Queue the fulfilment instead.', status: 'accepted', supersedes: 'd1' },
+        ],
+      },
+    })
+
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toContain('Call fulfilment directly.')
+    expect(said).toContain('superseded')
+  })
+
+  it('a link that would not open is not offered', () => {
+    useDiagram.setState({
+      model: {
+        ...drawing(),
+        decisions: [{ id: 'd1', target: 'svc1', statement: 'Keep the store in the zone.', link: 'javascript:alert(1)', status: 'accepted' }],
+      },
+    })
+
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toContain('Keep the store in the zone.')
+    expect(said).not.toContain('javascript:')
+  })
+})
+
+// The same record for the drawing itself, with nothing selected (roadmap #172).
+describe('the decisions of the diagram', () => {
+  beforeEach(() => {
+    useDiagram.setState(createInitialState(), true)
+    useDiagram.setState({ model: { ...drawing(), decisions: [{ id: 'd1', target: 'diagram', statement: 'One region for now; the second waits for the pilot.', status: 'accepted' }] } })
+    useUi.setState({ panelOpen: true, tab: 'properties', selected: { nodes: [], edges: [] }, toasts: [] })
+  })
+
+  it('are listed on the diagram page, beside its own words', () => {
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toContain('One region for now; the second waits for the pilot.')
+    expect(said).toContain('Record a decision')
+  })
+})
+
+// What changed since the last human review (roadmap #173), said where the review is marked.
+describe('changes since the last review', () => {
+  const reviewedModel = () => {
+    const m = drawing()
+    return { ...m, checked: { by: 'Asha', at: '2026-12-03' }, reviewBaseline: { at: '2026-12-03', by: 'Asha', snapshot: structuralSnapshot(m) } }
+  }
+
+  beforeEach(() => {
+    useDiagram.setState(createInitialState(), true)
+    useUi.setState({ panelOpen: true, tab: 'properties', selected: { nodes: [], edges: [] }, toasts: [] })
+  })
+
+  it('says the review stands while the drawing matches its baseline', () => {
+    useDiagram.setState({ model: reviewedModel() })
+
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toContain('Unchanged since Asha')
+  })
+
+  it('says what changed, and names the new questions first', () => {
+    useDiagram.setState({
+      model: {
+        ...reviewedModel(),
+        nodes: [{ ...node('q1', 'database'), name: 'Orders DB' }],
+        edges: [],
+      },
+    })
+
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toMatch(/Changed since Asha/)
+    // The groups are a press away, not shown all at once.
+    expect(said).toContain('Show the changes')
+  })
+
+  it('says the comparison is unavailable for an old checked date with no baseline, and keeps the date', () => {
+    useDiagram.setState({ model: { ...drawing(), checked: { by: 'Asha', at: '2026-01-01' } } })
+
+    const said = renderToStaticMarkup(<Inspector />)
+
+    expect(said).toContain('Comparison unavailable')
+    expect(said).toContain('2026-01-01')
+  })
+
+  it('says nothing of changes while the drawing was never checked', () => {
+    expect(renderToStaticMarkup(<Inspector />)).not.toContain('changed since')
+    expect(renderToStaticMarkup(<Inspector />)).not.toContain('Comparison unavailable')
+  })
+})
+
+// The summary a pull request carries (roadmap #175), offered where the changes are.
+describe('the change summary for a pull request', () => {
+  it('is offered beside the changes, built from the same comparison, and nothing posts by itself', () => {
+    const [source] = Object.values(import.meta.glob<string>('./ReviewChanges.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    expect(source).toContain('Copy summary for a pull request')
+    expect(source).toContain('changeSummaryOf')
+    expect(source).toContain('clipboard')
+    // A download is offered too; no post, no publish, no send.
+    expect(source).toContain('Download .md')
+    expect(source).not.toMatch(/fetch\(|XMLHttpRequest|sendBeacon/)
+  })
+})
+
+// The connection's decisions have a home too (whole-PR review note).
+describe('decisions on a connection', () => {
+  it('are recorded where the connection is edited', () => {
+    const [source] = Object.values(import.meta.glob<string>('./LinkForm.tsx', { eager: true, query: '?raw', import: 'default' }))
+    expect(source).toContain('DecisionsSection')
   })
 })

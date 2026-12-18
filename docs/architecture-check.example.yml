@@ -1,0 +1,69 @@
+# The architecture comparison as an optional pull-request check (roadmap #177).
+# Copy this file to .github/workflows/architecture-check.yml to switch it on; delete it to remove the check.
+# Nothing here needs an account, a hosted service, or a write permission.
+#
+# The trigger watches every JSON file, since a diagram is one; the step reads each changed file as a
+# diagram and passes the ones that are not (package.json and friends), so the check fails on nothing
+# but a named finding. To watch only where your team keeps diagrams, list those paths under `paths`.
+# The change list is read NUL-separated, so a file whose name has a space in it arrives whole.
+name: Architecture check
+
+on:
+  pull_request:
+    paths:
+      - '**/*.json'
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: Compare changed diagrams with the base branch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # The command is part of the repository; no install is needed to run it.
+      - name: Compare the changed diagram files
+        run: |
+          BASE="$(git merge-base origin/${{ github.base_ref }} HEAD)"
+          : > architecture-summary.md
+          while IFS= read -r -d '' STATUS && IFS= read -r -d '' FILE; do
+            case "$STATUS" in
+              D*)
+                echo "- \`$FILE\` was removed on this branch; nothing to compare it against." >> architecture-summary.md
+                continue
+                ;;
+              A*)
+                echo "- \`$FILE\` is new on this branch; nothing to compare it against yet." >> architecture-summary.md
+                continue
+                ;;
+            esac
+            # A rename names two paths, old then new; $FILE holds the old one here. The comparison runs
+            # old (what the base branch has) against new (what this branch carries).
+            OLD="$FILE"
+            if case "$STATUS" in R*|C*) true ;; *) false ;; esac; then
+              IFS= read -r -d '' FILE
+            fi
+            # A file the base branch does not have is new: there is nothing to compare it against yet.
+            if ! git show "$BASE:$OLD" > /tmp/base-diagram.json 2>/dev/null; then
+              echo "- \`$FILE\` is not on the base branch; nothing to compare it against yet." >> architecture-summary.md
+              continue
+            fi
+            # Exit 2 says the file is not a diagram at all. package.json and friends pass by in silence.
+            OUT=$(node scripts/compare-diagrams.ts --base /tmp/base-diagram.json --head "$FILE" 2>/tmp/compare-error.txt)
+            if [ $? -eq 2 ]; then continue; fi
+            echo "## $FILE" >> architecture-summary.md
+            echo "$OUT" >> architecture-summary.md
+            echo >> architecture-summary.md
+          done < <(git diff --name-status -z "$BASE" HEAD -- '*.json')
+          if [ ! -s architecture-summary.md ]; then
+            echo "No diagram files changed; nothing to compare." >> architecture-summary.md
+          fi
+      - name: Put the summary in the job summary
+        if: always()
+        run: cat architecture-summary.md >> "$GITHUB_STEP_SUMMARY"

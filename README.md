@@ -193,7 +193,7 @@ Blocks, properties and rules all come from packs. Six ship with the app.
 
 | Pack | What it adds |
 | --- | --- |
-| **Core cloud backend** | Always on. User, client app, service, job, database, file store, cache, CDN, queue, event log, load balancer, API gateway, external system, identity provider and software system, their properties, and thirty-five rules. |
+| **Core cloud backend** | Always on. User, client app, service, job, database, file store, cache, CDN, queue, event log, load balancer, API gateway, external system, identity provider and software system, their properties, and thirty-seven rules. |
 | **Healthcare and DPDP compliance** | Two blocks (patient record store, model or analytics), properties about personal data on every block and connection, and ten rules. Switch it on under **Packs**. |
 | **GCP data lake** | 24 blocks in seven categories, six layers, a starter with three zones, likely-next suggestions, six questions and a sample diagram with five scenarios. Design prompts only: switch it on under **Packs**. |
 | **Component design** | The inside of one program: five blocks (component, interface, adapter, domain model, in-memory state), four layers, likely-next suggestions, six questions and a sample diagram. A service opens the diagram of its parts. Switch it on under **Packs**. |
@@ -206,11 +206,23 @@ stays, drawn as a plain block with a warning.
 
 ![A block's properties, with the section the healthcare pack adds](docs/images/pack-properties.png)
 
+### The architecture comparison on your own machine and in CI
+
+The same comparison the browser makes can run as a local command, on two diagram files (roadmap #177):
+
+```sh
+npm run compare -- --base main.json --head branch.json
+```
+
+It prints the change summary a pull request would carry, and lists the findings that are new since the base. Findings are advisory: the command never blocks a merge on its own. To make named findings block, pass them: `--fail-on "core-db-no-backup:db1"`. A file that cannot be read is exit code 2 — a different thing from a question worth answering.
+
+To run it as an optional pull-request check, copy [docs/architecture-check.example.yml](docs/architecture-check.example.yml) to `.github/workflows/architecture-check.yml`; it needs only read permission, and its summary lands in the job summary. Delete the file to remove the check. Limitations: the command reads the two files you give it and asks nothing about packs beyond core; it fetches nothing, and it is the browser's review, not a second opinion.
+
 How to write a pack is in [docs/packs.md](docs/packs.md), with the guidance-only note. How to write a policy — a rule pack that is only data — is in [docs/policies.md](docs/policies.md), and the ones the app ships with are under **More → Check against a policy**.
 
 ### What the core pack asks
 
-Forty-four questions, from thirty-five rules, and nine of them are new on 14 December. Seven of the rules are each asked at two strengths, and one at three. Each is
+Forty-six questions, from thirty-seven rules, and nine of them are new on 14 December. Three of the questions are off by default and stand together behind the Production readiness switch in Packs (roadmap #165), with thirty-seven rules in all. Seven of the rules are each asked at two strengths, and one at three. Each is
 asked only where its condition holds, and each stops when the design says otherwise.
 A cache, a queue or a job that nothing is joined to is asked nothing.
 
@@ -259,7 +271,9 @@ A cache, a queue or a job that nothing is joined to is asked nothing.
 | High | How does one tenant’s data stay apart from another’s? | A store drawn for many tenants, written by more than one service. |
 | Consider | Is this store for one tenant or many? | A store that more than one service writes to, where the tenancy is not said. |
 | Consider | How much data does this hold over time? | A store that a block with a decided rate writes to, where the size is not said. |
-| Consider | Who owns this service? | Off by default (switch on in Packs). A service, job or data store with no owner under About. |
+| Consider | Who owns this service? | Off by default (switch on in Packs, alone or with the Production readiness profile). A service, job or data store with no owner under About — its own, its group's, or the diagram's default. |
+| Consider | Where is the runbook? | Off by default (the same). A service or job whose runbook under About is missing, or a link that would not open. |
+| Consider | Where can you check this service’s health? | Off by default (the same). A service whose dashboard under About is missing, or a link that would not open. |
 
 The question about hanging is not asked of a line that starts at a person, a client app, a load
 balancer or a system run by someone else: nothing of the system waits behind them. The one about a
@@ -289,7 +303,7 @@ src/
   model/     The diagram as plain JSON: its types, defaults, schema, validation, and the operations that change a diagram.
   rules/     The rule engine: what a rule and a finding are, and how a condition is evaluated. No rule lives here.
   packs/     Everything that can differ between domains.
-    core/             The built-in pack: the common blocks of a system, the software system, the group, the note, their properties, and its thirty-five rules, one file each.
+    core/             The built-in pack: the common blocks of a system, the software system, the group, the note, their properties, and its thirty-seven rules, one file each.
     aws/              The AWS pack: sixteen services, each named as Amazon's documentation names it, with the page beside it, and a sample diagram.
     azure/            The Azure pack: sixteen services, each named as Microsoft's documentation names it, with the page beside it, and a sample diagram.
     healthcareIndia/  The healthcare pack, and its tests.

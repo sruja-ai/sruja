@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ABOUT_FIELDS } from '../model/about.ts'
 import { formatChecked, isCheckedStale } from '../model/checked.ts'
 import { DIAGRAM_LEVELS, LEVEL_LABEL } from '../model/levels.ts'
 import type { DiagramLevel } from '../model/levels.ts'
@@ -6,6 +7,8 @@ import { useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { PacksPanel } from './PacksPanel.tsx'
+import { DecisionsSection } from './DecisionsSection.tsx'
+import { ReviewChanges } from './ReviewChanges.tsx'
 import { LayersPanel } from './LayersPanel.tsx'
 import { FoldingSection, FormSection, TextField } from './fields.tsx'
 
@@ -29,8 +32,35 @@ export function DiagramPage() {
         <LayersPanel />
       </FoldingSection>
       <CheckedForm />
+      <ReviewChanges />
       <LevelForm />
+      <AboutDefaults />
+      <DecisionsSection target="diagram" />
     </div>
+  )
+}
+
+/**
+ * The diagram's About defaults (roadmap #166): what a block that names nothing inherits, after the
+ * groups it sits inside. A field emptied is taken away; nothing is copied into the blocks.
+ */
+function AboutDefaults() {
+  const about = useDiagram((state) => state.model.about)
+  const { setDiagramAbout } = useDiagram.getState()
+
+  return (
+    <FoldingSection title="About defaults" defaultOpen={about !== undefined}>
+      <p className="form__notice">What every block in this diagram inherits when nothing nearer — its group, or the block itself — says it. Blocks never store what they inherit.</p>
+      {ABOUT_FIELDS.map((field) => (
+        <TextField
+          key={field.key}
+          label={`${field.label} default`}
+          value={about?.[field.key] ?? ''}
+          placeholder={field.placeholder}
+          onChange={(next) => setDiagramAbout({ [field.key]: next })}
+        />
+      ))}
+    </FoldingSection>
   )
 }
 

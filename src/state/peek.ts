@@ -1,6 +1,7 @@
 import type { StoredDiagram } from '../io/storage.ts'
 import type { MapRow } from '../io/systemMap.ts'
 import { factsOf, systemMapOf } from '../io/systemMap.ts'
+import { aboutValueOf, resolveAbout } from '../model/about.ts'
 import type { Model } from '../model/types.ts'
 import { packRegistry } from '../packs/registry.ts'
 
@@ -36,11 +37,12 @@ export function beneathOf(diagrams: readonly StoredDiagram[], opensId: string): 
   }
 }
 
-/** The About owners named in a diagram, in block order, once each; empty when none of its blocks says one (spec 19, N.5). */
+/** The About owners a diagram's blocks answer to — their own, or what they inherit (roadmap #166) —
+    in block order, once each; empty when none of its blocks has one (spec 19, N.5). */
 function ownersOf(model: Model): string {
   const owners = new Set<string>()
   for (const node of model.nodes) {
-    const owner = node.about?.owner?.trim()
+    const owner = aboutValueOf(resolveAbout(model.nodes, model.about, node.id), 'owner')?.trim()
     if (owner) owners.add(owner)
   }
   return [...owners].join(', ')

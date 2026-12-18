@@ -4,6 +4,7 @@ import { findingKey } from '../rules/types.ts'
 import { core } from '../packs/core/manifest.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { designNotesOf } from './designNotes.ts'
+import { addDecision, decisionsAbout, supersedeDecision } from '../model/decisions.ts'
 
 /**
  * The design notes are what someone takes to the design meeting: the questions the review still asks,
@@ -81,5 +82,35 @@ describe('the design notes with answers', () => {
 
     expect(said).toContain('## Comments belonging to nothing')
     expect(said).toContain('What happened to the replica?')
+  })
+})
+
+describe('the decisions in the design notes (roadmap #172)', () => {
+  it('carries each decision beside the name of what it was about, and the successor after the superseded one', () => {
+    let m = model([node('svc1', 'service'), node('queue1', 'queue')], [edge('svc1', 'queue1', { interaction: 'sends' })])
+    m = addDecision(m, 'svc1', { statement: 'Call fulfilment directly.', context: 'One caller, no peak to smooth.' })
+    const first = decisionsAbout(m, 'svc1')[0]!
+    m = supersedeDecision(m, first.id, { statement: 'Queue the fulfilment | instead.' })
+
+    const said = designNotesOf(m, [core], 'Orders')
+
+    expect(said).toContain('## Decisions')
+    expect(said).toContain('Call fulfilment directly.')
+    expect(said).toContain('One caller, no peak to smooth.')
+    expect(said).toContain('superseded')
+    expect(said).toContain('Queue the fulfilment \\| instead.')
+    expect(said).toContain('svc1')
+  })
+
+  it('leaves a link that would not open out, and says nothing when no decision was kept', () => {
+    let withUnsafe = model([node('svc1', 'service')])
+    withUnsafe = addDecision(withUnsafe, 'svc1', { statement: 'Keep the store inside the zone.', link: 'javascript:alert(1)' })
+    const said = designNotesOf(withUnsafe, [core], 'Orders')
+
+    expect(said).toContain('Keep the store inside the zone.')
+    expect(said).not.toContain('javascript:')
+
+    const quiet = designNotesOf(model([node('svc1', 'service')]), [core], 'Orders')
+    expect(quiet).not.toContain('## Decisions')
   })
 })

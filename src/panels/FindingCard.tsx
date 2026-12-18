@@ -157,6 +157,15 @@ export function FindingCard({
           <button type="button" className="link-button" onClick={() => removeComment(answer.id)}>
             Take the answer away
           </button>
+          {!several && question.findings[0] !== undefined && (
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => useDiagram.getState().addDecision(question.findings[0]!.targetId, { statement: answer.text, context: question.question })}
+            >
+              Keep this answer as a decision
+            </button>
+          )}
         </div>
       ) : (
         <>

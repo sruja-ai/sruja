@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { factsOf, openCountOf, openQuestions, openQuestionsOf, systemDiagrams, systemsOf, systemMapOf, topOf } from './systemMap.ts'
+import { structuralSnapshot } from './reviewDelta.ts'
 import type { StoredDiagram } from './storage.ts'
 import { core } from '../packs/core/manifest.ts'
 import { edge, model, node, openedTrap, stored } from '../testing/fixtures.ts'
@@ -201,5 +202,21 @@ describe('the count the map and the review share', () => {
     const cards = openQuestionsOf(answered, packs, 'shared@3')
     expect(cards).toBeGreaterThan(0)
     expect(openCountOf(answered, packs, 'shared@3')).toBe(0)
+  })
+})
+
+describe('freshness on a map row (roadmap #174)', () => {
+  it('says never reviewed, or who reviewed it and what changed since, in words', () => {
+    const plain = model([node('svc1', 'service')])
+    const reviewedModel = { ...plain, checked: { by: 'Asha', at: '2026-12-03' }, reviewBaseline: { at: '2026-12-03', by: 'Asha', snapshot: structuralSnapshot(plain) } }
+    const diagrams = [
+      { ...stored('d1', 'First', plain.nodes), model: plain },
+      { ...stored('d2', 'Second', plain.nodes), model: reviewedModel },
+    ]
+    const map = systemMapOf(diagrams, 'd1', (diagram) => factsOf(diagram, () => [core]))
+    const row = [...(map.root?.children ?? []), ...map.unlinked].find((child) => child.id === 'd2')!
+
+    expect(row.freshness?.join(' ')).toContain('Reviewed by Asha on 2026-12-03')
+    expect(row.freshness?.join(' ')).toContain('no changes since review')
   })
 })

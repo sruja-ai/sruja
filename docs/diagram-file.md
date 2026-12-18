@@ -143,6 +143,38 @@ again unchanged. This is its shape, key by key.
   Mermaid, an SVG or a PNG, and nothing of it is written to the file.
 - A block can carry `about` (`owner`, `repository`, `docs`, `api`, `dashboard`, `runbook`): each field
   is optional and omitted when empty, never drawn in exported pictures, and never sent anywhere.
+- A group and the diagram itself can carry `about` too. It is the default for what is beneath it: a
+  block that names nothing for a field is answered by the nearest group above it that names one, then
+  by the diagram's `about`. Each field resolves on its own — a block can override its runbook while
+  inheriting its owner — and a sibling never supplies what is missing. The inherited value is read
+  when it is shown, asked about or searched, and is never written into the block's own `about`, so
+  changing the diagram's default changes every block that inherits it at once. Editing a field on the
+  block is the override; emptying it restores what it inherits.
+- `decisions` lists the architecture decisions kept beside what they were about: each is
+  `{ "id": "d1", "target": "svc1", "statement": "Queue the fulfilment, do not call it.", "context": …,
+  "tradeoffs": …, "link": …, "date": …, "status": "accepted" }`. `target` names the block or the
+  connection by its id, or the literal `"diagram"` for the drawing itself; a target that is gone
+  leaves the decision in the file, listed apart as belonging to nothing. A decision with
+  `"status": "superseded"` and `"supersedes"` names the one it replaces, whose words stay for their
+  reasoning. A `link` to an existing ADR is the record there; the ADR stays authoritative. Omitted
+  when there are none.
+- `deployed` is optional: what repeated imports of one deployment remember (roadmap #171). It is
+  `{ "scope": "kubernetes:production", "mappings": { "kubernetes:production:service:checkoutapiv2": "svc1" },
+  "ignored": ["kubernetes:production:service:tempworker"], "last": { "at": "2026-12-17", "unresolved": 0, "partial": false } }`.
+  `mappings` holds the renames a person confirmed, by the deployed identity, so the next import of the
+  same environment has nothing to ask; one scope's mapping is never reused in another. `ignored` holds
+  the differences put aside on purpose; the key names the block kind, so a material change under the
+  same name is raised again, and bringing one back is one press. `last` says when the last import ran,
+  how many differences it left without a yes, and whether the input named fewer blocks than the
+  drawing has — such a partial reading cannot say the absent ones are gone, and removes nothing
+  without a yes. Only identifiers are kept here: never a raw infrastructure file or a credential.
+- `reviewBaseline` is optional: `{ "at": "2026-12-03", "by": "Asha", "snapshot": "…" }`, recorded when
+  the diagram is marked as checked (roadmap #173). The snapshot is a projection of what the drawing
+  meant then — its blocks, connections, settings, what was put aside, which optional rules were on —
+  with the layout left out, so dragging says nothing. The live drawing is compared against it in this
+  browser, and only a reviewer's marking writes it: saving, importing or publishing alone never does.
+  Marking again replaces it. A diagram with a `checked` date and no baseline (one checked before this
+  key existed) is said to have no comparison available, and keeps its date.
 - `checked` is optional: `{ "by": "Asha", "at": "2026-12-03" }`, recording who last marked the diagram
   as checked and on what date.
 - `enabledRules` is optional: an array of optional (`defaultOff`) rule ids switched on for this

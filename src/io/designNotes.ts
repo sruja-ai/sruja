@@ -8,6 +8,7 @@ import { findingKey } from '../rules/types.ts'
 import type { Severity } from '../rules/types.ts'
 import type { Model } from '../model/types.ts'
 import { downloadBlob } from './importExport.ts'
+import { safeHref } from '../model/about.ts'
 
 /**
  * The design notes are what someone takes to the design meeting: the questions the review still asks,
@@ -34,6 +35,25 @@ function questionOf(model: Model, question: Question, noted: boolean): string {
     lines.push(`  Why it was put aside: ${reason ?? 'no reason given.'}`)
   }
   return `${lines.join('\n')}\n`
+}
+
+/** Escapes the words people typed, so the Markdown cannot break or inject. */
+function escapeWords(text: string): string {
+  return text.replace(/([\\`*_[\]<>#|])/g, '\\$1').replace(/\r?\n/g, ' ')
+}
+
+/** What a decision was about, in names: the block, the connection, or the drawing itself. */
+function targetNameOf(model: Model, target: string, diagramName: string): string {
+  if (target === 'diagram') return `the drawing of ${diagramName}`
+  const node = model.nodes.find((one) => one.id === target)
+  if (node) return node.name
+  const edge = model.edges.find((one) => one.id === target)
+  if (edge) {
+    const from = model.nodes.find((one) => one.id === edge.from)?.name ?? edge.from
+    const to = model.nodes.find((one) => one.id === edge.to)?.name ?? edge.to
+    return `the connection ${from} → ${to}`
+  }
+  return target
 }
 
 /** The design notes as Markdown, ready to be saved or pasted into a design document. */
@@ -80,6 +100,25 @@ export function designNotesOf(model: Model, packs: readonly PackManifest[], name
   if (aside.length > 0) {
     lines.push('', '## Put aside', '', 'Set down for now, not answered. A question brought back keeps its place above.', '')
     for (const question of aside) lines.push(questionOf(model, question, true).trimEnd())
+  }
+
+  // The decisions kept beside what they were about (roadmap #172): the reasoning meets the next
+  // engineer where the queue is. An unsafe link is left out; the ADR it would open stays authoritative.
+  const decisions = model.decisions ?? []
+  if (decisions.length > 0) {
+    lines.push('', '## Decisions', '', 'What was decided, and why, where the next engineer will meet it. A superseded decision is kept for its reasoning.', '')
+    for (const decision of decisions) {
+      const about = targetNameOf(model, decision.target, name)
+      const head = `- **${escapeWords(decision.statement)}** — ${about}`
+      const words = [head]
+      if (decision.context) words.push(`  Why: ${escapeWords(decision.context)}`)
+      if (decision.tradeoffs) words.push(`  Trade-offs: ${escapeWords(decision.tradeoffs)}`)
+      const href = safeHref(decision.link)
+      if (href) words.push(`  More: ${href}`)
+      if (decision.status === 'superseded') words.push('  Superseded by a later decision, kept for its reasoning.')
+      if (decision.date) words.push(`  Decided ${decision.date}.`)
+      lines.push(...words)
+    }
   }
 
   const somewhere = new Set([...model.nodes.map((node) => node.id), ...model.edges.map((edge) => edge.id), ...cardOf.values()])

@@ -4,6 +4,7 @@ import type { PackManifest } from '../packs/types.ts'
 import type { StoredDiagram } from './storage.ts'
 import type { DiagramLevel } from '../model/levels.ts'
 import { isCheckedStale } from '../model/checked.ts'
+import { freshnessOf, freshnessWords } from './freshness.ts'
 import { childrenOf } from './systems.ts'
 import type { DiagramChecked, Model } from '../model/types.ts'
 
@@ -29,6 +30,8 @@ export type MapRow = {
   checked?: DiagramChecked
   /** True when the diagram has a checked record older than 90 days (spec 19, N.5). */
   stale?: boolean
+  /** The freshness in words (roadmap #174): never reviewed, or reviewed by whom and what changed since. */
+  freshness?: string[]
   children: MapRow[]
 }
 
@@ -40,7 +43,7 @@ export type SystemMap = {
 }
 
 /** What a map row needs of a diagram: its name, its C4 level, how many open questions it asks, and its checked status. */
-export type RowFacts = { name: string; level: DiagramLevel | undefined; questions: number; checked?: DiagramChecked; stale?: boolean }
+export type RowFacts = { name: string; level: DiagramLevel | undefined; questions: number; checked?: DiagramChecked; stale?: boolean; freshness?: string[] }
 
 /**
  * Builds the map around the diagram on show. `facts` says what each diagram is called, its C4
@@ -199,6 +202,7 @@ export function factsOf(diagram: StoredDiagram, packsOf: (model: Model) => reado
     level: diagram.model.level,
     questions: openCountOf(diagram.model, packsOf(diagram.model), live ? undefined : `${diagram.id}@${diagram.savedAt}`),
     ...(checked ? { checked, stale: isCheckedStale(checked) } : {}),
+    freshness: freshnessWords(freshnessOf(diagram.model, packsOf(diagram.model))),
   }
 }
 
@@ -212,6 +216,7 @@ function leafRow(diagram: StoredDiagram, said: RowFacts): MapRow {
     depthBelow: 0,
     ...(said.checked ? { checked: said.checked } : {}),
     ...(said.stale ? { stale: true } : {}),
+    ...(said.freshness !== undefined ? { freshness: said.freshness } : {}),
     children: [],
   }
 }
@@ -236,6 +241,7 @@ function branch(id: string, byId: ReadonlyMap<string, StoredDiagram>, facts: (di
     depthBelow,
     ...(said.checked ? { checked: said.checked } : {}),
     ...(said.stale ? { stale: true } : {}),
+    ...(said.freshness !== undefined ? { freshness: said.freshness } : {}),
     children,
   }
 }

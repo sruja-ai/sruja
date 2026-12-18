@@ -1,0 +1,76 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { aboutOf, compareDesigns, otherPacksOf } from '../io/compare.ts'
+import type { Model } from '../model/types.ts'
+import { packsOfModel } from '../packs/registry.ts'
+import type { PackManifest } from '../packs/types.ts'
+import { severityLabel } from '../rules/severity.ts'
+import { questionKey } from '../rules/engine.ts'
+import type { Question } from '../rules/engine.ts'
+
+/*
+ * What a comparison reads out (story 7): the questions the change settles, the ones both designs are
+ * asked, and the ones it adds — each said in the names of the design the review asked it of, and
+ * shared by the two ways of comparing: another diagram, and what is deployed.
+ */
+
+/** One group of the comparison: its heading says what the group means for the change, and its questions are said in the names of the design the review asked them of — this one for what it settles and keeps, the other for what it adds. */
+function ComparisonGroup({ title, questions, names, empty }: { title: string; questions: readonly Question[]; names: Model; empty: string }) {
+  return (
+    <section className="compare__group" aria-label={title}>
+      <h3 className="compare__group-title">
+        {title} <span className="compare__group-count">{questions.length === 0 ? 'nothing' : questions.length}</span>
+      </h3>
+      {questions.length === 0 ? (
+        <p className="compare__empty">{empty}</p>
+      ) : (
+        <ul className="compare__list">
+          {questions.map((question) => (
+            <li key={questionKey(question)} className="compare__row">
+              <span className={`compare__severity is-${question.severity}`}>{severityLabel(question.severity)}</span>
+              <span className="compare__question">
+                {question.question}
+                <span className="compare__about"> — {aboutOf(names, question)}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+export function ComparisonResult({ mine, other, packs, otherName }: { mine: Model; other: Model; packs: readonly PackManifest[]; otherName: string }) {
+  // The other design is asked with the packs it reads — those of its list, and one made up for the block types it
+  // defines. The packs of the build are read the first time something asks for one, so they are asked for here: the
+  // drawing on screen may never have asked, and the other design is still read as it lists its packs.
+  const [otherPacks, setOtherPacks] = useState<readonly PackManifest[]>(() => packsOfModel(other))
+  useEffect(() => {
+    let live = true
+    void otherPacksOf(other)
+      .then((read) => {
+        if (live) setOtherPacks(read)
+      })
+      .catch(() => {
+        // The packs of the build could not be read: the comparison stands on what this drawing can name, which is core alone.
+      })
+    return () => {
+      live = false
+    }
+  }, [other])
+  const said = useMemo(() => compareDesigns(mine, other, packs, otherPacks), [mine, other, packs, otherPacks])
+  const at = useRef<HTMLDivElement>(null)
+  // The result is drawn below the list, out of sight once the list fills the sheet: a pick brings it into view,
+  // and the focus stays in the list, so whoever picked with the keys keeps their place in it.
+  useEffect(() => {
+    const shown = at.current
+    if (!shown) return
+    shown.scrollIntoView({ block: 'nearest' })
+  }, [])
+  return (
+    <div className="compare__result" ref={at}>
+      <ComparisonGroup title={`Settled by ${otherName}`} questions={said.settled} names={mine} empty="Nothing is settled: every question this design is asked, the other is asked too." />
+      <ComparisonGroup title="Asked by both designs" questions={said.kept} names={mine} empty="The change answers none of the questions that stay." />
+      <ComparisonGroup title={`Added by ${otherName}`} questions={said.added} names={other} empty="The change asks nothing new." />
+    </div>
+  )
+}

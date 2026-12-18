@@ -3,6 +3,7 @@ import { useReactFlow } from '@xyflow/react'
 import { useEffect, useState } from 'react'
 import { openSample } from '../canvas/focus.ts'
 import { core } from '../packs/core/manifest.ts'
+import { READINESS_RULES, readinessProfileOn } from '../packs/core/readiness.ts'
 import type { BundledPack, LeftOut } from '../packs/registry.ts'
 import { describeLeftOut, packRegistry } from '../packs/registry.ts'
 import { useDiagram } from '../state/store.ts'
@@ -24,6 +25,7 @@ export function PacksPanel() {
   const activePacks = useDiagram((state) => state.packs)
   const enabledRules = useDiagram((state) => state.model.enabledRules ?? NO_RULES)
   const optionalRules = activePacks.flatMap((pack) => (pack.rules ?? []).filter((rule) => rule.defaultOff === true))
+  const readinessOn = useDiagram((state) => readinessProfileOn(state.model))
   const [bundled, setBundled] = useState<BundledPack[] | null>(null)
   const [unavailable, setUnavailable] = useState<LeftOut[]>([])
 
@@ -98,6 +100,21 @@ export function PacksPanel() {
             </li>
           ))}
         </ul>
+      )}
+
+      {READINESS_RULES.every((rule) => optionalRules.some((option) => option.id === rule)) && (
+        <div className="packs__optional">
+          <h3 className="packs__heading">Production readiness</h3>
+          <ul className="packs">
+            <li className="pack">
+              <div className="pack__body">
+                <span className="pack__name">Production readiness</span>
+                <span className="pack__description">Who owns each component, where its runbook is, and where its health can be checked — the three together, for a system on its way to production. Each question stays available on its own below.</span>
+              </div>
+              <Switch checked={readinessOn} label="Production readiness" onChange={(on) => useDiagram.getState().setReadinessProfile(on)} />
+            </li>
+          </ul>
+        </div>
       )}
 
       {optionalRules.length > 0 && (

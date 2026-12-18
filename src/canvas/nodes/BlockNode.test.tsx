@@ -92,3 +92,57 @@ describe('the mark of comments on a block', () => {
     expect(drawn({ count: 0, severity: 'info' }, 'svc')).not.toContain('block__comments')
   })
 })
+
+describe('the about card on a block', () => {
+  beforeEach(async () => {
+    useDiagram.setState(createInitialState(), true)
+    await useDiagram.getState().open(model([node('svc', 'service')]))
+    useUi.setState({ questionTip: null })
+  })
+
+  it('shows the owner and links the block names (spec 19, N.5)', async () => {
+    await useDiagram.getState().open(model([{ ...node('svc', 'service'), about: { owner: 'Payments team', runbook: 'https://wiki.example.com/pay' } }]))
+
+    const said = drawn(null, 'svc')
+
+    expect(said).toContain('block__about-owner')
+    expect(said).toContain('Payments team')
+    expect(said).toContain('block__about-link')
+  })
+
+  it('shows what the block inherits from its group and the diagram, not only its own words (roadmap #166)', async () => {
+    await useDiagram.getState().open({
+      ...model([
+        { ...node('zone1', 'group'), name: 'Raw zone', props: { kind: 'zone' }, about: { owner: 'Data team' } },
+        { ...node('svc', 'service'), parent: 'zone1' },
+      ]),
+      about: { runbook: 'https://wiki.example.com/system' },
+    })
+
+    const said = drawn(null, 'svc')
+
+    expect(said).toContain('Data team')
+    expect(said).toContain('wiki.example.com/system')
+  })
+})
+
+// The whole-branch review found the canvas crashing on a selector that computed a fresh object on
+// every read: React requires the value a store hands out to be the same object until the state moves.
+describe('the store reads of a block on the canvas', () => {
+  it('selects only what the state holds, and works the About card out beside the render', () => {
+    const [source] = Object.values(import.meta.glob<string>('./BlockNode.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    // No selector may compute: what is selected is a piece of the state, nothing else.
+    expect(source).not.toMatch(/useDiagram\(\(state\) =>[^)]*resolveAbout/)
+    expect(source).not.toMatch(/useDiagram\(\(state\) =>[^)]*plainAboutOf/)
+    // The card is worked out in the render, from the pieces, and only when they move.
+    expect(source).toMatch(/useMemo\(\(\) => plainAboutOf\(resolveAbout\(/)
+  })
+})
+
+describe('the words beside a presented step (whole-PR review)', () => {
+  it('carry their own stylesheet, wherever the bar is drawn from', () => {
+    const [source] = Object.values(import.meta.glob<string>('./../../panels/PresentBar.tsx', { eager: true, query: '?raw', import: 'default' }))
+    expect(source).toMatch(/import '\.\/present\.css'/)
+  })
+})

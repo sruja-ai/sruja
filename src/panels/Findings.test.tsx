@@ -545,3 +545,20 @@ describe('the review of the whole system', () => {
     expect(said).toContain('4 questions')
   })
 })
+
+describe('keeping an answer as a decision (roadmap #172)', () => {
+  it('offers it beside an answered question, and records the answer as the decision (roadmap #172)', async () => {
+    useDiagram.setState(createInitialState(), true)
+    await useDiagram.getState().open(model([node('lb1', 'load-balancer'), node('svc1', 'service')], [edge('lb1', 'svc1')]))
+    useUi.setState({ tool: 'select', selected: { nodes: [], edges: [] }, linkFrom: null, saved: 'idle', toasts: [], reviewScope: 'diagram' })
+    const question = mergeFindings(runRules(useDiagram.getState().model, [core]))[0]!
+    useDiagram.getState().addComment(questionKey(question), 'Asha', 'Accepted risk: the vendor guarantees failover.')
+
+    const said = renderToStaticMarkup(<Findings />)
+    expect(said).toContain('Keep this answer as a decision')
+
+    // The words are not retyped: the answer becomes the decision, with the question as its context.
+    const [source] = Object.values(import.meta.glob<string>('./FindingCard.tsx', { eager: true, query: '?raw', import: 'default' }))
+    expect(source).toMatch(/addDecision\([\s\S]{0,120}answer\.text[\s\S]{0,120}question\.question/)
+  })
+})

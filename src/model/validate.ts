@@ -8,6 +8,8 @@ import { LAYER_ORIENTATIONS, sortedLayers } from './layers.ts'
 import { parentsFirst } from './groups.ts'
 import { buildModelSchema } from './schema.ts'
 import { cleanAbout } from './about.ts'
+import { cleanDecisions } from './decisions.ts'
+import type { DeployedMemory } from './types.ts'
 import { cleanChecked } from './checked.ts'
 import { DIAGRAM_LEVELS } from './levels.ts'
 import type { DiagramLevel } from './levels.ts'
@@ -241,6 +243,18 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
   else if (diagram.level !== undefined) warnings.push(`level: is "${String(diagram.level)}", which this version does not know, so it is left out`)
   const checked = cleanChecked(diagram.checked)
   if (checked) model.checked = checked
+  // The diagram's own about defaults (roadmap #166), cleaned the way a block's are.
+  const diagramAbout = cleanAbout(diagram.about)
+  if (diagramAbout) model.about = diagramAbout
+  // The decisions the drawing keeps (roadmap #172), the well-shaped ones only.
+  const decisions = cleanDecisions(diagram.decisions)
+  if (decisions) model.decisions = decisions
+  // What repeated imports remember (roadmap #171), the well-shaped identifiers only.
+  const deployedMemory = cleanDeployedMemory(diagram.deployed)
+  if (deployedMemory) model.deployed = deployedMemory
+  // The baseline of the last human review (roadmap #173), when the file carries a well-shaped one.
+  const baseline = cleanReviewBaseline(diagram.reviewBaseline)
+  if (baseline) model.reviewBaseline = baseline
   if (Array.isArray(diagram.enabledRules) && diagram.enabledRules.length > 0) {
     const cleanRules = diagram.enabledRules.filter((id): id is string => typeof id === 'string' && id.trim() !== '')
     if (cleanRules.length > 0) model.enabledRules = cleanRules
@@ -253,7 +267,7 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
   return { ...model, ...newer }
 }
 
-const KNOWN_KEYS = new Set(['version', 'nodes', 'edges', 'layout', 'dismissed', 'dismissalNotes', 'comments', 'blocks', 'packs', 'layers', 'flows', 'level', 'checked', 'enabledRules'])
+const KNOWN_KEYS = new Set(['version', 'nodes', 'edges', 'layout', 'dismissed', 'dismissalNotes', 'comments', 'blocks', 'packs', 'layers', 'flows', 'level', 'checked', 'enabledRules', 'about', 'decisions', 'deployed', 'reviewBaseline'])
 
 /** A layer with everything filled in: its place in the list when it says none, and drawn as a column when it says nothing. Keys this version does not know are kept. */
 function completeLayer({ order, orientation, ...rest }: LooseLayer, index: number): Layer {
@@ -284,6 +298,40 @@ function describe(error: ErrorObject): string {
     default:
       return `${where}: ${message}`
   }
+}
+
+/** Normalizes the baseline of the last review (roadmap #173): who, when, and the snapshot as text. */
+function cleanReviewBaseline(raw: unknown): { at: string; by: string; snapshot: string } | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const source = raw as Record<string, unknown>
+  if (typeof source.at !== 'string' || typeof source.by !== 'string' || typeof source.snapshot !== 'string') return undefined
+  if (source.at === '' || source.by === '' || source.snapshot === '') return undefined
+  return { at: source.at, by: source.by, snapshot: source.snapshot }
+}
+
+/** Normalizes what repeated imports remember (roadmap #171): identifiers only, shaped. */
+function cleanDeployedMemory(raw: unknown): DeployedMemory | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const source = raw as Record<string, unknown>
+  const scope = typeof source.scope === 'string' && source.scope.trim() !== '' ? source.scope : undefined
+  if (!scope) return undefined
+  const mappings: Record<string, string> = {}
+  if (source.mappings && typeof source.mappings === 'object') {
+    for (const [key, value] of Object.entries(source.mappings)) {
+      if (typeof key === 'string' && key !== '' && typeof value === 'string' && value !== '') mappings[key] = value
+    }
+  }
+  const ignored = Array.isArray(source.ignored) ? source.ignored.filter((one): one is string => typeof one === 'string' && one !== '') : []
+  const lastRaw = source.last
+  let last: DeployedMemory['last']
+  if (lastRaw && typeof lastRaw === 'object') {
+    const lastSource = lastRaw as Record<string, unknown>
+    if (typeof lastSource.at === 'string' && lastSource.at !== '') {
+      last = { at: lastSource.at, unresolved: typeof lastSource.unresolved === 'number' ? lastSource.unresolved : 0, partial: lastSource.partial === true }
+    }
+  }
+  const memory: DeployedMemory = { scope, mappings, ignored, ...(last ? { last } : {}) }
+  return memory
 }
 
 /** Turns Ajv's "/nodes/0/props" into "nodes[0].props". */

@@ -120,6 +120,75 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
           at: { type: 'string', minLength: 1, description: 'ISO date when the diagram was checked.' },
         },
       },
+      about: {
+        type: 'object',
+        additionalProperties: false,
+        description:
+          'Ownership and operational link defaults for the whole diagram: what a block that names nothing inherits, after the groups it sits inside. Omitted when empty.',
+        properties: {
+          owner: { type: 'string', minLength: 1, description: 'Default owner for blocks that name none.' },
+          repository: { type: 'string', minLength: 1, description: 'Default repository link.' },
+          docs: { type: 'string', minLength: 1, description: 'Default documentation link.' },
+          api: { type: 'string', minLength: 1, description: 'Default API definition link.' },
+          dashboard: { type: 'string', minLength: 1, description: 'Default operational dashboard link.' },
+          runbook: { type: 'string', minLength: 1, description: 'Default operational runbook link.' },
+        },
+      },
+      reviewBaseline: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['at', 'by', 'snapshot'],
+        description:
+          'The compact baseline marking the diagram as checked recorded (roadmap #173): what the drawing meant then, as a projection with the layout left out. Kept locally, so an old checked date without one says comparison unavailable. Omitted on diagrams checked before baselines were kept.',
+        properties: {
+          at: { type: 'string', description: 'When the review was marked, as an ISO date.' },
+          by: { type: 'string', description: 'Who marked it.' },
+          snapshot: { type: 'string', description: 'The projection of the drawing as reviewed: blocks, connections, settings, questions put aside, rules switched on — layout aside.' },
+        },
+      },
+      deployed: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['scope', 'mappings', 'ignored'],
+        description:
+          'What repeated imports of one deployment remember (roadmap #171): the scope, the renames confirmed in it, the differences put aside, and what the last import saw. Identifiers only — never a raw infrastructure file or a credential. Omitted until an import is confirmed.',
+        properties: {
+          scope: { type: 'string', minLength: 1, description: 'The scope the identifiers were confirmed in, such as "kubernetes:production".' },
+          mappings: { type: 'object', additionalProperties: { type: 'string' }, description: 'Confirmed renames: a deployed identity, scope-prefixed, and the block id it is.' },
+          ignored: { type: 'array', items: { type: 'string' }, description: 'Differences put aside on purpose, by identity key. The key names the block kind, so a material change to the same name is raised again.' },
+          last: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['at', 'unresolved', 'partial'],
+            properties: {
+              at: { type: 'string', description: 'When the last reconciliation ran, as an ISO date.' },
+              unresolved: { type: 'number', description: 'How many differences were left without a yes.' },
+              partial: { type: 'boolean', description: 'True when the input named fewer blocks than the drawing has: such a reading cannot say the absent ones are gone.' },
+            },
+          },
+        },
+      },
+      decisions: {
+        type: 'array',
+        description:
+          'Architecture decisions kept beside what they were about (roadmap #172): one sentence, or a link to the ADR that says more, with why and the trade-offs. A decision whose block or connection is gone stays, and is listed apart. Omitted when there are none.',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['id', 'target', 'statement', 'status'],
+          properties: {
+            id: { type: 'string', minLength: 1, description: 'Unique across the diagram\'s decisions.' },
+            target: { type: 'string', minLength: 1, description: 'The id of the block or connection it was about, or the literal "diagram" for the drawing itself. A target that is gone leaves the decision discoverable.' },
+            statement: { type: 'string', minLength: 1, description: 'One sentence: what was decided.' },
+            context: { type: 'string', description: 'What was known when it was made.' },
+            tradeoffs: { type: 'string', description: 'What the choice gives up.' },
+            link: { type: 'string', description: 'A link to the ADR that says more. Restricted to http(s) links where it opens.' },
+            date: { type: 'string', description: 'When it was decided, as an ISO date, when one was given.' },
+            status: { type: 'string', enum: ['accepted', 'superseded'], description: 'A superseded decision is kept for its rationale.' },
+            supersedes: { type: 'string', description: 'The id of the decision this one replaces.' },
+          },
+        },
+      },
       enabledRules: {
         type: 'array',
         items: { type: 'string', minLength: 1 },

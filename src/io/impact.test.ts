@@ -1,0 +1,131 @@
+import { describe, expect, it } from 'vitest'
+import { edge, model, node, stored } from '../testing/fixtures.ts'
+import type { ModelNode } from '../model/types.ts'
+import type { StoredDiagram } from './storage.ts'
+import { impactOf } from './impact.ts'
+
+/** A service, a queue, a worker and a shared database — with a cycle, a missing linked diagram and an unrelated service. */
+const system = (over: { extra?: ModelNode[] } = {}): StoredDiagram[] => {
+  const nodes: ModelNode[] = [
+    { ...node('client', 'client'), name: 'Storefront' },
+    { ...node('orders', 'service'), name: 'Orders API' },
+    { ...node('queue', 'queue'), name: 'Order events' },
+    { ...node('worker', 'job'), name: 'Fulfilment worker' },
+    { ...node('db', 'database'), name: 'Shared orders DB' },
+    { ...node('audit', 'service'), name: 'Audit log' },
+    { ...node('ghost', 'service'), name: 'Ghost child', opens: 'd_missing' },
+    ...(over.extra ?? []),
+  ]
+  const edges = [
+    edge('client', 'orders', { interaction: 'call', call: 'sync', protocol: 'http' }),
+    edge('orders', 'queue', { interaction: 'sends' }),
+    edge('queue', 'worker', { interaction: 'takes' }),
+    edge('worker', 'db', { interaction: 'writes' }),
+    edge('worker', 'orders', { interaction: 'call', call: 'sync' }),
+    edge('orders', 'db', { interaction: 'read-write', protocol: 'sql' }),
+    edge('audit', 'db', { interaction: 'reads' }),
+  ]
+  return [{ ...stored('main', 'Orders system', nodes), model: model(nodes, edges) }]
+}
+
+const names = (paths: { steps: { name: string }[] }[]) => paths.map((path) => path.steps.map((step) => step.name))
+
+describe('impactOf (roadmap #170)', () => {
+  it('splits the dependents of a shared store into direct and indirect, each with its path and how it reaches', () => {
+    const result = impactOf(system(), 'main', 'db')
+
+    expect(names(result.dependents)).toEqual([
+      ['Orders API'],
+      ['Fulfilment worker'],
+      ['Audit log'],
+      ['Storefront', 'Orders API'],
+      ['Order events', 'Fulfilment worker'],
+    ])
+    // Each step carries the connection that joins it to the next one, the last to the store asked about.
+    const kinds = result.dependents.map((path) => path.steps[0]?.edgeKind)
+    expect(kinds).toEqual(['read-write', 'write', 'read', 'sync', 'queued'])
+    // The calls between Orders API, the queue and the worker go round; the circle is named once.
+    expect(result.cycles).toEqual([['Orders API', 'Order events', 'Fulfilment worker']])
+  })
+
+  it('follows the dependencies the other way, and does not wander into unrelated blocks', () => {
+    const result = impactOf(system(), 'main', 'client')
+
+    expect(names(result.dependencies)).toEqual([
+      ['Orders API'],
+      ['Order events', 'Orders API'],
+      ['Shared orders DB', 'Orders API'],
+      ['Fulfilment worker', 'Order events', 'Orders API'],
+    ])
+    expect(names(result.dependencies).flat()).not.toContain('Audit log')
+  })
+
+  it('reports a cycle once, without walking it forever', () => {
+    const result = impactOf(system(), 'main', 'queue')
+
+    expect(result.cycles.length).toBe(1)
+    expect(result.cycles[0]).toEqual(['Orders API', 'Order events', 'Fulfilment worker'])
+    // Every dependent is still named once.
+    const seen = result.dependents.flatMap((path) => path.steps.map((step) => step.name))
+    expect(seen).toContain('Orders API')
+  })
+
+  it('merges a stand-in with its original, so a caller through the stand-in is counted once', () => {
+    const standIn = { ...node('si', 'service'), name: 'Orders API', standIn: { diagram: 'main', block: 'orders' }, opens: 'main' }
+    const caller = { ...node('far', 'service'), name: 'Far caller' }
+    const elsewhere = { ...stored('elsewhere', 'Elsewhere', [standIn, caller]), model: model([standIn, caller], [edge('far', 'si', { interaction: 'call', call: 'sync' })]) }
+    const result = impactOf([...system(), elsewhere], 'main', 'db')
+
+    const throughStandIn = result.dependents.filter((path) => path.steps.some((step) => step.diagramId === 'elsewhere'))
+    expect(throughStandIn).toHaveLength(1)
+    expect(names(throughStandIn)).toEqual([['Far caller', 'Orders API']])
+    // The path names where the caller is drawn, and the original it really reaches.
+    expect(throughStandIn[0]?.steps.map((step) => step.diagramId)).toEqual(['elsewhere', 'main'])
+  })
+
+  it('says when a linked diagram is not here, and asks nothing of it', () => {
+    const result = impactOf(system(), 'main', 'ghost')
+
+    expect(result.dependents).toEqual([])
+    expect(result.dependencies).toEqual([])
+    expect(result.missing).toEqual([{ diagramId: 'd_missing', from: 'Ghost child' }])
+  })
+
+  it('treats sitting inside a group as containment, never as a runtime dependency', () => {
+    const grouped = system({ extra: [{ ...node('zone', 'group'), name: 'Orders zone', props: { kind: 'zone' } }] })
+    grouped[0]!.model.nodes = grouped[0]!.model.nodes.map((one) => (one.id === 'orders' ? { ...one, parent: 'zone' } : one))
+
+    const result = impactOf(grouped, 'main', 'zone')
+
+    expect(result.dependents).toEqual([])
+    expect(result.dependencies).toEqual([])
+  })
+
+  it('answers an incomplete model with nothing to say, without throwing', () => {
+    const bare = [{ ...stored('bare', 'Bare', [node('alone', 'service')]), model: model([node('alone', 'service')]) }]
+
+    expect(impactOf(bare, 'bare', 'alone')).toEqual({ dependents: [], dependencies: [], missing: [], cycles: [] })
+    expect(impactOf(system(), 'main', 'nobody')).toEqual({ dependents: [], dependencies: [], missing: [], cycles: [] })
+  })
+})
+
+describe('cycles and the block asked about (whole-PR review)', () => {
+  it('an unrelated block does not inherit the system-wide cycle', () => {
+    const result = impactOf(system(), 'main', 'audit')
+
+    expect(result.cycles).toEqual([])
+    // Its own reading is untouched.
+    expect(names(result.dependencies)).toEqual([['Shared orders DB']])
+  })
+})
+
+describe('cycles and namesakes (residual from the PR review)', () => {
+  it('a block of the same name elsewhere does not inherit the cycle: the ring is matched by identity', () => {
+    const twin = { ...node('twin', 'service'), name: 'Orders API' }
+    const elsewhere = { ...stored('far', 'Far away', [twin]), model: model([twin]) }
+
+    const result = impactOf([...system(), elsewhere], 'far', 'twin')
+
+    expect(result.cycles).toEqual([])
+  })
+})

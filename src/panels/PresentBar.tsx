@@ -2,12 +2,14 @@ import { ChevronLeft, ChevronRight, CornerUpLeft, Crosshair, Expand, Maximize, X
 import { useEffect, useMemo, useState } from 'react'
 import { useReactFlow } from '@xyflow/react'
 import { flowsOf, stepsOf } from '../model/flows.ts'
+import { stepContextOf } from '../io/stepContext.ts'
 import { cameraTime, fillScreen, goToStep, leaveDiagram, presentFlow, stageWhileAway, stepPresentation, stopPresenting, useStage } from '../state/playback.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { roomFor, WHOLE_VIEW } from '../canvas/focus.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { IconButton } from './IconButton.tsx'
+import './present.css'
 
 /**
  * What the presenter and the audience see while a scenario plays: which scenario, the line to
@@ -50,6 +52,9 @@ export function PresentBar() {
 
   // What is read when the step says nothing: it is past the end, or its caption is still to be written.
   const caption = frame?.caption || (ended ? `The end of "${stage?.flow.name ?? ''}".` : 'No caption written yet for this step.')
+  // What the step lights, read from the drawing (roadmap #176): owners, docs, decisions, what is out of action.
+  const step = stage ? stepsOf(model, stage.flow)[index] : undefined
+  const context = useMemo(() => (step === undefined ? [] : stepContextOf(model, step)), [step, model])
 
   return (
     <section className="present" aria-label="Presenting">
@@ -115,6 +120,13 @@ export function PresentBar() {
             </span>
           ))}
         </p>
+        {context.length > 0 && (
+          <ul className="present__context">
+            {context.map((line, at) => (
+              <li key={at}>{line}</li>
+            ))}
+          </ul>
+        )}
       </div>
 
       <div className="present__row">
