@@ -3,6 +3,7 @@ import { parseModel } from '../../src/model/validate.ts'
 import { describeLeftOut, packRefsOf, packsFor } from '../../src/packs/registry.ts'
 import type { Registry } from '../../src/packs/registry.ts'
 import type { PackManifest } from '../../src/packs/types.ts'
+import { unansweredFindings } from '../../src/rules/answered.ts'
 import { mergeFindings, runRules } from '../../src/rules/engine.ts'
 import type { Question } from '../../src/rules/engine.ts'
 import { findingKey } from '../../src/rules/types.ts'
@@ -62,7 +63,9 @@ export async function reviewDiagram(diagram: Record<string, unknown>, registry: 
   // decidable violation; the review a person reads leaves the dismissed ones out.
   const everyFinding = runRules(result.model, packs, { includeDismissed: true })
   const dismissed = new Set(result.model.dismissed)
-  const findings = everyFinding.filter((finding) => !dismissed.has(findingKey(finding)))
+  // A question answered with a comment is hidden too, as the app hides it; neither answer nor dismissal
+  // keeps a violation out of the gate, which reads every finding.
+  const findings = unansweredFindings(result.model, everyFinding.filter((finding) => !dismissed.has(findingKey(finding))))
 
   return {
     file,

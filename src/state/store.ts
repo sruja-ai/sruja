@@ -16,10 +16,9 @@ import { separateOverlaps } from '../model/overlaps.ts'
 import { resizeBlock, updateBlocks, updateConnections } from '../model/ops.ts'
 import type { BlockPatch, EdgePatch, Point } from '../model/ops.ts'
 import type { Finding } from '../rules/types.ts'
-import { questionKey, mergeFindings, runRules } from '../rules/engine.ts'
-import { findingKey } from '../rules/types.ts'
+import { shownReview } from '../rules/shown.ts'
 import type { PackManifest } from '../packs/types.ts'
-import { packRegistry, packsOfModel } from '../packs/appRegistry.ts'
+import { packRegistry } from '../packs/appRegistry.ts'
 import { besidesCore } from '../packs/registry.ts'
 import type { Registry } from '../packs/registry.ts'
 import { emptyHistory, record, sameDiagram } from './history.ts'
@@ -157,21 +156,7 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     putOnScreen: true,
   })
 
-  const shown = (model: Model) => {
-    const packs = packsOfModel(model, registry)
-    // The rules read the pack made up for the drawing's own block types, beside the packs of the file.
-    const findings = runRules(model, packs)
-    // A question answered with a comment (spec 15) is no longer asked: its answer sits on its card and beside its block,
-    // and taking the answer away asks it again. Each finding is known by the card the review groups it into.
-    const answered = new Set((model.comments ?? []).map((comment) => comment.target))
-    if (answered.size === 0) return { model, packs, findings }
-    const cardOf = new Map<string, string>()
-    for (const question of mergeFindings(findings)) {
-      const key = questionKey(question)
-      for (const finding of question.findings) cardOf.set(findingKey(finding), key)
-    }
-    return { model, packs, findings: findings.filter((finding) => !answered.has(cardOf.get(findingKey(finding)) ?? '')) }
-  }
+  const shown = (model: Model) => shownReview(model, registry)
 
   // Every lasting change goes through here: the earlier model goes into history, and the rules are asked again.
   // A change that leaves the diagram as it was (setting a property to the value it already had) is not an undo step.
