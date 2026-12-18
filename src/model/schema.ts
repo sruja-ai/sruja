@@ -4,7 +4,8 @@ import { DIAGRAM_LEVELS } from './levels.ts'
 import { LAYER_ORIENTATIONS } from './layers.ts'
 import { LINE_STYLES } from './lines.ts'
 import { fieldsOfEdge, fieldsOfNode } from '../packs/properties.ts'
-import type { PackManifest, PropField } from '../packs/types.ts'
+import type { PackManifest } from '../packs/types.ts'
+import { propsSchema } from './propSchema.ts'
 
 /**
  * Builds the JSON Schema of the diagram file from the packs that are active. The schema of a
@@ -316,6 +317,7 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
               runbook: { type: 'string', minLength: 1, description: 'Link to an operational runbook.' },
             },
           },
+          evidence: { $ref: '#/$defs/evidence' },
         },
         allOf: palette.map((entry) => ({
           if: { required: ['type'], properties: { type: { const: entry.type } } },
@@ -333,6 +335,25 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
           props: { $ref: '#/$defs/props-connection' },
           line: { type: 'string', enum: LINE_STYLES.map((style) => style.value), description: 'How the connection is drawn. One left out is "smooth".' },
           label: { type: 'string', description: 'A few words shown on the connection, such as what it carries. With none, what the connection does and how it is carried are shown instead.' },
+          evidence: { $ref: '#/$defs/evidence' },
+        },
+      },
+      evidence: {
+        type: 'object',
+        description: 'Where each property value came from, by property key, and whether a person confirmed it. Left out when nothing is recorded.',
+        additionalProperties: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['origin'],
+          properties: {
+            origin: { type: 'string', enum: ['human', 'imported', 'inferred', 'generated'], description: 'Who or what supplied the value.' },
+            actor: { type: 'string', description: 'The person or agent that supplied it.' },
+            tool: { type: 'string', description: 'The tool that generated it, such as an importer.' },
+            at: { type: 'string', description: 'ISO time when it was supplied.' },
+            confidence: { type: 'number', minimum: 0, maximum: 1, description: 'How sure an estimate is, from 0 to 1.' },
+            confirmedBy: { type: 'string', description: 'Who confirmed the value. A changed value loses its confirmation.' },
+            confirmedAt: { type: 'string', description: 'ISO time when it was confirmed.' },
+          },
         },
       },
       position: {
@@ -351,36 +372,5 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
       },
       ...Object.fromEntries(palette.map((entry) => [`props-${entry.type}`, propsSchema(fieldsOfNode(packs, entry.type))])),
     },
-  }
-}
-
-/** The schema of a properties object: known properties are typed, unknown ones are allowed. */
-function propsSchema(fields: readonly PropField[]): SchemaObject {
-  return {
-    type: 'object',
-    description: 'Properties of this block or connection. A missing property takes the default for its type.',
-    additionalProperties: true,
-    properties: Object.fromEntries(fields.map((field) => [field.key, fieldSchema(field)])),
-  }
-}
-
-function fieldSchema(field: PropField): SchemaObject {
-  switch (field.type) {
-    case 'number': {
-      // A step of one means only whole numbers make sense.
-      const kind = field.step === 1 ? 'integer' : 'number'
-      const schema: SchemaObject = { type: field.nullable ? [kind, 'null'] : kind }
-      if (field.min !== undefined) schema.minimum = field.min
-      if (field.max !== undefined) schema.maximum = field.max
-      return schema
-    }
-    case 'boolean':
-      return { type: 'boolean' }
-    case 'enum':
-      return { type: 'string', enum: field.options.map((option) => option.value) }
-    case 'multienum':
-      return { type: 'array', items: { type: 'string', enum: field.options.map((option) => option.value) } }
-    case 'text':
-      return { type: 'string' }
   }
 }

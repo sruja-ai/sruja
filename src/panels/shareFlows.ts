@@ -5,7 +5,8 @@
  * that draws has no service in it and the part that asks has no sheet in it.
  */
 
-import { compareDesigns, diffDesigns, landingBlockOf, otherPacksOf, publishedTextOf, summarizeChanges } from '../io/compare.ts'
+import { compareDesigns, diffDesigns, landingBlockOf, publishedTextOf, summarizeChanges } from '../io/compare.ts'
+import { otherPacksOf } from '../packs/appRegistry.ts'
 import type { DesignComparison, Landing, PublishedEntry } from '../io/compare.ts'
 import { addTeamHook, endTeamShare, fetchTeamHead, fetchTeamShare, fetchTeamVersion, listTeamHooks, removeTeamHook, sendTeamShare, testTeamHook, shareRefusalReason } from '../io/share.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'

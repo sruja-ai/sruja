@@ -3,7 +3,7 @@ import type { Model, Props } from '../model/types.ts'
 import { core } from '../packs/core/manifest.ts'
 import { manifest as healthcare } from '../packs/healthcareIndia/manifest.ts'
 import type { PackManifest } from '../packs/types.ts'
-import { questionsAbout, questionKey, groupFindings, runRules } from './engine.ts'
+import { questionsAbout, questionKey, groupFindings, runRules, mergeFindings } from './engine.ts'
 import { findingKey } from './types.ts'
 import type { Rule } from './types.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
@@ -424,5 +424,33 @@ describe('a question the healthcare pack asks of several stores', () => {
     const one = findingKey({ ruleId: 'hc-no-retention-period', targetId: 'curated' })
 
     expect(retentionAsked(fourStores([one]))?.findings.map((finding) => finding.targetId)).toEqual(['raw', 'analytics', 'registry'])
+  })
+})
+
+describe('questionKey', () => {
+  const keyOf = (kind?: 'invariant' | 'advisory', outcome?: 'violated' | 'unverified') =>
+    questionKey(
+      mergeFindings([
+        {
+          ruleId: 'asks',
+          packId: 'p',
+          severity: 'warn',
+          targetId: 't',
+          question: 'Why?',
+          why: 'Because.',
+          ...(kind === undefined ? {} : { kind }),
+          ...(outcome === undefined ? {} : { outcome }),
+        },
+      ])[0]!,
+    )
+
+  it('keeps the key a legacy advisory question always had, so pinned comments still find it', () => {
+    expect(keyOf()).toBe('p:asks:warn:Because.:')
+  })
+
+  it('does not change with the classification, since the key is saved in the diagram', () => {
+    expect(keyOf('invariant', 'violated')).toBe(keyOf())
+    expect(keyOf('invariant', 'unverified')).toBe(keyOf())
+    expect(keyOf('advisory')).toBe(keyOf())
   })
 })

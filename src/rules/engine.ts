@@ -30,6 +30,9 @@ export type Question = Omit<Finding, 'targetId'> & { findings: Finding[] }
  * two strengths, or with two reasons, are known apart.
  */
 export function questionKey(question: Question): string {
+  // The key is saved in the diagram: dismissal notes and comment targets are pinned to it. It stays
+  // as it was, without the classification, so those still find their question; a rule's own words
+  // (`why`, `suggestion`) already keep an invariant and an advisory apart.
   return `${question.packId}:${question.ruleId}:${question.severity}:${question.why}:${question.suggestion ?? ''}`
 }
 
@@ -112,6 +115,12 @@ export function runRules(
           if (as.severity !== undefined) finding.severity = as.severity
           if (as.why !== undefined) finding.why = as.why
           if (as.suggestion !== undefined) finding.suggestion = as.suggestion
+          if (as.kind !== undefined) {
+            finding.kind = as.kind
+            // An advisory has no outcome; only an invariant is proven or unverified.
+            if (as.kind === 'advisory') delete finding.outcome
+          }
+          if (as.outcome !== undefined) finding.outcome = as.outcome
           return finding
         })
       const context: RuleContext = { ...shared, raise }
@@ -205,5 +214,9 @@ function toFinding(rule: Rule, packId: string, target: Target): Finding {
   }
   if (rule.suggestion) finding.suggestion = rule.suggestion
   if (rule.ref) finding.ref = rule.ref
+  if (rule.kind !== undefined) {
+    finding.kind = rule.kind
+    if (rule.kind === 'invariant') finding.outcome = 'violated'
+  }
   return finding
 }

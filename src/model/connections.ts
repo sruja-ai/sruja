@@ -96,6 +96,22 @@ export function withCall(props: Props): Props {
   return 'call' in props ? Object.fromEntries(Object.entries(props).map(([key, value]) => (key === 'call' ? [key, call] : [key, value]))) : { call, ...props }
 }
 
+/** The properties left after some are taken away. */
+export function without(props: Props, keys: readonly string[]): Props {
+  return Object.fromEntries(Object.entries(props).filter(([key]) => !keys.includes(key)))
+}
+
+/**
+ * A connection's properties after a change. This is the one place where what a connection does is
+ * turned into whether the caller waits, which is written beside it as `call` for a version that
+ * reads only that. A change that does not touch what the connection does leaves that alone, as a
+ * connection from an older file has it.
+ */
+export function propertiesOf(stored: Props, props: Props, removeProps: readonly string[]): Props {
+  const next = without({ ...stored, ...props }, removeProps)
+  return 'interaction' in props || removeProps.includes('interaction') ? withCall(next) : next
+}
+
 /** How a connection is carried, when that is one of the ways with a name of its own. */
 function carriedBy(edge: Pick<ModelEdge, 'props'>): string | undefined {
   // "Something else" is said in the label, not here.

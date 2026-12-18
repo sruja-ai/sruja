@@ -30,28 +30,18 @@ export type Registry = {
   activeFor: (refs: readonly PackRef[] | undefined) => ActivePacks
 }
 
-/*
- * Every pack folder except core has its manifest here. Each one becomes a file of its own in the
- * build, fetched the first time the registry needs it and never as part of the first page load.
- * Core is always on, so it is imported like any other module.
- */
-/** The pack folders of the build, read once. Guarded so the same sources also run outside the browser — the comparison command (roadmap #177) imports them, and node has no `import.meta.glob`. */
-function bundledPackFolders(): readonly Bundled[] {
-  // The build rewrites this call into the map of pack folders, so nothing is thrown here in a browser
-  // or a test. Node has no `import.meta.glob` at all, and the comparison command imports this file:
-  // there the call itself throws, and the command needs core alone (the whole-branch review caught the
-  // value read that quietly emptied every pack in the browser).
-  try {
-    return Object.entries(import.meta.glob<unknown>(['./*/manifest.ts', '!./core/manifest.ts'], { import: 'manifest' })).map(([path, load]) => ({
-      folder: path.split('/')[1] ?? path,
-      load: load as Bundled['load'],
-    }))
-  } catch {
-    return []
-  }
-}
+/** The packs a diagram says it was drawn with, read without trusting the list to be well-formed. */
+export function packRefsOf(diagram: unknown): PackRef[] {
+  const listed = (diagram as { packs?: unknown } | null)?.packs
+  if (!Array.isArray(listed)) return []
 
-const bundledPacks: readonly Bundled[] = bundledPackFolders()
+  return listed.flatMap((entry) => {
+    if (typeof entry !== 'object' || entry === null) return []
+    const { id, version } = entry as { id?: unknown; version?: unknown }
+    if (!isText(id)) return []
+    return [isText(version) ? { id, version } : { id }]
+  })
+}
 
 /** What to tell someone whose diagram lists a pack that is not running. */
 export function describeLeftOut(leftOut: LeftOut): string {
@@ -63,7 +53,20 @@ export function besidesCore(refs: readonly PackRef[]): PackRef[] {
   return refs.filter((ref) => ref.id !== core.id)
 }
 
-export function createRegistry(folders: readonly Bundled[] = bundledPacks): Registry {
+/**
+ * The packs a model runs with: core and every pack of its list that can be used, and one made up for the block types
+ * the drawing defines. The registry is handed in, so a browser and a headless run read a drawing the same way while
+ * each finds its packs its own way.
+ */
+export function packsFor(model: Model, registry: Registry): PackManifest[] {
+  const { packs } = registry.activeFor(model.packs)
+  const made = model.blocks !== undefined && model.blocks.length > 0
+    ? [{ id: 'custom', name: 'Custom blocks', version: '1.0.0', description: 'Block types this drawing defines.', palette: model.blocks, rules: [] } as PackManifest]
+    : []
+  return [...packs, ...made]
+}
+
+export function createRegistry(folders: readonly Bundled[]): Registry {
   let entries: BundledPack[] | undefined
   let loading: Promise<void> | undefined
 
@@ -148,20 +151,4 @@ async function loadAll(folders: readonly Bundled[]): Promise<BundledPack[]> {
   }
 
   return loaded
-}
-
-/** The packs that ship with the app. */
-export const packRegistry = createRegistry()
-
-/**
- * The packs a model runs with: core and every pack of its list that can be used, and one made up for the block types
- * the drawing defines, so the panel, the inspector and the rules read those as they read any pack. What a model needs
- * before its review can be asked of it anywhere — the same packs follow it into a comparison.
- */
-export function packsOfModel(model: Model, registry: Registry = packRegistry): PackManifest[] {
-  const { packs } = registry.activeFor(model.packs)
-  const made = model.blocks !== undefined && model.blocks.length > 0
-    ? [{ id: 'custom', name: 'Custom blocks', version: '1.0.0', description: 'Block types this drawing defines.', palette: model.blocks, rules: [] } as PackManifest]
-    : []
-  return [...packs, ...made]
 }

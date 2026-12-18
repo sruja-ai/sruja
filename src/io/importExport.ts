@@ -1,8 +1,9 @@
 import { isRecord, isText } from '../model/guards.ts'
 import { resolveFlowDiagrams } from '../model/flows.ts'
-import type { Model, PackRef } from '../model/types.ts'
+import type { Model } from '../model/types.ts'
 import { parseModel } from '../model/validate.ts'
-import { besidesCore, packRegistry } from '../packs/registry.ts'
+import { packRegistry } from '../packs/appRegistry.ts'
+import { besidesCore, packRefsOf } from '../packs/registry.ts'
 import type { LeftOut, Registry } from '../packs/registry.ts'
 import { emptyModel } from '../model/defaults.ts'
 import type { StoredDiagram, SystemRecord } from './storage.ts'
@@ -150,19 +151,6 @@ export function tellLeftOut(source: string, warnings: readonly string[]): void {
   const rest = warnings.length - shown.length
   useUi.getState().toast('info', `"${source}" names ${warnings.length} ${one ? 'thing that is' : 'things that are'} not in the diagram, so ${one ? 'it was' : 'they were'} ignored.`, {
     detail: [...shown, ...(rest > 0 ? [`… and ${rest} more.`] : [])].join('\n'),
-  })
-}
-
-/** The packs a diagram says it was drawn with, read without trusting the list to be well-formed. */
-export function packRefsOf(diagram: unknown): PackRef[] {
-  const listed = (diagram as { packs?: unknown } | null)?.packs
-  if (!Array.isArray(listed)) return []
-
-  return listed.flatMap((entry) => {
-    if (typeof entry !== 'object' || entry === null) return []
-    const { id, version } = entry as { id?: unknown; version?: unknown }
-    if (typeof id !== 'string') return []
-    return [typeof version === 'string' ? { id, version } : { id }]
   })
 }
 

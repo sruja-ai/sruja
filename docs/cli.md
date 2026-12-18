@@ -1,0 +1,107 @@
+# Headless review: the CLI and the MCP server
+
+The same review the browser runs, without a browser. The CLI and the MCP server import
+`src/`'s model, packs, rules and comparison directly, so a drawing is read and asked about
+the same way everywhere. They run on Node 24, which strips the TypeScript types as it reads
+each file; nothing is compiled first.
+
+This is the first slice of #198. What it does not do yet is listed at the end.
+
+## Commands
+
+```sh
+npm run cli -- check examples/order-saga.json
+npm run cli -- questions --json examples/order-saga.json
+npm run cli -- diff examples/order-saga.json examples/payments-api.json
+npm run cli -- mcp --allow examples
+```
+
+`check` reviews each file and gates on it. `questions` reviews and always exits 0 when the
+review completed. `diff` reads two versions of a drawing and says what changed, by block and
+connection, with the questions the change settles and the ones it adds. It uses the same
+`diffDesigns` and `compareDesigns` as the app's comparison.
+
+A file may be a diagram itself, or a save that holds exactly one diagram. A save with several is
+refused, since reviewing only the first would say a clean one is the whole file.
+
+## Exit codes
+
+For `check`:
+
+- **0** — the review completed and nothing blocks, including high-severity advisory questions.
+- **1** — a decidable invariant is violated.
+- **2** — the command could not run: a usage error, an unreadable, oversized or invalid file, a
+  schema or reference error, or a pack the drawing lists that is not available.
+
+Input errors take precedence over rule evaluation: a file that cannot be read makes the run
+exit 2 even if another file would have blocked.
+
+## Invariants and advisories
+
+A finding is either an **invariant** or an **advisory** question:
+
+- An invariant is a fact the rules can prove from the drawing: a retry budget longer than
+  every caller waits, retries multiplying along a path, a latency target smaller than the
+  calls behind it, or a value that was inferred or generated and not confirmed.
+- An advisory question is one a person has to answer: whether a store needs a cache, who may
+  call a block, whether an idempotency key is kept elsewhere. It stays in the review, but it
+  never blocks a check on its own.
+
+A rule may raise both. The timeout-budget rule proves an overrun plainly, but says an
+ambiguous path gently when nothing in the drawing says whose requests reach a call.
+
+Dismissing a question in the drawing hides it from the review a person reads. It does not
+suppress the gate: a dismissed invariant still blocks, and `check` says so.
+
+## Evidence and unverified results
+
+A block or connection may record where each property value came from, under `evidence` by
+property key: an origin (`human`, `imported`, `inferred` or `generated`), the actor or tool,
+the time, a confidence for estimates, and confirmation kept separately from the origin.
+
+A value that was inferred or generated and not confirmed is asked about by
+`core-unconfirmed-evidence`. That finding is an invariant with outcome `unverified`, and
+`check` exits 1: a review that takes a guess for a decision can pass on something nobody
+chose. Confirming the value keeps its origin and ends the question. Changing the value drops
+its confirmation, since it was given for the old one. A confirmed contradiction still blocks,
+as `violated`.
+
+A legacy diagram with no evidence is read exactly as before.
+
+## Revisions
+
+A file is known by `baseRevision`: `sha256:` and the lowercase hex of its exact bytes. This is
+separate from any operation's own `patchVersion`. `review_open` returns it. `review_preview`
+requires it, reads the approved file again, refuses a mismatch and echoes the revision it
+verified with the preview. Every tool reads only; there is no apply operation.
+
+## MCP server
+
+`sruja mcp --allow <dir>` speaks newline-delimited JSON-RPC 2.0 over stdio. At least one
+directory must be granted, and a request may reach only files under one of them. A relative
+path is read under the first granted directory. Traversal out of a granted directory,
+symbolic links, non-regular files and anything outside are refused; the server makes no
+network requests. Its tools are:
+
+- `review_open` — review a file; returns its revision, packs and classified questions.
+- `review_questions` — the questions alone.
+- `review_diff` — what changed between two files.
+- `review_preview` — review an in-memory proposal against the file it would replace, with a
+  checked `baseRevision`. The file's packs and block definitions are merged into the proposal,
+  so dropping one cannot hide its questions. Nothing is written.
+
+Diagram text is returned labelled as untrusted data, never as instructions.
+
+## Input limits
+
+One file may be at most 5 MiB. A JSON-RPC message may be at most 8 MiB. Both are refused
+before the content reaches a review. The message cap is checked after the transport has read a
+line, so it bounds what is parsed, not what the transport buffers.
+
+## Not in this slice
+
+- The inspector's evidence display, confirmation workflow and outline-import origin (#195's
+  browser slice).
+- Cross-surface parity fixtures and per-invariant precision and recall (#197, #198).
+- Incremental evaluation (#196), concurrent-edit merging (#194) and the saved-review and
+  CI-comparison flows (#173, #177).

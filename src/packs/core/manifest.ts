@@ -37,6 +37,7 @@ import { retryWithoutBreaker } from './rules/retryWithoutBreaker.ts'
 import { singleInstanceService } from './rules/singleInstanceService.ts'
 import { statefulService } from './rules/statefulService.ts'
 import { timeoutBudget } from './rules/timeoutBudget.ts'
+import { unconfirmedEvidence } from './rules/unconfirmedEvidence.ts'
 
 /**
  * The built-in pack: ten blocks for a cloud backend system, the group that holds them, the note
@@ -373,6 +374,7 @@ export const core: PackManifest & Required<Pick<PackManifest, 'palette' | 'edges
     callLoop,
     timeoutBudget,
     retryAmplification,
+    unconfirmedEvidence,
     noOwner,
     noRunbook,
     noDashboard,

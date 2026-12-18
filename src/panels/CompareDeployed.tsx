@@ -3,7 +3,7 @@ import { applyDeployedChanges, confirmAmbiguous, deployedRecordOf, diffDeployed,
 import type { AcceptedDeployed } from '../io/deployed/diff.ts'
 import type { DeployedSource } from '../io/deployed/shared.ts'
 import { readDeployedFile } from '../io/deployed/readDeployed.ts'
-import { packRegistry } from '../packs/registry.ts'
+import { packRegistry } from '../packs/appRegistry.ts'
 import { core } from '../packs/core/manifest.ts'
 import type { Model, ModelNode } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'

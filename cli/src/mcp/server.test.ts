@@ -1,0 +1,175 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { nodeRegistry } from '../packs.ts'
+import { allowedRoots } from './paths.ts'
+import { PROTOCOL_VERSION, handleMessage } from './server.ts'
+import type { McpContext } from './tools.ts'
+
+type Answer = { id: unknown; result?: Record<string, unknown>; error?: { code: number; message: string } }
+
+const DIAGRAM = {
+  version: 1,
+  nodes: [
+    { id: 'caller', type: 'service', name: 'Caller', props: { instances: 2 } },
+    { id: 'svc', type: 'service', name: 'Service', props: { instances: 2 } },
+    { id: 'db', type: 'database', name: 'DB', props: { replicas: 2, backups: true } },
+  ],
+  edges: [
+    { id: 'e1', from: 'caller', to: 'svc', props: { call: 'sync', timeoutMs: 1000 } },
+    { id: 'e2', from: 'svc', to: 'db', props: { call: 'sync', timeoutMs: 1000, retries: 3 } },
+  ],
+}
+
+/** A drawing that defines its own block type as a kind of service, with a retry budget longer than its caller waits. */
+const CUSTOM = {
+  version: 1,
+  blocks: [{ type: 'queueWorker', label: 'Queue worker', colour: '#123456', category: 'Compute', extends: 'service' }],
+  nodes: [
+    { id: 'caller', type: 'service', name: 'Caller', props: { instances: 2 } },
+    { id: 'worker', type: 'queueWorker', name: 'Queue worker', props: { instances: 2 } },
+    { id: 'db', type: 'database', name: 'DB', props: { replicas: 2, backups: true } },
+  ],
+  edges: [
+    { id: 'e1', from: 'caller', to: 'worker', props: { call: 'sync', timeoutMs: 1000 } },
+    { id: 'e2', from: 'worker', to: 'db', props: { call: 'sync', timeoutMs: 1000, retries: 3 } },
+  ],
+}
+
+describe('the MCP server over stdio', () => {
+  let dir: string
+  let context: McpContext
+
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'sruja-mcp-server-'))
+    await writeFile(join(dir, 'diagram.json'), JSON.stringify(DIAGRAM))
+    context = { roots: await allowedRoots([dir]), registry: nodeRegistry() }
+  })
+
+  afterAll(async () => {
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  async function ask(message: unknown): Promise<Answer> {
+    const answer = await handleMessage(JSON.stringify(message), context)
+    expect(answer).not.toBeNull()
+    return JSON.parse(answer ?? '') as Answer
+  }
+
+  async function call(name: string, args: Record<string, unknown>): Promise<{ text: string; isError: boolean }> {
+    const answer = await ask({ jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name, arguments: args } })
+    const result = answer.result as { content: { type: string; text: string }[]; isError?: boolean }
+    return { text: result.content[0]?.text ?? '', isError: result.isError === true }
+  }
+
+  it('answers initialize with the protocol it speaks', async () => {
+    const answer = await ask({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} })
+    expect(answer.result?.protocolVersion).toBe(PROTOCOL_VERSION)
+  })
+
+  it('takes no answer for a notification', async () => {
+    expect(await handleMessage(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }), context)).toBeNull()
+  })
+
+  it('lists the review tools', async () => {
+    const answer = await ask({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
+    const tools = answer.result?.tools as { name: string }[]
+    expect(tools.map((tool) => tool.name)).toEqual(['review_open', 'review_questions', 'review_diff', 'review_preview'])
+  })
+
+  it('opens a diagram and returns its revision and labelled questions', async () => {
+    const { text, isError } = await call('review_open', { path: 'diagram.json' })
+    expect(isError).toBe(false)
+    const data = JSON.parse(text) as { trust: string; revision: string; questions: { kind: string }[]; blocking: string[] }
+    expect(data.trust).toContain('untrusted')
+    expect(data.revision).toMatch(/^sha256:[0-9a-f]{64}$/)
+    expect(data.questions.some((question) => question.kind === 'invariant')).toBe(true)
+    expect(data.blocking).toContain('core-timeout-budget:e2')
+  })
+
+  it('previews a proposal in memory when the revision is current', async () => {
+    const opened = await call('review_open', { path: 'diagram.json' })
+    const revision = (JSON.parse(opened.text) as { revision: string }).revision
+    const before = await readFile(join(dir, 'diagram.json'))
+
+    const proposal = {
+      ...DIAGRAM,
+      edges: [
+        { id: 'e1', from: 'caller', to: 'svc', props: { call: 'sync', timeoutMs: 1000 } },
+        { id: 'e2', from: 'svc', to: 'db', props: { call: 'sync', timeoutMs: 500 } },
+      ],
+    }
+    const { text, isError } = await call('review_preview', { path: 'diagram.json', baseRevision: revision, proposal })
+
+    expect(isError).toBe(false)
+    const data = JSON.parse(text) as { revision: string; applied: boolean; blocking: string[] }
+    expect(data.revision).toBe(revision)
+    expect(data.applied).toBe(false)
+    expect(data.blocking).not.toContain('core-timeout-budget:e2')
+    // Nothing was written: the file still holds exactly the bytes the revision names.
+    expect(await readFile(join(dir, 'diagram.json'))).toEqual(before)
+  })
+
+  it('previews a drawing that defines its own block types, without losing their rules', async () => {
+    await writeFile(join(dir, 'custom.json'), JSON.stringify(CUSTOM))
+    const opened = await call('review_open', { path: 'custom.json' })
+    expect(opened.isError).toBe(false)
+    const revision = (JSON.parse(opened.text) as { revision: string }).revision
+
+    // The proposal leaves out the definitions the file had; the preview still runs their rules.
+    const { blocks: _blocks, ...withoutBlocks } = CUSTOM
+    const { text, isError } = await call('review_preview', { path: 'custom.json', baseRevision: revision, proposal: withoutBlocks })
+
+    expect(isError).toBe(false)
+    const data = JSON.parse(text) as { packs: { id: string }[]; blocking: string[] }
+    expect(data.packs.map((pack) => pack.id)).toContain('custom')
+    expect(data.blocking).toContain('core-timeout-budget:e2')
+  })
+
+  it('refuses a stale revision', async () => {
+    const { text, isError } = await call('review_preview', { path: 'diagram.json', baseRevision: 'sha256:00', proposal: DIAGRAM })
+    expect(isError).toBe(true)
+    expect(text).toContain('stale revision')
+  })
+
+  it('refuses a path outside the granted directories', async () => {
+    const { text, isError } = await call('review_open', { path: '/etc/hosts' })
+    expect(isError).toBe(true)
+    expect(text).toContain('outside the directories')
+  })
+
+  it('refuses a proposal that is not a diagram', async () => {
+    const opened = await call('review_open', { path: 'diagram.json' })
+    const revision = (JSON.parse(opened.text) as { revision: string }).revision
+    const { text, isError } = await call('review_preview', { path: 'diagram.json', baseRevision: revision, proposal: { nothing: true } })
+    expect(isError).toBe(true)
+    expect(text).toContain('must be one diagram object')
+  })
+
+  it('diffs two versions of a drawing', async () => {
+    await writeFile(join(dir, 'after.json'), JSON.stringify({ ...DIAGRAM, nodes: [...DIAGRAM.nodes, { id: 'api', type: 'service', name: 'API', props: { instances: 2 } }] }))
+    const { text, isError } = await call('review_diff', { beforePath: 'diagram.json', afterPath: 'after.json' })
+    expect(isError).toBe(false)
+    expect((JSON.parse(text) as { lines: string[] }).lines).toContain('+ API (service)')
+  })
+
+  it('answers the questions alone when asked for them', async () => {
+    const { text, isError } = await call('review_questions', { path: 'diagram.json' })
+    expect(isError).toBe(false)
+    const data = JSON.parse(text) as { questions: unknown[]; blocking?: unknown }
+    expect(data.questions.length).toBeGreaterThan(0)
+    expect(data.blocking).toBeUndefined()
+  })
+
+  it('answers malformed and unknown requests with JSON-RPC errors', async () => {
+    const malformed = JSON.parse((await handleMessage('{ no', context)) ?? '') as Answer
+    expect(malformed.error?.code).toBe(-32700)
+    const unknown = await ask({ jsonrpc: '2.0', id: 3, method: 'no/such' })
+    expect(unknown.error?.code).toBe(-32601)
+    const noName = await ask({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: {} })
+    expect(noName.error?.code).toBe(-32602)
+    const noTool = await ask({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'no/such' } })
+    expect(noTool.error?.code).toBe(-32602)
+  })
+})

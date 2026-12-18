@@ -6,6 +6,32 @@ export type JsonValue = string | number | boolean | null | JsonValue[] | { [key:
 /** Properties of a block or a connection. Which keys are meaningful is defined by a pack. */
 export type Props = Record<string, JsonValue>
 
+/** Where a value came from, for a review that must not take a guess for a decision. */
+export type EvidenceOrigin = 'human' | 'imported' | 'inferred' | 'generated'
+
+/**
+ * What is known about one property value: who or what supplied it, when, how sure it is, and
+ * whether a person has since confirmed it. Confirmation is kept apart from origin, so confirming
+ * an inferred value leaves it inferred.
+ */
+export type Evidence = {
+  origin: EvidenceOrigin
+  /** The person or agent that supplied the value. */
+  actor?: string
+  /** The tool that generated it, such as an importer or an outline reader. */
+  tool?: string
+  /** ISO time when it was supplied. */
+  at?: string
+  /** How sure an estimate is, from 0 to 1. */
+  confidence?: number
+  /** Who confirmed it, and when. A changed value loses its confirmation. */
+  confirmedBy?: string
+  confirmedAt?: string
+}
+
+/** Evidence by property key, or under '' for the block or connection itself. */
+export type EvidenceRecord = Record<string, Evidence>
+
 /** Where a block sits on the canvas, in flow units. Kept apart from what the block means. */
 export type Layout = { x: number; y: number; w: number; h: number }
 
@@ -35,6 +61,8 @@ export type ModelNode = {
   standIn?: boolean | StandInRef
   /** Who owns this block and where its repository, docs, API, dashboard and runbook live (spec 19, N.5). Left out when empty. */
   about?: BlockAbout
+  /** Where each value came from, by property key. Left out when nothing is recorded. */
+  evidence?: EvidenceRecord
 }
 
 /** Ownership and operational links on a block (spec 19, N.5). */
@@ -61,6 +89,8 @@ export type ModelEdge = {
   line?: LineStyle
   /** A few words shown on the connection, such as what it carries. */
   label?: string
+  /** Where each value came from, by property key. Left out when nothing is recorded. */
+  evidence?: EvidenceRecord
 }
 
 /** A pack a diagram was drawn with. */

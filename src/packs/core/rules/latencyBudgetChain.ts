@@ -15,6 +15,7 @@ const said = (ms: number) => ms.toLocaleString('en')
 export const latencyBudgetChain: Rule = {
   id: 'core-latency-budget-chain',
   severity: 'warn',
+  kind: 'invariant',
   question: 'What happens if every call behind this takes as long as it promises?',
   why: 'While they keep their own targets, this connection cannot meet the one it makes: what it promises is less than what it waits for.',
   suggestion: 'Promise more here, or promise less on one of them, or stop waiting for one of them.',

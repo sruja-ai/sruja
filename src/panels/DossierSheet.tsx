@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Copy, Download } from 'lucide-react'
-import { packRegistry } from '../packs/registry.ts'
+import { packRegistry } from '../packs/appRegistry.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
 import { dossierMarkdown, dossierOf, filterDossier } from '../io/dossier.ts'
 import type { Dossier } from '../io/dossier.ts'

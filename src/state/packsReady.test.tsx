@@ -6,7 +6,7 @@ vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts'))
 
 import { core } from '../packs/core/manifest.ts'
 import { manifest as healthcare } from '../packs/healthcareIndia/manifest.ts'
-import { packRegistry } from '../packs/registry.ts'
+import { packRegistry } from '../packs/appRegistry.ts'
 import { MapPanel } from '../panels/MapPanel.tsx'
 import { createDiagramsState, useDiagramStorage, useDiagrams } from './diagrams.ts'
 import { createInitialState, useDiagram } from './store.ts'

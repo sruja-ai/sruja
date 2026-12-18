@@ -18,6 +18,7 @@ const GIVES_UP = 'gives up first, and every attempt after that is work nobody is
 export const timeoutBudget: Rule = {
   id: 'core-timeout-budget',
   severity: 'warn',
+  kind: 'invariant',
   question: 'What happens if this call takes longer than its caller waits?',
   why: `With its retries, this call can take longer than its caller waits for an answer. The caller ${GIVES_UP}`,
   suggestion: 'Give this call a timeout that leaves room for its retries within what the caller waits, or have the caller wait longer.',
@@ -65,6 +66,7 @@ export const timeoutBudget: Rule = {
             edge,
             {
               severity: 'info',
+              kind: 'advisory',
               why: `${takes}, and ${impatient} waits only ${inTime(hasty.ms)} for ${nameOf(block.id)}, though ${nameOf(patient.from)} waits ${inTime(patient.ms)}. Nothing in the drawing says whose requests come this far. If ${impatient}\u2019s do, ${impatient} ${GIVES_UP}`,
               suggestion: `Check whether ${impatient}\u2019s requests come this far. If they do, give this call a timeout that leaves room within what ${impatient} waits. If not, put this question aside.`,
             },
