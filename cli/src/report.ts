@@ -40,15 +40,18 @@ function blockingLine(finding: Finding): string {
 }
 
 /**
- * The gate's own summary: every invariant finding blocks, including those dismissed in the
- * drawing, so a dismissed one that is not in the visible review is repeated here.
+ * The gate's own summary: every invariant finding blocks, including those hidden from the
+ * visible review by a dismissal or an answer, so each hidden one is repeated here with why.
  */
 export function blockingText(review: Review): string[] {
   if (review.blocking.length === 0) return []
   const dismissed = new Set(review.model.dismissed)
-  const hidden = review.blocking.filter((finding) => dismissed.has(findingKey(finding)))
+  const visible = new Set(review.findings.map(findingKey))
+  const hidden = review.blocking.filter((finding) => !visible.has(findingKey(finding)))
+  const reasonOf = (finding: Finding) =>
+    dismissed.has(findingKey(finding)) ? 'dismissed in the drawing' : 'answered with a comment in the drawing'
   return [
     `  → blocked by ${plural(review.blocking.length, 'invariant finding', 'invariant findings')}`,
-    ...hidden.map((finding) => `${blockingLine(finding)} (dismissed in the drawing)`),
+    ...hidden.map((finding) => `${blockingLine(finding)} (${reasonOf(finding)})`),
   ]
 }
