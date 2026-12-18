@@ -1,6 +1,6 @@
 import { Maximize, Minus, Plus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { chipWidthOf, contextLayoutOf, contextLayoutVerticalOf } from './overviewLayout.ts'
+import { type ContextLayoutEdge, contextLayoutOf, contextLayoutVerticalOf } from './overviewLayout.ts'
 import type { OverviewTarget, SystemContext } from './systemOverview.ts'
 import { IconButton } from './IconButton.tsx'
 
@@ -8,7 +8,7 @@ import { IconButton } from './IconButton.tsx'
  * The context drawing of the overview: the people and apps on one side, the system in the middle,
  * what is outside it on the other, and the drawn joins between them, with their direction. It is a
  * picture, so it says what it shows to a screen reader — and each participant of it is itself the
- * way in: a box focused or pressed opens the drawing it is named in, so nothing is said twice.
+ * way in: pressing a box opens the drawing it is named in, so nothing is said twice.
  */
 
 const ZOOM_STEP = 0.2
@@ -26,6 +26,7 @@ const ROLE_WORD: Record<SystemContext['participants'][number]['role'], string> =
     than the room it has stands in rows one under another instead, so its words never shrink. */
 export function OverviewContextMap({ context, systemName, onOpen }: { context: SystemContext; systemName: string; onOpen?: (target: OverviewTarget) => void }) {
   const [zoom, setZoom] = useState(1)
+  const figure = useRef<HTMLElement>(null)
   const sheet = useRef<HTMLDivElement>(null)
   const [sheetWidth, setSheetWidth] = useState(0)
   const horizontal = useMemo(() => contextLayoutOf(context.participants, context.relations), [context])
@@ -52,19 +53,51 @@ export function OverviewContextMap({ context, systemName, onOpen }: { context: S
   const openParticipant = (one: SystemContext['participants'][number]) => {
     if (one.target && onOpen) onOpen(one.target)
   }
-  // The words of the joins stand out of the first glance: a join says its words when it is pointed
-  // at or focused, and the rest stay quiet.
-  const [saidJoin, setSaidJoin] = useState<string | null>(null)
+  const [selection, select] = useState<{ kind: 'join' | 'participant'; id: string } | null>(null)
+  const participants = new Map(context.participants.map((one) => [one.id, one]))
+  const relations = new Map(context.relations.map((one) => [one.id, one]))
+  const participant = selection?.kind === 'participant' ? participants.get(selection.id) : undefined
+  const join = selection?.kind === 'join' ? relations.get(selection.id) : undefined
+  const direct = (edge: ContextLayoutEdge) => edge.from === participant?.id || edge.to === participant?.id
+  const name = (id: string) => participants.get(id)?.name ?? id
+  const describe = ({ from, to, label }: SystemContext['relations'][number]) => `From ${name(from)} to ${name(to)}${label ? ': ' + label : ''}`
+  const chooseJoin = (id: string) => select({ kind: 'join', id })
+  const chooseParticipant = (id: string) => select({ kind: 'participant', id })
+
+  useEffect(() => {
+    if (!selection) return
+    // Handle Escape before the overview's own document listener, even after touch loses focus.
+    const clear = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || document.querySelector('[role="dialog"], .popover')) return
+      event.stopPropagation()
+      select(null)
+    }
+    const clearOutside = (event: MouseEvent) => {
+      if (figure.current && !event.composedPath().includes(figure.current)) select(null)
+    }
+    window.addEventListener('keydown', clear, true)
+    document.addEventListener('click', clearOutside)
+    return () => {
+      window.removeEventListener('keydown', clear, true)
+      document.removeEventListener('click', clearOutside)
+    }
+  }, [selection])
 
   return (
-    <figure className="overview-map">
-      <div className="overview-map__scroll" ref={sheet}>
+    <figure ref={figure} className="overview-map">
+      <div
+        className="overview-map__scroll"
+        ref={sheet}
+        onClick={(event) => {
+          if (event.target === event.currentTarget || event.target instanceof SVGSVGElement) select(null)
+        }}
+      >
         <svg
           className="overview-map__svg"
           width={Math.round(layout.width * zoom)}
           height={Math.round(layout.height * zoom)}
           viewBox={`0 0 ${layout.width} ${layout.height}`}
-          role="img"
+          role="group"
           aria-label={said}
         >
           <defs>
@@ -73,49 +106,63 @@ export function OverviewContextMap({ context, systemName, onOpen }: { context: S
             </marker>
           </defs>
           {layout.edges.map((edge) => (
-            <polyline
+            <path
               key={edge.id}
-              className="overview-map__join"
-              points={edge.points.map((point) => `${point.x},${point.y}`).join(' ')}
+              className={`overview-map__join${join?.id === edge.id || direct(edge) ? ' is-active' : join || participant ? ' is-quiet' : ''}`}
+              d={pathOf(edge)}
               markerEnd="url(#overview-map-arrow)"
             />
           ))}
-          {layout.edges.map((edge) => {
-            const from = context.participants.find((one) => one.id === edge.from)?.name ?? edge.from
-            const to = context.participants.find((one) => one.id === edge.to)?.name ?? edge.to
-            const words = labelOf(context, edge.id)
-            return (
-              <polyline
-                key={`${edge.id}:ask`}
-                className="overview-map__hit"
-                points={edge.points.map((point) => `${point.x},${point.y}`).join(' ')}
-                tabIndex={0}
-                role="button"
-                aria-label={`From ${from} to ${to}${words === '' ? '' : `: ${words}`}`}
-                onFocus={() => setSaidJoin(edge.id)}
-                onBlur={() => setSaidJoin((at) => (at === edge.id ? null : at))}
-                onMouseEnter={() => setSaidJoin(edge.id)}
-                onMouseLeave={() => setSaidJoin((at) => (at === edge.id ? null : at))}
-              />
-            )
-          })}
+          {layout.edges.map((edge) => (
+            <path
+              key={`${edge.id}:ask`}
+              className="overview-map__hit"
+              d={pathOf(edge)}
+              tabIndex={0}
+              role="button"
+              aria-label={describe(relations.get(edge.id)!)}
+              aria-pressed={join?.id === edge.id}
+              onFocus={() => chooseJoin(edge.id)}
+              onMouseEnter={() => chooseJoin(edge.id)}
+              onClick={() => chooseJoin(edge.id)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault()
+                  chooseJoin(edge.id)
+                }
+              }}
+            />
+          ))}
           {layout.nodes.map((node) => {
-            const one = context.participants.find((candidate) => candidate.id === node.id)
+            const one = participants.get(node.id)
             if (!one) return null
-            const kind = one.unconnected ? 'overview-map__box is-alone' : one.indirect ? 'overview-map__box is-indirect' : one.role === 'system' ? 'overview-map__box is-system' : 'overview-map__box'
+            const kind = one.unconnected
+              ? 'overview-map__box is-alone'
+              : one.indirect
+                ? 'overview-map__box is-indirect'
+                : one.role === 'system'
+                  ? 'overview-map__box is-system'
+                  : 'overview-map__box'
             const said = `${one.name}, ${ROLE_WORD[one.role]}${one.indirect ? ', reached through another' : ''}${one.unconnected ? ', drawn with no connection' : ''}`
             return (
               <g
                 key={node.id}
                 transform={`translate(${node.x} ${node.y})`}
-                className="overview-map__group"
+                className={participant?.id === node.id ? 'overview-map__group is-active' : 'overview-map__group'}
+                onFocus={() => chooseParticipant(node.id)}
+                onMouseEnter={() => chooseParticipant(node.id)}
                 tabIndex={0}
                 role="button"
-                aria-label={`${said}. Open it`}
-                onClick={() => openParticipant(one)}
+                aria-label={one.target && onOpen ? `${said}. Open it` : said}
+                aria-pressed={participant?.id === node.id}
+                onClick={() => {
+                  chooseParticipant(node.id)
+                  openParticipant(one)
+                }}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault()
+                    chooseParticipant(node.id)
                     openParticipant(one)
                   }
                 }}
@@ -130,20 +177,25 @@ export function OverviewContextMap({ context, systemName, onOpen }: { context: S
               </g>
             )
           })}
-          {/* The words of the one join asked for, on a chip drawn last. */}
-          {layout.edges.map((edge) =>
-            edge.labelAt !== null && saidJoin === edge.id ? (
-              <g key={`${edge.id}:words`} className="overview-map__label" transform={`translate(${edge.labelAt.x} ${edge.labelAt.y})`}>
-                <rect className="overview-map__chip" x={-chipWidthOf(labelOf(context, edge.id)) / 2} y={-9} width={chipWidthOf(labelOf(context, edge.id))} height={17} rx={5} />
-                <text className="overview-map__words" y={3.5} textAnchor="middle">
-                  {labelOf(context, edge.id)}
-                </text>
-              </g>
-            ) : null,
-          )}
         </svg>
       </div>
       <div className="overview-map__tools">
+        <select
+          name="context-participant"
+          aria-label="Show connections for a participant"
+          value={participant?.id ?? ''}
+          onChange={(event) => {
+            if (event.target.value) chooseParticipant(event.target.value)
+            else select(null)
+          }}
+        >
+          <option value="">All participants</option>
+          {layout.nodes.map((node) => (
+            <option key={node.id} value={node.id}>
+              {name(node.id)}
+            </option>
+          ))}
+        </select>
         <IconButton label="Zoom out of the context" onClick={() => step(-ZOOM_STEP)}>
           <Minus size={16} />
         </IconButton>
@@ -154,11 +206,35 @@ export function OverviewContextMap({ context, systemName, onOpen }: { context: S
           <Maximize size={16} />
         </IconButton>
       </div>
+      <figcaption className="overview-map__details" aria-live="polite" aria-atomic="true">
+        {join ? (
+          <span className="overview-map__words">{describe(join)}</span>
+        ) : participant ? (
+          <>
+            <strong>{participant.name}</strong>
+            {layout.edges.filter(direct).map((edge) => (
+              <button
+                key={edge.id}
+                type="button"
+                onClick={() => {
+                  chooseJoin(edge.id)
+                  sheet.current?.querySelectorAll<SVGPathElement>('.overview-map__hit')[layout.edges.indexOf(edge)]?.focus({ preventScroll: true })
+                }}
+              >
+                {describe(relations.get(edge.id)!)}
+              </button>
+            ))}
+            {!layout.edges.some(direct) && ' has no direct connections.'}
+          </>
+        ) : (
+          'Select a line to read its details or choose a participant to see its connections.'
+        )}
+      </figcaption>
     </figure>
   )
 }
 
-/** The words of one join, looked up from the context it was laid out from. */
-function labelOf(context: SystemContext, relationId: string): string {
-  return context.relations.find((relation) => relation.id === relationId)?.label ?? ''
+function pathOf({ points, control }: ContextLayoutEdge): string {
+  const coords = points.map((point) => `${point.x},${point.y}`)
+  return control ? `M${coords[0]} Q${control.x},${control.y} ${coords[1]}` : `M${coords.join(' L')}`
 }

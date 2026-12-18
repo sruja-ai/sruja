@@ -46,7 +46,8 @@ describe('the drawing of the context', () => {
 
   it('says what it shows, so a screen reader need not read the drawing', () => {
     const shown = renderToStaticMarkup(<OverviewContextMap context={context} systemName="Payments platform" />)
-    expect(shown).toContain('role="img"')
+    expect(shown).toContain('role="group"')
+    expect(shown).toContain('aria-live="polite"')
     expect(shown).toContain('6 around Payments platform: 2 people or apps, 3 outside, with the drawn joins between them.')
   })
 

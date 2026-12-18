@@ -77,6 +77,24 @@ const modelBytes = (page, { measured = true } = {}) =>
 /** Waits until the autosave has written, so a model read means what is on screen. */
 const settled = (page) => page.waitForTimeout(1200)
 
+// Hit the actual midpoint of each path, including any other lines drawn on top of it.
+async function checkPaymentJoins(overview, press) {
+  const details = overview.locator('.overview-map__details')
+  for (const label of ['Take a payment', 'Payment result webhook (can arrive twice)']) {
+    const line = overview.locator(`.overview-map__hit[aria-label*="${label}"]`)
+    await line.scrollIntoViewIfNeeded()
+    const point = await line.evaluate(path => {
+      const middle = path.getPointAtLength(path.getTotalLength() / 2)
+      const { x, y } = middle.matrixTransform(path.getScreenCTM())
+      return { x, y }
+    })
+    await press(point.x, point.y)
+    await details.scrollIntoViewIfNeeded()
+    assert((await details.innerText()).includes(label), await details.innerText())
+    assert(await details.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1), 'the full label fits')
+  }
+}
+
 await run('npx', ['playwright', 'install', BROWSER]).catch(() => {})
 
 const { server, url } = await serve()
@@ -110,12 +128,31 @@ try {
     assert((await overview.getByText("Takes a shopper's payment from a shop's checkout and sees it through to a confirmation email.", { exact: false }).count()) > 0, 'the authored purpose stands at the head')
     assert((await page.getByRole('button', { name: 'Diagram', exact: true }).count()) > 0, 'the switch names the drawing side')
     assert((await page.getByRole('button', { name: 'Overview', exact: true }).count()) > 0, 'the switch names the overview side')
-    assert(await overview.getByRole('img', { name: /around Payments platform/ }).isVisible(), 'the context map is drawn, wide as the page')
+    assert(await overview.getByRole('group', { name: /around Payments platform/ }).isVisible(), 'the context map is drawn, wide as the page')
     // The first glance is quiet: the joins say their words only when one is asked for.
     assert.equal(await overview.locator('.overview-map__words').count(), 0, 'no join words stand on the first glance')
     await overview.locator('.overview-map__hit').first().focus()
     assert.equal(await overview.locator('.overview-map__words').count(), 1, 'pointing at a join says its words')
-    const mapWords = await overview.getByRole('img', { name: /around Payments platform/ }).textContent()
+    await page.keyboard.press('Tab')
+    assert.equal(await overview.locator('.overview-map__hit:focus').getAttribute('aria-pressed'), 'true')
+    await page.keyboard.press('Escape')
+    assert.equal(await overview.locator('.overview-map__words').count(), 0)
+    await page.keyboard.press('Enter')
+    assert.equal(await overview.locator('.overview-map__words').count(), 1)
+    await overview.locator('.overview-map__group').first().focus()
+    assert(await overview.locator('.overview-map__join.is-quiet').count() > 0)
+    const buttons = overview.locator('.overview-map__details button')
+    assert.equal(await buttons.count(), await overview.locator('.overview-map__join.is-active').count())
+    await buttons.first().press('Enter')
+    assert.equal(await overview.locator('.overview-map__join.is-active').count(), 1)
+    await page.keyboard.press('Escape')
+    await checkPaymentJoins(overview, (x, y) => page.mouse.click(x, y))
+    await page.mouse.move(0, 0)
+    assert((await overview.locator('.overview-map__details').innerText()).includes('can arrive twice'))
+    // Tapping the empty sheet unsays the words, the way the issue asks of a tap elsewhere.
+    await overview.locator('.overview-map__svg').click({ position: { x: 4, y: 4 } })
+    assert.equal(await overview.locator('.overview-map__words').count(), 0, 'tapping the empty sheet unsays the words')
+    const mapWords = await overview.getByRole('group', { name: /around Payments platform/ }).textContent()
     assert(mapWords.includes("Merchant's online store"), 'the intermediary stands in the authored level 1')
     assert((await overview.getByText('Key journeys').count()) > 0, 'the key journeys stand on the first screen')
     const card = overview.getByRole('button', { name: /A tap to a confirmation email/ }).first()
@@ -275,7 +312,7 @@ try {
     await page.getByRole('button', { name: 'Overview', exact: true }).click()
     await overview.waitFor()
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark', 'the app is in its dark theme')
-    assert(await overview.getByRole('img', { name: /around Hospital appointments/ }).isVisible(), 'the derived map is drawn in the dark')
+    assert(await overview.getByRole('group', { name: /around Hospital appointments/ }).isVisible(), 'the derived map is drawn in the dark')
     await context.close()
     said.push(`${LABEL}, 1440 by 900: a system with no level 1 says its summary is derived, traces both patient ways in without inventing a purpose, opens from the keyboard and gives the focus back, and draws in the dark theme.`)
   }
@@ -300,6 +337,19 @@ try {
       return words === null ? 0 : Number.parseFloat(getComputedStyle(words).fontSize)
     })
     assert(wordSize >= 12, `the words on the map are at their own size on a phone (got ${wordSize}px)`)
+    const picker = overview.getByRole('combobox', { name: 'Show connections for a participant' })
+    await picker.selectOption({ label: "Merchant's online store" })
+    const connections = overview.locator('.overview-map__details button')
+    assert.equal(await connections.filter({ hasText: 'Take a payment' }).count(), 1)
+    await connections.filter({ hasText: 'Payment result webhook' }).tap()
+    assert((await overview.locator('.overview-map__words').innerText()).includes('can arrive twice'))
+    await checkPaymentJoins(overview, (x, y) => page.touchscreen.tap(x, y))
+    const details = overview.locator('.overview-map__details')
+    await overview.locator('.overview-map__hit[aria-pressed=true]').blur()
+    await overview.locator('.overview-map__scroll').evaluate(el => el.scrollTop = el.scrollHeight)
+    assert((await details.innerText()).includes('can arrive twice'))
+    await page.keyboard.press('Escape')
+    assert.equal(await overview.locator('.overview-map__words').count(), 0)
     await page.keyboard.press('Escape')
     await overview.waitFor({ state: 'detached' })
     await context.close()
