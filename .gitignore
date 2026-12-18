@@ -7,6 +7,7 @@ dist-perf
 dist-crash
 # The build with the walk's own dialog in it (npm run smoke:dialog).
 dist-dialog
+dist-overview
 
 # Logs, and what a browser tool leaves behind after a session.
 *.log
