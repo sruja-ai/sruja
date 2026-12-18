@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
-import { blockForComponent, readBackstageCatalog } from '../io/backstage.ts'
-import { applyBackstage } from '../io/backstage.ts'
+
+import { blockForComponent, readBackstageCatalog, applyBackstage, collectSelections } from '../io/backstage.ts'
+import type { BackstagePreviewChoices } from '../io/backstage.ts'
 import type { BackstageComponent, BackstageResult, BackstageSelection } from '../io/backstage.ts'
 import type { BlockAbout, Model, ModelNode } from '../model/types.ts'
 import { useDiagram } from '../state/store.ts'
@@ -24,10 +25,21 @@ const fieldsOf = (component: BackstageComponent, block: ModelNode | undefined): 
   }))
 }
 
+/** Whether a field's box starts ticked: yes when the block carries nothing it would overwrite. */
+const startsTicked = (component: BackstageComponent, block: ModelNode | undefined, field: keyof BlockAbout): boolean => {
+  const [one] = fieldsOf(component, block).filter((entry) => entry.field === field)
+  return one !== undefined && !one.conflict
+}
+
+
 /** The preview the sheet shows once a file is read: components against blocks, before anything changes. */
 export function BackstagePreview({ result, model, onApply }: { result: Extract<BackstageResult, { ok: true }>; model: Model; onApply: (selections: BackstageSelection[]) => void }) {
   const rows = result.components.map((component) => ({ component, block: blockForComponent(component, model) }))
-  const anyFill = rows.some((row) => row.block !== undefined && fieldsOf(row.component, row.block).some((field) => !field.conflict))
+  // Every field carries its own box (the PR review caught the copy promising a confirm with no
+  // control): a field the block already carries starts unticked, so overwriting it is one press.
+  const [chosen, setChosen] = useState<BackstagePreviewChoices>({})
+  const tick = (key: string, ticked: boolean) => setChosen((state) => ({ ...state, [key]: ticked }))
+  const anyFill = rows.some((row) => row.block !== undefined && fieldsOf(row.component, row.block).some((entry) => startsTicked(row.component, row.block, entry.field) || chosen[`${row.component.name}:${entry.field}`] === true))
 
   return (
     <div className="backstage">
@@ -38,13 +50,27 @@ export function BackstagePreview({ result, model, onApply }: { result: Extract<B
           </h3>
           {block !== undefined && (
             <ul className="backstage__fields">
-              {fieldsOf(component, block).map(({ field, imported, conflict }) => (
-                <li key={field} className={conflict ? 'backstage__field is-conflict' : 'backstage__field'}>
-                  <span className="backstage__field-name">{field}</span>
-                  <span className="backstage__imported">{imported}</span>
-                  <span className="backstage__source">from Backstage{conflict ? ` — conflict: the block carries “${block.about?.[field]}”, which stands until you confirm` : ''}</span>
-                </li>
-              ))}
+              {fieldsOf(component, block).map(({ field, imported, conflict }) => {
+                const key = `${component.name}:${field}`
+                const ticked = chosen[key] ?? startsTicked(component, block, field)
+                return (
+                  <li key={field} className={conflict ? 'backstage__field is-conflict' : 'backstage__field'}>
+                    <input
+                      id={`backstage-${key}`}
+                      type="checkbox"
+                      checked={ticked}
+                      onChange={(event) => tick(key, event.target.checked)}
+                    />
+                    <label htmlFor={`backstage-${key}`} className="backstage__field-name">
+                      {field}
+                    </label>
+                    <span className="backstage__imported">{imported}</span>
+                    <span className="backstage__source">
+                      from Backstage{conflict ? ` — conflict with the block’s “${block.about?.[field]}”; tick to overwrite` : ''}
+                    </span>
+                  </li>
+                )
+              })}
             </ul>
           )}
           {component.unsupported.length > 0 && (
@@ -56,15 +82,7 @@ export function BackstagePreview({ result, model, onApply }: { result: Extract<B
         type="button"
         className="button button--primary"
         disabled={!anyFill}
-        onClick={() => {
-          const selections: BackstageSelection[] = []
-          for (const { component, block } of rows) {
-            if (!block) continue
-            const fields = fieldsOf(component, block).filter((field) => !field.conflict).map((field) => field.field)
-            if (fields.length > 0) selections.push({ component, blockId: block.id, fields })
-          }
-          onApply(selections)
-        }}
+        onClick={() => onApply(collectSelections(result, model, chosen))}
       >
         Fill About from Backstage
       </button>

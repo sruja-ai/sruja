@@ -91,3 +91,12 @@ describe('the freshness of a row', () => {
     expect(said).not.toContain('no comparison')
   })
 })
+
+describe('the freshness words on touch (PR review)', () => {
+  it('the mark is its own control, and the words are on the page, not only in the tooltip', () => {
+    const [source] = Object.values(import.meta.glob<string>('./MapTreeRow.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    expect(source).toMatch(/aria-expanded/)
+    expect(source).toMatch(/map-tree__fresh-words/)
+  })
+})

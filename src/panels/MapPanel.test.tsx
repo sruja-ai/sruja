@@ -259,11 +259,12 @@ describe('the Map tab', () => {
 
     const html = renderToStaticMarkup(<MapPanel diagrams={saved.diagrams} focus="tab-top" />)
 
-    // Two row-internal buttons on the parent row — its chevron and its menu — and neither is a
-    // stop for Tab; the row's own line carries the one stop a row has.
+    // Three row-internal buttons on the parent row — its chevron, its freshness mark and its menu —
+    // and none is a stop for Tab; the row's own line carries the one stop a row has.
     const row = rowHtml(html, 'tab-top')
-    expect(row.match(/tabindex="-1"/g)).toHaveLength(2)
+    expect(row.match(/tabindex="-1"/g)).toHaveLength(3)
     expect(row).toMatch(/map-tree__twisty[^>]*tabindex="-1"/)
+    expect(row).toMatch(/map-tree__freshness[^>]*tabindex="-1"/)
     expect(row).toMatch(/map-tree__more[^>]*tabindex="-1"/)
   })
 })

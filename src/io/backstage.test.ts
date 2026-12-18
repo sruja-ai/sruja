@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
 import { model, node } from '../testing/fixtures.ts'
-import { readBackstageCatalog, backstageConflicts, applyBackstage, matchBackstage } from './backstage.ts'
+import { readBackstageCatalog, backstageConflicts, applyBackstage, matchBackstage, collectSelections } from './backstage.ts'
 import { parseModel } from '../model/validate.ts'
 
 const catalog = `
@@ -155,5 +155,32 @@ spec:
     if (!result.ok) return
 
     expect(result.components[0]!.unsupported.join(' ')).toContain('techdocs-ref points at a folder')
+  })
+})
+
+describe('collectSelections (PR review: per-field choice)', () => {
+  it('asks per field: a non-conflicting field is chosen by default, a conflicting one is not, and a person can flip either', () => {
+    const result = readBackstageCatalog(`
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: billing-api
+  annotations:
+    github.com/project-slug: acme/billing
+spec:
+  owner: team-billing
+`)
+    if (!result.ok) throw new Error(result.error)
+    const m = model([{ ...node('svc9', 'service'), name: 'Billing API', about: { owner: 'Local team' } }])
+
+    const byDefault = collectSelections(result, m, {})
+    expect(byDefault).toEqual([{ component: result.components[0]!, blockId: 'svc9', fields: ['repository'] }])
+
+    const confirmed = collectSelections(result, m, { 'billing-api:owner': true })
+    expect(confirmed[0]!.fields).toEqual(['owner', 'repository'])
+
+    // Everything declined: there is nothing to apply, so no selection at all.
+    const declined = collectSelections(result, m, { 'billing-api:repository': false })
+    expect(declined).toEqual([])
   })
 })

@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, Map as MapIcon, MoreHorizontal } from 'lucide-react'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { LEVEL_LABEL } from '../model/levels.ts'
 import { formatChecked } from '../model/checked.ts'
 import { indentOf } from '../io/mapTree.ts'
@@ -158,6 +158,7 @@ export function MapTreeRow({
   /** The rename box is done: the name it holds, or null when it was put back. */
   onRename: (name: string | null) => void
 }) {
+  const [freshOpen, setFreshOpen] = useState(false)
   const hasChildren = row.children.length > 0
   const checkedTitle = row.checked ? `${formatChecked(row.checked)}${row.stale ? ' (over 90 days ago)' : ''}` : undefined
   // The filter's words in the row's own words: the name says them first, then the block it expands,
@@ -229,9 +230,21 @@ export function MapTreeRow({
           </span>
         )}
         {row.freshness !== undefined && freshnessMarkOf(row.freshness) !== undefined && (
-          <span className="map-tree__freshness" title={row.freshness.join(' · ')} aria-label={row.freshness.join(', ')}>
+          // On touch there is no hover, so the words the mark stands for are a press away, on the page.
+          <button
+            type="button"
+            className={freshOpen ? 'map-tree__freshness is-open' : 'map-tree__freshness'}
+            title={row.freshness.join(' · ')}
+            aria-label={row.freshness.join(', ')}
+            aria-expanded={freshOpen}
+            tabIndex={-1}
+            onClick={(event) => {
+              event.stopPropagation()
+              setFreshOpen(!freshOpen)
+            }}
+          >
             {freshnessMarkOf(row.freshness)}
-          </span>
+          </button>
         )}
         {row.total > 0 && (
           <>
@@ -256,6 +269,9 @@ export function MapTreeRow({
         </button>
         {menuOpen && <MapTreeMenu row={row} onMenu={onMenu} />}
       </div>
+      {freshOpen && row.freshness !== undefined && (
+        <p className="map-tree__fresh-words">{row.freshness.join(' · ')}</p>
+      )}
     </li>
   )
 }

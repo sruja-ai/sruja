@@ -7,7 +7,7 @@ import { openQuestions } from './systemMap.ts'
 import type { Model, ModelNode } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import type { StoredDiagram } from './storage.ts'
-import { dossierMarkdown, dossierOf } from './dossier.ts'
+import { dossierMarkdown, dossierOf, filterDossier } from './dossier.ts'
 import { edge } from '../testing/fixtures.ts'
 
 const packsOf = (): readonly PackManifest[] => [core]
@@ -202,5 +202,26 @@ describe('the live diagram in the dossier (whole-PR review)', () => {
 
     expect(beforeCount).toBeDefined()
     expect(afterCount).toBeGreaterThan(beforeCount!)
+  })
+})
+
+describe('filterDossier (PR review: a list that scales)', () => {
+  const wide = () => {
+    const diagrams = [
+      { ...stored('d1', 'Orders system', [node('svc1', 'service')], { systemId: 's1', savedAt: 7001 }), model: model([{ ...node('svc1', 'service'), name: 'Checkout API', about: { owner: 'Checkout team' } }]) },
+      { ...stored('d2', 'Payments system', [node('svc2', 'service')], { systemId: 's1', parent: { diagramId: 'd1', blockId: 'svc1' }, savedAt: 7002 }), model: model([{ ...node('svc2', 'service'), name: 'Billing API', about: { owner: 'Billing team' } }]) },
+    ]
+    return dossierOf(diagrams, 'd1', packsOf)
+  }
+
+  it('keeps the entries a word matches, by name, type or owner, and drops diagrams left empty', () => {
+    const filtered = filterDossier(wide(), 'billing')
+
+    expect(filtered.diagrams).toHaveLength(1)
+    expect(filtered.diagrams[0]?.blocks.map((one) => one.name)).toEqual(['Billing API'])
+    // An empty needle is the whole reading.
+    expect(filterDossier(wide(), '').diagrams).toHaveLength(2)
+    // The match reads owners too, so a team finds their blocks without knowing the names.
+    expect(filterDossier(wide(), 'checkout team').diagrams[0]?.blocks.map((one) => one.name)).toEqual(['Checkout API'])
   })
 })
