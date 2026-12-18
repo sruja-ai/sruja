@@ -4,6 +4,7 @@ import { core } from '../../packs/core/manifest.ts'
 import { model, node } from '../../testing/fixtures.ts'
 import { readCompose } from './compose.ts'
 import { applyDeployedChanges, confirmAmbiguous, deployedRecordOf, diffDeployed, toggleIgnoredIdentity } from './diff.ts'
+import type { DeployedDiff } from './diff.ts'
 import type { DeployedMemory } from '../../model/types.ts'
 import { parseModel } from '../../model/validate.ts'
 
