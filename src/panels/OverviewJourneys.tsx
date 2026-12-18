@@ -151,16 +151,31 @@ export function OverviewKeyJourneys({
   const shown = (words.chosen ? summaries : summaries.slice(0, 3)).slice(0, words.chosen ? summaries.length : 3)
 
   if (shown.length === 0) {
-    return traced.length > 0 ? (
-      <p className="overview__note">
-        No journeys are recorded. {traced.length} way{traced.length === 1 ? '' : 's'} through{' '}
-        <button type="button" className="overview__choose" onClick={onSeeAll}>
-          traced from the drawing
-        </button>{' '}
-        — read them as a sketch, not as a run.
-      </p>
-    ) : (
-      <p className="overview__note">No journeys are recorded yet, and no way through is drawn to trace.</p>
+    if (traced.length === 0) return <p className="overview__note">No journeys are recorded yet, and no way through is drawn to trace.</p>
+    // Nothing recorded: the ways through traced from the drawing stand as cards too, said on every
+    // one of them to be derived — a sketch of a way through, never a run.
+    return (
+      <>
+        <ul className="overview__cards">
+          {traced.slice(0, 3).map((path) => (
+            <li key={path.id}>
+              <button type="button" className="overview__card" onClick={onSeeAll}>
+                <span className="overview__card-name">{path.hops.map((hop) => hop.from).at(0)}</span>
+                <span className="overview__card-said">{path.hops.map((hop) => hop.to).join(' → ')}</span>
+                <span className="overview__card-badge">Derived · traced from the drawing</span>
+                <span className="overview__card-go" aria-hidden="true">
+                  See the hops →
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {traced.length > 3 && (
+          <button type="button" className="overview__choose" onClick={onSeeAll}>
+            All {traced.length} traced ways
+          </button>
+        )}
+      </>
     )
   }
 

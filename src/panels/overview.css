@@ -269,6 +269,15 @@
   overflow: hidden;
 }
 
+.overview__card-badge {
+  padding: var(--space-2) var(--space-8);
+  border-radius: var(--radius-pill);
+  background: var(--info-soft);
+  color: var(--info);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
 .overview__card-go {
   color: var(--accent-strong);
   font-size: var(--text-xs);

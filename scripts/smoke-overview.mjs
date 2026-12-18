@@ -235,6 +235,11 @@ try {
     await overview.getByText('Open where it is drawn').first().waitFor()
     assert((await overview.getByText('Open where it is drawn').count()) >= 2, 'a traced path opens into its hops')
 
+    // Back on the first screen, the traced ways stand as cards too, said on each to be derived.
+    await overview.getByRole('tab', { name: 'Overview' }).click()
+    await overview.locator('.overview__card-badge').first().waitFor()
+    assert((await overview.locator('.overview__card-badge').count()) >= 2, 'derived journeys stand as cards on the first screen, badged')
+
     // Back on the first tab, the first glance is the compacted context: the apps folded into the
     // joins they carry, one ask away from the whole of it.
     await overview.getByRole('tab', { name: 'Overview' }).click()

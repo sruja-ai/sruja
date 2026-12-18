@@ -1,6 +1,6 @@
 import { Maximize, Minus, Plus } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
-import { chipWidthOf, contextLayoutOf } from './overviewLayout.ts'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { chipWidthOf, contextLayoutOf, contextLayoutVerticalOf } from './overviewLayout.ts'
 import type { OverviewTarget, SystemContext } from './systemOverview.ts'
 import { IconButton } from './IconButton.tsx'
 
@@ -22,14 +22,31 @@ const ROLE_WORD: Record<SystemContext['participants'][number]['role'], string> =
   external: 'External system',
 }
 
-/** The picture of who and what surrounds the system, sized to its own drawing. */
+/** The picture of who and what surrounds the system, sized to its own drawing. A drawing wider
+    than the room it has stands in rows one under another instead, so its words never shrink. */
 export function OverviewContextMap({ context, systemName, onOpen }: { context: SystemContext; systemName: string; onOpen?: (target: OverviewTarget) => void }) {
   const [zoom, setZoom] = useState(1)
   const sheet = useRef<HTMLDivElement>(null)
-  const layout = useMemo(() => contextLayoutOf(context.participants, context.relations), [context])
+  const [sheetWidth, setSheetWidth] = useState(0)
+  const horizontal = useMemo(() => contextLayoutOf(context.participants, context.relations), [context])
+  // When the wide drawing does not fit the room it has, the same participants and joins stand in
+  // rows one under another, wrapped to the room's width.
+  const vertical = useMemo(
+    () => (sheetWidth > 0 && horizontal.width > sheetWidth ? contextLayoutVerticalOf(context.participants, context.relations, sheetWidth) : null),
+    [context, sheetWidth, horizontal.width],
+  )
+  const layout = vertical ?? horizontal
   const people = context.participants.filter((one) => one.role === 'person' || one.role === 'client').length
   const outside = context.participants.filter((one) => one.role === 'external').length
   const said = `${context.participants.length} around ${systemName}: ${people} people or apps, ${outside} outside, with the drawn joins between them. Each of them opens the drawing it is named in.`
+
+  useEffect(() => {
+    const seen = sheet.current
+    if (!seen || typeof ResizeObserver !== 'function') return
+    const watch = new ResizeObserver((entries) => setSheetWidth(entries[0]?.contentRect.width ?? 0))
+    watch.observe(seen)
+    return () => watch.disconnect()
+  }, [])
 
   const step = (by: number) => setZoom((at) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round((at + by) * 10) / 10)))
   const openParticipant = (one: SystemContext['participants'][number]) => {

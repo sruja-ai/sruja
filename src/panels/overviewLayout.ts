@@ -206,3 +206,107 @@ function segmentMeets(box: ContextLayoutNode, first: { x: number; y: number }, l
   }
   return false
 }
+
+/** The rows a vertical context stands in, top to bottom: the people, their apps, the system, then
+    what is outside it, the indirect ones last. */
+const ROWS_OF: ContextRole[][] = [['person'], ['client'], ['system'], ['external']]
+
+export type ContextLayoutVertical = ContextLayout
+
+/**
+ * The same participants and joins, stood in rows one under another so a narrow page reads them
+ * without shrinking anything: each row wraps at the width it is given, and a join runs from the
+ * box above to the box below (or across, when two boxes share a row). The words of the joins sit
+ * beside their lines as in the wide drawing.
+ */
+export function contextLayoutVerticalOf(participants: readonly ContextParticipant[], relations: readonly ContextRelation[], width: number): ContextLayoutVertical {
+  const nodes: ContextLayoutNode[] = []
+  const rowOf = new Map<string, number>()
+  const spanX = Math.max(width - MARGIN * 2, NODE_W)
+
+  for (const roles of ROWS_OF) {
+    const here = participants.filter((one) => roles.includes(one.role))
+    if (here.length === 0) continue
+    const rowIndex = rowOf.size
+    const top = nodes.length > 0 ? Math.max(...nodes.map((node) => node.y + node.h)) + GAP_Y : MARGIN
+    let cursorX = MARGIN
+    let cursorY = top
+    let lineBottom = top + NODE_H
+    for (const one of here) {
+      // A row wraps at the width it was given, so nothing runs off the page.
+      if (cursorX + NODE_W > MARGIN + spanX && cursorX > MARGIN) {
+        cursorX = MARGIN
+        cursorY = lineBottom + GAP_Y
+        lineBottom = cursorY + NODE_H
+      }
+      nodes.push({ id: one.id, x: cursorX, y: cursorY, w: NODE_W, h: NODE_H })
+      rowOf.set(one.id, rowIndex)
+      lineBottom = Math.max(lineBottom, cursorY + NODE_H)
+      cursorX += NODE_W + GAP_X
+    }
+  }
+
+  const boxOf = new Map(nodes.map((node) => [node.id, node]))
+  const others = (edge: { from: string; to: string }) => nodes.filter((node) => node.id !== edge.from && node.id !== edge.to)
+  // A join whose straight line would run across a box is led around the right-hand edge of the
+  // drawing, in a channel nothing stands in.
+  const channelX = nodes.length === 0 ? 0 : Math.max(...nodes.map((node) => node.x + node.w)) + 24
+
+  const edges: ContextLayoutEdge[] = relations.flatMap((relation) => {
+    const from = boxOf.get(relation.from)
+    const to = boxOf.get(relation.to)
+    if (!from || !to) return []
+    const fromRow = rowOf.get(relation.from) ?? 0
+    const toRow = rowOf.get(relation.to) ?? 0
+    let points: { x: number; y: number }[]
+    let labelAt: { x: number; y: number } | null
+    if (toRow > fromRow) {
+      // Down the page: out of the box's foot, in at the head of the one it reaches — led around
+      // the right edge when a box stands in the straight line's way.
+      const straight = [
+        { x: from.x + from.w / 2, y: from.y + from.h },
+        { x: to.x + to.w / 2, y: to.y },
+      ]
+      const crossed = others(relation).find((node) => segmentMeets(node, straight[0]!, straight[1]!))
+      if (crossed === undefined) {
+        points = straight
+        labelAt = midway(points, relation.label)
+      } else {
+        points = [
+          { x: from.x + from.w / 2, y: from.y + from.h },
+          { x: channelX, y: from.y + from.h },
+          { x: channelX, y: to.y - GAP_Y / 2 },
+          { x: to.x + to.w / 2, y: to.y - GAP_Y / 2 },
+          { x: to.x + to.w / 2, y: to.y },
+        ]
+        const across = points[2]!
+        const back = points[3]!
+        labelAt = relation.label.trim() === '' ? null : { x: (across.x + back.x) / 2 + 8, y: (across.y + back.y) / 2 }
+      }
+    } else if (toRow < fromRow) {
+      points = [
+        { x: from.x + from.w / 2, y: from.y },
+        { x: to.x + to.w / 2, y: to.y + to.h },
+      ]
+      labelAt = midway(points, relation.label)
+    } else {
+      // Along one row: out of the side that faces the other.
+      points =
+        to.x > from.x
+          ? [
+              { x: from.x + from.w, y: from.y + NODE_H / 2 },
+              { x: to.x, y: to.y + NODE_H / 2 },
+            ]
+          : [
+              { x: from.x, y: from.y + NODE_H / 2 },
+              { x: to.x + to.w, y: to.y + NODE_H / 2 },
+            ]
+      labelAt = midway(points, relation.label)
+    }
+    return [asEdge(relation, points, labelAt)]
+  })
+
+  const width_ = Math.max(nodes.length === 0 ? 0 : Math.max(...nodes.map((node) => node.x + node.w)), channelX) + MARGIN
+  const height = nodes.length === 0 ? 0 : Math.max(...nodes.map((node) => node.y + node.h)) + MARGIN
+  return { nodes, edges, width: width_, height }
+}
