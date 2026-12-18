@@ -361,6 +361,84 @@ try {
     said.push(`${LABEL}, 375 by 812: the page holds the width of a phone, and the context map keeps its words readable by scrolling instead of shrinking.`)
   }
 
+  // — — — Many detours, one channel: every join keeps points the reader can really tap — — —
+  {
+    // The repro from the reviews, kept as a real system: a system joined to five outside
+    // systems, four of which join each other besides, so four detours bend round one column.
+    // The seed is built from a kept save and set before the app boots, so no live page's
+    // autosave can write over it.
+    const builder = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    const buildPage = await builder.newPage()
+    await buildPage.goto(`${url}?example=payments-platform`, { waitUntil: 'load' })
+    await buildPage.locator('.topbar').waitFor()
+    await buildPage.locator('.react-flow__node').first().waitFor()
+    await settled(buildPage)
+    const base = JSON.parse(await buildPage.evaluate(() => localStorage.getItem('sruja')))
+    await builder.close()
+
+    const top = base.diagrams.find((one) => one.model.level === 'system-context')
+    const system = JSON.parse(JSON.stringify(Object.values(base.systems).find((one) => one.id === top.systemId) ?? Object.values(base.systems)[0]))
+    const seed = JSON.parse(JSON.stringify(top))
+    seed.id = 'detours'
+    seed.name = 'Detours'
+    seed.model.layout = {}
+    const shape = (type) => JSON.parse(JSON.stringify(top.model.nodes.find((one) => one.type === type)))
+    seed.model.nodes = [
+      { ...shape('softwareSystem'), id: 's', name: 'S' },
+      ...['a', 'b', 'c', 'd', 'e'].map((id) => ({ ...shape('externalSystem'), id, name: id.toUpperCase() })),
+    ]
+    const edge = JSON.parse(JSON.stringify(top.model.edges[0]))
+    seed.model.edges = [
+      ['s', 'a'], ['s', 'b'], ['s', 'c'], ['s', 'd'], ['s', 'e'],
+      ['b', 'd'], ['d', 'b'], ['e', 'b'], ['d', 'a'],
+    ].map(([from, to], at) => ({ ...edge, id: `x${at}`, from, to, props: {} }))
+    system.name = 'Detours'
+    system.rootDiagramId = 'detours'
+    system.lastOpenedDiagramId = 'detours'
+    const kept = { ...base, diagrams: [seed], systems: { [system.id]: system }, lastOpenedSystemId: system.id, open: 'detours' }
+
+    const context = await browser.newContext({ viewport: { width: 1440, height: 2200 } })
+    await context.addInitScript((record) => {
+      if (localStorage.getItem('sruja-detours-seeded') === null) {
+        localStorage.setItem('sruja', JSON.stringify(record))
+        localStorage.setItem('sruja-detours-seeded', '1')
+      }
+    }, kept)
+    const page = await context.newPage()
+    const wrong = []
+    page.on('pageerror', (error) => wrong.push(error.message))
+    await page.goto(`${url}?diagram=detours`, { waitUntil: 'load' })
+    await page.locator('.topbar').waitFor()
+    await page.locator('.react-flow__node').first().waitFor()
+    await page.getByRole('button', { name: 'Overview', exact: true }).click()
+    const overview = page.locator('.ovpage')
+    await overview.waitFor()
+    const map = overview.getByRole('group', { name: /around Detours/ })
+    await map.waitFor()
+    // Shrink the drawing to a size the sheet holds all of, so every point of it can be tapped.
+    await overview.getByRole('button', { name: 'Zoom out of the context' }).click()
+    await overview.getByRole('button', { name: 'Zoom out of the context' }).click()
+    const counts = await page.evaluate(() => {
+      const hits = [...document.querySelectorAll('.ovpage .overview-map__hit')]
+      return hits.map((path) => {
+        const total = path.getTotalLength()
+        let own = 0
+        let samples = 0
+        for (let at = 0; at <= total; at += 2) {
+          const point = path.getPointAtLength(at).matrixTransform(path.getScreenCTM())
+          samples++
+          if (document.elementFromPoint(point.x, point.y) === path) own++
+        }
+        return { said: path.getAttribute('aria-label'), own, samples }
+      })
+    })
+    assert.equal(counts.length, 9, 'the repro drawing holds its nine joins')
+    for (const one of counts) assert(one.own >= 10, `${one.said} keeps ${one.own} of ${one.samples} points where a tap lands on it alone`)
+    assert(wrong.length === 0, `the page stayed sound: ${wrong.join(' | ')}`)
+    await context.close()
+    said.push(`${LABEL}, 1440 by 2200: four detours round one column and every join keeps points of its own, held by elementFromPoint over the real hit targets.`)
+  }
+
   // — — — An empty drawing — — —
   {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })

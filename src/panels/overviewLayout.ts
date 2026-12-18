@@ -83,10 +83,12 @@ export function contextLayoutOf(participants: readonly ContextParticipant[], rel
   spread('in')
 
   const lanes = lanesOf(known)
-  // Every join led around the drawing takes the next free line of the channel it runs in, counted
-  // across all of them, so two different pairs never draw one path over another however many bend
-  // the same way. The short legs that step into a channel take turns within their own gap the same
-  // way. A gap holds three lines and a column channel three more, and no real drawing bends more.
+  // Every join led around the drawing owns the whole line it runs on: the channel below the
+  // drawing counts its lines across all detours and never runs out, and a column's side channel
+  // holds three — a fourth detour round the same column takes its own line below the drawing
+  // instead. So no two detours ever draw one path over another, however many bend the same way.
+  // The short legs that step into a channel share their gap's lines — five in a gap of the wide
+  // drawing — but a shared step never hides a join: the run it belongs to stays its alone.
   let under = 0
   const gapLines = new Map<number, number>()
   const columnLines = new Map<number, number>()
@@ -99,7 +101,7 @@ export function contextLayoutOf(participants: readonly ContextParticipant[], rel
       others(relation).some((node) => segmentMeets(node, first, last))
     if (from.x === to.x) {
       // One under another: out of the foot, in at the head — or, when boxes stand between, led
-      // round the column on lines of their own, counted per column and per box edge.
+      // round the column on counted lines, or below the drawing when the column's three are gone.
       const down = from.y < to.y
       const step = down ? 1 : -1
       const straight = [
@@ -107,12 +109,23 @@ export function contextLayoutOf(participants: readonly ContextParticipant[], rel
         { x: to.x + to.w / 2, y: down ? to.y : to.y + to.h },
       ]
       if (!crosses(straight[0]!, straight[1]!)) return [directEdge(relation, straight, lane, true)]
-      const outTurn = turn(edgeLines, `${relation.from}|out`) % 3
-      const inTurn = turn(edgeLines, `${relation.to}|in`) % 3
-      const channel = from.x + NODE_W + 24 + (turn(columnLines, from.x) % 3) * 28
-      const out = { x: from.x + from.w / 2 + from.w / 6 + outTurn * 12, y: straight[0]!.y + step * (5 + outTurn * 9) }
-      const into = { x: to.x + to.w / 2 + to.w / 6 + inTurn * 12, y: straight[1]!.y - step * (5 + inTurn * 9) }
-      return [asEdge(relation, [{ x: out.x, y: straight[0]!.y }, out, { x: channel, y: out.y }, { x: channel, y: into.y }, into, { x: into.x, y: straight[1]!.y }])]
+      const channelTurn = turn(columnLines, from.x)
+      if (channelTurn < 3) {
+        // The legs take turns per box edge they step to, not per join, so a join leaving where
+        // another lands still steps to a line of its own.
+        const outTurn = turn(edgeLines, `${relation.from}|${down ? 'foot' : 'head'}`) % 3
+        const inTurn = turn(edgeLines, `${relation.to}|${down ? 'head' : 'foot'}`) % 3
+        const channel = from.x + NODE_W + 24 + channelTurn * 28
+        const out = { x: from.x + from.w / 2 + from.w / 6 + outTurn * 12, y: straight[0]!.y + step * (5 + outTurn * 9) }
+        const into = { x: to.x + to.w / 2 + to.w / 6 + inTurn * 12, y: straight[1]!.y - step * (5 + inTurn * 9) }
+        return [asEdge(relation, [{ x: out.x, y: straight[0]!.y }, out, { x: channel, y: out.y }, { x: channel, y: into.y }, into, { x: into.x, y: straight[1]!.y }])]
+      }
+      const leave = anchor.get(`${relation.id}|out`)!
+      const land = anchor.get(`${relation.id}|in`)!
+      const y = channelY + 16 + under++ * 32
+      const out = { x: leave.x - (37 + (turn(gapLines, from.x - GAP_X) % 5) * 12), y: leave.y }
+      const into = { x: land.x + (37 + (turn(gapLines, to.x + to.w) % 5) * 12), y: land.y }
+      return [asEdge(relation, [leave, out, { x: out.x, y }, { x: into.x, y }, into, land])]
     }
     const leave = anchor.get(`${relation.id}|out`)!
     const land = anchor.get(`${relation.id}|in`)!
@@ -122,8 +135,8 @@ export function contextLayoutOf(participants: readonly ContextParticipant[], rel
     // and in at its side. Every leg runs through a gap, so it crosses nothing.
     const side = from.x < to.x ? 1 : -1
     const y = channelY + 16 + under++ * 32
-    const out = { x: leave.x + side * (37 + (turn(gapLines, side > 0 ? from.x + from.w : from.x - GAP_X) % 3) * 18), y: leave.y }
-    const into = { x: land.x - side * (37 + (turn(gapLines, side > 0 ? to.x - GAP_X : to.x + to.w) % 3) * 18), y: land.y }
+    const out = { x: leave.x + side * (37 + (turn(gapLines, side > 0 ? from.x + from.w : from.x - GAP_X) % 5) * 12), y: leave.y }
+    const into = { x: land.x - side * (37 + (turn(gapLines, side > 0 ? to.x - GAP_X : to.x + to.w) % 5) * 12), y: land.y }
     return [asEdge(relation, [leave, out, { x: out.x, y }, { x: into.x, y }, into, land])]
   })
 
@@ -282,13 +295,14 @@ export function contextLayoutVerticalOf(participants: readonly ContextParticipan
     if (!others(relation).some((node) => segmentMeets(node, straight[0]!, straight[1]!))) {
       return [directEdge(relation, straight, lane, true)]
     }
-    // Led round the right edge, each detour on a line of its own; the legs leave the middle of
-    // each gap free for taps on the short joins between adjacent boxes.
-    const outTurn = turn(rowLines, straight[0]!.y) % 3
-    const inTurn = turn(rowLines, straight[1]!.y) % 3
+    // Led round the right edge, each detour on a line of its own — the channel counts across all
+    // detours and never runs out; the legs take turns within their row's gap, four lines to it,
+    // leaving the middle free for taps on the short joins between adjacent boxes.
+    const outTurn = turn(rowLines, straight[0]!.y) % 4
+    const inTurn = turn(rowLines, straight[1]!.y) % 4
     const run = channelX + around++ * 32
-    const out = { x: from.x + from.w / 2 + from.w / 6 + outTurn * 12, y: straight[0]!.y + step * (5 + outTurn * 9) }
-    const into = { x: to.x + to.w / 2 + to.w / 6 + inTurn * 12, y: straight[1]!.y - step * (5 + inTurn * 9) }
+    const out = { x: from.x + from.w / 2 + from.w / 6 + outTurn * 12, y: straight[0]!.y + step * (5 + outTurn * 6) }
+    const into = { x: to.x + to.w / 2 + to.w / 6 + inTurn * 12, y: straight[1]!.y - step * (5 + inTurn * 6) }
     return [asEdge(relation, [{ x: out.x, y: straight[0]!.y }, out, { x: run, y: out.y }, { x: run, y: into.y }, into, { x: into.x, y: straight[1]!.y }])]
   })
 

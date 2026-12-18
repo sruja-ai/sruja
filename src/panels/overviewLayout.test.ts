@@ -45,10 +45,33 @@ for (const layout of [contextLayoutOf, contextLayoutVerticalOf]) {
       expect(free, `${edge.id} keeps only ${free} points of its own`).toBeGreaterThanOrEqual(10)
     }
   })
+  it(layout.name + ' keeps every detour tappable when one column bends four ways', () => {
+    // The repro from the re-review: a system joined to five outside systems, four of which join
+    // each other besides — four detours round one column, the fourth of which wrapped onto the
+    // first line of the channel and hid B to D under D to A altogether.
+    const cast = [participant('s', 'system'), participant('a', 'external'), participant('b', 'external'), participant('c', 'external'), participant('d', 'external'), participant('e', 'external')]
+    const ways = [
+      { id: 'sa', from: 's', to: 'a', label: '' },
+      { id: 'sb', from: 's', to: 'b', label: '' },
+      { id: 'sc', from: 's', to: 'c', label: '' },
+      { id: 'sd', from: 's', to: 'd', label: '' },
+      { id: 'se', from: 's', to: 'e', label: '' },
+      { id: 'bd', from: 'b', to: 'd', label: '' },
+      { id: 'db', from: 'd', to: 'b', label: '' },
+      { id: 'eb', from: 'e', to: 'b', label: '' },
+      { id: 'da', from: 'd', to: 'a', label: '' },
+    ]
+    const { edges } = layout(cast, ways, 320)
+    for (const edge of edges) {
+      const free = reachable(edge, edges.filter((other) => other !== edge))
+      expect(free, `${edge.id} keeps only ${free} points of its own`).toBeGreaterThanOrEqual(10)
+    }
+  })
 }
 
 /** Walks a join's drawn line — its curve when it bends, its stretches when it detours — and counts
-    the points that stand clear of every other join's line, so a tap can land on this join alone. */
+    the points that stand clear of every other join's line by the half-width of a hit, eight pixels
+    of the hit's sixteen, so a tap meant for this join can land on it and not on its neighbour. */
 function reachable(edge: ContextLayoutEdge, others: ContextLayoutEdge[]): number {
   const steps: { x: number; y: number }[] = []
   if (edge.control) {
@@ -77,7 +100,7 @@ function reachable(edge: ContextLayoutEdge, others: ContextLayoutEdge[]): number
         const down = last.y - first.y
         const span2 = across * across + down * down
         const at = span2 === 0 ? 0 : Math.max(0, Math.min(1, ((point.x - first.x) * across + (point.y - first.y) * down) / span2))
-        return Math.hypot(point.x - (first.x + at * across), point.y - (first.y + at * down)) <= 2
+        return Math.hypot(point.x - (first.x + at * across), point.y - (first.y + at * down)) <= 8
       })
     })
   return steps.filter((point) => !covered(point)).length
