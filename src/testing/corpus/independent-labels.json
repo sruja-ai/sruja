@@ -1,5 +1,6 @@
 {
   "labelledBy": "independent agent pass, SubQ Savant 1.4 Free, 18 December 2026",
+  "reviewer": "agent",
   "note": "I judged each diagram against the four core rules that are invariants (timeout budget, retry amplification, latency budget chain, unconfirmed evidence), reading the rule source and model semantics rather than the current CLI output, then used the CLI only to double-check my arithmetic. The one judgement I am unsure of is case inferred-retry-beside-overrun: the timeout overrun is computed from a retries value that is inferred and unconfirmed, so I labelled the overrun violated (the number as recorded does outlast the caller) and the guess itself unverified; a stricter reading of 'a value no person decided cannot settle an invariant' could instead make the overrun unverified.",
   "expect": {
     "retry-budget-overrun": [

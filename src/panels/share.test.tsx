@@ -91,18 +91,31 @@ describe('the sheet for sharing a diagram', () => {
     expect(says(draw({}))).toEqual(['Cancel', 'Make a link'])
   })
 
-  it('asks whether where values came from goes with the copy, only when the drawing records any', () => {
-    const before = useDiagram.getState().model
+  it('asks whether where values came from goes with the copy, only when the copy records any', async () => {
+    const entries = new Map<string, string>()
+    const storage: StorageLike = {
+      getItem: (key) => entries.get(key) ?? null,
+      setItem: (key, value) => void entries.set(key, value),
+      removeItem: (key) => void entries.delete(key),
+    }
     try {
-      useDiagram.setState({ model: model([node('svc1', 'service')]) })
+      vi.stubGlobal('localStorage', storage)
+      useDiagramStorage(storage)
+      useDiagrams.setState(createDiagramsState(), true)
+      useDiagram.setState(createInitialState(), true)
+      await useDiagrams.getState().importModel(model([node('svc1', 'service')]), 'Plain')
       expect(words(draw())).not.toContain('Include where values came from')
 
-      useDiagram.setState({ model: model([{ ...node('svc1', 'service'), evidence: { instances: { origin: 'inferred', confidence: 0.6 } } }]) })
+      // Where a value came from is only worth asking about when the copy that would be sent records any.
+      await useDiagrams.getState().importModel(model([{ ...node('svc1', 'service'), evidence: { instances: { origin: 'inferred', confidence: 0.6 } } }]), 'Recorded')
+      expect(useDiagrams.getState().shareHasEvidence()).toBe(true)
       const html = draw({ includeEvidence: true })
       expect(words(html)).toContain('Include where values came from')
       expect(html).toMatch(/type="checkbox"[^>]*checked=""/)
     } finally {
-      useDiagram.setState({ model: before })
+      useDiagrams.setState(createDiagramsState(), true)
+      useDiagram.setState(createInitialState(), true)
+      vi.unstubAllGlobals()
     }
   })
 

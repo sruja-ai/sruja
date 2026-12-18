@@ -25,8 +25,12 @@ type CorpusCase = {
 
 type Corpus = { version: number; labelledBy: string; reviewNote: string; cases: CorpusCase[] }
 
-/** Labels made by someone other than the rules' author, by case: kept in their own file so the two passes stay apart. */
-type IndependentLabels = { labelledBy: string; note?: string; expect: Record<string, InvariantFinding[]> }
+/**
+ * Labels made by someone other than the rules' author, by case: kept in their own file so the two
+ * passes stay apart. `reviewer` says whether a person or an agent made the pass, since only a
+ * person's labels are the independent validation #197 asks for.
+ */
+type IndependentLabels = { labelledBy: string; reviewer?: 'human' | 'agent'; note?: string; expect: Record<string, InvariantFinding[]> }
 
 export const ROOT_URL = new URL('../../', import.meta.url)
 export const CORPUS_PATH = fileURLToPath(new URL('../../src/testing/corpus/invariants.json', import.meta.url))
@@ -53,8 +57,10 @@ async function readCorpus(): Promise<Corpus> {
 async function readIndependent(): Promise<IndependentLabels | undefined> {
   try {
     return JSON.parse(await readFile(INDEPENDENT_PATH, 'utf8')) as IndependentLabels
-  } catch {
-    return undefined
+  } catch (error) {
+    // Nothing recorded is no labels; a file that is there but unreadable is a fault, not silence.
+    if ((error as { code?: string }).code === 'ENOENT') return undefined
+    throw error
   }
 }
 
@@ -145,8 +151,9 @@ function independentSection(labels: IndependentLabels | undefined, cases: Readon
     '',
     `Labelled by ${labels.labelledBy}, on ${labelled.length} of ${cases.length} cases.${labels.note === undefined ? '' : ` ${labels.note}`}`,
     '',
-    'This pass was made independently of the rules\' author, but it is not a person: it is an independent check, not the human validation #197 asks for.',
-    '',
+    ...(labels.reviewer === 'human'
+      ? []
+      : ['This pass was made independently of the rules\' author, but it is not a person: it is an independent check, not the human validation #197 asks for.', '']),
     ...scoresSection(labelled.map((one) => ({ expect: labels.expect[one.id] ?? [], actual: one.actual }))),
     '',
     'Where the two label sets differ:',

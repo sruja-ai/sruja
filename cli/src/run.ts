@@ -155,15 +155,10 @@ async function diff(args: readonly string[], io: Io): Promise<number> {
 async function freshness(args: readonly string[], io: Io): Promise<number> {
   const { json, gate, files } = parseArgs(args, 'freshness', { gate: true })
   if (files.length === 0) throw new InputError('freshness: name at least one diagram file')
-  const reviews = await reviewsOf(files)
-  let changed = false
-  for (const review of reviews) {
-    const fresh = freshnessOf(review.model, review.packs)
-    if (fresh.changedSince > 0) changed = true
-    if (json) io.out(JSON.stringify({ file: review.file.path, ...fresh }, null, 2))
-    else io.out(`${review.file.path}: ${freshnessWords(fresh).join('; ')}`)
-  }
-  return gate && changed ? 1 : 0
+  const all = (await reviewsOf(files)).map((review) => ({ file: review.file.path, fresh: freshnessOf(review.model, review.packs) }))
+  if (json) io.out(JSON.stringify(all.map(({ file, fresh }) => ({ file, ...fresh })), null, 2))
+  else for (const { file, fresh } of all) io.out(`${file}: ${freshnessWords(fresh).join('; ')}`)
+  return gate && all.some(({ fresh }) => fresh.changedSince > 0) ? 1 : 0
 }
 
 /**

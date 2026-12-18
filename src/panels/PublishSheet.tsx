@@ -1,5 +1,6 @@
 import { useDiagram } from '../state/store.ts'
 import { Dialog } from './Dialog.tsx'
+import { EvidenceOption } from './EvidenceOption.tsx'
 import type { ShareActions, ShareSheet as Sheet } from './share.ts'
 
 /**
@@ -51,6 +52,7 @@ export function PublishSheet({ sheet, actions }: { sheet: Sheet; actions: ShareA
             </ul>
           </>
         )}
+        <EvidenceOption sheet={sheet} actions={actions} />
         {commentCount > 0 && (
           <p className="dialog__text">
             {commentCount} {commentCount === 1 ? 'comment goes' : 'comments go'} with the link. A comment carries the name of whoever wrote it.

@@ -310,11 +310,12 @@ describe('sruja on the command line', () => {
 
   it('writes the freshness as JSON when asked', async () => {
     const { io, out } = recorder()
-    expect(await runCli(['freshness', '--json', join(dir, 'reviewed.json')], io)).toBe(0)
-    const fresh = JSON.parse(out.join('\n')) as { file: string; reviewed: { by: string; at: string }; changedSince: number }
-    expect(fresh.file).toBe(join(dir, 'reviewed.json'))
-    expect(fresh.reviewed).toEqual({ by: 'Asha', at: '2026-12-01' })
-    expect(fresh.changedSince).toBe(0)
+    expect(await runCli(['freshness', '--json', join(dir, 'reviewed.json'), join(dir, 'changed-since.json')], io)).toBe(0)
+    const [fresh, stale] = JSON.parse(out.join('\n')) as { file: string; reviewed: { by: string; at: string }; changedSince: number }[]
+    expect(fresh?.file).toBe(join(dir, 'reviewed.json'))
+    expect(fresh?.reviewed).toEqual({ by: 'Asha', at: '2026-12-01' })
+    expect(fresh?.changedSince).toBe(0)
+    expect(stale?.changedSince).toBe(1)
   })
 
   it('takes --gate only where it means something', async () => {

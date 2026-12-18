@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - 'examples/**/*.json'
+      # A save of several diagrams is refused by the command, which compares one drawing, so a
+      # gate on it could only fail. It is left out until the comparison reads a save.
+      - '!examples/payments-platform.json'
 
 permissions:
   contents: read
