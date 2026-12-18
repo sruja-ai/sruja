@@ -49,7 +49,7 @@ export type SheetsSlice = {
   sequencing: boolean
   /** Whether the sheet that reads the whole system's dossier is open. */
   dossier: boolean
-  /** Whether the system overview — the one view of the whole system, its context and its diagrams — is open. */
+  /** Whether the whole page below the top bar is the system overview, in place of the drawing. */
   overview: boolean
   /** The block the impact sheet is asked about, or null when it is closed. */
   impact: { diagramId: string; blockId: string } | null

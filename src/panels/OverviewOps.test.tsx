@@ -4,7 +4,7 @@ import type { SystemReview } from '../io/systemReview.ts'
 import type { StoredDiagram } from '../io/storage.ts'
 import { model, node } from '../testing/fixtures.ts'
 import type { Question } from '../rules/engine.ts'
-import { OverviewOps } from './OverviewOps.tsx'
+import { OverviewOwnership, OverviewReview } from './OverviewOps.tsx'
 
 /** A block that says its own name, the way a drawn one does. */
 const named = (id: string, type: string, name = id) => ({ ...node(id, type), name })
@@ -32,7 +32,7 @@ describe('the operational section of the overview', () => {
       ],
       2,
     )
-    const shown = renderToStaticMarkup(<OverviewOps members={members} review={review} focusId="d1" />)
+    const shown = renderToStaticMarkup(<OverviewOwnership members={members} focusId="d1" />) + renderToStaticMarkup(<OverviewReview members={members} review={review} />)
     expect(shown).toContain('2 questions waiting · 2 places asked about')
     expect(shown).toContain('High')
     expect(shown).toContain('Who calls this when it is slow?')
@@ -45,7 +45,7 @@ describe('the operational section of the overview', () => {
   it('never turns an empty review into a word about production', () => {
     const members = [diagramOf('d1', 'Orders, inside')]
     const review = reviewOf([], 0)
-    const shown = renderToStaticMarkup(<OverviewOps members={members} review={review} focusId="d1" />)
+    const shown = renderToStaticMarkup(<OverviewOwnership members={members} focusId="d1" />) + renderToStaticMarkup(<OverviewReview members={members} review={review} />)
     expect(shown).toContain('No questions are waiting on this system.')
     expect(shown).toContain('That says nothing about how it runs in production.')
   })
@@ -53,7 +53,7 @@ describe('the operational section of the overview', () => {
   it('keeps the owners behind their own fold, with the missing ones said as missing', () => {
     const members = [diagramOf('d1', 'Orders, inside')]
     const review = reviewOf([], 0)
-    const shown = renderToStaticMarkup(<OverviewOps members={members} review={review} focusId="d1" />)
+    const shown = renderToStaticMarkup(<OverviewOwnership members={members} focusId="d1" />) + renderToStaticMarkup(<OverviewReview members={members} review={review} />)
     expect(shown).toContain('Show the owners, diagram by diagram')
     expect(shown).toContain('no owner recorded')
     // The list itself waits for the ask.

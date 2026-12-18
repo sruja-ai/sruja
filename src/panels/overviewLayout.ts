@@ -12,7 +12,7 @@ const COLUMN_OF: Record<ContextRole, number> = { person: 0, client: 1, system: 2
 const NODE_W = 168
 const NODE_H = 64
 /** Wide enough that the words of a join fit between two columns, beside the line they belong to. */
-const GAP_X = 150
+const GAP_X = 110
 const GAP_Y = 28
 const MARGIN = 16
 /** The column the indirect participants move out to, one step beyond the direct ones. */
@@ -44,8 +44,10 @@ export function contextLayoutOf(participants: readonly ContextParticipant[], rel
 
   const columnFor = (one: ContextParticipant) => (one.indirect && one.role === 'external' ? INDIRECT_COLUMN : COLUMN_OF[one.role])
 
+  const columnOf = new Map<string, number>()
   for (const one of participants) {
     const column = columnFor(one)
+    columnOf.set(one.id, column)
     const at = columnAt.get(column)
     if (at) {
       nodes.push({ id: one.id, x: at.x, y: at.nextY, w: NODE_W, h: NODE_H })
@@ -56,6 +58,13 @@ export function contextLayoutOf(participants: readonly ContextParticipant[], rel
       nodes.push({ id: one.id, x, y: MARGIN, w: NODE_W, h: NODE_H })
     }
   }
+
+  // A role with nobody in it leaves a hole in the row: the standing columns are pulled together, so
+  // no empty stretch of canvas sits where a participant might have been.
+  const standing = [...columnAt.keys()].toSorted((first, second) => first - second)
+  const pulledTo = new Map(standing.map((column, index) => [column, MARGIN + index * (NODE_W + GAP_X)]))
+  for (const node of nodes) node.x = pulledTo.get(columnOf.get(node.id)!) ?? node.x
+  for (const [column, at] of columnAt) at.x = pulledTo.get(column)!
 
   const boxOf = new Map(nodes.map((node) => [node.id, node]))
   // A join whose straight line would run across a participant it says nothing of is led underneath

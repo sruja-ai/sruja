@@ -82,6 +82,7 @@ export function App() {
   const theme = useUi((state) => state.theme)
   // While presenting, only the canvas and the caption bar are on show.
   const presenting = useUi((state) => state.presenting !== null)
+  const overview = useUi((state) => state.overview)
   const describing = useUi((state) => state.describing)
   const deleting = useUi((state) => state.deleting)
   const tips = useUi((state) => state.tips)
@@ -166,6 +167,12 @@ export function App() {
             the wordmark leaves the bar in a narrow window and the bar is put away while a talk is on. */}
         <h1 className="visually-hidden">Sruja</h1>
         {!presenting && <Toolbar />}
+        {overview ? (
+          // The whole page below the bar becomes the system overview: the drawing waits, exactly as
+          // it was, until the reader asks for it back.
+          <SystemOverview />
+        ) : (
+          <>
         <div className="app__body">
           {!presenting && tips && <Tips />}
         {!presenting && <TourBar />}
@@ -187,13 +194,14 @@ export function App() {
             <StatusBar />
           </div>
         )}
+          </>
+        )}
         {presenting && <PresentBar />}
         <Shortcuts />
         {dialogProbe && <DialogProbe />}
         {!presenting && <ExportDialog />}
         {!presenting && <CompareDialog />}
         {!presenting && <DossierSheet />}
-        {!presenting && <SystemOverview />}
         {!presenting && <ImpactSheet />}
         {!presenting && <BackstageSheet />}
         {!presenting && <MigrationReportSheet />}

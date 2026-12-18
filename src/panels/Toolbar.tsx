@@ -33,6 +33,7 @@ export function Toolbar() {
   const playable = useDiagram((state) => playableOf(state.model).length)
   const panelOpen = useUi((state) => state.panelOpen)
   const viewOnly = useUi((state) => state.viewOnly)
+  const overviewOpen = useUi((state) => state.overview)
   const phone = usePhoneWindow()
   const openId = useDiagrams((state) => state.id)
   const publishOffer = usePublishOffer(openId)
@@ -74,8 +75,9 @@ export function Toolbar() {
           </IconButton>
         )}
         {/* The whole system, one step back from whatever diagram is open — in view-friendly mode too,
-            where a new reader is the one who needs it most. */}
-        <IconButton label="System overview" hasPopup="dialog" onClick={() => useUi.getState().setOverview(true)}>
+            where a new reader is the one who needs it most. The page it opens replaces the drawing
+            below the bar, and this button stands as the switch back. */}
+        <IconButton id="topbar-overview" label="System overview" pressed={overviewOpen} onClick={() => useUi.getState().setOverview(!overviewOpen)}>
           <Telescope size={16} />
         </IconButton>
         {/* The review panel has a button of its own, as the blocks panel has on the canvas. In a window too narrow for

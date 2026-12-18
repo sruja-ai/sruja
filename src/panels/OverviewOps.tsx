@@ -18,28 +18,22 @@ import type { QuestionRow } from './overviewOps.ts'
  * and says plainly when nothing is recorded. No count here is a word about production.
  */
 
-export function OverviewOps({
-  members,
-  review,
-  focusId,
-}: {
-  members: readonly StoredDiagram[]
-  review: SystemReview
-  focusId: string
-}) {
+/** The Ownership tab: who owns each part, inherited values said as such, the safe links, and how
+    fresh the reading of the system is. Reads the dossier, the way the dossier sheet reads it. */
+export function OverviewOwnership({ members, focusId }: { members: readonly StoredDiagram[]; focusId: string }) {
   const packsReady = usePacksReady()
   const dossier = useMemo(() => {
     void packsReady
     return dossierOf(members, focusId, (one) => packRegistry.activeFor(one.packs).packs, focusId)
   }, [members, focusId, packsReady])
-  const rows = useMemo(() => questionRowsOf(review.diagrams, members), [review, members])
+  return <Ownership dossier={dossier} />
+}
 
-  return (
-    <>
-      <Ownership dossier={dossier} />
-      <Questions rows={rows} total={review.total} members={members} />
-    </>
-  )
+/** The Review tab: the questions the review waits on, worst first, each precise to its diagram and
+    target. Counts exactly what the review counts, and no more. */
+export function OverviewReview({ members, review }: { members: readonly StoredDiagram[]; review: SystemReview }) {
+  const rows = useMemo(() => questionRowsOf(review.diagrams, members), [review, members])
+  return <Questions rows={rows} total={review.total} members={members} />
 }
 
 /** Ownership across the system: who is named, who is not, and the links each part keeps. */

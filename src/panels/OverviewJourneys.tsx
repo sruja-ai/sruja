@@ -15,6 +15,25 @@ import type { StoredDiagram } from '../io/storage.ts'
  * opening the drawing it is drawn in. A traced path is never saved as a scenario and never plays.
  */
 
+/** Opens a recorded journey: on the diagram that records it, chosen in the Flows tab, with its first
+    beat lit on the canvas — the same way any scenario is opened from the Flows tab itself. */
+async function followJourney(journey: { diagramId: string; flowId: string }): Promise<void> {
+  useUi.getState().setOverview(false)
+  await useDiagrams.getState().open(journey.diagramId)
+  if (useDiagrams.getState().id !== journey.diagramId) return
+  if (!useUi.getState().panelOpen) useUi.getState().togglePanel()
+  useUi.getState().setTab('flows')
+  useUi.getState().setFlow(journey.flowId)
+  // The landing has the diagram's model on the canvas: its first beat lights, and the Flows tab
+  // lists the whole telling, variants included.
+  const model = useDiagram.getState().model
+  if (useDiagrams.getState().id === journey.diagramId) {
+    const flow = flowsOf(model).find((own) => own.id === journey.flowId)
+    const first = flow ? stepsOf(model, flow)[0] : undefined
+    if (first) useUi.getState().setStep(first.id)
+  }
+}
+
 export function OverviewJourneys({
   members,
   words,
@@ -43,29 +62,11 @@ export function OverviewJourneys({
 
 /** The recorded scenarios, each a way into the Flows tab and the canvas, as any scenario opens. */
 function JourneyList({ summaries, neutral }: { summaries: readonly JourneySummary[]; neutral: boolean }) {
-  const follow = async (journey: JourneySummary) => {
-    useUi.getState().setOverview(false)
-    await useDiagrams.getState().open(journey.diagramId)
-    if (useDiagrams.getState().id !== journey.diagramId) return
-    // The Flows tab is where a scenario lives: chosen there, with its first beat lit on the canvas.
-    if (!useUi.getState().panelOpen) useUi.getState().togglePanel()
-    useUi.getState().setTab('flows')
-    useUi.getState().setFlow(journey.flowId)
-    // The landing has the diagram's model on the canvas: its first beat lights, and the Flows tab
-    // lists the whole telling, variants included.
-    const model = useDiagram.getState().model
-    if (useDiagrams.getState().id === journey.diagramId) {
-      const flow = flowsOf(model).find((own) => own.id === journey.flowId)
-      const first = flow ? stepsOf(model, flow)[0] : undefined
-      if (first) useUi.getState().setStep(first.id)
-    }
-  }
-
   return (
     <ul className="overview__journeys">
       {summaries.map((journey) => (
         <li key={`${journey.diagramId}:${journey.flowId}`} className="overview__journey">
-          <button type="button" className="overview__journey-open" onClick={() => void follow(journey)}>
+          <button type="button" className="overview__journey-open" onClick={() => void followJourney(journey)}>
             <span className="overview__journey-name">{journey.name}</span>
             <span className="overview__journey-said">
               {journey.diagramName} · {journey.steps} step{journey.steps === 1 ? '' : 's'}
@@ -130,3 +131,70 @@ function DerivedList({ derived, onOpen }: { derived: readonly DerivedPath[]; onO
     </ul>
   )
 }
+
+/** The journeys of the first tab, as cards: what it is, how long it runs, where it ends. The chosen
+    ones when a maintainer chose any; otherwise the first few of the recordings, said as such. A
+    system that records nothing shows the ways through traced from the drawing, said to be traced. */
+export function OverviewKeyJourneys({
+  members,
+  words,
+  traced,
+  onSeeAll,
+}: {
+  members: readonly StoredDiagram[]
+  words: OverviewWords
+  traced: readonly DerivedPath[]
+  /** Asks the page to show the Journeys tab, where every journey and every traced path stands. */
+  onSeeAll: () => void
+}) {
+  const summaries = journeySummariesOf(members, words)
+  const shown = (words.chosen ? summaries : summaries.slice(0, 3)).slice(0, words.chosen ? summaries.length : 3)
+
+  if (shown.length === 0) {
+    return traced.length > 0 ? (
+      <p className="overview__note">
+        No journeys are recorded. {traced.length} way{traced.length === 1 ? '' : 's'} through{' '}
+        <button type="button" className="overview__choose" onClick={onSeeAll}>
+          traced from the drawing
+        </button>{' '}
+        — read them as a sketch, not as a run.
+      </p>
+    ) : (
+      <p className="overview__note">No journeys are recorded yet, and no way through is drawn to trace.</p>
+    )
+  }
+
+  return (
+    <>
+      <ul className="overview__cards">
+        {shown.map((journey) => (
+          <li key={`${journey.diagramId}:${journey.flowId}`}>
+            <button type="button" className="overview__card" onClick={() => void followJourney(journey)}>
+              <span className="overview__card-name">{journey.name}</span>
+              <span className="overview__card-said">
+                {journey.steps} step{journey.steps === 1 ? '' : 's'}
+                {journey.variants > 0 ? ` · ${journey.variants} variant${journey.variants === 1 ? '' : 's'}` : ''} · {journey.diagramName}
+              </span>
+              {(journey.start !== null || journey.outcome !== null) && (
+                <span className="overview__card-arc">
+                  {journey.start ?? ''}
+                  {journey.start !== null && journey.outcome !== null && <span aria-hidden="true"> → </span>}
+                  {journey.outcome ?? ''}
+                </span>
+              )}
+              <span className="overview__card-go" aria-hidden="true">
+                Open the journey →
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {summaries.length > shown.length && (
+        <button type="button" className="overview__choose" onClick={onSeeAll}>
+          All {summaries.length} journeys
+        </button>
+      )}
+    </>
+  )
+}
+

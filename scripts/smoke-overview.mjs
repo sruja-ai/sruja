@@ -1,10 +1,10 @@
 /*
  * A smoke test of the system overview (roadmap #204, validation #209), against a build of the app:
- * that the sheet opens on a small first screen from a diagram deep in the system; that the context
- * map is drawn and the rest of the parts wait behind folds that say what they hold; that a reader
- * walks L1 → L2 → L3 → a block from the sheet and the browser's Back follows; that dismissal keeps
+ * that the page opens from a diagram deep in the system on a small first screen — the purpose, the
+ * context, the key journeys — with everything else one tab away; that a reader walks L1 → L2 → L3 →
+ * a block from the page and the browser's Back follows; that switching back to the drawing keeps
  * the drawing, the selection and the model byte for byte; that a system with no level 1 says its
- * summary is derived and traces its ways through; that the sheet works from the keyboard alone and
+ * summary is derived and traces its ways through; that the page works from the keyboard alone and
  * at the width of a phone, in the dark theme as in the light; and that an empty drawing is read
  * honestly.
  *
@@ -98,57 +98,57 @@ try {
     const before = await modelBytes(page)
     assert(before !== null && before.includes('chargeApi'), 'the example is kept with its Charge API')
 
-    // The sheet opens on a small first screen: the context open, the rest waiting as one line each.
+    // The switch opens the whole page: the purpose at the head, the context, the key journeys, and
+    // the other parts as tabs that say what they hold.
     await page.getByRole('button', { name: 'System overview', exact: true }).click()
-    const sheet = page.getByRole('dialog', { name: 'System overview', exact: true })
-    await sheet.waitFor()
-    assert.equal(await sheet.getByRole('button', { name: 'Where it sits' }).getAttribute('aria-expanded'), 'true', 'the context stands open')
-    for (const name of ['How it works', 'Who owns it, and what deserves a look', /Diagrams, from the whole system to its parts/]) {
-      const row = sheet.getByRole('button', { name }).first()
-      assert.equal(await row.getAttribute('aria-expanded'), 'false', `${name} waits folded`)
-    }
-    assert(await sheet.getByRole('img', { name: /around Payments platform/ }).isVisible(), 'the context map is drawn')
-    const mapWords = await sheet.getByRole('img', { name: /around Payments platform/ }).textContent()
+    const overview = page.locator('.ovpage')
+    await overview.waitFor()
+    assert.equal(await page.getByRole('button', { name: 'System overview', exact: true }).getAttribute('aria-pressed'), 'true', 'the bar says the overview is the side on show')
+    const tabs = overview.getByRole('tablist', { name: 'Parts of the overview' })
+    assert.equal(await tabs.getByRole('tab', { name: 'Overview' }).getAttribute('aria-selected'), 'true', 'the first tab stands open')
+    assert(await overview.getByRole('img', { name: /around Payments platform/ }).isVisible(), 'the context map is drawn, wide as the page')
+    const mapWords = await overview.getByRole('img', { name: /around Payments platform/ }).textContent()
     assert(mapWords.includes("Merchant's online store"), 'the intermediary stands in the authored level 1')
+    assert((await overview.getByText('Key journeys').count()) > 0, 'the key journeys stand on the first screen')
+    assert((await overview.getByRole('button', { name: /A tap to a confirmation email/ }).count()) > 0, 'a journey card is on the first screen, no fold in the way')
 
-    // Dismissal keeps everything: the drawing, the selection, the model.
-    await page.keyboard.press('Escape')
-    await sheet.waitFor({ state: 'detached' })
-    assert((await page.getByText('1 selected').count()) > 0, 'the block picked before the sheet stays selected after it')
+    // Switching back keeps everything: the drawing, the selection, the model.
+    await overview.getByRole('button', { name: 'Edit diagram' }).click()
+    await overview.waitFor({ state: 'detached' })
+    assert.equal(await page.getByRole('button', { name: 'System overview', exact: true }).getAttribute('aria-pressed'), 'false', 'the bar says the drawing is back')
+    assert((await page.getByText('1 selected').count()) > 0, 'the block picked before the page stays selected after it')
     await settled(page)
     const afterDismiss = await modelBytes(page)
-    assert.equal(afterDismiss, before, 'opening and dismissing the sheet writes nothing to the model')
+    assert.equal(afterDismiss, before, 'opening and leaving the page writes nothing to the model')
 
-    // Walking down: L1 → L2 → L3 → the block, from the sheet, with Back following behind.
-    await page.getByRole('button', { name: 'System overview', exact: true }).click()
-    await sheet.waitFor()
-    const diagrams = sheet.getByRole('button', { name: /Diagrams, from the whole system to its parts/ })
-    await diagrams.click()
-    await sheet.getByRole('button', { name: /^Payments platform System context/ }).click()
+    // Walking down: L1 → L2 → L3 → the block, from the page, with Back following behind.
+    const walk = async () => {
+      await page.getByRole('button', { name: 'System overview', exact: true }).click()
+      await overview.waitFor()
+      await overview.getByRole('tab', { name: 'Diagrams' }).click()
+    }
+    await walk()
+    await overview.getByRole('button', { name: /^Payments platform System context/ }).click()
     await page.locator('.react-flow__node', { hasText: "Merchant's online store" }).first().waitFor()
-    assert((await page.locator('.react-flow__node').count()) >= 5, 'level 1 is on the canvas after walking down from the sheet')
+    assert((await page.locator('.react-flow__node').count()) >= 5, 'level 1 is on the canvas after walking down from the page')
 
-    await page.getByRole('button', { name: 'System overview', exact: true }).click()
-    await sheet.waitFor()
-    await diagrams.click()
-    await sheet.getByRole('button', { name: /^Payments platform, the containers Containers/ }).click()
+    await walk()
+    await overview.getByRole('button', { name: /^Payments platform, the containers Containers/ }).click()
     await page.locator('.react-flow__node', { hasText: 'Payment service' }).first().waitFor()
 
-    await page.getByRole('button', { name: 'System overview', exact: true }).click()
-    await sheet.waitFor()
-    await diagrams.click()
-    await sheet.getByRole('button', { name: /^Show the parts of "Payment service, inside/ }).click()
-    await sheet.getByRole('button', { name: /^Charge API/ }).click()
+    await walk()
+    await overview.getByRole('button', { name: /^Show the parts of "Payment service, inside/ }).click()
+    await overview.getByRole('button', { name: /^Charge API/ }).click()
     await page.locator('.react-flow__node', { hasText: 'Charge API' }).first().waitFor()
     assert((await page.getByText('1 selected').count()) > 0, 'the block walked to is selected')
 
-    // Back walks the diagrams visited, without a duplicate for putting the sheet away.
+    // Back walks the diagrams visited, without a duplicate for putting the page away.
     const backAddress = page.url()
     await page.goBack()
     await page.locator('.react-flow__node', { hasText: 'Payment service' }).first().waitFor()
     await page.goBack()
     await page.locator('.react-flow__node', { hasText: "Merchant's online store" }).first().waitFor()
-    assert(page.url() !== backAddress, 'Back moved through the diagrams the sheet opened')
+    assert(page.url() !== backAddress, 'Back moved through the diagrams the page opened')
 
     await settled(page)
     const afterWalk = await modelBytes(page, { measured: false })
@@ -156,15 +156,13 @@ try {
       const { layout: _layout, ...rest } = one
       return rest
     })
-    assert.equal(afterWalk, JSON.stringify(beforeWalk), 'walking the system from the sheet writes nothing to the model beyond what any open measures')
-    assert.equal(afterDismiss, before, 'the sheet itself wrote nothing at all')
+    assert.equal(afterWalk, JSON.stringify(beforeWalk), 'walking the system from the page writes nothing to the model beyond what any open measures')
+    assert.equal(afterDismiss, before, 'the page itself wrote nothing at all')
 
-    // The recorded journey opens into the Flows tab with all of its beats.
+    // The recorded journey card opens into the Flows tab with all of its beats.
     await page.getByRole('button', { name: 'System overview', exact: true }).click()
-    await sheet.waitFor()
-    await sheet.getByRole('button', { name: /How it works/ }).click()
-    const journey = sheet.getByRole('button', { name: /A tap to a confirmation email/ }).first()
-    await journey.click()
+    await overview.waitFor()
+    await overview.getByRole('button', { name: /A tap to a confirmation email/ }).first().click()
     await page.locator('.react-flow__node').first().waitFor()
     await settled(page)
     const flowTab = page.getByRole('tabpanel', { name: 'Flows' })
@@ -174,7 +172,7 @@ try {
     assert.equal(await chosen.getAttribute('aria-pressed'), 'true', 'the journey is the scenario chosen in the Flows tab, all 16 beats of it')
 
     await context.close()
-    said.push(`${LABEL}, 1440 by 900: from a block three levels down, the sheet opens small, walks L1→L2→L3→block with Back behind it, keeps the model byte for byte, and opens the 16-step journey into the Flows tab.`)
+    said.push(`${LABEL}, 1440 by 900: from a block three levels down, the page opens on purpose, context and journey cards, walks L1→L2→L3→block with Back behind it, keeps the model byte for byte, and opens the 16-step journey into the Flows tab.`)
   }
 
   // — — — The hospital system: no level 1, nothing recorded — — —
@@ -189,38 +187,37 @@ try {
     await settled(page)
 
     await page.getByRole('button', { name: 'System overview', exact: true }).click()
-    const sheet = page.getByRole('dialog', { name: 'System overview', exact: true })
-    await sheet.waitFor()
-    assert.equal(await sheet.getByRole('button', { name: 'Where it sits' }).getAttribute('aria-expanded'), 'true', 'the derived context stands open')
-    assert((await sheet.getByText('No system context is drawn.').count()) > 0, 'the summary says it is derived, not authored')
-    assert((await sheet.getByText('The purpose is not written down yet.').count()) > 0, 'no purpose is invented from notes or counts')
+    const overview = page.locator('.ovpage')
+    await overview.waitFor()
+    assert((await overview.getByText('derived from the diagrams, no level 1 drawn').count()) > 0, 'the summary says it is derived, not authored')
+    assert((await overview.getByText('What this system is for is not written down yet.').count()) > 0, 'no purpose is invented from notes or counts')
 
-    await sheet.getByRole('button', { name: /How it works/ }).click()
-    const journeys = await sheet.locator('#overview-journeys-body').innerText()
+    await overview.getByRole('tab', { name: /Journeys/ }).click()
+    const journeys = await overview.locator('#overview-panel-journeys').innerText()
     assert(journeys.includes('traced, not recorded'), 'the traced ways say they are inferred')
     assert(journeys.includes('Patient mobile app'), 'the first way in is traced with the drawn name')
     assert(journeys.includes('Patient web portal'), 'the second way in is traced too')
-    await sheet.locator('#overview-journeys-body').getByRole('button', { name: /Patient mobile app/ }).click()
-    await sheet.locator('#overview-journeys-body').getByText('Open where it is drawn').first().waitFor()
-    assert((await sheet.getByText('Open where it is drawn').count()) >= 2, 'a traced path opens into its hops')
+    await overview.locator('#overview-panel-journeys').getByRole('button', { name: /Patient mobile app/ }).click()
+    await overview.getByText('Open where it is drawn').first().waitFor()
+    assert((await overview.getByText('Open where it is drawn').count()) >= 2, 'a traced path opens into its hops')
 
-    // Keyboard only: open the sheet, walk to a fold, put it away, and the focus comes back.
+    // Keyboard only: open the page, put it away with Escape, and the focus comes back to the switch.
     await page.keyboard.press('Escape')
-    await sheet.waitFor({ state: 'detached' })
+    await overview.waitFor({ state: 'detached' })
     await page.getByRole('button', { name: 'System overview', exact: true }).focus()
     await page.keyboard.press('Enter')
-    await sheet.waitFor()
+    await overview.waitFor()
     await page.keyboard.press('Escape')
-    await sheet.waitFor({ state: 'detached' })
+    await overview.waitFor({ state: 'detached' })
     const back = await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? '')
-    assert.equal(back, 'System overview', 'the focus returns to what opened the sheet')
+    assert.equal(back, 'System overview', 'the focus returns to what opened the page')
 
-    // The dark theme draws the same sheet.
+    // The dark theme draws the same page.
     await page.emulateMedia({ colorScheme: 'dark' })
     await page.getByRole('button', { name: 'System overview', exact: true }).click()
-    await sheet.waitFor()
+    await overview.waitFor()
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark', 'the app is in its dark theme')
-    assert(await sheet.getByRole('img', { name: /around Hospital appointments/ }).isVisible(), 'the derived map is drawn in the dark')
+    assert(await overview.getByRole('img', { name: /around Hospital appointments/ }).isVisible(), 'the derived map is drawn in the dark')
     await context.close()
     said.push(`${LABEL}, 1440 by 900: a system with no level 1 says its summary is derived, traces both patient ways in without inventing a purpose, opens from the keyboard and gives the focus back, and draws in the dark theme.`)
   }
@@ -235,14 +232,21 @@ try {
     await page.locator('.topbar').waitFor()
     await page.locator('.react-flow__node').first().waitFor()
     await page.getByRole('button', { name: 'System overview', exact: true }).click()
-    const sheet = page.getByRole('dialog', { name: 'System overview', exact: true })
-    await sheet.waitFor()
+    const overview = page.locator('.ovpage')
+    await overview.waitFor()
     const clipping = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
-    assert(clipping <= 1, `the sheet holds the width of the phone (over by ${clipping}px)`)
+    assert(clipping <= 1, `the page holds the width of the phone (over by ${clipping}px)`)
+    // The map keeps its words readable: the fit has a floor, and the sheet scrolls instead.
+    const mapZoom = await page.evaluate(() => {
+      const svg = document.querySelector('.ovpage .overview-map__svg')
+      const viewBox = svg?.getAttribute('viewBox')?.split(' ').map(Number) ?? []
+      return viewBox[2] > 0 ? Number(svg.getAttribute('width')) / viewBox[2] : 1
+    })
+    assert(mapZoom >= 0.5, `the context map keeps its words readable on a phone (zoom ${mapZoom.toFixed(2)})`)
     await page.keyboard.press('Escape')
-    await sheet.waitFor({ state: 'detached' })
+    await overview.waitFor({ state: 'detached' })
     await context.close()
-    said.push(`${LABEL}, 375 by 812: the sheet holds the width of a phone and no more.`)
+    said.push(`${LABEL}, 375 by 812: the page holds the width of a phone, and the context map keeps its words readable by scrolling instead of shrinking.`)
   }
 
   // — — — An empty drawing — — —
@@ -256,16 +260,16 @@ try {
     await page.reload({ waitUntil: 'load' })
     await page.locator('.topbar').waitFor()
     await page.getByRole('button', { name: 'System overview', exact: true }).click()
-    const sheet = page.getByRole('dialog', { name: 'System overview', exact: true })
-    await sheet.waitFor()
-    const words = await sheet.innerText()
+    const overview = page.locator('.ovpage')
+    await overview.waitFor()
+    const words = await overview.innerText()
     assert(words.includes('Nothing is drawn yet.') || words.includes('No people, apps or outside systems are drawn yet.'), 'an empty drawing is read honestly')
     await context.close()
     said.push(`${LABEL}: an empty drawing is read honestly, with nothing invented.`)
   }
 
   for (const line of said) console.log(line)
-  console.log(`${LABEL}: the overview held — the small first screen, the walk down, the byte-for-byte model, the derived summary, the keyboard, the phone and the dark.`)
+  console.log(`${LABEL}: the overview held — the first screen of purpose, context and journey cards, the walk down, the byte-for-byte model, the derived summary, the keyboard, the phone and the dark.`)
 } finally {
   await browser.close()
   server.close()

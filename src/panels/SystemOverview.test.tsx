@@ -64,7 +64,7 @@ function paymentsSaved(levelOfTop: 'system-context' | undefined, words?: { purpo
   }
 }
 
-describe('the system overview', () => {
+describe('the system overview page', () => {
   let storage: StorageLike
   let saved: Saved
 
@@ -82,49 +82,28 @@ describe('the system overview', () => {
     useDiagrams.setState(createDiagramsState(), true)
     saved = paymentsSaved('system-context')
     saveSaved(saved, storage)
-    useUi.setState({ overview: false })
+    useUi.setState({ overview: false, viewOnly: false })
   })
 
-  it('is nothing when it is closed', () => {
-    expect(renderToStaticMarkup(<SystemOverview />)).toBe('')
-  })
-
-  it('opens on a small first screen: the purpose, the context, and the rest as one ask away', () => {
+  it('opens on the whole page: the system, its purpose, and the tabs of everything else', () => {
     openOn('pay-components')
     const shown = renderToStaticMarkup(<SystemOverview />)
-    expect(shown).toContain('System overview')
-    expect(shown).toContain('· 4 diagrams ·')
-    // The context is the shared starting point, so it stands open; the rest say what they hold and wait.
-    expect(shown).toContain('Where it sits')
-    expect(shown).toContain('from the level 1 drawing')
-    expect(shown).toContain('aria-expanded="true"')
-    expect(shown).toContain('aria-expanded="false"')
-    expect(shown).toContain('How it works')
-    expect(shown).toContain('1 journey recorded · in drawing order')
-    expect(shown).toContain('Who owns it, and what deserves a look')
-    expect(shown).toMatch(/(no questions waiting|\d+ questions? waiting · \d+ places? asked about)/)
-    expect(shown).toContain('4 diagrams · 7 parts')
-    // The bodies of the closed parts are not drawn until they are asked for.
-    expect(shown).not.toContain('Card network adapter, inside')
-    expect(shown).not.toContain('Payments platform, the containers')
-    expect(shown).not.toContain('Show the parts of &quot;Payment service, inside&quot;')
-  })
-
-  it('draws the authored context, and says so', () => {
-    openOn('pay-components')
-    const shown = renderToStaticMarkup(<SystemOverview />)
-    expect(shown).toContain('From the system context drawn at level 1.')
+    expect(shown).toContain('Payments platform')
+    expect(shown).toContain('What this system is for is not written down yet.')
+    expect(shown).toContain('Edit diagram')
+    expect(shown).toContain('Write what it is for')
+    // Five parts of the overview, named plainly; the first stands open.
+    for (const tab of ['home', 'journeys', 'diagrams', 'ownership', 'review']) expect(shown).toContain(`overview-tab-${tab}`)
+    expect(shown).toMatch(/id="overview-tab-home" aria-selected="true"/)
+    // The first tab answers the three questions without a fold: the context, the key journeys.
+    expect(shown).toContain('System context')
+    expect(shown).toContain('C4 · level 1, as drawn')
     expect(shown).toContain("Merchant store")
-    expect(shown).not.toContain('No system context is drawn.')
-  })
-
-  it('lists the people and the outside systems as ways in', () => {
-    openOn('pay-components')
-    const shown = renderToStaticMarkup(<SystemOverview />)
-    expect(shown).toContain('People and their apps')
-    expect(shown).toContain('Outside systems')
-    expect(shown).toContain('through another')
-    expect(shown).toContain('stands outside')
+    expect(shown).toContain('Key journeys')
+    expect(shown).toContain('A tap to a confirmation email')
+    // The other tabs hold their bodies until they are asked for.
+    expect(shown).not.toContain('Show the parts of')
+    expect(shown).not.toContain('no owner recorded')
   })
 
   it('says a context is derived when no level 1 is drawn', () => {
@@ -132,45 +111,34 @@ describe('the system overview', () => {
     saveSaved(saved, storage)
     openOn('pay-components')
     const shown = renderToStaticMarkup(<SystemOverview />)
-    expect(shown).toContain('No system context is drawn.')
-    expect(shown).toContain('derived — no level 1 is drawn')
+    expect(shown).toContain('derived from the diagrams, no level 1 drawn')
     expect(shown).toContain('Shopper')
     expect(shown).toContain('Card network')
   })
 
-  it('says the purpose is unknown when nothing was written, however much the drawing says', () => {
-    openOn('pay-components')
-    const shown = renderToStaticMarkup(<SystemOverview />)
-    expect(shown).toContain('The purpose is not written down yet.')
-    // A note drawn on the canvas is words beside a drawing, never the system's mission.
-    expect(shown).not.toContain('What it is for — ')
-    expect(shown).toContain('Who it is for, as the context draws them: Shopper.')
-  })
-
-  it('says how many journeys were chosen, in the fold that opens them', () => {
+  it('leads with the written purpose and says the journeys were chosen', () => {
     saved = paymentsSaved('system-context', { purpose: 'Moves money between people and shops.', journeys: [{ diagram: 'pay-top', flow: 'flow-tap' }] })
     saveSaved(saved, storage)
     openOn('pay-components')
     const shown = renderToStaticMarkup(<SystemOverview />)
     expect(shown).toContain('Moves money between people and shops.')
-    expect(shown).toContain('1 journey recorded')
-    expect(shown).not.toContain('in drawing order')
+    expect(shown).not.toContain('not written down yet')
+    expect(shown).toContain('as chosen')
+    expect(shown).toContain('A tap to a confirmation email')
   })
 
-  it('lets a maintainer write the words while editing, and only reads them in view-friendly mode', () => {
+  it('puts the writing in a sheet of its own, behind one quiet ask, and away from view-friendly readers', () => {
     saved = paymentsSaved('system-context', { purpose: 'Moves money.' })
     saveSaved(saved, storage)
     openOn('pay-components')
-    const editing = renderToStaticMarkup(<SystemOverview />)
-    // The writing stands behind one fold, so the summary stays the first thing a reader sees.
-    expect(editing).toContain('Write what it is for: the purpose and the journeys that stand for it')
-    expect(editing).not.toContain('The system&#x27;s purpose, in a sentence')
+    const reading = renderToStaticMarkup(<SystemOverview />)
+    expect(reading).toContain('Improve this')
+    expect(reading).not.toContain('The system&#x27;s purpose, in a sentence')
 
     useUi.setState({ viewOnly: true })
     const viewing = renderToStaticMarkup(<SystemOverview />)
     expect(viewing).toContain('Moves money.')
-    expect(viewing).not.toContain('The system&#x27;s purpose, in a sentence')
-    expect(viewing).not.toContain("Journeys chosen to stand for the outcomes")
+    expect(viewing).not.toContain('Improve this')
   })
 
   it('reads an empty drawing honestly', () => {

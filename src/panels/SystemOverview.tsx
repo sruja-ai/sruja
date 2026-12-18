@@ -1,46 +1,57 @@
-import { ChevronDown, ChevronRight } from 'lucide-react'
-import { useMemo, useState } from 'react'
-import type { ReactNode } from 'react'
+import { ChevronDown, ChevronRight, Pencil } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { packRegistry } from '../packs/appRegistry.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
-import type { Model } from '../model/types.ts'
 import type { StoredDiagram } from '../io/storage.ts'
-import type { SystemReview } from '../io/systemReview.ts'
 import { diagramsWithLive, useDiagrams, useDiagramsKept, useSystemsKept } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useSystemReview } from '../state/systemReview.ts'
 import { usePacksReady } from '../state/packsReady.ts'
 import { useUi } from '../state/ui.ts'
-import { Dialog } from './Dialog.tsx'
 import { OverviewContextMap } from './OverviewContextMap.tsx'
-import { OverviewJourneys } from './OverviewJourneys.tsx'
-import { OverviewOps } from './OverviewOps.tsx'
-import { OverviewPurpose } from './OverviewPurpose.tsx'
+import { OverviewEditor } from './OverviewEditor.tsx'
+import { OverviewJourneys, OverviewKeyJourneys } from './OverviewJourneys.tsx'
+import { OverviewOwnership, OverviewReview } from './OverviewOps.tsx'
 import { questionRowsOf } from './overviewOps.ts'
 import { derivedPathsOf, overviewWordsOf, recordsJourneysOf, recordedJourneysOf } from './overviewJourneys.ts'
+import type { OverviewWords } from './overviewJourneys.ts'
 import { blockRowsOf, overviewDataOf, systemContextOf } from './systemOverview.ts'
 import type { OverviewBlockRow, OverviewDiagramRow, OverviewSystem, OverviewTarget, SystemContext } from './systemOverview.ts'
 
 /*
- * The system overview: one view that stands over the editor, with the whole system of the diagram
- * on show — the context around it, and its diagrams from the top down to the parts. It reads what
- * is kept plus the edits on screen, and it writes nothing: closing it leaves the drawing, the
- * unsaved edits, the selection and the view exactly as they were.
+ * The system overview: the whole page below the top bar, in place of the drawing, with the drawing
+ * one clear switch away. It answers three questions at a glance — what the system is for, who and
+ * what surrounds it, how an important journey runs — and holds the deeper parts (every journey, the
+ * diagrams and their parts, ownership, the waiting questions) one tab away. It reads what is kept
+ * plus the edits on screen, and it writes nothing: switching back leaves the drawing, the unsaved
+ * edits, the selection and the view exactly as they were.
  */
+
+const TABS = [
+  { id: 'home', label: 'Overview' },
+  { id: 'journeys', label: 'Journeys' },
+  { id: 'diagrams', label: 'Diagrams' },
+  { id: 'ownership', label: 'Ownership' },
+  { id: 'review', label: 'Review' },
+] as const
+
+type TabId = (typeof TABS)[number]['id']
 
 /** The one reading of the system the overview shows, shared by every part of it. */
 export function SystemOverview() {
-  const overview = useUi((state) => state.overview)
   const openId = useDiagrams((state) => state.id)
   const openName = useDiagrams((state) => state.name)
   const model = useDiagram((state) => state.model)
   const kept = useDiagramsKept()
   const systems = useSystemsKept()
-  const review = useSystemReview(overview)
+  const review = useSystemReview(true)
   const viewOnly = useUi((state) => state.viewOnly)
   // A kept diagram that lists a bundled pack may be read before the pack arrives, as the review
   // and the map are; when the registry has everything, the reading happens again.
   const packsReady = usePacksReady()
+  const page = useRef<HTMLDivElement>(null)
+  const [tab, setTab] = useState<TabId>('home')
+  const [writing, setWriting] = useState(false)
 
   const read = useMemo(() => {
     void packsReady
@@ -53,192 +64,238 @@ export function SystemOverview() {
     return { ...data, context }
   }, [openId, openName, model, kept, systems, review, packsReady])
 
-  if (!overview) return null
-  const close = () => useUi.getState().setOverview(false)
+  // The page takes the focus when it arrives, so a keyboard reader starts at its head; Escape
+  // stands for the switch back, as long as no sheet of its own is open to answer first.
+  useEffect(() => {
+    page.current?.focus()
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      if (document.querySelector('[role="dialog"], .popover') !== null) return
+      backToDiagram()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
 
-  return (
-    <Dialog title="System overview" onClose={close} wide>
-      {read === null ? (
-        <p className="overview__empty">Open a diagram, and the system it belongs to is read here: who uses it, what it reaches, and every diagram beneath it.</p>
-      ) : (
-        <OverviewBody system={read.system} context={read.context} members={read.members} review={review} viewOnly={viewOnly} onOpen={go} />
-      )}
-    </Dialog>
-  )
-}
+  if (read === null) {
+    return (
+      <div className="ovpage" ref={page} tabIndex={-1}>
+        <div className="ovpage__scroll">
+          <p className="overview__empty">Open a diagram, and the system it belongs to is read here: who uses it, what it reaches, and every diagram beneath it.</p>
+        </div>
+      </div>
+    )
+  }
 
-/** Lands the reader on a diagram, or on a block inside one, and puts the overview away. The opening
-    is the browser's own: one entry pushed, as a move of the reader's own is. */
-function go(target: OverviewTarget): void {
-  useUi.getState().setOverview(false)
-  void useDiagrams.getState().open(target.diagramId, target.blockId === undefined ? undefined : { pick: target.blockId })
-}
-
-function OverviewBody({
-  system,
-  context,
-  members,
-  review,
-  viewOnly,
-  onOpen,
-}: {
-  system: OverviewSystem
-  context: SystemContext
-  members: readonly StoredDiagram[]
-  review: SystemReview
-  viewOnly: boolean
-  onOpen: (target: OverviewTarget) => void
-}) {
-  const using = context.participants.filter((one) => one.role === 'person' || one.role === 'client')
-  const outside = context.participants.filter((one) => one.role === 'external')
-  const alone = context.participants.filter((one) => one.unconnected)
+  const { system, context, members } = read
   const words = overviewWordsOf(members)
   const recorded = recordsJourneysOf(members)
   const traced = recorded ? [] : derivedPathsOf(context.participants, context.relations)
   const questions = questionRowsOf(review.diagrams, members)
 
-  const said = `${system.name} · ${system.diagrams.length} diagram${system.diagrams.length === 1 ? '' : 's'} · ${system.blocks} part${system.blocks === 1 ? '' : 's'} · ${system.questions} open question${system.questions === 1 ? '' : 's'}`
+  return (
+    <div className="ovpage" ref={page} tabIndex={-1}>
+      <div className="ovpage__scroll">
+        <header className="ovpage__head">
+          <div className="ovpage__head-main">
+            <h2 className="ovpage__name">{system.name}</h2>
+            {words.purpose !== null ? (
+              <p className="ovpage__purpose">{words.purpose}</p>
+            ) : (
+              <p className="ovpage__purpose ovpage__purpose--unknown">What this system is for is not written down yet.</p>
+            )}
+            {!viewOnly && (
+              <button type="button" className="ovpage__improve" onClick={() => setWriting(true)}>
+                <Pencil size={14} aria-hidden="true" />
+                {words.purpose === null ? 'Write what it is for' : 'Improve this'}
+              </button>
+            )}
+          </div>
+          <button type="button" className="button ovpage__switch" onClick={backToDiagram}>
+            Edit diagram
+          </button>
+        </header>
+
+        <div className="ovpage__tabs" role="tablist" aria-label="Parts of the overview" onKeyDown={(event) => walkTabs(event, tab, setTab)}>
+          {TABS.map((one) => (
+            <button
+              key={one.id}
+              type="button"
+              role="tab"
+              id={`overview-tab-${one.id}`}
+              aria-selected={tab === one.id}
+              aria-controls={`overview-panel-${one.id}`}
+              tabIndex={tab === one.id ? 0 : -1}
+              className="ovpage__tab"
+              onClick={() => setTab(one.id)}
+            >
+              {one.label}
+              {one.id === 'journeys' && (recorded ? words.journeys.length > 0 : traced.length > 0) && <span className="ovpage__tab-count">{recorded ? words.journeys.length : traced.length}</span>}
+              {one.id === 'review' && questions.length > 0 && <span className="ovpage__tab-count">{questions.length}</span>}
+            </button>
+          ))}
+        </div>
+
+        <div role="tabpanel" id={`overview-panel-${tab}`} aria-labelledby={`overview-tab-${tab}`} className="ovpage__panel">
+          {tab === 'home' && (
+            <OverviewHome
+              system={system}
+              context={context}
+              members={members}
+              words={words}
+              recorded={recorded}
+              traced={traced}
+              onOpen={go}
+              onSeeJourneys={() => setTab('journeys')}
+            />
+          )}
+          {tab === 'journeys' && <OverviewJourneys members={members} words={words} derived={traced} onOpen={go} />}
+          {tab === 'diagrams' && <DiagramsTree system={system} members={members} onOpen={go} />}
+          {tab === 'ownership' && <OverviewOwnership members={members} focusId={system.currentDiagramId} />}
+          {tab === 'review' && <OverviewReview members={members} review={review} />}
+        </div>
+      </div>
+      {writing && <OverviewEditor words={words} all={recordedJourneysOf(members)} onClose={() => setWriting(false)} />}
+    </div>
+  )
+}
+
+/** Lands the reader back on the drawing, where the switch that opened the page waits for the focus. */
+function backToDiagram(): void {
+  useUi.getState().setOverview(false)
+  requestAnimationFrame(() => document.getElementById('topbar-overview')?.focus())
+}
+
+/** Left and right walk the tabs, the way a row of tabs is walked. */
+function walkTabs(event: React.KeyboardEvent, at: TabId, go: (tab: TabId) => void): void {
+  if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
+  const at_ = TABS.findIndex((one) => one.id === at)
+  const next = event.key === 'ArrowRight' ? (at_ + 1) % TABS.length : (at_ + TABS.length - 1) % TABS.length
+  go(TABS[next]!.id)
+  document.getElementById(`overview-tab-${TABS[next]!.id}`)?.focus()
+  event.preventDefault()
+}
+
+/** Lands the reader on a diagram, or on a block inside one, and puts the page away. The opening is
+    the browser's own: one entry pushed, as a move of the reader's own is. */
+function go(target: OverviewTarget): void {
+  useUi.getState().setOverview(false)
+  void useDiagrams.getState().open(target.diagramId, target.blockId === undefined ? undefined : { pick: target.blockId })
+}
+
+/** The first tab: the context around the system, the journeys that stand for it, and the way into
+    what it is made of. Nothing folded — this is the answer, not a menu. */
+function OverviewHome({
+  system,
+  context,
+  members,
+  words,
+  recorded,
+  traced,
+  onOpen,
+  onSeeJourneys,
+}: {
+  system: OverviewSystem
+  context: SystemContext
+  members: readonly StoredDiagram[]
+  words: OverviewWords
+  recorded: boolean
+  traced: ReturnType<typeof derivedPathsOf>
+  onOpen: (target: OverviewTarget) => void
+  onSeeJourneys: () => void
+}) {
+  const deeper = context.unshown
+  const root = members[0]
+  const children = system.diagrams.slice(1)
+  const containers = children.filter((row) => row.level === 'containers')
+  const components = children.filter((row) => row.level === 'components' || (row.level === undefined && root?.model.level === undefined))
 
   return (
     <div className="overview">
-      <p className="overview__line">{said}</p>
-
-      <OverviewPurpose words={words} all={recordedJourneysOf(members)} audiences={using.filter((one) => one.role === 'person').map((one) => one.name)} viewOnly={viewOnly} />
-
       {context.participants.length > 1 ? (
-        <OverviewSection id="context" heading="Where it sits" said={context.authored ? 'from the level 1 drawing' : 'derived — no level 1 is drawn'} open>
-          <p className="overview__note">
-            {context.authored
-              ? 'From the system context drawn at level 1.'
-              : 'No system context is drawn. This is derived from the diagrams of the system, so read it as a sketch of who reaches in and what stands outside.'}
-          </p>
-          <OverviewContextMap context={context} systemName={system.name} />
-          {using.length > 0 && (
-            <ParticipantList heading="People and their apps" said="reach in" list={using} onOpen={onOpen} />
+        <section className="overview__section" aria-labelledby="overview-context-heading">
+          <h3 className="overview__subheading" id="overview-context-heading">
+            System context
+            <span className="overview__context-from">{context.authored ? 'C4 · level 1, as drawn' : 'C4 · derived from the diagrams, no level 1 drawn'}</span>
+          </h3>
+          <OverviewContextMap context={context} systemName={system.name} onOpen={onOpen} />
+          {deeper.length > 0 && (
+            <p className="overview__note">
+              Also drawn deeper in, not on this map:{' '}
+              {deeper.map((one) => (
+                <span key={one.id}>
+                  <button
+                    type="button"
+                    className="overview__choose"
+                    onClick={() => {
+                      if (one.target) onOpen(one.target)
+                    }}
+                  >
+                    {one.name}
+                  </button>{' '}
+                </span>
+              ))}
+            </p>
           )}
-          {outside.length > 0 && <ParticipantList heading="Outside systems" said="stands outside" list={outside} onOpen={onOpen} />}
-          {alone.length > 0 && (
-            <p className="overview__note">Drawn with no connection to anything: {alone.map((one) => one.name).join(', ')}.</p>
-          )}
-          {context.unshown.length > 0 && (
-            <ParticipantList heading="In the rest of the system, not named by the context" said="drawn deeper in" list={context.unshown} onOpen={onOpen} />
-          )}
-        </OverviewSection>
+        </section>
       ) : (
         <p className="overview__empty">
           {system.blocks === 0 ? 'Nothing is drawn yet. The blocks you add are counted here, and the context around them is drawn.' : 'No people, apps or outside systems are drawn yet.'}
         </p>
       )}
 
-      <OverviewSection
-        id="journeys"
-        heading="How it works"
-        said={
-          recorded
-            ? `${words.journeys.length} journey${words.journeys.length === 1 ? '' : 's'} recorded${words.chosen ? '' : ' · in drawing order'}`
-            : traced.length > 0
-              ? `none recorded · ${traced.length} way${traced.length === 1 ? '' : 's'} through traced from the drawing`
-              : 'none recorded'
-        }
-      >
-        <OverviewJourneys members={members} words={words} derived={traced} onOpen={onOpen} />
-      </OverviewSection>
+      <section className="overview__section" aria-labelledby="overview-keyjourneys-heading">
+        <h3 className="overview__subheading" id="overview-keyjourneys-heading">
+          Key journeys
+          <span className="overview__context-from">{recorded ? (words.chosen ? 'as chosen' : 'first of the recordings, in drawing order') : 'none recorded'}</span>
+        </h3>
+        <OverviewKeyJourneys members={members} words={words} traced={traced} onSeeAll={onSeeJourneys} />
+      </section>
 
-      <OverviewSection
-        id="ops"
-        heading="Who owns it, and what deserves a look"
-        said={
-          questions.length === 0
-            ? 'no questions waiting'
-            : `${questions.length} question${questions.length === 1 ? '' : 's'} waiting · ${review.total} place${review.total === 1 ? '' : 's'} asked about`
-        }
-      >
-        <OverviewOps members={members} review={review} focusId={system.currentDiagramId} />
-      </OverviewSection>
-
-      <OverviewSection id="diagrams" heading="Diagrams, from the whole system to its parts" said={`${system.diagrams.length} diagram${system.diagrams.length === 1 ? '' : 's'} · ${system.blocks} part${system.blocks === 1 ? '' : 's'}`}>
-        <ol className="overview__diagrams">
-          {system.diagrams.map((row) => (
-            <DiagramRow key={row.id} row={row} members={members} current={row.id === system.currentDiagramId} onOpen={onOpen} />
-          ))}
-        </ol>
-      </OverviewSection>
+      {(containers.length > 0 || components.length > 0 || children.length > 0) && (
+        <section className="overview__section" aria-labelledby="overview-inside-heading">
+          <h3 className="overview__subheading" id="overview-inside-heading">
+            Inside the system
+          </h3>
+          <div className="overview__inside">
+            {containers.map((row) => (
+              <button key={row.id} type="button" className="overview__inside-link" onClick={() => onOpen({ diagramId: row.id })}>
+                Containers <span className="overview__inside-name">{row.name}</span>
+              </button>
+            ))}
+            {components.map((row) => (
+              <button key={row.id} type="button" className="overview__inside-link" onClick={() => onOpen({ diagramId: row.id })}>
+                Components <span className="overview__inside-name">{row.name}</span>
+              </button>
+            ))}
+            {containers.length === 0 && components.length === 0 && children.length > 0 && (
+              <button type="button" className="overview__inside-link" onClick={() => onOpen({ diagramId: children[0]!.id })}>
+                The drawing beneath <span className="overview__inside-name">{children[0]!.name}</span>
+              </button>
+            )}
+          </div>
+        </section>
+      )}
     </div>
   )
 }
 
-/** One foldable part of the overview: its heading and a line of what is inside stand always; the
-    body is one ask away. The context starts open — it is the shared starting point — the rest wait. */
-function OverviewSection({
-  id,
-  heading,
-  said,
-  open = false,
-  children,
-}: {
-  id: string
-  heading: string
-  said: string
-  open?: boolean
-  children: ReactNode
-}) {
-  const [shown, setShown] = useState(open)
-  const headingId = `overview-${id}-heading`
-  const bodyId = `overview-${id}-body`
-  return (
-    <section className="overview__section" aria-labelledby={headingId}>
-      <h3 className="overview__heading">
-        <button type="button" className="overview__disclose" aria-expanded={shown} aria-controls={bodyId} onClick={() => setShown((at) => !at)}>
-          {shown ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
-          {heading}
-        </button>
-        <span className="overview__section-said">{said}</span>
-      </h3>
-      {shown && (
-        <div className="overview__section-body" id={bodyId}>
-          {children}
-        </div>
-      )}
-    </section>
-  )
-}
-
-/** One row of people, apps or outside systems, each opening the drawing it is named in. */
-function ParticipantList({
-  heading,
-  said,
-  list,
+/** Every diagram of the system, from the whole to the parts, each opening with the browser's own history. */
+function DiagramsTree({
+  system,
+  members,
   onOpen,
 }: {
-  heading: string
-  said: string
-  list: readonly { id: string; name: string; indirect: boolean; target: OverviewTarget | null }[]
+  system: OverviewSystem
+  members: readonly StoredDiagram[]
   onOpen: (target: OverviewTarget) => void
 }) {
   return (
-    <div className="overview__participants">
-      <h4 className="overview__subheading">{heading}</h4>
-      <ul className="overview__participant-list">
-        {list.map((one) => (
-          <li key={one.id}>
-            {one.target ? (
-              <button
-                type="button"
-                className="overview__participant"
-                onClick={() => {
-                  if (one.target) onOpen(one.target)
-                }}
-              >
-                {one.name}
-                <span className="overview__participant-how">{one.indirect ? 'through another' : said}</span>
-              </button>
-            ) : (
-              <span className="overview__participant">{one.name}</span>
-            )}
-          </li>
-        ))}
-      </ul>
-    </div>
+    <ol className="overview__diagrams">
+      {system.diagrams.map((row) => (
+        <DiagramRow key={row.id} row={row} members={members} current={row.id === system.currentDiagramId} onOpen={onOpen} />
+      ))}
+    </ol>
   )
 }
 
@@ -250,7 +307,7 @@ function DiagramRow({
   onOpen,
 }: {
   row: OverviewDiagramRow
-  members: readonly { id: string; model: Model }[]
+  members: readonly StoredDiagram[]
   current: boolean
   onOpen: (target: OverviewTarget) => void
 }) {
