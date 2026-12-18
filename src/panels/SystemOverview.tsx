@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { packRegistry } from '../packs/appRegistry.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
 import type { Model } from '../model/types.ts'
+import type { StoredDiagram } from '../io/storage.ts'
 import { diagramsWithLive, useDiagrams, useDiagramsKept, useSystemsKept } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useSystemReview } from '../state/systemReview.ts'
@@ -10,6 +11,7 @@ import { usePacksReady } from '../state/packsReady.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 import { OverviewContextMap } from './OverviewContextMap.tsx'
+import { OverviewPurpose } from './OverviewPurpose.tsx'
 import { blockRowsOf, overviewDataOf, systemContextOf } from './systemOverview.ts'
 import type { OverviewBlockRow, OverviewDiagramRow, OverviewSystem, OverviewTarget, SystemContext } from './systemOverview.ts'
 
@@ -29,6 +31,7 @@ export function SystemOverview() {
   const kept = useDiagramsKept()
   const systems = useSystemsKept()
   const review = useSystemReview(overview)
+  const viewOnly = useUi((state) => state.viewOnly)
   // A kept diagram that lists a bundled pack may be read before the pack arrives, as the review
   // and the map are; when the registry has everything, the reading happens again.
   const packsReady = usePacksReady()
@@ -52,7 +55,7 @@ export function SystemOverview() {
       {read === null ? (
         <p className="overview__empty">Open a diagram, and the system it belongs to is read here: who uses it, what it reaches, and every diagram beneath it.</p>
       ) : (
-        <OverviewBody system={read.system} context={read.context} members={read.members} onOpen={go} />
+        <OverviewBody system={read.system} context={read.context} members={read.members} viewOnly={viewOnly} onOpen={go} />
       )}
     </Dialog>
   )
@@ -69,11 +72,13 @@ function OverviewBody({
   system,
   context,
   members,
+  viewOnly,
   onOpen,
 }: {
   system: OverviewSystem
   context: SystemContext
-  members: readonly { id: string; model: Model }[]
+  members: readonly StoredDiagram[]
+  viewOnly: boolean
   onOpen: (target: OverviewTarget) => void
 }) {
   const using = context.participants.filter((one) => one.role === 'person' || one.role === 'client')
@@ -85,6 +90,8 @@ function OverviewBody({
   return (
     <div className="overview">
       <p className="overview__line">{said}</p>
+
+      <OverviewPurpose members={members} audiences={using.filter((one) => one.role === 'person').map((one) => one.name)} viewOnly={viewOnly} onOpen={onOpen} />
 
       {context.participants.length > 1 ? (
         <section className="overview__section" aria-labelledby="overview-context-heading">

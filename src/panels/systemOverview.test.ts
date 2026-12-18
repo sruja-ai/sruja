@@ -4,7 +4,7 @@ import type { PackManifest } from '../packs/types.ts'
 import type { StoredDiagram } from '../io/storage.ts'
 import { model, node } from '../testing/fixtures.ts'
 import { contextLayoutOf } from './overviewLayout.ts'
-import { blockRowsOf, countBlocksOf, overviewDataOf, systemContextOf } from './systemOverview.ts'
+import { blockRowsOf, countBlocksOf, overviewDataOf, overviewWordsOf, systemContextOf } from './systemOverview.ts'
 import type { ContextParticipant } from './systemOverview.ts'
 
 /** A block that says its own name, the way a drawn one does. */
@@ -205,6 +205,48 @@ describe('a context derived when no system context is drawn', () => {
     expect(byName(context.participants, 'Clearing house').indirect).toBe(true)
     expect(byName(context.participants, 'Insurer').indirect).toBe(false)
     expect(byName(context.participants, 'Booking service')).toBeUndefined()
+  })
+})
+
+describe('what the system says of itself', () => {
+  const withFlows = (flows: unknown[], over: Partial<StoredDiagram> = {}): StoredDiagram => ({
+    ...storedDiagramOf([named('api', 'service', 'API')]),
+    ...over,
+    model: { ...storedDiagramOf([named('api', 'service', 'API')]).model, flows: flows as never },
+  })
+
+  it('says nothing when nothing was written: no purpose, no journeys, no pretending', () => {
+    const words = overviewWordsOf([withFlows([])])
+    expect(words.purpose).toBeNull()
+    expect(words.journeys).toEqual([])
+    expect(words.chosen).toBe(false)
+  })
+
+  it('reads the chosen journeys in the order kept, dropping a reference to what is gone', () => {
+    const top = withFlows([{ id: 'keep', name: 'A tap to a confirmation email', steps: [] }], { id: 'top', name: 'Top' })
+    const other = withFlows([{ id: 'gone', name: 'A journey that was taken out', steps: [] }], { id: 'other', name: 'Other', parent: { diagramId: 'top', blockId: 'api' } })
+    const words = overviewWordsOf([
+      { ...top, model: { ...top.model, overview: { purpose: 'Moves money.', journeys: [{ diagram: 'other', flow: 'missing' }, { diagram: 'top', flow: 'keep' }] } } },
+      other,
+    ])
+    expect(words.purpose).toBe('Moves money.')
+    expect(words.chosen).toBe(true)
+    expect(words.journeys.map((one) => [one.diagramId, one.flowId])).toEqual([['top', 'keep']])
+  })
+
+  it('falls back to recorded order, drawing by drawing, when nothing was chosen', () => {
+    const top = withFlows([{ id: 'f1', name: 'First recorded', steps: [] }, { id: 'f2', name: 'Second recorded', steps: [] }], { id: 'top', name: 'Top' })
+    const child = withFlows([{ id: 'c1', name: 'Deeper', steps: [] }], { id: 'child', name: 'Child', parent: { diagramId: 'top', blockId: 'api' } })
+    const words = overviewWordsOf([top, child])
+    expect(words.chosen).toBe(false)
+    expect(words.journeys.map((one) => one.name)).toEqual(['First recorded', 'Second recorded', 'Deeper'])
+  })
+
+  it('never makes a purpose of a drawn note', () => {
+    const drawn = {
+      ...storedDiagramOf([named('words', 'note', 'Drawn as one whole here'), named('api', 'service', 'API')]),
+    }
+    expect(overviewWordsOf([drawn]).purpose).toBeNull()
   })
 })
 

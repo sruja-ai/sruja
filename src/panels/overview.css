@@ -48,6 +48,65 @@
   color: var(--ink-700);
 }
 
+/* What the system is for: the purpose in the words written for it, and the journeys beneath. */
+.overview__purpose {
+  margin: 0;
+  max-width: 70ch;
+  font-size: var(--text-l);
+  line-height: var(--leading-body);
+  color: var(--ink-900);
+}
+
+.overview__editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-12);
+}
+
+.overview__chosen {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.overview__chosen-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  min-height: var(--control-m);
+}
+
+.overview__chosen-name {
+  color: var(--ink-900);
+  font-size: var(--text-m);
+}
+
+.overview__chosen-tools {
+  display: inline-flex;
+  gap: var(--space-4);
+}
+
+.overview__choose {
+  border: none;
+  background: none;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-xs);
+  color: var(--accent-strong);
+  font-size: var(--text-s);
+  text-decoration: underline;
+  min-height: var(--control-m);
+}
+
+.overview__choose:hover {
+  background: var(--accent-soft);
+}
+
 /* The context drawing, and the three buttons that size it. */
 .overview-map {
   margin: 0;

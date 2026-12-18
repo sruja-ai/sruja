@@ -75,6 +75,16 @@ export type BlockAbout = {
   runbook?: string
 }
 
+/** A journey the overview names as one of the system's outcomes: the diagram that records it, and the flow there. */
+export type OverviewJourneyRef = { diagram: string; flow: string }
+
+/**
+ * What the system says of itself in the overview (roadmap #206): a purpose in plain words, and the
+ * journeys chosen to stand for its outcomes, in the order they are told. Both are a maintainer's
+ * own words, so nothing is guessed: what is left out stays unknown on screen.
+ */
+export type OverviewMeta = { purpose?: string; journeys?: OverviewJourneyRef[] }
+
 /** Which block, in which diagram, a stand-in stands for. */
 export type StandInRef = { diagram: string; block: string }
 
@@ -193,6 +203,12 @@ export type Model = {
    * nothing selected.
    */
   about?: BlockAbout
+  /**
+   * What the system says of itself in the overview (roadmap #206): its purpose, and the journeys
+   * that stand for its outcomes, in the order a maintainer chose. Written on the system's top
+   * diagram, so it travels with the whole system. Left out until a maintainer writes any of it.
+   */
+  overview?: OverviewMeta
   /** Architecture decisions kept beside what they were about (roadmap #172). Left out when there are none. */
   decisions?: Decision[]
   /** What the last import of a deployed snapshot confirmed (roadmap #171): the scope, the renames it

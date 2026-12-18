@@ -31,11 +31,11 @@ const diagram = (
 ) => ({ id, name, model: level === undefined ? drawing : { ...drawing, level }, viewport: DEFAULT_VIEWPORT, savedAt: 1, systemId: 's1', parent })
 
 /** The payments system: an authored context, its containers, and the parts of one service. */
-function paymentsSaved(levelOfTop: 'system-context' | undefined): Saved {
+function paymentsSaved(levelOfTop: 'system-context' | undefined, words?: { purpose?: string; journeys?: { diagram: string; flow: string }[] }): Saved {
   const topDrawing = model(
     [
       named('shopper', 'user', 'Shopper'),
-      named('store', 'externalSystem', "Merchant store"),
+      named('store', 'externalSystem', 'Merchant store'),
       named('platform', 'softwareSystem', 'Payments platform'),
       named('network', 'externalSystem', 'Card network'),
     ],
@@ -45,6 +45,8 @@ function paymentsSaved(levelOfTop: 'system-context' | undefined): Saved {
       { id: 'e3', from: 'platform', to: 'network', props: { interaction: 'sends' } },
     ],
   )
+  topDrawing.flows = [{ id: 'flow-tap', name: 'A tap to a confirmation email', steps: [] }]
+  if (words !== undefined) topDrawing.overview = words
   const containers = model([named('svc', 'service', 'Payment service')])
   const components = model([{ ...named('chargeApi', 'service', 'Charge API'), opens: 'pay-psp' }])
   const adapter = model([named('call', 'service', 'Adapter')])
@@ -125,6 +127,50 @@ describe('the system overview', () => {
     expect(shown).toContain('No system context is drawn.')
     expect(shown).toContain('Shopper')
     expect(shown).toContain('Card network')
+  })
+
+  it('says the purpose is unknown when nothing was written, however much the drawing says', () => {
+    openOn('pay-components')
+    const shown = renderToStaticMarkup(<SystemOverview />)
+    expect(shown).toContain('The purpose is not written down yet.')
+    // A note drawn on the canvas is words beside a drawing, never the system's mission.
+    expect(shown).not.toContain('What it is for — ')
+    expect(shown).toContain('Who it is for, as the context draws them: Shopper.')
+  })
+
+  it('leads with the written purpose and the chosen journeys, and says where the order came from', () => {
+    saved = paymentsSaved('system-context', { purpose: 'Moves money between people and shops.', journeys: [{ diagram: 'pay-top', flow: 'flow-tap' }] })
+    saveSaved(saved, storage)
+    openOn('pay-components')
+    const shown = renderToStaticMarkup(<SystemOverview />)
+    expect(shown).toContain('Moves money between people and shops.')
+    expect(shown).toContain('Outcomes, in the order chosen for them')
+    expect(shown).toContain('A tap to a confirmation email')
+    expect(shown).not.toContain('Journeys recorded, in drawing order')
+  })
+
+  it('falls back to a neutral heading and recorded order when nothing was chosen', () => {
+    saved = paymentsSaved('system-context')
+    saveSaved(saved, storage)
+    openOn('pay-components')
+    const shown = renderToStaticMarkup(<SystemOverview />)
+    expect(shown).toContain('Journeys recorded, in drawing order')
+    expect(shown).toContain('A tap to a confirmation email')
+  })
+
+  it('lets a maintainer write the words while editing, and only reads them in view-friendly mode', () => {
+    saved = paymentsSaved('system-context', { purpose: 'Moves money.' })
+    saveSaved(saved, storage)
+    openOn('pay-components')
+    const editing = renderToStaticMarkup(<SystemOverview />)
+    expect(editing).toContain('The system&#x27;s purpose, in a sentence')
+    expect(editing).toContain('Journeys chosen to stand for the outcomes')
+
+    useUi.setState({ viewOnly: true })
+    const viewing = renderToStaticMarkup(<SystemOverview />)
+    expect(viewing).toContain('Moves money.')
+    expect(viewing).not.toContain('The system&#x27;s purpose, in a sentence')
+    expect(viewing).not.toContain("Journeys chosen to stand for the outcomes")
   })
 
   it('reads an empty drawing honestly', () => {

@@ -177,5 +177,13 @@ again unchanged. This is its shape, key by key.
   key existed) is said to have no comparison available, and keeps its date.
 - `checked` is optional: `{ "by": "Asha", "at": "2026-12-03" }`, recording who last marked the diagram
   as checked and on what date.
+- `overview` is optional: what the system says of itself in the overview (roadmap #206). It is
+  `{ "purpose": "Moves money between people and shops.", "journeys": [{ "diagram": "d_top", "flow": "f1" }] }`.
+  `purpose` is a maintainer's own sentence, never read out of notes or counts. `journeys` holds the
+  references to the recorded scenarios that stand for the system's outcomes, in the order they are
+  told; a reference to a diagram or scenario that is gone is left out of the overview and never
+  opens a different one in its place. The field is written on the system's top diagram, so the
+  whole system carries it through a save, an export or an import. Omitted until a maintainer
+  writes any of it.
 - `enabledRules` is optional: an array of optional (`defaultOff`) rule ids switched on for this
   diagram (such as `"core-no-owner"`), omitted when empty.
