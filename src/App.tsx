@@ -1,5 +1,5 @@
 import { ReactFlowProvider } from '@xyflow/react'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Canvas } from './canvas/Canvas.tsx'
 import { useShortcuts } from './canvas/keyboard.ts'
 import { exampleLinkIn } from './io/exampleLink.ts'
@@ -12,7 +12,9 @@ import { StaleTabDialog } from './panels/StaleTabDialog.tsx'
 import { DetailDialog } from './panels/DetailDialog.tsx'
 import { CompareDialog } from './panels/CompareDialog.tsx'
 import { DossierSheet } from './panels/DossierSheet.tsx'
-import { SystemOverview } from './panels/SystemOverview.tsx'
+// The overview is the one page-sized part of the shell, and it is not needed until it is asked
+// for: it loads when the reader first opens it, so the drawing's first paint carries none of it.
+const SystemOverview = lazy(() => import('./panels/SystemOverview.tsx').then((part) => ({ default: part.SystemOverview })))
 import { ImpactSheet } from './panels/ImpactSheet.tsx'
 import { BackstageSheet } from './panels/BackstageSheet.tsx'
 import { CustomBlocksSheet } from './panels/CustomBlocksSheet.tsx'
@@ -169,8 +171,10 @@ export function App() {
         {!presenting && <Toolbar />}
         {overview ? (
           // The whole page below the bar becomes the system overview: the drawing waits, exactly as
-          // it was, until the reader asks for it back.
-          <SystemOverview />
+          // it was, until the reader asks for it back. The page loads on this first ask.
+          <Suspense fallback={<div className="app--loading">Opening the overview…</div>}>
+            <SystemOverview />
+          </Suspense>
         ) : (
           <>
         <div className="app__body">
