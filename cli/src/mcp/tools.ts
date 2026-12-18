@@ -1,14 +1,13 @@
 import { isRecord } from '../../../src/model/guards.ts'
 import { packRefsOf } from '../../../src/packs/registry.ts'
 import type { Registry } from '../../../src/packs/registry.ts'
-import { parseModel } from '../../../src/model/validate.ts'
-import { mergeFindings, runRules } from '../../../src/rules/engine.ts'
+import type { PaletteEntry } from '../../../src/packs/types.ts'
 import { findingKey } from '../../../src/rules/types.ts'
 import { diffData } from '../diffData.ts'
 import { readSourceFile } from '../readInput.ts'
 import type { SourceFile } from '../readInput.ts'
 import { reviewData, questionData } from '../reviewData.ts'
-import { reviewSource } from '../review.ts'
+import { reviewDiagram, reviewSource } from '../review.ts'
 import type { Review } from '../review.ts'
 import { resolveAllowedFile } from './paths.ts'
 
@@ -130,25 +129,32 @@ async function previewTool(args: Record<string, unknown>, context: McpContext): 
     return refused(`stale revision: the file is now ${file.revision}, and the preview was asked for ${baseRevision}. Open it again.`)
   }
 
+  const base = await reviewSource(file, context.registry)
   // The packs of the file and of the proposal together: a proposal cannot hide a question by leaving one out.
-  const review = await reviewSource(file, context.registry)
+  // The file's own list is read from the drawing, not from the review, whose packs include the synthetic custom one.
   const byId = new Map<string, { id: string; version?: string }>()
-  for (const ref of [...review.packs.map((pack) => ({ id: pack.id, version: pack.version })), ...packRefsOf(proposal)]) byId.set(ref.id, ref)
-  const packs = context.registry.activeFor([...byId.values()])
-  if (packs.leftOut.length > 0) return refused(packs.leftOut.map((leftOut) => `the pack "${leftOut.id}" ${leftOut.reason}`).join('\n'))
-  const parsed = await parseModel(proposal, packs.packs)
-  if (!parsed.ok) return refused(parsed.errors.join('\n'))
+  for (const ref of base.model.packs) byId.set(ref.id, ref)
+  for (const ref of packRefsOf(proposal)) byId.set(ref.id, ref)
 
-  const findings = runRules(parsed.model, packs.packs, { includeDismissed: true })
-  const questions = mergeFindings(findings)
+  // The block types of both, for the same reason: dropping a definition would make its blocks generic and skip their rules.
+  const blocks = new Map<string, PaletteEntry>()
+  const proposedBlocks = Array.isArray(proposal.blocks) ? proposal.blocks.filter((entry): entry is PaletteEntry => isRecord(entry) && typeof entry.type === 'string') : []
+  for (const entry of [...(base.model.blocks ?? []), ...proposedBlocks]) blocks.set(entry.type, entry)
+
+  const preview = await reviewDiagram(
+    { ...proposal, packs: [...byId.values()], ...(blocks.size === 0 ? {} : { blocks: [...blocks.values()] }) },
+    context.registry,
+    file,
+  )
+
   return text({
     trust: TRUST,
     file: file.path,
     // Echoed from the file as read now, not from the request: this is the revision the check was made against.
     revision: file.revision,
     applied: false,
-    packs: packs.packs.map((pack) => ({ id: pack.id, version: pack.version })),
-    questions: questions.map(questionData),
-    blocking: [...new Set(findings.filter((finding) => finding.kind === 'invariant').map(findingKey))],
+    packs: preview.packs.map((pack) => ({ id: pack.id, version: pack.version })),
+    questions: preview.questions.map(questionData),
+    blocking: [...new Set(preview.blocking.map(findingKey))],
   })
 }

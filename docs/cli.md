@@ -21,8 +21,8 @@ review completed. `diff` reads two versions of a drawing and says what changed, 
 connection, with the questions the change settles and the ones it adds. It uses the same
 `diffDesigns` and `compareDesigns` as the app's comparison.
 
-A file may be a diagram itself, one saved diagram, or the first diagram of a save that holds
-several.
+A file may be a diagram itself, or a save that holds exactly one diagram. A save with several is
+refused, since reviewing only the first would say a clean one is the whole file.
 
 ## Exit codes
 

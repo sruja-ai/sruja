@@ -37,7 +37,16 @@ export async function reviewSource(file: SourceFile, registry: Registry): Promis
     throw new InputError(`${file.path}: is not JSON`)
   }
   const { diagram, name } = diagramOf(parsed, file.path)
+  return await reviewDiagram(diagram, registry, file, name)
+}
 
+/**
+ * Reviews one diagram already read: the packs it lists, and one made from the block types it
+ * defines, exactly as the browser runs them. Throws InputError when a pack is not available or
+ * the diagram does not hold together. `file` is what the errors and the review are labelled with;
+ * its bytes are not read again.
+ */
+export async function reviewDiagram(diagram: Record<string, unknown>, registry: Registry, file: SourceFile, name?: string): Promise<Review> {
   const active = registry.activeFor(packRefsOf(diagram))
   if (active.leftOut.length > 0) throw new InputError(active.leftOut.map((leftOut) => `${file.path}: ${describeLeftOut(leftOut)}`).join('\n'))
 

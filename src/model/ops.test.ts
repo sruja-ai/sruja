@@ -617,4 +617,24 @@ describe('evidence', () => {
 
     expect(after.nodes[0]?.evidence).toBeUndefined()
   })
+
+  it('drops a connection confirmation through updateEdge too', () => {
+    const before = model([node('a', 'service'), node('b', 'database')], [{ ...edge('a', 'b'), evidence: { retries: kept } }])
+
+    const after = updateEdge(before, 'a->b', { props: { retries: 2 } })
+
+    expect(after.edges[0]?.evidence?.retries).toEqual({ origin: 'inferred' })
+  })
+
+  it('drops the confirmation of call when interaction rewrites it', () => {
+    const before = model(
+      [node('a', 'service'), node('b', 'database')],
+      [{ ...edge('a', 'b'), props: { interaction: 'call', call: 'sync' }, evidence: { call: kept } }],
+    )
+
+    const after = updateConnection(before, 'a->b', { interaction: 'sends' })
+
+    expect(after.edges[0]?.props.call).toBe('async')
+    expect(after.edges[0]?.evidence?.call).toEqual({ origin: 'inferred' })
+  })
 })

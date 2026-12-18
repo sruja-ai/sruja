@@ -22,6 +22,21 @@ const DIAGRAM = {
   ],
 }
 
+/** A drawing that defines its own block type as a kind of service, with a retry budget longer than its caller waits. */
+const CUSTOM = {
+  version: 1,
+  blocks: [{ type: 'queueWorker', label: 'Queue worker', colour: '#123456', category: 'Compute', extends: 'service' }],
+  nodes: [
+    { id: 'caller', type: 'service', name: 'Caller', props: { instances: 2 } },
+    { id: 'worker', type: 'queueWorker', name: 'Queue worker', props: { instances: 2 } },
+    { id: 'db', type: 'database', name: 'DB', props: { replicas: 2, backups: true } },
+  ],
+  edges: [
+    { id: 'e1', from: 'caller', to: 'worker', props: { call: 'sync', timeoutMs: 1000 } },
+    { id: 'e2', from: 'worker', to: 'db', props: { call: 'sync', timeoutMs: 1000, retries: 3 } },
+  ],
+}
+
 describe('the MCP server over stdio', () => {
   let dir: string
   let context: McpContext
@@ -94,6 +109,22 @@ describe('the MCP server over stdio', () => {
     expect(data.blocking).not.toContain('core-timeout-budget:e2')
     // Nothing was written: the file still holds exactly the bytes the revision names.
     expect(await readFile(join(dir, 'diagram.json'))).toEqual(before)
+  })
+
+  it('previews a drawing that defines its own block types, without losing their rules', async () => {
+    await writeFile(join(dir, 'custom.json'), JSON.stringify(CUSTOM))
+    const opened = await call('review_open', { path: 'custom.json' })
+    expect(opened.isError).toBe(false)
+    const revision = (JSON.parse(opened.text) as { revision: string }).revision
+
+    // The proposal leaves out the definitions the file had; the preview still runs their rules.
+    const { blocks: _blocks, ...withoutBlocks } = CUSTOM
+    const { text, isError } = await call('review_preview', { path: 'custom.json', baseRevision: revision, proposal: withoutBlocks })
+
+    expect(isError).toBe(false)
+    const data = JSON.parse(text) as { packs: { id: string }[]; blocking: string[] }
+    expect(data.packs.map((pack) => pack.id)).toContain('custom')
+    expect(data.blocking).toContain('core-timeout-budget:e2')
   })
 
   it('refuses a stale revision', async () => {

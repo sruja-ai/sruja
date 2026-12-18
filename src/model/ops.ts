@@ -1,4 +1,4 @@
-import { propertiesOf, without } from './connections.ts'
+import { propertiesOf } from './connections.ts'
 import { freshConnectionProps } from './connectionDefaults.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { typeLabel } from '../packs/resolve.ts'
@@ -11,7 +11,11 @@ import { coreRef, defaultProps, idPrefix, nextId, targetOf, uniqueName } from '.
 import type { PaletteEntry } from '../packs/types.ts'
 import { cleanAbout } from './about.ts'
 import { evidenceAfterChange } from './evidence.ts'
-import type { BlockAbout, Comment, LineStyle, Model, ModelEdge, ModelNode, PackRef, Props, StandInRef } from './types.ts'
+import type { BlockAbout, Comment, LineStyle, Model, ModelEdge, ModelNode, PackRef, Props } from './types.ts'
+
+// The block changes live in their own file to keep this one to the connections and the drawing as a whole.
+export { updateBlock, updateBlocks } from './blockOps.ts'
+export type { BlockPatch } from './blockOps.ts'
 
 export type Point = { x: number; y: number }
 
@@ -80,72 +84,18 @@ function carriesOnly(props: Props, expected: Props): boolean {
   return Object.keys(props).length === Object.keys(expected).length && Object.entries(expected).every(([key, value]) => JSON.stringify(props[key]) === JSON.stringify(value))
 }
 
-/**
- * What can be changed on a block. `props` is merged into the properties already there, and the
- * properties in `removeProps` are taken away, as if they had never been stored.
- */
-export type BlockPatch = {
-  name?: string
-  notes?: string
-  props?: Props
-  removeProps?: readonly string[]
-  locked?: boolean
-  opens?: string | null
-  standIn?: boolean | StandInRef
-  about?: BlockAbout
-}
-
-export function updateBlock(model: Model, id: string, patch: BlockPatch): Model {
-  return { ...model, nodes: model.nodes.map((node) => (node.id === id ? patched(node, patch) : node)) }
-}
-
-function patched(node: ModelNode, patch: BlockPatch): ModelNode {
-  const next = { ...node }
-  if (patch.name !== undefined) next.name = patch.name
-  if (patch.props || patch.removeProps) {
-    const removed = patch.removeProps ?? []
-    const merged = { ...node.props, ...patch.props }
-    // Only a value that really changed drops its confirmation, and only a property that went away drops its entry.
-    const changed = Object.keys(patch.props ?? {}).filter((key) => JSON.stringify(node.props[key]) !== JSON.stringify(merged[key]))
-    next.props = without(merged, removed)
-    const evidence = evidenceAfterChange(node.evidence, changed, removed)
-    if (evidence === undefined) delete next.evidence
-    else next.evidence = evidence
-  }
-  if (patch.notes === '') delete next.notes
-  else if (patch.notes !== undefined) next.notes = patch.notes
-  // Unlocked is the usual state, so it is left out of the file rather than written as false.
-  if (patch.locked === true) next.locked = true
-  else if (patch.locked === false) delete next.locked
-  // A block that opens no other diagram says nothing about it in the file.
-  if (patch.opens) next.opens = patch.opens
-  else if (patch.opens === null) delete next.opens
-  if (patch.standIn === true) next.standIn = true
-  else if (patch.standIn === false) delete next.standIn
-  else if (typeof patch.standIn === 'object' && patch.standIn !== null) next.standIn = { ...patch.standIn }
-  if (patch.about !== undefined) {
-    const cleaned = cleanAbout({ ...node.about, ...patch.about })
-    if (cleaned) next.about = cleaned
-    else delete next.about
-  }
-  return next
-}
-
-/** Changes the blocks named, and only those. Several change together, so the caller makes one undo step of it. */
-export function updateBlocks(model: Model, ids: readonly string[], patch: BlockPatch): Model {
-  const chosen = new Set(ids)
-  return { ...model, nodes: model.nodes.map((node) => (chosen.has(node.id) ? patched(node, patch) : node)) }
-}
-
-/** Merges new properties into each connection named, and takes away the ones in `removeProps`. */
-export function updateConnections(model: Model, ids: readonly string[], props: Props, removeProps: readonly string[] = []): Model {
+/** Merges new properties into each connection named, and takes away the ones in `removeProps`. */export function updateConnections(model: Model, ids: readonly string[], props: Props, removeProps: readonly string[] = []): Model {
   const chosen = new Set(ids)
   return {
     ...model,
     edges: model.edges.map((edge) => {
       if (!chosen.has(edge.id)) return edge
-      const changed = Object.keys(props).filter((key) => JSON.stringify(edge.props[key]) !== JSON.stringify(props[key]))
-      const next: ModelEdge = { ...edge, props: propertiesOf(edge.props, props, removeProps) }
+      const nextProps = propertiesOf(edge.props, props, removeProps)
+      // What really changed, after the connection's own derivation: changing `interaction` also rewrites `call`.
+      const changed = [...new Set([...Object.keys(edge.props), ...Object.keys(nextProps)])].filter(
+        (key) => !removeProps.includes(key) && JSON.stringify(edge.props[key]) !== JSON.stringify(nextProps[key]),
+      )
+      const next: ModelEdge = { ...edge, props: nextProps }
       const evidence = evidenceAfterChange(edge.evidence, changed, removeProps)
       if (evidence === undefined) delete next.evidence
       else next.evidence = evidence
@@ -180,7 +130,17 @@ export function updateEdge(model: Model, id: string, patch: EdgePatch): Model {
 
 function restyled(edge: ModelEdge, patch: EdgePatch): ModelEdge {
   const next = { ...edge }
-  if (patch.props || patch.removeProps) next.props = propertiesOf(edge.props, patch.props ?? {}, patch.removeProps ?? [])
+  if (patch.props || patch.removeProps) {
+    const removed = patch.removeProps ?? []
+    const nextProps = propertiesOf(edge.props, patch.props ?? {}, removed)
+    const changed = [...new Set([...Object.keys(edge.props), ...Object.keys(nextProps)])].filter(
+      (key) => !removed.includes(key) && JSON.stringify(edge.props[key]) !== JSON.stringify(nextProps[key]),
+    )
+    next.props = nextProps
+    const evidence = evidenceAfterChange(edge.evidence, changed, removed)
+    if (evidence === undefined) delete next.evidence
+    else next.evidence = evidence
+  }
   // The usual way of drawing, and no label, are left out of the file rather than written down.
   if (patch.line) next.line = patch.line
   else if (patch.line === null) delete next.line
