@@ -4,6 +4,7 @@ import { packRegistry } from '../packs/appRegistry.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
 import type { Model } from '../model/types.ts'
 import type { StoredDiagram } from '../io/storage.ts'
+import type { SystemReview } from '../io/systemReview.ts'
 import { diagramsWithLive, useDiagrams, useDiagramsKept, useSystemsKept } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useSystemReview } from '../state/systemReview.ts'
@@ -12,6 +13,7 @@ import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
 import { OverviewContextMap } from './OverviewContextMap.tsx'
 import { OverviewJourneys } from './OverviewJourneys.tsx'
+import { OverviewOps } from './OverviewOps.tsx'
 import { OverviewPurpose } from './OverviewPurpose.tsx'
 import { derivedPathsOf, overviewWordsOf, recordsJourneysOf, recordedJourneysOf } from './overviewJourneys.ts'
 import { blockRowsOf, overviewDataOf, systemContextOf } from './systemOverview.ts'
@@ -57,7 +59,7 @@ export function SystemOverview() {
       {read === null ? (
         <p className="overview__empty">Open a diagram, and the system it belongs to is read here: who uses it, what it reaches, and every diagram beneath it.</p>
       ) : (
-        <OverviewBody system={read.system} context={read.context} members={read.members} viewOnly={viewOnly} onOpen={go} />
+        <OverviewBody system={read.system} context={read.context} members={read.members} review={review} viewOnly={viewOnly} onOpen={go} />
       )}
     </Dialog>
   )
@@ -74,12 +76,14 @@ function OverviewBody({
   system,
   context,
   members,
+  review,
   viewOnly,
   onOpen,
 }: {
   system: OverviewSystem
   context: SystemContext
   members: readonly StoredDiagram[]
+  review: SystemReview
   viewOnly: boolean
   onOpen: (target: OverviewTarget) => void
 }) {
@@ -127,6 +131,8 @@ function OverviewBody({
       )}
 
       <OverviewJourneys members={members} words={words} derived={traced} onOpen={onOpen} />
+
+      <OverviewOps members={members} review={review} focusId={system.currentDiagramId} />
 
       <section className="overview__section" aria-labelledby="overview-diagrams-heading">
         <h3 className="overview__heading" id="overview-diagrams-heading">

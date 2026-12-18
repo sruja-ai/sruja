@@ -1,0 +1,91 @@
+import { questionKey } from '../rules/engine.ts'
+import type { Question } from '../rules/engine.ts'
+import type { Severity } from '../rules/types.ts'
+import type { Model } from '../model/types.ts'
+import type { Dossier } from '../io/dossier.ts'
+import type { StoredDiagram } from '../io/storage.ts'
+
+/*
+ * What an operational reader asks of the overview: who owns each part and where to verify it,
+ * which questions are waiting and why each one matters, and how fresh the reading is. Everything
+ * here reads what the review, the dossier and the evidence records already say; nothing is counted
+ * into a word about production, and nothing put aside is counted at all.
+ */
+
+/** One waiting question of one diagram, with the places it asks about, each opening its review. */
+export type QuestionRow = {
+  diagramId: string
+  diagramName: string
+  severity: Severity
+  /** The question to ask, in the words the rule gives it. */
+  question: string
+  /** Why it matters, in a sentence or two. */
+  why: string
+  /** Whether what the rule read was never confirmed by a person: a word of where it came from. */
+  unconfirmed: boolean
+  /** The places asked about: each jumps to the block or connection and its review. */
+  targets: { targetId: string; name: string; key: string }[]
+}
+
+/** The waiting questions of the system, worst first, each precise to its diagram and target. */
+export function questionRowsOf(
+  diagrams: readonly { diagramId: string; name: string; questions: Question[]; nameOf(targetId: string): string }[],
+  members: readonly StoredDiagram[],
+): QuestionRow[] {
+  const rank = { high: 0, warn: 1, info: 2 } as const
+  return diagrams
+    .flatMap((diagram) =>
+      diagram.questions.map((question) => ({
+        diagramId: diagram.diagramId,
+        diagramName: diagram.name,
+        severity: question.severity,
+        question: question.question,
+        why: question.why,
+        unconfirmed: question.findings.some((finding) => wordOf(members, diagram.diagramId, finding.targetId) === 'unconfirmed'),
+        targets: question.findings.map((finding) => ({
+          targetId: finding.targetId,
+          name: diagram.nameOf(finding.targetId),
+          key: questionKey(question),
+        })),
+      })),
+    )
+    .sort((first, second) => rank[first.severity] - rank[second.severity] || first.diagramName.localeCompare(second.diagramName))
+}
+
+/** Whether what is recorded about a target was confirmed by anyone: 'unconfirmed', 'recorded', or null when nothing says. */
+export function evidenceWordOf(members: readonly StoredDiagram[], diagramId: string, targetId: string): 'unconfirmed' | 'recorded' | null {
+  const diagram = members.find((one) => one.id === diagramId)
+  if (!diagram) return null
+  const record = (evidence: Model['nodes'][number]['evidence']) => {
+    const own = evidence?.['']
+    if (own === undefined) return null
+    return own.origin === 'inferred' || own.origin === 'generated' ? 'unconfirmed' : 'recorded'
+  }
+  return record(diagram.model.nodes.find((node) => node.id === targetId)?.evidence) ?? record(diagram.model.edges.find((edge) => edge.id === targetId)?.evidence)
+}
+
+function wordOf(members: readonly StoredDiagram[], diagramId: string, targetId: string): 'unconfirmed' | 'recorded' | null {
+  return evidenceWordOf(members, diagramId, targetId)
+}
+
+/** How fresh the reading of the system is, in one line: how many diagrams were reviewed, how long ago. */
+export function freshnessWordsOf(dossier: Dossier): { said: string; stale: number; never: number } | null {
+  const diagrams = dossier.diagrams
+  if (diagrams.length === 0) return null
+  const stale = diagrams.filter((one) => one.stale === true).length
+  const never = diagrams.filter((one) => one.checked === undefined).length
+  const parts: string[] = []
+  if (never === diagrams.length) parts.push('no diagram of the system has been reviewed')
+  else {
+    const reviewed = diagrams.length - never
+    parts.push(`${reviewed} of ${diagrams.length} diagram${diagrams.length === 1 ? '' : 's'} reviewed`)
+    if (stale > 0) parts.push(`${stale} over 90 days since a review`)
+  }
+  return { said: parts.join(' · '), stale, never }
+}
+
+/** How ownership stands across the system: how many parts name a person or team, and how many name none. */
+export function ownershipWordsOf(dossier: Dossier): { owned: number; unowned: number } {
+  const blocks = dossier.diagrams.flatMap((diagram) => diagram.blocks)
+  return { owned: blocks.filter((one) => one.owner !== undefined).length, unowned: blocks.filter((one) => one.owner === undefined).length }
+}
