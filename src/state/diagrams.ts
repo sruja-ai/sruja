@@ -39,6 +39,7 @@ import { playMove } from './navMove.ts'
 import { isStandIn, originalOf, standInRef, followingAll } from '../model/standIn.ts'
 import { retainDiagramMarks } from '../model/flows.ts'
 import { emptyModel } from '../model/defaults.ts'
+import { withNormalizedEvidenceKeys } from '../model/evidence.ts'
 import type { Model } from '../model/types.ts'
 import { useDiagram, watchHistory } from './store.ts'
 import { keptUndo } from './undoKeeper.ts'
@@ -534,6 +535,10 @@ export function createDiagramsState(): DiagramsState {
 
   // Puts a diagram on screen. One arrived at through a block is shown whole; one opened from the list is where its view was left.
   const show = async (model: Model, diagram: StoredDiagram, saved: Saved, arrival: Arrival = {}): Promise<boolean> => {
+    // A diagram kept in this browser is put on screen without being read through the schema again,
+    // so its saved question keys are brought to their stable form here, at the boundary every
+    // stored diagram goes through on its way to the canvas.
+    model = withNormalizedEvidenceKeys(model)
     // Load any packs listed by the diagram first, before writing or changing the screen, so a newer
     // navigation ask that arrives in the meantime can step in without leaving a stale write behind.
     const beforePrepare = read()
@@ -685,7 +690,7 @@ export function createDiagramsState(): DiagramsState {
         ...(open !== undefined && open.name !== useDiagrams.getState().name ? { name: open.name } : {}),
       })
       if (open !== undefined && JSON.stringify(open.model) !== JSON.stringify(useDiagram.getState().model)) {
-        useDiagram.getState().assume(open.model)
+        useDiagram.getState().assume(withNormalizedEvidenceKeys(open.model))
       }
       return true
     },

@@ -280,8 +280,11 @@ describe('what a shared copy carries of evidence', () => {
     const baseline = JSON.parse(shared.reviewBaseline!.snapshot) as { nodes: { name: string }[]; dismissalNotes: Record<string, string> }
     expect(baseline.nodes[0]?.name).toBe('Orders by Ada')
     expect(Object.keys(baseline.dismissalNotes)).toEqual([STABLE])
-    // Asked for in full, nothing is changed.
-    expect(now().toTeamJson(true)).toContain(LEGACY)
+    // Asked for in full, the evidence is kept: the key is already stable by then, since the file was read.
+    const whole = now().toTeamJson(true)
+    expect(whole).toContain(STABLE)
+    expect(whole).toContain('"tool":"outline import"')
+    expect(whole).toContain('"confidence":0.6')
   })
 
   it('normalizes a key whose property is gone, so the history in it does not travel', async () => {
