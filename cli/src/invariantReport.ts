@@ -25,8 +25,12 @@ type CorpusCase = {
 
 type Corpus = { version: number; labelledBy: string; reviewNote: string; cases: CorpusCase[] }
 
+/** Labels made by someone other than the rules' author, by case: kept in their own file so the two passes stay apart. */
+type IndependentLabels = { labelledBy: string; note?: string; expect: Record<string, InvariantFinding[]> }
+
 export const ROOT_URL = new URL('../../', import.meta.url)
 export const CORPUS_PATH = fileURLToPath(new URL('../../src/testing/corpus/invariants.json', import.meta.url))
+export const INDEPENDENT_PATH = fileURLToPath(new URL('../../src/testing/corpus/independent-labels.json', import.meta.url))
 export const REPORT_PATH = new URL('../../docs/evaluation/invariants.md', import.meta.url)
 
 const OUTCOMES = ['violated', 'unverified'] as const
@@ -43,6 +47,15 @@ export function said(finding: InvariantFinding): string {
 async function readCorpus(): Promise<Corpus> {
   const corpus = JSON.parse(await readFile(CORPUS_PATH, 'utf8')) as Corpus
   return corpus
+}
+
+/** The independent labels, when a pass other than the author's has recorded any. */
+async function readIndependent(): Promise<IndependentLabels | undefined> {
+  try {
+    return JSON.parse(await readFile(INDEPENDENT_PATH, 'utf8')) as IndependentLabels
+  } catch {
+    return undefined
+  }
 }
 
 /** The diagram of a case: written in the corpus, or the file it names beside it. */
@@ -82,8 +95,10 @@ export function tallyOf(
 ): Tally {
   let tally = { tp: 0, fp: 0, fn: 0 }
   for (const one of cases) {
-    const expected = one.expect.filter(keep).map(keyOf)
-    const actual = one.actual.filter(keep).map(keyOf)
+    // A case contributes each key once: two outcomes of one target are two rows of their own, but
+    // one target in the row that matches on the target alone.
+    const expected = [...new Set(one.expect.filter(keep).map(keyOf))]
+    const actual = [...new Set(one.actual.filter(keep).map(keyOf))]
     tally = { tp: tally.tp + intersect(expected, actual), fp: tally.fp + actual.filter((key) => !expected.includes(key)).length, fn: tally.fn + expected.filter((key) => !actual.includes(key)).length }
   }
   return tally
@@ -108,6 +123,41 @@ function scoresSection(cases: ReadonlyArray<{ expect: InvariantFinding[]; actual
     }
     lines.push(row(invariant, 'any', tallyOf(cases, (finding) => finding.invariant === invariant, (finding) => `${finding.invariant}:${finding.target}`)))
   }
+  return lines
+}
+
+/**
+ * The scores against labels made by someone who did not write the rules (#197). Until such a pass
+ * exists, it says what is missing rather than passing the author's own labels off as independent.
+ */
+function independentSection(labels: IndependentLabels | undefined, cases: ReadonlyArray<{ id: string; expect: InvariantFinding[]; actual: InvariantFinding[] }>): string[] {
+  const labelled = labels === undefined ? [] : cases.filter((one) => labels.expect[one.id] !== undefined)
+  if (labels === undefined || labelled.length === 0) {
+    return [
+      '## Independent labels',
+      '',
+      'Not recorded yet. The labels above are the agent\'s own, written beside the rules: a regression pin, not independent validation. A reviewer who did not write the rules fills `src/testing/corpus/independent-labels.json` (an empty list for a case says nothing should be found) and names themselves in it; this section then reports their scores and every case where they differ.',
+      '',
+    ]
+  }
+  const lines = [
+    '## Independent labels',
+    '',
+    `Labelled by ${labels.labelledBy}, on ${labelled.length} of ${cases.length} cases.${labels.note === undefined ? '' : ` ${labels.note}`}`,
+    '',
+    'This pass was made independently of the rules\' author, but it is not a person: it is an independent check, not the human validation #197 asks for.',
+    '',
+    ...scoresSection(labelled.map((one) => ({ expect: labels.expect[one.id] ?? [], actual: one.actual }))),
+    '',
+    'Where the two label sets differ:',
+    '',
+  ]
+  const differing = labelled.filter((one) => one.expect.map(said).sort().join('|') !== (labels.expect[one.id] ?? []).map(said).sort().join('|'))
+  if (differing.length === 0) lines.push('No case differs.')
+  for (const one of differing) {
+    lines.push(`- **${one.id}**: the author says ${one.expect.map(said).sort().join(', ') || 'none'}; the independent pass says ${(labels.expect[one.id] ?? []).map(said).sort().join(', ') || 'none'}.`)
+  }
+  lines.push('')
   return lines
 }
 
@@ -154,11 +204,12 @@ async function drawingsSection(): Promise<string[]> {
 /** The whole report, as the markdown file under docs/evaluation. */
 export async function invariantReport(): Promise<string> {
   const { corpus, actual } = await evaluateCorpus()
+  const independent = await readIndependent()
   const cases = corpus.cases.map((one) => ({ ...one, actual: actual.get(one.id) ?? [] }))
   const lines = [
     '# Invariants: the labelled corpus',
     '',
-    'Generated by `npm run report:invariants` from `src/testing/corpus/invariants.json`. Do not edit it by hand.',
+    'Generated by `npm run report:invariants` from `src/testing/corpus/invariants.json` and the independent labels in `src/testing/corpus/independent-labels.json`. Do not edit it by hand.',
     '',
     `Labelled by ${corpus.labelledBy}. ${corpus.reviewNote}`,
     '',
@@ -170,6 +221,7 @@ export async function invariantReport(): Promise<string> {
     '',
     ...scoresSection(cases),
     '',
+    ...independentSection(independent, cases),
     '## Cases',
     '',
     ...casesSection(cases),

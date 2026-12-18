@@ -1,0 +1,39 @@
+{
+  "labelledBy": "independent agent pass, SubQ Savant 1.4 Free, 18 December 2026",
+  "note": "I judged each diagram against the four core rules that are invariants (timeout budget, retry amplification, latency budget chain, unconfirmed evidence), reading the rule source and model semantics rather than the current CLI output, then used the CLI only to double-check my arithmetic. The one judgement I am unsure of is case inferred-retry-beside-overrun: the timeout overrun is computed from a retries value that is inferred and unconfirmed, so I labelled the overrun violated (the number as recorded does outlast the caller) and the guess itself unverified; a stricter reading of 'a value no person decided cannot settle an invariant' could instead make the overrun unverified.",
+  "expect": {
+    "retry-budget-overrun": [
+      { "invariant": "core-timeout-budget", "target": "e2", "outcome": "violated" }
+    ],
+    "retry-budget-within-caller": [],
+    "ambiguous-many-callers": [],
+    "retry-amplification": [
+      { "invariant": "core-retry-amplification", "target": "bc", "outcome": "violated" }
+    ],
+    "retry-amplification-control": [],
+    "latency-target-too-small": [
+      { "invariant": "core-latency-budget-chain", "target": "ab", "outcome": "violated" }
+    ],
+    "latency-target-large-enough": [],
+    "latency-target-exact": [],
+    "timeout-budget-exact": [],
+    "inferred-retry-unconfirmed": [
+      { "invariant": "core-unconfirmed-evidence", "target": "e2", "outcome": "unverified" }
+    ],
+    "inferred-retry-confirmed": [],
+    "imported-value-control": [],
+    "generated-block-unconfirmed": [
+      { "invariant": "core-unconfirmed-evidence", "target": "svc", "outcome": "unverified" }
+    ],
+    "generated-block-confirmed": [],
+    "inferred-retry-beside-overrun": [
+      { "invariant": "core-timeout-budget", "target": "e2", "outcome": "violated" },
+      { "invariant": "core-unconfirmed-evidence", "target": "e2", "outcome": "unverified" }
+    ],
+    "the-trap": [
+      { "invariant": "core-timeout-budget", "target": "e4", "outcome": "violated" },
+      { "invariant": "core-timeout-budget", "target": "e7", "outcome": "violated" },
+      { "invariant": "core-retry-amplification", "target": "e4", "outcome": "violated" }
+    ]
+  }
+}
