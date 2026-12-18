@@ -81,11 +81,11 @@ describe('the MCP server over stdio', () => {
   it('opens a diagram and returns its revision and labelled questions', async () => {
     const { text, isError } = await call('review_open', { path: 'diagram.json' })
     expect(isError).toBe(false)
-    const data = JSON.parse(text) as { trust: string; revision: string; questions: { kind: string }[]; blocking: string[] }
+    const data = JSON.parse(text) as { trust: string; revision: string; questions: { kind: string }[]; blocking: { ruleId: string; targetId: string }[] }
     expect(data.trust).toContain('untrusted')
     expect(data.revision).toMatch(/^sha256:[0-9a-f]{64}$/)
     expect(data.questions.some((question) => question.kind === 'invariant')).toBe(true)
-    expect(data.blocking).toContain('core-timeout-budget:e2')
+    expect(data.blocking).toContainEqual(expect.objectContaining({ ruleId: 'core-timeout-budget', targetId: 'e2' }))
   })
 
   it('previews a proposal in memory when the revision is current', async () => {
@@ -103,10 +103,10 @@ describe('the MCP server over stdio', () => {
     const { text, isError } = await call('review_preview', { path: 'diagram.json', baseRevision: revision, proposal })
 
     expect(isError).toBe(false)
-    const data = JSON.parse(text) as { revision: string; applied: boolean; blocking: string[] }
+    const data = JSON.parse(text) as { revision: string; applied: boolean; blocking: { ruleId: string }[] }
     expect(data.revision).toBe(revision)
     expect(data.applied).toBe(false)
-    expect(data.blocking).not.toContain('core-timeout-budget:e2')
+    expect(data.blocking.map((finding) => finding.ruleId)).not.toContain('core-timeout-budget')
     // Nothing was written: the file still holds exactly the bytes the revision names.
     expect(await readFile(join(dir, 'diagram.json'))).toEqual(before)
   })
@@ -122,9 +122,9 @@ describe('the MCP server over stdio', () => {
     const { text, isError } = await call('review_preview', { path: 'custom.json', baseRevision: revision, proposal: withoutBlocks })
 
     expect(isError).toBe(false)
-    const data = JSON.parse(text) as { packs: { id: string }[]; blocking: string[] }
+    const data = JSON.parse(text) as { packs: { id: string }[]; blocking: { ruleId: string; targetId: string }[] }
     expect(data.packs.map((pack) => pack.id)).toContain('custom')
-    expect(data.blocking).toContain('core-timeout-budget:e2')
+    expect(data.blocking).toContainEqual(expect.objectContaining({ ruleId: 'core-timeout-budget', targetId: 'e2' }))
   })
 
   it('refuses a stale revision', async () => {

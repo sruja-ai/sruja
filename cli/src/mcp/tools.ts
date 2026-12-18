@@ -2,11 +2,10 @@ import { isRecord } from '../../../src/model/guards.ts'
 import { packRefsOf } from '../../../src/packs/registry.ts'
 import type { Registry } from '../../../src/packs/registry.ts'
 import type { PaletteEntry } from '../../../src/packs/types.ts'
-import { findingKey } from '../../../src/rules/types.ts'
 import { diffData } from '../diffData.ts'
 import { readSourceFile } from '../readInput.ts'
 import type { SourceFile } from '../readInput.ts'
-import { reviewData, questionData } from '../reviewData.ts'
+import { reviewData, questionData, blockingData } from '../reviewData.ts'
 import { reviewDiagram, reviewSource } from '../review.ts'
 import type { Review } from '../review.ts'
 import { resolveAllowedFile } from './paths.ts'
@@ -155,6 +154,6 @@ async function previewTool(args: Record<string, unknown>, context: McpContext): 
     applied: false,
     packs: preview.packs.map((pack) => ({ id: pack.id, version: pack.version })),
     questions: preview.questions.map(questionData),
-    blocking: [...new Set(preview.blocking.map(findingKey))],
+    blocking: blockingData(preview.blocking),
   })
 }

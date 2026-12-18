@@ -132,6 +132,42 @@
       "expect": []
     },
     {
+      "id": "latency-target-exact",
+      "source": "valid control",
+      "rationale": "The outer target equals the call behind it: the rule asks only when the sum exceeds, so this is the boundary that must stay quiet.",
+      "diagram": {
+        "version": 1,
+        "nodes": [
+          { "id": "a", "type": "service", "name": "A", "props": { "instances": 2 } },
+          { "id": "b", "type": "service", "name": "B", "props": { "instances": 2 } },
+          { "id": "c", "type": "database", "name": "C", "props": { "replicas": 2, "backups": true } }
+        ],
+        "edges": [
+          { "id": "ab", "from": "a", "to": "b", "props": { "call": "sync", "timeoutMs": 500, "latencyTargetMs": 200 } },
+          { "id": "bc", "from": "b", "to": "c", "props": { "call": "sync", "timeoutMs": 500, "latencyTargetMs": 200 } }
+        ]
+      },
+      "expect": []
+    },
+    {
+      "id": "timeout-budget-exact",
+      "source": "valid control",
+      "rationale": "The call takes exactly what its caller waits, which the rule allows: only taking longer is a contradiction.",
+      "diagram": {
+        "version": 1,
+        "nodes": [
+          { "id": "caller", "type": "service", "name": "Caller", "props": { "instances": 2 } },
+          { "id": "svc", "type": "service", "name": "Service", "props": { "instances": 2 } },
+          { "id": "db", "type": "database", "name": "DB", "props": { "replicas": 2, "backups": true } }
+        ],
+        "edges": [
+          { "id": "e1", "from": "caller", "to": "svc", "props": { "call": "sync", "timeoutMs": 1000 } },
+          { "id": "e2", "from": "svc", "to": "db", "props": { "call": "sync", "timeoutMs": 1000, "retries": 0 } }
+        ]
+      },
+      "expect": []
+    },
+    {
       "id": "inferred-retry-unconfirmed",
       "source": "ambiguous",
       "rationale": "The retry count was inferred by an importer and nobody has confirmed it; even a harmless number cannot be relied on.",
@@ -206,7 +242,7 @@
     {
       "id": "the-trap",
       "source": "trap",
-      "rationale": "The drawing built to catch rules that fire on the wrong thing. Its invariant findings are pinned as they stand.",
+      "rationale": "Service A waits 100 ms for B, but B waits 60 s on C, four tries deep, and 500 ms on the shared DB. A to B and B to C each retry three times, so one call from A can reach C sixteen times.",
       "diagramFile": "../trap.json",
       "expect": [
         { "invariant": "core-timeout-budget", "target": "e4", "outcome": "violated" },

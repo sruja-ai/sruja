@@ -37,10 +37,9 @@ function unique(findings: readonly InvariantFinding[]): InvariantFinding[] {
   return [...seen.values()].sort((a, b) => said(a).localeCompare(said(b)))
 }
 
-function said(finding: InvariantFinding): string {
+export function said(finding: InvariantFinding): string {
   return `${finding.invariant}@${finding.target} (${finding.outcome})`
 }
-
 async function readCorpus(): Promise<Corpus> {
   const corpus = JSON.parse(await readFile(CORPUS_PATH, 'utf8')) as Corpus
   return corpus
@@ -76,17 +75,21 @@ function intersect(expected: readonly string[], actual: readonly string[]): numb
 }
 
 /** TP, FP and FN for one cut of the labels: a case contributes its targets, matched exactly. */
-function tallyOf(cases: ReadonlyArray<{ expect: InvariantFinding[]; actual: InvariantFinding[] }>, keep: (finding: InvariantFinding) => boolean): Tally {
+export function tallyOf(
+  cases: ReadonlyArray<{ expect: InvariantFinding[]; actual: InvariantFinding[] }>,
+  keep: (finding: InvariantFinding) => boolean,
+  keyOf: (finding: InvariantFinding) => string = (finding) => `${finding.invariant}:${finding.target}:${finding.outcome}`,
+): Tally {
   let tally = { tp: 0, fp: 0, fn: 0 }
   for (const one of cases) {
-    const expected = one.expect.filter(keep).map((finding) => `${finding.invariant}:${finding.target}:${finding.outcome}`)
-    const actual = one.actual.filter(keep).map((finding) => `${finding.invariant}:${finding.target}:${finding.outcome}`)
+    const expected = one.expect.filter(keep).map(keyOf)
+    const actual = one.actual.filter(keep).map(keyOf)
     tally = { tp: tally.tp + intersect(expected, actual), fp: tally.fp + actual.filter((key) => !expected.includes(key)).length, fn: tally.fn + expected.filter((key) => !actual.includes(key)).length }
   }
   return tally
 }
 
-function rate(part: number, whole: number): string {
+export function rate(part: number, whole: number): string {
   return whole === 0 ? 'N/A' : (part / whole).toFixed(2)
 }
 
@@ -103,7 +106,7 @@ function scoresSection(cases: ReadonlyArray<{ expect: InvariantFinding[]; actual
       const ofIt = (finding: InvariantFinding) => finding.invariant === invariant && finding.outcome === outcome
       lines.push(row(invariant, outcome, tallyOf(cases, ofIt)))
     }
-    lines.push(row(invariant, 'any', tallyOf(cases, (finding) => finding.invariant === invariant)))
+    lines.push(row(invariant, 'any', tallyOf(cases, (finding) => finding.invariant === invariant, (finding) => `${finding.invariant}:${finding.target}`)))
   }
   return lines
 }
@@ -127,7 +130,7 @@ async function drawingsSection(): Promise<string[]> {
   const files = [...(await readdir(join(root, 'examples')))].filter((name) => name.endsWith('.json')).sort().map((name) => `examples/${name}`)
   files.push('src/testing/trap.json')
   const registry = nodeRegistry()
-  const lines = ['| Drawing | Questions | Invariants | check |', '| --- | --- | --- | --- |']
+  const lines = ['| Drawing | Questions | Invariants | Gate |', '| --- | --- | --- | --- |']
   let blocking = 0
   for (const path of files) {
     const text = await readFile(join(root, path), 'utf8')
@@ -144,7 +147,7 @@ async function drawingsSection(): Promise<string[]> {
     if (invariants.length > 0) blocking++
     lines.push(`| ${name} | ${review.questions.length} | ${invariants.join('<br>') || 'none'} | ${invariants.length > 0 ? 1 : 0} |`)
   }
-  lines.push('', `${blocking} of these drawings now block \`check\`. Before the classification every finding was advisory, so none did. No drawing gained or lost a question: the classification is recorded on each finding, and the one rule that reads evidence asks nothing of a drawing that has none.`)
+  lines.push('', `${blocking} of these drawings block the gate.`)
   return lines
 }
 
@@ -159,7 +162,9 @@ export async function invariantReport(): Promise<string> {
     '',
     `Labelled by ${corpus.labelledBy}. ${corpus.reviewNote}`,
     '',
-    'A case contributes each invariant target once. TP is a target found with the labelled outcome, FP is one found that was not labelled, and FN is one labelled that was not found. An outcome mismatch counts as a false positive for the outcome found and a false negative for the one expected. Precision is TP/(TP+FP), recall is TP/(TP+FN), and N/A means the denominator is zero.',
+    'A case contributes each invariant target once. TP is a target found with the labelled outcome, FP is one found that was not labelled, and FN is one labelled that was not found. An outcome mismatch counts as a false positive for the outcome found and a false negative for the one expected. Precision is TP/(TP+FP), recall is TP/(TP+FN), and N/A means the denominator is zero. The "any" row matches on target alone, to say whether anything was found there whatever its outcome.',
+    '',
+    'Gate is the exit code the gate gives for a drawing: 1 when an invariant is found, 0 when none is, and 2 when the file is refused.',
     '',
     '## Scores',
     '',

@@ -1,5 +1,6 @@
 import type { Question } from '../../src/rules/engine.ts'
 import { findingKey } from '../../src/rules/types.ts'
+import type { Finding } from '../../src/rules/types.ts'
 import type { Review } from './review.ts'
 
 /** One question as data: its classification, its words, and what it is about. */
@@ -17,6 +18,24 @@ export function questionData(question: Question): Record<string, unknown> {
   }
 }
 
+/**
+ * The findings the gate blocks on, as data: the tuple the surfaces are compared by, one per
+ * rule and target, with the classification kept rather than flattened to a key.
+ */
+export function blockingData(findings: readonly Finding[]): Record<string, unknown>[] {
+  const byKey = new Map<string, Record<string, unknown>>()
+  for (const finding of findings) {
+    byKey.set(findingKey(finding), {
+      ruleId: finding.ruleId,
+      targetId: finding.targetId,
+      severity: finding.severity,
+      kind: finding.kind ?? 'advisory',
+      outcome: finding.outcome ?? 'violated',
+    })
+  }
+  return [...byKey.values()]
+}
+
 /** A review as data: the file and its revision, the packs that ran, and the questions with their classification. */
 export function reviewData(review: Review): Record<string, unknown> {
   return {
@@ -25,7 +44,6 @@ export function reviewData(review: Review): Record<string, unknown> {
     revision: review.file.revision,
     packs: review.packs.map((pack) => ({ id: pack.id, version: pack.version })),
     questions: review.questions.map(questionData),
-    // One key per question: a block with two unconfirmed properties is asked about twice, but listed once.
-    blocking: [...new Set(review.blocking.map(findingKey))],
+    blocking: blockingData(review.blocking),
   }
 }
