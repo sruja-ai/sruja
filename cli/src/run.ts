@@ -102,8 +102,9 @@ async function questions(args: readonly string[], io: Io): Promise<number> {
   return 0
 }
 
-/** An invariant as the gate names it: the rule, what it is about, and how it came out. */
-const invariantKey = (finding: Finding): string => `${finding.ruleId}@${finding.targetId}:${finding.outcome ?? 'violated'}`
+/** An invariant as the gate names it: the rule, what it is about, how it came out, and which property it is about when it is about one. */
+const invariantKey = (finding: Finding): string =>
+  `${finding.ruleId}@${finding.targetId}:${finding.outcome ?? 'violated'}${finding.propertyKey === undefined ? '' : `:${finding.propertyKey}`}`
 
 async function diff(args: readonly string[], io: Io): Promise<number> {
   const { json, gate, files } = parseArgs(args, 'diff', { gate: true })

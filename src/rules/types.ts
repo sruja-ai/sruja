@@ -37,6 +37,11 @@ export type Finding = {
   kind?: FindingKind
   /** For an invariant: whether it is proven or waits on unconfirmed evidence. Left out for an advisory. */
   outcome?: FindingOutcome
+  /**
+   * The property this finding is about, when it is about one part of a block or connection rather
+   * than the whole. Kept so two findings on one target stay apart when they are compared.
+   */
+  propertyKey?: string
 }
 
 export type Target = ModelNode | ModelEdge
@@ -64,7 +69,7 @@ export type RuleContext = {
    * than its own: the same question, asked gently while a decision is still open. The question
    * itself stays, so a question put aside stays put aside.
    */
-  raise: (targets: readonly Target[], as?: Partial<Pick<Finding, 'severity' | 'why' | 'suggestion' | 'kind' | 'outcome'>>) => Finding[]
+  raise: (targets: readonly Target[], as?: Partial<Pick<Finding, 'severity' | 'why' | 'suggestion' | 'kind' | 'outcome' | 'propertyKey'>>) => Finding[]
 }
 
 type RuleBase = {

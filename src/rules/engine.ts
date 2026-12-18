@@ -121,6 +121,7 @@ export function runRules(
             if (as.kind === 'advisory') delete finding.outcome
           }
           if (as.outcome !== undefined) finding.outcome = as.outcome
+          if (as.propertyKey !== undefined) finding.propertyKey = as.propertyKey
           return finding
         })
       const context: RuleContext = { ...shared, raise }

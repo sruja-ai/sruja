@@ -113,6 +113,11 @@ describe('sruja on the command line', () => {
     await file('numeric.json', NUMERIC)
     await file('ambiguous.json', AMBIGUOUS)
     await file('guessed.json', guessed({ timeoutMs: { origin: 'generated', tool: 'outline import' } }))
+    await file('one-guess.json', guessed({ timeoutMs: { origin: 'generated' } }))
+    await file('two-guesses.json', {
+      ...ADVISORY,
+      edges: [{ id: 'e1', from: 'svc', to: 'db', props: { call: 'sync', timeoutMs: 500, retries: 1 }, evidence: { timeoutMs: { origin: 'generated' }, retries: { origin: 'generated' } } }],
+    })
     await file('confirmed.json', guessed({ timeoutMs: { origin: 'generated', tool: 'outline import', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } }))
     await file('confirmed-contradiction.json', contradiction({ retries: { origin: 'generated', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } }))
     await file('inferred-nobody.json', guessed({ timeoutMs: { origin: 'inferred' } }))
@@ -260,6 +265,18 @@ describe('sruja on the command line', () => {
 
     const same = recorder()
     expect(await runCli(['diff', '--gate', join(dir, 'advisory.json'), join(dir, 'advisory.json')], same.io)).toBe(0)
+  })
+
+  it('keeps two guesses on one target apart, so the gate sees the second', async () => {
+    const one = join(dir, 'one-guess.json')
+    const two = join(dir, 'two-guesses.json')
+    const worse = recorder()
+    expect(await runCli(['diff', '--gate', '--json', one, two], worse.io)).toBe(1)
+    expect((JSON.parse(worse.out.join('\n')) as { addedInvariants: string[] }).addedInvariants).toEqual(['core-unconfirmed-evidence@e1:unverified:retries'])
+
+    const better = recorder()
+    expect(await runCli(['diff', '--gate', '--json', two, one], better.io)).toBe(0)
+    expect((JSON.parse(better.out.join('\n')) as { addedInvariants: string[] }).addedInvariants).toEqual([])
   })
 
   it('takes --gate only where it means something', async () => {
