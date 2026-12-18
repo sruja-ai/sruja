@@ -11,6 +11,7 @@ import { setOrigin } from './teamLinks.ts'
 import { useUi } from './ui.ts'
 import { useDiagrams } from './diagrams.ts'
 import { needsConfirmation } from '../model/evidence.ts'
+import { isRecord } from '../model/guards.ts'
 import type { EvidenceRecord, Model, ModelEdge, ModelNode } from '../model/types.ts'
 import type { DiagramsContext, DiagramsState } from './diagrams.ts'
 
@@ -35,34 +36,38 @@ function sharedEvidence(evidence: EvidenceRecord | undefined): EvidenceRecord | 
 }
 
 /**
- * The words of an evidence entry that a saved question key copies into itself: the tool or person
- * that supplied the value, and how sure it was. A shared copy must not carry them in a comment's
- * target or a dismissal note's key, any more than in the evidence they came from.
+ * An evidence question key as it is known now: the property and the origin, with none of the tool,
+ * actor or confidence an older version wrote between them. A key of another rule is left alone, and
+ * so is one whose words are already stable. The metadata is read from the key itself, so a comment
+ * on a property that has since been removed is normalized too.
  */
-function metadataOf(evidence: EvidenceRecord | undefined): string[] {
-  if (evidence === undefined) return []
-  return Object.values(evidence).flatMap((entry) => [
-    ...(entry.actor === undefined ? [] : [` by ${entry.actor}`]),
-    ...(entry.tool === undefined ? [] : [` by ${entry.tool}`]),
-    ...(entry.confidence === undefined ? [] : [` with confidence ${entry.confidence}`]),
-  ])
+function normalizedQuestionKey(key: string): string {
+  const said = /^([^:]+:core-unconfirmed-evidence:[^:]+:)(.*? was (?:inferred|generated)).*?(, and nobody has confirmed it\..*)$/.exec(key)
+  return said === null ? key : `${said[1]}${said[2]}${said[3]}`
 }
 
-/** Takes the given phrases out of a text, the longest first so one cannot leave half of another behind. */
-function scrubber(phrases: readonly string[]): (text: string) => string {
-  const ordered = [...new Set(phrases)].sort((one, other) => other.length - one.length)
-  return (text) => ordered.reduce((said, phrase) => said.split(phrase).join(''), text)
+/** The keys of a baseline's dismissal notes, normalized, with the rest of the snapshot read and written back untouched. */
+function sharedBaseline(baseline: NonNullable<Model['reviewBaseline']>): NonNullable<Model['reviewBaseline']> {
+  try {
+    const read = JSON.parse(baseline.snapshot) as unknown
+    if (!isRecord(read) || !isRecord(read.dismissalNotes)) return baseline
+    const dismissalNotes = Object.fromEntries(Object.entries(read.dismissalNotes).map(([key, note]) => [normalizedQuestionKey(key), note]))
+    return { ...baseline, snapshot: JSON.stringify({ ...read, dismissalNotes }) }
+  } catch {
+    // Not a snapshot this version can read: it is left exactly as it is.
+    return baseline
+  }
 }
 
-/** The model of a shared copy: evidence stripped, and the metadata it left behind taken out of saved question keys. */
-function sharedModel(model: Model, scrub: (text: string) => string): Model {
+/** The model of a shared copy: evidence stripped, and the saved question keys that named it brought to their stable form. */
+function sharedModel(model: Model): Model {
   return {
     ...model,
-    ...(model.comments === undefined ? {} : { comments: model.comments.map((comment) => ({ ...comment, target: scrub(comment.target) })) }),
+    ...(model.comments === undefined ? {} : { comments: model.comments.map((comment) => ({ ...comment, target: normalizedQuestionKey(comment.target) })) }),
     ...(model.dismissalNotes === undefined
       ? {}
-      : { dismissalNotes: Object.fromEntries(Object.entries(model.dismissalNotes).map(([key, note]) => [scrub(key), note])) }),
-    ...(model.reviewBaseline === undefined ? {} : { reviewBaseline: { ...model.reviewBaseline, snapshot: scrub(model.reviewBaseline.snapshot) } }),
+      : { dismissalNotes: Object.fromEntries(Object.entries(model.dismissalNotes).map(([key, note]) => [normalizedQuestionKey(key), note])) }),
+    ...(model.reviewBaseline === undefined ? {} : { reviewBaseline: sharedBaseline(model.reviewBaseline) }),
     nodes: model.nodes.map(sharedNode),
     edges: model.edges.map(sharedEdge),
   }
@@ -86,7 +91,6 @@ function sharedText(ctx: DiagramsContext, includeEvidence = false): string {
   const linked = linkedDiagrams(saved, ctx.current().id)
   const followed = ctx.followedDiagrams(linked)
   const bundle = rebasedBundle(followed, systemsCovering(followed, Object.values(saved.systems)))
-  const scrub = scrubber(bundle.diagrams.flatMap(({ model }) => [...model.nodes, ...model.edges].flatMap((one) => metadataOf(one.evidence))))
   return JSON.stringify({
     version: 2,
     systems: bundle.systems,
@@ -95,7 +99,7 @@ function sharedText(ctx: DiagramsContext, includeEvidence = false): string {
       name,
       systemId,
       parent,
-      model: includeEvidence ? model : sharedModel(model, scrub),
+      model: includeEvidence ? model : sharedModel(model),
     })),
   })
 }

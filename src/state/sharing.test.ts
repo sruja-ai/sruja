@@ -253,27 +253,47 @@ describe('what a shared copy carries of evidence', () => {
     expect(copy.edges[0]?.evidence).toEqual({ retries: { origin: 'inferred' } })
   })
 
-  it('leaves the evidence metadata out of the saved question keys too', async () => {
-    const target = `core:core-unconfirmed-evidence:warn:instances was inferred by outline import with confidence 0.6, and nobody has confirmed it.:Check the value against its source and confirm it, or enter it yourself.`
-    const note = { [target]: 'Waiting on the owner.' }
+  // The key an older version wrote, with the tool and confidence in it, and the stable one it means.
+  const LEGACY = `core:core-unconfirmed-evidence:warn:instances was inferred by outline import with confidence 0.6, and nobody has confirmed it.:Check the value against its source and confirm it, or enter it yourself.`
+  const STABLE = `core:core-unconfirmed-evidence:warn:instances was inferred, and nobody has confirmed it.:Check the value against its source and confirm it, or enter it yourself.`
+  const sharedDiagram = (json: string) => (JSON.parse(json) as { diagrams: { model: { comments?: { target: string }[]; dismissalNotes?: Record<string, string>; reviewBaseline?: { snapshot: string } } }[] }).diagrams[0]!.model
+
+  it('brings a saved question key to its stable form, wherever it is kept', async () => {
+    const note = { [LEGACY]: 'Waiting on the owner.' }
+    const snapshot = JSON.stringify({ nodes: [{ id: 'svc1', name: 'Orders by Ada' }], dismissalNotes: note })
     await now().importModel(
       {
         ...marked(),
-        comments: [{ id: 'c1', target, author: 'Ada', at: AT, text: 'This one needs a look.' }],
+        comments: [{ id: 'c1', target: LEGACY, author: 'Ada', at: AT, text: 'This one needs a look.' }],
         dismissalNotes: note,
-        reviewBaseline: { at: AT, by: 'Ada', snapshot: JSON.stringify({ dismissalNotes: note }) },
+        reviewBaseline: { at: AT, by: 'Ada', snapshot },
       },
       'Marked',
     )
 
-    const shared = now().toTeamJson()
+    const shared = sharedDiagram(now().toTeamJson())
 
     // The same words the copy's own review will make from the origin alone, so its comment still finds it.
-    expect(shared).not.toContain('outline import')
-    expect(shared).not.toContain('confidence 0.6')
-    expect(shared).toContain('instances was inferred, and nobody has confirmed it.')
-    // Asked for in full, nothing is taken out.
-    expect(now().toTeamJson(true)).toContain(target)
+    expect(shared.comments?.[0]?.target).toBe(STABLE)
+    expect(Object.keys(shared.dismissalNotes ?? {})).toEqual([STABLE])
+    // A baseline is read and written back: only its dismissal-note keys change, never the drawing's own names.
+    const baseline = JSON.parse(shared.reviewBaseline!.snapshot) as { nodes: { name: string }[]; dismissalNotes: Record<string, string> }
+    expect(baseline.nodes[0]?.name).toBe('Orders by Ada')
+    expect(Object.keys(baseline.dismissalNotes)).toEqual([STABLE])
+    // Asked for in full, nothing is changed.
+    expect(now().toTeamJson(true)).toContain(LEGACY)
+  })
+
+  it('normalizes a key whose property is gone, so the history in it does not travel', async () => {
+    await now().importModel({ ...marked(), comments: [{ id: 'c1', target: LEGACY, author: 'Ada', at: AT, text: 'This one needs a look.' }] }, 'Marked')
+    // The property and its evidence are removed, but the comment on its question stays.
+    useDiagram.getState().updateBlock('svc1', { removeProps: ['instances'] })
+
+    const shared = sharedDiagram(now().toTeamJson())
+
+    expect(shared.comments?.[0]?.target).toBe(STABLE)
+    expect(JSON.stringify(shared)).not.toContain('outline import')
+    expect(JSON.stringify(shared)).not.toContain('confidence 0.6')
   })
 
   it('carries it whole where it is explicitly included', async () => {

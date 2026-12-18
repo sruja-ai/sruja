@@ -2,13 +2,16 @@ import { needsConfirmation } from '../../../model/evidence.ts'
 import type { Evidence } from '../../../model/types.ts'
 import type { Rule } from '../../../rules/types.ts'
 
+/**
+ * The words of the question, the same whatever tool made the guess or how sure it was. Those are
+ * shown beside the value; a key that copied them would carry them into every saved comment and
+ * dismissal. The origin stays, so a shared copy that keeps only the origin asks the same question.
+ */
 function whyOf(key: string, evidence: Evidence): string {
   const made = evidence.origin === 'generated' ? 'generated' : 'inferred'
-  const by = evidence.tool ?? evidence.actor
-  const sure = evidence.confidence === undefined ? '' : ` with confidence ${evidence.confidence}`
   // The '' key is the block or connection itself, not one of its properties, so it has no name to quote.
   const what = key === '' ? 'The block or connection' : key
-  return `${what} was ${made}${by === undefined ? '' : ` by ${by}`}${sure}, and nobody has confirmed it. A value no person decided cannot settle an invariant.`
+  return `${what} was ${made}, and nobody has confirmed it. A value no person decided cannot settle an invariant.`
 }
 
 /**
