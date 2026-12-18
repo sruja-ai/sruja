@@ -84,7 +84,8 @@ function carriesOnly(props: Props, expected: Props): boolean {
   return Object.keys(props).length === Object.keys(expected).length && Object.entries(expected).every(([key, value]) => JSON.stringify(props[key]) === JSON.stringify(value))
 }
 
-/** Merges new properties into each connection named, and takes away the ones in `removeProps`. */export function updateConnections(model: Model, ids: readonly string[], props: Props, removeProps: readonly string[] = []): Model {
+/** Merges new properties into each connection named, and takes away the ones in `removeProps`. */
+export function updateConnections(model: Model, ids: readonly string[], props: Props, removeProps: readonly string[] = []): Model {
   const chosen = new Set(ids)
   return {
     ...model,

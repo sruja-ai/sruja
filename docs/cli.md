@@ -87,7 +87,8 @@ network requests. Its tools are:
 - `review_questions` — the questions alone.
 - `review_diff` — what changed between two files.
 - `review_preview` — review an in-memory proposal against the file it would replace, with a
-  checked `baseRevision`. Nothing is written.
+  checked `baseRevision`. The file's packs and block definitions are merged into the proposal,
+  so dropping one cannot hide its questions. Nothing is written.
 
 Diagram text is returned labelled as untrusted data, never as instructions.
 
