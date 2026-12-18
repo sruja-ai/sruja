@@ -86,7 +86,6 @@ function MapTreeMenu({ row, onMenu }: { row: TreeRow; onMenu: (command: MenuComm
       className="map-tree__menu"
       role="menu"
       aria-label={`Actions for ${row.name}`}
-      onClick={(event) => event.stopPropagation()}
       onKeyDown={(event) => {
         // The keys are for the menu alone, so the tree does not read them as its own: Enter
         // works the item it is on, and the arrows do not walk the rows behind the menu.
@@ -228,16 +227,18 @@ export function MapTreeRow({
             90d+
           </span>
         )}
-        {row.freshness !== undefined && freshnessMarkOf(row.freshness) !== undefined && (
-          <span className="map-tree__freshness" title={row.freshness.join(' · ')} aria-label={row.freshness.join(', ')}>
-            {freshnessMarkOf(row.freshness)}
-          </span>
-        )}
         {row.total > 0 && (
           <>
             <span className="map-tree__questions">{row.own}</span>
             {row.total !== row.own && <span className="map-tree__total">· {row.total}</span>}
           </>
+        )}
+        {row.freshness !== undefined && freshnessMarkOf(row.freshness) !== undefined && (
+          // The mark is never a press target: a press on a row is the row's own, and the freshness
+          // words travel with the row's overflow menu, where touch can reach them (PR review).
+          <span className="map-tree__freshness" title={row.freshness.join(' · ')} aria-label={row.freshness.join(', ')}>
+            {freshnessMarkOf(row.freshness)}
+          </span>
         )}
         <button
           type="button"

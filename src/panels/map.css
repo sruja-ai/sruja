@@ -815,7 +815,21 @@ mark.map-tree__hit {
 
 /* Freshness (roadmap #174): one mark, its words in the title and the screen reader's label. */
 .map-tree__freshness {
+  background: none;
+  border: none;
+  padding: 0;
   color: var(--ink-500);
   font-size: var(--text-s);
   white-space: nowrap;
+}
+
+/* Freshness words, a press away on touch (roadmap #174, PR review). */
+.map-tree__fresh-words {
+  margin: 0;
+  padding: 0 var(--space-8) var(--space-4);
+  font-size: var(--text-s);
+  color: var(--ink-500);
+}
+.map-tree__freshness.is-open {
+  color: var(--accent);
 }

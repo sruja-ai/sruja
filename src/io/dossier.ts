@@ -124,3 +124,24 @@ export function dossierMarkdown(dossier: Dossier): string {
   }
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n'
 }
+
+/**
+ * The dossier narrowed to what a word matches — a block's name, its type, or its owner (roadmap
+ * #164). Diagrams left with no entries drop out; an empty needle is the whole reading. The reading
+ * only: the Markdown export stays the whole system, since it is what leaves the app.
+ */
+export function filterDossier(dossier: Dossier, needle: string): Dossier {
+  const word = needle.trim().toLowerCase()
+  if (word === '') return dossier
+  const diagrams = dossier.diagrams
+    .map((diagram) => ({
+      ...diagram,
+      blocks: diagram.blocks.filter((entry) =>
+        entry.name.toLowerCase().includes(word) ||
+        entry.type.toLowerCase().includes(word) ||
+        (entry.owner ?? '').toLowerCase().includes(word),
+      ),
+    }))
+    .filter((diagram) => diagram.blocks.length > 0)
+  return { name: dossier.name, diagrams }
+}

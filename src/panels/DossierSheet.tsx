@@ -2,13 +2,14 @@ import { useMemo, useState } from 'react'
 import { Copy, Download } from 'lucide-react'
 import { packRegistry } from '../packs/registry.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
-import { dossierMarkdown, dossierOf } from '../io/dossier.ts'
+import { dossierMarkdown, dossierOf, filterDossier } from '../io/dossier.ts'
 import type { Dossier } from '../io/dossier.ts'
 import { downloadBlob } from '../io/importExport.ts'
 import { diagramsKeptWithLive, useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
+import { TextField } from './fields.tsx'
 
 /**
  * The system dossier (roadmap #164): the whole system on show, diagram by diagram from the top, each
@@ -20,6 +21,8 @@ export function DossierSheet() {
   const model = useDiagram((state) => state.model)
   const openId = useDiagrams((state) => state.id)
   const read = useMemo(() => dossierOf(diagramsKeptWithLive(openId, model), openId, (one) => packRegistry.activeFor(one.packs).packs, openId), [openId, model])
+  const [needle, setNeedle] = useState('')
+  const shown = useMemo(() => filterDossier(read, needle), [read, needle])
   const [copied, setCopied] = useState(false)
 
   if (!dossier) return null
@@ -54,7 +57,13 @@ export function DossierSheet() {
             </button>
             {copied && <span role="status">The Markdown is on the clipboard.</span>}
           </div>
-          <DossierBody dossier={read} />
+          <TextField
+            label="Filter the dossier"
+            value={needle}
+            placeholder="A name, a type, a team…"
+            onChange={(next) => setNeedle(next)}
+          />
+          <DossierBody dossier={shown} />
         </>
       )}
     </Dialog>

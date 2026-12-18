@@ -143,3 +143,29 @@ export function applyBackstage(modelLike: Model, selections: readonly BackstageS
   }
   return next === modelLike ? modelLike : next
 }
+
+export type BackstagePreviewChoices = Record<string, boolean>
+
+/**
+ * Gathers the selections a person confirmed in the preview (roadmap #178): a field is in when its box
+ * is ticked and out when it is unticked; an untouched box means yes for a field the block does not
+ * carry and no for a conflict, so overwriting something local is always an explicit act.
+ */
+export function collectSelections(result: BackstageResult, modelLike: Model, chosen: BackstagePreviewChoices = {}): BackstageSelection[] {
+  if (!result.ok) return []
+  const selections: BackstageSelection[] = []
+  for (const component of result.components) {
+    const block = blockForComponent(component, modelLike)
+    if (!block) continue
+    const values: Partial<BlockAbout> = { ...(component.owner !== undefined ? { owner: component.owner } : {}), ...component.links }
+    const conflicts = new Set(backstageConflicts(component, block).map((one) => one.field))
+    const keyFor = (field: keyof BlockAbout) => `${component.name}:${field}`
+    const fields = (Object.keys(values) as (keyof BlockAbout)[])
+      .filter((field) => {
+        const chosenValue = chosen[keyFor(field)]
+        return chosenValue === undefined ? !conflicts.has(field) : chosenValue
+      })
+    if (fields.length > 0) selections.push({ component, blockId: block.id, fields })
+  }
+  return selections
+}

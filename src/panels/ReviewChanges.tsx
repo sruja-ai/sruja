@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { comparisonUnavailableOf, deltaSince, readSnapshot, reviewBaselineOf } from '../io/reviewDelta.ts'
+import { comparisonUnavailableOf, deltaCountOf, deltaSince, readSnapshot, reviewBaselineOf } from '../io/reviewDelta.ts'
 import type { ReviewDelta } from '../io/reviewDelta.ts'
 import { changeSummaryOf } from '../io/changeSummary.ts'
 import { downloadBlob } from '../io/importExport.ts'
@@ -34,7 +34,9 @@ export function ReviewChanges() {
     )
   }
 
-  const count = delta.additions.length + delta.removals.length + delta.renames.length + delta.connections.length + delta.propertyEdits.length + delta.ownership.length + delta.questions.new.length + delta.questions.resolved.length
+  // A rule switch is a change a reviewer wants said, even when no block moved (the PR review caught
+  // a rules-only change reading as "unchanged").
+  const count = deltaCountOf(delta)
   return (
     <div className="review-changes">
       <p className={count > 0 ? 'review-changes__line is-changed' : 'review-changes__line'}>

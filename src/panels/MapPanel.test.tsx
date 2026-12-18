@@ -260,7 +260,8 @@ describe('the Map tab', () => {
     const html = renderToStaticMarkup(<MapPanel diagrams={saved.diagrams} focus="tab-top" />)
 
     // Two row-internal buttons on the parent row — its chevron and its menu — and neither is a
-    // stop for Tab; the row's own line carries the one stop a row has.
+    // stop for Tab; the row's own line carries the one stop a row has. The freshness mark is a
+    // span: a press on a row is the row's own, and the mark never takes it.
     const row = rowHtml(html, 'tab-top')
     expect(row.match(/tabindex="-1"/g)).toHaveLength(2)
     expect(row).toMatch(/map-tree__twisty[^>]*tabindex="-1"/)

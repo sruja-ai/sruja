@@ -91,3 +91,51 @@ describe('the freshness of a row', () => {
     expect(said).not.toContain('no comparison')
   })
 })
+
+describe('the freshness words on touch (PR review)', () => {
+  const base = (over: Record<string, unknown> = {}) => ({
+    id: 'd1',
+    name: 'Payments overview',
+    level: undefined,
+    from: null,
+    own: 0,
+    total: 0,
+    inside: [],
+    children: [],
+    freshness: ['Reviewed by Asha on 2026-12-18', '1 change since review'],
+    ...over,
+  })
+  const noop = () => {}
+  const drawn = (row: Record<string, unknown>, menuOpen = false) =>
+    renderToStaticMarkup(
+      <MapTreeRow
+        row={row as never}
+        depth={0}
+        matched={false}
+        needle=""
+        folded={false}
+        current={false}
+        focused={false}
+        onRenameDone={noop}
+        onToggle={noop}
+        onOpen={noop}
+        onFocusRow={noop}
+        onMenu={noop}
+        onRename={noop}
+        menuOpen={menuOpen}
+      />,
+    )
+
+  it('the mark stays out of the press path: a span, not a control', () => {
+    const said = drawn(base())
+
+    expect(said).toMatch(/<span class="map-tree__freshness"/)
+    expect(said).not.toContain('map-tree__freshness is-open')
+  })
+
+  it('with the row menu open, the words stand on the page where touch can read them', () => {
+    const said = drawn(base(), true)
+
+    expect(said).toContain('Reviewed by Asha on 2026-12-18 · 1 change since review')
+  })
+})
