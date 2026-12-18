@@ -20,6 +20,7 @@ type Arrived = { tries: number; by: ModelEdge | null }
 export const retryAmplification: Rule = {
   id: 'core-retry-amplification',
   severity: 'warn',
+  kind: 'invariant',
   question: 'What happens when retries stack on retries?',
   why: WHY,
   suggestion: 'Retry at one level only: let the caller at the top decide, and have the blocks below return at once.',
