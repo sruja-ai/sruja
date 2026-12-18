@@ -33,11 +33,18 @@ const ADVISORY = {
   edges: [{ id: 'e1', from: 'svc', to: 'db', props: { call: 'sync', timeoutMs: 500 } }],
 }
 
-/** A decided number at a boundary: one copy carries the whole peak. */
+/** A decided number at a boundary: a latency target smaller than the calls behind it. */
 const NUMERIC = {
   version: 1,
-  nodes: [{ id: 'api', type: 'service', name: 'API', props: { instances: 1, requestsPerSecond: 100, autoscaling: false } }],
-  edges: [],
+  nodes: [
+    { id: 'a', type: 'service', name: 'API', props: { instances: 2 } },
+    { id: 'b', type: 'service', name: 'Worker', props: { instances: 2 } },
+    { id: 'c', type: 'database', name: 'DB', props: { replicas: 2, backups: true } },
+  ],
+  edges: [
+    { id: 'ab', from: 'a', to: 'b', props: { call: 'sync', timeoutMs: 500, latencyTargetMs: 100 } },
+    { id: 'bc', from: 'b', to: 'c', props: { call: 'sync', timeoutMs: 500, latencyTargetMs: 200 } },
+  ],
 }
 
 /** A retry budget that outlasts the least patient caller but not the most patient: an ambiguous path. */
@@ -103,7 +110,7 @@ describe('sruja on the command line', () => {
   it('blocks on a decided number at a boundary', async () => {
     const { io, out } = recorder()
     expect(await runCli(['check', join(dir, 'numeric.json')], io)).toBe(1)
-    expect(out.join('\n')).toContain('core/core-rate-on-one-instance')
+    expect(out.join('\n')).toContain('core/core-latency-budget-chain')
     expect(out.join('\n')).toContain('invariant')
   })
 
