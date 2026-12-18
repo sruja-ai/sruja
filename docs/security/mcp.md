@@ -20,6 +20,9 @@ apply operation, by design.
 - One JSON-RPC message may be at most 8 MiB (`MAX_MESSAGE_BYTES`). This bounds what is parsed.
   The transport has already read a line into memory when it is checked, so it does not bound what
   the transport holds; a stream-level cap is left to the host.
+- One answer may be at most 16 MiB (`MAX_RESPONSE_BYTES`). An answer over it is replaced by a
+  refusal that says its size. Measured answers run about twice the file, so this is above a file
+  at the 5 MiB cap, and it exists so no answer is unbounded.
 - A file must be UTF-8 text that is JSON, and must hold exactly one diagram. A save holding
   several is refused rather than reviewed by its first.
 
@@ -46,6 +49,26 @@ The operator grants directories with `--allow`. Nothing else is reachable.
   the proposal, so it cannot hide a question by leaving one out. Nothing is written.
 - The tools return findings, names, pack ids and revisions. They do not return file contents
   beyond what a review already names.
+
+## What an agent sees
+
+Every answer is one JSON object. A success is the review: file path, revision, pack ids and
+versions, and questions with their rule, severity, kind, outcome, words and target ids. A
+refusal is `{ trust, error }` with `isError: true`; the error may quote a pack id, a block id or a
+schema message from the file, but always inside that labelled field, never as plain text.
+
+Native diagram content (names, notes, labels, ids) and imported content (from a deployment file or
+an outline) arrive through the same review fields and carry the same label. The server does not
+tell them apart: `evidence` origins are data about a value, not a statement that the value is
+trusted. Nothing returned is an instruction, and the label says so on every answer that carries
+diagram text.
+
+## Who may accept a proposal
+
+No one, through this server. It has no apply operation and writes nothing: a proposal is only
+previewed against the approved file, with the revision checked and echoed. Whether to act on a
+preview is a decision of the person or the agent host that called the tool, outside this boundary.
+The server's part is to make the preview accurate and to leave the source bytes untouched.
 
 ## What it cannot protect against
 

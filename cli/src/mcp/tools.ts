@@ -9,9 +9,10 @@ import { reviewData, questionData, blockingData } from '../reviewData.ts'
 import { reviewDiagram, reviewSource } from '../review.ts'
 import type { Review } from '../review.ts'
 import { resolveAllowedFile } from './paths.ts'
+import type { GrantedRoot } from './paths.ts'
 
 /** Everything a tool of this server may read: the granted directories and the packs on this machine. */
-export type McpContext = { roots: readonly string[]; registry: Registry }
+export type McpContext = { roots: readonly GrantedRoot[]; registry: Registry }
 
 export type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean }
 
@@ -74,12 +75,32 @@ export async function callTool(name: string, args: Record<string, unknown>, cont
   }
 }
 
+/** The most one answer may be, so a drawing at the file cap cannot return an unbounded review. */
+export const MAX_RESPONSE_BYTES = 16 * 1024 * 1024
+
 function refused(reason: string): ToolResult {
-  return { content: [{ type: 'text', text: reason }], isError: true }
+  // A refusal is data too: the reason can hold a pack id or a block id from the file.
+  return { ...text({ trust: TRUST, error: reason }), isError: true }
 }
 
 function text(value: unknown): ToolResult {
-  return { content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] }
+  return boundedText(value)
+}
+
+/** One JSON answer, or a refusal that says its size when it is over the limit. */
+export function boundedText(value: unknown, limit: number = MAX_RESPONSE_BYTES): ToolResult {
+  const body = JSON.stringify(value, null, 2)
+  const size = Buffer.byteLength(body)
+  if (size <= limit) return { content: [{ type: 'text', text: body }] }
+  return {
+    content: [
+      {
+        type: 'text',
+        text: JSON.stringify({ trust: TRUST, error: `the review is ${size} bytes, over the ${limit}-byte response limit. Narrow the drawing, or ask for less at once.` }, null, 2),
+      },
+    ],
+    isError: true,
+  }
 }
 
 function stringArg(args: Record<string, unknown>, key: string): string {

@@ -96,9 +96,10 @@ what it cannot protect against.
 
 ## Input limits
 
-One file may be at most 5 MiB. A JSON-RPC message may be at most 8 MiB. Both are refused
-before the content reaches a review. The message cap is checked after the transport has read a
-line, so it bounds what is parsed, not what the transport buffers.
+One file may be at most 5 MiB. A JSON-RPC message may be at most 8 MiB, and one answer may be
+at most 16 MiB. They are refused when over, with a refusal that says the size. The file and message
+caps are checked before the content reaches a review; the message cap is checked after the
+transport has read a line, so it bounds what is parsed, not what the transport buffers.
 
 ## Not in this slice
 
