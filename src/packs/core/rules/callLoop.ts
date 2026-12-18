@@ -39,48 +39,79 @@ function knots(nodes: readonly ModelNode[], waiting: ReadonlyMap<string, readonl
   const order = new Map<string, number>()
   const lowest = new Map<string, number>()
   const open: string[] = []
+  // Whether a block is still open, so a call back up the way is known without searching the whole stack.
+  const onOpen = new Set<string>()
   const found: Set<string>[] = []
 
-  // Depth first from a block. Each block is entered once, so this comes to an end however the calls are joined.
-  const visit = (id: string): number => {
+  // Depth first from a block, the walk kept on a stack of its own: a drawing thousands of calls
+  // deep is deeper than the call stack can take, and each block is entered once either way.
+  type Frame = { id: string; out: readonly ModelEdge[]; at: number }
+  const enter = (stack: Frame[], id: string): void => {
     order.set(id, order.size)
-    const own = order.get(id)!
-    lowest.set(id, own)
+    lowest.set(id, order.get(id)!)
     open.push(id)
-    for (const { to } of waiting.get(id) ?? []) {
-      // A call into a knot found earlier says nothing about this one. A call back up the way says this block is in it.
-      if (!order.has(to)) lowest.set(id, Math.min(lowest.get(id)!, visit(to)))
-      else if (open.includes(to)) lowest.set(id, Math.min(lowest.get(id)!, order.get(to)!))
-    }
-    if (lowest.get(id) === own) {
-      const knot = new Set<string>()
-      for (let last = open.pop()!; ; last = open.pop()!) {
-        knot.add(last)
-        if (last === id) break
-      }
-      if (knot.size > 1 || (waiting.get(id) ?? []).some((edge) => edge.to === id)) found.push(knot)
-    }
-    return lowest.get(id)!
+    onOpen.add(id)
+    stack.push({ id, out: waiting.get(id) ?? [], at: 0 })
   }
-  for (const { id } of nodes) if (!order.has(id)) visit(id)
+
+  for (const { id: root } of nodes) {
+    if (order.has(root)) continue
+    const stack: Frame[] = []
+    enter(stack, root)
+    while (stack.length > 0) {
+      const frame = stack[stack.length - 1]!
+      if (frame.at < frame.out.length) {
+        const to = frame.out[frame.at]!.to
+        frame.at++
+        // A call into a knot found earlier says nothing about this one. A call back up the way says this block is in it.
+        if (!order.has(to)) enter(stack, to)
+        else if (onOpen.has(to)) lowest.set(frame.id, Math.min(lowest.get(frame.id)!, order.get(to)!))
+        continue
+      }
+      stack.pop()
+      const own = order.get(frame.id)!
+      if (lowest.get(frame.id) === own) {
+        const knot = new Set<string>()
+        for (let last = open.pop()!; ; last = open.pop()!) {
+          knot.add(last)
+          onOpen.delete(last)
+          if (last === frame.id) break
+        }
+        if (knot.size > 1 || (waiting.get(frame.id) ?? []).some((edge) => edge.to === frame.id)) found.push(knot)
+      }
+      // What the block it was reached from waits on includes what this one came to.
+      const parent = stack[stack.length - 1]
+      if (parent !== undefined) lowest.set(parent.id, Math.min(lowest.get(parent.id)!, lowest.get(frame.id)!))
+    }
+  }
 
   return found
 }
 
 /** One way round a knot of calls, starting from the block that makes the first of them: the first way found, block by block. */
 function wayRound(start: string, knot: ReadonlySet<string>, waiting: ReadonlyMap<string, readonly ModelEdge[]>): string[] {
-  const walk = (at: string, path: string[]): string[] | null => {
-    for (const { to } of waiting.get(at) ?? []) {
-      if (to === start) return path
-      // A block already on the way is not gone through twice, so the way grows shorter to walk each time.
-      if (knot.has(to) && !path.includes(to)) {
-        const round = walk(to, [...path, to])
-        if (round) return round
-      }
+  // The walk is kept on a stack of its own, for the same reason the knot search is: a circle may
+  // hold thousands of blocks.
+  const path: string[] = [start]
+  const seen = new Set<string>([start])
+  const stack: { id: string; out: readonly ModelEdge[]; at: number }[] = [{ id: start, out: waiting.get(start) ?? [], at: 0 }]
+  while (stack.length > 0) {
+    const frame = stack[stack.length - 1]!
+    if (frame.at >= frame.out.length) {
+      stack.pop()
+      path.pop()
+      seen.delete(frame.id)
+      continue
     }
-    return null
+    const to = frame.out[frame.at++]!.to
+    if (to === start) return path
+    // A block already on the way is not gone through twice, so the way grows shorter to walk each time.
+    if (!knot.has(to) || seen.has(to)) continue
+    seen.add(to)
+    path.push(to)
+    stack.push({ id: to, out: waiting.get(to) ?? [], at: 0 })
   }
-  return walk(start, [start]) ?? [start]
+  return [start]
 }
 
 /** A way round in words: "Orders calls Payments, which calls Orders again", or "Orders calls itself". */
