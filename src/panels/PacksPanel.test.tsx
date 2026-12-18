@@ -6,7 +6,7 @@ vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts'))
 vi.mock('@xyflow/react', () => ({ useReactFlow: () => ({}) }))
 
 import { core } from '../packs/core/manifest.ts'
-import { packRegistry } from '../packs/registry.ts'
+import { packRegistry } from '../packs/appRegistry.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { model, node } from '../testing/fixtures.ts'
