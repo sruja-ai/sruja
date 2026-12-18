@@ -219,9 +219,11 @@ function traverse(graph: Graph, start: string, direction: 'in' | 'out'): { paths
   return { paths, missing }
 }
 
-/** Where the lines go round in a circle, following the connections as they are drawn, each circle named once. */
-function cyclesOf(graph: Graph): string[][] {
-  const found: string[][] = []
+/** Where the lines go round in a circle, following the connections as they are drawn, each circle
+    named once — and kept with the keys it is made of, so a namesake elsewhere is never mistaken for
+    a member (the whole-PR review caught the match being made in display names). */
+function cyclesOf(graph: Graph): { names: string[]; keys: string[] }[] {
+  const found: { names: string[]; keys: string[] }[] = []
   const seenCycles = new Set<string>()
   const state = new Map<string, 0 | 1 | 2>()
   const stack: string[] = []
@@ -235,11 +237,12 @@ function cyclesOf(graph: Graph): string[][] {
       else if (mark === 1) {
         const from = stack.indexOf(edge.to)
         if (from >= 0) {
-          const ring = stack.slice(from).map((key) => graph.placeOf.get(key)?.name ?? key)
-          const id = [...ring].sort().join('|')
+          const keys = stack.slice(from)
+          const names = keys.map((key) => graph.placeOf.get(key)?.name ?? key)
+          const id = [...keys].sort().join('|')
           if (!seenCycles.has(id)) {
             seenCycles.add(id)
-            found.push(ring)
+            found.push({ names, keys })
           }
         }
       }
@@ -268,12 +271,10 @@ export function impactOf(diagrams: readonly StoredDiagram[], startDiagramId: str
   // Only circles the asked block's own web touches are said: a cycle elsewhere in the system is not
   // this change's story (the whole-PR review caught an unrelated block inheriting one).
   const affectedKeys = new Set<string>([startKey, ...down.paths.flatMap((path) => path.steps.map((step) => `${step.diagramId}:${step.blockId}`)), ...up.paths.flatMap((path) => path.steps.map((step) => `${step.diagramId}:${step.blockId}`))])
-  // Cycles are named by the blocks' names; the web is known by keys, so one is read into the other.
-  const affectedNames = new Set([...affectedKeys].map((key) => graph.placeOf.get(key)?.name ?? key))
   return {
     dependents: down.paths,
     dependencies: up.paths,
     missing: missing.filter((one) => (seenMissing.has(one.diagramId) ? false : (seenMissing.add(one.diagramId), true))),
-    cycles: cyclesOf(graph).filter((ring) => ring.some((name) => affectedNames.has(name))),
+    cycles: cyclesOf(graph).filter((ring) => ring.keys.some((key) => affectedKeys.has(key))).map((ring) => ring.names),
   }
 }

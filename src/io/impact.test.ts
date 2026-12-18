@@ -118,3 +118,14 @@ describe('cycles and the block asked about (whole-PR review)', () => {
     expect(names(result.dependencies)).toEqual([['Shared orders DB']])
   })
 })
+
+describe('cycles and namesakes (residual from the PR review)', () => {
+  it('a block of the same name elsewhere does not inherit the cycle: the ring is matched by identity', () => {
+    const twin = { ...node('twin', 'service'), name: 'Orders API' }
+    const elsewhere = { ...stored('far', 'Far away', [twin]), model: model([twin]) }
+
+    const result = impactOf([...system(), elsewhere], 'far', 'twin')
+
+    expect(result.cycles).toEqual([])
+  })
+})

@@ -97,14 +97,16 @@ export function diffDeployed(current: Model, deployed: Model, packs: readonly Pa
 
   // What is left over on both sides is where a rename may have happened: offer the plausible one,
   // explain the ambiguous one, and never choose for the person. A block that is offered to one
-  // deployed name is taken off the table, so one block is never the answer to two names.
+  // deployed name is taken off the table everywhere — out of the candidates of the names still to
+  // ask about, and out of the ambiguous lists already written — so one block is never the answer to
+  // two names, and an ambiguity left with a single block reads as the rename it has become.
   const openCandidates = candidates.filter((node) => !claimedCurrent.has(node.id))
   for (const dep of addedNodes.slice()) {
     const options = openCandidates.filter((node) => renameCandidate(node.name, dep.name))
     if (options.length === 1) {
       addedNodes.splice(addedNodes.indexOf(dep), 1)
       renameOptions.push({ current: options[0]!, deployed: dep })
-      openCandidates.splice(openCandidates.indexOf(options[0]!), 1)
+      claimCandidate(options[0]!, addedNodes, openCandidates, renameOptions, ambiguous)
     } else if (options.length > 1) {
       addedNodes.splice(addedNodes.indexOf(dep), 1)
       ambiguous.push({ deployed: dep, options })
@@ -161,6 +163,28 @@ export function diffDeployed(current: Model, deployed: Model, packs: readonly Pa
   }
 
   return { matched, addedNodes, missingNodes, addedEdges, missingEdges, renameOptions, ambiguous, ignored }
+}
+
+/** Takes a claimed block off every list still offering it: the open candidates, and any ambiguous
+    row that named it. A row left with one block reads as the rename it has become (residual from the
+    whole-PR review: the ambiguous rows kept offering a block another name had already claimed). */
+function claimCandidate(
+  claimed: ModelNode,
+  addedNodes: ModelNode[],
+  openCandidates: ModelNode[],
+  renameOptions: { current: ModelNode; deployed: ModelNode }[],
+  ambiguous: { deployed: ModelNode; options: ModelNode[] }[],
+): void {
+  const at = openCandidates.indexOf(claimed)
+  if (at >= 0) openCandidates.splice(at, 1)
+  for (const entry of ambiguous.slice()) {
+    const left = entry.options.filter((option) => option.id !== claimed.id)
+    if (left.length === entry.options.length) continue
+    ambiguous.splice(ambiguous.indexOf(entry), 1)
+    addedNodes.push(entry.deployed)
+    if (left.length === 1) renameOptions.push({ current: left[0]!, deployed: entry.deployed })
+    else if (left.length > 1) ambiguous.push({ deployed: entry.deployed, options: left })
+  }
 }
 
 /** One name is the other with something added — every word of the shorter one there, or the whole of one inside the other — and that is worth asking about. A word like `api` alone is not. */
@@ -313,6 +337,14 @@ export function confirmAmbiguous(diff: DeployedDiff, deployedName: string, curre
   if (!pair) return diff
   const current = pair.options.find((option) => option.id === currentId)
   if (!current) return diff
+  // A block that is already the answer to another name is not asked about this one: one block, one answer.
+  if (diff.renameOptions.some((option) => option.current.id === currentId)) {
+    return {
+      ...diff,
+      ambiguous: diff.ambiguous.filter((one) => one.deployed.name !== deployedName),
+      renameOptions: [...diff.renameOptions, { current: pair.options.find((option) => option.id !== currentId) ?? current, deployed: pair.deployed }],
+    }
+  }
   return {
     ...diff,
     ambiguous: diff.ambiguous.filter((one) => one.deployed.name !== deployedName),

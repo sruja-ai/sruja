@@ -331,3 +331,51 @@ services:
     expect(memory.last).toEqual({ at: '2026-12-18', unresolved: 0, partial: true })
   })
 })
+
+describe('ambiguous claims (residual from the PR review)', () => {
+  it('a block claimed by a unique rename is taken off an ambiguous list, which then reads as the rename it has become', () => {
+    const current = model([
+      { ...node('a1', 'service'), name: 'Orders worker' },
+      { ...node('a2', 'service'), name: 'Orders worker helper' },
+    ])
+    const snapshot = readCompose(`
+services:
+  orders-worker-v2:
+    image: node:22
+  helper:
+    image: node:22
+`)
+    if (!snapshot.ok) throw new Error(snapshot.error)
+
+    const diff = diffDeployed(current, snapshot.model, [core], undefined, 'compose:staging')
+
+    // helper has exactly one plausible block; orders-worker-v2, asked first, had two.
+    expect(diff.ambiguous).toEqual([])
+    expect(diff.renameOptions).toHaveLength(2)
+    const currents = diff.renameOptions.map((option) => option.current.id).sort()
+    expect(currents).toEqual(['a1', 'a2'])
+    // No deployed name is answered by the same block twice.
+    expect(new Set(diff.renameOptions.map((option) => option.current.id)).size).toBe(2)
+  })
+
+  it('confirming an ambiguity never stacks a second rename onto a block that already has one', () => {
+    const current = model([
+      { ...node('a1', 'service'), name: 'Orders worker' },
+      { ...node('a2', 'service'), name: 'Orders worker helper' },
+    ])
+    const snapshot = readCompose(`
+services:
+  orders-worker-v2:
+    image: node:22
+  helper:
+    image: node:22
+`)
+    if (!snapshot.ok) throw new Error(snapshot.error)
+    const diff = diffDeployed(current, snapshot.model, [core], undefined, 'compose:staging')
+    const withChoice = confirmAmbiguous(diff, 'orders-worker-v2', 'a1')
+
+    // The entry is no longer ambiguous, so confirming it again is nothing at all.
+    const again = confirmAmbiguous(withChoice, 'orders-worker-v2', 'a1')
+    expect(again.renameOptions.filter((option) => option.current.id === 'a1')).toHaveLength(1)
+  })
+})
