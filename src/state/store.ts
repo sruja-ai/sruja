@@ -14,6 +14,7 @@ import * as layers from '../model/layers.ts'
 import { ungroup } from '../model/ops.ts'
 import { separateOverlaps } from '../model/overlaps.ts'
 import { resizeBlock, updateBlocks, updateConnections } from '../model/ops.ts'
+import { confirmEvidence as confirmValue } from '../model/evidence.ts'
 import type { BlockPatch, EdgePatch, Point } from '../model/ops.ts'
 import type { Finding } from '../rules/types.ts'
 import { shownReview } from '../rules/shown.ts'
@@ -80,6 +81,8 @@ export type DiagramState = ClipboardSlice &
     /** Puts a question aside or brings it back. A question asked of several blocks can be put aside whole. */
     setDismissed: (key: string | readonly string[], dismissed: boolean) => void
     setDismissalNote: (key: string, note: string) => void
+    /** Confirms one recorded value (by property key, or '' for the block or connection itself) as the person's own check. The origin stays as it was. One undo step. */
+    confirmEvidence: (targetId: string, key: string) => void
     /** The level the diagram is drawn at, from C4 (spec 12). None of them: it is taken away. */
     setLevel: (level: DiagramLevel | undefined) => void
     addComment: (target: string, author: string, text: string, at?: string) => void
@@ -238,6 +241,12 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
     removeWithContents: (nodeIds, edgeIds) => change((model) => ops.removeElements(model, [...nodeIds, ...nodeIds.flatMap((id) => descendants(model, id))], edgeIds)),
     setDismissed: (key, dismissed) => change((model) => ops.setDismissed(model, key, dismissed)),
     setDismissalNote: (key, note) => change((model) => ops.setDismissalNote(model, key, note)),
+    confirmEvidence: (targetId, key) => {
+      // Said as the comments and the review say it: the app holds no account, and a name it wrote itself
+      // ('You') would read as someone else's when the file is opened elsewhere.
+      const by = useUi.getState().author.trim() || 'Someone'
+      change((model) => confirmValue(model, targetId, key, by, new Date().toISOString()))
+    },
     setLevel: (level) => change((model) => ops.setLevel(model, level)),
     addComment: (target, author, text, at) => change((model) => ops.addComment(model, target, author, text, at)),
     tidy: async (direction, only) => {

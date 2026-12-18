@@ -1,6 +1,14 @@
 import type { Evidence, EvidenceRecord, Model } from './types.ts'
 
 /**
+ * Whether a value is still a guess: it was inferred or generated and no person has confirmed it.
+ * A human-entered or imported value is not a guess, and a confirmed one no longer is.
+ */
+export function needsConfirmation(evidence: Evidence): boolean {
+  return (evidence.origin === 'inferred' || evidence.origin === 'generated') && evidence.confirmedBy === undefined
+}
+
+/**
  * Evidence after some values changed or went away: an entry whose property was removed is dropped,
  * and one whose value changed loses its confirmation, since that was given for the old value, while
  * keeping its origin. A key written again with the same value is not a change. Returns undefined

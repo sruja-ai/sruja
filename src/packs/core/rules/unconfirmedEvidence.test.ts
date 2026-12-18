@@ -36,4 +36,11 @@ describe(rule, () => {
     const findings = askedBy(rule, model([{ ...node('svc', 'service'), evidence: { timeoutMs: { origin: 'inferred' }, retries: { origin: 'generated' } } }]))
     expect(findings).toHaveLength(2)
   })
+
+  it('names what it is asking about when the evidence is of the block itself', () => {
+    const findings = askedBy(rule, model([{ ...node('svc', 'service'), evidence: { '': { origin: 'inferred', tool: 'outline import' } } }]))
+    expect(findings).toHaveLength(1)
+    expect(findings[0]?.why).toMatch(/^The block or connection was inferred by outline import/)
+    expect(findings[0]?.why).not.toMatch(/^ was/)
+  })
 })

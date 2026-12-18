@@ -104,8 +104,7 @@ the transport has read a line, so it bounds what is parsed, not what the transpo
 
 ## Not in this slice
 
-- The inspector's evidence display, confirmation workflow and outline-import origin (#195's
-  browser slice).
+- The sharing and export defaults for evidence: a shared copy leaves it out unless it is asked for (#195's remaining browser work).
 - Cross-surface parity fixtures and per-invariant precision and recall (#197, #198).
 - Incremental evaluation (#196), concurrent-edit merging (#194) and the saved-review and
   CI-comparison flows (#173, #177).

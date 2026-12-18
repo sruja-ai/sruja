@@ -1,16 +1,14 @@
+import { needsConfirmation } from '../../../model/evidence.ts'
 import type { Evidence } from '../../../model/types.ts'
 import type { Rule } from '../../../rules/types.ts'
-
-/** The reasons a value was guessed: supplied by inference or generation rather than by a person or an import. */
-function needsAPerson(origin: Evidence['origin']): boolean {
-  return origin === 'inferred' || origin === 'generated'
-}
 
 function whyOf(key: string, evidence: Evidence): string {
   const made = evidence.origin === 'generated' ? 'generated' : 'inferred'
   const by = evidence.tool ?? evidence.actor
   const sure = evidence.confidence === undefined ? '' : ` with confidence ${evidence.confidence}`
-  return `${key} was ${made}${by === undefined ? '' : ` by ${by}`}${sure}, and nobody has confirmed it. A value no person decided cannot settle an invariant.`
+  // The '' key is the block or connection itself, not one of its properties, so it has no name to quote.
+  const what = key === '' ? 'The block or connection' : key
+  return `${what} was ${made}${by === undefined ? '' : ` by ${by}`}${sure}, and nobody has confirmed it. A value no person decided cannot settle an invariant.`
 }
 
 /**
@@ -28,7 +26,7 @@ export const unconfirmedEvidence: Rule = {
   evaluate: ({ nodes, edges, raise }) =>
     [...nodes, ...edges].flatMap((target) =>
       Object.entries(target.evidence ?? {}).flatMap(([key, evidence]) => {
-        if (!needsAPerson(evidence.origin) || evidence.confirmedBy !== undefined) return []
+        if (!needsConfirmation(evidence)) return []
         return raise([target], { outcome: 'unverified', why: whyOf(key, evidence) })
       }),
     ),

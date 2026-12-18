@@ -1,7 +1,7 @@
 import type { PackManifest } from '../packs/types.ts'
 import { freshConnectionProps } from './connectionDefaults.ts'
 import { idPrefix, nextId } from './defaults.ts'
-import type { Model, ModelEdge, ModelNode } from './types.ts'
+import type { EvidenceRecord, Model, ModelEdge, ModelNode } from './types.ts'
 
 /**
  * A system described in words, as a starter drawing (story 1): an outline where each deeper line is
@@ -131,7 +131,10 @@ export function systemFromOutline(text: string, packs: readonly PackManifest[], 
     let name = said
     let withNumber = 2
     while (taken.has(name)) name = `${said} (${withNumber++})`
-    nodes.push({ id, type: kind, name, props: {} })
+    // The kind is a guess from the words unless the person chose it in the sheet; a guess is recorded
+    // as inferred, so the review asks for it to be confirmed before trusting it.
+    const evidence: EvidenceRecord | undefined = overrides[at] ? undefined : { '': { origin: 'inferred', tool: 'outline import' } }
+    nodes.push({ id, type: kind, name, props: {}, ...(evidence ? { evidence } : {}) })
     const above = [...stack].reverse().find((one) => one.depth < depth)
     // A line says of its two ends what a line drawn by hand between the same kinds would say:
     // a queue is sent to, a cache read from, and a store left for the person to decide.
