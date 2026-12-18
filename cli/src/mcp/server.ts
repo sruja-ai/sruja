@@ -1,0 +1,94 @@
+import { isRecord } from '../../../src/model/guards.ts'
+import { TOOLS, callTool } from './tools.ts'
+import type { McpContext } from './tools.ts'
+
+/** What this server says it speaks: the MCP revision it was written against. */
+export const PROTOCOL_VERSION = '2025-06-18'
+export const SERVER_INFO = { name: 'sruja-review', version: '0.1.0' }
+
+/** The most one JSON-RPC message may be, so a request cannot arrive larger than a file may be. */
+export const MAX_MESSAGE_BYTES = 8 * 1024 * 1024
+
+type Id = string | number | null
+
+function idOf(message: unknown): Id {
+  if (!isRecord(message)) return null
+  const id = message.id
+  return typeof id === 'string' || typeof id === 'number' ? id : null
+}
+
+function said(id: Id, result: unknown): string {
+  return JSON.stringify({ jsonrpc: '2.0', id, result })
+}
+
+function complained(id: Id, code: number, message: string): string {
+  return JSON.stringify({ jsonrpc: '2.0', id, error: { code, message } })
+}
+
+/** One method's answer, or a thrown reason that becomes a JSON-RPC error. */
+async function dispatch(method: string, params: unknown, context: McpContext): Promise<unknown> {
+  switch (method) {
+    case 'initialize':
+      return { protocolVersion: PROTOCOL_VERSION, capabilities: { tools: {} }, serverInfo: SERVER_INFO }
+    case 'ping':
+      return {}
+    case 'tools/list':
+      return { tools: TOOLS }
+    case 'tools/call': {
+      const name = isRecord(params) && typeof params.name === 'string' ? params.name : ''
+      if (name === '') throw new RpcError(-32602, 'Invalid params: a tool call needs a name')
+      const args = isRecord(params) && isRecord(params.arguments) ? params.arguments : {}
+      return await callTool(name, args, context)
+    }
+    default:
+      throw new RpcError(-32601, `Method not found: ${method}`)
+  }
+}
+
+class RpcError extends Error {
+  readonly code: number
+  constructor(code: number, message: string) {
+    super(message)
+    this.code = code
+  }
+}
+
+/**
+ * Answers one newline-delimited JSON-RPC message, or returns null for a notification, which has
+ * no id and takes no answer. Malformed input is answered with a JSON-RPC error, never thrown.
+ */
+export async function handleMessage(raw: string, context: McpContext): Promise<string | null> {
+  let message: unknown
+  try {
+    message = JSON.parse(raw)
+  } catch {
+    return complained(null, -32700, 'Parse error')
+  }
+  if (!isRecord(message) || typeof message.method !== 'string') return complained(idOf(message), -32600, 'Invalid Request')
+  const id = idOf(message)
+  const isNotification = message.id === undefined
+  try {
+    const result = await dispatch(message.method, message.params, context)
+    return isNotification ? null : said(id, result)
+  } catch (error) {
+    if (isNotification) return null
+    if (error instanceof RpcError) return complained(id, error.code, error.message)
+    return complained(id, -32603, error instanceof Error ? error.message : String(error))
+  }
+}
+
+/**
+ * Reads newline-delimited messages until the input ends, writing each answer. This is the stdio
+ * transport of MCP: nothing is fetched, and the only files reachable are under the granted roots.
+ */
+export async function serveMcp(context: McpContext, input: AsyncIterable<string>, write: (line: string) => void): Promise<void> {
+  for await (const line of input) {
+    if (line.trim() === '') continue
+    if (Buffer.byteLength(line) > MAX_MESSAGE_BYTES) {
+      write(complained(null, -32600, 'Invalid Request: the message is too large'))
+      continue
+    }
+    const answer = await handleMessage(line, context)
+    if (answer !== null) write(answer)
+  }
+}

@@ -1,0 +1,158 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { runCli } from './run.ts'
+import type { Io } from './run.ts'
+
+type Recorder = { io: Io; out: string[]; err: string[] }
+
+function recorder(): Recorder {
+  const out: string[] = []
+  const err: string[] = []
+  return { io: { out: (line) => out.push(line), err: (line) => err.push(line) }, out, err }
+}
+
+/** A diagram with a decided timeout of 0: the no-timeout rule proves this one. */
+const BLOCKING = {
+  version: 1,
+  nodes: [
+    { id: 'svc', type: 'service', name: 'Service', props: { instances: 2 } },
+    { id: 'db', type: 'database', name: 'DB', props: { replicas: 2, backups: true } },
+  ],
+  edges: [{ id: 'e1', from: 'svc', to: 'db', props: { call: 'sync', timeoutMs: 0 } }],
+}
+
+/** A drawing whose one question is advisory: a database with no cache in front of it. */
+const ADVISORY = {
+  version: 1,
+  nodes: [
+    { id: 'svc', type: 'service', name: 'Service', props: { instances: 2 } },
+    { id: 'db', type: 'database', name: 'DB', props: { replicas: 2, backups: true } },
+  ],
+  edges: [{ id: 'e1', from: 'svc', to: 'db', props: { call: 'sync', timeoutMs: 500 } }],
+}
+
+/** A decided number at a boundary: one copy carries the whole peak. */
+const NUMERIC = {
+  version: 1,
+  nodes: [{ id: 'api', type: 'service', name: 'API', props: { instances: 1, requestsPerSecond: 100, autoscaling: false } }],
+  edges: [],
+}
+
+/** A retry budget that outlasts the least patient caller but not the most patient: an ambiguous path. */
+const AMBIGUOUS = {
+  version: 1,
+  nodes: [
+    { id: 'a', type: 'service', name: 'Patient API', props: { instances: 2 } },
+    { id: 'c', type: 'service', name: 'Impatient API', props: { instances: 2 } },
+    { id: 'b', type: 'service', name: 'Middle service', props: { instances: 2 } },
+    { id: 'db', type: 'database', name: 'DB', props: { replicas: 2, backups: true } },
+  ],
+  edges: [
+    { id: 'ea', from: 'a', to: 'b', props: { call: 'sync', timeoutMs: 10000 } },
+    { id: 'ec', from: 'c', to: 'b', props: { call: 'sync', timeoutMs: 1000 } },
+    { id: 'ed', from: 'b', to: 'db', props: { call: 'sync', timeoutMs: 1000, retries: 3 } },
+  ],
+}
+
+describe('sruja on the command line', () => {
+  let dir: string
+  const file = (name: string, value: unknown) => writeFile(join(dir, name), JSON.stringify(value))
+
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'sruja-cli-'))
+    await file('blocking.json', BLOCKING)
+    await file('dismissed.json', { ...BLOCKING, dismissed: ['core-no-timeout:e1'] })
+    await file('advisory.json', ADVISORY)
+    await file('numeric.json', NUMERIC)
+    await file('ambiguous.json', AMBIGUOUS)
+    await file('changed.json', { ...ADVISORY, nodes: [...ADVISORY.nodes, { id: 'api', type: 'service', name: 'API', props: { instances: 2 } }] })
+    await writeFile(join(dir, 'broken.json'), '{ not json')
+    await writeFile(join(dir, 'huge.json'), Buffer.alloc(5 * 1024 * 1024 + 1))
+  })
+
+  afterAll(async () => {
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  it('exits 1 when an invariant is violated, and shows which one', async () => {
+    const { io, out } = recorder()
+    expect(await runCli(['check', join(dir, 'blocking.json')], io)).toBe(1)
+    expect(out.join('\n')).toContain('core/core-no-timeout')
+    expect(out.join('\n')).toContain('invariant')
+  })
+
+  it('exits 0 when every question is advisory, however serious', async () => {
+    const { io } = recorder()
+    expect(await runCli(['check', join(dir, 'advisory.json')], io)).toBe(0)
+  })
+
+  it('blocks on a decided number at a boundary', async () => {
+    const { io, out } = recorder()
+    expect(await runCli(['check', join(dir, 'numeric.json')], io)).toBe(1)
+    expect(out.join('\n')).toContain('core/core-rate-on-one-instance')
+    expect(out.join('\n')).toContain('invariant')
+  })
+
+  it('does not block on an ambiguous path, which is only advisory', async () => {
+    const { io, out } = recorder()
+    expect(await runCli(['check', join(dir, 'ambiguous.json')], io)).toBe(0)
+    expect(out.join('\n')).toContain('core/core-timeout-budget')
+    expect(out.join('\n')).toContain('advisory')
+  })
+
+  it('still blocks on a finding dismissed in the drawing', async () => {
+    const { io, out } = recorder()
+    expect(await runCli(['check', join(dir, 'dismissed.json')], io)).toBe(1)
+    expect(out.join('\n')).toContain('dismissed in the drawing')
+  })
+
+  it('exits 0 for questions even when an invariant is violated', async () => {
+    const { io } = recorder()
+    expect(await runCli(['questions', join(dir, 'blocking.json')], io)).toBe(0)
+  })
+
+  it('exits 2 for input that cannot be read, before saying anything about rules', async () => {
+    for (const name of ['broken.json', 'huge.json', 'missing.json']) {
+      const { io, err } = recorder()
+      expect(await runCli(['check', join(dir, name)], io)).toBe(2)
+      expect(err.length).toBeGreaterThan(0)
+    }
+  })
+
+  it('exits 2 for a usage error', async () => {
+    const { io, err } = recorder()
+    expect(await runCli(['check'], io)).toBe(2)
+    expect(err.join('\n')).toContain('name at least one diagram file')
+    expect(await runCli(['check', '--nope', join(dir, 'blocking.json')], recorder().io)).toBe(2)
+    expect(await runCli(['nonsense'], recorder().io)).toBe(2)
+  })
+
+  it('writes a review as labelled JSON when asked', async () => {
+    const { io, out } = recorder()
+    expect(await runCli(['check', '--json', join(dir, 'blocking.json')], io)).toBe(1)
+    const [review] = JSON.parse(out.join('\n')) as { revision: string; packs: { id: string }[]; questions: { kind: string }[]; blocking: string[] }[]
+    expect(review?.revision).toMatch(/^sha256:[0-9a-f]{64}$/)
+    expect(review?.packs[0]?.id).toBe('core')
+    expect(review?.questions.some((question) => question.kind === 'invariant')).toBe(true)
+    expect(review?.blocking).toContain('core-no-timeout:e1')
+  })
+
+  it('says nothing changed between a drawing and itself', async () => {
+    const { io, out } = recorder()
+    expect(await runCli(['diff', join(dir, 'advisory.json'), join(dir, 'advisory.json')], io)).toBe(0)
+    expect(out.join('\n')).toContain('nothing changed')
+  })
+
+  it('names what a change adds', async () => {
+    const { io, out } = recorder()
+    expect(await runCli(['diff', join(dir, 'advisory.json'), join(dir, 'changed.json')], io)).toBe(0)
+    expect(out.join('\n')).toContain('+ API (service)')
+  })
+
+  it('exits 2 for a diff that does not name exactly two files', async () => {
+    const { io } = recorder()
+    expect(await runCli(['diff', join(dir, 'advisory.json')], io)).toBe(2)
+  })
+})
