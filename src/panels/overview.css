@@ -348,6 +348,13 @@
   outline: none;
 }
 
+/* The ask is invisible, so the keyboard's place on it says itself: a dashed accent along the line. */
+.overview-map__hit:focus-visible {
+  stroke: var(--accent);
+  stroke-width: 2px;
+  stroke-dasharray: 4 4;
+}
+
 .overview-map__join.is-active,
 .overview-map__group.is-active .overview-map__box {
   stroke: var(--accent);

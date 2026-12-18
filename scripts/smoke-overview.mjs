@@ -104,7 +104,7 @@ try {
 
   // — — — The payments system, entered at a block three levels down — — —
   {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, hasTouch: true })
     const page = await context.newPage()
     const wrong = []
     page.on('pageerror', (error) => wrong.push(error.message))
@@ -146,7 +146,7 @@ try {
     await buttons.first().press('Enter')
     assert.equal(await overview.locator('.overview-map__join.is-active').count(), 1)
     await page.keyboard.press('Escape')
-    await checkPaymentJoins(overview, (x, y) => page.mouse.click(x, y))
+    await checkPaymentJoins(overview, (x, y) => page.touchscreen.tap(x, y))
     await page.mouse.move(0, 0)
     assert((await overview.locator('.overview-map__details').innerText()).includes('can arrive twice'))
     // Tapping the empty sheet unsays the words, the way the issue asks of a tap elsewhere.
@@ -348,6 +348,11 @@ try {
     await overview.locator('.overview-map__hit[aria-pressed=true]').blur()
     await overview.locator('.overview-map__scroll').evaluate(el => el.scrollTop = el.scrollHeight)
     assert((await details.innerText()).includes('can arrive twice'))
+    // The keyboard walks the joins at the width of a phone too: asked, said, and cleared.
+    await overview.locator('.overview-map__hit').first().focus()
+    await page.keyboard.press('Tab')
+    assert.equal(await overview.locator('.overview-map__hit:focus').getAttribute('aria-pressed'), 'true', 'the keyboard asks a join on a phone')
+    assert.equal(await overview.locator('.overview-map__words').count(), 1, 'the asked join says its words on a phone')
     await page.keyboard.press('Escape')
     assert.equal(await overview.locator('.overview-map__words').count(), 0)
     await page.keyboard.press('Escape')
