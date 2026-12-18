@@ -8,6 +8,7 @@ import type { SourceFile } from '../readInput.ts'
 import { reviewData, questionData, blockingData } from '../reviewData.ts'
 import { reviewDiagram, reviewSource } from '../review.ts'
 import type { Review } from '../review.ts'
+import { markProposalEvidence } from '../proposalEvidence.ts'
 import { resolveAllowedFile } from './paths.ts'
 import type { GrantedRoot } from './paths.ts'
 
@@ -161,8 +162,11 @@ async function previewTool(args: Record<string, unknown>, context: McpContext): 
   const proposedBlocks = Array.isArray(proposal.blocks) ? proposal.blocks.filter((entry): entry is PaletteEntry => isRecord(entry) && typeof entry.type === 'string') : []
   for (const entry of [...(base.model.blocks ?? []), ...proposedBlocks]) blocks.set(entry.type, entry)
 
+  // What the agent changed is marked as generated where it enters the review, so a proposal cannot
+  // pass for a decision by claiming its own values were chosen by a person.
+  const marked = markProposalEvidence(base.model, proposal)
   const preview = await reviewDiagram(
-    { ...proposal, packs: [...byId.values()], ...(blocks.size === 0 ? {} : { blocks: [...blocks.values()] }) },
+    { ...marked, packs: [...byId.values()], ...(blocks.size === 0 ? {} : { blocks: [...blocks.values()] }) },
     context.registry,
     file,
   )

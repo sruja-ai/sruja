@@ -222,6 +222,96 @@ describe('making a link to the open diagram', () => {
   })
 })
 
+describe('what a shared copy carries of evidence', () => {
+  const AT = '2026-12-18T00:00:00.000Z'
+  const marked = () =>
+    model(
+      [
+        {
+          ...node('svc1', 'service', { instances: 2 }),
+          evidence: {
+            instances: { origin: 'inferred', tool: 'outline import', at: AT, confidence: 0.6, confirmedBy: 'Ada', confirmedAt: AT },
+            '': { origin: 'generated', actor: 'an agent', at: AT },
+          },
+        },
+        { ...node('db1', 'database', { replicas: 1 }), evidence: { replicas: { origin: 'human', actor: 'Ada' } } },
+      ],
+      [{ ...edge('svc1', 'db1', { retries: 3 }, 'e1'), evidence: { retries: { origin: 'inferred', tool: 'an importer' } } }],
+    )
+
+  it('leaves evidence out by default, keeping only that a guess is unconfirmed', async () => {
+    await now().importModel(marked(), 'Marked')
+    const made = await now().share(null, PAGE)
+    storage = useEmptyBrowser()
+    await now().openShared(sharedLinkIn(new URL(linkOf(made)).hash)!, clear)
+    const copy = useDiagram.getState().model
+
+    // A value still a guess keeps just its origin, so the copy is still asked about it; the tool, the
+    // person, the time and the confidence stay behind.
+    expect(copy.nodes[0]?.evidence).toEqual({ '': { origin: 'generated' } })
+    expect(copy.nodes[1]?.evidence).toBeUndefined()
+    expect(copy.edges[0]?.evidence).toEqual({ retries: { origin: 'inferred' } })
+  })
+
+  // The key an older version wrote, with the tool and confidence in it, and the stable one it means.
+  const LEGACY = `core:core-unconfirmed-evidence:warn:instances was inferred by outline import with confidence 0.6, and nobody has confirmed it. A value no person decided cannot settle an invariant.:Check the value against its source and confirm it, or enter it yourself.`
+  const STABLE = `core:core-unconfirmed-evidence:warn:instances was inferred, and nobody has confirmed it. A value no person decided cannot settle an invariant.:Check the value against its source and confirm it, or enter it yourself.`
+  const sharedDiagram = (json: string) => (JSON.parse(json) as { diagrams: { model: { comments?: { target: string }[]; dismissalNotes?: Record<string, string>; reviewBaseline?: { snapshot: string } } }[] }).diagrams[0]!.model
+
+  it('brings a saved question key to its stable form, wherever it is kept', async () => {
+    const note = { [LEGACY]: 'Waiting on the owner.' }
+    const snapshot = JSON.stringify({ nodes: [{ id: 'svc1', name: 'Orders by Ada' }], dismissalNotes: note })
+    await now().importModel(
+      {
+        ...marked(),
+        comments: [{ id: 'c1', target: LEGACY, author: 'Ada', at: AT, text: 'This one needs a look.' }],
+        dismissalNotes: note,
+        reviewBaseline: { at: AT, by: 'Ada', snapshot },
+      },
+      'Marked',
+    )
+
+    const shared = sharedDiagram(now().toTeamJson())
+
+    // The same words the copy's own review will make from the origin alone, so its comment still finds it.
+    expect(shared.comments?.[0]?.target).toBe(STABLE)
+    expect(Object.keys(shared.dismissalNotes ?? {})).toEqual([STABLE])
+    // A baseline is read and written back: only its dismissal-note keys change, never the drawing's own names.
+    const baseline = JSON.parse(shared.reviewBaseline!.snapshot) as { nodes: { name: string }[]; dismissalNotes: Record<string, string> }
+    expect(baseline.nodes[0]?.name).toBe('Orders by Ada')
+    expect(Object.keys(baseline.dismissalNotes)).toEqual([STABLE])
+    // Asked for in full, the evidence is kept: the key is already stable by then, since the file was read.
+    const whole = now().toTeamJson(true)
+    expect(whole).toContain(STABLE)
+    expect(whole).toContain('"tool":"outline import"')
+    expect(whole).toContain('"confidence":0.6')
+  })
+
+  it('normalizes a key whose property is gone, so the history in it does not travel', async () => {
+    await now().importModel({ ...marked(), comments: [{ id: 'c1', target: LEGACY, author: 'Ada', at: AT, text: 'This one needs a look.' }] }, 'Marked')
+    // The property and its evidence are removed, but the comment on its question stays.
+    useDiagram.getState().updateBlock('svc1', { removeProps: ['instances'] })
+
+    const shared = sharedDiagram(now().toTeamJson())
+
+    expect(shared.comments?.[0]?.target).toBe(STABLE)
+    expect(JSON.stringify(shared)).not.toContain('outline import')
+    expect(JSON.stringify(shared)).not.toContain('confidence 0.6')
+  })
+
+  it('carries it whole where it is explicitly included', async () => {
+    await now().importModel(marked(), 'Marked')
+    const made = await now().share(null, PAGE, true)
+    storage = useEmptyBrowser()
+    await now().openShared(sharedLinkIn(new URL(linkOf(made)).hash)!, clear)
+    const copy = useDiagram.getState().model
+
+    expect(copy.nodes[0]?.evidence).toEqual(marked().nodes[0]?.evidence)
+    expect(copy.nodes[1]?.evidence).toEqual(marked().nodes[1]?.evidence)
+    expect(copy.edges[0]?.evidence).toEqual(marked().edges[0]?.evidence)
+  })
+})
+
 describe('stopping a link', () => {
   it('takes the share away from the service, and is forgotten here', async () => {
     await openOrders()

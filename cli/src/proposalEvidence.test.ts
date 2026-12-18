@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest'
+import { edge, model, node } from '../../src/testing/fixtures.ts'
+import { markProposalEvidence } from './proposalEvidence.ts'
+
+/*
+ * An agent's proposal is a guess until a person confirms it. At the boundary where it enters the
+ * review, what it changed is marked as generated, and what it left alone keeps the file's evidence.
+ */
+
+const GENERATED = { origin: 'generated', tool: 'agent proposal' }
+
+const base = model(
+  [
+    {
+      ...node('svc', 'service', { instances: 1 }),
+      evidence: { instances: { origin: 'inferred', tool: 'outline import' }, '': { origin: 'human', actor: 'Ada' } },
+    },
+  ],
+  [{ ...edge('svc', 'db', { retries: 1 }, 'e1'), evidence: { retries: { origin: 'imported' } } }],
+)
+
+const marked = (proposal: Record<string, unknown>) => markProposalEvidence(base, proposal)
+const evidenceOf = (one: Record<string, unknown>) => (one.nodes as { evidence?: unknown }[])[0]?.evidence
+
+describe('a value an agent proposed', () => {
+  it('is marked generated when the block is new, whatever evidence the proposal claims', () => {
+    const one = marked({ nodes: [{ id: 'new', type: 'service', name: 'New', props: { instances: 2 }, evidence: { instances: { origin: 'human', actor: 'the agent' } } }], edges: [] })
+
+    expect(evidenceOf(one)).toEqual({ '': GENERATED })
+  })
+
+  it('is marked generated when it changed, and the rest of the block keeps the file’s evidence', () => {
+    const one = marked({ nodes: [{ id: 'svc', type: 'service', name: 'svc', props: { instances: 2 } }], edges: [] })
+
+    expect(evidenceOf(one)).toEqual({ instances: GENERATED, '': { origin: 'human', actor: 'Ada' } })
+  })
+
+  it('is marked generated on a connection too, by the property that changed', () => {
+    const one = marked({ nodes: [], edges: [{ id: 'e1', from: 'svc', to: 'db', props: { retries: 3 } }] })
+
+    expect((one.edges as { evidence?: unknown }[])[0]?.evidence).toEqual({ retries: GENERATED })
+  })
+
+  it('keeps no evidence for a property that was taken away', () => {
+    const one = marked({ nodes: [{ id: 'svc', type: 'service', name: 'svc', props: {} }], edges: [] })
+
+    expect(evidenceOf(one)).toEqual({ '': { origin: 'human', actor: 'Ada' } })
+  })
+})
+
+describe('a value an agent left as the file has it', () => {
+  it('keeps the file’s evidence exactly', () => {
+    const one = marked({ nodes: [{ id: 'svc', type: 'service', name: 'svc', props: { instances: 1 } }], edges: [] })
+
+    expect(evidenceOf(one)).toEqual(base.nodes[0]?.evidence)
+  })
+
+  it('does not keep evidence the proposal claims for itself', () => {
+    const one = marked({ nodes: [{ id: 'svc', type: 'service', name: 'svc', props: { instances: 1 }, evidence: { instances: { origin: 'human', actor: 'the agent' } } }], edges: [] })
+
+    expect(evidenceOf(one)).toEqual(base.nodes[0]?.evidence)
+  })
+
+  it('marks the block itself when its shape changed, even with no property changed', () => {
+    const one = marked({ nodes: [{ id: 'svc', type: 'service', name: 'Renamed', props: { instances: 1 } }], edges: [] })
+
+    expect(evidenceOf(one)).toEqual({ instances: { origin: 'inferred', tool: 'outline import' }, '': GENERATED })
+  })
+
+  it('is judged the same whatever order an object’s keys came in', () => {
+    const withAbout = { ...base, nodes: [{ ...base.nodes[0]!, about: { owner: 'Ada', docs: 'https://example.test' } }] }
+    const reordered = markProposalEvidence(withAbout, {
+      nodes: [{ ...withAbout.nodes[0]!, about: { docs: 'https://example.test', owner: 'Ada' }, evidence: undefined }],
+      edges: [],
+    })
+
+    expect(evidenceOf(reordered)).toEqual(withAbout.nodes[0]?.evidence)
+  })
+})
+
+describe('a proposal that does not hold together', () => {
+  it('is left as it is, for the schema to refuse in its own words', () => {
+    const one = markProposalEvidence(base, { nodes: 'bad', edges: 'bad' })
+
+    expect(one.nodes).toBe('bad')
+    expect(one.edges).toBe('bad')
+  })
+
+  it('keeps fields it was not given absent', () => {
+    const one = markProposalEvidence(base, { version: 1 })
+
+    expect('nodes' in one).toBe(false)
+    expect('edges' in one).toBe(false)
+  })
+})

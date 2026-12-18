@@ -10,6 +10,8 @@ import { UNTITLED_DIAGRAM } from '../io/storage.ts'
 import { setOrigin } from './teamLinks.ts'
 import { useUi } from './ui.ts'
 import { useDiagrams } from './diagrams.ts'
+import { needsConfirmation, withNormalizedEvidenceKeys } from '../model/evidence.ts'
+import type { EvidenceRecord, Model, ModelEdge, ModelNode } from '../model/types.ts'
 import type { DiagramsContext, DiagramsState } from './diagrams.ts'
 
 /*
@@ -18,8 +20,43 @@ import type { DiagramsContext, DiagramsState } from './diagrams.ts'
  * (diagrams.ts).
  */
 
-/** The bundle a share or download carries: the open diagram plus every diagram its blocks open. */
-function sharedText(ctx: DiagramsContext): string {
+/**
+ * Evidence as a shared copy carries it by default: a value that is still a guess keeps only its
+ * origin, so whoever opens the copy is still asked to confirm it, while the tool, the person, the
+ * time and the confidence stay in the diagram they were recorded in. Anything else is left out.
+ */
+function sharedEvidence(evidence: EvidenceRecord | undefined): EvidenceRecord | undefined {
+  if (evidence === undefined) return undefined
+  const kept: EvidenceRecord = {}
+  for (const [key, entry] of Object.entries(evidence)) {
+    if (needsConfirmation(entry)) kept[key] = { origin: entry.origin }
+  }
+  return Object.keys(kept).length === 0 ? undefined : kept
+}
+
+/** The model of a shared copy: evidence stripped, and the saved question keys that named it brought to their stable form. */
+function sharedModel(model: Model): Model {
+  return {
+    ...withNormalizedEvidenceKeys(model),
+    nodes: model.nodes.map(sharedNode),
+    edges: model.edges.map(sharedEdge),
+  }
+}
+
+function sharedNode(node: ModelNode): ModelNode {
+  const evidence = sharedEvidence(node.evidence)
+  const { evidence: _dropped, ...rest } = node
+  return evidence === undefined ? rest : { ...rest, evidence }
+}
+
+function sharedEdge(edge: ModelEdge): ModelEdge {
+  const evidence = sharedEvidence(edge.evidence)
+  const { evidence: _dropped, ...rest } = edge
+  return evidence === undefined ? rest : { ...rest, evidence }
+}
+
+/** The bundle a share or download carries: the open diagram plus every diagram its blocks open. Evidence goes only when it is asked for. */
+function sharedText(ctx: DiagramsContext, includeEvidence = false): string {
   const saved = ctx.settled()
   const linked = linkedDiagrams(saved, ctx.current().id)
   const followed = ctx.followedDiagrams(linked)
@@ -27,20 +64,26 @@ function sharedText(ctx: DiagramsContext): string {
   return JSON.stringify({
     version: 2,
     systems: bundle.systems,
-    diagrams: bundle.diagrams.map(({ id, name, systemId, parent, model }) => ({ id, name, systemId, parent, model })),
+    diagrams: bundle.diagrams.map(({ id, name, systemId, parent, model }) => ({
+      id,
+      name,
+      systemId,
+      parent,
+      model: includeEvidence ? model : sharedModel(model),
+    })),
   })
 }
 
 export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare' | 'share' | 'stopSharing' | 'toTeamJson' | 'openShared' | 'openTeamVersion'> {
   return {
-    toShare: () => {
-      const text = sharedText(ctx)
+    toShare: (includeEvidence = false) => {
+      const text = sharedText(ctx, includeEvidence)
       return { of: shareDigest(text), size: new TextEncoder().encode(text).byteLength }
     },
 
-    share: async (proof, page) => {
+    share: async (proof, page, includeEvidence = false) => {
       const { id } = ctx.current()
-      const text = sharedText(ctx)
+      const text = sharedText(ctx, includeEvidence)
       const plain = new TextEncoder().encode(text)
       // Said here, with the reason, rather than by the service after sending half a megabyte for nothing.
       if (plain.byteLength > SHARE_MAX_BYTES) return { ok: false, reason: 'size' }
@@ -66,7 +109,7 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
       return { ok: true }
     },
 
-    toTeamJson: () => sharedText(ctx),
+    toTeamJson: (includeEvidence = false) => sharedText(ctx, includeEvidence),
 
     openShared: async (link, clear) => {
       // Each is said here, where the person is waiting for a diagram: nothing else can say why none came.

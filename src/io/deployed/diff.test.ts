@@ -6,6 +6,8 @@ import { readCompose } from './compose.ts'
 import { applyDeployedChanges, confirmAmbiguous, deployedRecordOf, diffDeployed, toggleIgnoredIdentity } from './diff.ts'
 import type { DeployedDiff } from './diff.ts'
 import type { DeployedMemory } from '../../model/types.ts'
+import { updateBlock } from '../../model/blockOps.ts'
+import { confirmEvidence } from '../../model/evidence.ts'
 import { parseModel } from '../../model/validate.ts'
 
 describe('deployed diff and apply (spec 19, N.6)', () => {
@@ -238,6 +240,31 @@ services:
     expect(plain.ok).toBe(true)
     if (!plain.ok) return
     expect('deployed' in plain.model).toBe(false)
+  })
+
+  it('a mapping survives a value being edited and its evidence confirmed', async () => {
+    const memory: DeployedMemory = { scope: 'compose:staging', mappings: { 'compose:staging:service:checkoutapiv2': 'svc1' }, ignored: [] }
+    const marked = {
+      ...model([
+        {
+          ...node('svc1', 'service', { instances: 1 }),
+          evidence: { instances: { origin: 'inferred' as const, tool: 'outline import', confirmedBy: 'Ada', confirmedAt: '2026-12-17T00:00:00Z' } },
+        },
+      ]),
+      deployed: memory,
+    }
+
+    const edited = updateBlock(marked, 'svc1', { props: { instances: 2 } })
+    expect(edited.deployed).toEqual(memory)
+    // The edit dropped the guess's confirmation; confirming the new value leaves the mapping alone too.
+    expect(edited.nodes[0]?.evidence?.instances?.confirmedBy).toBeUndefined()
+    const confirmed = confirmEvidence(edited, 'svc1', 'instances', 'Ada', '2026-12-18T00:00:00Z')
+    expect(confirmed.deployed).toEqual(memory)
+
+    const parsed = await parseModel(JSON.parse(JSON.stringify(confirmed)), [core])
+    expect(parsed.ok).toBe(true)
+    if (!parsed.ok) return
+    expect(parsed.model.deployed).toEqual(memory)
   })
 })
 

@@ -8,6 +8,7 @@ import { LAYER_ORIENTATIONS, sortedLayers } from './layers.ts'
 import { parentsFirst } from './groups.ts'
 import { buildModelSchema } from './schema.ts'
 import { cleanAbout } from './about.ts'
+import { withNormalizedEvidenceKeys } from './evidence.ts'
 import { cleanDecisions } from './decisions.ts'
 import type { DeployedMemory } from './types.ts'
 import { cleanChecked } from './checked.ts'
@@ -266,7 +267,9 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
 
   // Keys this version does not know are kept, so a file from a newer one loses nothing here.
   const newer = Object.fromEntries(Object.entries(diagram).filter(([key]) => !KNOWN_KEYS.has(key)))
-  return { ...model, ...newer }
+  // Saved question keys are read in their stable form, so an answer written by an older version
+  // still finds its question instead of asking it again.
+  return withNormalizedEvidenceKeys({ ...model, ...newer })
 }
 
 const KNOWN_KEYS = new Set(['version', 'nodes', 'edges', 'layout', 'dismissed', 'dismissalNotes', 'comments', 'blocks', 'packs', 'layers', 'flows', 'level', 'checked', 'enabledRules', 'about', 'decisions', 'deployed', 'reviewBaseline'])

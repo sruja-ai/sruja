@@ -1835,3 +1835,21 @@ describe('the kept-diagrams view', () => {
     expect(Object.keys(keptSaved([]).systems)).toEqual(['sys'])
   })
 })
+
+describe('a diagram kept in the browser', () => {
+  it('reads an old evidence question key in its stable form when it is opened again', async () => {
+    const legacy = `core:core-unconfirmed-evidence:warn:instances was inferred by outline import with confidence 0.6, and nobody has confirmed it. A value no person decided cannot settle an invariant.:Check the value against its source and confirm it, or enter it yourself.`
+    const stable = `core:core-unconfirmed-evidence:warn:instances was inferred, and nobody has confirmed it. A value no person decided cannot settle an invariant.:Check the value against its source and confirm it, or enter it yourself.`
+    const answered = {
+      ...model([{ ...node('svc', 'service', { instances: 1 }), evidence: { instances: { origin: 'inferred' as const, tool: 'outline import' } } }]),
+      comments: [{ id: 'c1', target: legacy, author: 'Ada', at: '2026-12-18T00:00:00Z', text: 'Checked.' }],
+    }
+    // Kept as a browser keeps them, opened on another diagram: the one with the answer is reached by a move, not a restore.
+    saveSaved(savedWith([stored('d1', 'Answered', [], { savedAt: 1, model: answered }), stored('d2', 'Other', [], { savedAt: 2 })], { open: 'd2' }), storage)
+
+    await now().open('d1')
+
+    expect(useDiagram.getState().model.comments?.[0]?.target).toBe(stable)
+    expect(useDiagram.getState().findings.some((finding) => finding.ruleId === 'core-unconfirmed-evidence')).toBe(false)
+  })
+})

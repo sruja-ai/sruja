@@ -19,7 +19,9 @@ npm run cli -- mcp --allow examples
 `check` reviews each file and gates on it. `questions` reviews and always exits 0 when the
 review completed. `diff` reads two versions of a drawing and says what changed, by block and
 connection, with the questions the change settles and the ones it adds. It uses the same
-`diffDesigns` and `compareDesigns` as the app's comparison.
+`diffDesigns` and `compareDesigns` as the app's comparison. With `--gate` it also exits 1 when
+the change adds an invariant the earlier drawing did not have, which is what a pull request
+check wants: an invariant that was already there, or one the change settles, does not fail it.
 
 A file may be a diagram itself, or a save that holds exactly one diagram. A save with several is
 refused, since reviewing only the first would say a clean one is the whole file.
@@ -88,7 +90,10 @@ network requests. Its tools are:
 - `review_diff` — what changed between two files.
 - `review_preview` — review an in-memory proposal against the file it would replace, with a
   checked `baseRevision`. The file's packs and block definitions are merged into the proposal,
-  so dropping one cannot hide its questions. Nothing is written.
+  so dropping one cannot hide its questions. What the agent changed from the file is marked as
+  `generated` evidence (`tool: "agent proposal"`), and any evidence the proposal claims for
+  itself is dropped, so a proposal cannot pass for a person's decision. Values it left exactly
+  as the file has them keep the file's evidence. Nothing is written.
 
 Diagram text is returned labelled as untrusted data, never as instructions. The trust boundary
 is set out in [security/mcp.md](security/mcp.md): what the server may read, what it returns, and
@@ -104,7 +109,9 @@ the transport has read a line, so it bounds what is parsed, not what the transpo
 
 ## Not in this slice
 
-- The sharing and export defaults for evidence: a shared copy leaves it out unless it is asked for (#195's remaining browser work).
-- Cross-surface parity fixtures and per-invariant precision and recall (#197, #198).
-- Incremental evaluation (#196), concurrent-edit merging (#194) and the saved-review and
-  CI-comparison flows (#173, #177).
+- Per-invariant precision and recall from independently recorded labels (#197, #198): the
+  corpus is scored, but its labels are the agent's own, not an independent reviewer's.
+- Incremental evaluation (#196) and concurrent-edit merging (#194).
+- The saved-review baseline is kept in the file and compared in the app (#173); a CI job that
+  reads it for a pull request is not built. `sruja diff --gate` is the comparison a CI job can
+  run today.

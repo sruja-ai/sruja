@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { askedBy, edge, model, node } from '../../../testing/fixtures.ts'
+import type { EvidenceRecord } from '../../../model/types.ts'
 
 const rule = 'core-unconfirmed-evidence'
 
@@ -9,7 +10,15 @@ describe(rule, () => {
     expect(findings).toHaveLength(1)
     expect(findings[0]).toMatchObject({ kind: 'invariant', outcome: 'unverified', targetId: 'svc' })
     expect(findings[0]?.why).toContain('timeoutMs')
-    expect(findings[0]?.why).toContain('outline import')
+    // The tool is shown beside the value; the question key must not carry it into saved comments.
+    expect(findings[0]?.why).not.toContain('outline import')
+  })
+
+  it('asks the same question whatever tool made the guess, or how sure it was', () => {
+    const why = (evidence: EvidenceRecord) => askedBy(rule, model([{ ...node('svc', 'service'), evidence }]))[0]?.why
+    expect(why({ timeoutMs: { origin: 'inferred', tool: 'outline import', confidence: 0.6 } })).toBe(
+      why({ timeoutMs: { origin: 'inferred', actor: 'an agent' } }),
+    )
   })
 
   it('is quiet once a person confirms it, leaving the origin in place', () => {
@@ -29,7 +38,16 @@ describe(rule, () => {
     )
     expect(findings).toHaveLength(1)
     expect(findings[0]?.targetId).toBe('a->b')
-    expect(findings[0]?.why).toContain('confidence 0.4')
+    expect(findings[0]?.why).not.toContain('confidence')
+  })
+
+  it('still asks on a line that depends on something, where no traffic rule is asked', () => {
+    const findings = askedBy(
+      rule,
+      model([node('a', 'service'), node('b', 'database')], [{ ...edge('a', 'b', { interaction: 'depends' }), evidence: { depends: { origin: 'generated', tool: 'agent proposal' } } }]),
+    )
+    expect(findings).toHaveLength(1)
+    expect(findings[0]?.targetId).toBe('a->b')
   })
 
   it('asks once for each unconfirmed property', () => {
@@ -40,7 +58,7 @@ describe(rule, () => {
   it('names what it is asking about when the evidence is of the block itself', () => {
     const findings = askedBy(rule, model([{ ...node('svc', 'service'), evidence: { '': { origin: 'inferred', tool: 'outline import' } } }]))
     expect(findings).toHaveLength(1)
-    expect(findings[0]?.why).toMatch(/^The block or connection was inferred by outline import/)
+    expect(findings[0]?.why).toMatch(/^The block or connection was inferred, and nobody has confirmed it\./)
     expect(findings[0]?.why).not.toMatch(/^ was/)
   })
 })

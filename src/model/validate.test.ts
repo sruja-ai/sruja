@@ -133,6 +133,59 @@ describe('parseModel', () => {
     expect(result.ok && result.model.edges[0]?.evidence).toEqual(linkEvidence)
   })
 
+  it('reads an old evidence question key in its stable form, keeping the drawing’s own names', async () => {
+    // The actor holds a line break: schema-valid, and it must not survive in the key.
+    const legacy = `core:core-unconfirmed-evidence:warn:instances was inferred by Private\nTeam with confidence 0.6, and nobody has confirmed it. A value no person decided cannot settle an invariant.:Check the value against its source and confirm it, or enter it yourself.`
+    const stable = `core:core-unconfirmed-evidence:warn:instances was inferred, and nobody has confirmed it. A value no person decided cannot settle an invariant.:Check the value against its source and confirm it, or enter it yourself.`
+    const note = { [legacy]: 'Waiting on the owner.' }
+    const marked = {
+      ...diagram(),
+      nodes: [{ ...node('svc1', 'service'), evidence: { instances: { origin: 'inferred' as const, tool: 'outline import', confidence: 0.6 } } }],
+      edges: [],
+      comments: [{ id: 'c1', target: legacy, author: 'Ada', at: '2026-12-18T00:00:00Z', text: 'One look.' }],
+      dismissalNotes: note,
+      reviewBaseline: { at: '2026-12-18', by: 'Ada', snapshot: JSON.stringify({ nodes: [{ id: 'svc1', name: 'Orders by Ada' }], dismissalNotes: note }) },
+    }
+
+    const result = await parseModel(marked, [core])
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.model.comments?.[0]?.target).toBe(stable)
+    expect(Object.keys(result.model.dismissalNotes ?? {})).toEqual([stable])
+    const baseline = JSON.parse(result.model.reviewBaseline!.snapshot) as { nodes: { name: string }[]; dismissalNotes: Record<string, string> }
+    expect(baseline.nodes[0]?.name).toBe('Orders by Ada')
+    expect(Object.keys(baseline.dismissalNotes)).toEqual([stable])
+  })
+
+  it('keeps both reasons when two old evidence keys settle on one', async () => {
+    const legacy = (actor: string) => `core:core-unconfirmed-evidence:warn:instances was inferred by ${actor}, and nobody has confirmed it. A value no person decided cannot settle an invariant.:Check the value against its source and confirm it, or enter it yourself.`
+    const marked = {
+      ...diagram(),
+      nodes: [{ ...node('svc1', 'service'), evidence: { instances: { origin: 'inferred' as const } } }],
+      edges: [],
+      dismissalNotes: { [legacy('Ada')]: 'Owner is away.', [legacy('Ada again')]: 'Accepted for now.' },
+    }
+
+    const result = await parseModel(marked, [core])
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(Object.values(result.model.dismissalNotes ?? {})).toEqual(['Owner is away.\nAccepted for now.'])
+  })
+
+  it('refuses an evidence field that is present but empty', async () => {
+    const marked = {
+      ...diagram(),
+      nodes: [{ ...node('svc1', 'service'), evidence: { instances: { origin: 'inferred' as const, tool: '' } } }],
+    }
+
+    const result = await parseModel(marked, [core])
+
+    expect(result.ok).toBe(false)
+    expect(!result.ok && result.errors.join(' ')).toContain('tool')
+  })
+
   it('keeps that a block only stands for one drawn in full in another diagram', async () => {
     const result = await parseModel({ ...diagram(), nodes: [node('svc1', 'service'), { ...node('db1', 'database'), standIn: true }] }, [core])
 

@@ -8,6 +8,7 @@ import { blockingText, reviewText } from './report.ts'
 import { reviewData } from './reviewData.ts'
 import { reviewSource } from './review.ts'
 import type { Review } from './review.ts'
+import type { Finding } from '../../src/rules/types.ts'
 
 /** Where a command writes: the lines it says, and the lines it complains in. */
 export type Io = { out: (line: string) => void; err: (line: string) => void }
@@ -22,7 +23,8 @@ const HELP = `sruja · a headless review of a diagram
 Usage:
   sruja check [--json] <file...>     Review files and exit 1 when an invariant is violated
   sruja questions [--json] <file...> Review files and always exit 0 when the review completed
-  sruja diff [--json] <before> <after>  What changed between two versions of a drawing
+  sruja diff [--json] [--gate] <before> <after>  What changed between two versions of a drawing;
+                                    --gate exits 1 when the change adds an invariant
   sruja mcp --allow <dir> [--allow <dir>...]  Serve the review over stdio for an agent
   sruja --help                      This text
 
@@ -30,18 +32,20 @@ Exit codes for check: 0 no blocking finding, 1 an invariant is violated, 2 the c
 Input errors take precedence over rule evaluation.
 `
 
-type ParsedArgs = { json: boolean; files: string[] }
+type ParsedArgs = { json: boolean; gate: boolean; files: string[] }
 
-/** Reads the options a command takes, refusing ones it does not know. */
-function parseArgs(args: readonly string[], command: string): ParsedArgs {
+/** Reads the options a command takes, refusing ones it does not know. `gate` is only taken where it means something. */
+function parseArgs(args: readonly string[], command: string, options: { gate?: boolean } = {}): ParsedArgs {
   let json = false
+  let gate = false
   const files: string[] = []
   for (const arg of args) {
     if (arg === '--json') json = true
+    else if (arg === '--gate' && options.gate) gate = true
     else if (arg.startsWith('-')) throw new InputError(`${command}: unknown option "${arg}"`)
     else files.push(arg)
   }
-  return { json, files }
+  return { json, gate, files }
 }
 
 /** Runs one command and returns the exit code. */
@@ -98,13 +102,21 @@ async function questions(args: readonly string[], io: Io): Promise<number> {
   return 0
 }
 
+/** An invariant as the gate names it: the rule, what it is about, how it came out, and which property it is about when it is about one. */
+const invariantKey = (finding: Finding): string =>
+  `${finding.ruleId}@${finding.targetId}:${finding.outcome ?? 'violated'}${finding.propertyKey === undefined ? '' : `:${finding.propertyKey}`}`
+
 async function diff(args: readonly string[], io: Io): Promise<number> {
-  const { json, files } = parseArgs(args, 'diff')
+  const { json, gate, files } = parseArgs(args, 'diff', { gate: true })
   if (files.length !== 2) throw new InputError('diff: name exactly two diagram files, before and after')
   const [beforePath, afterPath] = files as [string, string]
   const [before, after] = await reviewsOf([beforePath, afterPath]) as [Review, Review]
 
   const diff = diffData(before, after)
+  // The gate reads only what the change made worse: an invariant the later drawing has and the
+  // earlier one did not. One that was already there, or one the change settles, does not fail it.
+  const had = new Set(before.blocking.map(invariantKey))
+  const added = [...new Set(after.blocking.map(invariantKey))].filter((key) => !had.has(key)).sort()
 
   if (json) {
     io.out(
@@ -113,18 +125,22 @@ async function diff(args: readonly string[], io: Io): Promise<number> {
           before: { file: before.file.path, revision: before.file.revision },
           after: { file: after.file.path, revision: after.file.revision },
           ...diff,
+          ...(gate ? { addedInvariants: added } : {}),
         },
         null,
         2,
       ),
     )
-    return 0
+  } else {
+    io.out(`${before.file.path} → ${after.file.path}`)
+    if (diff.lines.length === 0) io.out('  nothing changed')
+    for (const line of diff.lines) io.out(`  ${line}`)
+    if (gate) {
+      if (added.length === 0) io.out('  no invariant was added')
+      for (const key of added) io.out(`  new invariant: ${key}`)
+    }
   }
-
-  io.out(`${before.file.path} → ${after.file.path}`)
-  if (diff.lines.length === 0) io.out('  nothing changed')
-  for (const line of diff.lines) io.out(`  ${line}`)
-  return 0
+  return gate && added.length > 0 ? 1 : 0
 }
 
 /**

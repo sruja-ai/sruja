@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { confirmEvidence } from '../../src/model/evidence.ts'
+import { systemFromOutline } from '../../src/model/fromOutline.ts'
 import { parseModel } from '../../src/model/validate.ts'
+import { core } from '../../src/packs/core/manifest.ts'
 import { packRegistry, packsOfModel } from '../../src/packs/appRegistry.ts'
 import { packRefsOf } from '../../src/packs/registry.ts'
 import { mergeFindings, questionKey, runRules } from '../../src/rules/engine.ts'
@@ -133,6 +136,57 @@ describe('the same review on every surface', () => {
     // Pinned per fixture: what the drawing says about its rules and its put-aside questions.
     expect(cli.rules).toEqual(Array.isArray(diagram.enabledRules) ? diagram.enabledRules : [])
     expect(cli.dismissed).toEqual(Array.isArray(diagram.dismissed) ? diagram.dismissed : [])
+  })
+
+  describe('a drawing the browser wrote evidence into', () => {
+    let dir: string
+    let before: Record<string, unknown>
+    let after: Record<string, unknown>
+    let beforePath: string
+    let afterPath: string
+
+    beforeAll(async () => {
+      // The browser's own outline import records each guessed kind as inferred; one is then confirmed,
+      // as the inspector's Confirm does. What the three surfaces ask of it must agree, before and after.
+      const built = systemFromOutline(['Load balancer', '  Orders API', '    Orders DB', '    Kafka'].join('\n'), [core], ['', '', '', 'queue'])
+      if (!built.ok) throw new Error(built.trouble)
+      before = JSON.parse(JSON.stringify(built.model)) as Record<string, unknown>
+      after = JSON.parse(JSON.stringify(confirmEvidence(built.model, 'svc1', '', 'Ada', '2026-12-18T00:00:00Z'))) as Record<string, unknown>
+      dir = await mkdtemp(join(tmpdir(), 'sruja-parity-evidence-'))
+      beforePath = join(dir, 'outline-evidence-before.json')
+      afterPath = join(dir, 'outline-evidence-after.json')
+      await writeFile(beforePath, JSON.stringify(before))
+      await writeFile(afterPath, JSON.stringify(after))
+    })
+
+    afterAll(async () => {
+      await rm(dir, { recursive: true, force: true })
+    })
+
+    const agrees = async (fixture: Record<string, unknown>, path: string) => {
+      const granted: McpContext = { roots: await allowedRoots([ROOT, dir]), registry: nodeRegistry() }
+      const browser = await browserSurface(fixture)
+      expectAgreement(browser, await cliSurface(path, JSON.stringify(fixture), fixture), await mcpSurface(granted, path))
+      return pairsOf(browser.visible)
+    }
+
+    it('agrees before a guess is confirmed, and asks about every guess', async () => {
+      const visible = await agrees(before, beforePath)
+
+      expect(visible).toContain('core-unconfirmed-evidence@lb1')
+      expect(visible).toContain('core-unconfirmed-evidence@svc1')
+      expect(visible).toContain('core-unconfirmed-evidence@db1')
+      // A kind the person chose in the sheet is not a guess at all.
+      expect(visible).not.toContain('core-unconfirmed-evidence@queue1')
+    })
+
+    it('agrees after one is confirmed, and asks about it no more', async () => {
+      const visible = await agrees(after, afterPath)
+
+      expect(visible).not.toContain('core-unconfirmed-evidence@svc1')
+      expect(visible).toContain('core-unconfirmed-evidence@lb1')
+      expect(visible).toContain('core-unconfirmed-evidence@db1')
+    })
   })
 
   describe('with dismissals and an answered question', () => {

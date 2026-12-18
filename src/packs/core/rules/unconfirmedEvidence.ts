@@ -2,13 +2,16 @@ import { needsConfirmation } from '../../../model/evidence.ts'
 import type { Evidence } from '../../../model/types.ts'
 import type { Rule } from '../../../rules/types.ts'
 
+/**
+ * The words of the question, the same whatever tool made the guess or how sure it was. Those are
+ * shown beside the value; a key that copied them would carry them into every saved comment and
+ * dismissal. The origin stays, so a shared copy that keeps only the origin asks the same question.
+ */
 function whyOf(key: string, evidence: Evidence): string {
   const made = evidence.origin === 'generated' ? 'generated' : 'inferred'
-  const by = evidence.tool ?? evidence.actor
-  const sure = evidence.confidence === undefined ? '' : ` with confidence ${evidence.confidence}`
   // The '' key is the block or connection itself, not one of its properties, so it has no name to quote.
   const what = key === '' ? 'The block or connection' : key
-  return `${what} was ${made}${by === undefined ? '' : ` by ${by}`}${sure}, and nobody has confirmed it. A value no person decided cannot settle an invariant.`
+  return `${what} was ${made}, and nobody has confirmed it. A value no person decided cannot settle an invariant.`
 }
 
 /**
@@ -20,6 +23,9 @@ export const unconfirmedEvidence: Rule = {
   id: 'core-unconfirmed-evidence',
   severity: 'warn',
   kind: 'invariant',
+  // Provenance is asked about everywhere: a line that depends on something has no traffic to decide,
+  // but a value nobody confirmed on it is still a guess, and must not go quiet by being a dependency.
+  inside: true,
   question: 'Has a person checked this value?',
   why: 'A value that was inferred or generated is a guess until someone confirms it. A review that takes it as decided can pass on something nobody chose.',
   suggestion: 'Check the value against its source and confirm it, or enter it yourself.',
@@ -27,7 +33,8 @@ export const unconfirmedEvidence: Rule = {
     [...nodes, ...edges].flatMap((target) =>
       Object.entries(target.evidence ?? {}).flatMap(([key, evidence]) => {
         if (!needsConfirmation(evidence)) return []
-        return raise([target], { outcome: 'unverified', why: whyOf(key, evidence) })
+        // The property is part of what the finding is, so two guesses on one target are two.
+        return raise([target], { outcome: 'unverified', why: whyOf(key, evidence), propertyKey: key })
       }),
     ),
 }
