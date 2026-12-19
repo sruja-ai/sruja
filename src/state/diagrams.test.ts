@@ -769,6 +769,27 @@ describe('cascading deletion', () => {
     expect(useUi.getState().toasts.map((toast) => toast.message)).toContain('Delete the system instead — its overview is never removed on its own.')
   })
 
+  it('takes a block\u2019s named views with it, leaving no hang behind on a block that is gone', async () => {
+    const system = systemRecord('s1', 'Payments', 'r')
+    const r = stored('r', 'Payments overview', [{ ...node('api', 'service'), opens: 'c1', views: [{ label: 'Deployment', diagram: 'v1' }] }, node('db', 'database')], { systemId: 's1' })
+    const c1 = stored('c1', 'Payment API, inside', [node('auth', 'service')], { systemId: 's1', parent: { diagramId: 'r', blockId: 'api' } })
+    const v1 = stored('v1', 'Payment API, deployed', [node('node1', 'service')], { systemId: 's1', parent: { diagramId: 'r', blockId: 'api' } })
+    saveSaved(savedWith([r, c1, v1], { systems: { s1: system }, open: 'r' }), storage)
+    useDiagrams.setState(createDiagramsState(), true)
+    now().adopt({ id: 'r', name: 'Payments overview', viewport: null, listing: summariesOf(savedNow()) })
+    await useDiagram.getState().open(savedNow().diagrams.find((diagram) => diagram.id === 'r')!.model)
+
+    await now().removeBlocksCascade(['api'], [])
+
+    const kept = savedNow()
+    expect(kept.diagrams.map((diagram) => diagram.id)).toEqual(['r'])
+    // Nothing hangs from the block that is gone: the tree stands.
+    expect(treeProblems(kept)).toEqual([])
+
+    await stepBackAny()
+    expect([...savedNow().diagrams.map((diagram) => diagram.id)].sort()).toEqual(['c1', 'r', 'v1'])
+  })
+
   it('takes the blocks and their insides as one step, with no step of the drawing itself', async () => {
     const { c1, c3 } = await tree()
     const pastBefore = useDiagram.getState().history.past.length

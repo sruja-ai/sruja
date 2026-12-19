@@ -159,9 +159,19 @@ export function childrenOf(diagramId: string, diagrams: readonly StoredDiagram[]
     })
 }
 
-/** The diagram a block is the inside of, when there is one. */
+/** Every diagram hanging from a block: its inside, and any named views beside it (roadmap #199). */
+export function childrenOfBlock(diagramId: string, blockId: string, diagrams: readonly StoredDiagram[]): StoredDiagram[] {
+  return diagrams.filter((diagram) => diagram.parent?.diagramId === diagramId && diagram.parent.blockId === blockId)
+}
+
+/** The diagram a block is the inside of, when there is one. Views may hang beside it (roadmap #199):
+    the one the block's opens names is the inside, and where opens says nothing, the order the file
+    gave stands. */
 export function childOfBlock(diagramId: string, blockId: string, diagrams: readonly StoredDiagram[]): StoredDiagram | undefined {
-  return diagrams.find((diagram) => diagram.parent?.diagramId === diagramId && diagram.parent.blockId === blockId)
+  const hanging = childrenOfBlock(diagramId, blockId, diagrams)
+  if (hanging.length <= 1) return hanging[0]
+  const opens = diagrams.find((diagram) => diagram.id === diagramId)?.model.nodes.find((node) => node.id === blockId)?.opens
+  return opens === undefined ? hanging[0] : (hanging.find((diagram) => diagram.id === opens) ?? hanging[0])
 }
 
 /** The way from the root to a diagram, root first. A diagram that is not kept has no way. */
