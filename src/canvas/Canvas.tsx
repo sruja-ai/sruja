@@ -1,17 +1,14 @@
 import { Background, BackgroundVariant, Controls, MiniMap, ReactFlow, useNodesInitialized, useReactFlow } from '@xyflow/react'
 import type { Viewport } from '@xyflow/react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import '@xyflow/react/style.css'
 import './nodes.css'
 import './tools.css'
 import './present.css'
-import { startersOf } from '../packs/resolve.ts'
-import { bundledExamples } from '../state/examples.ts'
-import { BUNDLED_SAMPLES, type Sample } from '../state/examples.ts'
+import { EmptyCanvas } from './EmptyCanvas.tsx'
 import { useDiagrams } from '../state/diagrams.ts'
 import { cameraTime, stepPresentation } from '../state/playback.ts'
-import { centreOfView, followFromOpening, keepWhole, openSample, putViewBack, showBlock, showMoved, START_VIEW, ZOOM_LIMITS } from './focus.ts'
-import { dropIn } from '../state/starters.ts'
+import { followFromOpening, keepWhole, putViewBack, showBlock, showMoved, START_VIEW, ZOOM_LIMITS } from './focus.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { FloatingConnectionLine } from './edges/FloatingConnectionLine.tsx'
@@ -245,7 +242,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           <Background variant={BackgroundVariant.Dots} gap={24} size={1.25} color="var(--grid-dot)" />
           {/* The controls and the small map are for drawing. A presentation shows the diagram and nothing else.
               The small map is off until it is switched on under More: it takes the corner a diagram often reaches. */}
-          {!presenting && <Controls position="bottom-left" showInteractive={false} fitViewOptions={fitButtonOptions} onFitView={followWhole} onZoomIn={leaveWhole} onZoomOut={leaveWhole} />}
+          {!presenting && model.nodes.length > 0 && <Controls position="bottom-left" showInteractive={false} fitViewOptions={fitButtonOptions} onFitView={followWhole} onZoomIn={leaveWhole} onZoomOut={leaveWhole} />}
           {!presenting && miniMapShown && model.nodes.length > 0 && (
             <MiniMap
               position="bottom-right"
@@ -283,95 +280,6 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       {presenting ? null : <ToolHint />}
       {/* The way into a talk is on the canvas, but not while an audience is watching or a scenario is being recorded. */}
       {!presenting && !recording && <PlayButton />}
-    </div>
-  )
-}
-
-/**
- * What the canvas says while there is nothing drawn on it: how to start, the example, and what each pack offers to
- * start from. While the blocks panel is put away it says how to get a block all the same, and offers to show it.
- */
-export function EmptyCanvas() {
-  const packs = useDiagram((state) => state.packs)
-  const paletteOpen = useUi((state) => state.paletteOpen)
-  const flow = useReactFlow()
-  const starters = useMemo(() => startersOf(packs), [packs])
-  // Every example there is, so a sample diagram of a pack is one click away too.
-  const [samples, setSamples] = useState<Sample[] | null>(null)
-  useEffect(() => {
-    void bundledExamples().then(setSamples)
-  }, [])
-  return (
-    <div className="canvas-empty">
-      <div className="canvas-empty__art" aria-hidden="true">
-        <span className="canvas-empty__block" />
-        <span className="canvas-empty__link" />
-        <span className="canvas-empty__block canvas-empty__block--far" />
-      </div>
-      <h2 className="canvas-empty__title">Start with one block</h2>
-      <p className="canvas-empty__text">
-        {paletteOpen
-          ? 'Drag a block from the left.'
-          : // In a window too narrow for both panels, the blocks panel starts put away.
-            'Type anywhere on the canvas to find one, or show the blocks panel to drag a block from it.'}{' '}
-        To join two blocks, drag from the dot on a block's edge and drop on the other.
-      </p>
-      <button
-        type="button"
-        className="button button--primary"
-        disabled={!samples}
-        onClick={() => {
-          const first = samples?.[0]
-          if (first) openSample(first, flow)
-        }}
-      >
-        Load an example
-      </button>
-      <button type="button" className="button" onClick={() => useUi.getState().setDescribing(true)}>
-        Describe your system
-      </button>
-      {/* A fresh architecture starts here too: its system and its empty overview, beside whatever is kept. */}
-      <button type="button" className="button" onClick={() => void useDiagrams.getState().create()}>
-        New system
-      </button>
-      {!paletteOpen && (
-        <div className="canvas-empty__starters">
-          <span className="canvas-empty__text">Or show the blocks panel:</span>
-          <button type="button" className="button" onClick={() => useUi.getState().togglePalette()}>
-            Show the blocks panel
-          </button>
-        </div>
-      )}
-      {/* The row is drawn from the first paint, waiting for the packs: arriving only when they had
-        loaded, it would push the buttons above it while a click was on its way to one. */}
-      <div className="canvas-empty__starters">
-        <span className="canvas-empty__text">Or open a sample diagram:</span>
-        {BUNDLED_SAMPLES.map((sample) => (
-          <button
-            key={`${sample.packId}:${sample.id}`}
-            type="button"
-            className="button"
-            title={sample.description}
-            disabled={!samples}
-            onClick={() => {
-              const found = samples?.find((one) => one.packId === sample.packId && one.id === sample.id)
-              if (found) openSample(found, flow)
-            }}
-          >
-            {sample.name}
-          </button>
-        ))}
-      </div>
-      {starters.length > 0 && (
-        <div className="canvas-empty__starters">
-          <span className="canvas-empty__text">Or start from a piece:</span>
-          {starters.map((starter) => (
-            <button key={`${starter.packId}:${starter.id}`} type="button" className="button" onClick={() => dropIn(starter, centreOfView(flow))}>
-              {starter.name}
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   )
 }

@@ -26,6 +26,7 @@ import { promisify } from 'node:util'
 import { chromium, firefox, webkit } from 'playwright'
 import { checkConnections } from './smoke-connections.mjs'
 import { checkOutline } from './smoke-outline.mjs'
+import { checkEmptyCanvas } from './smoke-empty-canvas.mjs'
 import {
   CHILD_FIRST_ID,
   PARENT_ID,
@@ -90,7 +91,7 @@ async function arrived(page, url) {
   await page.locator('.topbar').waitFor()
   // An example may be on its way in from a link, so the canvas is given a moment before one is asked for.
   await page.locator('.react-flow__node, .canvas-empty').first().waitFor()
-  if ((await page.locator('.react-flow__node').count()) === 0) await page.getByRole('button', { name: 'Load an example' }).click()
+  if ((await page.locator('.react-flow__node').count()) === 0) await page.getByRole('button', { name: 'Try a review' }).click()
   await page.locator('.react-flow__node').nth(6).waitFor()
   return wrong
 }
@@ -367,6 +368,7 @@ if (PERF) {
       await checkConnections(browser, url)
       await checkOutline(browser, url)
     }
+    await checkEmptyCanvas(browser, url)
 
     // A phone: 375 wide, touched. The example is opened by a link where the app has links to examples, as a first visit does.
     // Firefox's engine has no mobile emulation for the page to say itself a phone (`isMobile`): the touch is asked for

@@ -118,6 +118,7 @@ function otherWidths(css: string, sheet: string): string[] {
     const rule = (condition ?? '').trim()
     const asked = /\(width < (\d+)px\)/.exec(rule)
     if (rule === '(prefers-reduced-motion: reduce)' || rule === '(pointer: coarse)') continue
+    if (kind === 'container' && rule === '(height < 300px)') continue
     if (asked && WIDTHS.includes(asked[1]!) && (kind === 'media') === (asked[1] !== '560')) continue
     found.push(`${sheet}: @${kind} ${rule}`)
   }

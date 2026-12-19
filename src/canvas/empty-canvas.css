@@ -1,0 +1,143 @@
+.canvas-empty {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--space-4) var(--space-16);
+  container-type: size;
+  pointer-events: none;
+  text-align: center;
+}
+
+.canvas-empty__content {
+  width: min(100%, 380px);
+  margin: auto;
+  padding: var(--space-6);
+  overflow-y: auto;
+  pointer-events: auto;
+}
+
+.canvas-empty__art {
+  position: relative;
+  width: 232px;
+  height: 64px;
+  margin: 0 auto var(--space-16);
+  animation: canvas-empty-float 5s ease-in-out infinite;
+}
+
+.canvas-empty__block {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 96px;
+  height: 56px;
+  border-radius: var(--radius-m);
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-m);
+}
+
+.canvas-empty__block--far {
+  left: auto;
+  right: 0;
+  width: 96px;
+}
+
+.canvas-empty__link {
+  position: absolute;
+  top: 27px;
+  left: 94px;
+  width: 44px;
+  height: 2px;
+  background: var(--link);
+}
+
+.canvas-empty__link::after {
+  content: '';
+  position: absolute;
+  top: -3px;
+  left: -6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  background: var(--panel);
+  box-sizing: border-box;
+}
+
+.canvas-empty__title {
+  margin: 0;
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.01em;
+}
+
+.canvas-empty__text {
+  margin: var(--space-8) 0 var(--space-20);
+  font-size: var(--text-l);
+  line-height: var(--leading-body);
+  color: var(--ink-700);
+}
+
+.canvas-empty__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-8);
+}
+
+.canvas-empty__more {
+  margin-top: var(--space-12);
+}
+
+.canvas-empty__more summary {
+  cursor: pointer;
+  color: var(--ink-700);
+  font-size: var(--text-m);
+  min-height: var(--control-l);
+  align-content: center;
+}
+
+.canvas-empty__options {
+  display: grid;
+  gap: var(--space-8);
+  margin: var(--space-8) auto 0;
+  max-width: 280px;
+}
+
+.canvas-empty__options h3 {
+  font-size: var(--text-m);
+  margin: var(--space-8) 0 0;
+}
+
+@keyframes canvas-empty-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+/* Nothing moves when the reader has asked for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  .canvas-empty__art {
+    animation: none;
+  }
+}
+
+/* In landscape the toolbar may leave only enough height for the actions. */
+@container (height < 300px) {
+  .canvas-empty__art,
+  .canvas-empty__title,
+  .canvas-empty__text {
+    display: none;
+  }
+
+  .canvas-empty__more {
+    margin-top: var(--space-4);
+  }
+}

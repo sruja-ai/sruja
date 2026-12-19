@@ -2,119 +2,6 @@
 
 /* ---------- Overlays on the canvas ---------- */
 
-.canvas-empty {
-  position: absolute;
-  inset: 0;
-  z-index: 4;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-6);
-  padding: var(--space-24);
-  text-align: center;
-  pointer-events: none;
-}
-
-.canvas-empty > * {
-  pointer-events: auto;
-}
-
-.canvas-empty__art {
-  position: relative;
-  width: 232px;
-  height: 64px;
-  margin-bottom: 16px;
-  animation: canvas-empty-float 5s ease-in-out infinite;
-}
-
-.canvas-empty__block {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 96px;
-  height: 56px;
-  border-radius: var(--radius-m);
-  background: var(--panel);
-  border: 1px solid var(--line-strong);
-  box-shadow: var(--shadow-m);
-}
-
-.canvas-empty__block--far {
-  left: auto;
-  right: 0;
-  width: 96px;
-}
-
-.canvas-empty__link {
-  position: absolute;
-  top: 27px;
-  left: 94px;
-  width: 44px;
-  height: 2px;
-  background: var(--link);
-}
-
-.canvas-empty__link::after {
-  content: '';
-  position: absolute;
-  top: -3px;
-  left: -6px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  border: 2px solid var(--accent);
-  background: var(--panel);
-  box-sizing: border-box;
-}
-
-.canvas-empty__title {
-  margin: 0;
-  font-size: var(--text-2xl);
-  font-weight: var(--weight-semibold);
-  letter-spacing: -0.01em;
-}
-
-.canvas-empty__text {
-  margin: 0 0 var(--space-14);
-  max-width: 380px;
-  font-size: var(--text-l);
-  color: var(--ink-500);
-}
-
-/* The pieces a pack offers to start from, under the button that loads the example. */
-.canvas-empty__starters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-8);
-  max-width: 460px;
-}
-
-.canvas-empty__starters .canvas-empty__text {
-  margin: 0;
-}
-
-@keyframes canvas-empty-float {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-4px);
-  }
-}
-
-/* Nothing moves when the reader has asked for less motion. */
-@media (prefers-reduced-motion: reduce) {
-  .canvas-empty__art {
-    animation: none;
-  }
-}
-
-/* ---------- Quick add: the search box for adding a block ---------- */
-
 .quick-add {
   position: fixed;
   z-index: var(--z-quick-add);
@@ -158,7 +45,7 @@
   list-style: none;
   margin: var(--space-6) 0 0;
   padding: 0;
-  max-height: 240px;
+  max-height: min(240px, 55dvh);
   overflow-y: auto;
 }
 
@@ -167,7 +54,7 @@
   align-items: center;
   gap: var(--space-10);
   width: 100%;
-  height: var(--space-40);
+  height: max(var(--space-40), var(--control-l));
   padding: 0 var(--space-8);
   border: 0;
   border-radius: var(--radius-s);
