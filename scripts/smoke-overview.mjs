@@ -77,6 +77,9 @@ const modelBytes = (page, { measured = true } = {}) =>
 /** Waits until the autosave has written, so a model read means what is on screen. */
 const settled = (page) => page.waitForTimeout(1200)
 
+/** Where the view of the drawing stands, as the canvas writes it, so a before and an after are compared. */
+const viewportOf = (page) => page.evaluate(() => document.querySelector('.react-flow__viewport')?.style.transform ?? null)
+
 // Hit the actual midpoint of each path, including any other lines drawn on top of it.
 async function checkPaymentJoins(overview, press) {
   const details = overview.locator('.overview-map__details')
@@ -158,6 +161,8 @@ try {
     const card = overview.getByRole('button', { name: /A tap to a confirmation email/ }).first()
     assert((await card.count()) > 0, 'a journey card is on the first screen, no fold in the way')
     await card.waitFor()
+    // The card tells the journey to its end: its outcome is read whole, not cut off with an ellipsis.
+    assert(await card.locator('.overview__card-arc').evaluate((el) => el.scrollHeight <= el.clientHeight + 1), 'the ending of the journey is read whole on its card')
     // Actual visibility, not presence: at 1440 by 768 — the reviewer's window — the purpose, the
     // tabs, the map and the first journey card stand inside the window, and the words on the map
     // are at least twelve pixels.
@@ -195,6 +200,27 @@ try {
     await settled(page)
     const afterDismiss = await modelBytes(page)
     assert.equal(afterDismiss, before, 'opening and leaving the page writes nothing to the model')
+
+    // Escape puts the page away the same way, and leaves what was picked: the block picked before the page is picked after it.
+    await page.getByRole('button', { name: 'Overview', exact: true }).click()
+    await overview.waitFor()
+    await page.keyboard.press('Escape')
+    await overview.waitFor({ state: 'detached' })
+    assert((await page.getByText('1 selected').count()) > 0, 'the block picked before the page stays selected after Escape puts it away')
+
+    // A turn of the wheel that had not settled when the page opened is kept all the same: the view is where the wheel left it.
+    await page.locator('#topbar-overview').focus()
+    const viewBefore = await viewportOf(page)
+    await page.mouse.move(700, 450)
+    await page.mouse.wheel(0, 240)
+    const viewAfterTheWheel = await viewportOf(page)
+    assert(viewAfterTheWheel !== viewBefore, 'the wheel moved the view')
+    await page.keyboard.press('Enter')
+    await overview.waitFor()
+    await overview.getByRole('button', { name: 'Edit diagram' }).click()
+    await overview.waitFor({ state: 'detached' })
+    await page.locator('.react-flow__node').first().waitFor()
+    assert.equal(await viewportOf(page), viewAfterTheWheel, 'the view is where the wheel left it, though the page opened before the move had settled')
 
     // Walking down: L1 → L2 → L3 → the block, from the page, with Back following behind.
     const walk = async () => {
@@ -245,6 +271,24 @@ try {
     const chosen = flowTab.getByRole('button', { name: /A tap to a confirmation email 16 steps/ })
     await chosen.waitFor()
     assert.equal(await chosen.getAttribute('aria-pressed'), 'true', 'the journey is the scenario chosen in the Flows tab, all 16 beats of it')
+
+    // The operational reader's way in (#208): beside each place a question asks about stands who owns it, and the place
+    // opens its own diagram picked out, with the review standing at its question.
+    await page.getByRole('button', { name: 'Overview', exact: true }).click()
+    await overview.waitFor()
+    await overview.getByRole('tab', { name: 'Review' }).click()
+    const firstQuestion = overview.locator('.overview__question').first()
+    const asked = (await firstQuestion.locator('.overview__question-ask').innerText()).trim()
+    assert((await overview.locator('.overview__question-targets .overview__participant-how').count()) > 0, 'beside each place a question asks about stands who owns it, or that nobody does')
+    const place = (await firstQuestion.locator('.overview__question-targets button').first().innerText()).trim()
+    await firstQuestion.locator('.overview__question-targets button').first().click()
+    await overview.waitFor({ state: 'detached' })
+    await page.locator('.react-flow__node').first().waitFor()
+    await page.waitForTimeout(300)
+    const picked = await page.locator('.react-flow__node.selected').evaluateAll((nodes) => nodes.map((node) => (node.textContent ?? '').trim()))
+    const connectionPicked = await page.locator('.react-flow__edge.selected').count()
+    assert(picked.some((one) => one.startsWith(place)) || (place.includes('→') && connectionPicked > 0), `the very place the question asks about is picked: ${place}`)
+    assert((await page.locator('[role="tabpanel"]').getByText(asked, { exact: false }).count()) > 0, 'the review stands open at its question')
 
     await context.close()
     said.push(`${LABEL}, 1440 by 900: from a block three levels down, the page opens on purpose, context and journey cards, walks L1→L2→L3→block with Back behind it, keeps the model byte for byte, and opens the 16-step journey into the Flows tab.`)
@@ -359,6 +403,82 @@ try {
     await overview.waitFor({ state: 'detached' })
     await context.close()
     said.push(`${LABEL}, 375 by 812: the page holds the width of a phone, and the context map keeps its words readable by scrolling instead of shrinking.`)
+  }
+
+  // — — — The dense system at the width of a phone, where the page starts view-friendly — — —
+  {
+    const context = await browser.newContext({ viewport: { width: 375, height: 812 }, hasTouch: true })
+    const page = await context.newPage()
+    const wrong = []
+    page.on('pageerror', (error) => wrong.push(error.message))
+    await page.goto(`${url}?example=hospital-appointments`, { waitUntil: 'load' })
+    await page.locator('.topbar').waitFor()
+    await page.locator('.react-flow__node').first().waitFor()
+    await settled(page)
+    await page.getByRole('button', { name: 'System overview', exact: true }).click()
+    const overview = page.locator('.ovpage')
+    await overview.waitFor()
+    assert((await overview.getByText('derived from the diagrams, no level 1 drawn').count()) > 0, 'a system with no level 1 says so at the width of a phone too')
+    // The page starts view-friendly on a phone. Nothing asks to be written, and the way off the page is named for what
+    // it does: the page's button only returns to the drawing, so it does not carry the name the bar gives the one
+    // button that does start editing.
+    assert.equal(await page.getByRole('button', { name: /Improve this|Write what it is for/ }).count(), 0, 'nothing asks to be written where nothing can be edited')
+    assert.equal(await overview.getByRole('button', { name: 'Edit diagram' }).count(), 0, 'the page does not offer to edit where nothing can be edited')
+    assert.equal(await overview.getByRole('button', { name: 'Back to the diagram' }).count(), 1, 'the way off the page says what it does')
+    const clipping = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    assert(clipping <= 1, `the page holds the width of the phone (over by ${clipping}px)`)
+    // Every participant can be asked for by name, whatever part of the drawing the sheet shows at a time.
+    const unfold = overview.getByRole('button', { name: /Show every participant/ })
+    if ((await unfold.count()) > 0) await unfold.click()
+    const offered = await overview
+      .getByRole('combobox', { name: 'Show connections for a participant' })
+      .locator('option')
+      .evaluateAll((options) => options.map((option) => (option.textContent ?? '').trim()).filter((name) => name !== 'All participants'))
+    const drawn = await overview.locator('.overview-map__name').evaluateAll((names) => names.map((one) => (one.textContent ?? '').trim()))
+    assert.deepEqual(offered.toSorted(), drawn.toSorted(), 'every participant the drawing holds can be asked for by name')
+    for (const tab of ['Journeys', 'Diagrams', 'Ownership', 'Review']) {
+      await overview.locator('[role="tab"]', { hasText: tab }).click()
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+      assert(over <= 1, `the ${tab} tab holds the width of the phone (over by ${over}px)`)
+    }
+    // Who owns a place stands with the place, on the Review tab that is on show. The words of an owner never drop onto
+    // a line of their own while the two together would go on one, where they run into the next place and read as its.
+    // The lines are counted over the writing itself: the box of a place holds a button taller than a line.
+    const parted = await overview.locator('.overview__question-target').evaluateAll((ones) =>
+      ones
+        .filter((one) => one.querySelector('.overview__participant-how') !== null)
+        .map((one) => {
+          // The writing alone, text node by text node: the box of the button among them is taller than a line.
+          const writing = document.createRange()
+          const texts = document.createTreeWalker(one, NodeFilter.SHOW_TEXT)
+          let lines = 0
+          let last = -Infinity
+          while (texts.nextNode()) {
+            writing.selectNodeContents(texts.currentNode)
+            for (const rect of writing.getClientRects()) {
+              if (rect.width <= 1) continue
+              if (rect.top - last > 8) lines += 1
+              last = rect.top
+            }
+          }
+          return {
+            words: (one.textContent ?? '').replace(/\s+/g, ' ').trim(),
+            width: Math.round(one.getBoundingClientRect().width),
+            room: (one.closest('.overview__question-body') ?? one.parentElement).clientWidth,
+            lines,
+          }
+        })
+        .filter((one) => one.lines > 1 && one.width < one.room - 1)
+        .map((one) => `${one.words} (${one.width} of ${one.room}px, ${one.lines} lines)`),
+    )
+    assert.deepEqual(parted, [], `a place and who owns it stand on one line wherever the two together fit: ${parted.join('; ')}`)
+    // Escape returns the focus to what opened the page, at the width of a phone too.
+    await page.keyboard.press('Escape')
+    await overview.waitFor({ state: 'detached' })
+    assert.equal(await page.evaluate(() => document.activeElement?.id ?? ''), 'topbar-overview', 'the focus returns to what opened the page')
+    assert(wrong.length === 0, `the page stayed sound: ${wrong.join(' | ')}`)
+    await context.close()
+    said.push(`${LABEL}, 375 by 812: the dense system holds the width of a phone, starts view-friendly with its way back named for what it does, offers every participant by name, and keeps each place of the Review tab on a line with who owns it.`)
   }
 
   // — — — Many detours, one channel: every join keeps points the reader can really tap — — —

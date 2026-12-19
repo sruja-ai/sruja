@@ -39,6 +39,7 @@ import { useCanvasDragHandlers } from './useCanvasDragHandlers.ts'
 import { useLinkDragHandlers } from './useLinkDragHandlers.ts'
 import { useDrawnDiagram } from './useDrawnDiagram.ts'
 import { useFitOptions } from './useFitOptions.ts'
+import { useKeptView } from './useKeptView.ts'
 import { usePresentationCamera } from './usePresentationCamera.ts'
 import { useSelectionPrune } from './useSelectionPrune.ts'
 import { LinkWords } from './edges/linkWords.ts'
@@ -151,8 +152,16 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
     surface.current?.style.setProperty('--zoom', flow.getZoom().toFixed(4))
   }, [flow])
 
+  const { moving, onMoveStart: moveBegan, onMoveEnd } = useKeptView(flow, leaveWhole, onViewportChange)
+
   /** The zoom of the view, told to the canvas, without the canvas being drawn again for it. */
-  const onZoom = useCallback((next: Viewport) => surface.current?.style.setProperty('--zoom', next.zoom.toFixed(4)), [])
+  const onZoom = useCallback(
+    (next: Viewport) => {
+      moving(next)
+      surface.current?.style.setProperty('--zoom', next.zoom.toFixed(4))
+    },
+    [moving],
+  )
 
   // When a talk ends the diagram's view is put back: whole, where it went on showing the whole diagram, and as it was left where it had
   // been moved by hand. The talk kept nothing of where its camera went (`onMoveEnd`), so both are as they were before it began.
@@ -171,15 +180,6 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
     requestRemoval(selected.nodes, selected.edges)
     return false
   }, [])
-
-  // A move of the view that has ended is kept as the diagram's view. One made by hand also ends the view following the whole
-  // diagram: a drag and a turn of the wheel bring an event of their own, where a move made by code brings none. While a talk is on
-  // the camera is the talk's: where it goes is neither, and the view is put back when the talk ends.
-  const onMoveEnd = (event: MouseEvent | TouchEvent | null, next: Viewport) => {
-    if (useUi.getState().presenting !== null) return
-    if (event !== null) leaveWhole()
-    onViewportChange(next)
-  }
 
   return (
     <div
@@ -221,7 +221,10 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           onNodeContextMenu={(event, node) => openMenu(event, 'node', node.id)}
           onEdgeContextMenu={(event, edge) => openMenu(event, 'edge', edge.id)}
           onPaneContextMenu={(event) => openMenu(event, 'pane')}
-          onMoveStart={() => useUi.getState().setContextMenu(null)}
+          onMoveStart={(event: MouseEvent | TouchEvent | null) => {
+            useUi.getState().setContextMenu(null)
+            moveBegan(event)
+          }}
           snapToGrid
           snapGrid={[1, 1]}
           zoomOnDoubleClick={false}

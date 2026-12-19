@@ -8,6 +8,8 @@ import { describe, expect, it } from 'vitest'
 
 // Read at build time, so this test needs nothing from the file system.
 const [canvas] = Object.values(import.meta.glob<string>('./Canvas.tsx', { eager: true, query: '?raw', import: 'default' }))
+// Where the end of a move of the view is handled, since the canvas kept it in a hook of its own.
+const [keptView] = Object.values(import.meta.glob<string>('./useKeptView.ts', { eager: true, query: '?raw', import: 'default' }))
 const [keys] = Object.values(import.meta.glob<string>('./keyboard.ts', { eager: true, query: '?raw', import: 'default' }))
 const [app] = Object.values(import.meta.glob<string>(['../App.tsx'], { eager: true, query: '?raw', import: 'default' }))
 const page = app ?? ''
@@ -51,13 +53,21 @@ describe('the view of the whole diagram', () => {
 
   it('goes on following the whole diagram until the view is moved by hand', () => {
     // A move made by code comes to the end of a move with no event of its own; a drag or a turn of the wheel brings one.
-    expect(canvas).toMatch(/if \(event !== null\) leaveWhole\(\)/)
+    expect(canvas).toMatch(/useKeptView\(flow, leaveWhole, onViewportChange\)/)
+    expect(keptView).toMatch(/if \(event !== null\) leaveWhole\(\)/)
     expect(canvas).toMatch(/onZoomIn=\{leaveWhole\} onZoomOut=\{leaveWhole\}/)
   })
 
   it('is fitted again, whole, when the canvas changes size', () => {
     expect(canvas).toMatch(/new ResizeObserver/)
     expect(canvas).toMatch(/keepWhole\(flow, before, cameraTime\(250\)\)/)
+  })
+
+  // Found by measurement: the overview opened within about 200 ms of a turn of the wheel came back to the view from before
+  // it, because a view was kept only as a move of it ended.
+  it('is kept too when the canvas goes away before a move of it has ended, and only for the diagram the canvas was opened on', () => {
+    expect(keptView).toMatch(/useDiagrams\.getState\(\)\.id !== openedOn\.current\) return/)
+    expect(keptView).toMatch(/if \(last\.byHand\) given\.current\.leaveWhole\(\)\s+given\.current\.onViewportChange\(last\.viewport\)/)
   })
 
   it('follows again from the 1 key, which fits the whole diagram, and stops with the zoom keys', () => {
@@ -75,7 +85,7 @@ describe('the view of the whole diagram', () => {
  * that it is asked for at all is decided here, where a canvas is needed, so the source is read for it.
  */
 describe('the view while a talk is on, and after it', () => {
-  const source = canvas ?? ''
+  const source = keptView ?? ''
   // The end of a move of the view, from where it is handled to where the view is kept.
   const endOfMove = source.slice(source.indexOf('const onMoveEnd'), source.indexOf('onViewportChange(next)'))
 

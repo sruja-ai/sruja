@@ -42,6 +42,30 @@ describe('the operational section of the overview', () => {
     expect(shown).toContain('no owner recorded')
   })
 
+  it('says beside each place a question asks about who owns it, where that was read from, or that nobody is recorded', () => {
+    const own = { ...named('api', 'service', 'Orders API'), about: { owner: 'Payments team' } }
+    const inherited = named('db', 'database', 'Orders store')
+    // A diagram's defaults are inherited by every block of it that names no owner of its own, so the block nobody owns
+    // stands in a diagram of its own beneath the first.
+    const members = [
+      { ...diagramOf('d1', 'Orders, inside'), systemId: 's1', model: { ...model([own, inherited]), about: { owner: 'Platform team' } } },
+      { ...diagramOf('d2', 'Orders store, inside'), systemId: 's1', parent: { diagramId: 'd1', blockId: 'db' } },
+    ]
+    const names: Record<string, string> = { api: 'Orders API', db: 'Orders store' }
+    const findings = ['api', 'db'].flatMap((targetId) => asked('high', targetId).findings)
+    const review = reviewOf(
+      [
+        { diagramId: 'd1', name: 'Orders, inside', path: ['Orders, inside'], questions: [{ ...asked('high', 'api'), findings }], count: 2, nameOf: (targetId: string) => names[targetId]! },
+        { diagramId: 'd2', name: 'Orders store, inside', path: ['Orders, inside', 'Orders store, inside'], questions: [asked('info', 'api')], count: 1, nameOf: () => 'Store API' },
+      ],
+      3,
+    )
+    const shown = renderToStaticMarkup(<OverviewReview members={members} review={review} focusId="d1" />)
+    expect(shown).toMatch(/Orders API\s*<\/button>\s*<span class="overview__participant-how"> · Payments team<\/span>/)
+    expect(shown).toMatch(/Orders store\s*<\/button>\s*<span class="overview__participant-how"> · Platform team \(from the diagram\)<\/span>/)
+    expect(shown).toMatch(/Store API\s*<\/button>\s*<span class="overview__participant-how"> · no owner recorded<\/span>/)
+  })
+
   it('never turns an empty review into a word about production', () => {
     const members = [diagramOf('d1', 'Orders, inside')]
     const review = reviewOf([], 0)

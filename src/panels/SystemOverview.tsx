@@ -118,8 +118,10 @@ export function SystemOverview() {
               </button>
             )}
           </div>
+          {/* This button only returns to the drawing. Where nothing can be edited it is not called "Edit diagram":
+              that is the name the bar gives the one button that does start editing. */}
           <button type="button" className="button ovpage__switch" onClick={backToDiagram}>
-            Edit diagram
+            {viewOnly ? 'Back to the diagram' : 'Edit diagram'}
           </button>
         </header>
 
@@ -159,7 +161,7 @@ export function SystemOverview() {
           {tab === 'journeys' && <OverviewJourneys members={members} words={words} derived={traced} openPath={journeysPath} onOpen={go} />}
           {tab === 'diagrams' && <DiagramsTree system={system} members={members} onOpen={go} />}
           {tab === 'ownership' && <OverviewOwnership members={members} focusId={system.currentDiagramId} />}
-          {tab === 'review' && <OverviewReview members={members} review={review} />}
+          {tab === 'review' && <OverviewReview members={members} review={review} focusId={system.currentDiagramId} />}
         </div>
       </div>
       {writing && <OverviewEditor words={words} all={recordedJourneysOf(members)} onClose={() => setWriting(false)} />}

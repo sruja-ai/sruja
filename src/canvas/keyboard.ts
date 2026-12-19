@@ -556,8 +556,9 @@ const KEY_HANDLERS: KeyHandler[] = [
     run(event, ui) {
       const { key } = event
       if (key === 'Escape') {
-        // A sheet or menu that is open closes first. Only when none is does Escape clear the selection.
-        if (ui.morePage !== null || document.querySelector('.popover, [role="dialog"]')) return
+        // A sheet, a menu or the overview that is open closes first. Only when none is does Escape clear the selection:
+        // on the overview it puts that page away, and the drawing keeps what was picked.
+        if (ui.overview || ui.morePage !== null || document.querySelector('.popover, [role="dialog"]')) return
         event.preventDefault()
         ui.select({})
         ui.setLinkFrom(null)

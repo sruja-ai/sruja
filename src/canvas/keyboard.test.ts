@@ -57,6 +57,11 @@ describe('what a key does on the canvas', () => {
     )
   })
 
+  it('leaves the selection standing while the overview is on show: Escape there puts that page away, and the drawing keeps what was picked', () => {
+    // The overview is one more thing that is open and closes first, the way a sheet does, before Escape clears anything.
+    expect(keys).toMatch(/if \(ui\.overview \|\| ui\.morePage !== null \|\| document\.querySelector\('\.popover, \[role="dialog"\]'\)\) return/)
+  })
+
   it('the undo chord asks the newer history first: a structural step before the history of the diagram itself', () => {
     expect(keys).toMatch(
       /if \(key === 'z' \|\| key === 'y'\) \{[\s\S]*?finishEditing\(\)[\s\S]*?stepForwardAny\(\)[\s\S]*?stepBackAny\(\)/,
