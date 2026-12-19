@@ -1,5 +1,6 @@
 import { ReactFlowProvider } from '@xyflow/react'
 import { lazy, Suspense, useEffect, useState } from 'react'
+import { SkipNavigation } from './panels/ReviewNavigation.tsx'
 import { Canvas } from './canvas/Canvas.tsx'
 import { useShortcuts } from './canvas/keyboard.ts'
 import { exampleLinkIn } from './io/exampleLink.ts'
@@ -175,6 +176,7 @@ export function App() {
         {/* The heading of the page, for a screen reader: everything else on it is a part of the one app. It is its own, since
             the wordmark leaves the bar in a narrow window and the bar is put away while a talk is on. */}
         <h1 className="visually-hidden">Sruja</h1>
+        {!presenting && !overview && <SkipNavigation />}
         {!presenting && <Toolbar />}
         {overview && !presenting ? (
           // The whole page below the bar becomes the system overview: the drawing waits, exactly as

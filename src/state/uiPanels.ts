@@ -71,7 +71,7 @@ export const createPanelsSlice: StateCreator<UiState, [], [], PanelsSlice> = (se
   togglePalette: () => set((state) => ({ paletteOpen: !state.paletteOpen, panelsChosen: { ...state.panelsChosen, palette: true } })),
   togglePanel: () => set((state) => ({ panelOpen: !state.panelOpen, panelsChosen: { ...state.panelsChosen, panel: true } })),
   showReview: () =>
-    set((state) => ({ panelOpen: true, tab: 'review', panelsChosen: state.panelOpen ? state.panelsChosen : { ...state.panelsChosen, panel: true } })),
+    set((state) => ({ panelOpen: true, tab: 'review', reviewField: undefined, panelsChosen: state.panelOpen ? state.panelsChosen : { ...state.panelsChosen, panel: true } })),
   toggleAllPanels: () =>
     set((state) => {
       const chosen = { palette: true, panel: true }
