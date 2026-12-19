@@ -361,10 +361,19 @@
   color: var(--accent);
 }
 
-/* On a block it hangs on the top corner, half outside the edge, where the way in is looked for first.
-   The count of questions stands a step in from it, so the two never cover one another. */
-.opens-marker--corner {
+/* Position the wrapper so the menu stays anchored to the marker. Keep the marker
+   clear of the connection handle and leave room for a question badge when present. */
+.block > .opens-marker-wrap {
   position: absolute;
+  top: 0;
+  right: 0;
+}
+
+.block:has(.block__badge) > .opens-marker-wrap {
+  right: 32px;
+}
+
+.opens-marker--corner {
   right: -9px;
   top: -9px;
   width: 20px;

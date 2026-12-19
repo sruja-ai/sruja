@@ -432,6 +432,19 @@ button.block__badge {
   opacity: 1;
 }
 
+/* Expand only a visible handle so an invisible target cannot intercept nearby edge clicks.
+   Keep the handle itself unchanged because React Flow measures it for routing. */
+:where(.block:hover, .group:hover, .react-flow__node.selected) .block__connect::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(24px / var(--zoom, 1));
+  /* Leave the corner badge accessible even when the diagram is zoomed far out. */
+  height: min(48px, calc(24px / var(--zoom, 1)));
+  translate: -50% -50%;
+}
+
 .block__connect.react-flow__handle:hover {
   transform: translateY(-50%) scale(1.3);
 }
