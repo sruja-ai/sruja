@@ -140,6 +140,19 @@ export function contextLayoutOf(participants: readonly ContextParticipant[], rel
     return [asEdge(relation, [leave, out, { x: out.x, y }, { x: into.x, y }, into, land])]
   })
 
+  // A detour led round the leftmost column steps into the gap left of it, past the sheet's first
+  // pixel. The whole drawing moves right by what its leftmost routed point lacks, the width with
+  // it, so nothing drawn sits left of the sheet — and no join is cut by the drawing's own edge.
+  const leftmost = Math.min(...nodes.map((node) => node.x), ...edges.flatMap((edge) => edge.points.map((point) => point.x)), ...edges.map((edge) => edge.control?.x ?? Infinity))
+  if (leftmost < MARGIN) {
+    const move = MARGIN - leftmost
+    for (const node of nodes) node.x += move
+    for (const edge of edges) {
+      for (const point of edge.points) point.x += move
+      if (edge.control) edge.control.x += move
+    }
+  }
+
   const width = Math.max(0, ...nodes.map((node) => node.x + node.w), ...edges.flatMap((edge) => edge.points.map((point) => point.x))) + MARGIN
   const height = Math.max(channelY, ...edges.flatMap((edge) => edge.points.map((point) => point.y))) + MARGIN
   return { nodes, edges, width, height }

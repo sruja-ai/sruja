@@ -383,9 +383,11 @@ try {
     seed.name = 'Detours'
     seed.model.layout = {}
     const shape = (type) => JSON.parse(JSON.stringify(top.model.nodes.find((one) => one.type === type)))
+    // The five stand as people, the leftmost column, so the fallback detour bends round the
+    // drawing's own left edge — the case that ran past the sheet's first pixel.
     seed.model.nodes = [
       { ...shape('softwareSystem'), id: 's', name: 'S' },
-      ...['a', 'b', 'c', 'd', 'e'].map((id) => ({ ...shape('externalSystem'), id, name: id.toUpperCase() })),
+      ...['a', 'b', 'c', 'd', 'e'].map((id) => ({ ...shape('user'), id, name: id.toUpperCase() })),
     ]
     const edge = JSON.parse(JSON.stringify(top.model.edges[0]))
     seed.model.edges = [

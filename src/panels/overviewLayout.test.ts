@@ -67,6 +67,28 @@ for (const layout of [contextLayoutOf, contextLayoutVerticalOf]) {
       expect(free, `${edge.id} keeps only ${free} points of its own`).toBeGreaterThanOrEqual(10)
     }
   })
+  it(layout.name + ' draws nothing outside its own bounds', () => {
+    // The same repro stood as people, the leftmost column: the detour that fell through to the
+    // channel below stepped into the gap left of the drawing, past the sheet's first pixel.
+    const cast = [participant('s', 'system'), participant('a', 'person'), participant('b', 'person'), participant('c', 'person'), participant('d', 'person'), participant('e', 'person')]
+    const ways = [
+      { id: 'sa', from: 's', to: 'a', label: '' },
+      { id: 'sb', from: 's', to: 'b', label: '' },
+      { id: 'sc', from: 's', to: 'c', label: '' },
+      { id: 'sd', from: 's', to: 'd', label: '' },
+      { id: 'se', from: 's', to: 'e', label: '' },
+      { id: 'bd', from: 'b', to: 'd', label: '' },
+      { id: 'db', from: 'd', to: 'b', label: '' },
+      { id: 'eb', from: 'e', to: 'b', label: '' },
+      { id: 'da', from: 'd', to: 'a', label: '' },
+    ]
+    const { edges, width, height } = layout(cast, ways, 320)
+    const within = (point: { x: number; y: number }) => point.x >= 0 && point.x <= width && point.y >= 0 && point.y <= height
+    for (const edge of edges) {
+      const routed = [...edge.points, ...edge.control ? [edge.control] : []]
+      for (const point of routed) expect(within(point), `${edge.id} draws at ${point.x},${point.y}, past the sheet of ${width} by ${height}`).toBe(true)
+    }
+  })
 }
 
 /** Walks a join's drawn line — its curve when it bends, its stretches when it detours — and counts
