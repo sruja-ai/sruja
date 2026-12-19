@@ -294,6 +294,89 @@ try {
     said.push(`${LABEL}, 1440 by 900: from a block three levels down, the page opens on purpose, context and journey cards, walks L1→L2→L3→block with Back behind it, keeps the model byte for byte, and opens the 16-step journey into the Flows tab.`)
   }
 
+  // — — — The page has the keys: nothing pressed on it reaches the drawing behind it — — —
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    const page = await context.newPage()
+    const wrong = []
+    page.on('pageerror', (error) => wrong.push(error.message))
+    // What the app itself writes to the clipboard is counted, so a copy the canvas makes can be told from the
+    // browser's own copying of the words a person selected on the page.
+    await page.addInitScript(() => {
+      window.__copied = 0
+      const board = navigator.clipboard
+      if (board === undefined) return
+      const write = board.writeText.bind(board)
+      board.writeText = (text) => {
+        window.__copied += 1
+        return write(text)
+      }
+    })
+    await page.goto(`${url}?example=payments-platform&d=pay-components&b=chargeApi`, { waitUntil: 'load' })
+    await page.locator('.topbar').waitFor()
+    await page.locator('.react-flow__node').first().waitFor()
+    await settled(page)
+    const blocks = () => page.locator('.react-flow__node').count()
+    assert.equal(await blocks(), 7, 'the example is open with its seven blocks')
+
+    // A copy made on the canvas, the way a person makes one, so the tab holds a block to paste.
+    await page.keyboard.press('Control+c')
+    await page.waitForTimeout(200)
+    const copiesMade = () => page.evaluate(() => window.__copied)
+    const copiedOnTheCanvas = await copiesMade()
+    // A change to undo: the picked block is removed on the canvas.
+    await page.keyboard.press('Delete')
+    await settled(page)
+    assert.equal(await blocks(), 6, 'a block was removed on the canvas, so there is a change to undo')
+    const afterTheRemoval = await modelBytes(page)
+    // Another block is picked, so a copy read on the page would have a block to write.
+    await page.locator('.react-flow__node', { hasText: 'Payment state machine' }).first().click()
+    await page.waitForTimeout(200)
+    assert.equal(await page.locator('.react-flow__node.selected').count(), 1, 'a block is picked on the canvas before the page opens')
+
+    // Found by measurement: pressed on the page, undo and redo changed the drawing nobody could see, a paste
+    // added a block to it, a letter set a box that opened the moment the page was put away, and the copy chord
+    // put the canvas's picked blocks on the clipboard in place of the page's own selected words.
+    await page.getByRole('button', { name: 'Overview', exact: true }).click()
+    const overview = page.locator('.ovpage')
+    await overview.waitFor()
+    // The focus leaves the bar's button, as it does for a reader who clicks on the page's own words.
+    await page.evaluate(() => document.activeElement?.blur())
+    await page.keyboard.press('Control+z')
+    await settled(page)
+    assert.equal(await modelBytes(page), afterTheRemoval, 'undo pressed on the page leaves the drawing behind it as it was')
+    await page.keyboard.press('Control+Shift+z')
+    // A paste, sent the way the browser sends one. It carries nothing itself, so what is pasted is what the tab
+    // kept from the copy made on the canvas.
+    await page.evaluate(() => window.dispatchEvent(new ClipboardEvent('paste')))
+    await page.keyboard.press('n')
+    await page.waitForTimeout(300)
+    const purpose = overview.locator('p').filter({ hasText: "Takes a shopper's payment" }).first()
+    await purpose.evaluate((one) => {
+      const writing = document.createRange()
+      writing.selectNodeContents(one)
+      const chosen = window.getSelection()
+      chosen.removeAllRanges()
+      chosen.addRange(writing)
+    })
+    const copiedBefore = await copiesMade()
+    await page.keyboard.press('Control+c')
+    await page.waitForTimeout(300)
+    const copiedAfter = await copiesMade()
+
+    await overview.getByRole('button', { name: 'Edit diagram' }).click()
+    await overview.waitFor({ state: 'detached' })
+    await page.locator('.react-flow__node').first().waitFor()
+    await settled(page)
+    assert.equal(await blocks(), 6, `undo, redo and a paste pressed on the page leave the drawing as it was left: ${await blocks()} blocks, where 6 were`)
+    assert.equal(await page.getByRole('dialog', { name: 'Add a block' }).count(), 0, 'a letter pressed on the page opens no box when the page is put away')
+    assert(copiedOnTheCanvas > 0, 'the copy made on the canvas was written by the app, so the count below means something')
+    assert.equal(copiedAfter, copiedBefore, 'the copy chord pressed on the page does not write the canvas\u2019s picked blocks: the browser copies the page\u2019s own words')
+    assert(wrong.length === 0, `the page stayed sound: ${wrong.join(' | ')}`)
+    await context.close()
+    said.push(`${LABEL}, 1440 by 900: the page has the keys: undo, redo, a paste, a letter and the copy chord pressed on it leave the drawing behind it as it was.`)
+  }
+
   // — — — The hospital system: no level 1, nothing recorded — — —
   {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
