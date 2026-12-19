@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
-import { model, node, stored } from '../testing/fixtures.ts'
+import { edge, model, node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
 import { questionKey } from '../rules/engine.ts'
 import { structuralSnapshot } from './reviewDelta.ts'
 import { openQuestions } from './systemMap.ts'
+import { systemReviewOf } from './systemReview.ts'
+import { treeProblems } from './systems.ts'
 import type { Model, ModelNode } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import type { StoredDiagram } from './storage.ts'
 import { dossierMarkdown, dossierOf, filterDossier } from './dossier.ts'
-import { edge } from '../testing/fixtures.ts'
 
 const packsOf = (): readonly PackManifest[] => [core]
 
@@ -134,6 +135,51 @@ describe('dossierOf (roadmap #164)', () => {
     expect(dossierOf(system([{ ...node('svc1', 'service') }]), 'top', packsOf).name).toBe('Payments overview')
     expect(dossierOf([], 'top', packsOf).diagrams).toEqual([])
   })
+})
+
+it('counts questions once and preserves freshness when an existing diagram becomes a named view (#199)', () => {
+  // The deployment already belongs to the system. Adding a navigation link must not count it again.
+  const api = { ...node('svc1', 'service'), name: 'Orders API', opens: 'child' }
+  const before = [
+    ...system([api, { ...node('svc2', 'service'), opens: 'deployment' }], {
+      child: { checked: { by: 'Asha', at: '2026-12-01' } },
+    }),
+    stored('deployment', 'Orders deployed', [], {
+      systemId: 's1',
+      parent: { diagramId: 'top', blockId: 'svc2' },
+      savedAt: savedAt++,
+      model: { ...model([node('db2', 'database')]), checked: { by: 'Dev', at: '2026-12-10' } },
+    }),
+  ]
+  const root = before[0]!.model
+  root.checked = { by: 'Asha', at: '2026-12-12' }
+  root.reviewBaseline = { ...root.checked, snapshot: structuralSnapshot(root) }
+  const after = structuredClone(before)
+  after[0]!.model.nodes[0]!.views = [{ label: 'Deployment', diagram: 'deployment' }]
+  after[0]!.savedAt = savedAt++
+
+  const systems = { s1: systemRecord('s1', 'Payments overview', 'top') }
+  const summary = (diagrams: StoredDiagram[]) => {
+    expect(treeProblems(savedWith(diagrams, { systems }))).toEqual([])
+    const { own, subtree, total } = systemReviewOf(diagrams, 'top')
+    expect(own.get('child')).toBeGreaterThan(0)
+    expect(own.get('deployment')).toBeGreaterThan(0)
+    expect(total).toBe([...own.values()].reduce((sum, count) => sum + count, 0))
+
+    const dossier = dossierOf(diagrams, 'top', packsOf).diagrams.map(({ id, checked, stale, freshness, blocks }) => ({
+      id, checked, stale, freshness, questions: blocks.map(block => [block.id, block.questions]),
+    }))
+    return { own, subtree, total, dossier }
+  }
+
+  const original = summary(before)
+  expect(original.dossier[0]?.freshness).toContain('no changes since review')
+  expect(original.dossier[1]?.freshness).toContain('Reviewed by Asha on 2026-12-01')
+  expect(original.dossier[2]?.freshness).toContain('Reviewed by Dev on 2026-12-10')
+  expect(summary(after)).toEqual(original)
+  expect(dossierOf(after, 'top', packsOf).diagrams[0]?.blocks[0]?.views).toEqual([
+    { label: 'Deployment', diagramId: 'deployment', diagramName: 'Orders deployed' },
+  ])
 })
 
 describe('dossierMarkdown (roadmap #164)', () => {
