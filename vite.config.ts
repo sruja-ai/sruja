@@ -1,6 +1,7 @@
 import react from '@vitejs/plugin-react'
-import { configDefaults, defineConfig } from 'vitest/config'
+import { defineConfig } from 'vitest/config'
 import type { Plugin } from 'vite'
+import { TEST_RUNNER_EXCLUDES } from './scripts/testRunnerExcludes.ts'
 
 export default defineConfig({
   // The page finds its files by a path relative to itself, so one build is served from sruja.ai, from the
@@ -32,10 +33,8 @@ export default defineConfig({
     },
   },
   test: {
-    // Another copy of the project can sit under .claude/worktrees. Its tests are not this project's, and
-    // running them too made the suite look twice the size it is. The share service under `server/` has its
-    // own test run (`cd server && npm test`).
-    exclude: ['**/.claude/**', '**/server/**', ...configDefaults.exclude],
+    // Says why, where the list is: scripts/testRunnerExcludes.ts.
+    exclude: TEST_RUNNER_EXCLUDES,
     // threads reuses worker threads across files (~35% less CPU time than spawning 199 child processes)
     // without vmThreads' cross-realm instanceof caveats.
     pool: 'threads',
