@@ -32,10 +32,11 @@ export default defineConfig({
     },
   },
   test: {
-    // Another copy of the project can sit under .claude/worktrees. Its tests are not this project's, and
-    // running them too made the suite look twice the size it is. The share service under `server/` has its
+    // Another copy of the project can sit under .claude/worktrees or .worktrees, as a working tree of
+    // another branch. Its tests are not this project's, and running them too made the suite look three
+    // times the size it is, and fail for another branch's work. The share service under `server/` has its
     // own test run (`cd server && npm test`).
-    exclude: ['**/.claude/**', '**/server/**', ...configDefaults.exclude],
+    exclude: ['**/.claude/**', '**/.worktrees/**', '**/server/**', ...configDefaults.exclude],
     // threads reuses worker threads across files (~35% less CPU time than spawning 199 child processes)
     // without vmThreads' cross-realm instanceof caveats.
     pool: 'threads',
