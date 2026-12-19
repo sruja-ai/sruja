@@ -202,12 +202,15 @@ export function rebasedBundle(
     return undefined
   }
   const addedViews = new Map<string, { label: string; diagram: string }[]>()
+  // A view some retained block already names keeps that owner: recovery is only for one whose owner is outside.
+  const alreadyViewed = viewedDiagramIds(placed)
   for (const diagram of placed) {
     const parent = diagram.parent
     if (parent === null) continue
     const holder = placed.find((one) => one.id === parent.diagramId)
     const block = holder?.model.nodes.find((one) => one.id === parent.blockId)
     if (block === undefined || block.opens === diagram.id || block.views?.some((view) => view.diagram === diagram.id)) continue
+    if (alreadyViewed.has(diagram.id)) continue
     const from = declared(diagram.id)
     if (from === undefined) continue
     const key = `${parent.diagramId}:${parent.blockId}`

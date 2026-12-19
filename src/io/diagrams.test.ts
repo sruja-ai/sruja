@@ -259,6 +259,22 @@ describe('diagrams that open one another', () => {
     expect(treeProblems(out)).toEqual([])
   })
 
+  it('leaves a view with the block that declares it when that block is in the export', () => {
+    const s1 = systemRecord('s1', 'Payments', 'top')
+    const top = stored('top', 'Top', [node('x', 'service'), { ...node('y', 'service'), views: [{ label: 'Deployment', diagram: 'deployed' }] }], { systemId: 's1' })
+    const deployed = stored('deployed', 'Deployed', [node('vm', 'service')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'x' } })
+    const whole = savedWith([top, deployed], { systems: { s1 } })
+
+    const out = exportOf(whole, 'top')
+
+    const x = out.diagrams.find((diagram) => diagram.id === 'top')?.model.nodes.find((one) => one.id === 'x')
+    const y = out.diagrams.find((diagram) => diagram.id === 'top')?.model.nodes.find((one) => one.id === 'y')
+    // The view hangs from x but is declared by y: the export does not make x a second owner.
+    expect(x?.views).toBeUndefined()
+    expect(y?.views).toEqual([{ label: 'Deployment', diagram: 'deployed' }])
+    expect(treeProblems(out)).toEqual([])
+  })
+
   it('puts every exported member in the main system, whatever order it is read in', () => {
     const s1 = systemRecord('s1', 'Main', 'main')
     const s2 = systemRecord('s2', 'Two', 'twoRoot')
