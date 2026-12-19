@@ -29,6 +29,8 @@ describe('the browser history of diagrams', () => {
       selected: { nodes: [], edges: [] },
     })
     expect(entryOf({ id: 'd1', trail: [], pick: null, tab: 'unknown', selected: { nodes: 'a' } })).toEqual({ id: 'd1', trail: [], pick: null })
+    expect(entryOf({ id: 'd1', trail: [], pick: null, panelOpen: false })).toEqual({ id: 'd1', trail: [], pick: null, panelOpen: false })
+    expect(entryOf({ id: 'd1', trail: [], pick: null, panelOpen: 'yes' })).toEqual({ id: 'd1', trail: [], pick: null })
   })
 
   it('writes a move the person made, with its system', () => {

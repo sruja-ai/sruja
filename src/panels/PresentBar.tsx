@@ -104,7 +104,7 @@ export function PresentBar() {
               <Expand size={16} />
             </IconButton>
           )}
-          <IconButton label="Stop presenting" shortcut="Esc" onClick={stopPresenting}>
+          <IconButton label="Stop presenting" shortcut="Esc" onClick={() => void stopPresenting().catch(() => undefined)}>
             <X size={16} />
           </IconButton>
         </span>

@@ -78,6 +78,19 @@ describe('a presentation that goes into another diagram', () => {
     expect(presenting()).toMatchObject({ flowId: 'flow', index: 0, away: { flow: 'Nightly load', by: 'presenter' } })
   })
 
+  it('still goes in when the talk itself is updated while the diagram is opening', async () => {
+    await useDiagram.getState().open(withFlow())
+    present()
+
+    const entering = enterDiagram('svc1', 'presenter')
+    // The same talk, carried on in a fresh object while the opening is still under way.
+    useUi.getState().setPresenting({ ...useUi.getState().presenting! })
+
+    expect(await entering).toBe(true)
+    expect(diagrams().name).toBe('Ingestion detail')
+    expect(presenting()).toMatchObject({ away: { flow: 'Nightly load', by: 'presenter' } })
+  })
+
   it('comes back to its own diagram before it moves on to the next step', async () => {
     await setUp()
     useUi.getState().setPresenting({ flowId: 'flow', index: 1, away: null })

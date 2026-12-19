@@ -30,6 +30,12 @@ export type Presentation = {
   index: number
   away: Away | null
   stayed?: number
+  /**
+   * Which talk this is. Updates within one talk keep it, a new talk gets a new one, so an async
+   * step can tell "the talk moved on" from "the talk ended or another began" without comparing
+   * object identity. Absent only in tests that put a presentation on screen by hand.
+   */
+  generation?: number
   /** The editor before playback, independent of whichever step is currently on screen. */
   origin?: { diagramId: string; trail: Stop[] } & Pick<UiState, 'selected' | 'tab' | 'flowId' | 'stepId' | 'overview'>
 }

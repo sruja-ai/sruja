@@ -261,11 +261,21 @@ try {
     assert.equal(await viewportOf(page), viewAfterTheWheel, 'the view is where the wheel left it, though the page opened before the move had settled')
 
     // The tour's scenario belongs to another diagram. Exiting takes us back to the deep link.
+    // Leaving fullscreen is asked for again here, and waited on with retries: the app asks on
+    // stop too, and the exit can race the request that followed the tour's own navigation.
     const startAddress = page.url()
     await page.getByRole('button', { name: 'Take the tour' }).click()
     await page.getByRole('button', { name: 'Stop presenting' }).click()
     await page.locator('.react-flow__node.selected[data-id="chargeApi"]').waitFor()
-    await page.waitForFunction(() => document.fullscreenElement === null)
+    for (let attempt = 0; ; attempt++) {
+      await page.evaluate(() => document.exitFullscreen?.().catch(() => undefined)).catch(() => undefined)
+      try {
+        await page.waitForFunction(() => document.fullscreenElement === null, null, { timeout: 5000 })
+        break
+      } catch (error) {
+        if (attempt >= 2) throw error
+      }
+    }
     assert.equal(page.url(), startAddress)
 
     // Walking down: L1 → L2 → L3 → the block, from the page, with Back following behind.

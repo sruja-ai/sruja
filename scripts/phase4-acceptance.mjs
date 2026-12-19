@@ -329,7 +329,7 @@ async function run() {
     await shot(page, '07-switcher-from-the-bar')
     await page.keyboard.press('Escape')
 
-    // ---------------------------------------------------------------- 7. each system keeps its own; one Back after all the panning
+    // ---------------------------------------------------------------- 7. each system keeps its own; two Backs after all the panning
     console.error('step 7.');
     await page.locator('.topbar__trail .system-switcher__trigger').click()
     await page.waitForSelector('[role="menuitemradio"]')
@@ -361,7 +361,7 @@ async function run() {
     await page.locator('.app__canvas').waitFor()
     assert.notEqual(await openId(page), ROOT_ID, 'Back returned to Chat')
     // Going back moves along the entries; it does not shorten them, and writes nothing new.
-    assert.equal(await page.evaluate(() => history.length), beforeBack, 'one Back, and nothing new written')
+    assert.equal(await page.evaluate(() => history.length), beforeBack, 'two Backs, and nothing new written')
 
     // ---------------------------------------------------------------- 8. the address is the way back in, and it mends itself
     console.error('step 8.');

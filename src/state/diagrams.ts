@@ -115,6 +115,8 @@ export type Arrival = {
   tab?: Tab
   /** What a history entry had selected, including nothing; when recorded it wins over `pick`. */
   selected?: { nodes: string[]; edges: string[] }
+  /** Whether the side panel was open in a history entry; when recorded it is restored with the tab. */
+  panelOpen?: boolean
   /** True when moving between levels while recording a scenario, keeping recording and the Flows tab open. */
   keepRecording?: boolean
   /**
@@ -137,6 +139,7 @@ export type HistoryLanding = {
   viewport?: Viewport | null
   tab?: Tab
   selected?: { nodes: string[]; edges: string[] }
+  panelOpen?: boolean
   overview?: OverviewTab
 }
 
@@ -161,7 +164,7 @@ export type DiagramsState = Start & {
   deleteSystem: (systemId: string) => Promise<void>
   /** Opens the diagram this one is the inside of, with the block it hangs from picked. Nothing for a diagram at the top. */
   showBlockInParent: (diagramId: string) => Promise<void>
-  open: (id: string, options?: { pick?: string | null; history?: HistoryPolicy; trail?: Stop[] }) => Promise<void>
+  open: (id: string, options?: { pick?: string | null; history?: HistoryPolicy; trail?: Stop[]; tab?: Tab; selected?: { nodes: string[]; edges: string[] }; panelOpen?: boolean }) => Promise<void>
   /** Opens the diagram a block opens, and remembers the way back. Says whether it did: the diagram may not be kept here. */
   openFrom: (blockId: string, options?: { keepRecording?: boolean; history?: HistoryPolicy }) => Promise<boolean>
   /** Goes back to a diagram above: the nearest one, or one named. The block that opened the next diagram is picked. */
@@ -670,6 +673,7 @@ export function createDiagramsState(): DiagramsState {
       ui.select({})
       ui.setTab(arrival.tab ?? (model.challenge ? 'challenge' : 'review'))
     }
+    if (arrival.panelOpen !== undefined) useUi.setState({ panelOpen: arrival.panelOpen })
     ui.setTool('select')
     ui.setQuickAdd(null)
     useDiagrams.setState({

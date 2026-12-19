@@ -106,8 +106,12 @@ export function App() {
   // The browser's Back and Forward walk the diagrams the person has been in (spec 19, N.2b).
   useEffect(() => {
     const onPop = (event: PopStateEvent) => {
-      dismissPresentation()
-      void useDiagrams.getState().historyPop(event.state)
+      const restoreFocus = dismissPresentation()
+      const focusBack = () => restoreFocus?.()
+      void useDiagrams
+        .getState()
+        .historyPop(event.state)
+        .then(focusBack, focusBack)
     }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
@@ -174,7 +178,10 @@ export function App() {
         {!presenting && <Toolbar />}
         {overview && !presenting ? (
           // The whole page below the bar becomes the system overview: the drawing waits, exactly as
-          // it was, until the reader asks for it back. The page loads on this first ask.
+          // it was, until the reader asks for it back. The page loads on this first ask. While a
+          // talk is on, the page is put away instead (the bar above goes with it); the overview
+          // state itself stands, but the page component remounts when the talk ends, so anything
+          // held only in its local state — a draft being typed there, say — is lost across a talk.
           <Suspense fallback={<div className="app--loading">Opening the overview…</div>}>
             <SystemOverview />
           </Suspense>

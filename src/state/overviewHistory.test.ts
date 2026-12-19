@@ -42,6 +42,7 @@ type Seen = {
   journey?: string
   journeyStep?: string
   tab?: string
+  panelOpen?: boolean
   selected?: { nodes: string[]; edges: string[] }
   systemId?: string
   overview?: string
@@ -165,6 +166,49 @@ it('restores the selection and tab the departing diagram was left with', async (
 
   expect(now().id).toBe('top')
   expect(useUi.getState()).toMatchObject({ tab: 'properties', selected: { nodes: ['api', 'db'], edges: ['api->db'] } })
+})
+
+it('restores whether the side panel was open', async () => {
+  await now().open('top')
+  useUi.setState({ panelOpen: false })
+
+  await now().open('ledger')
+  const departure = replaces.at(-1)!
+  expect(departure).toMatchObject({ id: 'top', panelOpen: false })
+
+  useUi.setState({ panelOpen: true })
+  await now().historyPop(departure)
+
+  expect(now().id).toBe('top')
+  expect(useUi.getState().panelOpen).toBe(false)
+
+  // And on the diagram already on screen.
+  useUi.setState({ panelOpen: true })
+  await now().historyPop({ id: 'top', trail: [], pick: null, systemId: 's1', panelOpen: false })
+
+  expect(useUi.getState().panelOpen).toBe(false)
+})
+
+it('an open that names the diagram already on screen restores the tab, panel and selection it names', async () => {
+  await now().open('top')
+
+  await now().open('top', { selected: { nodes: ['db'], edges: [] }, tab: 'review', panelOpen: false })
+
+  expect(useUi.getState()).toMatchObject({ tab: 'review', panelOpen: false, selected: { nodes: ['db'], edges: [] } })
+
+  await now().open('top', { selected: { nodes: ['gone', 'api'], edges: ['gone-edge'] } })
+
+  expect(useUi.getState()).toMatchObject({ tab: 'properties', selected: { nodes: ['api'], edges: [] } })
+})
+
+it('the last of two opens racing to the diagram on screen is the one that lands', async () => {
+  await now().open('top')
+
+  const first = now().open('top', { selected: { nodes: ['api'], edges: [] }, tab: 'properties' })
+  const second = now().open('top', { selected: { nodes: ['db'], edges: [] }, tab: 'review' })
+  await Promise.all([first, second])
+
+  expect(useUi.getState()).toMatchObject({ tab: 'review', selected: { nodes: ['db'], edges: [] } })
 })
 
 it('restores an empty selection and tab on the diagram already on screen', async () => {

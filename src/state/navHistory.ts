@@ -30,16 +30,18 @@ export type NavEntry = {
   tab?: Tab
   /** The blocks and edges selected when the entry was written, including none, so Back restores it. */
   selected?: { nodes: string[]; edges: string[] }
+  /** Whether the side panel was open when the entry was written. */
+  panelOpen?: boolean
   journey?: string
   /** The step of the journey to show on arrival; its first when absent. */
   journeyStep?: string
 }
 
-export type ScreenState = { tab: Tab; selected: { nodes: string[]; edges: string[] } }
+export type ScreenState = { tab: Tab; panelOpen: boolean; selected: { nodes: string[]; edges: string[] } }
 
 /** Snapshots the side panel tab and exact selection, including an empty one, for a history entry. */
 export function screenOf(ui: ScreenState): ScreenState {
-  return { tab: ui.tab, selected: { nodes: [...ui.selected.nodes], edges: [...ui.selected.edges] } }
+  return { tab: ui.tab, panelOpen: ui.panelOpen, selected: { nodes: [...ui.selected.nodes], edges: [...ui.selected.edges] } }
 }
 
 /** Keeps only the blocks and links in the recorded selection that the model still has. */
@@ -129,6 +131,7 @@ export function entryOf(state: unknown): NavEntry | null {
     pick: entry.pick ?? null,
     ...(tab ? { tab } : {}),
     ...(selected ? { selected } : {}),
+    ...(typeof entry.panelOpen === 'boolean' ? { panelOpen: entry.panelOpen } : {}),
     ...(typeof entry.journey === 'string' ? { journey: entry.journey } : {}),
     ...(typeof entry.journeyStep === 'string' ? { journeyStep: entry.journeyStep } : {}),
     ...(overview ? { overview } : {}),

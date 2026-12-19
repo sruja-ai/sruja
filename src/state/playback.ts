@@ -178,9 +178,19 @@ export function presentationOrigin() {
   }
 }
 
+/** The number the next talk is given, so each talk can be told from the ones before it. */
+let nextTalk = 0
+
+/** Whether `current` is still the talk `before` was taken from: the same talk updated, not ended or replaced by a new one. */
+function sameTalk(before: Presentation, current: Presentation | null): boolean {
+  if (current === null) return false
+  return before.generation === undefined ? current === before : current.generation === before.generation
+}
+
 function startTalk(flow: Flow, origin = presentationOrigin()): void {
+  const generation = ++nextTalk
   useUi.setState({
-    presenting: { flowId: flow.id, index: 0, away: null, origin },
+    presenting: { flowId: flow.id, index: 0, away: null, origin, generation },
     flowId: flow.id,
     stepId: null,
     recording: false,
@@ -246,7 +256,7 @@ export function presentFlow(flowId: string): void {
   const { presenting, setPresenting } = useUi.getState()
   if (presenting) {
     takeOpener()
-    setPresenting({ flowId, index: 0, away: null, origin: presenting.origin })
+    setPresenting({ flowId, index: 0, away: null, origin: presenting.origin, generation: presenting.generation })
   }
 }
 
@@ -268,10 +278,13 @@ export async function stopPresenting(): Promise<void> {
   }
 }
 
-/** Browser history supplies its own destination when it interrupts playback. */
-export function dismissPresentation(): void {
-  // History has already put its destination on screen, so the keyboard goes back at once.
-  endPresentation()?.()
+/**
+ * Browser history supplies its own destination when it interrupts playback. The talk ends at
+ * once, but the focus restore is returned for the caller to run once the destination the
+ * browser chose is on screen: the control it would reach may be about to unmount.
+ */
+export function dismissPresentation(): (() => void) | null {
+  return endPresentation()
 }
 
 /**
@@ -330,7 +343,7 @@ async function moveTo(asked: number): Promise<void> {
   if (presenting.away) {
     await useDiagrams.getState().back(presenting.away.homeId, { history: 'none' })
     // The presentation may have been stopped while the diagram was being read.
-    if (useUi.getState().presenting !== presenting) return
+    if (!sameTalk(presenting, useUi.getState().presenting)) return
     // The diagram the flow belongs to was removed from this browser meanwhile, so there is nowhere for the talk to go on.
     if (!homeShowing(presenting)) return stopPresenting()
   }
@@ -340,12 +353,12 @@ async function moveTo(asked: number): Promise<void> {
     for (const stop of place?.trail ?? []) {
       if (useDiagrams.getState().id === targetId) break
       const ok = await useDiagrams.getState().openFrom(stop.block, { history: 'none' })
-      if (useUi.getState().presenting !== presenting) return
+      if (!sameTalk(presenting, useUi.getState().presenting)) return
       if (!ok) break
     }
     if (useDiagrams.getState().id !== targetId) await useDiagrams.getState().open(targetId, { history: 'none' })
     const running = useUi.getState().presenting
-    if (running !== presenting) return
+    if (!running || !sameTalk(presenting, running)) return
     if (useDiagrams.getState().id === targetId) {
       setPresenting({ ...running, stayed: undefined, index, away: { homeId, steps, flow: presenting.away?.flow ?? flow?.name ?? '', by: 'step' } })
       return
@@ -385,7 +398,7 @@ export async function enterDiagram(blockId: string, by: Away['by']): Promise<boo
   const opened = await useDiagrams.getState().openFrom(blockId, { history: 'none' })
   // Only a presentation that is still running is taken into the diagram.
   const running = useUi.getState().presenting
-  if (opened && running === presenting) useUi.getState().setPresenting({ ...running, away: { homeId, steps, flow: flow.name, by } })
+  if (opened && running !== null && sameTalk(presenting, running)) useUi.getState().setPresenting({ ...running, away: { homeId, steps, flow: flow.name, by } })
   return opened
 }
 
@@ -396,7 +409,7 @@ export async function leaveDiagram(): Promise<void> {
   await useDiagrams.getState().back(undefined, { history: 'none' })
   // The presentation may have been stopped while the diagram was being read.
   const running = useUi.getState().presenting
-  if (!running) return
+  if (!running || !sameTalk(presenting, running)) return
   // The way back led nowhere, the diagram having been removed from this browser meanwhile: the talk ends there, as the
   // message on screen says, rather than going on as if it were home.
   if (!homeShowing(running)) return stopPresenting()
@@ -469,7 +482,7 @@ async function returnByMarker(blockId: string): Promise<void> {
   await useDiagrams.getState().back(opens, { history: 'none' })
   // The presentation may have been stopped while the diagram was being read.
   const running = useUi.getState().presenting
-  if (!running?.away) return
+  if (!running?.away || !sameTalk(presenting, running)) return
   // It did not open, having been removed from this browser between the look and the way back: the talk ends there.
   if (useDiagrams.getState().id !== opens) return stopPresenting()
   if (at === trail.length - 1) cameBack(running)
