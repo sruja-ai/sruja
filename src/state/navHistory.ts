@@ -1,5 +1,5 @@
 import { addressFor, overviewTabOf, type OverviewTab } from '../io/navLink.ts'
-import { flowsOf } from '../model/flows.ts'
+import { flowsOf, stepsOf } from '../model/flows.ts'
 import type { Model } from '../model/types.ts'
 import type { Stop } from '../io/storage.ts'
 import type { UiState } from './ui.ts'
@@ -33,8 +33,11 @@ export type NavEntry = {
   /** Whether the side panel was open when the entry was written. */
   panelOpen?: boolean
   journey?: string
-  /** The step of the journey to show on arrival; its first when absent. */
-  journeyStep?: string
+  /**
+   * The step of the journey to show on arrival. Null says the visit had a journey open with no
+   * step picked, so none is highlighted; absent is an older entry, whose first step shows.
+   */
+  journeyStep?: string | null
 }
 
 export type ScreenState = { tab: Tab; panelOpen: boolean; selected: { nodes: string[]; edges: string[] } }
@@ -61,14 +64,42 @@ export function restoredTab(selected: ScreenState['selected'], tab: Tab | undefi
   return 'properties'
 }
 
-/** The journey the Flows tab is showing, and its step: what Back and Forward reopen. */
-export function journeyOf(ui: Pick<UiState, 'tab' | 'flowId' | 'stepId'>, model: Pick<Model, 'flows'>): { journey?: string; journeyStep?: string } {
+/** The journey the Flows tab is showing, and its step: what Back and Forward reopen. The step is named even when none is picked (null), so a return highlights none rather than the first. */
+export function journeyOf(ui: Pick<UiState, 'tab' | 'flowId' | 'stepId'>, model: Pick<Model, 'flows'>): { journey?: string; journeyStep?: string | null } {
   if (ui.tab !== 'flows') return {}
   // The tab shows the first flow when none is named, so the entry names that one too.
   const flows = flowsOf(model)
   const flow = flows.find((one) => one.id === ui.flowId) ?? flows[0]
   if (!flow) return {}
-  return { journey: flow.id, ...(ui.stepId === null ? {} : { journeyStep: ui.stepId }) }
+  return { journey: flow.id, journeyStep: ui.stepId }
+}
+
+/**
+ * Puts the journey preview an entry kept back on screen, or clears the one there is when it kept
+ * none: a return must never leave a later visit's step highlighted. A step of null highlights
+ * none; a step absent (an older entry) shows the journey's first step still kept, as before.
+ */
+export function restoreJourney(
+  ui: Pick<UiState, 'recording' | 'setFlow' | 'setStep'>,
+  model: Pick<Model, 'flows'>,
+  journey: string | null,
+  step: string | null | undefined,
+): void {
+  // A recording owns the Flows tab's flow and step while it runs; a return never clears them under it.
+  if (ui.recording) return
+  const flow = journey === null ? undefined : flowsOf(model).find((one) => one.id === journey)
+  if (!flow) {
+    ui.setFlow(null)
+    ui.setStep(null)
+    return
+  }
+  ui.setFlow(flow.id)
+  if (step === null) {
+    ui.setStep(null)
+    return
+  }
+  const steps = stepsOf(model, flow)
+  ui.setStep(step !== undefined && steps.some((one) => one.id === step) ? step : (steps[0]?.id ?? null))
 }
 
 const TABS: readonly Tab[] = ['review', 'properties', 'challenge', 'flows']
@@ -133,7 +164,7 @@ export function entryOf(state: unknown): NavEntry | null {
     ...(selected ? { selected } : {}),
     ...(typeof entry.panelOpen === 'boolean' ? { panelOpen: entry.panelOpen } : {}),
     ...(typeof entry.journey === 'string' ? { journey: entry.journey } : {}),
-    ...(typeof entry.journeyStep === 'string' ? { journeyStep: entry.journeyStep } : {}),
+    ...(typeof entry.journeyStep === 'string' || entry.journeyStep === null ? { journeyStep: entry.journeyStep } : {}),
     ...(overview ? { overview } : {}),
     ...(typeof entry.systemId === 'string' ? { systemId: entry.systemId } : {}),
   }

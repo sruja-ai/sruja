@@ -33,7 +33,7 @@ import { childOfBlock, descendantIds, stopsTo, treeProblems, uniqueNameInSystem 
 import { DEFAULT_VIEWPORT, NOT_KEPT, UNTITLED_DIAGRAM, loadSaved, pageStorage, saveSaved } from '../io/storage.ts'
 import type { DiagramSummary, Saved, StorageLike, StoredDiagram, SystemRecord } from '../io/storage.ts'
 import type { Stop } from '../io/storage.ts'
-import { existingSelection, journeyOf, restoredTab, screenOf, remember } from './navHistory.ts'
+import { existingSelection, journeyOf, restoreJourney, restoredTab, screenOf, remember } from './navHistory.ts'
 import type { OverviewTab } from '../io/navLink.ts'
 import type { HistoryPolicy } from './navHistory.ts'
 import type { Tab } from './uiTabs.ts'
@@ -117,6 +117,10 @@ export type Arrival = {
   selected?: { nodes: string[]; edges: string[] }
   /** Whether the side panel was open in a history entry; when recorded it is restored with the tab. */
   panelOpen?: boolean
+  /** The journey a history entry was left previewing; null clears any preview there is. */
+  journey?: string | null
+  /** Its step; null highlights none, absent shows the journey's first step. */
+  journeyStep?: string | null
   /** True when moving between levels while recording a scenario, keeping recording and the Flows tab open. */
   keepRecording?: boolean
   /**
@@ -133,13 +137,15 @@ export type Arrival = {
   stale?: () => boolean
 }
 
-/** What a history landing restores besides the diagram: the tab and selection it was left with, and the overview tab when that is on show. */
+/** What a history landing restores besides the diagram: the tab, selection and journey it was left with, and the overview tab when that is on show. */
 export type HistoryLanding = {
   history?: HistoryPolicy
   viewport?: Viewport | null
   tab?: Tab
   selected?: { nodes: string[]; edges: string[] }
   panelOpen?: boolean
+  journey?: string | null
+  journeyStep?: string | null
   overview?: OverviewTab
 }
 
@@ -164,7 +170,7 @@ export type DiagramsState = Start & {
   deleteSystem: (systemId: string) => Promise<void>
   /** Opens the diagram this one is the inside of, with the block it hangs from picked. Nothing for a diagram at the top. */
   showBlockInParent: (diagramId: string) => Promise<void>
-  open: (id: string, options?: { pick?: string | null; history?: HistoryPolicy; trail?: Stop[]; tab?: Tab; selected?: { nodes: string[]; edges: string[] }; panelOpen?: boolean }) => Promise<void>
+  open: (id: string, options?: { pick?: string | null; history?: HistoryPolicy; trail?: Stop[]; tab?: Tab; selected?: { nodes: string[]; edges: string[] }; panelOpen?: boolean; journey?: string | null; journeyStep?: string | null }) => Promise<void>
   /** Opens the diagram a block opens, and remembers the way back. Says whether it did: the diagram may not be kept here. */
   openFrom: (blockId: string, options?: { keepRecording?: boolean; history?: HistoryPolicy }) => Promise<boolean>
   /** Goes back to a diagram above: the nearest one, or one named. The block that opened the next diagram is picked. */
@@ -674,6 +680,14 @@ export function createDiagramsState(): DiagramsState {
       ui.setTab(arrival.tab ?? (model.challenge ? 'challenge' : 'review'))
     }
     if (arrival.panelOpen !== undefined) useUi.setState({ panelOpen: arrival.panelOpen })
+    // A history landing puts back the journey preview its entry kept — or clears the one the
+    // diagram being left had picked, so no step is highlighted here that this visit never chose.
+    // It stands behind the overview too: resuming from there reopens the step as it was left.
+    if (arrival.journey !== undefined) {
+      restoreJourney(ui, model, arrival.journey, arrival.journeyStep)
+      // An older entry kept the journey but not the tab; the journey was read in the Flows tab.
+      if (typeof arrival.journey === 'string' && arrival.tab === undefined && ui.flowId === arrival.journey) ui.setTab('flows')
+    }
     ui.setTool('select')
     ui.setQuickAdd(null)
     useDiagrams.setState({
@@ -699,6 +713,7 @@ export function createDiagramsState(): DiagramsState {
           pick: recorded,
           systemId: diagram.systemId,
           overview: arrival.overview,
+          ...(typeof arrival.journey === 'string' ? { journey: arrival.journey, journeyStep: settled.stepId } : {}),
           ...screenOf(settled),
         },
         arrival.history === 'replace',

@@ -3,7 +3,7 @@ import { viewToShow } from '../io/diagrams.ts'
 import { childOfBlock, stopsTo } from '../io/systems.ts'
 import { isRef } from '../model/standIn.ts'
 import { landingFor } from '../io/navLink.ts'
-import { entryOf, existingSelection, remember, restoredTab, screenOf } from './navHistory.ts'
+import { entryOf, existingSelection, remember, restoreJourney, restoredTab, screenOf } from './navHistory.ts'
 import { useDiagram } from './store.ts'
 import { currentSystemId, useDiagrams } from './diagrams.ts'
 import { useUi } from './ui.ts'
@@ -84,10 +84,9 @@ function coordinate(key: string, run: (stale: () => boolean) => Promise<void>): 
 
 /**
  * Reopens a journey: the flow in the Flows tab, on the step it was left at, or its first when none
- * was named or the named one is gone. The review panel is opened for a journey chosen on screen;
- * a return through history leaves the panel as the person had it.
+ * was named or the named one is gone. The panel is opened for a journey chosen on screen.
  */
-export function previewJourney(diagramId: string, flowId: string, options: { stepId?: string; openPanel?: boolean } = {}): void {
+export function previewJourney(diagramId: string, flowId: string, options: { stepId?: string } = {}): void {
   const { id, trail } = useDiagrams.getState()
   if (id !== diagramId) return
   const model = useDiagram.getState().model
@@ -97,7 +96,7 @@ export function previewJourney(diagramId: string, flowId: string, options: { ste
   const kept = options.stepId !== undefined && steps.some((step) => step.id === options.stepId)
   const stepId = kept ? (options.stepId ?? null) : (steps[0]?.id ?? null)
   const ui = useUi.getState()
-  if (options.openPanel !== false && !ui.panelOpen) ui.togglePanel()
+  if (!ui.panelOpen) ui.togglePanel()
   ui.setTab('flows')
   ui.setFlow(flowId)
   ui.setStep(stepId)
@@ -110,7 +109,7 @@ export function previewJourney(diagramId: string, flowId: string, options: { ste
       systemId: currentSystemId() ?? undefined,
       pick,
       journey: flowId,
-      ...(stepId === null ? {} : { journeyStep: stepId }),
+      journeyStep: stepId,
       ...screenOf(settled),
     },
     true,
@@ -132,6 +131,13 @@ function restoreScreen(model: Model, pick: string | null | undefined, landing: H
     if (landing.tab !== undefined) ui.setTab(landing.tab)
   }
   if (landing.panelOpen !== undefined) useUi.setState({ panelOpen: landing.panelOpen })
+  // The journey preview is part of the screen the entry kept: put it back, or clear the one
+  // there is when the entry kept none, so a later visit's step is never highlighted here.
+  if (landing.journey !== undefined) {
+    restoreJourney(ui, model, landing.journey, landing.journeyStep)
+    // An older entry kept the journey but not the tab; the journey was read in the Flows tab.
+    if (typeof landing.journey === 'string' && landing.tab === undefined && ui.flowId === landing.journey) ui.setTab('flows')
+  }
 }
 
 export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | 'openFrom' | 'back' | 'up' | 'historyTo' | 'historyStep' | 'historyPop'> {
@@ -168,6 +174,7 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
             pick: recorded,
             systemId: target.systemId,
             overview: options.overview,
+            ...(typeof options.journey === 'string' ? { journey: options.journey, journeyStep: settled.stepId } : {}),
             ...screenOf(settled),
           },
           true,
@@ -181,6 +188,7 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
       ...(options?.tab !== undefined ? { tab: options.tab } : {}),
       ...(options?.selected !== undefined ? { selected: options.selected } : {}),
       ...(options?.panelOpen !== undefined ? { panelOpen: options.panelOpen } : {}),
+      ...(options?.journey !== undefined ? { journey: options.journey, ...(options.journeyStep !== undefined ? { journeyStep: options.journeyStep } : {}) } : {}),
       ...(options?.viewport !== undefined ? { viewport: options.viewport } : {}),
       history: options?.history ?? 'none',
       overview: options?.overview,
@@ -207,13 +215,9 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
         ...(entry.tab !== undefined ? { tab: entry.tab } : {}),
         ...(entry.selected !== undefined ? { selected: entry.selected } : {}),
         ...(entry.panelOpen !== undefined ? { panelOpen: entry.panelOpen } : {}),
+        journey: entry.journey ?? null,
+        ...(entry.journeyStep !== undefined ? { journeyStep: entry.journeyStep } : {}),
       })
-      if (!stale() && entry.journey && !entry.overview) {
-        previewJourney(entry.id, entry.journey, {
-          ...(entry.journeyStep === undefined ? {} : { stepId: entry.journeyStep }),
-          openPanel: false,
-        })
-      }
       return
     }
     // What the entry names has gone, perhaps with everything beneath it. The nearest survivor on
@@ -241,7 +245,7 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
       const trailKey = options?.trail?.map((stop) => stop.diagram).join(',') ?? ''
       const selectedKey = options?.selected === undefined ? '' : `${options.selected.nodes.join(',')}|${options.selected.edges.join(',')}`
       await coordinate(
-        `open:${id}:${options?.pick ?? ''}:${options?.history ?? 'push'}:${trailKey}:${options?.tab ?? ''}:${selectedKey}:${options?.panelOpen ?? ''}`,
+        `open:${id}:${options?.pick ?? ''}:${options?.history ?? 'push'}:${trailKey}:${options?.tab ?? ''}:${selectedKey}:${options?.panelOpen ?? ''}:${options?.journey ?? ''}:${options?.journeyStep ?? ''}`,
         async (stale) => {
           await Promise.resolve()
           if (stale()) return
@@ -254,11 +258,12 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
             const trail = options?.trail ?? ctx.current().trail
             if (options?.trail !== undefined) useDiagrams.setState({ trail })
             const ui = useUi.getState()
-            if (options?.selected !== undefined || options?.tab !== undefined || options?.panelOpen !== undefined) {
+            if (options?.selected !== undefined || options?.tab !== undefined || options?.panelOpen !== undefined || options?.journey !== undefined) {
               restoreScreen(useDiagram.getState().model, options.pick, {
                 ...(options.tab !== undefined ? { tab: options.tab } : {}),
                 ...(options.selected !== undefined ? { selected: options.selected } : {}),
                 ...(options.panelOpen !== undefined ? { panelOpen: options.panelOpen } : {}),
+                ...(options.journey !== undefined ? { journey: options.journey, ...(options.journeyStep !== undefined ? { journeyStep: options.journeyStep } : {}) } : {}),
               })
             } else if (options?.pick && useDiagram.getState().model.nodes.some((node) => node.id === options.pick)) {
               ui.select({ nodes: [options.pick] })
@@ -284,6 +289,7 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
             ...(options?.tab !== undefined ? { tab: options.tab } : {}),
             ...(options?.selected !== undefined ? { selected: options.selected } : {}),
             ...(options?.panelOpen !== undefined ? { panelOpen: options.panelOpen } : {}),
+            ...(options?.journey !== undefined ? { journey: options.journey, ...(options.journeyStep !== undefined ? { journeyStep: options.journeyStep } : {}) } : {}),
             ...(options?.history !== undefined ? { history: options.history } : {}),
             stale,
           })

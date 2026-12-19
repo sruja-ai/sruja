@@ -5,9 +5,9 @@ import { dossierOf } from '../io/dossier.ts'
 import type { Dossier } from '../io/dossier.ts'
 import type { SystemReview } from '../io/systemReview.ts'
 import type { StoredDiagram } from '../io/storage.ts'
-import { useDiagrams } from '../state/diagrams.ts'
 import { usePacksReady } from '../state/packsReady.ts'
 import { useUi } from '../state/ui.ts'
+import { jumpTo } from './overviewJump.ts'
 import { freshnessWordsOf, ownerReadsOf, ownershipWordsOf, questionRowsOf } from './overviewOps.ts'
 import type { OwnerRead, QuestionRow } from './overviewOps.ts'
 
@@ -165,13 +165,4 @@ function Questions({ rows, total, members }: { rows: readonly QuestionRow[]; tot
       )}
     </div>
   )
-}
-
-/** Lands on the diagram, picks the very block or connection, and opens the review at its question. */
-async function jumpTo(diagramId: string, targetId: string, key: string, members: readonly StoredDiagram[]): Promise<void> {
-  await useDiagrams.getState().open(diagramId)
-  if (useDiagrams.getState().id !== diagramId) return
-  const model = members.find((one) => one.id === diagramId)?.model
-  const isNode = model?.nodes.some((node) => node.id === targetId) ?? false
-  useUi.getState().showQuestions(isNode ? { node: targetId } : { edge: targetId }, [key])
 }

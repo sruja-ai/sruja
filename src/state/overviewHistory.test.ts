@@ -8,6 +8,7 @@ import { previewJourney } from './diagramNav.ts'
 import { forgetContentSeqs } from './editClock.ts'
 import { resumeDiagram, visitOverview, visitSystem } from './overviewNavigation.ts'
 import { createInitialState, useDiagram } from './store.ts'
+import { jumpTo } from '../panels/overviewJump.ts'
 import { forgetSteps } from './structural.ts'
 import { useUi } from './ui.ts'
 
@@ -40,7 +41,7 @@ type Seen = {
   url: string
   pick?: string | null
   journey?: string
-  journeyStep?: string
+  journeyStep?: string | null
   tab?: string
   panelOpen?: boolean
   selected?: { nodes: string[]; edges: string[] }
@@ -151,6 +152,78 @@ it('a history return to a journey reopens the step it was left at and leaves the
   expect(now().id).toBe('top')
   expect(useUi.getState()).toMatchObject({ tab: 'flows', flowId: 'flow', stepId: 's2', panelOpen: false })
   expect(pushes).toHaveLength(0)
+})
+
+it('back twice from a journey picked in the overview leaves no step highlighted', async () => {
+  await now().open('top')
+  pushes = []
+  replaces = []
+
+  visitOverview('home')
+  const diagramVisit = replaces.at(-1)!
+  const overviewVisit = pushes.at(-1)!
+  resumeDiagram()
+  previewJourney('top', 'flow')
+  expect(useUi.getState().stepId).toBe('s1')
+
+  await now().historyPop(overviewVisit)
+  await now().historyPop(diagramVisit)
+
+  expect(now().id).toBe('top')
+  expect(useUi.getState()).toMatchObject({ overview: false, tab: 'review', flowId: null, stepId: null })
+})
+
+it('back to a flows visit that had no step picked highlights none', async () => {
+  await now().open('top')
+  useUi.setState({ tab: 'flows', flowId: 'flow', stepId: null })
+
+  visitOverview('home')
+  const diagramVisit = replaces.at(-1)!
+  expect(diagramVisit).toMatchObject({ journey: 'flow', journeyStep: null })
+  resumeDiagram()
+
+  await now().historyPop(diagramVisit)
+
+  expect(useUi.getState()).toMatchObject({ tab: 'flows', flowId: 'flow', stepId: null })
+})
+
+it('back to an overview and resuming keeps the journey step previewed before it', async () => {
+  await now().open('top')
+  previewJourney('top', 'flow', { stepId: 's2' })
+  visitOverview('home')
+
+  await now().open('ledger')
+  const overviewVisit = replaces.at(-1)!
+  expect(overviewVisit).toMatchObject({ id: 'top', overview: 'home', journey: 'flow', journeyStep: 's2' })
+
+  await now().historyPop(overviewVisit)
+
+  expect(now().id).toBe('top')
+  expect(useUi.getState()).toMatchObject({ overview: true, tab: 'flows', flowId: 'flow', stepId: 's2' })
+
+  pushes = []
+  resumeDiagram()
+
+  expect(useUi.getState()).toMatchObject({ overview: false, stepId: 's2' })
+  expect(pushes.at(-1)).toMatchObject({ journey: 'flow', journeyStep: 's2' })
+})
+
+it('a question opened from the overview review is still the selection after back and forward', async () => {
+  await now().open('top')
+  visitOverview('review')
+  pushes = []
+  replaces = []
+
+  await jumpTo('top', 'api', 'q1', loadSaved(storage).saved!.diagrams)
+  const landed = replaces.at(-1)!
+  expect(landed).toMatchObject({ id: 'top', pick: 'api', tab: 'review', selected: { nodes: ['api'], edges: [] } })
+
+  await now().historyPop({ id: 'top', trail: [], pick: null, systemId: 's1', overview: 'review' })
+  expect(useUi.getState().overview).toBe(true)
+
+  await now().historyPop(landed)
+
+  expect(useUi.getState()).toMatchObject({ overview: false, tab: 'review', selected: { nodes: ['api'], edges: [] } })
 })
 
 it('restores the selection and tab the departing diagram was left with', async () => {

@@ -13,7 +13,9 @@ export function visitOverview(tab: OverviewTab = 'home', switching = false): voi
   const systemId = currentSystemId() ?? undefined
   const pick = ui.selected.nodes.length === 1 ? ui.selected.nodes[0] : null
   if (!ui.overview && !switching) remember({ id, trail, systemId, pick, ...journeyOf(ui, useDiagram.getState().model), ...screenOf(ui) }, true)
-  remember({ id, trail, systemId, pick, overview: tab, ...screenOf(ui) }, ui.overview && !switching)
+  // The overview entry keeps the journey too: returning to it (and resuming from there) restores
+  // the preview the diagram was left with, step and all.
+  remember({ id, trail, systemId, pick, overview: tab, ...journeyOf(ui, useDiagram.getState().model), ...screenOf(ui) }, ui.overview && !switching)
   ui.setOverview(true, tab)
 }
 
