@@ -18,6 +18,9 @@ export type FindingKind = 'invariant' | 'advisory'
  */
 export type FindingOutcome = 'violated' | 'unverified'
 
+/** Retain the wording used by saved answers without exporting it in JSON reports. */
+export const originalReason = Symbol('originalReason')
+
 /** A review question raised by a rule, about one block or one connection. */
 export type Finding = {
   ruleId: string
@@ -29,6 +32,7 @@ export type Finding = {
   question: string
   /** One or two sentences on why it matters. */
   why: string
+  [originalReason]?: string
   /** A change that would make the rule stop asking. */
   suggestion?: string
   /** Where the rule comes from, for orientation only. */
