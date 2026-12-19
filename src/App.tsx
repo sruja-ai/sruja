@@ -38,6 +38,7 @@ import { TourBar } from './panels/TourBar.tsx'
 import { offerTourIfNew } from './state/tour.ts'
 import { Toasts } from './panels/Toasts.tsx'
 import { Toolbar } from './panels/Toolbar.tsx'
+import { useDocumentTitle } from './panels/documentTitle.ts'
 import { useDiagrams } from './state/diagrams.ts'
 import { noRoomForPanels, useNoRoomForPanels } from './state/layout.ts'
 import { dismissPresentation, presentFromLink } from './state/playback.ts'
@@ -157,6 +158,7 @@ export function App() {
 
   useTheme(theme)
   useSaving(ready, model, viewport, prefs)
+  useDocumentTitle(ready, overview && !presenting)
   const fileOver = useFileDrop()
   if (import.meta.env.VITE_SMOKE_CRASH === '1') throwOnSmokeEdit(model.nodes.length)
   const dialogProbe = import.meta.env.VITE_SMOKE_DIALOG === '1'

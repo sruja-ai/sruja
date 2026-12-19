@@ -2,9 +2,10 @@ import { ArrowUp, ChevronDown, Eye, Link2, PanelRightClose, PanelRightOpen, Penc
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useDiagram } from '../state/store.ts'
 import { stepBackAny, stepForwardAny } from '../state/structural.ts'
-import { useDiagrams, useDiagramsKept, useSystemsKept } from '../state/diagrams.ts'
+import { useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
 import { copyLinkToHere } from '../state/linkToHere.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
+import { useOpenSystem } from '../state/useOpenSystem.ts'
 import { wayTo } from '../io/systems.ts'
 import { downloadDiagram } from '../io/importExport.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
@@ -159,16 +160,12 @@ function Crumbs() {
   const name = useDiagrams((state) => state.name)
   // The kept diagrams are read once here, not once per crumb; the systems with them.
   const kept = useDiagramsKept()
-  const systems = useSystemsKept()
+  const system = useOpenSystem()
   // The way is the tree's: the diagrams above the open one, the top first, each naming the block
   // that leads on towards the open one. A named view opened from a block keeps that block as its
   // way up, even where the tree hangs it from another (roadmap #199).
   const trail = useDiagrams((state) => state.trail)
   const way = useMemo(() => wayTo(openId, kept, trail), [openId, kept, trail])
-  const system = useMemo(() => {
-    const own = kept.find((diagram) => diagram.id === openId)
-    return own === undefined ? undefined : systems[own.systemId]
-  }, [kept, systems, openId])
   // A window too narrow for the panels folds the way earlier: Up, the system and the diagram on
   // screen stay, and the ancestors are the fold's to tell.
   const narrow = useNarrowWindow()
