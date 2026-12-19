@@ -155,6 +155,20 @@ describe('the tree checker', () => {
     expect(childOfBlock('top', 'api', [parent, first, second])?.id).toBe('first')
   })
 
+  it('resolves no inside where every hang of a block is a named view, and finds the one hang nobody names', () => {
+    // A block with nothing to open, and views hanging beside no inside at all (#220, rule 5): it has
+    // no inside. Beside a view, the hang nobody names as a view is the inside.
+    const parent = stored('top', 'Orders system', [{ ...node('api', 'service'), views: [{ label: 'Deployment', diagram: 'view1' }, { label: 'Batch process', diagram: 'view2' }] }], { systemId: 's1' })
+    const view1 = childOf('view1', 'Payment API, deployed', 'top', 'api')
+    const view2 = childOf('view2', 'Payment API, in batches', 'top', 'api')
+
+    expect(childOfBlock('top', 'api', [parent, view1, view2])).toBeUndefined()
+
+    const withInside = stored('top2', 'Orders system again', [{ ...node('api', 'service'), views: [{ label: 'Deployment', diagram: 'view1' }] }], { systemId: 's1' })
+    const lone = childOf('lone', 'Payment API, inside', 'top2', 'api')
+    expect(childOfBlock('top2', 'api', [withInside, view1, lone])?.id).toBe('lone')
+  })
+
   it('keeps diagrams apart whose ids would run together were they joined with a space', () => {
     // Rule 5 groups the hangs of a block. Joined with a space, the pairs below read as one and the same.
     const payA = systemRecord('s1', 'Payments', 'pay ments')

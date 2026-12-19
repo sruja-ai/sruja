@@ -1,6 +1,6 @@
 import { isGroup } from '../model/groups.ts'
 import { descendants } from '../model/groups.ts'
-import { childOfBlock, descendantIds } from '../io/systems.ts'
+import { childrenOfBlock, hangingWithBlocks } from '../io/systems.ts'
 import { diagramsKept, useDiagrams } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -21,7 +21,8 @@ export function requestRemoval(nodes: readonly string[], edges: readonly string[
   const taken = options.withContents ? [...nodes, ...nodes.flatMap((id) => descendants(model, id))] : [...nodes]
   const openId = useDiagrams.getState().id
   const kept = diagramsKept()
-  const withInside = taken.filter((blockId) => childOfBlock(openId, blockId, kept) !== undefined)
+  // A block diagrams hang from — its inside, or its named views (roadmap #199) — cannot leave without them.
+  const withInside = taken.filter((blockId) => childrenOfBlock(openId, blockId, kept).length > 0)
   // A cut keeps nothing behind: a block with an inside cannot leave the canvas without the diagram
   // beneath it going too, and a cut that takes a subtree with it is a deletion, not a cut. The copy
   // stays on the clipboard, the block stays where it is, and the word says so.
@@ -35,12 +36,8 @@ export function requestRemoval(nodes: readonly string[], edges: readonly string[
     const blocks = model.nodes
       .filter((node) => taken.includes(node.id))
       .map((node) => ({ id: node.id, name: node.name }))
-    const diagrams = new Set(
-      withInside.flatMap((blockId) => {
-        const child = childOfBlock(openId, blockId, kept)!
-        return [child.id, ...descendantIds(child.id, kept)]
-      }),
-    ).size
+    // The one list the removal takes, so the ask says what really goes.
+    const diagrams = hangingWithBlocks(openId, withInside, kept).length
     ui.setDeleting({ kind: 'blocks', blocks, edges: [...edges], ...(options.withContents ? { withContents: true } : {}), diagrams })
     return
   }
