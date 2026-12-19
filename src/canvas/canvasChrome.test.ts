@@ -74,11 +74,12 @@ describe('the view of the whole diagram', () => {
   })
 
   // What makes that fix work is one call: every change of the view as it moves is remembered. Taken out, the fault is
-  // back with every other test still green.
-  it('is told of every change of the view as it moves, and of the end of a move', () => {
-    expect(canvas).toMatch(/onViewportChange=\{onZoom\}/)
+  // back with every other test still green. The library reports a drag to its `onViewportChange` as it does a zoom,
+  // which is what the smoke's held drag checks.
+  it('is told of every change of the view as it moves, by a drag as by a zoom, and of the end of a move', () => {
+    expect(canvas).toMatch(/onViewportChange=\{onViewChange\}/)
     expect(canvas).toMatch(/onMoveEnd=\{onMoveEnd\}/)
-    expect(canvas).toMatch(/const onZoom = useCallback\(\s*\(next: Viewport\) => \{\s+moving\(next\)/)
+    expect(canvas).toMatch(/const onViewChange = useCallback\(\s*\(next: Viewport\) => \{\s+moving\(next\)/)
   })
 
   // Read in the canvas library's source: it removes only one of its listeners as the canvas unmounts, and goes on to

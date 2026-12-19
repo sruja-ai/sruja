@@ -154,8 +154,11 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
 
   const { moving, onMoveEnd } = useKeptView(leaveWhole, onViewportChange)
 
-  /** The zoom of the view, told to the canvas, without the canvas being drawn again for it. */
-  const onZoom = useCallback(
+  /**
+   * The view as it changes, by a drag as by a zoom: remembered for the diagram, and its zoom told to the canvas
+   * without the canvas being drawn again for it. It is the canvas library's own `onViewportChange` that calls here.
+   */
+  const onViewChange = useCallback(
     (next: Viewport) => {
       moving(next)
       surface.current?.style.setProperty('--zoom', next.zoom.toFixed(4))
@@ -237,7 +240,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           onNodeDrag={onNodeDrag}
           onNodeDragStop={onNodeDragStop}
           onMoveEnd={onMoveEnd}
-          onViewportChange={onZoom}
+          onViewportChange={onViewChange}
         >
           <Background variant={BackgroundVariant.Dots} gap={24} size={1.25} color="var(--grid-dot)" />
           {/* The controls and the small map are for drawing. A presentation shows the diagram and nothing else.

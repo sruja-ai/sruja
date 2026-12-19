@@ -3,7 +3,7 @@
 The overview (roadmap #204) claims that someone who has never seen the system can say what it
 does, who uses it and what it depends on, then follow a real journey to the part responsible and
 its owner — without choosing a job title or learning the diagram's own words first. The automated
-checks (`npm run smoke:overview`) hold the mechanics: that the sheet opens, walks and closes
+checks (`npm run smoke:overview`) hold the mechanics: that the page opens, walks and closes
 without breaking anything. What they cannot hold is whether a person actually finds their answer.
 That is what this walkthrough asks, of five people reading as five audiences.
 
@@ -84,7 +84,8 @@ the place it asks about, and a runbook or doc link opened, or the honest absence
 
 In this example no block records an owner or a link, so only the absence can be seen here. To see
 an owner found and a link opened, repeat the task on `?example=payments-platform`, where five
-parts name an owner and four carry a runbook, a dashboard or a repository.
+parts name an owner and four links stand on two of them: a runbook on Checkout, and a runbook, a
+repository and a dashboard on Payment service.
 
 Write down: whether they found an owner or said none was recorded; the question they picked and
 whether its reason made sense; whether the link they followed was the right one; whether they
@@ -114,20 +115,25 @@ walkthrough relies on:
   smaller, and nothing holds a floor there).
 - **Putting the page away** keeps the drawing as it was: the block picked before is picked after,
   by the button and by Escape alike; the view is where a turn of the wheel left it, even when the
-  page opened before that move had settled; the model is byte for byte after opening and leaving.
+  page opened before that move had settled, and where a drag of the pane left it with the pointer
+  still down; the model is byte for byte after opening and leaving. The page has the keys while it
+  is open: undo, redo, a paste, a letter and the copy chord pressed on it leave the drawing behind
+  it as it was.
 - **Walking down**: L1 → L2 → L3 → a block from the page, with Back behind it and nothing written
   to the model beyond what any open measures.
 - **Reading the context**: a join's words are asked for by focus, by the keyboard and by a tap,
   and stay said through blur and scroll; two joins between the same pair are each reachable.
 - **Following a journey** opens the recorded 16-step journey into the Flows tab.
 - **The operational reader's way in**: beside each place a question asks about stands who owns
-  it, and the place opens its own diagram picked out, with the review standing at its question.
+  it — for a connection, the owners of its two ends — and the place opens its own diagram picked
+  out, with the review standing at its question.
 - **A system with no level 1** (the hospital example): the summary says it is derived, both
   patient ways are traced, the derived cards are badged, and the compact first glance asks before
   it unfolds.
-- **The width of a phone**, on both examples: the page holds the width, it starts view-friendly
-  with nothing asking to be written, every participant can be asked for by name, and Escape
-  returns the focus to the switch.
+- **The width of a phone**, on both examples: the page holds the width. On the hospital example,
+  where nothing is recorded, it is checked further: the page starts view-friendly with nothing
+  asking to be written, every participant can be asked for by name, each place of the Review tab
+  shares a line with who owns it, and Escape returns the focus to the switch.
 - The dark theme, a drawing of many detours where every join keeps points of its own, and an
   empty drawing read honestly.
 
