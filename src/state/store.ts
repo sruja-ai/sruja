@@ -1,3 +1,4 @@
+import { planBlockTypeChange } from '../model/changeBlockType.ts'
 import { create } from 'zustand'
 import type { Model, Props } from '../model/types.ts'
 import type { DiagramLevel } from '../model/levels.ts'
@@ -68,6 +69,7 @@ export type DiagramState = ClipboardSlice &
      */
     addBlock: (type: string, at: Point, connectFrom?: string) => string
     addConnection: (from: string, to: string) => void
+    changeBlockType: (id: string, type: string) => void
     updateBlock: (id: string, patch: BlockPatch) => void
     updateConnection: (id: string, props: Props, removeProps?: readonly string[]) => void
     /** Changes which blocks a connection joins, how it is drawn, or its properties. */
@@ -232,6 +234,7 @@ export function createInitialState(registry: Registry = packRegistry): DiagramSt
         detail: 'To have a second connection between them, first change what the first one carries.',
       })
     },
+    changeBlockType: (id, type) => change((model, packs) => planBlockTypeChange(model, packs, id, type)?.model ?? model),
     updateBlock: (id, patch) => change((model) => ops.updateBlock(model, id, patch)),
     updateConnection: (id, props, removeProps) => change((model) => ops.updateConnection(model, id, props, removeProps)),
     updateEdge: (id, patch) => change((model) => ops.updateEdge(model, id, patch)),

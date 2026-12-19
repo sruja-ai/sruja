@@ -21,6 +21,7 @@ import { openSearchHit } from '../state/playback.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { FoldingSection, FormSection, PropertyField, TextAreaField, TextField } from './fields.tsx'
+import { ChangeBlockType } from './ChangeBlockType.tsx'
 import { EvidenceLine } from './EvidenceLine.tsx'
 import { OpenQuestions } from './OpenQuestions.tsx'
 import { DecisionsSection } from './DecisionsSection.tsx'
@@ -79,6 +80,7 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
           </IconButton>
         </span>
       </header>
+      <ChangeBlockType key={id} node={node} />
 
       {!entry && (
         <p className="form__notice is-warning" role="status">
