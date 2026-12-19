@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { core } from '../../../packs/core/manifest.ts'
-import { runRules } from '../../../rules/engine.ts'
+import { unansweredFindings } from '../../../rules/answered.ts'
+import { mergeFindings, questionKey, runRules } from '../../../rules/engine.ts'
 import { askedBy, edge, model, node, openedTrap } from '../../../testing/fixtures.ts'
 
 const rule = 'core-retry-amplification'
@@ -98,6 +99,25 @@ describe(rule, () => {
       ['d->e', `a retries b up to 1 time, c retries d up to 1 time, and d retries e up to 1 time, so one call from a can reach e 8 times. ${WHY}`],
       ['e->f', 'With retries on 4 connections, one call from a can reach f 24 times. e retries f up to 2 times.'],
     ])
+  })
+
+  it('keeps saved answers attached only to their original retry evidence', () => {
+    const chain = (x: number, y: number) => model(
+      ['a', 'b', 'c', 'd', 'e'].map(id => node(id, 'service')),
+      [edge('a', 'b', retried(x)), edge('b', 'c', retried(y)), edge('c', 'd', retried(1)), edge('d', 'e', retried(1))],
+    )
+    const original = chain(1, 2)
+    const last = runRules(original, [onlyThisRule]).at(-1)!
+    const changed = runRules(chain(2, 1), [onlyThisRule]).at(-1)!
+    const reason = `a retries b up to 1 time, b retries c up to 2 times, c retries d up to 1 time, and d retries e up to 1 time, so one call from a can reach e 24 times. ${WHY}`
+    const target = `${core.id}:${rule}:warn:${reason}:${last.suggestion}`
+    const comments = [{ target, id: 'note', text: 'Reviewed', author: 'Reviewer', at: '2026-12-19T00:00:00Z' }]
+    expect(questionKey(mergeFindings([last])[0]!)).toBe(target)
+    expect(unansweredFindings({ ...original, comments }, [last])).toHaveLength(0)
+    expect(changed.why).toBe(last.why)
+    expect(mergeFindings([last, changed])).toHaveLength(2)
+    expect(unansweredFindings({ ...chain(2, 1), comments }, [changed])).toHaveLength(1)
+    expect(JSON.stringify(last)).not.toContain(reason)
   })
 
   it('keeps the explanation readable when the product overflows', () => {

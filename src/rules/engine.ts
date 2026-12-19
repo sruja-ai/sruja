@@ -7,7 +7,7 @@ import type { PackManifest } from '../packs/types.ts'
 import { test } from './conditions.ts'
 import type { Condition } from './conditions.ts'
 import type { ConditionRule } from './types.ts'
-import { findingKey } from './types.ts'
+import { findingKey, originalReason } from './types.ts'
 import type { Finding, Rule, RuleContext, Severity, Target } from './types.ts'
 import { isStandIn } from '../model/standIn.ts'
 
@@ -33,7 +33,7 @@ export function questionKey(question: Question): string {
   // The key is saved in the diagram: dismissal notes and comment targets are pinned to it. It stays
   // as it was, without the classification, so those still find their question; a rule's own words
   // (`why`, `suggestion`) already keep an invariant and an advisory apart.
-  return `${question.packId}:${question.ruleId}:${question.severity}:${question.why}:${question.suggestion ?? ''}`
+  return `${question.packId}:${question.ruleId}:${question.severity}:${question[originalReason] ?? question.why}:${question.suggestion ?? ''}`
 }
 
 /**
@@ -49,7 +49,7 @@ export function mergeFindings(findings: readonly Finding[]): Question[] {
         question.ruleId === finding.ruleId &&
         question.packId === finding.packId &&
         question.severity === finding.severity &&
-        question.why === finding.why &&
+        (question[originalReason] ?? question.why) === (finding[originalReason] ?? finding.why) &&
         question.suggestion === finding.suggestion,
     )
     if (same) {
