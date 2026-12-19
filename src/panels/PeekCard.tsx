@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { LEVEL_LABEL } from '../model/levels.ts'
 import { beneathOf, pictureOf } from '../state/peek.ts'
 import { useDiagramsKept } from '../state/diagrams.ts'
@@ -23,15 +23,56 @@ export function PeekCard({ blockId, blockName, insideId, views, onClose }: { blo
     return target ? pictureOf(target.model) : ''
   }, [kept, insideId])
 
-  // Focus once when the card opens. A parent that gives a new `onClose` on every render must not
-  // take the keyboard again.
-  useEffect(() => {
-    card.current?.focus()
+  useLayoutEffect(() => {
+    const menu = card.current
+    const wrap = menu?.parentElement
+    const marker = wrap?.querySelector<HTMLButtonElement>('.opens-marker')
+    const canvas = wrap?.closest('.canvas')
+    const viewport = wrap?.closest('.react-flow__viewport')
+    if (!menu || !wrap || !marker || !canvas || !viewport) return
+
+    // The top layer clears the zoom controls and keeps the preview in screen
+    // pixels while it remains a child of the marker for pointer events.
+    menu.showPopover()
+    const place = () => {
+      const bounds = canvas.getBoundingClientRect()
+      const anchor = marker.getBoundingClientRect()
+      const top = Math.min(anchor.top, bounds.bottom - 4)
+      const bottom = Math.max(anchor.bottom, bounds.top + 4)
+      const above = top - bounds.top
+      const below = bounds.bottom - bottom
+      const flip = above > below
+      const width = Math.min(200, bounds.width - 8)
+      const left = Math.max(bounds.left + 4, Math.min(anchor.left + (anchor.width - width) / 2, bounds.right - width - 4))
+      menu.style.width = width + 'px'
+      menu.style.maxHeight = Math.max(above, below) - 4 + 'px'
+      menu.style.left = left + 'px'
+      menu.style.top = (flip ? top : bottom) + 'px'
+      menu.style.transform = flip ? 'translateY(-100%)' : 'none'
+    }
+    place()
+    menu.focus({ preventScroll: true })
+    const resize = new ResizeObserver(place)
+    resize.observe(canvas)
+    resize.observe(wrap)
+    const movement = new MutationObserver(place)
+    const options = { attributes: true, attributeFilter: ['style'] }
+    movement.observe(viewport, options)
+    const node = wrap.closest('.react-flow__node')
+    if (node) movement.observe(node, options)
+    return () => {
+      menu.hidePopover()
+      resize.disconnect()
+      movement.disconnect()
+    }
   }, [insideId])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape') {
+        card.current?.parentElement?.querySelector<HTMLButtonElement>('.opens-marker')?.focus({ preventScroll: true })
+        onClose()
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -52,7 +93,7 @@ export function PeekCard({ blockId, blockName, insideId, views, onClose }: { blo
   }
 
   return (
-    <div className="peek-card" role="dialog" aria-label={beneath ? `What is in "${beneath.name}"` : `The named views of "${blockName}"`} tabIndex={-1} ref={card}>
+    <div popover="manual" className="peek-card nodrag nopan nowheel" role="dialog" aria-label={beneath ? `What is in "${beneath.name}"` : `The named views of "${blockName}"`} tabIndex={-1} ref={card}>
       {/* The picture is drawn from the saved model, so it matches the diagram without a screenshot.
           It goes in by the block, the same road the marker under it takes. */}
       {beneath && (

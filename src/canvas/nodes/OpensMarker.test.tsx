@@ -42,7 +42,7 @@ describe('the card on a marker', () => {
     // its card race the hold it is meant to wait for: the card at 400 ms, a jitter calling the hold
     // off, and the lift then closing the card and opening the diagram in one.
     expect(marker).toMatch(
-      /onPointerEnter=\{\(event\) => \{\s*if \(event\.pointerType === 'touch'\) return\s*if \(rest\.current\) clearTimeout\(rest\.current\)\s*rest\.current = setTimeout\(showPeek, PEEK_DELAY\)/,
+      /onPointerEnter=\{\(event\) => \{\s*if \(event\.pointerType === 'touch'\) return\s*if \(rest\.current\) clearTimeout\(rest\.current\)\s*if \(!peeking\) rest\.current = setTimeout\(showPeek, PEEK_DELAY\)/,
     )
     // The hold arms for a touch or a pen — never for a mouse. A mouse held half a second is only a
     // slow click: nothing is armed, so its lift opens the diagram instead of being swallowed, and
@@ -60,9 +60,8 @@ describe('the card on a marker', () => {
   })
 
   it('what leaves the marker closes the card, unless what leaves is a touch', () => {
-    // A touch's leave is its lift, and must not take the hold's card away. A mouse's or a pen's
-    // leave is a real going away, and closes — a pen is a mouse in this, as in the rest.
-    expect(marker).toMatch(/onPointerLeave=\{\(event\) => \{\s*if \(event\.pointerType !== 'touch'\) closePeek\(\)\s*\}\}/)
+    expect(marker).toMatch(/onPointerLeave=\{\(event\) => \{\s*if \(event\.pointerType === 'touch'\) return/)
+    expect(marker).toContain("if (peeking && event.pointerType === 'mouse') rest.current = setTimeout(closePeek, 180)")
   })
 
   it('the long press does not open the diagram, and the lift that follows does not close the card it opened', () => {
@@ -172,14 +171,8 @@ describe('the mark as it is drawn', () => {
   })
 
   it('can be pressed at any zoom: the room round it is its own, in screen pixels (style pin)', () => {
-    const sheets = import.meta.glob<string>(['../tools.css', '../present.css', '../../panels/map.css'], { eager: true, query: '?raw', import: 'default' })
+    const sheets = import.meta.glob<string>(['../tools.css', '../present.css'], { eager: true, query: '?raw', import: 'default' })
     const tools = sheets['../tools.css']!
-    const map = sheets['../../panels/map.css']!
-    // The wrap owns the gap under the mark, so a mouse crossing it to the card never leaves the
-    // wrap, and the card sits at its edge: the menu is reachable by hand and not by the keyboard
-    // alone (roadmap #199).
-    expect(map).toMatch(/\.opens-marker-wrap \{[^}]*padding-bottom: var\(--space-6\)/)
-    expect(map).toMatch(/\.peek-card \{[^}]*top: 100%;/)
     // The corner mark hangs on the top corner, as the count of questions does on the block.
     expect(tools).toMatch(/\.opens-marker--corner[^{]*\{[^}]*top: -9px/)
     expect(tools).not.toMatch(/\.opens-marker--corner[^{]*\{[^}]*bottom: -9px/)
