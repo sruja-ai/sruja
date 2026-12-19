@@ -105,8 +105,10 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
     }
   }
 
-  const left = Math.max(8, Math.min(request.x, window.innerWidth - BOX_WIDTH - 8))
-  const top = Math.max(8, Math.min(request.y, window.innerHeight - height - 8))
+  const x = request.centered ? request.x - BOX_WIDTH / 2 : request.x
+  const y = request.centered ? request.y - height / 2 : request.y
+  const left = Math.max(8, Math.min(x, window.innerWidth - BOX_WIDTH - 8))
+  const top = Math.max(8, Math.min(y, window.innerHeight - height - 8))
 
   return (
     <div className="quick-add" style={{ left, top }} ref={root} role="dialog" aria-label="Add a block">

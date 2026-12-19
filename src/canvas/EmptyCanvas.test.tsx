@@ -10,7 +10,7 @@ vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import
 // It is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
-import { EmptyCanvas } from './Canvas.tsx'
+import { EmptyCanvas } from './EmptyCanvas.tsx'
 
 const draw = () => renderToStaticMarkup(<EmptyCanvas />)
 
@@ -21,27 +21,22 @@ describe('the empty canvas', () => {
     useUi.setState({ paletteOpen: true })
   })
 
-  it('offers New system beside the starters, so a fresh architecture starts here too', () => {
-    const html = draw()
-
-    expect(html).toContain('New system')
+  it('offers two first actions and keeps the rest behind a closed disclosure', () => {
+    const [start, more] = draw().split('<details class="canvas-empty__more">')
+    expect(start?.match(/<button /g)).toHaveLength(2)
+    expect(start).toContain('Try a review')
+    expect(start).toContain('Add a block')
+    expect(more).toContain('<summary>More ways to start</summary>')
+    expect(more).toContain('Describe your system')
+    expect(more).toContain('New system')
+    expect(more).not.toContain('Show the blocks panel')
   })
 
-  it('says to drag a block from the left while the blocks panel is on show', () => {
+  it('keeps a way to open the hidden palette without requiring a keyboard', () => {
+    useUi.setState({ paletteOpen: false, viewOnly: true })
     const html = draw()
-
-    expect(html).toContain('Drag a block from the left.')
-    expect(html).not.toContain('Show the blocks panel')
-  })
-
-  // So in a window too narrow for it, where the panel starts put away, the way to a block is still said.
-  it('says how to get a block while the blocks panel is put away, and offers to show it', () => {
-    useUi.setState({ paletteOpen: false })
-    const html = draw()
-
-    expect(html).toContain('Type anywhere on the canvas to find one')
-    expect(html).not.toContain('Drag a block from the left.')
-    expect(html).toMatch(/<button[^>]*>Show the blocks panel<\/button>/)
+    expect(html).not.toContain('Type anywhere')
+    expect(html).toContain('Show the blocks panel')
   })
 
   // The row of samples is there from the first paint, waiting for the packs: if it arrived only when
@@ -49,7 +44,7 @@ describe('the empty canvas', () => {
   it('offers the sample diagrams from the first paint, waiting for the packs', () => {
     const html = draw()
 
-    expect(html).toContain('Or open a sample diagram:')
+    expect(html).toContain('Sample diagrams')
     expect(html).toContain('Orders on AWS')
     expect(html).toContain('Orders on Azure')
     expect(html).toContain('Booking service, inside')
