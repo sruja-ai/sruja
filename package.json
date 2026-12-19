@@ -30,6 +30,7 @@
     "cli": "node cli/src/main.ts",
     "report:invariants": "node cli/src/writeInvariantReport.ts",
     "bench": "node scripts/benchmark-review.ts",
+    "bench:canvas": "node scripts/benchmark-canvas.mjs",
     "lines": "node scripts/line-count.mjs",
     "budget": "node scripts/bundle-budget.mjs",
     "smoke:webkit": "node scripts/smoke-webkit.mjs",
