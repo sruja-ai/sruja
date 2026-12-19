@@ -1,4 +1,4 @@
-import { childrenOf, viewLabelOf } from './systems.ts'
+import { childrenOf, hangOfBlock } from './systems.ts'
 import type { StoredDiagram } from './storage.ts'
 import type { RowFacts } from './systemMap.ts'
 import type { DiagramLevel } from '../model/levels.ts'
@@ -76,7 +76,8 @@ function grow(diagram: StoredDiagram, from: string | null, diagrams: readonly St
   seen.add(diagram.id)
   row.children = childrenOf(diagram.id, diagrams).map((child) => {
     const blockId = child.parent!.blockId
-    return grow(child, labelOf(diagram, blockId), diagrams, facts, seen, viewLabelOf(diagram, blockId, child.id))
+    const hang = hangOfBlock(diagram.id, blockId, child.id, diagrams)
+    return grow(child, labelOf(diagram, blockId), diagrams, facts, seen, hang !== undefined && hang !== 'inside' ? hang.view : undefined)
   })
   seen.delete(diagram.id)
   // A named view's questions count where that diagram lives, so they do not roll up through the block

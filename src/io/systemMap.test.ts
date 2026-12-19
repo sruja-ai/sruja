@@ -50,6 +50,20 @@ describe('the system map', () => {
     expect(map.root?.depthBelow).toBe(1)
   })
 
+  it('keeps a diagram that is both the inside and named a view as the inside', () => {
+    const top = model([{ ...node('a', 'service'), opens: 'mid', views: [{ label: 'Deployment', diagram: 'mid' }] }])
+    const diagrams = [
+      { ...diagram('top', 'Top', top.nodes), model: top },
+      { ...diagram('mid', 'Mid', [node('b', 'service')]), ...hanging('mid', 'top', 'a') },
+    ]
+
+    const map = systemMapOf(diagrams, 'top', named)
+
+    // `opens` wins: the diagram is the inside, not a view, so its level and questions still count.
+    expect(map.root?.children.map((row) => [row.id, row.view])).toEqual([['mid', undefined]])
+    expect(map.root?.depthBelow).toBe(1)
+  })
+
   it('does not hang when a tree that cannot be kept has a circle of parents', () => {
     // Two diagrams each the inside of the other: a state the checker refuses, tolerated here.
     const diagrams = [

@@ -71,6 +71,19 @@ describe('the tree of one system', () => {
     expect(tree.children[1]!.total).toBe(6)
   })
 
+  it('keeps the inside’s questions in the rollup when the block names it a view too', () => {
+    const top = model([{ ...block('api', 'Payment API'), opens: 'api-in', views: [{ label: 'Deployment', diagram: 'api-in' }] }])
+    const diagrams = [
+      stored('top', 'Orders platform', top.nodes, { systemId: 's', model: top }),
+      { ...stored('api-in', 'Payment inside', [node('gate', 'service')]), ...hanging('top', 'api') },
+    ]
+
+    const tree = grown(diagrams, 'top', { 'api-in': 4 })
+
+    expect(tree.children.map((row) => [row.id, row.view])).toEqual([['api-in', undefined]])
+    expect(tree.total).toBe(4)
+  })
+
   it('picks rows by their name, by the block they expand, and by a block they hold, whatever the case', () => {
     const diagrams = [
       stored('top', 'Orders platform', [block('front', 'Front'), block('back', 'Back')], { systemId: 's' }),

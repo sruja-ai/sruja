@@ -79,6 +79,28 @@ export function ImpactSheet() {
           ))}
         </p>
       )}
+      {result.views.length > 0 && (
+        <section className="impact__views" aria-label="Views to look at">
+          <h3 className="impact__heading">Views to look at</h3>
+          <ul className="impact__paths">
+            {result.views.map((view) => (
+              <li key={view.diagramId}>
+                <button
+                  type="button"
+                  className="impact__open link-button"
+                  onClick={() => {
+                    useUi.getState().setImpact(null)
+                    void useDiagrams.getState().open(view.diagramId)
+                  }}
+                >
+                  {view.label}
+                </button>
+                <span className="impact__reach"> from {view.from}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {result.cycles.length > 0 && (
         <p className="impact__cycles" role="status">
           These blocks call each other round: {result.cycles.map((ring) => ring.join(' → ')).join('; ')}.

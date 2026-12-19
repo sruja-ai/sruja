@@ -5,7 +5,7 @@ import type { StoredDiagram } from './storage.ts'
 import type { DiagramLevel } from '../model/levels.ts'
 import { isCheckedStale } from '../model/checked.ts'
 import { freshnessOf, freshnessWords } from './freshness.ts'
-import { childrenOf, viewLabelOf } from './systems.ts'
+import { childrenOf, hangOfBlock } from './systems.ts'
 import type { DiagramChecked, Model } from '../model/types.ts'
 
 /*
@@ -234,8 +234,8 @@ function branch(id: string, byId: ReadonlyMap<string, StoredDiagram>, facts: (di
   const children = childrenOf(id, [...byId.values()]).map((child) => {
     const blockId = child.parent!.blockId
     const row = branch(child.id, byId, facts, seen, depth + 1, false)
-    const view = viewLabelOf(diagram, blockId, child.id)
-    return view === undefined ? row : { ...row, view }
+    const hang = hangOfBlock(id, blockId, child.id, [...byId.values()])
+    return hang !== undefined && hang !== 'inside' ? { ...row, view: hang.view } : row
   })
   seen.delete(id)
   // A named view is not a level of the system: it hangs beside its block and adds no depth (roadmap #199).

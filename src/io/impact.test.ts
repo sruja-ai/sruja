@@ -30,6 +30,12 @@ const system = (over: { extra?: ModelNode[] } = {}): StoredDiagram[] => {
 
 const names = (paths: { steps: { name: string }[] }[]) => paths.map((path) => path.steps.map((step) => step.name))
 
+/** The system with a block that carries one named view, kept or not. */
+const systemWithView = (viewKept: boolean): StoredDiagram[] => {
+  const base = system({ extra: [{ ...node('panel', 'service'), name: 'Panel', views: [{ label: 'Deployment', diagram: 'd_view' }] }] })
+  return viewKept ? [...base, { ...stored('d_view', 'Deployed', [node('pod1', 'service')]), systemId: '', parent: { diagramId: 'main', blockId: 'panel' } }] : base
+}
+
 /** The system with a block that opens one diagram and carries it again as a view, plus a view that is nowhere. */
 const systemWithViews = (viewKept: boolean): StoredDiagram[] => {
   const base = system({
@@ -74,6 +80,17 @@ describe('impactOf (roadmap #170)', () => {
     ])
     // A view kept here is followed by the tree it hangs in, so it is not also named as missing.
     expect(impactOf(systemWithViews(true), 'main', 'viewer').missing).toEqual([{ diagramId: 'd_missing', from: 'Viewer' }])
+  })
+
+  it('offers a kept view as a place to look, without making it a dependency', () => {
+    expect(impactOf(systemWithView(false), 'main', 'panel').views).toEqual([])
+
+    const kept = impactOf(systemWithView(true), 'main', 'panel')
+
+    expect(kept.views).toEqual([{ diagramId: 'd_view', from: 'Panel', label: 'Deployment' }])
+    // Navigation, not an edge: no path is invented between the block and the view.
+    expect(kept.dependents).toEqual([])
+    expect(kept.dependencies).toEqual([])
   })
 
   it('follows the dependencies the other way, and does not wander into unrelated blocks', () => {
@@ -132,8 +149,8 @@ describe('impactOf (roadmap #170)', () => {
   it('answers an incomplete model with nothing to say, without throwing', () => {
     const bare = [{ ...stored('bare', 'Bare', [node('alone', 'service')]), model: model([node('alone', 'service')]) }]
 
-    expect(impactOf(bare, 'bare', 'alone')).toEqual({ dependents: [], dependencies: [], missing: [], cycles: [] })
-    expect(impactOf(system(), 'main', 'nobody')).toEqual({ dependents: [], dependencies: [], missing: [], cycles: [] })
+    expect(impactOf(bare, 'bare', 'alone')).toEqual({ dependents: [], dependencies: [], missing: [], cycles: [], views: [] })
+    expect(impactOf(system(), 'main', 'nobody')).toEqual({ dependents: [], dependencies: [], missing: [], cycles: [], views: [] })
   })
 })
 
