@@ -433,6 +433,15 @@ describe('Google Drive sign-in window dismissal vs blocked pop-up', () => {
     }
   }
 
+  it('starts sign-in synchronously on Save and respects dismissal before loading Drive', async () => {
+    installFakeAuth('popup_closed')
+    const provider = driveProvider(VALID_CONFIG, 'https://sruja.ai/')
+    const saving = provider.save({ provider: 'drive', id: 'file', name: 'orders.json', version: '1' }, '{}')
+    // Only the original click can open the popup. A deferred request would see the blocked response.
+    installFakeAuth('popup_blocked')
+    expect(await saving).toEqual({ ok: false, problem: 'cancelled' })
+  })
+
   it('returns cancelled when the person closes the sign-in window during Save to Google Drive', async () => {
     installFakeAuth('popup_closed')
     const provider = driveProvider(VALID_CONFIG, 'https://sruja.ai/')
