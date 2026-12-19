@@ -136,6 +136,15 @@ describe('the mark as it is drawn', () => {
     expect(html).not.toMatch(/\d+L/)
   })
 
+  it('a views-only mark says it shows the views, and which state the card is in', () => {
+    // batch has named views and no inside: its press asks for the card, not for the first view.
+    const html = draw('batch')
+
+    expect(html).toContain('aria-label="Show named views for &quot;batch&quot;"')
+    expect(html).toContain('aria-haspopup="dialog"')
+    expect(html).toContain('aria-expanded="false"')
+  })
+
   it('leaves no ordinary mark where the block opens nothing', () => {
     expect(renderToStaticMarkup(<ReactFlowProvider><OpensMarker id="nowhere" corner /></ReactFlowProvider>)).toBe('')
   })

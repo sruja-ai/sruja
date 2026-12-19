@@ -99,10 +99,13 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
   if (opens === undefined && views.length === 0) return null
 
   const target = listing.find((diagram) => diagram.id === (opens ?? views[0]?.diagram))
+  // A block whose only ways in are named views has no inside to open in one step: its press asks for
+  // the card, so the mark says that rather than naming the first view as if it opened it (roadmap #199).
+  const viewsOnly = opens === undefined && views.length > 0
   // A stand-in is drawn in full where it came from; any other block has a diagram that says more about it.
   // When that original is gone, the mark is hollow, as a diagram that is no longer kept is.
   const hollow = !target || (standIn && (originalGone || (ref !== undefined && !target)))
-  const said = standIn ? `Drawn in full in "${target?.name}"` : `Opens "${target?.name}"`
+  const said = standIn ? `Drawn in full in "${target?.name}"` : viewsOnly ? `Named views: ${views.map((view) => view.label).join(', ')}` : `Opens "${target?.name}"`
   // The talk goes one diagram deep: in one it has gone into, a marker that opens one further on does nothing.
   const still = away !== null && !trail.some((stop) => stop.diagram === opens)
   const levels =
@@ -135,6 +138,8 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
           .filter(Boolean)
           .join(' ')}
         tabIndex={0}
+        aria-haspopup={viewsOnly ? 'dialog' : undefined}
+        aria-expanded={viewsOnly ? peeking : undefined}
         aria-label={
           !target
             ? 'The diagram this opens is not in this browser'
@@ -142,9 +147,11 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
               ? originalGone
                 ? `The block this stands for is no longer in "${target.name}"`
                 : `Go to the diagram where "${node?.name ?? id}" is drawn in full, "${target.name}"`
-              : count > 0
-                ? `Open "${target.name}", ${count} open questions`
-                : `Open "${target.name}"`
+              : viewsOnly
+                ? `Show named views for "${node?.name ?? id}"`
+                : count > 0
+                  ? `Open "${target.name}", ${count} open questions`
+                  : `Open "${target.name}"`
         }
         // Drawn about its middle, so it stays on the corner however much it is enlarged.
         style={corner ? { transform: `scale(${markScale(zoom)})` } : undefined}
