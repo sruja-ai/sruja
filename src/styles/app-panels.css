@@ -1403,6 +1403,13 @@ kbd {
 /* A row's actions, in one menu beside the row. */
 .library__menu {
   position: absolute;
+  /* Each following row has a positioned anchor that would otherwise receive the click. */
+  z-index: var(--z-popover);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  box-shadow: var(--shadow-l);
+  padding: var(--space-4);
   top: 100%;
   left: auto;
   right: 0;
