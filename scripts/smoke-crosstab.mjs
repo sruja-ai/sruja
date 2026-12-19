@@ -206,6 +206,7 @@ try {
   await addBlock(b, 'Database')
   await a.locator('#library-rename-d1').press('Enter')
   const keptAfterA = await keptOf(a)
+  assert.match(await a.title(), /^Orders from A.* — Sruja$/)
   assert.equal(keptAfterA?.diagrams.find((diagram) => diagram.id === 'd1')?.name, 'Orders from A', 'the first tab\u2019s rename did not reach the browser\u2019s storage')
 
   await b.locator('.dialog').getByText('This diagram changed in another tab').waitFor({ timeout: 10_000 })
@@ -304,6 +305,8 @@ try {
   await b.locator('.library__open').filter({ hasText: /^Stock/ }).click()
   await b.waitForTimeout(1_000)
   assert.equal(await nameOn(b), 'Stock', 'the second tab did not go to "Stock"')
+  assert.equal(await a.title(), 'Orders — Sruja')
+  assert.equal(await b.title(), 'Stock · Orders — Sruja')
   await addBlock(a, 'Database')
   await b.waitForFunction(
     ([key]) => {

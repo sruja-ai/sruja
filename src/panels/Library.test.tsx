@@ -11,6 +11,7 @@ import { bundledExamples } from '../state/examples.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { model, node } from '../testing/fixtures.ts'
+import { pageTitle } from './documentTitle.ts'
 import { nameButtonLabel } from './nameButtonLabel.ts'
 import { whereItLives } from './whereItLives.ts'
 import { Library } from './Library.tsx'
@@ -243,6 +244,24 @@ describe('the Library', () => {
     expect(nameButtonLabel('Orders system', 2)).toBe('Library — Orders system — 2 watched links with news')
     expect(nameButtonLabel('Orders system', 1)).toBe('Library — Orders system — 1 watched link with news')
     expect(renderToStaticMarkup(<Library />)).not.toContain('topbar__level')
+  })
+
+  it('names the browser tab: the drawing within its system, its overview, or the app alone', () => {
+    expect(pageTitle(null, null, false)).toBe('Sruja')
+    expect(pageTitle('', null, false)).toBe('Sruja')
+    expect(pageTitle(null, 'Payments', true)).toBe('Sruja')
+    expect(pageTitle('Orders', null, false)).toBe('Orders — Sruja')
+    expect(pageTitle('Orders', 'Payments', false)).toBe('Orders · Payments — Sruja')
+    expect(pageTitle('Payments', 'Payments', false)).toBe('Payments — Sruja')
+    expect(pageTitle('Orders', 'Payments', true)).toBe('Payments Overview — Sruja')
+  })
+
+  it('keeps a tab title to one short line, whatever the names it is given', () => {
+    expect(pageTitle('  Orders \n system ', 'Payments', false)).toBe('Orders system · Payments — Sruja')
+    const long = 'O'.repeat(80)
+    expect(pageTitle('🎨'.repeat(61), null, false)).toBe(`${'🎨'.repeat(60)}… — Sruja`)
+    expect(pageTitle(long, null, false)).toBe(`${'O'.repeat(60)}… — Sruja`)
+    expect(pageTitle('Orders', long, true)).toBe(`${'O'.repeat(60)}… Overview — Sruja`)
   })
 
   // A shared link lands on a view-only page, and under 600 wide the bar hides the line that says
