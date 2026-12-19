@@ -23,6 +23,8 @@ export type NavEntry = {
   systemId?: string
   overview?: OverviewTab
   journey?: string
+  /** The step of the journey to show on arrival; its first when absent. */
+  journeyStep?: string
 }
 
 /**
@@ -60,6 +62,7 @@ export function entryOf(state: unknown): NavEntry | null {
     trail: entry.trail,
     pick: entry.pick ?? null,
     ...(typeof entry.journey === 'string' ? { journey: entry.journey } : {}),
+    ...(typeof entry.journeyStep === 'string' ? { journeyStep: entry.journeyStep } : {}),
     ...(overview ? { overview } : {}),
     ...(typeof entry.systemId === 'string' ? { systemId: entry.systemId } : {}),
   }

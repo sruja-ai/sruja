@@ -244,32 +244,47 @@ export function presentFlow(flowId: string): void {
 /** A visit made by the camera must not become the next editor destination. */
 export async function stopPresenting(): Promise<void> {
   const origin = useUi.getState().presenting?.origin
-  dismissPresentation()
-  if (!origin) return
-  const { diagramId, ...editor } = origin
-  // Go through the navigation queue even at home. A delayed step may still be opening a child.
-  await useDiagrams.getState().open(diagramId, { history: 'none' })
-  if (useDiagrams.getState().id === diagramId && !useUi.getState().presenting) useUi.setState(editor)
+  // The keyboard goes back only once the diagram the talk left is on screen again: its canvas is
+  // remounted for that diagram, so focusing the control now would reach a surface about to go.
+  const returnFocus = endPresentation()
+  try {
+    if (!origin) return
+    const { diagramId, ...editor } = origin
+    // Go through the navigation queue even at home. A delayed step may still be opening a child.
+    await useDiagrams.getState().open(diagramId, { history: 'none' })
+    if (useDiagrams.getState().id === diagramId && !useUi.getState().presenting) useUi.setState(editor)
+  } finally {
+    // A talk that began while the landing was under way keeps the keyboard.
+    if (!useUi.getState().presenting) returnFocus?.()
+  }
 }
 
 /** Browser history supplies its own destination when it interrupts playback. */
 export function dismissPresentation(): void {
+  // History has already put its destination on screen, so the keyboard goes back at once.
+  endPresentation()?.()
+}
+
+/**
+ * Ends the talk and returns how the keyboard goes back to the control it began from, or null when
+ * no talk was running or none was taken (a talk begun by a link on page load). That control usually
+ * stands on the bar or a panel, which the page takes away while the talk is on — and a control out
+ * of the page cannot take the focus — so the drawing stands in: the one surface a talk leaves in
+ * place, and the one the keys are handed to when a box on the canvas is put away. The caller runs
+ * the returned restore once the place the talk left is on screen again.
+ */
+function endPresentation(): (() => void) | null {
   const ui = useUi.getState()
-  if (!ui.presenting) return
+  if (!ui.presenting) return null
   ui.setPresenting(null)
   const opener = presentingOpener
   presentingOpener = null
-  // The keyboard goes back to the control the talk began from, as a sheet's Escape returns it to
-  // its opener. That control usually stands on the bar or a panel, which the page takes away while
-  // the talk is on — and a control out of the page cannot take the focus — so the drawing stands
-  // in: the one surface a talk leaves in place, and the one the keys are handed to when a box on
-  // the canvas is put away. Where no control was taken (a talk begun by a link on page load)
-  // nothing is moved.
-  if (opener !== null) {
+  if (typeof document !== 'undefined' && document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
+  if (opener === null) return null
+  return () => {
     if (opener.isConnected) opener.focus()
     else if (typeof document !== 'undefined') document.querySelector<HTMLElement>('.app__canvas')?.focus()
   }
-  if (typeof document !== 'undefined' && document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
 }
 
 /** Moves the presentation to a step: the next one, the one before, the first or the last, or one named. Past the last step the whole diagram is shown. */

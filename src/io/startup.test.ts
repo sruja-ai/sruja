@@ -332,13 +332,32 @@ describe('a link that was followed to this page', () => {
 
     expect(await followPageLinks({ hash: '', search: '?system=s1' }, taken)).toEqual({ talk: false, opened: false })
     expect(useDiagrams.getState().id).toBe('top')
-    expect(taken).toHaveBeenCalledWith('?system=s1&diagram=top', true)
+    // The system alone opens its overview, and the address says so.
+    expect(taken).toHaveBeenCalledWith('?system=s1&diagram=top&overview=home', true)
 
     const asked = await followPageLinks({ hash: '', search: '?system=s1&diagram=gone' }, taken)
     expect(asked).toEqual({ talk: false, opened: false })
     expect(useDiagrams.getState().id).toBe('top')
     expect(useUi.getState().toasts.at(-1)?.message).toContain("isn't in this browser")
     expect(taken).toHaveBeenLastCalledWith('?system=s1&diagram=top', true)
+  })
+
+  it('keeps the overview tab in the address an overview link leaves, and strips it when the diagram is gone', async () => {
+    const { saved, storage: mine } = paymentsKept()
+    useDiagramStorage(mine)
+    useDiagrams.getState().adopt({ id: saved.open!, name: 'Payments overview', viewport: null, listing: saved.diagrams.map((one, at) => ({ id: one.id, name: one.name, savedAt: at + 1 })) })
+    const taken = vi.fn()
+
+    await followPageLinks({ hash: '', search: '?system=s1&diagram=top&overview=journeys' }, taken)
+
+    expect(taken).toHaveBeenCalledOnce()
+    expect(taken).toHaveBeenCalledWith('?system=s1&diagram=top&overview=journeys', true)
+    expect(useUi.getState()).toMatchObject({ overview: true, overviewTab: 'journeys' })
+
+    taken.mockClear()
+    await followPageLinks({ hash: '', search: '?system=s1&diagram=gone&overview=journeys' }, taken)
+
+    expect(taken).toHaveBeenCalledWith('?system=s1&diagram=top', true)
   })
 
   it('a link that names its system lands the person in that system here', async () => {

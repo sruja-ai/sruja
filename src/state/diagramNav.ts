@@ -81,19 +81,26 @@ function coordinate(key: string, run: (stale: () => boolean) => Promise<void>): 
   })
 }
 
-/** A journey is a destination within a diagram. Forward should reopen the same scenario. */
-export function previewJourney(diagramId: string, flowId: string): void {
+/**
+ * Reopens a journey: the flow in the Flows tab, on the step it was left at, or its first when none
+ * was named or the named one is gone. The review panel is opened for a journey chosen on screen;
+ * a return through history leaves the panel as the person had it.
+ */
+export function previewJourney(diagramId: string, flowId: string, options: { stepId?: string; openPanel?: boolean } = {}): void {
   const { id, trail } = useDiagrams.getState()
   if (id !== diagramId) return
   const model = useDiagram.getState().model
   const flow = flowsOf(model).find((one) => one.id === flowId)
   if (!flow) return
+  const steps = stepsOf(model, flow)
+  const kept = options.stepId !== undefined && steps.some((step) => step.id === options.stepId)
+  const stepId = kept ? (options.stepId ?? null) : (steps[0]?.id ?? null)
   const ui = useUi.getState()
-  if (!ui.panelOpen) ui.togglePanel()
+  if (options.openPanel !== false && !ui.panelOpen) ui.togglePanel()
   ui.setTab('flows')
   ui.setFlow(flowId)
-  ui.setStep(stepsOf(model, flow)[0]?.id ?? null)
-  remember({ id, trail, systemId: currentSystemId() ?? undefined, journey: flowId }, true)
+  ui.setStep(stepId)
+  remember({ id, trail, systemId: currentSystemId() ?? undefined, journey: flowId, ...(stepId === null ? {} : { journeyStep: stepId }) }, true)
 }
 
 export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | 'openFrom' | 'back' | 'up' | 'historyTo' | 'historyStep' | 'historyPop'> {
@@ -148,7 +155,12 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
       // so both are read from what is kept, and the stale entry is stood in place of — never pushed
       // again — with the address that names where the tree stands.
       await toHistory(entry.id, stopsTo(entry.id, saved.diagrams), entry.pick, { history: 'replace', stale, overview: entry.overview })
-      if (!stale() && entry.journey && !entry.overview) previewJourney(entry.id, entry.journey)
+      if (!stale() && entry.journey && !entry.overview) {
+        previewJourney(entry.id, entry.journey, {
+          ...(entry.journeyStep === undefined ? {} : { stepId: entry.journeyStep }),
+          openPanel: false,
+        })
+      }
       return
     }
     // What the entry names has gone, perhaps with everything beneath it. The nearest survivor on
@@ -183,8 +195,11 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
           const pick = options?.pick
           if (pick && useDiagram.getState().model.nodes.some((node) => node.id === pick)) ui.select({ nodes: [pick] })
           if (ui.overview && options?.history !== 'none') {
-            ui.setOverview(false)
-            remember({ id, trail: ctx.current().trail, pick, systemId: currentSystemId() ?? undefined }, options?.history === 'replace')
+            // The entry names the block left selected when the caller named none, so Back lands on it.
+            const now = useUi.getState()
+            const recorded = now.selected.nodes.length === 1 ? now.selected.nodes[0] : null
+            now.setOverview(false)
+            remember({ id, trail: ctx.current().trail, pick: recorded, systemId: currentSystemId() ?? undefined }, options?.history === 'replace')
           }
           return
         }

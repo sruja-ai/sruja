@@ -88,11 +88,13 @@ export async function followPageLinks(address: { hash: string; search: string },
       }
       if (!landed) return { talk: false, opened: false }
       if (landing.stale) useUi.getState().toast('info', "That diagram isn't in this browser.")
-      takeOutOfAddress(searchFor(address.search, landing.systemId, landing.diagramId), true)
       const tab = overviewTabOf(new URLSearchParams(address.search).get('overview')) ?? (route.diagramId === null ? 'home' : undefined)
-      if (tab && !landing.stale) {
-        useUi.getState().setOverview(true, tab)
-        remember({ id: landing.diagramId, systemId: landing.systemId, trail: useDiagrams.getState().trail, overview: tab }, true)
+      const shown = tab && !landing.stale ? tab : undefined
+      // The address names the tab as well, so the one replace below strips only what is not kept.
+      takeOutOfAddress(searchFor(address.search, landing.systemId, landing.diagramId, shown), true)
+      if (shown) {
+        useUi.getState().setOverview(true, shown)
+        remember({ id: landing.diagramId, systemId: landing.systemId, trail: useDiagrams.getState().trail, overview: shown }, true)
       }
     }
     return { talk: false, opened: false }

@@ -557,6 +557,7 @@ function aPage() {
   class PageElement {
     isConnected = true
     focusCount = 0
+    classList = { add: () => undefined, remove: () => undefined }
     focus(): void {
       // A control out of the page cannot take the focus: the keys stay where they lie.
       if (!this.isConnected) return
@@ -571,7 +572,7 @@ function aPage() {
   const opener = new PageElement()
   const drawing = new PageElement()
   const page = {
-    documentElement: {},
+    documentElement: { style: { setProperty: () => undefined } },
     fullscreenElement: undefined,
     body,
     activeElement: body as unknown,
@@ -596,7 +597,7 @@ describe('a talk and the drawing it came from', () => {
     // The audience is shown the drawing alone: what was picked stays, hidden while the talk is on.
     expect(useUi.getState().selected).toEqual({ nodes: ['svc1'], edges: [] })
 
-    stopPresenting()
+    await stopPresenting()
     expect(useUi.getState().presenting).toBeNull()
     expect(useUi.getState().selected).toEqual({ nodes: ['svc1'], edges: [] })
     expect([useUi.getState().tab, useUi.getState().panelOpen]).toEqual(['flows', true])
@@ -618,10 +619,29 @@ describe('a talk and the drawing it came from', () => {
     opener.blur()
     expect(page.activeElement === body).toBe(true)
 
-    stopPresenting()
+    await stopPresenting()
     // The comparisons are by identity, with the words beside them: the stand-ins are HTMLElements
     // to the code under test, and the assertion printer would read them as markup.
     expect(page.activeElement === opener, 'the talk is over, and the control that began it has the focus back').toBe(true)
+  })
+
+  it('gives the keys back only once the diagram the talk left is on screen again', async () => {
+    await useDiagram.getState().open(withFlow())
+    const { page, body, opener, drawing } = aPage()
+    opener.focus()
+    present()
+    // The talk began from the bar, which the page takes away while it is on.
+    opener.isConnected = false
+    opener.blur()
+    await enterDiagram('svc1', 'presenter')
+    expect(diagrams().id).toBe('detail')
+
+    const stopping = stopPresenting()
+    // Still in the child: the landing has not put the diagram back, so nothing takes the keys yet.
+    expect(page.activeElement === body).toBe(true)
+    await stopping
+    expect(diagrams().id).toBe('lake')
+    expect(page.activeElement === drawing, 'the drawing is on screen again, and has the keys').toBe(true)
   })
 
   it('hands the keys to the drawing when the control that began the talk is gone from the page', async () => {
@@ -639,7 +659,7 @@ describe('a talk and the drawing it came from', () => {
     opener.isConnected = false
     opener.blur()
 
-    stopPresenting()
+    await stopPresenting()
     expect(page.activeElement === drawing, 'the opener is gone from the page, and the drawing has the keys').toBe(true)
   })
 
@@ -652,7 +672,7 @@ describe('a talk and the drawing it came from', () => {
     expect(page.activeElement === body).toBe(true)
 
     presentFromLink()
-    stopPresenting()
+    await stopPresenting()
 
     expect(page.activeElement === body, 'the keys are where the page loaded them').toBe(true)
     expect(body.focusCount, 'nothing on the page was given the focus again').toBe(0)
@@ -693,7 +713,7 @@ describe('opening a block from search or Appears in', () => {
     useUi.getState().setSearchOpen(true)
     expect(useUi.getState().searchOpen).toBe(false)
 
-    stopPresenting()
+    await stopPresenting()
     expect(useUi.getState().searchOpen).toBe(false)
   })
 })
