@@ -27,6 +27,7 @@ import { chromium, firefox, webkit } from 'playwright'
 import { checkConnections } from './smoke-connections.mjs'
 import { checkOutline } from './smoke-outline.mjs'
 import { checkMobileDialogs } from './smoke-mobile-dialogs.mjs'
+import { checkLibraryActions } from './smoke-library-actions.mjs'
 import { checkPreview } from './smoke-preview.mjs'
 import { checkKeyboardReview } from './smoke-keyboard-review.mjs'
 import { checkCanvasFocus } from './smoke-canvas-focus.mjs'
@@ -373,6 +374,7 @@ if (PERF) {
       await checkOutline(browser, url)
     }
     await checkMobileDialogs(browser, url)
+    await checkLibraryActions(browser, url)
     await checkPreview(browser, url)
     await checkKeyboardReview(browser, url)
     await checkCanvasFocus(browser, url)
