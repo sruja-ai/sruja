@@ -19,7 +19,16 @@ export function ChangeBlockType({ node }: { node: ModelNode }) {
     toggle.current?.focus()
   }
   return (
-    <div className="field">
+    <div
+      className="field"
+      data-handles-escape={type !== null || undefined}
+      onKeyDown={(event) => {
+        if (type === null || event.key !== 'Escape' || event.nativeEvent.isComposing) return
+        event.preventDefault()
+        event.stopPropagation()
+        close()
+      }}
+    >
       <button type="button" className="button" ref={toggle} aria-expanded={type !== null} onClick={() => setType(type === null ? node.type : null)}>
         Change type
       </button>

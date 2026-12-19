@@ -652,6 +652,16 @@ describe('evidence in the inspector', () => {
     return renderToStaticMarkup(<Inspector />)
   }
 
+  it('shows who selected the type separately from the original block source', () => {
+    const changed = model([{
+      ...node('svc1', 'service'),
+      evidence: { '': { origin: 'imported', tool: 'catalog' }, type: { origin: 'human' } },
+    }], [])
+    const html = show(changed, { nodes: ['svc1'], edges: [] })
+    expect(html).toMatch(/Block type<[^]*?Entered by a person/)
+    expect(html).toContain('by catalog')
+  })
+
   it('shows the origin of a guessed block value, and offers to confirm it', () => {
     const guessed = model([{ ...node('svc1', 'service', { instances: 2 }), evidence: { instances: { origin: 'inferred', tool: 'outline import' } } }, node('db1', 'database')], [edge('svc1', 'db1')])
 

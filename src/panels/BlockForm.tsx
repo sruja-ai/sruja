@@ -80,6 +80,12 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
           </IconButton>
         </span>
       </header>
+      {node.evidence?.type && (
+        <div className="field-with-evidence">
+          <span className="field__label">Block type</span>
+          <EvidenceLine entry={node.evidence.type} what="the block type" onConfirm={() => confirmEvidence(id, 'type')} />
+        </div>
+      )}
       <ChangeBlockType key={id} node={node} />
 
       {!entry && (

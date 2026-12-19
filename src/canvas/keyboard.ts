@@ -566,6 +566,8 @@ const KEY_HANDLERS: KeyHandler[] = [
     run(event, ui) {
       const { key } = event
       if (key === 'Escape') {
+        // An inline editor can cancel a draft before the canvas clears the selection.
+        if (event.target instanceof Element && event.target.closest('[data-handles-escape]')) return
         // A sheet or menu that is open closes first. Only when none is does Escape clear the selection.
         if (ui.morePage !== null || document.querySelector('.popover, [role="dialog"]')) return
         event.preventDefault()
