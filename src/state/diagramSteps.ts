@@ -3,7 +3,7 @@ import { forgetFile } from '../io/files/links.ts'
 import { forgetShare } from '../io/shareRecords.ts'
 import { DEFAULT_VIEWPORT, UNTITLED_DIAGRAM, newDiagramId } from '../io/storage.ts'
 import type { Saved, StoredDiagram } from '../io/storage.ts'
-import { childOfBlock, descendantIds, pathOf, stopsTo } from '../io/systems.ts'
+import { childOfBlock, descendantIds, hangingWithBlocks, pathOf, stopsTo } from '../io/systems.ts'
 import { descendants } from '../model/groups.ts'
 import { emptyModel } from '../model/defaults.ts'
 import { detailStart, extract } from '../model/detail.ts'
@@ -320,13 +320,9 @@ export function stepActions(
       const named = askNow?.kind === 'blocks' && askNow.withContents === true
         ? [...nodeIds, ...nodeIds.flatMap((blockId) => descendants(live.model, blockId))]
         : [...nodeIds]
-      // Every block taken that has an inside: the inside, and everything beneath it, goes with the block.
-      const going: string[] = []
-      for (const blockId of named) {
-        const child = childOfBlock(id, blockId, saved.diagrams)
-        if (child !== undefined) going.push(child.id, ...descendantIds(child.id, saved.diagrams))
-      }
-      const unique = [...new Set(going)]
+      // Every block taken that has diagrams hanging from it: the inside, its named views, and
+      // everything beneath each, go with the block — the one list the ask counted (roadmap #199).
+      const unique = hangingWithBlocks(id, named, saved.diagrams)
       const snapshots = unique.map((gone) => saved.diagrams.find((diagram) => diagram.id === gone)!)
       // The drawing changes without a step of its own: the step below is the one undo of the whole thing.
       // Everything is worked out in memory and written once — a half-done tree is never offered to the keeper.

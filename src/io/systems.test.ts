@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
-import { childOfBlock, childrenOf, descendantIds, pathOf, treeProblems, uniqueNameInSystem } from './systems.ts'
+import { childOfBlock, childrenOf, childrenOfBlock, descendantIds, pathOf, treeProblems, uniqueNameInSystem } from './systems.ts'
 import type { Saved } from './storage.ts'
 
 const system = systemRecord('s1', 'Orders system', 'top')
@@ -132,6 +132,41 @@ describe('the tree checker', () => {
     )
 
     expect(treeProblems(saved)).toEqual([{ rule: 5, ids: ['leaf2'], detail: expect.any(String) }])
+  })
+
+  it('resolves the inside of a block that has named views hanging beside it, whatever order the file gave', () => {
+    // The view stands first in the kept list, the way a hand-written file might name it, yet opens
+    // says which one is the inside.
+    const parent = stored('top', 'Orders system', [{ ...node('api', 'service'), opens: 'inside1' }], { systemId: 's1' })
+    const view = childOf('view1', 'Payment API, deployed', 'top', 'api')
+    const inside = childOf('inside1', 'Payment API, inside', 'top', 'api')
+
+    expect(childOfBlock('top', 'api', [parent, view, inside])?.id).toBe('inside1')
+    expect(childrenOfBlock('top', 'api', [parent, view, inside]).map((one) => one.id)).toEqual(['view1', 'inside1'])
+  })
+
+  it('resolves the only hang as the inside, as it always did, and the first where opens says nothing', () => {
+    const parent = stored('top', 'Orders system', [node('api', 'service')], { systemId: 's1' })
+    const only = childOf('leaf', 'Payment API, inside', 'top', 'api')
+    const first = childOf('first', 'Payment API, one say', 'top', 'api')
+    const second = childOf('second', 'Payment API, another say', 'top', 'api')
+
+    expect(childOfBlock('top', 'api', [parent, only])?.id).toBe('leaf')
+    expect(childOfBlock('top', 'api', [parent, first, second])?.id).toBe('first')
+  })
+
+  it('resolves no inside where every hang of a block is a named view, and finds the one hang nobody names', () => {
+    // A block with nothing to open, and views hanging beside no inside at all (#220, rule 5): it has
+    // no inside. Beside a view, the hang nobody names as a view is the inside.
+    const parent = stored('top', 'Orders system', [{ ...node('api', 'service'), views: [{ label: 'Deployment', diagram: 'view1' }, { label: 'Batch process', diagram: 'view2' }] }], { systemId: 's1' })
+    const view1 = childOf('view1', 'Payment API, deployed', 'top', 'api')
+    const view2 = childOf('view2', 'Payment API, in batches', 'top', 'api')
+
+    expect(childOfBlock('top', 'api', [parent, view1, view2])).toBeUndefined()
+
+    const withInside = stored('top2', 'Orders system again', [{ ...node('api', 'service'), views: [{ label: 'Deployment', diagram: 'view1' }] }], { systemId: 's1' })
+    const lone = childOf('lone', 'Payment API, inside', 'top2', 'api')
+    expect(childOfBlock('top2', 'api', [withInside, view1, lone])?.id).toBe('lone')
   })
 
   it('keeps diagrams apart whose ids would run together were they joined with a space', () => {

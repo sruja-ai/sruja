@@ -74,13 +74,7 @@ export function treeProblems(saved: Saved): TreeProblem[] {
     byBlock.set(diagram.parent.blockId, [...(byBlock.get(diagram.parent.blockId) ?? []), diagram.id])
     hangs.set(diagram.parent.diagramId, byBlock)
   }
-  // Every diagram any block names as a view, whatever diagram the block is drawn in.
-  const viewed = new Set<string>()
-  for (const diagram of saved.diagrams) {
-    for (const node of diagram.model.nodes) {
-      for (const view of node.views ?? []) viewed.add(view.diagram)
-    }
-  }
+  const viewed = viewedDiagramIds(saved.diagrams)
   for (const [parentDiagramId, byBlock] of hangs) {
     const parent = saved.diagrams.find((diagram) => diagram.id === parentDiagramId)
     for (const [blockId, ids] of byBlock) {
@@ -159,9 +153,50 @@ export function childrenOf(diagramId: string, diagrams: readonly StoredDiagram[]
     })
 }
 
-/** The diagram a block is the inside of, when there is one. */
+/** Every diagram hanging from a block: its inside, and any named views beside it (roadmap #199). */
+export function childrenOfBlock(diagramId: string, blockId: string, diagrams: readonly StoredDiagram[]): StoredDiagram[] {
+  return diagrams.filter((diagram) => diagram.parent?.diagramId === diagramId && diagram.parent.blockId === blockId)
+}
+
+/** Every diagram any block names as a view, whatever diagram the block is drawn in (roadmap #199). */
+export function viewedDiagramIds(diagrams: readonly StoredDiagram[]): Set<string> {
+  const viewed = new Set<string>()
+  for (const diagram of diagrams) {
+    for (const node of diagram.model.nodes) {
+      for (const view of node.views ?? []) viewed.add(view.diagram)
+    }
+  }
+  return viewed
+}
+
+/** The diagram a block is the inside of, when there is one. Views may hang beside it (roadmap #199):
+    the one the block's opens names is the inside. Where opens says nothing that hangs here, the
+    inside is a hang nobody names as a view — the only one, as every file before views had it; among
+    several, the first in the file's order; where every hang is a view, there is no inside. */
 export function childOfBlock(diagramId: string, blockId: string, diagrams: readonly StoredDiagram[]): StoredDiagram | undefined {
-  return diagrams.find((diagram) => diagram.parent?.diagramId === diagramId && diagram.parent.blockId === blockId)
+  const hanging = childrenOfBlock(diagramId, blockId, diagrams)
+  if (hanging.length === 0) return undefined
+  const opens = diagrams.find((diagram) => diagram.id === diagramId)?.model.nodes.find((node) => node.id === blockId)?.opens
+  if (opens !== undefined) {
+    const inside = hanging.find((diagram) => diagram.id === opens)
+    if (inside !== undefined) return inside
+  }
+  const viewed = viewedDiagramIds(diagrams)
+  return hanging.find((diagram) => !viewed.has(diagram.id))
+}
+
+/** The ids of the diagrams that go when these blocks of one diagram are taken: every diagram hanging
+    from each block — its inside and its named views — and everything beneath those. The one list the
+    ask counts and the removal takes, so a reader is asked about what really goes (roadmap #199). */
+export function hangingWithBlocks(diagramId: string, blockIds: readonly string[], diagrams: readonly StoredDiagram[]): string[] {
+  const going = new Set<string>()
+  for (const blockId of blockIds) {
+    for (const child of childrenOfBlock(diagramId, blockId, diagrams)) {
+      going.add(child.id)
+      for (const beneath of descendantIds(child.id, diagrams)) going.add(beneath)
+    }
+  }
+  return [...going]
 }
 
 /** The way from the root to a diagram, root first. A diagram that is not kept has no way. */

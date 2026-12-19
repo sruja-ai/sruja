@@ -80,6 +80,56 @@ describe('requestRemoval and the insides of blocks', () => {
     expect(useDiagram.getState().model.nodes).toHaveLength(3)
   })
 
+  it('the ask counts the named views a block carries beside its inside, what the removal really takes', () => {
+    // The view hangs from the same block, named in the block's views (roadmap #199).
+    const entries = new Map<string, string>()
+    const storage: StorageLike = {
+      getItem: (key) => entries.get(key) ?? null,
+      setItem: (key, value) => void entries.set(key, value),
+      removeItem: (key) => void entries.delete(key),
+    }
+    useDiagramStorage(storage)
+    const system = systemRecord('s1', 'Payments', 'r')
+    const r = stored('r', 'Payments overview', [{ ...useDiagram.getState().model.nodes.find((block) => block.id === 'svc1')!, opens: 'c1', views: [{ label: 'Deployment', diagram: 'v1' }] }, ...useDiagram.getState().model.nodes.filter((block) => block.id !== 'svc1')], { systemId: 's1' })
+    const c1 = stored('c1', 'svc1, inside', [node0()], { systemId: 's1', parent: { diagramId: 'r', blockId: 'svc1' } })
+    const v1 = stored('v1', 'svc1, deployed', [node0()], { systemId: 's1', parent: { diagramId: 'r', blockId: 'svc1' } })
+    saveSaved(savedWith([r, c1, v1], { systems: { s1: system }, open: 'r' }), storage)
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagrams.getState().adopt({ id: 'r', name: 'Payments overview', viewport: null, listing: [{ id: 'r', name: 'Payments overview', savedAt: 1 }] })
+    useUi.setState({ deleting: null })
+
+    requestRemoval(['svc1'], [])
+
+    expect(useUi.getState().deleting).toEqual({ kind: 'blocks', blocks: [{ id: 'svc1', name: 'Service 1' }], edges: [], diagrams: 2 })
+  })
+
+  it('asks for a block whose only hangs are named views, though nothing calls it the inside', () => {
+    // The database of this drawing keeps a named view and no inside: still diagrams that go with it.
+    const entries = new Map<string, string>()
+    const storage: StorageLike = {
+      getItem: (key) => entries.get(key) ?? null,
+      setItem: (key, value) => void entries.set(key, value),
+      removeItem: (key) => void entries.delete(key),
+    }
+    useDiagramStorage(storage)
+    const system = systemRecord('s1', 'Payments', 'r')
+    const r = stored(
+      'r',
+      'Payments overview',
+      useDiagram.getState().model.nodes.map((block) => (block.id === 'db1' ? { ...block, views: [{ label: 'Deployment', diagram: 'v1' }] } : block)),
+      { systemId: 's1' },
+    )
+    const v1 = stored('v1', 'db1, deployed', [node0()], { systemId: 's1', parent: { diagramId: 'r', blockId: 'db1' } })
+    saveSaved(savedWith([r, v1], { systems: { s1: system }, open: 'r' }), storage)
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagrams.getState().adopt({ id: 'r', name: 'Payments overview', viewport: null, listing: [{ id: 'r', name: 'Payments overview', savedAt: 1 }] })
+    useUi.setState({ deleting: null })
+
+    requestRemoval(['db1'], [])
+
+    expect(useUi.getState().deleting).toEqual({ kind: 'blocks', blocks: [{ id: 'db1', name: 'Database 1' }], edges: [], diagrams: 1 })
+  })
+
   it('one ask covers a whole selection, whatever rides with the inside', () => {
     requestRemoval(['svc1', 'db1'], ['e1'])
 
