@@ -157,7 +157,11 @@ export function useShortcuts(): void {
       if (inManagedSurface(event.target)) return
       // The rest of the keys held with Ctrl or Cmd change the diagram: they read only where the
       // canvas does.
+      // While the overview is on show the canvas is not: a chord read here would undo, redo or double
+      // the drawing behind the page, or copy its picked blocks in place of the page's own selected
+      // words. The one that saves still saves; every other chord is left to the browser.
       if (event.metaKey || event.ctrlKey) {
+        if (useUi.getState().overview && event.key.toLowerCase() !== 's') return
         onCommandKey(event, event.key.toLowerCase(), flow)
         return
       }
@@ -181,6 +185,10 @@ export function useShortcuts(): void {
       if (event.altKey || event.isComposing || isTyping(event.target)) return
 
       const ui = useUi.getState()
+      // The overview page has the keys while it is on show, and the canvas is asked for none of them: a letter
+      // would set the quick-add box, which opens the moment the page is put away; a tool key would choose a tool
+      // for a canvas nobody sees; and Escape is the page's own, to put it away. So the drawing keeps what it had.
+      if (ui.overview) return
       // A menu or a dialog that is open handles the keys itself.
       if (ui.contextMenu || ui.exporting || ui.removing || ui.deleting || ui.detail) return
       // While the diagram is only looked at, no key changes it. The keys that move the view and open a sheet go on.
@@ -200,6 +208,8 @@ export function useShortcuts(): void {
       // leave: the canvas pastes no blocks from it, whatever the clipboard holds.
       if (inManagedSurface(event.target)) return
       if (isTyping(event.target)) return
+      // Nothing is pasted while the overview is on show: there is no canvas on show to paste into.
+      if (useUi.getState().overview) return
       // Nothing is pasted while the diagram is only looked at.
       if (useUi.getState().viewOnly) return
       const clipboard = clipboardToPaste(event.clipboardData?.getData('text/plain') ?? '', copiedInTab.current())

@@ -261,12 +261,9 @@
   line-height: var(--leading-body);
 }
 
+/* The arc is told to its end, on as many lines as it takes: the ending of a journey is what its card is for. */
 .overview__card-arc {
   color: var(--ink-700);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 
 .overview__card-badge {
@@ -707,6 +704,19 @@
   color: var(--ink-500);
   font-size: var(--text-s);
   line-height: var(--leading-body);
+}
+
+/* A place and who owns it are one piece: it goes to the next line whole, and the owner's words are never left on
+   the line above, beside the next place. One wider than its line folds inside itself. */
+.overview__question-target {
+  display: inline-block;
+  max-width: 100%;
+}
+
+/* Who owns a place is said in the row's own size and a shade stronger than the reason above it, as the Ownership tab
+   says it: it is the answer the tab is for. Only where it was read from is kept quiet. */
+.overview__question-owner {
+  color: var(--ink-700);
 }
 
 /* The context drawing, and the three buttons that size it. */

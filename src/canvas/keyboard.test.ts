@@ -57,6 +57,30 @@ describe('what a key does on the canvas', () => {
     )
   })
 
+  it('reads no key of the canvas while the overview is on show: the page has the keys, and the drawing behind it keeps what it had', () => {
+    // Found by measurement: Escape dropped the selection; a letter set the quick-add box, which opened the moment
+    // the page was put away; undo, redo and a paste changed the drawing where nobody could see it; and the copy
+    // chord put the canvas's picked blocks on the clipboard in place of the page's own selected words.
+    // The search chord is read first, so Ctrl/Cmd+K still opens the search from the page. Of the other chords only
+    // the one that saves is read there; every other is left to the browser, as a copy of the page's words should be.
+    const search = keys!.indexOf("onCommandKey(event, 'k', flow)")
+    const chord = keys!.indexOf("if (useUi.getState().overview && event.key.toLowerCase() !== 's') return")
+    const modified = keys!.indexOf('onCommandKey(event, event.key.toLowerCase(), flow)')
+    expect(search).toBeGreaterThan(-1)
+    expect(chord).toBeGreaterThan(search)
+    expect(modified).toBeGreaterThan(chord)
+    // The gate stands before the table is asked, so no letter, tool key, zoom key, Enter, Space, arrow or Escape of
+    // the canvas is read; and after the arrows with Alt, which walk the diagrams visited as they do anywhere.
+    const walked = keys!.indexOf('useDiagrams.getState().historyStep(')
+    const gate = keys!.indexOf('if (ui.overview) return')
+    const table = keys!.indexOf('for (const handler of KEY_HANDLERS)')
+    expect(walked).toBeGreaterThan(-1)
+    expect(gate).toBeGreaterThan(walked)
+    expect(table).toBeGreaterThan(gate)
+    // A paste is read by the same rule: nothing is pasted into a canvas that is not on show.
+    expect(keys).toMatch(/const onPaste = \(event: ClipboardEvent\) => \{[\s\S]*?if \(useUi\.getState\(\)\.overview\) return/)
+  })
+
   it('the undo chord asks the newer history first: a structural step before the history of the diagram itself', () => {
     expect(keys).toMatch(
       /if \(key === 'z' \|\| key === 'y'\) \{[\s\S]*?finishEditing\(\)[\s\S]*?stepForwardAny\(\)[\s\S]*?stepBackAny\(\)/,

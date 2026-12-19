@@ -141,6 +141,21 @@ describe('the system overview page', () => {
     expect(viewing).not.toContain('Improve this')
   })
 
+  it('names the way back for what it does: "Edit diagram" where the drawing can be edited, and "Back to the diagram" where it is only looked at', () => {
+    saved = paymentsSaved('system-context', { purpose: 'Moves money.' })
+    saveSaved(saved, storage)
+    openOn('pay-components')
+    const editing = renderToStaticMarkup(<SystemOverview />)
+    expect(editing).toContain('Edit diagram')
+    expect(editing).not.toContain('Back to the diagram')
+
+    useUi.setState({ viewOnly: true })
+    // The page's button only returns to the drawing. It must not carry the name the bar gives the one button that does start editing.
+    const viewing = renderToStaticMarkup(<SystemOverview />)
+    expect(viewing).toContain('Back to the diagram')
+    expect(viewing).not.toContain('Edit diagram')
+  })
+
   it('reads an empty drawing honestly', () => {
     saved = {
       version: 3,

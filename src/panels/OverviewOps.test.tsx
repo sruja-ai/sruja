@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { SystemReview } from '../io/systemReview.ts'
 import type { StoredDiagram } from '../io/storage.ts'
-import { model, node } from '../testing/fixtures.ts'
+import { edge, model, node } from '../testing/fixtures.ts'
 import type { Question } from '../rules/engine.ts'
 import { OverviewOwnership, OverviewReview } from './OverviewOps.tsx'
 
@@ -32,7 +32,7 @@ describe('the operational section of the overview', () => {
       ],
       2,
     )
-    const shown = renderToStaticMarkup(<OverviewOwnership members={members} focusId="d1" />) + renderToStaticMarkup(<OverviewReview members={members} review={review} />)
+    const shown = renderToStaticMarkup(<OverviewOwnership members={members} focusId="d1" />) + renderToStaticMarkup(<OverviewReview members={members} review={review} focusId="d1" />)
     expect(shown).toContain('2 questions waiting · 2 places asked about')
     expect(shown).toContain('High')
     expect(shown).toContain('Who calls this when it is slow?')
@@ -42,10 +42,58 @@ describe('the operational section of the overview', () => {
     expect(shown).toContain('no owner recorded')
   })
 
+  it('says beside each place a question asks about who owns it, where that was read from, or that nobody is recorded', () => {
+    const own = { ...named('api', 'service', 'Orders API'), about: { owner: 'Payments team' } }
+    const inherited = named('db', 'database', 'Orders store')
+    // A diagram's defaults are inherited by every block of it that names no owner of its own, so the block nobody owns
+    // stands in a diagram of its own beneath the first.
+    const members = [
+      { ...diagramOf('d1', 'Orders, inside'), systemId: 's1', model: { ...model([own, inherited]), about: { owner: 'Platform team' } } },
+      { ...diagramOf('d2', 'Orders store, inside'), systemId: 's1', parent: { diagramId: 'd1', blockId: 'db' } },
+    ]
+    const names: Record<string, string> = { api: 'Orders API', db: 'Orders store' }
+    const findings = ['api', 'db'].flatMap((targetId) => asked('high', targetId).findings)
+    const review = reviewOf(
+      [
+        { diagramId: 'd1', name: 'Orders, inside', path: ['Orders, inside'], questions: [{ ...asked('high', 'api'), findings }], count: 2, nameOf: (targetId: string) => names[targetId]! },
+        { diagramId: 'd2', name: 'Orders store, inside', path: ['Orders, inside', 'Orders store, inside'], questions: [asked('info', 'api')], count: 1, nameOf: () => 'Store API' },
+      ],
+      3,
+    )
+    const shown = renderToStaticMarkup(<OverviewReview members={members} review={review} focusId="d1" />)
+    // The owner is said as the Ownership tab says it, at the row's own size: only where it was read from is quiet.
+    expect(shown).toMatch(/Orders API\s*<\/button>\s*<span class="overview__question-owner"> · Payments team<\/span>/)
+    expect(shown).toMatch(/Orders store\s*<\/button>\s*<span class="overview__question-owner"> · Platform team<span class="overview__participant-how"> \(from the diagram\)<\/span><\/span>/)
+    expect(shown).toMatch(/Store API\s*<\/button>\s*<span class="overview__participant-how"> · no owner recorded<\/span>/)
+  })
+
+  it('says who owns each end of a connection a question asks about, and says a gap once where nobody owns either end', () => {
+    const members = [
+      {
+        ...diagramOf('d1', 'Orders, inside'),
+        systemId: 's1',
+        model: model(
+          [
+            { ...named('api', 'service', 'Orders API'), about: { owner: 'Payments team' } },
+            named('db', 'database', 'Orders store'),
+            named('queue', 'queue', 'Order events'),
+          ],
+          [edge('api', 'db', {}, 'e1'), edge('db', 'queue', {}, 'e2')],
+        ),
+      },
+    ]
+    const questions = [asked('high', 'e1'), asked('high', 'e2')]
+    const names: Record<string, string> = { e1: 'Orders API → Orders store', e2: 'Orders store → Order events' }
+    const review = reviewOf([{ diagramId: 'd1', name: 'Orders, inside', path: ['Orders, inside'], questions, count: 2, nameOf: (targetId: string) => names[targetId]! }], 2)
+    const shown = renderToStaticMarkup(<OverviewReview members={members} review={review} focusId="d1" />)
+    expect(shown).toMatch(/Orders API → Orders store\s*<\/button>\s*<span class="overview__question-owner"> · Payments team → <span class="overview__participant-how">no owner recorded<\/span><\/span>/)
+    expect(shown).toMatch(/Orders store → Order events\s*<\/button>\s*<span class="overview__participant-how"> · no owner recorded on either end<\/span>/)
+  })
+
   it('never turns an empty review into a word about production', () => {
     const members = [diagramOf('d1', 'Orders, inside')]
     const review = reviewOf([], 0)
-    const shown = renderToStaticMarkup(<OverviewOwnership members={members} focusId="d1" />) + renderToStaticMarkup(<OverviewReview members={members} review={review} />)
+    const shown = renderToStaticMarkup(<OverviewOwnership members={members} focusId="d1" />) + renderToStaticMarkup(<OverviewReview members={members} review={review} focusId="d1" />)
     expect(shown).toContain('No questions are waiting on this system.')
     expect(shown).toContain('That says nothing about how it runs in production.')
   })
@@ -53,7 +101,7 @@ describe('the operational section of the overview', () => {
   it('keeps the owners behind their own fold, with the missing ones said as missing', () => {
     const members = [diagramOf('d1', 'Orders, inside')]
     const review = reviewOf([], 0)
-    const shown = renderToStaticMarkup(<OverviewOwnership members={members} focusId="d1" />) + renderToStaticMarkup(<OverviewReview members={members} review={review} />)
+    const shown = renderToStaticMarkup(<OverviewOwnership members={members} focusId="d1" />) + renderToStaticMarkup(<OverviewReview members={members} review={review} focusId="d1" />)
     expect(shown).toContain('Show the owners, diagram by diagram')
     expect(shown).toContain('no owner recorded')
     // The list itself waits for the ask.

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { packRegistry } from '../packs/appRegistry.ts'
 import { severityLabel } from '../rules/severity.ts'
 import { dossierOf } from '../io/dossier.ts'
@@ -8,8 +8,8 @@ import type { StoredDiagram } from '../io/storage.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { usePacksReady } from '../state/packsReady.ts'
 import { useUi } from '../state/ui.ts'
-import { freshnessWordsOf, ownershipWordsOf, questionRowsOf } from './overviewOps.ts'
-import type { QuestionRow } from './overviewOps.ts'
+import { freshnessWordsOf, ownerReadsOf, ownershipWordsOf, questionRowsOf } from './overviewOps.ts'
+import type { OwnerRead, QuestionRow } from './overviewOps.ts'
 
 /*
  * What an operational reader needs from the overview: who owns each part and where to verify it,
@@ -30,10 +30,16 @@ export function OverviewOwnership({ members, focusId }: { members: readonly Stor
 }
 
 /** The Review tab: the questions the review waits on, worst first, each precise to its diagram and
-    target. Counts exactly what the review counts, and no more. */
-export function OverviewReview({ members, review }: { members: readonly StoredDiagram[]; review: SystemReview }) {
-  const rows = useMemo(() => questionRowsOf(review.diagrams, members), [review, members])
-  return <Questions rows={rows} total={review.total} members={members} />
+    target, with who owns each target beside it as the dossier reads it. Counts exactly what the
+    review counts, and no more. */
+export function OverviewReview({ members, review, focusId }: { members: readonly StoredDiagram[]; review: SystemReview; focusId: string }) {
+  const packsReady = usePacksReady()
+  const read = useMemo(() => {
+    void packsReady
+    const dossier = dossierOf(members, focusId, (one) => packRegistry.activeFor(one.packs).packs, focusId)
+    return { rows: questionRowsOf(review.diagrams, members, ownerReadsOf(dossier, members)), total: review.total }
+  }, [review, members, focusId, packsReady])
+  return <Questions rows={read.rows} total={read.total} members={members} />
 }
 
 /** Ownership across the system: who is named, who is not, and the links each part keeps. */
@@ -90,6 +96,32 @@ function Ownership({ dossier }: { dossier: Dossier }) {
   )
 }
 
+/** Who owns a place a question asks about, said as the Ownership tab says it: the owner in the row's own words, and
+    only where it was read from kept quiet. A connection has two ends, each read as its own block is. */
+function OwnerReads({ reads }: { reads: readonly OwnerRead[] }) {
+  if (reads.every((read) => read.owner === undefined)) {
+    return <span className="overview__participant-how"> · {reads.length === 1 ? 'no owner recorded' : 'no owner recorded on either end'}</span>
+  }
+  return (
+    <span className="overview__question-owner">
+      {' · '}
+      {reads.map((read, at) => (
+        <Fragment key={at}>
+          {at > 0 && ' → '}
+          {read.owner === undefined ? (
+            <span className="overview__participant-how">no owner recorded</span>
+          ) : (
+            <>
+              {read.owner}
+              {read.from !== undefined && <span className="overview__participant-how"> (from {read.from})</span>}
+            </>
+          )}
+        </Fragment>
+      ))}
+    </span>
+  )
+}
+
 /** The waiting questions, worst first. Each target jumps to the precise diagram, target and review. */
 function Questions({ rows, total, members }: { rows: readonly QuestionRow[]; total: number; members: readonly StoredDiagram[] }) {
   return (
@@ -113,14 +145,16 @@ function Questions({ rows, total, members }: { rows: readonly QuestionRow[]; tot
                   <span className="overview__question-targets">
                     In {row.diagramName}:{' '}
                     {row.targets.map((target) => (
-                      <button
-                        key={target.targetId}
-                        type="button"
-                        className="overview__choose"
-                        onClick={() => void jumpTo(row.diagramId, target.targetId, target.key, members)}
-                      >
-                        {target.name}
-                      </button>
+                      <span key={target.targetId} className="overview__question-target">
+                        <button
+                          type="button"
+                          className="overview__choose"
+                          onClick={() => void jumpTo(row.diagramId, target.targetId, target.key, members)}
+                        >
+                          {target.name}
+                        </button>
+                        {target.owners !== undefined && <OwnerReads reads={target.owners} />}
+                      </span>
                     ))}
                   </span>
                 </span>

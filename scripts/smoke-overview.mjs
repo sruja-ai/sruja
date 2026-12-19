@@ -40,8 +40,10 @@ function serve() {
       const pathname = new URL(request.url ?? '/', 'http://localhost').pathname
       const file = resolve(DIST, pathname === '/' ? 'index.html' : `.${pathname}`)
       if (!file.startsWith(DIST)) return void response.writeHead(403).end()
+      // Read before anything is answered, so a file that is not there is a 404 and not a crash.
+      const body = await readFile(file)
       response.writeHead(200, { 'Content-Type': TYPES.get(extname(file)) ?? 'application/octet-stream' })
-      response.end(await readFile(file))
+      response.end(body)
     } catch {
       response.writeHead(404).end()
     }
@@ -76,6 +78,9 @@ const modelBytes = (page, { measured = true } = {}) =>
 
 /** Waits until the autosave has written, so a model read means what is on screen. */
 const settled = (page) => page.waitForTimeout(1200)
+
+/** Where the view of the drawing stands, as the canvas writes it, so a before and an after are compared. */
+const viewportOf = (page) => page.evaluate(() => document.querySelector('.react-flow__viewport')?.style.transform ?? null)
 
 // Hit the actual midpoint of each path, including any other lines drawn on top of it.
 async function checkPaymentJoins(overview, press) {
@@ -158,6 +163,8 @@ try {
     const card = overview.getByRole('button', { name: /A tap to a confirmation email/ }).first()
     assert((await card.count()) > 0, 'a journey card is on the first screen, no fold in the way')
     await card.waitFor()
+    // The card tells the journey to its end: its outcome is read whole, not cut off with an ellipsis.
+    assert(await card.locator('.overview__card-arc').evaluate((el) => el.scrollHeight <= el.clientHeight + 1), 'the ending of the journey is read whole on its card')
     // Actual visibility, not presence: at 1440 by 768 — the reviewer's window — the purpose, the
     // tabs, the map and the first journey card stand inside the window, and the words on the map
     // are at least twelve pixels.
@@ -196,6 +203,62 @@ try {
     const afterDismiss = await modelBytes(page)
     assert.equal(afterDismiss, before, 'opening and leaving the page writes nothing to the model')
 
+    // Escape puts the page away the same way, and leaves what was picked: the block picked before the page is picked after it.
+    await page.getByRole('button', { name: 'Overview', exact: true }).click()
+    await overview.waitFor()
+    await page.keyboard.press('Escape')
+    await overview.waitFor({ state: 'detached' })
+    assert((await page.getByText('1 selected').count()) > 0, 'the block picked before the page stays selected after Escape puts it away')
+
+    // A move that had not ended when the page opened is kept: the pane is dragged and the pointer is still down while
+    // the page opens and closes. A drag ends only when the pointer is lifted, so nothing has reported this move and
+    // nothing reports it late: there is no time in this to race.
+    const pane = await page.evaluate(() => {
+      const box = document.querySelector('.react-flow__pane')?.getBoundingClientRect()
+      if (!box) return null
+      for (let y = box.top + 40; y < box.bottom - 40; y += 24) {
+        for (let x = box.left + 40; x < box.right - 40; x += 24) {
+          const under = document.elementFromPoint(x, y)
+          if (under !== null && under.closest('.react-flow__pane') !== null && under.closest('.react-flow__node') === null) return { x, y }
+        }
+      }
+      return null
+    })
+    assert(pane !== null, 'a bare stretch of the pane was found, to drag')
+    const viewBeforeTheDrag = await viewportOf(page)
+    await page.mouse.move(pane.x, pane.y)
+    await page.mouse.down()
+    await page.mouse.move(pane.x + 70, pane.y + 50, { steps: 5 })
+    await page.waitForTimeout(100)
+    const viewWhileHeld = await viewportOf(page)
+    assert(viewWhileHeld !== viewBeforeTheDrag, 'the drag moved the view')
+    // The switch is pressed from the page itself, since the pointer's one button is held by the drag.
+    await page.evaluate(() => document.querySelector('#topbar-overview')?.click())
+    await overview.waitFor()
+    await page.waitForTimeout(600)
+    await page.keyboard.press('Escape')
+    await overview.waitFor({ state: 'detached' })
+    await page.locator('.react-flow__node').first().waitFor()
+    await page.waitForTimeout(600)
+    assert.equal(await viewportOf(page), viewWhileHeld, 'the view is where the drag left it, with the pointer still down')
+    await page.mouse.up()
+
+    // A turn of the wheel that had not settled when the page opened is kept all the same: the view is where the wheel
+    // left it. The canvas library ends a wheel move some 200 ms after the last turn, and goes on to report that end
+    // into a canvas that has gone, so this one could pass by timing on a fast run: the drag above is the check with
+    // no time in it.
+    await page.locator('#topbar-overview').focus()
+    const viewBefore = await viewportOf(page)
+    await page.mouse.move(700, 450)
+    await page.mouse.wheel(0, 240)
+    const viewAfterTheWheel = await viewportOf(page)
+    assert(viewAfterTheWheel !== viewBefore, 'the wheel moved the view')
+    await page.keyboard.press('Enter')
+    await overview.waitFor()
+    await overview.getByRole('button', { name: 'Edit diagram' }).click()
+    await overview.waitFor({ state: 'detached' })
+    await page.locator('.react-flow__node').first().waitFor()
+    assert.equal(await viewportOf(page), viewAfterTheWheel, 'the view is where the wheel left it, though the page opened before the move had settled')
     // Walking down: L1 → L2 → L3 → the block, from the page, with Back following behind.
     const walk = async () => {
       await page.getByRole('button', { name: 'Overview', exact: true }).click()
@@ -246,8 +309,117 @@ try {
     await chosen.waitFor()
     assert.equal(await chosen.getAttribute('aria-pressed'), 'true', 'the journey is the scenario chosen in the Flows tab, all 16 beats of it')
 
+    // The operational reader's way in (#208): beside each place a question asks about stands who owns it, and the place
+    // opens its own diagram picked out, with the review standing at its question.
+    await page.getByRole('button', { name: 'Overview', exact: true }).click()
+    await overview.waitFor()
+    await overview.getByRole('tab', { name: 'Review' }).click()
+    const firstQuestion = overview.locator('.overview__question').first()
+    const asked = (await firstQuestion.locator('.overview__question-ask').innerText()).trim()
+    // Beside every place a question asks about stands who owns it, or that nobody does. For a connection, it is the
+    // owners of its two ends.
+    const owned = await overview.locator('.overview__question-target').evaluateAll((ones) =>
+      ones.map((one) => ({ words: (one.textContent ?? '').replace(/\s+/g, ' ').trim(), said: one.querySelector('.overview__question-owner, .overview__participant-how') !== null })),
+    )
+    assert(
+      owned.length > 0 && owned.every((one) => one.said),
+      `beside every place a question asks about stands who owns it, or that nobody does. Not beside: ${owned.filter((one) => !one.said).map((one) => one.words).join('; ')}`,
+    )
+    const place = (await firstQuestion.locator('.overview__question-targets button').first().innerText()).trim()
+    await firstQuestion.locator('.overview__question-targets button').first().click()
+    await overview.waitFor({ state: 'detached' })
+    await page.locator('.react-flow__node').first().waitFor()
+    await page.waitForTimeout(300)
+    const picked = await page.locator('.react-flow__node.selected').evaluateAll((nodes) => nodes.map((node) => (node.textContent ?? '').trim()))
+    const connectionPicked = await page.locator('.react-flow__edge.selected').count()
+    assert(picked.some((one) => one.startsWith(place)) || (place.includes('→') && connectionPicked > 0), `the very place the question asks about is picked: ${place}`)
+    assert((await page.locator('[role="tabpanel"]').getByText(asked, { exact: false }).count()) > 0, 'the review stands open at its question')
+
     await context.close()
     said.push(`${LABEL}, 1440 by 900: from a block three levels down, the page opens on purpose, context and journey cards, walks L1→L2→L3→block with Back behind it, keeps the model byte for byte, and opens the 16-step journey into the Flows tab.`)
+  }
+
+  // — — — The page has the keys: nothing pressed on it reaches the drawing behind it — — —
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    const page = await context.newPage()
+    const wrong = []
+    page.on('pageerror', (error) => wrong.push(error.message))
+    // What the app itself writes to the clipboard is counted, so a copy the canvas makes can be told from the
+    // browser's own copying of the words a person selected on the page.
+    await page.addInitScript(() => {
+      window.__copied = 0
+      const board = navigator.clipboard
+      if (board === undefined) return
+      const write = board.writeText.bind(board)
+      board.writeText = (text) => {
+        window.__copied += 1
+        return write(text)
+      }
+    })
+    await page.goto(`${url}?example=payments-platform&d=pay-components&b=chargeApi`, { waitUntil: 'load' })
+    await page.locator('.topbar').waitFor()
+    await page.locator('.react-flow__node').first().waitFor()
+    await settled(page)
+    const blocks = () => page.locator('.react-flow__node').count()
+    assert.equal(await blocks(), 7, 'the example is open with its seven blocks')
+
+    // A copy made on the canvas, the way a person makes one, so the tab holds a block to paste.
+    await page.keyboard.press('Control+c')
+    await page.waitForTimeout(200)
+    const copiesMade = () => page.evaluate(() => window.__copied)
+    const copiedOnTheCanvas = await copiesMade()
+    // A change to undo: the picked block is removed on the canvas.
+    await page.keyboard.press('Delete')
+    await settled(page)
+    assert.equal(await blocks(), 6, 'a block was removed on the canvas, so there is a change to undo')
+    const afterTheRemoval = await modelBytes(page)
+    // Another block is picked, so a copy read on the page would have a block to write.
+    await page.locator('.react-flow__node', { hasText: 'Payment state machine' }).first().click()
+    await page.waitForTimeout(200)
+    assert.equal(await page.locator('.react-flow__node.selected').count(), 1, 'a block is picked on the canvas before the page opens')
+
+    // Found by measurement: pressed on the page, undo and redo changed the drawing nobody could see, a paste
+    // added a block to it, a letter set a box that opened the moment the page was put away, and the copy chord
+    // put the canvas's picked blocks on the clipboard in place of the page's own selected words.
+    await page.getByRole('button', { name: 'Overview', exact: true }).click()
+    const overview = page.locator('.ovpage')
+    await overview.waitFor()
+    // The focus leaves the bar's button, as it does for a reader who clicks on the page's own words.
+    await page.evaluate(() => document.activeElement?.blur())
+    await page.keyboard.press('Control+z')
+    await settled(page)
+    assert.equal(await modelBytes(page), afterTheRemoval, 'undo pressed on the page leaves the drawing behind it as it was')
+    await page.keyboard.press('Control+Shift+z')
+    // A paste, sent the way the browser sends one. It carries nothing itself, so what is pasted is what the tab
+    // kept from the copy made on the canvas.
+    await page.evaluate(() => window.dispatchEvent(new ClipboardEvent('paste')))
+    await page.keyboard.press('n')
+    await page.waitForTimeout(300)
+    const purpose = overview.locator('p').filter({ hasText: "Takes a shopper's payment" }).first()
+    await purpose.evaluate((one) => {
+      const writing = document.createRange()
+      writing.selectNodeContents(one)
+      const chosen = window.getSelection()
+      chosen.removeAllRanges()
+      chosen.addRange(writing)
+    })
+    const copiedBefore = await copiesMade()
+    await page.keyboard.press('Control+c')
+    await page.waitForTimeout(300)
+    const copiedAfter = await copiesMade()
+
+    await overview.getByRole('button', { name: 'Edit diagram' }).click()
+    await overview.waitFor({ state: 'detached' })
+    await page.locator('.react-flow__node').first().waitFor()
+    await settled(page)
+    assert.equal(await blocks(), 6, `undo, redo and a paste pressed on the page leave the drawing as it was left: ${await blocks()} blocks, where 6 were`)
+    assert.equal(await page.getByRole('dialog', { name: 'Add a block' }).count(), 0, 'a letter pressed on the page opens no box when the page is put away')
+    assert(copiedOnTheCanvas > 0, 'the copy made on the canvas was written by the app, so the count below means something')
+    assert.equal(copiedAfter, copiedBefore, 'the copy chord pressed on the page does not write the canvas\u2019s picked blocks: the browser copies the page\u2019s own words')
+    assert(wrong.length === 0, `the page stayed sound: ${wrong.join(' | ')}`)
+    await context.close()
+    said.push(`${LABEL}, 1440 by 900: the page has the keys: undo, redo, a paste, a letter and the copy chord pressed on it leave the drawing behind it as it was.`)
   }
 
   // — — — The hospital system: no level 1, nothing recorded — — —
@@ -359,6 +531,82 @@ try {
     await overview.waitFor({ state: 'detached' })
     await context.close()
     said.push(`${LABEL}, 375 by 812: the page holds the width of a phone, and the context map keeps its words readable by scrolling instead of shrinking.`)
+  }
+
+  // — — — The dense system at the width of a phone, where the page starts view-friendly — — —
+  {
+    const context = await browser.newContext({ viewport: { width: 375, height: 812 }, hasTouch: true })
+    const page = await context.newPage()
+    const wrong = []
+    page.on('pageerror', (error) => wrong.push(error.message))
+    await page.goto(`${url}?example=hospital-appointments`, { waitUntil: 'load' })
+    await page.locator('.topbar').waitFor()
+    await page.locator('.react-flow__node').first().waitFor()
+    await settled(page)
+    await page.getByRole('button', { name: 'System overview', exact: true }).click()
+    const overview = page.locator('.ovpage')
+    await overview.waitFor()
+    assert((await overview.getByText('derived from the diagrams, no level 1 drawn').count()) > 0, 'a system with no level 1 says so at the width of a phone too')
+    // The page starts view-friendly on a phone. Nothing asks to be written, and the way off the page is named for what
+    // it does: the page's button only returns to the drawing, so it does not carry the name the bar gives the one
+    // button that does start editing.
+    assert.equal(await page.getByRole('button', { name: /Improve this|Write what it is for/ }).count(), 0, 'nothing asks to be written where nothing can be edited')
+    assert.equal(await overview.getByRole('button', { name: 'Edit diagram' }).count(), 0, 'the page does not offer to edit where nothing can be edited')
+    assert.equal(await overview.getByRole('button', { name: 'Back to the diagram' }).count(), 1, 'the way off the page says what it does')
+    const clipping = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    assert(clipping <= 1, `the page holds the width of the phone (over by ${clipping}px)`)
+    // Every participant can be asked for by name, whatever part of the drawing the sheet shows at a time.
+    const unfold = overview.getByRole('button', { name: /Show every participant/ })
+    if ((await unfold.count()) > 0) await unfold.click()
+    const offered = await overview
+      .getByRole('combobox', { name: 'Show connections for a participant' })
+      .locator('option')
+      .evaluateAll((options) => options.map((option) => (option.textContent ?? '').trim()).filter((name) => name !== 'All participants'))
+    const drawn = await overview.locator('.overview-map__name').evaluateAll((names) => names.map((one) => (one.textContent ?? '').trim()))
+    assert.deepEqual(offered.toSorted(), drawn.toSorted(), 'every participant the drawing holds can be asked for by name')
+    for (const tab of ['Journeys', 'Diagrams', 'Ownership', 'Review']) {
+      await overview.locator('[role="tab"]', { hasText: tab }).click()
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+      assert(over <= 1, `the ${tab} tab holds the width of the phone (over by ${over}px)`)
+    }
+    // Who owns a place stands with the place, on the Review tab that is on show. The words of an owner never drop onto
+    // a line of their own while the two together would go on one, where they run into the next place and read as its.
+    // The lines are counted over the writing itself: the box of a place holds a button taller than a line.
+    const parted = await overview.locator('.overview__question-target').evaluateAll((ones) =>
+      ones
+        .filter((one) => one.querySelector('.overview__question-owner, .overview__participant-how') !== null)
+        .map((one) => {
+          // The writing alone, text node by text node: the box of the button among them is taller than a line.
+          const writing = document.createRange()
+          const texts = document.createTreeWalker(one, NodeFilter.SHOW_TEXT)
+          let lines = 0
+          let last = -Infinity
+          while (texts.nextNode()) {
+            writing.selectNodeContents(texts.currentNode)
+            for (const rect of writing.getClientRects()) {
+              if (rect.width <= 1) continue
+              if (rect.top - last > 8) lines += 1
+              last = rect.top
+            }
+          }
+          return {
+            words: (one.textContent ?? '').replace(/\s+/g, ' ').trim(),
+            width: Math.round(one.getBoundingClientRect().width),
+            room: (one.closest('.overview__question-body') ?? one.parentElement).clientWidth,
+            lines,
+          }
+        })
+        .filter((one) => one.lines > 1 && one.width < one.room - 1)
+        .map((one) => `${one.words} (${one.width} of ${one.room}px, ${one.lines} lines)`),
+    )
+    assert.deepEqual(parted, [], `a place and who owns it stand on one line wherever the two together fit: ${parted.join('; ')}`)
+    // Escape returns the focus to what opened the page, at the width of a phone too.
+    await page.keyboard.press('Escape')
+    await overview.waitFor({ state: 'detached' })
+    assert.equal(await page.evaluate(() => document.activeElement?.id ?? ''), 'topbar-overview', 'the focus returns to what opened the page')
+    assert(wrong.length === 0, `the page stayed sound: ${wrong.join(' | ')}`)
+    await context.close()
+    said.push(`${LABEL}, 375 by 812: the dense system holds the width of a phone, starts view-friendly with its way back named for what it does, offers every participant by name, and keeps each place of the Review tab on a line with who owns it.`)
   }
 
   // — — — Many detours, one channel: every join keeps points the reader can really tap — — —
