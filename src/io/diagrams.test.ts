@@ -206,6 +206,41 @@ describe('diagrams that open one another', () => {
     expect(treeProblems(out)).toEqual([])
   })
 
+  it('keeps a deeper descendant under its own parent when a block names it as a view', () => {
+    const s1 = systemRecord('s1', 'Orders system', 'top')
+    const top = stored('top', 'Top', [{ ...node('root', 'service'), opens: 'mid' }], { systemId: 's1' })
+    const mid = stored('mid', 'Mid', [{ ...node('b', 'service'), views: [{ label: 'Deep', diagram: 'deep' }] }], { systemId: 's1', parent: { diagramId: 'top', blockId: 'root' } })
+    const a1 = stored('a1', 'A1', [node('p1', 'service')], { systemId: 's1', parent: { diagramId: 'mid', blockId: 'b' } })
+    const a2 = stored('a2', 'A2', [{ ...node('p2', 'service'), opens: 'deep' }], { systemId: 's1', parent: { diagramId: 'a1', blockId: 'p1' } })
+    const deep = stored('deep', 'Deep', [node('x', 'service')], { systemId: 's1', parent: { diagramId: 'a2', blockId: 'p2' } })
+    const whole = savedWith([top, mid, a1, a2, deep], { systems: { s1 } })
+
+    const out = exportOf(whole, 'mid')
+
+    expect(out.diagrams.map((diagram) => diagram.id).sort()).toEqual(['a1', 'a2', 'deep', 'mid'])
+    // The view is also a descendant: containment puts it under a2, and a2 still names it.
+    expect(out.diagrams.find((diagram) => diagram.id === 'deep')?.parent).toEqual({ diagramId: 'a2', blockId: 'p2' })
+    expect(out.diagrams.find((diagram) => diagram.id === 'a2')?.model.nodes.find((one) => one.id === 'p2')?.opens).toBe('deep')
+    expect(treeProblems(out)).toEqual([])
+  })
+
+  it('keeps an ancestor’s inside and two views when the ancestor comes in as a view', () => {
+    const s1 = systemRecord('s1', 'Payments', 'root')
+    const root = stored('root', 'Root', [{ ...node('a', 'service'), opens: 'inside', views: [{ label: 'V1', diagram: 'v1' }, { label: 'V2', diagram: 'v2' }] }], { systemId: 's1' })
+    const inside = stored('inside', 'Inside', [node('dblock', 'service')], { systemId: 's1', parent: { diagramId: 'root', blockId: 'a' } })
+    const v1 = stored('v1', 'V1', [node('x', 'service')], { systemId: 's1', parent: { diagramId: 'root', blockId: 'a' } })
+    const v2 = stored('v2', 'V2', [node('y', 'service')], { systemId: 's1', parent: { diagramId: 'root', blockId: 'a' } })
+    const nested = stored('nested', 'Nested', [{ ...node('b', 'service'), views: [{ label: 'The system', diagram: 'root' }] }], { systemId: 's1', parent: { diagramId: 'inside', blockId: 'dblock' } })
+    const whole = savedWith([root, inside, v1, v2, nested], { systems: { s1 } })
+
+    const out = exportOf(whole, 'nested')
+
+    // Nothing is reduced to the main diagram: the ancestor, its inside and both views all travel.
+    expect(out.diagrams.map((diagram) => diagram.id).sort()).toEqual(['inside', 'nested', 'root', 'v1', 'v2'])
+    expect(out.diagrams.find((diagram) => diagram.id === 'root')?.parent).toEqual({ diagramId: 'nested', blockId: 'b' })
+    expect(treeProblems(out)).toEqual([])
+  })
+
   it('hangs an exported view from the block that names it when its parent is outside the bundle, and the tree still stands', () => {
     const s1 = systemRecord('s1', 'Orders system', 'd1')
     const top: StoredDiagram = { ...orders, id: 'd1', name: 'Top', systemId: 's1', parent: null, model: model([node('svc1', 'service')]) }

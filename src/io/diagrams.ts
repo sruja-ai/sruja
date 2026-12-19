@@ -125,6 +125,9 @@ export function rebasedBundle(
   // The tree being rebuilt: the main diagram at the root, and every other diagram where it stands now.
   const parentOf = new Map<string, DiagramParent | null>(diagrams.map((diagram) => [diagram.id, diagram.parent]))
   parentOf.set(main.id, null)
+
+  // 1 and 2 together: containment is closed first, and only then is one view attached, so a view
+  // that is also a deeper descendant can never be re-parented before its own parent is kept.
   const kept = new Set<string>([main.id])
   const ownerOf = (id: string): { diagram: StoredDiagram; block: string } | undefined => {
     for (const diagram of diagrams) {
@@ -147,23 +150,34 @@ export function rebasedBundle(
   let changed = true
   while (changed) {
     changed = false
+    // Containment: whatever hangs beneath something kept, with the main diagram's own parent edge cut.
     for (const diagram of diagrams) {
       if (kept.has(diagram.id)) continue
-      const parent = parentOf.get(diagram.id) ?? null
+      const parent = diagram.parent
       if (parent !== null && kept.has(parent.diagramId)) {
         kept.add(diagram.id)
         changed = true
-        continue
       }
+    }
+    if (changed) continue
+    // One view, from the block that declares it, then containment again: the owner is read from the
+    // original system context, so traversal order cannot change where a view lands.
+    for (const diagram of diagrams) {
+      if (kept.has(diagram.id)) continue
       const owner = ownerOf(diagram.id)
-      // A view that would become its own ancestor cannot stand in the tree, so it is left out.
+      // A view that would become its own ancestor cannot stand in the tree.
       if (owner === undefined || beneath(owner.diagram.id, diagram.id)) continue
       parentOf.set(diagram.id, { diagramId: owner.diagram.id, blockId: owner.block })
       kept.add(diagram.id)
       changed = true
+      break
     }
   }
-  // Anything still left out hangs from nothing here: leaving it out beats making a second root.
+
+  // Every diagram was followed for a reason. One that still stands nowhere cannot be carried, and a
+  // share that quietly loses it is worse than one that says it cannot: the bundle is refused, never reduced.
+  const lost = diagrams.filter((diagram) => !kept.has(diagram.id))
+  if (lost.length > 0) throw new Error(`The diagrams could not be gathered into one tree: ${lost.map((diagram) => `"${diagram.name}"`).join(', ')}`)
 
   // One system: the main diagram's. A view from another system comes into it with its subtree,
   // since a tree's child must live in its parent's system.
@@ -214,10 +228,11 @@ export function rebasedBundle(
           },
         ]
   const candidate: Saved = { version: 3, open: null, prefs: {}, diagrams: named, systems: Object.fromEntries(nextSystems.map((system) => [system.id, system])) }
-  if (treeProblems(candidate).length === 0) return { diagrams: named, systems: nextSystems }
-  // A bundle that still does not stand is cut back to the one diagram it was asked from, never handed on broken.
-  const alone = named.filter((diagram) => diagram.id === main.id).map((diagram) => ({ ...diagram, parent: null }))
-  return { diagrams: alone, systems: nextSystems.map((system) => ({ ...system, rootDiagramId: main.id, lastOpenedDiagramId: main.id })) }
+  const problems = treeProblems(candidate)
+  if (problems.length === 0) return { diagrams: named, systems: nextSystems }
+  // What was reconstructed is checked before it is handed on: an export that does not stand is refused,
+  // never cut down or written over a complete file.
+  throw new Error(`The exported diagrams do not make one tree: ${problems.map((problem) => problem.detail).join(' ')}`)
 }
 
 /** The name asked for, with " (2)", " (3)" and so on added until no other diagram has it. */
