@@ -135,6 +135,21 @@ describe('diagrams that open one another', () => {
     expect(linkedDiagrams(withView, 'd1').map((diagram) => diagram.id)).toEqual(['d1', 'd_step', 'd_deep'])
   })
 
+  it('carries a declared view that hangs in another branch, and everything beneath it', () => {
+    const withView: Saved = {
+      ...saved,
+      diagrams: [
+        { ...orders, model: model([{ ...node('svc1', 'service'), views: [{ label: 'Deployment', diagram: 'd_step' }] }]) },
+        { ...lake, model: model([node('db1', 'database')]) },
+        { id: 'd_step', name: 'Deployed', model: model([node('pod1', 'service')]), viewport: DEFAULT_VIEWPORT, savedAt: 40, systemId: '', parent: { diagramId: 'd2', blockId: 'db1' } },
+        { id: 'd_deep', name: 'Pod detail', model: model([node('x', 'service')]), viewport: DEFAULT_VIEWPORT, savedAt: 50, systemId: '', parent: { diagramId: 'd_step', blockId: 'pod1' } },
+      ],
+    }
+
+    // d2 is not opened by anything in d1, but the view d1 declares hangs there, so it travels too.
+    expect(linkedDiagrams(withView, 'd1').map((diagram) => diagram.id)).toEqual(['d1', 'd_step', 'd_deep'])
+  })
+
   it('take away, from every other diagram, that a block opens the one removed', () => {
     const after = unlinked(withLinks, 'd1')
 

@@ -64,6 +64,19 @@ describe('the system map', () => {
     expect(map.root?.depthBelow).toBe(1)
   })
 
+  it('counts no level under the block a view hangs from, when another block names it', () => {
+    const top = model([{ ...node('a', 'service'), views: [{ label: 'Deployment', diagram: 'view' }] }, node('b', 'service')])
+    const diagrams = [
+      { ...diagram('top', 'Top', top.nodes), model: top },
+      { ...diagram('view', 'Deployment', [node('c', 'service')]), ...hanging('view', 'top', 'b') },
+    ]
+
+    const map = systemMapOf(diagrams, 'top', named)
+
+    expect(map.root?.children.map((row) => [row.id, row.view])).toEqual([['view', 'Deployment']])
+    expect(map.root?.depthBelow).toBe(0)
+  })
+
   it('does not hang when a tree that cannot be kept has a circle of parents', () => {
     // Two diagrams each the inside of the other: a state the checker refuses, tolerated here.
     const diagrams = [

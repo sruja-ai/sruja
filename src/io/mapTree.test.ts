@@ -84,6 +84,19 @@ describe('the tree of one system', () => {
     expect(tree.total).toBe(4)
   })
 
+  it('marks a view another block names, and leaves it out of the rollup', () => {
+    const top = model([{ ...block('api', 'Payment API'), views: [{ label: 'Deployment', diagram: 'api-view' }] }, block('web', 'Web')])
+    const diagrams = [
+      stored('top', 'Orders platform', top.nodes, { systemId: 's', model: top }),
+      { ...stored('api-view', 'Payments deployed', [node('pod', 'service')]), ...hanging('top', 'web') },
+    ]
+
+    const tree = grown(diagrams, 'top', { 'api-view': 6 })
+
+    expect(tree.children.map((row) => [row.id, row.view])).toEqual([['api-view', 'Deployment']])
+    expect(tree.total).toBe(0)
+  })
+
   it('picks rows by their name, by the block they expand, and by a block they hold, whatever the case', () => {
     const diagrams = [
       stored('top', 'Orders platform', [block('front', 'Front'), block('back', 'Back')], { systemId: 's' }),

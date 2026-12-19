@@ -175,11 +175,20 @@ export function viewsOfBlock(diagramId: string, blockId: string, diagrams: reado
 
 /** How a block accounts for one diagram hanging in its diagram: as its inside, as one of its named
     views (with the label), or not at all (roadmap #199). The inside is decided first, so a diagram
-    named both by `opens` and by `views` is the inside and keeps its depth and its questions. */
+    named both by `opens` and by `views` is the inside and keeps its depth and its questions. A view
+    declared by another block, or in another diagram, is still a view beside this one: the tree's
+    parent link does not make it a level inside. */
 export function hangOfBlock(diagramId: string, blockId: string, childId: string, diagrams: readonly StoredDiagram[]): 'inside' | { view: string } | undefined {
   if (childOfBlock(diagramId, blockId, diagrams)?.id === childId) return 'inside'
-  const label = viewLabelOf(diagrams.find((diagram) => diagram.id === diagramId), blockId, childId)
-  return label === undefined ? undefined : { view: label }
+  const own = viewLabelOf(diagrams.find((diagram) => diagram.id === diagramId), blockId, childId)
+  if (own !== undefined) return { view: own }
+  for (const diagram of diagrams) {
+    for (const node of diagram.model.nodes) {
+      const label = node.views?.find((view) => view.diagram === childId)?.label
+      if (label !== undefined) return { view: label }
+    }
+  }
+  return undefined
 }
 
 /** The label a block gave one of its named views, when it named it (roadmap #199). */

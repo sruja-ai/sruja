@@ -219,6 +219,11 @@ export function linkedDiagrams(saved: Saved, id: string): StoredDiagram[] {
     found.push(diagram)
     // The diagrams beneath it are the ones that hang from its blocks (the change, systems).
     queue.push(...childrenOf(next, saved.diagrams).map((child) => child.id))
+    // A block's named views may hang in another branch, or from no block at all: follow what it
+    // declares too, so the share carries them and everything beneath them (roadmap #199).
+    for (const node of diagram.model.nodes) {
+      for (const view of node.views ?? []) queue.push(view.diagram)
+    }
   }
   return found
 }

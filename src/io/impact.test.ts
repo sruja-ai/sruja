@@ -36,6 +36,12 @@ const systemWithView = (viewKept: boolean): StoredDiagram[] => {
   return viewKept ? [...base, { ...stored('d_view', 'Deployed', [node('pod1', 'service')]), systemId: '', parent: { diagramId: 'main', blockId: 'panel' } }] : base
 }
 
+/** A system whose kept view hangs from the block that names it. */
+const viewSystem = (): StoredDiagram[] => [
+  stored('main', 'Orders system', [{ ...node('panel', 'service'), name: 'Panel', views: [{ label: 'Deployment', diagram: 'd_view' }] }]),
+  { ...stored('d_view', 'Deployed', [node('pod1', 'service')]), systemId: '', parent: { diagramId: 'main', blockId: 'panel' } },
+]
+
 /** The system with a block that opens one diagram and carries it again as a view, plus a view that is nowhere. */
 const systemWithViews = (viewKept: boolean): StoredDiagram[] => {
   const base = system({
@@ -91,6 +97,14 @@ describe('impactOf (roadmap #170)', () => {
     // Navigation, not an edge: no path is invented between the block and the view.
     expect(kept.dependents).toEqual([])
     expect(kept.dependencies).toEqual([])
+  })
+
+  it('does not bridge from a named view up to the block it hangs beside', () => {
+    const result = impactOf(viewSystem(), 'd_view', 'pod1')
+
+    // A view is beside the block, not inside it: neither direction may claim the block as a path.
+    expect(names(result.dependents)).toEqual([])
+    expect(names(result.dependencies)).toEqual([])
   })
 
   it('follows the dependencies the other way, and does not wander into unrelated blocks', () => {

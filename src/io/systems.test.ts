@@ -133,6 +133,8 @@ describe('the tree checker', () => {
 
     expect(viewsOfBlock('top', 'api', diagrams).map((one) => one.id)).toEqual(['leaf1'])
     expect(viewsOfBlock('top', 'web', diagrams)).toEqual([])
+    // The hang is still a view beside the block it hangs from, so no map counts it as a level.
+    expect(hangOfBlock('top', 'web', 'leaf1', diagrams)).toEqual({ view: 'Deployment' })
   })
 
   it('keeps the inside’s depth and questions when a block names it again as a view', () => {

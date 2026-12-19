@@ -1,7 +1,7 @@
 import type { Props } from '../model/types.ts'
 import type { ModelEdge } from '../model/types.ts'
 import { standInRef } from '../model/standIn.ts'
-import { childOfBlock } from './systems.ts'
+import { childOfBlock, hangOfBlock } from './systems.ts'
 import type { StoredDiagram } from './storage.ts'
 
 /*
@@ -109,6 +109,10 @@ function buildGraph(diagrams: readonly StoredDiagram[]): Graph {
   // Where each block really lives: a stand-in stands for its original, when that one is kept here.
   const canonical = new Map<string, string>()
   for (const diagram of diagrams) {
+    // Only the inside is a level of the same runtime thing, so only it bridges a block up to the
+    // diagram's parent. A named view is a place beside it: walking up from there would claim a
+    // dependency that the drawing does not have (roadmap #199).
+    const bridge = diagram.parent !== null && hangOfBlock(diagram.parent.diagramId, diagram.parent.blockId, diagram.id, diagrams) === 'inside' ? diagram.parent : null
     for (const block of diagram.model.nodes) {
       const own = keyOf(diagram.id, block.id)
       graph.placeOf.set(own, { diagramId: diagram.id, blockId: block.id, name: block.name })
@@ -136,7 +140,7 @@ function buildGraph(diagrams: readonly StoredDiagram[]): Graph {
         views.push({ diagramId: view.diagram, from: block.name, label: view.label, present: byDiagram.has(view.diagram) })
       }
       if (views.length > 0) graph.viewsOf.set(own, views)
-      if (diagram.parent !== null) graph.parentOf.set(own, { diagramId: diagram.parent.diagramId, blockId: diagram.parent.blockId })
+      if (bridge !== null) graph.parentOf.set(own, { diagramId: bridge.diagramId, blockId: bridge.blockId })
     }
   }
 
