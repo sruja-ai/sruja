@@ -257,23 +257,61 @@
    window, and the list of diagrams ended 24 past its right. The review covers the canvas while it is open, so each question
    has the width of the window: at 288 wide, where it floated over the canvas, a card's words were broken four to a line. */
 @media (width < 600px) {
+  /* Keep the Library and six actions on one row at 320px with Share enabled.
+     Edit mode adds Undo and Redo, so its controls can flow onto another row. */
   .topbar {
     position: relative;
+    padding-inline: var(--space-4);
+    column-gap: var(--space-4);
   }
 
-  /* The actions never shrink, and stand at the right of the row they are on. */
   .topbar__actions {
     flex: none;
     margin-left: auto;
+    gap: 0;
+    max-width: 100%;
+    justify-content: flex-end;
+    flex-wrap: wrap;
   }
 
-  /* While the diagram is only looked at there are four or five buttons (one more where the page can share), and they go
-     on the row of the name: the name takes what is left of it and is cut short. The bar is told which it is by its class,
-     and does not work it out for itself: WebKit, the engine of Safari, does not count the room between the two when it
-     decides whether they fit, and kept them on one row with the name under the buttons. While the diagram is being drawn
-     in there are seven or eight, and they take a row of their own. */
+  .topbar__divider {
+    display: none;
+  }
+
   .topbar--viewing {
     flex-wrap: nowrap;
+  }
+
+  .topbar .topbar__named {
+    margin-left: 0;
+    flex: 1;
+  }
+
+  .topbar .topbar__brand {
+    width: 100%;
+  }
+
+  .topbar .topbar__diagram {
+    min-width: var(--space-44);
+    padding-inline: var(--space-8);
+  }
+
+  .topbar .topbar__trail .system-switcher {
+    min-width: 0;
+    max-width: 120px;
+  }
+
+  .topbar .topbar__trail .topbar__stop {
+    flex-shrink: 0;
+  }
+
+  .topbar .topbar__level,
+  .topbar .topbar__diagram svg {
+    display: none;
+  }
+
+  .topbar .topbar__diagram-name {
+    min-width: 0;
   }
 
   .topbar--viewing .topbar__brand {
@@ -282,7 +320,6 @@
 
   /* On a phone while only looking, the bar shares one row with its actions: keep the diagram button
      unobstructed and leave the trail off that narrow strip. */
-  .topbar--viewing .topbar__level,
   .topbar--viewing .topbar__trail {
     display: none;
   }

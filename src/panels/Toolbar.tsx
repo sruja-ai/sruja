@@ -45,8 +45,12 @@ export function Toolbar() {
     // The bar is told that the diagram is only being looked at, for under 600 wide its name and its buttons share a row then.
     <header className={viewOnly ? 'topbar topbar--viewing' : 'topbar'}>
       <div className="topbar__brand">
-        <Logo />
-        {overviewOpen ? <SystemSwitcher /> : <Place />}
+        {overviewOpen ? (
+          <>
+            <Logo />
+            <SystemSwitcher />
+          </>
+        ) : <Place />}
       </div>
 
       <div className="topbar__actions">
@@ -301,6 +305,7 @@ function NameBlock() {
   return (
     <div className="topbar__named">
       <button type="button" className="topbar__diagram" aria-haspopup="dialog" aria-label={nameButtonLabel(name, unseen)} onClick={() => useUi.getState().setLibrary(true)}>
+        <Logo />
         <span className="topbar__diagram-name">{name}</span>
         {/* The level the diagram is drawn at, from C4 (spec 12), when it is at one. */}
         {level !== undefined && <span className="topbar__level">{LEVEL_LABEL[level]}</span>}
