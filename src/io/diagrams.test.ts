@@ -154,7 +154,7 @@ describe('diagrams that open one another', () => {
   /** The file a share or download of `from` would carry: linked, rebased, and read back as a save. */
   const exportOf = (whole: Saved, from: string): Saved => {
     const linked = linkedDiagrams(whole, from)
-    const bundle = rebasedBundle(linked, systemsCovering(linked, Object.values(whole.systems)))
+    const bundle = rebasedBundle(linked, systemsCovering(linked, Object.values(whole.systems)), whole.diagrams)
     return { version: 3, open: null, prefs: {}, diagrams: bundle.diagrams, systems: Object.fromEntries(bundle.systems.map((system) => [system.id, system])) }
   }
 
@@ -238,6 +238,41 @@ describe('diagrams that open one another', () => {
     // Nothing is reduced to the main diagram: the ancestor, its inside and both views all travel.
     expect(out.diagrams.map((diagram) => diagram.id).sort()).toEqual(['inside', 'nested', 'root', 'v1', 'v2'])
     expect(out.diagrams.find((diagram) => diagram.id === 'root')?.parent).toEqual({ diagramId: 'nested', blockId: 'b' })
+    expect(treeProblems(out)).toEqual([])
+  })
+
+  it('keeps a view that an ancestor outside the slice declares, instead of reading it as an inside', () => {
+    const s1 = systemRecord('s1', 'Payments', 'root')
+    const root = stored('root', 'Root', [{ ...node('a', 'service'), opens: 'slice', views: [{ label: 'V1', diagram: 'v1' }, { label: 'V2', diagram: 'v2' }] }], { systemId: 's1' })
+    const slice = stored('slice', 'Slice', [node('b', 'service')], { systemId: 's1', parent: { diagramId: 'root', blockId: 'a' } })
+    const v1 = stored('v1', 'V1', [node('x', 'service')], { systemId: 's1', parent: { diagramId: 'slice', blockId: 'b' } })
+    const v2 = stored('v2', 'V2', [node('y', 'service')], { systemId: 's1', parent: { diagramId: 'slice', blockId: 'b' } })
+    const whole = savedWith([root, slice, v1, v2], { systems: { s1 } })
+
+    const out = exportOf(whole, 'slice')
+
+    expect(out.diagrams.map((diagram) => diagram.id).sort()).toEqual(['slice', 'v1', 'v2'])
+    // Neither is made the inside: the block names both as views, as the original did.
+    const b = out.diagrams.find((diagram) => diagram.id === 'slice')?.model.nodes.find((one) => one.id === 'b')
+    expect(b?.opens).toBeUndefined()
+    expect(b?.views?.map((view) => view.label).sort()).toEqual(['V1', 'V2'])
+    expect(treeProblems(out)).toEqual([])
+  })
+
+  it('puts every exported member in the main system, whatever order it is read in', () => {
+    const s1 = systemRecord('s1', 'Main', 'main')
+    const s2 = systemRecord('s2', 'Two', 'twoRoot')
+    const main = stored('main', 'Main', [{ ...node('b', 'service'), views: [{ label: 'V', diagram: 'v' }] }], { systemId: 's1' })
+    const twoRoot = stored('twoRoot', 'Two root', [node('p', 'service')], { systemId: 's2' })
+    const v = stored('v', 'V', [{ ...node('vb', 'service'), views: [{ label: 'W', diagram: 'w' }] }], { systemId: 's2', parent: { diagramId: 'twoRoot', blockId: 'p' } })
+    const w = stored('w', 'W', [node('x', 'service')], { systemId: 's2', parent: { diagramId: 'v', blockId: 'vb' } })
+    const whole = savedWith([main, twoRoot, v, w], { systems: { s1, s2 } })
+
+    const out = exportOf(whole, 'main')
+
+    expect(out.diagrams.map((diagram) => diagram.id)).toEqual(['main', 'v', 'w'])
+    expect(out.diagrams.every((diagram) => diagram.systemId === 's1')).toBe(true)
+    expect(Object.keys(out.systems)).toEqual(['s1'])
     expect(treeProblems(out)).toEqual([])
   })
 

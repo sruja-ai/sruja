@@ -118,6 +118,8 @@ export function systemsCovering(diagrams: readonly StoredDiagram[], systems: rea
 export function rebasedBundle(
   diagrams: readonly StoredDiagram[],
   systems: readonly SystemRecord[],
+  /** The whole save the slice comes from, so a view declared outside the slice is still known. */
+  context: readonly StoredDiagram[] = diagrams,
 ): { diagrams: StoredDiagram[]; systems: SystemRecord[] } {
   const [main] = diagrams
   if (!main) return { diagrams: [...diagrams], systems: [...systems] }
@@ -179,26 +181,54 @@ export function rebasedBundle(
   const lost = diagrams.filter((diagram) => !kept.has(diagram.id))
   if (lost.length > 0) throw new Error(`The diagrams could not be gathered into one tree: ${lost.map((diagram) => `"${diagram.name}"`).join(', ')}`)
 
-  // One system: the main diagram's. A view from another system comes into it with its subtree,
-  // since a tree's child must live in its parent's system.
+  // One system: the main diagram's. Every member is assigned it directly, so no array order can
+  // leave a deep descendant in a system its root is not in.
   const keptDiagrams = diagrams.filter((diagram) => kept.has(diagram.id))
-  const systemOf = new Map<string, string>()
-  for (const diagram of keptDiagrams) {
-    const parent = parentOf.get(diagram.id) ?? null
-    systemOf.set(diagram.id, (parent === null ? undefined : systemOf.get(parent.diagramId)) ?? diagram.systemId)
-  }
   const placed = keptDiagrams.map((diagram) => {
     const parent = parentOf.get(diagram.id) ?? null
-    const systemId = systemOf.get(diagram.id) ?? diagram.systemId
-    return parent === diagram.parent && systemId === diagram.systemId ? diagram : { ...diagram, parent, systemId }
+    return parent === diagram.parent && diagram.systemId === main.systemId ? diagram : { ...diagram, parent, systemId: main.systemId }
+  })
+
+  // A view may be declared only by a diagram this slice does not carry. Kept here by containment, it
+  // would read as an ordinary hang - the inside when it is alone, or one claim too many beside it -
+  // so the block it hangs from names it too, with the label the original gave it.
+  const declared = (id: string): { label: string } | undefined => {
+    for (const diagram of context) {
+      for (const node of diagram.model.nodes) {
+        const view = node.views?.find((one) => one.diagram === id)
+        if (view !== undefined) return { label: view.label }
+      }
+    }
+    return undefined
+  }
+  const addedViews = new Map<string, { label: string; diagram: string }[]>()
+  for (const diagram of placed) {
+    const parent = diagram.parent
+    if (parent === null) continue
+    const holder = placed.find((one) => one.id === parent.diagramId)
+    const block = holder?.model.nodes.find((one) => one.id === parent.blockId)
+    if (block === undefined || block.opens === diagram.id || block.views?.some((view) => view.diagram === diagram.id)) continue
+    const from = declared(diagram.id)
+    if (from === undefined) continue
+    const key = `${parent.diagramId}:${parent.blockId}`
+    addedViews.set(key, [...(addedViews.get(key) ?? []), { label: from.label, diagram: diagram.id }])
+  }
+  const declaredHere = placed.map((diagram) => {
+    let model = diagram.model
+    for (const node of model.nodes) {
+      const add = addedViews.get(`${diagram.id}:${node.id}`)
+      if (add === undefined) continue
+      model = { ...model, nodes: model.nodes.map((one) => (one.id === node.id ? { ...one, views: [...(one.views ?? []), ...add] } : one)) }
+    }
+    return model === diagram.model ? diagram : { ...diagram, model }
   })
 
   // A block that receives a view may now hold two hangs and name neither: the inside is named, so rule 5 can tell them apart.
-  const viewed = viewedDiagramIds(placed)
-  const withOpens = placed.map((diagram) => {
+  const viewed = viewedDiagramIds(declaredHere)
+  const withOpens = declaredHere.map((diagram) => {
     let model = diagram.model
     for (const node of model.nodes) {
-      const hangs = placed.filter((one) => one.parent?.diagramId === diagram.id && one.parent.blockId === node.id)
+      const hangs = declaredHere.filter((one) => one.parent?.diagramId === diagram.id && one.parent.blockId === node.id)
       if (hangs.length <= 1) continue
       const inside = hangs.find((one) => !viewed.has(one.id))
       if (inside === undefined || node.opens === inside.id) continue

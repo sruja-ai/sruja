@@ -459,7 +459,7 @@ export function publishBundleOf(openId: string, open: Model): StoredDiagram[] {
   const drawn = !onScreen && open.nodes.length === 0 && (known?.model.nodes.length ?? 0) > 0 ? (known!.model as Model) : open
   const live = { ...saved, diagrams: diagramsWithLive(openId, drawn, saved.diagrams) }
   const linked = linkedDiagrams(live, openId)
-  const bundle = rebasedBundle(followedSetOf(linked), systemsCovering(linked, Object.values(live.systems)))
+  const bundle = rebasedBundle(followedSetOf(linked), systemsCovering(linked, Object.values(live.systems)), live.diagrams)
   return bundle.diagrams
 }
 
