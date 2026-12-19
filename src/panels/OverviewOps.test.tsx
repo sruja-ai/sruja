@@ -32,7 +32,7 @@ describe('the operational section of the overview', () => {
       ],
       2,
     )
-    const shown = renderToStaticMarkup(<OverviewOwnership members={members} focusId="d1" />) + renderToStaticMarkup(<OverviewReview members={members} review={review} />)
+    const shown = renderToStaticMarkup(<OverviewOwnership members={members} focusId="d1" />) + renderToStaticMarkup(<OverviewReview members={members} review={review} focusId="d1" />)
     expect(shown).toContain('2 questions waiting · 2 places asked about')
     expect(shown).toContain('High')
     expect(shown).toContain('Who calls this when it is slow?')
@@ -69,7 +69,7 @@ describe('the operational section of the overview', () => {
   it('never turns an empty review into a word about production', () => {
     const members = [diagramOf('d1', 'Orders, inside')]
     const review = reviewOf([], 0)
-    const shown = renderToStaticMarkup(<OverviewOwnership members={members} focusId="d1" />) + renderToStaticMarkup(<OverviewReview members={members} review={review} />)
+    const shown = renderToStaticMarkup(<OverviewOwnership members={members} focusId="d1" />) + renderToStaticMarkup(<OverviewReview members={members} review={review} focusId="d1" />)
     expect(shown).toContain('No questions are waiting on this system.')
     expect(shown).toContain('That says nothing about how it runs in production.')
   })
@@ -77,7 +77,7 @@ describe('the operational section of the overview', () => {
   it('keeps the owners behind their own fold, with the missing ones said as missing', () => {
     const members = [diagramOf('d1', 'Orders, inside')]
     const review = reviewOf([], 0)
-    const shown = renderToStaticMarkup(<OverviewOwnership members={members} focusId="d1" />) + renderToStaticMarkup(<OverviewReview members={members} review={review} />)
+    const shown = renderToStaticMarkup(<OverviewOwnership members={members} focusId="d1" />) + renderToStaticMarkup(<OverviewReview members={members} review={review} focusId="d1" />)
     expect(shown).toContain('Show the owners, diagram by diagram')
     expect(shown).toContain('no owner recorded')
     // The list itself waits for the ask.
