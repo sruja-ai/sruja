@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict'
+import { mapSaved, perfSaved } from './perf-seed.mjs'
+
+export async function checkConnections(browser, url) {
+  for (const zoom of [0.5, 1, 1.5]) {
+    const page = await browser.newPage({ viewport: { width: 1680, height: 950 }, reducedMotion: 'reduce' })
+    page.setDefaultTimeout(3000)
+    const saved = mapSaved()
+    saved.prefs = { panelOpen: false, paletteOpen: false }
+    const parent = saved.diagrams[0]
+    parent.viewport = { x: 180, y: 160, zoom }
+    const model = perfSaved().diagrams[0].model
+    parent.model = model
+    model.nodes = model.nodes.slice(1, 5)
+    model.edges = [model.edges[1]]
+    model.layout = {
+      p1: { x: 40, y: 40, w: 210, h: 80 },
+      p2: { x: 510, y: 40, w: 210, h: 80 },
+      // Keep part of the diagram outside the viewport so opening Review won't auto-fit it.
+      p4: { x: 4000, y: 40, w: 210, h: 80 },
+      p3: { x: 510, y: 250, w: 210, h: 80 },
+    }
+    saved.diagrams = [parent]
+    saved.systems = { [parent.systemId]: saved.systems[parent.systemId] }
+    await page.addInitScript((data) => {
+      localStorage.setItem('sruja', JSON.stringify(data))
+      localStorage.setItem('sruja:tips', 'put away')
+    }, saved)
+    await page.goto(url)
+    const source = page.locator('.react-flow__node[data-id="p1"]')
+    await source.waitFor()
+    const handle = source.locator('.block__connect')
+    const badge = page.locator('.link__badge')
+    await badge.waitFor()
+    await page.waitForFunction(zoom => document.querySelector('.block__connect')?.getBoundingClientRect().width === 13 * zoom, zoom)
+
+    // Hover alone must expose the extra hit area, before the block is selected.
+    await source.hover()
+    const hoverDot = await handle.boundingBox()
+    await page.mouse.click(hoverDot.x + hoverDot.width / 2 + 10, hoverDot.y + hoverDot.height / 2)
+    await page.locator('.quick-add').waitFor()
+    await page.keyboard.press('Escape')
+    await page.locator('.quick-add').waitFor({ state: 'hidden' })
+
+    // Select the line beside its badge, then open the badge independently.
+    const box = await badge.boundingBox()
+    const line = await page.locator('.link__hit').boundingBox()
+    await page.mouse.click(box.x - 8, line.y + line.height / 2)
+    await page.locator('.link__halo').waitFor({ state: 'attached' })
+    await badge.click()
+    await page.locator('.review__list').first().waitFor()
+
+    await source.click()
+    await page.locator('.react-flow__node.selected[data-id="p1"]').waitFor()
+    const start = await source.boundingBox()
+    await page.mouse.move(start.x + 40, start.y + start.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(start.x + 80, start.y + start.height / 2 + 40, { steps: 10 })
+    await page.mouse.up()
+    assert((await source.boundingBox()).y > start.y + 20)
+
+    assert.equal(await handle.evaluate(el => Number(getComputedStyle(el).getPropertyValue('--zoom'))), zoom)
+    const dot = await handle.boundingBox()
+    const x = dot.x + dot.width / 2 + 10
+    const y = dot.y + dot.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    const target = await page.locator('.react-flow__node[data-id="p3"]').boundingBox()
+    // Release where the enlarged source handle would otherwise intercept the drop.
+    await page.mouse.move(target.x + target.width - 9, target.y + target.height / 2, { steps: 15 })
+    assert.equal(await page.locator('.react-flow__node[data-id="p3"] .block__connect').count(), 0)
+    await page.mouse.up()
+    await page.locator('.link__hit').nth(1).waitFor({ state: 'attached' })
+    await page.close()
+  }
+}

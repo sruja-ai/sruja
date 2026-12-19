@@ -24,10 +24,10 @@ export type FieldState = {
 }
 
 /** The name of a property, and what is known about its value. */
-function FieldName({ label, state }: { label: string; state?: FieldState }) {
+function FieldName({ label, state, htmlFor }: { label: string; state?: FieldState; htmlFor?: string }) {
   return (
     <span className="field__heading">
-      <span className="field__label">{label}</span>
+      {htmlFor ? <label className="field__label" htmlFor={htmlFor}>{label}</label> : <span className="field__label">{label}</span>}
       {state?.mixed ? (
         <span className="field__tag">Mixed</span>
       ) : state?.automatic ? (
@@ -145,8 +145,8 @@ export function PropertyField({
           {hint}
         </fieldset>
       ) : (
-        <label className="field">
-          <FieldName label={field.label} state={state} />
+        <div className="field">
+          <FieldName htmlFor={id} label={field.label} state={state} />
           <select id={id} className={state?.automatic && !mixed ? 'text-input text-input--automatic' : 'text-input'} value={text} onChange={(event) => onChange(event.target.value)}>
             {mixed && (
               <option value="" disabled>
@@ -160,7 +160,7 @@ export function PropertyField({
             ))}
           </select>
           {hint}
-        </label>
+        </div>
       )
     case 'multienum':
       return (

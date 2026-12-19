@@ -47,6 +47,7 @@
   /* How wide a link is drawn, and how an asynchronous one is dashed. */
   --link-width: 1.5px;
   --link-dash: 5 5;
+  --link-dot: 1 5;
 
   /* Groups: one colour for each thing a group can stand for */
   --group-region: #0d8096;
@@ -272,6 +273,7 @@
   /* From the back of a room a hairline is hard to follow, and a short dash reads as a solid line. */
   --link-width: 2px;
   --link-dash: 9 7;
+  --link-dot: 2 7;
 
   --group-region: #0b6a80;
   --group-cluster: #08758a;

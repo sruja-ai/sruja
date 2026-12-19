@@ -7,7 +7,7 @@ import { iconOf, paletteEntry, typeLabel } from '../packs/resolve.ts'
 import type { PackManifest } from '../packs/types.ts'
 
 /*
- * The key to a diagram: what each colour stands for, what the two kinds of line mean, which kinds
+ * The key to a diagram: what each colour stands for, what the kinds of line mean, which kinds
  * of group there are. It is worked out from what is in the diagram and never stored, so it cannot
  * drift from what it explains. The panel on the canvas and an exported picture both draw from here.
  */
@@ -27,14 +27,19 @@ export type Legend = {
   /** Whether there are lines that wait for an answer, and lines that do not. */
   waits: boolean
   sends: boolean
+  unspecified: boolean
   /** The kinds of group in the diagram. */
   groups: GroupKind[]
   /** Whether anything opens another diagram. */
   opens: boolean
 }
 
-/** What the two kinds of line mean, in words. */
-export const LINE_MEANING = { waits: 'Waits for an answer: a call, a read or a write', sends: 'Does not wait: sends, takes, streams or depends' } as const
+/** What the kinds of line mean, in words. */
+export const LINE_MEANING = { waits: 'Waits for an answer: a call, a read or a write', sends: 'Does not wait: sends, takes, streams or depends', unspecified: 'Interaction unspecified' } as const
+
+export function legendLines(legend: Legend) {
+  return (['waits', 'sends', 'unspecified'] as const).filter((kind) => legend[kind])
+}
 
 /** What the mark on a corner means, in words. */
 export const OPENS_MEANING = 'Opens another diagram'
@@ -51,6 +56,7 @@ export function legendOf(model: Model, packs: readonly PackManifest[]): Legend {
   return {
     blocks: [...blocks.values()],
     waits: model.edges.some((edge) => callOf(edge) === 'sync'),
+    unspecified: model.edges.some((edge) => callOf(edge) === 'unspecified'),
     sends: model.edges.some((edge) => callOf(edge) === 'async'),
     groups: GROUP_KINDS.filter((kind) => model.nodes.some((node) => isGroup(node) && groupKind(node) === kind)),
     opens: model.nodes.some((node) => node.opens !== undefined),

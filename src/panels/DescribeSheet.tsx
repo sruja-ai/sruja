@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react'
 import { BlockIcon } from '../canvas/icons.tsx'
 import { mermaidKinds } from '../model/fromMermaid.ts'
-import { outlineKinds } from '../model/fromOutline.ts'
+import { INTERACTIONS, interactionOf, type Interaction } from '../model/connections.ts'
+import { outlineKinds, systemFromOutline, type OutlineInteractions } from '../model/fromOutline.ts'
 import { core } from '../packs/core/manifest.ts'
 import { useUi } from '../state/ui.ts'
 import { Dialog } from './Dialog.tsx'
@@ -77,6 +78,42 @@ export function DescribePreview({
   )
 }
 
+export function OutlineConnections({ outline, overrides, interactions, onChange }: {
+  outline: string
+  overrides: readonly string[]
+  interactions: OutlineInteractions
+  onChange: (at: number, interaction: Interaction) => void
+}) {
+  const preview = systemFromOutline(outline, [core], overrides, interactions)
+  if (!preview.ok || !preview.model.edges.length) return null
+  const nodes = new Map(preview.model.nodes.map((node, at) => [node.id, { name: node.name, at }]))
+  return (
+    <section aria-label="Proposed connections">
+      <p className="dialog__text">Check the proposed connections. Choose Unspecified if you haven’t decided how two blocks interact.</p>
+      <ul className="describe__kinds">
+        {preview.model.edges.map((edge) => {
+          const from = nodes.get(edge.from)!
+          const to = nodes.get(edge.to)!
+          return (
+            <li key={to.at} className="describe__kind">
+              <span className="describe__kind-name">{from.name} → {to.name}</span>
+              <select
+                id={`describe-interaction-${to.at}`}
+                className="describe__kind-select"
+                aria-label={`Interaction from ${from.name} to ${to.name}`}
+                value={interactionOf(edge)}
+                onChange={(event) => onChange(to.at, event.target.value as Interaction)}
+              >
+                {INTERACTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
 function DescribeForm() {
   const [source, setSource] = useState<DescribeSource>('outline')
   const [outline, setOutline] = useState(STARTER)
@@ -86,6 +123,7 @@ function DescribeForm() {
   const deployedInput = useRef<HTMLInputElement>(null)
   const [name, setName] = useState('Described system')
   const [overrides, setOverrides] = useState<string[]>([])
+  const [interactions, setInteractions] = useState<OutlineInteractions>({})
   const [checking, setChecking] = useState(false)
   const [trouble, setTrouble] = useState<string | null>(null)
   const [working, setWorking] = useState(false)
@@ -99,6 +137,7 @@ function DescribeForm() {
     // The kinds were shown for the words as they were; the words have changed, so they are asked for again.
     setChecking(false)
     setOverrides([])
+    setInteractions({})
     setTrouble(null)
   }
 
@@ -106,6 +145,7 @@ function DescribeForm() {
     setSource(source)
     setChecking(false)
     setOverrides([])
+    setInteractions({})
     setTrouble(null)
   }
 
@@ -118,7 +158,7 @@ function DescribeForm() {
     }
     setWorking(true)
     try {
-      const done = await submitDescribed(source, outline, mermaid, deployedText, deployedFile, overrides, name)
+      const done = await submitDescribed(source, outline, mermaid, deployedText, deployedFile, overrides, name, interactions)
       if (!done) setWorking(false)
     } catch (caught) {
       setTrouble(caught instanceof Error ? caught.message : String(caught))
@@ -229,6 +269,14 @@ function DescribeForm() {
             lines={lines}
             overrides={overrides}
             onKind={(at, kind) => setOverrides(withKindAt(overrides, at, kind))}
+          />
+        )}
+        {checking && source === 'outline' && (
+          <OutlineConnections
+            outline={outline}
+            overrides={overrides}
+            interactions={interactions}
+            onChange={(at, interaction) => setInteractions({ ...interactions, [at]: interaction })}
           />
         )}
         {trouble && (

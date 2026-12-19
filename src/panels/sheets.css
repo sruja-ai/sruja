@@ -856,15 +856,18 @@
 
 .describe__kind {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-8);
 }
 
 .describe__kind-name {
+  overflow-wrap: anywhere;
   font-size: var(--text-s);
 }
 
 .describe__kind-select {
+  max-width: 100%;
   margin-left: auto;
 }
 

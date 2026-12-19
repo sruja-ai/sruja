@@ -13,6 +13,7 @@ describe('what the test runner leaves out', () => {
   it('is the list that leaves out the tests of a copy of the project kept inside this one', () => {
     // The runner is given this list: the same entries, whatever array holds them.
     expect(config.test?.exclude).toEqual(TEST_RUNNER_EXCLUDES)
+    expect(TEST_RUNNER_EXCLUDES).toContain('docs/superpowers/**')
     expect(TEST_RUNNER_EXCLUDES).toContain('**/.claude/**')
     expect(TEST_RUNNER_EXCLUDES).toContain('**/.worktrees/**')
     expect(TEST_RUNNER_EXCLUDES).toContain('**/server/**')

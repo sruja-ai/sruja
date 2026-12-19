@@ -24,6 +24,8 @@ import { extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { chromium, firefox, webkit } from 'playwright'
+import { checkConnections } from './smoke-connections.mjs'
+import { checkOutline } from './smoke-outline.mjs'
 import {
   CHILD_FIRST_ID,
   PARENT_ID,
@@ -67,8 +69,9 @@ function serve() {
       const pathname = new URL(request.url ?? '/', 'http://localhost').pathname
       const file = resolve(DIST, pathname === '/' ? 'index.html' : `.${pathname}`)
       if (!file.startsWith(DIST)) return void response.writeHead(403).end()
+      const body = await readFile(file)
       response.writeHead(200, { 'Content-Type': TYPES.get(extname(file)) ?? 'application/octet-stream' })
-      response.end(await readFile(file))
+      response.end(body)
     } catch {
       response.writeHead(404).end()
     }
@@ -360,6 +363,10 @@ if (PERF) {
     assert((await outside(laptop)).length === 0, `something stands outside the window: ${JSON.stringify(await outside(laptop))}`)
     console.log(`${LABEL}, 1440 by 900: the example is open with ${await laptop.locator('.react-flow__node').count()} blocks, and nothing stands outside the window.`)
     await laptop.close()
+    if (BROWSER === 'chromium') {
+      await checkConnections(browser, url)
+      await checkOutline(browser, url)
+    }
 
     // A phone: 375 wide, touched. The example is opened by a link where the app has links to examples, as a first visit does.
     // Firefox's engine has no mobile emulation for the page to say itself a phone (`isMobile`): the touch is asked for

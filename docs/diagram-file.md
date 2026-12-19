@@ -55,6 +55,9 @@ again unchanged. This is its shape, key by key.
   written by the app beside `interaction`, for a version that reads only it; a file that has only
   `call` opens as `sends` where it said `async`, and as `call` where it said `sync`. A line that
   does not wait is drawn dashed.
+- An explicit `interaction: "unspecified"` leaves out the `call` property. The editor draws a dotted
+  line and skips checks that require a synchronous call. Older files with neither field still default
+  to a synchronous call.
 - A connection can say it is `idempotent`: that arriving twice does the same as once. Nothing is
   stored for it until someone says so, so a connection that does not say it has no such key.
 - A block can carry the numbers it is sized with, and what it asks of whoever reaches it. Each is

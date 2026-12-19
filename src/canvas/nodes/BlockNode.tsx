@@ -153,7 +153,7 @@ export function BlockNode({ id, selected, data }: NodeProps<BlockFlowNode>) {
         )}
       </span>
 
-      {/* The mark of another diagram this block opens hangs on the bottom corner, as the count of questions hangs on the top one. It takes no room from the words. */}
+      {/* The mark of another diagram this block opens sits along the top edge beside the question count. It takes no room from the words. */}
       {(node.opens !== undefined || hasInside || (node.views ?? []).length > 0) && <OpensMarker id={id} corner />}
       {node.locked && (
         <span className="block__lock" title="Locked. It stays put when blocks are moved; unlock it from its menu.">

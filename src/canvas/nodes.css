@@ -186,7 +186,11 @@
   border-top: 2px solid var(--link);
 }
 
-.legend__line--dashed {
+.legend__line--unspecified {
+  border-top-style: dotted;
+}
+
+.legend__line--sends {
   border-top-style: dashed;
 }
 
@@ -430,6 +434,19 @@ button.block__badge {
 .group:hover .block__connect,
 .react-flow__node.selected .block__connect {
   opacity: 1;
+}
+
+/* Expand only a visible handle so an invisible target cannot intercept nearby edge clicks.
+   Keep the handle itself unchanged because React Flow measures it for routing. */
+:where(.block:hover, .group:hover, .react-flow__node.selected) .block__connect::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(24px / var(--zoom, 1));
+  /* Leave the corner badge accessible even when the diagram is zoomed far out. */
+  height: min(48px, calc(24px / var(--zoom, 1)));
+  translate: -50% -50%;
 }
 
 .block__connect.react-flow__handle:hover {
@@ -790,7 +807,11 @@ button.block__badge {
   transition: stroke var(--dur-fast) var(--ease);
 }
 
-/* A connection carries an asynchronous call as a dashed line. How wide a line is, and how it is dashed, come from the theme. */
+/* Dots distinguish an undecided interaction from both waiting and asynchronous calls. */
+.react-flow .link--unspecified {
+  stroke-dasharray: var(--link-dot);
+}
+
 .react-flow .link--async {
   stroke-dasharray: var(--link-dash);
 }
