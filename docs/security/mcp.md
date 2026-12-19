@@ -48,6 +48,10 @@ The operator grants directories with `--allow`. Nothing else is reachable.
 - `review_open` returns the file's `baseRevision`: `sha256:` and the lowercase hex of its exact
   bytes. `review_preview` requires it, reads the approved file again, refuses a mismatch, and
   echoes the revision it verified.
+- A proposal is either one diagram object or a patch over the opened file, naming its own
+  `patchVersion` and holding add, remove and update operations. A patch is applied to a copy in
+  memory: an unknown version, an operation that does not hold, or a result with a connection,
+  parent or layer that goes nowhere refuses the whole patch, and the file is never changed.
 - A proposal is evaluated in memory against the packs and block definitions of both the file and
   the proposal, so it cannot hide a question by leaving one out. Nothing is written.
 - The tools return findings, names, pack ids and revisions. They do not return file contents

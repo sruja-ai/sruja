@@ -100,7 +100,14 @@ network requests. Its tools are:
 - `review_questions` — the questions alone.
 - `review_diff` — what changed between two files.
 - `review_preview` — review an in-memory proposal against the file it would replace, with a
-  checked `baseRevision`. The file's packs and block definitions are merged into the proposal,
+  checked `baseRevision`. A proposal is one diagram object, or a patch:
+  `{ "patchVersion": 1, "operations": [...] }`, whose operations add, remove and update one block
+  or connection. A patch is applied to the file as opened, so what it does not name is kept, and it
+  is taken whole or refused: an unknown `patchVersion`, an operation that names nothing or changes
+  a field the entity does not have, or a result with a connection, parent or layer that goes
+  nowhere, refuses all of it. `patchVersion` is the operation format's, and is not the file's
+  `baseRevision`. The answer says what changed, by entity and property (`changed`). The file's packs
+  and block definitions are merged into the proposal,
   so dropping one cannot hide its questions. What the agent changed from the file is marked as
   `generated` evidence (`tool: "agent proposal"`), and any evidence the proposal claims for
   itself is dropped, so a proposal cannot pass for a person's decision. Values it left exactly
@@ -121,9 +128,9 @@ the transport has read a line, so it bounds what is parsed, not what the transpo
 ## Not in this slice
 
 - Per-invariant precision and recall from independently recorded labels (#197, #198): the
-  report scores a reviewer's labels when the corpus carries them, and says so plainly while the
-  only labels are the author's own. None are recorded yet: the independent pass is a person's
-  to make.
+  report scores a reviewer's labels when the corpus carries them. An independent agent pass is
+  recorded in [evaluation/invariants.md](evaluation/invariants.md), and says of itself that it is
+  not a person; the human validation #197 asks for is still to be made.
 - Incremental evaluation (#196) and concurrent-edit merging (#194).
 - The saved-review baseline is kept in the file and compared in the app (#173), and `freshness`
   reads it in CI; the workflow in `.github/workflows/architecture-gate.yml` runs both the

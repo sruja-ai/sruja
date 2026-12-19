@@ -175,6 +175,49 @@ describe('the MCP server over stdio', () => {
     expect(text).toContain('must be one diagram object')
   })
 
+  it('previews a patch over the open file, says what it changed, and writes nothing', async () => {
+    const opened = await call('review_open', { path: 'diagram.json' })
+    const revision = (JSON.parse(opened.text) as { revision: string }).revision
+    const before = await readFile(join(dir, 'diagram.json'))
+    const patch = {
+      patchVersion: 1,
+      operations: [
+        { op: 'update', target: 'connection', id: 'e2', changes: { props: { timeoutMs: 500 } } },
+        { op: 'add', target: 'block', value: { id: 'cache', type: 'cache', name: 'Cache', props: { instances: 2 } } },
+      ],
+    }
+
+    const { text, isError } = await call('review_preview', { path: 'diagram.json', baseRevision: revision, proposal: patch })
+
+    expect(isError).toBe(false)
+    const data = JSON.parse(text) as { applied: boolean; changed: { blocksAdded: string[]; connectionsChanged: { id: string; fields: string[] }[] }; blocking: { ruleId: string; targetId: string }[] }
+    expect(data.applied).toBe(false)
+    expect(data.changed.blocksAdded).toEqual(['cache'])
+    expect(data.changed.connectionsChanged).toEqual([{ id: 'e2', fields: ['props.timeoutMs'] }])
+    // The patched timeout is the agent's guess, so the review asks for it to be confirmed.
+    expect(data.blocking).toContainEqual(expect.objectContaining({ ruleId: 'core-unconfirmed-evidence', targetId: 'e2' }))
+    expect(await readFile(join(dir, 'diagram.json'))).toEqual(before)
+  })
+
+  it('refuses a patch of an unknown version, or one that would leave a dangling connection', async () => {
+    const opened = await call('review_open', { path: 'diagram.json' })
+    const revision = (JSON.parse(opened.text) as { revision: string }).revision
+    const before = await readFile(join(dir, 'diagram.json'))
+
+    const version = await call('review_preview', { path: 'diagram.json', baseRevision: revision, proposal: { patchVersion: 99, operations: [] } })
+    expect(version.isError).toBe(true)
+    expect(version.text).toContain('not supported')
+
+    const dangling = await call('review_preview', {
+      path: 'diagram.json',
+      baseRevision: revision,
+      proposal: { patchVersion: 1, operations: [{ op: 'remove', target: 'block', id: 'db' }] },
+    })
+    expect(dangling.isError).toBe(true)
+    expect((JSON.parse(dangling.text) as { error: string }).error).toContain('ends at "db"')
+    expect(await readFile(join(dir, 'diagram.json'))).toEqual(before)
+  })
+
   it('diffs two versions of a drawing', async () => {
     await writeFile(join(dir, 'after.json'), JSON.stringify({ ...DIAGRAM, nodes: [...DIAGRAM.nodes, { id: 'api', type: 'service', name: 'API', props: { instances: 2 } }] }))
     const { text, isError } = await call('review_diff', { beforePath: 'diagram.json', afterPath: 'after.json' })
