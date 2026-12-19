@@ -60,14 +60,19 @@ function sharedBundle(ctx: DiagramsContext) {
   const saved = ctx.settled()
   const linked = linkedDiagrams(saved, ctx.current().id)
   const followed = ctx.followedDiagrams(linked)
-  return rebasedBundle(followed, systemsCovering(followed, Object.values(saved.systems)))
+  return rebasedBundle(followed, systemsCovering(followed, Object.values(saved.systems)), saved.diagrams)
 }
 
-/** Whether any diagram of the bundle records where a value came from. */
+/** Whether any diagram of the bundle records where a value came from. A bundle that cannot be gathered says none:
+    the share itself reports why it cannot go, so the sheet still opens. */
 function bundleHasEvidence(ctx: DiagramsContext): boolean {
-  return sharedBundle(ctx).diagrams.some(
-    ({ model }) => model.nodes.some((node) => node.evidence !== undefined) || model.edges.some((edge) => edge.evidence !== undefined),
-  )
+  try {
+    return sharedBundle(ctx).diagrams.some(
+      ({ model }) => model.nodes.some((node) => node.evidence !== undefined) || model.edges.some((edge) => edge.evidence !== undefined),
+    )
+  } catch {
+    return false
+  }
 }
 
 /** The bundle a share or download carries, as text. Evidence goes only when it is asked for. */
@@ -106,7 +111,14 @@ export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare
 
     share: async (proof, page, includeEvidence = false) => {
       const { id } = ctx.current()
-      const text = sharedText(ctx, includeEvidence)
+      let text: string
+      try {
+        text = sharedText(ctx, includeEvidence)
+      } catch (error) {
+        // The same refusal the service would give, said here with the reason, so nothing is sent.
+        useUi.getState().toast('error', 'These diagrams could not be gathered for sharing, so nothing was sent.', { detail: error instanceof Error ? error.message : undefined })
+        return { ok: false, reason: 'shape' }
+      }
       const plain = new TextEncoder().encode(text)
       // Said here, with the reason, rather than by the service after sending half a megabyte for nothing.
       if (plain.byteLength > SHARE_MAX_BYTES) return { ok: false, reason: 'size' }

@@ -38,6 +38,21 @@ describe('dossierOf (roadmap #164)', () => {
     expect(dossier.diagrams[0]?.name).toBe('Payments overview')
   })
 
+  it('lists a block’s named views with the diagram each shows, in the reading and the Markdown', () => {
+    const diagrams = [
+      ...system([{ ...node('svc1', 'service'), name: 'Orders API', views: [{ label: 'Deployment', diagram: 'view1' }] }]),
+      stored('view1', 'Orders deployed', [node('pod1', 'service')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'svc1' }, savedAt: savedAt++ }),
+    ]
+
+    const dossier = dossierOf(diagrams, 'top', packsOf)
+    const api = dossier.diagrams[0]?.blocks.find((entry) => entry.id === 'svc1')
+
+    expect(api?.views).toEqual([{ label: 'Deployment', diagramId: 'view1', diagramName: 'Orders deployed' }])
+    expect(dossierMarkdown(dossier)).toContain('- View: Deployment → Orders deployed')
+    // The filter finds a block by the label of a view it carries.
+    expect(filterDossier(dossier, 'deployment').diagrams[0]?.blocks.map((entry) => entry.id)).toEqual(['svc1'])
+  })
+
   it('answers each block with its resolved owner and where it came from', () => {
     const diagrams = system([
       { ...node('zone1', 'group'), name: 'Raw zone', props: { kind: 'zone' }, about: { owner: 'Data team' } },

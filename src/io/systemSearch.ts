@@ -1,4 +1,5 @@
 import type { StoredDiagram } from './storage.ts'
+import { viewsOfBlock } from './systems.ts'
 import { ABOUT_FIELDS, resolveAbout } from '../model/about.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
 import { isStandIn, standInRef } from '../model/standIn.ts'
@@ -12,6 +13,9 @@ import type { Model, ModelNode } from '../model/types.ts'
  * it appears: the original and every stand-in that follows it.
  */
 
+/** One named view a block carries: its label, and the diagram it shows (roadmap #199). */
+export type SearchView = { label: string; diagramId: string; diagramName: string }
+
 /** One hit: a block by name, in the diagram that holds it. */
 export type SearchHit = {
   diagramId: string
@@ -23,6 +27,8 @@ export type SearchHit = {
   kind: 'original' | 'stand-in'
   /** Which About field matched and what it says, when the name did not. Absent for a name match. */
   why?: string
+  /** The named views the block carries beside its inside (roadmap #199). */
+  views?: SearchView[]
 }
 
 /** What searching the system gives back: up to `limit` hits, and how many blocks matched in all. */
@@ -70,6 +76,15 @@ export function searchSystem(diagrams: readonly StoredDiagram[], query: string, 
     total++
     if (hits.length < limit) hits.push(hit)
   }
+  // The named views a block carries, read from the diagrams given: a reader follows one from the block.
+  const viewsAt = (diagram: StoredDiagram, node: ModelNode): { views?: SearchView[] } => {
+    const views = viewsOfBlock(diagram.id, node.id, diagrams).map((shown): SearchView => ({
+      label: node.views?.find((view) => view.diagram === shown.id)?.label ?? shown.name,
+      diagramId: shown.id,
+      diagramName: shown.name,
+    }))
+    return views.length > 0 ? { views } : {}
+  }
   for (const diagram of diagrams) {
     for (const node of diagram.model.nodes) {
       const name = node.name.toLowerCase()
@@ -81,6 +96,7 @@ export function searchSystem(diagrams: readonly StoredDiagram[], query: string, 
         blockId: node.id,
         name: node.name,
         kind: isStandIn(node) ? 'stand-in' : 'original',
+        ...viewsAt(diagram, node),
       })
     }
   }
@@ -98,6 +114,7 @@ export function searchSystem(diagrams: readonly StoredDiagram[], query: string, 
         name: node.name,
         kind: isStandIn(node) ? 'stand-in' : 'original',
         why,
+        ...viewsAt(diagram, node),
       })
     }
   }

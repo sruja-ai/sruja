@@ -158,6 +158,44 @@ export function childrenOfBlock(diagramId: string, blockId: string, diagrams: re
   return diagrams.filter((diagram) => diagram.parent?.diagramId === diagramId && diagram.parent.blockId === blockId)
 }
 
+/** The named views of a block, as kept here: the diagrams it declares in `views`, each that is not its
+    inside, in the order it named them (roadmap #199). A view may hang from another block, or from none;
+    it is still this block's view, so the tree's parent link is not what decides whose view it is. */
+export function viewsOfBlock(diagramId: string, blockId: string, diagrams: readonly StoredDiagram[]): StoredDiagram[] {
+  const inside = childOfBlock(diagramId, blockId, diagrams)
+  const named = diagrams.find((diagram) => diagram.id === diagramId)?.model.nodes.find((node) => node.id === blockId)?.views ?? []
+  const found: StoredDiagram[] = []
+  for (const view of named) {
+    if (view.diagram === inside?.id) continue
+    const kept = diagrams.find((diagram) => diagram.id === view.diagram)
+    if (kept !== undefined && !found.some((one) => one.id === kept.id)) found.push(kept)
+  }
+  return found
+}
+
+/** How a block accounts for one diagram hanging in its diagram: as its inside, as one of its named
+    views (with the label), or not at all (roadmap #199). The inside is decided first, so a diagram
+    named both by `opens` and by `views` is the inside and keeps its depth and its questions. A view
+    declared by another block, or in another diagram, is still a view beside this one: the tree's
+    parent link does not make it a level inside. */
+export function hangOfBlock(diagramId: string, blockId: string, childId: string, diagrams: readonly StoredDiagram[]): 'inside' | { view: string } | undefined {
+  if (childOfBlock(diagramId, blockId, diagrams)?.id === childId) return 'inside'
+  const own = viewLabelOf(diagrams.find((diagram) => diagram.id === diagramId), blockId, childId)
+  if (own !== undefined) return { view: own }
+  for (const diagram of diagrams) {
+    for (const node of diagram.model.nodes) {
+      const label = node.views?.find((view) => view.diagram === childId)?.label
+      if (label !== undefined) return { view: label }
+    }
+  }
+  return undefined
+}
+
+/** The label a block gave one of its named views, when it named it (roadmap #199). */
+export function viewLabelOf(diagram: StoredDiagram | undefined, blockId: string, viewId: string): string | undefined {
+  return diagram?.model.nodes.find((node) => node.id === blockId)?.views?.find((view) => view.diagram === viewId)?.label
+}
+
 /** Every diagram any block names as a view, whatever diagram the block is drawn in (roadmap #199). */
 export function viewedDiagramIds(diagrams: readonly StoredDiagram[]): Set<string> {
   const viewed = new Set<string>()

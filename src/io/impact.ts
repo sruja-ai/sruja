@@ -1,6 +1,7 @@
 import type { Props } from '../model/types.ts'
 import type { ModelEdge } from '../model/types.ts'
 import { standInRef } from '../model/standIn.ts'
+import { childOfBlock, hangOfBlock } from './systems.ts'
 import type { StoredDiagram } from './storage.ts'
 
 /*
@@ -28,12 +29,17 @@ export type ImpactPath = { steps: ImpactStep[] }
 /** A linked diagram this system does not hold, named by the block that opens it. */
 export type MissingLink = { diagramId: string; from: string }
 
-/** The impact of a change to one block: who it could affect, what it leans on, what is missing, where things go round. */
+/** A kept diagram a block carries as a named view: a place to look, not a dependency (roadmap #199). */
+export type ImpactView = { diagramId: string; from: string; label: string }
+
+/** The impact of a change to one block: who it could affect, what it leans on, what is missing, where things go round, and the views to look at. */
 export type ImpactResult = {
   dependents: ImpactPath[]
   dependencies: ImpactPath[]
   missing: MissingLink[]
   cycles: string[][]
+  /** Kept named views of the blocks the impact touches, each once: navigation, not a path. */
+  views: ImpactView[]
 }
 
 /** How a connection reaches, read from what the line says; a line that says nothing is told as unclear. */
@@ -79,7 +85,10 @@ type Graph = {
   placeOf: Map<string, Place>
   order: Map<string, number>
   parentOf: Map<string, Bridge>
-  opensOf: Map<string, { diagramId: string; from: string; present: boolean }>
+  /** From each runtime node, the diagrams its block opens or carries as named views, once each. */
+  opensOf: Map<string, { diagramId: string; from: string; present: boolean }[]>
+  /** From each runtime node, the named views it declares, kept here or not, with the label it gave each. */
+  viewsOf: Map<string, { diagramId: string; from: string; label: string; present: boolean }[]>
 }
 
 type TraversalEdge = {
@@ -94,12 +103,16 @@ const keyOf = (diagramId: string, blockId: string) => `${diagramId}:${blockId}`
 
 function buildGraph(diagrams: readonly StoredDiagram[]): Graph {
   const byDiagram = new Map(diagrams.map((diagram) => [diagram.id, diagram]))
-  const graph: Graph = { out: new Map(), in: new Map(), placeOf: new Map(), order: new Map(), parentOf: new Map(), opensOf: new Map() }
+  const graph: Graph = { out: new Map(), in: new Map(), placeOf: new Map(), order: new Map(), parentOf: new Map(), opensOf: new Map(), viewsOf: new Map() }
   let order = 0
 
   // Where each block really lives: a stand-in stands for its original, when that one is kept here.
   const canonical = new Map<string, string>()
   for (const diagram of diagrams) {
+    // Only the inside is a level of the same runtime thing, so only it bridges a block up to the
+    // diagram's parent. A named view is a place beside it: walking up from there would claim a
+    // dependency that the drawing does not have (roadmap #199).
+    const bridge = diagram.parent !== null && hangOfBlock(diagram.parent.diagramId, diagram.parent.blockId, diagram.id, diagrams) === 'inside' ? diagram.parent : null
     for (const block of diagram.model.nodes) {
       const own = keyOf(diagram.id, block.id)
       graph.placeOf.set(own, { diagramId: diagram.id, blockId: block.id, name: block.name })
@@ -109,11 +122,25 @@ function buildGraph(diagrams: readonly StoredDiagram[]): Graph {
       if (ref && byDiagram.has(ref.diagram) && byDiagram.get(ref.diagram)?.model.nodes.some((one) => one.id === ref.block)) {
         canonical.set(own, keyOf(ref.diagram, ref.block))
       }
-      // What this block opens, and the block above it in the system tree, are the known cross-diagram references.
-      if (block.opens !== undefined) {
-        graph.opensOf.set(own, { diagramId: block.opens, from: block.name, present: byDiagram.has(block.opens) })
+      // What this block opens, the named views it carries beside it, and the block above it in the
+      // system tree, are the known cross-diagram references. A diagram named twice is followed once.
+      const links: { diagramId: string; from: string; present: boolean }[] = []
+      const addLink = (diagramId: string) => {
+        if (links.some((link) => link.diagramId === diagramId)) return
+        links.push({ diagramId, from: block.name, present: byDiagram.has(diagramId) })
       }
-      if (diagram.parent !== null) graph.parentOf.set(own, { diagramId: diagram.parent.diagramId, blockId: diagram.parent.blockId })
+      if (block.opens !== undefined) addLink(block.opens)
+      for (const view of block.views ?? []) addLink(view.diagram)
+      if (links.length > 0) graph.opensOf.set(own, links)
+      // What it names as a view, kept or not, so a kept one can be offered as a place to look.
+      const inside = childOfBlock(diagram.id, block.id, diagrams)
+      const views: { diagramId: string; from: string; label: string; present: boolean }[] = []
+      for (const view of block.views ?? []) {
+        if (view.diagram === inside?.id || views.some((one) => one.diagramId === view.diagram)) continue
+        views.push({ diagramId: view.diagram, from: block.name, label: view.label, present: byDiagram.has(view.diagram) })
+      }
+      if (views.length > 0) graph.viewsOf.set(own, views)
+      if (bridge !== null) graph.parentOf.set(own, { diagramId: bridge.diagramId, blockId: bridge.blockId })
     }
   }
 
@@ -208,10 +235,10 @@ function traverse(graph: Graph, start: string, direction: 'in' | 'out'): { paths
           next.push(upKey)
         }
       }
-      const opens = graph.opensOf.get(at)
-      if (opens !== undefined && !opens.present) {
+      const opens = graph.opensOf.get(at) ?? []
+      for (const link of opens) {
         // A linked diagram that is not kept here is named, so the reader knows this path stops at the drawing's edge.
-        missing.push({ diagramId: opens.diagramId, from: place?.name ?? opens.from })
+        if (!link.present) missing.push({ diagramId: link.diagramId, from: place?.name ?? link.from })
       }
     }
     frontier = next
@@ -263,7 +290,7 @@ function cyclesOf(graph: Graph): { names: string[]; keys: string[] }[] {
 export function impactOf(diagrams: readonly StoredDiagram[], startDiagramId: string, blockId: string): ImpactResult {
   const graph = buildGraph(diagrams)
   const startKey = keyOf(startDiagramId, blockId)
-  if (!graph.placeOf.has(startKey)) return { dependents: [], dependencies: [], missing: [], cycles: [] }
+  if (!graph.placeOf.has(startKey)) return { dependents: [], dependencies: [], missing: [], cycles: [], views: [] }
   const down = traverse(graph, startKey, 'in')
   const up = traverse(graph, startKey, 'out')
   const missing = [...down.missing, ...up.missing]
@@ -271,10 +298,21 @@ export function impactOf(diagrams: readonly StoredDiagram[], startDiagramId: str
   // Only circles the asked block's own web touches are said: a cycle elsewhere in the system is not
   // this change's story (the whole-PR review caught an unrelated block inheriting one).
   const affectedKeys = new Set<string>([startKey, ...down.paths.flatMap((path) => path.steps.map((step) => `${step.diagramId}:${step.blockId}`)), ...up.paths.flatMap((path) => path.steps.map((step) => `${step.diagramId}:${step.blockId}`))])
+  // The kept views of the blocks the impact touches, each diagram once: places to look, not paths.
+  const views: ImpactView[] = []
+  const seenViews = new Set<string>()
+  for (const key of affectedKeys) {
+    for (const view of graph.viewsOf.get(key) ?? []) {
+      if (!view.present || seenViews.has(view.diagramId)) continue
+      seenViews.add(view.diagramId)
+      views.push({ diagramId: view.diagramId, from: view.from, label: view.label })
+    }
+  }
   return {
     dependents: down.paths,
     dependencies: up.paths,
     missing: missing.filter((one) => (seenMissing.has(one.diagramId) ? false : (seenMissing.add(one.diagramId), true))),
     cycles: cyclesOf(graph).filter((ring) => ring.keys.some((key) => affectedKeys.has(key))).map((ring) => ring.names),
+    views,
   }
 }

@@ -1,4 +1,4 @@
-import { childrenOf } from './systems.ts'
+import { childrenOf, hangOfBlock } from './systems.ts'
 import type { StoredDiagram } from './storage.ts'
 import type { RowFacts } from './systemMap.ts'
 import type { DiagramLevel } from '../model/levels.ts'
@@ -18,6 +18,8 @@ export type TreeRow = {
   level: DiagramLevel | undefined
   /** The label of the block in the parent this diagram expands; null for the root. */
   from: string | null
+  /** The label the parent block gave this diagram as a named view; absent when it is the inside (roadmap #199). */
+  view?: string
   /** This diagram's open questions. */
   own: number
   /** own + every diagram beneath. */
@@ -46,17 +48,18 @@ export type VisibleRow = { row: TreeRow; depth: number; parent: string | null; m
 export function systemTreeOf(diagrams: readonly StoredDiagram[], rootId: string, facts: (diagram: StoredDiagram) => RowFacts): TreeRow | null {
   const root = diagrams.find((diagram) => diagram.id === rootId)
   if (root === undefined) return null
-  return grow(root, null, diagrams, facts, new Set())
+  return grow(root, null, diagrams, facts, new Set(), undefined)
 }
 
-/** Grows one diagram into a row, with the diagrams beneath it under it. `from` is the label it expands in its parent; null at the root. */
-function grow(diagram: StoredDiagram, from: string | null, diagrams: readonly StoredDiagram[], facts: (diagram: StoredDiagram) => RowFacts, seen: Set<string>): TreeRow {
+/** Grows one diagram into a row, with the diagrams beneath it under it. `from` is the label it expands in its parent; null at the root. `view` is the parent block's label for it when it hangs as a named view rather than the inside. */
+function grow(diagram: StoredDiagram, from: string | null, diagrams: readonly StoredDiagram[], facts: (diagram: StoredDiagram) => RowFacts, seen: Set<string>, view: string | undefined): TreeRow {
   const said = facts(diagram)
   const row: TreeRow = {
     id: diagram.id,
     name: said.name,
     level: said.level,
     from,
+    ...(view !== undefined ? { view } : {}),
     own: said.questions,
     total: 0,
     ...(said.checked ? { checked: said.checked } : {}),
@@ -71,9 +74,15 @@ function grow(diagram: StoredDiagram, from: string | null, diagrams: readonly St
     return row
   }
   seen.add(diagram.id)
-  row.children = childrenOf(diagram.id, diagrams).map((child) => grow(child, labelOf(diagram, child.parent!.blockId), diagrams, facts, seen))
+  row.children = childrenOf(diagram.id, diagrams).map((child) => {
+    const blockId = child.parent!.blockId
+    const hang = hangOfBlock(diagram.id, blockId, child.id, diagrams)
+    return grow(child, labelOf(diagram, blockId), diagrams, facts, seen, hang !== undefined && hang !== 'inside' ? hang.view : undefined)
+  })
   seen.delete(diagram.id)
-  row.total = row.own + row.children.reduce((sum, child) => sum + child.total, 0)
+  // A named view's questions count where that diagram lives, so they do not roll up through the block
+  // it hangs beside: the review rolls up through containment alone (roadmap #199).
+  row.total = row.own + row.children.filter((child) => child.view === undefined).reduce((sum, child) => sum + child.total, 0)
   return row
 }
 
@@ -102,7 +111,7 @@ export function filterMatches(root: TreeRow, text: string): ReadonlySet<string> 
 
 /** Whether a row says the text somewhere in its name, its block, or the blocks drawn inside it. */
 const says = (row: TreeRow, needle: string): boolean =>
-  row.name.toLowerCase().includes(needle) || (row.from !== null && row.from.toLowerCase().includes(needle)) || row.inside.some((label) => label.toLowerCase().includes(needle))
+  row.name.toLowerCase().includes(needle) || (row.from !== null && row.from.toLowerCase().includes(needle)) || (row.view !== undefined && row.view.toLowerCase().includes(needle)) || row.inside.some((label) => label.toLowerCase().includes(needle))
 
 /**
  * The rows on show, root first and each tree branch in order: how deep each sits, the row it hangs

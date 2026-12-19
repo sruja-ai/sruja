@@ -104,7 +104,7 @@ export function fileActions(ctx: DiagramsContext): Pick<DiagramsState, 'file' | 
     saveAs: () => {
       const saved = ctx.settled()
       const linked = linkedDiagrams(saved, ctx.current().id)
-      const bundle = rebasedBundle(ctx.followedDiagrams(linked), systemsCovering(linked, Object.values(saved.systems)))
+      const bundle = rebasedBundle(ctx.followedDiagrams(linked), systemsCovering(linked, Object.values(saved.systems)), saved.diagrams)
       downloadDiagrams(bundle.diagrams, ctx.current().name, bundle.systems)
     },
 
@@ -131,7 +131,7 @@ export function fileActions(ctx: DiagramsContext): Pick<DiagramsState, 'file' | 
       const { id, name } = ctx.current()
       const saved = ctx.settled()
       const linked = linkedDiagrams(saved, id)
-      const bundle = rebasedBundle(ctx.followedDiagrams(linked), systemsCovering(linked, Object.values(saved.systems)))
+      const bundle = rebasedBundle(ctx.followedDiagrams(linked), systemsCovering(linked, Object.values(saved.systems)), saved.diagrams)
       const text = bundleText(bundle.diagrams, bundle.systems)
       const suggested = options?.filename?.trim() || fileStem(name)
       const saveOptions: SaveAsOptions = {}
@@ -176,7 +176,7 @@ export function fileActions(ctx: DiagramsContext): Pick<DiagramsState, 'file' | 
             return true
           }
           const ownerLinked = linkedDiagrams(saved, linked.owner)
-          const bundle = rebasedBundle(ctx.followedDiagrams(ownerLinked), systemsCovering(ownerLinked, Object.values(saved.systems)))
+          const bundle = rebasedBundle(ctx.followedDiagrams(ownerLinked), systemsCovering(ownerLinked, Object.values(saved.systems)), saved.diagrams)
           const text = bundleText(bundle.diagrams, bundle.systems)
           const written = await provider.save(linked.ref, text, nextForce)
           if (!written.ok) {

@@ -3,7 +3,7 @@ import type { DiagramParent, DiagramSummary, Saved, StoredDiagram, SystemId, Sys
 import type { Model, Step } from '../model/types.ts'
 import { dropDiagramSteps } from '../model/flows.ts'
 import { isRef } from '../model/standIn.ts'
-import { childrenOf, descendantIds, uniqueNameInSystem } from './systems.ts'
+import { childrenOf, descendantIds, treeProblems, uniqueNameInSystem, viewedDiagramIds } from './systems.ts'
 import { emptyModel } from '../model/defaults.ts'
 import type { Viewport } from '@xyflow/react'
 
@@ -110,30 +110,162 @@ export function systemsCovering(diagrams: readonly StoredDiagram[], systems: rea
 /**
  * Rebases an exported slice of diagrams and its covering systems onto a self-contained root when
  * the slice begins at a nested child diagram, so sharing or exporting a subtree imports as a
- * valid tree.
+ * valid tree. It is a reconstruction, not a patch of the first diagram: the main diagram is the
+ * root, its existing containment is kept, and each incoming named view hangs from the block that
+ * declares it, in the main diagram's system. The result is a tree by construction: one root, every
+ * parent kept, every block with one inside, and unique names within the system.
  */
 export function rebasedBundle(
   diagrams: readonly StoredDiagram[],
   systems: readonly SystemRecord[],
+  /** The whole save the slice comes from, so a view declared outside the slice is still known. */
+  context: readonly StoredDiagram[] = diagrams,
 ): { diagrams: StoredDiagram[]; systems: SystemRecord[] } {
   const [main] = diagrams
   if (!main) return { diagrams: [...diagrams], systems: [...systems] }
-  const keptIds = new Set(diagrams.map((diagram) => diagram.id))
-  const nextDiagrams = main.parent === null ? [...diagrams] : [{ ...main, parent: null }, ...diagrams.slice(1)]
-  const nextSystems = systems.map((system) => {
-    if (keptIds.has(system.rootDiagramId)) {
-      if (system.lastOpenedDiagramId !== undefined && !keptIds.has(system.lastOpenedDiagramId)) {
-        const { lastOpenedDiagramId: _drop, ...rest } = system
-        return rest
-      }
-      return system
+
+  // The tree being rebuilt: the main diagram at the root, and every other diagram where it stands now.
+  const parentOf = new Map<string, DiagramParent | null>(diagrams.map((diagram) => [diagram.id, diagram.parent]))
+  parentOf.set(main.id, null)
+
+  // 1 and 2 together: containment is closed first, and only then is one view attached, so a view
+  // that is also a deeper descendant can never be re-parented before its own parent is kept.
+  const kept = new Set<string>([main.id])
+  const ownerOf = (id: string): { diagram: StoredDiagram; block: string } | undefined => {
+    for (const diagram of diagrams) {
+      if (!kept.has(diagram.id)) continue
+      for (const node of diagram.model.nodes) if (node.views?.some((view) => view.diagram === id)) return { diagram, block: node.id }
     }
-    const localRoot = nextDiagrams.find((diagram) => diagram.systemId === system.id && diagram.parent === null)?.id ?? main.id
-    const { lastOpenedDiagramId: oldLast, ...rest } = system
-    const lastOpenedDiagramId = oldLast !== undefined && keptIds.has(oldLast) ? oldLast : localRoot
-    return { ...rest, rootDiagramId: localRoot, lastOpenedDiagramId }
+    return undefined
+  }
+  // Whether `child` stands beneath `ancestor` in the tree as it is being rebuilt, not as it was kept.
+  const beneath = (child: string, ancestor: string): boolean => {
+    const seen = new Set<string>()
+    let at: string | null = child
+    while (at !== null && !seen.has(at)) {
+      if (at === ancestor) return true
+      seen.add(at)
+      at = parentOf.get(at)?.diagramId ?? null
+    }
+    return false
+  }
+  let changed = true
+  while (changed) {
+    changed = false
+    // Containment: whatever hangs beneath something kept, with the main diagram's own parent edge cut.
+    for (const diagram of diagrams) {
+      if (kept.has(diagram.id)) continue
+      const parent = diagram.parent
+      if (parent !== null && kept.has(parent.diagramId)) {
+        kept.add(diagram.id)
+        changed = true
+      }
+    }
+    if (changed) continue
+    // One view, from the block that declares it, then containment again: the owner is read from the
+    // original system context, so traversal order cannot change where a view lands.
+    for (const diagram of diagrams) {
+      if (kept.has(diagram.id)) continue
+      const owner = ownerOf(diagram.id)
+      // A view that would become its own ancestor cannot stand in the tree.
+      if (owner === undefined || beneath(owner.diagram.id, diagram.id)) continue
+      parentOf.set(diagram.id, { diagramId: owner.diagram.id, blockId: owner.block })
+      kept.add(diagram.id)
+      changed = true
+      break
+    }
+  }
+
+  // Every diagram was followed for a reason. One that still stands nowhere cannot be carried, and a
+  // share that quietly loses it is worse than one that says it cannot: the bundle is refused, never reduced.
+  const lost = diagrams.filter((diagram) => !kept.has(diagram.id))
+  if (lost.length > 0) throw new Error(`The diagrams could not be gathered into one tree: ${lost.map((diagram) => `"${diagram.name}"`).join(', ')}`)
+
+  // One system: the main diagram's. Every member is assigned it directly, so no array order can
+  // leave a deep descendant in a system its root is not in.
+  const keptDiagrams = diagrams.filter((diagram) => kept.has(diagram.id))
+  const placed = keptDiagrams.map((diagram) => {
+    const parent = parentOf.get(diagram.id) ?? null
+    return parent === diagram.parent && diagram.systemId === main.systemId ? diagram : { ...diagram, parent, systemId: main.systemId }
   })
-  return { diagrams: nextDiagrams, systems: nextSystems }
+
+  // A view may be declared only by a diagram this slice does not carry. Kept here by containment, it
+  // would read as an ordinary hang - the inside when it is alone, or one claim too many beside it -
+  // so the block it hangs from names it too, with the label the original gave it.
+  const declared = (id: string): { label: string } | undefined => {
+    for (const diagram of context) {
+      for (const node of diagram.model.nodes) {
+        const view = node.views?.find((one) => one.diagram === id)
+        if (view !== undefined) return { label: view.label }
+      }
+    }
+    return undefined
+  }
+  const addedViews = new Map<string, { label: string; diagram: string }[]>()
+  // A view some retained block already names keeps that owner: recovery is only for one whose owner is outside.
+  const alreadyViewed = viewedDiagramIds(placed)
+  for (const diagram of placed) {
+    const parent = diagram.parent
+    if (parent === null) continue
+    const holder = placed.find((one) => one.id === parent.diagramId)
+    const block = holder?.model.nodes.find((one) => one.id === parent.blockId)
+    if (block === undefined || block.opens === diagram.id || block.views?.some((view) => view.diagram === diagram.id)) continue
+    if (alreadyViewed.has(diagram.id)) continue
+    const from = declared(diagram.id)
+    if (from === undefined) continue
+    const key = `${parent.diagramId}:${parent.blockId}`
+    addedViews.set(key, [...(addedViews.get(key) ?? []), { label: from.label, diagram: diagram.id }])
+  }
+  const declaredHere = placed.map((diagram) => {
+    let model = diagram.model
+    for (const node of model.nodes) {
+      const add = addedViews.get(`${diagram.id}:${node.id}`)
+      if (add === undefined) continue
+      model = { ...model, nodes: model.nodes.map((one) => (one.id === node.id ? { ...one, views: [...(one.views ?? []), ...add] } : one)) }
+    }
+    return model === diagram.model ? diagram : { ...diagram, model }
+  })
+
+  // A block that receives a view may now hold two hangs and name neither: the inside is named, so rule 5 can tell them apart.
+  const viewed = viewedDiagramIds(declaredHere)
+  const withOpens = declaredHere.map((diagram) => {
+    let model = diagram.model
+    for (const node of model.nodes) {
+      const hangs = declaredHere.filter((one) => one.parent?.diagramId === diagram.id && one.parent.blockId === node.id)
+      if (hangs.length <= 1) continue
+      const inside = hangs.find((one) => !viewed.has(one.id))
+      if (inside === undefined || node.opens === inside.id) continue
+      model = { ...model, nodes: model.nodes.map((one) => (one.id === node.id ? { ...one, opens: inside.id } : one)) }
+    }
+    return model === diagram.model ? diagram : { ...diagram, model }
+  })
+
+  // Two systems that named the same diagram can meet here: the second keeps a name that stands alone.
+  const taken = new Map<string, string[]>()
+  const named = withOpens.map((diagram) => {
+    const names = taken.get(diagram.systemId) ?? []
+    const name = names.includes(diagram.name.toLowerCase()) ? uniqueNameInSystem(diagram.name, names) : diagram.name
+    taken.set(diagram.systemId, [...names, name.toLowerCase()])
+    return name === diagram.name ? diagram : { ...diagram, name }
+  })
+
+  const record = systems.find((system) => system.id === main.systemId)
+  const nextSystems: SystemRecord[] =
+    main.systemId === ''
+      ? []
+      : [
+          {
+            ...(record ?? { id: main.systemId, name: main.name, rootDiagramId: main.id, createdAt: '', updatedAt: '' }),
+            rootDiagramId: main.id,
+            ...(record?.lastOpenedDiagramId !== undefined && kept.has(record.lastOpenedDiagramId) ? {} : { lastOpenedDiagramId: main.id }),
+          },
+        ]
+  const candidate: Saved = { version: 3, open: null, prefs: {}, diagrams: named, systems: Object.fromEntries(nextSystems.map((system) => [system.id, system])) }
+  const problems = treeProblems(candidate)
+  if (problems.length === 0) return { diagrams: named, systems: nextSystems }
+  // What was reconstructed is checked before it is handed on: an export that does not stand is refused,
+  // never cut down or written over a complete file.
+  throw new Error(`The exported diagrams do not make one tree: ${problems.map((problem) => problem.detail).join(' ')}`)
 }
 
 /** The name asked for, with " (2)", " (3)" and so on added until no other diagram has it. */
@@ -219,6 +351,11 @@ export function linkedDiagrams(saved: Saved, id: string): StoredDiagram[] {
     found.push(diagram)
     // The diagrams beneath it are the ones that hang from its blocks (the change, systems).
     queue.push(...childrenOf(next, saved.diagrams).map((child) => child.id))
+    // A block's named views may hang in another branch, or from no block at all: follow what it
+    // declares too, so the share carries them and everything beneath them (roadmap #199).
+    for (const node of diagram.model.nodes) {
+      for (const view of node.views ?? []) queue.push(view.diagram)
+    }
   }
   return found
 }

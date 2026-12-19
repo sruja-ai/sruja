@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
-import { childOfBlock, childrenOf, childrenOfBlock, descendantIds, pathOf, treeProblems, uniqueNameInSystem, wayTo } from './systems.ts'
+import { childOfBlock, childrenOf, childrenOfBlock, descendantIds, hangOfBlock, pathOf, treeProblems, uniqueNameInSystem, viewsOfBlock, wayTo } from './systems.ts'
 import type { Saved } from './storage.ts'
 
 const system = systemRecord('s1', 'Orders system', 'top')
@@ -122,6 +122,29 @@ describe('the tree checker', () => {
     )
 
     expect(treeProblems(saved)).toEqual([])
+  })
+
+  it('reads a view from the block that names it, not from the block it hangs from', () => {
+    const parent = stored('top', 'Orders system', [
+      { ...node('api', 'service'), views: [{ label: 'Deployment', diagram: 'leaf1' }] },
+      node('web', 'service'),
+    ], { systemId: 's1' })
+    const diagrams = [parent, childOf('leaf1', 'Payment API, deployed', 'top', 'web')]
+
+    expect(viewsOfBlock('top', 'api', diagrams).map((one) => one.id)).toEqual(['leaf1'])
+    expect(viewsOfBlock('top', 'web', diagrams)).toEqual([])
+    // The hang is still a view beside the block it hangs from, so no map counts it as a level.
+    expect(hangOfBlock('top', 'web', 'leaf1', diagrams)).toEqual({ view: 'Deployment' })
+  })
+
+  it('keeps the inside’s depth and questions when a block names it again as a view', () => {
+    const parent = stored('top', 'Orders system', [
+      { ...node('api', 'service'), opens: 'leaf1', views: [{ label: 'Deployment', diagram: 'leaf1' }] },
+    ], { systemId: 's1' })
+    const diagrams = [parent, childOf('leaf1', 'Payment API, inside', 'top', 'api')]
+
+    expect(viewsOfBlock('top', 'api', diagrams)).toEqual([])
+    expect(hangOfBlock('top', 'api', 'leaf1', diagrams)).toBe('inside')
   })
 
   it('still names a hang that is neither the inside its opens names nor anybody\u2019s view', () => {

@@ -90,6 +90,12 @@ describe('the freshness of a row', () => {
     expect(said).not.toContain('map-tree__freshness')
     expect(said).not.toContain('no comparison')
   })
+
+  it('marks a row that hangs beside its block as a named view, with the label it was given', () => {
+    const said = drawn(base({ view: 'Deployment' }))
+
+    expect(said).toContain('view · Deployment')
+  })
 })
 
 describe('the freshness words on touch (PR review)', () => {

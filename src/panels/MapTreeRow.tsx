@@ -219,6 +219,11 @@ export function MapTreeRow({
             · from <Marked text={row.from} at={fromAt} needle={needle} />
           </span>
         )}
+        {row.view !== undefined && (
+          <span className="map-tree__view" title={`Named view: ${row.view}`}>
+            view · {row.view}
+          </span>
+        )}
         {/* The level label has room only on the root row: beside a child's block label it crowded the
             name out of the row, and the name reads first. */}
         {row.from === null && row.level !== undefined && <span className="map-tree__level">{LEVEL_LABEL[row.level]}</span>}
