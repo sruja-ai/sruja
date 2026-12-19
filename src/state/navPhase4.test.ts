@@ -577,3 +577,127 @@ it('a shared view opened from a block that is not its structural parent goes bac
   await now().up()
   expect(now().id).toBe('payment-api')
 })
+
+it('after history restoration a named view comes back to the block that opened it, though the tree hangs it from another', async () => {
+  const system = systemRecord('s1', 'Payments', 'top')
+  const top = stored('top', 'Payments overview', [
+    { ...node('api', 'service'), views: [{ label: 'Deployment', diagram: 'deployed' }] },
+    node('other', 'service'),
+  ], { systemId: 's1' })
+  // The view hangs from another block than the one that names it: two blocks may name the same view.
+  const deployed = stored('deployed', 'Payment API, deployed', [node('vm', 'service')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'other' } })
+  saveSaved(savedWith([top, deployed], { systems: { s1: system }, open: 'top' }), storage)
+  now().adopt({
+    id: 'top',
+    name: 'Payments overview',
+    viewport: null,
+    listing: [top, deployed].map((diagram, at) => ({ id: diagram.id, name: diagram.name, savedAt: at + 1 })),
+  })
+
+  await now().openFrom('api', { view: 'deployed' })
+  expect(now().trail.at(-1)).toMatchObject({ diagram: 'top', block: 'api', view: true })
+
+  const entry = pushes.at(-1)
+  await now().up()
+  await now().historyPop(entry)
+  expect(now().id).toBe('deployed')
+  await now().up()
+
+  expect(now().id).toBe('top')
+  // The opener is picked, not the block the view structurally hangs from.
+  expect(useUi.getState().selected.nodes).toEqual(['api'])
+})
+
+it('after child navigation a named view comes back to the block that opened it, though the tree hangs it from another', async () => {
+  const system = systemRecord('s1', 'Payments', 'top')
+  const top = stored('top', 'Payments overview', [
+    { ...node('api', 'service'), views: [{ label: 'Deployment', diagram: 'deployed' }] },
+    node('other', 'service'),
+  ], { systemId: 's1' })
+  // The view hangs from another block than the one that names it: two blocks may name the same view.
+  const deployed = stored('deployed', 'Payment API, deployed', [node('vm', 'service')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'other' } })
+  const child = stored('child', 'Child', [], { systemId: 's1', parent: { diagramId: 'deployed', blockId: 'vm' } })
+  saveSaved(savedWith([top, deployed, child], { systems: { s1: system }, open: 'top' }), storage)
+  now().adopt({
+    id: 'top',
+    name: 'Payments overview',
+    viewport: null,
+    listing: [top, deployed].map((diagram, at) => ({ id: diagram.id, name: diagram.name, savedAt: at + 1 })),
+  })
+
+  await now().openFrom('api', { view: 'deployed' })
+  expect(now().trail.at(-1)).toMatchObject({ diagram: 'top', block: 'api', view: true })
+
+  await now().openFrom('vm')
+  expect(now().id).toBe('child')
+  await now().up()
+  expect(now().id).toBe('deployed')
+  await now().up()
+
+  expect(now().id).toBe('top')
+  // The opener is picked, not the block the view structurally hangs from.
+  expect(useUi.getState().selected.nodes).toEqual(['api'])
+})
+
+it('after two consecutive named views a named view comes back to the block that opened it, though the tree hangs it from another', async () => {
+  const system = systemRecord('s1', 'Payments', 'top')
+  const top = stored('top', 'Payments overview', [
+    { ...node('api', 'service'), views: [{ label: 'Deployment', diagram: 'deployed' }] },
+    node('other', 'service'),
+  ], { systemId: 's1' })
+  // The view hangs from another block than the one that names it: two blocks may name the same view.
+  const deployed = stored('deployed', 'Payment API, deployed', [{ ...node('vm', 'service'), views: [{ label: 'Detail', diagram: 'child' }] }], { systemId: 's1', parent: { diagramId: 'top', blockId: 'other' } })
+  const child = stored('child', 'Child', [], { systemId: 's1', parent: { diagramId: 'deployed', blockId: 'vm' } })
+  saveSaved(savedWith([top, deployed, child], { systems: { s1: system }, open: 'top' }), storage)
+  now().adopt({
+    id: 'top',
+    name: 'Payments overview',
+    viewport: null,
+    listing: [top, deployed].map((diagram, at) => ({ id: diagram.id, name: diagram.name, savedAt: at + 1 })),
+  })
+
+  await now().openFrom('api', { view: 'deployed' })
+  expect(now().trail.at(-1)).toMatchObject({ diagram: 'top', block: 'api', view: true })
+
+  await now().openFrom('vm', { view: 'child' })
+  expect(now().id).toBe('child')
+  await now().up()
+  expect(now().id).toBe('deployed')
+  await now().up()
+
+  expect(now().id).toBe('top')
+  // The opener is picked, not the block the view structurally hangs from.
+  expect(useUi.getState().selected.nodes).toEqual(['api'])
+})
+
+it('after clicking the parent breadcrumb a named view comes back to the block that opened it, though the tree hangs it from another', async () => {
+  const system = systemRecord('s1', 'Payments', 'top')
+  const top = stored('top', 'Payments overview', [
+    { ...node('api', 'service'), views: [{ label: 'Deployment', diagram: 'deployed' }] },
+    node('other', 'service'),
+  ], { systemId: 's1' })
+  // The view hangs from another block than the one that names it: two blocks may name the same view.
+  const deployed = stored('deployed', 'Payment API, deployed', [node('vm', 'service')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'other' } })
+  const child = stored('child', 'Child', [], { systemId: 's1', parent: { diagramId: 'deployed', blockId: 'vm' } })
+  saveSaved(savedWith([top, deployed, child], { systems: { s1: system }, open: 'top' }), storage)
+  now().adopt({
+    id: 'top',
+    name: 'Payments overview',
+    viewport: null,
+    listing: [top, deployed].map((diagram, at) => ({ id: diagram.id, name: diagram.name, savedAt: at + 1 })),
+  })
+
+  await now().openFrom('api', { view: 'deployed' })
+  expect(now().trail.at(-1)).toMatchObject({ diagram: 'top', block: 'api', view: true })
+
+  await now().openFrom('vm')
+  expect(now().id).toBe('child')
+  await now().open('deployed', { pick: 'vm' })
+  expect(now().id).toBe('deployed')
+  await now().up()
+
+  expect(now().id).toBe('top')
+  // The opener is picked, not the block the view structurally hangs from.
+  expect(useUi.getState().selected.nodes).toEqual(['api'])
+})
+

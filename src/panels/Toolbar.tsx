@@ -201,13 +201,20 @@ function Crumbs() {
     rows[(at + (event.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length]?.focus()
   }
 
-  const crumb = (stop: (typeof way)[number], key: string) => {
-    const at = levelOf(stop.diagram)
+  const crumb = (stop: (typeof way)[number], key: string, at: number) => {
+    const level = levelOf(stop.diagram)
     return (
       <span key={key} className="topbar__stop">
-        <button type="button" className="topbar__crumb" title={`Open "${stop.name}"`} onClick={() => void useDiagrams.getState().open(stop.diagram, { pick: stop.block ?? undefined })}>
+        <button
+          type="button"
+          className="topbar__crumb"
+          title={`Open "${stop.name}"`}
+          // The trail above this crumb goes with the open, so a named view earlier in the way keeps
+          // its opener instead of being rebuilt from the tree (roadmap #199).
+          onClick={() => void useDiagrams.getState().open(stop.diagram, { pick: stop.block ?? undefined, trail: way.slice(0, at) })}
+        >
           <span className="topbar__crumb-name">{stop.name}</span>
-          {at !== undefined && <span className="topbar__crumb-level">{LEVEL_LABEL[at as keyof typeof LEVEL_LABEL]}</span>}
+          {level !== undefined && <span className="topbar__crumb-level">{LEVEL_LABEL[level as keyof typeof LEVEL_LABEL]}</span>}
         </button>
         <span className="topbar__crumb-arrow" aria-hidden="true">
           ›
@@ -235,7 +242,7 @@ function Crumbs() {
           </span>
         </span>
       )}
-      {shown.map((stop) => crumb(stop, stop.diagram))}
+      {shown.map((stop, at) => crumb(stop, stop.diagram, at))}
       {folded && (
         <span className="topbar__stop">
           <div className="topbar__fold" ref={fold.root}>
@@ -251,7 +258,7 @@ function Crumbs() {
             </button>
             {fold.open && (
               <div className="popover popover--left" role="menu" ref={foldRows} onKeyDown={walkFold}>
-                {hidden.map((stop) => (
+                {hidden.map((stop, at) => (
                   <button
                     key={stop.diagram}
                     type="button"
@@ -259,7 +266,7 @@ function Crumbs() {
                     role="menuitem"
                     onClick={() => {
                       fold.close()
-                      void useDiagrams.getState().open(stop.diagram, { pick: stop.block ?? undefined })
+                      void useDiagrams.getState().open(stop.diagram, { pick: stop.block ?? undefined, trail: way.slice(0, shown.length + at) })
                     }}
                   >
                     <span className="menu__label">{stop.name}</span>

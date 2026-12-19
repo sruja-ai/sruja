@@ -236,8 +236,9 @@ export function wayTo(diagramId: string, diagrams: readonly StoredDiagram[], tra
     if (child?.parent?.diagramId === stop.diagram && child.parent.blockId === stop.block) return true
     return block.views?.some((view) => view.diagram === next) ?? false
   }
-  // The last view stop whose whole run to this diagram still stands: from it up, the visit's own stops.
-  for (let at = trail.length - 1; at >= 0; at--) {
+  // The first view stop whose whole run to this diagram still stands: the longest chain, so an
+  // earlier view's opener is not thrown away by a later one.
+  for (let at = 0; at < trail.length; at++) {
     if (trail[at]?.view !== true) continue
     const run = trail.slice(at)
     if (!run.every((stop, index) => leadsTo(stop, run[index + 1]?.diagram ?? diagramId))) continue

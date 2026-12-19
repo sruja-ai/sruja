@@ -284,8 +284,12 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
           const saved = firstLoad ? ctx.read() : ctx.settled()
           const target = saved.diagrams.find((diagram) => diagram.id === id)
           if (!target) return
+          // A diagram already above in this visit keeps the way the visit made, a named view's opener
+          // among it; a diagram opened from elsewhere takes the tree's way (roadmap #199).
+          const above = ctx.current().trail.findIndex((stop) => stop.diagram === id)
+          const keptTrail = options?.trail ?? (above === -1 ? undefined : ctx.current().trail.slice(0, above))
           await ctx.show(target.model, target, saved, {
-            ...(options?.trail !== undefined ? { trail: options.trail } : {}),
+            ...(keptTrail !== undefined ? { trail: keptTrail } : {}),
             ...(options?.pick !== undefined && options.pick !== null ? { pick: options.pick } : {}),
             ...(options?.tab !== undefined ? { tab: options.tab } : {}),
             ...(options?.selected !== undefined ? { selected: options.selected } : {}),
