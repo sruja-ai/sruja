@@ -18,6 +18,7 @@ import { factsOf } from '../io/systemMap.ts'
 import { packRegistry } from '../packs/appRegistry.ts'
 import { appearsIn } from '../io/systemSearch.ts'
 import { openSearchHit } from '../state/playback.ts'
+import { BackToReview } from './ReviewNavigation.tsx'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { FoldingSection, FormSection, PropertyField, TextAreaField, TextField } from './fields.tsx'
@@ -32,6 +33,7 @@ import { DeleteButton } from './DeleteButton.tsx'
 import { isSet } from './shared.ts'
 
 export function BlockForm({ id, insideMenuShown = false }: { id: string; insideMenuShown?: boolean }) {
+  const reviewField = useUi(state => state.reviewField)
   const node = useDiagram((state) => state.model.nodes.find((candidate) => candidate.id === id))
   const packs = useDiagram((state) => state.packs)
   const inside = useDiagram((state) => blocksInside(state.model, id))
@@ -145,13 +147,14 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
           {section.fields.map((field) => {
             const evidence = node.evidence?.[field.key]
             return (
-              <div key={field.key} className="field-with-evidence">
+              <div key={field.key} className="field-with-evidence" data-review-field={reviewField === field.key || undefined}>
                 <PropertyField
                   field={field}
                   value={node.props[field.key] ?? defaults[field.key]}
                   onChange={(value: JsonValue) => set(field.key, value)}
                   state={stateOf(field.key)}
                 />
+                {reviewField === field.key && <BackToReview />}
                 {evidence && <EvidenceLine entry={evidence} what={field.label} onConfirm={() => confirmEvidence(id, field.key)} />}
               </div>
             )

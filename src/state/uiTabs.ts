@@ -7,10 +7,11 @@ export type Tab = 'review' | 'properties' | 'challenge' | 'flows'
 
 export type TabsSlice = {
   tab: Tab
-  setTab: (tab: Tab) => void
+  reviewField?: string
+  setTab: (tab: Tab, reviewField?: string) => void
 }
 
 export const createTabsSlice: StateCreator<UiState, [], [], TabsSlice> = (set) => ({
   tab: 'review',
-  setTab: (tab) => set({ tab }),
+  setTab: (tab, reviewField) => set({ tab, reviewField }),
 })

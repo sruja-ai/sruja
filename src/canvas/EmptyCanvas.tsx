@@ -1,6 +1,7 @@
 import { useReactFlow } from '@xyflow/react'
 import { useEffect, useState } from 'react'
 import { startersOf } from '../packs/resolve.ts'
+import { focusReview } from '../panels/reviewFocus.ts'
 import { useDiagrams } from '../state/diagrams.ts'
 import { BUNDLED_SAMPLES, bundledExamples, openExample, type Sample } from '../state/examples.ts'
 import { dropIn } from '../state/starters.ts'
@@ -23,12 +24,13 @@ export function EmptyCanvas() {
 
   if (adding) return null
 
-  const tryReview = async () => {
+  const tryReview = async (keyboard: boolean) => {
     const orders = samples[0]
     if (!orders) return
     const opened = await openExample(orders)
     if (opened === 'refused') return
     useUi.getState().showReview()
+    if (keyboard) focusReview()
     if (opened === 'in place') requestAnimationFrame(() => fitWhole(flow))
   }
 
@@ -49,7 +51,7 @@ export function EmptyCanvas() {
         <h2 className="canvas-empty__title">Start a system diagram</h2>
         <p className="canvas-empty__text">Explore design questions in an example, or add the first block of your own system.</p>
         <div className="canvas-empty__actions">
-          <button type="button" className="button button--primary" disabled={!samples.length} onClick={() => void tryReview()}>
+          <button type="button" className="button button--primary" disabled={!samples.length} onClick={event => void tryReview(event.detail === 0)}>
             Try a review
           </button>
           <button type="button" id="empty-add-block" className="button" onClick={addBlock} aria-haspopup="dialog">

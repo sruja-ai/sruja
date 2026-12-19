@@ -10,6 +10,7 @@ import { severityLabel } from '../rules/severity.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { TextAreaField, TextField } from './fields.tsx'
+import { openFindingProperties } from './reviewFocus.ts'
 import './finding-details.css'
 
 export function FindingCard({
@@ -144,7 +145,7 @@ export function FindingCard({
         />
       )}
       {picked && (
-        <button type="button" className="link-button finding__open" onClick={() => useUi.getState().setTab('properties')}>
+        <button type="button" className="link-button finding__open" onClick={event => openFindingProperties(picked, event.detail === 0)}>
           Open the properties of {nameOf(picked.targetId)}
         </button>
       )}

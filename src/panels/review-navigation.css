@@ -1,0 +1,12 @@
+.skip-navigation {
+  position: fixed;
+  top: var(--space-8);
+  left: var(--space-8);
+  z-index: var(--z-floating-panel);
+  display: flex;
+  gap: var(--space-4);
+}
+
+.skip-navigation:not(:focus-within) {
+  transform: translateY(calc(-100% - var(--space-16)));
+}

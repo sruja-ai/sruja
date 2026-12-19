@@ -10,6 +10,8 @@ import { DEFAULT_LINE, LINE_STYLES, lineOf } from '../model/lines.ts'
 import type { JsonValue, LineStyle, ModelNode, Props } from '../model/types.ts'
 import { defaultsOfEdge, sectionKeyOf, sectionsOfEdge } from '../packs/properties.ts'
 import type { PropField } from '../packs/types.ts'
+import { BackToReview } from './ReviewNavigation.tsx'
+import { useUi } from '../state/ui.ts'
 import { useDiagram } from '../state/store.ts'
 import { FormSection, PropertyField } from './fields.tsx'
 import { EvidenceLine } from './EvidenceLine.tsx'
@@ -22,6 +24,7 @@ import { DeleteButton } from './DeleteButton.tsx'
 import { isSet } from './shared.ts'
 
 export function LinkForm({ id }: { id: string }) {
+  const reviewField = useUi(state => state.reviewField)
   const edge = useDiagram((state) => state.model.edges.find((candidate) => candidate.id === id))
   const model = useDiagram((state) => state.model)
   const packs = useDiagram((state) => state.packs)
@@ -106,13 +109,14 @@ export function LinkForm({ id }: { id: string }) {
           {section.fields.map((field) => {
             const evidence = edge.evidence?.[field.key]
             return (
-              <div key={field.key} className="field-with-evidence">
+              <div key={field.key} className="field-with-evidence" data-review-field={reviewField === field.key || undefined}>
                 <PropertyField
                   field={field}
                   value={shown(field.key)}
                   onChange={(value: JsonValue) => set(field.key, value)}
                   state={stateOf(field.key)}
                 />
+                {reviewField === field.key && <BackToReview />}
                 {evidence && <EvidenceLine entry={evidence} what={field.label} onConfirm={() => confirmEvidence(id, field.key)} />}
               </div>
             )

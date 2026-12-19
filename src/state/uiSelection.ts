@@ -24,11 +24,11 @@ export const createSelectionSlice: StateCreator<UiState, [], [], SelectionSlice>
       const keepTab = options?.keepTab || (picked.nodes.length === 0 && picked.edges.length === 0)
       // A block that is no longer selected is no longer being renamed.
       const renaming = picked.nodes.includes(state.renaming ?? '') ? state.renaming : null
-      return { selected: picked, tab: keepTab ? state.tab : 'properties', renaming }
+      return { reviewField: undefined, selected: picked, tab: keepTab ? state.tab : 'properties', renaming }
     }),
   setSelected: (kind, id, selected) =>
     set((state) => {
       const others = state.selected[kind].filter((selectedId) => selectedId !== id)
-      return { selected: { ...state.selected, [kind]: selected ? [...others, id] : others }, tab: selected ? 'properties' : state.tab }
+      return { reviewField: undefined, selected: { ...state.selected, [kind]: selected ? [...others, id] : others }, tab: selected ? 'properties' : state.tab }
     }),
 })
