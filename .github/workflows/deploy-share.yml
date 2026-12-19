@@ -8,9 +8,9 @@ on:
     branches: [main]
     paths:
       - 'server/**'
+      - '!server/**/*.md'
       - 'src/io/shareProtocol.ts'
-      - '.github/workflows/deploy-share.yml'
-  # So the variables it reads (the Turnstile site key, a new region) can be applied without a code
+  # Apply workflow-only or configuration changes explicitly without a service code
   # change: run it by hand from the Actions tab. Only main can deploy; see the job condition.
   workflow_dispatch:
 

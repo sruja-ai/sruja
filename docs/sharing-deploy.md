@@ -1,7 +1,8 @@
 # Putting the share service out (GCP)
 
 The share service lives in [`server/`](../server/README.md). It runs on Cloud Run in front of a private
-Cloud Storage bucket, with counts of shares per minute in Firestore. This page is the whole list of
+Cloud Storage bucket for encrypted snapshots. Firestore stores readable Workspace publications,
+version history and upload counts. This page is the whole list of
 what a person must do outside the repository. Nothing here is written into the repository except what
 is public.
 
@@ -166,7 +167,9 @@ every share from the site would be refused with 403 `origin`.
 
 ### 8. Put the service out, then tell the app
 
-Push to `main` with a change under `server/` (or run the **Deploy share service** workflow by hand).
+Push to `main` with a non-Markdown change under `server/` or a change to `src/io/shareProtocol.ts`.
+For changes to the workflow itself or its deployment settings, run **Deploy share service** manually on `main`.
+Editing documentation alone does not deploy the service.
 It builds the image, pushes it to Artifact Registry, and deploys to Cloud Run.
 
 The deploy job prints the service address, of the form
