@@ -859,7 +859,7 @@ select.text-input {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  padding: var(--space-12) calc(var(--control-s) + var(--space-12)) var(--space-12) var(--space-14);
+  padding: var(--space-12) var(--space-14) var(--space-4);
   border: 0;
   background: none;
   text-align: left;
@@ -868,6 +868,8 @@ select.text-input {
 
 .finding__top {
   display: flex;
+  min-height: calc(var(--control-s) - var(--space-4));
+  padding-right: calc(2 * var(--control-s) + var(--space-4));
   /* By their tops, not their baselines: a target that wraps onto three lines has its baseline on its second, which left the
      severity beside the second line and the button to put the question beside the first. */
   align-items: flex-start;

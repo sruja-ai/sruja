@@ -48,9 +48,6 @@ export function Findings() {
   // The store keeps the open questions. The ones put aside are worked out here, only to offer them back, and the ones
   // answered with a comment (spec 15) are gathered to show what was answered. Each finding is known by the card the
   // review groups it into, which is the key an answer is kept under.
-  // The store keeps the open questions. The ones put aside are worked out here, only to offer them back, and the ones
-  // answered with a comment (spec 15) are gathered to show what was answered. Each finding is known by the card the
-  // review groups it into, which is the key an answer is kept under.
   const { putAside, answered } = useMemo(() => {
     const dismissed = new Set(model.dismissed)
     const answeredKeys = new Set((model.comments ?? []).map((comment) => comment.target))
@@ -72,14 +69,15 @@ export function Findings() {
   const overlapped = useMemo(() => [...overlappingIds(overlaps)], [overlaps])
   const fixable = useMemo(() => separateOverlaps(model) !== model, [model])
 
-  const nameOf = (id: string) => model.nodes.find((node) => node.id === id)?.name ?? id
+  const targetNames = useMemo(() => {
+    const names = new Map(model.nodes.map(node => [node.id, node.name]))
+    for (const { id, from, to } of model.edges) names.set(id, `${names.get(from) ?? from} → ${names.get(to) ?? to}`)
+    return names
+  }, [model.nodes, model.edges])
+  const nameOf = (id: string) => targetNames.get(id) ?? id
   const packOf = (finding: Finding) => packs.find((pack) => pack.id === finding.packId)?.name ?? finding.packId
-  const describe = (finding: Finding) => {
-    const edge = model.edges.find((candidate) => candidate.id === finding.targetId)
-    return edge ? `${nameOf(edge.from)} → ${nameOf(edge.to)}` : nameOf(finding.targetId)
-  }
   // What a card says it is about: the one block or connection, or how many there are.
-  const aboutOf = (question: Question) => (question.findings.length === 1 ? describe(question.findings[0]!) : severalOf(question.findings, model))
+  const aboutOf = (question: Question) => (question.findings.length === 1 ? nameOf(question.findings[0]!.targetId) : severalOf(question.findings, model))
   // A card is known among the others by what it asks, and not by the first block it asks about: that one can be put aside
   // while the card is open.
   // With one pack active its name is already on the group; with more, each question says which one raised it.
