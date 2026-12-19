@@ -26,6 +26,11 @@ apply operation, by design.
   cap sits above a file at the 5 MiB cap, and it exists so no answer is unbounded.
 - A file must be UTF-8 text that is JSON, and must hold exactly one diagram. A save holding
   several is refused rather than reviewed by its first.
+- The shape is bounded (`cli/src/limits.ts`): 64 levels of nesting, 10,000 blocks, 20,000
+  connections, 100,000 characters in one string, 10,000 operations in a patch. Text may not hold
+  C0 control characters other than tab, line break and carriage return, nor a lone surrogate; a
+  multiline note is kept. The limits are applied to an opened file, to a proposal as asked, and to
+  the model it would become, so a patch cannot carry what its result would not.
 
 ## Stage B: local files
 

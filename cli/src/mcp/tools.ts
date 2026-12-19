@@ -9,6 +9,7 @@ import { reviewData, questionData, blockingData } from '../reviewData.ts'
 import { reviewDiagram, reviewSource } from '../review.ts'
 import type { Review } from '../review.ts'
 import { markProposalEvidence } from '../proposalEvidence.ts'
+import { shapeProblems } from '../limits.ts'
 import { applyPatch, changedBetween, isPatch } from '../proposal.ts'
 import { resolveAllowedFile } from './paths.ts'
 import type { GrantedRoot } from './paths.ts'
@@ -157,9 +158,15 @@ async function previewTool(args: Record<string, unknown>, context: McpContext): 
   }
 
   const base = await reviewSource(file, context.registry)
+  // A proposal is held to the same shape limits as a file, both as asked and as it would stand:
+  // one operation may carry text that a later one would overwrite.
+  const askedShape = shapeProblems(requested)
+  if (askedShape.length > 0) return refused(askedShape.join('; '))
   // A patch is applied to the file as opened, so what it does not name is kept; a whole diagram is
   // taken as it is. Both are held to the same review below.
   const proposal: Record<string, unknown> = isPatch(requested) ? applyPatch(base.model, requested) : proposalOf(requested)
+  const proposedShape = shapeProblems(proposal)
+  if (proposedShape.length > 0) return refused(proposedShape.join('; '))
 
   // The packs of the file and of the proposal together: a proposal cannot hide a question by leaving one out.
   // The file's own list is read from the drawing, not from the review, whose packs include the synthetic custom one.

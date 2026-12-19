@@ -9,6 +9,7 @@ import type { Question } from '../../src/rules/engine.ts'
 import { findingKey } from '../../src/rules/types.ts'
 import type { Finding } from '../../src/rules/types.ts'
 import { diagramOf } from './diagramFile.ts'
+import { shapeProblems } from './limits.ts'
 import { InputError, textOf } from './readInput.ts'
 import type { SourceFile } from './readInput.ts'
 
@@ -38,6 +39,8 @@ export async function reviewSource(file: SourceFile, registry: Registry): Promis
     throw new InputError(`${file.path}: is not JSON`)
   }
   const { diagram, name } = diagramOf(parsed, file.path)
+  const shape = shapeProblems(diagram)
+  if (shape.length > 0) throw new InputError(shape.map((problem) => `${file.path}: ${problem}`).join('\n'))
   return await reviewDiagram(diagram, registry, file, name)
 }
 

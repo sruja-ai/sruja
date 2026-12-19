@@ -218,6 +218,18 @@ describe('the MCP server over stdio', () => {
     expect(await readFile(join(dir, 'diagram.json'))).toEqual(before)
   })
 
+  it('refuses a proposal that carries a control character or too long a value', async () => {
+    const opened = await call('review_open', { path: 'diagram.json' })
+    const revision = (JSON.parse(opened.text) as { revision: string }).revision
+    const proposal = { ...DIAGRAM, nodes: DIAGRAM.nodes.map((node, at) => (at === 0 ? { ...node, name: 'bad\u0000name' } : node)) }
+
+    const { text, isError } = await call('review_preview', { path: 'diagram.json', baseRevision: revision, proposal })
+
+    expect(isError).toBe(true)
+    expect(text).toContain('control character')
+    expect(text).toContain('nodes[0].name')
+  })
+
   it('diffs two versions of a drawing', async () => {
     await writeFile(join(dir, 'after.json'), JSON.stringify({ ...DIAGRAM, nodes: [...DIAGRAM.nodes, { id: 'api', type: 'service', name: 'API', props: { instances: 2 } }] }))
     const { text, isError } = await call('review_diff', { beforePath: 'diagram.json', afterPath: 'after.json' })

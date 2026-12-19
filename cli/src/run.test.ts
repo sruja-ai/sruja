@@ -147,6 +147,9 @@ describe('sruja on the command line', () => {
     await file('no-pack.json', { version: 1, packs: [{ id: 'not-here' }], nodes: [], edges: [] })
     await file('schema-error.json', { version: 1, nodes: [{ id: 'a' }] })
     await file('duplicate.json', { ...ADVISORY, nodes: [...ADVISORY.nodes, ADVISORY.nodes[0]] })
+    // Text that is too much, and text that is only unusual: a control character, and a multiline note.
+    await file('hostile-text.json', { ...ADVISORY, nodes: ADVISORY.nodes.map((one, at) => (at === 0 ? { ...one, name: 'bad\u0000name' } : one)) })
+    await file('multiline.json', { ...ADVISORY, nodes: ADVISORY.nodes.map((one, at) => (at === 0 ? { ...one, notes: 'First line\n\tSecond line\r\nThird' } : one)) })
     await file('one-of-two.json', { version: 3, diagrams: [{ id: 'a', name: 'A', model: ADVISORY }] })
     await file('two.json', { version: 3, diagrams: [{ id: 'a', name: 'A', model: ADVISORY }, { id: 'b', name: 'B', model: ADVISORY }] })
     await writeFile(join(dir, 'broken.json'), '{ not json')
@@ -225,6 +228,14 @@ describe('sruja on the command line', () => {
     const { io, out } = recorder()
     expect(await runCli(['check', join(dir, 'dismissed.json')], io)).toBe(1)
     expect(out.join('\n')).toContain('dismissed in the drawing')
+  })
+
+  it('keeps a multiline note, and refuses a control character', async () => {
+    expect(await runCli(['check', join(dir, 'multiline.json')], recorder().io)).toBe(0)
+    const { io, err } = recorder()
+    expect(await runCli(['check', join(dir, 'hostile-text.json')], io)).toBe(2)
+    expect(err.join('\n')).toContain('control character')
+    expect(err.join('\n')).toContain('nodes[0].name')
   })
 
   it('exits 0 for questions even when an invariant is violated', async () => {

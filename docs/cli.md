@@ -131,6 +131,13 @@ a message over its cap is answered with "Invalid Request: the message is too lar
 message caps are checked before the content reaches a review; the message cap is checked after
 the transport has read a line, so it bounds what is parsed, not what the transport buffers.
 
+The shape is bounded too: a value may nest 64 levels, one diagram may hold 10,000 blocks and
+20,000 connections, one string may be 100,000 characters, and a patch may hold 10,000 operations.
+Text may not carry C0 control characters other than tab, line break and carriage return, nor a
+lone surrogate; a multiline note is kept as written. These are refusals of input that is too
+large or is not text, not a judgement of a drawing, and the MCP server applies the same ones to a
+file, to a proposal and to the model a patch would make.
+
 ## Not in this slice
 
 - Per-invariant precision and recall from independently recorded labels (#197, #198): the
