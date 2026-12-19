@@ -754,7 +754,9 @@ try {
     const view = JSON.parse(JSON.stringify(containers))
     view.id = 'deployed-view'
     view.name = 'Payment platform, deployed'
-    view.parent = { diagramId: top.id, blockId: 'platform' }
+    // A shared view: it hangs from the merchant store, its structural way, while the platform block
+    // names it in its views — opened from there, the way back is the opener, not the structure.
+    view.parent = { diagramId: top.id, blockId: 'merchantStore' }
     view.savedAt = Date.now()
     top.model.nodes = top.model.nodes.map((one) =>
       one.id === 'platform' ? { ...one, views: [{ label: 'Deployment', diagram: 'deployed-view' }] } : one,
@@ -809,6 +811,12 @@ try {
     await page.keyboard.press('Alt+ArrowUp')
     await settled(page)
     assert((await page.locator('.topbar__diagram-name').innerText()).includes('Payments platform'), 'up from the view comes home')
+    // And the block it was opened from is the one picked, though the view's own structure hangs it
+    // from another: the visit is the way.
+    assert(
+      (await page.locator('.react-flow__node.selected', { hasText: 'Payments platform' }).count()) === 1,
+      'up picks the block the view was opened from, not the one its structure hangs it from',
+    )
     assert((await page.locator('.react-flow__node', { hasText: 'Payments platform' }).count()) > 0, 'the root is on the canvas again')
 
     assert(wrong.length === 0, `the page stayed sound: ${wrong.join(' | ')}`)

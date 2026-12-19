@@ -553,3 +553,27 @@ it('opens the inside of a block one step, whatever views hang beside it, and ope
   await now().openFrom('ghost', { view: 'nowhere' })
   expect(now().id).toBe('top')
 })
+
+it('a shared view opened from a block that is not its structural parent goes back to its opener', async () => {
+  // The view hangs from the api block of the top, its structural way, and the auth block inside the
+  // payment API names the very same diagram as a view (roadmap #199). Opening it from there, the
+  // visit is the way: up returns to the block it was opened from, not to the structural parent.
+  const system = systemRecord('s1', 'Payments', 'top')
+  const top = stored('top', 'Payments overview', [{ ...node('api', 'service'), opens: 'payment-api' }, node('ledger', 'service')], { systemId: 's1' })
+  const api = stored('payment-api', 'Payment API, inside', [{ ...node('auth', 'service'), views: [{ label: 'Deployment', diagram: 'deployed' }] }], { systemId: 's1', parent: { diagramId: 'top', blockId: 'api' } })
+  const deployed = stored('deployed', 'Payment API, deployed', [node('vm', 'service')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'api' } })
+  saveSaved(savedWith([top, api, deployed], { systems: { s1: system }, open: 'top' }), storage)
+  now().adopt({
+    id: 'top',
+    name: 'Payments overview',
+    viewport: null,
+    listing: [top, api, deployed].map((diagram, at) => ({ id: diagram.id, name: diagram.name, savedAt: at + 1 })),
+  })
+
+  await now().open('payment-api')
+  await now().openFrom('auth', { view: 'deployed' })
+  expect(now().id).toBe('deployed')
+
+  await now().up()
+  expect(now().id).toBe('payment-api')
+})
