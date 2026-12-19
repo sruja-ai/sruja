@@ -62,7 +62,7 @@ async function validatorFor(packs: readonly PackManifest[]): Promise<ValidateFun
   return validate
 }
 
-type LooseNode = { id: string; type: string; name: string; props?: Props; notes?: string; parent?: string; layer?: string; locked?: boolean; opens?: string; standIn?: boolean | { diagram?: unknown; block?: unknown }; about?: unknown; evidence?: EvidenceRecord }
+type LooseNode = { id: string; type: string; name: string; props?: Props; notes?: string; parent?: string; layer?: string; locked?: boolean; opens?: string; views?: unknown; standIn?: boolean | { diagram?: unknown; block?: unknown }; about?: unknown; evidence?: EvidenceRecord }
 type LooseEdge = { id: string; from: string; to: string; props?: Props; line?: LineStyle; label?: string; evidence?: EvidenceRecord }
 type LooseLayer = { id: string; name: string; order?: number; orientation?: unknown }
 type LooseDiagram = {
@@ -172,7 +172,7 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
     }
     layout[node.id] = placed
 
-    const { id, type, name, props = {}, notes, layer, locked, opens, standIn, about, evidence } = node
+    const { id, type, name, props = {}, notes, layer, locked, opens, views, standIn, about, evidence } = node
     const block: ModelNode = { id, type, name, props }
     if (notes !== undefined) block.notes = notes
     // A group that is not there, is not a group, or loops, is left out: the block stays at the top level.
@@ -181,6 +181,15 @@ function complete(diagram: LooseDiagram, packs: readonly PackManifest[], warning
     if (locked !== undefined) block.locked = locked
     // Which diagram it opens cannot be checked here: that diagram is a file of its own.
     if (opens !== undefined) block.opens = opens
+    // A named view is two words and an id, nothing else; anything looser is refused by the schema
+    // before this. The id cannot be checked here: that diagram is a file of its own (roadmap #199).
+    if (views !== undefined && Array.isArray(views)) {
+      const named = views.filter(
+        (view): view is { label: string; diagram: string } =>
+          typeof view === 'object' && view !== null && typeof (view as { label?: unknown }).label === 'string' && (view as { label: string }).label !== '' && typeof (view as { diagram?: unknown }).diagram === 'string' && (view as { diagram: string }).diagram !== '' && Object.keys(view).length === 2,
+      )
+      if (named.length > 0) block.views = named
+    }
     // A block that is not a stand-in says nothing about it in the file. The old `true` form is kept
     // as it is; one that names its original is kept when both ids are there.
     if (standIn === true) block.standIn = true

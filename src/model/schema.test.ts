@@ -103,6 +103,16 @@ describe('buildModelSchema', () => {
     expect(schema.$defs.block.properties.type.description).toContain('database')
   })
 
+  it('says a block can carry named views beside the diagram it opens (#199)', () => {
+    const views = schema.$defs.block.properties.views
+    expect(views.type).toBe('array')
+    expect(views.items.type).toBe('object')
+    expect(views.items.additionalProperties).toBe(false)
+    expect(views.items.required).toEqual(['label', 'diagram'])
+    expect(views.items.properties.label.type).toBe('string')
+    expect(views.items.properties.diagram.type).toBe('string')
+  })
+
   it('says a block can open another diagram, and a step can go into one', () => {
     expect(schema.$defs.block.properties.opens.type).toBe('string')
     expect(schema.$defs.step.properties.diagram.type).toBe('string')

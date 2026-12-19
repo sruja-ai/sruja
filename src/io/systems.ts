@@ -64,16 +64,41 @@ export function treeProblems(saved: Saved): TreeProblem[] {
     }
   }
 
-  // Rule 5: no two diagrams hang from the same block of the same parent.
-  const hangs = new Map<string, string[]>()
+  // Rule 5: a block has one inside. Beside the inside, diagrams may hang from the same block as named
+  // views (roadmap #199): every hang that neither the block's opens names nor anybody's views name is a
+  // claim on being the inside, and two of those cannot be told apart.
+  const hangs = new Map<string, Map<string, string[]>>()
   for (const diagram of saved.diagrams) {
     if (diagram.parent === null) continue
-    const key = `${diagram.parent.diagramId} ${diagram.parent.blockId}`
-    hangs.set(key, [...(hangs.get(key) ?? []), diagram.id])
+    const byBlock = hangs.get(diagram.parent.diagramId) ?? new Map<string, string[]>()
+    byBlock.set(diagram.parent.blockId, [...(byBlock.get(diagram.parent.blockId) ?? []), diagram.id])
+    hangs.set(diagram.parent.diagramId, byBlock)
   }
-  for (const ids of hangs.values()) {
-    if (ids.length > 1) {
-      problems.push({ rule: 5, ids, detail: `${ids.length} diagrams are the inside of the same block, and a block has one inside.` })
+  // Every diagram any block names as a view, whatever diagram the block is drawn in.
+  const viewed = new Set<string>()
+  for (const diagram of saved.diagrams) {
+    for (const node of diagram.model.nodes) {
+      for (const view of node.views ?? []) viewed.add(view.diagram)
+    }
+  }
+  for (const [parentDiagramId, byBlock] of hangs) {
+    const parent = saved.diagrams.find((diagram) => diagram.id === parentDiagramId)
+    for (const [blockId, ids] of byBlock) {
+      if (ids.length <= 1) continue
+      // The inside is the diagram the block's opens names, when that is one of these.
+      const opens = parent?.model.nodes.find((node) => node.id === blockId)?.opens
+      const inside = opens !== undefined && ids.includes(opens) ? opens : undefined
+      const claims = ids.filter((id) => id !== inside && !viewed.has(id))
+      if (claims.length > 0) {
+        problems.push({
+          rule: 5,
+          ids: claims,
+          detail:
+            claims.length === 1
+              ? `The diagram "${claims[0]}" hangs from block "${blockId}" beside another, and nothing says it is the inside or one of its views.`
+              : `${claims.length} diagrams hang from block "${blockId}", and a block has one inside; only the one its opens names, and named views, may hang beside it.`,
+        })
+      }
     }
   }
 

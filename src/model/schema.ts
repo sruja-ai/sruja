@@ -6,6 +6,7 @@ import { LINE_STYLES } from './lines.ts'
 import { fieldsOfEdge, fieldsOfNode } from '../packs/properties.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { propsSchema } from './propSchema.ts'
+import { namedViewsSchema } from './schemaViews.ts'
 
 /**
  * Builds the JSON Schema of the diagram file from the packs that are active. The schema of a
@@ -303,6 +304,7 @@ export function buildModelSchema(packs: readonly PackManifest[]): SchemaObject {
           parent: { type: 'string', minLength: 1, description: 'The id of the group this block sits inside. Its position is then relative to that group.' },
           layer: { type: 'string', minLength: 1, description: 'The id of a layer in the diagram\'s "layers" that this block belongs to.' },
           locked: { type: 'boolean', description: 'A locked block stays where it is when it is dragged.' },
+          views: namedViewsSchema,
           opens: {
             type: 'string',
             minLength: 1,

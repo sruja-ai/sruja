@@ -642,6 +642,30 @@
           "type": "boolean",
           "description": "A locked block stays where it is when it is dragged."
         },
+        "views": {
+          "type": "array",
+          "description": "Named views beside the inside (roadmap #199): other diagrams that say this block differently. The marker offers the inside first, then these; never counted as depth.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "label",
+              "diagram"
+            ],
+            "properties": {
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "description": "What this view shows, in a word or three: \"Deployment\"."
+              },
+              "diagram": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The id of the diagram this view opens."
+              }
+            }
+          }
+        },
         "opens": {
           "type": "string",
           "minLength": 1,

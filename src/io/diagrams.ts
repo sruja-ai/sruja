@@ -242,6 +242,22 @@ export function unlinked(saved: Saved, id: string): { saved: Saved; lost: number
         }),
       }
     }
+    // A named view of the diagram removed says nothing any more, wherever it was named (roadmap #199).
+    const hasViewsLost = diagram.model.nodes.some((node) => node.views?.some((view) => view.diagram === id))
+    if (hasViewsLost) {
+      model = {
+        ...model,
+        nodes: model.nodes.map((node) => {
+          if (node.views === undefined || !node.views.some((view) => view.diagram === id)) return node
+          const kept = node.views.filter((view) => view.diagram !== id)
+          if (kept.length === 0) {
+            const { views: _gone, ...rest } = node
+            return rest
+          }
+          return { ...node, views: kept }
+        }),
+      }
+    }
     model = dropDiagramSteps(model, id)
     if (model === diagram.model) return diagram
     changed = true
@@ -268,6 +284,7 @@ export function reidentified(diagrams: readonly StoredDiagram[], ids: ReadonlyMa
       nodes: diagram.model.nodes.map((node) => {
         let next = node
         if (next.opens !== undefined) next = { ...next, opens: ids.get(next.opens) ?? next.opens }
+        if (next.views !== undefined) next = { ...next, views: next.views.map((view) => ({ ...view, diagram: ids.get(view.diagram) ?? view.diagram })) }
         if (isRef(next.standIn)) next = { ...next, standIn: { diagram: ids.get(next.standIn.diagram) ?? next.standIn.diagram, block: next.standIn.block } }
         return next
       }),
