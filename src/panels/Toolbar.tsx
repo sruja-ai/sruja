@@ -12,6 +12,7 @@ import { listWatching, sharingOn } from '../io/share.ts'
 import { originOf, ownedRecordOf } from '../state/teamLinks.ts'
 import { useNarrowWindow, usePhoneWindow } from '../state/layout.ts'
 import { playableOf, present } from '../state/playback.ts'
+import { resumeDiagram, visitOverview } from '../state/overviewNavigation.ts'
 import { useUi } from '../state/ui.ts'
 import { unseenCount } from './more.ts'
 import type { WhereItLivesAct } from './whereItLives.ts'
@@ -44,11 +45,11 @@ export function Toolbar() {
     <header className={viewOnly ? 'topbar topbar--viewing' : 'topbar'}>
       <div className="topbar__brand">
         <Logo />
-        <Place />
+        {overviewOpen ? <SystemSwitcher /> : <Place />}
       </div>
 
       <div className="topbar__actions">
-        {!viewOnly && (
+        {!overviewOpen && !viewOnly && (
           <>
             {/* The same dispatch the chord uses: a structural step is undone by whichever way it is asked for. */}
             <IconButton label="Undo" shortcut="Ctrl/Cmd+Z" onClick={() => void stepBackAny()}>
@@ -63,13 +64,13 @@ export function Toolbar() {
         )}
         {/* Share, or Publish where the diagram's team link is this person's own: a labelled button, not an icon alone,
             on the bar where the page has a service to share through. */}
-        {sharingOn() && (
+        {!overviewOpen && sharingOn() && (
           <IconButton label={publishOffer ? 'Publish' : 'Share'} onClick={() => (publishOffer ? useUi.getState().setPublishing(true) : useUi.getState().setSharing(true))}>
             {publishOffer ? <Upload size={16} /> : <Share2 size={16} />}
           </IconButton>
         )}
         {/* With no scenario recorded there is nothing to play. The Flows tab is where one is recorded. */}
-        {playable > 0 && (
+        {!overviewOpen && playable > 0 && (
           <IconButton label="Present a scenario" shortcut="Ctrl/Cmd+Enter" onClick={() => present()}>
             <Play size={16} />
           </IconButton>
@@ -78,26 +79,28 @@ export function Toolbar() {
             to name them — the overview is not a side a reader should have to discover by an icon
             alone. On a phone the bar keeps its width, and the icon carries the same switch. */}
         {phone ? (
-          <IconButton id="topbar-overview" label={overviewOpen ? 'Back to the diagram' : 'System overview'} pressed={overviewOpen} onClick={() => useUi.getState().setOverview(!overviewOpen)}>
+          <IconButton id="topbar-overview" label={overviewOpen ? 'Back to the diagram' : 'System overview'} pressed={overviewOpen} onClick={() => overviewOpen ? resumeDiagram() : visitOverview()}>
             <Telescope size={16} />
           </IconButton>
         ) : (
           <div className="topbar__switch" role="group" aria-label="The drawing, or the overview">
-            <button type="button" id="topbar-diagram" className="topbar__switch-side" aria-pressed={!overviewOpen} onClick={() => useUi.getState().setOverview(false)}>
+            <button type="button" id="topbar-diagram" className="topbar__switch-side" aria-pressed={!overviewOpen} onClick={resumeDiagram}>
               Diagram
             </button>
-            <button type="button" id="topbar-overview" className="topbar__switch-side" aria-pressed={overviewOpen} onClick={() => useUi.getState().setOverview(true)}>
+            <button type="button" id="topbar-overview" className="topbar__switch-side" aria-pressed={overviewOpen} onClick={() => visitOverview()}>
               Overview
             </button>
           </div>
         )}
         {/* The review panel has a button of its own, as the blocks panel has on the canvas. In a window too narrow for
             both beside the canvas it starts put away, and the questions are what the app is for. */}
-        <IconButton label="Review panel" pressed={panelOpen} onClick={() => useUi.getState().togglePanel()}>
-          {panelOpen ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}
-        </IconButton>
+        {!overviewOpen && (
+          <IconButton label="Review panel" pressed={panelOpen} onClick={() => useUi.getState().togglePanel()}>
+            {panelOpen ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}
+          </IconButton>
+        )}
         {/* On a phone, switch freely between view-friendly mode and editing. */}
-        {(viewOnly || phone) && (
+        {!overviewOpen && (viewOnly || phone) && (
           <IconButton label={viewOnly ? 'Edit diagram' : 'View only'} onClick={() => useUi.getState().toggleViewOnly()}>
             {viewOnly ? <Pencil size={16} /> : <Eye size={16} />}
           </IconButton>

@@ -90,7 +90,8 @@ describe('the system overview page', () => {
     const shown = renderToStaticMarkup(<SystemOverview />)
     expect(shown).toContain('Payments platform')
     expect(shown).toContain('What this system is for is not written down yet.')
-    expect(shown).toContain('Edit diagram')
+    expect(shown).toContain('Resume diagram')
+    expect(shown).toContain('Payment service, inside')
     expect(shown).toContain('Write what it is for')
     // Five parts of the overview, named plainly; the first stands open.
     for (const tab of ['home', 'journeys', 'diagrams', 'ownership', 'review']) expect(shown).toContain(`overview-tab-${tab}`)
@@ -141,19 +142,22 @@ describe('the system overview page', () => {
     expect(viewing).not.toContain('Improve this')
   })
 
-  it('names the way back for what it does: "Edit diagram" where the drawing can be edited, and "Back to the diagram" where it is only looked at', () => {
+  it('names the way back for what it does, in both modes: the return it makes, never the edit the bar\u2019s own button starts', () => {
     saved = paymentsSaved('system-context', { purpose: 'Moves money.' })
     saveSaved(saved, storage)
     openOn('pay-components')
     const editing = renderToStaticMarkup(<SystemOverview />)
-    expect(editing).toContain('Edit diagram')
+    expect(editing).toContain('Resume diagram')
+    expect(editing).not.toContain('Edit diagram')
     expect(editing).not.toContain('Back to the diagram')
 
     useUi.setState({ viewOnly: true })
-    // The page's button only returns to the drawing. It must not carry the name the bar gives the one button that does start editing.
+    // The page's button only returns to the drawing, whatever the mode. It must not carry the name the bar gives
+    // the one button that does start editing, nor the one that stops it.
     const viewing = renderToStaticMarkup(<SystemOverview />)
-    expect(viewing).toContain('Back to the diagram')
+    expect(viewing).toContain('Resume diagram')
     expect(viewing).not.toContain('Edit diagram')
+    expect(viewing).not.toContain('Back to the diagram')
   })
 
   it('reads an empty drawing honestly', () => {

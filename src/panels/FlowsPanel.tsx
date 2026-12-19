@@ -5,6 +5,7 @@ import type { Flow, Model, Step } from '../model/types.ts'
 import { openFlowOf, present, recordBackUp, recordingHomeModel, stopRecording, updateRecordingHomeModel } from '../state/playback.ts'
 import { useDiagrams, useDiagramsKept } from '../state/diagrams.ts'
 import { useDiagram } from '../state/store.ts'
+import { visitOverview } from '../state/overviewNavigation.ts'
 import { useUi } from '../state/ui.ts'
 import { IconButton } from './IconButton.tsx'
 import { useDraft } from './useDraft.ts'
@@ -46,6 +47,12 @@ export function FlowsPanel() {
 
   return (
     <div className="flows">
+      {!recording && flows.length > 0 && (
+        <button type="button" className="flows__journeys" onClick={() => visitOverview('journeys')}>
+          <CornerUpLeft size={14} aria-hidden="true" />
+          All system journeys
+        </button>
+      )}
       {away && (
         <div className="flows__visit" role="status">
           <span>

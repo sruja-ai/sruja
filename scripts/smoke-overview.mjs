@@ -195,7 +195,7 @@ try {
     assert(seen.wordSize >= 12, `the words on the map are at least 12px (got ${seen.wordSize}px)`)
 
     // Switching back keeps everything: the drawing, the selection, the model.
-    await overview.getByRole('button', { name: 'Edit diagram' }).click()
+    await overview.getByRole('button', { name: /Resume diagram.*Payment service, inside/ }).click()
     await overview.waitFor({ state: 'detached' })
     assert.equal(await page.locator('#topbar-overview').getAttribute('aria-pressed'), 'false', 'the bar says the drawing is back')
     assert((await page.getByText('1 selected').count()) > 0, 'the block picked before the page stays selected after it')
@@ -255,10 +255,29 @@ try {
     assert(viewAfterTheWheel !== viewBefore, 'the wheel moved the view')
     await page.keyboard.press('Enter')
     await overview.waitFor()
-    await overview.getByRole('button', { name: 'Edit diagram' }).click()
+    await overview.getByRole('button', { name: /Resume diagram/ }).click()
     await overview.waitFor({ state: 'detached' })
     await page.locator('.react-flow__node').first().waitFor()
     assert.equal(await viewportOf(page), viewAfterTheWheel, 'the view is where the wheel left it, though the page opened before the move had settled')
+
+    // The tour's scenario belongs to another diagram. Exiting takes us back to the deep link.
+    // Leaving fullscreen is asked for again here, and waited on with retries: the app asks on
+    // stop too, and the exit can race the request that followed the tour's own navigation.
+    const startAddress = page.url()
+    await page.getByRole('button', { name: 'Take the tour' }).click()
+    await page.getByRole('button', { name: 'Stop presenting' }).click()
+    await page.locator('.react-flow__node.selected[data-id="chargeApi"]').waitFor()
+    for (let attempt = 0; ; attempt++) {
+      await page.evaluate(() => document.exitFullscreen?.().catch(() => undefined)).catch(() => undefined)
+      try {
+        await page.waitForFunction(() => document.fullscreenElement === null, null, { timeout: 5000 })
+        break
+      } catch (error) {
+        if (attempt >= 2) throw error
+      }
+    }
+    assert.equal(page.url(), startAddress)
+
     // Walking down: L1 → L2 → L3 → the block, from the page, with Back following behind.
     const walk = async () => {
       await page.getByRole('button', { name: 'Overview', exact: true }).click()
@@ -280,12 +299,14 @@ try {
     await page.locator('.react-flow__node', { hasText: 'Charge API' }).first().waitFor()
     assert((await page.getByText('1 selected').count()) > 0, 'the block walked to is selected')
 
-    // Back walks the diagrams visited, without a duplicate for putting the page away.
+    // Back retraces the actual overview tab and each diagram that led to it.
     const backAddress = page.url()
-    await page.goBack()
-    await page.locator('.react-flow__node', { hasText: 'Payment service' }).first().waitFor()
-    await page.goBack()
-    await page.locator('.react-flow__node', { hasText: "Merchant's online store" }).first().waitFor()
+    for (const block of ['Payment service', "Merchant's online store"]) {
+      await page.goBack()
+      await overview.getByRole('tabpanel', { name: 'Diagrams' }).waitFor()
+      await page.goBack()
+      await page.locator('.react-flow__node', { hasText: block }).first().waitFor()
+    }
     assert(page.url() !== backAddress, 'Back moved through the diagrams the page opened')
 
     await settled(page)
@@ -308,6 +329,29 @@ try {
     const chosen = flowTab.getByRole('button', { name: /A tap to a confirmation email 16 steps/ })
     await chosen.waitFor()
     assert.equal(await chosen.getAttribute('aria-pressed'), 'true', 'the journey is the scenario chosen in the Flows tab, all 16 beats of it')
+
+    // Stopping at a nested step must leave no child in the editor or the browser's trail.
+    const origin = page.url()
+    for (const exit of ['button', 'Escape']) {
+      await page.locator('.topbar').getByRole('button', { name: 'Present a scenario' }).click()
+      await page.getByRole('button', { name: 'Step 9', exact: true }).click()
+      await page.locator('.present__where', { hasText: 'Payment service, inside' }).waitFor()
+      if (exit === 'button') await page.getByRole('button', { name: 'Stop presenting' }).click()
+      else await page.keyboard.press('Escape')
+      await chosen.waitFor()
+      assert.equal(await page.locator('.topbar__diagram-name').innerText(), 'Payments platform')
+      assert.equal(await chosen.getAttribute('aria-pressed'), 'true')
+      assert.equal(page.url(), origin)
+    }
+    await page.goBack()
+    await overview.getByRole('tabpanel', { name: 'Overview' }).waitFor()
+    await page.goForward()
+    await chosen.waitFor()
+    await flowTab.getByRole('button', { name: 'All system journeys' }).click()
+    await overview.getByRole('tabpanel', { name: /Journeys/ }).waitFor()
+    await page.reload()
+    await overview.getByRole('tabpanel', { name: /Journeys/ }).waitFor()
+
 
     // The operational reader's way in (#208): beside each place a question asks about stands who owns it, and the place
     // opens its own diagram picked out, with the review standing at its question.
@@ -409,7 +453,7 @@ try {
     await page.waitForTimeout(300)
     const copiedAfter = await copiesMade()
 
-    await overview.getByRole('button', { name: 'Edit diagram' }).click()
+    await overview.getByRole('button', { name: /Resume diagram/ }).click()
     await overview.waitFor({ state: 'detached' })
     await page.locator('.react-flow__node').first().waitFor()
     await settled(page)
@@ -552,7 +596,7 @@ try {
     // button that does start editing.
     assert.equal(await page.getByRole('button', { name: /Improve this|Write what it is for/ }).count(), 0, 'nothing asks to be written where nothing can be edited')
     assert.equal(await overview.getByRole('button', { name: 'Edit diagram' }).count(), 0, 'the page does not offer to edit where nothing can be edited')
-    assert.equal(await overview.getByRole('button', { name: 'Back to the diagram' }).count(), 1, 'the way off the page says what it does')
+    assert.equal(await overview.getByRole('button', { name: /Resume diagram/ }).count(), 1, 'the way off the page is named for the return it makes, and for the diagram it returns to')
     const clipping = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
     assert(clipping <= 1, `the page holds the width of the phone (over by ${clipping}px)`)
     // Every participant can be asked for by name, whatever part of the drawing the sheet shows at a time.

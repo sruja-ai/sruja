@@ -1,8 +1,6 @@
 import { useState } from 'react'
-import { flowsOf, stepsOf } from '../model/flows.ts'
+import { previewJourney } from '../state/diagramNav.ts'
 import { useDiagrams } from '../state/diagrams.ts'
-import { useDiagram } from '../state/store.ts'
-import { useUi } from '../state/ui.ts'
 import { journeySummariesOf } from './overviewJourneys.ts'
 import type { DerivedPath, JourneySummary, OverviewWords } from './overviewJourneys.ts'
 import type { OverviewTarget } from './systemOverview.ts'
@@ -18,20 +16,8 @@ import type { StoredDiagram } from '../io/storage.ts'
 /** Opens a recorded journey: on the diagram that records it, chosen in the Flows tab, with its first
     beat lit on the canvas — the same way any scenario is opened from the Flows tab itself. */
 async function followJourney(journey: { diagramId: string; flowId: string }): Promise<void> {
-  useUi.getState().setOverview(false)
   await useDiagrams.getState().open(journey.diagramId)
-  if (useDiagrams.getState().id !== journey.diagramId) return
-  if (!useUi.getState().panelOpen) useUi.getState().togglePanel()
-  useUi.getState().setTab('flows')
-  useUi.getState().setFlow(journey.flowId)
-  // The landing has the diagram's model on the canvas: its first beat lights, and the Flows tab
-  // lists the whole telling, variants included.
-  const model = useDiagram.getState().model
-  if (useDiagrams.getState().id === journey.diagramId) {
-    const flow = flowsOf(model).find((own) => own.id === journey.flowId)
-    const first = flow ? stepsOf(model, flow)[0] : undefined
-    if (first) useUi.getState().setStep(first.id)
-  }
+  previewJourney(journey.diagramId, journey.flowId)
 }
 
 export function OverviewJourneys({

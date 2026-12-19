@@ -263,7 +263,7 @@ function onPresentKey(event: KeyboardEvent): void {
   const key = event.key
   if (key === 'Escape') {
     event.preventDefault()
-    stopPresenting()
+    void stopPresenting().catch(() => undefined)
     return
   }
   if (isTyping(event.target)) return

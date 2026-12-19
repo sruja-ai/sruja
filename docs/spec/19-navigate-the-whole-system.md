@@ -142,6 +142,9 @@ Orders platform            System context
   linked".
 
 **Also.** The diagrams list at the top groups diagrams by system, with the top one first.
+Choosing another system there lands on that system's overview — its home tab — rather than on a
+drawing: the person is in a new system, and the overview is where a system is arrived at. Back
+returns to the diagram left behind, with the tab, selection and journey step it was left at.
 
 **Done when.** The tree is read from `opens` alone, with no new storage. Loops (A opens B opens A)
 are shown once and do not hang. A system of 50 diagrams draws its map in under 100 ms. Tested at

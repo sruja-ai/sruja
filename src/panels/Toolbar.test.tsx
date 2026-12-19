@@ -65,7 +65,7 @@ describe('the top bar', () => {
     useDiagram.setState(createInitialState(), true)
     await useDiagram.getState().open(full())
     useDiagrams.setState({ ...createDiagramsState(), name: 'Orders system example' })
-    useUi.setState({ morePage: null, paletteOpen: true, panelOpen: true, layersShown: true, theme: 'system', sharing: false, viewOnly: false, unseenWatched: 0, library: false })
+    useUi.setState({ overview: false, morePage: null, paletteOpen: true, panelOpen: true, layersShown: true, theme: 'system', sharing: false, viewOnly: false, unseenWatched: 0, library: false })
     shareServiceIs('')
   })
 
@@ -85,6 +85,9 @@ describe('the top bar', () => {
 
     useUi.setState({ overview: true })
     const open = renderToStaticMarkup(<Toolbar />)
+    expect(open).not.toContain('Present a scenario')
+    expect(open).not.toContain('topbar__crumb')
+    expect(open).not.toContain('Review panel')
     expect(open).toMatch(/id="topbar-diagram"[^>]*aria-pressed="false"/)
     expect(open).toMatch(/id="topbar-overview"[^>]*aria-pressed="true"/)
   })
@@ -238,7 +241,7 @@ describe('the way here in the bar', () => {
     storage = fakeLocalStorage()
     vi.stubGlobal('localStorage', storage)
     useDiagramStorage(storage)
-    useUi.setState({ morePage: null, paletteOpen: true, panelOpen: true, layersShown: true, theme: 'system', sharing: false, viewOnly: false, unseenWatched: 0, library: false })
+    useUi.setState({ overview: false, morePage: null, paletteOpen: true, panelOpen: true, layersShown: true, theme: 'system', sharing: false, viewOnly: false, unseenWatched: 0, library: false })
     shareServiceIs('')
   })
 

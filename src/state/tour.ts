@@ -2,7 +2,7 @@ import { useUi } from './ui.ts'
 import { diagramsKept, useDiagrams } from './diagrams.ts'
 import { systemsOf } from '../io/systemMap.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
-import { playableOf, present } from './playback.ts'
+import { playableOf, present, presentationOrigin } from './playback.ts'
 
 /*
  * A way in for a newcomer (spec 19, N.2b): when a system is opened from a link for the first time,
@@ -74,8 +74,9 @@ export function stepTour(): void {
     const { diagramId, flowId } = tour.scenario
     useUi.setState({ tour: null })
     void (async () => {
-      if (useDiagrams.getState().id !== diagramId) await useDiagrams.getState().open(diagramId)
-      present(flowId)
+      const origin = presentationOrigin()
+      if (origin.diagramId !== diagramId) await useDiagrams.getState().open(diagramId, { history: 'none' })
+      if (useDiagrams.getState().id === diagramId) present(flowId, origin)
     })()
     return
   }

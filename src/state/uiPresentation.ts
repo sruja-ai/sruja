@@ -1,5 +1,6 @@
 import type { StateCreator } from 'zustand'
 import type { Step } from '../model/types.ts'
+import type { Stop } from '../io/storage.ts'
 import type { UiState } from './ui.ts'
 
 /*
@@ -24,7 +25,20 @@ export type Away = {
  * diagram by itself, from which the presenter has brought the talk back: it does not go in again while the presentation
  * stays on it.
  */
-export type Presentation = { flowId: string; index: number; away: Away | null; stayed?: number }
+export type Presentation = {
+  flowId: string
+  index: number
+  away: Away | null
+  stayed?: number
+  /**
+   * Which talk this is. Updates within one talk keep it, a new talk gets a new one, so an async
+   * step can tell "the talk moved on" from "the talk ended or another began" without comparing
+   * object identity. Absent only in tests that put a presentation on screen by hand.
+   */
+  generation?: number
+  /** The editor before playback, independent of whichever step is currently on screen. */
+  origin?: { diagramId: string; trail: Stop[] } & Pick<UiState, 'selected' | 'tab' | 'flowId' | 'stepId' | 'overview'>
+}
 
 export type PresentationSlice = {
   /** The flow being presented. Nothing about it is saved or undone. */

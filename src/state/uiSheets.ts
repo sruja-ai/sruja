@@ -1,6 +1,7 @@
 import type { StateCreator } from 'zustand'
 import type { MigrationReport } from '../io/migrate.ts'
 import type { Policy } from '../io/policy.ts'
+import type { OverviewTab } from '../io/navLink.ts'
 import type { UiState } from './ui.ts'
 
 /*
@@ -51,6 +52,7 @@ export type SheetsSlice = {
   dossier: boolean
   /** Whether the whole page below the top bar is the system overview, in place of the drawing. */
   overview: boolean
+  overviewTab: OverviewTab
   /** The block the impact sheet is asked about, or null when it is closed. */
   impact: { diagramId: string; blockId: string } | null
   /** Whether the sheet that reads a Backstage catalog is open. */
@@ -98,7 +100,7 @@ export type SheetsSlice = {
   setSequencing: (open: boolean) => void
   setDossier: (open: boolean) => void
   /** Opens or closes the system overview. */
-  setOverview: (open: boolean) => void
+  setOverview: (open: boolean, tab?: OverviewTab) => void
   setImpact: (at: { diagramId: string; blockId: string } | null) => void
   setBackstage: (open: boolean) => void
   setChecking: (open: boolean) => void
@@ -137,6 +139,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   sequencing: false,
   dossier: false,
   overview: false,
+  overviewTab: 'home',
   impact: null,
   backstage: false,
   checking: false,
@@ -167,7 +170,7 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   setCustomBlocks: (customBlocks) => set({ customBlocks }),
   setSequencing: (sequencing) => set({ sequencing }),
   setDossier: (dossier) => set({ dossier }),
-  setOverview: (overview) => set({ overview }),
+  setOverview: (overview, overviewTab = 'home') => set({ overview, overviewTab }),
   setImpact: (impact) => set({ impact }),
   setBackstage: (backstage) => set({ backstage }),
   setChecking: (checking) => set({ checking }),

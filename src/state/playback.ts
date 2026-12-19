@@ -163,10 +163,34 @@ function flowToTalk(model: Model, flowId?: string): Flow | undefined {
   return (flowId === undefined ? undefined : flowWith(model, flowId)) ?? flowWith(model, useUi.getState().flowId) ?? playableOf(model)[0]
 }
 
-/** Puts the talk of a flow on screen at its first step, and whatever was open over the diagram away: the audience sees the diagram. */
-function startTalk(flow: Flow): void {
+/** Capture before a tour loads the diagram that owns its scenario. */
+export function presentationOrigin() {
+  const { selected, tab, flowId, stepId, overview } = useUi.getState()
+  const { id: diagramId, trail } = useDiagrams.getState()
+  return {
+    diagramId,
+    trail: [...trail],
+    selected: { nodes: [...selected.nodes], edges: [...selected.edges] },
+    tab,
+    flowId,
+    stepId,
+    overview,
+  }
+}
+
+/** The number the next talk is given, so each talk can be told from the ones before it. */
+let nextTalk = 0
+
+/** Whether `current` is still the talk `before` was taken from: the same talk updated, not ended or replaced by a new one. */
+function sameTalk(before: Presentation, current: Presentation | null): boolean {
+  if (current === null) return false
+  return before.generation === undefined ? current === before : current.generation === before.generation
+}
+
+function startTalk(flow: Flow, origin = presentationOrigin()): void {
+  const generation = ++nextTalk
   useUi.setState({
-    presenting: { flowId: flow.id, index: 0, away: null },
+    presenting: { flowId: flow.id, index: 0, away: null, origin, generation },
     flowId: flow.id,
     stepId: null,
     recording: false,
@@ -201,13 +225,13 @@ function takeOpener(): void {
  * Starts presenting at the first step of a flow. The page asks to fill the screen; when that is
  * not allowed, the presentation still runs in the window, and its bar has the way to the screen.
  */
-export function present(flowId?: string): void {
+export function present(flowId?: string, origin = presentationOrigin()): void {
   const model = useDiagram.getState().model
   const flow = flowToTalk(model, flowId)
   if (!flow || stepsOf(model, flow).length === 0) return
 
   takeOpener()
-  startTalk(flow)
+  startTalk(flow, origin)
   fillScreen()
 }
 
@@ -232,28 +256,57 @@ export function presentFlow(flowId: string): void {
   const { presenting, setPresenting } = useUi.getState()
   if (presenting) {
     takeOpener()
-    setPresenting({ flowId, index: 0, away: null })
+    setPresenting({ flowId, index: 0, away: null, origin: presenting.origin, generation: presenting.generation })
   }
 }
 
-/** Leaves the presentation, and the full screen if the page is filling it. The diagram on screen stays, with the way back above it. */
-export function stopPresenting(): void {
+/** A visit made by the camera must not become the next editor destination. */
+export async function stopPresenting(): Promise<void> {
+  const origin = useUi.getState().presenting?.origin
+  // The keyboard goes back only once the diagram the talk left is on screen again: its canvas is
+  // remounted for that diagram, so focusing the control now would reach a surface about to go.
+  const returnFocus = endPresentation()
+  try {
+    if (!origin) return
+    const { diagramId, trail, ...editor } = origin
+    // Go through the navigation queue even at home. A delayed step may still be opening a child.
+    await useDiagrams.getState().open(diagramId, { history: 'none', trail })
+    if (useDiagrams.getState().id === diagramId && !useUi.getState().presenting) useUi.setState(editor)
+  } finally {
+    // A talk that began while the landing was under way keeps the keyboard.
+    if (!useUi.getState().presenting) returnFocus?.()
+  }
+}
+
+/**
+ * Browser history supplies its own destination when it interrupts playback. The talk ends at
+ * once, but the focus restore is returned for the caller to run once the destination the
+ * browser chose is on screen: the control it would reach may be about to unmount.
+ */
+export function dismissPresentation(): (() => void) | null {
+  return endPresentation()
+}
+
+/**
+ * Ends the talk and returns how the keyboard goes back to the control it began from, or null when
+ * no talk was running or none was taken (a talk begun by a link on page load). That control usually
+ * stands on the bar or a panel, which the page takes away while the talk is on — and a control out
+ * of the page cannot take the focus — so the drawing stands in: the one surface a talk leaves in
+ * place, and the one the keys are handed to when a box on the canvas is put away. The caller runs
+ * the returned restore once the place the talk left is on screen again.
+ */
+function endPresentation(): (() => void) | null {
   const ui = useUi.getState()
-  if (!ui.presenting) return
+  if (!ui.presenting) return null
   ui.setPresenting(null)
   const opener = presentingOpener
   presentingOpener = null
-  // The keyboard goes back to the control the talk began from, as a sheet's Escape returns it to
-  // its opener. That control usually stands on the bar or a panel, which the page takes away while
-  // the talk is on — and a control out of the page cannot take the focus — so the drawing stands
-  // in: the one surface a talk leaves in place, and the one the keys are handed to when a box on
-  // the canvas is put away. Where no control was taken (a talk begun by a link on page load)
-  // nothing is moved.
-  if (opener !== null) {
+  if (typeof document !== 'undefined' && document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
+  if (opener === null) return null
+  return () => {
     if (opener.isConnected) opener.focus()
     else if (typeof document !== 'undefined') document.querySelector<HTMLElement>('.app__canvas')?.focus()
   }
-  if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
 }
 
 /** Moves the presentation to a step: the next one, the one before, the first or the last, or one named. Past the last step the whole diagram is shown. */
@@ -290,7 +343,7 @@ async function moveTo(asked: number): Promise<void> {
   if (presenting.away) {
     await useDiagrams.getState().back(presenting.away.homeId, { history: 'none' })
     // The presentation may have been stopped while the diagram was being read.
-    if (!useUi.getState().presenting) return
+    if (!sameTalk(presenting, useUi.getState().presenting)) return
     // The diagram the flow belongs to was removed from this browser meanwhile, so there is nowhere for the talk to go on.
     if (!homeShowing(presenting)) return stopPresenting()
   }
@@ -300,19 +353,20 @@ async function moveTo(asked: number): Promise<void> {
     for (const stop of place?.trail ?? []) {
       if (useDiagrams.getState().id === targetId) break
       const ok = await useDiagrams.getState().openFrom(stop.block, { history: 'none' })
+      if (!sameTalk(presenting, useUi.getState().presenting)) return
       if (!ok) break
     }
     if (useDiagrams.getState().id !== targetId) await useDiagrams.getState().open(targetId, { history: 'none' })
     const running = useUi.getState().presenting
-    if (!running) return
+    if (!running || !sameTalk(presenting, running)) return
     if (useDiagrams.getState().id === targetId) {
-      setPresenting({ flowId: running.flowId, index, away: { homeId, steps, flow: presenting.away?.flow ?? flow?.name ?? '', by: 'step' } })
+      setPresenting({ ...running, stayed: undefined, index, away: { homeId, steps, flow: presenting.away?.flow ?? flow?.name ?? '', by: 'step' } })
       return
     }
   }
 
   // A step that goes into another diagram goes in again by itself, once it is on screen.
-  setPresenting({ flowId: presenting.flowId, index, away: null })
+  setPresenting({ ...presenting, stayed: undefined, index, away: null })
 }
 
 export function stepPresentation(to: 'next' | 'back' | 'first' | 'last'): Promise<void> {
@@ -344,7 +398,7 @@ export async function enterDiagram(blockId: string, by: Away['by']): Promise<boo
   const opened = await useDiagrams.getState().openFrom(blockId, { history: 'none' })
   // Only a presentation that is still running is taken into the diagram.
   const running = useUi.getState().presenting
-  if (opened && running) useUi.getState().setPresenting({ ...running, away: { homeId, steps, flow: flow.name, by } })
+  if (opened && running !== null && sameTalk(presenting, running)) useUi.getState().setPresenting({ ...running, away: { homeId, steps, flow: flow.name, by } })
   return opened
 }
 
@@ -355,7 +409,7 @@ export async function leaveDiagram(): Promise<void> {
   await useDiagrams.getState().back(undefined, { history: 'none' })
   // The presentation may have been stopped while the diagram was being read.
   const running = useUi.getState().presenting
-  if (!running) return
+  if (!running || !sameTalk(presenting, running)) return
   // The way back led nowhere, the diagram having been removed from this browser meanwhile: the talk ends there, as the
   // message on screen says, rather than going on as if it were home.
   if (!homeShowing(running)) return stopPresenting()
@@ -428,7 +482,7 @@ async function returnByMarker(blockId: string): Promise<void> {
   await useDiagrams.getState().back(opens, { history: 'none' })
   // The presentation may have been stopped while the diagram was being read.
   const running = useUi.getState().presenting
-  if (!running?.away) return
+  if (!running?.away || !sameTalk(presenting, running)) return
   // It did not open, having been removed from this browser between the look and the way back: the talk ends there.
   if (useDiagrams.getState().id !== opens) return stopPresenting()
   if (at === trail.length - 1) cameBack(running)
@@ -441,7 +495,7 @@ async function returnByMarker(blockId: string): Promise<void> {
  */
 function cameBack(running: Presentation): void {
   const into = running.away?.steps[running.index]?.into === true
-  useUi.getState().setPresenting({ flowId: running.flowId, index: running.index, away: null, ...(into ? { stayed: running.index } : {}) })
+  useUi.getState().setPresenting({ ...running, away: null, ...(into ? { stayed: running.index } : {}) })
 }
 
 /**

@@ -75,8 +75,51 @@
   color: var(--accent-strong);
 }
 
+.topbar__brand > .system-switcher {
+  min-width: 0;
+}
+
+.topbar__brand > .system-switcher .system-switcher__menu {
+  min-width: min(280px, 78vw);
+}
+
+.topbar__brand > .system-switcher .system-switcher__trigger::after {
+  content: ' ▾';
+}
+
 .ovpage__switch {
-  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-4) var(--space-12);
+  align-items: center;
+  text-align: left;
+  min-width: 0;
+  max-width: 36%;
+  padding: var(--space-8) var(--space-12);
+  background: var(--panel-quiet);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  font-size: var(--text-s);
+  color: var(--ink-700);
+  cursor: pointer;
+}
+
+.ovpage__switch strong {
+  grid-column: 1;
+  color: var(--accent-strong);
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.ovpage__switch svg {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  color: var(--accent-strong);
+}
+
+.ovpage__switch:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
 }
 
 /* The tabs, and the panel under them. */
@@ -178,7 +221,14 @@
     padding: var(--space-16) var(--space-16) var(--space-48);
   }
 
+  .ovpage__switch {
+    width: 100%;
+    max-width: none;
+  }
+
   .ovpage__head {
+    flex-direction: column;
+    gap: var(--space-8);
     margin-bottom: var(--space-16);
   }
 }

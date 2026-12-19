@@ -3,7 +3,7 @@ import type { UiState } from './ui.ts'
 
 /* The tab of the side panel: which of its pages is open. */
 
-type Tab = 'review' | 'properties' | 'challenge' | 'flows'
+export type Tab = 'review' | 'properties' | 'challenge' | 'flows'
 
 export type TabsSlice = {
   tab: Tab

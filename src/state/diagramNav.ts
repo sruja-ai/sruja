@@ -1,14 +1,16 @@
+import { flowsOf, stepsOf } from '../model/flows.ts'
 import { viewToShow } from '../io/diagrams.ts'
 import { childOfBlock, stopsTo } from '../io/systems.ts'
 import { isRef } from '../model/standIn.ts'
 import { landingFor } from '../io/navLink.ts'
-import { entryOf, remember } from './navHistory.ts'
+import { entryOf, existingSelection, remember, restoreJourney, restoredTab, screenOf } from './navHistory.ts'
 import { useDiagram } from './store.ts'
-import { useDiagrams } from './diagrams.ts'
+import { currentSystemId, useDiagrams } from './diagrams.ts'
 import { useUi } from './ui.ts'
-import type { DiagramsContext, DiagramsState } from './diagrams.ts'
+import type { Model } from '../model/types.ts'
+import type { DiagramsContext, DiagramsState, HistoryLanding } from './diagrams.ts'
 
-type HistoryOptions = Parameters<DiagramsState['historyTo']>[3] & { stale?: () => boolean }
+type HistoryOptions = HistoryLanding & { stale?: () => boolean }
 
 /*
  * Opening diagrams: from the list, from a block, the way up along the tree, and the browser's own
@@ -80,6 +82,64 @@ function coordinate(key: string, run: (stale: () => boolean) => Promise<void>): 
   })
 }
 
+/**
+ * Reopens a journey: the flow in the Flows tab, on the step it was left at, or its first when none
+ * was named or the named one is gone. The panel is opened for a journey chosen on screen.
+ */
+export function previewJourney(diagramId: string, flowId: string, options: { stepId?: string } = {}): void {
+  const { id, trail } = useDiagrams.getState()
+  if (id !== diagramId) return
+  const model = useDiagram.getState().model
+  const flow = flowsOf(model).find((one) => one.id === flowId)
+  if (!flow) return
+  const steps = stepsOf(model, flow)
+  const kept = options.stepId !== undefined && steps.some((step) => step.id === options.stepId)
+  const stepId = kept ? (options.stepId ?? null) : (steps[0]?.id ?? null)
+  const ui = useUi.getState()
+  if (!ui.panelOpen) ui.togglePanel()
+  ui.setTab('flows')
+  ui.setFlow(flowId)
+  ui.setStep(stepId)
+  const settled = useUi.getState()
+  const pick = settled.selected.nodes.length === 1 ? settled.selected.nodes[0] : null
+  remember(
+    {
+      id,
+      trail,
+      systemId: currentSystemId() ?? undefined,
+      pick,
+      journey: flowId,
+      journeyStep: stepId,
+      ...screenOf(settled),
+    },
+    true,
+  )
+}
+
+/** Restores the tab, panel and selection a history entry was left with, falling back to the single picked block for older entries. */
+function restoreScreen(model: Model, pick: string | null | undefined, landing: HistoryOptions): void {
+  const ui = useUi.getState()
+  if (landing.selected !== undefined) {
+    const selected = existingSelection(landing.selected, model)
+    ui.select(selected)
+    ui.setTab(restoredTab(selected, landing.tab, Boolean(model.challenge)))
+  } else {
+    if (pick !== undefined) {
+      if (pick !== null && model.nodes.some((node) => node.id === pick)) ui.select({ nodes: [pick] })
+      else ui.select({})
+    }
+    if (landing.tab !== undefined) ui.setTab(landing.tab)
+  }
+  if (landing.panelOpen !== undefined) useUi.setState({ panelOpen: landing.panelOpen })
+  // The journey preview is part of the screen the entry kept: put it back, or clear the one
+  // there is when the entry kept none, so a later visit's step is never highlighted here.
+  if (landing.journey !== undefined) {
+    const restored = restoreJourney(ui, model, landing.journey, landing.journeyStep)
+    // An older entry kept the journey but not the tab; the journey was read in the Flows tab.
+    if (restored && landing.tab === undefined) ui.setTab('flows')
+  }
+}
+
 export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | 'openFrom' | 'back' | 'up' | 'historyTo' | 'historyStep' | 'historyPop'> {
   const toHistory = async (
     id: string,
@@ -102,14 +162,36 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
       // back with the pop, and this is what stands the survivor's own in its place.
       useDiagrams.setState({ trail })
       if (options?.viewport !== undefined) useDiagrams.setState({ viewport: options.viewport })
-      if (options?.history === 'replace') remember({ id: target.id, trail, pick: pick ?? null, systemId: target.systemId }, true)
+      if (options?.history === 'replace') {
+        useUi.getState().setOverview(Boolean(options.overview), options.overview)
+        restoreScreen(target.model, pick, options)
+        const settled = useUi.getState()
+        const recorded = settled.selected.nodes.length === 1 ? settled.selected.nodes[0] : null
+        remember(
+          {
+            id: target.id,
+            trail,
+            pick: recorded,
+            systemId: target.systemId,
+            overview: options.overview,
+            ...(typeof options.journey === 'string' ? { journey: options.journey, journeyStep: settled.stepId } : {}),
+            ...screenOf(settled),
+          },
+          true,
+        )
+      }
       return
     }
     await ctx.show(target.model, target, saved, {
       trail,
       pick: pick ?? null,
+      ...(options?.tab !== undefined ? { tab: options.tab } : {}),
+      ...(options?.selected !== undefined ? { selected: options.selected } : {}),
+      ...(options?.panelOpen !== undefined ? { panelOpen: options.panelOpen } : {}),
+      ...(options?.journey !== undefined ? { journey: options.journey, ...(options.journeyStep !== undefined ? { journeyStep: options.journeyStep } : {}) } : {}),
       ...(options?.viewport !== undefined ? { viewport: options.viewport } : {}),
       history: options?.history ?? 'none',
+      overview: options?.overview,
       ...(options?.stale !== undefined ? { stale: options.stale } : {}),
     })
   }
@@ -126,7 +208,16 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
       // have carried it under another. The way to it and the system it lives in are the tree's now,
       // so both are read from what is kept, and the stale entry is stood in place of — never pushed
       // again — with the address that names where the tree stands.
-      await toHistory(entry.id, stopsTo(entry.id, saved.diagrams), entry.pick, { history: 'replace', stale })
+      await toHistory(entry.id, stopsTo(entry.id, saved.diagrams), entry.pick, {
+        history: 'replace',
+        stale,
+        overview: entry.overview,
+        ...(entry.tab !== undefined ? { tab: entry.tab } : {}),
+        ...(entry.selected !== undefined ? { selected: entry.selected } : {}),
+        ...(entry.panelOpen !== undefined ? { panelOpen: entry.panelOpen } : {}),
+        journey: entry.journey ?? null,
+        ...(entry.journeyStep !== undefined ? { journeyStep: entry.journeyStep } : {}),
+      })
       return
     }
     // What the entry names has gone, perhaps with everything beneath it. The nearest survivor on
@@ -148,24 +239,62 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
 
   return {
     open: async (id, options) => {
-      await coordinate(`open:${id}`, async (stale) => {
-        await Promise.resolve()
-        if (stale()) return
-        // A diagram that is only adopted — its canvas never loaded — is put on screen without settling
-        // first: settling would write the empty canvas over what is kept. One that is on show already
-        // stays as it is. What says the canvas was never loaded is that no diagram has been put on it
-        // at all, not that it holds nothing: an emptied drawing is an emptied drawing.
-        const firstLoad = id === ctx.current().id && useDiagram.getState().putOnScreen !== true
-        const saved = firstLoad ? ctx.read() : ctx.settled()
-        const target = saved.diagrams.find((diagram) => diagram.id === id)
-        if (!target) return
-        if (target.id === ctx.current().id && !firstLoad) return
-        await ctx.show(target.model, target, saved, {
-          ...(options?.pick !== undefined && options.pick !== null ? { pick: options.pick } : {}),
-          ...(options?.history !== undefined ? { history: options.history } : {}),
-          stale,
-        })
-      })
+      // The whole ask is the key: only an identical ask is dropped as a duplicate, so a newer
+      // ask with another pick, screen or trail queues behind and lands last instead of being
+      // mistaken for the one already opening.
+      const trailKey = options?.trail?.map((stop) => stop.diagram).join(',') ?? ''
+      const selectedKey = options?.selected === undefined ? '' : `${options.selected.nodes.join(',')}|${options.selected.edges.join(',')}`
+      await coordinate(
+        `open:${id}:${options?.pick ?? ''}:${options?.history ?? 'push'}:${trailKey}:${options?.tab ?? ''}:${selectedKey}:${options?.panelOpen ?? ''}:${options?.journey ?? ''}:${options?.journeyStep ?? ''}`,
+        async (stale) => {
+          await Promise.resolve()
+          if (stale()) return
+          // A diagram that is only adopted — its canvas never loaded — is put on screen without settling
+          // first: settling would write the empty canvas over what is kept. One that is on show already
+          // stays as it is. What says the canvas was never loaded is that no diagram has been put on it
+          // at all, not that it holds nothing: an emptied drawing is an emptied drawing.
+          const firstLoad = id === ctx.current().id && useDiagram.getState().putOnScreen !== true
+          if (id === ctx.current().id && !firstLoad) {
+            const trail = options?.trail ?? ctx.current().trail
+            if (options?.trail !== undefined) useDiagrams.setState({ trail })
+            const ui = useUi.getState()
+            if (options?.selected !== undefined || options?.tab !== undefined || options?.panelOpen !== undefined || options?.journey !== undefined) {
+              restoreScreen(useDiagram.getState().model, options.pick, {
+                ...(options.tab !== undefined ? { tab: options.tab } : {}),
+                ...(options.selected !== undefined ? { selected: options.selected } : {}),
+                ...(options.panelOpen !== undefined ? { panelOpen: options.panelOpen } : {}),
+                ...(options.journey !== undefined ? { journey: options.journey, ...(options.journeyStep !== undefined ? { journeyStep: options.journeyStep } : {}) } : {}),
+              })
+            } else if (options?.pick && useDiagram.getState().model.nodes.some((node) => node.id === options.pick)) {
+              ui.select({ nodes: [options.pick] })
+            }
+            if (ui.overview && options?.history !== 'none') {
+              // The entry names the block left selected when the caller named none, so Back lands on it.
+              ui.setOverview(false)
+              const now = useUi.getState()
+              const recorded = now.selected.nodes.length === 1 ? now.selected.nodes[0] : null
+              remember(
+                { id, trail, pick: recorded, systemId: currentSystemId() ?? undefined, ...screenOf(now) },
+                options?.history === 'replace',
+              )
+            }
+            return
+          }
+          const saved = firstLoad ? ctx.read() : ctx.settled()
+          const target = saved.diagrams.find((diagram) => diagram.id === id)
+          if (!target) return
+          await ctx.show(target.model, target, saved, {
+            ...(options?.trail !== undefined ? { trail: options.trail } : {}),
+            ...(options?.pick !== undefined && options.pick !== null ? { pick: options.pick } : {}),
+            ...(options?.tab !== undefined ? { tab: options.tab } : {}),
+            ...(options?.selected !== undefined ? { selected: options.selected } : {}),
+            ...(options?.panelOpen !== undefined ? { panelOpen: options.panelOpen } : {}),
+            ...(options?.journey !== undefined ? { journey: options.journey, ...(options.journeyStep !== undefined ? { journeyStep: options.journeyStep } : {}) } : {}),
+            ...(options?.history !== undefined ? { history: options.history } : {}),
+            stale,
+          })
+        },
+      )
     },
 
     openFrom: async (blockId, options) => {

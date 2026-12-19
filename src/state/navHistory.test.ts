@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { entryOf, remember } from './navHistory.ts'
+import { describe, expect, it, vi } from 'vitest'
+import { entryOf, remember, restoreJourney } from './navHistory.ts'
 import { beneathOf, pictureOf } from './peek.ts'
 import type { StoredDiagram } from '../io/storage.ts'
 import { model, node, stored } from '../testing/fixtures.ts'
@@ -20,10 +20,64 @@ describe('the browser history of diagrams', () => {
     expect(entryOf({ id: 'd1', trail: [], pick: null, systemId: null })).toEqual({ id: 'd1', trail: [], pick: null })
   })
 
+  it('reads the tab and exact selection an entry kept, including an empty selection', () => {
+    expect(
+      entryOf({ id: 'd1', trail: [], pick: 'a', tab: 'properties', selected: { nodes: ['a'], edges: ['e1'] } }),
+    ).toEqual({ id: 'd1', trail: [], pick: 'a', tab: 'properties', selected: { nodes: ['a'], edges: ['e1'] } })
+    expect(entryOf({ id: 'd1', trail: [], pick: null, tab: 'review', selected: { nodes: [], edges: [] } })).toMatchObject({
+      tab: 'review',
+      selected: { nodes: [], edges: [] },
+    })
+    expect(entryOf({ id: 'd1', trail: [], pick: null, tab: 'unknown', selected: { nodes: 'a' } })).toEqual({ id: 'd1', trail: [], pick: null })
+    expect(entryOf({ id: 'd1', trail: [], pick: null, panelOpen: false })).toEqual({ id: 'd1', trail: [], pick: null, panelOpen: false })
+    expect(entryOf({ id: 'd1', trail: [], pick: null, panelOpen: 'yes' })).toEqual({ id: 'd1', trail: [], pick: null })
+  })
+
   it('writes a move the person made, with its system', () => {
     // Not in a browser here, so the write itself is refused and only the reading is kept honest.
     remember({ id: 'd1', trail: [], pick: null, systemId: 's1' })
     expect(entryOf({ id: 'd1', trail: [], pick: null, systemId: 's1' })).toMatchObject({ systemId: 's1' })
+  })
+})
+
+describe('putting a journey preview back', () => {
+  const withFlow = () => ({ ...model([node('api', 'service')]), flows: [{ id: 'flow', name: 'Nightly load', steps: [{ id: 's1', type: 'process' as const, caption: 'One.' }, { id: 's2', type: 'process' as const, caption: 'Two.' }] }] })
+  const ui = (recording = false) => ({ recording, setFlow: vi.fn(), setStep: vi.fn() })
+
+  it('clears the preview an entry kept none of', () => {
+    const state = ui()
+    expect(restoreJourney(state, withFlow(), null, undefined)).toBe(false)
+    expect(state.setFlow).toHaveBeenCalledWith(null)
+    expect(state.setStep).toHaveBeenCalledWith(null)
+  })
+
+  it('highlights no step when the entry kept a journey with none picked', () => {
+    const state = ui()
+    expect(restoreJourney(state, withFlow(), 'flow', null)).toBe(true)
+    expect(state.setFlow).toHaveBeenCalledWith('flow')
+    expect(state.setStep).toHaveBeenCalledWith(null)
+  })
+
+  it('shows the first step for an older entry, or one whose step is gone', () => {
+    const older = ui()
+    restoreJourney(older, withFlow(), 'flow', undefined)
+    expect(older.setStep).toHaveBeenCalledWith('s1')
+    const gone = ui()
+    restoreJourney(gone, withFlow(), 'flow', 'nope')
+    expect(gone.setStep).toHaveBeenCalledWith('s1')
+  })
+
+  it('puts back the step it kept', () => {
+    const state = ui()
+    expect(restoreJourney(state, withFlow(), 'flow', 's2')).toBe(true)
+    expect(state.setStep).toHaveBeenCalledWith('s2')
+  })
+
+  it('leaves a running recording’s flow and step alone', () => {
+    const state = ui(true)
+    expect(restoreJourney(state, withFlow(), null, undefined)).toBe(false)
+    expect(state.setFlow).not.toHaveBeenCalled()
+    expect(state.setStep).not.toHaveBeenCalled()
   })
 })
 

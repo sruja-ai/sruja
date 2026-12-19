@@ -7,7 +7,12 @@ import type { Saved } from './storage.ts'
  * stands, and the last system here with a word of explanation where nothing asked for is kept.
  */
 
-/** What a page's search names of the way here: either part alone, or both. */
+export type OverviewTab = 'home' | 'journeys' | 'diagrams' | 'ownership' | 'review'
+
+export function overviewTabOf(value: unknown): OverviewTab | undefined {
+  return value === 'home' || value === 'journeys' || value === 'diagrams' || value === 'ownership' || value === 'review' ? value : undefined
+}
+
 export type LocalRoute = { systemId: string | null; diagramId: string | null }
 
 /** Whether the search names a system or a diagram, and which. Nothing when it names neither. */
@@ -62,15 +67,17 @@ export function landingFor(route: LocalRoute, saved: Saved): { systemId: string;
 }
 
 /** The search with the system and the diagram set, and everything else left as it was. */
-export function searchFor(search: string, systemId: string, diagramId: string): string {
+export function searchFor(search: string, systemId: string, diagramId: string, overview?: OverviewTab): string {
   const asked = new URLSearchParams(search)
   asked.set('system', systemId)
   asked.set('diagram', diagramId)
+  if (overview) asked.set('overview', overview)
+  else asked.delete('overview')
   const kept = asked.toString()
   return kept ? `?${kept}` : ''
 }
 
 /** The whole address a landing stands at: the same path, the search that names where it is, and the hash as it was. */
-export function addressFor(pathname: string, search: string, hash: string, systemId: string, diagramId: string): string {
-  return `${pathname}${searchFor(search, systemId, diagramId)}${hash}`
+export function addressFor(pathname: string, search: string, hash: string, systemId: string, diagramId: string, overview?: OverviewTab): string {
+  return `${pathname}${searchFor(search, systemId, diagramId, overview)}${hash}`
 }

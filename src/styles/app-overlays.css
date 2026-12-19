@@ -241,6 +241,7 @@
 
   /* On a phone while only looking, the bar shares one row with its actions: keep the diagram button
      unobstructed and leave the trail off that narrow strip. */
+  .topbar--viewing .topbar__level,
   .topbar--viewing .topbar__trail {
     display: none;
   }

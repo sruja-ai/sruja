@@ -565,6 +565,9 @@ if (PERF) {
     await mapped.locator('#palette-tab-map').click()
     await mapped.locator('.palette .system-switcher__trigger').click()
     await mapped.locator(`.system-switcher__menu [role="menuitemradio"][data-id="${CHAT_SYSTEM_ID}"]`).click()
+    await mapped.locator('.ovpage__name').waitFor()
+    assert.equal(await mapped.locator('.ovpage__name').innerText(), CHAT_ROOT_NAME)
+    await mapped.getByRole('button', { name: /Resume diagram.*Chat/ }).click()
     await mapped.locator(`[role="treeitem"][data-id="${CHAT_ROOT_ID}"]`).waitFor()
     assert.equal(await tree.getAttribute('aria-label'), CHAT_ROOT_NAME, 'the tree did not take the name of the system the switcher opened')
     assert.deepStrictEqual(
