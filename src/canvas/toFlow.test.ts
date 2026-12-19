@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Finding, Severity } from '../rules/types.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { routesOf } from './routing.ts'
-import { toFlowEdges, toFlowNodes } from './toFlow.ts'
+import { selectionAnnouncement, toFlowEdges, toFlowNodes } from './toFlow.ts'
 
 const diagram = model([node('svc', 'service'), node('db', 'database', { replicas: 1 })], [edge('svc', 'db', { call: 'async' })])
 diagram.layout.db = { x: 320, y: 140, w: 160, h: 80 }
@@ -19,8 +19,8 @@ const question = (targetId: string, severity: Severity): Finding => ({
 describe('toFlowNodes', () => {
   it('puts each block where its layout says, at its size', () => {
     expect(toFlowNodes(diagram, new Set())).toEqual([
-      { id: 'svc', type: 'block', position: { x: 0, y: 0 }, width: 200, height: 64, measured: { width: 200, height: 64 }, style: { width: 200, height: 64 }, selected: false, draggable: undefined, ariaLabel: 'svc, Service, block', data: { questions: null } },
-      { id: 'db', type: 'block', position: { x: 320, y: 140 }, width: 160, height: 80, measured: { width: 160, height: 80 }, style: { width: 160, height: 80 }, selected: false, draggable: undefined, ariaLabel: 'db, Database, block', data: { questions: null } },
+      { id: 'svc', type: 'block', position: { x: 0, y: 0 }, width: 200, height: 64, measured: { width: 200, height: 64 }, style: { width: 200, height: 64 }, selected: false, draggable: undefined, ariaLabel: 'svc, Service, block, not selected', data: { questions: null } },
+      { id: 'db', type: 'block', position: { x: 320, y: 140 }, width: 160, height: 80, measured: { width: 160, height: 80 }, style: { width: 160, height: 80 }, selected: false, draggable: undefined, ariaLabel: 'db, Database, block, not selected', data: { questions: null } },
     ])
   })
 
@@ -93,7 +93,7 @@ describe('toFlowNodes', () => {
 
     expect(toFlowNodes(diagram, new Set(), findings).map((n) => n.data.questions)).toEqual([null, { count: 3, severity: 'high' }])
     // What the canvas says of a block includes it, so it is had without seeing the badge.
-    expect(toFlowNodes(diagram, new Set(), findings).map((n) => n.ariaLabel)).toEqual(['svc, Service, block', 'db, Database, block, 3 open questions'])
+    expect(toFlowNodes(diagram, new Set(), findings).map((n) => n.ariaLabel)).toEqual(['svc, Service, block, not selected', 'db, Database, block, 3 open questions, not selected'])
   })
 
   it('gives a block with no saved position the default size at the origin', () => {
@@ -133,7 +133,7 @@ describe('toFlowEdges', () => {
         target: 'db',
         selected: true,
         markerEnd: { ...arrow, color: 'var(--accent)' },
-        ariaLabel: 'Connection: svc sends messages to db',
+        ariaLabel: 'Connection: svc sends messages to db, selected',
         data: { call: 'async', ...plain, questions: null },
       },
     ])
@@ -146,9 +146,9 @@ describe('toFlowEdges', () => {
 
     expect(toFlowEdges(diagram, new Set(), {}, undefined, findings)[0]?.data?.questions).toEqual({ count: 2, severity: 'high' })
     // What the canvas says of a connection includes it, so it is had without seeing the badge.
-    expect(toFlowEdges(diagram, new Set(), {}, undefined, findings)[0]?.ariaLabel).toBe('Connection: svc sends messages to db, 2 open questions')
+    expect(toFlowEdges(diagram, new Set(), {}, undefined, findings)[0]?.ariaLabel).toBe('Connection: svc sends messages to db, 2 open questions, not selected')
     // One question reads as one.
-    expect(toFlowEdges(diagram, new Set(), {}, undefined, [question('svc->db', 'warn')])[0]?.ariaLabel).toBe('Connection: svc sends messages to db, 1 open question')
+    expect(toFlowEdges(diagram, new Set(), {}, undefined, [question('svc->db', 'warn')])[0]?.ariaLabel).toBe('Connection: svc sends messages to db, 1 open question, not selected')
   })
 
   it('gives the badge of those questions a place on the line, where the lines were worked out for them', () => {
@@ -172,7 +172,7 @@ describe('toFlowEdges', () => {
     const reading = model([node('a', 'service'), node('b', 'database')], [edge('a', 'b', { interaction: 'reads', protocol: 'sql' })])
 
     expect(toFlowEdges(reading, new Set())[0]?.data).toMatchObject({ call: 'sync', label: 'SQL · reads', derived: true })
-    expect(toFlowEdges(reading, new Set())[0]?.ariaLabel).toBe('Connection: a reads from b over SQL')
+    expect(toFlowEdges(reading, new Set())[0]?.ariaLabel).toBe('Connection: a reads from b over SQL, not selected')
     // One that sends does not wait, so it is drawn dashed.
     const sending = model([node('a', 'service'), node('b', 'queue')], [edge('a', 'b', { interaction: 'sends' })])
     expect(toFlowEdges(sending, new Set())[0]?.data).toMatchObject({ call: 'async', label: 'sends', derived: true })
@@ -219,8 +219,19 @@ describe('a note on the canvas', () => {
     const long = 'A decision to take before the review: who owns the replays when a stream stops, and who pays for them.'
     const said = (name: string) => toFlowNodes(model([{ ...node('n', 'note'), name }]), new Set())[0]?.ariaLabel
 
-    expect(said(`${long}\nAsk on Tuesday.`)).toBe(`${long.slice(0, 80).trimEnd()}…, note`)
-    expect(said('Who owns this?')).toBe('Who owns this?, note')
-    expect(said('')).toBe('empty, note')
+    expect(said(`${long}\nAsk on Tuesday.`)).toBe(`${long.slice(0, 80).trimEnd()}…, note, not selected`)
+    expect(said('Who owns this?')).toBe('Who owns this?, note, not selected')
+    expect(said('')).toBe('empty, note, not selected')
+  })
+})
+
+describe('selection announcements', () => {
+  it('announces a single target by name and a larger selection by count', () => {
+    const blocks = toFlowNodes(diagram, new Set(['db']))
+    const connections = toFlowEdges(diagram, new Set(['svc->db']))
+    expect(selectionAnnouncement(blocks, [])).toBe('db, Database, block, selected')
+    expect(selectionAnnouncement([], connections)).toBe('Connection: svc sends messages to db, selected')
+    expect(selectionAnnouncement(blocks, connections)).toBe('2 items selected')
+    expect(selectionAnnouncement(toFlowNodes(diagram, new Set()), [])).toBe('Nothing selected')
   })
 })

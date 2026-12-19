@@ -1,6 +1,6 @@
 import { Background, BackgroundVariant, Controls, MiniMap, ReactFlow, useNodesInitialized, useReactFlow } from '@xyflow/react'
 import type { Viewport } from '@xyflow/react'
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import '@xyflow/react/style.css'
 import './nodes.css'
 import './tools.css'
@@ -41,6 +41,7 @@ import { usePresentationCamera } from './usePresentationCamera.ts'
 import { useSelectionPrune } from './useSelectionPrune.ts'
 import { LinkWords } from './edges/linkWords.ts'
 import { LINK_WORDS } from './routing.ts'
+import { selectionAnnouncement } from './toFlow.ts'
 import type { DiagramFlowNode, LinkFlowEdge } from './toFlow.ts'
 
 /** The view goes on showing the whole diagram as the canvas changes size, from a fit of it: here from the canvas's own Fit View button. */
@@ -88,6 +89,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
   const surface = useRef<HTMLDivElement>(null)
 
   const { nodes, edges, words, cutAround, blockColours } = useDrawnDiagram()
+  const announcement = useMemo(() => selectionAnnouncement(nodes, edges), [nodes, edges])
   useSelectionPrune(model)
   usePresentationCamera(flow)
   const { onNodesChange, onEdgesChange } = useCanvasChangeHandlers()
@@ -189,6 +191,9 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
+      <div className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
+        {announcement}
+      </div>
       <LinkWords.Provider value={words.length > 0 ? LINK_WORDS : null}>
         <ReactFlow<DiagramFlowNode, LinkFlowEdge>
           nodes={nodes}

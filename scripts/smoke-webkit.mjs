@@ -27,6 +27,7 @@ import { chromium, firefox, webkit } from 'playwright'
 import { checkConnections } from './smoke-connections.mjs'
 import { checkOutline } from './smoke-outline.mjs'
 import { checkKeyboardReview } from './smoke-keyboard-review.mjs'
+import { checkCanvasFocus } from './smoke-canvas-focus.mjs'
 import { checkEmptyCanvas } from './smoke-empty-canvas.mjs'
 import {
   CHILD_FIRST_ID,
@@ -370,6 +371,7 @@ if (PERF) {
       await checkOutline(browser, url)
     }
     await checkKeyboardReview(browser, url)
+    await checkCanvasFocus(browser, url)
     await checkEmptyCanvas(browser, url)
 
     // A phone: 375 wide, touched. The example is opened by a link where the app has links to examples, as a first visit does.

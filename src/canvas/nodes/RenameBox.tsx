@@ -1,3 +1,4 @@
+import { finishEditing } from '../focusedItem.ts'
 import { useRef, useState } from 'react'
 import { useDiagram } from '../../state/store.ts'
 import { useUi } from '../../state/ui.ts'
@@ -41,10 +42,10 @@ export function RenameBox({ id, name, label }: RenameBoxProps) {
       onBlur={close}
       onKeyDown={(event) => {
         event.stopPropagation()
-        if (event.key === 'Enter') event.currentTarget.blur()
+        if (event.key === 'Enter') finishEditing(event.currentTarget)
         if (event.key === 'Escape') {
           discarded.current = true
-          event.currentTarget.blur()
+          finishEditing(event.currentTarget)
         }
       }}
     />

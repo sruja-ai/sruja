@@ -36,6 +36,7 @@ function Menu({ at }: { at: MenuAt }) {
   const model = useDiagram((state) => state.model)
   const selected = useUi((state) => state.selected)
   const root = useRef<HTMLDivElement>(null)
+  const opener = useRef<Element | null>(null)
   const [spot, setSpot] = useState({ left: at.x, top: at.y })
 
   const blocks = model.nodes.filter((node) => selected.nodes.includes(node.id))
@@ -64,6 +65,7 @@ function Menu({ at }: { at: MenuAt }) {
       left: Math.max(8, Math.min(at.x, window.innerWidth - box.width - 8)),
       top: Math.max(8, Math.min(at.y, window.innerHeight - box.height - 8)),
     })
+    opener.current ??= document.activeElement
     root.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
   }, [at.x, at.y])
 
@@ -85,6 +87,12 @@ function Menu({ at }: { at: MenuAt }) {
       event.preventDefault()
       event.stopPropagation()
       useUi.getState().setContextMenu(null)
+      const target = opener.current
+      if (target?.isConnected && (target instanceof HTMLElement || target instanceof SVGElement) && target !== document.body) {
+        target.focus({ preventScroll: true })
+      } else {
+        document.querySelector<HTMLElement>('main.app__canvas')?.focus({ preventScroll: true })
+      }
       return
     }
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return

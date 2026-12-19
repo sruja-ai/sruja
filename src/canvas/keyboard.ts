@@ -12,6 +12,7 @@ import { useDiagram } from '../state/store.ts'
 import { cutFromDiagram, forgetCut, markCut } from '../state/copied.ts'
 import { useUi } from '../state/ui.ts'
 import { focusMapFilter } from '../panels/mapFilter.ts'
+import { deferToFocusedItem, keepItemFocus } from './focusedItem.ts'
 import { connectClick } from './connectTool.ts'
 import { openContextMenuAtSelection } from './openMenu.ts'
 import { requestRemoval } from './remove.ts'
@@ -109,7 +110,10 @@ function chooseJoinable(direction: { dx: number; dy: number }): void {
   // Forward for right and down, back for left and up; from nothing, the first when going forward and the last when going back.
   const step = direction.dx + direction.dy >= 0 ? 1 : -1
   const next = at < 0 ? (step === 1 ? 0 : joinables.length - 1) : (at + step + joinables.length) % joinables.length
-  useUi.getState().select({ nodes: [joinables[next]!.id] }, { keepTab: true })
+  const id = joinables[next]!.id
+  useUi.getState().select({ nodes: [id] }, { keepTab: true })
+  // Enter targets the focused item, so the connection tool's arrow navigation moves focus too.
+  document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true })
 }
 
 /**
@@ -193,11 +197,12 @@ export function useShortcuts(): void {
       if (ui.contextMenu || ui.exporting || ui.removing || ui.deleting || ui.detail) return
       // While the diagram is only looked at, no key changes it. The keys that move the view and open a sheet go on.
       if (ui.viewOnly && editsTheDiagram(event)) return
+      if (deferToFocusedItem(event, ui)) return
       // What the key does from here is the table's to say: the first handler whose key it is takes it, the way the first
       // matching branch of the chain this table came from did, and a key none of them takes is left to the browser.
       for (const handler of KEY_HANDLERS) {
         if (!handler.matches(event, ui)) continue
-        handler.run(event, ui, flow)
+        handler.run(event, useUi.getState(), flow)
         return
       }
     }
@@ -505,6 +510,7 @@ const KEY_HANDLERS: KeyHandler[] = [
         const [only] = nodes
         if (only === undefined || nodes.length !== 1 || edges.length !== 0 || event.repeat || isControl(event.target)) return
         event.preventDefault()
+        event.stopPropagation()
         connectClick(only)
       }
     },
@@ -520,6 +526,7 @@ const KEY_HANDLERS: KeyHandler[] = [
         const [only] = nodes
         if (only === undefined || nodes.length !== 1 || edges.length !== 0 || event.repeat || isControl(event.target)) return
         event.preventDefault()
+        event.stopPropagation()
         // F2 always names. Enter goes in when the block has an inside, and names one that has none,
         // so a child is made only through Zoom in (the change, open decisions).
         if (key === 'F2' || childOfBlock(useDiagrams.getState().id, only, diagramsKept()) === undefined) ui.setRenaming(only)
@@ -553,6 +560,7 @@ const KEY_HANDLERS: KeyHandler[] = [
         // In the connect tool the arrows carry the choice, and move no block: the link is being picked, not placed.
         if (ui.tool === 'connect') {
           event.preventDefault()
+          event.stopPropagation()
           chooseJoinable(direction)
           return
         }
@@ -571,6 +579,7 @@ const KEY_HANDLERS: KeyHandler[] = [
         // A sheet or menu that is open closes first. Only when none is does Escape clear the selection.
         if (ui.morePage !== null || document.querySelector('.popover, [role="dialog"]')) return
         event.preventDefault()
+        keepItemFocus(event)
         ui.select({})
         ui.setLinkFrom(null)
         ui.setLayerFocus(null)
