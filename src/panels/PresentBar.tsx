@@ -87,7 +87,7 @@ export function PresentBar() {
             )}
           </label>
         )}
-        <span className="present__keys">Click or Space: next · ← back · Esc to leave</span>
+        <span className="present__keys">Space: next · ← back · {presenting?.origin?.tab === 'flows' ? 'Esc to return to Flows' : 'Esc to return'}</span>
         <span className="present__tools">
           <IconButton
             label={follow ? 'The view follows each step. Click to keep it still.' : 'The view stays still. Click to have it follow each step.'}

@@ -39,7 +39,7 @@ import { Toasts } from './panels/Toasts.tsx'
 import { Toolbar } from './panels/Toolbar.tsx'
 import { useDiagrams } from './state/diagrams.ts'
 import { noRoomForPanels, useNoRoomForPanels } from './state/layout.ts'
-import { presentFromLink } from './state/playback.ts'
+import { dismissPresentation, presentFromLink } from './state/playback.ts'
 import { useSaving } from './state/saving.ts'
 import { observeOpenDiagram } from './state/reviewStats.ts'
 // On a line of its own, from the same sheet as the line it belongs beside: a branch that adds under that line, as one does
@@ -105,7 +105,10 @@ export function App() {
   useEffect(observeOpenDiagram, [])
   // The browser's Back and Forward walk the diagrams the person has been in (spec 19, N.2b).
   useEffect(() => {
-    const onPop = (event: PopStateEvent) => void useDiagrams.getState().historyPop(event.state)
+    const onPop = (event: PopStateEvent) => {
+      dismissPresentation()
+      void useDiagrams.getState().historyPop(event.state)
+    }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
@@ -169,7 +172,7 @@ export function App() {
             the wordmark leaves the bar in a narrow window and the bar is put away while a talk is on. */}
         <h1 className="visually-hidden">Sruja</h1>
         {!presenting && <Toolbar />}
-        {overview ? (
+        {overview && !presenting ? (
           // The whole page below the bar becomes the system overview: the drawing waits, exactly as
           // it was, until the reader asks for it back. The page loads on this first ask.
           <Suspense fallback={<div className="app--loading">Opening the overview…</div>}>

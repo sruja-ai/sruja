@@ -1,14 +1,15 @@
+import { flowsOf, stepsOf } from '../model/flows.ts'
 import { viewToShow } from '../io/diagrams.ts'
 import { childOfBlock, stopsTo } from '../io/systems.ts'
 import { isRef } from '../model/standIn.ts'
-import { landingFor } from '../io/navLink.ts'
+import { landingFor, type OverviewTab } from '../io/navLink.ts'
 import { entryOf, remember } from './navHistory.ts'
 import { useDiagram } from './store.ts'
-import { useDiagrams } from './diagrams.ts'
+import { currentSystemId, useDiagrams } from './diagrams.ts'
 import { useUi } from './ui.ts'
 import type { DiagramsContext, DiagramsState } from './diagrams.ts'
 
-type HistoryOptions = Parameters<DiagramsState['historyTo']>[3] & { stale?: () => boolean }
+type HistoryOptions = Parameters<DiagramsState['historyTo']>[3] & { stale?: () => boolean; overview?: OverviewTab }
 
 /*
  * Opening diagrams: from the list, from a block, the way up along the tree, and the browser's own
@@ -80,6 +81,21 @@ function coordinate(key: string, run: (stale: () => boolean) => Promise<void>): 
   })
 }
 
+/** A journey is a destination within a diagram. Forward should reopen the same scenario. */
+export function previewJourney(diagramId: string, flowId: string): void {
+  const { id, trail } = useDiagrams.getState()
+  if (id !== diagramId) return
+  const model = useDiagram.getState().model
+  const flow = flowsOf(model).find((one) => one.id === flowId)
+  if (!flow) return
+  const ui = useUi.getState()
+  if (!ui.panelOpen) ui.togglePanel()
+  ui.setTab('flows')
+  ui.setFlow(flowId)
+  ui.setStep(stepsOf(model, flow)[0]?.id ?? null)
+  remember({ id, trail, systemId: currentSystemId() ?? undefined, journey: flowId }, true)
+}
+
 export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | 'openFrom' | 'back' | 'up' | 'historyTo' | 'historyStep' | 'historyPop'> {
   const toHistory = async (
     id: string,
@@ -102,7 +118,11 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
       // back with the pop, and this is what stands the survivor's own in its place.
       useDiagrams.setState({ trail })
       if (options?.viewport !== undefined) useDiagrams.setState({ viewport: options.viewport })
-      if (options?.history === 'replace') remember({ id: target.id, trail, pick: pick ?? null, systemId: target.systemId }, true)
+      if (options?.history === 'replace') {
+        useUi.getState().setOverview(Boolean(options.overview), options.overview)
+        if (pick && target.model.nodes.some((node) => node.id === pick)) useUi.getState().select({ nodes: [pick] })
+        remember({ id: target.id, trail, pick: pick ?? null, systemId: target.systemId, overview: options.overview }, true)
+      }
       return
     }
     await ctx.show(target.model, target, saved, {
@@ -110,6 +130,7 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
       pick: pick ?? null,
       ...(options?.viewport !== undefined ? { viewport: options.viewport } : {}),
       history: options?.history ?? 'none',
+      overview: options?.overview,
       ...(options?.stale !== undefined ? { stale: options.stale } : {}),
     })
   }
@@ -126,7 +147,8 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
       // have carried it under another. The way to it and the system it lives in are the tree's now,
       // so both are read from what is kept, and the stale entry is stood in place of — never pushed
       // again — with the address that names where the tree stands.
-      await toHistory(entry.id, stopsTo(entry.id, saved.diagrams), entry.pick, { history: 'replace', stale })
+      await toHistory(entry.id, stopsTo(entry.id, saved.diagrams), entry.pick, { history: 'replace', stale, overview: entry.overview })
+      if (!stale() && entry.journey && !entry.overview) previewJourney(entry.id, entry.journey)
       return
     }
     // What the entry names has gone, perhaps with everything beneath it. The nearest survivor on
@@ -148,7 +170,7 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
 
   return {
     open: async (id, options) => {
-      await coordinate(`open:${id}`, async (stale) => {
+      await coordinate(`open:${id}:${options?.pick ?? ''}:${options?.history ?? 'push'}`, async (stale) => {
         await Promise.resolve()
         if (stale()) return
         // A diagram that is only adopted — its canvas never loaded — is put on screen without settling
@@ -156,10 +178,19 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
         // stays as it is. What says the canvas was never loaded is that no diagram has been put on it
         // at all, not that it holds nothing: an emptied drawing is an emptied drawing.
         const firstLoad = id === ctx.current().id && useDiagram.getState().putOnScreen !== true
+        if (id === ctx.current().id && !firstLoad) {
+          const ui = useUi.getState()
+          const pick = options?.pick
+          if (pick && useDiagram.getState().model.nodes.some((node) => node.id === pick)) ui.select({ nodes: [pick] })
+          if (ui.overview && options?.history !== 'none') {
+            ui.setOverview(false)
+            remember({ id, trail: ctx.current().trail, pick, systemId: currentSystemId() ?? undefined }, options?.history === 'replace')
+          }
+          return
+        }
         const saved = firstLoad ? ctx.read() : ctx.settled()
         const target = saved.diagrams.find((diagram) => diagram.id === id)
         if (!target) return
-        if (target.id === ctx.current().id && !firstLoad) return
         await ctx.show(target.model, target, saved, {
           ...(options?.pick !== undefined && options.pick !== null ? { pick: options.pick } : {}),
           ...(options?.history !== undefined ? { history: options.history } : {}),

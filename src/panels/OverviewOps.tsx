@@ -169,7 +169,6 @@ function Questions({ rows, total, members }: { rows: readonly QuestionRow[]; tot
 
 /** Lands on the diagram, picks the very block or connection, and opens the review at its question. */
 async function jumpTo(diagramId: string, targetId: string, key: string, members: readonly StoredDiagram[]): Promise<void> {
-  useUi.getState().setOverview(false)
   await useDiagrams.getState().open(diagramId)
   if (useDiagrams.getState().id !== diagramId) return
   const model = members.find((one) => one.id === diagramId)?.model

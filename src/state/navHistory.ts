@@ -1,4 +1,4 @@
-import { addressFor } from '../io/navLink.ts'
+import { addressFor, overviewTabOf, type OverviewTab } from '../io/navLink.ts'
 import type { Stop } from '../io/storage.ts'
 
 /*
@@ -21,6 +21,8 @@ export type NavEntry = {
   pick?: string | null
   /** The system the diagram belongs to, so the address can name where it lives. */
   systemId?: string
+  overview?: OverviewTab
+  journey?: string
 }
 
 /**
@@ -30,13 +32,13 @@ export type NavEntry = {
  */
 export function remember(entry: NavEntry, replace = false): void {
   try {
-    const state = { id: entry.id, trail: entry.trail, pick: entry.pick ?? null, systemId: entry.systemId ?? null }
+    const state = { ...entry, pick: entry.pick ?? null, systemId: entry.systemId ?? null }
     // The address names where the person is, so a reload comes back to it. A landing with no system
     // to name (a save from between the changes) leaves the address as it stands.
     const at =
       entry.systemId === undefined || entry.systemId === ''
         ? undefined
-        : addressFor(location.pathname, location.search, location.hash, entry.systemId, entry.id)
+        : addressFor(location.pathname, location.search, location.hash, entry.systemId, entry.id, entry.overview)
     if (at === undefined) {
       if (replace) history.replaceState(state, '')
       else history.pushState(state, '')
@@ -52,7 +54,15 @@ export function entryOf(state: unknown): NavEntry | null {
   if (typeof state !== 'object' || state === null) return null
   const entry = state as Partial<NavEntry>
   if (typeof entry.id !== 'string' || entry.id === '' || !Array.isArray(entry.trail)) return null
-  return { id: entry.id, trail: entry.trail as Stop[], pick: entry.pick ?? null, ...(typeof entry.systemId === 'string' ? { systemId: entry.systemId } : {}) }
+  const overview = overviewTabOf(entry.overview)
+  return {
+    id: entry.id,
+    trail: entry.trail,
+    pick: entry.pick ?? null,
+    ...(typeof entry.journey === 'string' ? { journey: entry.journey } : {}),
+    ...(overview ? { overview } : {}),
+    ...(typeof entry.systemId === 'string' ? { systemId: entry.systemId } : {}),
+  }
 }
 
 /** Whether the diagram an entry names is still kept here. */

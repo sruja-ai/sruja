@@ -163,10 +163,15 @@ function flowToTalk(model: Model, flowId?: string): Flow | undefined {
   return (flowId === undefined ? undefined : flowWith(model, flowId)) ?? flowWith(model, useUi.getState().flowId) ?? playableOf(model)[0]
 }
 
-/** Puts the talk of a flow on screen at its first step, and whatever was open over the diagram away: the audience sees the diagram. */
-function startTalk(flow: Flow): void {
+/** Capture before a tour loads the diagram that owns its scenario. */
+export function presentationOrigin() {
+  const { selected, tab, flowId, stepId, overview } = useUi.getState()
+  return { diagramId: useDiagrams.getState().id, selected, tab, flowId, stepId, overview }
+}
+
+function startTalk(flow: Flow, origin = presentationOrigin()): void {
   useUi.setState({
-    presenting: { flowId: flow.id, index: 0, away: null },
+    presenting: { flowId: flow.id, index: 0, away: null, origin },
     flowId: flow.id,
     stepId: null,
     recording: false,
@@ -201,13 +206,13 @@ function takeOpener(): void {
  * Starts presenting at the first step of a flow. The page asks to fill the screen; when that is
  * not allowed, the presentation still runs in the window, and its bar has the way to the screen.
  */
-export function present(flowId?: string): void {
+export function present(flowId?: string, origin = presentationOrigin()): void {
   const model = useDiagram.getState().model
   const flow = flowToTalk(model, flowId)
   if (!flow || stepsOf(model, flow).length === 0) return
 
   takeOpener()
-  startTalk(flow)
+  startTalk(flow, origin)
   fillScreen()
 }
 
@@ -232,12 +237,23 @@ export function presentFlow(flowId: string): void {
   const { presenting, setPresenting } = useUi.getState()
   if (presenting) {
     takeOpener()
-    setPresenting({ flowId, index: 0, away: null })
+    setPresenting({ flowId, index: 0, away: null, origin: presenting.origin })
   }
 }
 
-/** Leaves the presentation, and the full screen if the page is filling it. The diagram on screen stays, with the way back above it. */
-export function stopPresenting(): void {
+/** A visit made by the camera must not become the next editor destination. */
+export async function stopPresenting(): Promise<void> {
+  const origin = useUi.getState().presenting?.origin
+  dismissPresentation()
+  if (!origin) return
+  const { diagramId, ...editor } = origin
+  // Go through the navigation queue even at home. A delayed step may still be opening a child.
+  await useDiagrams.getState().open(diagramId, { history: 'none' })
+  if (useDiagrams.getState().id === diagramId && !useUi.getState().presenting) useUi.setState(editor)
+}
+
+/** Browser history supplies its own destination when it interrupts playback. */
+export function dismissPresentation(): void {
   const ui = useUi.getState()
   if (!ui.presenting) return
   ui.setPresenting(null)
@@ -253,7 +269,7 @@ export function stopPresenting(): void {
     if (opener.isConnected) opener.focus()
     else if (typeof document !== 'undefined') document.querySelector<HTMLElement>('.app__canvas')?.focus()
   }
-  if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
+  if (typeof document !== 'undefined' && document.fullscreenElement) void document.exitFullscreen().catch(() => undefined)
 }
 
 /** Moves the presentation to a step: the next one, the one before, the first or the last, or one named. Past the last step the whole diagram is shown. */
@@ -290,7 +306,7 @@ async function moveTo(asked: number): Promise<void> {
   if (presenting.away) {
     await useDiagrams.getState().back(presenting.away.homeId, { history: 'none' })
     // The presentation may have been stopped while the diagram was being read.
-    if (!useUi.getState().presenting) return
+    if (useUi.getState().presenting !== presenting) return
     // The diagram the flow belongs to was removed from this browser meanwhile, so there is nowhere for the talk to go on.
     if (!homeShowing(presenting)) return stopPresenting()
   }
@@ -300,19 +316,20 @@ async function moveTo(asked: number): Promise<void> {
     for (const stop of place?.trail ?? []) {
       if (useDiagrams.getState().id === targetId) break
       const ok = await useDiagrams.getState().openFrom(stop.block, { history: 'none' })
+      if (useUi.getState().presenting !== presenting) return
       if (!ok) break
     }
     if (useDiagrams.getState().id !== targetId) await useDiagrams.getState().open(targetId, { history: 'none' })
     const running = useUi.getState().presenting
-    if (!running) return
+    if (running !== presenting) return
     if (useDiagrams.getState().id === targetId) {
-      setPresenting({ flowId: running.flowId, index, away: { homeId, steps, flow: presenting.away?.flow ?? flow?.name ?? '', by: 'step' } })
+      setPresenting({ ...running, stayed: undefined, index, away: { homeId, steps, flow: presenting.away?.flow ?? flow?.name ?? '', by: 'step' } })
       return
     }
   }
 
   // A step that goes into another diagram goes in again by itself, once it is on screen.
-  setPresenting({ flowId: presenting.flowId, index, away: null })
+  setPresenting({ ...presenting, stayed: undefined, index, away: null })
 }
 
 export function stepPresentation(to: 'next' | 'back' | 'first' | 'last'): Promise<void> {
@@ -344,7 +361,7 @@ export async function enterDiagram(blockId: string, by: Away['by']): Promise<boo
   const opened = await useDiagrams.getState().openFrom(blockId, { history: 'none' })
   // Only a presentation that is still running is taken into the diagram.
   const running = useUi.getState().presenting
-  if (opened && running) useUi.getState().setPresenting({ ...running, away: { homeId, steps, flow: flow.name, by } })
+  if (opened && running === presenting) useUi.getState().setPresenting({ ...running, away: { homeId, steps, flow: flow.name, by } })
   return opened
 }
 
@@ -441,7 +458,7 @@ async function returnByMarker(blockId: string): Promise<void> {
  */
 function cameBack(running: Presentation): void {
   const into = running.away?.steps[running.index]?.into === true
-  useUi.getState().setPresenting({ flowId: running.flowId, index: running.index, away: null, ...(into ? { stayed: running.index } : {}) })
+  useUi.getState().setPresenting({ ...running, away: null, ...(into ? { stayed: running.index } : {}) })
 }
 
 /**

@@ -34,6 +34,7 @@ import { DEFAULT_VIEWPORT, NOT_KEPT, UNTITLED_DIAGRAM, loadSaved, pageStorage, s
 import type { DiagramSummary, Saved, StorageLike, StoredDiagram, SystemRecord } from '../io/storage.ts'
 import type { Stop } from '../io/storage.ts'
 import { remember } from './navHistory.ts'
+import type { OverviewTab } from '../io/navLink.ts'
 import type { HistoryPolicy } from './navHistory.ts'
 import { playMove } from './navMove.ts'
 import { isStandIn, originalOf, standInRef, followingAll } from '../model/standIn.ts'
@@ -118,6 +119,7 @@ export type Arrival = {
    * chose, and the camera of a talk or a recording). The person's own move is the default.
    */
   history?: HistoryPolicy
+  overview?: OverviewTab
   /** The view to land with, exact. Left out: the view the diagram was left at, or the whole of it. */
   viewport?: Viewport | null
   /** True when a newer navigation ask has already superseded this landing before it commits. */
@@ -613,6 +615,8 @@ export function createDiagramsState(): DiagramsState {
     // after they were made.
     restoreContentSeqs(diagram.id, keptSteps.past.length)
     const ui = useUi.getState()
+    // A tour belongs to one system. Never offer the previous system's scenario here.
+    if (ui.tour && !ui.tour.steps.some((step) => step.id === diagram.id)) useUi.setState({ tour: null })
     // Going back to the block that opened another diagram lands on it, chosen, so its properties open as they do for any block chosen.
     // Otherwise nothing is picked: a challenge opens on its goals, and any other diagram on the review — its questions are why it is looked at.
     if (arrival.keepRecording) {
@@ -636,7 +640,10 @@ export function createDiagramsState(): DiagramsState {
     // The browser's Back and Forward walk the diagrams the person has been in (spec 19, N.2b) — for the
     // moves the person made. A move the browser chose, a landing that stands in another's place, and the
     // camera of a talk write nothing.
-    if (arrival.history !== 'none') remember({ id: diagram.id, trail, pick: arrival.pick ?? null, systemId: diagram.systemId }, arrival.history === 'replace')
+    if (arrival.history !== 'none') {
+      ui.setOverview(Boolean(arrival.overview), arrival.overview)
+      remember({ id: diagram.id, trail, pick: arrival.pick ?? null, systemId: diagram.systemId, overview: arrival.overview }, arrival.history === 'replace')
+    }
     return true
   }
 

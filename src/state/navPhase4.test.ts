@@ -456,3 +456,24 @@ it('sharing a nested subtree or a single nested leaf produces an importable vali
   expect(await now().openTeamVersion('share-leaf', 1, leafText)).toBe(true)
   expect(treeProblems(loadSaved(storage).saved!)).toEqual([])
 })
+
+it('opens the exact block even when the overview already has its diagram loaded', async () => {
+  await now().open('payment-api')
+  useUi.getState().setOverview(true, 'diagrams')
+  await now().open('payment-api', { pick: 'auth' })
+  expect(useUi.getState().overview).toBe(false)
+  expect(useUi.getState().selected.nodes).toEqual(['auth'])
+  expect(pushes.at(-1)).toMatchObject({ id: 'payment-api', pick: 'auth' })
+})
+
+it('restores the overview tab without adding a history entry, even across diagrams', async () => {
+  await now().open('ledger')
+  const count = pushes.length
+  await now().historyPop({ id: 'payment-api', trail: [], systemId: 's1', overview: 'journeys' })
+  expect(useUi.getState()).toMatchObject({ overview: true, overviewTab: 'journeys' })
+  expect(replaces.at(-1)?.url).toContain('overview=journeys')
+  await now().historyPop({ id: 'payment-api', trail: [], systemId: 's1', pick: 'auth' })
+  expect(useUi.getState().overview).toBe(false)
+  expect(replaces.at(-1)?.url).not.toContain('overview=')
+  expect(pushes).toHaveLength(count)
+})

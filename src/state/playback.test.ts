@@ -759,3 +759,28 @@ describe('multi-level steps during preview and presentation', () => {
     expect(presenting()).toEqual({ flowId: 'flow', index: 3, away: null })
   })
 })
+
+describe('returning from a scenario', () => {
+  it('restores the starting diagram, selected block and Flows preview when stopped inside a child', async () => {
+    inThePage()
+    await useDiagram.getState().open(withFlow())
+    useUi.setState({ tab: 'flows', flowId: 'flow', stepId: 's2', selected: { nodes: ['db1'], edges: [] } })
+    presentFromLink()
+    await enterDiagram('svc1', 'step')
+    expect(diagrams().id).toBe('detail')
+    await stopPresenting()
+    expect(diagrams().id).toBe('lake')
+    expect(useUi.getState()).toMatchObject({ presenting: null, tab: 'flows', flowId: 'flow', stepId: 's2', selected: { nodes: ['db1'] } })
+    expect(loadSaved(storage).saved?.systems.sys?.lastOpenedDiagramId).toBe('lake')
+  })
+
+  it('cancels a pending presentation move when Escape wins', async () => {
+    inThePage()
+    await useDiagram.getState().open(withFlow())
+    presentFromLink()
+    const entering = enterDiagram('svc1', 'step')
+    await stopPresenting()
+    await entering
+    expect(diagrams().id).toBe('lake')
+  })
+})

@@ -58,7 +58,7 @@ const CMD = ENGINE === 'webkit' ? 'Meta' : 'Control'
 async function arrive(page, url) {
   await page.goto(url, { waitUntil: 'load' })
   await page.waitForSelector('.topbar')
-  await page.waitForSelector('.react-flow__node, .canvas-empty')
+  await page.waitForSelector('.react-flow__node, .canvas-empty, .ovpage')
 }
 
 const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('sruja') ?? '{}'))
@@ -281,6 +281,7 @@ async function run() {
     await page.locator('.topbar__trail .system-switcher__trigger').click()
     await page.waitForSelector('[role="menuitemradio"]')
     await page.getByRole('menuitemradio', { name: /Chat/ }).click()
+    await page.locator('.ovpage__switch').click()
     await page.waitForTimeout(450)
     assert.equal(await openId(page), CHAT_ROOT_ID, 'the switcher opens Chat where its visitor was')
     await jumpTo(page, 'Level 8, inside')
@@ -333,6 +334,7 @@ async function run() {
     await page.locator('.topbar__trail .system-switcher__trigger').click()
     await page.waitForSelector('[role="menuitemradio"]')
     await page.getByRole('menuitemradio', { name: /Payments/ }).click()
+    await page.locator('.ovpage__switch').click()
     await page.waitForTimeout(450)
     assert.equal(await openId(page), ROOT_ID, 'Payments is where its visitor was')
     await page.keyboard.press('0')
@@ -341,9 +343,11 @@ async function run() {
     const paymentsView = await viewOf(page)
     await page.locator('.topbar__trail .system-switcher__trigger').click()
     await page.getByRole('menuitemradio', { name: /Chat/ }).click()
+    await page.locator('.ovpage__switch').click()
     await page.waitForTimeout(450)
     await page.locator('.topbar__trail .system-switcher__trigger').click()
     await page.getByRole('menuitemradio', { name: /Payments/ }).click()
+    await page.locator('.ovpage__switch').click()
     await page.waitForTimeout(450)
     const paymentsBack = await viewOf(page)
     assert.ok(paymentsView && paymentsBack && Math.abs(paymentsView.zoom - paymentsBack.zoom) < 0.05, 'the system kept its own view across switches')
@@ -351,7 +355,11 @@ async function run() {
     const beforeBack = await page.evaluate(() => history.length)
     await page.goBack()
     await page.waitForTimeout(450)
-    assert.notEqual(await openId(page), ROOT_ID, 'Back left the root')
+    await page.locator('.ovpage').waitFor()
+    assert.equal(await openId(page), ROOT_ID, 'Back returned to the Payments overview')
+    await page.goBack()
+    await page.locator('.app__canvas').waitFor()
+    assert.notEqual(await openId(page), ROOT_ID, 'Back returned to Chat')
     // Going back moves along the entries; it does not shorten them, and writes nothing new.
     assert.equal(await page.evaluate(() => history.length), beforeBack, 'one Back, and nothing new written')
 

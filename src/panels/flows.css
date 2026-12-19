@@ -8,6 +8,23 @@
   gap: var(--space-12);
 }
 
+.flows__journeys {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--space-6);
+  min-height: var(--control-m);
+  border: none;
+  background: none;
+  color: var(--accent-strong);
+  font-size: var(--text-s);
+  cursor: pointer;
+}
+
+.flows__journeys:hover {
+  text-decoration: underline;
+}
+
 .flows__visit {
   display: flex;
   align-items: center;

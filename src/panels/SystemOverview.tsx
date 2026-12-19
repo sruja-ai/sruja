@@ -1,4 +1,5 @@
-import { ChevronDown, ChevronRight, Pencil } from 'lucide-react'
+import { resumeDiagram, visitOverview } from '../state/overviewNavigation.ts'
+import { ArrowRight, ChevronDown, ChevronRight, Pencil } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { packRegistry } from '../packs/appRegistry.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
@@ -50,7 +51,8 @@ export function SystemOverview() {
   // and the map are; when the registry has everything, the reading happens again.
   const packsReady = usePacksReady()
   const page = useRef<HTMLDivElement>(null)
-  const [tab, setTab] = useState<TabId>('home')
+  const tab = useUi((state) => state.overviewTab)
+  const setTab = (next: TabId) => visitOverview(next)
   const [writing, setWriting] = useState(false)
   const [journeysPath, setJourneysPath] = useState<string | null>(null)
 
@@ -118,10 +120,12 @@ export function SystemOverview() {
               </button>
             )}
           </div>
-          {/* This button only returns to the drawing. Where nothing can be edited it is not called "Edit diagram":
-              that is the name the bar gives the one button that does start editing. */}
-          <button type="button" className="button ovpage__switch" onClick={backToDiagram}>
-            {viewOnly ? 'Back to the diagram' : 'Edit diagram'}
+          {/* This button only returns to the drawing, so it is named for the return and the diagram it returns to,
+              never for the edit the bar's own button starts. */}
+          <button type="button" className="ovpage__switch" onClick={backToDiagram}>
+            <span>Resume diagram</span>
+            <strong>{openName}</strong>
+            <ArrowRight size={16} aria-hidden="true" />
           </button>
         </header>
 
@@ -171,7 +175,7 @@ export function SystemOverview() {
 
 /** Lands the reader back on the drawing, where the switch that opened the page waits for the focus. */
 function backToDiagram(): void {
-  useUi.getState().setOverview(false)
+  resumeDiagram()
   requestAnimationFrame(() => document.getElementById('topbar-overview')?.focus())
 }
 
@@ -188,7 +192,6 @@ function walkTabs(event: React.KeyboardEvent, at: TabId, go: (tab: TabId) => voi
 /** Lands the reader on a diagram, or on a block inside one, and puts the page away. The opening is
     the browser's own: one entry pushed, as a move of the reader's own is. */
 function go(target: OverviewTarget): void {
-  useUi.getState().setOverview(false)
   void useDiagrams.getState().open(target.diagramId, target.blockId === undefined ? undefined : { pick: target.blockId })
 }
 
@@ -347,7 +350,7 @@ function DiagramRow({
         >
           {row.name}
           {row.level !== undefined && <span className="overview__level">{LEVEL_LABEL[row.level]}</span>}
-          {current && <span className="overview__here">on screen</span>}
+          {current && <span className="overview__here">Last viewed</span>}
         </button>
         <span className="overview__counts">
           {`${row.blocks} part${row.blocks === 1 ? '' : 's'}${row.questions > 0 ? ` · ${row.questions} open question${row.questions === 1 ? '' : 's'}` : ''}`}

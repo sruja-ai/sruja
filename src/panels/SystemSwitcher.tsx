@@ -9,12 +9,13 @@ import { packsOf } from '../state/peek.ts'
 import { systemSummaries } from './systemSummaries.ts'
 import { currentSystemId, diagramsKept, systemsKept, useDiagrams } from '../state/diagrams.ts'
 import { usePacksReady } from '../state/packsReady.ts'
+import { visitSystem } from '../state/overviewNavigation.ts'
 import { useUi } from '../state/ui.ts'
 
 /*
  * The switcher above the map: the one system the visitor is in, named on a button, and the menu
  * that moves between the systems kept in this browser. A row of the menu says what a system holds
- * and what is still asked of it, and turns to it where its visitor was; beneath the rows, new and
+ * and what is still asked of it, and opens its overview; beneath the rows, new and
  * rename take a name in place. All plain reading of the kept diagrams: no drawing.
  */
 
@@ -167,7 +168,7 @@ export function SystemSwitcher({ compact = false, initiallyOpen = false }: { com
               aria-checked={nameless ? undefined : one.id === currentId}
               onClick={() => {
                 putAway()
-                void useDiagrams.getState().openSystem(one.id)
+                void visitSystem(one.id)
               }}
             >
               <span className="system-switcher__name">{one.name}</span>

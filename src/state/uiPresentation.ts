@@ -24,7 +24,14 @@ export type Away = {
  * diagram by itself, from which the presenter has brought the talk back: it does not go in again while the presentation
  * stays on it.
  */
-export type Presentation = { flowId: string; index: number; away: Away | null; stayed?: number }
+export type Presentation = {
+  flowId: string
+  index: number
+  away: Away | null
+  stayed?: number
+  /** The editor before playback, independent of whichever step is currently on screen. */
+  origin?: { diagramId: string } & Pick<UiState, 'selected' | 'tab' | 'flowId' | 'stepId' | 'overview'>
+}
 
 export type PresentationSlice = {
   /** The flow being presented. Nothing about it is saved or undone. */
