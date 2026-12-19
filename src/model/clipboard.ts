@@ -77,7 +77,8 @@ export function pasted(clipboard: Clipboard, model: Model, packs: readonly PackM
   const ids = new Map<string, string>()
   const placed = ordered(clipboard.nodes).map((copy) => {
     // The old opens field has no say any more: a paste never carries a link to another diagram.
-    const { opens: _gone, ...withoutOpens } = copy as typeof copy & { opens?: unknown }
+    // Its named views are links of the same kind (roadmap #199).
+    const { opens: _gone, views: _goneViews, ...withoutOpens } = copy as typeof copy & { opens?: unknown; views?: unknown }
     const next = safe
       ? { ...(structuredClone(withoutOpens) as ModelNode), id: copy.id }
       : { ...(structuredClone(withoutOpens) as ModelNode), id: id(idPrefix(packs, copy.type)) }

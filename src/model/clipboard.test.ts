@@ -90,6 +90,14 @@ describe('pasted', () => {
     expect('opens' in placed).toBe(false)
   })
 
+  it('takes the named views off what it pastes, with the diagram they open left behind', () => {
+    const clip = copyOf(model([{ ...node('zap1', 'service'), views: [{ label: 'Deployment', diagram: 'gone' }] }]), ['zap1'])
+    const { model: after } = pasted(clip, drawn(), [core])
+    const placed = after.nodes.find((one) => one.id === 'zap1' || one.name === 'zap1')!
+
+    expect('views' in placed).toBe(false)
+  })
+
   it('gives everything new ids, moves the set a little, and leaves the rest of the diagram alone', () => {
     const m = drawn()
     const result = pasted(copyOf(m, ['svc1', 'db1']), m, [core])

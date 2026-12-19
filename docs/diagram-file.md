@@ -118,6 +118,14 @@ again unchanged. This is its shape, key by key.
   An older `"standIn": true` is given that form when its diagram is opened, if the diagram it opens
   holds exactly one block of the same name. When the original is gone, the stand-in keeps the last
   name it had and its marker is drawn hollow.
+- Beside the inside, a block can carry named views: `"views": [{ "label": "Deployment",
+  "diagram": "d_7c21" }]`. Each names another diagram that says this block differently — a
+  deployment, a batch process, a request flow — by a label of a word or three and the id of a saved
+  diagram. Views are ways in, not structure: nothing counts them as depth, the tree rules read only
+  `parent`, and a diagram that hangs from the same block as the inside must be named here (or be the
+  one `"opens"` names) to stand. A view whose diagram is removed is taken out of the list, and the
+  list goes with the block when it would be left empty; a paste never carries one. A file that names
+  no views never gains the key.
 - A file can hold several diagrams, when blocks in one open others. One saved alone is the file
   above, unchanged. Otherwise it is `{ "diagrams": [{ "id": "d1", "name": "Ingestion", "model": { … } }, …] }`:
   the diagram saved, then every diagram its blocks open, down the line. A file of several opens

@@ -214,6 +214,25 @@ describe('parseModel', () => {
     expect(withANumber.ok).toBe(false)
   })
 
+  it('keeps the named views of a block, with what they show and open', async () => {
+    const viewing = { ...diagram(), nodes: [node('svc1', 'service'), { ...node('db1', 'database'), views: [{ label: 'Deployment', diagram: 'dk2j4' }] }] }
+
+    const result = await parseModel(viewing, [core])
+
+    expect(result.ok && result.model.nodes.find((block) => block.id === 'db1')?.views).toEqual([{ label: 'Deployment', diagram: 'dk2j4' }])
+    expect(result.ok && result.warnings).toEqual([])
+  })
+
+  it('refuses a named view that says nothing it opens, the way it refuses a stand-in half said', async () => {
+    const withoutDiagram = await parseModel({ ...diagram(), nodes: [{ ...node('svc1', 'service'), views: [{ label: 'Deployment' }] }] }, [core])
+    const withAnEmptyLabel = await parseModel({ ...diagram(), nodes: [{ ...node('svc1', 'service'), views: [{ label: '', diagram: 'dk2j4' }] }] }, [core])
+    const withAnExtraKey = await parseModel({ ...diagram(), nodes: [{ ...node('svc1', 'service'), views: [{ label: 'Deployment', diagram: 'dk2j4', corner: true }] }] }, [core])
+
+    expect(withoutDiagram.ok).toBe(false)
+    expect(withAnEmptyLabel.ok).toBe(false)
+    expect(withAnExtraKey.ok).toBe(false)
+  })
+
   it('keeps which diagram a block opens', async () => {
     const linked = { ...diagram(), nodes: [node('svc1', 'service'), { ...node('db1', 'database'), opens: 'dk2j4' }] }
 

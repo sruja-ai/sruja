@@ -136,6 +136,31 @@ describe('diagrams that open one another', () => {
     expect(unlinked(withLinks, 'd3')).toEqual({ saved: withLinks, lost: 0 })
   })
 
+  it('take a removed diagram out of the named views of blocks, and leave their other views standing', () => {
+    const withViews: Saved = {
+      ...saved,
+      diagrams: [
+        { ...orders, model: model([{ ...node('svc1', 'service'), views: [{ label: 'From the lake', diagram: 'd2' }, { label: 'Unrelated', diagram: 'd3' }] }]) },
+        lake,
+        { ...withLinks.diagrams[2]!, model: model([{ ...node('svc3', 'service'), views: [{ label: 'Nowhere near', diagram: 'd1' }] }]) },
+      ],
+    }
+
+    const after = unlinked(withViews, 'd2')
+
+    expect(after.saved.diagrams[0]?.model.nodes[0]?.views).toEqual([{ label: 'Unrelated', diagram: 'd3' }])
+    // A view elsewhere naming a diagram that stays is untouched.
+    expect(after.saved.diagrams[2]?.model.nodes[0]?.views).toEqual([{ label: 'Nowhere near', diagram: 'd1' }])
+  })
+
+  it('drop the views key with the last view, the way every optional key goes', () => {
+    const withViews: Saved = { ...saved, diagrams: [{ ...orders, model: model([{ ...node('svc1', 'service'), views: [{ label: 'From the lake', diagram: 'd2' }] }]) }, lake] }
+
+    const after = unlinked(withViews, 'd2')
+
+    expect(after.saved.diagrams[0]?.model.nodes[0]?.views).toBeUndefined()
+  })
+
   it('give the same diagrams new ids, and have every block that opens one of them open its new id', () => {
     const [lake, detail] = reidentified([withLinks.diagrams[0]!, withLinks.diagrams[1]!], new Map([['d1', 'n1'], ['d2', 'n2']]))
 
@@ -145,6 +170,20 @@ describe('diagrams that open one another', () => {
     expect(detail?.model.nodes[0]?.opens).toBe('n1')
     // One that opens a diagram that is not among them goes on naming it.
     expect(reidentified([withLinks.diagrams[0]!], new Map())[0]?.model.nodes[0]?.opens).toBe('d2')
+  })
+
+  it('have the named views of a block name the new id of the diagram they open', () => {
+    const viewing: Saved = {
+      ...saved,
+      diagrams: [
+        { ...orders, model: model([{ ...node('svc1', 'service'), views: [{ label: 'Deployment', diagram: 'd2' }, { label: 'Nowhere', diagram: 'd9' }] }]) },
+        lake,
+      ],
+    }
+
+    const [renamed] = reidentified([viewing.diagrams[0]!, viewing.diagrams[1]!], new Map([['d1', 'n1'], ['d2', 'n2']]))
+
+    expect(renamed?.model.nodes[0]?.views).toEqual([{ label: 'Deployment', diagram: 'n2' }, { label: 'Nowhere', diagram: 'd9' }])
   })
 
   it("have the overview's chosen journeys name the new id of the diagram that records them", () => {

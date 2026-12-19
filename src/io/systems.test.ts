@@ -97,6 +97,55 @@ describe('the tree checker', () => {
     expect(treeProblems(saved)).toEqual([{ rule: 5, ids: ['leaf1', 'leaf2'], detail: expect.any(String) }])
   })
 
+  it('lets named views hang beside the inside, wherever the views are named', () => {
+    // The inside hangs from api and api's opens names it. Two more hang from the same diagram's blocks as views:
+    // one named on the block they hang from, one named on another block.
+    const parent = stored('top', 'Orders system', [
+      { ...node('api', 'service'), opens: 'leaf1', views: [{ label: 'Deployment', diagram: 'leaf2' }] },
+      { ...node('web', 'service'), views: [{ label: 'Batch process', diagram: 'leaf3' }] },
+    ], { systemId: 's1' })
+    const saved = savedWith(
+      [parent, childOf('leaf1', 'Payment API, inside', 'top', 'api'), childOf('leaf2', 'Payment API, deployed', 'top', 'api'), childOf('leaf3', 'Payment API, in batches', 'top', 'web')],
+      { systems: { s1: system } },
+    )
+
+    expect(treeProblems(saved)).toEqual([])
+  })
+
+  it('lets every hang of a block be a named view, where none is the inside', () => {
+    const parent = stored('top', 'Orders system', [
+      { ...node('api', 'service'), views: [{ label: 'Deployment', diagram: 'leaf1' }, { label: 'Batch process', diagram: 'leaf2' }] },
+    ], { systemId: 's1' })
+    const saved = savedWith(
+      [parent, childOf('leaf1', 'Payment API, deployed', 'top', 'api'), childOf('leaf2', 'Payment API, in batches', 'top', 'api')],
+      { systems: { s1: system } },
+    )
+
+    expect(treeProblems(saved)).toEqual([])
+  })
+
+  it('still names a hang that is neither the inside its opens names nor anybody\u2019s view', () => {
+    const parent = stored('top', 'Orders system', [{ ...node('api', 'service'), opens: 'leaf1' }], { systemId: 's1' })
+    const saved = savedWith(
+      [parent, childOf('leaf1', 'Payment API, inside', 'top', 'api'), childOf('leaf2', 'Payment API, deployed', 'top', 'api')],
+      { systems: { s1: system } },
+    )
+
+    expect(treeProblems(saved)).toEqual([{ rule: 5, ids: ['leaf2'], detail: expect.any(String) }])
+  })
+
+  it('keeps diagrams apart whose ids would run together were they joined with a space', () => {
+    // Rule 5 groups the hangs of a block. Joined with a space, the pairs below read as one and the same.
+    const payA = systemRecord('s1', 'Payments', 'pay ments')
+    const one = stored('pay ments', 'Payments', [node('api', 'service')], { systemId: 's1' })
+    const hang1 = childOf('h1', 'One, inside', 'pay ments', 'api')
+    const payB = systemRecord('s2', 'Payments again', 'pay')
+    const two = stored('pay', 'Payments again', [node('ments api', 'service')], { systemId: 's2' })
+    const hang2 = childOf('h2', 'Two, inside', 'pay', 'ments api', 's2')
+
+    expect(treeProblems(savedWith([one, two, hang1, hang2], { systems: { s1: payA, s2: payB } }))).toEqual([])
+  })
+
   it('names the diagrams when following parents goes round in a circle and never reaches the root', () => {
     // The root stands beside the circle, so only the rule about cycles is broken.
     const a = stored('a', 'A', [node('ax', 'service')], { systemId: 's1', parent: { diagramId: 'b', blockId: 'bx' } })

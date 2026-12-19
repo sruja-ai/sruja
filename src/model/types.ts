@@ -40,6 +40,10 @@ export type EvidenceRecord = Record<string, Evidence>
 /** Where a block sits on the canvas, in flow units. Kept apart from what the block means. */
 export type Layout = { x: number; y: number; w: number; h: number }
 
+/** A named view beside the inside (roadmap #199): another diagram that says this block differently —
+    a deployment, a batch process, a request flow. The marker offers the inside first, then these. */
+export type NamedView = { label: string; diagram: string }
+
 export type ModelNode = {
   id: string
   /** Resolved against the palettes of the active packs. A `group` is a container for other blocks. */
@@ -58,6 +62,11 @@ export type ModelNode = {
    * among its neighbours. The block then carries a marker that opens that diagram.
    */
   opens?: string
+  /**
+   * Named views beside the inside (roadmap #199). They are ways in, not structure: nothing counts
+   * them as depth, and the tree rules read only `parent`. Left out when the block names none.
+   */
+  views?: NamedView[]
   /**
    * This block only stands for one that is drawn in full in another diagram, which it opens. The
    * rules ask nothing about it here: they ask where it is drawn in full. `true` is the older form,
