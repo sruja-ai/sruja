@@ -116,6 +116,58 @@ describe('mermaidOf', () => {
     expect(text).toContain('  db1[("db1")]')
     expect(text).toContain('    db1[("db1")]\n  end')
   })
+
+  it('dots each connection whose interaction is unspecified, named by its place among the connections written', () => {
+    const undecided = model(
+      [node('a', 'service'), node('b', 'database'), node('c', 'queue'), node('d', 'cache')],
+      [edge('a', 'b', { call: 'async' }), edge('a', 'c', { interaction: 'unspecified' }), edge('a', 'd'), edge('b', 'c', { interaction: 'unspecified' })],
+    )
+
+    const text = mermaidOf(undecided, packs)
+
+    // Every arrow and its words are as before: a connection that says nothing of what it does keeps the arrow of a call.
+    expect(text).toContain('a -.-> b')
+    expect(text).toContain('a -->|"unspecified"| c')
+    expect(text).toContain('a --> d')
+    expect(text).toContain('b -->|"unspecified"| c')
+    // One statement, after every connection, naming the second and the fourth, with the dot the picture draws.
+    expect(text).toMatch(/\n {2}linkStyle 1,3 stroke-dasharray: 1 5\n$/)
+    expect(text.match(/^ {2}linkStyle .*$/gm)).toHaveLength(1)
+  })
+
+  it('dots a connection whose interaction is unspecified under a label someone wrote, and keeps the label', () => {
+    const written = model([node('a', 'service'), node('b', 'database')], [{ ...edge('a', 'b', { interaction: 'unspecified' }), label: 'order lines' }])
+
+    const text = mermaidOf(written, packs)
+
+    expect(text).toContain('a -->|"order lines"| b')
+    expect(text.match(/^ {2}linkStyle .*$/gm)).toEqual(['  linkStyle 0 stroke-dasharray: 1 5'])
+  })
+
+  it('numbers a connection by its place among the ones written, so a connection left out takes no number', () => {
+    // The first two connections are left out, both with an unspecified interaction: one is drawn to a note, and one to a block that is not in the diagram.
+    const left = model(
+      [note('n', 'Who owns this?'), node('svc', 'service'), node('db', 'database'), node('ext', 'externalSystem')],
+      [
+        edge('svc', 'n', { interaction: 'unspecified' }, 'to-note'),
+        edge('svc', 'gone', { interaction: 'unspecified' }, 'to-gone'),
+        edge('svc', 'db', {}, 'to-db'),
+        edge('db', 'ext', { interaction: 'unspecified' }, 'to-ext'),
+      ],
+    )
+
+    const text = mermaidOf(left, packs)
+
+    // The connection lines of the text, in the order Mermaid numbers them.
+    expect(text.split('\n').filter((line) => line.includes('-->') || line.includes('-.->'))).toEqual(['  svc --> db', '  db -->|"unspecified"| ext'])
+    // The last connection is the second one written, and would be the fourth if those left out were counted.
+    expect(text.match(/^ {2}linkStyle .*$/gm)).toEqual(['  linkStyle 1 stroke-dasharray: 1 5'])
+  })
+
+  it('writes no style when every connection says what it does', () => {
+    expect(mermaidOf(shop, packs)).not.toContain('linkStyle')
+    expect(mermaidOf(model(), packs)).not.toContain('linkStyle')
+  })
 })
 
 describe('svgOf', () => {

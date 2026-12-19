@@ -52,6 +52,8 @@ const EMPTY = { w: 640, h: 400 }
 /** Ids Mermaid reads as something else, so a block or a group cannot be named with one. */
 const MERMAID_WORDS = new Set(['end', 'subgraph', 'graph', 'flowchart', 'direction', 'style', 'class', 'classDef', 'click', 'linkStyle', 'default'])
 
+const UNSPECIFIED_LINK_STYLE = 'stroke-dasharray: 1 5'
+
 /* ---------------------------------------------------------------------------------------------- */
 /* Mermaid                                                                                         */
 /* ---------------------------------------------------------------------------------------------- */
@@ -75,14 +77,19 @@ export function mermaidOf(model: Model, packs: readonly PackManifest[]): string 
     lines.push(`${indent}${id}${open}"${mermaidText(node.name)}"${close}`)
   }
   for (const node of childrenOf(model)) write(node, 1)
-  // A connection to a block that is not in the diagram cannot be drawn, so it is left out.
-  for (const edge of model.edges) {
-    if (!ids.has(edge.from) || !ids.has(edge.to)) continue
-    const arrow = callOf(edge) === 'async' ? '-.->' : '-->'
+  // Mermaid indexes only the arrows we emit. Edges to notes or missing blocks take no index.
+  const written = model.edges.filter((edge) => ids.has(edge.from) && ids.has(edge.to))
+  const unspecified: number[] = []
+  for (const [index, edge] of written.entries()) {
+    const call = callOf(edge)
+    const arrow = call === 'async' ? '-.->' : '-->'
     const edgeWords = wordsOf(edge)
     const label = edgeWords ? `|"${mermaidText(edgeWords)}"|` : ''
     lines.push(`  ${ids.get(edge.from)} ${arrow}${label} ${ids.get(edge.to)}`)
+    if (call === 'unspecified') unspecified.push(index)
   }
+  // Keep the dotted style independent of any custom label.
+  if (unspecified.length > 0) lines.push(`  linkStyle ${unspecified.join(',')} ${UNSPECIFIED_LINK_STYLE}`)
   return `${lines.join('\n')}\n`
 }
 
