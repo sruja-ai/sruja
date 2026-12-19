@@ -40,6 +40,16 @@ const ADVISORY = {
   edges: [{ id: 'e1', from: 'svc', to: 'db', props: { call: 'sync', timeoutMs: 500 } }],
 }
 
+/** A drawing whose one question is advisory at the highest severity: one load balancer carrying the system. */
+const HIGH_ADVISORY = {
+  version: 1,
+  nodes: [
+    { id: 'lb', type: 'loadBalancer', name: 'LB', props: { instances: 1 } },
+    { id: 'api', type: 'service', name: 'API', props: { instances: 2 } },
+  ],
+  edges: [{ id: 'e1', from: 'lb', to: 'api', props: { call: 'sync', timeoutMs: 1000 } }],
+}
+
 /** A decided number at a boundary: a latency target smaller than the calls behind it. */
 const NUMERIC = {
   version: 1,
@@ -113,6 +123,7 @@ describe('sruja on the command line', () => {
     await file('blocking.json', BLOCKING)
     await file('dismissed.json', { ...BLOCKING, dismissed: ['core-timeout-budget:e2'] })
     await file('advisory.json', ADVISORY)
+    await file('high-advisory.json', HIGH_ADVISORY)
     await file('numeric.json', NUMERIC)
     await file('ambiguous.json', AMBIGUOUS)
     await file('guessed.json', guessed({ timeoutMs: { origin: 'generated', tool: 'outline import' } }))
@@ -168,8 +179,11 @@ describe('sruja on the command line', () => {
   })
 
   it('exits 0 when every question is advisory, however serious', async () => {
-    const { io } = recorder()
-    expect(await runCli(['check', join(dir, 'advisory.json')], io)).toBe(0)
+    const { io, out } = recorder()
+    expect(await runCli(['check', join(dir, 'high-advisory.json')], io)).toBe(0)
+    // It is still shown, at its severity, and said to be a question rather than a proven fact.
+    expect(out.join('\n')).toContain('HIGH')
+    expect(out.join('\n')).toContain('advisory')
   })
 
   it('blocks on a decided number at a boundary', async () => {
