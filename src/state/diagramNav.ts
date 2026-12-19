@@ -206,9 +206,10 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
     if (here(entry.id)) {
       // The entry was written for the diagram as it stood when it was visited: since, a move may
       // have carried it under another. The way to it and the system it lives in are the tree's now,
-      // so both are read from what is kept, and the stale entry is stood in place of — never pushed
-      // again — with the address that names where the tree stands.
-      await toHistory(entry.id, stopsTo(entry.id, saved.diagrams), entry.pick, {
+      // except a named view's opener, which the visit recorded and the tree cannot know: that stands.
+      // The stale entry is stood in place of — never pushed again — with the address that names where
+      // the tree stands.
+      await toHistory(entry.id, wayTo(entry.id, saved.diagrams, entry.trail), entry.pick, {
         history: 'replace',
         stale,
         overview: entry.overview,

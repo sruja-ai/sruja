@@ -220,15 +220,28 @@ export function stopsTo(diagramId: string, diagrams: readonly StoredDiagram[]): 
 }
 
 /**
- * The way above a diagram as the visitor came: the tree's, unless the last stop opened it as a named
- * view. A view may hang from one block and be named by another, so the block that named it is the
- * way up, not the block the tree happens to hang it from (roadmap #199).
+ * The way back to a diagram: the visit's own where it still stands and carries a named view, the
+ * tree's otherwise. A view may hang from one block and be named by another, so the block that
+ * opened it is kept through the steps that follow; an opener that no longer exists falls back to
+ * the tree's ancestry (roadmap #199).
  */
-export function wayTo(diagramId: string, diagrams: readonly StoredDiagram[], trail: readonly Stop[]): Stop[] {
-  const opened = trail.at(-1)
-  if (opened?.view === true && opened.block !== null) {
-    const origin = diagrams.find((diagram) => diagram.id === opened.diagram)
-    if (origin !== undefined) return [...stopsTo(origin.id, diagrams), { diagram: origin.id, name: origin.name, block: opened.block }]
+export function wayTo(diagramId: string, diagrams: readonly StoredDiagram[], trail: readonly Stop[] = []): Stop[] {
+  const byId = new Map(diagrams.map((diagram) => [diagram.id, diagram]))
+  // Whether one stop really leads to the next diagram: it hangs there, or the block names it as a view.
+  const leadsTo = (stop: Stop, next: string): boolean => {
+    if (stop.block === null || !byId.has(stop.diagram) || !byId.has(next)) return false
+    const block = byId.get(stop.diagram)?.model.nodes.find((node) => node.id === stop.block)
+    if (block === undefined) return false
+    const child = byId.get(next)
+    if (child?.parent?.diagramId === stop.diagram && child.parent.blockId === stop.block) return true
+    return block.views?.some((view) => view.diagram === next) ?? false
+  }
+  // The last view stop whose whole run to this diagram still stands: from it up, the visit's own stops.
+  for (let at = trail.length - 1; at >= 0; at--) {
+    if (trail[at]?.view !== true) continue
+    const run = trail.slice(at)
+    if (!run.every((stop, index) => leadsTo(stop, run[index + 1]?.diagram ?? diagramId))) continue
+    return [...stopsTo(trail[at]!.diagram, diagrams), ...run]
   }
   return stopsTo(diagramId, diagrams)
 }

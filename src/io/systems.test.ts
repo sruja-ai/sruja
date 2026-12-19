@@ -135,12 +135,12 @@ describe('the tree checker', () => {
   })
 
   it('names the block that opened a view as the way up, not the block the tree hangs it from', () => {
-    const top = stored('top', 'Orders system', [node('api', 'service'), node('web', 'service')], { systemId: 's1' })
+    const top = stored('top', 'Orders system', [{ ...node('api', 'service'), views: [{ label: 'Deployment', diagram: 'leaf' }] }, node('web', 'service')], { systemId: 's1' })
     const view = stored('leaf', 'Payment API, deployed', [node('db', 'database')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'web' } })
     const openedFromApi = [{ diagram: 'top', name: 'Orders system', block: 'api', view: true }]
 
     // Opened as a view from api: api is the way up, though the view hangs from web.
-    expect(wayTo('leaf', [top, view], openedFromApi)).toEqual([{ diagram: 'top', name: 'Orders system', block: 'api' }])
+    expect(wayTo('leaf', [top, view], openedFromApi)).toEqual([{ diagram: 'top', name: 'Orders system', block: 'api', view: true }])
     // Without that record, the tree's own parent is the way, as it always was.
     expect(wayTo('leaf', [top, view], [])).toEqual([{ diagram: 'top', name: 'Orders system', block: 'web' }])
   })

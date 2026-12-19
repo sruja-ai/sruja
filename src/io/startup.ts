@@ -10,7 +10,7 @@ import { tellOverlapping } from '../state/overlaps.ts'
 import { keptUndo } from '../state/undoKeeper.ts'
 import { noteLoaded } from '../state/staleTab.ts'
 import { useUi } from '../state/ui.ts'
-import { stopsTo } from './systems.ts'
+import { wayTo } from './systems.ts'
 import { remember, screenOf } from '../state/navHistory.ts'
 import { landingFor, localRouteIn, overviewTabOf, searchFor } from './navLink.ts'
 import { newSystem, openOf, summariesOf, viewToShow, removeDiagram } from './diagrams.ts'
@@ -243,9 +243,10 @@ async function restoreSaved(storage: StorageLike, registry: Registry): Promise<S
  * than as it was when the way back was written. Nothing when none of them is.
  */
 function wayBackTo(saved: Saved, open: string): Stop[] | undefined {
-  // The way is what the tree says now, so a reload arrives with the way the diagrams make, whatever
-  // visits an older save remembered.
-  const stops = stopsTo(open, saved.diagrams)
+  // The way is what the tree says now, except the opener of a named view, which the visit recorded
+  // and the tree cannot know: a view may hang from one block and be named by another. A recorded
+  // opener that no longer exists is dropped and the tree's ancestry stands (roadmap #199).
+  const stops = wayTo(open, saved.diagrams, saved.trail)
   return stops.length === 0 ? undefined : stops
 }
 
