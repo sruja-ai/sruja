@@ -1,43 +1,57 @@
 # The share service
 
-One Cloud Run service in front of one private Cloud Storage bucket, and nothing else. It gives a diagram a link that
-anyone can open. It is the only part of Sruja that runs on a server, and it holds no diagram it can read. The app seals
-a diagram in the browser before sending it, with a key that travels in the link and nowhere else. What the service
-keeps is sealed bytes under a name the app chose.
+Sruja runs one share service on Cloud Run. What it stores and who can open a diagram depend on the option
+chosen in the [share sheet](../src/panels/ShareSheet.tsx).
 
-```sh
-PUT /s/<name>       keeps sealed bytes, on a word that lets them be replaced      201, or 200 when it replaced some
-GET /s/<name>       gives them back to anyone who asks                            200, or 404
-DELETE /s/<name>    takes them away, on the same word                             204
-GET /config         says what it asks for and what it allows                     200
-GET /health         says the process is up (for Cloud Run)                       200
-```
+| Share option | Who can open it | What the service stores |
+| --- | --- | --- |
+| **Anyone with the link** | Anyone with the complete link, without signing in | The browser encrypts a snapshot before sending it to a private Cloud Storage bucket. The decryption key stays in the link. The service cannot read the diagram. |
+| **My team** | People signed in to the publisher’s Google Workspace who have the link | The service can read the diagram. It keeps versions in Firestore so teammates can review changes and watch for updates. |
 
-`src/service.ts` is the whole of the protocol. It is plain TypeScript on the web `Request`/`Response` API and a small
-`ObjectStore` interface. `src/gcsStore.ts` is the bucket, `src/firestoreLimiter.ts` is the count of shares per minute,
-`src/nodeAdapter.ts` and `src/main.ts` put it on Node for Cloud Run. Tests run with `npm test` in this folder.
+Both modes use `/s/<name>`. [The request handler](src/service.ts) routes requests to the
+[snapshot](src/routes/share.ts) or [team](src/routes/team.ts) handlers. The browser and service share
+[protocol constants](../src/io/shareProtocol.ts). Firestore also tracks upload rates.
 
-Team links are the one kind of share the service can read: a link told to a Workspace keeps the diagram itself, so it
-can keep a history. `PUT /s/<name>` publishes a version, and will not replace one it was not shown (the `If-Match`
-header names the version that is live now; otherwise 409 `version`); `GET /s/<name>/head` says which version is live;
-`GET /s/<name>/versions` lists the history with no diagram bodies in it; `GET /s/<name>/versions/<n>` gives one
-version back; `PUT` and `DELETE /s/<name>/watch` follow a link and leave it; `GET /me/watching` lists every live team
-link the person watches; and under `PUT /s/<name>/hooks` the link's owner wires the chat channels a publish is told
-on, taken only from the incoming-webhook hosts of Google Chat, Slack, Teams and Logic Apps. Every one of these paths
-asks for a Firebase sign-in from the link's own Workspace: with no token, a bare read is 404 `none`, like a name
-nothing was kept under; a token that is not one or has run out is 401; a sign-in from another Workspace is
-403 `team`; and the channels are the owner's alone. Each version, watcher doc and channel doc is given the expiry its link had at its own
-moment, and the Firestore setup turns the TTL policy on `versions.expiresAt`, `watchers.expiresAt` and
-`hooks.expiresAt`, so a history goes away when its link does. The watching list asks across every link's watchers at
-once, so the setup also makes an index for `watchers.uid` — run `server/infra/setup.sh` again on a project that
-already exists to have it made.
+## Anyone with the link
 
-## What it refuses
+Changes to the drawing stay local until the author updates the snapshot. The edit credential is separate
+from the link. A signed-in owner can also update or remove a snapshot they own.
+
+| Request | Result |
+| --- | --- |
+| `PUT /s/<name>` | Store an encrypted snapshot. Returns 201 on creation or 200 on replacement. |
+| `GET /s/<name>` | Return the encrypted bytes, or 404 if missing or expired. |
+| `DELETE /s/<name>` | Remove the snapshot and return 204. |
+
+The shared service endpoints are `GET /config` for client settings and `GET /health` for the Cloud Run health check.
+
+## My team
+
+Team links require a recent Google Workspace sign-in through Firebase. Without a token, a read returns
+404 `none`, as if the link did not exist. An invalid or expired token returns 401. A valid sign-in from a
+different Workspace returns 403 `team`.
+
+| Request | Result |
+| --- | --- |
+| `PUT /s/<name>` | Publish a version. For updates, send the current version in `If-Match`. A mismatch returns 409 `version`. |
+| `GET /s/<name>` | Open the published diagram. |
+| `GET /s/<name>/head` | Check the current version. |
+| `GET /s/<name>/versions` | List version history without diagram bodies. |
+| `GET /s/<name>/versions/<n>` | Read one version. |
+| `PUT` or `DELETE /s/<name>/watch` | Start or stop watching a link. |
+| `GET /me/watching` | List active team links the signed-in person watches. |
+| `PUT /s/<name>/hooks` | Let the link owner configure publication notifications for Google Chat, Slack, Teams or Logic Apps. |
+
+Firestore stores an expiry on each version, watcher and channel record. The setup script enables TTL
+on `versions.expiresAt`, `watchers.expiresAt` and `hooks.expiresAt`. It also creates the index on
+`watchers.uid` used to list watched links. Run `server/infra/setup.sh` again for an existing project.
+
+## Snapshot errors
 
 | When | It answers |
 | --- | --- |
 | More is sent than one share may hold (512 kB). | 413, and keeps nothing. Beyond that nothing is read, whatever the sender says is coming. |
-| No word is sent, or another word than the one the share was made with. | 400 or 403. |
+| The caller supplies a missing or incorrect edit credential without owner authorization. | 400 or 403. |
 | What is put is not shaped as a sealed diagram: it does not start as one, or is too short to hold one. | 400, and keeps nothing. |
 | A browser on a page that was not named in `ALLOWED_ORIGINS` writes to it. | 403. |
 | More than 20 shares are made from one address in a minute. A stretch of the newer addresses counts as one, since one connection is given a whole stretch. | 429. |
@@ -46,7 +60,7 @@ already exists to have it made.
 | No check is set up, and a page that is not on this machine is allowed to write to it. | 503, the same. Without a check it keeps only for this machine. |
 | A share is asked for after its year ran out. | 404, and the share is taken away. |
 
-A word is kept as its digest, so no one with the bucket can read one. A share is given a new year each time it is
+The service stores a digest of the edit credential. A share is given a new year each time it is
 replaced. The bucket is never public; only the Cloud Run service account can read or write it.
 
 ## Run it from here
