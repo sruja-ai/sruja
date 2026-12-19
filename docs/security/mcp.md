@@ -26,6 +26,11 @@ apply operation, by design.
   cap sits above a file at the 5 MiB cap, and it exists so no answer is unbounded.
 - A file must be UTF-8 text that is JSON, and must hold exactly one diagram. A save holding
   several is refused rather than reviewed by its first.
+- The shape is bounded (`cli/src/limits.ts`): 64 levels of nesting, 10,000 blocks, 20,000
+  connections, 100,000 characters in one string, 10,000 operations in a patch. Text may not hold
+  C0 control characters other than tab, line break and carriage return, nor a lone surrogate; a
+  multiline note is kept. The limits are applied to an opened file, to a proposal as asked, and to
+  the model it would become, so a patch cannot carry what its result would not.
 
 ## Stage B: local files
 
@@ -48,6 +53,10 @@ The operator grants directories with `--allow`. Nothing else is reachable.
 - `review_open` returns the file's `baseRevision`: `sha256:` and the lowercase hex of its exact
   bytes. `review_preview` requires it, reads the approved file again, refuses a mismatch, and
   echoes the revision it verified.
+- A proposal is either one diagram object or a patch over the opened file, naming its own
+  `patchVersion` and holding add, remove and update operations. A patch is applied to a copy in
+  memory: an unknown version, an operation that does not hold, or a result with a connection,
+  parent or layer that goes nowhere refuses the whole patch, and the file is never changed.
 - A proposal is evaluated in memory against the packs and block definitions of both the file and
   the proposal, so it cannot hide a question by leaving one out. Nothing is written.
 - The tools return findings, names, pack ids and revisions. They do not return file contents

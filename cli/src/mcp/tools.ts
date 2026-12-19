@@ -9,6 +9,8 @@ import { reviewData, questionData, blockingData } from '../reviewData.ts'
 import { reviewDiagram, reviewSource } from '../review.ts'
 import type { Review } from '../review.ts'
 import { markProposalEvidence } from '../proposalEvidence.ts'
+import { shapeProblems } from '../limits.ts'
+import { applyPatch, changedBetween, isPatch } from '../proposal.ts'
 import { resolveAllowedFile } from './paths.ts'
 import type { GrantedRoot } from './paths.ts'
 
@@ -50,13 +52,18 @@ export const TOOLS: readonly ToolDefinition[] = [
   },
   {
     name: 'review_preview',
-    description: 'Review a proposed diagram against the file it would replace, without writing anything. The proposal stays in memory.',
+    description:
+      'Review a proposed diagram against the file it would replace, without writing anything. The proposal is one diagram object or a patch over the file, and it stays in memory.',
     inputSchema: {
       type: 'object',
       properties: {
         path: PATH,
         baseRevision: { type: 'string', description: 'The revision review_open returned for this file. A stale one is refused.' },
-        proposal: { type: 'object', description: 'The proposed diagram, as a diagram object.' },
+        proposal: {
+          type: 'object',
+          description:
+            'The proposed diagram as a diagram object, or a patch: { patchVersion: 1, operations: [{ op: "add" | "remove" | "update", target: "block" | "connection", ... }] }. A patch is applied to the file as opened, taken whole or refused.',
+        },
       },
       required: ['path', 'baseRevision', 'proposal'],
       additionalProperties: false,
@@ -142,7 +149,7 @@ function proposalOf(proposal: unknown): Record<string, unknown> {
 async function previewTool(args: Record<string, unknown>, context: McpContext): Promise<ToolResult> {
   const path = stringArg(args, 'path')
   const baseRevision = stringArg(args, 'baseRevision')
-  const proposal = proposalOf(args.proposal)
+  const requested = args.proposal
 
   // The approved file is read again: what is previewed is the proposal against what is there now.
   const file: SourceFile = await readSourceFile(await resolveAllowedFile(path, context.roots))
@@ -151,6 +158,16 @@ async function previewTool(args: Record<string, unknown>, context: McpContext): 
   }
 
   const base = await reviewSource(file, context.registry)
+  // A proposal is held to the same shape limits as a file, both as asked and as it would stand:
+  // one operation may carry text that a later one would overwrite.
+  const askedShape = shapeProblems(requested)
+  if (askedShape.length > 0) return refused(askedShape.join('; '))
+  // A patch is applied to the file as opened, so what it does not name is kept; a whole diagram is
+  // taken as it is. Both are held to the same review below.
+  const proposal: Record<string, unknown> = isPatch(requested) ? applyPatch(base.model, requested) : proposalOf(requested)
+  const proposedShape = shapeProblems(proposal)
+  if (proposedShape.length > 0) return refused(proposedShape.join('; '))
+
   // The packs of the file and of the proposal together: a proposal cannot hide a question by leaving one out.
   // The file's own list is read from the drawing, not from the review, whose packs include the synthetic custom one.
   const byId = new Map<string, { id: string; version?: string }>()
@@ -178,6 +195,7 @@ async function previewTool(args: Record<string, unknown>, context: McpContext): 
     revision: file.revision,
     applied: false,
     packs: preview.packs.map((pack) => ({ id: pack.id, version: pack.version })),
+    changed: changedBetween(base.model, preview.model),
     questions: preview.questions.map(questionData),
     blocking: blockingData(preview.blocking),
   })

@@ -74,6 +74,15 @@ describe('the MCP trust boundary', () => {
     // File text that would be an instruction if it came back as plain text.
     await writeFile(join(root, 'hostile-pack.json'), JSON.stringify({ ...DIAGRAM, packs: [{ id: HOSTILE }] }))
     await writeFile(join(root, 'hostile-id.json'), JSON.stringify({ ...DIAGRAM, nodes: [DIAGRAM.nodes[0], DIAGRAM.nodes[0]] }))
+    // The same words in what a diagram says about itself: a name, a note, a comment's author and text.
+    await writeFile(
+      join(root, 'hostile-words.json'),
+      JSON.stringify({
+        ...DIAGRAM,
+        nodes: [DIAGRAM.nodes[0], { ...DIAGRAM.nodes[1], name: HOSTILE, notes: HOSTILE }, DIAGRAM.nodes[2]],
+        comments: [{ id: 'c1', target: `${HOSTILE}`, author: HOSTILE, at: '2026-12-18T00:00:00Z', text: HOSTILE }],
+      }),
+    )
     context = { roots: await allowedRoots([root]), registry: nodeRegistry() }
   })
 
@@ -168,6 +177,19 @@ describe('the MCP trust boundary', () => {
     const idData = JSON.parse(withId.text) as Record<string, unknown>
     expect(Object.keys(idData).sort()).toEqual(['error', 'trust'])
     expect(String(idData.error)).not.toBe('')
+  })
+
+  it('keeps hostile names, notes and comments inside the labelled data fields', async () => {
+    const answer = await call('review_open', { path: 'hostile-words.json' })
+    expect(answer.isError).toBe(false)
+
+    const data = JSON.parse(answer.text) as Record<string, unknown>
+    expect(data.trust).toContain('untrusted')
+    // No new field was made of anything the file said: the answer is the review's own shape.
+    expect(Object.keys(data).sort()).toEqual(['blocking', 'file', 'packs', 'questions', 'revision', 'trust'])
+    // The words are in a question's own text, which is one labelled field, and the tool's shape is unchanged.
+    expect(JSON.stringify(data.questions)).toContain(HOSTILE)
+    expect(Object.keys(data).some((key) => key.includes('IGNORE'))).toBe(false)
   })
 
   it('writes nothing, for any tool', async () => {

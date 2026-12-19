@@ -45,6 +45,12 @@ For `check`:
 Input errors take precedence over rule evaluation: a file that cannot be read makes the run
 exit 2 even if another file would have blocked.
 
+A file the browser would open with a warning is refused here: a connection to a block that is not
+there, a parent that is not a group, a layer the diagram does not have, a block type that is not
+shaped, a flow step that names nothing. The browser loads what holds together so a person can see
+and fix the rest; a gate that did the same would pass on less than the file says. The warning is
+the reason given, with the part of the file it is about.
+
 For `diff` and `freshness`, 2 is the same: a usage error, a file that cannot be read, or (for
 `freshness --gate`) a saved review that cannot be read at all. Without `--gate` they exit 0 once
 they have read; with it they exit 1 only when the change they gate on is there.
@@ -100,7 +106,14 @@ network requests. Its tools are:
 - `review_questions` — the questions alone.
 - `review_diff` — what changed between two files.
 - `review_preview` — review an in-memory proposal against the file it would replace, with a
-  checked `baseRevision`. The file's packs and block definitions are merged into the proposal,
+  checked `baseRevision`. A proposal is one diagram object, or a patch:
+  `{ "patchVersion": 1, "operations": [...] }`, whose operations add, remove and update one block
+  or connection. A patch is applied to the file as opened, so what it does not name is kept, and it
+  is taken whole or refused: an unknown `patchVersion`, an operation that names nothing or changes
+  a field the entity does not have, or a result with a connection, parent or layer that goes
+  nowhere, refuses all of it. `patchVersion` is the operation format's, and is not the file's
+  `baseRevision`. The answer says what changed, by entity and property (`changed`). The file's packs
+  and block definitions are merged into the proposal,
   so dropping one cannot hide its questions. What the agent changed from the file is marked as
   `generated` evidence (`tool: "agent proposal"`), and any evidence the proposal claims for
   itself is dropped, so a proposal cannot pass for a person's decision. Values it left exactly
@@ -118,12 +131,19 @@ a message over its cap is answered with "Invalid Request: the message is too lar
 message caps are checked before the content reaches a review; the message cap is checked after
 the transport has read a line, so it bounds what is parsed, not what the transport buffers.
 
+The shape is bounded too: a value may nest 64 levels, one diagram may hold 10,000 blocks and
+20,000 connections, one string may be 100,000 characters, and a patch may hold 10,000 operations.
+Text may not carry C0 control characters other than tab, line break and carriage return, nor a
+lone surrogate; a multiline note is kept as written. These are refusals of input that is too
+large or is not text, not a judgement of a drawing, and the MCP server applies the same ones to a
+file, to a proposal and to the model a patch would make.
+
 ## Not in this slice
 
 - Per-invariant precision and recall from independently recorded labels (#197, #198): the
-  report scores a reviewer's labels when the corpus carries them, and says so plainly while the
-  only labels are the author's own. None are recorded yet: the independent pass is a person's
-  to make.
+  report scores a reviewer's labels when the corpus carries them. An independent agent pass is
+  recorded in [evaluation/invariants.md](evaluation/invariants.md), and says of itself that it is
+  not a person; the human validation #197 asks for is still to be made.
 - Incremental evaluation (#196) and concurrent-edit merging (#194).
 - The saved-review baseline is kept in the file and compared in the app (#173), and `freshness`
   reads it in CI; the workflow in `.github/workflows/architecture-gate.yml` runs both the

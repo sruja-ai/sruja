@@ -40,6 +40,16 @@ const ADVISORY = {
   edges: [{ id: 'e1', from: 'svc', to: 'db', props: { call: 'sync', timeoutMs: 500 } }],
 }
 
+/** A drawing whose one question is advisory at the highest severity: one load balancer carrying the system. */
+const HIGH_ADVISORY = {
+  version: 1,
+  nodes: [
+    { id: 'lb', type: 'loadBalancer', name: 'LB', props: { instances: 1 } },
+    { id: 'api', type: 'service', name: 'API', props: { instances: 2 } },
+  ],
+  edges: [{ id: 'e1', from: 'lb', to: 'api', props: { call: 'sync', timeoutMs: 1000 } }],
+}
+
 /** A decided number at a boundary: a latency target smaller than the calls behind it. */
 const NUMERIC = {
   version: 1,
@@ -113,6 +123,7 @@ describe('sruja on the command line', () => {
     await file('blocking.json', BLOCKING)
     await file('dismissed.json', { ...BLOCKING, dismissed: ['core-timeout-budget:e2'] })
     await file('advisory.json', ADVISORY)
+    await file('high-advisory.json', HIGH_ADVISORY)
     await file('numeric.json', NUMERIC)
     await file('ambiguous.json', AMBIGUOUS)
     await file('guessed.json', guessed({ timeoutMs: { origin: 'generated', tool: 'outline import' } }))
@@ -141,6 +152,15 @@ describe('sruja on the command line', () => {
     await file('empty-baseline.json', { ...ADVISORY, checked: { by: 'Asha', at: '2026-12-01' }, reviewBaseline: { at: '2026-12-01', by: 'Asha', snapshot: '' } })
     await file('baseline-only.json', { ...ADVISORY, reviewBaseline: { at: '2026-12-01', by: 'Asha', snapshot } })
     await file('custom.json', CUSTOM)
+    // Files the browser would open with a warning, which a headless review must not read as less than they say.
+    await file('dangling.json', { ...ADVISORY, edges: [{ id: 'e1', from: 'svc', to: 'ghost', props: {} }] })
+    await file('bad-parent.json', { ...ADVISORY, nodes: [...ADVISORY.nodes, { id: 'child', type: 'service', name: 'Child', parent: 'svc', props: {} }] })
+    await file('no-pack.json', { version: 1, packs: [{ id: 'not-here' }], nodes: [], edges: [] })
+    await file('schema-error.json', { version: 1, nodes: [{ id: 'a' }] })
+    await file('duplicate.json', { ...ADVISORY, nodes: [...ADVISORY.nodes, ADVISORY.nodes[0]] })
+    // Text that is too much, and text that is only unusual: a control character, and a multiline note.
+    await file('hostile-text.json', { ...ADVISORY, nodes: ADVISORY.nodes.map((one, at) => (at === 0 ? { ...one, name: 'bad\u0000name' } : one)) })
+    await file('multiline.json', { ...ADVISORY, nodes: ADVISORY.nodes.map((one, at) => (at === 0 ? { ...one, notes: 'First line\n\tSecond line\r\nThird' } : one)) })
     await file('one-of-two.json', { version: 3, diagrams: [{ id: 'a', name: 'A', model: ADVISORY }] })
     await file('two.json', { version: 3, diagrams: [{ id: 'a', name: 'A', model: ADVISORY }, { id: 'b', name: 'B', model: ADVISORY }] })
     await writeFile(join(dir, 'broken.json'), '{ not json')
@@ -159,8 +179,11 @@ describe('sruja on the command line', () => {
   })
 
   it('exits 0 when every question is advisory, however serious', async () => {
-    const { io } = recorder()
-    expect(await runCli(['check', join(dir, 'advisory.json')], io)).toBe(0)
+    const { io, out } = recorder()
+    expect(await runCli(['check', join(dir, 'high-advisory.json')], io)).toBe(0)
+    // It is still shown, at its severity, and said to be a question rather than a proven fact.
+    expect(out.join('\n')).toContain('HIGH')
+    expect(out.join('\n')).toContain('advisory')
   })
 
   it('blocks on a decided number at a boundary', async () => {
@@ -221,6 +244,14 @@ describe('sruja on the command line', () => {
     expect(out.join('\n')).toContain('dismissed in the drawing')
   })
 
+  it('keeps a multiline note, and refuses a control character', async () => {
+    expect(await runCli(['check', join(dir, 'multiline.json')], recorder().io)).toBe(0)
+    const { io, err } = recorder()
+    expect(await runCli(['check', join(dir, 'hostile-text.json')], io)).toBe(2)
+    expect(err.join('\n')).toContain('control character')
+    expect(err.join('\n')).toContain('nodes[0].name')
+  })
+
   it('exits 0 for questions even when an invariant is violated', async () => {
     const { io } = recorder()
     expect(await runCli(['questions', join(dir, 'blocking.json')], io)).toBe(0)
@@ -231,6 +262,21 @@ describe('sruja on the command line', () => {
       const { io, err } = recorder()
       expect(await runCli(['check', join(dir, name)], io)).toBe(2)
       expect(err.length).toBeGreaterThan(0)
+    }
+  })
+
+  it('exits 2 for a diagram that does not hold together as written, rather than reading less of it', async () => {
+    const cases: [name: string, said: string][] = [
+      ['dangling.json', 'left out'],
+      ['bad-parent.json', 'not a group'],
+      ['no-pack.json', 'not installed'],
+      ['schema-error.json', 'is missing'],
+      ['duplicate.json', 'share the id'],
+    ]
+    for (const [name, said] of cases) {
+      const { io, err } = recorder()
+      expect(await runCli(['check', join(dir, name)], io), name).toBe(2)
+      expect(err.join('\n'), name).toContain(said)
     }
   })
 
