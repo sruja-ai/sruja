@@ -30,12 +30,18 @@ export const retryAmplification: Rule = {
     // How many times one call is made along a line: the first time, and each retry.
     const tries = (edge: ModelEdge) => retries(edge) + 1
     const { forwards, order } = straight(edges.filter((edge) => callOf(edge) === 'sync'), nodes)
+    // Each block's own lines, so a block is walked once over what leaves it rather than once over every line.
+    const leaving = new Map<string, ModelEdge[]>()
+    for (const edge of forwards) {
+      const out = leaving.get(edge.from)
+      if (out === undefined) leaving.set(edge.from, [edge])
+      else out.push(edge)
+    }
 
     const arrived = new Map<string, Arrived>()
     const at = (id: string): Arrived => arrived.get(id) ?? { tries: 1, by: null }
     for (const id of order) {
-      for (const edge of forwards) {
-        if (edge.from !== id) continue
+      for (const edge of leaving.get(id) ?? []) {
         const reaching = at(id).tries * tries(edge)
         if (reaching > at(edge.to).tries) arrived.set(edge.to, { tries: reaching, by: edge })
       }
@@ -52,26 +58,43 @@ export const retryAmplification: Rule = {
 
 /**
  * The lines that wait, less those that close a circle of calls, and the blocks in an order that no line left runs back
- * through. Each block is walked once, so this comes to an end however the calls are joined.
+ * through. Each block is walked once, so this comes to an end however the calls are joined. The walk keeps its own
+ * stack rather than the call stack, so a chain of thousands of calls is no deeper than one of three.
  */
 function straight(waits: readonly ModelEdge[], nodes: readonly ModelNode[]): { forwards: ModelEdge[]; order: string[] } {
   const leaving = new Map<string, ModelEdge[]>()
-  for (const edge of waits) leaving.set(edge.from, [...(leaving.get(edge.from) ?? []), edge])
+  for (const edge of waits) {
+    const out = leaving.get(edge.from)
+    if (out === undefined) leaving.set(edge.from, [edge])
+    else out.push(edge)
+  }
   const down = new Set<string>()
   const done = new Set<string>()
   const order: string[] = []
   const back = new Set<ModelEdge>()
 
-  const visit = (id: string) => {
-    down.add(id)
-    for (const edge of leaving.get(id) ?? []) {
+  const visit = (start: string) => {
+    const stack: { id: string; edges: ModelEdge[]; at: number }[] = []
+    const enter = (id: string) => {
+      down.add(id)
+      stack.push({ id, edges: leaving.get(id) ?? [], at: 0 })
+    }
+    enter(start)
+    while (stack.length > 0) {
+      const frame = stack.at(-1)!
+      const edge = frame.edges[frame.at]
+      if (edge === undefined) {
+        down.delete(frame.id)
+        done.add(frame.id)
+        order.push(frame.id)
+        stack.pop()
+        continue
+      }
+      frame.at++
       // A line back to a block still being walked closes a circle.
       if (down.has(edge.to)) back.add(edge)
-      else if (!done.has(edge.to)) visit(edge.to)
+      else if (!done.has(edge.to)) enter(edge.to)
     }
-    down.delete(id)
-    done.add(id)
-    order.push(id)
   }
   for (const { id } of nodes) if (!done.has(id)) visit(id)
 

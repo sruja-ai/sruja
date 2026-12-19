@@ -68,35 +68,73 @@ const samples = Number(argOf('--samples', '10'))
 
 const cpu = cpus()[0]?.model ?? 'unknown CPU'
 console.log(`Node ${process.version} on ${process.platform}/${process.arch}, ${cpu}, ${samples} samples after one warm-up.\n`)
-console.log('| Blocks | Edges | Rule run median (ms) | Rule run p95 (ms) | Commit compare median (ms) |')
-console.log('| --- | --- | --- | --- | --- |')
 
-for (const blocks of sizes) {
-  const drawing = drawingOf(blocks)
-  const rules: number[] = []
-  const commits: number[] = []
-  let failure: string | null = null
-  try {
-    runRules(drawing, [core]) // warm-up: the packs and caches of the first run are not the edit's cost
-  } catch (error) {
-    failure = (error as Error).message
-  }
-  for (let sample = 0; sample < samples && failure === null; sample++) {
+/** The whole run and the commit comparison, the baseline #196 records before any cache. */
+function wholeRun(): void {
+  console.log('| Blocks | Edges | Rule run median (ms) | Rule run p95 (ms) | Commit compare median (ms) |')
+  console.log('| --- | --- | --- | --- | --- |')
+
+  for (const blocks of sizes) {
+    const drawing = drawingOf(blocks)
+    const rules: number[] = []
+    const commits: number[] = []
+    let failure: string | null = null
     try {
-      rules.push(timed(() => void runRules(drawing, [core])))
+      runRules(drawing, [core]) // warm-up: the packs and caches of the first run are not the edit's cost
     } catch (error) {
       failure = (error as Error).message
-      break
     }
-    // The commit path compares the gesture's model with the one it would replace (src/state/store.ts).
-    const next = { ...drawing, nodes: [...drawing.nodes] }
-    commits.push(timed(() => void sameDiagram(drawing, next)))
+    for (let sample = 0; sample < samples && failure === null; sample++) {
+      try {
+        rules.push(timed(() => void runRules(drawing, [core])))
+      } catch (error) {
+        failure = (error as Error).message
+        break
+      }
+      // The commit path compares the gesture's model with the one it would replace (src/state/store.ts).
+      const next = { ...drawing, nodes: [...drawing.nodes] }
+      commits.push(timed(() => void sameDiagram(drawing, next)))
+    }
+    if (failure !== null) {
+      console.log(`| ${blocks} | ${drawing.edges.length} | failed: ${failure} | — | — |`)
+      continue
+    }
+    const rule = summary(rules)
+    const commit = summary(commits)
+    console.log(`| ${blocks} | ${drawing.edges.length} | ${rule.median.toFixed(1)} | ${rule.p95.toFixed(1)} | ${commit.median.toFixed(2)} |`)
   }
-  if (failure !== null) {
-    console.log(`| ${blocks} | ${drawing.edges.length} | failed: ${failure} | — | — |`)
-    continue
-  }
-  const rule = summary(rules)
-  const commit = summary(commits)
-  console.log(`| ${blocks} | ${drawing.edges.length} | ${rule.median.toFixed(1)} | ${rule.p95.toFixed(1)} | ${commit.median.toFixed(2)} |`)
 }
+
+/**
+ * One rule at a time, so a cost is named rather than averaged into the whole run. The findings
+ * count matters beside the time: a rule that raises thousands spends it writing their words, not
+ * walking the drawing, and the two are told apart only by reading both columns.
+ */
+function perRule(): void {
+  console.log('| Blocks | Rule | Findings | Median (ms) |')
+  console.log('| --- | --- | --- | --- |')
+  for (const blocks of sizes) {
+    const drawing = drawingOf(blocks)
+    const rows: { id: string; findings: number; ms: number }[] = []
+    for (const rule of core.rules ?? []) {
+      const pack = { ...core, rules: [rule] }
+      try {
+        runRules(drawing, [pack]) // warm-up
+        const times: number[] = []
+        let findings = 0
+        for (let sample = 0; sample < samples; sample++) {
+          times.push(timed(() => void (findings = runRules(drawing, [pack]).length)))
+        }
+        rows.push({ id: rule.id, findings, ms: summary(times).median })
+      } catch (error) {
+        rows.push({ id: rule.id, findings: -1, ms: Number.NaN })
+        console.error(`${rule.id} at ${blocks} blocks failed: ${(error as Error).message}`)
+      }
+    }
+    rows.sort((one, other) => other.ms - one.ms)
+    for (const row of rows) console.log(`| ${blocks} | ${row.id} | ${row.findings < 0 ? 'failed' : row.findings} | ${row.ms.toFixed(2)} |`)
+  }
+}
+
+if (process.argv.includes('--by-rule')) perRule()
+else wholeRun()

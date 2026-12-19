@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { core } from '../../../packs/core/manifest.ts'
+import { runRules } from '../../../rules/engine.ts'
 import { askedBy, edge, model, node, openedTrap } from '../../../testing/fixtures.ts'
 
 const rule = 'core-retry-amplification'
+/** This rule alone, so a test of one walk is not also the cost of every other rule. */
+const onlyThisRule = { ...core, rules: (core.rules ?? []).filter((one) => one.id === rule) }
 const targets = (m: ReturnType<typeof model>) => askedBy(rule, m).map((f) => f.targetId)
 const asked = (m: ReturnType<typeof model>) => askedBy(rule, m).map((f) => [f.targetId, f.why])
 const retried = (retries: number, extra = {}) => ({ retries, ...extra })
@@ -92,6 +96,15 @@ describe(rule, () => {
     // Each line tries twice: the third is the first past four, at eight.
     expect(askedBy(rule, long).map((f) => f.targetId).slice(0, 3)).toEqual(['s2->s3', 's3->s4', 's4->s5'])
     expect(askedBy(rule, long)).toHaveLength(size - 3)
+  })
+
+  it('walks a chain of fifty thousand calls without running out of stack', () => {
+    const size = 50000
+    const line = Array.from({ length: size }, (_, i) => `s${i}`)
+    const long = model(line.map((id) => node(id, 'service')), line.slice(0, -1).map((id, i) => edge(id, line[i + 1]!)))
+
+    // Nothing retries, so nothing is asked: the walk itself is what a chain this long would break.
+    expect(runRules(long, [onlyThisRule])).toEqual([])
   })
 
   it('goes on asking of the same line, so that one put aside stays put aside', () => {
