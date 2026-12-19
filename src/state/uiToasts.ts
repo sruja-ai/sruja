@@ -14,6 +14,11 @@ export type Toast = {
   action?: { label: string; run: () => void }
   /** Kept when another diagram goes on screen: for what is about the browser itself, and not about a diagram. */
   stays?: boolean
+  dismissOnInspect?: boolean
+}
+
+export function toastsWhileInspecting(toasts: Toast[]): Toast[] {
+  return toasts.some((toast) => toast.dismissOnInspect) ? toasts.filter((toast) => !toast.dismissOnInspect) : toasts
 }
 
 let nextToastId = 1
@@ -21,7 +26,7 @@ let nextToastId = 1
 export type ToastsSlice = {
   toasts: Toast[]
   /** A message that is already on show is not put on show again: the one that came later takes its place. */
-  toast: (tone: Tone, message: string, options?: { detail?: string; action?: Toast['action']; stays?: boolean }) => void
+  toast: (tone: Tone, message: string, options?: Omit<Toast, 'id' | 'tone' | 'message'>) => void
   dismissToast: (id: number) => void
   /** Takes away every message but those about the browser itself. Another diagram is going on screen: what was said about this one goes with it. */
   clearToasts: () => void

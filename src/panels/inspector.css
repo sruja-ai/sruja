@@ -901,28 +901,17 @@ select.text-input {
   font-size: var(--text-s);
   font-weight: var(--weight-medium);
   color: var(--ink-500);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* With several packs active the target also says which pack raised the question. That takes more
-   room than one line, so it wraps rather than losing the end of the pack's name. */
-.finding__target--named {
+  overflow-wrap: anywhere;
   white-space: normal;
   line-height: var(--leading-tight);
   text-align: right;
 }
 
-/* The block's name and the pack's name each stay whole: the pack's name moves to its own line, rather than a word of the block's. */
+/* Prefer a line break between the target and the pack when both fit separately. */
 .finding__block,
 .finding__pack {
   display: inline-block;
   max-width: 100%;
-}
-
-.finding__pack {
-  white-space: nowrap;
 }
 
 .finding__question {

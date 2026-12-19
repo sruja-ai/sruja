@@ -1470,3 +1470,17 @@ kbd {
   font-size: var(--text-xs);
   color: var(--ink-500);
 }
+
+.palette--compact .palette__packs,
+.palette--rail .palette__packs {
+  padding: 0;
+  text-align: center;
+}
+
+.palette--rail .palette__packs {
+  margin-inline: calc(-1 * var(--space-8));
+}
+
+:is(.palette--compact, .palette--rail) .palette__packs .link-button {
+  min-height: var(--control-s);
+}

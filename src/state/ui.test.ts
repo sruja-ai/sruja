@@ -21,6 +21,20 @@ describe('a diagram blocks are moved to', () => {
 })
 
 describe('the panel state', () => {
+  it.each([
+    ['following a finding', () => now().select({ edges: ['e1'] }, { keepTab: true })],
+    ['opening properties', () => now().setTab('properties')],
+    ['picking a block', () => now().setSelected('nodes', 'svc1', true)],
+  ] as const)('dismisses only the example confirmation when %s', (_, inspect) => {
+    now().toast('success', 'Example opened', { dismissOnInspect: true })
+    now().toast('error', 'Save failed')
+    now().toast('success', 'Question dismissed', { action: { label: 'Undo', run: () => undefined } })
+    now().select({})
+    expect(now().toasts).toHaveLength(3)
+    inspect()
+    expect(now().toasts.map((toast) => toast.message)).toEqual(['Save failed', 'Question dismissed'])
+  })
+
   it('opens the properties of what is picked on the canvas, as it starts on the questions', () => {
     expect(now().tab).toBe('review')
 

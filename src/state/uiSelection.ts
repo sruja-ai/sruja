@@ -1,4 +1,5 @@
 import type { StateCreator } from 'zustand'
+import { toastsWhileInspecting } from './uiToasts.ts'
 import type { UiState } from './ui.ts'
 
 /*
@@ -21,14 +22,17 @@ export const createSelectionSlice: StateCreator<UiState, [], [], SelectionSlice>
     set((state) => {
       const picked = { nodes: selection.nodes ?? [], edges: selection.edges ?? [] }
       // Clearing the selection is not picking something, so it leaves the tab alone.
-      const keepTab = options?.keepTab || (picked.nodes.length === 0 && picked.edges.length === 0)
+      const empty = picked.nodes.length === 0 && picked.edges.length === 0
+      const keepTab = options?.keepTab || empty
       // A block that is no longer selected is no longer being renamed.
       const renaming = picked.nodes.includes(state.renaming ?? '') ? state.renaming : null
-      return { reviewField: undefined, selected: picked, tab: keepTab ? state.tab : 'properties', renaming }
+      const toasts = empty ? state.toasts : toastsWhileInspecting(state.toasts)
+      return { toasts, reviewField: undefined, selected: picked, tab: keepTab ? state.tab : 'properties', renaming }
     }),
   setSelected: (kind, id, selected) =>
     set((state) => {
       const others = state.selected[kind].filter((selectedId) => selectedId !== id)
-      return { reviewField: undefined, selected: { ...state.selected, [kind]: selected ? [...others, id] : others }, tab: selected ? 'properties' : state.tab }
+      const toasts = selected ? toastsWhileInspecting(state.toasts) : state.toasts
+      return { toasts, reviewField: undefined, selected: { ...state.selected, [kind]: selected ? [...others, id] : others }, tab: selected ? 'properties' : state.tab }
     }),
 })

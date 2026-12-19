@@ -20,6 +20,17 @@ export async function checkEmptyCanvas(browser, url) {
         assert(visible, `${name} is offscreen or covered at ${width}×${height}`)
       }
 
+      if (width === 1440) {
+        const footer = page.locator('.palette--compact .palette__packs')
+        const packs = footer.getByRole('button')
+        await packs.scrollIntoViewIfNeeded()
+        assert(await footer.evaluate(el => el.scrollWidth <= el.clientWidth), 'pack control overflows the rail')
+        await button('Review panel').click()
+        await page.locator('#inspector-panel').waitFor({ state: 'hidden' })
+        await page.locator('.palette__packs button').press('Enter')
+        await page.locator('#inspector-panel').getByText('Packs', { exact: true }).first().waitFor()
+      }
+
       const more = page.locator('.canvas-empty summary')
       await more.press('Enter')
       await button('GCP data lake').click({ trial: true })
@@ -47,6 +58,14 @@ export async function checkEmptyCanvas(browser, url) {
         await page.locator('.finding').first().waitFor()
         await page.locator('.react-flow__node').nth(6).waitFor()
         assert.equal(await page.locator('.canvas-empty').count(), 0)
+        const question = page.locator('.finding').filter({ hasText: 'Notification service' }).filter({ hasText: 'downstream hangs' })
+        const target = question.locator('.finding__target')
+        assert.match(await target.innerText(), /Email provider/)
+        assert(await target.evaluate(el => el.scrollWidth <= el.clientWidth), 'the connection name is clipped')
+        await question.locator('.finding__main').tap()
+        await question.locator('.finding__open').tap()
+        await page.getByLabel('Timeout (ms)', { exact: true }).waitFor()
+        assert.equal(await page.locator('.toast.is-success').count(), 0, 'opening message remains over the form')
         continue
       }
 
