@@ -82,6 +82,7 @@ function perRule(): void {
         }
         rows.push({ id: rule.id, findings, ms: summary(times).median })
       } catch (error) {
+        process.exitCode = 1
         rows.push({ id: rule.id, findings: -1, ms: Number.NaN })
         console.error(`${rule.id} at ${blocks} blocks failed: ${(error as Error).message}`)
       }

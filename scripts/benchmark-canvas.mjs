@@ -16,26 +16,29 @@ try {
     for (const blocks of sizes) {
       const model = drawingOf(blocks, extraConnections)
       const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
-      const errors = []
-      page.on('pageerror', error => errors.push(error))
-      await page.goto(new URL(entry, server.resolvedUrls.local[0]).href)
-      await page.evaluate(model => window.mountDrawing(model), model)
-      await page.waitForFunction(({ nodes, edges }) =>
-        document.querySelectorAll('.react-flow__node').length === nodes &&
-        document.querySelectorAll('.react-flow__edge').length === edges,
-      { nodes: blocks, edges: model.edges.length }, { timeout: 120_000 })
-      const rename = () => page.evaluate(() => window.renameFirst())
-      await rename()
-      const times = []
-      for (let index = 0; index < samples; index++) times.push(await rename())
-      if (errors.length) throw errors[0]
-      const { median, p95 } = summary(times)
-      process.stdout.write(`| ${blocks} | ${model.edges.length} | ${median.toFixed(1)} | ${p95.toFixed(1)} |\n`)
+      const failed = new Promise((_, reject) => page.once('pageerror', reject))
+      const url = new URL(entry, server.resolvedUrls.local[0]).href
+      const { median, p95 } = await Promise.race([failed, measureRenames(page, model, url)])
       await page.close()
+      process.stdout.write(`| ${blocks} | ${model.edges.length} | ${median.toFixed(1)} | ${p95.toFixed(1)} |\n`)
     }
   } finally {
     await browser.close()
   }
 } finally {
   await server.close()
+}
+
+async function measureRenames(page, model, url) {
+  await page.goto(url)
+  await page.evaluate(model => window.mountDrawing(model), model)
+  await page.waitForFunction(({ nodes, edges }) =>
+    document.querySelectorAll('.react-flow__node').length === nodes &&
+    document.querySelectorAll('.react-flow__edge').length === edges,
+  { nodes: model.nodes.length, edges: model.edges.length }, { timeout: 120_000 })
+  const rename = () => page.evaluate(() => window.renameFirst())
+  await rename()
+  const times = []
+  for (let index = 0; index < samples; index++) times.push(await rename())
+  return summary(times)
 }
