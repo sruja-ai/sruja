@@ -158,6 +158,17 @@ export function childrenOfBlock(diagramId: string, blockId: string, diagrams: re
   return diagrams.filter((diagram) => diagram.parent?.diagramId === diagramId && diagram.parent.blockId === blockId)
 }
 
+/** The named views of a block: every diagram hanging from it that is not its inside (roadmap #199). */
+export function viewsOfBlock(diagramId: string, blockId: string, diagrams: readonly StoredDiagram[]): StoredDiagram[] {
+  const inside = childOfBlock(diagramId, blockId, diagrams)
+  return childrenOfBlock(diagramId, blockId, diagrams).filter((diagram) => diagram.id !== inside?.id)
+}
+
+/** The label a block gave one of its named views, when it named it (roadmap #199). */
+export function viewLabelOf(diagram: StoredDiagram | undefined, blockId: string, viewId: string): string | undefined {
+  return diagram?.model.nodes.find((node) => node.id === blockId)?.views?.find((view) => view.diagram === viewId)?.label
+}
+
 /** Every diagram any block names as a view, whatever diagram the block is drawn in (roadmap #199). */
 export function viewedDiagramIds(diagrams: readonly StoredDiagram[]): Set<string> {
   const viewed = new Set<string>()

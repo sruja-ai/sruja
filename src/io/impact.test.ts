@@ -30,6 +30,25 @@ const system = (over: { extra?: ModelNode[] } = {}): StoredDiagram[] => {
 
 const names = (paths: { steps: { name: string }[] }[]) => paths.map((path) => path.steps.map((step) => step.name))
 
+/** The system with a block that opens one diagram and carries it again as a view, plus a view that is nowhere. */
+const systemWithViews = (viewKept: boolean): StoredDiagram[] => {
+  const base = system({
+    extra: [
+      {
+        ...node('viewer', 'service'),
+        name: 'Viewer',
+        opens: 'd_view',
+        views: [
+          { label: 'Deployment', diagram: 'd_view' },
+          { label: 'Nowhere', diagram: 'd_missing' },
+        ],
+      },
+    ],
+  })
+  if (!viewKept) return base
+  return [...base, { ...stored('d_view', 'Deployed', [node('pod1', 'service')]), systemId: '', parent: { diagramId: 'main', blockId: 'viewer' } }]
+}
+
 describe('impactOf (roadmap #170)', () => {
   it('splits the dependents of a shared store into direct and indirect, each with its path and how it reaches', () => {
     const result = impactOf(system(), 'main', 'db')
@@ -46,6 +65,15 @@ describe('impactOf (roadmap #170)', () => {
     expect(kinds).toEqual(['read-write', 'write', 'read', 'sync', 'queued'])
     // The calls between Orders API, the queue and the worker go round; the circle is named once.
     expect(result.cycles).toEqual([['Orders API', 'Order events', 'Fulfilment worker']])
+  })
+
+  it('names a block’s linked views once, and only when their diagram is not kept here', () => {
+    expect(impactOf(systemWithViews(false), 'main', 'viewer').missing).toEqual([
+      { diagramId: 'd_view', from: 'Viewer' },
+      { diagramId: 'd_missing', from: 'Viewer' },
+    ])
+    // A view kept here is followed by the tree it hangs in, so it is not also named as missing.
+    expect(impactOf(systemWithViews(true), 'main', 'viewer').missing).toEqual([{ diagramId: 'd_missing', from: 'Viewer' }])
   })
 
   it('follows the dependencies the other way, and does not wander into unrelated blocks', () => {

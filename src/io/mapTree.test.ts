@@ -55,6 +55,22 @@ describe('the tree of one system', () => {
     expect(systemTreeOf(family(), 'nope', ownOf({}))).toBe(null)
   })
 
+  it('marks a diagram named as a view, and leaves its questions out of the block’s rollup', () => {
+    const top = model([{ ...block('api', 'Payment API'), opens: 'api-in', views: [{ label: 'Deployment', diagram: 'api-view' }] }])
+    const diagrams = [
+      stored('top', 'Orders platform', top.nodes, { systemId: 's', model: top }),
+      { ...stored('api-in', 'Payment inside', [node('gate', 'service')]), ...hanging('top', 'api') },
+      { ...stored('api-view', 'Payments deployed', [node('pod', 'service')]), ...hanging('top', 'api') },
+    ]
+
+    const tree = grown(diagrams, 'top', { 'api-in': 4, 'api-view': 6 })
+
+    expect(tree.children.map((row) => [row.id, row.view])).toEqual([['api-in', undefined], ['api-view', 'Deployment']])
+    // The view is shown and counted where it lives, not rolled up through the block it hangs beside.
+    expect(tree.total).toBe(4)
+    expect(tree.children[1]!.total).toBe(6)
+  })
+
   it('picks rows by their name, by the block they expand, and by a block they hold, whatever the case', () => {
     const diagrams = [
       stored('top', 'Orders platform', [block('front', 'Front'), block('back', 'Back')], { systemId: 's' }),

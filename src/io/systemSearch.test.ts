@@ -34,6 +34,20 @@ describe('search the whole system', () => {
     expect(hits.every((hit) => hit.kind === 'original')).toBe(true)
   })
 
+  it('lists the named views a block carries, with the diagram each one shows', () => {
+    const withView = [
+      diagram('top', 'Orders platform', [{ ...node('a', 'service'), name: 'Orders API', opens: 'leaf', views: [{ label: 'Deployment', diagram: 'view' }] }], 'system-context'),
+      { ...diagram('leaf', 'Orders API, inside', [{ ...node('svc1', 'service'), name: 'Orders API' }], 'components'), systemId: 's', parent: { diagramId: 'top', blockId: 'a' } },
+      { ...diagram('view', 'Orders deployed', [node('pod1', 'service')]), systemId: 's', parent: { diagramId: 'top', blockId: 'a' } },
+    ]
+
+    const { hits } = searchSystem(withView, 'orders api')
+
+    expect(hits[0]?.views).toEqual([{ label: 'Deployment', diagramId: 'view', diagramName: 'Orders deployed' }])
+    // The diagram named as a view is not a hit of its own: the block that carries it is where it is found.
+    expect(hits.map((hit) => hit.diagramId)).toEqual(['top', 'leaf'])
+  })
+
   it('says nothing when the words match nothing, and nothing when nothing is asked', () => {
     expect(searchSystem(system, 'payments')).toEqual({ hits: [], total: 0 })
     expect(searchSystem(system, '   ')).toEqual({ hits: [], total: 0 })

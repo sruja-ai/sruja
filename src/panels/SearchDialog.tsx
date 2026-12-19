@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { systemDiagrams } from '../io/systemMap.ts'
 import { searchSystem } from '../io/systemSearch.ts'
-import type { SearchHit } from '../io/systemSearch.ts'
+import type { SearchHit, SearchView } from '../io/systemSearch.ts'
 import { diagramsKept, diagramsWithLive, useDiagrams } from '../state/diagrams.ts'
 import { openSearchHit } from '../state/playback.ts'
 import { useDiagram } from '../state/store.ts'
@@ -41,6 +41,12 @@ function SearchDialogBox() {
   const choose = (hit: SearchHit) => {
     useUi.getState().setSearchOpen(false)
     void openSearchHit(hit)
+  }
+
+  // A named view is a diagram of its own: it opens by id, the way a map row does, and the search closes.
+  const chooseView = (view: SearchView) => {
+    useUi.getState().setSearchOpen(false)
+    void useDiagrams.getState().open(view.diagramId)
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -107,6 +113,26 @@ function SearchDialogBox() {
                   <span className="search-dialog__why">{hit.why}</span>
                 )}
               </button>
+              {hit.views !== undefined && (
+                <ul className="search-dialog__views" aria-label={`Views of ${hit.name}`}>
+                  {hit.views.map((view) => (
+                    <li key={view.diagramId}>
+                      <button
+                        type="button"
+                        className="search-dialog__view"
+                        onClick={() => chooseView(view)}
+                        // Enter and Space work this button alone: the dialog's own Enter would otherwise
+                        // also choose the block above it, opening two diagrams.
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' || event.key === ' ') event.stopPropagation()
+                        }}
+                      >
+                        View: {view.label} → {view.diagramName}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </li>
           ))}
         </ul>

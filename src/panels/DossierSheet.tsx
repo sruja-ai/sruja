@@ -112,6 +112,20 @@ function DossierBody({ dossier }: { dossier: Dossier }) {
                     {link.label}
                   </a>
                 ))}
+                {entry.views?.map((view) => (
+                  <button
+                    key={view.diagramId}
+                    type="button"
+                    className="dossier__view text-button"
+                    onClick={() => {
+                      useUi.getState().setDossier(false)
+                      void useDiagrams.getState().open(view.diagramId)
+                    }}
+                  >
+                    View: {view.label}
+                    {view.diagramName !== undefined ? ` → ${view.diagramName}` : ''}
+                  </button>
+                ))}
                 {entry.questions > 0 && (
                   <span className="dossier__questions">
                     {entry.questions} open question{entry.questions === 1 ? '' : 's'}

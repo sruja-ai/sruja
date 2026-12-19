@@ -79,7 +79,8 @@ type Graph = {
   placeOf: Map<string, Place>
   order: Map<string, number>
   parentOf: Map<string, Bridge>
-  opensOf: Map<string, { diagramId: string; from: string; present: boolean }>
+  /** From each runtime node, the diagrams its block opens or carries as named views, once each. */
+  opensOf: Map<string, { diagramId: string; from: string; present: boolean }[]>
 }
 
 type TraversalEdge = {
@@ -109,10 +110,16 @@ function buildGraph(diagrams: readonly StoredDiagram[]): Graph {
       if (ref && byDiagram.has(ref.diagram) && byDiagram.get(ref.diagram)?.model.nodes.some((one) => one.id === ref.block)) {
         canonical.set(own, keyOf(ref.diagram, ref.block))
       }
-      // What this block opens, and the block above it in the system tree, are the known cross-diagram references.
-      if (block.opens !== undefined) {
-        graph.opensOf.set(own, { diagramId: block.opens, from: block.name, present: byDiagram.has(block.opens) })
+      // What this block opens, the named views it carries beside it, and the block above it in the
+      // system tree, are the known cross-diagram references. A diagram named twice is followed once.
+      const links: { diagramId: string; from: string; present: boolean }[] = []
+      const addLink = (diagramId: string) => {
+        if (links.some((link) => link.diagramId === diagramId)) return
+        links.push({ diagramId, from: block.name, present: byDiagram.has(diagramId) })
       }
+      if (block.opens !== undefined) addLink(block.opens)
+      for (const view of block.views ?? []) addLink(view.diagram)
+      if (links.length > 0) graph.opensOf.set(own, links)
       if (diagram.parent !== null) graph.parentOf.set(own, { diagramId: diagram.parent.diagramId, blockId: diagram.parent.blockId })
     }
   }
@@ -208,10 +215,10 @@ function traverse(graph: Graph, start: string, direction: 'in' | 'out'): { paths
           next.push(upKey)
         }
       }
-      const opens = graph.opensOf.get(at)
-      if (opens !== undefined && !opens.present) {
+      const opens = graph.opensOf.get(at) ?? []
+      for (const link of opens) {
         // A linked diagram that is not kept here is named, so the reader knows this path stops at the drawing's edge.
-        missing.push({ diagramId: opens.diagramId, from: place?.name ?? opens.from })
+        if (!link.present) missing.push({ diagramId: link.diagramId, from: place?.name ?? link.from })
       }
     }
     frontier = next

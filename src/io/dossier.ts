@@ -7,6 +7,7 @@ import type { Model, ModelNode } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import type { StoredDiagram } from './storage.ts'
 import { askedQuestions, systemDiagrams } from './systemMap.ts'
+import { viewsOfBlock } from './systems.ts'
 import { freshnessOf, freshnessWords } from './freshness.ts'
 
 /*
@@ -19,6 +20,9 @@ import { freshnessOf, freshnessWords } from './freshness.ts'
 /** One link of a dossier entry, safe to open (see `safeHref`). */
 export type DossierLink = { key: AboutLinkKey; label: string; href: string }
 
+/** One named view of a dossier block: its label, and the diagram it shows (roadmap #199). */
+export type DossierView = { label: string; diagramId: string; diagramName?: string }
+
 /** One block of the dossier, with its resolved owner and how many questions are still open about it. */
 export type DossierEntry = {
   id: string
@@ -29,6 +33,8 @@ export type DossierEntry = {
   /** Where that owner was read from: a group by name, or the diagram's defaults. Left out for the block's own. */
   ownerFrom?: string
   links: DossierLink[]
+  /** The diagrams this block carries beside the one inside, as named views (roadmap #199). */
+  views?: DossierView[]
   questions: number
 }
 
@@ -57,11 +63,11 @@ export function dossierOf(diagrams: readonly StoredDiagram[], focusId: string, p
   const top = members[0]
   return {
     name: top?.name ?? '',
-    diagrams: members.map((diagram) => diagramOf(diagram, packsOf, diagram.id === liveId)),
+    diagrams: members.map((diagram) => diagramOf(diagram, members, packsOf, diagram.id === liveId)),
   }
 }
 
-function diagramOf(diagram: StoredDiagram, packsOf: (model: Model) => readonly PackManifest[], live = false): DossierDiagram {
+function diagramOf(diagram: StoredDiagram, members: readonly StoredDiagram[], packsOf: (model: Model) => readonly PackManifest[], live = false): DossierDiagram {
   const packs = packsOf(diagram.model)
   // The open diagram is asked afresh, like the map does (systemMap.factsOf): its savedAt lags behind the edits.
   const questions = askedQuestions(diagram.model, packs, live ? undefined : `${diagram.id}@${diagram.savedAt}`)
@@ -80,12 +86,18 @@ function diagramOf(diagram: StoredDiagram, packsOf: (model: Model) => readonly P
         const ownerValue = aboutValueOf(resolved, 'owner')
         const source = resolved.owner?.source
         const links = aboutLinks({ ...Object.fromEntries(ABOUT_FIELDS.map((field) => [field.key, aboutValueOf(resolved, field.key)])) } as Record<string, string | undefined>)
+        const views = viewsOfBlock(diagram.id, node.id, members).map((shown): DossierView => ({
+          label: node.views?.find((view) => view.diagram === shown.id)?.label ?? shown.name,
+          diagramId: shown.id,
+          diagramName: shown.name,
+        }))
         return {
           id: node.id,
           name: node.name,
           type: node.type,
           ...(ownerValue !== undefined ? { owner: ownerValue, ...(source && source.kind !== 'block' ? { ownerFrom: source.kind === 'diagram' ? 'the diagram' : `group “${source.name}”` } : {}) } : {}),
           links,
+          ...(views.length > 0 ? { views } : {}),
           questions: openAbout(node),
         }
       }),
@@ -118,6 +130,7 @@ export function dossierMarkdown(dossier: Dossier): string {
         out.push(`- Owner: ${escapeMarkdown(entry.owner)}${entry.ownerFrom ? ` (from ${escapeMarkdown(entry.ownerFrom)})` : ''}`)
       }
       for (const link of entry.links) out.push(`- ${link.label}: ${link.href}`)
+      for (const view of entry.views ?? []) out.push(`- View: ${escapeMarkdown(view.label)} → ${escapeMarkdown(view.diagramName ?? view.diagramId)}`)
       if (entry.questions > 0) out.push(`- ${entry.questions} open question${entry.questions === 1 ? '' : 's'}`)
       out.push('')
     }
@@ -139,7 +152,8 @@ export function filterDossier(dossier: Dossier, needle: string): Dossier {
       blocks: diagram.blocks.filter((entry) =>
         entry.name.toLowerCase().includes(word) ||
         entry.type.toLowerCase().includes(word) ||
-        (entry.owner ?? '').toLowerCase().includes(word),
+        (entry.owner ?? '').toLowerCase().includes(word) ||
+        (entry.views ?? []).some((view) => view.label.toLowerCase().includes(word) || (view.diagramName ?? '').toLowerCase().includes(word)),
       ),
     }))
     .filter((diagram) => diagram.blocks.length > 0)

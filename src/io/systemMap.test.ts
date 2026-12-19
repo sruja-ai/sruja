@@ -35,6 +35,21 @@ describe('the system map', () => {
     expect(map.unlinked).toEqual([])
   })
 
+  it('shows a named view under its block, marked, without counting it as a level', () => {
+    const top = model([{ ...node('a', 'service'), opens: 'mid', views: [{ label: 'Deployment', diagram: 'view' }] }])
+    const diagrams = [
+      { ...diagram('top', 'Top', top.nodes), model: top },
+      { ...diagram('mid', 'Mid', [node('b', 'service')]), ...hanging('mid', 'top', 'a') },
+      { ...diagram('view', 'Deployment', [node('c', 'service')]), ...hanging('view', 'top', 'a') },
+    ]
+
+    const map = systemMapOf(diagrams, 'top', named)
+
+    expect(map.root?.children.map((row) => [row.id, row.view])).toEqual([['mid', undefined], ['view', 'Deployment']])
+    // The inside is one level; the view hangs beside it and adds none.
+    expect(map.root?.depthBelow).toBe(1)
+  })
+
   it('does not hang when a tree that cannot be kept has a circle of parents', () => {
     // Two diagrams each the inside of the other: a state the checker refuses, tolerated here.
     const diagrams = [

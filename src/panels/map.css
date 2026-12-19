@@ -259,6 +259,16 @@ mark.map-tree__hit {
   color: var(--ink-500);
 }
 
+.map-tree__view {
+  flex: 0 0 auto;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--panel-quiet);
+  font-size: var(--text-xs);
+  color: var(--ink-500);
+  white-space: nowrap;
+}
+
 .map-tree__level {
   flex: 0 1 auto;
   min-width: 0;

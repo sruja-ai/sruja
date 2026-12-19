@@ -5,7 +5,7 @@ import type { StoredDiagram } from './storage.ts'
 import type { DiagramLevel } from '../model/levels.ts'
 import { isCheckedStale } from '../model/checked.ts'
 import { freshnessOf, freshnessWords } from './freshness.ts'
-import { childrenOf } from './systems.ts'
+import { childrenOf, viewLabelOf } from './systems.ts'
 import type { DiagramChecked, Model } from '../model/types.ts'
 
 /*
@@ -24,8 +24,10 @@ export type MapRow = {
   questions: number
   /** The same diagram, under another parent: shown under both, and marked. */
   shared: boolean
-  /** How many levels lie below this one, following `opens`. */
+  /** How many levels lie below this one, following `opens`. Named views hang beside but are not depth (roadmap #199). */
   depthBelow: number
+  /** The label the parent block gave this diagram as a named view; absent when it is the inside (roadmap #199). */
+  view?: string
   /** When the diagram was last marked as checked, if recorded. */
   checked?: DiagramChecked
   /** True when the diagram has a checked record older than 90 days (spec 19, N.5). */
@@ -229,9 +231,16 @@ function branch(id: string, byId: ReadonlyMap<string, StoredDiagram>, facts: (di
   if (seen.has(id) || depth > 256) return { ...leafRow(diagram, said), shared: true }
   seen.add(id)
   // The diagrams beneath are the ones that hang from this one's blocks, in the order of the blocks they hang from.
-  const children = childrenOf(id, [...byId.values()]).map((child) => branch(child.id, byId, facts, seen, depth + 1, false))
+  const children = childrenOf(id, [...byId.values()]).map((child) => {
+    const blockId = child.parent!.blockId
+    const row = branch(child.id, byId, facts, seen, depth + 1, false)
+    const view = viewLabelOf(diagram, blockId, child.id)
+    return view === undefined ? row : { ...row, view }
+  })
   seen.delete(id)
-  const depthBelow = children.length === 0 ? 0 : 1 + Math.max(...children.map((child) => child.depthBelow))
+  // A named view is not a level of the system: it hangs beside its block and adds no depth (roadmap #199).
+  const levels = children.filter((child) => child.view === undefined)
+  const depthBelow = levels.length === 0 ? 0 : 1 + Math.max(...levels.map((child) => child.depthBelow))
   return {
     id: diagram.id,
     name: said.name,

@@ -122,6 +122,19 @@ describe('diagrams that open one another', () => {
     expect(linkedDiagrams(empty, 'd1')).toEqual([])
   })
 
+  it('carry a block’s named views, and everything beneath them, with the diagrams they open', () => {
+    const withView: Saved = {
+      ...saved,
+      diagrams: [
+        { ...orders, model: model([{ ...node('svc1', 'service'), views: [{ label: 'Deployment', diagram: 'd_step' }] }]) },
+        { id: 'd_step', name: 'Deployed', model: model([node('pod1', 'service')]), viewport: DEFAULT_VIEWPORT, savedAt: 40, systemId: '', parent: { diagramId: 'd1', blockId: 'svc1' } },
+        { id: 'd_deep', name: 'Pod detail', model: model([node('x', 'service')]), viewport: DEFAULT_VIEWPORT, savedAt: 50, systemId: '', parent: { diagramId: 'd_step', blockId: 'pod1' } },
+      ],
+    }
+
+    expect(linkedDiagrams(withView, 'd1').map((diagram) => diagram.id)).toEqual(['d1', 'd_step', 'd_deep'])
+  })
+
   it('take away, from every other diagram, that a block opens the one removed', () => {
     const after = unlinked(withLinks, 'd1')
 
