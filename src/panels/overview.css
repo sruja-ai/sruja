@@ -335,10 +335,6 @@
   stroke-width: 2px;
 }
 
-.overview-map__label {
-  pointer-events: none;
-}
-
 /* The invisible wide ask over a join: pointing at it, or focusing it, says its words. */
 .overview-map__hit {
   fill: none;
@@ -352,9 +348,21 @@
   outline: none;
 }
 
-.overview-map__hit:focus-visible + .overview-map__join,
-.overview-map__hit:hover ~ .overview-map__join {
+/* The ask is invisible, so the keyboard's place on it says itself: a dashed accent along the line. */
+.overview-map__hit:focus-visible {
   stroke: var(--accent);
+  stroke-width: 2px;
+  stroke-dasharray: 4 4;
+}
+
+.overview-map__join.is-active,
+.overview-map__group.is-active .overview-map__box {
+  stroke: var(--accent);
+  stroke-width: 2.5px;
+}
+
+.overview-map__join.is-quiet {
+  opacity: 0.25;
 }
 
 .overview {
@@ -726,20 +734,42 @@
   fill: none;
   stroke: var(--link-strong);
   stroke-width: var(--link-width);
+  pointer-events: none;
 }
 
 .overview-map__arrow {
   fill: var(--link-arrow);
 }
 
-.overview-map__words {
-  fill: var(--ink-700);
+.overview-map__details {
+  height: 4.5em;
+  overflow: auto;
+  overflow-wrap: anywhere;
   font-size: var(--text-s);
+  line-height: var(--leading-body);
+  color: var(--ink-700);
 }
 
-.overview-map__chip {
-  fill: var(--panel);
-  stroke: var(--line);
+.overview-map__details button {
+  display: block;
+  max-width: 100%;
+  border: none;
+  background: none;
+  padding: 0;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.overview-map__tools select {
+  min-width: 0;
+  max-width: 50%;
+  color: var(--ink-900);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
 }
 
 .overview-map__box {

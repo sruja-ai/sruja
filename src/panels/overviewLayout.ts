@@ -11,7 +11,6 @@ const COLUMN_OF: Record<ContextRole, number> = { person: 0, client: 1, system: 2
 
 const NODE_W = 168
 const NODE_H = 64
-/** Wide enough that the words of a join fit between two columns, beside the line they belong to. */
 const GAP_X = 110
 const GAP_Y = 28
 const MARGIN = 16
@@ -26,8 +25,7 @@ export type ContextLayoutEdge = {
   to: string
   /** The line to draw, first point at the participant it leaves, last at the one it reaches. */
   points: { x: number; y: number }[]
-  /** Where the words sit, or null when the join says nothing. */
-  labelAt: { x: number; y: number } | null
+  control?: { x: number; y: number }
 }
 
 export type ContextLayout = {
@@ -40,31 +38,12 @@ export type ContextLayout = {
 /** Where each participant stands, and the joins between them as lines to draw. */
 export function contextLayoutOf(participants: readonly ContextParticipant[], relations: readonly ContextRelation[]): ContextLayout {
   const nodes: ContextLayoutNode[] = []
-  const columnAt = new Map<number, { x: number; nextY: number }>()
-
-  const columnFor = (one: ContextParticipant) => (one.indirect && one.role === 'external' ? INDIRECT_COLUMN : COLUMN_OF[one.role])
-
-  const columnOf = new Map<string, number>()
-  for (const one of participants) {
-    const column = columnFor(one)
-    columnOf.set(one.id, column)
-    const at = columnAt.get(column)
-    if (at) {
-      nodes.push({ id: one.id, x: at.x, y: at.nextY, w: NODE_W, h: NODE_H })
-      at.nextY += NODE_H + GAP_Y
-    } else {
-      const x = MARGIN + column * (NODE_W + GAP_X)
-      columnAt.set(column, { x, nextY: MARGIN + NODE_H + GAP_Y })
-      nodes.push({ id: one.id, x, y: MARGIN, w: NODE_W, h: NODE_H })
-    }
-  }
-
-  // A role with nobody in it leaves a hole in the row: the standing columns are pulled together, so
-  // no empty stretch of canvas sits where a participant might have been.
-  const standing = [...columnAt.keys()].toSorted((first, second) => first - second)
-  const pulledTo = new Map(standing.map((column, index) => [column, MARGIN + index * (NODE_W + GAP_X)]))
-  for (const node of nodes) node.x = pulledTo.get(columnOf.get(node.id)!) ?? node.x
-  for (const [column, at] of columnAt) at.x = pulledTo.get(column)!
+  const columns = orderedColumns(participants, relations)
+  columns.forEach((column, x) =>
+    column.forEach((one, y) => {
+      nodes.push({ id: one.id, x: MARGIN + x * (NODE_W + GAP_X), y: MARGIN + y * (NODE_H + GAP_Y), w: NODE_W, h: NODE_H })
+    }),
+  )
 
   const boxOf = new Map(nodes.map((node) => [node.id, node]))
   // A join whose straight line would run across a participant it says nothing of is led underneath
@@ -103,94 +82,147 @@ export function contextLayoutOf(participants: readonly ContextParticipant[], rel
   spread('out')
   spread('in')
 
-  const placed: { x1: number; x2: number; y: number }[] = []
+  const lanes = lanesOf(known)
+  // Every join led around the drawing owns the whole line it runs on: the channel below the
+  // drawing counts its lines across all detours and never runs out, and a column's side channel
+  // holds three — a fourth detour round the same column takes its own line below the drawing
+  // instead. So no two detours ever draw one path over another, however many bend the same way.
+  // The short legs that step into a channel share their gap's lines — five in a gap of the wide
+  // drawing — but a shared step never hides a join: the run it belongs to stays its alone.
+  let under = 0
+  const gapLines = new Map<number, number>()
+  const columnLines = new Map<number, number>()
+  const edgeLines = new Map<string, number>()
   const edges: ContextLayoutEdge[] = known.flatMap((relation) => {
     const from = boxOf.get(relation.from)!
     const to = boxOf.get(relation.to)!
+    const lane = lanes.get(relation.id)!
+    const crosses = (first: { x: number; y: number }, last: { x: number; y: number }) =>
+      others(relation).some((node) => segmentMeets(node, first, last))
+    if (from.x === to.x) {
+      // One under another: out of the foot, in at the head — or, when boxes stand between, led
+      // round the column on counted lines, or below the drawing when the column's three are gone.
+      const down = from.y < to.y
+      const step = down ? 1 : -1
+      const straight = [
+        { x: from.x + from.w / 2, y: down ? from.y + from.h : from.y },
+        { x: to.x + to.w / 2, y: down ? to.y : to.y + to.h },
+      ]
+      if (!crosses(straight[0]!, straight[1]!)) return [directEdge(relation, straight, lane, true)]
+      const channelTurn = turn(columnLines, from.x)
+      if (channelTurn < 3) {
+        // The legs take turns per box edge they step to, not per join, so a join leaving where
+        // another lands still steps to a line of its own.
+        const outTurn = turn(edgeLines, `${relation.from}|${down ? 'foot' : 'head'}`) % 3
+        const inTurn = turn(edgeLines, `${relation.to}|${down ? 'head' : 'foot'}`) % 3
+        const channel = from.x + NODE_W + 24 + channelTurn * 28
+        const out = { x: from.x + from.w / 2 + from.w / 6 + outTurn * 12, y: straight[0]!.y + step * (5 + outTurn * 9) }
+        const into = { x: to.x + to.w / 2 + to.w / 6 + inTurn * 12, y: straight[1]!.y - step * (5 + inTurn * 9) }
+        return [asEdge(relation, [{ x: out.x, y: straight[0]!.y }, out, { x: channel, y: out.y }, { x: channel, y: into.y }, into, { x: into.x, y: straight[1]!.y }])]
+      }
+      const leave = anchor.get(`${relation.id}|out`)!
+      const land = anchor.get(`${relation.id}|in`)!
+      const y = channelY + 16 + under++ * 32
+      const out = { x: leave.x - (37 + (turn(gapLines, from.x - GAP_X) % 5) * 12), y: leave.y }
+      const into = { x: land.x + (37 + (turn(gapLines, to.x + to.w) % 5) * 12), y: land.y }
+      return [asEdge(relation, [leave, out, { x: out.x, y }, { x: into.x, y }, into, land])]
+    }
     const leave = anchor.get(`${relation.id}|out`)!
     const land = anchor.get(`${relation.id}|in`)!
-    // A join leaves the side that faces the one it reaches: out at the right when the way runs to
-    // the right, out at the left when it runs back.
-    const straight = [
-      { x: leave.x, y: leave.y },
-      { x: land.x, y: land.y },
-    ]
-    const crossed = others(relation).find((node) => segmentMeets(node, straight[0]!, straight[1]!))
-    if (crossed === undefined) return [asEdge(relation, straight, labelAtOf(midway(straight, relation.label), relation.label, nodes, placed))]
-    // Led under: out of the box it leaves, down the gap beside its column, along the channel below
-    // the drawing, up the gap beside the one it reaches, and in at its side. Every leg runs through
-    // a gap, so it crosses nothing.
-    const points =
-      to.x > from.x
-        ? [
-            { x: from.x + from.w, y: leave.y },
-            { x: from.x + from.w + GAP_X / 2, y: leave.y },
-            { x: from.x + from.w + GAP_X / 2, y: channelY },
-            { x: to.x - GAP_X / 2, y: channelY },
-            { x: to.x - GAP_X / 2, y: land.y },
-            { x: to.x, y: land.y },
-          ]
-        : [
-            { x: from.x, y: leave.y },
-            { x: from.x - GAP_X / 2, y: leave.y },
-            { x: from.x - GAP_X / 2, y: channelY },
-            { x: to.x + to.w + GAP_X / 2, y: channelY },
-            { x: to.x + to.w + GAP_X / 2, y: land.y },
-            { x: to.x + to.w, y: land.y },
-          ]
-    const across = points[2]!
-    const back = points[3]!
-    return [asEdge(relation, points, labelAtOf({ x: (across.x + back.x) / 2, y: (across.y + back.y) / 2 - 6 }, relation.label, nodes, placed))]
+    if (!crosses(leave, land)) return [directEdge(relation, [leave, land], lane, false)]
+    // Led under: out of the box it leaves, down the gap beside its column, along a line of the
+    // channel below the drawing that no other detour holds, up the gap beside the one it reaches,
+    // and in at its side. Every leg runs through a gap, so it crosses nothing.
+    const side = from.x < to.x ? 1 : -1
+    const y = channelY + 16 + under++ * 32
+    const out = { x: leave.x + side * (37 + (turn(gapLines, side > 0 ? from.x + from.w : from.x - GAP_X) % 5) * 12), y: leave.y }
+    const into = { x: land.x - side * (37 + (turn(gapLines, side > 0 ? to.x - GAP_X : to.x + to.w) % 5) * 12), y: land.y }
+    return [asEdge(relation, [leave, out, { x: out.x, y }, { x: into.x, y }, into, land])]
   })
 
-  const columns = [...columnAt.keys()]
-  const width = columns.length === 0 ? 0 : Math.max(...columns.map((column) => (columnAt.get(column)?.x ?? 0) + NODE_W)) + MARGIN
-  const height = Math.max(nodes.length === 0 ? 0 : Math.max(...nodes.map((node) => node.y + node.h)), channelY) + MARGIN
+  // A detour led round the leftmost column steps into the gap left of it, past the sheet's first
+  // pixel. The whole drawing moves right by what its leftmost routed point lacks, the width with
+  // it, so nothing drawn sits left of the sheet — and no join is cut by the drawing's own edge.
+  const leftmost = Math.min(...nodes.map((node) => node.x), ...edges.flatMap((edge) => edge.points.map((point) => point.x)), ...edges.map((edge) => edge.control?.x ?? Infinity))
+  if (leftmost < MARGIN) {
+    const move = MARGIN - leftmost
+    for (const node of nodes) node.x += move
+    for (const edge of edges) {
+      for (const point of edge.points) point.x += move
+      if (edge.control) edge.control.x += move
+    }
+  }
+
+  const width = Math.max(0, ...nodes.map((node) => node.x + node.w), ...edges.flatMap((edge) => edge.points.map((point) => point.x))) + MARGIN
+  const height = Math.max(channelY, ...edges.flatMap((edge) => edge.points.map((point) => point.y))) + MARGIN
   return { nodes, edges, width, height }
 }
 
-function asEdge(relation: ContextRelation, points: { x: number; y: number }[], labelAt: { x: number; y: number } | null): ContextLayoutEdge {
-  return { id: relation.id, from: relation.from, to: relation.to, points, labelAt }
-}
-
-function midway(points: { x: number; y: number }[], label: string): { x: number; y: number } | null {
-  const first = points[0]!
-  const last = points[1]!
-  return label.trim() === '' ? null : { x: (first.x + last.x) / 2, y: (first.y + last.y) / 2 - 6 }
-}
-
-/** How wide the chip behind a label is drawn: a near guess at the text's width, a word over is fine. */
-export function chipWidthOf(label: string): number {
-  return Math.round(label.length * 6.1) + 12
-}
-
-/** Where a label is set: at the middle of its line, moved to the nearest clear band when a box, or
-    the chip of a label already placed, would sit under it. The placed ones are left behind so the
-    next label takes the next band instead of the same one. */
-function labelAtOf(
-  middle: { x: number; y: number } | null,
-  label: string,
-  nodes: readonly ContextLayoutNode[],
-  placed: { x1: number; x2: number; y: number }[],
-): { x: number; y: number } | null {
-  if (middle === null) return null
-  const width = chipWidthOf(label)
-  const x1 = middle.x - width / 2
-  const x2 = middle.x + width / 2
-  const covered = (y: number) =>
-    nodes.some((node) => x2 > node.x && x1 < node.x + node.w && y - 10 < node.y + node.h && y + 10 > node.y) ||
-    placed.some((one) => x2 > one.x1 && x1 < one.x2 && Math.abs(y - one.y) < 20)
-  if (!covered(middle.y)) {
-    placed.push({ x1, x2, y: middle.y })
-    return middle
+// Sweep from left to right. Stable sorting keeps ties in the original reading order.
+function orderedColumns(participants: readonly ContextParticipant[], relations: readonly ContextRelation[]) {
+  const columns: ContextParticipant[][] = [[], [], [], [], []]
+  const neighbours = new Map<string, Set<string>>()
+  for (const one of participants) {
+    const column = one.indirect && one.role === 'external' ? INDIRECT_COLUMN : COLUMN_OF[one.role]
+    columns[column]!.push(one)
+    neighbours.set(one.id, new Set())
   }
-  const bands: number[] = []
-  for (const node of nodes) bands.push(node.y - 13, node.y + node.h + 13)
-  const ordered = [...new Set(bands)].toSorted((first, second) => Math.abs(first - middle.y) - Math.abs(second - middle.y))
-  const clear = ordered.find((y) => y >= 12 && !covered(y))
-  const said = clear === undefined ? middle.y : clear
-  placed.push({ x1, x2, y: said })
-  return { x: middle.x, y: said }
+  for (const { from, to } of relations) {
+    neighbours.get(from)?.add(to)
+    neighbours.get(to)?.add(from)
+  }
+  const position = new Map<string, number>()
+  for (const column of columns) {
+    const score = column.map((one, index) => {
+      const ranks = [...neighbours.get(one.id)!].flatMap((id) => position.get(id) ?? [])
+      return [one.id, ranks.length ? ranks.reduce((a, b) => a + b, 0) / ranks.length : index] as const
+    })
+    const rank = new Map(score)
+    column.sort((a, b) => rank.get(a.id)! - rank.get(b.id)!)
+    column.forEach((one, index) => position.set(one.id, index))
+  }
+  return columns.filter((column) => column.length)
+}
+
+// Assign offsets in drawing coordinates so reversing an edge never reverses its lane.
+function lanesOf(relations: readonly ContextRelation[]) {
+  const pairs = new Map<string, string[]>()
+  for (const { id, from, to } of relations) {
+    const key = JSON.stringify([from, to].sort())
+    const group = pairs.get(key) ?? []
+    group.push(id)
+    pairs.set(key, group)
+  }
+  const lanes = new Map<string, number>()
+  for (const ids of pairs.values()) {
+    ids.forEach((id, i) => lanes.set(id, (i - (ids.length - 1) / 2) * 32))
+  }
+  return lanes
+}
+
+/** The next turn on a group of lines: taken in order, wrapping when the group runs out of room. */
+function turn(lines: Map<unknown, number>, key: unknown): number {
+  const at = lines.get(key) ?? 0
+  lines.set(key, at + 1)
+  return at
+}
+
+type Points = ContextLayoutEdge['points']
+
+function asEdge({ id, from, to }: ContextRelation, points: Points): ContextLayoutEdge {
+  return { id, from, to, points }
+}
+
+function directEdge(relation: ContextRelation, points: Points, lane: number, vertical: boolean) {
+  const edge = asEdge(relation, points)
+  if (!lane) return edge
+  const a = points[0]!
+  const b = points[1]!
+  edge.control = {
+    x: (a.x + b.x) / 2 + (vertical ? 2 * lane : 0),
+    y: (a.y + b.y) / 2 + (vertical ? 0 : 2 * lane),
+  }
+  return edge
 }
 
 /** Whether the straight line between two points runs across a box. */
@@ -207,27 +239,18 @@ function segmentMeets(box: ContextLayoutNode, first: { x: number; y: number }, l
   return false
 }
 
-/** The rows a vertical context stands in, top to bottom: the people, their apps, the system, then
-    what is outside it, the indirect ones last. */
-const ROWS_OF: ContextRole[][] = [['person'], ['client'], ['system'], ['external']]
-
 export type ContextLayoutVertical = ContextLayout
 
 /**
  * The same participants and joins, stood in rows one under another so a narrow page reads them
  * without shrinking anything: each row wraps at the width it is given, and a join runs from the
- * box above to the box below (or across, when two boxes share a row). The words of the joins sit
- * beside their lines as in the wide drawing.
+ * box above to the box below (or across, when two boxes share a row).
  */
 export function contextLayoutVerticalOf(participants: readonly ContextParticipant[], relations: readonly ContextRelation[], width: number): ContextLayoutVertical {
   const nodes: ContextLayoutNode[] = []
-  const rowOf = new Map<string, number>()
   const spanX = Math.max(width - MARGIN * 2, NODE_W)
 
-  for (const roles of ROWS_OF) {
-    const here = participants.filter((one) => roles.includes(one.role))
-    if (here.length === 0) continue
-    const rowIndex = rowOf.size
+  for (const here of orderedColumns(participants, relations)) {
     const top = nodes.length > 0 ? Math.max(...nodes.map((node) => node.y + node.h)) + GAP_Y : MARGIN
     let cursorX = MARGIN
     let cursorY = top
@@ -240,7 +263,6 @@ export function contextLayoutVerticalOf(participants: readonly ContextParticipan
         lineBottom = cursorY + NODE_H
       }
       nodes.push({ id: one.id, x: cursorX, y: cursorY, w: NODE_W, h: NODE_H })
-      rowOf.set(one.id, rowIndex)
       lineBottom = Math.max(lineBottom, cursorY + NODE_H)
       cursorX += NODE_W + GAP_X
     }
@@ -252,61 +274,52 @@ export function contextLayoutVerticalOf(participants: readonly ContextParticipan
   // drawing, in a channel nothing stands in.
   const channelX = nodes.length === 0 ? 0 : Math.max(...nodes.map((node) => node.x + node.w)) + 24
 
+  const lanes = lanesOf(relations)
+  // The joins led round the right edge take the next free line of the channel, counted across all
+  // of them, and the legs that step into it take turns within their own row's gap — the same
+  // counting as the wide drawing, so two pairs never draw one path over another.
+  let around = 0
+  const rowLines = new Map<number, number>()
   const edges: ContextLayoutEdge[] = relations.flatMap((relation) => {
     const from = boxOf.get(relation.from)
     const to = boxOf.get(relation.to)
     if (!from || !to) return []
-    const fromRow = rowOf.get(relation.from) ?? 0
-    const toRow = rowOf.get(relation.to) ?? 0
-    let points: { x: number; y: number }[]
-    let labelAt: { x: number; y: number } | null
-    if (toRow > fromRow) {
-      // Down the page: out of the box's foot, in at the head of the one it reaches — led around
-      // the right edge when a box stands in the straight line's way.
-      const straight = [
-        { x: from.x + from.w / 2, y: from.y + from.h },
-        { x: to.x + to.w / 2, y: to.y },
+    const lane = lanes.get(relation.id)!
+    if (from.y === to.y) {
+      const right = to.x > from.x
+      return [
+        directEdge(
+          relation,
+          [
+            { x: right ? from.x + from.w : from.x, y: from.y + NODE_H / 2 },
+            { x: right ? to.x : to.x + to.w, y: to.y + NODE_H / 2 },
+          ],
+          lane,
+          false,
+        ),
       ]
-      const crossed = others(relation).find((node) => segmentMeets(node, straight[0]!, straight[1]!))
-      if (crossed === undefined) {
-        points = straight
-        labelAt = midway(points, relation.label)
-      } else {
-        points = [
-          { x: from.x + from.w / 2, y: from.y + from.h },
-          { x: channelX, y: from.y + from.h },
-          { x: channelX, y: to.y - GAP_Y / 2 },
-          { x: to.x + to.w / 2, y: to.y - GAP_Y / 2 },
-          { x: to.x + to.w / 2, y: to.y },
-        ]
-        const across = points[2]!
-        const back = points[3]!
-        labelAt = relation.label.trim() === '' ? null : { x: (across.x + back.x) / 2 + 8, y: (across.y + back.y) / 2 }
-      }
-    } else if (toRow < fromRow) {
-      points = [
-        { x: from.x + from.w / 2, y: from.y },
-        { x: to.x + to.w / 2, y: to.y + to.h },
-      ]
-      labelAt = midway(points, relation.label)
-    } else {
-      // Along one row: out of the side that faces the other.
-      points =
-        to.x > from.x
-          ? [
-              { x: from.x + from.w, y: from.y + NODE_H / 2 },
-              { x: to.x, y: to.y + NODE_H / 2 },
-            ]
-          : [
-              { x: from.x, y: from.y + NODE_H / 2 },
-              { x: to.x + to.w, y: to.y + NODE_H / 2 },
-            ]
-      labelAt = midway(points, relation.label)
     }
-    return [asEdge(relation, points, labelAt)]
+    const down = from.y < to.y
+    const step = down ? 1 : -1
+    const straight = [
+      { x: from.x + from.w / 2, y: down ? from.y + from.h : from.y },
+      { x: to.x + to.w / 2, y: down ? to.y : to.y + to.h },
+    ]
+    if (!others(relation).some((node) => segmentMeets(node, straight[0]!, straight[1]!))) {
+      return [directEdge(relation, straight, lane, true)]
+    }
+    // Led round the right edge, each detour on a line of its own — the channel counts across all
+    // detours and never runs out; the legs take turns within their row's gap, four lines to it,
+    // leaving the middle free for taps on the short joins between adjacent boxes.
+    const outTurn = turn(rowLines, straight[0]!.y) % 4
+    const inTurn = turn(rowLines, straight[1]!.y) % 4
+    const run = channelX + around++ * 32
+    const out = { x: from.x + from.w / 2 + from.w / 6 + outTurn * 12, y: straight[0]!.y + step * (5 + outTurn * 6) }
+    const into = { x: to.x + to.w / 2 + to.w / 6 + inTurn * 12, y: straight[1]!.y - step * (5 + inTurn * 6) }
+    return [asEdge(relation, [{ x: out.x, y: straight[0]!.y }, out, { x: run, y: out.y }, { x: run, y: into.y }, into, { x: into.x, y: straight[1]!.y }])]
   })
 
-  const width_ = Math.max(nodes.length === 0 ? 0 : Math.max(...nodes.map((node) => node.x + node.w)), channelX) + MARGIN
+  const width_ = Math.max(channelX, ...edges.flatMap((edge) => edge.points.map((point) => point.x))) + MARGIN
   const height = nodes.length === 0 ? 0 : Math.max(...nodes.map((node) => node.y + node.h)) + MARGIN
   return { nodes, edges, width: width_, height }
 }

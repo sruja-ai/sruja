@@ -77,6 +77,24 @@ const modelBytes = (page, { measured = true } = {}) =>
 /** Waits until the autosave has written, so a model read means what is on screen. */
 const settled = (page) => page.waitForTimeout(1200)
 
+// Hit the actual midpoint of each path, including any other lines drawn on top of it.
+async function checkPaymentJoins(overview, press) {
+  const details = overview.locator('.overview-map__details')
+  for (const label of ['Take a payment', 'Payment result webhook (can arrive twice)']) {
+    const line = overview.locator(`.overview-map__hit[aria-label*="${label}"]`)
+    await line.scrollIntoViewIfNeeded()
+    const point = await line.evaluate(path => {
+      const middle = path.getPointAtLength(path.getTotalLength() / 2)
+      const { x, y } = middle.matrixTransform(path.getScreenCTM())
+      return { x, y }
+    })
+    await press(point.x, point.y)
+    await details.scrollIntoViewIfNeeded()
+    assert((await details.innerText()).includes(label), await details.innerText())
+    assert(await details.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1), 'the full label fits')
+  }
+}
+
 await run('npx', ['playwright', 'install', BROWSER]).catch(() => {})
 
 const { server, url } = await serve()
@@ -86,7 +104,7 @@ try {
 
   // — — — The payments system, entered at a block three levels down — — —
   {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, hasTouch: true })
     const page = await context.newPage()
     const wrong = []
     page.on('pageerror', (error) => wrong.push(error.message))
@@ -110,12 +128,31 @@ try {
     assert((await overview.getByText("Takes a shopper's payment from a shop's checkout and sees it through to a confirmation email.", { exact: false }).count()) > 0, 'the authored purpose stands at the head')
     assert((await page.getByRole('button', { name: 'Diagram', exact: true }).count()) > 0, 'the switch names the drawing side')
     assert((await page.getByRole('button', { name: 'Overview', exact: true }).count()) > 0, 'the switch names the overview side')
-    assert(await overview.getByRole('img', { name: /around Payments platform/ }).isVisible(), 'the context map is drawn, wide as the page')
+    assert(await overview.getByRole('group', { name: /around Payments platform/ }).isVisible(), 'the context map is drawn, wide as the page')
     // The first glance is quiet: the joins say their words only when one is asked for.
     assert.equal(await overview.locator('.overview-map__words').count(), 0, 'no join words stand on the first glance')
     await overview.locator('.overview-map__hit').first().focus()
     assert.equal(await overview.locator('.overview-map__words').count(), 1, 'pointing at a join says its words')
-    const mapWords = await overview.getByRole('img', { name: /around Payments platform/ }).textContent()
+    await page.keyboard.press('Tab')
+    assert.equal(await overview.locator('.overview-map__hit:focus').getAttribute('aria-pressed'), 'true')
+    await page.keyboard.press('Escape')
+    assert.equal(await overview.locator('.overview-map__words').count(), 0)
+    await page.keyboard.press('Enter')
+    assert.equal(await overview.locator('.overview-map__words').count(), 1)
+    await overview.locator('.overview-map__group').first().focus()
+    assert(await overview.locator('.overview-map__join.is-quiet').count() > 0)
+    const buttons = overview.locator('.overview-map__details button')
+    assert.equal(await buttons.count(), await overview.locator('.overview-map__join.is-active').count())
+    await buttons.first().press('Enter')
+    assert.equal(await overview.locator('.overview-map__join.is-active').count(), 1)
+    await page.keyboard.press('Escape')
+    await checkPaymentJoins(overview, (x, y) => page.touchscreen.tap(x, y))
+    await page.mouse.move(0, 0)
+    assert((await overview.locator('.overview-map__details').innerText()).includes('can arrive twice'))
+    // Tapping the empty sheet unsays the words, the way the issue asks of a tap elsewhere.
+    await overview.locator('.overview-map__svg').click({ position: { x: 4, y: 4 } })
+    assert.equal(await overview.locator('.overview-map__words').count(), 0, 'tapping the empty sheet unsays the words')
+    const mapWords = await overview.getByRole('group', { name: /around Payments platform/ }).textContent()
     assert(mapWords.includes("Merchant's online store"), 'the intermediary stands in the authored level 1')
     assert((await overview.getByText('Key journeys').count()) > 0, 'the key journeys stand on the first screen')
     const card = overview.getByRole('button', { name: /A tap to a confirmation email/ }).first()
@@ -275,7 +312,7 @@ try {
     await page.getByRole('button', { name: 'Overview', exact: true }).click()
     await overview.waitFor()
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark', 'the app is in its dark theme')
-    assert(await overview.getByRole('img', { name: /around Hospital appointments/ }).isVisible(), 'the derived map is drawn in the dark')
+    assert(await overview.getByRole('group', { name: /around Hospital appointments/ }).isVisible(), 'the derived map is drawn in the dark')
     await context.close()
     said.push(`${LABEL}, 1440 by 900: a system with no level 1 says its summary is derived, traces both patient ways in without inventing a purpose, opens from the keyboard and gives the focus back, and draws in the dark theme.`)
   }
@@ -300,10 +337,108 @@ try {
       return words === null ? 0 : Number.parseFloat(getComputedStyle(words).fontSize)
     })
     assert(wordSize >= 12, `the words on the map are at their own size on a phone (got ${wordSize}px)`)
+    const picker = overview.getByRole('combobox', { name: 'Show connections for a participant' })
+    await picker.selectOption({ label: "Merchant's online store" })
+    const connections = overview.locator('.overview-map__details button')
+    assert.equal(await connections.filter({ hasText: 'Take a payment' }).count(), 1)
+    await connections.filter({ hasText: 'Payment result webhook' }).tap()
+    assert((await overview.locator('.overview-map__words').innerText()).includes('can arrive twice'))
+    await checkPaymentJoins(overview, (x, y) => page.touchscreen.tap(x, y))
+    const details = overview.locator('.overview-map__details')
+    await overview.locator('.overview-map__hit[aria-pressed=true]').blur()
+    await overview.locator('.overview-map__scroll').evaluate(el => el.scrollTop = el.scrollHeight)
+    assert((await details.innerText()).includes('can arrive twice'))
+    // The keyboard walks the joins at the width of a phone too: asked, said, and cleared.
+    await overview.locator('.overview-map__hit').first().focus()
+    await page.keyboard.press('Tab')
+    assert.equal(await overview.locator('.overview-map__hit:focus').getAttribute('aria-pressed'), 'true', 'the keyboard asks a join on a phone')
+    assert.equal(await overview.locator('.overview-map__words').count(), 1, 'the asked join says its words on a phone')
+    await page.keyboard.press('Escape')
+    assert.equal(await overview.locator('.overview-map__words').count(), 0)
     await page.keyboard.press('Escape')
     await overview.waitFor({ state: 'detached' })
     await context.close()
     said.push(`${LABEL}, 375 by 812: the page holds the width of a phone, and the context map keeps its words readable by scrolling instead of shrinking.`)
+  }
+
+  // — — — Many detours, one channel: every join keeps points the reader can really tap — — —
+  {
+    // The repro from the reviews, kept as a real system: a system joined to five outside
+    // systems, four of which join each other besides, so four detours bend round one column.
+    // The seed is built from a kept save and set before the app boots, so no live page's
+    // autosave can write over it.
+    const builder = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    const buildPage = await builder.newPage()
+    await buildPage.goto(`${url}?example=payments-platform`, { waitUntil: 'load' })
+    await buildPage.locator('.topbar').waitFor()
+    await buildPage.locator('.react-flow__node').first().waitFor()
+    await settled(buildPage)
+    const base = JSON.parse(await buildPage.evaluate(() => localStorage.getItem('sruja')))
+    await builder.close()
+
+    const top = base.diagrams.find((one) => one.model.level === 'system-context')
+    const system = JSON.parse(JSON.stringify(Object.values(base.systems).find((one) => one.id === top.systemId) ?? Object.values(base.systems)[0]))
+    const seed = JSON.parse(JSON.stringify(top))
+    seed.id = 'detours'
+    seed.name = 'Detours'
+    seed.model.layout = {}
+    const shape = (type) => JSON.parse(JSON.stringify(top.model.nodes.find((one) => one.type === type)))
+    // The five stand as people, the leftmost column, so the fallback detour bends round the
+    // drawing's own left edge — the case that ran past the sheet's first pixel.
+    seed.model.nodes = [
+      { ...shape('softwareSystem'), id: 's', name: 'S' },
+      ...['a', 'b', 'c', 'd', 'e'].map((id) => ({ ...shape('user'), id, name: id.toUpperCase() })),
+    ]
+    const edge = JSON.parse(JSON.stringify(top.model.edges[0]))
+    seed.model.edges = [
+      ['s', 'a'], ['s', 'b'], ['s', 'c'], ['s', 'd'], ['s', 'e'],
+      ['b', 'd'], ['d', 'b'], ['e', 'b'], ['d', 'a'],
+    ].map(([from, to], at) => ({ ...edge, id: `x${at}`, from, to, props: {} }))
+    system.name = 'Detours'
+    system.rootDiagramId = 'detours'
+    system.lastOpenedDiagramId = 'detours'
+    const kept = { ...base, diagrams: [seed], systems: { [system.id]: system }, lastOpenedSystemId: system.id, open: 'detours' }
+
+    const context = await browser.newContext({ viewport: { width: 1440, height: 2200 } })
+    await context.addInitScript((record) => {
+      if (localStorage.getItem('sruja-detours-seeded') === null) {
+        localStorage.setItem('sruja', JSON.stringify(record))
+        localStorage.setItem('sruja-detours-seeded', '1')
+      }
+    }, kept)
+    const page = await context.newPage()
+    const wrong = []
+    page.on('pageerror', (error) => wrong.push(error.message))
+    await page.goto(`${url}?diagram=detours`, { waitUntil: 'load' })
+    await page.locator('.topbar').waitFor()
+    await page.locator('.react-flow__node').first().waitFor()
+    await page.getByRole('button', { name: 'Overview', exact: true }).click()
+    const overview = page.locator('.ovpage')
+    await overview.waitFor()
+    const map = overview.getByRole('group', { name: /around Detours/ })
+    await map.waitFor()
+    // Shrink the drawing to a size the sheet holds all of, so every point of it can be tapped.
+    await overview.getByRole('button', { name: 'Zoom out of the context' }).click()
+    await overview.getByRole('button', { name: 'Zoom out of the context' }).click()
+    const counts = await page.evaluate(() => {
+      const hits = [...document.querySelectorAll('.ovpage .overview-map__hit')]
+      return hits.map((path) => {
+        const total = path.getTotalLength()
+        let own = 0
+        let samples = 0
+        for (let at = 0; at <= total; at += 2) {
+          const point = path.getPointAtLength(at).matrixTransform(path.getScreenCTM())
+          samples++
+          if (document.elementFromPoint(point.x, point.y) === path) own++
+        }
+        return { said: path.getAttribute('aria-label'), own, samples }
+      })
+    })
+    assert.equal(counts.length, 9, 'the repro drawing holds its nine joins')
+    for (const one of counts) assert(one.own >= 10, `${one.said} keeps ${one.own} of ${one.samples} points where a tap lands on it alone`)
+    assert(wrong.length === 0, `the page stayed sound: ${wrong.join(' | ')}`)
+    await context.close()
+    said.push(`${LABEL}, 1440 by 2200: four detours round one column and every join keeps points of its own, held by elementFromPoint over the real hit targets.`)
   }
 
   // — — — An empty drawing — — —
