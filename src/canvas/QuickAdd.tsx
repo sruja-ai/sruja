@@ -80,6 +80,9 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
         : undefined
     if (!at) return close()
 
+    // Opening the empty canvas picker is reversible. Only a selection opts into editing.
+    const ui = useUi.getState()
+    if (request.fromEmptyCanvas && ui.viewOnly) ui.toggleViewOnly()
     const id = diagram.addBlock(entry.type, at, joinsId)
     // Beside a block near the edge of the view, or under what it had to clear, it can land out of sight: the view moves to show it.
     showAdded(flow, id)
@@ -102,11 +105,13 @@ function QuickAddBox({ request }: { request: QuickAdd }) {
     } else if (event.key === 'Escape') {
       event.preventDefault()
       close()
+      // The empty canvas remounts once the picker closes.
+      if (request.fromEmptyCanvas) requestAnimationFrame(() => document.getElementById('empty-add-block')?.focus())
     }
   }
 
-  const x = request.centered ? request.x - BOX_WIDTH / 2 : request.x
-  const y = request.centered ? request.y - height / 2 : request.y
+  const x = request.fromEmptyCanvas ? request.x - BOX_WIDTH / 2 : request.x
+  const y = request.fromEmptyCanvas ? request.y - height / 2 : request.y
   const left = Math.max(8, Math.min(x, window.innerWidth - BOX_WIDTH - 8))
   const top = Math.max(8, Math.min(y, window.innerHeight - height - 8))
 

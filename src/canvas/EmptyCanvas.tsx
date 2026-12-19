@@ -34,9 +34,8 @@ export function EmptyCanvas() {
 
   const addBlock = () => {
     const ui = useUi.getState()
-    if (ui.viewOnly) ui.toggleViewOnly()
     const placeAt = centreOfView(flow)
-    ui.setQuickAdd({ ...flow.flowToScreenPosition(placeAt), centered: true, query: '', placeAt })
+    ui.setQuickAdd({ ...flow.flowToScreenPosition(placeAt), fromEmptyCanvas: true, query: '', placeAt })
   }
 
   return (
@@ -53,7 +52,7 @@ export function EmptyCanvas() {
           <button type="button" className="button button--primary" disabled={!samples.length} onClick={() => void tryReview()}>
             Try a review
           </button>
-          <button type="button" className="button" onClick={addBlock} aria-haspopup="dialog">
+          <button type="button" id="empty-add-block" className="button" onClick={addBlock} aria-haspopup="dialog">
             Add a block
           </button>
         </div>
