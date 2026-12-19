@@ -32,6 +32,7 @@
   z-index: var(--z-dialog);
   display: grid;
   place-items: center;
+  grid-template-columns: minmax(0, 1fr);
   padding: var(--space-24);
   background: color-mix(in srgb, var(--ink-900) 30%, transparent);
   animation: fade-in var(--dur-fast) var(--ease);
@@ -40,8 +41,7 @@
 .dialog__card {
   width: 440px;
   max-width: 100%;
-  /* However short the window, the sheet's buttons stay inside it: what does not fit is scrolled. In a window 375 tall, as a
-     phone on its side, the export and share sheets stood taller than the window, with their buttons below it. */
+  min-width: 0;
   max-height: calc(100dvh - var(--space-48));
   overflow-y: auto;
   display: flex;
@@ -56,7 +56,48 @@
   outline: none;
 }
 
+.dialog__body {
+  display: contents;
+}
+
+/* Keep dismissal outside the scroll area, including on short landscape screens. */
+@media (width < 600px), (height < 500px), (pointer: coarse) {
+  .dialog {
+    padding: var(--space-12);
+  }
+
+  .dialog__card {
+    max-height: calc(100dvh - var(--space-24));
+    overflow: hidden;
+    padding: var(--space-12);
+    gap: var(--space-8);
+  }
+
+  .dialog__body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-14);
+    overflow: auto;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+    padding: var(--space-4);
+  }
+
+  .dialog__body > * {
+    flex-shrink: 0;
+    min-width: 0;
+  }
+
+  .dialog__header .icon-button {
+    min-width: var(--space-44);
+    min-height: var(--space-44);
+  }
+}
+
 .dialog__header {
+  flex: none;
+  gap: var(--space-8);
+  overflow-wrap: anywhere;
   display: flex;
   align-items: center;
   justify-content: space-between;

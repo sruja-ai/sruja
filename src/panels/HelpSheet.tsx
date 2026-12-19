@@ -11,7 +11,6 @@ export function HelpSheet() {
 
   return (
     <>
-      <h2 className="popover__title">Keyboard shortcuts</h2>
       <input
         id="shortcut-search"
         className="text-input help__search"
