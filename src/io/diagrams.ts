@@ -119,7 +119,18 @@ export function rebasedBundle(
   const [main] = diagrams
   if (!main) return { diagrams: [...diagrams], systems: [...systems] }
   const keptIds = new Set(diagrams.map((diagram) => diagram.id))
-  const nextDiagrams = main.parent === null ? [...diagrams] : [{ ...main, parent: null }, ...diagrams.slice(1)]
+  const nextDiagrams = diagrams.map((diagram) => {
+    if (diagram.id === main.id) return diagram.parent === null ? diagram : { ...diagram, parent: null }
+    if (diagram.parent === null || keptIds.has(diagram.parent.diagramId)) return diagram
+    // A view can hang from a block the bundle does not hold, since it was followed by its
+    // declaration. Hang it from the block that names it, which is in the bundle, so the exported
+    // tree stands: no parent outside it, and no second root in its system (roadmap #199).
+    const owner = diagrams.find((one) => one.id !== diagram.id && one.model.nodes.some((node) => node.views?.some((view) => view.diagram === diagram.id)))
+    const block = owner?.model.nodes.find((node) => node.views?.some((view) => view.diagram === diagram.id))
+    if (owner !== undefined && block !== undefined) return { ...diagram, parent: { diagramId: owner.id, blockId: block.id } }
+    // Nothing in the bundle names it: it leaves the system rather than becoming a second root in it.
+    return { ...diagram, parent: null, systemId: '' }
+  })
   const nextSystems = systems.map((system) => {
     if (keptIds.has(system.rootDiagramId)) {
       if (system.lastOpenedDiagramId !== undefined && !keptIds.has(system.lastOpenedDiagramId)) {

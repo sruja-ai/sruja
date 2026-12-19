@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { model, node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
 import { DEFAULT_VIEWPORT } from './storage.ts'
 import type { Saved, StoredDiagram } from './storage.ts'
-import { duplicateDiagram, insideName, linkedDiagrams, openOf, reidentified, renameDiagram, storedDiagram, summariesOf, systemCopy, systemsCovering, unlinked, uniqueDiagramName, upsertDiagram, viewToShow, removeDiagram, withoutSystem } from './diagrams.ts'
+import { duplicateDiagram, insideName, linkedDiagrams, openOf, rebasedBundle, reidentified, renameDiagram, storedDiagram, summariesOf, systemCopy, systemsCovering, unlinked, uniqueDiagramName, upsertDiagram, viewToShow, removeDiagram, withoutSystem } from './diagrams.ts'
+import { treeProblems } from './systems.ts'
 
 const orders: StoredDiagram = { id: 'd1', name: 'Orders', model: model([node('svc1', 'service')]), viewport: { x: 120, y: -40, zoom: 0.75 }, savedAt: 10, systemId: '', parent: null }
 const lake: StoredDiagram = { id: 'd2', name: 'Data lake', model: model([node('db1', 'database')]), viewport: { x: 0, y: 0, zoom: 1 }, savedAt: 20, systemId: '', parent: null }
@@ -148,6 +149,24 @@ describe('diagrams that open one another', () => {
 
     // d2 is not opened by anything in d1, but the view d1 declares hangs there, so it travels too.
     expect(linkedDiagrams(withView, 'd1').map((diagram) => diagram.id)).toEqual(['d1', 'd_step', 'd_deep'])
+  })
+
+  it('hangs an exported view from the block that names it when its parent is outside the bundle, and the tree still stands', () => {
+    const s1 = systemRecord('s1', 'Orders system', 'd1')
+    const top: StoredDiagram = { ...orders, id: 'd1', name: 'Top', systemId: 's1', parent: null, model: model([node('svc1', 'service')]) }
+    const mid: StoredDiagram = { ...orders, id: 'd2', name: 'Nested', systemId: 's1', parent: { diagramId: 'd1', blockId: 'svc1' }, model: model([{ ...node('api', 'service'), views: [{ label: 'Deployment', diagram: 'd3' }] }]) }
+    const view: StoredDiagram = { ...orders, id: 'd3', name: 'Deployed', systemId: 's1', parent: { diagramId: 'd1', blockId: 'svc1' }, model: model([node('pod1', 'service')]) }
+    const deep: StoredDiagram = { ...orders, id: 'd4', name: 'Pod detail', systemId: 's1', parent: { diagramId: 'd3', blockId: 'pod1' }, model: model([node('x', 'service')]) }
+    const whole = savedWith([top, mid, view, deep], { systems: { s1 } })
+
+    // Share the nested diagram: its cross-branch view comes along, but the parent it hangs from does not.
+    const linked = linkedDiagrams(whole, 'd2')
+    const bundle = rebasedBundle(linked, systemsCovering(linked, Object.values(whole.systems)))
+    const exported: Saved = { version: 3, open: null, prefs: {}, diagrams: bundle.diagrams, systems: Object.fromEntries(bundle.systems.map((system) => [system.id, system])) }
+
+    expect(exported.diagrams.map((diagram) => diagram.id)).toEqual(['d2', 'd3', 'd4'])
+    expect(exported.diagrams.find((diagram) => diagram.id === 'd3')?.parent).toEqual({ diagramId: 'd2', blockId: 'api' })
+    expect(treeProblems(exported)).toEqual([])
   })
 
   it('take away, from every other diagram, that a block opens the one removed', () => {

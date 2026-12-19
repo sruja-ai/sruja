@@ -2,10 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { encryptShare } from '../io/shareCrypto.ts'
 import { shareFetchIs, shareServiceIs, sharedLinkIn } from '../io/share.ts'
 import { shareOf } from '../io/shareRecords.ts'
-import { loadSaved } from '../io/storage.ts'
+import { loadSaved, saveSaved } from '../io/storage.ts'
 import type { StoredDiagram } from '../io/storage.ts'
 import type { StorageLike } from '../io/storage.ts'
-import { edge, model, node } from '../testing/fixtures.ts'
+import { edge, model, node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
+import { treeProblems } from '../io/systems.ts'
 import { fakeShareService } from '../testing/shareService.ts'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import type { ShareOutcome } from './diagrams.ts'
@@ -142,6 +143,27 @@ describe('making a link to the open diagram', () => {
     expect(inside.parent).toEqual({ diagramId: orders.id, blockId: 'svc1' })
     expect(inside.systemId).toBe(orders.systemId)
     expect(kept.systems[orders.systemId]?.rootDiagramId).toBe(orders.id)
+  })
+
+  it('opens a shared nested diagram whose view hangs outside it as one standing tree', async () => {
+    const s1 = systemRecord('s1', 'Orders system', 'd1')
+    const top = stored('d1', 'Top', [{ ...node('svc1', 'service'), opens: 'd2' }], { systemId: 's1' })
+    const mid = stored('d2', 'Nested', [{ ...node('api', 'service'), views: [{ label: 'Deployment', diagram: 'd3' }] }], { systemId: 's1', parent: { diagramId: 'd1', blockId: 'svc1' } })
+    const view = stored('d3', 'Deployed', [node('pod1', 'service')], { systemId: 's1', parent: { diagramId: 'd1', blockId: 'svc1' } })
+    const deep = stored('d4', 'Pod detail', [node('x', 'service')], { systemId: 's1', parent: { diagramId: 'd3', blockId: 'pod1' } })
+    saveSaved(savedWith([top, mid, view, deep], { systems: { s1 }, open: 'd2' }), storage)
+    useDiagrams.setState(createDiagramsState(), true)
+    useDiagram.setState(createInitialState(), true)
+    await now().open('d2')
+
+    const made = await now().share(null, PAGE)
+    storage = useEmptyBrowser()
+    await now().openShared(sharedLinkIn(new URL(linkOf(made)).hash)!, clear)
+
+    const kept = loadSaved(storage).saved!
+    // The view and its descendant travel, and the imported system is a tree: one root, every parent kept.
+    expect(kept.diagrams.map((diagram) => diagram.name).sort()).toEqual(['Deployed', 'Nested', 'Pod detail'])
+    expect(treeProblems(kept)).toEqual([])
   })
 
   it('keeps the same link when the diagram is shared again after a change', async () => {
