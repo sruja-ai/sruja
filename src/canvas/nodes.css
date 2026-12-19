@@ -186,7 +186,11 @@
   border-top: 2px solid var(--link);
 }
 
-.legend__line--dashed {
+.legend__line--unspecified {
+  border-top-style: dotted;
+}
+
+.legend__line--sends {
   border-top-style: dashed;
 }
 
@@ -803,7 +807,11 @@ button.block__badge {
   transition: stroke var(--dur-fast) var(--ease);
 }
 
-/* A connection carries an asynchronous call as a dashed line. How wide a line is, and how it is dashed, come from the theme. */
+/* Dots distinguish an undecided interaction from both waiting and asynchronous calls. */
+.react-flow .link--unspecified {
+  stroke-dasharray: 1 5;
+}
+
 .react-flow .link--async {
   stroke-dasharray: var(--link-dash);
 }

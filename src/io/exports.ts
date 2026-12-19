@@ -6,7 +6,7 @@ import { callOf, wordsOf } from '../model/connections.ts'
 import type { BlockLines } from '../model/blockText.ts'
 import { boundsOf, GROUP_KIND_LABEL, GROUP_NAME_SIZE, groupKind, isGroup, kindOf, rectOf } from '../model/groups.ts'
 import { NOTE_PADDING, NOTE_TEXT, isNote, noteHeight, noteLines } from '../model/notes.ts'
-import { LINE_MEANING, OPENS_MEANING, legendOf } from '../model/legend.ts'
+import { LINE_MEANING, legendLines, OPENS_MEANING, legendOf } from '../model/legend.ts'
 import type { Legend } from '../model/legend.ts'
 import type { GroupKind, Rect } from '../model/groups.ts'
 import { blockSummary } from '../model/summary.ts'
@@ -193,6 +193,8 @@ export function svgOf(model: Model, packs: readonly PackManifest[], options: Exp
 /* The key to the picture                                                                           */
 /* ---------------------------------------------------------------------------------------------- */
 
+const LINE_DASH = { waits: '', sends: ' stroke-dasharray="5 5"', unspecified: ' stroke-dasharray="1 5"' }
+
 /** How the key is set out: in columns of this width, a row this high, with a title above each part. A line's sample, the air after an entry, and where the words of a block start after its tile, are here too. */
 const KEY = { size: 12, row: 22, title: 16, column: 200, part: 14, text: 11, line: 44, tile: 26, gap: 24 }
 
@@ -205,7 +207,7 @@ function keyRoom(legend: Legend): number {
   return Math.max(
     widest(legend.blocks.map((block) => block.label), KEY.tile),
     widest(
-      (['waits', 'sends'] as const).filter((kind) => legend[kind]).map((kind) => LINE_MEANING[kind]),
+      legendLines(legend).map((kind) => LINE_MEANING[kind]),
       KEY.line,
     ),
   )
@@ -217,7 +219,8 @@ function keyRoom(legend: Legend): number {
  * diagram is in the key. Its height is handed back with it, to be counted in the picture's.
  */
 function legendSvg(legend: Legend, x: number, y: number, room: number, colours: ExportColours, ring: string): { svg: string; height: number } | null {
-  if (legend.blocks.length === 0 && !legend.waits && !legend.sends && legend.groups.length === 0 && !legend.opens) return null
+  const lines = legendLines(legend)
+  if (legend.blocks.length === 0 && lines.length === 0 && legend.groups.length === 0 && !legend.opens) return null
 
   const columns = Math.max(1, Math.min(4, Math.floor(room / KEY.column)))
   const parts: string[] = []
@@ -249,7 +252,6 @@ function legendSvg(legend: Legend, x: number, y: number, room: number, colours: 
     })
   }
 
-  const lines = (['waits', 'sends'] as const).filter((kind) => legend[kind])
   if (lines.length > 0) {
     title('LINES')
     // What a kind of line means is a sentence, wider than a column. So that one is not written over the next, the columns of
@@ -259,7 +261,7 @@ function legendSvg(legend: Legend, x: number, y: number, room: number, colours: 
       lines,
       (kind, at) => {
         // The ring of a mark is not drawn over nothing.
-        return `<g class="legend-line"><path d="M${n(at.x)} ${n(at.y)}h34" stroke="${colours.link}" stroke-width="1.5" stroke-linecap="round"${kind === 'waits' ? '' : ' stroke-dasharray="5 5"'}/>${words(at, LINE_MEANING[kind], KEY.line)}</g>`
+        return `<g class="legend-line"><path d="M${n(at.x)} ${n(at.y)}h34" stroke="${colours.link}" stroke-width="1.5" stroke-linecap="round"${LINE_DASH[kind]}/>${words(at, LINE_MEANING[kind], KEY.line)}</g>`
       },
       column,
     )
@@ -333,8 +335,9 @@ function groupSvg(model: Model, group: ModelNode, colours: ExportColours): strin
 function edgeSvg(edge: ModelEdge, route: Route | undefined, colours: ExportColours): string {
   // A connection to a block that is not in the diagram has no line to draw.
   if (!route) return ''
-  const asynchronous = callOf(edge) === 'async'
-  return `<path class="link" d="${route.d}" fill="none" stroke="${colours.link}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"${asynchronous ? ' stroke-dasharray="5 5"' : ''} marker-end="url(#arrow)"/>`
+  const call = callOf(edge)
+  const dash = LINE_DASH[call === 'sync' ? 'waits' : call === 'async' ? 'sends' : 'unspecified']
+  return `<path class="link" d="${route.d}" fill="none" stroke="${colours.link}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"${dash} marker-end="url(#arrow)"/>`
 }
 
 /**

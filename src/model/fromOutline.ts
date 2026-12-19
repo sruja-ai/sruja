@@ -1,5 +1,7 @@
 import type { PackManifest } from '../packs/types.ts'
 import { freshConnectionProps } from './connectionDefaults.ts'
+import { withCall } from './connections.ts'
+import type { Interaction } from './connections.ts'
 import { idPrefix, nextId } from './defaults.ts'
 import type { EvidenceRecord, Model, ModelEdge, ModelNode } from './types.ts'
 
@@ -76,6 +78,9 @@ export function kindOfWord(name: string): string {
   return 'service'
 }
 
+// Indexed by the destination line so a kind change can regenerate IDs without losing a choice.
+export type OutlineInteractions = Readonly<Partial<Record<number, Interaction>>>
+
 export type OutlineOutcome = { ok: true; model: Model } | { ok: false; trouble: string }
 
 /**
@@ -108,7 +113,7 @@ function nameOf(line: string): string {
  * outline, in the order the lines stand, and where it says nothing — empty, or not said at all —
  * the guess stands.
  */
-export function systemFromOutline(text: string, packs: readonly PackManifest[], overrides: readonly string[] = []): OutlineOutcome {
+export function systemFromOutline(text: string, packs: readonly PackManifest[], overrides: readonly string[] = [], interactions: OutlineInteractions = {}): OutlineOutcome {
   const lines = text
     .split('\n')
     .map((line) => ({ line, said: nameOf(line) }))
@@ -138,7 +143,12 @@ export function systemFromOutline(text: string, packs: readonly PackManifest[], 
     const above = [...stack].reverse().find((one) => one.depth < depth)
     // A line says of its two ends what a line drawn by hand between the same kinds would say:
     // a queue is sent to, a cache read from, and a store left for the person to decide.
-    if (above) edges.push({ id: `${above.id}->${id}`, from: above.id, to: id, props: freshConnectionProps(packs, above.type, kind) })
+    if (above) {
+      const suggested = freshConnectionProps(packs, above.type, kind)
+      const interaction = interactions[at]
+      const props = interaction ? withCall({ ...suggested, interaction }) : suggested
+      edges.push({ id: `${above.id}->${id}`, from: above.id, to: id, props })
+    }
     stack.push({ depth, id, name, type: kind })
   })
 

@@ -12,7 +12,7 @@ import type { ModelEdge, Props } from './types.ts'
  */
 
 /** What a connection does. Read as a sentence from the one at the tail of the arrow and the one at its head. */
-export type Interaction = 'call' | 'sends' | 'takes' | 'reads' | 'writes' | 'read-write' | 'stream' | 'uses' | 'depends' | 'implements'
+export type Interaction = 'call' | 'sends' | 'takes' | 'reads' | 'writes' | 'read-write' | 'stream' | 'uses' | 'depends' | 'implements' | 'unspecified'
 
 /**
  * What a connection can do, what each is called on the form, and the word each puts on the line.
@@ -33,6 +33,7 @@ export const INTERACTIONS: readonly { value: Interaction; label: string; word: s
   // along the line, so no request is there to wait for. Offered on every connection, in any diagram.
   { value: 'depends', label: 'Depends on', word: 'depends on' },
   { value: 'implements', label: 'Implements', word: 'implements' },
+  { value: 'unspecified', label: 'Unspecified', word: 'unspecified' },
 ]
 
 /** How a connection is carried. */
@@ -65,7 +66,7 @@ export const DEFAULT_INTERACTION: Interaction = 'call'
  * and so do depending on something and implementing it. Using something is drawn and read like a call, without saying
  * that a message is sent.
  */
-const WAITS: Record<Interaction, boolean> = { call: true, sends: false, takes: false, reads: true, writes: true, 'read-write': true, stream: false, uses: true, depends: false, implements: false }
+const WAITS: Record<Exclude<Interaction, 'unspecified'>, boolean> = { call: true, sends: false, takes: false, reads: true, writes: true, 'read-write': true, stream: false, uses: true, depends: false, implements: false }
 
 /** What a connection says it does, when it says one of the known things. */
 const saidInteraction = (value: unknown): Interaction | undefined => INTERACTIONS.find((known) => known.value === value)?.value
@@ -76,12 +77,13 @@ export function interactionOf(edge: Pick<ModelEdge, 'props'>): Interaction {
 }
 
 /** The waiting that goes with what a connection does. */
-export function callFor(interaction: Interaction): 'sync' | 'async' {
+export function callFor(interaction: Interaction): 'sync' | 'async' | 'unspecified' {
+  if (interaction === 'unspecified') return 'unspecified'
   return WAITS[interaction] ? 'sync' : 'async'
 }
 
 /** Whether the one at the tail of the arrow waits for an answer. `call` is kept in the file beside `interaction`, for a version that reads only that. */
-export function callOf(edge: Pick<ModelEdge, 'props'>): 'sync' | 'async' {
+export function callOf(edge: Pick<ModelEdge, 'props'>): 'sync' | 'async' | 'unspecified' {
   return callFor(interactionOf(edge))
 }
 
@@ -91,7 +93,7 @@ export function callOf(edge: Pick<ModelEdge, 'props'>): 'sync' | 'async' {
  * otherwise. With nothing said about what the connection does, nothing is said about waiting.
  */
 export function withCall(props: Props): Props {
-  if (props.interaction === undefined) return Object.fromEntries(Object.entries(props).filter(([key]) => key !== 'call'))
+  if (props.interaction === undefined || props.interaction === 'unspecified') return without(props, ['call'])
   const call = callFor(interactionOf({ props }))
   return 'call' in props ? Object.fromEntries(Object.entries(props).map(([key, value]) => (key === 'call' ? [key, call] : [key, value]))) : { call, ...props }
 }
@@ -142,6 +144,8 @@ export function describeConnection(edge: Pick<ModelEdge, 'props'>, tail: string,
   const carried = carriedBy(edge)
   const how = carried === undefined ? '' : edge.props.protocol === 'file' ? ' by file' : ` over ${carried}`
   switch (interactionOf(edge)) {
+    case 'unspecified':
+      return `${tail} connects to ${head}${how} (interaction unspecified)`
     case 'sends':
       return `${tail} sends messages to ${head}${how}`
     case 'takes':

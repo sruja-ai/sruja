@@ -25,6 +25,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { chromium, firefox, webkit } from 'playwright'
 import { checkConnections } from './smoke-connections.mjs'
+import { checkOutline } from './smoke-outline.mjs'
 import {
   CHILD_FIRST_ID,
   PARENT_ID,
@@ -364,6 +365,7 @@ if (PERF) {
     await laptop.close()
     if (BROWSER === 'chromium') {
       await checkConnections(browser, url)
+      await checkOutline(browser, url)
     }
 
     // A phone: 375 wide, touched. The example is opened by a link where the app has links to examples, as a first visit does.

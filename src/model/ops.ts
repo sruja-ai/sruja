@@ -97,7 +97,9 @@ export function updateConnections(model: Model, ids: readonly string[], props: P
         (key) => !removeProps.includes(key) && JSON.stringify(edge.props[key]) !== JSON.stringify(nextProps[key]),
       )
       const next: ModelEdge = { ...edge, props: nextProps }
-      const evidence = evidenceAfterChange(edge.evidence, changed, removeProps)
+      // An unspecified interaction also removes the derived call property and its evidence.
+      const removed = 'call' in edge.props && !('call' in nextProps) ? [...removeProps, 'call'] : removeProps
+      const evidence = evidenceAfterChange(edge.evidence, changed, removed)
       if (evidence === undefined) delete next.evidence
       else next.evidence = evidence
       return next

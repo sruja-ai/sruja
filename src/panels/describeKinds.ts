@@ -1,3 +1,4 @@
+import type { OutlineInteractions } from '../model/fromOutline.ts'
 import { openDescribed, openDescribedDeployed, openDescribedMermaid } from '../state/examples.ts'
 import { useUi } from '../state/ui.ts'
 
@@ -13,10 +14,11 @@ export async function submitDescribed(
   deployedFile: string,
   overrides: readonly string[],
   name: string,
+  interactions?: OutlineInteractions,
 ): Promise<boolean> {
   const result =
     source === 'outline'
-      ? await openDescribed(outline, overrides, name)
+      ? await openDescribed(outline, overrides, name, interactions)
       : source === 'mermaid'
         ? await openDescribedMermaid(mermaid, overrides, name)
         : await openDescribedDeployed(deployedText, deployedFile, name)

@@ -8,7 +8,7 @@ import { model } from '../testing/fixtures.ts'
 // The sheet is drawn once, the way a server draws a page, so each store is read as it is now and not as it was made (testing/drawnOnce.ts).
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
-import { DescribePreview, DescribeSheet } from './DescribeSheet.tsx'
+import { DescribePreview, DescribeSheet, OutlineConnections } from './DescribeSheet.tsx'
 import { submitDescribed, withKindAt } from './describeKinds.ts'
 
 describe('the sheet for describing a system', () => {
@@ -111,5 +111,25 @@ describe('the kinds shown before anything is drawn', () => {
 
     expect(await submitDescribed('outline', 'API gateway\n  Orders service', '', '', '', [], 'My system')).toBe(false)
     expect(useUi.getState().describing).toBe(true)
+  })
+})
+
+describe('outline connections', () => {
+  const outline = 'Client app\n  Orders API\n    Real-time stream\n    Billing API'
+
+  it('shows directed suggestions and native selects for keyboard editing', () => {
+    const html = renderToStaticMarkup(<OutlineConnections outline={outline} overrides={[]} interactions={{}} onChange={() => {}} />)
+    expect(html).toContain('Orders API → Real-time stream')
+    expect(html).toContain('aria-label="Interaction from Orders API to Billing API"')
+    expect(html).toContain('value="sends" selected=""')
+    expect(html).toContain('value="call" selected=""')
+    expect(html).toContain('value="unspecified"')
+  })
+
+  it('updates suggestions on type changes while retaining explicit choices', () => {
+    const html = renderToStaticMarkup(<OutlineConnections outline={outline} overrides={['', '', 'cache', 'queue']} interactions={{ 3: 'unspecified' }} onChange={() => {}} />)
+    expect(html).toContain('value="reads" selected=""')
+    expect(html).toContain('value="unspecified" selected=""')
+    expect(html).not.toContain('value="sends" selected=""')
   })
 })

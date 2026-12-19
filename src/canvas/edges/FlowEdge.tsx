@@ -54,7 +54,7 @@ export function FlowEdge({ id, selected, data, markerStart, markerEnd }: EdgePro
     <>
       <g mask={cut === null ? undefined : `url(#${cut})`}>
         {selected && <path className="link__halo" d={d} />}
-        <BaseEdge id={id} path={d} markerStart={markerStart} markerEnd={markerEnd} className={data.call === 'async' ? 'link link--async' : 'link link--sync'} />
+        <BaseEdge id={id} path={d} markerStart={markerStart} markerEnd={markerEnd} className={`link link--${data.call}`} />
         {/* A wide, invisible line over the path, so a pointer can pick the connection without landing exactly on a hairline. */}
         <path className="link__hit" d={d} style={{ strokeWidth: pickWidth }} />
         {/* A step of a flow sends a dot along this connection: filled on the way out, hollow on the way back. It follows the line

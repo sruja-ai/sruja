@@ -1,5 +1,5 @@
 import { systemFromMermaid } from '../model/fromMermaid.ts'
-import { systemFromOutline } from '../model/fromOutline.ts'
+import { systemFromOutline, type OutlineInteractions } from '../model/fromOutline.ts'
 import { readDeployedFile } from '../io/deployed/readDeployed.ts'
 import { tidyDiagram } from '../model/tidy.ts'
 import { ordersBundle } from '../io/example.ts'
@@ -151,8 +151,8 @@ export async function openExample(sample: Pick<Sample, 'name' | 'model'> & { id?
  * guessed. The drawing is called what the person named it, or "Described system" when nothing was
  * given: the first line of the outline is one thing of the system, not the system itself.
  */
-export async function openDescribed(outline: string, overrides: readonly string[] = [], name?: string): Promise<'in place' | 'new' | 'refused'> {
-  const built = systemFromOutline(outline, [core], overrides)
+export async function openDescribed(outline: string, overrides: readonly string[] = [], name?: string, interactions?: OutlineInteractions): Promise<'in place' | 'new' | 'refused'> {
+  const built = systemFromOutline(outline, [core], overrides, interactions)
   if (!built.ok) throw new Error(built.trouble)
   const tidied = await tidyDiagram(built.model)
   return openExample({ name: name?.trim() || 'Described system', model: tidied })
