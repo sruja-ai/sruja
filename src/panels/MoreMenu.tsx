@@ -38,7 +38,6 @@ export function MoreMenu() {
             <ArrowLeft size={14} aria-hidden="true" />
             Back to more
           </button>
-          <h2 className="popover__title">Challenges</h2>
           <p className="popover__text">Fix a small system until every goal is met, then read why it matters.</p>
           {/* Opening one is the last thing the sheet does. */}
           <ChallengeList
@@ -75,7 +74,6 @@ function MoreRows() {
 
   return (
     <>
-      <h2 className="popover__title">More</h2>
       {sections.map((section) => (
         <section key={section.title ?? 'actions'} aria-label={section.title}>
           {section.title && (

@@ -1,4 +1,4 @@
-import { Search, SquareStack } from 'lucide-react'
+import { Search, SquareStack, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { systemDiagrams } from '../io/systemMap.ts'
@@ -8,6 +8,7 @@ import { diagramsKept, diagramsWithLive, useDiagrams } from '../state/diagrams.t
 import { openSearchHit } from '../state/playback.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import { IconButton } from './IconButton.tsx'
 
 /**
  * The search of the whole system (spec 19, N.3), on `Ctrl/Cmd+K`. It finds blocks by name across
@@ -59,7 +60,7 @@ function SearchDialogBox() {
     } else if (event.key === 'ArrowUp') {
       event.preventDefault()
       setActive((index) => Math.max(index - 1, 0))
-    } else if (event.key === 'Enter') {
+    } else if (event.key === 'Enter' && event.target === input.current) {
       event.preventDefault()
       const hit = hits[active]
       if (hit) choose(hit)
@@ -69,23 +70,28 @@ function SearchDialogBox() {
   return (
     <div className="search-dialog" role="dialog" aria-label="Search the system" onKeyDown={onKeyDown}>
       <div className="search-dialog__panel">
-        <label className="search-dialog__box">
-          <Search size={16} aria-hidden="true" />
-          <input
-            ref={input}
-            id="system-search"
-            type="search"
-            placeholder="Find a block in this system"
-            aria-label="Find a block in this system"
-            aria-autocomplete="list"
-            aria-controls="system-search-list"
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value)
-              setActive(0)
-            }}
-          />
-        </label>
+        <div className="search-dialog__header">
+          <label className="search-dialog__box">
+            <Search size={16} aria-hidden="true" />
+            <input
+              ref={input}
+              id="system-search"
+              type="search"
+              placeholder="Find a block"
+              aria-label="Find a block in this system"
+              aria-autocomplete="list"
+              aria-controls="system-search-list"
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value)
+                setActive(0)
+              }}
+            />
+          </label>
+          <IconButton label="Close" onClick={() => useUi.getState().setSearchOpen(false)}>
+            <X size={16} />
+          </IconButton>
+        </div>
         {query.trim() !== '' && hits.length === 0 && (
           <p className="palette__empty" role="status">
             No block matches “{query.trim()}” in this system.
@@ -121,11 +127,6 @@ function SearchDialogBox() {
                         type="button"
                         className="search-dialog__view"
                         onClick={() => chooseView(view)}
-                        // Enter and Space work this button alone: the dialog's own Enter would otherwise
-                        // also choose the block above it, opening two diagrams.
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter' || event.key === ' ') event.stopPropagation()
-                        }}
                       >
                         View: {view.label} → {view.diagramName}
                       </button>

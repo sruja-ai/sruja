@@ -659,13 +659,15 @@ mark.map-tree__hit {
   z-index: var(--z-dialog);
   display: flex;
   justify-content: center;
-  padding-top: 12vh;
+  padding-top: 12dvh;
   background: color-mix(in srgb, var(--ink-900) 30%, transparent);
 }
 
 .search-dialog__panel {
+  align-self: flex-start;
   width: min(520px, calc(100vw - 32px));
-  max-height: 60vh;
+  max-height: 60dvh;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
@@ -677,7 +679,21 @@ mark.map-tree__hit {
   overflow: auto;
 }
 
+.search-dialog__header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  flex: none;
+}
+
+.search-dialog__header .icon-button {
+  min-width: var(--space-44);
+  min-height: var(--space-44);
+}
+
 .search-dialog__box {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: var(--space-8);
@@ -699,6 +715,8 @@ mark.map-tree__hit {
 }
 
 .search-dialog__list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
   list-style: none;
   margin: 0;
   padding: 0;

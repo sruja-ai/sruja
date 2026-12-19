@@ -92,7 +92,7 @@ export function Dialog({ title, onClose, children, wide = false }: DialogProps) 
             <X size={16} />
           </IconButton>
         </header>
-        {children}
+        <div className="dialog__body">{children}</div>
       </div>
     </div>
   )

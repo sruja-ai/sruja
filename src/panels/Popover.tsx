@@ -1,3 +1,4 @@
+import { X } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { IconButton } from './IconButton.tsx'
 import type { usePopover } from './popover.ts'
@@ -24,7 +25,13 @@ export function Popover({ popover, label, sheetName, icon, wide = false, childre
       </IconButton>
       {popover.open && (
         <div className={wide ? 'popover popover--wide' : 'popover'} role="dialog" aria-label={sheetName ?? label}>
-          {children}
+          <header className="popover__header">
+            <h2 className="popover__title">{sheetName ?? label}</h2>
+            <IconButton label="Close" onClick={popover.close}>
+              <X size={16} />
+            </IconButton>
+          </header>
+          <div className="popover__body" key={sheetName}>{children}</div>
         </div>
       )}
     </div>
