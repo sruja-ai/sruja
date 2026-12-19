@@ -123,13 +123,16 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
       onPointerEnter={(event) => {
         if (event.pointerType === 'touch') return
         if (rest.current) clearTimeout(rest.current)
-        rest.current = setTimeout(showPeek, PEEK_DELAY)
+        if (!peeking) rest.current = setTimeout(showPeek, PEEK_DELAY)
       }}
       // A touch leaves as it lifts, which must not take the long press's card away. A mouse or a pen
       // that goes off the marker takes its card with it; a pen's leave also comes at its lift, so
       // what a pen holds shows only while it is held.
       onPointerLeave={(event) => {
-        if (event.pointerType !== 'touch') closePeek()
+        if (event.pointerType === 'touch') return
+        // A diagonal move to a shifted preview can briefly cross the canvas.
+        if (peeking && event.pointerType === 'mouse') rest.current = setTimeout(closePeek, 180)
+        else closePeek()
       }}
     >
       <button
