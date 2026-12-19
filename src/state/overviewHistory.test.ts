@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { saveSaved } from '../io/storage.ts'
+import { loadSaved, saveSaved } from '../io/storage.ts'
 import type { StorageLike } from '../io/storage.ts'
-import { model, node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
+import { edge, model, node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
 import type { Step } from '../model/types.ts'
-import { createDiagramsState, useDiagrams, useDiagramStorage } from './diagrams.ts'
+import { createDiagramsState, currentSystemId, useDiagrams, useDiagramStorage } from './diagrams.ts'
 import { previewJourney } from './diagramNav.ts'
 import { forgetContentSeqs } from './editClock.ts'
-import { resumeDiagram, visitOverview } from './overviewNavigation.ts'
+import { resumeDiagram, visitOverview, visitSystem } from './overviewNavigation.ts'
 import { createInitialState, useDiagram } from './store.ts'
 import { forgetSteps } from './structural.ts'
 import { useUi } from './ui.ts'
@@ -35,8 +35,19 @@ const now = () => useDiagrams.getState()
 
 let storage: StorageLike
 
-let pushes: { id: string; url: string; pick?: string | null; journey?: string; journeyStep?: string }[]
-let replaces: { id: string; url: string; pick?: string | null; journey?: string; journeyStep?: string }[]
+type Seen = {
+  id: string
+  url: string
+  pick?: string | null
+  journey?: string
+  journeyStep?: string
+  tab?: string
+  selected?: { nodes: string[]; edges: string[] }
+  systemId?: string
+  overview?: string
+}
+let pushes: Seen[]
+let replaces: Seen[]
 function watchBrowser(): void {
   pushes = []
   replaces = []
@@ -57,7 +68,7 @@ afterEach(() => {
 
 function seed(): void {
   const withFlow = {
-    ...model([node('api', 'service'), node('db', 'database')]),
+    ...model([node('api', 'service'), node('db', 'database')], [edge('api', 'db')]),
     flows: [{ id: 'flow', name: 'Nightly load', steps: flowSteps }],
   }
   const system = systemRecord('s1', 'Payments', 'top')
@@ -139,6 +150,121 @@ it('a history return to a journey reopens the step it was left at and leaves the
   expect(now().id).toBe('top')
   expect(useUi.getState()).toMatchObject({ tab: 'flows', flowId: 'flow', stepId: 's2', panelOpen: false })
   expect(pushes).toHaveLength(0)
+})
+
+it('restores the selection and tab the departing diagram was left with', async () => {
+  await now().open('top')
+  useUi.getState().select({ nodes: ['api', 'db'], edges: ['api->db'] })
+  useUi.getState().setTab('properties')
+
+  await now().open('ledger')
+  const departure = replaces.at(-1)!
+  expect(departure).toMatchObject({ id: 'top', tab: 'properties', selected: { nodes: ['api', 'db'], edges: ['api->db'] } })
+
+  await now().historyPop(departure)
+
+  expect(now().id).toBe('top')
+  expect(useUi.getState()).toMatchObject({ tab: 'properties', selected: { nodes: ['api', 'db'], edges: ['api->db'] } })
+})
+
+it('restores an empty selection and tab on the diagram already on screen', async () => {
+  await now().open('top')
+  useUi.getState().select({ nodes: ['api'] })
+  useUi.getState().setTab('properties')
+
+  await now().historyPop({ id: 'top', trail: [], pick: 'api', systemId: 's1', tab: 'review', selected: { nodes: [], edges: [] } })
+
+  expect(useUi.getState()).toMatchObject({ tab: 'review', selected: { nodes: [], edges: [] } })
+})
+
+it('clears the selection when a legacy return names no block to pick', async () => {
+  await now().open('top')
+  useUi.getState().select({ nodes: ['api'] })
+
+  await now().historyPop({ id: 'top', trail: [], pick: null, systemId: 's1' })
+
+  expect(useUi.getState().selected).toEqual({ nodes: [], edges: [] })
+})
+
+it('drops a recorded selection for blocks and links the diagram no longer has', async () => {
+  await now().open('top')
+
+  await now().historyPop({
+    id: 'top',
+    trail: [],
+    pick: 'api',
+    systemId: 's1',
+    selected: { nodes: ['api', 'gone'], edges: ['api->db', 'gone-edge'] },
+  })
+
+  expect(useUi.getState()).toMatchObject({ tab: 'properties', selected: { nodes: ['api'], edges: ['api->db'] } })
+
+  // A return naming only what is gone leaves nothing selected, on the review tab.
+  await now().historyPop({ id: 'top', trail: [], pick: null, systemId: 's1', selected: { nodes: ['gone'], edges: ['gone-edge'] } })
+
+  expect(useUi.getState()).toMatchObject({ tab: 'review', selected: { nodes: [], edges: [] } })
+})
+
+it('drops a recorded selection for blocks the opened diagram no longer has, and records the pick it kept', async () => {
+  await now().open('top')
+
+  await now().historyPop({
+    id: 'ledger',
+    trail: [{ diagram: 'top', name: 'Payments overview', block: 'api' }],
+    pick: null,
+    systemId: 's1',
+    selected: { nodes: ['book', 'gone'], edges: ['gone-edge'] },
+  })
+
+  expect(now().id).toBe('ledger')
+  expect(useUi.getState()).toMatchObject({ tab: 'properties', selected: { nodes: ['book'], edges: [] } })
+  expect(replaces.at(-1)).toMatchObject({ id: 'ledger', pick: 'book', selected: { nodes: ['book'], edges: [] } })
+})
+
+it('keeps the departing journey step when the person switches systems', async () => {
+  const saved = loadSaved(storage).saved!
+  const chat = stored('chat', 'Chat overview', [node('q', 'queue')], { systemId: 's2' })
+  saveSaved({ ...saved, diagrams: [...saved.diagrams, chat], systems: { ...saved.systems, s2: systemRecord('s2', 'Chat', 'chat') } }, storage)
+  await now().open('top')
+  useUi.getState().select({ nodes: ['db'] })
+  useUi.setState({ tab: 'flows', flowId: 'flow', stepId: 's2' })
+  replaces = []
+
+  await visitSystem('s2')
+  const departure = replaces.at(-1)!
+
+  expect(currentSystemId()).toBe('s2')
+  expect(departure).toMatchObject({ id: 'top', tab: 'flows', journey: 'flow', journeyStep: 's2', selected: { nodes: ['db'], edges: [] } })
+  await now().historyPop(departure)
+  expect(now().id).toBe('top')
+  expect(useUi.getState()).toMatchObject({ tab: 'flows', flowId: 'flow', stepId: 's2', selected: { nodes: ['db'], edges: [] } })
+})
+
+it('keeps the departing journey and overview when the person switches systems from the overview', async () => {
+  const saved = loadSaved(storage).saved!
+  const chat = stored('chat', 'Chat overview', [node('q', 'queue')], { systemId: 's2' })
+  saveSaved({ ...saved, diagrams: [...saved.diagrams, chat], systems: { ...saved.systems, s2: systemRecord('s2', 'Chat', 'chat') } }, storage)
+  await now().open('top')
+  useUi.getState().select({ nodes: ['db'] })
+  useUi.setState({ tab: 'flows', flowId: 'flow', stepId: 's2' })
+  visitOverview('home')
+  replaces = []
+
+  await visitSystem('s2')
+  const departure = replaces.at(-1)!
+
+  expect(currentSystemId()).toBe('s2')
+  expect(departure).toMatchObject({
+    id: 'top',
+    overview: 'home',
+    tab: 'flows',
+    journey: 'flow',
+    journeyStep: 's2',
+    selected: { nodes: ['db'], edges: [] },
+  })
+  await now().historyPop(departure)
+  expect(now().id).toBe('top')
+  expect(useUi.getState()).toMatchObject({ overview: true, overviewTab: 'home', tab: 'flows', selected: { nodes: ['db'], edges: [] } })
 })
 
 it('a journey chosen on screen still opens the review panel on its first step', async () => {

@@ -11,7 +11,7 @@ import { keptUndo } from '../state/undoKeeper.ts'
 import { noteLoaded } from '../state/staleTab.ts'
 import { useUi } from '../state/ui.ts'
 import { stopsTo } from './systems.ts'
-import { remember } from '../state/navHistory.ts'
+import { remember, screenOf } from '../state/navHistory.ts'
 import { landingFor, localRouteIn, overviewTabOf, searchFor } from './navLink.ts'
 import { newSystem, openOf, summariesOf, viewToShow, removeDiagram } from './diagrams.ts'
 import type { Start } from '../state/diagrams.ts'
@@ -94,7 +94,7 @@ export async function followPageLinks(address: { hash: string; search: string },
       takeOutOfAddress(searchFor(address.search, landing.systemId, landing.diagramId, shown), true)
       if (shown) {
         useUi.getState().setOverview(true, shown)
-        remember({ id: landing.diagramId, systemId: landing.systemId, trail: useDiagrams.getState().trail, overview: shown }, true)
+        remember({ id: landing.diagramId, systemId: landing.systemId, trail: useDiagrams.getState().trail, overview: shown, ...screenOf(useUi.getState()) }, true)
       }
     }
     return { talk: false, opened: false }

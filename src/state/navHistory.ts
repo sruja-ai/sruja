@@ -1,5 +1,9 @@
 import { addressFor, overviewTabOf, type OverviewTab } from '../io/navLink.ts'
+import { flowsOf } from '../model/flows.ts'
+import type { Model } from '../model/types.ts'
 import type { Stop } from '../io/storage.ts'
+import type { UiState } from './ui.ts'
+import type { Tab } from './uiTabs.ts'
 
 /*
  * The browser's Back and Forward as a way through diagrams (spec 19, N.2b). Every move to another
@@ -22,9 +26,69 @@ export type NavEntry = {
   /** The system the diagram belongs to, so the address can name where it lives. */
   systemId?: string
   overview?: OverviewTab
+  /** The side panel tab the diagram was left on, so Back returns to it. */
+  tab?: Tab
+  /** The blocks and edges selected when the entry was written, including none, so Back restores it. */
+  selected?: { nodes: string[]; edges: string[] }
   journey?: string
   /** The step of the journey to show on arrival; its first when absent. */
   journeyStep?: string
+}
+
+export type ScreenState = { tab: Tab; selected: { nodes: string[]; edges: string[] } }
+
+/** Snapshots the side panel tab and exact selection, including an empty one, for a history entry. */
+export function screenOf(ui: ScreenState): ScreenState {
+  return { tab: ui.tab, selected: { nodes: [...ui.selected.nodes], edges: [...ui.selected.edges] } }
+}
+
+/** Keeps only the blocks and links in the recorded selection that the model still has. */
+export function existingSelection(selected: ScreenState['selected'], model: Pick<Model, 'nodes' | 'edges'>): ScreenState['selected'] {
+  const nodeIds = new Set(model.nodes.map((node) => node.id))
+  const edgeIds = new Set(model.edges.map((edge) => edge.id))
+  return {
+    nodes: selected.nodes.filter((id) => nodeIds.has(id)),
+    edges: selected.edges.filter((id) => edgeIds.has(id)),
+  }
+}
+
+/** The tab a restored screen shows: the recorded one, or the one its selection calls for. */
+export function restoredTab(selected: ScreenState['selected'], tab: Tab | undefined, challenge: boolean): Tab {
+  if (tab !== undefined) return tab
+  if (selected.nodes.length === 0 && selected.edges.length === 0) return challenge ? 'challenge' : 'review'
+  return 'properties'
+}
+
+/** The journey the Flows tab is showing, and its step: what Back and Forward reopen. */
+export function journeyOf(ui: Pick<UiState, 'tab' | 'flowId' | 'stepId'>, model: Pick<Model, 'flows'>): { journey?: string; journeyStep?: string } {
+  if (ui.tab !== 'flows') return {}
+  // The tab shows the first flow when none is named, so the entry names that one too.
+  const flows = flowsOf(model)
+  const flow = flows.find((one) => one.id === ui.flowId) ?? flows[0]
+  if (!flow) return {}
+  return { journey: flow.id, ...(ui.stepId === null ? {} : { journeyStep: ui.stepId }) }
+}
+
+const TABS: readonly Tab[] = ['review', 'properties', 'challenge', 'flows']
+
+function tabOf(value: unknown): Tab | undefined {
+  return TABS.find((tab) => tab === value)
+}
+
+function stringsOf(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const list: unknown[] = value
+  const strings = list.filter((item): item is string => typeof item === 'string')
+  return strings.length === list.length ? strings : undefined
+}
+
+function selectionOf(value: unknown): { nodes: string[]; edges: string[] } | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const { nodes, edges } = value as { nodes?: unknown; edges?: unknown }
+  const nodeIds = stringsOf(nodes)
+  const edgeIds = stringsOf(edges)
+  if (nodeIds === undefined || edgeIds === undefined) return undefined
+  return { nodes: nodeIds, edges: edgeIds }
 }
 
 /**
@@ -57,10 +121,14 @@ export function entryOf(state: unknown): NavEntry | null {
   const entry = state as Partial<NavEntry>
   if (typeof entry.id !== 'string' || entry.id === '' || !Array.isArray(entry.trail)) return null
   const overview = overviewTabOf(entry.overview)
+  const tab = tabOf(entry.tab)
+  const selected = selectionOf(entry.selected)
   return {
     id: entry.id,
     trail: entry.trail,
     pick: entry.pick ?? null,
+    ...(tab ? { tab } : {}),
+    ...(selected ? { selected } : {}),
     ...(typeof entry.journey === 'string' ? { journey: entry.journey } : {}),
     ...(typeof entry.journeyStep === 'string' ? { journeyStep: entry.journeyStep } : {}),
     ...(overview ? { overview } : {}),

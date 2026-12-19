@@ -2,14 +2,15 @@ import { flowsOf, stepsOf } from '../model/flows.ts'
 import { viewToShow } from '../io/diagrams.ts'
 import { childOfBlock, stopsTo } from '../io/systems.ts'
 import { isRef } from '../model/standIn.ts'
-import { landingFor, type OverviewTab } from '../io/navLink.ts'
-import { entryOf, remember } from './navHistory.ts'
+import { landingFor } from '../io/navLink.ts'
+import { entryOf, existingSelection, remember, restoredTab, screenOf } from './navHistory.ts'
 import { useDiagram } from './store.ts'
 import { currentSystemId, useDiagrams } from './diagrams.ts'
 import { useUi } from './ui.ts'
-import type { DiagramsContext, DiagramsState } from './diagrams.ts'
+import type { Model } from '../model/types.ts'
+import type { DiagramsContext, DiagramsState, HistoryLanding } from './diagrams.ts'
 
-type HistoryOptions = Parameters<DiagramsState['historyTo']>[3] & { stale?: () => boolean; overview?: OverviewTab }
+type HistoryOptions = HistoryLanding & { stale?: () => boolean }
 
 /*
  * Opening diagrams: from the list, from a block, the way up along the tree, and the browser's own
@@ -100,7 +101,36 @@ export function previewJourney(diagramId: string, flowId: string, options: { ste
   ui.setTab('flows')
   ui.setFlow(flowId)
   ui.setStep(stepId)
-  remember({ id, trail, systemId: currentSystemId() ?? undefined, journey: flowId, ...(stepId === null ? {} : { journeyStep: stepId }) }, true)
+  const settled = useUi.getState()
+  const pick = settled.selected.nodes.length === 1 ? settled.selected.nodes[0] : null
+  remember(
+    {
+      id,
+      trail,
+      systemId: currentSystemId() ?? undefined,
+      pick,
+      journey: flowId,
+      ...(stepId === null ? {} : { journeyStep: stepId }),
+      ...screenOf(settled),
+    },
+    true,
+  )
+}
+
+/** Restores the tab and selection a history entry was left with, falling back to the single picked block for older entries. */
+function restoreScreen(model: Model, pick: string | null | undefined, landing: HistoryOptions): void {
+  const ui = useUi.getState()
+  if (landing.selected !== undefined) {
+    const selected = existingSelection(landing.selected, model)
+    ui.select(selected)
+    ui.setTab(restoredTab(selected, landing.tab, Boolean(model.challenge)))
+    return
+  }
+  if (pick !== undefined) {
+    if (pick !== null && model.nodes.some((node) => node.id === pick)) ui.select({ nodes: [pick] })
+    else ui.select({})
+  }
+  if (landing.tab !== undefined) ui.setTab(landing.tab)
 }
 
 export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | 'openFrom' | 'back' | 'up' | 'historyTo' | 'historyStep' | 'historyPop'> {
@@ -127,14 +157,28 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
       if (options?.viewport !== undefined) useDiagrams.setState({ viewport: options.viewport })
       if (options?.history === 'replace') {
         useUi.getState().setOverview(Boolean(options.overview), options.overview)
-        if (pick && target.model.nodes.some((node) => node.id === pick)) useUi.getState().select({ nodes: [pick] })
-        remember({ id: target.id, trail, pick: pick ?? null, systemId: target.systemId, overview: options.overview }, true)
+        restoreScreen(target.model, pick, options)
+        const settled = useUi.getState()
+        const recorded = settled.selected.nodes.length === 1 ? settled.selected.nodes[0] : null
+        remember(
+          {
+            id: target.id,
+            trail,
+            pick: recorded,
+            systemId: target.systemId,
+            overview: options.overview,
+            ...screenOf(settled),
+          },
+          true,
+        )
       }
       return
     }
     await ctx.show(target.model, target, saved, {
       trail,
       pick: pick ?? null,
+      ...(options?.tab !== undefined ? { tab: options.tab } : {}),
+      ...(options?.selected !== undefined ? { selected: options.selected } : {}),
       ...(options?.viewport !== undefined ? { viewport: options.viewport } : {}),
       history: options?.history ?? 'none',
       overview: options?.overview,
@@ -154,7 +198,13 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
       // have carried it under another. The way to it and the system it lives in are the tree's now,
       // so both are read from what is kept, and the stale entry is stood in place of — never pushed
       // again — with the address that names where the tree stands.
-      await toHistory(entry.id, stopsTo(entry.id, saved.diagrams), entry.pick, { history: 'replace', stale, overview: entry.overview })
+      await toHistory(entry.id, stopsTo(entry.id, saved.diagrams), entry.pick, {
+        history: 'replace',
+        stale,
+        overview: entry.overview,
+        ...(entry.tab !== undefined ? { tab: entry.tab } : {}),
+        ...(entry.selected !== undefined ? { selected: entry.selected } : {}),
+      })
       if (!stale() && entry.journey && !entry.overview) {
         previewJourney(entry.id, entry.journey, {
           ...(entry.journeyStep === undefined ? {} : { stepId: entry.journeyStep }),
@@ -191,15 +241,20 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
         // at all, not that it holds nothing: an emptied drawing is an emptied drawing.
         const firstLoad = id === ctx.current().id && useDiagram.getState().putOnScreen !== true
         if (id === ctx.current().id && !firstLoad) {
+          const trail = options?.trail ?? ctx.current().trail
+          if (options?.trail !== undefined) useDiagrams.setState({ trail })
           const ui = useUi.getState()
           const pick = options?.pick
           if (pick && useDiagram.getState().model.nodes.some((node) => node.id === pick)) ui.select({ nodes: [pick] })
           if (ui.overview && options?.history !== 'none') {
             // The entry names the block left selected when the caller named none, so Back lands on it.
+            ui.setOverview(false)
             const now = useUi.getState()
             const recorded = now.selected.nodes.length === 1 ? now.selected.nodes[0] : null
-            now.setOverview(false)
-            remember({ id, trail: ctx.current().trail, pick: recorded, systemId: currentSystemId() ?? undefined }, options?.history === 'replace')
+            remember(
+              { id, trail, pick: recorded, systemId: currentSystemId() ?? undefined, ...screenOf(now) },
+              options?.history === 'replace',
+            )
           }
           return
         }
@@ -207,6 +262,7 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
         const target = saved.diagrams.find((diagram) => diagram.id === id)
         if (!target) return
         await ctx.show(target.model, target, saved, {
+          ...(options?.trail !== undefined ? { trail: options.trail } : {}),
           ...(options?.pick !== undefined && options.pick !== null ? { pick: options.pick } : {}),
           ...(options?.history !== undefined ? { history: options.history } : {}),
           stale,

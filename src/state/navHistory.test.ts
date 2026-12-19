@@ -20,6 +20,17 @@ describe('the browser history of diagrams', () => {
     expect(entryOf({ id: 'd1', trail: [], pick: null, systemId: null })).toEqual({ id: 'd1', trail: [], pick: null })
   })
 
+  it('reads the tab and exact selection an entry kept, including an empty selection', () => {
+    expect(
+      entryOf({ id: 'd1', trail: [], pick: 'a', tab: 'properties', selected: { nodes: ['a'], edges: ['e1'] } }),
+    ).toEqual({ id: 'd1', trail: [], pick: 'a', tab: 'properties', selected: { nodes: ['a'], edges: ['e1'] } })
+    expect(entryOf({ id: 'd1', trail: [], pick: null, tab: 'review', selected: { nodes: [], edges: [] } })).toMatchObject({
+      tab: 'review',
+      selected: { nodes: [], edges: [] },
+    })
+    expect(entryOf({ id: 'd1', trail: [], pick: null, tab: 'unknown', selected: { nodes: 'a' } })).toEqual({ id: 'd1', trail: [], pick: null })
+  })
+
   it('writes a move the person made, with its system', () => {
     // Not in a browser here, so the write itself is refused and only the reading is kept honest.
     remember({ id: 'd1', trail: [], pick: null, systemId: 's1' })

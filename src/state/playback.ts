@@ -166,7 +166,16 @@ function flowToTalk(model: Model, flowId?: string): Flow | undefined {
 /** Capture before a tour loads the diagram that owns its scenario. */
 export function presentationOrigin() {
   const { selected, tab, flowId, stepId, overview } = useUi.getState()
-  return { diagramId: useDiagrams.getState().id, selected, tab, flowId, stepId, overview }
+  const { id: diagramId, trail } = useDiagrams.getState()
+  return {
+    diagramId,
+    trail: [...trail],
+    selected: { nodes: [...selected.nodes], edges: [...selected.edges] },
+    tab,
+    flowId,
+    stepId,
+    overview,
+  }
 }
 
 function startTalk(flow: Flow, origin = presentationOrigin()): void {
@@ -249,9 +258,9 @@ export async function stopPresenting(): Promise<void> {
   const returnFocus = endPresentation()
   try {
     if (!origin) return
-    const { diagramId, ...editor } = origin
+    const { diagramId, trail, ...editor } = origin
     // Go through the navigation queue even at home. A delayed step may still be opening a child.
-    await useDiagrams.getState().open(diagramId, { history: 'none' })
+    await useDiagrams.getState().open(diagramId, { history: 'none', trail })
     if (useDiagrams.getState().id === diagramId && !useUi.getState().presenting) useUi.setState(editor)
   } finally {
     // A talk that began while the landing was under way keeps the keyboard.

@@ -33,9 +33,10 @@ import { childOfBlock, descendantIds, stopsTo, treeProblems, uniqueNameInSystem 
 import { DEFAULT_VIEWPORT, NOT_KEPT, UNTITLED_DIAGRAM, loadSaved, pageStorage, saveSaved } from '../io/storage.ts'
 import type { DiagramSummary, Saved, StorageLike, StoredDiagram, SystemRecord } from '../io/storage.ts'
 import type { Stop } from '../io/storage.ts'
-import { remember } from './navHistory.ts'
+import { existingSelection, journeyOf, restoredTab, screenOf, remember } from './navHistory.ts'
 import type { OverviewTab } from '../io/navLink.ts'
 import type { HistoryPolicy } from './navHistory.ts'
+import type { Tab } from './uiTabs.ts'
 import { playMove } from './navMove.ts'
 import { isStandIn, originalOf, standInRef, followingAll } from '../model/standIn.ts'
 import { retainDiagramMarks } from '../model/flows.ts'
@@ -110,6 +111,10 @@ export type Arrival = {
   whole?: boolean
   /** A block to pick, so going back lands on the one that opened the other diagram. */
   pick?: string | null
+  /** The side panel tab a history entry was left on; a recorded selection restores it exactly. */
+  tab?: Tab
+  /** What a history entry had selected, including nothing; when recorded it wins over `pick`. */
+  selected?: { nodes: string[]; edges: string[] }
   /** True when moving between levels while recording a scenario, keeping recording and the Flows tab open. */
   keepRecording?: boolean
   /**
@@ -124,6 +129,15 @@ export type Arrival = {
   viewport?: Viewport | null
   /** True when a newer navigation ask has already superseded this landing before it commits. */
   stale?: () => boolean
+}
+
+/** What a history landing restores besides the diagram: the tab and selection it was left with, and the overview tab when that is on show. */
+export type HistoryLanding = {
+  history?: HistoryPolicy
+  viewport?: Viewport | null
+  tab?: Tab
+  selected?: { nodes: string[]; edges: string[] }
+  overview?: OverviewTab
 }
 
 export type DiagramsState = Start & {
@@ -147,7 +161,7 @@ export type DiagramsState = Start & {
   deleteSystem: (systemId: string) => Promise<void>
   /** Opens the diagram this one is the inside of, with the block it hangs from picked. Nothing for a diagram at the top. */
   showBlockInParent: (diagramId: string) => Promise<void>
-  open: (id: string, options?: { pick?: string | null; history?: HistoryPolicy }) => Promise<void>
+  open: (id: string, options?: { pick?: string | null; history?: HistoryPolicy; trail?: Stop[] }) => Promise<void>
   /** Opens the diagram a block opens, and remembers the way back. Says whether it did: the diagram may not be kept here. */
   openFrom: (blockId: string, options?: { keepRecording?: boolean; history?: HistoryPolicy }) => Promise<boolean>
   /** Goes back to a diagram above: the nearest one, or one named. The block that opened the next diagram is picked. */
@@ -155,7 +169,7 @@ export type DiagramsState = Start & {
   /** Goes up one level, to the diagram the tree names as this one's parent, with the block it hangs from picked. */
   up: () => Promise<void>
   /** Shows a diagram as the browser's Back or Forward chose it, or as a structural step puts its visitor back. Nothing is written to the history unless the caller says to stand in its place. */
-  historyTo: (id: string, trail: Stop[], pick?: string | null, options?: { history?: HistoryPolicy; viewport?: Viewport | null }) => Promise<void>
+  historyTo: (id: string, trail: Stop[], pick?: string | null, options?: HistoryLanding) => Promise<void>
   /** Asks the browser to go back or forward one diagram. */
   historyStep: (forward: boolean) => void
   /** Reads a popstate from the browser's Back or Forward. */
@@ -370,6 +384,27 @@ export function currentSystemId(): string | null {
   if (open !== undefined && open.systemId !== '' && saved.systems[open.systemId] !== undefined) return open.systemId
   if (saved.lastOpenedSystemId !== undefined && saved.systems[saved.lastOpenedSystemId] !== undefined) return saved.lastOpenedSystemId
   return null
+}
+
+/** Updates the history entry for the diagram on screen with its exact screen and journey before leaving it. */
+export function rememberCurrentVisit(): void {
+  const here = useDiagrams.getState()
+  if (here.id === '') return
+  const ui = useUi.getState()
+  const model = useDiagram.getState().model
+  const pick = ui.selected.nodes.length === 1 ? ui.selected.nodes[0] : null
+  remember(
+    {
+      id: here.id,
+      trail: here.trail,
+      pick,
+      systemId: read().diagrams.find((diagram) => diagram.id === here.id)?.systemId,
+      ...(ui.overview ? { overview: ui.overviewTab } : {}),
+      ...journeyOf(ui, model),
+      ...screenOf(ui),
+    },
+    true,
+  )
 }
 
 /**
@@ -595,6 +630,9 @@ export function createDiagramsState(): DiagramsState {
     // visitor, the drawing, the recording and the history exactly as they were, and the landing can
     // be asked for again.
     if (!write(kept)) return false
+    // A person's own move leaves a new entry for the destination; the entry being left keeps the
+    // screen and journey the person actually had when they moved on, so Back returns to them.
+    if ((arrival.history === undefined || arrival.history === 'push') && useDiagrams.getState().id !== diagram.id) rememberCurrentVisit()
     if (useDiagrams.getState().id !== diagram.id) playMove(afterTrail > beforeTrail ? 'down' : 'up')
     useUi.getState().markSeen(diagram.id)
     // Another diagram goes on screen: what was said about the one leaving goes with it, and so are the review lists left open
@@ -621,10 +659,16 @@ export function createDiagramsState(): DiagramsState {
     // Otherwise nothing is picked: a challenge opens on its goals, and any other diagram on the review — its questions are why it is looked at.
     if (arrival.keepRecording) {
       ui.select({}, { keepTab: true })
-    } else if (arrival.pick && model.nodes.some((node) => node.id === arrival.pick)) ui.select({ nodes: [arrival.pick] })
-    else {
+    } else if (arrival.selected) {
+      const selected = existingSelection(arrival.selected, model)
+      ui.select(selected)
+      ui.setTab(restoredTab(selected, arrival.tab, Boolean(model.challenge)))
+    } else if (arrival.pick && model.nodes.some((node) => node.id === arrival.pick)) {
+      ui.select({ nodes: [arrival.pick] })
+      if (arrival.tab) ui.setTab(arrival.tab)
+    } else {
       ui.select({})
-      ui.setTab(model.challenge ? 'challenge' : 'review')
+      ui.setTab(arrival.tab ?? (model.challenge ? 'challenge' : 'review'))
     }
     ui.setTool('select')
     ui.setQuickAdd(null)
@@ -642,7 +686,19 @@ export function createDiagramsState(): DiagramsState {
     // camera of a talk write nothing.
     if (arrival.history !== 'none') {
       ui.setOverview(Boolean(arrival.overview), arrival.overview)
-      remember({ id: diagram.id, trail, pick: arrival.pick ?? null, systemId: diagram.systemId, overview: arrival.overview }, arrival.history === 'replace')
+      const settled = useUi.getState()
+      const recorded = settled.selected.nodes.length === 1 ? settled.selected.nodes[0] : null
+      remember(
+        {
+          id: diagram.id,
+          trail,
+          pick: recorded,
+          systemId: diagram.systemId,
+          overview: arrival.overview,
+          ...screenOf(settled),
+        },
+        arrival.history === 'replace',
+      )
     }
     return true
   }
@@ -716,7 +772,18 @@ export function createDiagramsState(): DiagramsState {
       // first move lands on it (spec 19, N.2b).
       // Replaced, not pushed: this is the page the person is already on, so Back from the first
       // move is a real step (spec 19, N.2b).
-      remember({ id: start.id, trail: start.trail ?? [], pick: null, systemId: read().diagrams.find((diagram) => diagram.id === start.id)?.systemId }, true)
+      const startUi = useUi.getState()
+      remember(
+        {
+          id: start.id,
+          trail: start.trail ?? [],
+          pick: startUi.selected.nodes.length === 1 ? startUi.selected.nodes[0] : null,
+          systemId: read().diagrams.find((diagram) => diagram.id === start.id)?.systemId,
+          ...journeyOf(startUi, useDiagram.getState().model),
+          ...screenOf(startUi),
+        },
+        true,
+      )
       // Preload Google's scripts once at start-up when the open diagram is on Drive so Ctrl+S can sign in cleanly.
       if (file?.provider === 'drive' && providerOf('drive')?.available()) warmDrive()
     },

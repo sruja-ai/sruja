@@ -604,6 +604,41 @@ describe('a talk and the drawing it came from', () => {
     vi.unstubAllGlobals()
   })
 
+  it('restores the way the talk began, not the tree\'s way to its diagram', async () => {
+    vi.stubGlobal('document', { fullscreenElement: undefined, documentElement: {} })
+    await useDiagram.getState().open(withFlow())
+    const wayIn = [{ diagram: 'way-in', name: 'Way in', block: null }]
+    useDiagrams.setState({ trail: wayIn })
+    present()
+    await enterDiagram('svc1', 'presenter')
+    expect(diagrams().id).toBe('detail')
+
+    await stopPresenting()
+
+    expect(diagrams().id).toBe('lake')
+    expect(diagrams().trail).toEqual(wayIn)
+    vi.unstubAllGlobals()
+  })
+
+  it('restores the way the talk began when it ends back on its own diagram', async () => {
+    vi.stubGlobal('document', { fullscreenElement: undefined, documentElement: {} })
+    await useDiagram.getState().open(withFlow())
+    const wayIn = [{ diagram: 'way-in', name: 'Way in', block: null }]
+    useDiagrams.setState({ trail: wayIn })
+    present()
+    await enterDiagram('svc1', 'presenter')
+    await leaveDiagram()
+    expect(diagrams().id).toBe('lake')
+    // A step move that reopened the home diagram left the tree's way to it behind.
+    useDiagrams.setState({ trail: [] })
+
+    await stopPresenting()
+
+    expect(diagrams().id).toBe('lake')
+    expect(diagrams().trail).toEqual(wayIn)
+    vi.unstubAllGlobals()
+  })
+
   it('puts focus back on the button that began the talk when it ends', async () => {
     await useDiagram.getState().open(withFlow())
     // The keyboard persona holds the talk to the standard the Library's dialog keeps: its opener

@@ -1,5 +1,6 @@
 import type { StateCreator } from 'zustand'
 import type { Step } from '../model/types.ts'
+import type { Stop } from '../io/storage.ts'
 import type { UiState } from './ui.ts'
 
 /*
@@ -30,7 +31,7 @@ export type Presentation = {
   away: Away | null
   stayed?: number
   /** The editor before playback, independent of whichever step is currently on screen. */
-  origin?: { diagramId: string } & Pick<UiState, 'selected' | 'tab' | 'flowId' | 'stepId' | 'overview'>
+  origin?: { diagramId: string; trail: Stop[] } & Pick<UiState, 'selected' | 'tab' | 'flowId' | 'stepId' | 'overview'>
 }
 
 export type PresentationSlice = {
