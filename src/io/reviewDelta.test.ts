@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
+import { manifest as componentDesign } from '../packs/componentDesign/manifest.ts'
+import { manifest as healthcare } from '../packs/healthcareIndia/manifest.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { addConnection, updateBlock, updateConnections } from '../model/ops.ts'
 import { parseModel } from '../model/validate.ts'
@@ -59,19 +61,27 @@ describe('structuralSnapshot (roadmap #173)', () => {
   // A snapshot sorts its blocks, so a rule that names them as it walked may word a question in
   // another order. The first review of #214 caught this on both examples: each was said to have
   // one question resolved and one new, with the same words on each side.
-  it('finds nothing changed between an example and a snapshot of itself', async () => {
-    const texts = import.meta.glob<string>('../../examples/{order-saga,payments-api}.json', { eager: true, query: '?raw', import: 'default' })
+  it('finds nothing changed between every single-diagram example and a snapshot of itself', async () => {
+    // One example is a save of four diagrams, which the comparison refuses; the other 20 are read.
+    const texts = import.meta.glob<string>('../../examples/*.json', { eager: true, query: '?raw', import: 'default' })
+    const packsById = new Map([core, healthcare, componentDesign].map((pack) => [pack.id, pack]))
+    let read = 0
     for (const [path, text] of Object.entries(texts)) {
-      const raw = JSON.parse(text) as { nodes?: unknown; diagrams?: { model: Record<string, unknown> }[] }
-      const diagram = Array.isArray(raw.nodes) ? (raw as Record<string, unknown>) : raw.diagrams?.[0]?.model
-      if (diagram === undefined) throw new Error(`${path} holds no diagram`)
-      const opened = await parseModel(diagram, [core])
+      const raw = JSON.parse(text) as { diagrams?: { model: Record<string, unknown> }[] } & Record<string, unknown>
+      if (raw.diagrams !== undefined && raw.diagrams.length !== 1) continue
+      const diagram = raw.diagrams?.[0]?.model ?? raw
+      const listed = (diagram as { packs?: { id: string }[] }).packs ?? []
+      const packs = listed.flatMap((ref) => packsById.get(ref.id) ?? [])
+      const active = packs.length > 0 ? packs : [core]
+      const opened = await parseModel(diagram, active)
       if (!opened.ok) throw new Error(`${path} does not open: ${opened.errors.join('; ')}`)
       const back = readSnapshot(structuralSnapshot(opened.model))
       if (back === undefined) throw new Error(`${path}'s snapshot does not read back`)
 
-      expect(deltaBetween(back, opened.model, [core]).questions, path).toEqual({ new: [], resolved: [] })
+      expect(deltaBetween(back, opened.model, active).questions, path).toEqual({ new: [], resolved: [] })
+      read++
     }
+    expect(read).toBe(20)
   })
 })
 

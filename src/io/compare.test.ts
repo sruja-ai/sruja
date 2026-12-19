@@ -328,6 +328,18 @@ describe('diffDesigns', () => {
     expect(diff.blocksChanged[0]!.before.id).toBe('svc1')
   })
 
+  it('reads a list property by what it holds, not by the array it is', () => {
+    const before = base()
+    before.nodes[0]!.props = { dataCarried: ['personal', 'financial'] }
+    const after = base()
+    // The same list as a file read again gives it: equal, and not the same array.
+    after.nodes[0]!.props = { dataCarried: ['personal', 'financial'] }
+    expect(diffDesigns(before, after).blocksChanged).toHaveLength(0)
+
+    after.nodes[0]!.props = { dataCarried: ['personal'] }
+    expect(diffDesigns(before, after).blocksChanged).toHaveLength(1)
+  })
+
   it('says nothing where only the name changed — that is a rename, said as one', () => {
     const after = base()
     after.nodes[0]!.name = 'Orders API'
