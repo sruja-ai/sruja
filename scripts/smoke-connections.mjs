@@ -66,7 +66,9 @@ export async function checkConnections(browser, url) {
     await page.mouse.move(x, y)
     await page.mouse.down()
     const target = await page.locator('.react-flow__node[data-id="p3"]').boundingBox()
-    await page.mouse.move(target.x + 40, target.y + target.height / 2, { steps: 15 })
+    // Release where the enlarged source handle would otherwise intercept the drop.
+    await page.mouse.move(target.x + target.width - 9, target.y + target.height / 2, { steps: 15 })
+    assert.equal(await page.locator('.react-flow__node[data-id="p3"] .block__connect').count(), 0)
     await page.mouse.up()
     await page.locator('.link__hit').nth(1).waitFor({ state: 'attached' })
     await page.close()
