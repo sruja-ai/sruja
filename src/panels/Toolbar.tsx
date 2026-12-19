@@ -5,7 +5,7 @@ import { stepBackAny, stepForwardAny } from '../state/structural.ts'
 import { useDiagrams, useDiagramsKept, useSystemsKept } from '../state/diagrams.ts'
 import { copyLinkToHere } from '../state/linkToHere.ts'
 import { LEVEL_LABEL } from '../model/levels.ts'
-import { stopsTo } from '../io/systems.ts'
+import { wayTo } from '../io/systems.ts'
 import { downloadDiagram } from '../io/importExport.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
 import { listWatching, sharingOn } from '../io/share.ts'
@@ -161,8 +161,10 @@ function Crumbs() {
   const kept = useDiagramsKept()
   const systems = useSystemsKept()
   // The way is the tree's: the diagrams above the open one, the top first, each naming the block
-  // that leads on towards the open one.
-  const way = useMemo(() => stopsTo(openId, kept), [openId, kept])
+  // that leads on towards the open one. A named view opened from a block keeps that block as its
+  // way up, even where the tree hangs it from another (roadmap #199).
+  const trail = useDiagrams((state) => state.trail)
+  const way = useMemo(() => wayTo(openId, kept, trail), [openId, kept, trail])
   const system = useMemo(() => {
     const own = kept.find((diagram) => diagram.id === openId)
     return own === undefined ? undefined : systems[own.systemId]

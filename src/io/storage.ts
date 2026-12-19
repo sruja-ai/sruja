@@ -91,7 +91,13 @@ export type StoredDiagram = {
 export type DiagramSummary = Pick<StoredDiagram, 'id' | 'name' | 'savedAt'>
 
 /** A diagram above the open one on the way back: the one that was left, and the block in it that opened the next. */
-export type Stop = { diagram: string; name: string; block: string | null }
+export type Stop = {
+  diagram: string
+  name: string
+  block: string | null
+  /** Opened as a named view: `block` is the block that named it, not the tree's parent (roadmap #199). */
+  view?: boolean
+}
 
 /** A save as it is kept now: the systems, each diagram's place in its system's tree, and the rest. */
 export type Saved = {
@@ -286,7 +292,7 @@ function trailOf(value: unknown): Stop[] | undefined {
   if (!Array.isArray(value)) return undefined
   return value.flatMap((stop) =>
     isRecord(stop) && typeof stop.diagram === 'string' && stop.diagram !== ''
-      ? [{ diagram: stop.diagram, name: typeof stop.name === 'string' ? stop.name : '', block: typeof stop.block === 'string' ? stop.block : null }]
+      ? [{ diagram: stop.diagram, name: typeof stop.name === 'string' ? stop.name : '', block: typeof stop.block === 'string' ? stop.block : null, ...(stop.view === true ? { view: true } : {}) }]
       : [],
   )
 }

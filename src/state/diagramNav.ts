@@ -1,6 +1,6 @@
 import { flowsOf, stepsOf } from '../model/flows.ts'
 import { viewToShow } from '../io/diagrams.ts'
-import { childOfBlock, stopsTo } from '../io/systems.ts'
+import { childOfBlock, stopsTo, wayTo } from '../io/systems.ts'
 import { isRef } from '../model/standIn.ts'
 import { landingFor } from '../io/navLink.ts'
 import { entryOf, existingSelection, remember, restoreJourney, restoredTab, screenOf } from './navHistory.ts'
@@ -322,7 +322,7 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
           return
         }
         moved = await ctx.show(target.model, target, saved, {
-          trail: [...trail, { diagram: id, name, block: blockId }],
+          trail: [...trail, { diagram: id, name, block: blockId, ...(options?.view !== undefined ? { view: true } : {}) }],
           // A diagram never seen is fitted anew; one seen before comes back at the view it was left at.
           whole: viewToShow(target) === null,
           ...(options?.keepRecording ? { keepRecording: true } : {}),
@@ -348,16 +348,17 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
       await coordinate('up', async (stale) => {
         await Promise.resolve()
         if (stale()) return
-        const { id } = ctx.current()
+        const { id, trail } = ctx.current()
         const saved = ctx.settled()
-        const here = saved.diagrams.find((diagram) => diagram.id === id)
-        const above = here?.parent
+        // A view's way up is the block that named it, which may not be the block it hangs from:
+        // two blocks can name the same view (roadmap #199).
+        const way = wayTo(id, saved.diagrams, trail)
+        const above = way.at(-1)
         // A diagram at the top of its system has nothing above it, so up is nothing there.
-        if (here === undefined || above === undefined || above === null) return
-        const parent = saved.diagrams.find((diagram) => diagram.id === above.diagramId)
+        if (above === undefined) return
+        const parent = saved.diagrams.find((diagram) => diagram.id === above.diagram)
         if (parent === undefined) return
-        // The trail is the tree's, so it is left out; the block this one hangs from is picked.
-        await ctx.show(parent.model, parent, saved, { pick: above.blockId, stale })
+        await ctx.show(parent.model, parent, saved, { pick: above.block ?? undefined, trail: way.slice(0, -1), stale })
       })
     },
 

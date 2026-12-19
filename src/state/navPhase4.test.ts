@@ -503,6 +503,32 @@ it('a named view opens the diagram it names, with the same way back through its 
   expect(now().id).toBe('top')
 })
 
+it('a named view comes back to the block that opened it, though the tree hangs it from another', async () => {
+  const system = systemRecord('s1', 'Payments', 'top')
+  const top = stored('top', 'Payments overview', [
+    { ...node('api', 'service'), views: [{ label: 'Deployment', diagram: 'deployed' }] },
+    node('other', 'service'),
+  ], { systemId: 's1' })
+  // The view hangs from another block than the one that names it: two blocks may name the same view.
+  const deployed = stored('deployed', 'Payment API, deployed', [node('vm', 'service')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'other' } })
+  saveSaved(savedWith([top, deployed], { systems: { s1: system }, open: 'top' }), storage)
+  now().adopt({
+    id: 'top',
+    name: 'Payments overview',
+    viewport: null,
+    listing: [top, deployed].map((diagram, at) => ({ id: diagram.id, name: diagram.name, savedAt: at + 1 })),
+  })
+
+  await now().openFrom('api', { view: 'deployed' })
+  expect(now().trail.at(-1)).toMatchObject({ diagram: 'top', block: 'api', view: true })
+
+  await now().up()
+
+  expect(now().id).toBe('top')
+  // The opener is picked, not the block the view structurally hangs from.
+  expect(useUi.getState().selected.nodes).toEqual(['api'])
+})
+
 it('opens the inside of a block one step, whatever views hang beside it, and opens nothing for a block whose views name no kept diagram', async () => {
   const system = systemRecord('s1', 'Payments', 'top')
   const top = stored('top', 'Payments overview', [

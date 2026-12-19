@@ -219,6 +219,20 @@ export function stopsTo(diagramId: string, diagrams: readonly StoredDiagram[]): 
   return way.slice(0, -1).map((diagram, at) => ({ diagram: diagram.id, name: diagram.name, block: way[at + 1]?.parent?.blockId ?? null }))
 }
 
+/**
+ * The way above a diagram as the visitor came: the tree's, unless the last stop opened it as a named
+ * view. A view may hang from one block and be named by another, so the block that named it is the
+ * way up, not the block the tree happens to hang it from (roadmap #199).
+ */
+export function wayTo(diagramId: string, diagrams: readonly StoredDiagram[], trail: readonly Stop[]): Stop[] {
+  const opened = trail.at(-1)
+  if (opened?.view === true && opened.block !== null) {
+    const origin = diagrams.find((diagram) => diagram.id === opened.diagram)
+    if (origin !== undefined) return [...stopsTo(origin.id, diagrams), { diagram: origin.id, name: origin.name, block: opened.block }]
+  }
+  return stopsTo(diagramId, diagrams)
+}
+
 /** Everything beneath a diagram, each subtree told whole before moving on. */
 export function descendantIds(diagramId: string, diagrams: readonly StoredDiagram[]): string[] {
   const ids: string[] = []
