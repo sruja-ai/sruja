@@ -65,6 +65,11 @@ The brief asked for the simplest option, recorded here.
   property is in the pack's defaults, so a file from before still equals the defaults, and nothing
   shows on it that was not stored. `protocol` is HTTP, gRPC, WebSocket, SQL, file or something else,
   which is said in the label.
+- **An undecided interaction is explicit (19 December).** Selecting `unspecified` omits `call`
+  and skips checks that require a synchronous call. The canvas, SVG and Mermaid use a dotted
+  line so a custom label can still describe the data being exchanged. Choosing a concrete
+  interaction restores `call`. Older diagrams that omit both properties still default to a
+  synchronous call.
 - **A connection can `stream`, and can say that a person `uses` something.** Both came from drawing
   real systems. `stream` is sound, picture, telemetry or tokens: a flow that goes on while the
   connection is open. Nothing waits for it to finish, so it is drawn dashed with the lines that do
@@ -387,6 +392,11 @@ The brief asked for the simplest option, recorded here.
   are not the same word for two of the four.
 - **One handle per block.** A connection attaches to the side of each block that faces the other, so
   no handle id is stored and a reload is identical.
+- **Connection handles use screen pixels for hit testing (19 December).** Hovering or selecting
+  a block expands the target to 24 CSS pixels without changing the geometry used for routing.
+  The height is capped at 48 canvas units to keep corner badges reachable at low zoom. Touch
+  targets remain 44 CSS pixels. During a drag, source handles disappear so the entire destination
+  block accepts the drop.
 - **Positions snap to whole canvas units.**
 - **A block starts at 200 × 64, wider when its name or its summary needs it and never wider than 320,
   and shrinks no further than 140 × 52. Zoom runs from 20 % to 250 %.**
@@ -833,7 +843,7 @@ place of the canvas expanding, so that the layout is left to people. This is wha
 where it differs from the spec.
 
 - **Going deeper opens another diagram, drawn and laid out by a person.** A block or a group carries
-  `opens`, the id of another saved diagram. A small mark sits on a block's bottom corner, or in a
+  `opens`, the id of another saved diagram. A small mark sits along a block's top edge, or in a
   group's title row, and a click opens that diagram, shown whole. The header then shows the way back
   (`GCP data lake › Ingestion detail`), and a crumb returns to that diagram and lands on the block.
   Double-click and Enter rename a block, as they do everywhere. `O` opens the diagram when one block
@@ -1067,6 +1077,12 @@ where it differs from the spec.
 - **A property left at its default is marked "default" and shown quietly**; one that was changed
   offers Reset. Several things selected show only the properties they share, mixed values are
   marked, and a change goes to all of them in one undo step.
+- **Changing a block's type preserves its connections (19 December).** The preview flags an
+  explicit interaction when it differs from the new suggestion. Legacy defaults and undecided
+  interactions stay unflagged. Applying the change removes incompatible properties and their
+  evidence together. The inspector shows the source of the new type separately from the block's
+  import history. For outline and Mermaid imports, choosing a type replaces the original type
+  guess. One undo restores the previous block and its evidence.
 - **The blocks panel can shrink to icons only**, and its title, search and toggle stay in view while
   the list scrolls.
 - **The categories of the blocks panel stay where they are.** "Likely next" used to lead the list
