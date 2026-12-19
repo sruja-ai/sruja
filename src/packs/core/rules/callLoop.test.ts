@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { runRules } from '../../../rules/engine.ts'
+import type { PackManifest } from '../../../packs/types.ts'
 import { askedBy, edge, model, node, openedTrap } from '../../../testing/fixtures.ts'
+import { callLoop } from './callLoop.ts'
 
 const rule = 'core-call-loop'
 const targets = (m: ReturnType<typeof model>) => askedBy(rule, m).map((f) => f.targetId)
@@ -77,6 +80,17 @@ describe(rule, () => {
     const wide = model(ring.map((id) => node(id, 'service')), ring.map((id, i) => edge(id, ring[(i + 1) % size]!)))
 
     expect(askedBy(rule, wide).map((f) => f.targetId)).toEqual(['s0->s1'])
+  })
+
+  // The walk is kept on a stack of its own, so a circle deeper than the call stack is still read:
+  // at five thousand blocks the recursive walk ran out of stack (#196's benchmark found it).
+  it('comes to an end on a circle deeper than the call stack', () => {
+    const size = 10_000
+    const ring = Array.from({ length: size }, (_, at) => `s${at}`)
+    const deep = model(ring.map((id) => node(id, 'service')), ring.map((id, at) => edge(id, ring[(at + 1) % size]!)))
+    const onlyLoop: PackManifest = { id: 'loop-only', name: 'Loop only', version: '1.0.0', description: 'The call loop rule alone, for a deep drawing.', rules: [callLoop] }
+
+    expect(runRules(deep, [onlyLoop]).map((finding) => finding.targetId)).toEqual(['s0->s1'])
   })
 
   it('goes on asking of the same call, so that one put aside stays put aside', () => {

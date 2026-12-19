@@ -24,12 +24,12 @@ import { worksUntil } from './share.ts'
  * is read from the markup; what it does when pressed is asked of the store, and is tried out there.
  */
 
-const actions = { make: () => undefined, makeTeam: () => undefined, setMode: () => undefined, setTeamTitle: () => undefined, setTeamDays: () => undefined, setTeamNote: () => undefined, publishTeam: () => undefined, reloadLatest: () => undefined, toggleCopyWatch: () => undefined, setHookUrl: () => undefined, addHook: () => undefined, removeHook: () => undefined, testHook: () => undefined, copy: () => undefined, askToStop: () => undefined, keep: () => undefined, stop: () => undefined, download: () => undefined, linkSettings: () => undefined, shareCopy: () => undefined, close: () => undefined }
+const actions = { make: () => undefined, makeTeam: () => undefined, setMode: () => undefined, setTeamTitle: () => undefined, setTeamDays: () => undefined, setTeamNote: () => undefined, publishTeam: () => undefined, reloadLatest: () => undefined, toggleCopyWatch: () => undefined, setHookUrl: () => undefined, addHook: () => undefined, removeHook: () => undefined, testHook: () => undefined, copy: () => undefined, setIncludeEvidence: () => undefined, askToStop: () => undefined, keep: () => undefined, stop: () => undefined, download: () => undefined, linkSettings: () => undefined, shareCopy: () => undefined, close: () => undefined }
 const LINK = 'https://sruja-ai.github.io/#s=abcdefghijklmnop&k=kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk'
 const UNTIL = '2027-12-12T09:30:00.000Z'
 const NOW = Date.UTC(2026, 11, 12, 9)
 
-const standing: Sheet = { check: 'none', link: null, tooLarge: false, doing: 'nothing', ready: true, trouble: null, copying: 'idle', stopping: false, canTeam: true, teamReady: true, mode: 'link' as const }
+const standing: Sheet = { check: 'none', link: null, tooLarge: false, doing: 'nothing', ready: true, trouble: null, copying: 'idle', stopping: false, includeEvidence: false, canTeam: true, teamReady: true, mode: 'link' as const }
 
 const signedOutAuth = (): AuthApi => ({
   available: false,
@@ -89,6 +89,34 @@ describe('the sheet for sharing a diagram', () => {
 
   it('offers to make a link before there is one', () => {
     expect(says(draw({}))).toEqual(['Cancel', 'Make a link'])
+  })
+
+  it('asks whether where values came from goes with the copy, only when the copy records any', async () => {
+    const entries = new Map<string, string>()
+    const storage: StorageLike = {
+      getItem: (key) => entries.get(key) ?? null,
+      setItem: (key, value) => void entries.set(key, value),
+      removeItem: (key) => void entries.delete(key),
+    }
+    try {
+      vi.stubGlobal('localStorage', storage)
+      useDiagramStorage(storage)
+      useDiagrams.setState(createDiagramsState(), true)
+      useDiagram.setState(createInitialState(), true)
+      await useDiagrams.getState().importModel(model([node('svc1', 'service')]), 'Plain')
+      expect(words(draw())).not.toContain('Include where values came from')
+
+      // Where a value came from is only worth asking about when the copy that would be sent records any.
+      await useDiagrams.getState().importModel(model([{ ...node('svc1', 'service'), evidence: { instances: { origin: 'inferred', confidence: 0.6 } } }]), 'Recorded')
+      expect(useDiagrams.getState().shareHasEvidence()).toBe(true)
+      const html = draw({ includeEvidence: true })
+      expect(words(html)).toContain('Include where values came from')
+      expect(html).toMatch(/type="checkbox"[^>]*checked=""/)
+    } finally {
+      useDiagrams.setState(createDiagramsState(), true)
+      useDiagram.setState(createInitialState(), true)
+      vi.unstubAllGlobals()
+    }
   })
 
   it('shows the check of a person only where the service asks for it, and only while there is something to ask it for', () => {

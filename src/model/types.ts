@@ -27,6 +27,11 @@ export type Evidence = {
   /** Who confirmed it, and when. A changed value loses its confirmation. */
   confirmedBy?: string
   confirmedAt?: string
+  /**
+   * That it was confirmed, with no name or time. Set only when a saved review is read back: the
+   * baseline keeps what the rules need, not who did it.
+   */
+  confirmed?: boolean
 }
 
 /** Evidence by property key, or under '' for the block or connection itself. */

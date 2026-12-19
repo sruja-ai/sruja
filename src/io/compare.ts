@@ -4,6 +4,7 @@ import type { StoredDiagram } from './storage.ts'
 import { questionKey, mergeFindings, runRules } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
 import { namesOfTargets } from './targetName.ts'
+import { isRecord } from '../model/guards.ts'
 
 /**
  * The case for a change, said by the review itself (story 7): the questions the proposed design
@@ -87,10 +88,25 @@ export type DesignDiff = {
   flowsChanged: { before: Flow; after: Flow }[]
 }
 
+/**
+ * Whether two property values are the same. A value may be a list (what data a block carries), and
+ * two lists that read the same are not the same object once one has been through JSON: a snapshot
+ * read back must not look changed.
+ */
+export function sameValue(one: unknown, other: unknown): boolean {
+  if (one === other) return true
+  if (Array.isArray(one) && Array.isArray(other)) return one.length === other.length && one.every((item, at) => sameValue(item, other[at]))
+  if (isRecord(one) && isRecord(other)) {
+    const keys = new Set([...Object.keys(one), ...Object.keys(other)])
+    return [...keys].every((key) => sameValue(one[key], other[key]))
+  }
+  return false
+}
+
 /** The keys a kept connection changed: the properties whose values moved, and `label` when the few words on it moved. How the line is drawn alone is not a change. */
 function changedKeysOf(before: ModelEdge, after: ModelEdge): string[] {
   const keys = new Set([...Object.keys(before.props), ...Object.keys(after.props)])
-  const changed = [...keys].filter((key) => before.props[key] !== after.props[key])
+  const changed = [...keys].filter((key) => !sameValue(before.props[key], after.props[key]))
   if (before.label !== after.label) changed.push('label')
   return changed
 }
@@ -98,7 +114,7 @@ function changedKeysOf(before: ModelEdge, after: ModelEdge): string[] {
 /** The keys a kept block changed: the properties whose values moved, and its words, layer and about when they did. */
 function changedKeysOfBlock(before: ModelNode, after: ModelNode): string[] {
   const keys = new Set([...Object.keys(before.props ?? {}), ...Object.keys(after.props ?? {})])
-  const changed = [...keys].filter((key) => (before.props ?? {})[key] !== (after.props ?? {})[key])
+  const changed = [...keys].filter((key) => !sameValue((before.props ?? {})[key], (after.props ?? {})[key]))
   if ((before.notes ?? '') !== (after.notes ?? '')) changed.push('notes')
   if ((before.layer ?? '') !== (after.layer ?? '')) changed.push('layer')
   if (JSON.stringify(before.about ?? null) !== JSON.stringify(after.about ?? null)) changed.push('about')
@@ -108,7 +124,7 @@ function changedKeysOfBlock(before: ModelNode, after: ModelNode): string[] {
 /** Whether a block's own words or settings stand as they did, its id and name aside: what it runs, what it says of itself, where it sits, what is noted on it. */
 function sameBlockKind(before: ModelNode, after: ModelNode): boolean {
   return (
-    JSON.stringify(before.props ?? {}) === JSON.stringify(after.props ?? {}) &&
+    sameValue(before.props ?? {}, after.props ?? {}) &&
     (before.notes ?? '') === (after.notes ?? '') &&
     (before.layer ?? '') === (after.layer ?? '') &&
     JSON.stringify(before.about ?? null) === JSON.stringify(after.about ?? null)

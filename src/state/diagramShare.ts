@@ -1,6 +1,6 @@
 import { linkedDiagrams, rebasedBundle, systemsCovering } from '../io/diagrams.ts'
 import { firebaseAuth } from '../io/firebaseAuth.ts'
-import { importDiagram } from '../io/importExport.ts'
+import { downloadDiagrams, importDiagram } from '../io/importExport.ts'
 import { endShare, fetchShare, fetchTeamShare, linkTo, newShareId, newShareWord, sendShare, shareRefusalReason } from '../io/share.ts'
 import { decryptShare, encryptShare } from '../io/shareCrypto.ts'
 import { SHARE_MAX_BYTES } from '../io/shareProtocol.ts'
@@ -55,12 +55,24 @@ function sharedEdge(edge: ModelEdge): ModelEdge {
   return evidence === undefined ? rest : { ...rest, evidence }
 }
 
-/** The bundle a share or download carries: the open diagram plus every diagram its blocks open. Evidence goes only when it is asked for. */
-function sharedText(ctx: DiagramsContext, includeEvidence = false): string {
+/** The diagrams a share or download carries: the open one plus every diagram its blocks open. */
+function sharedBundle(ctx: DiagramsContext) {
   const saved = ctx.settled()
   const linked = linkedDiagrams(saved, ctx.current().id)
   const followed = ctx.followedDiagrams(linked)
-  const bundle = rebasedBundle(followed, systemsCovering(followed, Object.values(saved.systems)))
+  return rebasedBundle(followed, systemsCovering(followed, Object.values(saved.systems)))
+}
+
+/** Whether any diagram of the bundle records where a value came from. */
+function bundleHasEvidence(ctx: DiagramsContext): boolean {
+  return sharedBundle(ctx).diagrams.some(
+    ({ model }) => model.nodes.some((node) => node.evidence !== undefined) || model.edges.some((edge) => edge.evidence !== undefined),
+  )
+}
+
+/** The bundle a share or download carries, as text. Evidence goes only when it is asked for. */
+function sharedText(ctx: DiagramsContext, includeEvidence = false): string {
+  const bundle = sharedBundle(ctx)
   return JSON.stringify({
     version: 2,
     systems: bundle.systems,
@@ -74,12 +86,23 @@ function sharedText(ctx: DiagramsContext, includeEvidence = false): string {
   })
 }
 
-export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare' | 'share' | 'stopSharing' | 'toTeamJson' | 'openShared' | 'openTeamVersion'> {
+export function shareActions(ctx: DiagramsContext): Pick<DiagramsState, 'toShare' | 'downloadShared' | 'shareHasEvidence' | 'share' | 'stopSharing' | 'toTeamJson' | 'openShared' | 'openTeamVersion'> {
   return {
     toShare: (includeEvidence = false) => {
       const text = sharedText(ctx, includeEvidence)
       return { of: shareDigest(text), size: new TextEncoder().encode(text).byteLength }
     },
+
+    downloadShared: (includeEvidence = false) => {
+      const bundle = sharedBundle(ctx)
+      downloadDiagrams(
+        bundle.diagrams.map((one) => ({ ...one, model: includeEvidence ? one.model : sharedModel(one.model) })),
+        ctx.current().name,
+        bundle.systems,
+      )
+    },
+
+    shareHasEvidence: () => bundleHasEvidence(ctx),
 
     share: async (proof, page, includeEvidence = false) => {
       const { id } = ctx.current()

@@ -13,6 +13,7 @@ This is the first slice of #198. What it does not do yet is listed at the end.
 npm run cli -- check examples/order-saga.json
 npm run cli -- questions --json examples/order-saga.json
 npm run cli -- diff examples/order-saga.json examples/payments-api.json
+npm run cli -- freshness examples/order-saga.json
 npm run cli -- mcp --allow examples
 ```
 
@@ -22,6 +23,12 @@ connection, with the questions the change settles and the ones it adds. It uses 
 `diffDesigns` and `compareDesigns` as the app's comparison. With `--gate` it also exits 1 when
 the change adds an invariant the earlier drawing did not have, which is what a pull request
 check wants: an invariant that was already there, or one the change settles, does not fail it.
+
+`freshness` reads the saved review in each file (the `reviewBaseline` a person's marking as
+checked records) and says who reviewed it, when, and how many changes a reviewer would act on
+stand between that baseline and the drawing now. With `--gate` it exits 1 when at least one
+drawing changed after it was reviewed. A drawing never reviewed, and one whose checked date has
+no baseline to compare against, are said but do not fail the gate.
 
 A file may be a diagram itself, or a save that holds exactly one diagram. A save with several is
 refused, since reviewing only the first would say a clean one is the whole file.
@@ -37,6 +44,10 @@ For `check`:
 
 Input errors take precedence over rule evaluation: a file that cannot be read makes the run
 exit 2 even if another file would have blocked.
+
+For `diff` and `freshness`, 2 is the same: a usage error, a file that cannot be read, or (for
+`freshness --gate`) a saved review that cannot be read at all. Without `--gate` they exit 0 once
+they have read; with it they exit 1 only when the change they gate on is there.
 
 ## Invariants and advisories
 
@@ -110,8 +121,10 @@ the transport has read a line, so it bounds what is parsed, not what the transpo
 ## Not in this slice
 
 - Per-invariant precision and recall from independently recorded labels (#197, #198): the
-  corpus is scored, but its labels are the agent's own, not an independent reviewer's.
+  report scores a reviewer's labels when the corpus carries them, and says so plainly while the
+  only labels are the author's own. None are recorded yet: the independent pass is a person's
+  to make.
 - Incremental evaluation (#196) and concurrent-edit merging (#194).
-- The saved-review baseline is kept in the file and compared in the app (#173); a CI job that
-  reads it for a pull request is not built. `sruja diff --gate` is the comparison a CI job can
-  run today.
+- The saved-review baseline is kept in the file and compared in the app (#173), and `freshness`
+  reads it in CI; the workflow in `.github/workflows/architecture-gate.yml` runs both the
+  comparison and that report on a pull request.

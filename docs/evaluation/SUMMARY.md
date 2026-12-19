@@ -270,6 +270,9 @@ the person's own app, which is not a door of the system. After the fix nothing w
 Each needs a decision before it is built. [The build status](../build-status.md) has the same list
 with the older items.
 
+- **Scale.** A full run of the rules takes about a quarter of a second at 1,000 blocks and about
+  twenty-six seconds at 5,000, while the commit path stays under a millisecond per thousand. No
+  budget is agreed, so nothing is cached yet; the measurements are in [scale.md](scale.md).
 - **A decided value ends the conversation.** Most questions are asked only while a value is left
   undecided, so a drawing with plausible production values is asked nothing firmly: in the second
   drawings High fell from 72 to 45, and in sixteen of the twenty there is none. What follows the

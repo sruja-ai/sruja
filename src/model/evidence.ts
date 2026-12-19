@@ -6,7 +6,7 @@ import type { Evidence, EvidenceRecord, Model } from './types.ts'
  * A human-entered or imported value is not a guess, and a confirmed one no longer is.
  */
 export function needsConfirmation(evidence: Evidence): boolean {
-  return (evidence.origin === 'inferred' || evidence.origin === 'generated') && evidence.confirmedBy === undefined
+  return (evidence.origin === 'inferred' || evidence.origin === 'generated') && evidence.confirmedBy === undefined && evidence.confirmed !== true
 }
 
 /**

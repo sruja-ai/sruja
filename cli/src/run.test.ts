@@ -2,6 +2,9 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { structuralSnapshot } from '../../src/io/reviewDelta.ts'
+import { parseModel } from '../../src/model/validate.ts'
+import { core } from '../../src/packs/core/manifest.ts'
 import { runCli } from './run.ts'
 import type { Io } from './run.ts'
 
@@ -122,6 +125,21 @@ describe('sruja on the command line', () => {
     await file('confirmed-contradiction.json', contradiction({ retries: { origin: 'generated', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } }))
     await file('inferred-nobody.json', guessed({ timeoutMs: { origin: 'inferred' } }))
     await file('changed.json', { ...ADVISORY, nodes: [...ADVISORY.nodes, { id: 'api', type: 'service', name: 'API', props: { instances: 2 } }] })
+    // A drawing marked as checked, with the baseline of what it meant then: the same meaning, and one edited after.
+    const opened = await parseModel(ADVISORY, [core])
+    if (!opened.ok) throw new Error(opened.errors.join('; '))
+    const snapshot = structuralSnapshot(opened.model)
+    await file('reviewed.json', { ...ADVISORY, checked: { by: 'Asha', at: '2026-12-01' }, reviewBaseline: { at: '2026-12-01', by: 'Asha', snapshot } })
+    await file('changed-since.json', {
+      ...ADVISORY,
+      nodes: [...ADVISORY.nodes, { id: 'api', type: 'service', name: 'API', props: { instances: 2 } }],
+      checked: { by: 'Asha', at: '2026-12-01' },
+      reviewBaseline: { at: '2026-12-01', by: 'Asha', snapshot },
+    })
+    // A saved review that cannot be read, and one whose checked record is gone but whose date is not.
+    await file('unreadable-baseline.json', { ...ADVISORY, checked: { by: 'Asha', at: '2026-12-01' }, reviewBaseline: { at: '2026-12-01', by: 'Asha', snapshot: 'oops' } })
+    await file('empty-baseline.json', { ...ADVISORY, checked: { by: 'Asha', at: '2026-12-01' }, reviewBaseline: { at: '2026-12-01', by: 'Asha', snapshot: '' } })
+    await file('baseline-only.json', { ...ADVISORY, reviewBaseline: { at: '2026-12-01', by: 'Asha', snapshot } })
     await file('custom.json', CUSTOM)
     await file('one-of-two.json', { version: 3, diagrams: [{ id: 'a', name: 'A', model: ADVISORY }] })
     await file('two.json', { version: 3, diagrams: [{ id: 'a', name: 'A', model: ADVISORY }, { id: 'b', name: 'B', model: ADVISORY }] })
@@ -277,6 +295,44 @@ describe('sruja on the command line', () => {
     const better = recorder()
     expect(await runCli(['diff', '--gate', '--json', two, one], better.io)).toBe(0)
     expect((JSON.parse(better.out.join('\n')) as { addedInvariants: string[] }).addedInvariants).toEqual([])
+  })
+
+  it('says what changed since the saved review, and gates only on a change after it', async () => {
+    const clean = recorder()
+    expect(await runCli(['freshness', '--gate', join(dir, 'reviewed.json')], clean.io)).toBe(0)
+    expect(clean.out.join('\n')).toContain('Reviewed by Asha on 2026-12-01')
+    expect(clean.out.join('\n')).toContain('no changes since review')
+
+    const stale = recorder()
+    expect(await runCli(['freshness', '--gate', join(dir, 'changed-since.json')], stale.io)).toBe(1)
+    expect(stale.out.join('\n')).toContain('1 change since review')
+
+    // Without the gate it is only read; a drawing never reviewed is not a failure.
+    expect(await runCli(['freshness', join(dir, 'changed-since.json')], recorder().io)).toBe(0)
+    expect(await runCli(['freshness', '--gate', join(dir, 'advisory.json')], recorder().io)).toBe(0)
+  })
+
+  it('never passes a saved review it cannot read, and reads the date a baseline carries', async () => {
+    const broken = recorder()
+    expect(await runCli(['freshness', '--gate', join(dir, 'unreadable-baseline.json')], broken.io)).toBe(2)
+    expect(broken.out.join('\n')).toContain('the saved review could not be read')
+    // An empty snapshot is kept by the reader, so it is a review that cannot be read, not no review.
+    expect(await runCli(['freshness', '--gate', join(dir, 'empty-baseline.json')], recorder().io)).toBe(2)
+
+    // The baseline is the review's own record: a missing checked date does not make it never reviewed.
+    const only = recorder()
+    expect(await runCli(['freshness', '--gate', join(dir, 'baseline-only.json')], only.io)).toBe(0)
+    expect(only.out.join('\n')).toContain('Reviewed by Asha on 2026-12-01')
+  })
+
+  it('writes the freshness as JSON when asked', async () => {
+    const { io, out } = recorder()
+    expect(await runCli(['freshness', '--json', join(dir, 'reviewed.json'), join(dir, 'changed-since.json')], io)).toBe(0)
+    const [fresh, stale] = JSON.parse(out.join('\n')) as { file: string; reviewed: { by: string; at: string }; changedSince: number }[]
+    expect(fresh?.file).toBe(join(dir, 'reviewed.json'))
+    expect(fresh?.reviewed).toEqual({ by: 'Asha', at: '2026-12-01' })
+    expect(fresh?.changedSince).toBe(0)
+    expect(stale?.changedSince).toBe(1)
   })
 
   it('takes --gate only where it means something', async () => {

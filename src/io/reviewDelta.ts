@@ -1,8 +1,9 @@
 import { aboutValueOf, resolveAbout } from '../model/about.ts'
-import { diffDesigns } from './compare.ts'
-import type { Model, ModelNode } from '../model/types.ts'
+import { diffDesigns, sameValue } from './compare.ts'
+import type { EvidenceRecord, Model, ModelNode } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
-import { mergeFindings, questionKey, runRules } from '../rules/engine.ts'
+import { runRules } from '../rules/engine.ts'
+import type { Finding } from '../rules/types.ts'
 
 /*
  * Changes since the last human review (roadmap #173). Marking a drawing as checked records a compact
@@ -16,6 +17,13 @@ import { mergeFindings, questionKey, runRules } from '../rules/engine.ts'
 /** The compact record marking a drawing as checked leaves: who checked it, when, and what it meant. */
 export type ReviewBaseline = { at: string; by: string; snapshot: string }
 
+/**
+ * What the snapshot keeps of where a value came from: the origin the review reads, and whether a
+ * person confirmed it. Never who, when, with what tool, or how sure: those are shown in the
+ * diagram, and a baseline is not the place they travel from.
+ */
+type EvidenceProjection = Record<string, { origin: EvidenceRecord[string]['origin']; confirmed?: true }>
+
 /** What one block says, as the snapshot keeps it: what it is, not where it sits. */
 type BlockProjection = {
   id: string
@@ -28,6 +36,7 @@ type BlockProjection = {
   props: ModelNode['props']
   notes?: string
   about?: ModelNode['about']
+  evidence?: EvidenceProjection
 }
 
 /** What the snapshot keeps of a drawing. Sorted everywhere, so equal meanings give equal text. */
@@ -36,11 +45,30 @@ type Projection = {
   level?: string
   about?: Model['about']
   nodes: BlockProjection[]
-  edges: { id: string; from: string; to: string; props: Model['edges'][number]['props']; label?: string }[]
+  edges: { id: string; from: string; to: string; props: Model['edges'][number]['props']; label?: string; evidence?: EvidenceProjection }[]
   dismissed: string[]
   dismissalNotes?: Record<string, string>
   enabledRules?: string[]
   packs: { id: string; version?: string }[]
+}
+
+/** Evidence as a snapshot keeps it: the origin, and whether it was confirmed, with nothing of who or when. */
+function projectedEvidence(evidence: EvidenceRecord | undefined): EvidenceProjection | undefined {
+  if (evidence === undefined) return undefined
+  const out: EvidenceProjection = {}
+  for (const key of Object.keys(evidence).sort()) {
+    const entry = evidence[key]!
+    out[key] = { origin: entry.origin, ...(entry.confirmedBy !== undefined || entry.confirmed === true ? { confirmed: true as const } : {}) }
+  }
+  return Object.keys(out).length === 0 ? undefined : out
+}
+
+/** The evidence a snapshot kept, read back as the rules read it: a confirmation is known, its name is not. */
+function evidenceOf(projected: EvidenceProjection | undefined): EvidenceRecord | undefined {
+  if (projected === undefined) return undefined
+  return Object.fromEntries(
+    Object.entries(projected).map(([key, entry]) => [key, { origin: entry.origin, ...(entry.confirmed === true ? { confirmed: true } : {}) }]),
+  )
 }
 
 /** The drawing reduced to what it means, ignoring layout and anything a reviewer would not act on. */
@@ -58,11 +86,23 @@ export function structuralSnapshot(modelLike: Model): string {
         if (node.standIn !== undefined) out.standIn = node.standIn
         if (node.notes !== undefined && node.notes !== '') out.notes = node.notes
         if (node.about !== undefined) out.about = node.about
+        const evidence = projectedEvidence(node.evidence)
+        if (evidence !== undefined) out.evidence = evidence
         return out
       })
       .sort((one, other) => one.id.localeCompare(other.id)),
     edges: modelLike.edges
-      .map((edge) => ({ id: edge.id, from: edge.from, to: edge.to, props: edge.props, ...(edge.label !== undefined ? { label: edge.label } : {}) }))
+      .map((edge) => {
+        const evidence = projectedEvidence(edge.evidence)
+        return {
+          id: edge.id,
+          from: edge.from,
+          to: edge.to,
+          props: edge.props,
+          ...(edge.label !== undefined ? { label: edge.label } : {}),
+          ...(evidence !== undefined ? { evidence } : {}),
+        }
+      })
       .sort((one, other) => one.id.localeCompare(other.id)),
     dismissed: [...modelLike.dismissed].sort(),
     ...(modelLike.dismissalNotes !== undefined ? { dismissalNotes: modelLike.dismissalNotes } : {}),
@@ -126,7 +166,7 @@ export function deltaBetween(before: Model, after: Model, packs: readonly PackMa
     ...diff.connectionsChanged.map((pair) => {
       const from = nameOf(after, pair.after.from)
       const to = nameOf(after, pair.after.to)
-      const keys = new Set([...Object.keys(pair.before.props), ...Object.keys(pair.after.props)].filter((key) => pair.before.props[key] !== pair.after.props[key]))
+      const keys = new Set([...Object.keys(pair.before.props), ...Object.keys(pair.after.props)].filter((key) => !sameValue(pair.before.props[key], pair.after.props[key])))
       const label = pair.before.label !== pair.after.label ? (pair.after.label !== undefined ? ` now says “${pair.after.label}”` : ', its words taken away') : ''
       return `${from} → ${to} changed${keys.size > 0 ? ` (${[...keys].join(', ')})` : ''}${label}`
     }),
@@ -137,7 +177,7 @@ export function deltaBetween(before: Model, after: Model, packs: readonly PackMa
   const propertyEdits = diff.blocksChanged
     .filter((pair) => !sameOwnerStory(pair.before, pair.after) && !isRenamed(diff, pair.after.id))
     .map((pair) => {
-      const keys = new Set([...Object.keys(pair.before.props ?? {}), ...Object.keys(pair.after.props ?? {})].filter((key) => (pair.before.props ?? {})[key] !== (pair.after.props ?? {})[key]))
+      const keys = new Set([...Object.keys(pair.before.props ?? {}), ...Object.keys(pair.after.props ?? {})].filter((key) => !sameValue((pair.before.props ?? {})[key], (pair.after.props ?? {})[key])))
       if ((pair.before.notes ?? '') !== (pair.after.notes ?? '')) keys.add('notes')
       if (pair.before.layer !== pair.after.layer) keys.add('layer')
       // An About link that moved is a change a reviewer acts on, even though no owner did.
@@ -148,16 +188,19 @@ export function deltaBetween(before: Model, after: Model, packs: readonly PackMa
       return `${pair.after.name}: ${words.join(', ')} changed`
     })
 
-  const askedBefore = new Set(mergeFindings(runRules(before, packs)).map(questionKey))
-  const askedAfter = new Set(mergeFindings(runRules(after, packs)).map(questionKey))
-  const questionOf = (modelLike: Model, key: string): string => {
-    const found = mergeFindings(runRules(modelLike, packs)).find((question) => questionKey(question) === key)
-    // The key carries what the file named its blocks: said as data, never as Markdown.
-    return found?.question ?? key.replace(/([\\`*_[\]<>#|])/g, '\\$1')
-  }
+  // A finding is known by what it is, not by the words it was said in: a snapshot sorts its blocks,
+  // so a rule that names them as it walked may word the same question in another order (the first
+  // review of #214 caught two such pairs, each counted as one resolved and one new).
+  const identityOf = (finding: Finding): string =>
+    [finding.packId, finding.ruleId, finding.targetId, finding.severity, finding.kind ?? '', finding.outcome ?? '', finding.propertyKey ?? ''].join(':')
+  const beforeFindings = runRules(before, packs)
+  const afterFindings = runRules(after, packs)
+  const had = new Set(beforeFindings.map(identityOf))
+  const has = new Set(afterFindings.map(identityOf))
+  // The words are still what a person reads, once per distinct sentence.
   const questions = {
-    new: [...askedAfter].filter((key) => !askedBefore.has(key)).map((key) => questionOf(after, key)),
-    resolved: [...askedBefore].filter((key) => !askedAfter.has(key)).map((key) => questionOf(before, key)),
+    new: [...new Set(afterFindings.filter((finding) => !had.has(identityOf(finding))).map((finding) => finding.question))],
+    resolved: [...new Set(beforeFindings.filter((finding) => !has.has(identityOf(finding))).map((finding) => finding.question))],
   }
 
   const diagramDefaultsChanged = (Object.keys(before.about ?? {}) as (keyof NonNullable<Model['about']>)[])
@@ -203,8 +246,16 @@ export function readSnapshot(snapshot: string): Model | undefined {
         ...(one.standIn !== undefined ? { standIn: one.standIn } : {}),
         ...(one.notes !== undefined ? { notes: one.notes } : {}),
         ...(one.about !== undefined ? { about: one.about } : {}),
+        ...(one.evidence !== undefined ? { evidence: evidenceOf(one.evidence) } : {}),
       })),
-      edges: read.edges.map((one) => ({ id: one.id, from: one.from, to: one.to, props: one.props ?? {}, ...(one.label !== undefined ? { label: one.label } : {}) })),
+      edges: read.edges.map((one) => ({
+        id: one.id,
+        from: one.from,
+        to: one.to,
+        props: one.props ?? {},
+        ...(one.label !== undefined ? { label: one.label } : {}),
+        ...(one.evidence !== undefined ? { evidence: evidenceOf(one.evidence) } : {}),
+      })),
       layout: Object.fromEntries(read.nodes.map((one) => [one.id, { x: 0, y: 0, w: 10, h: 10 }])),
       dismissed: read.dismissed ?? [],
       ...(read.dismissalNotes !== undefined ? { dismissalNotes: read.dismissalNotes } : {}),

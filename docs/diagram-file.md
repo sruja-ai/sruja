@@ -170,11 +170,13 @@ again unchanged. This is its shape, key by key.
   without a yes. Only identifiers are kept here: never a raw infrastructure file or a credential.
 - `reviewBaseline` is optional: `{ "at": "2026-12-03", "by": "Asha", "snapshot": "…" }`, recorded when
   the diagram is marked as checked (roadmap #173). The snapshot is a projection of what the drawing
-  meant then — its blocks, connections, settings, what was put aside, which optional rules were on —
+  meant then — its blocks, connections, settings, what was put aside, which optional rules were on,
+  and where a value came from (an origin, and whether it was confirmed, never who, when or how sure) —
   with the layout left out, so dragging says nothing. The live drawing is compared against it in this
   browser, and only a reviewer's marking writes it: saving, importing or publishing alone never does.
   Marking again replaces it. A diagram with a `checked` date and no baseline (one checked before this
-  key existed) is said to have no comparison available, and keeps its date.
+  key existed) is said to have no comparison available, and keeps its date. A baseline that cannot be
+  read is said to be unavailable too: it is never taken for "no changes".
 - `checked` is optional: `{ "by": "Asha", "at": "2026-12-03" }`, recording who last marked the diagram
   as checked and on what date.
 - `overview` is optional: what the system says of itself in the overview (roadmap #206). It is

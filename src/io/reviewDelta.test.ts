@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
+import { manifest as componentDesign } from '../packs/componentDesign/manifest.ts'
+import { manifest as healthcare } from '../packs/healthcareIndia/manifest.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { addConnection, updateBlock, updateConnections } from '../model/ops.ts'
+import { parseModel } from '../model/validate.ts'
 import type { Model } from '../model/types.ts'
-import { comparisonUnavailableOf, deltaBetween, deltaCountOf, deltaSince, structuralSnapshot } from './reviewDelta.ts'
+import { comparisonUnavailableOf, deltaBetween, deltaCountOf, deltaSince, readSnapshot, structuralSnapshot } from './reviewDelta.ts'
 
 const base = (): Model =>
   model(
@@ -35,6 +38,53 @@ describe('structuralSnapshot (roadmap #173)', () => {
     const a = model([node('a', 'service'), node('b', 'service')])
     const b = model([node('b', 'service'), node('a', 'service')])
     expect(structuralSnapshot(a)).toBe(structuralSnapshot(b))
+  })
+
+  // What the review reads of evidence is kept, so a question about a guess is not new after every
+  // review; who made it, when and how sure is not, since a baseline travels with the file.
+  it('keeps the evidence the review reads, and nothing of who, when or how sure', () => {
+    const m = model([
+      { ...node('svc1', 'service'), evidence: { instances: { origin: 'inferred', actor: 'Ada', tool: 'outline import', at: '2026-12-18T00:00:00Z', confidence: 0.6 } } },
+      { ...node('db1', 'database'), evidence: { replicas: { origin: 'generated', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } } },
+    ])
+    const snapshot = structuralSnapshot(m)
+
+    expect(snapshot).not.toContain('Ada')
+    expect(snapshot).not.toContain('outline import')
+    expect(snapshot).not.toContain('0.6')
+    const back = readSnapshot(snapshot)
+    expect(back?.nodes.find((one) => one.id === 'svc1')?.evidence).toEqual({ instances: { origin: 'inferred' } })
+    expect(back?.nodes.find((one) => one.id === 'db1')?.evidence).toEqual({ replicas: { origin: 'generated', confirmed: true } })
+    expect(deltaBetween(back!, m, [core]).questions).toEqual({ new: [], resolved: [] })
+  })
+
+  // A snapshot sorts its blocks, so a rule that names them as it walked may word a question in
+  // another order. The first review of #214 caught this on both examples: each was said to have
+  // one question resolved and one new, with the same words on each side.
+  it('finds nothing changed between every single-diagram example and a snapshot of itself', async () => {
+    // One example is a save of four diagrams, which the comparison refuses; the other 20 are read.
+    const texts = import.meta.glob<string>('../../examples/*.json', { eager: true, query: '?raw', import: 'default' })
+    const packsById = new Map([core, healthcare, componentDesign].map((pack) => [pack.id, pack]))
+    let read = 0
+    for (const [path, text] of Object.entries(texts)) {
+      const raw = JSON.parse(text) as { diagrams?: { model: Record<string, unknown> }[] } & Record<string, unknown>
+      if (raw.diagrams !== undefined && raw.diagrams.length !== 1) continue
+      const diagram = raw.diagrams?.[0]?.model ?? raw
+      const listed = (diagram as { packs?: { id: string }[] }).packs ?? []
+      const packs = listed.flatMap((ref) => packsById.get(ref.id) ?? [])
+      const active = packs.length > 0 ? packs : [core]
+      const opened = await parseModel(diagram, active)
+      if (!opened.ok) throw new Error(`${path} does not open: ${opened.errors.join('; ')}`)
+      const back = readSnapshot(structuralSnapshot(opened.model))
+      if (back === undefined) throw new Error(`${path}'s snapshot does not read back`)
+
+      const delta = deltaBetween(back, opened.model, active)
+      expect(delta.questions, path).toEqual({ new: [], resolved: [] })
+      // Not only the questions: an equal array must not read as a changed property either.
+      expect(deltaCountOf(delta), path).toBe(0)
+      read++
+    }
+    expect(read).toBe(20)
   })
 })
 

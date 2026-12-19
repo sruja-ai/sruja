@@ -219,6 +219,8 @@ It prints the change summary a pull request would carry, and lists the findings 
 
 To run it as an optional pull-request check, copy [docs/architecture-check.example.yml](docs/architecture-check.example.yml) to `.github/workflows/architecture-check.yml`; it needs only read permission, and its summary lands in the job summary. Delete the file to remove the check. Limitations: the command reads the two files you give it and asks nothing about packs beyond core; it fetches nothing, and it is the browser's review, not a second opinion.
 
+This repository runs the stricter comparison itself: [.github/workflows/architecture-gate.yml](.github/workflows/architecture-gate.yml) compares each changed diagram under `examples/` with its version at the PR’s merge base using `sruja diff --gate`, and fails the pull request when the change adds an invariant. Where a diagram carries a saved review, the workflow also runs `sruja freshness` and writes what changed since that review to the summary. The command and the exit codes are in [docs/cli.md](docs/cli.md).
+
 How to write a pack is in [docs/packs.md](docs/packs.md), with the guidance-only note. How to write a policy — a rule pack that is only data — is in [docs/policies.md](docs/policies.md), and the ones the app ships with are under **More → Check against a policy**.
 
 ### What the core pack asks

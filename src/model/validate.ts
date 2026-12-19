@@ -314,7 +314,9 @@ function cleanReviewBaseline(raw: unknown): { at: string; by: string; snapshot: 
   if (!raw || typeof raw !== 'object') return undefined
   const source = raw as Record<string, unknown>
   if (typeof source.at !== 'string' || typeof source.by !== 'string' || typeof source.snapshot !== 'string') return undefined
-  if (source.at === '' || source.by === '' || source.snapshot === '') return undefined
+  // An empty snapshot is kept, not dropped: it is a saved review that cannot be read, which is said,
+  // rather than no review at all, which would be taken for "nothing changed" (the second #214 review).
+  if (source.at === '' || source.by === '') return undefined
   return { at: source.at, by: source.by, snapshot: source.snapshot }
 }
 
