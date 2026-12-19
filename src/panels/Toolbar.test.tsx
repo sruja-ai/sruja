@@ -5,6 +5,7 @@ import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node, stored, savedWith, systemRecord } from '../testing/fixtures.ts'
 import { saveSaved } from '../io/storage.ts'
+import type { StorageLike } from '../io/storage.ts'
 
 // The top bar asks the canvas for its view only to move it. Nothing here has a canvas to move.
 vi.mock('@xyflow/react', async (original) => ({ ...(await original<typeof import('@xyflow/react')>()), useReactFlow: () => ({}) }))
@@ -871,4 +872,30 @@ describe('the link to here under the name', () => {
     expect(sources['../state/linkToHere.ts']!).toBeDefined()
     expect(sources['../state/linkToHere.ts']!).toMatch(/export async function copyLinkToHere\(blockId\?: string\)/)
   })
+})
+
+it('the way here is the visit when a named view was opened from another block (roadmap #199)', async () => {
+  const entries = new Map<string, string>()
+  const storage: StorageLike = {
+    getItem: (key) => entries.get(key) ?? null,
+    setItem: (key, value) => void entries.set(key, value),
+    removeItem: (key) => void entries.delete(key),
+  }
+  vi.stubGlobal('localStorage', storage)
+  useDiagramStorage(storage)
+  useDiagram.setState(createInitialState(), true)
+  const system = systemRecord('s1', 'Payments', 'top')
+  const top = stored('top', 'Payments overview', [{ ...node('api', 'service'), opens: 'payment-api' }, node('ledger', 'service')], { systemId: 's1' })
+  const api = stored('payment-api', 'Payment API, inside', [{ ...node('auth', 'service'), views: [{ label: 'Deployment', diagram: 'deployed' }] }], { systemId: 's1', parent: { diagramId: 'top', blockId: 'api' } })
+  const deployed = stored('deployed', 'Payment API, deployed', [node('vm', 'service')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'api' } })
+  saveSaved(savedWith([top, api, deployed], { systems: { s1: system }, open: 'top' }), storage)
+  useDiagrams.setState(createDiagramsState(), true)
+  useDiagrams.getState().adopt({ id: 'top', name: 'Payments overview', viewport: null, listing: [top, api, deployed].map((one, at) => ({ id: one.id, name: one.name, savedAt: at + 1 })) })
+  await useDiagrams.getState().open('payment-api')
+  await useDiagrams.getState().openFrom('auth', { view: 'deployed' })
+
+  const here = strip(renderToStaticMarkup(<Toolbar />))
+
+  // The visit stands: the opener is named on the way, though the tree's way would say the top alone.
+  expect(here).toContain('Payment API, inside')
 })

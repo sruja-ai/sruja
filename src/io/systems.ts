@@ -257,6 +257,34 @@ export function stopsTo(diagramId: string, diagrams: readonly StoredDiagram[]): 
   return way.slice(0, -1).map((diagram, at) => ({ diagram: diagram.id, name: diagram.name, block: way[at + 1]?.parent?.blockId ?? null }))
 }
 
+/**
+ * The way back to a diagram: the visit's own where it still stands and carries a named view, the
+ * tree's otherwise. A view may hang from one block and be named by another, so the block that
+ * opened it is kept through the steps that follow; an opener that no longer exists falls back to
+ * the tree's ancestry (roadmap #199).
+ */
+export function wayTo(diagramId: string, diagrams: readonly StoredDiagram[], trail: readonly Stop[] = []): Stop[] {
+  const byId = new Map(diagrams.map((diagram) => [diagram.id, diagram]))
+  // Whether one stop really leads to the next diagram: it hangs there, or the block names it as a view.
+  const leadsTo = (stop: Stop, next: string): boolean => {
+    if (stop.block === null || !byId.has(stop.diagram) || !byId.has(next)) return false
+    const block = byId.get(stop.diagram)?.model.nodes.find((node) => node.id === stop.block)
+    if (block === undefined) return false
+    const child = byId.get(next)
+    if (child?.parent?.diagramId === stop.diagram && child.parent.blockId === stop.block) return true
+    return block.views?.some((view) => view.diagram === next) ?? false
+  }
+  // The first view stop whose whole run to this diagram still stands: the longest chain, so an
+  // earlier view's opener is not thrown away by a later one.
+  for (let at = 0; at < trail.length; at++) {
+    if (trail[at]?.view !== true) continue
+    const run = trail.slice(at)
+    if (!run.every((stop, index) => leadsTo(stop, run[index + 1]?.diagram ?? diagramId))) continue
+    return [...stopsTo(trail[at]!.diagram, diagrams), ...run]
+  }
+  return stopsTo(diagramId, diagrams)
+}
+
 /** Everything beneath a diagram, each subtree told whole before moving on. */
 export function descendantIds(diagramId: string, diagrams: readonly StoredDiagram[]): string[] {
   const ids: string[] = []
