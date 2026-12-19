@@ -84,7 +84,15 @@ function handWritten(css: string, sheet: string): string[] {
     if (covered) continue
     if (property === 'z-index') {
       // Inside a part that makes a layer of its own, as a dialog does, what is on top is counted from 0.
-      if (!/^var\(--z-[\w-]+\)$/.test(value) && !/^-?\d$/.test(value)) found.push(`${sheet}: ${selector} { z-index: ${value} }`)
+      // The node that carries a card of named views stands over its neighbours while the card is out
+      // (roadmap #199): React Flow gives every node a z-index in a style of its own, so the one that
+      // matters is the tooltip's layer raised over them.
+      if (
+        !/^var\(--z-[\w-]+\)$/.test(value) &&
+        !/^-?\d$/.test(value) &&
+        !/^calc\(var\(--z-tooltip\) \+ \d+\)( !important)?$/.test(value)
+      )
+        found.push(`${sheet}: ${selector} { z-index: ${value} }`)
     } else if (property === 'font-weight') {
       if (!/^var\(--weight-(?:regular|medium|semibold|bold)\)$/.test(value)) found.push(`${sheet}: ${selector} { font-weight: ${value} }`)
     } else if (property === 'line-height') {

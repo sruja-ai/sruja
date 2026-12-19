@@ -733,6 +733,98 @@ try {
     said.push(`${LABEL}, 1440 by 2200: four detours round one column and every join keeps points of its own, held by elementFromPoint over the real hit targets.`)
   }
 
+  // — — — A block with named views: the card is the menu, the inside first — — —
+  {
+    // The seed rides on the payments example: the platform block already opens the containers, and a
+    // named view hangs beside it, named in the block's views (roadmap #199). Built from a kept save
+    // and set before the app boots, so no live autosave writes over it.
+    const builder = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    const buildPage = await builder.newPage()
+    await buildPage.goto(`${url}?example=payments-platform`, { waitUntil: 'load' })
+    await buildPage.locator('.topbar').waitFor()
+    await buildPage.locator('.react-flow__node').first().waitFor()
+    await settled(buildPage)
+    const base = JSON.parse(await buildPage.evaluate(() => localStorage.getItem('sruja')))
+    await builder.close()
+    // Adopting an example gives its diagrams new ids, so the root is found by its level and the
+    // containers by the id the platform block's opens names.
+    const top = base.diagrams.find((one) => one.model.level === 'system-context')
+    const platform = top.model.nodes.find((one) => one.id === 'platform')
+    const containers = base.diagrams.find((one) => one.id === platform.opens)
+    const view = JSON.parse(JSON.stringify(containers))
+    view.id = 'deployed-view'
+    view.name = 'Payment platform, deployed'
+    // A shared view: it hangs from the merchant store, its structural way, while the platform block
+    // names it in its views — opened from there, the way back is the opener, not the structure.
+    view.parent = { diagramId: top.id, blockId: 'merchantStore' }
+    view.savedAt = Date.now()
+    top.model.nodes = top.model.nodes.map((one) =>
+      one.id === 'platform' ? { ...one, views: [{ label: 'Deployment', diagram: 'deployed-view' }] } : one,
+    )
+    const kept = { ...base, diagrams: [...base.diagrams, view], open: top.id }
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    await context.addInitScript((record) => {
+      localStorage.setItem('sruja', JSON.stringify(record))
+      localStorage.setItem('sruja:tips', 'put away')
+    }, kept)
+    const page = await context.newPage()
+    const wrong = []
+    page.on('pageerror', (error) => wrong.push(error.message))
+    await page.goto(url, { waitUntil: 'load' })
+    await page.locator('.topbar').waitFor()
+    await page.locator('.react-flow__node').first().waitFor()
+    await settled(page)
+
+    // The rest on the marker shows the card as the menu: the inside first, then the named view.
+    const marker = page.locator('.react-flow__node', { hasText: 'Payments platform' }).first().locator('.opens-marker')
+    await marker.hover()
+    const card = page.locator('.peek-card')
+    await card.waitFor({ timeout: 6000 })
+    const cardWords = (await card.innerText()).replace(/\s+/g, ' ')
+    assert(cardWords.includes('Payments platform, the containers') && cardWords.includes('Deployment'), `the card names the inside and the view: ${cardWords.slice(0, 200)}`)
+    assert(cardWords.indexOf('Payments platform, the containers') < cardWords.indexOf('Deployment'), 'the inside is offered first')
+    // A view whose diagram is not kept is not offered; the seeds carry none. A mouse crosses the gap
+    // under the mark onto the card and presses the view's button there, on the bridge that keeps the
+    // card standing on the way.
+    const viewButton = card.locator('.peek-card__go', { hasText: 'Deployment' })
+    const box = await viewButton.boundingBox()
+    await page.mouse.move(box.x + box.width / 2, box.y - 14, { steps: 4 })
+    await page.waitForTimeout(250)
+    assert((await card.count()) === 1, 'the card stands while the mouse crosses the gap under the mark')
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 })
+    await page.waitForTimeout(250)
+    assert((await card.count()) === 1, 'the card stands with the mouse on the button of the view')
+    // The keys reach the menu too: the card takes the focus as it opens, and Tab walks from it to the
+    // view's button.
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Tab')
+    assert((await page.evaluate(() => document.activeElement?.classList.contains('peek-card__go'))) === true, 'the keys reach the button of the view on the card')
+    await viewButton.click()
+    await card.waitFor({ state: 'detached' })
+    await page.locator('.react-flow__node').first().waitFor()
+    await settled(page)
+    assert((await page.locator('.topbar__diagram-name').innerText()).includes('deployed'), `the view opened: the bar says where the visitor is`)
+    // The way back through the block is on the trail, as going into the inside wrote it.
+    const crumbs = await page.locator('.topbar__crumb').evaluateAll((ones) => ones.map((one) => one.getAttribute('title') ?? one.textContent))
+    assert(crumbs.some((one) => (one ?? '').includes('Payments platform')), `the way back stands above the view: ${JSON.stringify(crumbs)}`)
+    // Up goes home by the tree, as it does from the inside.
+    await page.keyboard.press('Alt+ArrowUp')
+    await settled(page)
+    assert((await page.locator('.topbar__diagram-name').innerText()).includes('Payments platform'), 'up from the view comes home')
+    // And the block it was opened from is the one picked, though the view's own structure hangs it
+    // from another: the visit is the way.
+    assert(
+      (await page.locator('.react-flow__node.selected', { hasText: 'Payments platform' }).count()) === 1,
+      'up picks the block the view was opened from, not the one its structure hangs it from',
+    )
+    assert((await page.locator('.react-flow__node', { hasText: 'Payments platform' }).count()) > 0, 'the root is on the canvas again')
+
+    assert(wrong.length === 0, `the page stayed sound: ${wrong.join(' | ')}`)
+    await context.close()
+    said.push(`${LABEL}, 1440 by 900: a block with named views opens its card as the menu, the inside first, and the view goes in with the way back behind it.`)
+  }
+
+
   // — — — An empty drawing — — —
   {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })

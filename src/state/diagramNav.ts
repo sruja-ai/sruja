@@ -1,6 +1,6 @@
 import { flowsOf, stepsOf } from '../model/flows.ts'
 import { viewToShow } from '../io/diagrams.ts'
-import { childOfBlock, stopsTo } from '../io/systems.ts'
+import { childOfBlock, stopsTo, wayTo } from '../io/systems.ts'
 import { isRef } from '../model/standIn.ts'
 import { landingFor } from '../io/navLink.ts'
 import { entryOf, existingSelection, remember, restoreJourney, restoredTab, screenOf } from './navHistory.ts'
@@ -206,9 +206,10 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
     if (here(entry.id)) {
       // The entry was written for the diagram as it stood when it was visited: since, a move may
       // have carried it under another. The way to it and the system it lives in are the tree's now,
-      // so both are read from what is kept, and the stale entry is stood in place of — never pushed
-      // again — with the address that names where the tree stands.
-      await toHistory(entry.id, stopsTo(entry.id, saved.diagrams), entry.pick, {
+      // except a named view's opener, which the visit recorded and the tree cannot know: that stands.
+      // The stale entry is stood in place of — never pushed again — with the address that names where
+      // the tree stands.
+      await toHistory(entry.id, wayTo(entry.id, saved.diagrams, entry.trail), entry.pick, {
         history: 'replace',
         stale,
         overview: entry.overview,
@@ -283,8 +284,12 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
           const saved = firstLoad ? ctx.read() : ctx.settled()
           const target = saved.diagrams.find((diagram) => diagram.id === id)
           if (!target) return
+          // A diagram already above in this visit keeps the way the visit made, a named view's opener
+          // among it; a diagram opened from elsewhere takes the tree's way (roadmap #199).
+          const above = ctx.current().trail.findIndex((stop) => stop.diagram === id)
+          const keptTrail = options?.trail ?? (above === -1 ? undefined : ctx.current().trail.slice(0, above))
           await ctx.show(target.model, target, saved, {
-            ...(options?.trail !== undefined ? { trail: options.trail } : {}),
+            ...(keptTrail !== undefined ? { trail: keptTrail } : {}),
             ...(options?.pick !== undefined && options.pick !== null ? { pick: options.pick } : {}),
             ...(options?.tab !== undefined ? { tab: options.tab } : {}),
             ...(options?.selected !== undefined ? { selected: options.selected } : {}),
@@ -305,9 +310,13 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
         const { id, name, trail } = ctx.current()
         const block = useDiagram.getState().model.nodes.find((node) => node.id === blockId)
         const saved = ctx.settled()
-        // The diagram a block opens is the one that is the inside of it. A stand-in opens the diagram it stands for.
+        // The diagram a block opens is the one that is the inside of it. A stand-in opens the diagram
+        // it stands for. A named view of the block opens the diagram the view names (roadmap #199).
         const standIn = isRef(block?.standIn) ? block.standIn : undefined
-        const target = childOfBlock(id, blockId, saved.diagrams) ?? (standIn ? saved.diagrams.find((diagram) => diagram.id === standIn.diagram) : undefined)
+        const target =
+          options?.view !== undefined
+            ? saved.diagrams.find((diagram) => diagram.id === options.view && diagram.id !== id)
+            : childOfBlock(id, blockId, saved.diagrams) ?? (standIn ? saved.diagrams.find((diagram) => diagram.id === standIn.diagram) : undefined)
         // The diagram was removed, or was never in this browser: the block opens nothing.
         if (!target || target.id === id) return
 
@@ -318,7 +327,7 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
           return
         }
         moved = await ctx.show(target.model, target, saved, {
-          trail: [...trail, { diagram: id, name, block: blockId }],
+          trail: [...trail, { diagram: id, name, block: blockId, ...(options?.view !== undefined ? { view: true } : {}) }],
           // A diagram never seen is fitted anew; one seen before comes back at the view it was left at.
           whole: viewToShow(target) === null,
           ...(options?.keepRecording ? { keepRecording: true } : {}),
@@ -344,16 +353,17 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
       await coordinate('up', async (stale) => {
         await Promise.resolve()
         if (stale()) return
-        const { id } = ctx.current()
+        const { id, trail } = ctx.current()
         const saved = ctx.settled()
-        const here = saved.diagrams.find((diagram) => diagram.id === id)
-        const above = here?.parent
+        // A view's way up is the block that named it, which may not be the block it hangs from:
+        // two blocks can name the same view (roadmap #199).
+        const way = wayTo(id, saved.diagrams, trail)
+        const above = way.at(-1)
         // A diagram at the top of its system has nothing above it, so up is nothing there.
-        if (here === undefined || above === undefined || above === null) return
-        const parent = saved.diagrams.find((diagram) => diagram.id === above.diagramId)
+        if (above === undefined) return
+        const parent = saved.diagrams.find((diagram) => diagram.id === above.diagram)
         if (parent === undefined) return
-        // The trail is the tree's, so it is left out; the block this one hangs from is picked.
-        await ctx.show(parent.model, parent, saved, { pick: above.blockId, stale })
+        await ctx.show(parent.model, parent, saved, { pick: above.block ?? undefined, trail: way.slice(0, -1), stale })
       })
     },
 

@@ -7,6 +7,7 @@ import { ReactFlowProvider } from '@xyflow/react'
 import { OpensMarker } from './OpensMarker.tsx'
 import { createDiagramsState, useDiagrams, useDiagramStorage } from '../../state/diagrams.ts'
 import { createInitialState, useDiagram } from '../../state/store.ts'
+import { useUi } from '../../state/ui.ts'
 import { node, savedWith, stored, systemRecord } from '../../testing/fixtures.ts'
 import { saveSaved } from '../../io/storage.ts'
 import type { StorageLike } from '../../io/storage.ts'
@@ -67,7 +68,9 @@ describe('the card on a marker', () => {
   it('the long press does not open the diagram, and the lift that follows does not close the card it opened', () => {
     // The swallow is the first thing the click meets, ahead of the close and the open: the card the
     // press raised stays standing under the finger, and the diagram does not open in its place.
-    expect(marker).toMatch(/onClick=\{\(event\) => \{[\s\S]*?if \(longPressed\.current\) \{\s*longPressed\.current = false\s*return\s*\}\s*closePeek\(\)\s*openFromMarker\(id\)/)
+    expect(marker).toMatch(
+      /onClick=\{\(event\) => \{[\s\S]*?if \(longPressed\.current\) \{\s*longPressed\.current = false\s*return\s*\}\s*(?:\/\/[^\n]*\n\s*)*if \(insideId === undefined && views\.length > 0\) \{\s*showPeek\(\)\s*return\s*\}\s*closePeek\(\)\s*openFromMarker\(id\)/,
+    )
   })
 
   it('a press away from the marker closes the card, as moving away does for the pointer', () => {
@@ -105,22 +108,41 @@ describe('the mark as it is drawn', () => {
     const storage = fakeStorage()
     useDiagramStorage(storage)
     useDiagrams.setState(createDiagramsState(), true)
-    const top = stored('top', 'Payments overview', [node('api', 'service')], { systemId: 's1' })
+    const top = stored('top', 'Payments overview', [
+      { ...node('api', 'service'), opens: 'payment-api', views: [{ label: 'Deployment', diagram: 'deployed' }, { label: 'Ghost view', diagram: 'nowhere' }] },
+      { ...node('batch', 'service'), views: [{ label: 'Batch process', diagram: 'batched' }] },
+    ], { systemId: 's1' })
     const child = stored('payment-api', 'Payment API, inside', [node('db1', 'database'), node('db2', 'database')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'api' } })
+    const deployed = stored('deployed', 'Payment API, deployed', [node('vm', 'service')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'api' } })
+    const batched = stored('batched', 'Batch, in batches', [node('job1', 'job')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'batch' } })
     const quiet = stored('quiet', 'Quiet, inside', [node('lonely', 'service')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'api' } })
     void child
     void quiet
-    saveSaved(savedWith([top, child], { systems: { s1: systemRecord('s1', 'Payments', 'top') }, open: 'top' }), storage)
-    useDiagrams.getState().adopt({ id: 'top', name: 'Payments overview', viewport: null, listing: [{ id: 'top', name: 'Payments overview', savedAt: 1 }, { id: 'payment-api', name: 'Payment API, inside', savedAt: 2 }] })
+    saveSaved(savedWith([top, child, deployed, batched], { systems: { s1: systemRecord('s1', 'Payments', 'top') }, open: 'top' }), storage)
+    useDiagrams.getState().adopt({
+      id: 'top',
+      name: 'Payments overview',
+      viewport: null,
+      listing: [top, child, deployed, batched].map((diagram, at) => ({ id: diagram.id, name: diagram.name, savedAt: at + 1 })),
+    })
     void useDiagram.getState().open(top.model)
   })
 
-  const draw = (): string => renderToStaticMarkup(<ReactFlowProvider><OpensMarker id="api" corner /></ReactFlowProvider>)
+  const draw = (id = 'api'): string => renderToStaticMarkup(<ReactFlowProvider><OpensMarker id={id} corner /></ReactFlowProvider>)
 
   it('names the diagram it opens, with the count of its own open questions', () => {
     const html = draw()
     expect(html).toMatch(/aria-label="Open &quot;Payment API, inside&quot;(, \d+ open questions)?"/)
     expect(html).not.toMatch(/\d+L/)
+  })
+
+  it('a views-only mark says it shows the views, and which state the card is in', () => {
+    // batch has named views and no inside: its press asks for the card, not for the first view.
+    const html = draw('batch')
+
+    expect(html).toContain('aria-label="Show named views for &quot;batch&quot;"')
+    expect(html).toContain('aria-haspopup="dialog"')
+    expect(html).toContain('aria-expanded="false"')
   })
 
   it('leaves no ordinary mark where the block opens nothing', () => {
@@ -150,13 +172,48 @@ describe('the mark as it is drawn', () => {
   })
 
   it('can be pressed at any zoom: the room round it is its own, in screen pixels (style pin)', () => {
-    const sheets = import.meta.glob<string>(['../tools.css', '../present.css'], { eager: true, query: '?raw', import: 'default' })
+    const sheets = import.meta.glob<string>(['../tools.css', '../present.css', '../../panels/map.css'], { eager: true, query: '?raw', import: 'default' })
     const tools = sheets['../tools.css']!
+    const map = sheets['../../panels/map.css']!
+    // The wrap owns the gap under the mark, so a mouse crossing it to the card never leaves the
+    // wrap, and the card sits at its edge: the menu is reachable by hand and not by the keyboard
+    // alone (roadmap #199).
+    expect(map).toMatch(/\.opens-marker-wrap \{[^}]*padding-bottom: var\(--space-6\)/)
+    expect(map).toMatch(/\.peek-card \{[^}]*top: 100%;/)
     // The corner mark hangs on the top corner, as the count of questions does on the block.
     expect(tools).toMatch(/\.opens-marker--corner[^{]*\{[^}]*top: -9px/)
     expect(tools).not.toMatch(/\.opens-marker--corner[^{]*\{[^}]*bottom: -9px/)
     // The room round it is on at every zoom, and on the screen never smaller than a hand's breadth,
     // nor smaller than the mark itself.
     expect(tools).toMatch(/\.opens-marker::before[^{]*\{[^}]*max\(100%, calc\(24px \/ var\(--zoom, 1\)\)\)/)
+  })
+
+  // The rest of the pointer asks for the card, which is the menu, with the inside first and then the
+  // views that hang beside it (roadmap #199). A card drawn once holds its own stores, so the ask is
+  // put in the store before the draw.
+  it('the card says the inside first, then the views that hang beside it, and no diagram that is not kept', () => {
+    useUi.setState({ peekBlock: 'api' })
+    const html = draw()
+    expect(html).toContain('Payment API, inside')
+    expect(html.indexOf('Payment API, inside')).toBeLessThan(html.indexOf('Deployment'))
+    // A view whose diagram is not in this browser is not offered.
+    expect(html).not.toContain('Ghost view')
+    useUi.setState({ peekBlock: null })
+  })
+
+  it('the card on a block whose only ways in are named views offers them, and no picture of an inside there is not', () => {
+    useUi.setState({ peekBlock: 'batch' })
+    const html = draw('batch')
+    expect(html).toContain('Batch process')
+    expect(html).toContain('Batch, in batches')
+    expect(html).not.toContain('peek-card__picture')
+    useUi.setState({ peekBlock: null })
+  })
+
+  it('the mark is drawn for a block whose only ways in are named views, and the draw condition says so on both nodes', () => {
+    expect(draw('batch')).not.toBe('')
+    const [block, group] = Object.values(import.meta.glob<string>(['./BlockNode.tsx', './GroupNode.tsx'], { eager: true, query: '?raw', import: 'default' }))
+    expect(block).toMatch(/node\.opens !== undefined \|\| hasInside \|\| \(node\.views \?\? \[\]\)\.length > 0/)
+    expect(group).toMatch(/\(!node\?\.views || node\.views\.length === 0\)/)
   })
 })

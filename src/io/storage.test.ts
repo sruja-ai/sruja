@@ -260,10 +260,12 @@ describe('saved diagrams', () => {
   })
 
   it('keeps the way back to the open diagram as it was saved, leaving out a stop that names no diagram', () => {
-    const trail = [{ diagram: 'd1', name: 'Orders', block: 'svc1' }, { name: 'no diagram' }, 'junk', { diagram: 'd9', name: 7, block: 4 }]
+    const trail = [{ diagram: 'd1', name: 'Orders', block: 'svc1', view: true }, { name: 'no diagram' }, 'junk', { diagram: 'd9', name: 7, block: 4 }]
     const { saved: read } = parseSaved(JSON.stringify({ ...saved, trail }))
 
-    expect(read?.trail).toEqual([{ diagram: 'd1', name: 'Orders', block: 'svc1' }, { diagram: 'd9', name: '', block: null }])
+    expect(read?.trail).toEqual([{ diagram: 'd1', name: 'Orders', block: 'svc1', view: true }, { diagram: 'd9', name: '', block: null }])
+    // The view record survives a write and a read, so Up still knows the opener after a reload.
+    expect(parseSaved(serializeSaved({ ...saved, trail: read?.trail })).saved?.trail).toEqual(read?.trail)
     // Nothing kept is nothing to find.
     expect(parseSaved(serializeSaved(saved)).saved?.trail).toBeUndefined()
     expect(parseSaved(JSON.stringify({ ...saved, trail: 'nope' })).saved?.trail).toBeUndefined()

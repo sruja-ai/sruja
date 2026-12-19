@@ -172,7 +172,7 @@ export type DiagramsState = Start & {
   showBlockInParent: (diagramId: string) => Promise<void>
   open: (id: string, options?: { pick?: string | null; history?: HistoryPolicy; trail?: Stop[]; tab?: Tab; selected?: { nodes: string[]; edges: string[] }; panelOpen?: boolean; journey?: string | null; journeyStep?: string | null }) => Promise<void>
   /** Opens the diagram a block opens, and remembers the way back. Says whether it did: the diagram may not be kept here. */
-  openFrom: (blockId: string, options?: { keepRecording?: boolean; history?: HistoryPolicy }) => Promise<boolean>
+  openFrom: (blockId: string, options?: { keepRecording?: boolean; history?: HistoryPolicy; view?: string }) => Promise<boolean>
   /** Goes back to a diagram above: the nearest one, or one named. The block that opened the next diagram is picked. */
   back: (diagram?: string, options?: { keepRecording?: boolean; history?: HistoryPolicy }) => Promise<void>
   /** Goes up one level, to the diagram the tree names as this one's parent, with the block it hangs from picked. */

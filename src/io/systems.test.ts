@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { node, savedWith, stored, systemRecord } from '../testing/fixtures.ts'
-import { childOfBlock, childrenOf, childrenOfBlock, descendantIds, pathOf, treeProblems, uniqueNameInSystem } from './systems.ts'
+import { childOfBlock, childrenOf, childrenOfBlock, descendantIds, pathOf, treeProblems, uniqueNameInSystem, wayTo } from './systems.ts'
 import type { Saved } from './storage.ts'
 
 const system = systemRecord('s1', 'Orders system', 'top')
@@ -134,8 +134,18 @@ describe('the tree checker', () => {
     expect(treeProblems(saved)).toEqual([{ rule: 5, ids: ['leaf2'], detail: expect.any(String) }])
   })
 
-  it('resolves the inside of a block that has named views hanging beside it, whatever order the file gave', () => {
-    // The view stands first in the kept list, the way a hand-written file might name it, yet opens
+  it('names the block that opened a view as the way up, not the block the tree hangs it from', () => {
+    const top = stored('top', 'Orders system', [{ ...node('api', 'service'), views: [{ label: 'Deployment', diagram: 'leaf' }] }, node('web', 'service')], { systemId: 's1' })
+    const view = stored('leaf', 'Payment API, deployed', [node('db', 'database')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'web' } })
+    const openedFromApi = [{ diagram: 'top', name: 'Orders system', block: 'api', view: true }]
+
+    // Opened as a view from api: api is the way up, though the view hangs from web.
+    expect(wayTo('leaf', [top, view], openedFromApi)).toEqual([{ diagram: 'top', name: 'Orders system', block: 'api', view: true }])
+    // Without that record, the tree's own parent is the way, as it always was.
+    expect(wayTo('leaf', [top, view], [])).toEqual([{ diagram: 'top', name: 'Orders system', block: 'web' }])
+  })
+
+  it('resolves the inside of a block that has named views hanging beside it, whatever order the file gave', () => {    // The view stands first in the kept list, the way a hand-written file might name it, yet opens
     // says which one is the inside.
     const parent = stored('top', 'Orders system', [{ ...node('api', 'service'), opens: 'inside1' }], { systemId: 's1' })
     const view = childOf('view1', 'Payment API, deployed', 'top', 'api')
