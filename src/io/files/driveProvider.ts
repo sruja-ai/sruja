@@ -1,8 +1,6 @@
 import { onThisMachine } from '../shareProtocol.ts'
 import { driveAuth } from './googleAuth.ts'
-import { createDriveFile, createDriveFolder, readDriveFile, updateDriveFile } from './googleDrive.ts'
 import type { DriveApi } from './googleDrive.ts'
-import { loadPicker, pickDriveFile, pickDriveFolder } from './googlePicker.ts'
 import { GSI_SCRIPT, loadScript } from './scripts.ts'
 import type { FileProvider, FileRef, Opened, SaveAsOptions, Written } from './types.ts'
 
@@ -27,7 +25,7 @@ export function driveConfig(env: Record<string, string | undefined> = import.met
 export function warmDrive(): void {
   if (typeof document === 'undefined') return
   void loadScript(GSI_SCRIPT).catch(() => undefined)
-  void loadPicker().catch(() => undefined)
+  void import('./googlePicker.ts').then(({ loadPicker }) => loadPicker()).catch(() => undefined)
 }
 
 /** A provider that opens and saves diagram files on Google Drive. */
@@ -52,9 +50,11 @@ export function driveProvider(config: DriveConfig | null = driveConfig(), page?:
       try {
         const tok = await auth.token()
         if (tok === null) return { ok: false, problem: auth.closed() ? 'cancelled' : 'denied' }
+        const { pickDriveFile } = await import('./googlePicker.ts')
         const chosen = await pickDriveFile(config, tok)
         if (!chosen) return { ok: false, problem: 'cancelled' }
         if (chosen.isFolder) return { ok: false, problem: 'folder' }
+        const { readDriveFile } = await import('./googleDrive.ts')
         return await readDriveFile(api, chosen.id)
       } catch (error) {
         return { ok: false, problem: error instanceof TypeError ? 'offline' : 'unknown' }
@@ -64,6 +64,9 @@ export function driveProvider(config: DriveConfig | null = driveConfig(), page?:
     async save(ref: FileRef, text: string, force = false): Promise<Written> {
       if (!auth || !api) return { ok: false, problem: 'unknown' }
       try {
+        // Start sign-in inside the user gesture, before loading the Drive client.
+        if (await auth.token() === null) return { ok: false, problem: auth.closed() ? 'cancelled' : 'denied' }
+        const { updateDriveFile } = await import('./googleDrive.ts')
         const written = await updateDriveFile(api, ref, text, force)
         if (!written.ok && written.problem === 'denied' && auth.closed()) return { ok: false, problem: 'cancelled' }
         return written
@@ -80,10 +83,12 @@ export function driveProvider(config: DriveConfig | null = driveConfig(), page?:
         if (tok === null) return { ok: false, problem: auth.closed() ? 'cancelled' : 'denied' }
         let parentId: string | undefined
         if (options?.pickFolder) {
+          const { pickDriveFolder } = await import('./googlePicker.ts')
           const folder = await pickDriveFolder(config, tok)
           if (!folder) return { ok: false, problem: 'cancelled' }
           parentId = folder.id
         }
+        const { createDriveFile, createDriveFolder } = await import('./googleDrive.ts')
         const folderName = options?.newFolder?.trim()
         if (folderName) {
           const created = await createDriveFolder(api, folderName, parentId)
