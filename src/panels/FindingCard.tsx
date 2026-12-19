@@ -95,7 +95,7 @@ export function FindingCard({
       >
         <span className="finding__top">
           <span className="finding__severity">{severityLabel(question.severity)}</span>
-          <span className={pack ? 'finding__target finding__target--named' : 'finding__target'}>
+          <span className="finding__target">
             {pack ? <span className="finding__block">{about}</span> : about}
             {pack && <span className="finding__pack"> · {pack}</span>}
           </span>

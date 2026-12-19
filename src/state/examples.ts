@@ -123,7 +123,7 @@ export async function openExample(sample: Pick<Sample, 'name' | 'model'> & { id?
     )
     if (!ok) return 'refused'
     useUi.getState().setTab(sample.model.challenge ? 'challenge' : 'review')
-    if (!inPlace) useUi.getState().toast('success', `Opened "${sample.name}" as a new diagram.`)
+    if (!inPlace) useUi.getState().toast('success', `Opened "${sample.name}" as a new diagram.`, { dismissOnInspect: true })
     return inPlace ? 'in place' : 'new'
   }
 
@@ -140,7 +140,7 @@ export async function openExample(sample: Pick<Sample, 'name' | 'model'> & { id?
 
   if (!(await diagrams.importModel(sample.model, sample.name))) return 'refused'
   useUi.getState().setTab(sample.model.challenge ? 'challenge' : 'review')
-  useUi.getState().toast('success', `Opened "${sample.name}" as a new diagram.`)
+  useUi.getState().toast('success', `Opened "${sample.name}" as a new diagram.`, { dismissOnInspect: true })
   return 'new'
 }
 

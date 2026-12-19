@@ -87,6 +87,7 @@ export function Palette() {
   }, [model, selected, packs])
 
   if (!open) return null
+  const packNames = packs.map((pack) => pack.name).join(', ')
 
   const add = (type: string) => {
     const middle = centreOfView(flow)
@@ -250,17 +251,19 @@ export function Palette() {
         </Fragment>
       )}
       <footer className="palette__packs">
-        Packs: {packs.map((pack) => pack.name).join(', ')} ·{' '}
+        {!iconsOnly && `Packs: ${packNames} · `}
         <button
           type="button"
           className="link-button"
+          title={iconsOnly ? `Change packs. Active packs: ${packNames}` : undefined}
           onClick={() => {
             const ui = useUi.getState()
             ui.select({ nodes: [], edges: [] })
             ui.setTab('properties')
+            if (!ui.panelOpen) ui.togglePanel()
           }}
         >
-          change
+          {iconsOnly ? 'Packs' : 'change'}
         </button>
       </footer>
     </aside>
