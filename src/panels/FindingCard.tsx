@@ -10,6 +10,7 @@ import { severityLabel } from '../rules/severity.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { TextAreaField, TextField } from './fields.tsx'
+import './finding-details.css'
 
 export function FindingCard({
   open,

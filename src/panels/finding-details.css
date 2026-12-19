@@ -1,0 +1,54 @@
+.link-button.finding__why-toggle {
+  text-align: left;
+  padding-inline: var(--space-14);
+  min-height: var(--control-l);
+  color: var(--ink-700);
+  font-size: var(--text-s);
+}
+
+.finding__details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-14) var(--space-12);
+  overflow-wrap: anywhere;
+}
+
+.finding__why {
+  font-size: var(--text-m);
+  line-height: var(--leading-body);
+  color: var(--ink-700);
+}
+
+.finding__suggestion {
+  display: flex;
+  gap: var(--space-6);
+  margin-top: var(--space-2);
+  padding: var(--space-6) var(--space-8);
+  border-radius: var(--radius-xs);
+  background: var(--panel-quiet);
+  font-size: var(--text-m);
+  line-height: var(--leading-body);
+  color: var(--ink-700);
+}
+
+.finding__suggestion svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--warn);
+}
+
+/* Where a question comes from, for orientation. */
+.finding__ref {
+  display: flex;
+  gap: var(--space-6);
+  margin-top: var(--space-2);
+  font-size: var(--text-s);
+  line-height: var(--leading-body);
+  color: var(--ink-500);
+}
+
+.finding__ref svg {
+  flex: none;
+  margin-top: 1px;
+}

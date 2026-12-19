@@ -88,6 +88,28 @@ describe(rule, () => {
     expect(targets(round)).toEqual(['b->c'])
   })
 
+  it('summarizes the fourth retrying connection and skips calls without retries', () => {
+    const chain = model(
+      ['a', 'b', 'c', 'd', 'e', 'f'].map(id => node(id, 'service')),
+      [edge('a', 'b', retried(1)), edge('b', 'c'), edge('c', 'd', retried(1)), edge('d', 'e', retried(1)), edge('e', 'f', retried(2))],
+    )
+
+    expect(asked(chain)).toEqual([
+      ['d->e', `a retries b up to 1 time, c retries d up to 1 time, and d retries e up to 1 time, so one call from a can reach e 8 times. ${WHY}`],
+      ['e->f', 'With retries on 4 connections, one call from a can reach f 24 times. e retries f up to 2 times.'],
+    ])
+  })
+
+  it('keeps the explanation readable when the product overflows', () => {
+    const ids = Array.from({ length: 1025 }, (_, index) => `s${index}`)
+    const chain = model(ids.map(id => node(id, 'service')), ids.slice(1).map((id, i) => edge(ids[i]!, id, retried(1))))
+    const findings = runRules(chain, [onlyThisRule])
+    expect(findings).toHaveLength(1022)
+    expect(findings.at(-1)?.why).toBe(
+      'With retries on 1024 connections, one call from s0 can reach s1024 over 9 quadrillion times. s1023 retries s1024 up to 1 time.',
+    )
+  })
+
   it('comes to an end on a long path of retries', () => {
     const size = 200
     const line = Array.from({ length: size }, (_, i) => `s${i}`)

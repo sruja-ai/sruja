@@ -8,8 +8,21 @@ const MOST_TRIES = 4
 const WHY =
   'A call that is retried, to a block that retries its own calls, multiplies on the way down: one request from the top can reach the bottom many times over, and all of it lands on whatever is struggling.'
 
-/** What arrives at a block: how many calls one has become along the way that multiplies most, and the last line of that way. */
-type Arrived = { tries: number; by: ModelEdge | null }
+const DETAIL_LIMIT = 3
+
+/** Keep enough detail for a short explanation even when the winning path is very long. */
+type Arrival = { tries: number; retryCount: number; firstRetries: readonly ModelEdge[] }
+const INITIAL: Arrival = { tries: 1, retryCount: 0, firstRetries: [] }
+
+function follow(before: Arrival, edge: ModelEdge, attempts: number): Arrival {
+  if (attempts === 1) return before
+  const firstRetries = before.firstRetries
+  return {
+    tries: before.tries * attempts,
+    retryCount: before.retryCount + 1,
+    firstRetries: firstRetries.length < DETAIL_LIMIT ? [...firstRetries, edge] : firstRetries,
+  }
+}
 
 /**
  * Retries stacked on retries along a path of calls that wait. Each line multiplies what arrives at it by the number of times
@@ -25,7 +38,8 @@ export const retryAmplification: Rule = {
   why: WHY,
   suggestion: 'Retry at one level only: let the caller at the top decide, and have the blocks below return at once.',
   evaluate: ({ edges, nodes, propsOf, raise }) => {
-    const nameOf = (id: string) => nodes.find((node) => node.id === id)?.name ?? id
+    const names = new Map(nodes.map(node => [node.id, node.name]))
+    const nameOf = (id: string) => names.get(id) ?? id
     const retries = (edge: ModelEdge) => Number(propsOf(edge).retries ?? 0)
     // How many times one call is made along a line: the first time, and each retry.
     const tries = (edge: ModelEdge) => retries(edge) + 1
@@ -38,20 +52,20 @@ export const retryAmplification: Rule = {
       else out.push(edge)
     }
 
-    const arrived = new Map<string, Arrived>()
-    const at = (id: string): Arrived => arrived.get(id) ?? { tries: 1, by: null }
+    const arrived = new Map<string, Arrival>()
+    const at = (id: string) => arrived.get(id) ?? INITIAL
     for (const id of order) {
       for (const edge of leaving.get(id) ?? []) {
-        const reaching = at(id).tries * tries(edge)
-        if (reaching > at(edge.to).tries) arrived.set(edge.to, { tries: reaching, by: edge })
+        const reaching = follow(at(id), edge, tries(edge))
+        if (reaching.tries > at(edge.to).tries) arrived.set(edge.to, reaching)
       }
     }
 
     // A line that retries nothing of its own does not add to what arrives, so it is not asked about however much does.
     const stacked = forwards.filter((edge) => tries(edge) > 1 && at(edge.from).tries * tries(edge) > MOST_TRIES)
     return stacked.flatMap((edge) => {
-      const way = [...theWayBack(edge, at), edge].filter((line) => tries(line) > 1)
-      return raise([edge], { why: `${inWords(way, nameOf, retries, at(edge.from).tries * tries(edge))}. ${WHY}` })
+      const path = follow(at(edge.from), edge, tries(edge))
+      return raise([edge], { why: inWords(path, edge, nameOf, retries) })
     })
   },
 }
@@ -101,16 +115,15 @@ function straight(waits: readonly ModelEdge[], nodes: readonly ModelNode[]): { f
   return { forwards: waits.filter((edge) => !back.has(edge)), order: order.reverse() }
 }
 
-/** The lines that bring the most calls to the block that makes this one, from where they start. */
-function theWayBack(edge: ModelEdge, at: (id: string) => Arrived): ModelEdge[] {
-  const way: ModelEdge[] = []
-  for (let by = at(edge.from).by; by; by = at(by.from).by) way.unshift(by)
-  return way
-}
-
-/** A way in words: "a retries b up to 3 times, and b retries c up to 3 times, so one call from a can reach c 16 times". */
-function inWords(way: readonly ModelEdge[], nameOf: (id: string) => string, retries: (edge: ModelEdge) => number, reached: number): string {
-  const each = way.map((edge) => `${nameOf(edge.from)} retries ${nameOf(edge.to)} up to ${retries(edge)} ${retries(edge) === 1 ? 'time' : 'times'}`)
+function inWords(path: Arrival, last: ModelEdge, nameOf: (id: string) => string, retries: (edge: ModelEdge) => number): string {
+  const first = nameOf(path.firstRetries[0]!.from)
+  const target = nameOf(last.to)
+  const describe = (edge: ModelEdge) => `${nameOf(edge.from)} retries ${nameOf(edge.to)} up to ${retries(edge)} ${retries(edge) === 1 ? 'time' : 'times'}`
+  const total = path.tries > Number.MAX_SAFE_INTEGER ? 'over 9 quadrillion' : String(path.tries)
+  if (path.retryCount > DETAIL_LIMIT) {
+    return `With retries on ${path.retryCount} connections, one call from ${first} can reach ${target} ${total} times. ${describe(last)}.`
+  }
+  const each = path.firstRetries.map(describe)
   const counted = each.length === 1 ? each[0] : `${each.slice(0, -1).join(', ')}, and ${each.at(-1)}`
-  return `${counted}, so one call from ${nameOf(way[0]!.from)} can reach ${nameOf(way.at(-1)!.to)} ${reached} times`
+  return `${counted}, so one call from ${first} can reach ${target} ${total} times. ${WHY}`
 }
