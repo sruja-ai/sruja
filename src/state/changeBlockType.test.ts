@@ -66,6 +66,23 @@ describe('Change type', () => {
     expect(now().model.edges).toEqual(before.edges)
   })
 
+  it('keeps whole-block provenance and flags only explicit interaction conflicts', () => {
+    const original = { origin: 'imported', tool: 'catalog', confirmedBy: 'Lee' } as const
+    const source = model([
+      node('producer', 'service'),
+      { ...node('messages', 'queue'), evidence: { '': original } },
+      node('reader', 'service'),
+    ], [
+      edge('producer', 'messages', { call: 'async' }, 'legacy'),
+      edge('messages', 'reader', { interaction: 'unspecified' }, 'undecided'),
+      edge('reader', 'messages', {}, 'absent'),
+    ])
+    const plan = planBlockTypeChange(source, [core], 'messages', 'service')
+    expect(plan?.model.nodes[1]?.evidence).toEqual({ '': original, type: { origin: 'human' } })
+    expect(plan?.relationships.map(link => link.differs)).toEqual([false, false, false])
+    expect(plan?.model.edges).toEqual(source.edges)
+  })
+
   it('ignores unknown, structural and unchanged types', () => {
     const before = now().history
     for (const type of ['missing', 'group', 'note', 'queue']) now().changeBlockType('messages', type)

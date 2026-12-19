@@ -38,11 +38,16 @@ export function planBlockTypeChange(model: Model, packs: readonly PackManifest[]
     const field = next.get(key)
     return (field ? !accepts(field, value) : previous.has(key)) ? [key] : []
   })
+  // Outline and Mermaid imports record the type guess under the empty key.
+  // Other importers use that key for the block itself, so retain their provenance.
+  const source = node.evidence?.['']
+  const guessedType = source?.origin === 'inferred' && (source.tool === 'outline import' || source.tool === 'mermaid import')
+  const typeKey = guessedType ? '' : 'type'
   const replacement: ModelNode = {
     ...node,
     type,
     props: without(node.props, removed),
-    evidence: { ...evidenceAfterChange(node.evidence, [], removed), '': { origin: 'human' } },
+    evidence: { ...evidenceAfterChange(node.evidence, [], removed), [typeKey]: { origin: 'human' } },
   }
   const nodes = model.nodes.map(candidate => candidate === node ? replacement : candidate)
   const byId = new Map(nodes.map(candidate => [candidate.id, candidate]))
@@ -56,7 +61,8 @@ export function planBlockTypeChange(model: Model, packs: readonly PackManifest[]
     return [{
       id: edge.id,
       description: describeConnection(edge, tail.name, head.name),
-      differs: interactionOf(edge) !== interactionOf({ props: suggested }),
+      differs: edge.props.interaction !== undefined && edge.props.interaction !== 'unspecified'
+        && interactionOf(edge) !== interactionOf({ props: suggested }),
     }]
   })
   return { model: { ...model, nodes }, removed: removed.map(key => previous.get(key)?.label ?? key), relationships }
