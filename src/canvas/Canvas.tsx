@@ -152,7 +152,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
     surface.current?.style.setProperty('--zoom', flow.getZoom().toFixed(4))
   }, [flow])
 
-  const { moving, onMoveStart: moveBegan, onMoveEnd } = useKeptView(flow, leaveWhole, onViewportChange)
+  const { moving, onMoveEnd } = useKeptView(leaveWhole, onViewportChange)
 
   /** The zoom of the view, told to the canvas, without the canvas being drawn again for it. */
   const onZoom = useCallback(
@@ -221,10 +221,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
           onNodeContextMenu={(event, node) => openMenu(event, 'node', node.id)}
           onEdgeContextMenu={(event, edge) => openMenu(event, 'edge', edge.id)}
           onPaneContextMenu={(event) => openMenu(event, 'pane')}
-          onMoveStart={(event: MouseEvent | TouchEvent | null) => {
-            useUi.getState().setContextMenu(null)
-            moveBegan(event)
-          }}
+          onMoveStart={() => useUi.getState().setContextMenu(null)}
           snapToGrid
           snapGrid={[1, 1]}
           zoomOnDoubleClick={false}

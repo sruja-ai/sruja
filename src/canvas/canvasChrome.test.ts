@@ -53,7 +53,7 @@ describe('the view of the whole diagram', () => {
 
   it('goes on following the whole diagram until the view is moved by hand', () => {
     // A move made by code comes to the end of a move with no event of its own; a drag or a turn of the wheel brings one.
-    expect(canvas).toMatch(/useKeptView\(flow, leaveWhole, onViewportChange\)/)
+    expect(canvas).toMatch(/useKeptView\(leaveWhole, onViewportChange\)/)
     expect(keptView).toMatch(/if \(event !== null\) leaveWhole\(\)/)
     expect(canvas).toMatch(/onZoomIn=\{leaveWhole\} onZoomOut=\{leaveWhole\}/)
   })
@@ -67,7 +67,33 @@ describe('the view of the whole diagram', () => {
   // it, because a view was kept only as a move of it ended.
   it('is kept too when the canvas goes away before a move of it has ended, and only for the diagram the canvas was opened on', () => {
     expect(keptView).toMatch(/useDiagrams\.getState\(\)\.id !== openedOn\.current\) return/)
-    expect(keptView).toMatch(/if \(last\.byHand\) given\.current\.leaveWhole\(\)\s+given\.current\.onViewportChange\(last\.viewport\)/)
+    // Whether the view goes on following the whole diagram is decided again as the canvas next mounts
+    // (`followFromOpening`), so a move made by hand needs nothing more said for it here.
+    expect(keptView).not.toMatch(/byHand/)
+    expect(keptView).toMatch(/if \(kept !== null && kept\.x === last\.x && kept\.y === last\.y && kept\.zoom === last\.zoom\) return\s+given\.current\.onViewportChange\(last\)/)
+  })
+
+  // What makes that fix work is one call: every change of the view as it moves is remembered. Taken out, the fault is
+  // back with every other test still green.
+  it('is told of every change of the view as it moves, and of the end of a move', () => {
+    expect(canvas).toMatch(/onViewportChange=\{onZoom\}/)
+    expect(canvas).toMatch(/onMoveEnd=\{onMoveEnd\}/)
+    expect(canvas).toMatch(/const onZoom = useCallback\(\s*\(next: Viewport\) => \{\s+moving\(next\)/)
+  })
+
+  // Read in the canvas library's source: it removes only one of its listeners as the canvas unmounts, and goes on to
+  // report the end of a move that had not ended, late. Kept then, the view is written into whichever diagram is open
+  // at that moment, which may be another one. A canvas that has gone says nothing more.
+  it('says nothing for a canvas that has gone, though the library reports the end of a move into it late', () => {
+    expect(keptView).toMatch(/const live = useRef\(true\)/)
+    // Set again on a mounting, as StrictMode mounts, unmounts and mounts once more in development.
+    expect(keptView).toMatch(/live\.current = true\s+openedOn\.current = useDiagrams\.getState\(\)\.id/)
+    expect(keptView).toMatch(/return \(\) => \{\s+live\.current = false\s+const last = move\.current/)
+    expect(keptView).toMatch(/const moving = useCallback\(\s*\(next: Viewport\) => \{\s+if \(!live\.current\) return/)
+    // The move is forgotten before the talk is asked about, so nothing of it is left standing when the talk ends.
+    expect(keptView).toMatch(
+      /const onMoveEnd = useCallback\(\s*\(event: MoveEvent, next: Viewport\) => \{\s+if \(!live\.current\) return\s+move\.current = null\s+if \(useUi\.getState\(\)\.presenting !== null\) return/,
+    )
   })
 
   it('follows again from the 1 key, which fits the whole diagram, and stops with the zoom keys', () => {

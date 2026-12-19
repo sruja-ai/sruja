@@ -208,7 +208,43 @@ try {
     await overview.waitFor({ state: 'detached' })
     assert((await page.getByText('1 selected').count()) > 0, 'the block picked before the page stays selected after Escape puts it away')
 
-    // A turn of the wheel that had not settled when the page opened is kept all the same: the view is where the wheel left it.
+    // A move that had not ended when the page opened is kept: the pane is dragged and the pointer is still down while
+    // the page opens and closes. A drag ends only when the pointer is lifted, so nothing has reported this move and
+    // nothing reports it late: there is no time in this to race.
+    const pane = await page.evaluate(() => {
+      const box = document.querySelector('.react-flow__pane')?.getBoundingClientRect()
+      if (!box) return null
+      for (let y = box.top + 40; y < box.bottom - 40; y += 24) {
+        for (let x = box.left + 40; x < box.right - 40; x += 24) {
+          const under = document.elementFromPoint(x, y)
+          if (under !== null && under.closest('.react-flow__pane') !== null && under.closest('.react-flow__node') === null) return { x, y }
+        }
+      }
+      return null
+    })
+    assert(pane !== null, 'a bare stretch of the pane was found, to drag')
+    const viewBeforeTheDrag = await viewportOf(page)
+    await page.mouse.move(pane.x, pane.y)
+    await page.mouse.down()
+    await page.mouse.move(pane.x + 70, pane.y + 50, { steps: 5 })
+    await page.waitForTimeout(100)
+    const viewWhileHeld = await viewportOf(page)
+    assert(viewWhileHeld !== viewBeforeTheDrag, 'the drag moved the view')
+    // The switch is pressed from the page itself, since the pointer's one button is held by the drag.
+    await page.evaluate(() => document.querySelector('#topbar-overview')?.click())
+    await overview.waitFor()
+    await page.waitForTimeout(600)
+    await page.keyboard.press('Escape')
+    await overview.waitFor({ state: 'detached' })
+    await page.locator('.react-flow__node').first().waitFor()
+    await page.waitForTimeout(600)
+    assert.equal(await viewportOf(page), viewWhileHeld, 'the view is where the drag left it, with the pointer still down')
+    await page.mouse.up()
+
+    // A turn of the wheel that had not settled when the page opened is kept all the same: the view is where the wheel
+    // left it. The canvas library ends a wheel move some 200 ms after the last turn, and goes on to report that end
+    // into a canvas that has gone, so this one could pass by timing on a fast run: the drag above is the check with
+    // no time in it.
     await page.locator('#topbar-overview').focus()
     const viewBefore = await viewportOf(page)
     await page.mouse.move(700, 450)
@@ -221,7 +257,6 @@ try {
     await overview.waitFor({ state: 'detached' })
     await page.locator('.react-flow__node').first().waitFor()
     assert.equal(await viewportOf(page), viewAfterTheWheel, 'the view is where the wheel left it, though the page opened before the move had settled')
-
     // Walking down: L1 → L2 → L3 → the block, from the page, with Back following behind.
     const walk = async () => {
       await page.getByRole('button', { name: 'Overview', exact: true }).click()
