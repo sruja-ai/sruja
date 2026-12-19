@@ -33,6 +33,14 @@ describe('reading a diagram file for a headless run', () => {
     await expect(readSourceFile(join(dir, 'huge.json'))).rejects.toThrow(String(MAX_FILE_BYTES))
   })
 
+  it('accepts a file exactly at the cap', async () => {
+    const text = '{"version":1,"nodes":[],"edges":[]}'
+    const exact = Buffer.concat([Buffer.from(text), Buffer.alloc(MAX_FILE_BYTES - Buffer.byteLength(text), 0x20)])
+    await writeFile(join(dir, 'exact.json'), exact)
+
+    expect((await readSourceFile(join(dir, 'exact.json'))).bytes.byteLength).toBe(MAX_FILE_BYTES)
+  })
+
   it('refuses a missing file', async () => {
     await expect(readSourceFile(join(dir, 'missing.json'))).rejects.toThrow('cannot be read')
   })

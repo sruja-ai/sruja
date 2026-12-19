@@ -55,6 +55,10 @@ export async function reviewDiagram(diagram: Record<string, unknown>, registry: 
 
   const result = await parseModel(diagram, active.packs)
   if (!result.ok) throw new InputError(result.errors.map((problem) => `${file.path}: ${problem}`).join('\n'))
+  // The shared parser loads what holds together and says what it left out, as the browser must: a
+  // person can still see and fix the rest. A headless review must not: a connection it dropped, a
+  // group it moved, a rule it never read would make the gate pass on something the file does not say.
+  if (result.warnings.length > 0) throw new InputError(result.warnings.map((warning) => `${file.path}: ${warning}`).join('\n'))
 
   // The same packs the browser runs: the installed ones, plus one made from the block types the
   // drawing defines, so a block that extends a core kind is read as that kind by the rules.

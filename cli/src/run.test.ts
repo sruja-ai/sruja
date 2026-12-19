@@ -141,6 +141,12 @@ describe('sruja on the command line', () => {
     await file('empty-baseline.json', { ...ADVISORY, checked: { by: 'Asha', at: '2026-12-01' }, reviewBaseline: { at: '2026-12-01', by: 'Asha', snapshot: '' } })
     await file('baseline-only.json', { ...ADVISORY, reviewBaseline: { at: '2026-12-01', by: 'Asha', snapshot } })
     await file('custom.json', CUSTOM)
+    // Files the browser would open with a warning, which a headless review must not read as less than they say.
+    await file('dangling.json', { ...ADVISORY, edges: [{ id: 'e1', from: 'svc', to: 'ghost', props: {} }] })
+    await file('bad-parent.json', { ...ADVISORY, nodes: [...ADVISORY.nodes, { id: 'child', type: 'service', name: 'Child', parent: 'svc', props: {} }] })
+    await file('no-pack.json', { version: 1, packs: [{ id: 'not-here' }], nodes: [], edges: [] })
+    await file('schema-error.json', { version: 1, nodes: [{ id: 'a' }] })
+    await file('duplicate.json', { ...ADVISORY, nodes: [...ADVISORY.nodes, ADVISORY.nodes[0]] })
     await file('one-of-two.json', { version: 3, diagrams: [{ id: 'a', name: 'A', model: ADVISORY }] })
     await file('two.json', { version: 3, diagrams: [{ id: 'a', name: 'A', model: ADVISORY }, { id: 'b', name: 'B', model: ADVISORY }] })
     await writeFile(join(dir, 'broken.json'), '{ not json')
@@ -231,6 +237,21 @@ describe('sruja on the command line', () => {
       const { io, err } = recorder()
       expect(await runCli(['check', join(dir, name)], io)).toBe(2)
       expect(err.length).toBeGreaterThan(0)
+    }
+  })
+
+  it('exits 2 for a diagram that does not hold together as written, rather than reading less of it', async () => {
+    const cases: [name: string, said: string][] = [
+      ['dangling.json', 'left out'],
+      ['bad-parent.json', 'not a group'],
+      ['no-pack.json', 'not installed'],
+      ['schema-error.json', 'is missing'],
+      ['duplicate.json', 'share the id'],
+    ]
+    for (const [name, said] of cases) {
+      const { io, err } = recorder()
+      expect(await runCli(['check', join(dir, name)], io), name).toBe(2)
+      expect(err.join('\n'), name).toContain(said)
     }
   })
 

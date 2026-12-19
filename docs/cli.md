@@ -45,6 +45,12 @@ For `check`:
 Input errors take precedence over rule evaluation: a file that cannot be read makes the run
 exit 2 even if another file would have blocked.
 
+A file the browser would open with a warning is refused here: a connection to a block that is not
+there, a parent that is not a group, a layer the diagram does not have, a block type that is not
+shaped, a flow step that names nothing. The browser loads what holds together so a person can see
+and fix the rest; a gate that did the same would pass on less than the file says. The warning is
+the reason given, with the part of the file it is about.
+
 For `diff` and `freshness`, 2 is the same: a usage error, a file that cannot be read, or (for
 `freshness --gate`) a saved review that cannot be read at all. Without `--gate` they exit 0 once
 they have read; with it they exit 1 only when the change they gate on is there.
