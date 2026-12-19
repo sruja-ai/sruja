@@ -40,8 +40,10 @@ function serve() {
       const pathname = new URL(request.url ?? '/', 'http://localhost').pathname
       const file = resolve(DIST, pathname === '/' ? 'index.html' : `.${pathname}`)
       if (!file.startsWith(DIST)) return void response.writeHead(403).end()
+      // Read before anything is answered, so a file that is not there is a 404 and not a crash.
+      const body = await readFile(file)
       response.writeHead(200, { 'Content-Type': TYPES.get(extname(file)) ?? 'application/octet-stream' })
-      response.end(await readFile(file))
+      response.end(body)
     } catch {
       response.writeHead(404).end()
     }
