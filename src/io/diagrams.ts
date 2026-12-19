@@ -3,7 +3,7 @@ import type { DiagramParent, DiagramSummary, Saved, StoredDiagram, SystemId, Sys
 import type { Model, Step } from '../model/types.ts'
 import { dropDiagramSteps } from '../model/flows.ts'
 import { isRef } from '../model/standIn.ts'
-import { childrenOf, descendantIds, uniqueNameInSystem } from './systems.ts'
+import { childrenOf, descendantIds, treeProblems, uniqueNameInSystem, viewedDiagramIds } from './systems.ts'
 import { emptyModel } from '../model/defaults.ts'
 import type { Viewport } from '@xyflow/react'
 
@@ -110,7 +110,10 @@ export function systemsCovering(diagrams: readonly StoredDiagram[], systems: rea
 /**
  * Rebases an exported slice of diagrams and its covering systems onto a self-contained root when
  * the slice begins at a nested child diagram, so sharing or exporting a subtree imports as a
- * valid tree.
+ * valid tree. It is a reconstruction, not a patch of the first diagram: the main diagram is the
+ * root, its existing containment is kept, and each incoming named view hangs from the block that
+ * declares it, in the main diagram's system. The result is a tree by construction: one root, every
+ * parent kept, every block with one inside, and unique names within the system.
  */
 export function rebasedBundle(
   diagrams: readonly StoredDiagram[],
@@ -118,33 +121,103 @@ export function rebasedBundle(
 ): { diagrams: StoredDiagram[]; systems: SystemRecord[] } {
   const [main] = diagrams
   if (!main) return { diagrams: [...diagrams], systems: [...systems] }
-  const keptIds = new Set(diagrams.map((diagram) => diagram.id))
-  const nextDiagrams = diagrams.map((diagram) => {
-    if (diagram.id === main.id) return diagram.parent === null ? diagram : { ...diagram, parent: null }
-    if (diagram.parent === null || keptIds.has(diagram.parent.diagramId)) return diagram
-    // A view can hang from a block the bundle does not hold, since it was followed by its
-    // declaration. Hang it from the block that names it, which is in the bundle, so the exported
-    // tree stands: no parent outside it, and no second root in its system (roadmap #199).
-    const owner = diagrams.find((one) => one.id !== diagram.id && one.model.nodes.some((node) => node.views?.some((view) => view.diagram === diagram.id)))
-    const block = owner?.model.nodes.find((node) => node.views?.some((view) => view.diagram === diagram.id))
-    if (owner !== undefined && block !== undefined) return { ...diagram, parent: { diagramId: owner.id, blockId: block.id } }
-    // Nothing in the bundle names it: it leaves the system rather than becoming a second root in it.
-    return { ...diagram, parent: null, systemId: '' }
-  })
-  const nextSystems = systems.map((system) => {
-    if (keptIds.has(system.rootDiagramId)) {
-      if (system.lastOpenedDiagramId !== undefined && !keptIds.has(system.lastOpenedDiagramId)) {
-        const { lastOpenedDiagramId: _drop, ...rest } = system
-        return rest
-      }
-      return system
+
+  // The tree being rebuilt: the main diagram at the root, and every other diagram where it stands now.
+  const parentOf = new Map<string, DiagramParent | null>(diagrams.map((diagram) => [diagram.id, diagram.parent]))
+  parentOf.set(main.id, null)
+  const kept = new Set<string>([main.id])
+  const ownerOf = (id: string): { diagram: StoredDiagram; block: string } | undefined => {
+    for (const diagram of diagrams) {
+      if (!kept.has(diagram.id)) continue
+      for (const node of diagram.model.nodes) if (node.views?.some((view) => view.diagram === id)) return { diagram, block: node.id }
     }
-    const localRoot = nextDiagrams.find((diagram) => diagram.systemId === system.id && diagram.parent === null)?.id ?? main.id
-    const { lastOpenedDiagramId: oldLast, ...rest } = system
-    const lastOpenedDiagramId = oldLast !== undefined && keptIds.has(oldLast) ? oldLast : localRoot
-    return { ...rest, rootDiagramId: localRoot, lastOpenedDiagramId }
+    return undefined
+  }
+  // Whether `child` stands beneath `ancestor` in the tree as it is being rebuilt, not as it was kept.
+  const beneath = (child: string, ancestor: string): boolean => {
+    const seen = new Set<string>()
+    let at: string | null = child
+    while (at !== null && !seen.has(at)) {
+      if (at === ancestor) return true
+      seen.add(at)
+      at = parentOf.get(at)?.diagramId ?? null
+    }
+    return false
+  }
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const diagram of diagrams) {
+      if (kept.has(diagram.id)) continue
+      const parent = parentOf.get(diagram.id) ?? null
+      if (parent !== null && kept.has(parent.diagramId)) {
+        kept.add(diagram.id)
+        changed = true
+        continue
+      }
+      const owner = ownerOf(diagram.id)
+      // A view that would become its own ancestor cannot stand in the tree, so it is left out.
+      if (owner === undefined || beneath(owner.diagram.id, diagram.id)) continue
+      parentOf.set(diagram.id, { diagramId: owner.diagram.id, blockId: owner.block })
+      kept.add(diagram.id)
+      changed = true
+    }
+  }
+  // Anything still left out hangs from nothing here: leaving it out beats making a second root.
+
+  // One system: the main diagram's. A view from another system comes into it with its subtree,
+  // since a tree's child must live in its parent's system.
+  const keptDiagrams = diagrams.filter((diagram) => kept.has(diagram.id))
+  const systemOf = new Map<string, string>()
+  for (const diagram of keptDiagrams) {
+    const parent = parentOf.get(diagram.id) ?? null
+    systemOf.set(diagram.id, (parent === null ? undefined : systemOf.get(parent.diagramId)) ?? diagram.systemId)
+  }
+  const placed = keptDiagrams.map((diagram) => {
+    const parent = parentOf.get(diagram.id) ?? null
+    const systemId = systemOf.get(diagram.id) ?? diagram.systemId
+    return parent === diagram.parent && systemId === diagram.systemId ? diagram : { ...diagram, parent, systemId }
   })
-  return { diagrams: nextDiagrams, systems: nextSystems }
+
+  // A block that receives a view may now hold two hangs and name neither: the inside is named, so rule 5 can tell them apart.
+  const viewed = viewedDiagramIds(placed)
+  const withOpens = placed.map((diagram) => {
+    let model = diagram.model
+    for (const node of model.nodes) {
+      const hangs = placed.filter((one) => one.parent?.diagramId === diagram.id && one.parent.blockId === node.id)
+      if (hangs.length <= 1) continue
+      const inside = hangs.find((one) => !viewed.has(one.id))
+      if (inside === undefined || node.opens === inside.id) continue
+      model = { ...model, nodes: model.nodes.map((one) => (one.id === node.id ? { ...one, opens: inside.id } : one)) }
+    }
+    return model === diagram.model ? diagram : { ...diagram, model }
+  })
+
+  // Two systems that named the same diagram can meet here: the second keeps a name that stands alone.
+  const taken = new Map<string, string[]>()
+  const named = withOpens.map((diagram) => {
+    const names = taken.get(diagram.systemId) ?? []
+    const name = names.includes(diagram.name.toLowerCase()) ? uniqueNameInSystem(diagram.name, names) : diagram.name
+    taken.set(diagram.systemId, [...names, name.toLowerCase()])
+    return name === diagram.name ? diagram : { ...diagram, name }
+  })
+
+  const record = systems.find((system) => system.id === main.systemId)
+  const nextSystems: SystemRecord[] =
+    main.systemId === ''
+      ? []
+      : [
+          {
+            ...(record ?? { id: main.systemId, name: main.name, rootDiagramId: main.id, createdAt: '', updatedAt: '' }),
+            rootDiagramId: main.id,
+            ...(record?.lastOpenedDiagramId !== undefined && kept.has(record.lastOpenedDiagramId) ? {} : { lastOpenedDiagramId: main.id }),
+          },
+        ]
+  const candidate: Saved = { version: 3, open: null, prefs: {}, diagrams: named, systems: Object.fromEntries(nextSystems.map((system) => [system.id, system])) }
+  if (treeProblems(candidate).length === 0) return { diagrams: named, systems: nextSystems }
+  // A bundle that still does not stand is cut back to the one diagram it was asked from, never handed on broken.
+  const alone = named.filter((diagram) => diagram.id === main.id).map((diagram) => ({ ...diagram, parent: null }))
+  return { diagrams: alone, systems: nextSystems.map((system) => ({ ...system, rootDiagramId: main.id, lastOpenedDiagramId: main.id })) }
 }
 
 /** The name asked for, with " (2)", " (3)" and so on added until no other diagram has it. */

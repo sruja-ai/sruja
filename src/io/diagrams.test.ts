@@ -151,6 +151,61 @@ describe('diagrams that open one another', () => {
     expect(linkedDiagrams(withView, 'd1').map((diagram) => diagram.id)).toEqual(['d1', 'd_step', 'd_deep'])
   })
 
+  /** The file a share or download of `from` would carry: linked, rebased, and read back as a save. */
+  const exportOf = (whole: Saved, from: string): Saved => {
+    const linked = linkedDiagrams(whole, from)
+    const bundle = rebasedBundle(linked, systemsCovering(linked, Object.values(whole.systems)))
+    return { version: 3, open: null, prefs: {}, diagrams: bundle.diagrams, systems: Object.fromEntries(bundle.systems.map((system) => [system.id, system])) }
+  }
+
+  it('names the implicit inside when a view comes to the same block', () => {
+    const s1 = systemRecord('s1', 'Orders system', 'top')
+    const top = stored('top', 'Top', [{ ...node('web', 'service'), opens: 'nested' }], { systemId: 's1' })
+    const nested = stored('nested', 'Nested', [{ ...node('b', 'service'), views: [{ label: 'Deployment', diagram: 'deployed' }] }], { systemId: 's1', parent: { diagramId: 'top', blockId: 'web' } })
+    const inner = stored('inner', 'Inner', [node('x', 'service')], { systemId: 's1', parent: { diagramId: 'nested', blockId: 'b' } })
+    const deployed = stored('deployed', 'Deployed', [node('vm', 'service')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'web' } })
+    const whole = savedWith([top, nested, inner, deployed], { systems: { s1 } })
+
+    const out = exportOf(whole, 'nested')
+
+    expect(out.diagrams.map((diagram) => diagram.id).sort()).toEqual(['deployed', 'inner', 'nested'])
+    // b now holds its inside and the view: the inside is named, so rule 5 can tell them apart.
+    expect(out.diagrams.find((diagram) => diagram.id === 'nested')?.model.nodes.find((one) => one.id === 'b')?.opens).toBe('inner')
+    expect(treeProblems(out)).toEqual([])
+  })
+
+  it('hangs a nested diagram’s own system root from the block that names it as a view', () => {
+    const s1 = systemRecord('s1', 'Payments', 'root')
+    const root = stored('root', 'Root', [node('p', 'service')], { systemId: 's1' })
+    const nested = stored('nested', 'Nested', [{ ...node('b', 'service'), views: [{ label: 'The system', diagram: 'root' }] }], { systemId: 's1', parent: { diagramId: 'root', blockId: 'p' } })
+    const whole = savedWith([root, nested], { systems: { s1 } })
+
+    const out = exportOf(whole, 'nested')
+
+    expect(out.diagrams.map((diagram) => diagram.id).sort()).toEqual(['nested', 'root'])
+    expect(out.diagrams.find((diagram) => diagram.id === 'root')?.parent).toEqual({ diagramId: 'nested', blockId: 'b' })
+    expect(out.systems['s1']?.rootDiagramId).toBe('nested')
+    expect(treeProblems(out)).toEqual([])
+  })
+
+  it('brings a view from another system into the exported one, with its subtree', () => {
+    const s1 = systemRecord('s1', 'Payments', 'top')
+    const s2 = systemRecord('s2', 'Platform', 'other')
+    const top = stored('top', 'Top', [{ ...node('api', 'service'), opens: 'inside', views: [{ label: 'Shared lake', diagram: 'lake' }] }], { systemId: 's1' })
+    const inside = stored('inside', 'Inside', [node('x', 'service')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'api' } })
+    const other = stored('other', 'Other root', [node('db', 'database')], { systemId: 's2' })
+    const lake = stored('lake', 'Lake', [node('bucket', 'service')], { systemId: 's2', parent: { diagramId: 'other', blockId: 'db' } })
+    const whole = savedWith([top, inside, other, lake], { systems: { s1, s2 } })
+
+    const out = exportOf(whole, 'top')
+
+    expect(out.diagrams.map((diagram) => diagram.id)).toEqual(['top', 'inside', 'lake'])
+    // The view joins the exported system, since a tree's child lives in its parent's.
+    expect(out.diagrams.find((diagram) => diagram.id === 'lake')?.systemId).toBe('s1')
+    expect(Object.keys(out.systems)).toEqual(['s1'])
+    expect(treeProblems(out)).toEqual([])
+  })
+
   it('hangs an exported view from the block that names it when its parent is outside the bundle, and the tree still stands', () => {
     const s1 = systemRecord('s1', 'Orders system', 'd1')
     const top: StoredDiagram = { ...orders, id: 'd1', name: 'Top', systemId: 's1', parent: null, model: model([node('svc1', 'service')]) }
