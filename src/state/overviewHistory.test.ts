@@ -143,7 +143,8 @@ it('a history return to a journey reopens the step it was left at and leaves the
   await now().open('top')
   useUi.setState({ tab: 'flows', flowId: 'flow', stepId: 's2' })
   await now().open('ledger')
-  useUi.setState({ panelOpen: false })
+  // The editor is somewhere else entirely when the older entry, which kept no tab, comes back.
+  useUi.setState({ tab: 'review', flowId: null, stepId: null, panelOpen: false })
   pushes = []
   replaces = []
 
@@ -152,6 +153,15 @@ it('a history return to a journey reopens the step it was left at and leaves the
   expect(now().id).toBe('top')
   expect(useUi.getState()).toMatchObject({ tab: 'flows', flowId: 'flow', stepId: 's2', panelOpen: false })
   expect(pushes).toHaveLength(0)
+})
+
+it('a legacy return to a journey on the diagram already on screen opens the Flows tab', async () => {
+  await now().open('top')
+  useUi.setState({ tab: 'review', flowId: null, stepId: null })
+
+  await now().historyPop({ id: 'top', trail: [], pick: null, systemId: 's1', journey: 'flow', journeyStep: 's2' })
+
+  expect(useUi.getState()).toMatchObject({ tab: 'flows', flowId: 'flow', stepId: 's2' })
 })
 
 it('back twice from a journey picked in the overview leaves no step highlighted', async () => {

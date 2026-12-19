@@ -134,9 +134,9 @@ function restoreScreen(model: Model, pick: string | null | undefined, landing: H
   // The journey preview is part of the screen the entry kept: put it back, or clear the one
   // there is when the entry kept none, so a later visit's step is never highlighted here.
   if (landing.journey !== undefined) {
-    restoreJourney(ui, model, landing.journey, landing.journeyStep)
+    const restored = restoreJourney(ui, model, landing.journey, landing.journeyStep)
     // An older entry kept the journey but not the tab; the journey was read in the Flows tab.
-    if (typeof landing.journey === 'string' && landing.tab === undefined && ui.flowId === landing.journey) ui.setTab('flows')
+    if (restored && landing.tab === undefined) ui.setTab('flows')
   }
 }
 

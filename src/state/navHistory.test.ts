@@ -46,14 +46,14 @@ describe('putting a journey preview back', () => {
 
   it('clears the preview an entry kept none of', () => {
     const state = ui()
-    restoreJourney(state, withFlow(), null, undefined)
+    expect(restoreJourney(state, withFlow(), null, undefined)).toBe(false)
     expect(state.setFlow).toHaveBeenCalledWith(null)
     expect(state.setStep).toHaveBeenCalledWith(null)
   })
 
   it('highlights no step when the entry kept a journey with none picked', () => {
     const state = ui()
-    restoreJourney(state, withFlow(), 'flow', null)
+    expect(restoreJourney(state, withFlow(), 'flow', null)).toBe(true)
     expect(state.setFlow).toHaveBeenCalledWith('flow')
     expect(state.setStep).toHaveBeenCalledWith(null)
   })
@@ -69,13 +69,13 @@ describe('putting a journey preview back', () => {
 
   it('puts back the step it kept', () => {
     const state = ui()
-    restoreJourney(state, withFlow(), 'flow', 's2')
+    expect(restoreJourney(state, withFlow(), 'flow', 's2')).toBe(true)
     expect(state.setStep).toHaveBeenCalledWith('s2')
   })
 
   it('leaves a running recording’s flow and step alone', () => {
     const state = ui(true)
-    restoreJourney(state, withFlow(), null, undefined)
+    expect(restoreJourney(state, withFlow(), null, undefined)).toBe(false)
     expect(state.setFlow).not.toHaveBeenCalled()
     expect(state.setStep).not.toHaveBeenCalled()
   })

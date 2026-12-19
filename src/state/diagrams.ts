@@ -684,9 +684,9 @@ export function createDiagramsState(): DiagramsState {
     // diagram being left had picked, so no step is highlighted here that this visit never chose.
     // It stands behind the overview too: resuming from there reopens the step as it was left.
     if (arrival.journey !== undefined) {
-      restoreJourney(ui, model, arrival.journey, arrival.journeyStep)
+      const restored = restoreJourney(ui, model, arrival.journey, arrival.journeyStep)
       // An older entry kept the journey but not the tab; the journey was read in the Flows tab.
-      if (typeof arrival.journey === 'string' && arrival.tab === undefined && ui.flowId === arrival.journey) ui.setTab('flows')
+      if (restored && arrival.tab === undefined) ui.setTab('flows')
     }
     ui.setTool('select')
     ui.setQuickAdd(null)

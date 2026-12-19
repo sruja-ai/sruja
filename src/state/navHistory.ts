@@ -78,28 +78,30 @@ export function journeyOf(ui: Pick<UiState, 'tab' | 'flowId' | 'stepId'>, model:
  * Puts the journey preview an entry kept back on screen, or clears the one there is when it kept
  * none: a return must never leave a later visit's step highlighted. A step of null highlights
  * none; a step absent (an older entry) shows the journey's first step still kept, as before.
+ * Says whether a journey of the diagram was restored, for callers that decide the tab after it.
  */
 export function restoreJourney(
   ui: Pick<UiState, 'recording' | 'setFlow' | 'setStep'>,
   model: Pick<Model, 'flows'>,
   journey: string | null,
   step: string | null | undefined,
-): void {
+): boolean {
   // A recording owns the Flows tab's flow and step while it runs; a return never clears them under it.
-  if (ui.recording) return
+  if (ui.recording) return false
   const flow = journey === null ? undefined : flowsOf(model).find((one) => one.id === journey)
   if (!flow) {
     ui.setFlow(null)
     ui.setStep(null)
-    return
+    return false
   }
   ui.setFlow(flow.id)
   if (step === null) {
     ui.setStep(null)
-    return
+    return true
   }
   const steps = stepsOf(model, flow)
   ui.setStep(step !== undefined && steps.some((one) => one.id === step) ? step : (steps[0]?.id ?? null))
+  return true
 }
 
 const TABS: readonly Tab[] = ['review', 'properties', 'challenge', 'flows']
