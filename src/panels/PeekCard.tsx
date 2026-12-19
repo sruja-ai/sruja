@@ -3,6 +3,7 @@ import { LEVEL_LABEL } from '../model/levels.ts'
 import { beneathOf, pictureOf } from '../state/peek.ts'
 import { useDiagramsKept } from '../state/diagrams.ts'
 import { openFromMarker } from '../state/playback.ts'
+import { useUi } from '../state/ui.ts'
 
 /**
  * The peek card (spec 19, N.2b): what lies beneath a marker, without leaving the diagram. It
@@ -36,6 +37,9 @@ export function PeekCard({ blockId, blockName, insideId, views, onClose }: { blo
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
+  // A talk and a recording go into the inside, whatever view was asked for, so the view buttons
+  // would promise a way in they do not take. They stand disabled while one is running (roadmap #199).
+  const restricted = useUi((state) => Boolean(state.presenting) || Boolean(state.recording))
   // Only views whose diagram is kept here are offered: one that is not kept would open nothing.
   const offered = views.filter((view) => kept.some((diagram) => diagram.id === view.diagram))
   const beneath = insideId === undefined ? null : beneathOf(kept, insideId)
@@ -78,7 +82,7 @@ export function PeekCard({ blockId, blockName, insideId, views, onClose }: { blo
             const named = kept.find((diagram) => diagram.id === view.diagram)
             return (
               <li key={view.diagram}>
-                <button type="button" className="peek-card__go" onClick={() => go(view.diagram)}>
+                <button type="button" className="peek-card__go" disabled={restricted} title={restricted ? 'During a talk or a recording the marker goes into the inside; named views are for reading.' : undefined} onClick={() => go(view.diagram)}>
                   {view.label}
                   {named && <span className="peek-card__view-name">{named.name}</span>}
                 </button>

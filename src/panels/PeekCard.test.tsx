@@ -103,6 +103,15 @@ describe('the peek card', () => {
     expect(html).toContain('peek-card__view-name')
     expect(html).toContain('A, deployed')
   })
+
+  it('does not offer a view during a talk or a recording, which go into the inside', () => {
+    const [source] = Object.values(import.meta.glob<string>('./PeekCard.tsx', { eager: true, query: '?raw', import: 'default' }))
+
+    // The modes cannot be pressed in a page drawn once, so the wiring is read from the source:
+    // the flag reads both modes, and the view button is off while it is set.
+    expect(source).toMatch(/const restricted = useUi\(\(state\) => Boolean\(state\.presenting\) \|\| Boolean\(state\.recording\)\)/)
+    expect(source).toMatch(/className="peek-card__go" disabled=\{restricted\}/)
+  })
 })
 
 describe('the card of a block whose only ways in are named views', () => {
