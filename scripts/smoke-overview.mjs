@@ -330,6 +330,29 @@ try {
     await chosen.waitFor()
     assert.equal(await chosen.getAttribute('aria-pressed'), 'true', 'the journey is the scenario chosen in the Flows tab, all 16 beats of it')
 
+    // Stopping at a nested step must leave no child in the editor or the browser's trail.
+    const origin = page.url()
+    for (const exit of ['button', 'Escape']) {
+      await page.locator('.topbar').getByRole('button', { name: 'Present a scenario' }).click()
+      await page.getByRole('button', { name: 'Step 9', exact: true }).click()
+      await page.locator('.present__where', { hasText: 'Payment service, inside' }).waitFor()
+      if (exit === 'button') await page.getByRole('button', { name: 'Stop presenting' }).click()
+      else await page.keyboard.press('Escape')
+      await chosen.waitFor()
+      assert.equal(await page.locator('.topbar__diagram-name').innerText(), 'Payments platform')
+      assert.equal(await chosen.getAttribute('aria-pressed'), 'true')
+      assert.equal(page.url(), origin)
+    }
+    await page.goBack()
+    await overview.getByRole('tabpanel', { name: 'Overview' }).waitFor()
+    await page.goForward()
+    await chosen.waitFor()
+    await flowTab.getByRole('button', { name: 'All system journeys' }).click()
+    await overview.getByRole('tabpanel', { name: /Journeys/ }).waitFor()
+    await page.reload()
+    await overview.getByRole('tabpanel', { name: /Journeys/ }).waitFor()
+
+
     // The operational reader's way in (#208): beside each place a question asks about stands who owns it, and the place
     // opens its own diagram picked out, with the review standing at its question.
     await page.getByRole('button', { name: 'Overview', exact: true }).click()
@@ -355,29 +378,6 @@ try {
     const connectionPicked = await page.locator('.react-flow__edge.selected').count()
     assert(picked.some((one) => one.startsWith(place)) || (place.includes('→') && connectionPicked > 0), `the very place the question asks about is picked: ${place}`)
     assert((await page.locator('[role="tabpanel"]').getByText(asked, { exact: false }).count()) > 0, 'the review stands open at its question')
-
-    // Stopping at a nested step must leave no child in the editor or the browser's trail.
-    const origin = page.url()
-    for (const exit of ['button', 'Escape']) {
-      await page.locator('.topbar').getByRole('button', { name: 'Present a scenario' }).click()
-      await page.getByRole('button', { name: 'Step 9', exact: true }).click()
-      await page.locator('.present__where', { hasText: 'Payment service, inside' }).waitFor()
-      if (exit === 'button') await page.getByRole('button', { name: 'Stop presenting' }).click()
-      else await page.keyboard.press('Escape')
-      await chosen.waitFor()
-      assert.equal(await page.locator('.topbar__diagram-name').innerText(), 'Payments platform')
-      assert.equal(await chosen.getAttribute('aria-pressed'), 'true')
-      assert.equal(page.url(), origin)
-    }
-    await page.goBack()
-    await overview.getByRole('tabpanel', { name: 'Overview' }).waitFor()
-    await page.goForward()
-    await chosen.waitFor()
-    await flowTab.getByRole('button', { name: 'All system journeys' }).click()
-    await overview.getByRole('tabpanel', { name: /Journeys/ }).waitFor()
-    await page.reload()
-    await overview.getByRole('tabpanel', { name: /Journeys/ }).waitFor()
-
 
     await context.close()
     said.push(`${LABEL}, 1440 by 900: from a block three levels down, the page opens on purpose, context and journey cards, walks L1→L2→L3→block with Back behind it, keeps the model byte for byte, and opens the 16-step journey into the Flows tab.`)
