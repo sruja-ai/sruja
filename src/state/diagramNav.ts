@@ -305,9 +305,13 @@ export function navActions(ctx: DiagramsContext): Pick<DiagramsState, 'open' | '
         const { id, name, trail } = ctx.current()
         const block = useDiagram.getState().model.nodes.find((node) => node.id === blockId)
         const saved = ctx.settled()
-        // The diagram a block opens is the one that is the inside of it. A stand-in opens the diagram it stands for.
+        // The diagram a block opens is the one that is the inside of it. A stand-in opens the diagram
+        // it stands for. A named view of the block opens the diagram the view names (roadmap #199).
         const standIn = isRef(block?.standIn) ? block.standIn : undefined
-        const target = childOfBlock(id, blockId, saved.diagrams) ?? (standIn ? saved.diagrams.find((diagram) => diagram.id === standIn.diagram) : undefined)
+        const target =
+          options?.view !== undefined
+            ? saved.diagrams.find((diagram) => diagram.id === options.view && diagram.id !== id)
+            : childOfBlock(id, blockId, saved.diagrams) ?? (standIn ? saved.diagrams.find((diagram) => diagram.id === standIn.diagram) : undefined)
         // The diagram was removed, or was never in this browser: the block opens nothing.
         if (!target || target.id === id) return
 

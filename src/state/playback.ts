@@ -421,8 +421,10 @@ function homeShowing(presenting: Presentation): boolean {
   return flowWith(useDiagram.getState().model, presenting.flowId) !== undefined
 }
 
-/** What the marker of a block that opens another diagram does: while presenting, the talk goes into it; while a scenario is recorded, a step that goes into it is written. */
-export function openFromMarker(blockId: string): void {
+/** What the marker of a block that opens another diagram does: while presenting, the talk goes into
+    it; while a scenario is recorded, a step that goes into it is written. A named view is a reader's
+    way in (roadmap #199), so a talk and a recording go to the inside whatever view was asked for. */
+export function openFromMarker(blockId: string, viewId?: string): void {
   const ui = useUi.getState()
   if (ui.presenting) {
     // In a diagram the talk has gone into, only a marker on the way back does anything: it brings the talk back.
@@ -434,7 +436,7 @@ export function openFromMarker(blockId: string): void {
     void recordInto(blockId)
     return
   }
-  void useDiagrams.getState().openFrom(blockId)
+  void useDiagrams.getState().openFrom(blockId, viewId === undefined ? undefined : { view: viewId })
 }
 
 /**

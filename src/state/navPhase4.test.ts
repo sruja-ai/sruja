@@ -477,3 +477,53 @@ it('restores the overview tab without adding a history entry, even across diagra
   expect(replaces.at(-1)?.url).not.toContain('overview=')
   expect(pushes).toHaveLength(count)
 })
+
+it('a named view opens the diagram it names, with the same way back through its block', async () => {
+  // A view hangs from the api block beside its inside, named in the block's views (roadmap #199).
+  const system = systemRecord('s1', 'Payments', 'top')
+  const top = stored('top', 'Payments overview', [{ ...node('api', 'service'), opens: 'payment-api', views: [{ label: 'Deployment', diagram: 'deployed' }] }], { systemId: 's1' })
+  const api = stored('payment-api', 'Payment API, inside', [node('auth', 'service')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'api' } })
+  const deployed = stored('deployed', 'Payment API, deployed', [node('vm', 'service')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'api' } })
+  saveSaved(savedWith([top, api, deployed], { systems: { s1: system }, open: 'top' }), storage)
+  now().adopt({
+    id: 'top',
+    name: 'Payments overview',
+    viewport: null,
+    listing: [top, api, deployed].map((diagram, at) => ({ id: diagram.id, name: diagram.name, savedAt: at + 1 })),
+  })
+
+  await now().openFrom('api', { view: 'deployed' })
+
+  expect(now().id).toBe('deployed')
+  // The way back is the block's, exactly as going into the inside wrote it.
+  expect(now().trail.map((stop) => stop.diagram)).toEqual(['top'])
+  expect(now().trail[0]?.block).toBe('api')
+  // Up goes to the parent the tree names, as it does from the inside.
+  await now().up()
+  expect(now().id).toBe('top')
+})
+
+it('opens the inside of a block one step, whatever views hang beside it, and opens nothing for a block whose views name no kept diagram', async () => {
+  const system = systemRecord('s1', 'Payments', 'top')
+  const top = stored('top', 'Payments overview', [
+    { ...node('api', 'service'), opens: 'payment-api', views: [{ label: 'Deployment', diagram: 'deployed' }] },
+    { ...node('ghost', 'service'), views: [{ label: 'Ghost view', diagram: 'nowhere' }] },
+  ], { systemId: 's1' })
+  const api = stored('payment-api', 'Payment API, inside', [node('auth', 'service')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'api' } })
+  const deployed = stored('deployed', 'Payment API, deployed', [node('vm', 'service')], { systemId: 's1', parent: { diagramId: 'top', blockId: 'api' } })
+  saveSaved(savedWith([top, api, deployed], { systems: { s1: system }, open: 'top' }), storage)
+  now().adopt({
+    id: 'top',
+    name: 'Payments overview',
+    viewport: null,
+    listing: [top, api, deployed].map((diagram, at) => ({ id: diagram.id, name: diagram.name, savedAt: at + 1 })),
+  })
+
+  await now().openFrom('api')
+  expect(now().id).toBe('payment-api')
+
+  // The ghost's view names a diagram that is not kept: the block opens nothing, and the visitor stays.
+  await now().up()
+  await now().openFrom('ghost', { view: 'nowhere' })
+  expect(now().id).toBe('top')
+})

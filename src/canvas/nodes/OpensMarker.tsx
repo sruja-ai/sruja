@@ -75,6 +75,8 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
   const kept = useDiagramsKept()
   const insideId = useMemo(() => childOfBlock(openId, id, kept)?.id, [openId, id, kept])
   const opens = standIn ? node?.opens : insideId
+  // The named views of the block that are kept here, in the order the file gave (roadmap #199).
+  const views = useMemo(() => (node?.views ?? []).filter((view) => kept.some((diagram) => diagram.id === view.diagram)), [node, kept])
 
   // The packs being all here is part of what this marker says (the PR #135 review): a marker that
   // spoke before its diagram's pack arrived says it all again when the pack arrives.
@@ -94,9 +96,9 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
     return child === undefined ? 0 : factsOf(child, packsOf).questions
   }, [child, packsReady])
 
-  if (opens === undefined) return null
+  if (opens === undefined && views.length === 0) return null
 
-  const target = listing.find((diagram) => diagram.id === opens)
+  const target = listing.find((diagram) => diagram.id === (opens ?? views[0]?.diagram))
   // A stand-in is drawn in full where it came from; any other block has a diagram that says more about it.
   // When that original is gone, the mark is hollow, as a diagram that is no longer kept is.
   const hollow = !target || (standIn && (originalGone || (ref !== undefined && !target)))
@@ -207,6 +209,12 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
             longPressed.current = false
             return
           }
+          // A block whose only ways in are named views has no inside to open in one step: its card is
+          // the menu (roadmap #199).
+          if (insideId === undefined && views.length > 0) {
+            showPeek()
+            return
+          }
           closePeek()
           openFromMarker(id)
         }}
@@ -218,8 +226,8 @@ export function OpensMarker({ id, corner = false }: { id: string; corner?: boole
           </span>
         )}
       </button>
-      {peeking && opens !== undefined && (
-        <PeekCard opensId={opens} onClose={closePeek} />
+      {peeking && (opens !== undefined || views.length > 0) && (
+        <PeekCard blockId={id} blockName={node?.name ?? ''} insideId={opens} views={views} onClose={closePeek} />
       )}
     </span>
   )

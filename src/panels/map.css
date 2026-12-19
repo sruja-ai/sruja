@@ -354,9 +354,20 @@ mark.map-tree__hit {
 
 /* ---------- Peek card and marker counts (N.2b) ---------- */
 
+/* While a block's card is out, the node that carries it stands above its neighbours: the card may
+   reach across them, and a neighbour drawn later would take the pointer where it overlaps (roadmap
+   #199). React Flow gives the nodes their own z-index in a style each, so the one that matters wins
+   with a mark of importance. */
+.react-flow__node:has(.peek-card) {
+  z-index: calc(var(--z-tooltip) + 1000) !important;
+}
+
 .opens-marker-wrap {
   position: relative;
   display: inline-flex;
+  /* The room under the mark is the wrap's own: a mouse crossing it to the card is still over the
+     wrap, so the card does not close on the way to the menu (roadmap #199). */
+  padding-bottom: var(--space-6);
 }
 
 .opens-marker__counts {
@@ -369,7 +380,7 @@ mark.map-tree__hit {
 .peek-card {
   position: absolute;
   z-index: var(--z-tooltip);
-  top: calc(100% + var(--space-6));
+  top: 100%;
   inset-inline-start: 0;
   width: 200px;
   padding: var(--space-8);
@@ -405,6 +416,39 @@ mark.map-tree__hit {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+}
+
+/* The named views of the block, after the inside: the menu of ways in (roadmap #199). */
+.peek-card__views {
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.peek-card__go {
+  border: none;
+  background: none;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-xs);
+  color: var(--accent-strong);
+  font-size: var(--text-s);
+  text-align: start;
+  min-height: var(--control-m);
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+}
+
+.peek-card__go:hover {
+  background: var(--accent-soft);
+}
+
+.peek-card__view-name {
+  color: var(--ink-500);
+  font-size: var(--text-xs);
 }
 
 .peek-card__name {

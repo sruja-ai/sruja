@@ -115,6 +115,7 @@ function GroupInsideMarker({ id }: { id: string }) {
   const node = useDiagram((state) => state.model.nodes.find((candidate) => candidate.id === id))
   const openId = useDiagrams((state) => state.id)
   const hasInside = useHasInside(openId, id)
-  if (node?.opens === undefined && !hasInside) return null
+  // A block that named views hang from draws its mark too, though nothing opens as the inside (roadmap #199).
+  if (node?.opens === undefined && !hasInside && (!node?.views || node.views.length === 0)) return null
   return <OpensMarker id={id} />
 }
