@@ -8,25 +8,30 @@
 [![Check](https://github.com/sruja-ai/sruja/actions/workflows/ci.yml/badge.svg)](https://github.com/sruja-ai/sruja/actions/workflows/ci.yml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#licence)
 
-A browser-only canvas for drawing a cloud backend system from building blocks. Connect the blocks,
-set a few properties, and a rule engine raises the design-review questions worth answering before
-the design meeting: what happens at ten times traffic, when the cache dies, when this call hangs.
+**Draw your system, spot design risks, and review changes with your team.**
 
-There is no sign-up. A diagram is drawn, kept and opened in the browser, and it is at [sruja.ai](https://sruja.ai)
-with nothing to install. A diagram is one JSON file: kept in the browser as you work, downloadable, and uploadable
-again unchanged. Only when you ask for a link does one leave the browser, and then it leaves sealed, with the key
-in the link ([Share links](#share-links)).
+[Try Sruja in your browser](https://sruja.ai) · [Getting started](#getting-started) · [CLI and MCP](docs/cli.md) · [Documentation](docs/README.md)
 
-The specification this is built against is in [`docs/spec/`](docs/spec/README.md),
-[where the build stands](docs/build-status.md) says which of its stories are done, and
-[the choices made along the way](docs/decisions.md) say why things are as they are. Everything
-else is in [the docs index](docs/README.md).
+Start with the order example or paste a Mermaid flowchart. Select a question in **Review**
+to find the block or connection it concerns. Change a setting and the review updates as you draw.
 
-![The canvas, with the questions it raises](docs/images/review-tab.png)
+![Sruja highlights the Orders to Payments connection. Changing Retries from 2 to 0 clears the stacked retries question.](docs/images/review-demo.gif)
+
+**Why can one checkout reach Payments nine times?** Checkout and Orders each try a call
+up to three times. In this example, select the question, open **Why this question**,
+then open the properties of **Orders → Payments**. Set **Retries** to **0** on that
+connection. Checkout still retries, but the two layers of retries no longer multiply.
+
+- **Working on your own?** Draw without signing in. Sruja saves your work in the browser.
+  Download a JSON file to keep a separate copy or save to [Google Drive](#google-drive) where configured.
+- **Reviewing as a team?** [Share a copy or publish a version](#share-links) where sharing is enabled.
+  Anonymous links carry the decryption key. Workspace team links require sign-in and the service can read the diagram.
+- **Reviewing a pull request?** Use the [CLI](docs/cli.md) to compare two diagram files
+  and check for new invariant violations in CI. Advisory questions stay available for discussion.
 
 ## Run it
 
-The site at [sruja.ai](https://sruja.ai) is the latest commit on `main`. To run a copy of it from here:
+To run a local copy, install Node.js 24 or newer and run these commands from the repository root.
 
 ```sh
 npm install
@@ -43,8 +48,6 @@ npm run dev        # opens http://localhost:5173
 | `npm run schema` | Write `src/model/schema.json` again after a change to the core pack. |
 | `npm run icons` | Write `public/favicon.ico` and the phone's icon again, from the two drawings of the mark in `public/`: `favicon.svg`, and `favicon-16.svg` for 16 pixels. |
 | `npm run budget` | Hold the build in `dist/` to the byte budgets in `scripts/bundle-budget.json` — today's entry-chunk sizes plus ~15% headroom, and over it the run fails. Lazy-loaded elkjs sits under a warn-only budget: reported, never failed. CI runs it on the build its check made. |
-
-Sruja needs Node 24 or newer.
 
 Every package is here for one reason:
 
@@ -64,7 +67,7 @@ Every package is here for one reason:
 
 ## Getting started
 
-Ten rows for the first ten minutes: draw something, and read what the review asks about it. Everything else the app can do is under [Everything you can do](#everything-you-can-do).
+Draw a small system and see what the review asks about it. Everything else the app can do is under [Everything you can do](#everything-you-can-do).
 
 | To | Do this |
 | --- | --- |
@@ -143,17 +146,13 @@ shown twice over: the one that came later takes the first one's place.
 
 ## Share links
 
-A link is the way to show a diagram to someone who was not at the drawing. What they open is a copy, kept in
-their own browser, which they can change as they like: theirs does not change yours, and an anonymous link
-does not follow your diagram — bringing it up to date is a press of yours. A team link does follow: each
-publish is a version under the same link, and a copy of one is told when it is behind.
+Opening a shared diagram creates a local copy. Editing it leaves the published version unchanged.
 
-- **Nothing is sent until you ask for a link.** The diagram is sealed in the browser with a key made for that
-  link. The key is in the link, after its `#`, which a browser sends to no server.
-- **A server keeps an anonymous link sealed, and cannot read it.** A **team** link is stored so signed-in teammates in one Workspace can open it: the server can read that one, and the Share sheet says so.
-- **A server keeps the sealed diagram, and nothing else.** It is one small Cloud Run service in front of one
-  private bucket ([`server/`](server/README.md)). For an anonymous link it keeps sealed bytes and cannot read them. For a team link it keeps the diagram so a signed-in teammate can open it. It can refuse to give one
-  back, so a link is a way to share, and not a place to keep the only copy.
+- **Anonymous links** let anyone with the full link open a copy. The browser encrypts the diagram
+  before uploading it. The key follows the `#` in the link. Treat the full link as private.
+- **Team links** let signed-in teammates in the same Workspace open published versions.
+  The [share service](server/README.md) can read these diagrams.
+- **Keep a backup.** Download a JSON file so you can reopen it if the link expires or is revoked.
 - **What is shared is what a downloaded file holds**: the open diagram, and every diagram its blocks open, each
   with its name. It opens the way a file opens.
 - **This browser remembers each link it made**, so the sheet can show it again, bring it up to date under the
@@ -338,6 +337,8 @@ server/     The share service: one Cloud Run service in front of one private buc
   functions, tested in a node environment, and ready for an export format or an assistant later.
 
 ## Contributing
+
+Read the [specification](docs/spec/README.md), [build status](docs/build-status.md) and [design decisions](docs/decisions.md).
 
 Changes are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says how to set up, what a change should
 satisfy before it is called done, and where to add a pack.
