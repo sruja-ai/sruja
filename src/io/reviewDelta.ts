@@ -1,5 +1,5 @@
 import { aboutValueOf, resolveAbout } from '../model/about.ts'
-import { diffDesigns } from './compare.ts'
+import { diffDesigns, sameValue } from './compare.ts'
 import type { EvidenceRecord, Model, ModelNode } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
 import { runRules } from '../rules/engine.ts'
@@ -166,7 +166,7 @@ export function deltaBetween(before: Model, after: Model, packs: readonly PackMa
     ...diff.connectionsChanged.map((pair) => {
       const from = nameOf(after, pair.after.from)
       const to = nameOf(after, pair.after.to)
-      const keys = new Set([...Object.keys(pair.before.props), ...Object.keys(pair.after.props)].filter((key) => pair.before.props[key] !== pair.after.props[key]))
+      const keys = new Set([...Object.keys(pair.before.props), ...Object.keys(pair.after.props)].filter((key) => !sameValue(pair.before.props[key], pair.after.props[key])))
       const label = pair.before.label !== pair.after.label ? (pair.after.label !== undefined ? ` now says “${pair.after.label}”` : ', its words taken away') : ''
       return `${from} → ${to} changed${keys.size > 0 ? ` (${[...keys].join(', ')})` : ''}${label}`
     }),
@@ -177,7 +177,7 @@ export function deltaBetween(before: Model, after: Model, packs: readonly PackMa
   const propertyEdits = diff.blocksChanged
     .filter((pair) => !sameOwnerStory(pair.before, pair.after) && !isRenamed(diff, pair.after.id))
     .map((pair) => {
-      const keys = new Set([...Object.keys(pair.before.props ?? {}), ...Object.keys(pair.after.props ?? {})].filter((key) => (pair.before.props ?? {})[key] !== (pair.after.props ?? {})[key]))
+      const keys = new Set([...Object.keys(pair.before.props ?? {}), ...Object.keys(pair.after.props ?? {})].filter((key) => !sameValue((pair.before.props ?? {})[key], (pair.after.props ?? {})[key])))
       if ((pair.before.notes ?? '') !== (pair.after.notes ?? '')) keys.add('notes')
       if (pair.before.layer !== pair.after.layer) keys.add('layer')
       // An About link that moved is a change a reviewer acts on, even though no owner did.

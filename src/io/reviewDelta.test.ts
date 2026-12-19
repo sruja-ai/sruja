@@ -78,7 +78,10 @@ describe('structuralSnapshot (roadmap #173)', () => {
       const back = readSnapshot(structuralSnapshot(opened.model))
       if (back === undefined) throw new Error(`${path}'s snapshot does not read back`)
 
-      expect(deltaBetween(back, opened.model, active).questions, path).toEqual({ new: [], resolved: [] })
+      const delta = deltaBetween(back, opened.model, active)
+      expect(delta.questions, path).toEqual({ new: [], resolved: [] })
+      // Not only the questions: an equal array must not read as a changed property either.
+      expect(deltaCountOf(delta), path).toBe(0)
       read++
     }
     expect(read).toBe(20)

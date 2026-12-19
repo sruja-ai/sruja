@@ -93,7 +93,7 @@ export type DesignDiff = {
  * two lists that read the same are not the same object once one has been through JSON: a snapshot
  * read back must not look changed.
  */
-function sameValue(one: unknown, other: unknown): boolean {
+export function sameValue(one: unknown, other: unknown): boolean {
   if (one === other) return true
   if (Array.isArray(one) && Array.isArray(other)) return one.length === other.length && one.every((item, at) => sameValue(item, other[at]))
   if (isRecord(one) && isRecord(other)) {
