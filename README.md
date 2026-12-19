@@ -17,17 +17,21 @@ to find the block or connection it concerns. Change a setting and the review upd
 
 ![Sruja highlights the Orders to Payments connection. Changing Retries from 2 to 0 clears the stacked retries question.](docs/images/review-demo.gif)
 
-**Why can one checkout reach Payments nine times?** Checkout and Orders each try a call
-up to three times. In this example, select the question, open **Why this question**,
-then open the properties of **Orders → Payments**. Set **Retries** to **0** on that
-connection. Checkout still retries, but the two layers of retries no longer multiply.
+**Why can one checkout reach Payments nine times?** In the [checkout example](docs/examples/checkout-retries.json),
+both connections allow two retries. That gives Checkout up to three attempts, each of which
+can trigger three more calls from Orders to Payments.
+
+1. Download the example JSON and drop it onto the canvas.
+2. In **Review**, select the question about stacked retries and open **Why this question**.
+3. Open the properties of **Orders → Payments** and set **Retries** to **0**.
+4. Return to **Review**. Checkout can still retry, but the stacked retries question is gone.
 
 - **Working on your own?** Draw without signing in. Sruja saves your work in the browser.
   Download a JSON file to keep a separate copy or save to [Google Drive](#google-drive) where configured.
 - **Reviewing as a team?** [Share a copy or publish a version](#share-links) where sharing is enabled.
   Anonymous links carry the decryption key. Workspace team links require sign-in and the service can read the diagram.
-- **Reviewing a pull request?** Use the [CLI](docs/cli.md) to compare two diagram files
-  and check for new invariant violations in CI. Advisory questions stay available for discussion.
+- **Reviewing a pull request?** Run `npm run cli -- diff --gate before.json after.json`
+  to [fail CI on new invariant violations](docs/cli.md). Advisory questions stay available for discussion.
 
 ## Run it
 
@@ -147,6 +151,7 @@ shown twice over: the one that came later takes the first one's place.
 ## Share links
 
 Opening a shared diagram creates a local copy. Editing it leaves the published version unchanged.
+For team links, Sruja tells you when a newer version is available.
 
 - **Anonymous links** let anyone with the full link open a copy. The browser encrypts the diagram
   before uploading it. The key follows the `#` in the link. Treat the full link as private.
