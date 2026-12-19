@@ -1,0 +1,41 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Canvas rename benchmark</title>
+<div id="root"></div>
+<script type="module">
+  import { createElement } from 'react'
+  import { createRoot } from 'react-dom/client'
+  import { ReactFlowProvider } from '@xyflow/react'
+  import { Canvas } from '../src/canvas/Canvas.tsx'
+  import { useDiagram } from '../src/state/store.ts'
+  import { core } from '../src/packs/core/manifest.ts'
+  import '../src/styles/tokens.css'
+  import '../src/styles/base.css'
+
+  const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
+  window.mountDrawing = model => {
+    useDiagram.setState({ model, packs: [core], findings: [] })
+    const canvas = createElement(Canvas, { viewport: { x: 0, y: 0, zoom: 1 }, onViewportChange() {} })
+    createRoot(document.getElementById('root')).render(createElement(ReactFlowProvider, null, canvas))
+  }
+
+  // Only publish the prepared model. Going through commit would also time rules and history.
+  window.renameFirst = async () => {
+    const { model } = useDiagram.getState()
+    const nodes = [...model.nodes]
+    const name = nodes[0].name === 'Service s1' ? 'Service A1' : 'Service s1'
+    nodes[0] = { ...nodes[0], name }
+    const next = { ...model, nodes }
+    const label = document.querySelector('.react-flow__node[data-id="s1"] .block__name')
+    if (!label || label.textContent === name) throw new Error('Unexpected initial label')
+    await frame()
+    const start = performance.now()
+    useDiagram.setState({ model: next })
+    // Stop at the first subsequent frame with the updated label.
+    for (let attempt = 0; attempt < 120; attempt++) {
+      await frame()
+      if (label.isConnected && label.textContent === name) return performance.now() - start
+    }
+    throw new Error('Rename did not reach the canvas')
+  }
+</script>

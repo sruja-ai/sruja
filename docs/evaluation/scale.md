@@ -1,37 +1,55 @@
-# Scale: the baseline before incremental evaluation
+# Scale measurements for #196
 
-Roadmap #196 asks for measurements first, and a numerical budget agreed before the rule engine is
-made incremental. This page records the baseline; no budget has been agreed, and nothing has been
-made incremental.
+The baseline uses the core pack and synthetic services laid out in rows of 20. Each
+service calls the next, with retries cycling from zero through three. Starting at
+zero-based index 21, every third service also calls the service 21 positions earlier.
+The 1,500-connection variant adds 174 calls to the service directly above, starting
+at index 20 and advancing by five.
 
-Reproduce it with:
+## Reproduce the measurements
+
+Install Playwright Chromium with `npx playwright install chromium` if needed.
+Run the commands separately on the same machine.
 
 ```sh
-npm run bench -- --sizes 100,1000,5000 --samples 5
-npm run bench -- --by-rule --sizes 100,1000 --samples 2
+npm run bench
+npm run bench -- --sizes 1000 --1500-edges
+npm run bench:canvas
+npm run bench:canvas -- --sizes 1000 --1500-edges
 ```
 
-The second form times each rule alone, so a cost is named rather than averaged into the whole run.
+Each case runs once to warm up and ten times for measurement. Both scripts accept
+`--samples`. With ten samples the nearest-rank median is the fifth sorted time and
+p95 is the maximum. Use more samples before setting a threshold.
 
-The drawing is synthetic: services in rows, each joined to the one before it and, every third block,
-back to the head of the row above, with timeouts and retries. Rule evaluation is timed on its own,
-and the commit path's comparison (`sameDiagram`) apart from it. Rendering is not measured here: it
-needs a browser, and `npm run smoke:perf` is where its margins are recorded.
+- **Full review** runs all core rules on the same graph.
+- **History** times `sameDiagram` on equal content with a copied node array, as
+  when a gesture ends where it began. This includes both serializations.
+- **Canvas** mounts the production canvas alone in headless Chromium at 1440 × 900
+  and 100% zoom. After all nodes and edges mount, it alternates the first label
+  between `Service s1` and `Service A1`. Timing starts when the prepared model
+  enters the store and ends at the first subsequent animation frame with the new
+  label in the DOM. This includes frame scheduling and excludes initial load,
+  review, badges and history. It approximates redraw latency without measuring
+  physical display time.
 
-## What was measured
+## Baseline on 19 December 2026
 
-On 18 December 2026, on an Apple M5 Pro (darwin/arm64), Node v26.11.0, one warm-up run and then
-five samples (three at 5,000 blocks):
+Apple M5 Pro, macOS arm64, Node v26.11.0 and Chromium 160.0.8195.19, based on
+`9560ea0`. Each pair is median / p95 in milliseconds.
 
-| Blocks | Connections | Full rule run, median (ms) | p95 (ms) | Commit comparison, median (ms) |
-| --- | --- | --- | --- | --- |
-| 100 | 126 | 3.4 | 3.6 | 0.04 |
-| 1,000 | 1,326 | 216 | 230 | 0.8 |
-| 5,000 | 6,659 | 26,200 | 27,200 | 6.7 |
+| Blocks | Connections | Full review | History | Canvas rename |
+| ---: | ---: | ---: | ---: | ---: |
+| 100 | 126 | 2.8 / 3.6 | 0.04 / 0.04 | 16.7 / 18.7 |
+| 1,000 | 1,326 | 206.5 / 216.7 | 0.32 / 0.41 | 92.2 / 118.2 |
+| 1,000 | 1,500 | 192.8 / 239.1 | 0.34 / 0.40 | 96.6 / 120.8 |
+| 5,000 | 6,659 | 22484.5 / 25754.0 | 7.26 / 7.44 | 790.4 / 832.1 |
 
-These are one machine's numbers, not a budget. The shape matters more than the last digit: the rule
-run grows about sixty times from 1,000 to 5,000 blocks, while the commit comparison stays under a
-millisecond per thousand blocks. In this drawing, rule evaluation is the cost, not the commit path.
+At 1,000 blocks and 1,500 connections, full review took about twice as long as
+the canvas rename. At 5,000 blocks full review took over 22 seconds. History
+comparison stayed below 8 ms across these cases. These independent measurements
+cannot be added to predict end-to-end latency. Other local checks overlapped part
+of the 5,000-block rule run. The canvas measurements followed the rule run.
 
 ## What the measurement found
 
@@ -73,12 +91,9 @@ path that multiplies into it, and the paths grow with the drawing, so the words 
 That is a wording decision, not a cache: a shorter explanation, or one that names the nearest lines
 and a count rather than the whole path, would cut it. It is left for a decision.
 
-## What is not decided
+## Before changing the engine
 
-- **A budget.** Until one is agreed, "incremental evaluation" has nothing to be measured against.
-  The numbers above are the thing a budget would be set from.
-- **The words of a retry finding.** They are most of the run at large sizes. Whether to shorten
-  them is a product decision, and no cache would help while they are the cost.
-- **Whether a cache is worth it.** #196 says to proceed only if full evaluation repeatedly exceeds
-  the agreed budget. At 5,000 blocks it plainly would; at the sizes most drawings have (tens of
-  blocks) it plainly would not.
+Agree on numerical budgets for representative local edits and commits. Measure
+graph-wide edits separately. Only consider incremental evaluation if repeated
+full runs exceed the agreed budget. There is no incremental implementation to
+measure yet. The retry explanation length remains a separate product decision.
