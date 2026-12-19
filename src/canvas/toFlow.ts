@@ -78,6 +78,7 @@ export function toFlowNodes(model: Model, selected: ReadonlySet<string>, finding
     const { x, y, w, h } = storedOf(model, node.id)
     const down = marks.down?.has(node.id) === true
     const asked = questions.get(node.id)
+    const isSelected = selected.has(node.id)
     const kind = kindOf(node)
     const common = {
       id: node.id,
@@ -90,11 +91,11 @@ export function toFlowNodes(model: Model, selected: ReadonlySet<string>, finding
       height: h,
       measured: { width: w, height: h },
       style: { width: w, height: h },
-      selected: selected.has(node.id),
+      selected: isSelected,
       // A locked block stays where it is put. Any other one follows the "nodesDraggable" setting of the canvas.
       draggable: node.locked ? false : undefined,
       // For screen readers: the name, what kind of thing it is — for a block, its type, as the palette names it — how many open questions it carries, when it has notes, and when a step shows it as out of action. A note's words are capped, as they may run on.
-      ariaLabel: `${kind === 'note' ? spoken(node.name) : node.name}, ${kind === 'block' ? `${typeLabel(packs, node.type)}, ` : ''}${kind}${asked ? `, ${asked.count} open ${asked.count === 1 ? 'question' : 'questions'}` : ''}${node.notes ? ', with notes' : ''}${down ? ', out of action' : ''}`,
+      ariaLabel: `${kind === 'note' ? spoken(node.name) : node.name}, ${kind === 'block' ? `${typeLabel(packs, node.type)}, ` : ''}${kind}${asked ? `, ${asked.count} open ${asked.count === 1 ? 'question' : 'questions'}` : ''}${node.notes ? ', with notes' : ''}${down ? ', out of action' : ''}, ${isSelected ? 'selected' : 'not selected'}`,
       // A block inside a group is placed relative to that group.
       ...(node.parent === undefined ? {} : { parentId: node.parent }),
     }
@@ -153,7 +154,7 @@ export function toFlowEdges(
       markerEnd: dimmed || going === 'back' ? undefined : { ...arrow, color: colour },
       ...(going === 'back' ? { markerStart: { ...arrow, color: colour, orient: 'auto-start-reverse' } } : {}),
       // For screen readers: what it joins, said as a sentence in the names on the canvas, and how many open questions there are about it.
-      ariaLabel: `Connection: ${describeConnection(edge, nameOf(edge.from), nameOf(edge.to))}${asked ? `, ${asked.count} open ${asked.count === 1 ? 'question' : 'questions'}` : ''}`,
+      ariaLabel: `Connection: ${describeConnection(edge, nameOf(edge.from), nameOf(edge.to))}${asked ? `, ${asked.count} open ${asked.count === 1 ? 'question' : 'questions'}` : ''}, ${isSelected ? 'selected' : 'not selected'}`,
       data: {
         call: callOf(edge),
         line: lineOf(edge),
@@ -176,4 +177,19 @@ function questionsByTarget(findings: readonly Finding[]): Map<string, Questions>
     byTarget.set(finding.targetId, seen ? { ...seen, count: seen.count + 1 } : { count: 1, severity: finding.severity })
   }
   return byTarget
+}
+
+/** Groups do not support aria-selected. Use the same selection text for focus and the live region. */
+export function selectionAnnouncement(nodes: DiagramFlowNode[], edges: LinkFlowEdge[]): string {
+  let count = 0
+  let label = ''
+  for (const items of [nodes, edges]) {
+    for (const item of items) {
+      if (!item.selected) continue
+      count++
+      label = item.ariaLabel ?? ''
+    }
+  }
+  if (count === 0) return 'Nothing selected'
+  return count === 1 ? label : `${count} items selected`
 }

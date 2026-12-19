@@ -1,3 +1,4 @@
+import { finishEditing } from '../focusedItem.ts'
 import { ResizeGesture } from './ResizeGesture.tsx'
 import type { NodeProps } from '@xyflow/react'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -107,10 +108,10 @@ function NoteEditor({ id, text }: { id: string; text: string }) {
         event.stopPropagation()
         if (event.key === 'Escape') {
           discarded.current = true
-          event.currentTarget.blur()
+          finishEditing(event.currentTarget)
         } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
           event.preventDefault()
-          event.currentTarget.blur()
+          finishEditing(event.currentTarget)
         }
       }}
     />
