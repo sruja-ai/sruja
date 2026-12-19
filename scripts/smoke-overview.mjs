@@ -314,7 +314,15 @@ try {
     await overview.getByRole('tab', { name: 'Review' }).click()
     const firstQuestion = overview.locator('.overview__question').first()
     const asked = (await firstQuestion.locator('.overview__question-ask').innerText()).trim()
-    assert((await overview.locator('.overview__question-targets .overview__participant-how').count()) > 0, 'beside each place a question asks about stands who owns it, or that nobody does')
+    // Beside every place a question asks about stands who owns it, or that nobody does. For a connection, it is the
+    // owners of its two ends.
+    const owned = await overview.locator('.overview__question-target').evaluateAll((ones) =>
+      ones.map((one) => ({ words: (one.textContent ?? '').replace(/\s+/g, ' ').trim(), said: one.querySelector('.overview__question-owner, .overview__participant-how') !== null })),
+    )
+    assert(
+      owned.length > 0 && owned.every((one) => one.said),
+      `beside every place a question asks about stands who owns it, or that nobody does. Not beside: ${owned.filter((one) => !one.said).map((one) => one.words).join('; ')}`,
+    )
     const place = (await firstQuestion.locator('.overview__question-targets button').first().innerText()).trim()
     await firstQuestion.locator('.overview__question-targets button').first().click()
     await overview.waitFor({ state: 'detached' })
@@ -564,7 +572,7 @@ try {
     // The lines are counted over the writing itself: the box of a place holds a button taller than a line.
     const parted = await overview.locator('.overview__question-target').evaluateAll((ones) =>
       ones
-        .filter((one) => one.querySelector('.overview__participant-how') !== null)
+        .filter((one) => one.querySelector('.overview__question-owner, .overview__participant-how') !== null)
         .map((one) => {
           // The writing alone, text node by text node: the box of the button among them is taller than a line.
           const writing = document.createRange()

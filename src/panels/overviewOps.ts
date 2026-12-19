@@ -12,6 +12,10 @@ import type { StoredDiagram } from '../io/storage.ts'
  * into a word about production, and nothing put aside is counted at all.
  */
 
+/** Who owns a place, as the dossier reads it: the owner, and where it was read from where that was not the block's
+    own. Neither is there where none is recorded. */
+export type OwnerRead = { owner?: string; from?: string }
+
 /** One waiting question of one diagram, with the places it asks about, each opening its review. */
 export type QuestionRow = {
   diagramId: string
@@ -24,24 +28,25 @@ export type QuestionRow = {
   /** Whether what the rule read was never confirmed by a person: a word of where it came from. */
   unconfirmed: boolean
   /** The places asked about: each jumps to the block or connection and its review. */
-  targets: { targetId: string; name: string; key: string; owner?: string }[]
+  targets: { targetId: string; name: string; key: string; owners?: readonly OwnerRead[] }[]
 }
 
 /** The waiting questions of the system, worst first, each precise to its diagram and target. */
 export function questionRowsOf(
   diagrams: readonly { diagramId: string; name: string; questions: Question[]; nameOf(targetId: string): string }[],
   members: readonly StoredDiagram[],
-  /** Who owns each place asked about, in the dossier's words. Left out where that is not read. */
-  ownerOf?: (diagramId: string, targetId: string) => string | undefined,
+  /** Who owns each place asked about, as the dossier reads it: one reading for a block, the two ends of a connection.
+      Left out where nothing is read. */
+  ownerOf?: (diagramId: string, targetId: string) => readonly OwnerRead[] | undefined,
 ): QuestionRow[] {
   const rank = { high: 0, warn: 1, info: 2 } as const
   return diagrams
     .flatMap((diagram) =>
       diagram.questions.map((question) => {
-        const targets = question.findings.map((finding) => {
-          const owner = ownerOf?.(diagram.diagramId, finding.targetId)
-          return { targetId: finding.targetId, name: diagram.nameOf(finding.targetId), key: questionKey(question), ...(owner === undefined ? {} : { owner }) }
-        })
+        const read = (targetId: string) => {
+          const owners = ownerOf?.(diagram.diagramId, targetId)
+          return owners === undefined ? {} : { owners }
+        }
         return {
           diagramId: diagram.diagramId,
           diagramName: diagram.name,
@@ -49,21 +54,28 @@ export function questionRowsOf(
           question: question.question,
           why: question.why,
           unconfirmed: question.findings.some((finding) => wordOf(members, diagram.diagramId, finding.targetId) === 'unconfirmed'),
-          targets,
+          targets: question.findings.map((finding) => ({ targetId: finding.targetId, name: diagram.nameOf(finding.targetId), key: questionKey(question), ...read(finding.targetId) })),
         }
       }),
     )
     .sort((first, second) => rank[first.severity] - rank[second.severity] || first.diagramName.localeCompare(second.diagramName))
 }
 
-/** Who owns each place a question may ask about, in the dossier's words: the owner and where it was read from, or
-    that none is recorded. A connection has no owner of its own, and nor has a place the dossier does not list. */
-export function ownerWordsOf(dossier: Dossier): (diagramId: string, targetId: string) => string | undefined {
-  const blocks = new Map(dossier.diagrams.flatMap((diagram) => diagram.blocks.map((block) => [`${diagram.id} ${block.id}`, block] as const)))
+/** Who owns each place a question may ask about, as the dossier reads it: one reading for a block, and the two ends of
+    a connection in the direction the arrow runs. Undefined for a place the dossier does not list that is no connection. */
+export function ownerReadsOf(dossier: Dossier, members: readonly StoredDiagram[]): (diagramId: string, targetId: string) => readonly OwnerRead[] | undefined {
+  // A map of maps: an id may hold a space, and two joined with one would read as another pair.
+  const blocks = new Map(dossier.diagrams.map((diagram) => [diagram.id, new Map(diagram.blocks.map((block) => [block.id, block] as const))]))
+  const connections = new Map(members.map((diagram) => [diagram.id, new Map(diagram.model.edges.map((connection) => [connection.id, connection] as const))]))
+  const read = (diagramId: string, blockId: string): OwnerRead => {
+    const block = blocks.get(diagramId)?.get(blockId)
+    if (block === undefined || block.owner === undefined) return {}
+    return { owner: block.owner, ...(block.ownerFrom === undefined ? {} : { from: block.ownerFrom }) }
+  }
   return (diagramId, targetId) => {
-    const block = blocks.get(`${diagramId} ${targetId}`)
-    if (block === undefined) return undefined
-    return block.owner === undefined ? 'no owner recorded' : `${block.owner}${block.ownerFrom === undefined ? '' : ` (from ${block.ownerFrom})`}`
+    if (blocks.get(diagramId)?.has(targetId)) return [read(diagramId, targetId)]
+    const connection = connections.get(diagramId)?.get(targetId)
+    return connection === undefined ? undefined : [read(diagramId, connection.from), read(diagramId, connection.to)]
   }
 }
 

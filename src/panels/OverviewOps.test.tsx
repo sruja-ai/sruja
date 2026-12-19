@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { SystemReview } from '../io/systemReview.ts'
 import type { StoredDiagram } from '../io/storage.ts'
-import { model, node } from '../testing/fixtures.ts'
+import { edge, model, node } from '../testing/fixtures.ts'
 import type { Question } from '../rules/engine.ts'
 import { OverviewOwnership, OverviewReview } from './OverviewOps.tsx'
 
@@ -61,9 +61,33 @@ describe('the operational section of the overview', () => {
       3,
     )
     const shown = renderToStaticMarkup(<OverviewReview members={members} review={review} focusId="d1" />)
-    expect(shown).toMatch(/Orders API\s*<\/button>\s*<span class="overview__participant-how"> · Payments team<\/span>/)
-    expect(shown).toMatch(/Orders store\s*<\/button>\s*<span class="overview__participant-how"> · Platform team \(from the diagram\)<\/span>/)
+    // The owner is said as the Ownership tab says it, at the row's own size: only where it was read from is quiet.
+    expect(shown).toMatch(/Orders API\s*<\/button>\s*<span class="overview__question-owner"> · Payments team<\/span>/)
+    expect(shown).toMatch(/Orders store\s*<\/button>\s*<span class="overview__question-owner"> · Platform team<span class="overview__participant-how"> \(from the diagram\)<\/span><\/span>/)
     expect(shown).toMatch(/Store API\s*<\/button>\s*<span class="overview__participant-how"> · no owner recorded<\/span>/)
+  })
+
+  it('says who owns each end of a connection a question asks about, and says a gap once where nobody owns either end', () => {
+    const members = [
+      {
+        ...diagramOf('d1', 'Orders, inside'),
+        systemId: 's1',
+        model: model(
+          [
+            { ...named('api', 'service', 'Orders API'), about: { owner: 'Payments team' } },
+            named('db', 'database', 'Orders store'),
+            named('queue', 'queue', 'Order events'),
+          ],
+          [edge('api', 'db', {}, 'e1'), edge('db', 'queue', {}, 'e2')],
+        ),
+      },
+    ]
+    const questions = [asked('high', 'e1'), asked('high', 'e2')]
+    const names: Record<string, string> = { e1: 'Orders API → Orders store', e2: 'Orders store → Order events' }
+    const review = reviewOf([{ diagramId: 'd1', name: 'Orders, inside', path: ['Orders, inside'], questions, count: 2, nameOf: (targetId: string) => names[targetId]! }], 2)
+    const shown = renderToStaticMarkup(<OverviewReview members={members} review={review} focusId="d1" />)
+    expect(shown).toMatch(/Orders API → Orders store\s*<\/button>\s*<span class="overview__question-owner"> · Payments team → <span class="overview__participant-how">no owner recorded<\/span><\/span>/)
+    expect(shown).toMatch(/Orders store → Order events\s*<\/button>\s*<span class="overview__participant-how"> · no owner recorded on either end<\/span>/)
   })
 
   it('never turns an empty review into a word about production', () => {

@@ -713,6 +713,12 @@
   max-width: 100%;
 }
 
+/* Who owns a place is said in the row's own size and a shade stronger than the reason above it, as the Ownership tab
+   says it: it is the answer the tab is for. Only where it was read from is kept quiet. */
+.overview__question-owner {
+  color: var(--ink-700);
+}
+
 /* The context drawing, and the three buttons that size it. */
 .overview-map {
   margin: 0;

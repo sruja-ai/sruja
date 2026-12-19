@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { evidenceWordOf, freshnessWordsOf, ownershipWordsOf, questionRowsOf } from './overviewOps.ts'
+import { evidenceWordOf, freshnessWordsOf, ownerReadsOf, ownershipWordsOf, questionRowsOf } from './overviewOps.ts'
 import type { QuestionRow } from './overviewOps.ts'
 import type { Question } from '../rules/engine.ts'
 import type { Dossier } from '../io/dossier.ts'
 import type { StoredDiagram } from '../io/storage.ts'
-import { model, node } from '../testing/fixtures.ts'
+import { edge, model, node } from '../testing/fixtures.ts'
 
 /** One question of one rule, asked of one place. */
 const asked = (severity: Question['severity'], targetId: string, why = 'Because it is not said.', question = 'Who calls this when it is slow?'): Question => ({
@@ -143,3 +143,56 @@ const _row: QuestionRow = {
   targets: [{ targetId: 'api', name: 'API', key: 'core:core-no-owner:high:Because.:Who calls this?' }],
 }
 void _row
+
+/** A dossier by hand, of the shape `dossierOf` builds once it has read each block's owner. */
+const dossierReading = (diagrams: readonly [id: string, blocks: readonly [id: string, owner?: string, from?: string][]][]): Dossier => ({
+  name: 'Orders',
+  diagrams: diagrams.map(([id, blocks]) => ({
+    id,
+    name: id,
+    blocks: blocks.map(([blockId, owner, from]) => ({
+      id: blockId,
+      name: blockId,
+      type: 'service',
+      links: [],
+      questions: 0,
+      ...(owner === undefined ? {} : { owner }),
+      ...(from === undefined ? {} : { ownerFrom: from }),
+    })),
+  })),
+})
+
+describe('who owns each place a question asks about', () => {
+  const dossier = dossierReading([['d1', [['api', 'Payments team'], ['db', 'Platform team', 'the diagram'], ['queue']]]])
+  const reads = ownerReadsOf(dossier, [])
+
+  it('reads a block\u2019s own owner, an inherited one with where it was read from, and a block nobody owns', () => {
+    expect(reads('d1', 'api')).toEqual([{ owner: 'Payments team' }])
+    expect(reads('d1', 'db')).toEqual([{ owner: 'Platform team', from: 'the diagram' }])
+    expect(reads('d1', 'queue')).toEqual([{}])
+    // A place the dossier does not list, and no connection of the diagram: nothing is said of it.
+    expect(reads('d1', 'elsewhere')).toBeUndefined()
+  })
+
+  it('reads both ends of a connection, each as its own block is read', () => {
+    const members = [
+      diagramOf('d1', 'Orders, inside', {
+        model: model([node('api', 'service'), node('db', 'database'), node('queue', 'queue')], [edge('api', 'db', {}, 'e1'), edge('db', 'queue', {}, 'e2')]),
+      }),
+    ]
+    const ofConnection = ownerReadsOf(dossier, members)
+    expect(ofConnection('d1', 'e1')).toEqual([{ owner: 'Payments team' }, { owner: 'Platform team', from: 'the diagram' }])
+    expect(ofConnection('d1', 'e2')).toEqual([{ owner: 'Platform team', from: 'the diagram' }, {}])
+  })
+
+  it('keeps apart two places whose ids would run together were they joined with a space', () => {
+    // A diagram's id and a block's may hold a space. Joined with one, the two pairs below read alike: "pay ments api".
+    const running = dossierReading([
+      ['pay ments', [['api', 'Payments team']]],
+      ['pay', [['ments api', 'Ledger team']]],
+    ])
+    const apart = ownerReadsOf(running, [])
+    expect(apart('pay', 'ments api')).toEqual([{ owner: 'Ledger team' }])
+    expect(apart('pay ments', 'api')).toEqual([{ owner: 'Payments team' }])
+  })
+})
