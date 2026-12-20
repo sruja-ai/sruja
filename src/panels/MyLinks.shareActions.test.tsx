@@ -1,0 +1,208 @@
+import { firebaseAuth, firebaseAuthIs, type SignedIn } from '../io/firebaseAuth.ts'
+import { shareFetchIs, shareServiceIs, type MyShare, type Watching } from '../io/share.ts'
+import { useDiagrams } from '../state/diagrams.ts'
+import { jsxDEV } from 'react/jsx-dev-runtime'
+import type { ReactNode } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { label, panelTest, type Control } from '../testing/panelTest.ts'
+import { useUi } from '../state/ui.ts'
+import { MyLinks } from './MyLinks.tsx'
+
+vi.mock('react/jsx-dev-runtime', { spy: true })
+vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
+
+vi.mock('react', async (original) => ({
+  ...(await original<typeof import('react')>()),
+  ...(await import('../testing/panelTest.ts')).panelReactHooks(() => panel.slots(), { callback: true }),
+}))
+
+const panel = panelTest(() => renderToStaticMarkup(<MyLinks />))
+const { draw, click, button } = panel
+
+function rowButton(name: string, action: string) {
+  const row = vi.mocked(jsxDEV).mock.calls
+    .filter(([tag]) => tag === 'li')
+    .map(([, props]) => props as { children: ReactNode[] })
+    .find(({ children }) => label(children[0]) === name)
+  const button = row?.children.find((child) => label(child) === action)
+  if (!button || typeof button !== 'object' || !('props' in button)) throw new Error(`Missing ${action} for ${name}`)
+  return button.props as Control
+}
+
+const originalAuth = firebaseAuth()
+const account = { uid: 'owner', email: null, hd: 'example.com' }
+const date = '2027-04-01T00:00:00.000Z'
+const team: MyShare = { id: 'abcdefghijklmnop', title: 'Team orders', mode: 'team', expiresAt: date, updatedAt: date }
+const anyone: MyShare = { ...team, id: 'bbcdefghijklmnop', title: '', mode: 'link', expiresAt: '' }
+const watched: Watching = {
+  id: 'cbcdefghijklmnop', title: '', latestVersion: 3, lastSeenVersion: 2, publishedAt: date, summary: '',
+}
+let who: SignedIn | null
+let notify: (next: SignedIn | null) => void
+let shares: MyShare[]
+let watching: Watching[]
+let refusal: string | null
+const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+const token = vi.fn<() => Promise<string | null>>()
+const signIn = vi.fn<() => Promise<SignedIn | null>>()
+
+function changeAccount(next: SignedIn | null) {
+  who = next
+  notify(next)
+}
+
+const request = vi.fn<typeof fetch>(async (url, init) => {
+  const path = new URL(String(url)).pathname
+  if (path === '/me/shares') return Response.json({ shares })
+  if (path === '/me/watching') {
+    return refusal === path ? Response.json({ error: 'team' }, { status: 403 }) : Response.json({ watching })
+  }
+  if (init?.method === 'DELETE') {
+    if (refusal === path) return Response.json({ error: 'word' }, { status: 403 })
+    if (path === `/s/${watched.id}/watch`) watching = []
+    else shares = shares.filter((row) => `/s/${row.id}` !== path)
+    return new Response(null, { status: 204 })
+  }
+  throw new Error(`Unexpected request ${path}`)
+})
+
+beforeEach(() => {
+  panel.reset()
+  who = account
+  shares = [team, anyone]
+  watching = [watched]
+  refusal = null
+  request.mockClear()
+  token.mockReset().mockResolvedValue('token')
+  signIn.mockReset().mockImplementation(async () => {
+    changeAccount(account)
+    return account
+  })
+  firebaseAuthIs({
+    ...originalAuth, available: true, current: () => who, idToken: token, signInWithGoogle: signIn,
+    signOut: async () => changeAccount(null),
+    whenChanged: (heard) => {
+      notify = heard
+      return () => {}
+    },
+  })
+  shareServiceIs('https://share.example')
+  shareFetchIs(request)
+  useUi.setState({ linkSettings: null, library: true, sharing: true })
+})
+
+afterEach(() => {
+  panel.dispose()
+  vi.restoreAllMocks()
+  firebaseAuthIs(originalAuth)
+  shareServiceIs(null)
+  shareFetchIs(fetch)
+})
+
+it('signs in, opens settings for a titleless link, and clears the lists on sign-out', async () => {
+  who = null
+  expect(draw()).toContain('Sign in to see the links')
+  click('Sign in with Google')
+  await vi.waitFor(() => expect(draw()).toContain('Team orders'))
+  expect(draw()).toContain('Signed in as owner')
+  rowButton(anyone.id, 'Link settings').onClick()
+  expect(useUi.getState().linkSettings).toEqual({
+    id: anyone.id, mode: 'link', title: anyone.id, expiresAt: '',
+  })
+
+  click('Sign out')
+  await vi.waitFor(() => expect(draw()).toContain('Sign in to see the links'))
+  expect(draw()).not.toContain('Team orders')
+  expect(draw()).not.toContain(watched.id)
+})
+
+it.each([team, anyone, watched])('keeps link $id after a refusal and removes it on retry', async (row) => {
+  const name = row.title || row.id
+  const path = `/s/${row.id}${row === watched ? '/watch' : ''}`
+  refusal = path
+  draw()
+  await vi.waitFor(() => expect(draw()).toContain(name))
+  const stop = () => rowButton(name, 'Stop').onClick()
+
+  token.mockResolvedValue(null)
+  stop()
+  await settle()
+  expect(request.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false)
+  expect(draw()).toContain(name)
+
+  token.mockResolvedValue('token')
+  stop()
+  await vi.waitFor(() => expect(draw()).toContain('would not take this one away'))
+  expect(draw()).toContain(name)
+
+  refusal = null
+  stop()
+  await vi.waitFor(() => expect(draw()).not.toContain(name))
+  expect(draw()).not.toContain('would not take this one away')
+  expect(request.mock.calls.filter(([, init]) => init?.method === 'DELETE').map(([url]) => new URL(String(url)).pathname))
+    .toEqual([path, path])
+})
+
+it('shows a refused Workspace retry, re-enables the button, and recovers on the next try', async () => {
+  const unconfirmed = { ...account, hd: null, sessionFailed: true } as const
+  who = unconfirmed
+  let finish!: (next: SignedIn) => void
+  signIn.mockReturnValueOnce(new Promise((resolve) => { finish = resolve }))
+  draw()
+  await vi.waitFor(() => expect(draw()).toContain('Team orders'))
+
+  expect(click('Try again')).toContain('Trying…')
+  expect(button('Trying…').disabled).toBe(true)
+  finish(unconfirmed)
+  await vi.waitFor(() => expect(draw()).toContain('still could not be confirmed'))
+  expect(button('Try again').disabled).toBe(false)
+
+  click('Try again')
+  await vi.waitFor(() => {
+    const html = draw()
+    expect(html).toContain('Workspace example.com')
+    expect(html).not.toContain('could not be confirmed')
+    expect(html).toContain('Team orders')
+  })
+})
+
+it('discards a list response that arrives after the account signs out', async () => {
+  let respond!: (response: Response) => void
+  request.mockReturnValueOnce(new Promise((resolve) => { respond = resolve }))
+  draw()
+  await vi.waitFor(() => expect(request).toHaveBeenCalledOnce())
+  changeAccount(null)
+  expect(draw()).toContain('Sign in to see the links')
+  respond(Response.json({ shares: [team] }))
+  await settle()
+
+  shares = []
+  watching = []
+  request.mockReturnValueOnce(new Promise((resolve) => { respond = resolve }))
+  changeAccount(account)
+  expect(draw()).toContain('No links yet')
+  expect(draw()).not.toContain('Team orders')
+  expect(draw()).not.toContain(watched.id)
+  respond(Response.json({ shares }))
+  await settle()
+})
+
+it('keeps owned links usable when Watching is unavailable and opens a watched row after refresh', async () => {
+  refusal = '/me/watching'
+  draw()
+  await vi.waitFor(() => expect(draw()).toContain('This team link is for one Workspace'))
+  expect(draw()).toContain('Team orders')
+
+  refusal = null
+  changeAccount({ ...account })
+  draw()
+  await vi.waitFor(() => expect(draw()).toContain('A version you have not seen'))
+  expect(draw()).not.toContain('This team link is for one Workspace')
+
+  const open = vi.spyOn(useDiagrams.getState(), 'openShared').mockResolvedValue(undefined)
+  click(watched.id)
+  expect(useUi.getState().library).toBe(false)
+  expect(useUi.getState().sharing).toBe(false)
+  expect(open).toHaveBeenCalledWith({ id: watched.id, key: null }, expect.any(Function))
+})

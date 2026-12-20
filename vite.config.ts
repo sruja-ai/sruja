@@ -52,8 +52,8 @@ export default defineConfig({
       // is outside these patterns on purpose: it has its own run (npm run coverage:server).
       include: ['src/**/*.{ts,tsx}', 'cli/src/**/*.ts', 'scripts/**/*.{ts,mjs}'],
       exclude: ['**/*.{test,spec}.{ts,tsx,mjs}'],
-      // A summary on the terminal, one json file kept for the record and the lcov file Coveralls reads;
-      // no threshold holds anything back yet — the numbers are recorded first.
+      thresholds: { branches: 80 },
+      // A terminal summary, a JSON summary artifact and the lcov file Coveralls reads.
       reporter: ['text-summary', 'json-summary', 'lcov'],
     },
   },

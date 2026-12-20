@@ -68,10 +68,9 @@ jobs:
       # build the step above just made, so no second build; elkjs is lazy-loaded, so it sits under
       # a warn-only budget and is only reported.
       - run: npm run budget
-      # Coverage evidence (issue #322, OpenSSF): the share of the production code the tests touch, in the
-      # page's scope and the share service's, with the two json summaries kept as the artifact. No
-      # threshold holds it yet — the numbers are recorded first. The service's emulator-gated suites
-      # skip themselves here (this job runs no emulator), so those branches count as untouched.
+      # Each scope must reach 80% aggregate branch coverage (issue #322, OpenSSF). The coverage
+      # artifact keeps both JSON summaries. The service's emulator-gated suites skip themselves
+      # here because this job runs no emulator, so those branches count as untouched.
       - name: Record test coverage of both scopes
         run: |
           npm run coverage
