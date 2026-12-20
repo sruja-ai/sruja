@@ -194,10 +194,10 @@ mark.map-tree__hit {
   outline-offset: -1px;
 }
 
+/* Keep font metrics stable on selection. Rewrapping a row above the viewport shifts the map. */
 .map-tree__row.is-current > .map-tree__line {
   background: var(--accent-soft);
   border-color: var(--line);
-  font-weight: var(--weight-semibold);
 }
 
 .map-tree__twisty {

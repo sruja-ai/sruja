@@ -491,20 +491,22 @@ if (PERF) {
     // The map keeps its place: scrolled down, a diagram opened from a row in view — the Ledger's, near the middle of
     // the column — and neither the scroll nor the order of the rows moved.
     const panel = mapped.locator('.palette')
-    await panel.evaluate((aside) => {
-      aside.scrollTop = 300
+    // Names and review details wrap differently across platforms. Scroll to the rendered row.
+    const ledger = mapped.locator(`[role="treeitem"][data-id="${LEDGER_CHILD_ID}"] > .map-tree__line`)
+    await ledger.evaluate(async line => {
+      await document.fonts.ready
+      line.scrollIntoView({ block: 'center' })
     })
     const scrolled = await panel.evaluate((aside) => aside.scrollTop)
-    assert.equal(scrolled, 300, `the map did not take the scroll the walk gave it: it stands at ${scrolled}`)
+    assert(scrolled > 0, 'the map must be scrolled before opening the Ledger')
     const order = await rows.evaluateAll((all) => all.map((row) => row.dataset.id))
-    const inView = await mapped.evaluate(([id]) => {
-      const aside = document.querySelector('.palette')
-      const box = aside?.querySelector(`li[data-id="${id}"]`)?.getBoundingClientRect()
-      const held = aside?.getBoundingClientRect()
-      return box != null && held != null && box.top >= held.top && box.bottom <= held.bottom
-    }, [LEDGER_CHILD_ID])
-    assert.equal(inView, true, 'the row of the Ledger’s diagram is not in view at the scroll the walk took')
-    await mapped.locator(`[role="treeitem"][data-id="${LEDGER_CHILD_ID}"] > .map-tree__line`).click()
+    const inView = await ledger.evaluate(line => {
+      const box = line.getBoundingClientRect()
+      const held = line.closest('.palette')?.getBoundingClientRect()
+      return held && box.top >= held.top && box.bottom <= held.bottom
+    })
+    assert.equal(inView, true, 'the Ledger row must be fully visible before opening it')
+    await ledger.click()
     await mapped.locator('.topbar__diagram-name').filter({ hasText: LEDGER_CHILD_NAME }).waitFor()
     const kept = await panel.evaluate((aside) => aside.scrollTop)
     assert(Math.abs(kept - scrolled) <= 1, `opening a diagram moved the map: the scroll stood at ${scrolled} and stands at ${kept}`)
