@@ -37,6 +37,12 @@ To run one test file while working:
 npx vitest run src/packs/core/rules/noTimeout.test.ts
 ```
 
+The regular suite generates diagrams of 1 to 32 blocks and checks that renaming, moving, saving and deleting blocks preserve the right IDs, connections and Unicode names. Each case prints its seed in the test name. To replay a failure, substitute the reported seed for 17 below.
+
+```sh
+npx vitest run src/model/editRoundTrip.test.ts -t 'seed 17$'
+```
+
 Then look at the result in the browser, at a laptop window and at a projector size. The tests cover the model and the rules well and the canvas far less, so a change to what is drawn is not checked until someone has seen it. The browser walks in `scripts/smoke-*.mjs` are for that. They need Playwright's browsers (`npx playwright install`) and are run one at a time, for example `npm run smoke:webkit`; `npm run check` does not run them.
 
 A few things every change is held to:
