@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useNarrowWindow } from '../state/layout.ts'
 import { useUi } from '../state/ui.ts'
 import { focusReview } from './reviewFocus.ts'
@@ -31,4 +32,21 @@ export function SkipNavigation() {
 
 export function BackToReview() {
   return <button type="button" className="link-button" onClick={goToReview}>Back to review</button>
+}
+
+/** WebKit skips scroll containers in the tab order unless explicitly focusable. */
+export function ReviewBlockName({ name }: { name: string }) {
+  const ref = useRef<HTMLElement>(null)
+  const [overflow, setOverflow] = useState(false)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const measure = () => setOverflow(el.scrollHeight > el.clientHeight)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [name])
+
+  return <strong ref={ref} className="review-block-name" tabIndex={overflow ? 0 : undefined}>{name}</strong>
 }
