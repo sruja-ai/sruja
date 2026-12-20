@@ -1,5 +1,6 @@
-# Runs the linter, the type-check, the tests and the build on every push and pull request, and holds the entry chunk to its
-# byte budget. After a push to main, what was built is published as the site.
+# Runs the linter, the type-check, the tests and the build on every push and pull request, and
+# once a day on main, and holds the entry chunk to its byte budget. After a push to main, what was
+# built is published as the site.
 name: Check
 
 on:
@@ -12,9 +13,11 @@ on:
 permissions:
   contents: read
 
-# A newer push to the same branch or pull request takes the place of a run still going.
+# A newer run for the same event and ref takes the place of one still going. The event name in the
+# group keeps the daily scheduled check of main apart from a push to it, so neither cancels the
+# other.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
