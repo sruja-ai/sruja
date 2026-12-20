@@ -3,6 +3,7 @@
 | Document | What it is |
 | --- | --- |
 | [spec/](spec/README.md) | Product specification: overview, canvas UX, flows, rule packs, palettes, animation, linked diagrams, evaluation |
+| [concepts.md](concepts.md) | The words the app, the CLI and these docs use, one line each |
 | [diagram-file.md](diagram-file.md) | The shape of a diagram file, key by key |
 | [cli.md](cli.md) | The headless review: `check`, `questions`, `diff` and the MCP server, their exit codes and what they may read |
 | [packs.md](packs.md) | How to write a pack, and the guidance-only note |
@@ -10,17 +11,23 @@
 | [decisions.md](decisions.md) | Every choice made where the specification was silent, by area |
 | [build-status.md](build-status.md) | Which of the specification's stories are done, and what is not built |
 | [Diagramming UX review](diagramming-ux-review.md) | Coding agent handoff with prioritized fixes, reproduction steps and acceptance checks |
+| [accessibility-audit.md](accessibility-audit.md) | The interactive components checked against WCAG 2.2 AA, with what is fixed and what follows |
+| [sharing-deploy.md](sharing-deploy.md) | The owner-only steps that put the share service out on Google Cloud |
 | [evaluation/](evaluation/SUMMARY.md) | What came of drawing real systems with the app: a report for each, and a summary across them. [Outside testing](evaluation/outside-testing.md) is the task, the form and the notes for trying it on engineers who did not build it |
 | [../server/README.md](../server/README.md) | The share service: what it refuses, how it is run from here, and how it is put out |
 | [security/share-links.md](security/share-links.md) | A review of the security of share links: what holds, five faults found and fixed, and six decisions for the owner |
 | [security/mcp.md](security/mcp.md) | The trust boundary of the MCP server: what it may read, what it returns, and what it cannot protect against |
 | [images/](images/) | Pictures used by the README and the docs |
+| [../CONTRIBUTING.md](../CONTRIBUTING.md) | Setup, what a change must satisfy, the code map, and how to add a pack |
+| [../CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md) | How people taking part are expected to treat each other |
+| [../SECURITY.md](../SECURITY.md) | How to report a vulnerability privately |
 
 ## Reading order
 
 1. Product intent: `spec/README.md`
 2. What it is and how to use it: the [README](../README.md)
-3. Why it is as it is: `decisions.md`
-4. Where the build stands: `build-status.md`
-5. Before changing how it looks: `design-system.md`
-6. What the app can and cannot say yet, found by drawing with it: `evaluation/SUMMARY.md`
+3. The words: `concepts.md`
+4. Why it is as it is: `decisions.md`
+5. Where the build stands: `build-status.md`
+6. Before changing how it looks: `design-system.md`
+7. What the app can and cannot say yet, found by drawing with it: `evaluation/SUMMARY.md`

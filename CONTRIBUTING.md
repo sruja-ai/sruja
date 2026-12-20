@@ -11,9 +11,19 @@ npm install
 npm run dev        # http://localhost:5173
 ```
 
-You need Node 24 or newer. There is no sign-in, and the app runs in the browser. The one part that runs on a server is the share service in `server/`, which is put out separately and keeps sealed bytes and nothing else. Its tests run in that folder; to run the service itself from here, see [its README](server/README.md).
+You need Node 24 or newer. You can run the editor in your browser without signing in. The one part that runs on a server is the share service in `server/`, which is put out separately and keeps sealed copies for anonymous links and readable versions for team links. Its tests run in that folder; to run the service itself from here, see [its README](server/README.md).
+
+## Where to start
+
+- Open the app and choose **Try a review** on the empty canvas. [docs/concepts.md](docs/concepts.md) has the words the app, the CLI and these docs use.
+- Read [the code map](README.md#how-the-code-is-arranged), then [what is built and what is not](docs/build-status.md).
+- Browse [the open issues](https://github.com/sruja-ai/sruja/issues). Work ready for someone new is labelled `good first issue`; if none is open, a small documentation or test gap is a good start, and it is worth saying on an issue what you plan before a large change.
+- Ask a question by opening an issue.
+- Everyone taking part is held to the [Code of Conduct](CODE_OF_CONDUCT.md). Report a security problem privately as [the security policy](SECURITY.md) says, never in a public issue.
 
 ## Before a change is called done
+
+For major new functionality, add automated tests of the new behavior to the test suite. Cover relevant normal and edge cases, and run the whole check below before submitting.
 
 Run the whole check. It is what CI runs on every push and pull request:
 
@@ -21,7 +31,13 @@ Run the whole check. It is what CI runs on every push and pull request:
 npm run check      # lint, type-check, tests, the share service type-check, and build
 ```
 
-Then look at the result in the browser, at a laptop window and at a projector size. The tests cover the model and the rules well and the canvas far less, so a change to what is drawn is not checked until someone has seen it.
+To run one test file while working:
+
+```sh
+npx vitest run src/packs/core/rules/noTimeout.test.ts
+```
+
+Then look at the result in the browser, at a laptop window and at a projector size. The tests cover the model and the rules well and the canvas far less, so a change to what is drawn is not checked until someone has seen it. The browser walks in `scripts/smoke-*.mjs` are for that. They need Playwright's browsers (`npx playwright install`) and are run one at a time, for example `npm run smoke:webkit`; `npm run check` does not run them.
 
 A few things every change is held to:
 
@@ -50,7 +66,7 @@ Blocks, properties and rules all come from packs. A new pack is a new folder und
 
 ## Pull requests
 
-Keep each pull request to one change, and give it a title that says what that change does. Say what you saw in the browser. If a change alters what a diagram file can hold, update [docs/diagram-file.md](docs/diagram-file.md); if it alters the core pack, run `npm run schema` so the schema is written again.
+Keep each pull request to one change, and give it a conventional-commit title that says what that change does (`fix(map): keep the tree open at narrow widths`, `docs(cli): say what exit 1 means`). Say what you saw in the browser. If a change alters what a diagram file can hold, update [docs/diagram-file.md](docs/diagram-file.md); if it alters the core pack, run `npm run schema` so the schema is written again.
 
 ## The site
 

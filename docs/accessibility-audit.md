@@ -228,7 +228,9 @@ tooling and remains to be done; nothing else is recorded from the emulation.
 - Related, smaller: the present bar's "The end" tick is 12px wide and 24px tall — inside the AA
   rule only through the spacing exception, and below the 44px aim; the other ticks are 24px.
 
-## Verified fixes (re-checked at main before writing "fixed")
+## Verified fixes
+
+Each was re-checked at main before it was written as fixed.
 
 - **The topbar line-row hidden on narrow view-only (#168) — fixed.** The rule still hides the row
   under 600px in view-only (`app-overlays.css`, `.topbar--viewing .topbar__line-row`), and the
