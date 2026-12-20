@@ -576,13 +576,23 @@ describe('a signed-in owner', () => {
     expect(store.get(ID)?.customMetadata.owner).toBe('user-1')
   })
 
-  it('counts a signed-in put by user id and by address', async () => {
+  it('still enforces the address limit after a signed-in upload passes the user limit', async () => {
     const keys: string[] = []
-    const settings = { ...signed(), UPLOADS: { limit: async ({ key }: { key: string }) => { keys.push(key); return { success: true } } } }
+    const settings = from('203.0.113.7', {
+      ...signed(),
+      TURNSTILE_SITE_KEY: '0x4AAA',
+      TURNSTILE_SECRET_KEY: '0x4BBB',
+      UPLOADS: { limit: async ({ key }) => {
+        keys.push(key)
+        return { success: key !== '203.0.113.7' }
+      } },
+    })
 
-    await put({ headers: { Authorization: 'Bearer firebase' } }, settings)
+    const response = await put({ headers: { Authorization: 'Bearer firebase' } }, settings)
 
-    expect(keys).toEqual(['uid:user-1', ''])
+    expect(keys).toEqual(['uid:user-1', '203.0.113.7'])
+    expect(response.status).toBe(429)
+    expect(store.size).toBe(0)
   })
 
   it('can replace and stop a share they own without the word', async () => {
