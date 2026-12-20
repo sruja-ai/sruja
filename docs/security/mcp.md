@@ -20,10 +20,10 @@ apply operation, by design.
 - One JSON-RPC message may be at most 8 MiB (`MAX_MESSAGE_BYTES`). This bounds what is parsed.
   The transport has already read a line into memory when it is checked, so it does not bound what
   the transport holds; a stream-level cap is left to the host.
-- One answer may be at most 16 MiB (`MAX_RESPONSE_BYTES`). An answer over it is replaced by a
-  refusal that says its size. The size is measured once the answer is built, so this bounds what
-  is sent, not what is held while building it. Measured answers run about twice the file, so the
-  cap sits above a file at the 5 MiB cap, and it exists so no answer is unbounded.
+- Each serialized tool result has a 16 MiB limit (`MAX_RESPONSE_BYTES`) covering the structured
+  data and the legacy text together, before the JSON-RPC envelope. Large answers that fit in
+  the earlier text-only format can now exceed this limit. The server replaces oversized results
+  with a size refusal. The check runs after construction, so callers should also limit memory.
 - A file must be UTF-8 text that is JSON, and must hold exactly one diagram. A save holding
   several is refused rather than reviewed by its first.
 - The shape is bounded (`cli/src/limits.ts`): 64 levels of nesting, 10,000 blocks, 20,000
@@ -64,9 +64,10 @@ The operator grants directories with `--allow`. Nothing else is reachable.
 
 ## What an agent sees
 
-Every answer is one JSON object. A success is the review: file path, revision, pack ids and
+Each tool returns structured JSON and a text copy. A successful review includes the file path, revision, pack ids and
 versions, and questions with their rule, severity, kind, outcome, words and target ids. A
-refusal is `{ trust, error }` with `isError: true`; the error may quote a pack id, a block id or a
+refusal sets `isError: true` and returns `{ trust, error }` in text, adding a [code](../cli.md#connect-an-independent-client)
+in structured data. The error may quote a pack id, a block id or a
 schema message from the file, but always inside that labelled field, never as plain text.
 
 Native diagram content (names, notes, labels, ids), imported content (from a deployment file, an

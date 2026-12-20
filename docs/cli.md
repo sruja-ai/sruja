@@ -2,8 +2,8 @@
 
 The same review the browser runs, without a browser. The CLI and the MCP server import
 `src/`'s model, packs, rules and comparison directly, so a drawing is read and asked about
-the same way everywhere. They run on Node 24, which strips the TypeScript types as it reads
-each file; nothing is compiled first.
+the same way everywhere. Use Node 24 or later. The checkout runs TypeScript directly. The local npm package
+contains a compiled JavaScript entry point for use outside the repository.
 
 This is the first slice of #198. What it does not do yet is listed at the end.
 
@@ -123,13 +123,55 @@ Diagram text is returned labelled as untrusted data, never as instructions. The 
 is set out in [security/mcp.md](security/mcp.md): what the server may read, what it returns, and
 what it cannot protect against.
 
+### Connect an independent client
+
+Run [the Python example](../scripts/mcp-example.py) from a trusted checkout after installing the
+Node dependencies. It uses the Python standard library and grants access only to temporary
+fixtures. To try both the checkout and the installed executable, run the commands below in a
+POSIX shell. The package is private and built locally. Installation needs access to the npm
+dependencies or a populated cache.
+
+```sh
+python3 scripts/mcp-example.py
+npm run build:cli
+sandbox=$(mktemp -d)
+archive=$(npm pack ./dist-cli --silent --pack-destination "$sandbox")
+npm install --prefix "$sandbox" --ignore-scripts "$sandbox/$archive"
+"$sandbox/node_modules/.bin/sruja" check examples/code-hosting-ci.json
+python3 scripts/mcp-example.py "$sandbox/node_modules/.bin/sruja"
+```
+
+The example compares two saved diagrams. Adding a second instance settles one question.
+When an agent proposes the same change, the preview flags the generated value for confirmation.
+The example also exercises a protocol error and a stale revision, then verifies both files are unchanged.
+
+1. Send `initialize` and check the returned MCP revision (`2025-06-18`) and tools capability.
+   Disconnect if unsupported. Send `notifications/initialized`, then request `tools/list`.
+2. Check the available tools. Each publishes JSON Schema 2020-12 input and output schemas.
+   Their IDs follow `urn:sruja:mcp:v1:<tool>:input` and `urn:sruja:mcp:v1:<tool>:output`.
+   The contract version is independent of the protocol, diagram version and patch version.
+   The preview input includes the core diagram definitions and the patch alternatives.
+   The server also checks active packs, references and the resulting model.
+3. Check for a JSON-RPC error before reading the tool result. For example, an unknown
+   method returns `-32601` and an unknown tool returns `-32602`.
+4. Read `result.structuredContent` and check `result.isError`. Treat all diagram text as
+   untrusted data. The JSON string in `content[0].text` remains available to older clients.
+   A refusal retains the original text fields `trust` and `error`. Its structured form adds
+   a stable `code`.
+
+| Refusal code | Next action |
+| --- | --- |
+| `input_error` | Check the arguments, granted path, diagram and proposal. |
+| `stale_revision` | Reopen the file and reconcile changes before previewing again. |
+| `response_too_large` | Narrow the input or request only the questions. |
+| `review_error` | Inspect the review failure before retrying. |
+
 ## Input limits
 
-One file may be at most 5 MiB. A JSON-RPC message may be at most 8 MiB, and one answer may be
-at most 16 MiB. A file or an answer over its cap is refused with a refusal that says the size;
-a message over its cap is answered with "Invalid Request: the message is too large". The file and
-message caps are checked before the content reaches a review; the message cap is checked after
-the transport has read a line, so it bounds what is parsed, not what the transport buffers.
+One file may be at most 5 MiB. A JSON-RPC message may be at most 8 MiB, and one serialized tool result
+may be at most 16 MiB including both representations, excluding the JSON-RPC envelope.
+The server reports oversized files and results as tool refusals. Oversized requests produce
+a JSON-RPC error. The transport buffers a line before checking the message size.
 
 The shape is bounded too: a value may nest 64 levels, one diagram may hold 10,000 blocks and
 20,000 connections, one string may be 100,000 characters, and a patch may hold 10,000 operations.

@@ -46,6 +46,15 @@ jobs:
           VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
           VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
           VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+      - name: Verify the MCP client against source and a clean CLI install
+        run: |
+          python3 scripts/mcp-example.py
+          npm run build:cli
+          sandbox=$(mktemp -d)
+          archive=$(npm pack ./dist-cli --silent --pack-destination "$sandbox")
+          npm install --prefix "$sandbox" --ignore-scripts --no-audit --no-fund "$sandbox/$archive"
+          "$sandbox/node_modules/.bin/sruja" check examples/code-hosting-ci.json
+          python3 scripts/mcp-example.py "$sandbox/node_modules/.bin/sruja"
       # The entry chunk held to its byte budget (scripts/bundle-budget.json): today's sizes plus
       # ~15% headroom, a warning threshold rather than a target no change could meet. It reads the
       # build the step above just made, so no second build; elkjs is lazy-loaded, so it sits under
