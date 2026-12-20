@@ -447,9 +447,47 @@ select.text-input {
 }
 
 /* The drawing checked against policies (spec 04): the policies to choose from, then what each covers. */
-.policy {
+.dialog__body:has(> .policy) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  gap: 0;
+}
+
+.dialog__body > .policy {
   display: grid;
+  flex-shrink: 1;
+  overflow: auto;
+  padding: var(--space-4);
   gap: var(--space-12);
+}
+
+.policy__view-results {
+  justify-self: start;
+}
+
+.policy__confirmation {
+  min-height: var(--space-44);
+  flex-shrink: 0;
+  margin: 0;
+  padding: var(--space-8);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--raised);
+  color: var(--ink-900);
+  font-size: var(--text-m);
+}
+
+.policy__confirmation:empty {
+  border-color: transparent;
+  background: transparent;
+}
+
+@media (width < 600px), (pointer: coarse) {
+  .policy__aside-row button {
+    min-height: var(--space-44);
+    min-width: var(--space-44);
+  }
 }
 
 .policy__list {
@@ -494,6 +532,7 @@ select.text-input {
   margin: var(--space-2) 0 0;
   font-size: var(--text-s);
   color: var(--ink-500);
+  overflow-wrap: anywhere;
 }
 
 .policy__import {

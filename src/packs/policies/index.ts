@@ -29,7 +29,7 @@ export function standardPolicies(): { offered: StandardPolicy[]; unreadable: Unr
       continue
     }
     const read = parsePolicy(data)
-    if (read.ok) offered.push({ policy: read.policy, source: `Bundled with the app · accepted by pull request · v${read.policy.version}` })
+    if (read.ok) offered.push({ policy: read.policy, source: 'Bundled with the app · accepted by pull request' })
     else unreadable.push({ file: name, problems: read.errors.join('; ') })
   }
   return { offered, unreadable }

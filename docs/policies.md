@@ -1,14 +1,10 @@
 # Policies
 
-A policy is a rule pack that is only data: a JSON file of design questions, checked against a
-drawing with the same rule engine every pack uses. Anyone can write and share one. Nothing in a
-policy runs as code — the file is read as text, and its checks are read as data — and what a policy
-says about a drawing is advice: what it covers and what it does not, never a grade, and never a
-word about a design being compliant, passing or failing. That wording is held to by a test
-(`src/wording.test.ts`), and it holds the policy files too.
+A policy is a JSON file of design checks. The app reads it as data and uses the same rule engine
+as other packs. Policy results offer design advice.
 
-Policies are checked under **More → Check against a policy**. Nothing of what is said there is kept
-in the drawing: leaving a policy out takes its findings with it, and the diagram is never touched.
+Open **More → Check against a policy** to choose a policy. Results and set-aside reasons stay in
+the current session.
 
 ## The format
 
@@ -38,9 +34,9 @@ refused with a word about it, so a newer policy never half-loads.
 ```
 
 - `id`, `name`, `version`, `maintainer` and `description` say what the policy is and who stands
-  behind it. The sheet shows all five, with how many checks it holds.
-- Each check has an `id` (begin it with the policy's own id, so it can never name two different
-  checks), a `severity` — `high`, `warn` or `info` — and `appliesTo`: block types, `edge`, `node`
+  behind it. Active results show the policy name, version, and source.
+- Each check has an `id` unique within that policy, a `severity` — `high`, `warn` or `info` —
+  and `appliesTo`: block types, `edge`, `node`
   or a tag written `#stores-data`.
 - `when` is optional, and is a condition written as data: `prop` with a comparison such as `eq`,
   `ne`, `isEmpty`, `isSet`, `gt`, `in`, or several combined with `all`, `any` and `not`. A check
@@ -61,10 +57,26 @@ refused with a word about it, so a newer policy never half-loads.
   policy read from an address is not checked by anyone here, so the sheet says to treat it as
   advice, not law.
 
-## What is said about a drawing
+Importing the same policy content again, from either a file or an address, keeps one entry with
+its original source and set-aside reasons. Formatting and object key order do not affect this
+comparison. A changed document or version with an ID already imported is refused. To review both
+definitions, use a new ID. To replace an imported policy, reload the page and import the replacement.
+Reloading clears the session's imports and set-aside reasons. Built-in policy IDs are reserved.
+Choose the built-in policy in the sheet or give your copy a new ID before importing it.
 
-For each chosen policy, the sheet says how many of its checks the drawing addresses as it stands,
-and lists each check with something to answer: the question, why it matters, the suggested fix, and
-what the check is about, in the names of the drawing. A check that does not apply here can be put
-to one side, with a written reason, and brought back. Coverage is counted as advice about a
-drawing, in the words of the sheet: never a score out of a total, a badge, or a verdict.
+## Policy results
+
+The sheet counts checks by result.
+
+- **Questions raised** shows the question, affected blocks or connections, why it matters, and
+  any suggested action. A question flags missing information if a property it checks is missing
+  on any listed block or connection.
+- **No question raised** means the check raised no question and the properties it checks were provided.
+- **Missing information** means the check raised no question and a checked property is missing.
+- **No matching blocks or connections** means the drawing has no target for that check.
+- **Disabled checks** are optional checks that are turned off for this drawing and were skipped.
+- **Set aside** groups checks you set aside with a reason. The reason applies only to that check
+  in that policy. Use **Restore** to return a check to the results.
+
+Missing information is based on properties checked directly on each block or connection. An
+absent property, null, or empty text counts as missing. Defaults can affect whether a question is raised.

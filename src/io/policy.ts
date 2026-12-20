@@ -2,12 +2,12 @@ import { isRecord, isText } from '../model/guards.ts'
 import { checkCondition } from '../packs/validate.ts'
 import type { PackManifest } from '../packs/types.ts'
 import type { Condition } from '../rules/conditions.ts'
+import { missingProperties } from '../rules/conditions.ts'
 import type { ConditionRule, Severity } from '../rules/types.ts'
 import type { Finding, Target } from '../rules/types.ts'
-import { runRules } from '../rules/engine.ts'
+import { ruleScope, runRules } from '../rules/engine.ts'
 import { namesOfTargets } from './targetName.ts'
 import type { Model } from '../model/types.ts'
-import type { PackManifest as Packs } from '../packs/types.ts'
 
 /*
  * A policy is a rule pack that is only data (spec 04). Anyone can write and share one; this app
@@ -42,33 +42,40 @@ export function parsePolicy(input: unknown): PolicyCheck {
   if (isText(input.id) && input.id === '') errors.push('id: must not be empty')
 
   const rules: ConditionRule[] = []
-  let allRead = true
   if (!Array.isArray(input.rules)) {
     errors.push('rules: must be a list of checks')
-    allRead = false
   } else if (input.rules.length === 0) {
     errors.push('rules: must hold at least one check')
-    allRead = false
-  } else input.rules.forEach((rule, index) => readRule(rule, `rules[${index}]`, errors, rules, () => (allRead = false)))
+  } else {
+    const ids = new Set<string>()
+    input.rules.forEach((rule, index) => {
+      const where = `rules[${index}]`
+      if (isRecord(rule) && isText(rule.id)) {
+        if (ids.has(rule.id)) errors.push(`${where}.id: "${rule.id}" is already used by another check in this policy`)
+        ids.add(rule.id)
+      }
+      readRule(rule, where, errors, rules)
+    })
+  }
 
-  return errors.length === 0 && allRead
+  return errors.length === 0
     ? { ok: true, policy: { schemaVersion: 1, id: input.id as string, name: input.name as string, version: input.version as string, maintainer: input.maintainer as string, description: input.description as string, rules } }
     : { ok: false, errors }
 }
 
 /** Reads one check. A check that carries code is refused: a policy is only data. */
-function readRule(value: unknown, where: string, errors: string[], rules: ConditionRule[], miss: () => void): void {
+function readRule(value: unknown, where: string, errors: string[], rules: ConditionRule[]): void {
   if (!isRecord(value)) {
     errors.push(`${where}: must be an object`)
-    miss()
     return
   }
-  if (value.evaluate !== undefined) {
+  if ('evaluate' in value) {
     errors.push(`${where}.evaluate: a policy may not hold code`)
-    miss()
     return
   }
+  const before = errors.length
   text(value.id, `${where}.id`, errors)
+  if (isText(value.id) && value.id.trim() === '') errors.push(`${where}.id: must not be empty`)
   if (!SEVERITIES.includes(value.severity as Severity)) errors.push(`${where}.severity: must be one of "high", "warn", "info"`)
   text(value.question, `${where}.question`, errors)
   text(value.why, `${where}.why`, errors)
@@ -79,11 +86,7 @@ function readRule(value: unknown, where: string, errors: string[], rules: Condit
   }
   if (value.when !== undefined) checkCondition(value.when, `${where}.when`, errors)
 
-  if (errors.some((error) => error.startsWith(where))) {
-    miss()
-    return
-  }
-  rules.push(value as unknown as ConditionRule)
+  if (errors.length === before) rules.push(value as unknown as ConditionRule)
 }
 
 /**
@@ -105,32 +108,71 @@ export function asPack(policy: Policy, runId = policy.id): PackManifest {
   }
 }
 
-/** What a policy asks of a drawing: the checks with something to answer, and how many checks it holds. */
-export type Coverage = {
-  /** How many checks the policy holds. */
-  of: number
-  /** The checks that raise a question here, each with its findings. */
-  raised: { ruleId: string; question: string; why: string; suggestion?: string; findings: readonly Finding[] }[]
+type CheckDescription = Pick<ConditionRule, 'question' | 'why' | 'suggestion'> & { ruleId: string }
+type CheckEvidence = { missingInformation: boolean; missingDetails?: string }
+
+export type RaisedCheck = CheckDescription & CheckEvidence & {
+  status: 'raised'
+  findings: readonly Finding[]
 }
 
-/** Checks the drawing against one policy. Nothing of it is kept in the diagram. */
-export function coverageOf(model: Model, packs: readonly Packs[], policy: Policy): Coverage {
-  // The policy runs under a name no active pack answers to, so that its findings are only ever its own.
-  const runId = packs.some((pack) => pack.id === policy.id) ? `${policy.id} (policy)` : policy.id
-  const findings = runRules(model, [...packs, asPack(policy, runId)]).filter((finding) => finding.packId === runId)
+export type CheckResult =
+  | (CheckDescription & { status: 'disabled' })
+  | (CheckDescription & { status: 'noTargets'; appliesTo: readonly string[] })
+  | RaisedCheck
+  | (CheckDescription & CheckEvidence & { status: 'notRaised' })
+
+export function coverageOf(model: Model, packs: readonly PackManifest[], policy: Policy): { of: number; checks: CheckResult[] } {
+  let runId = policy.id
+  while (packs.some((pack) => pack.id === runId)) runId += ' (policy)'
+  const active = [...packs, asPack(policy, runId)]
+  const scope = ruleScope(model, active)
   const byRule = new Map<string, Finding[]>()
-  for (const finding of findings) {
-    const held = byRule.get(finding.ruleId) ?? []
-    held.push(finding)
-    byRule.set(finding.ruleId, held)
+  // Review dismissals use rule IDs without a policy ID. The policy sheet has its own set-aside reasons.
+  for (const finding of runRules(model, active, { includeDismissed: true })) {
+    if (finding.packId !== runId) continue
+    const findings = byRule.get(finding.ruleId)
+    if (findings) findings.push(finding)
+    else byRule.set(finding.ruleId, [finding])
   }
-  const raised = policy.rules.flatMap((rule) => {
-    const held = byRule.get(rule.id) ?? []
-    return held.length === 0
-      ? []
-      : [{ ruleId: rule.id, question: rule.question, why: rule.why, ...(rule.suggestion === undefined ? {} : { suggestion: rule.suggestion }), findings: held }]
+
+  const checks = policy.rules.map((rule): CheckResult => {
+    const description: CheckDescription = { ruleId: rule.id, question: rule.question, why: rule.why, suggestion: rule.suggestion }
+    if (!scope.isEnabled(rule)) return { ...description, status: 'disabled' }
+    const targets = scope.targetsFor(rule)
+    if (targets.length === 0) return { ...description, status: 'noTargets', appliesTo: rule.appliesTo }
+
+    const findings = byRule.get(rule.id)
+    const targetIds = findings && new Set(findings.map((finding) => finding.targetId))
+    const checked = targetIds ? targets.filter((target) => targetIds.has(target.id)) : targets
+    const evidence = missingEvidence(model, rule.when, checked, scope.context)
+    return findings
+      ? { ...description, ...evidence, status: 'raised', findings }
+      : { ...description, ...evidence, status: 'notRaised' }
   })
-  return { of: policy.rules.length, raised }
+  return { of: policy.rules.length, checks }
+}
+
+const MISSING_INPUT_LIMIT = 3
+
+function missingEvidence(model: Model, condition: Condition | undefined, targets: readonly Target[], context: Parameters<typeof missingProperties>[2]): CheckEvidence {
+  if (condition === undefined) return { missingInformation: false }
+  const seen = new Set<string>()
+  const entries: string[] = []
+  for (const { target, property } of missingProperties(condition, targets, context)) {
+    const key = JSON.stringify([target.id, property])
+    if (seen.has(key)) continue
+    if (entries.length === MISSING_INPUT_LIMIT) {
+      return { missingInformation: true, missingDetails: `Missing information for ${entries.join(', ')} and more.` }
+    }
+    seen.add(key)
+    const [name] = namesOfTargets(model, [{ targetId: target.id }])
+    const label = 'from' in target && target.label ? `${target.label} (${name})` : name
+    entries.push(`${label} (${property})`)
+  }
+  return entries.length > 0
+    ? { missingInformation: true, missingDetails: `Missing information for ${entries.join(', ')}.` }
+    : { missingInformation: false }
 }
 
 /** The names of what a check is about, in the words of the drawing. A name said twice is said once. */

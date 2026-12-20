@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ModelEdge, ModelNode } from '../model/types.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
@@ -8,21 +9,41 @@ import { edge, model, node } from '../testing/fixtures.ts'
 vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
 
 import { PolicySheet } from './PolicySheet.tsx'
+import { importPolicy, standard } from './policyImport.ts'
+import { policyAsideKey } from './policyStanding.ts'
+
+const policy = {
+  schemaVersion: 1,
+  id: 'team-storage',
+  name: 'Team storage',
+  version: '1.2.0',
+  maintainer: 'Data team',
+  description: 'Design questions about stores.',
+  rules: [{ id: 'owner', severity: 'warn', appliesTo: ['database'], question: 'Who owns this store?', why: 'Every store needs an owner.' }],
+}
+const file = (data: unknown, name = 'team.json') => new File([JSON.stringify(data)], name)
+const url = 'https://example.test/policy.json'
 
 /**
  * The sheet that checks a drawing against a policy (spec 04): the standard policies to choose
- * from, a policy imported from a file or an address, and what each covers — coverage, said as
- * advice, never as a grade.
+ * from, a policy imported from a file or an address, and where each of its checks stands on the
+ * drawing — said as advice, never as a grade or a score out of a total.
  */
 
 describe('the sheet that checks a drawing against a policy', () => {
   beforeEach(() => {
     useDiagram.setState(createInitialState(), true)
-    useDiagram.setState({
-      model: model([node('svc1', 'service', { instances: 1 }), node('db1', 'database', { replicas: 1 })], [edge('svc1', 'db1', { interaction: 'read-write' })]),
-    })
-    useUi.setState({ toasts: [] })
+    useUi.setState({ toasts: [], checking: true, checkedPolicies: [], importedPolicies: [], policyAside: {} })
   })
+  afterEach(() => vi.unstubAllGlobals())
+
+  /** The sheet for a drawing checked against Reliability basics: the drawing is opened as the app opens it, then the page is drawn once. */
+  const drawn = async (nodes: ModelNode[], edges: ModelEdge[] = []): Promise<string> => {
+    useUi.setState({ checkedPolicies: ['reliability-basics'] })
+    useDiagram.setState({ model: model(nodes, edges) })
+    await useDiagram.getState().open(useDiagram.getState().model)
+    return renderToStaticMarkup(<PolicySheet />)
+  }
 
   it('is not on show until it is asked for', () => {
     useUi.setState({ checking: false })
@@ -31,8 +52,6 @@ describe('the sheet that checks a drawing against a policy', () => {
   })
 
   it('lists the standard policies, with who stands behind each and how many checks it holds', () => {
-    useUi.setState({ checking: true })
-
     const said = renderToStaticMarkup(<PolicySheet />)
 
     expect(said).toContain('DPDP basics')
@@ -43,8 +62,6 @@ describe('the sheet that checks a drawing against a policy', () => {
   })
 
   it('offers a policy to import from a file, and one to fetch from an address', () => {
-    useUi.setState({ checking: true })
-
     const said = renderToStaticMarkup(<PolicySheet />)
 
     expect(said).toContain('Import a policy file')
@@ -52,31 +69,247 @@ describe('the sheet that checks a drawing against a policy', () => {
   })
 
   it('says a policy is advice, and that an imported one is nobody\u2019s word but its own', () => {
-    useUi.setState({ checking: true })
-
     const said = renderToStaticMarkup(<PolicySheet />)
 
     expect(said).toContain('not legal advice')
     expect(said).toContain('not checked by anyone here')
   })
 
-  it('says what the drawing does not reach of a policy it is checked against', async () => {
-    useUi.setState({ checking: true, checkedPolicies: ['reliability-basics'] })
-    await useDiagram.getState().open(useDiagram.getState().model)
+  it('summarizes policy results with advisory wording', async () => {
+    const said = await drawn([node('svc1', 'service', { instances: 1 }), node('db1', 'database', { replicas: 1 })], [edge('svc1', 'db1', { interaction: 'read-write' })])
 
-    const said = renderToStaticMarkup(<PolicySheet />)
-
-    expect(said).toContain('addresses')
-    expect(said).toContain('What happens when this one instance is down?')
-    expect(said).toContain('If this store is lost or corrupted, what is restored from?')
+    expect(said).toContain('offer advice')
+    expect(said).toContain('Questions raised (4) · No matching blocks or connections (2)')
+    expect(said).not.toMatch(/\d+ of (its )?\d+ checks/)
   })
 
-  it('offers to put a check to one side, with a reason', async () => {
-    useUi.setState({ checking: true, checkedPolicies: ['reliability-basics'] })
-    await useDiagram.getState().open(useDiagram.getState().model)
+  it('offers a results shortcut when a policy is active and renders the results after setup', async () => {
+    const unopened = renderToStaticMarkup(<PolicySheet />)
+    expect(unopened).toMatch(/<button[^>]*disabled[^>]*>View policy results<\/button>/)
+    expect(unopened).not.toContain('>Policy results</h3>')
+
+    const said = await drawn([])
+    expect(said).toMatch(/<button[^>]*class="button policy__view-results">View policy results<\/button>/)
+    expect(said).toMatch(/Import a policy file[\s\S]*<h3[^>]*tabindex="0">Policy results<\/h3>[\s\S]*>Reliability basics<\/h4>/)
+  })
+
+  it('lists checks without matching targets', async () => {
+    const said = await drawn([node('db1', 'database')])
+
+    expect(said).toContain('No matching blocks or connections (4)')
+    expect(said).toContain('No match for queue.')
+    expect(said.match(/No matching blocks or connections/g)).toHaveLength(1)
+    expect(said).toContain('Where does a message go that keeps failing?')
+  })
+
+  it('counts and explains disabled checks separately from checks without a match', async () => {
+    await useDiagram.getState().open(model([node('db1', 'database')]))
+    await importPolicy(file({
+      ...policy,
+      rules: [
+        { ...policy.rules[0], defaultOff: true },
+        { ...policy.rules[0], id: 'queue-owner', appliesTo: ['queue'], question: 'Who owns this queue?' },
+      ],
+    }))
 
     const said = renderToStaticMarkup(<PolicySheet />)
+    expect(said).toContain('No matching blocks or connections (1) · Disabled checks (1)')
+    expect(said).toContain('Who owns this store?</strong> This optional check is turned off for this drawing.')
+    expect(said).toContain('Who owns this queue?</strong> No match for queue.')
+  })
 
-    expect(said).toContain('Not for this drawing')
+  it('asks about the database alone with a queue drawn beside it, and about the queue alone', async () => {
+    const said = await drawn([node('db1', 'database'), node('q1', 'queue')])
+
+    expect(said).toContain('If this store is lost or corrupted, what is restored from?</strong> — db1')
+    expect(said).toContain('Where does a message go that keeps failing?</strong> — q1')
+  })
+
+  it('names the affected block and property on a raised question', async () => {
+    const missing = await drawn([{ ...node('q1', 'queue'), name: 'Orders queue' }, node('q2', 'queue', { deadLetter: false })])
+    expect(missing).toContain('Questions raised (1)')
+    expect(missing).toContain('Missing information for Orders queue (deadLetter).')
+
+    const explicit = await drawn([node('q1', 'queue', { deadLetter: false })])
+    expect(explicit).toContain('Questions raised (1)')
+    expect(explicit).not.toContain('Missing information for')
+
+    const noQuestion = await drawn([node('q1', 'queue', { deadLetter: true })])
+    expect(noQuestion).toContain('No question raised (1)')
+    expect(noQuestion).not.toContain('Where does a message go that keeps failing?')
+  })
+
+  it('names the affected connection and property when a check is silent', async () => {
+    const source = { ...node('api', 'service'), name: 'Orders API' }
+    const destination = { ...node('db', 'database'), name: 'Orders store' }
+    await useDiagram.getState().open(model([source, destination], [{ ...edge('api', 'db'), label: 'Writes' }]))
+    await importPolicy(file({
+      ...policy,
+      rules: [{ ...policy.rules[0], appliesTo: ['edge'], when: { prop: 'owner', eq: 'ops' } }],
+    }))
+
+    const said = renderToStaticMarkup(<PolicySheet />)
+    expect(said).toContain('Missing information (1)')
+    expect(said).toContain('Missing information for Writes (Orders API → Orders store) (owner).')
+  })
+
+  it('counts a check put to one side apart from where the drawing would put it', async () => {
+    useUi.setState({ policyAside: {
+      [policyAsideKey('reliability-basics', 'rel-no-backups')]: 'Backups are taken by the platform',
+      [policyAsideKey('reliability-basics', 'rel-no-dead-letter')]: 'No queue here',
+    } })
+
+    const said = await drawn([node('db1', 'database', { replicas: 2 })])
+
+    expect(said).toContain('No question raised (1) · No matching blocks or connections (3) · Set aside (2)')
+    expect(said).toContain('If this store is lost or corrupted')
+    expect(said).toContain('Backups are taken by the platform')
+  })
+
+  it('names set-aside and restore controls by question and scopes the notes to policy checks', async () => {
+    await importPolicy(file(policy))
+    const active = renderToStaticMarkup(<PolicySheet />)
+
+    expect(active).toContain('Set-aside notes apply only to policy checks.')
+    expect(active).toContain('aria-label="Reason for setting aside &quot;Who owns this store?&quot;"')
+    expect(active).toContain('aria-label="Set aside &quot;Who owns this store?&quot;"')
+    expect(active).toContain('<p class="policy__confirmation" role="status"></p>')
+
+    useUi.getState().setPolicyAside(policyAsideKey(policy.id, 'owner'), 'Operations owns it')
+    const setAside = renderToStaticMarkup(<PolicySheet />)
+    expect(setAside).toContain('aria-label="Restore &quot;Who owns this store?&quot;"')
+
+    const reasonId = active.match(/<input id="([^"]+)"[^>]*aria-label="Reason for setting aside &quot;Who owns this store\?/)?.[1]
+    expect(reasonId).toBeTruthy()
+    expect(setAside).toContain(`<button id="${reasonId}" type="button" class="link-button"`)
+  })
+
+  it('reuses identical file and URL imports and keeps the first source and set-aside reason', async () => {
+    const { version, ...rest } = policy
+    const fetchPolicy = vi.fn(async () => Response.json({ ...rest, version }))
+    vi.stubGlobal('fetch', fetchPolicy)
+
+    expect(await importPolicy(file(policy))).toMatchObject({ ok: true, said: expect.stringContaining('1 check read') })
+    useUi.getState().setPolicyAside(policyAsideKey(policy.id, 'owner'), 'Owned by operations')
+    for (const source of [file(policy), url, url]) {
+      expect(await importPolicy(source)).toMatchObject({ ok: true, said: expect.stringContaining('already imported') })
+    }
+
+    expect(fetchPolicy).toHaveBeenCalledWith(url)
+    expect(useUi.getState().checkedPolicies).toEqual([policy.id])
+    expect(useUi.getState().importedPolicies).toHaveLength(1)
+    const said = renderToStaticMarkup(<PolicySheet />)
+    expect(said).toContain('v1.2.0 · File: team.json')
+    expect(said).toContain('Owned by operations')
+  })
+
+  it.each([
+    ['fetch rejection', () => Promise.reject(new TypeError('Network error')), 'could not be fetched. Check the address and your connection, then try again.'],
+    ['HTTP 503', async () => new Response('<html>Unavailable</html>', { status: 503 }), 'returned HTTP 503. Try again later or use another address.'],
+    ['response read rejection', async () => {
+      const response = new Response()
+      vi.spyOn(response, 'text').mockRejectedValueOnce(new Error('Interrupted download'))
+      return response
+    }, '— The response could not be read. Try fetching it again.'],
+    ['malformed JSON', async () => new Response('{'), 'contains malformed JSON. Check that the address serves valid JSON, then try again.'],
+  ] as const)('preserves the session and allows retry after %s during URL import', async (_reason, firstFetch, message) => {
+    await importPolicy(file(policy))
+    useUi.getState().setPolicyAside(policyAsideKey(policy.id, 'owner'), 'Existing exception')
+    const before = useUi.getState()
+    const retryPolicy = { ...policy, id: 'retry-storage' }
+    vi.stubGlobal('fetch', vi.fn().mockImplementationOnce(firstFetch).mockResolvedValueOnce(Response.json(retryPolicy)))
+
+    expect(await importPolicy(url)).toEqual({ ok: false, said: `URL: ${url} ${message}` })
+    expect(useUi.getState()).toBe(before)
+
+    expect(await importPolicy(url)).toMatchObject({ ok: true, said: expect.stringContaining('1 check read') })
+    expect(useUi.getState().importedPolicies.map(({ policy }) => policy.id)).toEqual([policy.id, retryPolicy.id])
+    expect(useUi.getState().checkedPolicies).toEqual([policy.id, retryPolicy.id])
+    expect(renderToStaticMarkup(<PolicySheet />)).toContain('Existing exception')
+  })
+
+  it.each([
+    ['unreadable schema version', () => new File(['{"schemaVersion":{"toString":null}}'], 'team.json'), 'could not be checked. Review the policy structure and try again.'],
+    ['file read rejection', () => {
+      const unreadable = file(policy)
+      vi.spyOn(unreadable, 'text').mockRejectedValueOnce(new Error('File unavailable'))
+      return unreadable
+    }, 'could not be read. Select the file again or choose another copy.'],
+    ['malformed JSON', () => new File(['{'], 'team.json'), 'contains malformed JSON. Fix the JSON and select the file again.'],
+  ] as const)('preserves the session and allows retry after %s during file import', async (_reason, firstFile, message) => {
+    await importPolicy(file(policy))
+    const before = useUi.getState()
+    const retryPolicy = { ...policy, id: 'retry-storage' }
+
+    expect(await importPolicy(firstFile())).toEqual({ ok: false, said: `File: team.json ${message}` })
+    expect(useUi.getState()).toBe(before)
+
+    expect(await importPolicy(file(retryPolicy))).toMatchObject({ ok: true, said: expect.stringContaining('1 check read') })
+    expect(useUi.getState().importedPolicies.map(({ policy }) => policy.id)).toEqual([policy.id, retryPolicy.id])
+    expect(useUi.getState().checkedPolicies).toEqual([policy.id, retryPolicy.id])
+  })
+
+  it('refuses changed content at the same version and a different version at the same ID', async () => {
+    vi.stubGlobal('fetch', async () => Response.json(policy))
+    await importPolicy(url)
+    const key = policyAsideKey(policy.id, 'owner')
+    useUi.getState().setPolicyAside(key, 'Existing exception')
+    const before = useUi.getState()
+
+    for (const incoming of [{ ...policy, version: '2.0.0' }, { ...policy, rules: [{ ...policy.rules[0], question: 'Who maintains it?' }] }]) {
+      expect(await importPolicy(file(incoming))).toMatchObject({ ok: false, said: expect.stringContaining('Use a new ID') })
+      expect(useUi.getState()).toBe(before)
+    }
+    expect(renderToStaticMarkup(<PolicySheet />)).toContain(`v1.2.0 · URL: ${url}`)
+  })
+
+  it('reserves built-in policy IDs even for identical content fetched by URL', async () => {
+    const bundled = standard.offered[0]!.policy
+    vi.stubGlobal('fetch', async () => Response.json(bundled))
+    const before = useUi.getState()
+
+    for (const source of [url, file({ ...bundled, version: '2.0.0' })]) {
+      expect(await importPolicy(source)).toMatchObject({ ok: false, said: expect.stringContaining('Choose the built-in policy') })
+      expect(useUi.getState()).toBe(before)
+    }
+  })
+
+  it('uses the latest selections and imports when a URL completes after a file', async () => {
+    let respond!: (response: Response) => void
+    const pending = new Promise<Response>((resolve) => { respond = resolve })
+    vi.stubGlobal('fetch', () => pending)
+    useUi.getState().choosePolicy('dpdp-basics', true)
+    const loading = importPolicy(url)
+    await importPolicy(file(policy))
+    useUi.getState().choosePolicy('dpdp-basics', false)
+    useUi.getState().choosePolicy('reliability-basics', true)
+    respond(Response.json({ ...policy, id: 'remote-storage' }))
+
+    expect(await loading).toMatchObject({ ok: true })
+    expect(useUi.getState().checkedPolicies).toEqual([policy.id, 'reliability-basics', 'remote-storage'])
+    expect(useUi.getState().importedPolicies.map(({ policy }) => policy.id)).toEqual(['team-storage', 'remote-storage'])
+  })
+
+  it.each([policy.version, '2.0.0'])('checks a late URL response for the same ID at v%s', async (version) => {
+    let respond!: (response: Response) => void
+    const pending = new Promise<Response>((resolve) => { respond = resolve })
+    vi.stubGlobal('fetch', () => pending)
+    const loading = importPolicy(url)
+    await importPolicy(file(policy))
+    const before = useUi.getState()
+    respond(Response.json({ ...policy, version }))
+
+    expect(await loading).toMatchObject({ ok: version === policy.version })
+    expect(useUi.getState()).toBe(before)
+  })
+
+  it('does not share a set-aside reason across different policy and check IDs', async () => {
+    await importPolicy(file({ ...policy, id: 'a:b', rules: [{ ...policy.rules[0], id: 'c' }] }))
+    await importPolicy(file({ ...policy, id: 'a', rules: [{ ...policy.rules[0], id: 'b:c', question: 'Who restores this store?' }] }))
+    useUi.getState().setPolicyAside(policyAsideKey('a:b', 'c'), 'First policy only')
+
+    const said = renderToStaticMarkup(<PolicySheet />)
+    expect(said).toContain('First policy only')
+    expect(said).toContain('Who restores this store?')
   })
 })

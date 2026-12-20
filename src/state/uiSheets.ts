@@ -62,8 +62,8 @@ export type SheetsSlice = {
   /** The ids of the policies chosen in that sheet: the standard ones, and any imported here. */
   checkedPolicies: readonly string[]
   /** Policies read from a file or an address in this visit, kept until the page is left. */
-  importedPolicies: readonly Policy[]
-  /** Why a check of a policy is not for this drawing, by "policyId:ruleId". Left out while nothing is said. */
+  importedPolicies: readonly { policy: Policy; source: string; content: string }[]
+  /** Why a check of a policy is not for this drawing, by the policy and rule IDs. */
   policyAside: Record<string, string>
   /** Whether the sheet for sharing the diagram by a link is open. */
   sharing: boolean
@@ -105,9 +105,7 @@ export type SheetsSlice = {
   setBackstage: (open: boolean) => void
   setChecking: (open: boolean) => void
   /** Chooses a policy to check the drawing against, or leaves it out. Its findings follow. */
-  setCheckedPolicies: (ids: readonly string[]) => void
-  /** Adds policies read from a file or an address, already chosen. */
-  setImportedPolicies: (policies: readonly Policy[]) => void
+  choosePolicy: (id: string, checked: boolean) => void
   /** Says why a check is not for this drawing. No reason given: it is not put aside. */
   setPolicyAside: (key: string, reason: string) => void
   setSharing: (open: boolean) => void
@@ -174,8 +172,9 @@ export const createSheetsSlice: StateCreator<UiState, [], [], SheetsSlice> = (se
   setImpact: (impact) => set({ impact }),
   setBackstage: (backstage) => set({ backstage }),
   setChecking: (checking) => set({ checking }),
-  setCheckedPolicies: (checkedPolicies) => set({ checkedPolicies: [...checkedPolicies] }),
-  setImportedPolicies: (importedPolicies) => set({ importedPolicies: [...importedPolicies] }),
+  choosePolicy: (id, checked) => set((state) => ({
+    checkedPolicies: checked ? [...new Set([...state.checkedPolicies, id])] : state.checkedPolicies.filter((own) => own !== id),
+  })),
   setPolicyAside: (key, reason) =>
     set((state) => {
       const aside = { ...state.policyAside }

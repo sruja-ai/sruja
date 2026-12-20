@@ -41,8 +41,11 @@ const COMPARISONS = ['eq', 'ne', 'in', 'gt', 'gte', 'lt', 'lte', 'isSet', 'isEmp
 /** Every key a comparison may have, so a pack's manifest can be checked against it. */
 export const CONDITION_KEYS: readonly string[] = ['prop', ...COMPARISONS]
 
+type ConditionGraph = Pick<RuleContext, 'nodes' | 'incomingTo' | 'outgoingFrom'>
+type ConditionContext = ConditionGraph & Pick<RuleContext, 'propsOf'>
+
 /** True when the block or connection matches the condition. Reads nothing outside `context`. */
-export function test(condition: Condition, target: Target, context: RuleContext): boolean {
+export function test(condition: Condition, target: Target, context: ConditionContext): boolean {
   if ('all' in condition) return condition.all.every((part) => test(part, target, context))
   if ('any' in condition) return condition.any.some((part) => test(part, target, context))
   if ('not' in condition) return !test(condition.not, target, context)
@@ -66,6 +69,50 @@ export function test(condition: Condition, target: Target, context: RuleContext)
   ].every(Boolean)
 }
 
+type MissingProperty = { target: Target; property: string }
+
+/** Checks recorded properties across all roots, including branches that do not affect the match. */
+export function* missingProperties(condition: Condition, targets: readonly Target[], context: ConditionGraph): Generator<MissingProperty> {
+  const visited = new WeakMap<Condition, WeakSet<Target>>()
+  for (const target of targets) yield* visitProperties(condition, target, context, visited)
+}
+
+function* visitProperties(condition: Condition, target: Target, context: ConditionGraph, visited: WeakMap<Condition, WeakSet<Target>>): Generator<MissingProperty> {
+  let targets = visited.get(condition)
+  if (targets === undefined) {
+    targets = new WeakSet<Target>()
+    visited.set(condition, targets)
+  }
+  if (targets.has(target)) return
+  targets.add(target)
+
+  if ('all' in condition || 'any' in condition) {
+    for (const part of 'all' in condition ? condition.all : condition.any) yield* visitProperties(part, target, context, visited)
+    return
+  }
+  if ('not' in condition) {
+    yield* visitProperties(condition.not, target, context, visited)
+    return
+  }
+
+  const { prop, hasIncoming, hasOutgoing } = condition
+  if (prop !== undefined && (!Object.hasOwn(target.props, prop) || !isSet(target.props[prop]))) {
+    yield { target, property: prop }
+  }
+  if (hasIncoming && hasIncoming !== true) {
+    for (const edge of context.incomingTo(target.id)) yield* visitProperties(hasIncoming, edge, context, visited)
+  }
+  if (hasOutgoing && hasOutgoing !== true) {
+    for (const edge of context.outgoingFrom(target.id)) yield* visitProperties(hasOutgoing, edge, context, visited)
+  }
+  for (const end of ['from', 'to'] as const) {
+    const part = condition[end]
+    if (part === undefined) continue
+    const block = blockAtEnd(end, target, context)
+    if (block !== undefined) yield* visitProperties(part, block, context, visited)
+  }
+}
+
 /** A comparison that was left out holds. One that is given is put to the test. */
 function given<T>(expected: T | undefined, holds: (expected: T) => boolean): boolean {
   return expected === undefined || holds(expected)
@@ -87,13 +134,16 @@ function includesAny(value: JsonValue | undefined, expected: readonly JsonValue[
   return Array.isArray(value) && expected.some((item) => value.includes(item))
 }
 
-function matchesLink(links: readonly Target[], filter: true | Condition, context: RuleContext): boolean {
+function matchesLink(links: readonly Target[], filter: true | Condition, context: ConditionContext): boolean {
   return links.some((link) => filter === true || test(filter, link, context))
 }
 
 /** `from` and `to` on a connection: the block at that end has to match. */
-function matchesEnd(end: 'from' | 'to', link: Target, condition: Condition, context: RuleContext): boolean {
-  if (!('from' in link)) return false
-  const block = context.nodes.find((node) => node.id === link[end])
+function matchesEnd(end: 'from' | 'to', link: Target, condition: Condition, context: ConditionContext): boolean {
+  const block = blockAtEnd(end, link, context)
   return block !== undefined && test(condition, block, context)
+}
+
+function blockAtEnd(end: 'from' | 'to', link: Target, context: ConditionGraph) {
+  if ('from' in link) return context.nodes.find((node) => node.id === link[end])
 }
