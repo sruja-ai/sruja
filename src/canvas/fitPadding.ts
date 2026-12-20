@@ -1,26 +1,20 @@
 import type { FitViewOptions } from '@xyflow/react'
 
-/**
- * The padding of a fit, with at least `stand` left along the bottom, when that is more than is
- * left already. Every other side is as given.
- */
-export function roomAtTheFoot(padding: FitViewOptions['padding'], stand: number): FitViewOptions['padding'] {
-  if (padding === undefined || stand === 0) return padding
-  if (typeof padding !== 'object') return stand > Number(padding) ? { top: padding, right: padding, bottom: stand, left: padding } : padding
-  const bottom = Number(padding.bottom ?? 0) || 0
-  return stand > bottom ? { ...padding, bottom: stand } : padding
+type Padding = FitViewOptions['padding']
+
+function sides(value: Exclude<Padding, object | undefined>) {
+  return { top: value, right: value, bottom: value, left: value }
 }
 
-/**
- * The padding of a fit, with at least `stand` left along the right, when that is more than is left
- * already. Every other side is as given.
- */
-export function roomAtTheSide(padding: FitViewOptions['padding'], stand: number): FitViewOptions['padding'] {
-  if (padding === undefined || stand === 0) return padding
-  if (typeof padding !== 'object') return stand > Number(padding) ? { top: padding, right: stand, bottom: padding, left: padding } : padding
-  const right = Number(padding.right ?? 0) || 0
-  return stand > right ? { ...padding, right: stand } : padding
+/** Leave room for an overlay without reducing the existing padding. */
+function reserve(padding: Padding, side: 'bottom' | 'right', pixels: number): Padding {
+  if (padding === undefined || !pixels) return padding
+  const box = typeof padding === 'object' ? padding : sides(padding)
+  return pixels > (Number(box[side]) || 0) ? { ...box, [side]: pixels } : padding
 }
+
+export const roomAtTheFoot = (padding: Padding, pixels: number) => reserve(padding, 'bottom', pixels)
+export const roomAtTheSide = (padding: Padding, pixels: number) => reserve(padding, 'right', pixels)
 
 /**
  * Trims the large desktop margins on a phone-sized window so a fitted diagram fills the width instead of shrinking behind
@@ -36,18 +30,14 @@ const ROOM_LIMIT = 0.75
 
 /** Scale opposing pixel margins together. React Flow resolves percentage values separately. */
 export function roomTrimmedTo(padding: FitViewOptions['padding'], size: { w: number; h: number }): FitViewOptions['padding'] {
-  if (padding === undefined || typeof padding === 'string') return padding
-  const { top = 0, right = 0, bottom = 0, left = 0 } = typeof padding === 'number'
-    ? { top: padding, right: padding, bottom: padding, left: padding }
-    : padding
-  if (typeof top !== 'number' || typeof right !== 'number' || typeof bottom !== 'number' || typeof left !== 'number') return padding
-  const limitMargins = (near: number, far: number, across: number): [number, number] => {
-    const pair = near + far
-    const most = across * ROOM_LIMIT
-    return pair <= most ? [near, far] : [(near * most) / pair, (far * most) / pair]
+  if (padding === undefined) return padding
+  const box = typeof padding === 'object' ? padding : sides(padding)
+  const { top = 0, right = 0, bottom = 0, left = 0 } = box
+  const x = size.w * ROOM_LIMIT / (+left + +right)
+  const y = size.h * ROOM_LIMIT / (+top + +bottom)
+  if (!(x < 1 || y < 1)) return padding
+  return {
+    left: x < 1 ? +left * x : left, right: x < 1 ? +right * x : right,
+    top: y < 1 ? +top * y : top, bottom: y < 1 ? +bottom * y : bottom,
   }
-  const [trimmedTop, trimmedBottom] = limitMargins(top, bottom, size.h)
-  const [trimmedLeft, trimmedRight] = limitMargins(left, right, size.w)
-  if (trimmedTop === top && trimmedBottom === bottom && trimmedLeft === left && trimmedRight === right) return padding
-  return { top: trimmedTop, right: trimmedRight, bottom: trimmedBottom, left: trimmedLeft }
 }

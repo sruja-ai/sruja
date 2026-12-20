@@ -1,5 +1,5 @@
 import type { FitViewOptions } from '@xyflow/react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Presentation } from '../state/ui.ts'
 import { useUi } from '../state/ui.ts'
 import { buttonFitOptions, firstFitOptions } from './focus.ts'
@@ -17,12 +17,10 @@ export function useFitOptions(presenting: Presentation | null): { initialFitOpti
   const [initialFitOptions, setInitialFitOptions] = useState<FitViewOptions>(() => firstFitOptions(presenting !== null))
   // The Fit View button is not a first open: it fits with the usual room, at whatever zoom shows all of the diagram.
   const fitButtonOptions: FitViewOptions = buttonFitOptions(presenting !== null)
-  const told = useRef({ panelOpen: useUi.getState().panelOpen, presenting: useUi.getState().presenting })
   useEffect(
     () =>
-      useUi.subscribe((ui) => {
-        if (ui.panelOpen === told.current.panelOpen && ui.presenting === told.current.presenting) return
-        told.current = { panelOpen: ui.panelOpen, presenting: ui.presenting }
+      useUi.subscribe((ui, previous) => {
+        if (ui.panelOpen === previous.panelOpen && ui.presenting === previous.presenting) return
         if (ui.focusRequest !== null || ui.showRequest !== null) return
         setInitialFitOptions(firstFitOptions(ui.presenting !== null))
       }),

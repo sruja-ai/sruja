@@ -1,6 +1,6 @@
 import { Background, BackgroundVariant, Controls, MiniMap, ReactFlow, useNodesInitialized, useReactFlow } from '@xyflow/react'
 import type { Viewport } from '@xyflow/react'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef } from 'react'
 import '@xyflow/react/style.css'
 import './nodes.css'
 import './tools.css'
@@ -20,7 +20,6 @@ import { RemoveDialog } from '../panels/RemoveDialog.tsx'
 import { DeleteDialog } from '../panels/DeleteDialog.tsx'
 import { requestRemoval } from './remove.ts'
 import { LayerBands } from './LayerBands.tsx'
-import { LegendPanel } from './LegendPanel.tsx'
 import { ContextMenu } from './ContextMenu.tsx'
 import { QuickAdd } from './QuickAdd.tsx'
 import { QuestionTip } from './QuestionTip.tsx'
@@ -43,6 +42,11 @@ import { LinkWords } from './edges/linkWords.ts'
 import { LINK_WORDS } from './routing.ts'
 import { selectionAnnouncement } from './toFlow.ts'
 import type { DiagramFlowNode, LinkFlowEdge } from './toFlow.ts'
+
+// Keep the optional legend out of the initial canvas download.
+const LegendPanel = lazy(() => import('./LegendPanel.tsx')
+  .then(({ LegendPanel }) => ({ default: LegendPanel }))
+  .catch(() => ({ default: () => <aside className="legend" role="status">Legend unavailable. Reconnect and reload to try again.</aside> })))
 
 /** The view goes on showing the whole diagram as the canvas changes size, from a fit of it: here from the canvas's own Fit View button. */
 function followWhole(): void {
@@ -117,18 +121,12 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
     return () => cancelAnimationFrame(frame)
   }, [focusRequest, nodesInitialized, flow])
 
-  // React Flow clamps the initial viewport to the manual zoom range. Restore smaller saved fits after mount.
-  const savedView = useRef({ flow, saved: wasSaved ? defaultViewport : null })
+  // React Flow clamps the initial viewport to the manual zoom range. Restore smaller saved fits before checking visibility.
+  const opening = useRef({ flow, saved: wasSaved ? defaultViewport : null, ids: model.nodes.map((node) => node.id) })
   useEffect(() => {
-    const { saved } = savedView.current
-    if (saved !== null && saved.zoom < ZOOM_LIMITS.min) void savedView.current.flow.setViewport(saved)
-  }, [])
-
-  // What the diagram opened on, for the moment its canvas is first drawn. Whether the view then goes on following the whole
-  // diagram is decided there (followFromOpening), once: the canvas is started afresh for each diagram.
-  const opening = useRef({ flow, saved: wasSaved, ids: model.nodes.map((node) => node.id) })
-  useEffect(() => {
-    followFromOpening(opening.current.flow, opening.current.ids, opening.current.saved)
+    const { flow, saved, ids } = opening.current
+    if (saved && saved.zoom < ZOOM_LIMITS.min) void flow.setViewport(saved)
+    followFromOpening(flow, ids, saved !== null)
   }, [])
 
   // The canvas changes size when a panel opens or closes, or the window is made wider or narrower. Where the whole diagram was on
@@ -273,7 +271,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       {model.nodes.length === 0 && !draggingType && <EmptyCanvas />}
       <LayerBands />
       {/* The key to the diagram stays in a presentation when it is on. */}
-      {legendShown && <LegendPanel />}
+      {legendShown && <Suspense fallback={null}><LegendPanel /></Suspense>}
       {!presenting && (
         <>
           <SelectionFrame />

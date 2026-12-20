@@ -5,7 +5,7 @@ import { GROUP_KIND_LABEL } from '../model/groups.ts'
 import { LINE_MEANING, legendLines, legendOf, OPENS_MEANING } from '../model/legend.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
-import { behindLegend, whollyInView, withFootRoom, withoutZoomingIn } from './focus.ts'
+import { behindLegend, whollyInView, fitWithoutZoomingIn } from './focus.ts'
 import { BlockIcon, OpensIcon } from './icons.tsx'
 
 /**
@@ -27,7 +27,7 @@ export function LegendPanel() {
   useEffect(() => {
     const ids = useDiagram.getState().model.nodes.map((node) => node.id)
     if (presenting || !whollyInView(flow, ids, 24) || behindLegend(flow, ids).length === 0) return
-    void flow.fitView({ padding: withFootRoom(24), ...withoutZoomingIn(flow.getZoom()), duration: 350 })
+    fitWithoutZoomingIn(flow, 350, 24)
   }, [flow, presenting])
 
   const lines = legendLines(legend)

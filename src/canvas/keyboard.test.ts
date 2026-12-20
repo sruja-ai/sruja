@@ -1135,15 +1135,13 @@ describe('the keys, pressed into the app itself', () => {
       expect(viewCalls('zoomTo')).toEqual([2.5, 0.2])
     })
 
-    it('brings the view back into the limits from below the floor a fit of a wide diagram can reach', () => {
-      // A whole diagram fitted at 16 per cent on a phone-sized canvas: the first zoom either way lands the
-      // view back inside the limits, from which the keys work as they always have.
+    it('zooms in from a wide fit but never enlarges it on minus', () => {
       flowMock.setZoom(0.16)
       press('+')
       expect(viewCalls('zoomTo')).toEqual([0.2])
       flowMock.setZoom(0.16)
       press('-')
-      expect(viewCalls('zoomTo')).toEqual([0.2, 0.2])
+      expect(viewCalls('zoomTo')).toEqual([0.2])
     })
 
     it('1 fits the whole diagram with the floor of such a fit, so a wide one is shown whole below the limits', () => {

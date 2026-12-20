@@ -149,7 +149,7 @@ export function revealTarget(targetId: string, flow: ReactFlowInstance, model: M
   useUi.getState().select(node ? { nodes: [node.id] } : { edges: [targetId] }, { keepTab: true })
 
   if (!fullyOnScreen(flow, blocks, 48)) {
-    void flow.fitView({ nodes: blocks.map((id) => ({ id })), padding: withFootRoom(FIT_ROOM), ...withoutZoomingIn(flow.getZoom()), duration: 350 })
+    fitWithoutZoomingIn(flow, 350, FIT_ROOM, blocks)
   }
 }
 
@@ -170,7 +170,7 @@ export function pressBadge(target: BadgeTarget, byKeys = false): void {
  */
 export function showMoved(flow: ReactFlowInstance, nodeIds: readonly string[]): void {
   if (fullyOnScreen(flow, nodeIds, 24)) return
-  void flow.fitView({ padding: withFootRoom(FIT_ROOM), ...withoutZoomingIn(flow.getZoom()), duration: 350 })
+  fitWithoutZoomingIn(flow, 350, FIT_ROOM)
 }
 
 /**
@@ -202,9 +202,8 @@ export function whollyInView(flow: ReactFlowInstance, nodeIds: readonly string[]
  * left as it was left.
  */
 export function followFromOpening(flow: ReactFlowInstance, ids: readonly string[], saved: boolean): void {
-  const element = flowElement()
-  if (ids.length === 0 || !element) return
-  useUi.getState().setViewFollows(!saved || inCanvas(flow.getNodesBounds([...ids]), flow.getViewport(), { w: element.clientWidth, h: element.clientHeight }, 0))
+  if (!ids.length || !flowElement()) return
+  useUi.getState().setViewFollows(!saved || whollyInView(flow, ids, 0))
 }
 
 /**
@@ -217,7 +216,7 @@ export function keepWhole(flow: ReactFlowInstance, before: { w: number; h: numbe
   const ids = flow.getNodes().map((node) => node.id)
   if (ids.length === 0) return
   if (!inCanvas(flow.getNodesBounds(ids), flow.getViewport(), before, 0)) return
-  fitViewNow(flow, { padding: withFootRoom(FIT_ROOM), maxZoom: 1, minZoom: WHOLE_FIT_FLOOR, duration })
+  fitViewNow(flow, { ...wholeFit(), duration })
 }
 
 /**
@@ -324,16 +323,23 @@ export function firstFitOptions(presenting: boolean): FitViewOptions {
 }
 
 /** Explicit Fit can zoom below the manual limit to show the entire diagram. */
-export const WHOLE_FIT_FLOOR = 0
+function wholeFit(): FitViewOptions {
+  return { padding: withFootRoom(FIT_ROOM), maxZoom: 1, minZoom: 0 }
+}
 
 /** Keep a previously fitted overview below the manual zoom limit. */
 export function withoutZoomingIn(zoom: number): { minZoom: number; maxZoom: number } {
   return { minZoom: Math.min(ZOOM_LIMITS.min, zoom), maxZoom: zoom }
 }
 
+/** Reveal a selection or the full scene without magnifying an overview. */
+export function fitWithoutZoomingIn(flow: ReactFlowInstance, duration: number, padding: number, ids?: readonly string[]): void {
+  void flow.fitView({ nodes: ids?.map((id) => ({ id })), padding: withFootRoom(padding), ...withoutZoomingIn(flow.getZoom()), duration })
+}
+
 /** Fit all blocks when the user requests an overview. */
 export function buttonFitOptions(presenting: boolean): FitViewOptions {
-  return presenting ? roomFor(WHOLE_VIEW) : { padding: withFootRoom(FIT_ROOM), maxZoom: 1, minZoom: WHOLE_FIT_FLOOR }
+  return presenting ? roomFor(WHOLE_VIEW) : wholeFit()
 }
 
 /** The view of the whole diagram while presenting: all of it, with room along the bottom for the caption bar, so nothing it shows is behind it. */
@@ -357,14 +363,10 @@ export function fitViewNow(flow: ReactFlowInstance, options: FitViewOptions): vo
   void flow.setViewport(viewport, { duration: options.duration })
 }
 
-/**
- * Fits the whole diagram in the view, which from then on goes on showing the whole diagram as the canvas changes
- * size. All of it is on show at whatever zoom that takes: a diagram wider than the canvas is fitted below the floor
- * the hand can reach, from which the first zoom by hand brings the view back into that range.
- */
+/** Fit the diagram and keep it in view across canvas resizes. */
 export function fitWhole(flow: ReactFlowInstance): void {
   useUi.getState().setViewFollows(true)
-  void flow.fitView({ padding: withFootRoom(FIT_ROOM), duration: 400, maxZoom: 1, minZoom: WHOLE_FIT_FLOOR })
+  void flow.fitView({ ...wholeFit(), duration: 400 })
 }
 
 /**
@@ -378,7 +380,7 @@ export function putViewBack(flow: ReactFlowInstance, kept: Viewport | null, view
     void flow.setViewport(kept)
     return
   }
-  fitViewNow(flow, { padding: withFootRoom(FIT_ROOM), maxZoom: 1, minZoom: WHOLE_FIT_FLOOR })
+  fitViewNow(flow, wholeFit())
 }
 
 /** Opens an example. When it takes the place of the empty diagram on screen, the view then fits it. */
