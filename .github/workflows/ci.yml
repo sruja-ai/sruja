@@ -5,6 +5,8 @@ name: Check
 on:
   push:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
+  workflow_dispatch:
 
 # Both jobs read the repository. The one that publishes also writes the site, which it says for itself.
 permissions:
@@ -152,3 +154,27 @@ jobs:
           path: dist
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  release:
+    needs: [check, server, chromium]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: googleapis/release-please-action@8b8fd2cc23b2e18957157a9d923d75aa0c6f6ad5 # v4
+
+  conventional-title:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check pull request title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern="^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([^()]+\))?(!)?:[[:space:]]+[^[:space:]].*$"
+          if [[ ! "$PR_TITLE" =~ $pattern ]]; then
+            echo "Use a Conventional Commit title, for example: feat(scope): describe the change"
+            exit 1
+          fi
