@@ -5,6 +5,8 @@ name: Check
 on:
   push:
   pull_request:
+  schedule:
+    - cron: '23 3 * * *'
 
 # Both jobs read the repository. The one that publishes also writes the site, which it says for itself.
 permissions:
