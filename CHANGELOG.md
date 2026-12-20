@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.2](https://github.com/sruja-ai/sruja/compare/sruja-v0.3.1...sruja-v0.3.2) (2026-12-20)
+
+
+### Bug Fixes
+
+* **policy:** distinguish missing evidence and reject ambiguous imports ([#367](https://github.com/sruja-ai/sruja/issues/367)) ([8e979f0](https://github.com/sruja-ai/sruja/commit/8e979f0bdd2a46a42675013c35e9eccb9daa6277))
+* **review:** report removed owners and enlarge mobile review controls ([#365](https://github.com/sruja-ai/sruja/issues/365)) ([73f057d](https://github.com/sruja-ai/sruja/commit/73f057d7619eb22630e75517c038bab1b57627f2))
+
 ## [0.3.1](https://github.com/sruja-ai/sruja/compare/sruja-v0.3.0...sruja-v0.3.1) (2026-12-20)
 
 
