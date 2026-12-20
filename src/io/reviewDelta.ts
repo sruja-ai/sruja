@@ -1,4 +1,4 @@
-import { aboutValueOf, resolveAbout } from '../model/about.ts'
+import { resolveAbout } from '../model/about.ts'
 import { diffDesigns, sameValue } from './compare.ts'
 import type { EvidenceRecord, Model, ModelNode } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
@@ -139,9 +139,6 @@ export type ReviewDelta = {
 }
 
 const nameOf = (modelLike: Model, id: string): string => modelLike.nodes.find((node) => node.id === id)?.name ?? id
-
-/** What the resolved owner of a block is, for the ownership wording (roadmap #166 values). */
-const ownerOf = (modelLike: Model, id: string): string | undefined => aboutValueOf(resolveAbout(modelLike.nodes, modelLike.about, id), 'owner')
 
 /** The rules an enabledRules change turns on or off, by id. */
 const ruleDiff = (before: readonly string[] | undefined, after: readonly string[] | undefined): { on: string[]; off: string[] } => {
@@ -292,8 +289,12 @@ function ownershipOf(before: Model, after: Model): string[] {
   const lines: string[] = []
   const previous = new Map(before.nodes.map((node) => [node.id, node]))
   const current = new Map(after.nodes.map((node) => [node.id, node]))
+  // Preserve first-match resolution if an unchecked snapshot contains duplicate IDs.
+  const beforeLookup = previous.size === before.nodes.length ? previous : before.nodes
+  const afterLookup = current.size === after.nodes.length ? current : after.nodes
+  const previousOwner = (id: string) => resolveAbout(beforeLookup, before.about, id).owner
+  const currentOwner = (id: string) => resolveAbout(afterLookup, after.about, id).owner
   const tally = (count: number) => `${count} block${count === 1 ? '' : 's'} changed owner`
-  const ownerMoved = (id: string) => ownerOf(before, id) !== ownerOf(after, id)
   const owner = after.about?.owner
   const defaultChanged = (before.about?.owner ?? '') !== (owner ?? '')
 
@@ -303,11 +304,11 @@ function ownershipOf(before: Model, after: Model): string[] {
     if (node.type !== 'group') return false
     const old = previous.get(node.id)
     if (old?.type !== 'group') return false
-    if (old.about?.owner !== node.about?.owner) return ownerMoved(node.id)
+    if (old.about?.owner !== node.about?.owner) return previousOwner(node.id)?.value !== currentOwner(node.id)?.value
     if (old.parent === node.parent || node.about?.owner) return false
     // Reparenting inside the same default is not a separate change of ownership.
-    const from = resolveAbout(before.nodes, before.about, node.id).owner
-    const to = resolveAbout(after.nodes, after.about, node.id).owner
+    const from = previousOwner(node.id)
+    const to = currentOwner(node.id)
     return from?.value !== to?.value && ownerGroup(from) !== ownerGroup(to)
   })
   const removed = before.nodes.filter((node) => node.type === 'group' && !current.has(node.id))
@@ -319,8 +320,8 @@ function ownershipOf(before: Model, after: Model): string[] {
     const old = previous.get(node.id)
     if (!old || node.type === 'group' || node.about?.owner || old.about?.owner) continue
     if (!defaultChanged && !hierarchyChanged && !groups.length && !removed.length && old.parent === node.parent) continue
-    const from = resolveAbout(before.nodes, before.about, node.id).owner
-    const to = resolveAbout(after.nodes, after.about, node.id).owner
+    const from = previousOwner(node.id)
+    const to = currentOwner(node.id)
     if (from?.value === to?.value) continue
 
     // Group membership alone does not establish where the owner came from.
@@ -341,7 +342,7 @@ function ownershipOf(before: Model, after: Model): string[] {
     lines.push(`the diagram’s default owner ${change}. ${tally(defaultCount)}`)
   }
   for (const group of groups) {
-    const next = ownerOf(after, group.id)
+    const next = currentOwner(group.id)?.value
     const change = next ? `changed owner to "${next}"` : 'no longer has an owner'
     lines.push(`group "${group.name}" ${change}. ${tally(counts.get(group.id) ?? 0)}`)
   }

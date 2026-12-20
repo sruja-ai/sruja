@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Model } from '../model/types.ts'
 import { removeGroup } from '../model/ops.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
@@ -182,6 +182,26 @@ describe('ownership wording', () => {
   it('counts the blocks inside a nested group once, and names only the group that changed its own owner', () => {
     const change = deltaBetween(zone('Sales'), zone('Finance'), [])
     expect(change.ownership).toEqual(['group "Zone" changed owner to "Finance". 2 blocks changed owner'])
+  })
+
+  it('looks up owners without scanning the block lists when a group default changes', () => {
+    const unrelated = Array.from({ length: 100 }, (_, at) => node(`unrelated-${at}`, 'service'))
+    const before = zone('Sales')
+    const after = zone('Finance')
+    before.nodes = [...before.nodes, ...unrelated]
+    after.nodes = [...after.nodes, ...unrelated]
+    const beforeFind = vi.spyOn(before.nodes, 'find')
+    const afterFind = vi.spyOn(after.nodes, 'find')
+    try {
+      expect(deltaBetween(before, after, []).ownership).toEqual([
+        'group "Zone" changed owner to "Finance". 2 blocks changed owner',
+      ])
+      expect(beforeFind).not.toHaveBeenCalled()
+      expect(afterFind).not.toHaveBeenCalled()
+    } finally {
+      beforeFind.mockRestore()
+      afterFind.mockRestore()
+    }
   })
 
   it('does not count a block inside the nested group that names its own owner, or one that came with the change', () => {

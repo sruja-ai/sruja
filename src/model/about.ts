@@ -62,16 +62,21 @@ export type ResolvedAbout = Partial<Record<keyof BlockAbout, AboutValue>>
  * nearest parent group naming one, then the diagram's defaults. Fields resolve independently,
  * and a sibling is never consulted. Inherited values are read here, never written into the block.
  */
-export function resolveAbout(nodes: readonly ModelNode[], diagramAbout: BlockAbout | undefined, blockId: string): ResolvedAbout {
+export function resolveAbout(
+  nodes: readonly ModelNode[] | ReadonlyMap<string, ModelNode>,
+  diagramAbout: BlockAbout | undefined,
+  blockId: string,
+): ResolvedAbout {
+  const nodeOf = (id: string) => 'get' in nodes ? nodes.get(id) : nodes.find((node) => node.id === id)
   // The block, then each parent group outwards. A parent chain that loops stops where it started.
   const chain: ModelNode[] = []
   const seen = new Set<string>()
-  let at: ModelNode | undefined = nodes.find((node) => node.id === blockId)
+  let at = nodeOf(blockId)
   while (at && !seen.has(at.id)) {
     seen.add(at.id)
     chain.push(at)
     const parent = at.parent
-    at = parent === undefined ? undefined : nodes.find((node) => node.id === parent)
+    at = parent === undefined ? undefined : nodeOf(parent)
   }
 
   const out: ResolvedAbout = {}
