@@ -10,8 +10,8 @@ export default defineConfig({
       // as untouched: the honest number, not the flattering one.
       include: ['src/**/*.ts', 'scripts/**/*.ts'],
       exclude: ['**/*.{test,spec}.ts'],
-      // A summary on the terminal, one json file kept for the record and the lcov file Coveralls reads;
-      // no threshold holds anything back yet — the numbers are recorded first.
+      thresholds: { branches: 80 },
+      // A terminal summary, a JSON summary artifact and the lcov file Coveralls reads.
       reporter: ['text-summary', 'json-summary', 'lcov'],
     },
   },

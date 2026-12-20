@@ -1,0 +1,208 @@
+import { ReactFlowProvider } from '@xyflow/react'
+import { jsxDEV } from 'react/jsx-dev-runtime'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { firebaseAuthIs, type SignedIn } from '../io/firebaseAuth.ts'
+import { listWatching, shareServiceIs, type Reply, type Watching } from '../io/share.ts'
+import { createDiagramsState, useDiagrams, useDiagramStorage } from '../state/diagrams.ts'
+import { createInitialState, useDiagram } from '../state/store.ts'
+import { setOrigin, setTeamLinkRecord } from '../state/teamLinks.ts'
+import { useUi } from '../state/ui.ts'
+import { model, node } from '../testing/fixtures.ts'
+import { hookSlots } from '../testing/hookSlots.ts'
+import { Toolbar } from './Toolbar.tsx'
+
+vi.mock('react/jsx-dev-runtime', { spy: true })
+vi.mock('zustand', async (original) => (await import('../testing/drawnOnce.ts')).drawnOnce(original))
+vi.mock('../io/share.ts', async (original) => ({
+  ...await original<typeof import('../io/share.ts')>(),
+  listWatching: vi.fn(),
+}))
+
+let phone = false
+vi.mock('../state/layout.ts', async (original) => ({
+  ...await original<typeof import('../state/layout.ts')>(),
+  usePhoneWindow: () => phone,
+}))
+
+let active: ReturnType<typeof hookSlots> | undefined
+vi.mock('react', async (original) => {
+  const react = await original<typeof import('react')>()
+  return {
+    ...react,
+    useState: (initial: unknown) => active ? active.state(initial) : react.useState(initial),
+    useEffect: (effect: React.EffectCallback, deps?: React.DependencyList) =>
+      active ? active.effect(effect, deps) : react.useEffect(effect, deps),
+  }
+})
+
+let slots: ReturnType<typeof hookSlots>
+const owner = { uid: 'owner', email: 'owner@example.com', hd: 'example.com' }
+const signedIn = (current: () => SignedIn | null, idToken = async (): Promise<string | null> => null) => {
+  firebaseAuthIs({
+    available: true, current, idToken,
+    signInWithGoogle: async () => null,
+    signOut: async () => {},
+    whenChanged: () => () => {},
+  })
+}
+
+beforeEach(async () => {
+  slots = hookSlots()
+  phone = false
+  shareServiceIs(null)
+  vi.mocked(listWatching).mockReset()
+  signedIn(() => null)
+  const entries = new Map<string, string>()
+  const storage = {
+    getItem: (key: string) => entries.get(key) ?? null,
+    setItem: (key: string, value: string) => void entries.set(key, value),
+    removeItem: (key: string) => void entries.delete(key),
+  }
+  vi.stubGlobal('localStorage', storage)
+  useDiagramStorage(storage)
+  useDiagrams.setState({ ...createDiagramsState(), id: 'orders', name: 'Orders' }, true)
+  useDiagram.setState(createInitialState(), true)
+  await useDiagram.getState().open(model([node('api', 'service')]))
+  useUi.setState({
+    overview: false, viewOnly: false, presenting: null, panelOpen: false, library: false, morePage: null,
+    sharing: false, publishing: false, unseenWatched: 0,
+  })
+})
+
+afterEach(() => {
+  slots.dispose()
+  vi.unstubAllGlobals()
+})
+
+function draw() {
+  vi.mocked(jsxDEV).mockClear()
+  function Bar() {
+    slots.reset()
+    active = slots
+    try { return Toolbar() }
+    finally { active = undefined }
+  }
+  const html = renderToStaticMarkup(<ReactFlowProvider><Bar /></ReactFlowProvider>)
+  slots.commit()
+  return html
+}
+
+function click(label: string) {
+  const button = vi.mocked(jsxDEV).mock.calls.find(([tag, props]) => tag === 'button' && (props as { 'aria-label'?: string })['aria-label'] === label)
+  if (!button) throw new Error(`Missing toolbar button "${label}"`)
+  const { onClick } = button[1] as { onClick: () => void }
+  onClick()
+}
+
+it('returns from the phone overview and restores editing and the Review controls', () => {
+  phone = true
+  draw()
+  click('View only')
+  expect(draw()).not.toContain('aria-label="Undo"')
+  click('System overview')
+  expect(draw()).not.toContain('aria-label="Review panel"')
+  click('Back to the diagram')
+  draw()
+  click('Edit diagram')
+  expect(draw()).toContain('aria-label="Undo"')
+  click('Review panel')
+  expect(draw()).toMatch(/aria-label="Review panel" aria-pressed="true"/)
+  click('Library — Orders')
+  expect(useUi.getState().library).toBe(true)
+})
+
+it('undoes and redoes a block rename from the bar', async () => {
+  useDiagram.getState().updateBlock('api', { name: 'Orders API' })
+  const blockName = () => useDiagram.getState().model.nodes.find((block) => block.id === 'api')?.name
+  expect(blockName()).toBe('Orders API')
+  draw()
+  click('Undo')
+  await vi.waitFor(() => expect(blockName()).toBe('api'))
+  draw()
+  click('Redo')
+  await vi.waitFor(() => expect(blockName()).toBe('Orders API'))
+})
+
+it('can start a presentation after returning from the desktop overview', () => {
+  const current = useDiagram.getState().model
+  useDiagram.setState({ model: {
+    ...current,
+    flows: [{ id: 'checkout', name: 'Checkout', steps: [{ id: 'start', type: 'process', caption: 'Accept the order.', nodes: ['api'] }] }],
+  } })
+  draw()
+  const switchTo = (label: string) => {
+    const button = vi.mocked(jsxDEV).mock.calls.find(([tag, props]) => tag === 'button' && (props as { children?: unknown }).children === label)
+    if (!button) throw new Error(`Missing view switch "${label}"`)
+    const { onClick } = button[1] as { onClick: () => void }
+    onClick()
+  }
+  switchTo('Overview')
+  expect(draw()).not.toContain('aria-label="Present a scenario"')
+  switchTo('Diagram')
+  draw()
+  click('Present a scenario')
+  expect(useUi.getState().presenting).toMatchObject({ flowId: 'checkout', index: 0 })
+})
+
+it('offers Share until the signed-in owner has published from this diagram', () => {
+  signedIn(() => owner)
+  shareServiceIs('https://example.com')
+  draw()
+  click('Share')
+  expect(useUi.getState().sharing).toBe(true)
+  draw()
+
+  const share = 'abcdefghijklmnop'
+  setOrigin('orders', { share, version: 1 })
+  setTeamLinkRecord(share, {
+    version: 1, note: '', summary: '', diagramJson: '{}', title: 'Orders',
+    publishedAt: '2026-12-20T00:00:00Z', days: 90, publisherUid: owner.uid,
+  })
+  useUi.getState().setSharing(false)
+  draw()
+  click('Publish')
+  expect(useUi.getState().publishing).toBe(true)
+})
+
+const news: Watching = {
+  id: 'abcdefghijklmnop', title: 'Orders', latestVersion: 2, lastSeenVersion: 1,
+  summary: '', publishedAt: '2026-12-20T00:00:00Z',
+}
+
+it('recovers the watched-link count after missing credentials and a refused request', async () => {
+  const token = vi.fn<() => Promise<string | null>>().mockResolvedValueOnce(null).mockResolvedValue('token')
+  signedIn(() => owner, token)
+  shareServiceIs('https://example.com')
+  vi.mocked(listWatching).mockResolvedValueOnce({ ok: false, reason: 'no-answer' })
+    .mockResolvedValueOnce({ ok: true, value: [news] })
+  draw()
+  await Promise.resolve()
+  expect(listWatching).not.toHaveBeenCalled()
+
+  click('Library — Orders')
+  draw()
+  await vi.waitFor(() => expect(listWatching).toHaveBeenCalledOnce())
+  expect(draw()).not.toContain('link with news')
+
+  useUi.getState().setLibrary(false)
+  draw()
+  await vi.waitFor(() => expect(draw()).toContain('Library — Orders — 1 watched link with news'))
+})
+
+it('keeps the latest watched-link count when an older request finishes late', async () => {
+  signedIn(() => owner, async () => 'token')
+  shareServiceIs('https://example.com')
+  let resolveOlder!: (reply: Reply<Watching[]>) => void
+  const older = new Promise<Reply<Watching[]>>((resolve) => { resolveOlder = resolve })
+  vi.mocked(listWatching).mockReturnValueOnce(older).mockResolvedValueOnce({ ok: true, value: [] })
+  useUi.getState().setUnseenWatched(1)
+  draw()
+  await vi.waitFor(() => expect(listWatching).toHaveBeenCalledOnce())
+  click('Library — Orders — 1 watched link with news')
+  draw()
+  await vi.waitFor(() => expect(draw()).not.toContain('link with news'))
+  resolveOlder({ ok: true, value: [news] })
+  await older
+  expect(draw()).not.toContain('link with news')
+})
