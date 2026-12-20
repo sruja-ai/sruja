@@ -114,8 +114,12 @@ path and any trailing slash. Retry after the change takes effect.
 ### 5. Make the Turnstile widget
 
 In [Cloudflare Turnstile](https://dash.cloudflare.com/?to=/:account/turnstile), add a widget for the
-hostname `sruja.ai`. It gives a site key and a secret key. Turnstile is the check that a person asked;
-it is the one thing between a script and the bucket.
+hostname `sruja.ai`. It gives a site key and a secret key. For anonymous snapshot uploads, the service
+checks the Turnstile token before storing the snapshot. A publisher who signs in with a verified
+Google account can upload a snapshot without a Turnstile token.
+
+The production rate limiter checks anonymous uploads by client address. For signed-in snapshot
+uploads it checks the user ID first, then the address. Either limit can stop the upload (HTTP 429).
 
 ### 6. Put the secret key in Secret Manager
 

@@ -6,9 +6,10 @@ import { answerSealed } from './routes/share.ts'
 import { putTeam, teamHead, teamHooks, teamOpen, teamOneVersion, teamVersions, teamWatch } from './routes/team.ts'
 
 /*
- * The share service: one process in front of one bucket, and nothing else. It keeps sealed bytes under a name the
- * app chose, gives them to anyone who asks for that name, and lets them be replaced or taken away only on the word
- * the app made for them. It has no users and no list of what it holds, and it cannot read any of it.
+ * Anyone with the link can fetch an encrypted snapshot from the service. The link holds the
+ * decryption key. A signed-in publisher can also have an ownership record for My links.
+ * Team links require Google Workspace sign-in. The service can read those diagrams and keeps their
+ * versions in Firestore for teammates in the publisher’s Workspace.
  */
 
 /** The part of a bucket that the service uses. */
