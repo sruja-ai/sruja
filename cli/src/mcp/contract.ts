@@ -45,7 +45,7 @@ const patch = object({
 const offset = { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER }
 const inputs = {
   system_context: {
-    ...object({ path, system: id, diagram: id, component: id, flow: id, revision, offset }, ['path']),
+    ...object({ path, system: id, diagram: id, component: id, flow: id, links: { ...id, description: 'Pass "all" or an exact HTTP(S) URL without credentials.' }, revision, offset }, ['path']),
     not: { required: ['component', 'flow'] },
     if: { properties: { offset: { type: 'integer', minimum: 1 } }, required: ['offset'] },
     then: { required: ['revision'] },
@@ -102,11 +102,16 @@ const contextItems = list({ oneOf: [
     entryPoint: { type: 'boolean' }, about: { type: 'object' }, constraints: { type: 'object' },
   }, ['diagram', 'id', 'name', 'owner', 'type']),
   contextItem(['caller', 'dependency', 'self-loop'], { ...endpoints, diagram: id, constraints: { type: 'object' } }, ['diagram', 'id', 'from', 'to']),
+  contextItem(['link'], {
+    id, diagram: id, system: id, name: string, field: id, label: string, url: string, origin: { enum: ['explicit', 'inherited'] },
+    source: object({ kind: { enum: ['block', 'group', 'diagram'] }, id, name: string }, ['kind']),
+  }, ['id', 'diagram', 'system', 'name', 'field', 'label', 'url', 'origin', 'source']),
+  contextItem(['impact'], { ...endpoints, diagram: id, system: id, origin: { const: 'inferred' } }, ['diagram', 'system', 'id', 'from', 'to', 'origin']),
   contextItem(['warning'], { message: string }, ['message']),
 ] })
 const outputs = {
   system_context: object({
-    version: { const: 1 }, trust, revision, view: { enum: ['overview', 'authored-flow', 'derived-neighborhood'] },
+    version: { const: 1 }, trust, revision, view: { enum: ['overview', 'authored-flow', 'derived-neighborhood', 'links'] },
     nextOffset: { anyOf: [offset, { type: 'null' }] },
     items: { ...contextItems, maxItems: 50 },
   }),
@@ -135,7 +140,7 @@ function tool(name: keyof typeof inputs, description: string) {
 }
 
 export const TOOLS = [
-  tool('system_context', 'Read a system or diagram by ID. Choose a component for callers and dependencies or a flow for authored steps. Continue with nextOffset as offset and the same revision. Read-only.'),
+  tool('system_context', 'Read a system or diagram by ID. Choose a component for callers and dependencies or a flow for authored steps. Use links to find component URLs and possible downstream impact without fetching them. Continue with nextOffset as offset and the same revision. Read-only.'),
   tool('review_open', 'Review a diagram file and return its content revision. Read-only.'),
   tool('review_questions', 'Return the review questions without the gate. Read-only.'),
   tool('review_diff', 'Compare two versions of a drawing by block and connection. Read-only.'),

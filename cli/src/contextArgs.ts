@@ -6,11 +6,23 @@ export type ContextArgs = {
   diagram?: string
   component?: string
   flow?: string
+  links?: string
   offset?: number
   revision?: string
 }
 
-const options = ['system', 'diagram', 'component', 'flow', 'offset', 'revision']
+const options = ['system', 'diagram', 'component', 'flow', 'links', 'offset', 'revision']
+
+/** Only absolute HTTP(S) URLs without credentials qualify for link lookup. */
+export function webLink(value: string): boolean {
+  if (!/^https?:\/\/[^/?#@]+(?:[/?#]|$)/i.test(value) || /[\s\p{Cc}\\]/u.test(value)) return false
+  try {
+    const url = new URL(value)
+    return !url.username && !url.password && url.hostname !== ''
+  } catch {
+    return false
+  }
+}
 
 export function contextArgs(input: Record<string, unknown>): ContextArgs {
   for (const [key, value] of Object.entries(input)) {
@@ -19,6 +31,7 @@ export function contextArgs(input: Record<string, unknown>): ContextArgs {
     } else {
       if (key !== 'path' && !options.includes(key)) throw new InputError('unknown context argument: ' + key)
       if (typeof value !== 'string' || !value.trim()) throw new InputError(key + ' needs a non-empty string')
+      if (key === 'links' && value !== 'all' && !webLink(value)) throw new InputError('links needs all or an HTTP(S) URL without credentials')
     }
   }
   if (!input.path) throw new InputError('context needs a file path')
