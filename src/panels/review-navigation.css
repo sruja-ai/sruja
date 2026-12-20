@@ -10,3 +10,10 @@
 .skip-navigation:not(:focus-within) {
   transform: translateY(calc(-100% - var(--space-16)));
 }
+
+.review-block-name {
+  overflow-wrap: anywhere;
+  max-height: 3lh;
+  overflow-y: auto;
+  color: var(--ink-900);
+}

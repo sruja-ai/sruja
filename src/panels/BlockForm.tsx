@@ -148,6 +148,7 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
             const evidence = node.evidence?.[field.key]
             return (
               <div key={field.key} className="field-with-evidence" data-review-field={reviewField === field.key || undefined}>
+                {reviewField === field.key && <strong className="review-block-name">{node.name || node.id}</strong>}
                 <PropertyField
                   field={field}
                   value={node.props[field.key] ?? defaults[field.key]}

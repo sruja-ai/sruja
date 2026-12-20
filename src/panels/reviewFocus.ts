@@ -12,13 +12,20 @@ export function focusReview() {
 
 /** Navigation hints belong to the editor. Changing a finding's propertyKey changes review comparisons. */
 export function openFindingProperties(finding: Finding, keyboard: boolean) {
-  const key = finding.propertyKey ?? (finding.ruleId === 'core-no-timeout' ? 'timeoutMs' : undefined)
+  const hint = finding.ruleId === 'core-no-timeout' ? 'timeoutMs'
+    : finding.ruleId === 'core-single-instance-service' ? 'instances' : undefined
+  const key = finding.propertyKey ?? hint
   useUi.getState().setTab('properties', key)
-  if (!keyboard) return
   requestAnimationFrame(() => {
-    const field = document.querySelector<HTMLElement>('#inspector-panel [data-review-field] :is(input, select, textarea, [role="switch"], [role="radio"]):enabled')
-    const target = field ?? document.getElementById('tab-properties')
-    target?.focus()
-    field?.scrollIntoView({ block: 'center' })
+    const panel = document.getElementById('inspector-panel')
+    if (panel?.getAttribute('aria-labelledby') !== 'tab-properties') return
+    const group = panel.querySelector<HTMLElement>('[data-review-field]')
+    if (keyboard) {
+      const field = group?.querySelector<HTMLElement>(':is(input, select, textarea, [role="switch"], [role="radio"]):enabled')
+      const target = field ?? document.getElementById('tab-properties')
+      target?.focus({ preventScroll: true })
+    }
+    if (group) group.scrollIntoView({ block: 'center' })
+    else panel.scrollTop = 0
   })
 }
