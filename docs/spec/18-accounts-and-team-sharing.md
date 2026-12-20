@@ -2,9 +2,8 @@
 
 Proposed on 14 December 2026. Approved by the owner on 14 December 2026, with the answers under
 [Owner decisions](#owner-decisions). Phase 1 —
-the same share service on Google Cloud — is in
-[`docs/superpowers/plans/2026-12-14-sharing-on-gcp.md`](../superpowers/plans/2026-12-14-sharing-on-gcp.md).
-This page settles the questions that plan sets out, so Phase 2 can be planned as its own document in
+the same share service on Google Cloud — is put out as [`sharing-deploy.md`](../sharing-deploy.md) says.
+This page settles the questions that phase raises, so Phase 2 can be planned as its own document in
 the same format.
 
 From the owner's decision of 14 December: grow sharing into account-based links, "my links" on every

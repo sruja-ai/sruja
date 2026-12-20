@@ -36,7 +36,7 @@ The preview recognized a service, database, cache, external system and queue. Al
 
 At 751 × 715, load Orders with Review open, then choose **Start from a blank canvas**. The floating inspector covered diagram nodes, instructions and part of the block-picker action. The tips referred to a blocks panel that was hidden. The header repeated the title and clipped its second line.
 
-**Implementation** — Check [responsive CSS](../src/styles/app.css), [empty canvas and controls](../src/canvas/Canvas.tsx) and [camera calculations](../src/canvas/focus.ts). Use the unobscured canvas area for fit, placement and empty-state content. Consider collapsing Review on a new blank diagram. Keep an obvious way to add blocks and reopen review.
+**Implementation** — Check the responsive CSS ([panels](../src/styles/app-panels.css), [overlays](../src/styles/app-overlays.css)), [empty canvas and controls](../src/canvas/Canvas.tsx) and [camera calculations](../src/canvas/focus.ts). Use the unobscured canvas area for fit, placement and empty-state content. Consider collapsing Review on a new blank diagram. Keep an obvious way to add blocks and reopen review.
 
 **Done when** — At 751, 899, 900 and 1280 px wide, users can read the title, access the palette, add a block, reach all blank-state actions and see all nodes after Fit View. Check panel toggling with tips both open and dismissed. Preserve a manually chosen view where possible.
 
