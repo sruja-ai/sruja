@@ -106,6 +106,28 @@ describe('ownership wording', () => {
     expect(deltaBetween(withDefault('Data team'), grown, []).ownership).toEqual(['the diagram’s default owner changed to "Finance". 2 blocks changed owner'])
   })
 
+  it('separates a default change from simultaneous explicit and group owner edits', () => {
+    const owned = (owner: string) => ({
+      ...model([
+        { ...orders, about: { owner } },
+        ledger,
+        { ...node('billing', 'group'), name: 'Billing', about: { owner } },
+        { ...node('tax', 'service'), parent: 'billing' },
+      ]),
+      about: { owner },
+    })
+    expect(deltaBetween(owned('Sales'), owned('Legal'), []).ownership).toEqual([
+      'the diagram’s default owner changed to "Legal". 1 block changed owner',
+      'group "Billing" changed owner to "Legal". 1 block changed owner',
+      'Orders is now owned by "Legal"',
+    ])
+  })
+
+  it('does not report the first owner of a new group as a change', () => {
+    const added = model([{ ...node('new', 'group'), about: { owner: 'Sales' } }])
+    expect(deltaBetween(model(), added, []).ownership).toEqual([])
+  })
+
   it('counts the blocks inside a nested group once, and names only the group that changed its own owner', () => {
     const change = deltaBetween(zone('Sales'), zone('Finance'), [])
     expect(change.ownership).toEqual(['group "Zone" changed owner to "Finance". 2 blocks changed owner'])

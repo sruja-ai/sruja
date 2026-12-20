@@ -288,29 +288,33 @@ function ownershipOf(before: Model, after: Model, changed: { before: ModelNode; 
   const tally = (count: number) => `${count} block${count === 1 ? '' : 's'} changed owner`
   const ownerMoved = (id: string) => ownerOf(before, id) !== ownerOf(after, id)
   const owner = after.about?.owner
-  if ((before.about?.owner ?? '') !== (owner ?? '')) {
-    const count = after.nodes.filter((node) => node.type !== 'group' && previous.has(node.id) && ownerMoved(node.id)).length
-    const change = owner ? `changed to "${owner}"` : 'was removed'
-    return [`the diagram’s default owner ${change}. ${tally(count)}`]
-  }
+  const defaultChanged = (before.about?.owner ?? '') !== (owner ?? '')
 
   // A nested group that only inherits a change belongs in its parent's count.
   const groups = after.nodes.filter((node) => {
     if (node.type !== 'group') return false
     const old = previous.get(node.id)
-    return (old?.parent !== node.parent || old?.about?.owner !== node.about?.owner) && ownerMoved(node.id)
+    return old?.type === 'group' && (old.parent !== node.parent || old.about?.owner !== node.about?.owner) && ownerMoved(node.id)
   })
   const removed = before.nodes.filter((node) => node.type === 'group' && !current.has(node.id))
   const changedIds = new Set(groups.map((group) => group.id))
   const removedIds = new Set(removed.map((group) => group.id))
   const counts = new Map<string, number>()
-  if (groups.length || removed.length) {
+  let defaultCount = 0
+  if (defaultChanged || groups.length || removed.length) {
     for (const node of after.nodes) {
       const old = previous.get(node.id)
       if (!old || node.type === 'group' || node.about?.owner || old.about?.owner) continue
       const id = changedAncestor(node, current, changedIds) ?? changedAncestor(old, previous, removedIds)
-      if (id && ownerMoved(node.id)) counts.set(id, (counts.get(id) ?? 0) + 1)
+      if (!ownerMoved(node.id)) continue
+      if (id) counts.set(id, (counts.get(id) ?? 0) + 1)
+      else if (defaultChanged && (resolveAbout(after.nodes, after.about, node.id).owner?.source.kind === 'diagram' ||
+        resolveAbout(before.nodes, before.about, node.id).owner?.source.kind === 'diagram')) defaultCount++
     }
+  }
+  if (defaultChanged) {
+    const change = owner ? `changed to "${owner}"` : 'was removed'
+    lines.push(`the diagram’s default owner ${change}. ${tally(defaultCount)}`)
   }
   for (const group of groups) {
     const next = ownerOf(after, group.id)
