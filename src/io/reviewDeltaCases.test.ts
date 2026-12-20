@@ -128,6 +128,18 @@ describe('ownership wording', () => {
     expect(deltaBetween(model(), added, []).ownership).toEqual([])
   })
 
+  it('reports an existing block inheriting from a new group independently of the diagram default', () => {
+    const next = {
+      ...model([{ ...orders, parent: 'new' }, ledger, { ...node('new', 'group'), about: { owner: 'Sales' } }]),
+      about: { owner: 'Finance' },
+    }
+    expect(deltaBetween(withDefault('Finance'), next, []).ownership).toEqual(['Orders is now owned by "Sales"'])
+    expect(deltaBetween(withDefault('Data'), next, []).ownership).toEqual([
+      'Orders is now owned by "Sales"',
+      'the diagram’s default owner changed to "Finance". 1 block changed owner',
+    ])
+  })
+
   it('counts the blocks inside a nested group once, and names only the group that changed its own owner', () => {
     const change = deltaBetween(zone('Sales'), zone('Finance'), [])
     expect(change.ownership).toEqual(['group "Zone" changed owner to "Finance". 2 blocks changed owner'])

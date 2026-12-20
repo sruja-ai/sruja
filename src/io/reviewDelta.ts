@@ -301,16 +301,18 @@ function ownershipOf(before: Model, after: Model, changed: { before: ModelNode; 
   const removedIds = new Set(removed.map((group) => group.id))
   const counts = new Map<string, number>()
   let defaultCount = 0
-  if (defaultChanged || groups.length || removed.length) {
-    for (const node of after.nodes) {
-      const old = previous.get(node.id)
-      if (!old || node.type === 'group' || node.about?.owner || old.about?.owner) continue
-      const id = changedAncestor(node, current, changedIds) ?? changedAncestor(old, previous, removedIds)
-      if (!ownerMoved(node.id)) continue
-      if (id) counts.set(id, (counts.get(id) ?? 0) + 1)
-      else if (defaultChanged && (resolveAbout(after.nodes, after.about, node.id).owner?.source.kind === 'diagram' ||
-        resolveAbout(before.nodes, before.about, node.id).owner?.source.kind === 'diagram')) defaultCount++
-    }
+  for (const node of after.nodes) {
+    const old = previous.get(node.id)
+    if (!old || node.type === 'group' || node.about?.owner || old.about?.owner) continue
+    if (!defaultChanged && !groups.length && !removed.length && old.parent === node.parent) continue
+    const from = resolveAbout(before.nodes, before.about, node.id).owner
+    const to = resolveAbout(after.nodes, after.about, node.id).owner
+    if (from?.value === to?.value) continue
+
+    const group = changedAncestor(node, current, changedIds) ?? changedAncestor(old, previous, removedIds)
+    if (group) counts.set(group, (counts.get(group) ?? 0) + 1)
+    else if (defaultChanged && from?.source.kind !== 'group' && to?.source.kind !== 'group') defaultCount++
+    else lines.push(to ? `${node.name} is now owned by "${to.value}"` : `${node.name} no longer has an owner`)
   }
   if (defaultChanged) {
     const change = owner ? `changed to "${owner}"` : 'was removed'
