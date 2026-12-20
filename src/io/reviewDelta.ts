@@ -276,7 +276,10 @@ function changedAncestor(node: ModelNode, nodes: Map<string, ModelNode>, changed
   while (id !== undefined && !seen.has(id)) {
     if (changed.has(id)) return id
     seen.add(id)
-    id = nodes.get(id)?.parent
+    const group = nodes.get(id)
+    // An explicit owner stops inheritance, even if this group was just added.
+    if (group?.about?.owner) break
+    id = group?.parent
   }
   return undefined
 }
@@ -291,6 +294,7 @@ function ownershipOf(before: Model, after: Model, changed: { before: ModelNode; 
   const defaultChanged = (before.about?.owner ?? '') !== (owner ?? '')
 
   // A nested group that only inherits a change belongs in its parent's count.
+  const hierarchyChanged = after.nodes.some((node) => node.type === 'group' && previous.get(node.id)?.parent !== node.parent)
   const groups = after.nodes.filter((node) => {
     if (node.type !== 'group') return false
     const old = previous.get(node.id)
@@ -304,12 +308,13 @@ function ownershipOf(before: Model, after: Model, changed: { before: ModelNode; 
   for (const node of after.nodes) {
     const old = previous.get(node.id)
     if (!old || node.type === 'group' || node.about?.owner || old.about?.owner) continue
-    if (!defaultChanged && !groups.length && !removed.length && old.parent === node.parent) continue
+    if (!defaultChanged && !hierarchyChanged && !groups.length && !removed.length && old.parent === node.parent) continue
     const from = resolveAbout(before.nodes, before.about, node.id).owner
     const to = resolveAbout(after.nodes, after.about, node.id).owner
     if (from?.value === to?.value) continue
 
-    const group = changedAncestor(node, current, changedIds) ?? changedAncestor(old, previous, removedIds)
+    const inherited = changedAncestor(node, current, changedIds)
+    const group = inherited ?? (to?.source.kind === 'group' ? undefined : changedAncestor(old, previous, removedIds))
     if (group) counts.set(group, (counts.get(group) ?? 0) + 1)
     else if (defaultChanged && from?.source.kind !== 'group' && to?.source.kind !== 'group') defaultCount++
     else lines.push(to ? `${node.name} is now owned by "${to.value}"` : `${node.name} no longer has an owner`)

@@ -140,6 +140,20 @@ describe('ownership wording', () => {
     ])
   })
 
+  it('stops at a new nested owner when the outer group also changes', () => {
+    const outer = { ...node('outer', 'group'), name: 'Outer', about: { owner: 'Sales' } }
+    const before = model([outer, { ...orders, parent: 'outer' }])
+    const after = model([
+      { ...outer, about: { owner: 'Finance' } },
+      { ...node('inner', 'group'), parent: 'outer', about: { owner: 'Legal' } },
+      { ...orders, parent: 'inner' },
+    ])
+    expect(deltaBetween(before, after, []).ownership).toEqual([
+      'Orders is now owned by "Legal"',
+      'group "Outer" changed owner to "Finance". 0 blocks changed owner',
+    ])
+  })
+
   it('counts the blocks inside a nested group once, and names only the group that changed its own owner', () => {
     const change = deltaBetween(zone('Sales'), zone('Finance'), [])
     expect(change.ownership).toEqual(['group "Zone" changed owner to "Finance". 2 blocks changed owner'])
