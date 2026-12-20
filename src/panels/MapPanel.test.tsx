@@ -129,7 +129,7 @@ describe('the Map tab', () => {
 
     const html = renderToStaticMarkup(<MapPanel diagrams={saved.diagrams} focus="badge-top" />)
 
-    expect(html).toContain('· from Payment API')
+    expect(html).toContain('map-tree__from">from Payment API')
     const rootRow = rowHtml(html, 'badge-top')
     expect(rootRow).toContain('map-tree__questions">2</span>')
     expect(rootRow).toContain('map-tree__total">· 9</span>')
@@ -191,10 +191,10 @@ describe('the Map tab', () => {
     const html = renderToStaticMarkup(<MapPanel diagrams={saved.diagrams} focus="deep-0" />)
 
     // Level 8 still steps in one more level; level 9 and beyond hold at the cap.
-    expect(rowHtml(html, 'deep-7')).toContain('84px')
-    expect(rowHtml(html, 'deep-8')).toContain('96px')
-    expect(rowHtml(html, 'deep-9')).toContain('96px')
-    expect(html).not.toContain('108px')
+    expect(rowHtml(html, 'deep-7')).toContain('56px')
+    expect(rowHtml(html, 'deep-8')).toContain('64px')
+    expect(rowHtml(html, 'deep-9')).toContain('64px')
+    expect(html).not.toContain('72px')
   })
 
   it('shows the root of a system with nothing inside it, and the hint to zoom in', () => {

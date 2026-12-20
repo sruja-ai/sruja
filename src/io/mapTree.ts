@@ -214,7 +214,7 @@ export function initialsOf(name: string): string {
 }
 
 /** How far each level of the tree steps in, and the deepest level the steps go. */
-export const INDENT_PX = 12
+export const INDENT_PX = 8
 export const INDENT_LEVELS = 8
 
 /** How far a row sits in from the edge, by its depth, held once the deepest level is reached. */

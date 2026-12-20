@@ -204,9 +204,8 @@ export function MapTreeRow({
             {folded ? <ChevronRight size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
           </button>
         ) : (
-          <span className="map-tree__twisty map-tree__twisty--leaf" aria-hidden="true" />
+          <MapIcon size={14} aria-hidden="true" className="map-tree__icon" />
         )}
-        <MapIcon size={14} aria-hidden="true" className="map-tree__icon" />
         {renaming ? (
           <MapTreeRename row={row} onRename={onRename} onRenameDone={onRenameDone} />
         ) : (
@@ -214,37 +213,37 @@ export function MapTreeRow({
             <Marked text={row.name} at={nameAt} needle={needle} />
           </span>
         )}
-        {row.from !== null && (
-          <span className="map-tree__from">
-            · from <Marked text={row.from} at={fromAt} needle={needle} />
-          </span>
-        )}
-        {row.view !== undefined && (
-          <span className="map-tree__view" title={`Named view: ${row.view}`}>
-            view · {row.view}
-          </span>
-        )}
-        {/* The level label has room only on the root row: beside a child's block label it crowded the
-            name out of the row, and the name reads first. */}
-        {row.from === null && row.level !== undefined && <span className="map-tree__level">{LEVEL_LABEL[row.level]}</span>}
-        {row.stale && (
-          <span className="map-tree__stale" title={checkedTitle}>
-            90d+
-          </span>
-        )}
-        {row.total > 0 && (
-          <>
-            <span className="map-tree__questions">{row.own}</span>
-            {row.total !== row.own && <span className="map-tree__total">· {row.total}</span>}
-          </>
-        )}
-        {row.freshness !== undefined && freshnessMarkOf(row.freshness) !== undefined && (
-          // The mark is never a press target: a press on a row is the row's own, and the freshness
-          // words travel with the row's overflow menu, where touch can reach them (PR review).
-          <span className="map-tree__freshness" title={row.freshness.join(' · ')} aria-label={row.freshness.join(', ')}>
-            {freshnessMarkOf(row.freshness)}
-          </span>
-        )}
+        <span className="map-tree__details">
+          {row.from !== null && (
+            <span className="map-tree__from">
+              from <Marked text={row.from} at={fromAt} needle={needle} />
+            </span>
+          )}
+          {row.view !== undefined && (
+            <span className="map-tree__view" title={`Named view: ${row.view}`}>
+              view · {row.view}
+            </span>
+          )}
+          {row.from === null && row.level !== undefined && <span className="map-tree__level">{LEVEL_LABEL[row.level]}</span>}
+          {row.stale && (
+            <span className="map-tree__stale" title={checkedTitle}>
+              90d+
+            </span>
+          )}
+          {row.total > 0 && (
+            <>
+              <span className="map-tree__questions">{row.own}</span>
+              {row.total !== row.own && <span className="map-tree__total">· {row.total}</span>}
+            </>
+          )}
+          {row.freshness !== undefined && freshnessMarkOf(row.freshness) !== undefined && (
+            // The mark is never a press target: a press on a row is the row's own, and the freshness
+            // words travel with the row's overflow menu, where touch can reach them (PR review).
+            <span className="map-tree__freshness" title={row.freshness.join(' · ')} aria-label={row.freshness.join(', ')}>
+              {freshnessMarkOf(row.freshness)}
+            </span>
+          )}
+        </span>
         <button
           type="button"
           className={menuOpen ? 'map-tree__more is-open' : 'map-tree__more'}

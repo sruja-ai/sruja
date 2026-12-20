@@ -172,9 +172,10 @@ mark.map-tree__hit {
 
 .map-tree__line {
   position: relative;
-  display: flex;
+  display: grid;
+  grid-template-columns: var(--space-24) minmax(0, 1fr) var(--space-24);
   align-items: center;
-  gap: var(--space-6);
+  column-gap: var(--space-4);
   min-height: var(--space-32);
   padding-block: var(--space-2);
   border-radius: var(--radius-s);
@@ -200,9 +201,8 @@ mark.map-tree__hit {
 }
 
 .map-tree__twisty {
-  flex: none;
-  width: var(--space-20);
-  height: var(--space-20);
+  width: var(--space-24);
+  height: var(--space-24);
   display: grid;
   place-items: center;
   border: 0;
@@ -212,10 +212,6 @@ mark.map-tree__hit {
   padding: 0;
 }
 
-.map-tree__twisty--leaf {
-  cursor: default;
-}
-
 /* The chevron of a row whose shown fold is not the click's to change — an ancestor on the way to
    the diagram on show, or a row the filter holds open. It says why in its title, and takes no press. */
 .map-tree__twisty:disabled {
@@ -223,32 +219,41 @@ mark.map-tree__hit {
 }
 
 .map-tree__icon {
-  flex: none;
+  justify-self: center;
   color: var(--ink-500);
 }
 
-/* The name leads the row, as the spec's tree rows do: it takes the room its words need and the
-   rest of the row yields, truncating only when the row itself cannot hold it. A basis of none
-   would leave the name whatever the block label and the level left over — nothing, whenever they
-   filled the row. */
+/* Keep review details out of the name and rename field's width. */
 .map-tree__name {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-size: var(--text-m);
 }
 
-/* The box that takes a row's name while it is being typed anew. */
+.map-tree__line:has(.map-tree__rename) > :is(.map-tree__twisty, .map-tree__icon, .map-tree__more) {
+  display: none;
+}
+
 .map-tree__rename {
-  flex: 1;
+  grid-column: 1 / -1;
+  width: 100%;
   min-width: 0;
   font-size: var(--text-m);
 }
 
-/* The block a child expands in its parent, beside the name, in muted type. The name reads first:
-   the room runs out on these before it runs out on the name, so they give theirs up. */
+.map-tree__details {
+  grid-column: 2 / -1;
+  grid-row: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-6);
+  padding-bottom: var(--space-4);
+}
+
+.map-tree__details:empty {
+  display: none;
+}
+
 .map-tree__from {
   flex: 0 1 auto;
   min-width: 0;
@@ -260,7 +265,9 @@ mark.map-tree__hit {
 }
 
 .map-tree__view {
-  flex: 0 0 auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding: 0 var(--space-4);
   border-radius: var(--radius-pill);
   background: var(--panel-quiet);
@@ -301,11 +308,11 @@ mark.map-tree__hit {
   font-variant-numeric: tabular-nums;
 }
 
-/* The row's small menu, shown on hover and while it is open. */
+/* Actions remain visible on devices without hover. */
 .map-tree__more {
-  flex: none;
-  width: var(--space-20);
-  height: var(--space-20);
+  grid-area: 1 / 3;
+  width: var(--space-24);
+  height: var(--space-24);
   display: grid;
   place-items: center;
   border: 0;
@@ -313,13 +320,6 @@ mark.map-tree__hit {
   color: var(--ink-500);
   cursor: pointer;
   padding: 0;
-  visibility: hidden;
-}
-
-.map-tree__line:hover .map-tree__more,
-.map-tree__line:focus-within .map-tree__more,
-.map-tree__more.is-open {
-  visibility: visible;
 }
 
 .map-tree__menu {
@@ -890,7 +890,7 @@ mark.map-tree__hit {
   padding: 0;
   color: var(--ink-500);
   font-size: var(--text-s);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 /* Freshness words, a press away on touch (roadmap #174, PR review). */

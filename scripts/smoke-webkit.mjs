@@ -27,6 +27,7 @@ import { chromium, firefox, webkit } from 'playwright'
 import { checkConnections } from './smoke-connections.mjs'
 import { checkOutline } from './smoke-outline.mjs'
 import { checkMobileDialogs } from './smoke-mobile-dialogs.mjs'
+import { checkMapNames } from './smoke-map-names.mjs'
 import { checkLibraryActions } from './smoke-library-actions.mjs'
 import { checkPreview } from './smoke-preview.mjs'
 import { checkKeyboardReview } from './smoke-keyboard-review.mjs'
@@ -455,6 +456,8 @@ if (PERF) {
     // The address names the system and the diagram visited, so a reload lands on the same diagram.
     assert.match(await history.evaluate(() => location.search), /^\?system=[^&]+&diagram=[^&]+$/, 'a move between diagrams did not write the address')
     console.log(`${LABEL}, 1440 by 900: Back and Forward walked the diagrams visited (${inChild > 0 ? 'trail shown' : 'no trail'}; ${backOnParent} blocks after Back).`)
+
+    await checkMapNames(browser, url)
 
     // The map of one system (the systems change), at 1440 by 900. The save `mapSaved` builds is written into this
     // browser's storage before the app's own scripts run, the way the perf run writes its, so the page comes up on the

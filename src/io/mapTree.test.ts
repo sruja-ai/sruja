@@ -233,8 +233,8 @@ describe('the small readings of a row', () => {
   })
 
   it('steps each level in, and holds at the deepest', () => {
-    expect(indentOf(3)).toBe(36)
-    expect(indentOf(8)).toBe(96)
-    expect(indentOf(12)).toBe(96)
+    expect(indentOf(3)).toBe(24)
+    expect(indentOf(8)).toBe(64)
+    expect(indentOf(12)).toBe(64)
   })
 })
