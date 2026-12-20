@@ -10,3 +10,6 @@ worker
 docs
 examples
 public
+# COPY server/src only needs runtime files.
+server/src/**/*.test.ts
+server/test/**
