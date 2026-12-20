@@ -161,6 +161,13 @@ describe('ownership wording', () => {
     expect(deltaBetween(before, after, []).ownership).toEqual(['the diagram’s default owner changed to "Finance". 1 block changed owner'])
   })
 
+  it('counts a move within the same inherited default only under its source', () => {
+    const extra = { ...node('inner', 'group'), parent: 'zone' }
+    const before = model([...zone('Sales').nodes, extra])
+    const after = model([...zone('Finance').nodes.map((one) => one.id === 'billing' ? { ...one, parent: 'inner' } : one), extra])
+    expect(deltaBetween(before, after, []).ownership).toEqual(['group "Zone" changed owner to "Finance". 2 blocks changed owner'])
+  })
+
   it('counts the blocks inside a nested group once, and names only the group that changed its own owner', () => {
     const change = deltaBetween(zone('Sales'), zone('Finance'), [])
     expect(change.ownership).toEqual(['group "Zone" changed owner to "Finance". 2 blocks changed owner'])

@@ -284,6 +284,10 @@ function changedAncestor(node: ModelNode, nodes: Map<string, ModelNode>, changed
   return undefined
 }
 
+function ownerGroup(owner: ReturnType<typeof resolveAbout>['owner']): string | undefined {
+  return owner?.source.kind === 'group' ? owner.source.id : undefined
+}
+
 function ownershipOf(before: Model, after: Model, changed: { before: ModelNode; after: ModelNode }[]): string[] {
   const lines: string[] = []
   const previous = new Map(before.nodes.map((node) => [node.id, node]))
@@ -298,7 +302,13 @@ function ownershipOf(before: Model, after: Model, changed: { before: ModelNode; 
   const groups = after.nodes.filter((node) => {
     if (node.type !== 'group') return false
     const old = previous.get(node.id)
-    return old?.type === 'group' && (old.parent !== node.parent || old.about?.owner !== node.about?.owner) && ownerMoved(node.id)
+    if (old?.type !== 'group') return false
+    if (old.about?.owner !== node.about?.owner) return ownerMoved(node.id)
+    if (old.parent === node.parent || node.about?.owner) return false
+    // Reparenting inside the same default is not a separate change of ownership.
+    const from = resolveAbout(before.nodes, before.about, node.id).owner
+    const to = resolveAbout(after.nodes, after.about, node.id).owner
+    return from?.value !== to?.value && ownerGroup(from) !== ownerGroup(to)
   })
   const removed = before.nodes.filter((node) => node.type === 'group' && !current.has(node.id))
   const changedIds = new Set(groups.map((group) => group.id))
@@ -314,8 +324,8 @@ function ownershipOf(before: Model, after: Model, changed: { before: ModelNode; 
     if (from?.value === to?.value) continue
 
     // Group membership alone does not establish where the owner came from.
-    const priorGroup = from?.source.kind === 'group' ? from.source.id : undefined
-    const nextGroup = to?.source.kind === 'group' ? to.source.id : undefined
+    const priorGroup = ownerGroup(from)
+    const nextGroup = ownerGroup(to)
     if (defaultChanged && !priorGroup && !nextGroup) {
       defaultCount++
       continue
