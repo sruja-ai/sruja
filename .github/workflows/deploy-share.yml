@@ -9,6 +9,9 @@ on:
     paths:
       - 'server/**'
       - '!server/**/*.md'
+      # Keep test-only pushes in Check and out of Cloud Run.
+      - '!server/src/**/*.test.ts'
+      - '!server/test/**'
       - 'src/io/shareProtocol.ts'
   # Apply workflow-only or configuration changes explicitly without a service code
   # change: run it by hand from the Actions tab. Only main can deploy; see the job condition.
