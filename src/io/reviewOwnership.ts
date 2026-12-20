@@ -50,6 +50,7 @@ export function ownershipOf(before: Model, after: Model): string[] {
   const changedIds = new Set(groups.map((group) => group.id))
   const removedIds = new Set(removed.map((group) => group.id))
   const counts = new Map<string, number>()
+  const newGroupTransfers = new Map<string, { lineIndex: number; count: number }>()
   let defaultCount = 0
   for (const node of after.nodes) {
     const old = previous.get(node.id)
@@ -73,8 +74,21 @@ export function ownershipOf(before: Model, after: Model): string[] {
       : undefined
     const removedOwner = priorGroup && removedIds.has(priorGroup) && !nextGroup ? priorGroup : undefined
     const group = sharedOwner ?? changedAncestor(node, current, changedIds) ?? removedOwner
-    if (group) counts.set(group, (counts.get(group) ?? 0) + 1)
-    else lines.push(to ? `${node.name} is now owned by "${to.value}"` : `${node.name} no longer has an owner`)
+    if (group) {
+      counts.set(group, (counts.get(group) ?? 0) + 1)
+      continue
+    }
+
+    if (to?.source.kind === 'group' && !previous.has(to.source.id)) {
+      const transfer = newGroupTransfers.get(to.source.id)
+      if (transfer) {
+        transfer.count++
+        lines[transfer.lineIndex] = `group "${to.source.name}" is owned by "${to.value}". ${tally(transfer.count)}`
+        continue
+      }
+      newGroupTransfers.set(to.source.id, { lineIndex: lines.length, count: 1 })
+    }
+    lines.push(to ? `${node.name} is now owned by "${to.value}"` : `${node.name} no longer has an owner`)
   }
   if (defaultChanged) {
     const change = owner ? `changed to "${owner}"` : 'was removed'

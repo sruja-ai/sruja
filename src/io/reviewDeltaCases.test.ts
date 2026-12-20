@@ -128,6 +128,21 @@ describe('ownership wording', () => {
     expect(deltaBetween(model(), added, []).ownership).toEqual([])
   })
 
+  it('reports 100 existing services inheriting from a new group in one line', () => {
+    const services = Array.from({ length: 100 }, (_, index) => node(`service-${index}`, 'service'))
+    const payments = { ...node('payments', 'group'), name: 'Payments', about: { owner: 'Finance' } }
+    const before = model(services)
+    const after = model([
+      payments,
+      ...services.map((service) => ({ ...service, parent: payments.id })),
+      { ...node('new-service', 'service'), parent: payments.id },
+    ])
+
+    expect(deltaBetween(before, after, []).ownership).toEqual([
+      'group "Payments" is owned by "Finance". 100 blocks changed owner',
+    ])
+  })
+
   it('reports an existing block inheriting from a new group independently of the diagram default', () => {
     const next = {
       ...model([{ ...orders, parent: 'new' }, ledger, { ...node('new', 'group'), about: { owner: 'Sales' } }]),
