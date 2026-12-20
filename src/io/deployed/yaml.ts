@@ -12,15 +12,16 @@ function tokenize(input: string): Line[] {
   for (const line of raw) {
     const cleaned = stripComment(line)
     if (cleaned.trim() === '') continue
-    let indent = 0
-    while (indent < cleaned.length && cleaned[indent] === ' ') indent++
     // Tabs at indent start are treated as two spaces so slightly messy files still parse.
-    if (cleaned[indent] === '\t') {
-      let i = 0
-      while (i < cleaned.length && (cleaned[i] === ' ' || cleaned[i] === '\t')) i++
-      indent = i * 2
+    // `indent` is that visual width, but the text must be sliced at the character offset of
+    // the first non-whitespace character — the two diverge whenever a tab is present.
+    let indent = 0
+    let offset = 0
+    while (offset < cleaned.length && (cleaned[offset] === ' ' || cleaned[offset] === '\t')) {
+      indent += cleaned[offset] === '\t' ? 2 : 1
+      offset++
     }
-    out.push({ indent, text: cleaned.slice(indent).trimEnd() })
+    out.push({ indent, text: cleaned.slice(offset).trimEnd() })
   }
   return out
 }
