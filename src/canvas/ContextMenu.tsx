@@ -6,7 +6,7 @@ import { clipboardToPaste } from '../io/systemClipboard.ts'
 import type { Align, Order, Spread } from '../model/arrange.ts'
 import { isGroup } from '../model/groups.ts'
 import { isNote } from '../model/notes.ts'
-import { withFootRoom, FIT_ROOM } from './focus.ts'
+import { withFootRoom, WHOLE_FIT_FLOOR, FIT_ROOM } from './focus.ts'
 import { copiedInTab } from '../state/copied.ts'
 import { useDiagrams, diagramsKept } from '../state/diagrams.ts'
 import { childOfBlock } from '../io/systems.ts'
@@ -185,7 +185,7 @@ async function carryOut(action: MenuAction, flow: ReactFlowInstance, at: MenuAt)
       break
     }
     case 'fit':
-      void flow.fitView({ padding: withFootRoom(FIT_ROOM), duration: 400, maxZoom: 1 })
+      void flow.fitView({ padding: withFootRoom(FIT_ROOM), duration: 400, maxZoom: 1, minZoom: WHOLE_FIT_FLOOR })
       break
     case 'zoom-in':
       if (nodes.length === 1 && nodes[0]) void useDiagrams.getState().zoomIn(nodes[0])

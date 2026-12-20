@@ -2,7 +2,7 @@ import { useReactFlow } from '@xyflow/react'
 import type { ReactFlowInstance } from '@xyflow/react'
 import { useEffect } from 'react'
 import { clipboardText, clipboardToPaste } from '../io/systemClipboard.ts'
-import { fitWhole, fullyOnScreen, withFootRoom, FIT_ROOM, ZOOM_LIMITS } from './focus.ts'
+import { fitWhole, fullyOnScreen, withFootRoom, withoutZoomingIn, FIT_ROOM, ZOOM_LIMITS } from './focus.ts'
 import { copiedInTab } from '../state/copied.ts'
 import { openSelected, peekSelected, present, stepPresentation, stopPresenting } from '../state/playback.ts'
 import { useDiagrams, diagramsKept } from '../state/diagrams.ts'
@@ -383,7 +383,7 @@ export function copySelection(): void {
 export function showPasted(flow: ReactFlowInstance, nodeIds: readonly string[], edgeIds: readonly string[]): void {
   useUi.getState().select({ nodes: [...nodeIds], edges: [...edgeIds] }, { keepTab: true })
   if (nodeIds.length === 0 || fullyOnScreen(flow, nodeIds, 24)) return
-  void flow.fitView({ nodes: nodeIds.map((id) => ({ id })), padding: withFootRoom(FIT_ROOM), maxZoom: flow.getZoom(), duration: 300 })
+  void flow.fitView({ nodes: nodeIds.map((id) => ({ id })), padding: withFootRoom(FIT_ROOM), ...withoutZoomingIn(flow.getZoom()), duration: 300 })
 }
 
 /** The moves of one held-down key are one step, closed a moment after the last repeat. */

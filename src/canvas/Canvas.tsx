@@ -117,6 +117,13 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
     return () => cancelAnimationFrame(frame)
   }, [focusRequest, nodesInitialized, flow])
 
+  // React Flow clamps the initial viewport to the manual zoom range. Restore smaller saved fits after mount.
+  const savedView = useRef({ flow, saved: wasSaved ? defaultViewport : null })
+  useEffect(() => {
+    const { saved } = savedView.current
+    if (saved !== null && saved.zoom < ZOOM_LIMITS.min) void savedView.current.flow.setViewport(saved)
+  }, [])
+
   // What the diagram opened on, for the moment its canvas is first drawn. Whether the view then goes on following the whole
   // diagram is decided there (followFromOpening), once: the canvas is started afresh for each diagram.
   const opening = useRef({ flow, saved: wasSaved, ids: model.nodes.map((node) => node.id) })
