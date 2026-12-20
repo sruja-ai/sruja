@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/sruja-ai/sruja/compare/sruja-v0.3.0...sruja-v0.3.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **mcp:** report the CLI package version at initialization ([#357](https://github.com/sruja-ai/sruja/issues/357)) ([25f54b9](https://github.com/sruja-ai/sruja/commit/25f54b94e9a37bed0f34f0a212b456fc7984469a))
+
 ## [0.3.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.2.0...sruja-v0.3.0) (2026-12-20)
 
 
