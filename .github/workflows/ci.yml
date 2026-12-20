@@ -78,7 +78,9 @@ jobs:
           name: coverage-summaries
           path: |
             coverage/coverage-summary.json
+            coverage/lcov.info
             server/coverage/coverage-summary.json
+            server/coverage/lcov.info
           retention-days: 14
       # What the build made is handed on, so that the site put out is the one that was checked. The file that keeps Jekyll
       # from running has a name that starts with a dot, and is left out unless asked for.
@@ -89,6 +91,41 @@ jobs:
           path: dist
           include-hidden-files: true
           retention-days: 1
+
+  # Posts the LCOV files the check job kept to Coveralls, one flag per scope, so the share service's
+  # files are not read as the page's. A fork's pull request gets a read-only token, so it is skipped
+  # there; the json summaries stay the durable record either way.
+  coveralls:
+    needs: check
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: coverage-summaries
+      - name: Coveralls (page, CLI and scripts)
+        uses: coverallsapp/github-action@v2
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path-to-lcov: coverage/lcov.info
+          flag-name: root
+          parallel: true
+      - name: Coveralls (share service)
+        uses: coverallsapp/github-action@v2
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path-to-lcov: server/coverage/lcov.info
+          base-path: server
+          flag-name: server
+          parallel: true
+      - name: Coveralls finished
+        if: always()
+        uses: coverallsapp/github-action@v2
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          parallel-finished: true
 
   server:
     runs-on: ubuntu-latest
