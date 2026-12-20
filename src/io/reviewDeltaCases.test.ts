@@ -168,6 +168,17 @@ describe('ownership wording', () => {
     expect(deltaBetween(before, after, []).ownership).toEqual(['group "Zone" changed owner to "Finance". 2 blocks changed owner'])
   })
 
+  it('keeps an explicit transfer visible when the same block is renamed', () => {
+    const before = { ...model([{ ...orders, about: { owner: 'Sales' } }]), about: { owner: 'Data' } }
+    const after = { ...model([{ ...orders, name: 'Checkout', about: { owner: 'Legal' } }]), about: { owner: 'Finance' } }
+    const change = deltaBetween(before, after, [])
+    expect(change.renames).toEqual([{ from: 'Orders', to: 'Checkout' }])
+    expect(change.ownership).toEqual([
+      'the diagram’s default owner changed to "Finance". 0 blocks changed owner',
+      'Checkout is now owned by "Legal"',
+    ])
+  })
+
   it('counts the blocks inside a nested group once, and names only the group that changed its own owner', () => {
     const change = deltaBetween(zone('Sales'), zone('Finance'), [])
     expect(change.ownership).toEqual(['group "Zone" changed owner to "Finance". 2 blocks changed owner'])

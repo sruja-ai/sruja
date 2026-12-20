@@ -173,7 +173,7 @@ export function deltaBetween(before: Model, after: Model, packs: readonly PackMa
   ]
 
   // A change that only moves the owner is the ownership story; every other retyped thing is a property edit.
-  const ownership = ownershipOf(before, after, diff.blocksChanged)
+  const ownership = ownershipOf(before, after)
   const propertyEdits = diff.blocksChanged
     .filter((pair) => !sameOwnerStory(pair.before, pair.after) && !isRenamed(diff, pair.after.id))
     .map((pair) => {
@@ -288,7 +288,7 @@ function ownerGroup(owner: ReturnType<typeof resolveAbout>['owner']): string | u
   return owner?.source.kind === 'group' ? owner.source.id : undefined
 }
 
-function ownershipOf(before: Model, after: Model, changed: { before: ModelNode; after: ModelNode }[]): string[] {
+function ownershipOf(before: Model, after: Model): string[] {
   const lines: string[] = []
   const previous = new Map(before.nodes.map((node) => [node.id, node]))
   const current = new Map(after.nodes.map((node) => [node.id, node]))
@@ -349,12 +349,12 @@ function ownershipOf(before: Model, after: Model, changed: { before: ModelNode; 
     const count = counts.get(group.id)
     if (count) lines.push(`group "${group.name}" was removed. ${tally(count)}`)
   }
-  const ownChanged = changed
-    .filter((pair) => pair.before.type !== 'group')
-    .filter((pair) => (pair.before.about?.owner ?? '') !== (pair.after.about?.owner ?? ''))
-  for (const pair of ownChanged) {
-    const now = pair.after.about?.owner
-    lines.push(now ? `${pair.after.name} is now owned by "${now}"` : `${pair.after.name} no longer names an owner of its own`)
+  // diffDesigns separates renamed blocks from property edits. Owners follow the stable block ID.
+  for (const node of after.nodes) {
+    const old = previous.get(node.id)
+    if (!old || node.type === 'group' || old.about?.owner === node.about?.owner) continue
+    const now = node.about?.owner
+    lines.push(now ? `${node.name} is now owned by "${now}"` : `${node.name} no longer names an owner of its own`)
   }
   return lines
 }
