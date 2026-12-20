@@ -9,13 +9,47 @@ type ImportResult = { ok: boolean; said: string }
 
 /** Reads a policy and admits it against the session state at the time the read completes. */
 export async function importPolicy(input: File | string): Promise<ImportResult> {
-  const source = typeof input === 'string' ? `URL: ${input}` : `File: ${input.name}`
+  const isUrl = typeof input === 'string'
+  const source = isUrl ? `URL: ${input}` : `File: ${input.name}`
+  let readable: File | Response
+  if (isUrl) {
+    let response: Response
+    try {
+      response = await fetch(input)
+    } catch {
+      return { ok: false, said: `${source} could not be fetched. Check the address and your connection, then try again.` }
+    }
+    if (!response.ok) {
+      return { ok: false, said: `${source} returned HTTP ${response.status}. Try again later or use another address.` }
+    }
+    readable = response
+  } else {
+    readable = input
+  }
+
+  let text: string
   try {
-    const response = typeof input === 'string' ? await fetch(input) : input
-    if ('ok' in response && !response.ok) return { ok: false, said: `${source} returned HTTP ${response.status}.` }
-    return admitPolicy(JSON.parse(await response.text()), source)
-  } catch (error) {
-    return { ok: false, said: `${source} could not be read as JSON. ${error instanceof Error ? error.message : String(error)}` }
+    text = await readable.text()
+  } catch {
+    const message = isUrl
+      ? '— The response could not be read. Try fetching it again.'
+      : 'could not be read. Select the file again or choose another copy.'
+    return { ok: false, said: `${source} ${message}` }
+  }
+
+  let data: unknown
+  try {
+    data = JSON.parse(text)
+  } catch {
+    const retry = isUrl
+      ? 'Check that the address serves valid JSON, then try again.'
+      : 'Fix the JSON and select the file again.'
+    return { ok: false, said: `${source} contains malformed JSON. ${retry}` }
+  }
+  try {
+    return admitPolicy(data, source)
+  } catch {
+    return { ok: false, said: `${source} could not be checked. Review the policy structure and try again.` }
   }
 }
 

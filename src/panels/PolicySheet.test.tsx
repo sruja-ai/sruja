@@ -203,6 +203,52 @@ describe('the sheet that checks a drawing against a policy', () => {
     expect(said).toContain('Owned by operations')
   })
 
+  it.each([
+    ['fetch rejection', () => Promise.reject(new TypeError('Network error')), 'could not be fetched. Check the address and your connection, then try again.'],
+    ['HTTP 503', async () => new Response('<html>Unavailable</html>', { status: 503 }), 'returned HTTP 503. Try again later or use another address.'],
+    ['response read rejection', async () => {
+      const response = new Response()
+      vi.spyOn(response, 'text').mockRejectedValueOnce(new Error('Interrupted download'))
+      return response
+    }, '— The response could not be read. Try fetching it again.'],
+    ['malformed JSON', async () => new Response('{'), 'contains malformed JSON. Check that the address serves valid JSON, then try again.'],
+  ] as const)('preserves the session and allows retry after %s during URL import', async (_reason, firstFetch, message) => {
+    await importPolicy(file(policy))
+    useUi.getState().setPolicyAside(policyAsideKey(policy.id, 'owner'), 'Existing exception')
+    const before = useUi.getState()
+    const retryPolicy = { ...policy, id: 'retry-storage' }
+    vi.stubGlobal('fetch', vi.fn().mockImplementationOnce(firstFetch).mockResolvedValueOnce(Response.json(retryPolicy)))
+
+    expect(await importPolicy(url)).toEqual({ ok: false, said: `URL: ${url} ${message}` })
+    expect(useUi.getState()).toBe(before)
+
+    expect(await importPolicy(url)).toMatchObject({ ok: true, said: expect.stringContaining('1 check read') })
+    expect(useUi.getState().importedPolicies.map(({ policy }) => policy.id)).toEqual([policy.id, retryPolicy.id])
+    expect(useUi.getState().checkedPolicies).toEqual([policy.id, retryPolicy.id])
+    expect(renderToStaticMarkup(<PolicySheet />)).toContain('Existing exception')
+  })
+
+  it.each([
+    ['unreadable schema version', () => new File(['{"schemaVersion":{"toString":null}}'], 'team.json'), 'could not be checked. Review the policy structure and try again.'],
+    ['file read rejection', () => {
+      const unreadable = file(policy)
+      vi.spyOn(unreadable, 'text').mockRejectedValueOnce(new Error('File unavailable'))
+      return unreadable
+    }, 'could not be read. Select the file again or choose another copy.'],
+    ['malformed JSON', () => new File(['{'], 'team.json'), 'contains malformed JSON. Fix the JSON and select the file again.'],
+  ] as const)('preserves the session and allows retry after %s during file import', async (_reason, firstFile, message) => {
+    await importPolicy(file(policy))
+    const before = useUi.getState()
+    const retryPolicy = { ...policy, id: 'retry-storage' }
+
+    expect(await importPolicy(firstFile())).toEqual({ ok: false, said: `File: team.json ${message}` })
+    expect(useUi.getState()).toBe(before)
+
+    expect(await importPolicy(file(retryPolicy))).toMatchObject({ ok: true, said: expect.stringContaining('1 check read') })
+    expect(useUi.getState().importedPolicies.map(({ policy }) => policy.id)).toEqual([policy.id, retryPolicy.id])
+    expect(useUi.getState().checkedPolicies).toEqual([policy.id, retryPolicy.id])
+  })
+
   it('refuses changed content at the same version and a different version at the same ID', async () => {
     vi.stubGlobal('fetch', async () => Response.json(policy))
     await importPolicy(url)
