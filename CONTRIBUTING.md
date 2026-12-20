@@ -11,7 +11,7 @@ npm install
 npm run dev        # http://localhost:5173
 ```
 
-You need Node 24 or newer. There is no sign-in, and the app runs in the browser. The one part that runs on a server is the share service in `server/`, which is put out separately and keeps sealed copies for anonymous links and readable versions for team links. Its tests run in that folder; to run the service itself from here, see [its README](server/README.md).
+You need Node 24 or newer. You can run the editor in your browser without signing in. The one part that runs on a server is the share service in `server/`, which is put out separately and keeps sealed copies for anonymous links and readable versions for team links. Its tests run in that folder; to run the service itself from here, see [its README](server/README.md).
 
 ## Where to start
 

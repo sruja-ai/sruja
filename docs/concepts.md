@@ -15,8 +15,8 @@ The words the app, the CLI and these docs use. [The README](../README.md) shows 
 | **Invariant** | A question the rules can prove from the drawing, such as a retry budget longer than its caller waits. An invariant blocks a check. |
 | **Advisory** | A question a person has to answer, such as whether a store needs a cache. It stays in the review but does not block a check on its own. |
 | **Severity** | How much a question matters: `high`, `warn` or `info`. It is separate from invariant/advisory. |
-| **Review** | The list of questions about the open diagram, or about the whole system when that scope is chosen, most serious first. A question is put aside when it is dismissed; a dismissed invariant still blocks the gate. |
-| **Check** | The same review without a browser, through the CLI or MCP, with an exit code that says whether anything blocks. [The headless review](cli.md) has the commands and exit codes. |
+| **Review** | The default **This diagram** view lists questions for the open drawing. **Whole system** groups questions by diagram. Dismissing an invariant hides its question but leaves the check blocked. |
+| **Check** | The CLI command `sruja check` uses its process exit code to report the result. The MCP server stays running and returns a `blocking` array in the JSON-RPC result for `review_open`. See [commands and exit codes](cli.md). |
 | **Scenario** (flow) | A recorded sequence of steps through a system, played back to show how it behaves, including when something fails. The Flows tab records and plays them. |
 | **Presentation** | A full-screen talk through a scenario or diagram, with the camera following each step. |
 | **Group** | Blocks kept together as one area: a region, zone, cluster, project, network, team or plain group. |
