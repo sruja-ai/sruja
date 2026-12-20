@@ -15,6 +15,8 @@ You need Node 24 or newer. There is no sign-in, and the app runs in the browser.
 
 ## Before a change is called done
 
+For major new functionality, add automated tests of the new behavior to the test suite. Cover relevant normal and edge cases, and run the whole check below before submitting.
+
 Run the whole check. It is what CI runs on every push and pull request:
 
 ```sh
