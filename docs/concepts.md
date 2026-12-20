@@ -7,21 +7,21 @@ The words the app, the CLI and these docs use. [The README](../README.md) shows 
 | --- | --- |
 | **Diagram** (drawing) | One canvas: its blocks, connections, groups, layers and notes, saved under a name. |
 | **System** | A diagram and every diagram its blocks open, kept together under one name. A system has one root diagram; the Map shows the tree. Opening a block's marker opens the diagram inside it, and the way back lands on that block. |
-| **Block** | One box in the drawing: a service, database, queue, person, group, note, or one of the kinds a pack adds. |
+| **Block** | One box of the system in the drawing: a service, database, queue, person, or one of the kinds a pack adds. A group and a note are drawn on the canvas too, but they are not blocks. |
 | **Connection** | One arrow between two blocks. It says what the interaction is (a call, a message, a read, and so on) and how it is carried. |
-| **Pack** | A folder that adds blocks, properties and rules. The core pack is built in; AWS, Azure, healthcare, the GCP data lake and component design are others. [Writing a pack](packs.md) says how to add one. |
-| **Rule** | A check that asks a question about the drawing. Rules come from packs, one file each. |
+| **Pack** | A folder that adds blocks, properties and rules. The core pack is built in; AWS, Azure, healthcare, the GCP data lake, component design and policies are others. [Writing a pack](packs.md) says how to add one. |
+| **Rule** | A check that asks a question about the drawing. Rules come from packs. |
 | **Question** (finding) | One card in the Review: something a rule asks about a block or a connection. The code and the CLI also call the underlying record a finding, and one question can hold several of them when it is about several targets. |
 | **Invariant** | A question the rules can prove from the drawing, such as a retry budget longer than its caller waits. An invariant blocks a check. |
 | **Advisory** | A question a person has to answer, such as whether a store needs a cache. It stays in the review but does not block a check on its own. |
 | **Severity** | How much a question matters: `high`, `warn` or `info`. It is separate from invariant/advisory. |
-| **Review** | The list of questions about the open system, most serious first. A question is put aside when it is dismissed; a dismissed invariant still blocks the gate. |
+| **Review** | The list of questions about the open diagram, or about the whole system when that scope is chosen, most serious first. A question is put aside when it is dismissed; a dismissed invariant still blocks the gate. |
 | **Check** | The same review without a browser, through the CLI or MCP, with an exit code that says whether anything blocks. [The headless review](cli.md) has the commands and exit codes. |
 | **Scenario** (flow) | A recorded sequence of steps through a system, played back to show how it behaves, including when something fails. The Flows tab records and plays them. |
 | **Presentation** | A full-screen talk through a scenario or diagram, with the camera following each step. |
-| **Group** | Blocks kept together as one area: a region, zone, project, network, team or plain group. |
+| **Group** | Blocks kept together as one area: a region, zone, cluster, project, network, team or plain group. |
 | **Layer** | A named stage drawn as a band behind the diagram, such as a client, service or data tier. |
-| **Stand-in** | A block in one diagram that stands for a block in another, so a moved or nested part keeps its outside connections. It follows the original's name and type, and is not asked about. |
+| **Stand-in** | A block in one diagram that stands for a block in another, so a moved or nested part keeps its outside connections. It follows the original's name and type, and is left out of the rules except those written for the inside of a block. |
 | **Anonymous link** | A share link whose copy is encrypted in the browser. The key is in the link, after `#`, and the service cannot read the diagram. |
 | **Team link** | A share link that a Workspace signs in to open. It keeps versions, watchers and channels, and the service can read the diagram. |
 | **Workspace** | The company account that owns team links, and the people who may open them. |
