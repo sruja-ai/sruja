@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.3.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.2.0...sruja-v0.3.0) (2026-12-20)
+
+
+### Features
+
+* **context:** trace component URLs and downstream connections through MCP ([#336](https://github.com/sruja-ai/sruja/issues/336)) ([35f7567](https://github.com/sruja-ai/sruja/commit/35f7567033fdc4e104e4a5f91689ec7439c05d13))
+
+
+### Bug Fixes
+
+* **canvas:** fit wide diagrams below the manual zoom limit ([#334](https://github.com/sruja-ai/sruja/issues/334)) ([8007c76](https://github.com/sruja-ai/sruja/commit/8007c767c503f89ef05d6a7674e5047542e4b6a7))
+* **import:** preserve YAML keys after tab indentation ([#343](https://github.com/sruja-ai/sruja/issues/343)) ([7ec1081](https://github.com/sruja-ai/sruja/commit/7ec10819d0264a1d469c73be4136e9b868c5e07d))
+* **map:** give diagram names and inline rename their own row ([#337](https://github.com/sruja-ai/sruja/issues/337)) ([ba52efb](https://github.com/sruja-ai/sruja/commit/ba52efbc230f1b9092f63faae399b97bff702a10))
+* **presentation:** preserve the current step when opening a child diagram ([#333](https://github.com/sruja-ai/sruja/issues/333)) ([e1732e9](https://github.com/sruja-ai/sruja/commit/e1732e9c2d7d8f6577a06ca3bf6f960f418373a2))
+* **review:** make overflowing block names keyboard accessible ([#335](https://github.com/sruja-ai/sruja/issues/335)) ([a651611](https://github.com/sruja-ai/sruja/commit/a651611ec168c8fb1896292016ce237951d613c6))
+
 ## [0.2.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.1.0...sruja-v0.2.0) (2026-12-20)
 
 
