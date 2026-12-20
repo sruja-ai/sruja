@@ -43,6 +43,17 @@ export default defineConfig({
       // should be. Left to itself, the test runner hands an imported style sheet back empty.
       include: [/\.css\?raw$/],
     },
+    coverage: {
+      // What counts as covered (issue #322): the production code of the page, the CLI and the
+      // repo's own scripts. Test files are the only code left out — a file no test touches still
+      // counts, at zero, so the number cannot be raised by narrowing the scope. The share service
+      // is outside these patterns on purpose: it has its own run (npm run coverage:server).
+      include: ['src/**/*.{ts,tsx}', 'cli/src/**/*.ts', 'scripts/**/*.{ts,mjs}'],
+      exclude: ['**/*.{test,spec}.{ts,tsx,mjs}'],
+      // A summary on the terminal and one json file kept for the record; no threshold holds
+      // anything back yet — the numbers are recorded first.
+      reporter: ['text-summary', 'json-summary'],
+    },
   },
 })
 
