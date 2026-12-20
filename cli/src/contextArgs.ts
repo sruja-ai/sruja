@@ -38,10 +38,11 @@ export function parseContextCommand(args: readonly string[]): ContextArgs {
       input.path = arg
       continue
     }
-    const key = arg.slice(2)
+    const equals = arg.indexOf('=')
+    const key = arg.slice(2, equals < 0 ? undefined : equals)
     if (!arg.startsWith('--') || !options.includes(key) || key in input) throw new InputError('unknown or repeated option: ' + arg)
-    const value = args[++i]
-    if (!value || value.startsWith('--')) throw new InputError('missing value for ' + arg)
+    const value = equals < 0 ? args[++i] : arg.slice(equals + 1)
+    if (!value || (equals < 0 && value.startsWith('--'))) throw new InputError('missing value for ' + arg)
     input[key] = key === 'offset' && /^\d+$/.test(value) ? Number(value) : value
   }
   return contextArgs(input)

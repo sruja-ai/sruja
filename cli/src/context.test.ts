@@ -78,6 +78,42 @@ describe('read-only system context', () => {
     expect(scoped.items).toContainEqual(expect.objectContaining({ id: 'svc', diagram: 'a', opens: 'b' }))
   })
 
+  it('reads an unknown block with null properties and a flag-like ID through either interface', async () => {
+    const path = join(dir, 'unknown.json')
+    const nodes = [{ id: '--svc', name: 'Unknown', type: 'unlisted', props: null }]
+    await writeFile(path, JSON.stringify({ version: 1, nodes, edges: [] }))
+    const detail = await read(path, { component: '--svc' })
+    expect(detail.items).toContainEqual(expect.objectContaining({ id: '--svc', constraints: {} }))
+    const out: string[] = []
+    const io = { out: (s: string) => out.push(s), err: () => {} }
+    expect(await runCli(['context', path, '--component=--svc'], io)).toBe(0)
+    expect(JSON.parse(out[0]!)).toEqual(detail)
+    expect(await runCli(['context', path, '--component', '--flow'], io)).toBe(2)
+    expect(await runCli(['context', path, '--component=--svc', '--component=x'], io)).toBe(2)
+  })
+
+  it('resolves edge endpoints in nested parallel actions', async () => {
+    const path = join(dir, 'parallel.json')
+    const bundle = JSON.parse(await readFile(resolve('examples', payments), 'utf8'))
+    const step = bundle.diagrams[0].model.flows[0].steps[1]
+    step.parallel = [{ ...step, id: 'sub', parallel: [{ ...step, id: 'nested' }] }]
+    await writeFile(path, JSON.stringify(bundle))
+    const flow = await read(path, { diagram: 'pay-top', flow: 'flow-tap-email' })
+    const nested = flow.items.find((item: { id: string }) => item.id === step.id).parallel[0].parallel[0]
+    expect(nested).toMatchObject({ kind: 'step', diagram: 'pay-top', from: 'merchantStore', to: 'platform' })
+  })
+
+  it('warns about a missing navigation target even with a valid saved system', async () => {
+    const path = join(dir, 'navigation.json')
+    const nodes = [{ id: 'svc', type: 'service', name: 'Service', props: {}, opens: 'gone' }]
+    await writeFile(path, JSON.stringify({
+      version: 2, systems: [{ id: 'demo', name: 'Demo', rootDiagramId: 'first' }],
+      diagrams: [{ id: 'first', name: 'First', systemId: 'demo', model: { version: 1, nodes, edges: [] } }],
+    }))
+    const detail = await read(path, { component: 'svc' })
+    expect(detail.items).toContainEqual(expect.objectContaining({ message: 'missing-target', target: 'gone' }))
+  })
+
   it('refuses an oversized bundle before parsing any member', async () => {
     const path = join(dir, 'too-many.json')
     await writeFile(path, JSON.stringify({ diagrams: Array.from({ length: 101 }, () => ({})) }))

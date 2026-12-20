@@ -57,7 +57,7 @@ function component(diagram: string, model: Model, node: ModelNode, detail = fals
 
 function* neighbors(drawing: StoredDiagram, node: ModelNode) {
   const { model, id: diagram } = drawing
-  yield { ...component(diagram, model, node, true), notes: node.notes, constraints: node.props, evidence: node.evidence }
+  yield { ...component(diagram, model, node, true), notes: node.notes, constraints: isRecord(node.props) ? node.props : {}, evidence: node.evidence }
   for (const edge of model.edges) {
     if (edge.from !== node.id && edge.to !== node.id) continue
     const { id, from, to, label, props, evidence } = edge
@@ -71,13 +71,13 @@ function* neighbors(drawing: StoredDiagram, node: ModelNode) {
 function* journey(home: StoredDiagram, id: string, drawings: StoredDiagram[]) {
   const flow = flowsOf(home.model).find(item => item.id === id)!
   const edges = new Map(drawings.map(d => [d.id, new Map(d.model.edges.map(edge => [edge.id, edge]))]))
-  function record(step: Step) {
+  function record(step: Step): Record<string, unknown> {
     const diagram = step.diagram ?? home.id
     const edge = step.edge === undefined ? undefined : edges.get(diagram)?.get(step.edge)
-    return { ...step, kind: 'step', diagram, from: edge?.from, to: edge?.to }
+    return { ...step, kind: 'step', diagram, from: edge?.from, to: edge?.to, parallel: step.parallel?.map(record) }
   }
   for (const step of stepsOf(home.model, flow)) {
-    yield { ...record(step), parallel: step.parallel?.map(record) }
+    yield record(step)
   }
 }
 

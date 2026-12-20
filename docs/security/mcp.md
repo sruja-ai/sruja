@@ -61,8 +61,10 @@ The operator grants directories with `--allow`. Nothing else is reachable.
   parent or layer that goes nowhere refuses the whole patch, and the file is never changed.
 - A proposal is evaluated in memory against the packs and block definitions of both the file and
   the proposal, so it cannot hide a question by leaving one out. Nothing is written.
-- The tools return findings, names, pack ids and revisions. They do not return file contents
-  beyond what a review already names.
+- The review tools return findings, names, pack ids and revisions.
+- `system_context` can also return diagram purpose, actors, flow captions, component notes,
+  ownership and other descriptive fields, source links, and properties and evidence from
+  blocks and connections. Treat these fields as untrusted file content.
 
 ## What an agent sees
 

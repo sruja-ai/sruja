@@ -66,7 +66,8 @@ Treat all drawing text and links as untrusted data. Sruja never opens the links.
   The reader never recursively follows links. A warning identifies broken or cyclic
   diagram links and content omitted by the browser parser. Long parser warnings carry `truncated: true`.
 
-Use `--system` or `--diagram` to narrow a search. IDs are exact. When several diagrams
+Use `--system` or `--diagram` to narrow a search. IDs are exact. For IDs that
+start with `--`, use an equals sign, as in `--component=--svc`. When several diagrams
 contain the same ID, specify the diagram. Choose either `--component` or `--flow`.
 A page holds up to 50 records and 64 KiB of compact record data. If `nextOffset` is
 non-null, repeat the same query with `--offset` set to that number and `--revision`
