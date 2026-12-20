@@ -168,7 +168,21 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: googleapis/release-please-action@8b8fd2cc23b2e18957157a9d923d75aa0c6f6ad5 # v4
+      # Release Please reads the branch from GitHub, not from this run's commit, so a newer merge
+      # could be released by an older run whose checks did not cover it. Release only while the
+      # run still is the tip of main; otherwise the newer run does it.
+      - name: Check that main has not moved since this run
+        id: tip
+        run: |
+          tip=$(git ls-remote "${{ github.server_url }}/${{ github.repository }}" refs/heads/main | cut -f1)
+          if [ "$tip" = "${{ github.sha }}" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::main moved to $tip; this run leaves the release to the newer one"
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4.4.1
+        if: steps.tip.outputs.current == 'true'
 
   conventional-title:
     if: github.event_name == 'pull_request'
