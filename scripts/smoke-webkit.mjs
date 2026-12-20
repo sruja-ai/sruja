@@ -372,10 +372,10 @@ if (PERF) {
     console.log(`${LABEL}, 1440 by 900: the example is open with ${await laptop.locator('.react-flow__node').count()} blocks, and nothing stands outside the window.`)
     await laptop.close()
     if (BROWSER === 'chromium') {
-    await checkDrill(browser, url)
       await checkConnections(browser, url)
       await checkOutline(browser, url)
     }
+    await checkDrill(browser, url)
     await checkMobileDialogs(browser, url)
     await checkLibraryActions(browser, url)
     await checkPreview(browser, url)
