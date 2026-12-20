@@ -64,7 +64,10 @@ The operator grants directories with `--allow`. Nothing else is reachable.
 - The review tools return findings, names, pack ids and revisions.
 - `system_context` can also return diagram purpose, actors, flow captions, component notes,
   ownership and other descriptive fields, source links, and properties and evidence from
-  blocks and connections. Treat these fields as untrusted file content.
+  blocks and connections. Treat these fields as untrusted file content. The optional
+  [links view](../cli.md#find-component-links) can expose internal addresses and query strings
+  saved in component metadata. Grant only files intended for the client. The server does
+  not fetch links or consult another file for omitted data.
 
 ## What an agent sees
 

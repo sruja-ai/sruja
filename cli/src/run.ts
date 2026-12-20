@@ -31,7 +31,7 @@ Usage:
   sruja freshness [--json] [--gate] <file...>  What changed since the saved review in each file;
                                     --gate exits 1 when one has changed since it was reviewed
   sruja context [--json] <file> [--system ID] [--diagram ID] [--component ID | --flow ID]
-                [--offset N --revision SHA]  Read a system overview, direct neighbors or recorded steps as JSON
+                [--links all|URL] [--offset N --revision SHA]  Read system context as JSON
   sruja mcp --allow <dir> [--allow <dir>...]  Serve the review over stdio for an agent
   sruja --help                      This text
 
