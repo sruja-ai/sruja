@@ -95,9 +95,21 @@ repository variables (and your local `.env` if you run the app here):
 | `VITE_FIREBASE_PROJECT_ID` | `projectId` |
 | `GOOGLE_CLIENT_ID` | OAuth client id of Firebase's Google provider (not Drive) |
 
+If you use a custom authentication domain, add it to Firebase Authentication’s authorized domains.
+In [Google Auth Platform → Clients](https://console.cloud.google.com/auth/clients), open the web client
+whose ID matches the Google provider in Firebase (`GOOGLE_CLIENT_ID`). Add the full callback
+`https://<VITE_FIREBASE_AUTH_DOMAIN>/__/auth/handler` to **Authorized redirect URIs**.
+For `auth.sruja.ai` the exact URI is `https://auth.sruja.ai/__/auth/handler`.
+Configuring the separate Drive client or adding an authorized domain in Firebase alone does not register this callback.
+
 Until these are set, Share shows only anonymous links: no sign-in, no team mode. After they are set, **check
 Firestore → Rules** is still `allow read, write: if false` (step 3b): the web config is public and the rules are the
 only thing keeping a browser out of `shares/*`.
+
+Open **Share → My team** and sign in with a Workspace account. Check that you can create and reopen a
+team link using a test diagram. If Google returns `redirect_uri_mismatch`, compare the redirect URI in the
+error details with the registered URI on the Firebase provider’s web client, including the scheme, host,
+path and any trailing slash. Retry after the change takes effect.
 
 ### 5. Make the Turnstile widget
 

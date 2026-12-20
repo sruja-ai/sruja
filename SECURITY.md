@@ -4,7 +4,16 @@
 
 Please do not open a public issue for a security problem. From the repository's **Security** tab, choose **Report a vulnerability**. Only the maintainers can read what is written there.
 
-A diagram is kept in the browser or read from a file, and the app makes no network calls of its own except when a person asks for a link to share. Then the diagram is sealed in the browser first, with a key that stays in the link, and what is sent goes to the share service in [`server/`](server/README.md): one Cloud Run service that keeps sealed bytes and cannot read them. The local MCP server reads files an operator grants and never writes or reaches the network; its trust boundary is in [`docs/security/mcp.md`](docs/security/mcp.md). A file and a followed link are both input, so one that makes the app misbehave, lose saved work or stop is worth reporting. So is a way to make the share service keep more than it should, or to read what it keeps.
+Report files or links that cause the app to lose work, expose data or stop responding. Please also report unauthorized access to stored diagrams or data retained beyond its expiry.
+
+## Who can read a diagram
+
+You can work locally in the browser or open a file. Optional features contact other services, including Google Drive for files and Firebase and Google for sign-in.
+
+- **Anyone with the link** shares a snapshot encrypted in the browser. The key stays in the URL fragment (after `#`), which browsers omit from HTTP requests. The [share service](server/README.md) stores encrypted bytes. Anyone with the complete link can decrypt the snapshot.
+- **My team** requires Google Workspace sign-in. The service can read the diagram and keeps version history in Firestore. People in the publisher’s Workspace who have the link can open it.
+
+The [local MCP server](docs/security/mcp.md) reads files the operator grants. It does not write files or access the network.
 
 ## Supported versions
 
