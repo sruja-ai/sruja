@@ -313,10 +313,17 @@ function ownershipOf(before: Model, after: Model, changed: { before: ModelNode; 
     const to = resolveAbout(after.nodes, after.about, node.id).owner
     if (from?.value === to?.value) continue
 
-    const inherited = changedAncestor(node, current, changedIds)
-    const group = inherited ?? (to?.source.kind === 'group' ? undefined : changedAncestor(old, previous, removedIds))
+    // Group membership alone does not establish where the owner came from.
+    const priorGroup = from?.source.kind === 'group' ? from.source.id : undefined
+    const nextGroup = to?.source.kind === 'group' ? to.source.id : undefined
+    if (defaultChanged && !priorGroup && !nextGroup) {
+      defaultCount++
+      continue
+    }
+
+    const removedOwner = priorGroup && removedIds.has(priorGroup) && !nextGroup ? priorGroup : undefined
+    const group = changedAncestor(node, current, changedIds) ?? removedOwner
     if (group) counts.set(group, (counts.get(group) ?? 0) + 1)
-    else if (defaultChanged && from?.source.kind !== 'group' && to?.source.kind !== 'group') defaultCount++
     else lines.push(to ? `${node.name} is now owned by "${to.value}"` : `${node.name} no longer has an owner`)
   }
   if (defaultChanged) {

@@ -154,6 +154,13 @@ describe('ownership wording', () => {
     ])
   })
 
+  it('keeps a default change with the diagram when an ownerless group is removed', () => {
+    const grouped = model([{ ...node('billing', 'group'), name: 'Billing' }, { ...orders, parent: 'billing' }])
+    const before = { ...grouped, about: { owner: 'Sales' } }
+    const after = { ...removeGroup(before, 'billing', true), about: { owner: 'Finance' } }
+    expect(deltaBetween(before, after, []).ownership).toEqual(['the diagram’s default owner changed to "Finance". 1 block changed owner'])
+  })
+
   it('counts the blocks inside a nested group once, and names only the group that changed its own owner', () => {
     const change = deltaBetween(zone('Sales'), zone('Finance'), [])
     expect(change.ownership).toEqual(['group "Zone" changed owner to "Finance". 2 blocks changed owner'])
