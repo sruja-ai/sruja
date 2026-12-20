@@ -69,14 +69,29 @@ export function test(condition: Condition, target: Target, context: ConditionCon
   ].every(Boolean)
 }
 
-/** Checks recorded properties on every condition path, including branches that do not affect the match. */
-export function* missingProperties(condition: Condition, target: Target, context: ConditionGraph): Generator<{ target: Target; property: string }> {
+type MissingProperty = { target: Target; property: string }
+
+/** Checks recorded properties across all roots, including branches that do not affect the match. */
+export function* missingProperties(condition: Condition, targets: readonly Target[], context: ConditionGraph): Generator<MissingProperty> {
+  const visited = new WeakMap<Condition, WeakSet<Target>>()
+  for (const target of targets) yield* visitProperties(condition, target, context, visited)
+}
+
+function* visitProperties(condition: Condition, target: Target, context: ConditionGraph, visited: WeakMap<Condition, WeakSet<Target>>): Generator<MissingProperty> {
+  let targets = visited.get(condition)
+  if (targets === undefined) {
+    targets = new WeakSet<Target>()
+    visited.set(condition, targets)
+  }
+  if (targets.has(target)) return
+  targets.add(target)
+
   if ('all' in condition || 'any' in condition) {
-    for (const part of 'all' in condition ? condition.all : condition.any) yield* missingProperties(part, target, context)
+    for (const part of 'all' in condition ? condition.all : condition.any) yield* visitProperties(part, target, context, visited)
     return
   }
   if ('not' in condition) {
-    yield* missingProperties(condition.not, target, context)
+    yield* visitProperties(condition.not, target, context, visited)
     return
   }
 
@@ -85,16 +100,16 @@ export function* missingProperties(condition: Condition, target: Target, context
     yield { target, property: prop }
   }
   if (hasIncoming && hasIncoming !== true) {
-    for (const edge of context.incomingTo(target.id)) yield* missingProperties(hasIncoming, edge, context)
+    for (const edge of context.incomingTo(target.id)) yield* visitProperties(hasIncoming, edge, context, visited)
   }
   if (hasOutgoing && hasOutgoing !== true) {
-    for (const edge of context.outgoingFrom(target.id)) yield* missingProperties(hasOutgoing, edge, context)
+    for (const edge of context.outgoingFrom(target.id)) yield* visitProperties(hasOutgoing, edge, context, visited)
   }
   for (const end of ['from', 'to'] as const) {
     const part = condition[end]
     if (part === undefined) continue
     const block = blockAtEnd(end, target, context)
-    if (block !== undefined) yield* missingProperties(part, block, context)
+    if (block !== undefined) yield* visitProperties(part, block, context, visited)
   }
 }
 

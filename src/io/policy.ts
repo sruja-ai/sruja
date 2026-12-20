@@ -159,18 +159,16 @@ function missingEvidence(model: Model, condition: Condition | undefined, targets
   if (condition === undefined) return { missingInformation: false }
   const seen = new Set<string>()
   const entries: string[] = []
-  for (const root of targets) {
-    for (const { target, property } of missingProperties(condition, root, context)) {
-      const key = JSON.stringify([target.id, property])
-      if (seen.has(key)) continue
-      if (entries.length === MISSING_INPUT_LIMIT) {
-        return { missingInformation: true, missingDetails: `Missing information for ${entries.join(', ')} and more.` }
-      }
-      seen.add(key)
-      const [name] = namesOfTargets(model, [{ targetId: target.id }])
-      const label = 'from' in target && target.label ? `${target.label} (${name})` : name
-      entries.push(`${label} (${property})`)
+  for (const { target, property } of missingProperties(condition, targets, context)) {
+    const key = JSON.stringify([target.id, property])
+    if (seen.has(key)) continue
+    if (entries.length === MISSING_INPUT_LIMIT) {
+      return { missingInformation: true, missingDetails: `Missing information for ${entries.join(', ')} and more.` }
     }
+    seen.add(key)
+    const [name] = namesOfTargets(model, [{ targetId: target.id }])
+    const label = 'from' in target && target.label ? `${target.label} (${name})` : name
+    entries.push(`${label} (${property})`)
   }
   return entries.length > 0
     ? { missingInformation: true, missingDetails: `Missing information for ${entries.join(', ')}.` }

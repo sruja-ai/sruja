@@ -5,6 +5,7 @@ import { edge, model, node } from '../testing/fixtures.ts'
 import { core } from '../packs/core/manifest.ts'
 import { manifest as componentDesign } from '../packs/componentDesign/manifest.ts'
 import { asPack, coverageOf, parsePolicy } from './policy.ts'
+import type { Condition } from '../rules/conditions.ts'
 import type { ConditionRule } from '../rules/types.ts'
 
 /**
@@ -352,6 +353,31 @@ describe('policy condition paths', () => {
       missingInformation: true,
       missingDetails: 'Missing information for b → c (encrypted).',
     })
+  })
+
+  it('checks shared evidence paths once across all eligible roots', () => {
+    let ownerChecks = 0
+    const unowned = new Proxy<Props>({ checked: true }, {
+      getOwnPropertyDescriptor(props, property) {
+        if (property === 'owner') ownerChecks++
+        return Reflect.getOwnPropertyDescriptor(props, property)
+      },
+    })
+    const nodes = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) =>
+      node(id, 'service', id === 'a' ? unowned : { checked: true, owner: 'ops' }),
+    )
+    const links = nodes.flatMap((from) => nodes.filter((to) => from !== to).map((to) => edge(from.id, to.id)))
+    let path: Condition = { prop: 'owner', eq: 'ops' }
+    for (let level = 0; level < 4; level++) path = { hasOutgoing: { to: path } }
+    // Matching short-circuits before the nested condition. Evidence still walks it.
+    const when = { all: [{ prop: 'checked', eq: false }, path] }
+
+    expect(check(model(nodes, links), { appliesTo: ['service'], when })).toMatchObject({
+      status: 'notRaised',
+      missingInformation: true,
+      missingDetails: 'Missing information for a (owner).',
+    })
+    expect(ownerChecks).toBe(1)
   })
 
   it('lists each missing target and property once and caps the detail', () => {
