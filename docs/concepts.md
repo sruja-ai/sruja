@@ -7,9 +7,9 @@ The words the app, the CLI and these docs use. [The README](../README.md) shows 
 | --- | --- |
 | **Diagram** (drawing) | One canvas: its blocks, connections, groups, layers and notes, saved under a name. |
 | **System** | A diagram and every diagram its blocks open, kept together under one name. A system has one root diagram; the Map shows the tree. Opening a block's marker opens the diagram inside it, and the way back lands on that block. |
-| **Block** | One box of the system in the drawing: a service, database, queue, person, or one of the kinds a pack adds. A group and a note are drawn on the canvas too, but they are not blocks. |
+| **Block** | One box of the system in the drawing: a service, database, queue, user, or one of the kinds a pack adds. A group and a note are drawn on the canvas too, but they are not blocks. |
 | **Connection** | One arrow between two blocks. It says what the interaction is (a call, a message, a read, and so on) and how it is carried. |
-| **Pack** | A folder that adds blocks, properties and rules. The core pack is built in; AWS, Azure, healthcare, the GCP data lake, component design and policies are others. [Writing a pack](packs.md) says how to add one. |
+| **Pack** | A folder that adds blocks, properties and rules. The core pack is built in; AWS, Azure, healthcare, the GCP data lake and component design are others. [Writing a pack](packs.md) says how to add one. |
 | **Rule** | A check that asks a question about the drawing. Rules come from packs. |
 | **Question** (finding) | One card in the Review: something a rule asks about a block or a connection. The code and the CLI also call the underlying record a finding, and one question can hold several of them when it is about several targets. |
 | **Invariant** | A question the rules can prove from the drawing, such as a retry budget longer than its caller waits. An invariant blocks a check. |
