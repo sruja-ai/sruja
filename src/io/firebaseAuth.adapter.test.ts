@@ -1,0 +1,174 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { SignedIn } from './firebaseAuth.ts'
+
+function account(uid = 'one', claims: Record<string, unknown> = {}) {
+  return {
+    uid,
+    email: uid + '@example.org',
+    getIdToken: vi.fn(async (force?: boolean) => force ? 'refreshed' : 'firebase-id'),
+    getIdTokenResult: vi.fn(async () => ({ claims })),
+  }
+}
+
+type User = ReturnType<typeof account>
+
+const config = { apiKey: 'test-key', authDomain: 'auth.example.org', projectId: 'test-project' }
+const request = vi.fn<typeof fetch>()
+
+beforeEach(() => {
+  vi.stubEnv('VITE_FIREBASE_API_KEY', config.apiKey)
+  vi.stubEnv('VITE_FIREBASE_AUTH_DOMAIN', config.authDomain)
+  vi.stubEnv('VITE_FIREBASE_PROJECT_ID', config.projectId)
+  vi.stubEnv('VITE_SHARE_SERVICE', 'https://share.example.org')
+  vi.stubGlobal('fetch', request.mockReset())
+  const entries = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => entries.get(key) ?? null,
+    setItem: (key: string, value: string) => entries.set(key, value),
+    removeItem: (key: string) => entries.delete(key),
+  })
+})
+
+afterEach(() => {
+  vi.doUnmock('firebase/app')
+  vi.doUnmock('firebase/auth')
+  vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
+  vi.resetModules()
+})
+
+// Reload only the adapter between visits. The simulated browser storage survives.
+async function visit(user = account(), restored: User | null = null) {
+  vi.resetModules()
+  const app = {}
+  const initializeApp = vi.fn(() => app)
+  const getApp = vi.fn(() => app)
+  vi.doMock('firebase/app', () => ({ initializeApp, getApp, getApps: () => restored ? [app] : [] }))
+  let ready = false
+  const auth = {
+    currentUser: null as User | null,
+    async authStateReady() {
+      if (!ready) auth.currentUser = restored
+      ready = true
+    },
+    onAuthStateChanged: vi.fn<(notify: (next: User | null) => void) => void>(),
+  }
+  const popup = vi.fn(async () => {
+    auth.currentUser = user
+    return { user }
+  })
+  const credential = vi.fn<() => { idToken: string } | null>(() => ({ idToken: 'google-id' }))
+  const signOut = vi.fn(async () => { auth.currentUser = null })
+  vi.doMock('firebase/auth', () => ({
+    getAuth: () => auth,
+    GoogleAuthProvider: class {
+      static credentialFromResult = credential
+    },
+    signInWithPopup: popup,
+    signOut,
+  }))
+  const { firebaseAuth } = await import('./firebaseAuth.ts')
+  return { api: firebaseAuth(), auth, initializeApp, getApp, popup, credential, signOut }
+}
+
+it('keeps Firebase unloaded for an incomplete configuration', async () => {
+  vi.stubEnv('VITE_FIREBASE_AUTH_DOMAIN', undefined)
+  const { api, initializeApp } = await visit()
+  expect(api.available).toBe(false)
+  const heard = vi.fn()
+  const stop = api.whenChanged(heard)
+  stop()
+  expect(heard).not.toHaveBeenCalled()
+  expect(api.current()).toBeNull()
+  expect(await api.signInWithGoogle()).toBeNull()
+  expect(await api.idToken()).toBeNull()
+  await api.signOut()
+  expect(initializeApp).not.toHaveBeenCalled()
+  expect(request).not.toHaveBeenCalled()
+})
+
+it('confirms the Google credential with the Firebase token, then refreshes the claim before publishing', async () => {
+  const user = account()
+  const { api, initializeApp } = await visit(user)
+  expect(api.available).toBe(true)
+  expect(initializeApp).not.toHaveBeenCalled()
+  request.mockResolvedValue(Response.json({ uid: user.uid, hd: 'example.org' }))
+  const result = await api.signInWithGoogle()
+  expect(initializeApp).toHaveBeenCalledExactlyOnceWith(config)
+  expect(request).toHaveBeenCalledExactlyOnceWith('https://share.example.org/me/session', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer firebase-id', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ googleIdToken: 'google-id' }),
+  })
+  expect(user.getIdToken.mock.calls).toEqual([[], [true]])
+  expect(user.getIdToken.mock.invocationCallOrder[1]).toBeGreaterThan(request.mock.invocationCallOrder[0]!)
+  expect(user.getIdTokenResult.mock.invocationCallOrder[0]).toBeGreaterThan(user.getIdToken.mock.invocationCallOrder[1]!)
+  expect(result).toEqual({ uid: user.uid, email: user.email, hd: 'example.org' })
+  expect(api.current()).toEqual(result)
+})
+
+it('keeps a failed session unconfirmed through reload, then clears the note on retry', async () => {
+  const user = account()
+  const failed = { uid: user.uid, email: user.email, hd: null, sessionFailed: true }
+  request.mockRejectedValueOnce(new Error('offline'))
+  const first = await visit(user)
+  expect(await first.api.signInWithGoogle()).toEqual(failed)
+  expect(user.getIdToken.mock.calls).toEqual([[]])
+
+  const next = await visit(user, user)
+  await next.api.idToken()
+  expect(next.api.current()).toEqual(failed)
+  request.mockResolvedValue(Response.json({ uid: user.uid, hd: null }))
+  const personal = { uid: user.uid, email: user.email, hd: null }
+  expect(await next.api.signInWithGoogle()).toEqual(personal)
+  const last = await visit(user, user)
+  await last.api.idToken()
+  expect(last.api.current()).toEqual(personal)
+})
+
+it('waits for restoration, shares initialization and stops notifying an unsubscribed listener', async () => {
+  const user = account('two', { hd: 'example.org' })
+  const { api, auth, getApp, initializeApp } = await visit(user, user)
+  const changed = vi.fn<(who: SignedIn | null) => void>()
+  const stop = api.whenChanged(changed)
+  expect(changed).toHaveBeenCalledWith(null)
+  expect(await Promise.all([api.idToken(), api.idToken(true)])).toEqual(['firebase-id', 'refreshed'])
+  expect(getApp).toHaveBeenCalledOnce()
+  expect(initializeApp).not.toHaveBeenCalled()
+  expect(auth.onAuthStateChanged).toHaveBeenCalledOnce()
+  expect(changed).toHaveBeenLastCalledWith({ uid: user.uid, email: user.email, hd: 'example.org' })
+  stop()
+  changed.mockClear()
+  auth.currentUser = null
+  auth.onAuthStateChanged.mock.calls[0]![0](null)
+  await vi.waitFor(() => expect(api.current()).toBeNull())
+  expect(await api.idToken()).toBeNull()
+  expect(changed).not.toHaveBeenCalled()
+  expect(request).not.toHaveBeenCalled()
+})
+
+it('clears an unconfirmed sign-in on sign-out, including after another visit', async () => {
+  const user = account('one', { hd: '' })
+  request.mockResolvedValue(Response.json({ error: 'no-session' }, { status: 403 }))
+  const { api, auth, signOut } = await visit(user)
+  expect(await api.signInWithGoogle()).toMatchObject({ sessionFailed: true })
+  await api.signOut()
+  expect(signOut).toHaveBeenCalledExactlyOnceWith(auth)
+  expect(api.current()).toBeNull()
+  expect(await api.idToken()).toBeNull()
+  const next = await visit(user, user)
+  await next.api.idToken()
+  expect(next.api.current()).toEqual({ uid: user.uid, email: user.email, hd: null })
+})
+
+it('does not post a session when a popup fails or supplies no Google credential', async () => {
+  const user = account()
+  const { api, popup, credential } = await visit(user)
+  popup.mockRejectedValueOnce(new Error('popup closed'))
+  expect(await api.signInWithGoogle()).toBeNull()
+  expect(api.current()).toBeNull()
+  credential.mockReturnValueOnce(null)
+  user.getIdTokenResult.mockRejectedValueOnce(new Error('claims unavailable'))
+  expect(await api.signInWithGoogle()).toEqual({ uid: user.uid, email: user.email, hd: null })
+  expect(request).not.toHaveBeenCalled()
+})
