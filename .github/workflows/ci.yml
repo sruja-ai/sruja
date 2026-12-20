@@ -207,11 +207,16 @@ jobs:
         with:
           name: site
           path: dist
+      # Failed-job retries reuse the checked site. Give each upload a distinct name
+      # so deploy-pages can select this attempt even when earlier uploads remain.
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
+          name: github-pages-${{ github.run_attempt }}
       - id: deployment
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
 
   release:
     needs: [check, server, chromium]
