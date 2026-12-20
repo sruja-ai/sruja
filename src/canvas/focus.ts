@@ -1,3 +1,4 @@
+import { roomAtTheFoot, roomAtTheSide, roomForWindow, roomTrimmedTo } from './fitPadding.ts'
 import { getViewportForBounds } from '@xyflow/react'
 import type { FitViewOptions, ReactFlowInstance, Viewport } from '@xyflow/react'
 import { rectOf } from '../model/groups.ts'
@@ -61,11 +62,11 @@ function legendBox(): Rect | null {
   return canvas ? boxOnCanvas(canvas, canvas.querySelector(':scope > .legend')) : null
 }
 
-/** What stands at the foot of the canvas over what is drawn there: the legend while it is on, and the small map while it is showing. */
+/** Floating controls along the bottom of the canvas. */
 function feet(): Rect[] {
   const canvas = canvasElement()
   if (!canvas) return []
-  return [legendBox(), boxOnCanvas(canvas, canvas.querySelector('.react-flow__minimap'))].filter((box): box is Rect => box !== null)
+  return [legendBox(), boxOnCanvas(canvas, canvas.querySelector('.react-flow__minimap')), boxOnCanvas(canvas, canvas.querySelector('.react-flow__controls'))].filter((box): box is Rect => box !== null)
 }
 
 /**
@@ -110,45 +111,11 @@ function sideStand(): number {
   return canvas ? standAtTheSide(canvas.clientWidth, floatingPanelBox()) : 0
 }
 
-/**
- * The padding of a fit, with at least `stand` left along the bottom, when that is more than is
- * left already. Every other side is as given.
- */
-export function roomAtTheFoot(padding: FitViewOptions['padding'], stand: number): FitViewOptions['padding'] {
-  if (padding === undefined || stand === 0) return padding
-  if (typeof padding !== 'object') return stand > Number(padding) ? { top: padding, right: padding, bottom: stand, left: padding } : padding
-  const bottom = Number(padding.bottom ?? 0) || 0
-  return stand > bottom ? { ...padding, bottom: stand } : padding
-}
-
-/**
- * The padding of a fit, with at least `stand` left along the right, when that is more than is left
- * already. Every other side is as given.
- */
-export function roomAtTheSide(padding: FitViewOptions['padding'], stand: number): FitViewOptions['padding'] {
-  if (padding === undefined || stand === 0) return padding
-  if (typeof padding !== 'object') return stand > Number(padding) ? { top: padding, right: stand, bottom: padding, left: padding } : padding
-  const right = Number(padding.right ?? 0) || 0
-  return stand > right ? { ...padding, right: stand } : padding
-}
-
-/**
- * Trims the large desktop margins on a phone-sized window so a fitted diagram fills the width instead of shrinking behind
- * 160px of side padding. Keeps room at the top for the play button and at the bottom for the controls.
- */
-export function roomForWindow(padding: FitViewOptions['padding'], phone: boolean): FitViewOptions['padding'] {
-  if (!phone || typeof padding !== 'number') return padding
-  return { top: Math.min(padding, 56), right: Math.min(padding, 16), bottom: Math.min(padding, 24), left: Math.min(padding, 16) }
-}
-
-/**
- * The padding of a fit, with room left along the bottom for what stands at the foot of the canvas
- * while any of it is showing, and along the right for the review panel while it floats over the
- * canvas, so nothing a fit brings into view ends behind either. On a phone-sized window the side
- * margins are trimmed so the diagram stays readable.
- */
+/** Reserve space for floating controls without exhausting the canvas. */
 export function withFootRoom(padding: FitViewOptions['padding']): FitViewOptions['padding'] {
-  return roomAtTheFoot(roomAtTheSide(roomForWindow(padding, phoneWindow()), sideStand()), footStand())
+  const roomed = roomAtTheFoot(roomAtTheSide(roomForWindow(padding, phoneWindow()), sideStand()), footStand())
+  const canvas = canvasElement()
+  return canvas ? roomTrimmedTo(roomed, { w: canvas.clientWidth, h: canvas.clientHeight }) : roomed
 }
 
 /** The blocks named that are behind the legend at the foot of the canvas. Nothing while it is off. */
@@ -182,7 +149,7 @@ export function revealTarget(targetId: string, flow: ReactFlowInstance, model: M
   useUi.getState().select(node ? { nodes: [node.id] } : { edges: [targetId] }, { keepTab: true })
 
   if (!fullyOnScreen(flow, blocks, 48)) {
-    void flow.fitView({ nodes: blocks.map((id) => ({ id })), padding: withFootRoom(FIT_ROOM), maxZoom: flow.getZoom(), duration: 350 })
+    fitWithoutZoomingIn(flow, 350, FIT_ROOM, blocks)
   }
 }
 
@@ -203,7 +170,7 @@ export function pressBadge(target: BadgeTarget, byKeys = false): void {
  */
 export function showMoved(flow: ReactFlowInstance, nodeIds: readonly string[]): void {
   if (fullyOnScreen(flow, nodeIds, 24)) return
-  void flow.fitView({ padding: withFootRoom(FIT_ROOM), maxZoom: flow.getZoom(), duration: 350 })
+  fitWithoutZoomingIn(flow, 350, FIT_ROOM)
 }
 
 /**
@@ -235,9 +202,8 @@ export function whollyInView(flow: ReactFlowInstance, nodeIds: readonly string[]
  * left as it was left.
  */
 export function followFromOpening(flow: ReactFlowInstance, ids: readonly string[], saved: boolean): void {
-  const element = flowElement()
-  if (ids.length === 0 || !element) return
-  useUi.getState().setViewFollows(!saved || inCanvas(flow.getNodesBounds([...ids]), flow.getViewport(), { w: element.clientWidth, h: element.clientHeight }, 0))
+  if (!ids.length || !flowElement()) return
+  useUi.getState().setViewFollows(!saved || whollyInView(flow, ids, 0))
 }
 
 /**
@@ -250,13 +216,13 @@ export function keepWhole(flow: ReactFlowInstance, before: { w: number; h: numbe
   const ids = flow.getNodes().map((node) => node.id)
   if (ids.length === 0) return
   if (!inCanvas(flow.getNodesBounds(ids), flow.getViewport(), before, 0)) return
-  fitViewNow(flow, { padding: withFootRoom(FIT_ROOM), maxZoom: 1, duration })
+  fitViewNow(flow, { ...wholeFit(), duration })
 }
 
 /**
  * True when every block named is fully on screen, give or take a margin in pixels. What stands over
- * the canvas — the legend and the small map at its foot, and the review panel while it floats over
- * the right of it — is not on show, though it is in view.
+ * the canvas — the legend, the small map and the zoom buttons at its foot, and the review panel
+ * while it floats over the right of it — is not on show, though it is in view.
  */
 export function fullyOnScreen(flow: ReactFlowInstance, nodeIds: readonly string[], margin: number): boolean {
   if (!whollyInView(flow, nodeIds, margin)) return false
@@ -340,7 +306,7 @@ export function showBlock(flow: ReactFlowInstance, id: string, duration = 250): 
   const bounds = flow.getNodesBounds([id])
   const { zoom } = flow.getViewport()
   if (bounds.width * zoom > element.clientWidth || bounds.height * zoom > element.clientHeight) {
-    fitViewNow(flow, { nodes: [{ id }], padding: withFootRoom(FIT_ROOM), maxZoom: zoom, duration })
+    fitViewNow(flow, { nodes: [{ id }], padding: withFootRoom(FIT_ROOM), ...withoutZoomingIn(zoom), duration })
     return
   }
   panBoxIntoView(flow, { x: bounds.x, y: bounds.y, w: bounds.width, h: bounds.height }, duration)
@@ -354,6 +320,26 @@ export function showBlock(flow: ReactFlowInstance, id: string, duration = 250): 
  */
 export function firstFitOptions(presenting: boolean): FitViewOptions {
   return presenting ? roomFor(WHOLE_VIEW) : { padding: withFootRoom(FIT_ROOM), maxZoom: 1, minZoom: 0.6 }
+}
+
+/** Explicit Fit can zoom below the manual limit to show the entire diagram. */
+function wholeFit(): FitViewOptions {
+  return { padding: withFootRoom(FIT_ROOM), maxZoom: 1, minZoom: 0 }
+}
+
+/** Keep a previously fitted overview below the manual zoom limit. */
+export function withoutZoomingIn(zoom: number): { minZoom: number; maxZoom: number } {
+  return { minZoom: zoom < ZOOM_LIMITS.min ? 0 : ZOOM_LIMITS.min, maxZoom: zoom }
+}
+
+/** Reveal a selection or the full scene without magnifying an overview. */
+export function fitWithoutZoomingIn(flow: ReactFlowInstance, duration: number, padding: number, ids?: readonly string[]): void {
+  void flow.fitView({ nodes: ids?.map((id) => ({ id })), padding: withFootRoom(padding), ...withoutZoomingIn(flow.getZoom()), duration })
+}
+
+/** Fit all blocks when the user requests an overview. */
+export function buttonFitOptions(presenting: boolean): FitViewOptions {
+  return presenting ? roomFor(WHOLE_VIEW) : wholeFit()
 }
 
 /** The view of the whole diagram while presenting: all of it, with room along the bottom for the caption bar, so nothing it shows is behind it. */
@@ -377,10 +363,10 @@ export function fitViewNow(flow: ReactFlowInstance, options: FitViewOptions): vo
   void flow.setViewport(viewport, { duration: options.duration })
 }
 
-/** Fits the whole diagram in the view, which from then on goes on showing the whole diagram as the canvas changes size. */
+/** Fit the diagram and keep it in view across canvas resizes. */
 export function fitWhole(flow: ReactFlowInstance): void {
   useUi.getState().setViewFollows(true)
-  void flow.fitView({ padding: withFootRoom(FIT_ROOM), duration: 400, maxZoom: 1 })
+  void flow.fitView({ ...wholeFit(), duration: 400 })
 }
 
 /**
@@ -394,7 +380,7 @@ export function putViewBack(flow: ReactFlowInstance, kept: Viewport | null, view
     void flow.setViewport(kept)
     return
   }
-  fitViewNow(flow, { padding: withFootRoom(FIT_ROOM), maxZoom: 1 })
+  fitViewNow(flow, wholeFit())
 }
 
 /** Opens an example. When it takes the place of the empty diagram on screen, the view then fits it. */

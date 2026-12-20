@@ -1,5 +1,4 @@
 [
-  "src/canvas/focus.ts",
   "src/canvas/keyboard.ts",
   "src/canvas/routing.ts",
   "src/io/exports.ts",

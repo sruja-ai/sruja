@@ -3,73 +3,7 @@ import type { ReactFlowInstance } from '@xyflow/react'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { fitWhole, followFromOpening, inCanvas, keepWhole, putViewBack, revealTarget, roomAtTheFoot, roomAtTheSide, roomForWindow, shiftToShow, showBlock, standAtTheSide, standOf } from './focus.ts'
-
-/*
- * The room a fit leaves at the foot of the canvas, and how far the view moves to show a block that
- * was added off screen. Both are worked out from boxes, so both are checked with boxes.
- */
-
-describe('room at the foot of the canvas', () => {
-  it('is as high as the tallest thing standing there, with a gap above it', () => {
-    // A canvas 822 tall, with the small map's top 696 down it, and the legend's 760.
-    expect(standOf(822, { x: 733, y: 696, w: 152, h: 104 })).toBe(138)
-    expect(standOf(822, { x: 72, y: 760, w: 300, h: 50 })).toBe(74)
-  })
-
-  it('is nothing while nothing stands there, or while what stands there takes no room', () => {
-    expect(standOf(822, null)).toBe(0)
-    expect(standOf(822, { x: 733, y: 696, w: 0, h: 0 })).toBe(0)
-  })
-
-  it('widens the room along the bottom of a fit to what stands there, and leaves every other side as given', () => {
-    expect(roomAtTheFoot(80, 138)).toEqual({ top: 80, right: 80, bottom: 138, left: 80 })
-    expect(roomAtTheFoot({ top: 64, right: 80, bottom: 60, left: 80 }, 138)).toEqual({ top: 64, right: 80, bottom: 138, left: 80 })
-  })
-
-  it('leaves the room as given while nothing stands at the foot, or while more is left already', () => {
-    expect(roomAtTheFoot(80, 0)).toBe(80)
-    expect(roomAtTheFoot(80, 60)).toBe(80)
-    expect(roomAtTheFoot({ top: 64, right: 80, bottom: 260, left: 80 }, 138)).toEqual({ top: 64, right: 80, bottom: 260, left: 80 })
-    expect(roomAtTheFoot(undefined, 138)).toBeUndefined()
-  })
-
-  it('trims the side margins on a phone-sized window so the diagram is not shrunk to a postage stamp', () => {
-    expect(roomForWindow(80, false)).toBe(80)
-    expect(roomForWindow(80, true)).toEqual({ top: 56, right: 16, bottom: 24, left: 16 })
-    // What stands at the foot of the canvas is still given room above it.
-    expect(roomAtTheFoot(roomForWindow(80, true), 74)).toEqual({ top: 56, right: 16, bottom: 74, left: 16 })
-  })
-})
-
-describe('room at the side of the canvas', () => {
-  // A window 751 across floats the review panel over the right of the canvas: 288 of it, from 463 in.
-  const panel = { x: 463, y: 0, w: 288, h: 715 }
-
-  it('is as wide as the panel floating there, with a gap inside it', () => {
-    expect(standAtTheSide(751, panel)).toBe(300)
-  })
-
-  it('is nothing while nothing floats there, or while what floats there takes no room', () => {
-    expect(standAtTheSide(751, null)).toBe(0)
-    expect(standAtTheSide(751, { x: 463, y: 0, w: 0, h: 0 })).toBe(0)
-  })
-
-  it('widens the room along the right of a fit to what floats there, and leaves every other side as given', () => {
-    expect(roomAtTheSide(80, 300)).toEqual({ top: 80, right: 300, bottom: 80, left: 80 })
-    expect(roomAtTheSide({ top: 64, right: 80, bottom: 260, left: 80 }, 300)).toEqual({ top: 64, right: 300, bottom: 260, left: 80 })
-    // More room than that left already is left as it is, and nothing said of nothing there.
-    expect(roomAtTheSide({ top: 64, right: 400, bottom: 260, left: 80 }, 300)).toEqual({ top: 64, right: 400, bottom: 260, left: 80 })
-    expect(roomAtTheSide(80, 0)).toBe(80)
-    expect(roomAtTheSide(undefined, 300)).toBeUndefined()
-  })
-
-  it('holds a pan inside the part of the canvas the floating panel leaves on show', () => {
-    // The same canvas and block as above, with the panel's room taken off the width a pan keeps to:
-    // a block past 751 - 300 - 80 = 371 is brought back in from there, not from the covered edge.
-    expect(shiftToShow({ x: 500, y: 300, w: 200, h: 64 }, { w: 751 - 300, h: 715 }, 80)).toEqual({ x: -329, y: 0 })
-  })
-})
+import { fitWhole, followFromOpening, inCanvas, keepWhole, putViewBack, revealTarget, shiftToShow, showBlock, showMoved, withoutZoomingIn } from './focus.ts'
 
 describe('moving the view to show a block', () => {
   // A canvas 900 by 822, and a block 200 by 64 at a given corner.
@@ -253,6 +187,108 @@ describe('keeping the whole diagram on show as the canvas changes size', () => {
     fitWhole(flow)
 
     expect(useUi.getState().viewFollows).toBe(true)
+  })
+})
+
+/*
+ * A fit of the whole diagram was floored at the 20 per cent the hand can zoom to, so a wide diagram on a phone-sized
+ * canvas was clipped to the middle part of itself: found by hand at windows 320 by 625 and 320 by 681. The whole of it
+ * is on show now, at whatever zoom that takes, with the room for what floats over the canvas still left, and with the
+ * room itself giving way where a short landscape canvas cannot spare it.
+ */
+describe('the fit of a wide diagram on a phone-sized canvas', () => {
+  // A diagram 1800 by 1000, and a view of it from before that had the whole of it on show.
+  const bounds = { x: 0, y: 0, width: 1800, height: 1000 }
+  const before = { w: 1900, h: 1100 }
+
+  /** A phone-sized canvas `size`, with the buttons for the zoom standing `stand` up from its foot, which says what was set on it. */
+  const phoneCanvas = (size: { w: number; h: number }, stand = 164) => {
+    vi.stubGlobal('window', { matchMedia: (query: string) => ({ matches: query === '(max-width: 599px)' }) })
+    vi.stubGlobal('document', {
+      querySelector: (selector: string) =>
+        selector === '.react-flow'
+          ? { clientWidth: size.w, clientHeight: size.h }
+          : selector === '.canvas'
+            ? {
+                clientWidth: size.w,
+                clientHeight: size.h,
+                getBoundingClientRect: () => ({ left: 0, top: 0, width: size.w, height: size.h }),
+                querySelector: (within: string) => (within === '.react-flow__controls' ? { getBoundingClientRect: () => ({ left: 8, top: size.h - stand + 12, width: 52, height: 140 }) } : null),
+              }
+            : null,
+    })
+    const setViewport = vi.fn()
+    const flow = { getNodes: () => ['lb1', 'svc1'], getNodesBounds: () => bounds, getViewport: () => ({ x: 80, y: 80, zoom: 1 }), setViewport, fitView: vi.fn() } as unknown as ReactFlowInstance
+    return { flow, setViewport }
+  }
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('shows the whole of it at 16 per cent, below the floor the hand can zoom to, fitted again as the canvas changes size', () => {
+    // At 320 by 625 the fit was clamped to 20 per cent, and 288 pixels of canvas held only 1440 of the diagram's
+    // 1800. With 56 left at the top and 164 for the buttons at the foot, the whole of it is on show at 16.
+    const { flow, setViewport } = phoneCanvas({ w: 320, h: 625 })
+
+    keepWhole(flow, before, 250)
+
+    expect(setViewport).toHaveBeenCalledExactlyOnceWith({ x: 16, y: 232.5, zoom: 0.16 }, { duration: 250 })
+  })
+
+  it('shows the whole of it at 320 by 681 as well, where the diagram has the more height to spare', () => {
+    const { flow, setViewport } = phoneCanvas({ w: 320, h: 681 })
+
+    keepWhole(flow, before, 250)
+
+    expect(setViewport).toHaveBeenCalledExactlyOnceWith({ x: 16, y: 260.5, zoom: 0.16 }, { duration: 250 })
+  })
+
+  it('is fitted whole again as a talk ends, at the same zoom below the floor', () => {
+    const { flow, setViewport } = phoneCanvas({ w: 320, h: 625 })
+
+    putViewBack(flow, null, false)
+
+    expect(setViewport).toHaveBeenCalledExactlyOnceWith({ x: 16, y: 232.5, zoom: 0.16 }, { duration: undefined })
+  })
+
+  it('keeps somewhere to put the diagram on a canvas too short to spare the room, where the room gives way', () => {
+    // A short landscape canvas 560 by 240, with 184 standing at its foot: 56 and 184 together would have been the
+    // whole of its height, and the fit nowhere to put the diagram at all. The room gives way to three quarters of
+    // the canvas, and the whole of the diagram is on show at 6 per cent.
+    const { flow, setViewport } = phoneCanvas({ w: 560, h: 240 }, 184)
+
+    keepWhole(flow, before, 250)
+
+    expect(setViewport).toHaveBeenCalledExactlyOnceWith({ x: 226, y: 42, zoom: 0.06 }, { duration: 250 })
+  })
+
+  it('is fitted by the 1 key with no floor of its own, at whatever zoom shows all of it', () => {
+    vi.stubGlobal('document', { querySelector: () => null })
+    const fitView = vi.fn()
+
+    fitWhole({ fitView } as unknown as ReactFlowInstance)
+
+    expect(fitView).toHaveBeenCalledExactlyOnceWith({ padding: 80, duration: 400, maxZoom: 1, minZoom: 0 })
+  })
+})
+
+/*
+ * The fits that must not zoom in hold the zoom the view is at, and a whole diagram fitted below the floor the hand
+ * can reach leaves the view below it: asked not to zoom in from there, a fit must not be pushed up to the floor.
+ */
+describe('a fit that must not zoom in', () => {
+  it('is capped at the zoom it holds, and floored no higher than it', () => {
+    expect(withoutZoomingIn(1)).toEqual({ minZoom: 0.2, maxZoom: 1 })
+    expect(withoutZoomingIn(0.16)).toEqual({ minZoom: 0, maxZoom: 0.16 })
+  })
+
+  it('can zoom out further below the floor when it shows what a change moved off screen', () => {
+    // The view the whole fit left at 16 per cent, with the diagram it shows 1800 wide.
+    vi.stubGlobal('document', { querySelector: (selector: string) => (selector === '.react-flow' ? { clientWidth: 320, clientHeight: 625 } : null) })
+    const fitView = vi.fn()
+    const flow = { fitView, getZoom: () => 0.16, getNodesBounds: () => ({ x: 0, y: 0, width: 1800, height: 1000 }), getViewport: () => ({ x: 16, y: 0, zoom: 0.16 }) } as unknown as ReactFlowInstance
+
+    showMoved(flow, ['svc'])
+
+    expect(fitView).toHaveBeenCalledExactlyOnceWith({ padding: 80, minZoom: 0, maxZoom: 0.16, duration: 350 })
   })
 })
 

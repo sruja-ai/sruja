@@ -117,11 +117,12 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
     return () => cancelAnimationFrame(frame)
   }, [focusRequest, nodesInitialized, flow])
 
-  // What the diagram opened on, for the moment its canvas is first drawn. Whether the view then goes on following the whole
-  // diagram is decided there (followFromOpening), once: the canvas is started afresh for each diagram.
-  const opening = useRef({ flow, saved: wasSaved, ids: model.nodes.map((node) => node.id) })
+  // React Flow clamps the initial viewport to the manual zoom range. Restore smaller saved fits before checking visibility.
+  const opening = useRef({ flow, saved: wasSaved ? defaultViewport : null, ids: model.nodes.map((node) => node.id) })
   useEffect(() => {
-    followFromOpening(opening.current.flow, opening.current.ids, opening.current.saved)
+    const { flow, saved, ids } = opening.current
+    if (saved && saved.zoom < ZOOM_LIMITS.min) void flow.setViewport(saved)
+    followFromOpening(flow, ids, saved !== null)
   }, [])
 
   // The canvas changes size when a panel opens or closes, or the window is made wider or narrower. Where the whole diagram was on

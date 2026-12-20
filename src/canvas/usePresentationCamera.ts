@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { cameraTime, enterDiagram, goingInto, useStage } from '../state/playback.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
-import { fitViewNow, fullyOnScreen, roomFor, FIT_ROOM, STEP_VIEW, WHOLE_VIEW, withFootRoom } from './focus.ts'
+import { fitViewNow, fullyOnScreen, roomFor, fitWithoutZoomingIn, FIT_ROOM, STEP_VIEW, WHOLE_VIEW } from './focus.ts'
 
 /** How long the view rests on a block before the presentation goes into the diagram it opens: the time the camera takes to close in, and a moment on the block itself. */
 const INTO_HOLD = 1100
@@ -37,10 +37,10 @@ export function usePresentationCamera(flow: ReactFlowInstance): void {
     }
 
     if (lit.length === 0) {
-      if (!fullyOnScreen(flow, model.nodes.map((node) => node.id), 24)) void flow.fitView({ padding: withFootRoom(FIT_ROOM), maxZoom: flow.getZoom(), duration: cameraTime(300) })
+      if (!fullyOnScreen(flow, model.nodes.map((node) => node.id), 24)) fitWithoutZoomingIn(flow, cameraTime(300), FIT_ROOM)
       return
     }
-    if (!fullyOnScreen(flow, lit, 120)) void flow.fitView({ nodes: lit.map((id) => ({ id })), padding: withFootRoom(120), maxZoom: flow.getZoom(), duration: cameraTime(350) })
+    if (!fullyOnScreen(flow, lit, 120)) fitWithoutZoomingIn(flow, cameraTime(350), 120, lit)
   }, [stage, presenting, followCamera, flow, model.nodes])
 
   // A step that goes into the diagram a block opens first closes in on the block, and then that diagram is shown. A step marked to go in, but

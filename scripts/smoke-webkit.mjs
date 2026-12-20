@@ -32,6 +32,7 @@ import { checkLibraryActions } from './smoke-library-actions.mjs'
 import { checkPreview } from './smoke-preview.mjs'
 import { checkKeyboardReview } from './smoke-keyboard-review.mjs'
 import { checkReviewProperties } from './smoke-review-properties.mjs'
+import { checkFit } from './smoke-fit.mjs'
 import { checkCanvasFocus } from './smoke-canvas-focus.mjs'
 import { checkEmptyCanvas } from './smoke-empty-canvas.mjs'
 import {
@@ -381,6 +382,7 @@ if (PERF) {
     await checkKeyboardReview(browser, url)
     await checkReviewProperties(browser, url)
     await checkCanvasFocus(browser, url)
+    await checkFit(browser, url)
     await checkEmptyCanvas(browser, url)
 
     // A phone: 375 wide, touched. The example is opened by a link where the app has links to examples, as a first visit does.

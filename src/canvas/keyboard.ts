@@ -2,7 +2,7 @@ import { useReactFlow } from '@xyflow/react'
 import type { ReactFlowInstance } from '@xyflow/react'
 import { useEffect } from 'react'
 import { clipboardText, clipboardToPaste } from '../io/systemClipboard.ts'
-import { fitWhole, fullyOnScreen, withFootRoom, FIT_ROOM, ZOOM_LIMITS } from './focus.ts'
+import { fitWhole, fullyOnScreen, withFootRoom, fitWithoutZoomingIn, FIT_ROOM, ZOOM_LIMITS } from './focus.ts'
 import { copiedInTab } from '../state/copied.ts'
 import { openSelected, peekSelected, present, stepPresentation, stopPresenting } from '../state/playback.ts'
 import { useDiagrams, diagramsKept } from '../state/diagrams.ts'
@@ -383,7 +383,7 @@ export function copySelection(): void {
 export function showPasted(flow: ReactFlowInstance, nodeIds: readonly string[], edgeIds: readonly string[]): void {
   useUi.getState().select({ nodes: [...nodeIds], edges: [...edgeIds] }, { keepTab: true })
   if (nodeIds.length === 0 || fullyOnScreen(flow, nodeIds, 24)) return
-  void flow.fitView({ nodes: nodeIds.map((id) => ({ id })), padding: withFootRoom(FIT_ROOM), maxZoom: flow.getZoom(), duration: 300 })
+  fitWithoutZoomingIn(flow, 300, FIT_ROOM, nodeIds)
 }
 
 /** The moves of one held-down key are one step, closed a moment after the last repeat. */
@@ -433,6 +433,7 @@ function openQuickAdd(flow: ReactFlowInstance, seed: string): void {
 }
 
 function zoomBy(flow: ReactFlowInstance, factor: number): void {
+  if (factor < 1 && flow.getZoom() < ZOOM_LIMITS.min) return
   // A zoom chosen by hand ends the view following the whole diagram.
   useUi.getState().setViewFollows(false)
   const next = Math.min(ZOOM_LIMITS.max, Math.max(ZOOM_LIMITS.min, flow.getZoom() * factor))

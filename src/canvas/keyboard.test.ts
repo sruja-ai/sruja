@@ -1134,6 +1134,20 @@ describe('the keys, pressed into the app itself', () => {
       press('-')
       expect(viewCalls('zoomTo')).toEqual([2.5, 0.2])
     })
+
+    it('zooms in from a wide fit but never enlarges it on minus', () => {
+      flowMock.setZoom(0.16)
+      press('+')
+      expect(viewCalls('zoomTo')).toEqual([0.2])
+      flowMock.setZoom(0.16)
+      press('-')
+      expect(viewCalls('zoomTo')).toEqual([0.2])
+    })
+
+    it('1 fits the whole diagram with the floor of such a fit, so a wide one is shown whole below the limits', () => {
+      press('1')
+      expect(viewCalls('fitView')).toEqual([{ padding: 80, duration: 400, maxZoom: 1, minZoom: 0 }])
+    })
   })
 
   describe('the menu keys', () => {
@@ -1427,6 +1441,20 @@ describe('the keys, pressed into the app itself', () => {
       documentFinds['.react-flow'] = { clientWidth: 800, clientHeight: 600 }
       showPasted(flow, [], [])
       expect(fitting.length).toBe(0)
+    })
+
+    it('allows a smaller zoom below the manual limit, when it fits what was pasted', () => {
+      // The view a whole fit can leave at 16 per cent, from a diagram wider than the canvas.
+      documentFinds['.react-flow'] = { clientWidth: 800, clientHeight: 600 }
+      const fitting: unknown[] = []
+      const flow = {
+        fitView: (options: unknown) => fitting.push(options),
+        getZoom: () => 0.16,
+        getNodesBounds: () => ({ x: 4000, y: 4000, width: 10, height: 10 }),
+        getViewport: () => ({ x: 0, y: 0, zoom: 0.16 }),
+      } as unknown as ReactFlowInstance
+      showPasted(flow, ['b1'], [])
+      expect(fitting).toEqual([{ nodes: [{ id: 'b1' }], padding: 80, minZoom: 0, maxZoom: 0.16, duration: 300 }])
     })
   })
 })

@@ -15,6 +15,8 @@ export default defineConfig({
         // that already has one keeps it when the app itself is put out again.
         codeSplitting: {
           groups: [
+            // Cache rule packs separately while keeping the legend available as soon as the canvas loads.
+            { name: 'packs', test: /src[\\/]packs[\\/][^\\/]+[\\/]manifest\.ts$/ },
             { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
             { name: 'canvas', test: /node_modules[\\/]@xyflow[\\/]/ },
             { name: 'icons', test: /node_modules[\\/]lucide-react[\\/]/ },

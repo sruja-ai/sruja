@@ -5,8 +5,8 @@
 .canvas {
   position: relative;
   height: 100%;
-  /* Its width is what decides how much of the canvas furniture fits. */
-  container-type: inline-size;
+  /* Use the available canvas size to arrange floating controls. */
+  container-type: size;
   background: var(--canvas);
 }
 
@@ -68,6 +68,13 @@
   background: var(--panel);
 }
 
+/* Keep zoom and Fit reachable when the toolbar wraps in landscape. */
+@container (height < 300px) {
+  .canvas .react-flow__controls {
+    flex-direction: row;
+  }
+}
+
 .react-flow__controls-button {
   width: var(--control-l);
   height: var(--control-l);
@@ -124,6 +131,13 @@
   box-shadow: var(--shadow-m);
   font-size: var(--text-s);
   color: var(--ink-700);
+}
+
+@container (height < 300px) {
+  .legend {
+    /* Leave room for all three controls when they stand in a row. */
+    left: calc(3 * var(--control-l) + var(--space-16) * 3);
+  }
 }
 
 /* In a presentation it keeps the foot of the canvas, on the left of the caption bar, and stays within the room already left along the bottom. */
