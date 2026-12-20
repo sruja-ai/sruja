@@ -1,6 +1,7 @@
 # Runs the linter, the type-check, the tests and the build on every push and pull request, and
 # once a day on main, and holds the entry chunk to its byte budget. After a push to main, what was
-# built is published as the site.
+# built is published as the site and Release Please keeps versions and release notes. A pull
+# request title must be a Conventional Commit title. It can also be run by hand.
 name: Check
 
 on:
@@ -164,6 +165,7 @@ jobs:
     needs: [check, server, chromium]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: write
       pull-requests: write
@@ -187,6 +189,7 @@ jobs:
   conventional-title:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Check pull request title
         env:

@@ -1,6 +1,8 @@
 # Releasing
 
-Give pull requests Conventional Commit titles; Check validates them. When squash-merging, keep the title as the commit message. With other merge methods, each merged commit must follow the convention. Use: feat: for features, fix: for fixes, and ! or a BREAKING CHANGE: footer for incompatible changes. Write user-facing descriptions; review the generated notes for upgrade impact.
+Give pull requests Conventional Commit titles; Check validates them. When squash-merging, keep the title as the commit message. With other merge methods, each merged commit must follow the convention. Use: feat: for features, fix: for fixes, and ! or a BREAKING CHANGE: footer for incompatible changes. Write user-facing descriptions; review the generated notes for upgrade impact. GitHub's Revert button writes Revert "type(scope): …", which the title check rejects: retitle it as revert: type(scope): ….
+
+While the project is 0.x, a breaking change raises the minor version (0.2.0), not the major one (1.0.0), because release-please-config.json sets bump-minor-pre-major.
 
 After Check succeeds on a main push, Release Please opens or updates a release PR for qualifying commits. Review the version and changelog, then merge the release PR. A successful Check on that merge creates the Git tag and GitHub Release. Changes may be batched in one PR; this does not create a release for every commit. There is no npm publication.
 
