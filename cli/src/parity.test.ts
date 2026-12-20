@@ -36,7 +36,10 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 
 // Preserve order and multiplicity. Merging questions and sorting targets can hide a missing or reordered finding.
 function rawFindings(visible: readonly Finding[], gate: readonly Finding[]) {
-  const tuple = (finding: Finding) => [finding.packId, findingKey(finding), finding.severity, finding.kind ?? 'advisory', finding.outcome]
+  const tuple = (finding: Finding) => ({
+    packId: finding.packId, key: findingKey(finding), severity: finding.severity,
+    kind: finding.kind ?? 'advisory', outcome: finding.outcome, propertyKey: finding.propertyKey,
+  })
   return { visible: visible.map(tuple), gate: gate.filter((finding) => finding.kind === 'invariant').map(tuple) }
 }
 
@@ -244,8 +247,8 @@ describe('the same review on every surface', () => {
       const card = mergeFindings(runRules(opened.model, packsOfModel(opened.model))).find((question) => question.ruleId === 'core-shared-database')
       if (card === undefined) throw new Error('the trap no longer asks about the shared database')
       answered = questionKey(card)
-      // e7's timeout is a guess, so the gate carries an unverified outcome that the visible review hides.
-      const edges = (trap.edges as { id: string }[]).map((edge) => (edge.id === 'e7' ? { ...edge, evidence: { timeoutMs: { origin: 'inferred' } } } : edge))
+      // e7's timeout and retry count are guesses, so the gate carries an unverified outcome that the visible review hides.
+      const edges = (trap.edges as { id: string }[]).map((edge) => (edge.id === 'e7' ? { ...edge, evidence: { timeoutMs: { origin: 'inferred' }, retries: { origin: 'generated' } } } : edge))
       fixture = {
         ...trap,
         edges,
@@ -280,6 +283,8 @@ describe('the same review on every surface', () => {
       // And the gate still has them all, the unverified outcome included.
       expect(browser.gate.join('\n')).toContain('core-timeout-budget@e4')
       expect(browser.gate.join('\n')).toContain('core-unconfirmed-evidence@e7:warn:invariant:unverified')
+      const guesses = browser.raw.gate.filter((finding) => finding.key === 'core-unconfirmed-evidence:e7')
+      expect(guesses.map((finding) => finding.propertyKey)).toEqual(['timeoutMs', 'retries'])
       expect(answered).not.toBe('')
     })
   })
