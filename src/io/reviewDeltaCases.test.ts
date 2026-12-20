@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Model } from '../model/types.ts'
+import { removeGroup } from '../model/ops.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 import { deltaBetween, deltaSince, readSnapshot, structuralSnapshot } from './reviewDelta.ts'
 
@@ -67,13 +68,96 @@ describe('review summaries', () => {
       { ...ledger, parent: 'payments', about: { owner: 'Data' } },
     ])
     const change = deltaBetween(grouped('Sales'), grouped('Finance'), [])
-    expect(change.ownership).toHaveLength(1)
-    expect(change.ownership[0]).toContain('group "Payments" changed owner to "Finance", which 1 block')
+    expect(change.ownership).toEqual(['group "Payments" changed owner to "Finance". 1 block changed owner'])
   })
 
   it('distinguishes relabelling a connection from removing its label', () => {
     const linked = (label?: string) => model([orders, ledger], [{ ...writes, label }])
     expect(deltaBetween(linked(), linked('commit'), []).connections).toEqual(['Orders → Ledger changed now says “commit”'])
     expect(deltaBetween(linked('commit'), linked(), []).connections).toEqual(['Orders → Ledger changed, its words taken away'])
+  })
+})
+
+describe('ownership wording', () => {
+  const withDefault = (owner?: string) => ({ ...model([orders, ledger]), ...(owner !== undefined ? { about: { owner } } : {}) })
+  const zone = (owner: string) => model([
+    { ...node('zone', 'group'), name: 'Zone', about: { owner } },
+    { ...orders, parent: 'zone' },
+    { ...node('billing', 'group'), name: 'Billing', parent: 'zone' },
+    { ...ledger, parent: 'billing' },
+  ])
+
+  it('says the diagram default owner removed, never an owner named "undefined"', () => {
+    const change = deltaBetween(withDefault('Data team'), withDefault(), [])
+    expect(change.ownership).toEqual(['the diagram’s default owner was removed. 2 blocks changed owner'])
+  })
+
+  it('says a replaced diagram default once, with the blocks that inherit it', () => {
+    const change = deltaBetween(withDefault('Data team'), withDefault('Finance'), [])
+    expect(change.ownership).toEqual(['the diagram’s default owner changed to "Finance". 2 blocks changed owner'])
+  })
+
+  it('does not count a block naming its own owner, or one that came with the change', () => {
+    const explicit = model([{ ...orders, about: { owner: 'Sales' } }, ledger])
+    const change = deltaBetween({ ...explicit, about: { owner: 'Data team' } }, { ...explicit, about: { owner: 'Finance' } }, [])
+    expect(change.ownership).toEqual(['the diagram’s default owner changed to "Finance". 1 block changed owner'])
+
+    const grown = { ...withDefault('Finance'), nodes: [...withDefault('Finance').nodes, { ...node('audit', 'service'), name: 'Audit' }] }
+    expect(deltaBetween(withDefault('Data team'), grown, []).ownership).toEqual(['the diagram’s default owner changed to "Finance". 2 blocks changed owner'])
+  })
+
+  it('counts the blocks inside a nested group once, and names only the group that changed its own owner', () => {
+    const change = deltaBetween(zone('Sales'), zone('Finance'), [])
+    expect(change.ownership).toEqual(['group "Zone" changed owner to "Finance". 2 blocks changed owner'])
+  })
+
+  it('does not count a block inside the nested group that names its own owner, or one that came with the change', () => {
+    const extra = [
+      { ...node('audit', 'service'), name: 'Audit', parent: 'billing' },
+      { ...node('tax', 'service'), name: 'Tax', parent: 'billing', about: { owner: 'Legal' } },
+    ]
+    const change = deltaBetween(zone('Sales'), { ...zone('Finance'), nodes: [...zone('Finance').nodes, ...extra] }, [])
+    expect(change.ownership).toEqual(['group "Zone" changed owner to "Finance". 2 blocks changed owner'])
+  })
+
+  it('still says a group that moved under another owner, as its own story', () => {
+    const before = { ...zone('Sales'), nodes: [...zone('Sales').nodes, { ...node('other', 'group'), name: 'Other', about: { owner: 'Finance' } }] }
+    const after = { ...before, nodes: before.nodes.map((one) => one.id === 'billing' ? { ...one, parent: 'other' } : one) }
+    const change = deltaBetween(before, after, [])
+    expect(change.ownership).toEqual(['group "Billing" changed owner to "Finance". 1 block changed owner'])
+  })
+
+  it('says a group default owner taken away, with the blocks that inherited it', () => {
+    const grouped = (owner?: string) => model([
+      { ...node('payments', 'group'), name: 'Payments', ...(owner !== undefined ? { about: { owner } } : {}) },
+      { ...orders, parent: 'payments' },
+      { ...ledger, parent: 'payments' },
+    ])
+    const change = deltaBetween(grouped('Sales'), grouped(), [])
+    expect(change.ownership).toEqual(['group "Payments" no longer has an owner. 2 blocks changed owner'])
+  })
+
+  it('says a removed group whose blocks went back to the diagram default', () => {
+    const grouped = model([
+      { ...node('payments', 'group'), name: 'Payments', about: { owner: 'Sales' } },
+      { ...orders, parent: 'payments' },
+      { ...ledger, parent: 'payments', about: { owner: 'Data' } },
+    ])
+    const before = { ...grouped, about: { owner: 'Data team' } }
+
+    // What was inside stays and goes up to the top level, where the diagram's default answers for it.
+    const kept = deltaBetween(before, removeGroup(before, 'payments', true), [])
+    expect(kept.ownership).toEqual(['group "Payments" was removed. 1 block changed owner'])
+    expect(kept.removals).toEqual(['Payments'])
+
+    // Nothing stays to change owner when the blocks go with the group.
+    const gone = deltaBetween(before, removeGroup(before, 'payments', false), [])
+    expect(gone.ownership).toEqual([])
+  })
+
+  it('says a block owner replaced with its new owner', () => {
+    const owned = (owner: string) => model([{ ...orders, about: { owner } }])
+    const change = deltaBetween(owned('Sales'), owned('Finance'), [])
+    expect(change.ownership).toEqual(['Orders is now owned by "Finance"'])
   })
 })

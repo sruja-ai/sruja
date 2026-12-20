@@ -603,7 +603,7 @@ describe('changes since the last review', () => {
 
     expect(said).toMatch(/Changed since Asha/)
     // The groups are a press away, not shown all at once.
-    expect(said).toContain('Show the changes')
+    expect(said).toContain('Show changes')
   })
 
   it('says the comparison is unavailable for an old checked date with no baseline, and keeps the date', () => {
@@ -626,11 +626,11 @@ describe('the change summary for a pull request', () => {
   it('is offered beside the changes, built from the same comparison, and nothing posts by itself', () => {
     const [source] = Object.values(import.meta.glob<string>('./ReviewChanges.tsx', { eager: true, query: '?raw', import: 'default' }))
 
-    expect(source).toContain('Copy summary for a pull request')
+    expect(source).toContain('Copy PR summary')
     expect(source).toContain('changeSummaryOf')
     expect(source).toContain('clipboard')
     // A download is offered too; no post, no publish, no send.
-    expect(source).toContain('Download .md')
+    expect(source).toContain('Download Markdown')
     expect(source).not.toMatch(/fetch\(|XMLHttpRequest|sendBeacon/)
   })
 })

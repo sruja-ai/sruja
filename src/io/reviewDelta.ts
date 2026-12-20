@@ -269,23 +269,57 @@ export function readSnapshot(snapshot: string): Model | undefined {
   }
 }
 
-/** One ownership story for the whole change: the diagram's default once, a group's default once, or the blocks' own words. */
-function ownershipOf(before: Model, after: Model, changed: { before: ModelNode; after: ModelNode }[]): string[] {
-  const followers = (id: string) => after.nodes.filter((node) => node.type !== 'group' && node.parent === id && ownerOf(before, node.id) !== ownerOf(after, node.id)).length
-  const lines: string[] = []
-  // The diagram's default covers every group and block beneath it, so it is said once and the rest stand quiet.
-  if ((before.about?.owner ?? '') !== (after.about?.owner ?? '')) {
-    const count = after.nodes.filter((node) => node.type !== 'group' && ownerOf(before, node.id) !== ownerOf(after, node.id)).length
-    lines.push(`the diagram’s default owner changed to "${after.about?.owner}", which ${count} block${count === 1 ? '' : 's'} follow`)
-    return lines
+/** Find the closest changed default, even when a block inherits through several groups. */
+function changedAncestor(node: ModelNode, nodes: Map<string, ModelNode>, changed: Set<string>): string | undefined {
+  const seen = new Set<string>()
+  let id = node.parent
+  while (id !== undefined && !seen.has(id)) {
+    if (changed.has(id)) return id
+    seen.add(id)
+    id = nodes.get(id)?.parent
   }
-  const groupIds = new Set(after.nodes.filter((node) => node.type === 'group').map((node) => node.id))
-  for (const id of groupIds) {
-    const afterOwner = ownerOf(after, id)
-    if (ownerOf(before, id) !== afterOwner && afterOwner !== undefined) {
-      const count = followers(id)
-      lines.push(`group "${after.nodes.find((node) => node.id === id)?.name}" changed owner to "${afterOwner}", which ${count} block${count === 1 ? '' : 's'} follow`)
+  return undefined
+}
+
+function ownershipOf(before: Model, after: Model, changed: { before: ModelNode; after: ModelNode }[]): string[] {
+  const lines: string[] = []
+  const previous = new Map(before.nodes.map((node) => [node.id, node]))
+  const current = new Map(after.nodes.map((node) => [node.id, node]))
+  const tally = (count: number) => `${count} block${count === 1 ? '' : 's'} changed owner`
+  const ownerMoved = (id: string) => ownerOf(before, id) !== ownerOf(after, id)
+  const owner = after.about?.owner
+  if ((before.about?.owner ?? '') !== (owner ?? '')) {
+    const count = after.nodes.filter((node) => node.type !== 'group' && previous.has(node.id) && ownerMoved(node.id)).length
+    const change = owner ? `changed to "${owner}"` : 'was removed'
+    return [`the diagram’s default owner ${change}. ${tally(count)}`]
+  }
+
+  // A nested group that only inherits a change belongs in its parent's count.
+  const groups = after.nodes.filter((node) => {
+    if (node.type !== 'group') return false
+    const old = previous.get(node.id)
+    return (old?.parent !== node.parent || old?.about?.owner !== node.about?.owner) && ownerMoved(node.id)
+  })
+  const removed = before.nodes.filter((node) => node.type === 'group' && !current.has(node.id))
+  const changedIds = new Set(groups.map((group) => group.id))
+  const removedIds = new Set(removed.map((group) => group.id))
+  const counts = new Map<string, number>()
+  if (groups.length || removed.length) {
+    for (const node of after.nodes) {
+      const old = previous.get(node.id)
+      if (!old || node.type === 'group' || node.about?.owner || old.about?.owner) continue
+      const id = changedAncestor(node, current, changedIds) ?? changedAncestor(old, previous, removedIds)
+      if (id && ownerMoved(node.id)) counts.set(id, (counts.get(id) ?? 0) + 1)
     }
+  }
+  for (const group of groups) {
+    const next = ownerOf(after, group.id)
+    const change = next ? `changed owner to "${next}"` : 'no longer has an owner'
+    lines.push(`group "${group.name}" ${change}. ${tally(counts.get(group.id) ?? 0)}`)
+  }
+  for (const group of removed) {
+    const count = counts.get(group.id)
+    if (count) lines.push(`group "${group.name}" was removed. ${tally(count)}`)
   }
   const ownChanged = changed
     .filter((pair) => pair.before.type !== 'group')

@@ -1565,3 +1565,15 @@ select.text-input {
   gap: var(--space-8);
   margin-top: var(--space-2);
 }
+
+@media (width < 600px), (pointer: coarse) {
+  .review-changes .link-button {
+    min-inline-size: var(--space-44);
+    min-block-size: var(--space-44);
+    max-inline-size: 100%;
+  }
+
+  .review-changes__actions {
+    flex-wrap: wrap;
+  }
+}

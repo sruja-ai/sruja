@@ -29,6 +29,8 @@ describe('a change that is only a rule switch (PR review)', () => {
     const said = renderToStaticMarkup(<ReviewChanges />)
 
     expect(said).toContain('Changed since Asha')
-    expect(said).toContain('Show the changes')
+    expect(said).toMatch(/<button [^>]*aria-expanded="false">Show changes<\/button>/)
+    expect(said).toContain('Copy PR summary')
+    expect(said).toContain('Download Markdown')
   })
 })
