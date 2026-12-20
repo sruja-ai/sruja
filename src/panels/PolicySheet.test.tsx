@@ -102,6 +102,22 @@ describe('the sheet that checks a drawing against a policy', () => {
     expect(said).toContain('Where does a message go that keeps failing?')
   })
 
+  it('counts and explains disabled checks separately from checks without a match', async () => {
+    await useDiagram.getState().open(model([node('db1', 'database')]))
+    await importPolicy(file({
+      ...policy,
+      rules: [
+        { ...policy.rules[0], defaultOff: true },
+        { ...policy.rules[0], id: 'queue-owner', appliesTo: ['queue'], question: 'Who owns this queue?' },
+      ],
+    }))
+
+    const said = renderToStaticMarkup(<PolicySheet />)
+    expect(said).toContain('No matching blocks or connections (1) · Disabled checks (1)')
+    expect(said).toContain('Who owns this store?</strong> This optional check is turned off for this drawing.')
+    expect(said).toContain('Who owns this queue?</strong> No match for queue.')
+  })
+
   it('asks about the database alone with a queue drawn beside it, and about the queue alone', async () => {
     const said = await drawn([node('db1', 'database'), node('q1', 'queue')])
 

@@ -9,6 +9,7 @@ export const policyResultLabels = {
   notRaised: 'No question raised',
   missingInformation: 'Missing information',
   noTargets: 'No matching blocks or connections',
+  disabled: 'Disabled checks',
   setAside: 'Set aside',
 }
 
@@ -18,6 +19,7 @@ export function groupPolicyChecks(checks: readonly CheckResult[], isSetAside: (c
     notRaised: [] as CheckResult[],
     missingInformation: [] as CheckResult[],
     noTargets: [] as CheckResult[],
+    disabled: [] as CheckResult[],
     setAside: [] as CheckResult[],
   }
 
@@ -25,6 +27,7 @@ export function groupPolicyChecks(checks: readonly CheckResult[], isSetAside: (c
     if (isSetAside(check)) groups.setAside.push(check)
     else if (check.status === 'raised') groups.raised.push(check)
     else if (check.status === 'noTargets') groups.noTargets.push(check)
+    else if (check.status === 'disabled') groups.disabled.push(check)
     else if (check.missingInformation) groups.missingInformation.push(check)
     else groups.notRaised.push(check)
   }

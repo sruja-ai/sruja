@@ -74,6 +74,7 @@ The sheet counts checks by result.
 - **No question raised** means the check raised no question and the properties it checks were provided.
 - **Missing information** means the check raised no question and a checked property is missing.
 - **No matching blocks or connections** means the drawing has no target for that check.
+- **Disabled checks** are optional checks that are turned off for this drawing and were skipped.
 - **Set aside** groups checks you set aside with a reason. The reason applies only to that check
   in that policy. Use **Restore** to return a check to the results.
 

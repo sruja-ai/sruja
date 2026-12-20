@@ -11,6 +11,7 @@ describe('groupPolicyChecks', () => {
       { ...description, status: 'notRaised', missingInformation: false },
       { ...description, status: 'noTargets', appliesTo: ['queue'] },
       { ...description, status: 'noTargets', appliesTo: ['queue'] },
+      { ...description, status: 'disabled' },
     ]
 
     expect(groupPolicyChecks(checks, (check) => check === checks[4])).toEqual({
@@ -18,6 +19,7 @@ describe('groupPolicyChecks', () => {
       missingInformation: [checks[1]],
       notRaised: [checks[2]],
       noTargets: [checks[3]],
+      disabled: [checks[5]],
       setAside: [checks[4]],
     })
   })

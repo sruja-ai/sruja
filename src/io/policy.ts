@@ -117,6 +117,7 @@ export type RaisedCheck = CheckDescription & CheckEvidence & {
 }
 
 export type CheckResult =
+  | (CheckDescription & { status: 'disabled' })
   | (CheckDescription & { status: 'noTargets'; appliesTo: readonly string[] })
   | RaisedCheck
   | (CheckDescription & CheckEvidence & { status: 'notRaised' })
@@ -137,6 +138,7 @@ export function coverageOf(model: Model, packs: readonly PackManifest[], policy:
 
   const checks = policy.rules.map((rule): CheckResult => {
     const description: CheckDescription = { ruleId: rule.id, question: rule.question, why: rule.why, suggestion: rule.suggestion }
+    if (!scope.isEnabled(rule)) return { ...description, status: 'disabled' }
     const targets = scope.targetsFor(rule)
     if (targets.length === 0) return { ...description, status: 'noTargets', appliesTo: rule.appliesTo }
 

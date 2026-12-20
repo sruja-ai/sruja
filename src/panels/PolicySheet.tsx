@@ -167,6 +167,7 @@ function PolicyForm() {
 
               <UnraisedChecks checks={groups.noTargets} renderPutAside={renderPutAside} />
               <UnraisedChecks heading={policyResultLabels.missingInformation} checks={groups.missingInformation} renderPutAside={renderPutAside} />
+              <UnraisedChecks heading={policyResultLabels.disabled} checks={groups.disabled} renderPutAside={renderPutAside} />
 
               {groups.setAside.length > 0 && (
                 <div className="policy__aside">
@@ -184,8 +185,8 @@ function PolicyForm() {
             </section>
           )
         })}
-        <p className="policy__confirmation" role="status">{confirmation?.message}</p>
       </div>
+      <p className="policy__confirmation" role="status">{confirmation?.message}</p>
     </Dialog>
   )
 }
@@ -207,9 +208,11 @@ function UnraisedChecks({ heading, checks, renderPutAside }: {
       {checks.map((check) => (
         <div key={check.ruleId} className="policy__aside-row">
           <strong>{check.question}</strong>{' '}
-          {check.status === 'noTargets' ? `No match for ${check.appliesTo.join(', ')}.` : check.why}
-          {check.status !== 'noTargets' && check.suggestion && ` Advice: ${check.suggestion}`}
-          {check.status !== 'noTargets' && check.missingDetails && <p className="policy__why">{check.missingDetails}</p>}
+          {check.status === 'noTargets' && `No match for ${check.appliesTo.join(', ')}.`}
+          {check.status === 'disabled' && 'This optional check is turned off for this drawing.'}
+          {check.status === 'notRaised' && check.why}
+          {check.status === 'notRaised' && check.suggestion && ` Advice: ${check.suggestion}`}
+          {check.status === 'notRaised' && check.missingDetails && <p className="policy__why">{check.missingDetails}</p>}
           {renderPutAside(check)}
         </div>
       ))}

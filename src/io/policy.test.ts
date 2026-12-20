@@ -307,10 +307,12 @@ describe('policy condition paths', () => {
     }
   })
 
-  it('uses the engine eligibility for checks that are disabled by default', () => {
+  it('distinguishes disabled checks from enabled checks with or without targets', () => {
     const drawing = model([node('db', 'database')])
-    expect(check(drawing, { defaultOff: true })).toMatchObject({ status: 'noTargets' })
+    expect(check(drawing, { defaultOff: true })).toMatchObject({ status: 'disabled' })
+    expect(check(model([]), { defaultOff: true })).toMatchObject({ status: 'disabled' })
     expect(check({ ...drawing, enabledRules: [rule.id] }, { defaultOff: true })).toMatchObject({ status: 'raised' })
+    expect(check({ ...model([]), enabledRules: [rule.id] }, { defaultOff: true })).toMatchObject({ status: 'noTargets' })
   })
 
   it.each(['from', 'to'] as const)('reads missing evidence from the %s block of a connection', (end) => {
