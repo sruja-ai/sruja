@@ -42,7 +42,14 @@ const patch = object({
   operations: { ...list({ oneOf: [...operations('block', BLOCK_FIELDS), ...operations('connection', CONNECTION_FIELDS)] }), maxItems: MAX_OPERATIONS },
 })
 
+const offset = { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER }
 const inputs = {
+  system_context: {
+    ...object({ path, system: id, diagram: id, component: id, flow: id, revision, offset }, ['path']),
+    not: { required: ['component', 'flow'] },
+    if: { properties: { offset: { type: 'integer', minimum: 1 } }, required: ['offset'] },
+    then: { required: ['revision'] },
+  },
   review_open: object({ path }),
   review_questions: object({ path }),
   review_diff: object({ beforePath: path, afterPath: path }),
@@ -77,7 +84,32 @@ const review = {
   blocking: list(object({ ...classification, targetId: string })),
 }
 const changedEntries = list(object({ id, fields: strings }))
+// Keep the variants open to additive fields while specifying the IDs needed for navigation.
+function contextItem(kinds: string[], properties: Record<string, SchemaObject>, required: string[]) {
+  return { type: 'object', properties: { kind: { enum: kinds }, ...properties }, required: ['kind', ...required] }
+}
+const nullableText = { type: ['string', 'null'] }
+const endpoints = { id: string, from: string, to: string }
+const origin = { enum: ['authored', 'derived'] }
+const contextItems = list({ oneOf: [
+  contextItem(['diagram'], { id, system: id, name: string, purpose: nullableText }, ['id', 'system', 'name', 'purpose']),
+  contextItem(['flow'], { id, diagram: id, name: string, base: string, branchAfter: string }, ['diagram', 'id', 'name']),
+  contextItem(['participant'], { id, root: id, name: string, role: string, origin }, ['root', 'id', 'name', 'role', 'origin']),
+  contextItem(['relation'], { ...endpoints, root: id, origin, label: string }, ['root', 'id', 'from', 'to', 'origin']),
+  contextItem(['step'], { ...endpoints, diagram: id, type: string, edge: string, caption: string, failedNodes: strings }, ['diagram', 'id', 'type', 'caption']),
+  contextItem(['component'], {
+    id, diagram: id, name: string, owner: nullableText, type: string, opens: string,
+    entryPoint: { type: 'boolean' }, about: { type: 'object' }, constraints: { type: 'object' },
+  }, ['diagram', 'id', 'name', 'owner', 'type']),
+  contextItem(['caller', 'dependency', 'self-loop'], { ...endpoints, diagram: id, constraints: { type: 'object' } }, ['diagram', 'id', 'from', 'to']),
+  contextItem(['warning'], { message: string }, ['message']),
+] })
 const outputs = {
+  system_context: object({
+    version: { const: 1 }, trust, revision, view: { enum: ['overview', 'authored-flow', 'derived-neighborhood'] },
+    nextOffset: { anyOf: [offset, { type: 'null' }] },
+    items: { ...contextItems, maxItems: 50 },
+  }),
   review_open: object({ ...review, name: string }, Object.keys(review)),
   review_questions: object({ trust, ...source, questions }),
   review_diff: object({
@@ -103,6 +135,7 @@ function tool(name: keyof typeof inputs, description: string) {
 }
 
 export const TOOLS = [
+  tool('system_context', 'Read a system or diagram by ID. Choose a component for callers and dependencies or a flow for authored steps. Continue with nextOffset as offset and the same revision. Read-only.'),
   tool('review_open', 'Review a diagram file and return its content revision. Read-only.'),
   tool('review_questions', 'Return the review questions without the gate. Read-only.'),
   tool('review_diff', 'Compare two versions of a drawing by block and connection. Read-only.'),

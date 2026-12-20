@@ -61,7 +61,7 @@ describe('the MCP server over stdio', () => {
   it('lists the review tools', async () => {
     const answer = await ask({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
     const tools = answer.result?.tools as { name: string }[]
-    expect(tools.map((tool) => tool.name)).toEqual(['review_open', 'review_questions', 'review_diff', 'review_preview'])
+    expect(tools.map((tool) => tool.name)).toEqual(['system_context', 'review_open', 'review_questions', 'review_diff', 'review_preview'])
   })
 
   it('opens a diagram and returns its revision and labelled questions', async () => {

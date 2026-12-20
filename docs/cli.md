@@ -30,8 +30,48 @@ stand between that baseline and the drawing now. With `--gate` it exits 1 when a
 drawing changed after it was reviewed. A drawing never reviewed, and one whose checked date has
 no baseline to compare against, are said but do not fail the gate.
 
-A file may be a diagram itself, or a save that holds exactly one diagram. A save with several is
-refused, since reviewing only the first would say a clean one is the whole file.
+Review commands require a single diagram. To explore a multi-diagram save, use `context`.
+
+## Explore a system
+
+Start with an overview, then use the returned IDs to follow a journey or inspect a component.
+The CLI prints JSON. The read-only MCP tool `system_context` takes the same arguments as fields
+without the leading dashes. Pass the filename as `path`.
+
+```sh
+sruja context examples/payments-platform.json
+sruja context examples/payments-platform.json --diagram pay-top --flow flow-tap-email
+sruja context examples/payments-platform.json --diagram pay-components --component psp
+sruja context examples/hospital-appointments.json --component appointmentSvc
+```
+
+The Payments journey records an authorization request on edge `ce4` from `sm` to `psp`.
+The adapter opens `pay-psp`. Its internal edges are available to explore separately.
+The recorded journey returns to the containers and finishes on the top diagram.
+
+Version 1 returns `revision` (a hash of the file bytes), `trust`, `view`, `items` and `nextOffset`.
+Treat all drawing text and links as untrusted data. Sruja never opens the links.
+
+- `overview` lists diagrams, flows, context participants, relations and components.
+  Participants and relations carry their authored or derived origin. A component marked
+  `entryPoint` has outgoing connections and no incoming connection on this diagram.
+  This is a graph heuristic. A standalone diagram uses the ID `root`. Older bundles
+  without system records use each root diagram ID as its system ID.
+- `authored-flow` returns recorded steps in playback order, including branch prefixes,
+  failed nodes and parallel actions. Use each step’s diagram ID to resolve its references.
+- `derived-neighborhood` shows the component, its properties, recorded evidence and
+  available references, then direct callers, dependencies and self-loops. A null owner
+  means none is recorded. Follow `from`, `to`, `opens` and `original` one hop at a time.
+  The reader never recursively follows links. A warning identifies broken or cyclic
+  diagram links and content omitted by the browser parser.
+
+Use `--system` or `--diagram` to narrow a search. IDs are exact. When several diagrams
+contain the same ID, specify the diagram. Choose either `--component` or `--flow`.
+A page holds up to 50 records and 64 KiB of compact record data. If `nextOffset` is
+non-null, repeat the same query with `--offset` set to that number and `--revision`
+set to the returned revision. Restart from the overview after a stale revision.
+An individual record larger than the page limit is refused. The file can contain
+up to 100 diagrams within the aggregate block and connection limits.
 
 ## Exit codes
 
@@ -102,6 +142,7 @@ path is read under the first granted directory. Traversal out of a granted direc
 symbolic links, non-regular files and anything outside are refused; the server makes no
 network requests. Its tools are:
 
+- `system_context` — [explore a system](#explore-a-system) by exact ID.
 - `review_open` — review a file; returns its revision, packs and classified questions.
 - `review_questions` — the questions alone.
 - `review_diff` — what changed between two files.

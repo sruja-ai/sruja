@@ -4,6 +4,8 @@ import { isRecord } from '../../../src/model/guards.ts'
 import { packRefsOf } from '../../../src/packs/registry.ts'
 import type { Registry } from '../../../src/packs/registry.ts'
 import type { PaletteEntry } from '../../../src/packs/types.ts'
+import { StaleContext, systemContext } from '../context.ts'
+import { contextArgs } from '../contextArgs.ts'
 import { diffData } from '../diffData.ts'
 import { InputError, readSourceFile } from '../readInput.ts'
 import type { SourceFile } from '../readInput.ts'
@@ -28,11 +30,17 @@ export type ToolResult = {
 /** One tool's answer, or a refusal said in the same shape. */
 export async function callTool(name: string, args: Record<string, unknown>, context: McpContext): Promise<ToolResult> {
   try {
+    if (name === 'system_context') {
+      const query = contextArgs(args)
+      const path = await resolveAllowedFile(query.path, context.roots)
+      return boundedText(await systemContext({ ...query, path }, context.registry))
+    }
     if (name === 'review_open' || name === 'review_questions') return await reviewTool(name, args, context)
     if (name === 'review_diff') return await diffTool(args, context)
     if (name === 'review_preview') return await previewTool(args, context)
     return refused(`there is no tool named "${name}"`)
   } catch (error) {
+    if (error instanceof StaleContext) return refused(error.message, 'stale_revision')
     return refused(error instanceof Error ? error.message : String(error), error instanceof InputError ? 'input_error' : 'review_error')
   }
 }

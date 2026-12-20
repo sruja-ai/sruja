@@ -119,6 +119,11 @@ def run(client):
         raise AssertionError("Expected a JSON-RPC error for an unknown method")
 
     source = client.call("review_open", path="single.json")
+    if "system_context" in tools:
+        detail = client.call("system_context", path="single.json", component="svc", revision=source["revision"])
+        assert detail["version"] == 1
+        assert any(item["kind"] == "dependency" and item["to"] == "db" for item in detail["items"])
+        print("Service 1 depends on Database 1")
     questions = client.call("review_questions", path="single.json")
     diff = client.call("review_diff", beforePath="single.json", afterPath="replicated.json")
     assert questions["questions"] == source["questions"]

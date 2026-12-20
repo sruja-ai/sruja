@@ -109,6 +109,7 @@ describe('the MCP trust boundary', () => {
     const refused = ['../outside/secret.json', join(outside, 'secret.json'), 'link.json', 'linkdir/secret.json', '/etc/hosts', '//example.invalid/share/x.json', 'https://example.invalid/x.json', 'missing.json', 'linkdir']
     for (const path of refused) {
       expect((await call('review_open', { path })).isError, path).toBe(true)
+      expect((await call('system_context', { path })).isError, path).toBe(true)
     }
   })
 
@@ -227,11 +228,11 @@ describe('the MCP trust boundary', () => {
     expect(answer.text).toContain('not-here')
   })
 
-  it('offers exactly the four review tools, and no apply', async () => {
+  it('offers exactly the five read-only tools, and no apply', async () => {
     const answer = JSON.parse((await handleMessage(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }), context)) ?? '') as {
       result: { tools: { name: string }[] }
     }
-    expect(answer.result.tools.map((tool) => tool.name)).toEqual(['review_open', 'review_questions', 'review_diff', 'review_preview'])
+    expect(answer.result.tools.map((tool) => tool.name)).toEqual(['system_context', 'review_open', 'review_questions', 'review_diff', 'review_preview'])
   })
 
   it('makes no network request, by fetch or by socket', async () => {
@@ -251,7 +252,7 @@ describe('the MCP trust boundary', () => {
     expect(connect).not.toHaveBeenCalled()
   })
 
-  it('serves all four tools over the real stdio process', async () => {
+  it('serves all five tools over the real stdio process', async () => {
     const main = fileURLToPath(new URL('../main.ts', import.meta.url))
     const input = [
       { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} },
@@ -261,6 +262,7 @@ describe('the MCP trust boundary', () => {
       { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'review_questions', arguments: { path: 'diagram.json' } } },
       { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'review_diff', arguments: { beforePath: 'diagram.json', afterPath: 'diagram.json' } } },
       { jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'review_preview', arguments: { path: 'diagram.json', baseRevision: 'sha256:00', proposal: DIAGRAM } } },
+      { jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'system_context', arguments: { path: 'diagram.json' } } },
     ]
       .map((message) => JSON.stringify(message))
       .join('\n')
@@ -281,11 +283,12 @@ describe('the MCP trust boundary', () => {
     const answers = run.stdout.trim().split('\n').map((line) => JSON.parse(line) as Answer)
     expect(answers[0]?.result?.protocolVersion).toBe(PROTOCOL_VERSION)
     const listed = answers[1]?.result?.tools
-    expect(Array.isArray(listed) ? listed.length : 0).toBe(4)
+    expect(Array.isArray(listed) ? listed.length : 0).toBe(5)
     expect(answers[2]?.result?.content?.[0]?.text).toContain('"revision"')
     expect(answers[3]?.result?.content?.[0]?.text).toContain('"questions"')
     expect(answers[4]?.result?.content?.[0]?.text).toContain('"lines"')
     // The revision is made up, so the preview is refused, which still proves the tool is wired in.
+    expect(answers[6]?.result?.content?.[0]?.text).toContain('"overview"')
     expect(answers[5]?.result?.isError).toBe(true)
     expect(answers[5]?.result?.content?.[0]?.text).toContain('stale revision')
     expect(run.stderr).toBe('')
