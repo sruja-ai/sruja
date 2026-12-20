@@ -43,6 +43,8 @@ sruja context examples/payments-platform.json
 sruja context examples/payments-platform.json --diagram pay-top --flow flow-tap-email
 sruja context examples/payments-platform.json --diagram pay-components --component psp
 sruja context examples/hospital-appointments.json --component appointmentSvc
+sruja context examples/payments-platform.json --flow flow-tap-email --links all
+sruja context examples/payments-platform.json --links 'https://wiki.payments.example/runbooks/checkout'
 ```
 
 The Payments journey records an authorization request on edge `ce4` from `sm` to `psp`.
@@ -74,6 +76,27 @@ non-null, repeat the same query with `--offset` set to that number and `--revisi
 set to the returned revision. Restart from the overview after a stale revision.
 An individual record larger than the page limit is refused. The file can contain
 up to 100 diagrams within the aggregate block and connection limits.
+
+### Find component links
+
+Pass `--links all` or an exact HTTP(S) URL to get the `links` view. The equivalent
+MCP arguments are `{"path":"payments-platform.json","links":"all","component":"checkout"}`.
+Matching preserves case, query parameters and fragments. URLs with credentials are excluded.
+
+A `link` item identifies the component by `system`, `diagram` and `id`. It reports the
+effective repository, docs, API, dashboard or runbook field with its display label and URL.
+`origin` distinguishes an explicit block field from an inherited group or diagram default.
+For a flow, the diagram selector identifies its home. Results include participants in
+that system's recorded steps, including parallel steps and connection endpoints.
+
+An `impact` item suggests possible downstream impact along one outgoing connection
+from an explicit match. It gives the edge ID and its `from` and `to` components in the
+same diagram. The destination may be outside the selected flow. Follow it with a component
+query to investigate further. No link assignment or work status is inferred for the destination.
+
+Only metadata in the selected file is available. `no-matching-links` means no eligible
+component URL matched there. This cannot establish whether a restricted export omitted
+a URL or whether anyone can access it. The tool never contacts the destination.
 
 ## Exit codes
 

@@ -10,6 +10,7 @@ import { standInRef } from '../../src/model/standIn.ts'
 import type { Model, ModelNode, Step } from '../../src/model/types.ts'
 import { blockRowsOf, systemContextOf } from '../../src/panels/systemOverview.ts'
 import { describeLeftOut, packsFor, type Registry } from '../../src/packs/registry.ts'
+import { contextLinks, flowParticipants } from './contextLinks.ts'
 import type { ContextArgs } from './contextArgs.ts'
 import { MAX_BLOCKS, MAX_CONNECTIONS, shapeProblems } from './limits.ts'
 import { TRUST } from './mcp/contract.ts'
@@ -114,13 +115,20 @@ function* overview(drawings: StoredDiagram[], registry: Registry) {
 function select(drawings: StoredDiagram[], args: ContextArgs, registry: Registry) {
   const scope = drawings.filter(d => (!args.system || d.systemId === args.system) && (!args.diagram || d.id === args.diagram))
   if (!scope.length) throw new InputError('unknown system or diagram ID')
-  if (!args.component && !args.flow) return overview(scope, registry)
+  if (!args.component && !args.flow) return args.links ? contextLinks(scope, args.links) : overview(scope, registry)
   const matches = scope.filter(d => args.flow
     ? flowsOf(d.model).some(flow => flow.id === args.flow)
     : d.model.nodes.some(node => node.id === args.component))
   const [home] = matches
   if (!home) throw new InputError('unknown component or flow ID in this scope')
   if (matches.length > 1) throw new InputError('ambiguous ID, specify a diagram from: ' + matches.map(d => d.id).join(', '))
+  if (args.links) {
+    if (args.flow) {
+      const members = drawings.filter(d => d.systemId === home.systemId)
+      return contextLinks(members, args.links, flowParticipants(members, home, args.flow))
+    }
+    return contextLinks([home], args.links, new Map([[home.id, new Set([args.component!])]]))
+  }
   if (args.flow) return journey(home, args.flow, drawings)
   return neighbors(home, home.model.nodes.find(node => node.id === args.component)!)
 }
@@ -197,7 +205,7 @@ export async function systemContext(args: ContextArgs, registry: Registry) {
   }
   return {
     version: 1, trust: TRUST, revision: file.revision,
-    view: args.flow ? 'authored-flow' : args.component ? 'derived-neighborhood' : 'overview',
+    view: args.links ? 'links' : args.flow ? 'authored-flow' : args.component ? 'derived-neighborhood' : 'overview',
     ...page(withWarnings(), args.offset ?? 0),
   }
 }

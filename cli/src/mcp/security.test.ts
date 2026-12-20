@@ -236,20 +236,25 @@ describe('the MCP trust boundary', () => {
   })
 
   it('makes no network request, by fetch or by socket', async () => {
+    const url = 'https://unreachable.internal/path'
+    await writeFile(join(root, 'metadata.json'), JSON.stringify({ ...DIAGRAM, about: { docs: url } }))
     const fetchSpy = vi.fn(() => {
       throw new Error('network is not allowed')
     })
     const connect = vi.spyOn(Socket.prototype, 'connect')
     vi.stubGlobal('fetch', fetchSpy)
     try {
+      const links = await call('system_context', { path: 'metadata.json', links: url })
+      expect(links.isError).toBe(false)
+      expect(links.text).toContain(url)
       expect((await call('review_open', { path: 'diagram.json' })).isError).toBe(false)
       expect((await call('review_diff', { beforePath: 'diagram.json', afterPath: 'diagram.json' })).isError).toBe(false)
+      expect(connect).not.toHaveBeenCalled()
     } finally {
       vi.unstubAllGlobals()
       connect.mockRestore()
     }
     expect(fetchSpy).not.toHaveBeenCalled()
-    expect(connect).not.toHaveBeenCalled()
   })
 
   it('serves all five tools over the real stdio process', async () => {

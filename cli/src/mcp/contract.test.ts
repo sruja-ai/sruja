@@ -48,7 +48,8 @@ describe('the contract a client discovers over MCP', () => {
       expect(validOutput({})).toBe(false)
       const inputs = tool.name === 'review_preview'
         ? [source, patch].map((proposal) => ({ path, baseRevision, proposal }))
-        : tool.name === 'review_diff' ? [{ beforePath: path, afterPath: path }] : [{ path }]
+        : tool.name === 'review_diff' ? [{ beforePath: path, afterPath: path }]
+        : tool.name === 'system_context' ? [{ path }, { path, links: 'all' }] : [{ path }]
       for (const args of inputs) {
         expect(validInput(args), JSON.stringify(validInput.errors)).toBe(true)
         const answer = await callTool(tool.name, args, context)

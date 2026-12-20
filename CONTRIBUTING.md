@@ -75,3 +75,7 @@ Keep each pull request to one change, and give it a conventional-commit title th
 ## Licence
 
 By contributing, you agree that your contributions are licensed under the MIT Licence or the Apache Licence 2.0, the same as the project.
+
+## Commit messages and releases
+
+Give pull requests Conventional Commit titles and use those titles for squash commits. See [Releasing](docs/RELEASING.md) for versioning, release notes, and the release PR process.

@@ -1,11 +1,14 @@
 # Runs the linter, the type-check, the tests and the build on every push and pull request, and
 # once a day on main, and holds the entry chunk to its byte budget. After a push to main, what was
-# built is published as the site.
+# built is published as the site and Release Please keeps versions and release notes. A pull
+# request title must be a Conventional Commit title. It can also be run by hand.
 name: Check
 
 on:
   push:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
+  workflow_dispatch:
   schedule:
     - cron: '23 3 * * *'
 
@@ -209,3 +212,43 @@ jobs:
           path: dist
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  release:
+    needs: [check, server, chromium]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      # Release Please reads the branch from GitHub, not from this run's commit, so a newer merge
+      # could be released by an older run whose checks did not cover it. Release only while the
+      # run still is the tip of main; otherwise the newer run does it.
+      - name: Check that main has not moved since this run
+        id: tip
+        run: |
+          tip=$(git ls-remote "${{ github.server_url }}/${{ github.repository }}" refs/heads/main | cut -f1)
+          if [ "$tip" = "${{ github.sha }}" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::main moved to $tip; this run leaves the release to the newer one"
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4.4.1
+        if: steps.tip.outputs.current == 'true'
+
+  conventional-title:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check pull request title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern="^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([^()]+\))?(!)?:[[:space:]]+[^[:space:]].*$"
+          if [[ ! "$PR_TITLE" =~ $pattern ]]; then
+            echo "Use a Conventional Commit title, for example: feat(scope): describe the change"
+            exit 1
+          fi

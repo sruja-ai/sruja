@@ -18,7 +18,7 @@ import { factsOf } from '../io/systemMap.ts'
 import { packRegistry } from '../packs/appRegistry.ts'
 import { appearsIn } from '../io/systemSearch.ts'
 import { openSearchHit } from '../state/playback.ts'
-import { BackToReview } from './ReviewNavigation.tsx'
+import { BackToReview, ReviewBlockName } from './ReviewNavigation.tsx'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { FoldingSection, FormSection, PropertyField, TextAreaField, TextField } from './fields.tsx'
@@ -148,7 +148,7 @@ export function BlockForm({ id, insideMenuShown = false }: { id: string; insideM
             const evidence = node.evidence?.[field.key]
             return (
               <div key={field.key} className="field-with-evidence" data-review-field={reviewField === field.key || undefined}>
-                {reviewField === field.key && <strong className="review-block-name">{node.name || node.id}</strong>}
+                {reviewField === field.key && <ReviewBlockName name={node.name || node.id} />}
                 <PropertyField
                   field={field}
                   value={node.props[field.key] ?? defaults[field.key]}
