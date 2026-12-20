@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
+import { checkReviewNames } from './smoke-review-names.mjs'
 
 /** Check arrival before any action that could scroll a hidden field into view. */
 export async function checkReviewProperties(browser, url) {
+  await checkReviewNames(browser, url)
   for (const viewport of [{ width: 400, height: 681 }, { width: 1440, height: 900 }]) {
     const touch = viewport.width === 400
     const page = await browser.newPage({ viewport, hasTouch: touch, reducedMotion: 'reduce' })
@@ -24,6 +26,7 @@ export async function checkReviewProperties(browser, url) {
       assert.equal(await instances.inputValue(), '1')
       const identity = group.getByText('Orders API', { exact: true })
       await identity.waitFor()
+      assert.equal(await identity.evaluate(el => el.tabIndex), -1, 'A short name must not add a tab stop')
       await page.waitForFunction(([name, input]) => {
         const visible = el => {
           const box = el.getBoundingClientRect()
