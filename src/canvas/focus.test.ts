@@ -277,10 +277,10 @@ describe('the fit of a wide diagram on a phone-sized canvas', () => {
 describe('a fit that must not zoom in', () => {
   it('is capped at the zoom it holds, and floored no higher than it', () => {
     expect(withoutZoomingIn(1)).toEqual({ minZoom: 0.2, maxZoom: 1 })
-    expect(withoutZoomingIn(0.16)).toEqual({ minZoom: 0.16, maxZoom: 0.16 })
+    expect(withoutZoomingIn(0.16)).toEqual({ minZoom: 0, maxZoom: 0.16 })
   })
 
-  it('holds the zoom of a view below the floor when it shows what a change moved off screen', () => {
+  it('can zoom out further below the floor when it shows what a change moved off screen', () => {
     // The view the whole fit left at 16 per cent, with the diagram it shows 1800 wide.
     vi.stubGlobal('document', { querySelector: (selector: string) => (selector === '.react-flow' ? { clientWidth: 320, clientHeight: 625 } : null) })
     const fitView = vi.fn()
@@ -288,7 +288,7 @@ describe('a fit that must not zoom in', () => {
 
     showMoved(flow, ['svc'])
 
-    expect(fitView).toHaveBeenCalledExactlyOnceWith({ padding: 80, minZoom: 0.16, maxZoom: 0.16, duration: 350 })
+    expect(fitView).toHaveBeenCalledExactlyOnceWith({ padding: 80, minZoom: 0, maxZoom: 0.16, duration: 350 })
   })
 })
 

@@ -26,7 +26,7 @@ export function LegendPanel() {
   // that was already looking at part of the diagram is left where it is.
   useEffect(() => {
     const ids = useDiagram.getState().model.nodes.map((node) => node.id)
-    if (presenting || !whollyInView(flow, ids, 24) || behindLegend(flow, ids).length === 0) return
+    if (presenting || !whollyInView(flow, ids, 0) || behindLegend(flow, ids).length === 0) return
     fitWithoutZoomingIn(flow, 350, 24)
   }, [flow, presenting])
 

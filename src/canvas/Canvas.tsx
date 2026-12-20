@@ -1,6 +1,6 @@
 import { Background, BackgroundVariant, Controls, MiniMap, ReactFlow, useNodesInitialized, useReactFlow } from '@xyflow/react'
 import type { Viewport } from '@xyflow/react'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import '@xyflow/react/style.css'
 import './nodes.css'
 import './tools.css'
@@ -20,6 +20,7 @@ import { RemoveDialog } from '../panels/RemoveDialog.tsx'
 import { DeleteDialog } from '../panels/DeleteDialog.tsx'
 import { requestRemoval } from './remove.ts'
 import { LayerBands } from './LayerBands.tsx'
+import { LegendPanel } from './LegendPanel.tsx'
 import { ContextMenu } from './ContextMenu.tsx'
 import { QuickAdd } from './QuickAdd.tsx'
 import { QuestionTip } from './QuestionTip.tsx'
@@ -42,11 +43,6 @@ import { LinkWords } from './edges/linkWords.ts'
 import { LINK_WORDS } from './routing.ts'
 import { selectionAnnouncement } from './toFlow.ts'
 import type { DiagramFlowNode, LinkFlowEdge } from './toFlow.ts'
-
-// Keep the optional legend out of the initial canvas download.
-const LegendPanel = lazy(() => import('./LegendPanel.tsx')
-  .then(({ LegendPanel }) => ({ default: LegendPanel }))
-  .catch(() => ({ default: () => <aside className="legend" role="status">Legend unavailable. Reconnect and reload to try again.</aside> })))
 
 /** The view goes on showing the whole diagram as the canvas changes size, from a fit of it: here from the canvas's own Fit View button. */
 function followWhole(): void {
@@ -271,7 +267,7 @@ function CanvasSurface({ defaultViewport, wasSaved, onViewportChange }: SurfaceP
       {model.nodes.length === 0 && !draggingType && <EmptyCanvas />}
       <LayerBands />
       {/* The key to the diagram stays in a presentation when it is on. */}
-      {legendShown && <Suspense fallback={null}><LegendPanel /></Suspense>}
+      {legendShown && <LegendPanel />}
       {!presenting && (
         <>
           <SelectionFrame />

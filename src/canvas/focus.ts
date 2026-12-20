@@ -329,7 +329,7 @@ function wholeFit(): FitViewOptions {
 
 /** Keep a previously fitted overview below the manual zoom limit. */
 export function withoutZoomingIn(zoom: number): { minZoom: number; maxZoom: number } {
-  return { minZoom: Math.min(ZOOM_LIMITS.min, zoom), maxZoom: zoom }
+  return { minZoom: zoom < ZOOM_LIMITS.min ? 0 : ZOOM_LIMITS.min, maxZoom: zoom }
 }
 
 /** Reveal a selection or the full scene without magnifying an overview. */

@@ -1443,7 +1443,7 @@ describe('the keys, pressed into the app itself', () => {
       expect(fitting.length).toBe(0)
     })
 
-    it('holds the zoom of a view below the limits, instead of being pushed up to them, when it fits what was pasted', () => {
+    it('allows a smaller zoom below the manual limit, when it fits what was pasted', () => {
       // The view a whole fit can leave at 16 per cent, from a diagram wider than the canvas.
       documentFinds['.react-flow'] = { clientWidth: 800, clientHeight: 600 }
       const fitting: unknown[] = []
@@ -1454,7 +1454,7 @@ describe('the keys, pressed into the app itself', () => {
         getViewport: () => ({ x: 0, y: 0, zoom: 0.16 }),
       } as unknown as ReactFlowInstance
       showPasted(flow, ['b1'], [])
-      expect(fitting).toEqual([{ nodes: [{ id: 'b1' }], padding: 80, minZoom: 0.16, maxZoom: 0.16, duration: 300 }])
+      expect(fitting).toEqual([{ nodes: [{ id: 'b1' }], padding: 80, minZoom: 0, maxZoom: 0.16, duration: 300 }])
     })
   })
 })

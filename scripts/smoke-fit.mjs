@@ -7,7 +7,7 @@ export async function checkFit(browser, url) {
     page.setDefaultTimeout(4000)
     try {
       const saved = mapSaved()
-      saved.prefs = { panelOpen: false, paletteOpen: false }
+      saved.prefs = { panelOpen: false, paletteOpen: false, legendShown: width === 681 }
       const model = perfSaved().diagrams[0].model
       model.nodes = model.nodes.slice(1, 5)
       model.edges = [model.edges[1]]
@@ -39,6 +39,11 @@ export async function checkFit(browser, url) {
         })
       })
       await checkBounds()
+      if (width === 681) {
+        const legend = await page.locator('.legend').boundingBox()
+        const controls = await page.locator('.react-flow__controls').boundingBox()
+        assert(legend && controls && legend.x >= controls.x + controls.width && legend.x + legend.width <= width)
+      }
       if (width === 320 && span === 1900) {
         await page.waitForFunction(() => JSON.parse(localStorage.getItem('sruja')).diagrams[0].viewport?.zoom < 0.2)
         await page.reload()
