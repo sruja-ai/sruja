@@ -1,3 +1,6 @@
+// The version is read from the root package.json, the same place scripts/build-cli.mjs reads it, so
+// the server cannot claim a version the package has already left behind.
+import pkg from '../../../package.json' with { type: 'json' }
 import { isRecord } from '../../../src/model/guards.ts'
 import { TOOLS } from './contract.ts'
 import { callTool } from './tools.ts'
@@ -5,7 +8,7 @@ import type { McpContext } from './tools.ts'
 
 /** What this server says it speaks: the MCP revision it was written against. */
 export const PROTOCOL_VERSION = '2025-06-18'
-export const SERVER_INFO = { name: 'sruja-review', version: '0.1.0' }
+export const SERVER_INFO = { name: 'sruja-review', version: pkg.version }
 
 /** The most one JSON-RPC message may be, so a request cannot arrive larger than a file may be. */
 export const MAX_MESSAGE_BYTES = 8 * 1024 * 1024

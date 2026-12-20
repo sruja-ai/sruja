@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { nodeRegistry } from '../packs.ts'
 import { allowedRoots } from './paths.ts'
-import { PROTOCOL_VERSION, handleMessage } from './server.ts'
+import { PROTOCOL_VERSION, SERVER_INFO, handleMessage } from './server.ts'
+import pkg from '../../../package.json' with { type: 'json' }
 import type { McpContext } from './tools.ts'
 import { CUSTOM } from '../testing/custom.ts'
 
@@ -52,6 +53,11 @@ describe('the MCP server over stdio', () => {
   it('answers initialize with the protocol it speaks', async () => {
     const answer = await ask({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} })
     expect(answer.result?.protocolVersion).toBe(PROTOCOL_VERSION)
+  })
+
+  it('answers initialize with the version the root package carries', async () => {
+    const answer = await ask({ jsonrpc: '2.0', id: 6, method: 'initialize', params: {} })
+    expect(answer.result?.serverInfo).toEqual({ name: SERVER_INFO.name, version: pkg.version })
   })
 
   it('takes no answer for a notification', async () => {
