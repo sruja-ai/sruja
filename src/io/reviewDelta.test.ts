@@ -127,7 +127,7 @@ describe('deltaBetween (roadmap #173)', () => {
 
     const delta = deltaBetween(inherited, reowned, [core])
 
-    expect(delta.ownership).toEqual(['the diagram\u2019s default owner changed to "Data team", which 3 blocks follow'])
+    expect(delta.ownership).toEqual(['the diagram\u2019s default owner changed to "Data team". 3 blocks changed owner'])
   })
 
   it('keeps a rule change apart from a structural one', () => {

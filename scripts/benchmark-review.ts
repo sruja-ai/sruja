@@ -1,4 +1,6 @@
 import { cpus } from 'node:os'
+import { deltaBetween } from '../src/io/reviewDelta.ts'
+import type { Model, ModelNode } from '../src/model/types.ts'
 import { core } from '../src/packs/core/manifest.ts'
 import { runRules } from '../src/rules/engine.ts'
 import { sameDiagram } from '../src/state/history.ts'
@@ -6,6 +8,7 @@ import { benchmarkOptions, drawingOf, summary } from './benchmark-data.ts'
 
 // npm run bench [-- --sizes 1000 --1500-edges --samples 10]
 // npm run bench:canvas accepts the same options and measures rendering separately.
+// npm run bench -- --group-owner --sizes 1000,5000,10000
 
 /** Milliseconds one call took. */
 function timed(run: () => void): number {
@@ -92,5 +95,27 @@ function perRule(): void {
   }
 }
 
-if (process.argv.includes('--by-rule')) perRule()
+function groupOwnerChange(): void {
+  writeLine('| Unrelated blocks | Group owner change median (ms) | p95 (ms) |')
+  writeLine('| --- | --- | --- |')
+  for (const blocks of sizes) {
+    const group: ModelNode = { id: 'group', type: 'group', name: 'Group', props: {}, about: { owner: 'Sales' } }
+    const child: ModelNode = { id: 'child', type: 'service', name: 'Child', props: {}, parent: group.id }
+    const unrelated = Array.from({ length: blocks }, (_, at): ModelNode => ({
+      id: `s${at}`, type: 'service', name: `Service ${at}`, props: {},
+    }))
+    const before: Model = { version: 1, nodes: [group, child, ...unrelated], edges: [], layout: {}, dismissed: [], packs: [] }
+    const after = { ...before, nodes: [{ ...group, about: { owner: 'Finance' } }, child, ...unrelated] }
+    const run = () => deltaBetween(before, after, []).ownership
+    const expected = 'group "Group" changed owner to "Finance". 1 block changed owner'
+    const ownership = run()
+    if (ownership.length !== 1 || ownership[0] !== expected) throw new Error(`Unexpected ownership summary: ${ownership.join(', ')}`)
+    const times = Array.from({ length: samples }, () => timed(run))
+    const { median, p95 } = summary(times)
+    writeLine(`| ${blocks} | ${median.toFixed(2)} | ${p95.toFixed(2)} |`)
+  }
+}
+
+if (process.argv.includes('--group-owner')) groupOwnerChange()
+else if (process.argv.includes('--by-rule')) perRule()
 else wholeRun()

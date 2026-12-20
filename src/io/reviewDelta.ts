@@ -1,4 +1,4 @@
-import { aboutValueOf, resolveAbout } from '../model/about.ts'
+import { ownershipOf } from './reviewOwnership.ts'
 import { diffDesigns, sameValue } from './compare.ts'
 import type { EvidenceRecord, Model, ModelNode } from '../model/types.ts'
 import type { PackManifest } from '../packs/types.ts'
@@ -140,9 +140,6 @@ export type ReviewDelta = {
 
 const nameOf = (modelLike: Model, id: string): string => modelLike.nodes.find((node) => node.id === id)?.name ?? id
 
-/** What the resolved owner of a block is, for the ownership wording (roadmap #166 values). */
-const ownerOf = (modelLike: Model, id: string): string | undefined => aboutValueOf(resolveAbout(modelLike.nodes, modelLike.about, id), 'owner')
-
 /** The rules an enabledRules change turns on or off, by id. */
 const ruleDiff = (before: readonly string[] | undefined, after: readonly string[] | undefined): { on: string[]; off: string[] } => {
   const was = new Set(before ?? [])
@@ -173,7 +170,7 @@ export function deltaBetween(before: Model, after: Model, packs: readonly PackMa
   ]
 
   // A change that only moves the owner is the ownership story; every other retyped thing is a property edit.
-  const ownership = ownershipOf(before, after, diff.blocksChanged)
+  const ownership = ownershipOf(before, after)
   const propertyEdits = diff.blocksChanged
     .filter((pair) => !sameOwnerStory(pair.before, pair.after) && !isRenamed(diff, pair.after.id))
     .map((pair) => {
@@ -267,34 +264,6 @@ export function readSnapshot(snapshot: string): Model | undefined {
   } catch {
     return undefined
   }
-}
-
-/** One ownership story for the whole change: the diagram's default once, a group's default once, or the blocks' own words. */
-function ownershipOf(before: Model, after: Model, changed: { before: ModelNode; after: ModelNode }[]): string[] {
-  const followers = (id: string) => after.nodes.filter((node) => node.type !== 'group' && node.parent === id && ownerOf(before, node.id) !== ownerOf(after, node.id)).length
-  const lines: string[] = []
-  // The diagram's default covers every group and block beneath it, so it is said once and the rest stand quiet.
-  if ((before.about?.owner ?? '') !== (after.about?.owner ?? '')) {
-    const count = after.nodes.filter((node) => node.type !== 'group' && ownerOf(before, node.id) !== ownerOf(after, node.id)).length
-    lines.push(`the diagram’s default owner changed to "${after.about?.owner}", which ${count} block${count === 1 ? '' : 's'} follow`)
-    return lines
-  }
-  const groupIds = new Set(after.nodes.filter((node) => node.type === 'group').map((node) => node.id))
-  for (const id of groupIds) {
-    const afterOwner = ownerOf(after, id)
-    if (ownerOf(before, id) !== afterOwner && afterOwner !== undefined) {
-      const count = followers(id)
-      lines.push(`group "${after.nodes.find((node) => node.id === id)?.name}" changed owner to "${afterOwner}", which ${count} block${count === 1 ? '' : 's'} follow`)
-    }
-  }
-  const ownChanged = changed
-    .filter((pair) => pair.before.type !== 'group')
-    .filter((pair) => (pair.before.about?.owner ?? '') !== (pair.after.about?.owner ?? ''))
-  for (const pair of ownChanged) {
-    const now = pair.after.about?.owner
-    lines.push(now ? `${pair.after.name} is now owned by "${now}"` : `${pair.after.name} no longer names an owner of its own`)
-  }
-  return lines
 }
 
 /** Whether this changed block's story is its owner alone, so it is said once in the ownership words.

@@ -48,7 +48,7 @@ export function ReviewChanges() {
       {count > 0 && (
         <>
           <button type="button" className="link-button" aria-expanded={open} onClick={() => setOpen(!open)}>
-            {open ? 'Fold the changes away' : 'Show the changes'}
+            {open ? 'Hide changes' : 'Show changes'}
           </button>
           {open && <DeltaGroups delta={delta} />}
           {/* The words a pull request carries (roadmap #175): copied or downloaded, never sent. */}
@@ -62,7 +62,7 @@ export function ReviewChanges() {
                 void navigator.clipboard.writeText(changeSummaryOf(before, model, packs)).then(() => useUi.getState().toast('info', 'The change summary is on the clipboard as Markdown.'))
               }}
             >
-              Copy summary for a pull request
+              Copy PR summary
             </button>
             <button
               type="button"
@@ -73,7 +73,7 @@ export function ReviewChanges() {
                 downloadBlob(new Blob([changeSummaryOf(before, model, packs)], { type: 'text/markdown' }), 'architecture-change.md')
               }}
             >
-              Download .md
+              Download Markdown
             </button>
           </div>
         </>
