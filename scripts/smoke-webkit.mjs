@@ -30,6 +30,7 @@ import { checkMobileDialogs } from './smoke-mobile-dialogs.mjs'
 import { checkLibraryActions } from './smoke-library-actions.mjs'
 import { checkPreview } from './smoke-preview.mjs'
 import { checkKeyboardReview } from './smoke-keyboard-review.mjs'
+import { checkReviewProperties } from './smoke-review-properties.mjs'
 import { checkCanvasFocus } from './smoke-canvas-focus.mjs'
 import { checkEmptyCanvas } from './smoke-empty-canvas.mjs'
 import {
@@ -377,6 +378,7 @@ if (PERF) {
     await checkLibraryActions(browser, url)
     await checkPreview(browser, url)
     await checkKeyboardReview(browser, url)
+    await checkReviewProperties(browser, url)
     await checkCanvasFocus(browser, url)
     await checkEmptyCanvas(browser, url)
 
