@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { mapSaved, perfSaved } from './perf-seed.mjs'
 
-function similarNames() {
+export function similarNames() {
   const saved = mapSaved()
   const [diagram] = saved.diagrams
   saved.diagrams = [diagram]
