@@ -3,7 +3,7 @@ import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { confirmEvidence } from '../../src/model/evidence.ts'
 import { systemFromOutline } from '../../src/model/fromOutline.ts'
 import { parseModel } from '../../src/model/validate.ts'
@@ -12,6 +12,7 @@ import { packRegistry, packsOfModel } from '../../src/packs/appRegistry.ts'
 import { packRefsOf } from '../../src/packs/registry.ts'
 import { mergeFindings, questionKey, runRules } from '../../src/rules/engine.ts'
 import type { Question } from '../../src/rules/engine.ts'
+import { findingKey } from '../../src/rules/types.ts'
 import type { Finding } from '../../src/rules/types.ts'
 import { shownReview } from '../../src/rules/shown.ts'
 import { allowedRoots } from './mcp/paths.ts'
@@ -19,7 +20,9 @@ import { handleMessage } from './mcp/server.ts'
 import type { McpContext } from './mcp/tools.ts'
 import { nodeRegistry } from './packs.ts'
 import { revisionOf } from './readInput.ts'
+import * as report from './reviewData.ts'
 import { reviewDiagram } from './review.ts'
+import { CUSTOM } from './testing/custom.ts'
 
 /*
  * One review, three ways of asking it: the app's own review function (over Vite's pack glob, which
@@ -31,7 +34,16 @@ import { reviewDiagram } from './review.ts'
  */
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 
-type Surface = { packs: string[]; visible: string[]; gate: string[]; rules?: string[]; dismissed?: string[] }
+// Preserve order and multiplicity. Merging questions and sorting targets can hide a missing or reordered finding.
+function rawFindings(visible: readonly Finding[], gate: readonly Finding[]) {
+  const tuple = (finding: Finding) => ({
+    packId: finding.packId, key: findingKey(finding), severity: finding.severity,
+    kind: finding.kind ?? 'advisory', outcome: finding.outcome, propertyKey: finding.propertyKey,
+  })
+  return { visible: visible.map(tuple), gate: gate.filter((finding) => finding.kind === 'invariant').map(tuple) }
+}
+
+type Surface = { raw: ReturnType<typeof rawFindings>; packs: string[]; visible: string[]; gate: string[]; rules?: string[]; dismissed?: string[] }
 
 type Drawing = { path: string; text: string; diagram: Record<string, unknown> }
 
@@ -73,10 +85,12 @@ async function browserSurface(diagram: Record<string, unknown>): Promise<Surface
   if (!opened.ok) throw new Error(opened.errors.join('; '))
   // The same function the app's store calls to show a drawing, so this is the review the app shows.
   const shown = shownReview(opened.model, packRegistry)
+  const gate = runRules(opened.model, shown.packs, { includeDismissed: true })
   return {
+    raw: rawFindings(shown.findings, gate),
     packs: shown.packs.map((pack) => `${pack.id}@${pack.version}`),
     visible: mergeFindings(shown.findings).map(tupleOf),
-    gate: gateOf(runRules(opened.model, shown.packs, { includeDismissed: true })),
+    gate: gateOf(gate),
     rules: opened.model.enabledRules ?? [],
     dismissed: opened.model.dismissed,
   }
@@ -86,6 +100,7 @@ async function cliSurface(path: string, text: string, diagram: Record<string, un
   const bytes = new TextEncoder().encode(text)
   const review = await reviewDiagram(diagram, nodeRegistry(), { path, bytes, revision: revisionOf(bytes) })
   return {
+    raw: rawFindings(review.findings, review.blocking),
     packs: review.packs.map((pack) => `${pack.id}@${pack.version}`),
     visible: review.questions.map(tupleOf),
     gate: gateOf(review.blocking),
@@ -99,11 +114,23 @@ type McpBlocking = { ruleId: string; targetId: string; severity: string; kind: s
 
 async function mcpSurface(context: McpContext, path: string): Promise<Surface> {
   const request = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'review_open', arguments: { path } } }
-  const answer = await handleMessage(JSON.stringify(request), context)
+  // Observe the review passed to the real serializer. The wire only carries grouped questions.
+  const serializer = vi.spyOn(report, 'reviewData')
+  let answer
+  let raw
+  try {
+    answer = await handleMessage(JSON.stringify(request), context)
+    expect(serializer).toHaveBeenCalledTimes(1)
+    const [review] = serializer.mock.calls[0]!
+    raw = rawFindings(review.findings, review.blocking)
+  } finally {
+    serializer.mockRestore()
+  }
   const message = JSON.parse(answer ?? '') as { error?: { message: string }; result?: { content: { text: string }[] } }
   if (message.error) throw new Error(message.error.message)
   const data = JSON.parse(message.result?.content[0]?.text ?? '') as { packs: { id: string; version: string }[]; questions: McpQuestion[]; blocking: McpBlocking[] }
   return {
+    raw,
     packs: data.packs.map((pack) => `${pack.id}@${pack.version}`),
     visible: data.questions.map((question) => [question.packId, question.ruleId, question.severity, question.kind, question.outcome ?? '', [...question.targets].sort().join(',')].join(':')),
     gate: data.blocking.map((finding) => `${finding.ruleId}@${finding.targetId}:${finding.severity}:${finding.kind}:${finding.outcome}`).sort(),
@@ -111,6 +138,8 @@ async function mcpSurface(context: McpContext, path: string): Promise<Surface> {
 }
 
 function expectAgreement(browser: Surface, cli: Surface, mcp: Surface): void {
+  expect(cli.raw).toEqual(browser.raw)
+  expect(mcp.raw).toEqual(browser.raw)
   expect(cli.packs).toEqual(browser.packs)
   expect(mcp.packs).toEqual(browser.packs)
   expect(cli.visible).toEqual(browser.visible)
@@ -129,11 +158,27 @@ describe('the same review on every surface', () => {
     context = { roots: await allowedRoots([ROOT]), registry: nodeRegistry() }
   })
 
+  it('keeps the custom service and its timeout violation on all three surfaces', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'sruja-custom-'))
+    try {
+      const path = join(dir, 'custom.json')
+      const text = JSON.stringify(CUSTOM)
+      await writeFile(path, text)
+      const granted = { roots: await allowedRoots([dir]), registry: nodeRegistry() }
+      const browser = await browserSurface(CUSTOM)
+      expectAgreement(browser, await cliSurface(path, text, CUSTOM), await mcpSurface(granted, path))
+      expect(browser.gate.join('\n')).toContain('core-timeout-budget@e2')
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
   it.each(DRAWINGS)('$path', async ({ path, text, diagram }) => {
     const browser = await browserSurface(diagram)
     const cli = await cliSurface(path, text, diagram)
     expectAgreement(browser, cli, await mcpSurface(context, path))
     // Pinned per fixture: what the drawing says about its rules and its put-aside questions.
+    expect(cli.packs).toEqual(packRefsOf(diagram).map((pack) => `${pack.id}@${pack.version}`))
     expect(cli.rules).toEqual(Array.isArray(diagram.enabledRules) ? diagram.enabledRules : [])
     expect(cli.dismissed).toEqual(Array.isArray(diagram.dismissed) ? diagram.dismissed : [])
   })
@@ -202,8 +247,8 @@ describe('the same review on every surface', () => {
       const card = mergeFindings(runRules(opened.model, packsOfModel(opened.model))).find((question) => question.ruleId === 'core-shared-database')
       if (card === undefined) throw new Error('the trap no longer asks about the shared database')
       answered = questionKey(card)
-      // e7's timeout is a guess, so the gate carries an unverified outcome that the visible review hides.
-      const edges = (trap.edges as { id: string }[]).map((edge) => (edge.id === 'e7' ? { ...edge, evidence: { timeoutMs: { origin: 'inferred' } } } : edge))
+      // e7's timeout and retry count are guesses, so the gate carries an unverified outcome that the visible review hides.
+      const edges = (trap.edges as { id: string }[]).map((edge) => (edge.id === 'e7' ? { ...edge, evidence: { timeoutMs: { origin: 'inferred' }, retries: { origin: 'generated' } } } : edge))
       fixture = {
         ...trap,
         edges,
@@ -238,6 +283,8 @@ describe('the same review on every surface', () => {
       // And the gate still has them all, the unverified outcome included.
       expect(browser.gate.join('\n')).toContain('core-timeout-budget@e4')
       expect(browser.gate.join('\n')).toContain('core-unconfirmed-evidence@e7:warn:invariant:unverified')
+      const guesses = browser.raw.gate.filter((finding) => finding.key === 'core-unconfirmed-evidence:e7')
+      expect(guesses.map((finding) => finding.propertyKey)).toEqual(['timeoutMs', 'retries'])
       expect(answered).not.toBe('')
     })
   })
