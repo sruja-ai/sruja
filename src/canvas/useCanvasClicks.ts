@@ -1,5 +1,7 @@
 import type { MouseEvent as ReactMouseEvent } from 'react'
+import { childOfBlock } from '../io/systems.ts'
 import { isNote } from '../model/notes.ts'
+import { keptSaved, useDiagrams } from '../state/diagrams.ts'
 import { recordBlock, stepPresentation } from '../state/playback.ts'
 import { useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -24,8 +26,10 @@ export function useCanvasClicks() {
   // where the link starts and the next, on another block, where it ends.
   const onNodeClick = (event: ReactMouseEvent, node: { id: string }) => {
     const ui = useUi.getState()
-    // While presenting, a click on a block goes on to the next step, like a click anywhere else on the canvas.
     if (ui.presenting) {
+      // Both clicks arrive before a double-click opens the child. Reserve them for drill-down.
+      const { id, listing } = useDiagrams.getState()
+      if (childOfBlock(id, node.id, keptSaved(listing).diagrams)) return
       void stepPresentation('next')
       return
     }
