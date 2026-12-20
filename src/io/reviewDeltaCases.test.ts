@@ -168,6 +168,23 @@ describe('ownership wording', () => {
     expect(deltaBetween(before, after, []).ownership).toEqual(['group "Zone" changed owner to "Finance". 2 blocks changed owner'])
   })
 
+  it('credits the shared owner source when the new parent also changes owner', () => {
+    const a = { ...node('a', 'group'), name: 'A', about: { owner: 'Legal' } }
+    const b = { ...node('b', 'group'), name: 'B', about: { owner: 'Sales' } }
+    const inner = { ...node('inner', 'group'), name: 'Inner', parent: 'a' }
+    const before = model([a, b, inner, { ...orders, parent: 'b' }])
+    const after = model([
+      a,
+      { ...b, about: { owner: 'Finance' } },
+      { ...inner, parent: 'b' },
+      { ...orders, parent: 'inner' },
+    ])
+    expect(deltaBetween(before, after, []).ownership).toEqual([
+      'group "B" changed owner to "Finance". 1 block changed owner',
+      'group "Inner" changed owner to "Finance". 0 blocks changed owner',
+    ])
+  })
+
   it('keeps an explicit transfer visible when the same block is renamed', () => {
     const before = { ...model([{ ...orders, about: { owner: 'Sales' } }]), about: { owner: 'Data' } }
     const after = { ...model([{ ...orders, name: 'Checkout', about: { owner: 'Legal' } }]), about: { owner: 'Finance' } }
