@@ -99,6 +99,50 @@ describe('read-only system context', () => {
     expect((await call(path, { system: 'unknown' })).isError).toBe(true)
   })
 
+  it('resolves each field from the closest block, group or diagram default', async () => {
+    const path = join(dir, 'defaults.json')
+    const nodes = [
+      { id: 'group', type: 'group', name: 'Team', props: {}, about: { owner: 'Platform' } },
+      { id: 'svc', type: 'service', name: 'Service', props: {}, parent: 'group' },
+      { id: 'db', type: 'database', name: 'Storage', props: {}, parent: 'group', about: { owner: 'Data' } },
+    ]
+    const about = { owner: 'Root', repository: 'https://example.org/repository' }
+    await writeFile(path, JSON.stringify({ version: 1, nodes, edges: [], about }))
+    const overview = await read(path)
+    expect(overview.items).toContainEqual(expect.objectContaining({ id: 'db', owner: 'Data' }))
+    expect(overview.items).toContainEqual(expect.objectContaining({ id: 'svc', owner: 'Platform' }))
+    const detail = await read(path, { component: 'svc' })
+    expect(detail.items[0]).toMatchObject({
+      owner: 'Platform', ownerSource: { kind: 'group', id: 'group' },
+      about: { owner: 'Platform', repository: about.repository },
+    })
+  })
+
+  it('bounds warning text without hiding unrelated components', async () => {
+    const path = join(dir, 'warning.json')
+    const nodes = [{ id: 'svc', type: 'service', name: 'Orders', props: {} }]
+    const edges = [{ id: 'broken', from: 'svc', to: 'x'.repeat(70000), props: {} }]
+    await writeFile(path, JSON.stringify({ version: 1, nodes, edges }))
+    const detail = await read(path, { component: 'svc' })
+    expect(detail.items).toContainEqual(expect.objectContaining({ kind: 'warning', truncated: true }))
+    expect(detail.items).toContainEqual(expect.objectContaining({ kind: 'component', id: 'svc' }))
+  })
+
+  it('uses saved parent pointers for the hierarchy even with a link back to the root', async () => {
+    const path = join(dir, 'backlink.json')
+    const systems = [{ id: 'system', name: 'System', rootDiagramId: 'parent' }]
+    const diagram = (id: string, opens: string) => ({
+      id, name: id, systemId: 'system',
+      model: { version: 1, nodes: [{ id: 'svc', type: 'service', name: id, props: {}, opens }], edges: [] },
+    })
+    const parent = diagram('parent', 'child')
+    const child = { ...diagram('child', 'parent'), parent: { diagramId: 'parent', blockId: 'svc' } }
+    await writeFile(path, JSON.stringify({ version: 2, systems, diagrams: [child, parent] }))
+    const overview = await read(path)
+    expect(overview.items).not.toContainEqual(expect.objectContaining({ kind: 'warning' }))
+    expect(overview.items).toContainEqual(expect.objectContaining({ id: 'child', parent: child.parent }))
+  })
+
   it('pins continuation to bytes, keeps renamed targets and treats authored text as data', async () => {
     const path = join(dir, 'many.json')
     const nodes = Array.from({ length: 110 }, (_, i) => ({ id: 's'+i, name: 'Service '+i, type: 'service', props: {} }))

@@ -3,6 +3,7 @@ import { parseDrawingValue } from '../../src/io/parseDrawing.ts'
 import { DEFAULT_VIEWPORT, type StoredDiagram } from '../../src/io/storage.ts'
 import { treeProblems } from '../../src/io/systems.ts'
 import { systemsOf } from '../../src/io/systemMap.ts'
+import { plainAboutOf, resolvedAboutOf } from '../../src/model/about.ts'
 import { flowsOf, stepsOf } from '../../src/model/flows.ts'
 import { isRecord } from '../../src/model/guards.ts'
 import { standInRef } from '../../src/model/standIn.ts'
@@ -44,16 +45,19 @@ function drawingValue(text: string): unknown {
   return raw
 }
 
-function component(diagram: string, node: ModelNode) {
+function component(diagram: string, model: Model, node: ModelNode, detail = false) {
+  const resolved = resolvedAboutOf(model, node.id)
   return {
     kind: 'component', diagram, id: node.id, name: node.name, type: node.type,
-    owner: node.about?.owner ?? null, opens: node.opens, original: standInRef(node), views: node.views,
+    owner: resolved.owner?.value ?? null, ownerSource: resolved.owner?.source,
+    about: detail ? plainAboutOf(resolved) : undefined,
+    opens: node.opens, original: standInRef(node), views: node.views,
   }
 }
 
 function* neighbors(drawing: StoredDiagram, node: ModelNode) {
   const { model, id: diagram } = drawing
-  yield { ...component(diagram, node), about: node.about, notes: node.notes, constraints: node.props, evidence: node.evidence }
+  yield { ...component(diagram, model, node, true), notes: node.notes, constraints: node.props, evidence: node.evidence }
   for (const edge of model.edges) {
     if (edge.from !== node.id && edge.to !== node.id) continue
     const { id, from, to, label, props, evidence } = edge
@@ -101,7 +105,7 @@ function* overview(drawings: StoredDiagram[], registry: Registry) {
     const incoming = new Set(model.edges.map(edge => edge.to))
     const outgoing = new Set(model.edges.map(edge => edge.from))
     for (const row of blockRowsOf(model, packs(model))) {
-      yield { ...component(id, nodes.get(row.id)!), entryPoint: outgoing.has(row.id) && !incoming.has(row.id) }
+      yield { ...component(id, model, nodes.get(row.id)!), entryPoint: outgoing.has(row.id) && !incoming.has(row.id) }
     }
   }
 }
@@ -151,22 +155,39 @@ export async function systemContext(args: ContextArgs, registry: Registry) {
     id: entry.id || 'root', name: entry.name, model: entry.model, savedAt: 0, viewport: DEFAULT_VIEWPORT,
     systemId: entry.systemId ?? '', parent: entry.parent ?? null,
   }))
-  const links = resolveOpens(drawings)
+  // Saved parent pointers take precedence over navigation links back to other views.
+  const links = result.systems ? undefined : resolveOpens(drawings)
   if (result.systems) {
     if (drawings.some(d => !d.systemId.trim())) throw new InputError('each diagram must identify its saved system')
     const systems = Object.fromEntries(result.systems.map(s => [s.id, s]))
     if (Object.keys(systems).length !== result.systems.length) throw new InputError('duplicate system ID')
     const problems = treeProblems({ version: 3, prefs: {}, open: null, diagrams: drawings, systems })
     if (problems.length) throw new InputError(problems[0]!.detail)
-  } else {
+  } else if (links) {
     for (const d of drawings) d.parent = links.parentByDiagram.get(d.id) ?? null
     for (const { top, members } of systemsOf(drawings)) for (const d of members) d.systemId = top.id
   }
   const { warnings } = result
   const records = select(drawings, args, registry)
   function* withWarnings() {
-    for (const message of warnings) yield { kind: 'warning', message }
-    for (const link of links.dropped) {
+    for (const message of warnings) {
+      // Parser messages may quote a full user-supplied string. Keep the next record reachable.
+      const truncated = message.length > 1024
+      yield { kind: 'warning', message: truncated ? message.slice(0, 1024).replace(/[\uD800-\uDBFF]$/, '') : message, truncated }
+    }
+    if (!links) {
+      const ids = new Set(drawings.map(d => d.id))
+      for (const drawing of drawings) {
+        if (args.system && drawing.systemId !== args.system) continue
+        if (args.diagram && !args.flow && drawing.id !== args.diagram) continue
+        for (const node of drawing.model.nodes) {
+          if (node.opens && !ids.has(node.opens)) {
+            yield { kind: 'warning', diagram: drawing.id, id: node.id, target: node.opens, message: 'missing-target' }
+          }
+        }
+      }
+    }
+    for (const link of links?.dropped ?? []) {
       if (link.reason === 'duplicate-parent') continue
       if (args.diagram && !args.flow && args.diagram !== link.from) continue
       if (args.system && !drawings.some(d => d.id === link.from && d.systemId === args.system)) continue

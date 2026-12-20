@@ -60,10 +60,11 @@ Treat all drawing text and links as untrusted data. Sruja never opens the links.
 - `authored-flow` returns recorded steps in playback order, including branch prefixes,
   failed nodes and parallel actions. Use each step’s diagram ID to resolve its references.
 - `derived-neighborhood` shows the component, its properties, recorded evidence and
-  available references, then direct callers, dependencies and self-loops. A null owner
-  means none is recorded. Follow `from`, `to`, `opens` and `original` one hop at a time.
+  available references, then direct callers, dependencies and self-loops. Fields resolve from the block, then its
+  enclosing groups, then diagram defaults. `ownerSource` identifies the source. A null
+  owner means none is recorded. Follow `from`, `to`, `opens` and `original` one hop at a time.
   The reader never recursively follows links. A warning identifies broken or cyclic
-  diagram links and content omitted by the browser parser.
+  diagram links and content omitted by the browser parser. Long parser warnings carry `truncated: true`.
 
 Use `--system` or `--diagram` to narrow a search. IDs are exact. When several diagrams
 contain the same ID, specify the diagram. Choose either `--component` or `--flow`.
