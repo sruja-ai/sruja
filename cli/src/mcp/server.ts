@@ -1,5 +1,6 @@
 import { isRecord } from '../../../src/model/guards.ts'
-import { TOOLS, callTool } from './tools.ts'
+import { TOOLS } from './contract.ts'
+import { callTool } from './tools.ts'
 import type { McpContext } from './tools.ts'
 
 /** What this server says it speaks: the MCP revision it was written against. */

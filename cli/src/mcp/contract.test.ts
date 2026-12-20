@@ -1,0 +1,95 @@
+import { Ajv2020 } from 'ajv/dist/2020.js'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { nodeRegistry } from '../packs.ts'
+import { allowedRoots } from './paths.ts'
+import { handleMessage } from './server.ts'
+import { TOOLS } from './contract.ts'
+import { boundedText, callTool } from './tools.ts'
+import type { McpContext } from './tools.ts'
+
+const path = 'source.json'
+const source = {
+  version: 1,
+  nodes: [{ id: 'svc', name: 'Orders', type: 'service', props: { instances: 1 } }],
+  edges: [],
+}
+const patch = { patchVersion: 1, operations: [{ op: 'update', target: 'block', id: 'svc', changes: { props: { instances: 2 } } }] }
+
+describe('the contract a client discovers over MCP', () => {
+  let dir: string
+  let context: McpContext
+  let baseRevision: string
+
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'sruja-contract-'))
+    await writeFile(join(dir, path), JSON.stringify(source))
+    context = { roots: await allowedRoots([dir]), registry: nodeRegistry() }
+    const opened = await callTool('review_open', { path }, context)
+    baseRevision = JSON.parse(opened.content[0]!.text).revision
+  })
+
+  afterAll(async () => {
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  it('advertises self-contained schemas for both proposal formats and every structured result', async () => {
+    const ajv = new Ajv2020()
+    const request = { jsonrpc: '2.0', id: 1, method: 'tools/list' }
+    const listed = await handleMessage(JSON.stringify(request), context)
+    const tools: typeof TOOLS = JSON.parse(listed!).result.tools
+    expect(tools).toHaveLength(4)
+    for (const tool of tools) {
+      const validInput = ajv.compile(tool.inputSchema)
+      const validOutput = ajv.compile(tool.outputSchema)
+      expect(validInput({})).toBe(false)
+      expect(validOutput({})).toBe(false)
+      const inputs = tool.name === 'review_preview'
+        ? [source, patch].map((proposal) => ({ path, baseRevision, proposal }))
+        : tool.name === 'review_diff' ? [{ beforePath: path, afterPath: path }] : [{ path }]
+      for (const args of inputs) {
+        expect(validInput(args), JSON.stringify(validInput.errors)).toBe(true)
+        const answer = await callTool(tool.name, args, context)
+        expect(answer.isError).toBeUndefined()
+        expect(answer.structuredContent).toEqual(JSON.parse(answer.content[0]!.text))
+        expect(validOutput(answer.structuredContent), JSON.stringify(validOutput.errors)).toBe(true)
+      }
+      const refused = await callTool(tool.name, {}, context)
+      expect(refused.isError).toBe(true)
+      expect(validOutput(refused.structuredContent)).toBe(true)
+    }
+  })
+
+  it('rejects unsupported versions and incomplete operations in discovery and at runtime', async () => {
+    const validate = new Ajv2020().compile(TOOLS.find(tool => tool.name === 'review_preview')!.inputSchema)
+    for (const proposal of [
+      { nodes: [] }, { version: 1, nodes: [] },
+      { ...source, version: 99 }, { ...patch, patchVersion: 2 },
+      { patchVersion: 1, operations: [{ op: 'update', target: 'block', id: 'svc' }] },
+      { patchVersion: 1, operations: [{ op: 'add', target: 'connection', value: { id: 'edge' } }] },
+    ]) {
+      const args = { path, baseRevision, proposal }
+      expect(validate(args)).toBe(false)
+      expect((await callTool('review_preview', args, context)).isError).toBe(true)
+    }
+  })
+
+  it('keeps legacy text errors while identifying stale revisions and size limits', async () => {
+    const stale = await callTool('review_preview', { path, baseRevision: 'older', proposal: patch }, context)
+    const legacy = JSON.parse(stale.content[0]!.text)
+    expect(Object.keys(legacy).sort()).toEqual(['error', 'trust'])
+    expect(stale.structuredContent).toEqual({ ...legacy, code: 'stale_revision' })
+    expect(boundedText({ text: 'x'.repeat(200) }, 50).structuredContent.code).toBe('response_too_large')
+    const outside = await callTool('review_open', { path: '../outside.json' }, context)
+    expect(outside.isError).toBe(true)
+    expect(outside.structuredContent.code).toBe('input_error')
+  })
+
+  it('keeps unknown capabilities separate from tool refusals', async () => {
+    const request = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'review_apply' } }
+    const answer = await handleMessage(JSON.stringify(request), context)
+    expect(JSON.parse(answer!)).toMatchObject({ error: { code: -32602 } })
+  })
+})

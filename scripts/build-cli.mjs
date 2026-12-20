@@ -1,0 +1,32 @@
+import { chmod, copyFile, writeFile } from 'node:fs/promises'
+import { build } from 'vite'
+import pkg from '../package.json' with { type: 'json' }
+
+// Node strips types in the checkout but refuses TypeScript inside node_modules.
+// Use the same entry point and leave the browser build and its assets out of the package.
+const outDir = 'dist-cli'
+await build({
+  configFile: false,
+  publicDir: false,
+  build: {
+    ssr: 'cli/src/main.ts',
+    target: 'node24',
+    outDir,
+    emptyOutDir: true,
+    rolldownOptions: { output: { entryFileNames: 'sruja.js', banner: '#!/usr/bin/env node' } },
+  },
+})
+await chmod(outDir + '/sruja.js', 0o755)
+for (const file of ['LICENSE-MIT', 'LICENSE-APACHE']) await copyFile(file, outDir + '/' + file)
+const manifest = {
+  name: '@sruja/cli',
+  private: true,
+  version: pkg.version,
+  type: 'module',
+  license: pkg.license,
+  repository: pkg.repository,
+  engines: pkg.engines,
+  bin: { sruja: 'sruja.js' },
+  dependencies: { ajv: pkg.dependencies.ajv },
+}
+await writeFile(outDir + '/package.json', JSON.stringify(manifest, null, 2) + '\n')

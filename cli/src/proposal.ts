@@ -14,10 +14,10 @@ import { InputError } from './readInput.ts'
 export const PATCH_VERSION = 1
 
 /** The fields of a block that are not its properties. */
-const BLOCK_FIELDS = ['name', 'type', 'notes', 'parent', 'layer', 'locked', 'opens', 'standIn', 'about'] as const
+export const BLOCK_FIELDS = ['name', 'type', 'notes', 'parent', 'layer', 'locked', 'opens', 'standIn', 'about'] as const
 
 /** The same for a connection. */
-const CONNECTION_FIELDS = ['from', 'to', 'line', 'label'] as const
+export const CONNECTION_FIELDS = ['from', 'to', 'line', 'label'] as const
 
 /** What a preview changed, by the ids it changed and the properties of each: what #196 and #194 read. */
 export type ChangedEntities = {
