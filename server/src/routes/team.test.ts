@@ -15,9 +15,9 @@ const legacy: ShareRecord = {
   createdAt: new Date(now() - 2000), updatedAt: new Date(now() - 1000), expiresAt: new Date(now() + 86400000),
 }
 
-function service(who: Who = owner) {
+function service(who: Who = owner, txGot?: string[]) {
   return {
-    RECORDS: shareRecords(aFakeDb()),
+    RECORDS: shareRecords(aFakeDb(txGot)),
     SHARES: { head: async () => null, get: vi.fn(), put: vi.fn(), delete: vi.fn() },
     verifyFirebase: async () => who,
     clientAddress: () => '192.0.2.1',
@@ -63,6 +63,11 @@ describe('links created before version history', () => {
     expect(await env.RECORDS.watchers(id)).toMatchObject([{ uid: owner.uid, email: '', lastSeenVersion: 1 }])
     const opened = await teamOpen(request(), env, id, legacy, false, null, now)
     expect(await opened.json()).toMatchObject({ version: 1, diagram: null, title: legacy.title })
+    // Opening a valid newer version moves the watcher's last seen along with it; the corrupt case below moves nothing.
+    const versionTwo = { ...legacy, version: 2, diagramJson: '{"name":"Cart"}' }
+    const openedTwo = await teamOpen(request(), env, id, versionTwo, false, null, now)
+    expect(await openedTwo.json()).toMatchObject({ version: 2, diagram: { name: 'Cart' }, title: legacy.title })
+    expect(await env.RECORDS.watchers(id)).toMatchObject([{ uid: owner.uid, email: '', lastSeenVersion: 2 }])
   })
 
   it('does not mark a corrupt diagram as read', async () => {
@@ -89,7 +94,10 @@ describe('links created before version history', () => {
     const versions = await env.RECORDS.versions(id)
     expect(versions).toHaveLength(2)
     expect(versions.find(one => one.n === 1)).toMatchObject({ diagramJson: 'null', publishedAt: legacy.updatedAt })
-    expect(versions.find(one => one.n === 2)).toMatchObject({ diagramJson: '{"name":"Cart"}', publishedBy: '' })
+    const versionTwo = versions.find(one => one.n === 2)
+    expect(versionTwo).toMatchObject({ diagramJson: '{"name":"Cart"}', publishedBy: '' })
+    // The kept landing is on the published version too, not only on the link.
+    expect(versionTwo?.landing).toEqual(expected)
   })
 })
 
@@ -118,19 +126,22 @@ describe('team publication', () => {
   it('keeps existing snapshots and other owners’ links out of the update path', async () => {
     const env = service()
     const publish = vi.spyOn(env.RECORDS, 'publishVersion')
-    const update = request('PUT', '{}')
+    // A Request body can be read only once, so each call gets its own rather than sharing one.
     const snapshot = { ...legacy, mode: 'link' as const }
-    expect((await putTeam(update, env, id, snapshot, null, now())).status).toBe(400)
-    expect((await putTeam(update, env, id, { ...legacy, ownerUid: 'other' }, null, now())).status).toBe(403)
+    expect((await putTeam(request('PUT', '{}'), env, id, snapshot, null, now())).status).toBe(400)
+    expect((await putTeam(request('PUT', '{}'), env, id, { ...legacy, ownerUid: 'other' }, null, now())).status).toBe(403)
     expect(publish).not.toHaveBeenCalled()
   })
 
   it('does not subscribe the losing author when a concurrent create wins', async () => {
-    const env = service()
+    const txGot: string[] = []
+    const env = service(owner, txGot)
     await env.RECORDS.put(id, { ...legacy, ownerUid: 'other', version: 1 })
     const result = await putTeam(request('PUT', '{}'), env, id, null, null, now())
     expect(result.status).toBe(409)
     expect(await result.json()).toEqual({ error: 'version' })
+    // A first make has no version to check against: the refusal came from the link read inside the transaction.
+    expect(txGot).toContain('shares/' + id)
     expect(await env.RECORDS.watchers(id)).toEqual([])
     expect(await env.RECORDS.get(id)).toMatchObject({ ownerUid: 'other' })
   })
