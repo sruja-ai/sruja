@@ -65,6 +65,21 @@ jobs:
       # build the step above just made, so no second build; elkjs is lazy-loaded, so it sits under
       # a warn-only budget and is only reported.
       - run: npm run budget
+      # Coverage evidence (issue #322, OpenSSF): the share of the production code the tests touch, in the
+      # page's scope and the share service's, with the two json summaries kept as the artifact. No
+      # threshold holds it yet — the numbers are recorded first. The service's emulator-gated suites
+      # skip themselves here (this job runs no emulator), so those branches count as untouched.
+      - name: Record test coverage of both scopes
+        run: |
+          npm run coverage
+          npm run coverage:server
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage-summaries
+          path: |
+            coverage/coverage-summary.json
+            server/coverage/coverage-summary.json
+          retention-days: 14
       # What the build made is handed on, so that the site put out is the one that was checked. The file that keeps Jekyll
       # from running has a name that starts with a dot, and is left out unless asked for.
       - uses: actions/upload-artifact@v7

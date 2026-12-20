@@ -2,6 +2,8 @@
 node_modules
 dist
 dist-cli
+# What a coverage run writes: the root scope and the share service's own (npm run coverage, coverage:server).
+coverage
 # The development build the perf smoke runs against (npm run smoke:perf).
 dist-perf
 # The build with the walk's crash in it (npm run smoke:crash).

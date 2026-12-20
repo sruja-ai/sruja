@@ -10,6 +10,7 @@ import { packRegistry } from '../packs/appRegistry.ts'
 import { MapPanel } from '../panels/MapPanel.tsx'
 import { createDiagramsState, useDiagramStorage, useDiagrams } from './diagrams.ts'
 import { createInitialState, useDiagram } from './store.ts'
+import { listsBundledPacks } from './packsReady.ts'
 import { useUi } from './ui.ts'
 import { summariesOf } from '../io/diagrams.ts'
 import { saveSaved } from '../io/storage.ts'
@@ -53,6 +54,27 @@ const countIn = (html: string, id: string): number => {
   const row = html.slice(html.lastIndexOf('<li', at), next === -1 ? html.length : html.lastIndexOf('<li', next))
   return Number((/map-tree__questions">(\d+)</.exec(row) ?? ['0', '-1'])[1])
 }
+
+describe('listsBundledPacks', () => {
+  it('says no while nothing is kept, or while every kept diagram runs on core alone', () => {
+    expect(listsBundledPacks([])).toBe(false)
+    expect(listsBundledPacks([stored('h-root', 'Health overview', [node('b1', 'service')])])).toBe(false)
+  })
+
+  it('says yes when one kept diagram lists a pack besides core', () => {
+    const child = stored('h-in', 'Records, inside', [], {
+      model: {
+        ...model([node('pdb', 'database', { dataClass: 'personal' })]),
+        packs: [
+          { id: core.id, version: core.version },
+          { id: healthcare.id, version: healthcare.version },
+        ],
+      },
+    })
+
+    expect(listsBundledPacks([stored('h-root', 'Health overview', [node('b1', 'service')]), child])).toBe(true)
+  })
+})
 
 describe('the counts after the packs arrive', () => {
   // That a drawn page says the new number is read here; that a page kept open says it too cannot be
