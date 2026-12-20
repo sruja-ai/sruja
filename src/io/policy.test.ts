@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { Model, Props } from '../model/types.ts'
 import { runRules } from '../rules/engine.ts'
-import { model, node } from '../testing/fixtures.ts'
+import { edge, model, node } from '../testing/fixtures.ts'
 import { core } from '../packs/core/manifest.ts'
+import { manifest as componentDesign } from '../packs/componentDesign/manifest.ts'
 import { asPack, coverageOf, parsePolicy } from './policy.ts'
+import type { ConditionRule } from '../rules/types.ts'
 
 /**
  * A policy is a rule pack that is only data: anyone can write one, and nothing in it is run as
@@ -237,6 +239,13 @@ describe('policy check results', () => {
     expect(resultFor('stores-no-dead-letter', database())).toMatchObject({ status: 'noTargets' })
   })
 
+  it('excludes stand-ins from eligible targets and missing information', () => {
+    const standIn = { ...node('proxy', 'database', { replicas: 1 }), standIn: true as const }
+    expect(resultFor('stores-one-copy', model([standIn]))).toMatchObject({ status: 'noTargets' })
+    const drawn = node('db1', 'database', { replicas: 2, stateful: true })
+    expect(resultFor('stores-one-copy', model([standIn, drawn]))).toMatchObject({ status: 'notRaised', missingInformation: false })
+  })
+
   it('raises a database question only on the matching database', () => {
     const check = resultFor('stores-no-backups', model([node('db1', 'database'), node('q1', 'queue')], []))
 
@@ -277,5 +286,81 @@ describe('policy check results', () => {
 
   it('raises an unconditional question without a missing-information flag', () => {
     expect(resultFor('stores-who-owns', database())).toMatchObject({ status: 'raised', missingInformation: false })
+  })
+})
+
+describe('policy condition paths', () => {
+  const rule = dpdp().rules[0]
+  const check = (drawing: Model, overrides: Partial<ConditionRule>) => {
+    const read = parsePolicy({ ...dpdp(), rules: [{ ...rule, ...overrides }] })
+    if (!read.ok) throw new Error(read.errors.join(' '))
+    return coverageOf(drawing, [core, componentDesign], read.policy).checks[0]
+  }
+
+  it('uses the engine eligibility for structural edges and rules that opt in', () => {
+    const onEdge = { appliesTo: ['edge'], when: { to: { prop: 'owner', isSet: false } } }
+    const dependency = model([node('a', 'service'), node('b', 'database')], [edge('a', 'b', { interaction: 'depends' })])
+    const inProcess = model([node('a', 'component'), node('b', 'interface')], [edge('a', 'b')])
+    for (const drawing of [dependency, inProcess]) {
+      expect(check(drawing, onEdge)).toMatchObject({ status: 'noTargets' })
+      expect(check(drawing, { ...onEdge, inside: true })).toMatchObject({ status: 'raised', missingInformation: true })
+    }
+  })
+
+  it('uses the engine eligibility for checks that are disabled by default', () => {
+    const drawing = model([node('db', 'database')])
+    expect(check(drawing, { defaultOff: true })).toMatchObject({ status: 'noTargets' })
+    expect(check({ ...drawing, enabledRules: [rule.id] }, { defaultOff: true })).toMatchObject({ status: 'raised' })
+  })
+
+  it.each(['from', 'to'] as const)('reads missing evidence from the %s block of a connection', (end) => {
+    const onEdge = { appliesTo: ['edge'], when: { [end]: { prop: 'owner', eq: 'ops' } } }
+    const drawing = (owner: Props) => model(
+      [node('a', 'service', end === 'from' ? owner : { owner: 'other' }),
+        node('b', 'database', end === 'to' ? owner : { owner: 'other' })],
+      [edge('a', 'b', { owner: 'ops' })],
+    )
+    expect(check(drawing({}), onEdge)).toMatchObject({ status: 'notRaised', missingInformation: true })
+    expect(check(drawing({ owner: 'other' }), onEdge)).toMatchObject({ status: 'notRaised', missingInformation: false })
+    expect(check(drawing({ owner: 'ops' }), onEdge)).toMatchObject({ status: 'raised', missingInformation: false })
+  })
+
+  it('follows nested incoming and outgoing filters through logical conditions', () => {
+    const nodes = [node('a', 'service', { owner: 'ops' }), node('b', 'database'), node('c', 'service')]
+    const paths: Partial<ConditionRule> = {
+      when: { all: [
+        { hasIncoming: { from: { prop: 'owner', eq: 'ops' } } },
+        { any: [
+          { not: { hasOutgoing: { prop: 'encrypted', eq: true, to: { prop: 'owner', eq: 'ops' } } } },
+          { hasOutgoing: true },
+        ] },
+      ] },
+    }
+    const links = [edge('a', 'b'), edge('b', 'c', { encrypted: true })]
+    expect(check(model(nodes, links), paths)).toMatchObject({
+      status: 'raised',
+      missingInformation: true,
+      missingDetails: 'Missing information for c (owner).',
+    })
+    expect(check(model(nodes, links.slice(0, 1)), paths)).toMatchObject({ status: 'raised', missingInformation: false })
+    const owned = nodes.map((block) => block.id === 'c' ? { ...block, props: { owner: 'ops' } } : block)
+    expect(check(model(owned, links), paths)).toMatchObject({ status: 'raised', missingInformation: false })
+    expect(check(model(owned, [edge('a', 'b'), edge('b', 'c')]), paths)).toMatchObject({
+      status: 'raised',
+      missingInformation: true,
+      missingDetails: 'Missing information for b → c (encrypted).',
+    })
+  })
+
+  it('lists each missing target and property once and caps the detail', () => {
+    const drawing = model(['Orders', 'Payments', 'Shipping', 'Billing'].map((name) => node(name, 'database')))
+    const absent = { prop: 'owner', eq: 'ops' }
+    const when = { all: [absent, absent, { prop: 'region', eq: 'west' }] }
+
+    expect(check(drawing, { when })).toMatchObject({
+      status: 'notRaised',
+      missingInformation: true,
+      missingDetails: 'Missing information for Orders (owner), Orders (region), Payments (owner) and more.',
+    })
   })
 })

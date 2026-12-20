@@ -1,5 +1,5 @@
-import { useId, useState } from 'react'
-import type { ChangeEvent } from 'react'
+import { useId, useLayoutEffect, useState } from 'react'
+import type { ChangeEvent, ReactNode } from 'react'
 import { aboutOf, coverageOf } from '../io/policy.ts'
 import type { CheckResult } from '../io/policy.ts'
 import { useDiagram } from '../state/store.ts'
@@ -24,6 +24,13 @@ function PolicyForm() {
   const [importResults, setImportResults] = useState<{ ok: boolean; said: string }[]>([])
   const [address, setAddress] = useState('')
   const [fetching, setFetching] = useState(false)
+  const resultsId = useId()
+  const [confirmation, setConfirmation] = useState<{ controlId: string; fallbackId: string; message: string }>()
+
+  useLayoutEffect(() => {
+    if (!confirmation) return
+    focusPolicyElement(document.getElementById(confirmation.controlId) ?? document.getElementById(confirmation.fallbackId))
+  }, [confirmation])
 
   const available = new Map([...standard.offered, ...imported].map((entry) => [entry.policy.id, entry]))
   const read = async (input: File | string) => {
@@ -54,7 +61,12 @@ function PolicyForm() {
       <div className="policy">
         <p className="dialog__text">
           Policies use design checks to offer advice about this drawing. Results and notes stay in this session.
+          Set-aside notes apply only to policy checks.
         </p>
+        <button type="button" className="button policy__view-results" disabled={checked.length === 0}
+          onClick={() => focusPolicyElement(document.getElementById(resultsId))}>
+          View policy results
+        </button>
 
         <ul className="policy__list">
           {standard.offered.map(({ policy, source }) => (
@@ -110,12 +122,26 @@ function PolicyForm() {
           </p>
         ))}
 
+        {checked.length > 0 && <h3 id={resultsId} className="policy__heading" tabIndex={0}>Policy results</h3>}
         {checked.map((id) => {
           const entry = available.get(id)
           if (!entry) return null
           const { policy, source } = entry
+          const headingId = `${resultsId}-${encodeURIComponent(JSON.stringify(id))}`
           const { checks } = coverageOf(model, packs, policy)
           const reasonFor = (check: CheckResult) => aside[policyAsideKey(policy.id, check.ruleId)]
+          const controlId = (check: CheckResult) => `${headingId}-${encodeURIComponent(JSON.stringify(check.ruleId))}`
+          const changeAside = (check: CheckResult, reason: string) => {
+            setConfirmation({
+              controlId: controlId(check),
+              fallbackId: headingId,
+              message: reason ? 'Question set aside.' : 'Question restored.',
+            })
+            useUi.getState().setPolicyAside(policyAsideKey(policy.id, check.ruleId), reason)
+          }
+          const renderPutAside = (check: CheckResult) => (
+            <PutAside id={controlId(check)} question={check.question} onSetAside={(reason) => changeAside(check, reason)} />
+          )
           const groups = groupPolicyChecks(checks, (check) => reasonFor(check) !== undefined)
           const summary = (Object.keys(policyResultLabels) as (keyof typeof policyResultLabels)[])
             .filter((key) => groups[key].length > 0)
@@ -123,7 +149,7 @@ function PolicyForm() {
             .join(' · ')
           return (
             <section key={policy.id} className="policy__result" aria-label={policy.name}>
-              <h3 className="policy__heading">{policy.name}</h3>
+              <h4 id={headingId} className="policy__heading" tabIndex={confirmation?.fallbackId === headingId ? 0 : undefined}>{policy.name}</h4>
               <p className="policy__source">v{policy.version} · {source}</p>
               <p className="policy__coverage">{summary}</p>
 
@@ -132,15 +158,15 @@ function PolicyForm() {
                   <p className="policy__asked">
                     <strong>{check.question}</strong> — {aboutOf(model, check.findings)}
                   </p>
-                  {check.missingInformation && <p className="policy__why">Missing information on one or more listed items.</p>}
+                  {check.missingDetails && <p className="policy__why">{check.missingDetails}</p>}
                   <p className="policy__why">{check.why}</p>
                   {check.suggestion && <p className="policy__fix">Advice: {check.suggestion}</p>}
-                  <PutAside policyId={policy.id} ruleId={check.ruleId} />
+                  {renderPutAside(check)}
                 </div>
               ))}
 
-              <UnraisedChecks checks={groups.noTargets} policyId={policy.id} />
-              <UnraisedChecks heading={policyResultLabels.missingInformation} checks={groups.missingInformation} policyId={policy.id} />
+              <UnraisedChecks checks={groups.noTargets} renderPutAside={renderPutAside} />
+              <UnraisedChecks heading={policyResultLabels.missingInformation} checks={groups.missingInformation} renderPutAside={renderPutAside} />
 
               {groups.setAside.length > 0 && (
                 <div className="policy__aside">
@@ -148,7 +174,7 @@ function PolicyForm() {
                   {groups.setAside.map((check) => (
                     <p key={check.ruleId} className="policy__aside-row">
                       <strong>{check.question}</strong> — {reasonFor(check)}{' '}
-                      <button type="button" className="link-button" onClick={() => useUi.getState().setPolicyAside(policyAsideKey(policy.id, check.ruleId), '')}>
+                      <button id={controlId(check)} type="button" className="link-button" aria-label={`Restore "${check.question}"`} onClick={() => changeAside(check, '')}>
                         Restore
                       </button>
                     </p>
@@ -158,12 +184,22 @@ function PolicyForm() {
             </section>
           )
         })}
+        <p className="policy__confirmation" role="status">{confirmation?.message}</p>
       </div>
     </Dialog>
   )
 }
 
-function UnraisedChecks({ heading, checks, policyId }: { heading?: string; checks: readonly CheckResult[]; policyId: string }) {
+function focusPolicyElement(element: HTMLElement | null) {
+  element?.focus({ preventScroll: true })
+  element?.scrollIntoView({ block: 'center' })
+}
+
+function UnraisedChecks({ heading, checks, renderPutAside }: {
+  heading?: string
+  checks: readonly CheckResult[]
+  renderPutAside: (check: CheckResult) => ReactNode
+}) {
   if (checks.length === 0) return null
   return (
     <div className="policy__aside">
@@ -173,30 +209,27 @@ function UnraisedChecks({ heading, checks, policyId }: { heading?: string; check
           <strong>{check.question}</strong>{' '}
           {check.status === 'noTargets' ? `No match for ${check.appliesTo.join(', ')}.` : check.why}
           {check.status !== 'noTargets' && check.suggestion && ` Advice: ${check.suggestion}`}
-          <PutAside policyId={policyId} ruleId={check.ruleId} />
+          {check.status !== 'noTargets' && check.missingDetails && <p className="policy__why">{check.missingDetails}</p>}
+          {renderPutAside(check)}
         </div>
       ))}
     </div>
   )
 }
 
-function PutAside({ policyId, ruleId }: { policyId: string; ruleId: string }) {
+function PutAside({ id, question, onSetAside }: { id: string; question: string; onSetAside: (reason: string) => void }) {
   const [reason, setReason] = useState('')
-  const reasonId = useId()
   return (
     <span className="policy__set-aside">
       <input
-        id={reasonId} type="text"
+        id={id} type="text"
         className="text-input"
         placeholder="Reason for setting aside"
-        aria-label={`Reason for setting aside "${ruleId}"`}
+        aria-label={`Reason for setting aside "${question}"`}
         value={reason}
         onChange={(event) => setReason(event.target.value)}
       />
-      <button type="button" className="button" disabled={reason.trim() === ''} onClick={() => {
-        useUi.getState().setPolicyAside(policyAsideKey(policyId, ruleId), reason)
-        setReason('')
-      }}>
+      <button type="button" className="button" aria-label={`Set aside "${question}"`} disabled={reason.trim() === ''} onClick={() => onSetAside(reason.trim())}>
         Set aside
       </button>
     </span>

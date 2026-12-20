@@ -98,16 +98,12 @@ export function runRules(
   { includeDismissed = false }: { includeDismissed?: boolean } = {},
 ): Finding[] {
   const dismissed = new Set(includeDismissed ? [] : model.dismissed)
-  // A block that only stands for one drawn in full in another diagram is asked about there, not here. A line inside
-  // one program has no timeout, no retries and no instances to decide, so it is asked about only by a rule that says so.
-  const notAsked = new Set([...model.nodes.filter((node) => isStandIn(node)).map((node) => node.id), ...linesInsideAProgram(model, packs)])
-  const shared = sharedContext(model, packs)
+  const scope = ruleScope(model, packs)
   const findings: Finding[] = []
 
-  const enabled = new Set(model.enabledRules ?? [])
   for (const pack of packs) {
     for (const rule of pack.rules ?? []) {
-      if (rule.defaultOff && !enabled.has(rule.id)) continue
+      if (!scope.isEnabled(rule)) continue
       const raise: RuleContext['raise'] = (targets, as = {}) =>
         targets.map((target) => {
           const finding = toFinding(rule, pack.id, target)
@@ -124,22 +120,42 @@ export function runRules(
           if (as.propertyKey !== undefined) finding.propertyKey = as.propertyKey
           return finding
         })
-      const context: RuleContext = { ...shared, raise }
+      const context: RuleContext = { ...scope.context, raise }
       // A rule written as code decides what it is worried about; one written as data is asked about
       // everything it applies to.
       const worried: Finding[] =
         'evaluate' in rule
-          ? rule.evaluate(context)
-          : raise(ruleTargets(rule, packs, context).filter((target) => rule.when === undefined || test(rule.when, target, context)))
+          ? rule.evaluate(context).filter((finding) => scope.includesTarget(rule, finding.targetId))
+          : raise(scope.targetsFor(rule).filter((target) => rule.when === undefined || test(rule.when, target, context)))
       for (const finding of worried) {
         if (dismissed.has(findingKey(finding))) continue
-        if (rule.inside !== true && notAsked.has(finding.targetId)) continue
         findings.push(finding)
       }
     }
   }
 
   return sortFindings(findings)
+}
+
+/** Rule eligibility and the graph that conditions read, shared by findings and policy coverage. */
+export function ruleScope(model: Model, packs: readonly PackManifest[]) {
+  const context = sharedContext(model, packs)
+  const enabled = new Set(model.enabledRules ?? [])
+  const notAsked = linesInsideAProgram(model, packs)
+  for (const node of model.nodes) {
+    if (isStandIn(node)) notAsked.add(node.id)
+  }
+  const isEnabled = (rule: Rule) => !rule.defaultOff || enabled.has(rule.id)
+  const includesTarget = (rule: Rule, targetId: string) => rule.inside === true || !notAsked.has(targetId)
+
+  return {
+    context,
+    isEnabled,
+    includesTarget,
+    targetsFor: (rule: ConditionRule) => isEnabled(rule)
+      ? ruleTargets(rule.appliesTo, packs, context).filter((target) => includesTarget(rule, target.id))
+      : [],
+  }
 }
 
 /**
@@ -171,18 +187,18 @@ function sharedContext(model: Model, packs: readonly PackManifest[]): Omit<RuleC
 }
 
 /**
- * The blocks and connections that a rule written as data would ask about: those `appliesTo` names
- * and that match `when`. A challenge asks what is drawn with this, without asking a rule at all.
+ * The blocks and connections that `appliesTo` names and that match `when`.
+ * A challenge asks what is drawn with this, without asking a rule at all.
  */
 export function matchingTargets(model: Model, packs: readonly PackManifest[], appliesTo: readonly string[], when?: Condition): Target[] {
-  const context: RuleContext = { ...sharedContext(model, packs), raise: () => [] }
-  return ruleTargets({ appliesTo } as ConditionRule, packs, context).filter((target) => when === undefined || test(when, target, context))
+  const context = sharedContext(model, packs)
+  return ruleTargets(appliesTo, packs, context).filter((target) => when === undefined || test(when, target, context))
 }
 
 /** The blocks and connections a data-written rule names. Blocks come first, then connections. */
-function ruleTargets(rule: ConditionRule, packs: readonly PackManifest[], context: RuleContext): Target[] {
-  const blocks = rule.appliesTo.some((name) => name !== 'edge') ? context.nodes.filter((node) => appliesToBlock(packs, rule.appliesTo, node)) : []
-  return rule.appliesTo.includes('edge') ? [...blocks, ...context.edges] : blocks
+function ruleTargets(appliesTo: readonly string[], packs: readonly PackManifest[], context: Pick<RuleContext, 'nodes' | 'edges'>): Target[] {
+  const blocks = appliesTo.some((name) => name !== 'edge') ? context.nodes.filter((node) => appliesToBlock(packs, appliesTo, node)) : []
+  return appliesTo.includes('edge') ? [...blocks, ...context.edges] : blocks
 }
 
 /**

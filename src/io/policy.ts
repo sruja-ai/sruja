@@ -2,9 +2,10 @@ import { isRecord, isText } from '../model/guards.ts'
 import { checkCondition } from '../packs/validate.ts'
 import type { PackManifest } from '../packs/types.ts'
 import type { Condition } from '../rules/conditions.ts'
+import { missingProperties } from '../rules/conditions.ts'
 import type { ConditionRule, Severity } from '../rules/types.ts'
 import type { Finding, Target } from '../rules/types.ts'
-import { matchingTargets, runRules } from '../rules/engine.ts'
+import { ruleScope, runRules } from '../rules/engine.ts'
 import { namesOfTargets } from './targetName.ts'
 import type { Model } from '../model/types.ts'
 
@@ -108,22 +109,23 @@ export function asPack(policy: Policy, runId = policy.id): PackManifest {
 }
 
 type CheckDescription = Pick<ConditionRule, 'question' | 'why' | 'suggestion'> & { ruleId: string }
+type CheckEvidence = { missingInformation: boolean; missingDetails?: string }
 
-export type RaisedCheck = CheckDescription & {
+export type RaisedCheck = CheckDescription & CheckEvidence & {
   status: 'raised'
-  missingInformation: boolean
   findings: readonly Finding[]
 }
 
 export type CheckResult =
   | (CheckDescription & { status: 'noTargets'; appliesTo: readonly string[] })
   | RaisedCheck
-  | (CheckDescription & { status: 'notRaised'; missingInformation: boolean })
+  | (CheckDescription & CheckEvidence & { status: 'notRaised' })
 
 export function coverageOf(model: Model, packs: readonly PackManifest[], policy: Policy): { of: number; checks: CheckResult[] } {
   let runId = policy.id
   while (packs.some((pack) => pack.id === runId)) runId += ' (policy)'
   const active = [...packs, asPack(policy, runId)]
+  const scope = ruleScope(model, active)
   const byRule = new Map<string, Finding[]>()
   // Review dismissals use rule IDs without a policy ID. The policy sheet has its own set-aside reasons.
   for (const finding of runRules(model, active, { includeDismissed: true })) {
@@ -135,34 +137,42 @@ export function coverageOf(model: Model, packs: readonly PackManifest[], policy:
 
   const checks = policy.rules.map((rule): CheckResult => {
     const description: CheckDescription = { ruleId: rule.id, question: rule.question, why: rule.why, suggestion: rule.suggestion }
-    const targets = matchingTargets(model, active, rule.appliesTo)
+    const targets = scope.targetsFor(rule)
     if (targets.length === 0) return { ...description, status: 'noTargets', appliesTo: rule.appliesTo }
 
-    const props = conditionProps(rule.when)
     const findings = byRule.get(rule.id)
-    if (!findings) return { ...description, status: 'notRaised', missingInformation: hasMissingInformation(props, targets) }
-
-    const targetIds = new Set(findings.map((finding) => finding.targetId))
-    const questionTargets = targets.filter((target) => targetIds.has(target.id))
-    return { ...description, status: 'raised', findings, missingInformation: hasMissingInformation(props, questionTargets) }
+    const targetIds = findings && new Set(findings.map((finding) => finding.targetId))
+    const checked = targetIds ? targets.filter((target) => targetIds.has(target.id)) : targets
+    const evidence = missingEvidence(model, rule.when, checked, scope.context)
+    return findings
+      ? { ...description, ...evidence, status: 'raised', findings }
+      : { ...description, ...evidence, status: 'notRaised' }
   })
   return { of: policy.rules.length, checks }
 }
 
-/** Properties the condition checks on the target itself. */
-function conditionProps(condition: Condition | undefined): readonly string[] {
-  if (condition === undefined) return []
-  if ('all' in condition) return condition.all.flatMap(conditionProps)
-  if ('any' in condition) return condition.any.flatMap(conditionProps)
-  if ('not' in condition) return conditionProps(condition.not)
-  return condition.prop === undefined ? [] : [condition.prop]
-}
+const MISSING_INPUT_LIMIT = 3
 
-function hasMissingInformation(props: readonly string[], targets: readonly Target[]): boolean {
-  return targets.some((target) => props.some((prop) => {
-    const value = target.props[prop]
-    return !Object.hasOwn(target.props, prop) || value === undefined || value === null || value === ''
-  }))
+function missingEvidence(model: Model, condition: Condition | undefined, targets: readonly Target[], context: Parameters<typeof missingProperties>[2]): CheckEvidence {
+  if (condition === undefined) return { missingInformation: false }
+  const seen = new Set<string>()
+  const entries: string[] = []
+  for (const root of targets) {
+    for (const { target, property } of missingProperties(condition, root, context)) {
+      const key = JSON.stringify([target.id, property])
+      if (seen.has(key)) continue
+      if (entries.length === MISSING_INPUT_LIMIT) {
+        return { missingInformation: true, missingDetails: `Missing information for ${entries.join(', ')} and more.` }
+      }
+      seen.add(key)
+      const [name] = namesOfTargets(model, [{ targetId: target.id }])
+      const label = 'from' in target && target.label ? `${target.label} (${name})` : name
+      entries.push(`${label} (${property})`)
+    }
+  }
+  return entries.length > 0
+    ? { missingInformation: true, missingDetails: `Missing information for ${entries.join(', ')}.` }
+    : { missingInformation: false }
 }
 
 /** The names of what a check is about, in the words of the drawing. A name said twice is said once. */

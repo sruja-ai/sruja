@@ -452,6 +452,40 @@ select.text-input {
   gap: var(--space-12);
 }
 
+.policy__view-results {
+  justify-self: start;
+}
+
+.policy__confirmation {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin: 0;
+  padding: var(--space-8);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--raised);
+  color: var(--ink-900);
+  font-size: var(--text-m);
+}
+
+.policy__confirmation:empty {
+  position: absolute;
+  padding: 0;
+  border: 0;
+}
+
+.dialog__body:has(.policy__confirmation:not(:empty)) {
+  scroll-padding-block-end: var(--space-48);
+}
+
+@media (width < 600px), (pointer: coarse) {
+  .policy__aside-row button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
 .policy__list {
   margin: 0;
   padding: 0;

@@ -7,7 +7,7 @@ import type { Finding } from '../rules/types.ts'
  */
 
 /** The name of what each finding points at: the block's name, the connection's ends as "from → to", or the bare id when neither is in the drawing. */
-export function namesOfTargets(model: Model, findings: readonly Finding[]): string[] {
+export function namesOfTargets(model: Model, findings: readonly Pick<Finding, 'targetId'>[]): string[] {
   return findings.map((finding) => {
     const block = model.nodes.find((candidate) => candidate.id === finding.targetId)
     if (block) return block.name

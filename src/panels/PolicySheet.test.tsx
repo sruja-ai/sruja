@@ -83,6 +83,16 @@ describe('the sheet that checks a drawing against a policy', () => {
     expect(said).not.toMatch(/\d+ of (its )?\d+ checks/)
   })
 
+  it('offers a results shortcut when a policy is active and renders the results after setup', async () => {
+    const unopened = renderToStaticMarkup(<PolicySheet />)
+    expect(unopened).toMatch(/<button[^>]*disabled[^>]*>View policy results<\/button>/)
+    expect(unopened).not.toContain('>Policy results</h3>')
+
+    const said = await drawn([])
+    expect(said).toMatch(/<button[^>]*class="button policy__view-results">View policy results<\/button>/)
+    expect(said).toMatch(/Import a policy file[\s\S]*<h3[^>]*tabindex="0">Policy results<\/h3>[\s\S]*>Reliability basics<\/h4>/)
+  })
+
   it('lists checks without matching targets', async () => {
     const said = await drawn([node('db1', 'database')])
 
@@ -99,18 +109,32 @@ describe('the sheet that checks a drawing against a policy', () => {
     expect(said).toContain('Where does a message go that keeps failing?</strong> — q1')
   })
 
-  it('flags missing information on a raised question', async () => {
-    const missing = await drawn([node('q1', 'queue'), node('q2', 'queue', { deadLetter: false })])
+  it('names the affected block and property on a raised question', async () => {
+    const missing = await drawn([{ ...node('q1', 'queue'), name: 'Orders queue' }, node('q2', 'queue', { deadLetter: false })])
     expect(missing).toContain('Questions raised (1)')
-    expect(missing).toContain('Missing information on one or more listed items.')
+    expect(missing).toContain('Missing information for Orders queue (deadLetter).')
 
     const explicit = await drawn([node('q1', 'queue', { deadLetter: false })])
     expect(explicit).toContain('Questions raised (1)')
-    expect(explicit).not.toContain('Missing information on one or more listed items.')
+    expect(explicit).not.toContain('Missing information for')
 
     const noQuestion = await drawn([node('q1', 'queue', { deadLetter: true })])
     expect(noQuestion).toContain('No question raised (1)')
     expect(noQuestion).not.toContain('Where does a message go that keeps failing?')
+  })
+
+  it('names the affected connection and property when a check is silent', async () => {
+    const source = { ...node('api', 'service'), name: 'Orders API' }
+    const destination = { ...node('db', 'database'), name: 'Orders store' }
+    await useDiagram.getState().open(model([source, destination], [{ ...edge('api', 'db'), label: 'Writes' }]))
+    await importPolicy(file({
+      ...policy,
+      rules: [{ ...policy.rules[0], appliesTo: ['edge'], when: { prop: 'owner', eq: 'ops' } }],
+    }))
+
+    const said = renderToStaticMarkup(<PolicySheet />)
+    expect(said).toContain('Missing information (1)')
+    expect(said).toContain('Missing information for Writes (Orders API → Orders store) (owner).')
   })
 
   it('counts a check put to one side apart from where the drawing would put it', async () => {
@@ -126,10 +150,22 @@ describe('the sheet that checks a drawing against a policy', () => {
     expect(said).toContain('Backups are taken by the platform')
   })
 
-  it('offers to put a check to one side, with a reason', async () => {
-    const said = await drawn([node('svc1', 'service', { instances: 1 }), node('db1', 'database')])
+  it('names set-aside and restore controls by question and scopes the notes to policy checks', async () => {
+    await importPolicy(file(policy))
+    const active = renderToStaticMarkup(<PolicySheet />)
 
-    expect(said).toContain('Reason for setting aside')
+    expect(active).toContain('Set-aside notes apply only to policy checks.')
+    expect(active).toContain('aria-label="Reason for setting aside &quot;Who owns this store?&quot;"')
+    expect(active).toContain('aria-label="Set aside &quot;Who owns this store?&quot;"')
+    expect(active).toContain('<p class="policy__confirmation" role="status"></p>')
+
+    useUi.getState().setPolicyAside(policyAsideKey(policy.id, 'owner'), 'Operations owns it')
+    const setAside = renderToStaticMarkup(<PolicySheet />)
+    expect(setAside).toContain('aria-label="Restore &quot;Who owns this store?&quot;"')
+
+    const reasonId = active.match(/<input id="([^"]+)"[^>]*aria-label="Reason for setting aside &quot;Who owns this store\?/)?.[1]
+    expect(reasonId).toBeTruthy()
+    expect(setAside).toContain(`<button id="${reasonId}" type="button" class="link-button"`)
   })
 
   it('reuses identical file and URL imports and keeps the first source and set-aside reason', async () => {
