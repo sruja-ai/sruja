@@ -101,7 +101,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: coverage-summaries
       - name: Coveralls (page, CLI and scripts)
@@ -120,11 +120,11 @@ jobs:
           flag-name: server
           parallel: true
       - name: Coveralls finished
+        if: always()
         uses: coverallsapp/github-action@v2
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           parallel-finished: true
-          carryforward: root,server
 
   server:
     runs-on: ubuntu-latest
