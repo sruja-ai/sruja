@@ -75,7 +75,16 @@ export function groupKind(node: ModelNode): GroupKind {
  * in no region, and a region itself unless it is inside another, has none.
  */
 export function regionOf(model: Pick<Model, 'nodes'>, id: string): ModelNode | undefined {
+  return regionLookup(model)(id)
+}
+
+/** Build once per evaluation so every parent walk can see the full diagram, including its groups. */
+export function regionLookup(model: Pick<Model, 'nodes'>): (id: string) => ModelNode | undefined {
   const byId = new Map(model.nodes.map((node) => [node.id, node]))
+  return (id) => regionOfIndex(byId, id)
+}
+
+function regionOfIndex(byId: ReadonlyMap<string, ModelNode>, id: string): ModelNode | undefined {
   const seen = new Set([id])
   let at = byId.get(id)?.parent
   while (at !== undefined && !seen.has(at)) {

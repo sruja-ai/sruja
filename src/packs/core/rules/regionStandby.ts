@@ -1,4 +1,4 @@
-import { isGroup, regionOf } from '../../../model/groups.ts'
+import { isGroup, regionLookup } from '../../../model/groups.ts'
 import type { Rule } from '../../../rules/types.ts'
 
 /**
@@ -12,7 +12,8 @@ export const regionStandby: Rule = {
   why: 'This block is drawn in more than one region, so one copy stands by for another. The drawing does not say how work is moved from one to another when a region is down, nor how long that takes.',
   suggestion: 'Say what moves it and how long it may take: a load balancer that stops sending to a region that is down, a name that is looked up again, or a person.',
   evaluate: ({ model, nodes, raise }) => {
-    const region = new Map(nodes.map((node) => [node.id, regionOf(model, node.id)?.id]))
+    const regionFor = regionLookup(model)
+    const region = new Map(nodes.map((node) => [node.id, regionFor(node.id)?.id]))
     // Every region that a block of each name sits in. A block drawn in more than one of them is a copy with a standby.
     const drawnIn = new Map<string, Set<string>>()
     for (const node of nodes) {
