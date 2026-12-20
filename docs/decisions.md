@@ -263,8 +263,7 @@ The brief asked for the simplest option, recorded here.
   on the same platform. The Cloudflare Worker + R2 service was built but **never deployed**, so nothing was
   migrated and no live link was broken. The wire protocol, the browser-side sealing and the `#s=<id>&k=<key>`
   link are unchanged: only the address the app is built with points at Cloud Run now. Phase 2 (accounts and
-  team links) is planned in
-  [`docs/superpowers/plans/2026-12-14-sharing-on-gcp.md`](superpowers/plans/2026-12-14-sharing-on-gcp.md).
+  team links) is planned in [`spec 18`](spec/18-accounts-and-team-sharing.md).
 - **The app is still kept in the browser first.** Nothing is sent until a link is asked for, and the save is the
   browser's own. The service is a way to hand a copy to someone, and not where a diagram is kept.
 - **The diagram is sealed in the browser, with a key made for that link.** AES-GCM, through the browser's own
