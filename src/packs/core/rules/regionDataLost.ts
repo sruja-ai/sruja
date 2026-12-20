@@ -1,4 +1,4 @@
-import { regionOf } from '../../../model/groups.ts'
+import { regionLookup } from '../../../model/groups.ts'
 import type { Rule } from '../../../rules/types.ts'
 
 /**
@@ -13,8 +13,9 @@ export const regionDataLost: Rule = {
   suggestion: 'Say how much may be lost, and whether the other region must have each write before it is answered. Let only one of the two take writes at a time.',
   evaluate: ({ model, nodes, edges, isTagged, raise }) => {
     const byId = new Map(nodes.map((node) => [node.id, node]))
+    const regionFor = regionLookup(model)
     // A store whose data would be lost with it, sitting in a region. A cache is left out: what it holds is made again.
-    const inARegion = (id: string) => regionOf(model, id)?.id
+    const inARegion = (id: string) => regionFor(id)?.id
     const kept = (id: string) => {
       const node = byId.get(id)
       return node !== undefined && isTagged(node, 'stores-data') && !isTagged(node, 'short-lived') && inARegion(id) !== undefined

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { edge, model, node } from '../testing/fixtures.ts'
-import { GROUP_KINDS, GROUP_KIND_LABEL, absoluteOf, addGroup, blocksInside, descendants, dropNode, groupAt, groupKind, groupSelection, joinsLikeBlock, parentsFirst, rectOf, regionOf, storedOf } from './groups.ts'
+import { GROUP_KINDS, GROUP_KIND_LABEL, absoluteOf, addGroup, blocksInside, descendants, dropNode, groupAt, groupKind, groupSelection, joinsLikeBlock, parentsFirst, rectOf, regionOf, regionLookup, storedOf } from './groups.ts'
 import { overlapsOf } from './overlaps.ts'
 import type { Model, ModelNode } from './types.ts'
 
@@ -36,7 +36,7 @@ describe('groupKind', () => {
 })
 
 describe('regionOf', () => {
-  // A region holding a zone, which holds a database; a service in the region alone; one in no region.
+  /* A region holding a zone, which holds a database; a service in the region alone; one in no region. */
   const world = () => {
     const region: ModelNode = { ...node('eu', 'group', { kind: 'region' }), name: 'EU' }
     const zone: ModelNode = { ...node('zone-raw', 'group', { kind: 'zone' }), parent: 'eu', name: 'Raw zone' }
@@ -54,6 +54,21 @@ describe('regionOf', () => {
     expect(regionOf(world(), 'out')).toBeUndefined()
     expect(regionOf(world(), 'eu')).toBeUndefined()
     expect(regionOf(zoned(), 'db1')).toBeUndefined()
+  })
+
+  it('reuses one lookup for every block in a diagram', () => {
+    const diagram = world()
+    const lookup = regionLookup(diagram)
+    for (const block of diagram.nodes) expect(lookup(block.id)).toBe(regionOf(diagram, block.id))
+  })
+
+  it('returns no region for a missing parent or a cycle', () => {
+    const orphan = { ...node('svc', 'service'), parent: 'gone' }
+    const a = { ...node('a', 'group', { kind: 'zone' }), parent: 'b' }
+    const b = { ...node('b', 'group', { kind: 'zone' }), parent: 'a' }
+    const lookup = regionLookup(model([orphan, a, b]))
+    expect(lookup('svc')).toBeUndefined()
+    expect(lookup('a')).toBeUndefined()
   })
 })
 
