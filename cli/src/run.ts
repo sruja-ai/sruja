@@ -1,5 +1,7 @@
 import { createInterface } from 'node:readline'
 import { freshnessOf, freshnessWords } from '../../src/io/freshness.ts'
+import { systemContext } from './context.ts'
+import { parseContextCommand } from './contextArgs.ts'
 import { diffData } from './diffData.ts'
 import { allowedRoots } from './mcp/paths.ts'
 import { serveMcp } from './mcp/server.ts'
@@ -28,6 +30,8 @@ Usage:
                                     --gate exits 1 when the change adds an invariant
   sruja freshness [--json] [--gate] <file...>  What changed since the saved review in each file;
                                     --gate exits 1 when one has changed since it was reviewed
+  sruja context [--json] <file> [--system ID] [--diagram ID] [--component ID | --flow ID]
+                [--offset N --revision SHA]  Read a system overview, direct neighbors or recorded steps as JSON
   sruja mcp --allow <dir> [--allow <dir>...]  Serve the review over stdio for an agent
   sruja --help                      This text
 
@@ -57,6 +61,10 @@ export async function runCli(argv: readonly string[], io: Io = consoleIo): Promi
   try {
     if (command === undefined || command === '--help' || command === 'help') {
       io.out(HELP)
+      return 0
+    }
+    if (command === 'context') {
+      io.out(JSON.stringify(await systemContext(parseContextCommand(rest), nodeRegistry())))
       return 0
     }
     if (command === 'check') return await check(rest, io)

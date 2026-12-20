@@ -7,10 +7,9 @@ against. The tests it names are in `cli/src/mcp/`.
 ## What the server is
 
 It is a local process the operator starts, speaking newline-delimited JSON-RPC 2.0 on stdin and
-stdout. It makes no network requests: there is no fetch, no socket and no URL in any tool. It
-reads only files, and it never writes one.
+stdout. It reads local files without writing them. Drawing URLs are untrusted data and are never fetched.
 
-Its tools are `review_open`, `review_questions`, `review_diff` and `review_preview`. There is no
+Its tools are `system_context`, `review_open`, `review_questions`, `review_diff` and `review_preview`. There is no
 apply operation, by design.
 
 ## Stage A: input limits
@@ -24,8 +23,11 @@ apply operation, by design.
   data and the legacy text together, before the JSON-RPC envelope. Large answers that fit in
   the earlier text-only format can now exceed this limit. The server replaces oversized results
   with a size refusal. The check runs after construction, so callers should also limit memory.
-- A file must be UTF-8 text that is JSON, and must hold exactly one diagram. A save holding
-  several is refused rather than reviewed by its first.
+- Files must be UTF-8 JSON. Review tools require one diagram. `system_context` can read
+  up to 100 diagrams under the same file grant. Block and connection caps apply across
+  the bundle. Each page is limited to 50 items and 64 KiB of compact item data.
+  Continuations require the same file revision. Navigation filters never grant access to
+  another file. Only grant access to files the client may read in full.
 - The shape is bounded (`cli/src/limits.ts`): 64 levels of nesting, 10,000 blocks, 20,000
   connections, 100,000 characters in one string, 10,000 operations in a patch. Text may not hold
   C0 control characters other than tab, line break and carriage return, nor a lone surrogate; a
@@ -59,8 +61,10 @@ The operator grants directories with `--allow`. Nothing else is reachable.
   parent or layer that goes nowhere refuses the whole patch, and the file is never changed.
 - A proposal is evaluated in memory against the packs and block definitions of both the file and
   the proposal, so it cannot hide a question by leaving one out. Nothing is written.
-- The tools return findings, names, pack ids and revisions. They do not return file contents
-  beyond what a review already names.
+- The review tools return findings, names, pack ids and revisions.
+- `system_context` can also return diagram purpose, actors, flow captions, component notes,
+  ownership and other descriptive fields, source links, and properties and evidence from
+  blocks and connections. Treat these fields as untrusted file content.
 
 ## What an agent sees
 
@@ -114,4 +118,4 @@ outside this server.
 - `cli/src/mcp/server.test.ts` - the protocol, labelled output, revisions, stale refusals.
 - `cli/src/mcp/security.test.ts` - the boundary end to end: refused paths without a filesystem
   call, refused sizes, labelled refusals, no writes, no network, no apply tool, and the real
-  stdio process serving all four tools.
+  stdio process serving all five tools.

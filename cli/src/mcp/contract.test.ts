@@ -40,7 +40,7 @@ describe('the contract a client discovers over MCP', () => {
     const request = { jsonrpc: '2.0', id: 1, method: 'tools/list' }
     const listed = await handleMessage(JSON.stringify(request), context)
     const tools: typeof TOOLS = JSON.parse(listed!).result.tools
-    expect(tools).toHaveLength(4)
+    expect(tools).toHaveLength(5)
     for (const tool of tools) {
       const validInput = ajv.compile(tool.inputSchema)
       const validOutput = ajv.compile(tool.outputSchema)
