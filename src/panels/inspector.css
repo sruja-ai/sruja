@@ -494,6 +494,7 @@ select.text-input {
   margin: var(--space-2) 0 0;
   font-size: var(--text-s);
   color: var(--ink-500);
+  overflow-wrap: anywhere;
 }
 
 .policy__import {

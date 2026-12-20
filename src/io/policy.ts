@@ -4,10 +4,9 @@ import type { PackManifest } from '../packs/types.ts'
 import type { Condition } from '../rules/conditions.ts'
 import type { ConditionRule, Severity } from '../rules/types.ts'
 import type { Finding, Target } from '../rules/types.ts'
-import { runRules } from '../rules/engine.ts'
+import { matchingTargets, runRules } from '../rules/engine.ts'
 import { namesOfTargets } from './targetName.ts'
 import type { Model } from '../model/types.ts'
-import type { PackManifest as Packs } from '../packs/types.ts'
 
 /*
  * A policy is a rule pack that is only data (spec 04). Anyone can write and share one; this app
@@ -42,33 +41,40 @@ export function parsePolicy(input: unknown): PolicyCheck {
   if (isText(input.id) && input.id === '') errors.push('id: must not be empty')
 
   const rules: ConditionRule[] = []
-  let allRead = true
   if (!Array.isArray(input.rules)) {
     errors.push('rules: must be a list of checks')
-    allRead = false
   } else if (input.rules.length === 0) {
     errors.push('rules: must hold at least one check')
-    allRead = false
-  } else input.rules.forEach((rule, index) => readRule(rule, `rules[${index}]`, errors, rules, () => (allRead = false)))
+  } else {
+    const ids = new Set<string>()
+    input.rules.forEach((rule, index) => {
+      const where = `rules[${index}]`
+      if (isRecord(rule) && isText(rule.id)) {
+        if (ids.has(rule.id)) errors.push(`${where}.id: "${rule.id}" is already used by another check in this policy`)
+        ids.add(rule.id)
+      }
+      readRule(rule, where, errors, rules)
+    })
+  }
 
-  return errors.length === 0 && allRead
+  return errors.length === 0
     ? { ok: true, policy: { schemaVersion: 1, id: input.id as string, name: input.name as string, version: input.version as string, maintainer: input.maintainer as string, description: input.description as string, rules } }
     : { ok: false, errors }
 }
 
 /** Reads one check. A check that carries code is refused: a policy is only data. */
-function readRule(value: unknown, where: string, errors: string[], rules: ConditionRule[], miss: () => void): void {
+function readRule(value: unknown, where: string, errors: string[], rules: ConditionRule[]): void {
   if (!isRecord(value)) {
     errors.push(`${where}: must be an object`)
-    miss()
     return
   }
-  if (value.evaluate !== undefined) {
+  if ('evaluate' in value) {
     errors.push(`${where}.evaluate: a policy may not hold code`)
-    miss()
     return
   }
+  const before = errors.length
   text(value.id, `${where}.id`, errors)
+  if (isText(value.id) && value.id.trim() === '') errors.push(`${where}.id: must not be empty`)
   if (!SEVERITIES.includes(value.severity as Severity)) errors.push(`${where}.severity: must be one of "high", "warn", "info"`)
   text(value.question, `${where}.question`, errors)
   text(value.why, `${where}.why`, errors)
@@ -79,11 +85,7 @@ function readRule(value: unknown, where: string, errors: string[], rules: Condit
   }
   if (value.when !== undefined) checkCondition(value.when, `${where}.when`, errors)
 
-  if (errors.some((error) => error.startsWith(where))) {
-    miss()
-    return
-  }
-  rules.push(value as unknown as ConditionRule)
+  if (errors.length === before) rules.push(value as unknown as ConditionRule)
 }
 
 /**
@@ -105,32 +107,62 @@ export function asPack(policy: Policy, runId = policy.id): PackManifest {
   }
 }
 
-/** What a policy asks of a drawing: the checks with something to answer, and how many checks it holds. */
-export type Coverage = {
-  /** How many checks the policy holds. */
-  of: number
-  /** The checks that raise a question here, each with its findings. */
-  raised: { ruleId: string; question: string; why: string; suggestion?: string; findings: readonly Finding[] }[]
+type CheckDescription = Pick<ConditionRule, 'question' | 'why' | 'suggestion'> & { ruleId: string }
+
+export type RaisedCheck = CheckDescription & {
+  status: 'raised'
+  missingInformation: boolean
+  findings: readonly Finding[]
 }
 
-/** Checks the drawing against one policy. Nothing of it is kept in the diagram. */
-export function coverageOf(model: Model, packs: readonly Packs[], policy: Policy): Coverage {
-  // The policy runs under a name no active pack answers to, so that its findings are only ever its own.
-  const runId = packs.some((pack) => pack.id === policy.id) ? `${policy.id} (policy)` : policy.id
-  const findings = runRules(model, [...packs, asPack(policy, runId)]).filter((finding) => finding.packId === runId)
+export type CheckResult =
+  | (CheckDescription & { status: 'noTargets'; appliesTo: readonly string[] })
+  | RaisedCheck
+  | (CheckDescription & { status: 'notRaised'; missingInformation: boolean })
+
+export function coverageOf(model: Model, packs: readonly PackManifest[], policy: Policy): { of: number; checks: CheckResult[] } {
+  let runId = policy.id
+  while (packs.some((pack) => pack.id === runId)) runId += ' (policy)'
+  const active = [...packs, asPack(policy, runId)]
   const byRule = new Map<string, Finding[]>()
-  for (const finding of findings) {
-    const held = byRule.get(finding.ruleId) ?? []
-    held.push(finding)
-    byRule.set(finding.ruleId, held)
+  // Review dismissals use rule IDs without a policy ID. The policy sheet has its own set-aside reasons.
+  for (const finding of runRules(model, active, { includeDismissed: true })) {
+    if (finding.packId !== runId) continue
+    const findings = byRule.get(finding.ruleId)
+    if (findings) findings.push(finding)
+    else byRule.set(finding.ruleId, [finding])
   }
-  const raised = policy.rules.flatMap((rule) => {
-    const held = byRule.get(rule.id) ?? []
-    return held.length === 0
-      ? []
-      : [{ ruleId: rule.id, question: rule.question, why: rule.why, ...(rule.suggestion === undefined ? {} : { suggestion: rule.suggestion }), findings: held }]
+
+  const checks = policy.rules.map((rule): CheckResult => {
+    const description: CheckDescription = { ruleId: rule.id, question: rule.question, why: rule.why, suggestion: rule.suggestion }
+    const targets = matchingTargets(model, active, rule.appliesTo)
+    if (targets.length === 0) return { ...description, status: 'noTargets', appliesTo: rule.appliesTo }
+
+    const props = conditionProps(rule.when)
+    const findings = byRule.get(rule.id)
+    if (!findings) return { ...description, status: 'notRaised', missingInformation: hasMissingInformation(props, targets) }
+
+    const targetIds = new Set(findings.map((finding) => finding.targetId))
+    const questionTargets = targets.filter((target) => targetIds.has(target.id))
+    return { ...description, status: 'raised', findings, missingInformation: hasMissingInformation(props, questionTargets) }
   })
-  return { of: policy.rules.length, raised }
+  return { of: policy.rules.length, checks }
+}
+
+/** Properties the condition checks on the target itself. */
+function conditionProps(condition: Condition | undefined): readonly string[] {
+  if (condition === undefined) return []
+  if ('all' in condition) return condition.all.flatMap(conditionProps)
+  if ('any' in condition) return condition.any.flatMap(conditionProps)
+  if ('not' in condition) return conditionProps(condition.not)
+  return condition.prop === undefined ? [] : [condition.prop]
+}
+
+function hasMissingInformation(props: readonly string[], targets: readonly Target[]): boolean {
+  return targets.some((target) => props.some((prop) => {
+    const value = target.props[prop]
+    return !Object.hasOwn(target.props, prop) || value === undefined || value === null || value === ''
+  }))
 }
 
 /** The names of what a check is about, in the words of the drawing. A name said twice is said once. */
