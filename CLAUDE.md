@@ -1,5 +1,7 @@
 # Working rules for this repository
 
+Implementation agents can start with the [one-task guide](docs/agent-start.md) for selection, ownership, verification and PR handoff.
+
 These rules apply to every session that works in this repo. Where older documents in
 `docs/` are written in a narrative voice, that voice is for the product's own words;
 code, comments, commit messages and PRs follow the rules below, not the docs' style.
