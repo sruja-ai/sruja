@@ -26,8 +26,8 @@ export function guidanceRange(eventName, event, run = git) {
       base = event.pull_request.base.sha
       head = event.pull_request.head.sha
       if (!isCommit(base) || !isCommit(head)) return ''
-      // Recompute even on title/body edits. A retarget can change the entire diff.
-      base = run('merge-base', '--all', base, head).trim()
+      // A diverged base can rename a guide into a fixture that receives the edit on merge.
+      if (run('merge-base', '--all', base, head).trim() !== base) return ''
     } else if (eventName === 'push' && event.ref.startsWith('refs/heads/task/')) {
       if (event.created || event.deleted || event.forced) return ''
       base = event.before

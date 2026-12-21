@@ -47,42 +47,88 @@ test('main, tags, team branches, new branches, forced pushes and non-branch even
   }
 })
 
-test('metadata edits and retargets recompute the full PR against the current base', () => {
-  const pr = { base: { sha: before }, head: { sha: after } }
-  for (const action of ['opened', 'reopened', 'synchronize', 'edited']) {
-    const event = { action, pull_request: pr, changes: { body: { from: 'old' } } }
-    const compare = (...args) => {
-      if (args[0] === 'merge-base') {
-        assert.deepEqual(args, ['merge-base', '--all', before, after])
-        return ancestor + '\n'
-      }
-      assert.equal(args[4], ancestor + '..' + after)
-      return docs
-    }
-    assert.equal(guidanceRange('pull_request', event, compare), ancestor + '..' + after)
-    assert.equal(guidanceRange('pull_request', event, cmd =>
-      cmd === 'merge-base' ? ancestor : docs + 'M\0src/main.ts\0'), '')
+test('only the current PR base as a unique merge base permits guidance checks', () => {
+  const event = { pull_request: { base: { sha: before }, head: { sha: after } } }
+  for (const result of ['', ancestor, before + '\n' + ancestor]) {
+    const calls = []
+    assert.equal(guidanceRange('pull_request', event, (...args) => {
+      calls.push(args)
+      return result
+    }), '')
+    assert.deepEqual(calls, [['merge-base', '--all', before, after]])
   }
-  const changed = { action: 'edited', pull_request: { ...pr, base: { sha: ancestor } } }
-  const calls = []
-  assert.equal(guidanceRange('pull_request', changed, (...args) => {
-    calls.push(args)
-    return args[0] === 'merge-base' ? before : 'M\0server/index.ts\0'
-  }), '')
-  assert.deepEqual(calls[0], ['merge-base', '--all', ancestor, after])
-  assert.equal(calls[1][4], before + '..' + after)
-  assert.equal(guidanceRange('pull_request', changed, () => before + '\n' + ancestor), '')
+  assert.equal(guidanceRange('pull_request', event, cmd =>
+    cmd === 'merge-base' ? before : docs + 'M\0src/main.ts\0'), '')
+})
+
+test('retargeting a guidance edit to a base that renamed the guide changes the merged fixture', () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'docs-ci-'))
+  const env = { PATH: process.env.PATH }
+  const git = (...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8' })
+  function snapshot(message) {
+    git('commit', '-qm', message)
+    return git('rev-parse', 'HEAD').trim()
+  }
+
+  try {
+    git('init', '-q')
+    git('config', 'user.name', 'CI test')
+    git('config', 'user.email', 'ci@example.invalid')
+    const guide = 'docs/team-workflow.md'
+    const fixture = 'docs/fixture.md'
+    mkdirSync(join(cwd, 'docs'))
+    writeFileSync(join(cwd, guide), 'original guidance\n')
+    git('add', guide)
+    const base = snapshot('add guide')
+    git('checkout', '-qb', 'proposal')
+    writeFileSync(join(cwd, guide), 'updated guidance\n')
+    git('add', guide)
+    const head = snapshot('edit guide')
+    function scope(action, sha, changes) {
+      const pull_request = { base: { sha }, head: { sha: head } }
+      return guidanceRange('pull_request', { action, pull_request, changes }, git)
+    }
+    for (const action of ['opened', 'reopened', 'synchronize']) {
+      assert.equal(scope(action, base), base + '..' + head)
+    }
+    const metadata = { body: { from: 'old' } }
+    assert.equal(scope('edited', base, metadata), base + '..' + head)
+
+    git('checkout', '-qb', 'target', base)
+    git('mv', guide, fixture)
+    const target = snapshot('use guide as fixture')
+    git('merge', '-q', '--no-edit', head)
+    assert.equal(git('diff', '--name-only', target, 'HEAD').trim(), fixture)
+    assert.equal(git('show', 'HEAD:' + fixture), 'updated guidance\n')
+    assert.equal(scope('opened', target), '')
+    assert.equal(scope('edited', target, metadata), '')
+    assert.equal(scope('edited', target, { base: { sha: { from: base } } }), '')
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
 })
 
 const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')
 const job = name => workflow.split('\n  ' + name + ':\n')[1].split(/\n  [\w-]+:\n/)[0]
+
+test('a later guidance push cannot cancel a product push on the same task branch', () => {
+  const group = workflow.match(/^  group: (.+)$/m)[1]
+  const taskRun = "${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/task/') && github.run_id || github.ref }}"
+  assert.equal(group, '${{ github.workflow }}-${{ github.event_name }}-' + taskRun)
+  const next = { ...push, before: after, after: ancestor }
+  assert.equal(guidanceRange('push', push, () => 'M\0src/main.ts\0'), '')
+  assert.equal(guidanceRange('push', next, () => docs), after + '..' + ancestor)
+  assert.notEqual(group.replace(taskRun, '101'), group.replace(taskRun, '102'))
+})
 
 test('only a successful guidance step can export a range', () => {
   const expression = job('scope').match(/^\s*range:\s*\$\{\{(.*?)}}/m)[1]
   assert.equal(expression.replace(/\s/g, ''), "steps.guidance.outcome=='success'&&steps.guidance.outputs.range||''")
 })
 
-test('guidance runs the main classifier and discards output on failure', () => {
+// The workflow step uses the Ubuntu runner’s Bash shell.
+const shellTest = process.platform === 'win32' ? test.skip : test
+shellTest('guidance runs the main classifier and discards output on failure', () => {
   const guidance = job('scope').split(/- id: guidance\s*\n/)[1].split(/\n\s*- id:/)[0]
   const command = guidance.split(/run: \|\s*\n/)[1]
   const root = mkdtempSync(join(tmpdir(), 'docs-ci-'))

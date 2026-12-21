@@ -1,4 +1,5 @@
 # Task pushes and PRs limited to contributor guidance run document checks. Main always builds.
+# Scheduled and manual runs keep full checks. Only a successful main push can publish or release.
 name: Check
 
 on:
@@ -12,11 +13,9 @@ on:
 permissions:
   contents: read
 
-# A newer run for the same event and ref takes the place of one still going. The event name in the
-# group keeps the daily scheduled check of main apart from a push to it, so neither cancels the
-# other.
+# Task pushes check only their own delta. A later docs push must leave product checks running.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/task/') && github.run_id || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -170,6 +169,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           parallel-finished: true
 
+  # Keep check as the visible gate. Guidance-only runs skip server and chromium.
   server:
     needs: scope
     if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.range == '') }}
