@@ -315,7 +315,13 @@
   border-radius: 50%;
   border: 2px solid var(--accent);
   background: var(--panel);
-  /* Above the room to press round the drill-down mark, so the corner of a selected block
+}
+
+/* Only the handle on the mark's corner is raised above the mark's room to press: the other
+   handles keep their order, so the count keeps its corner to press (its handle otherwise owns
+   a fifth of the count's box). xyflow puts the control's position in the class list. */
+.block__resize-handle.bottom.right.react-flow__resize-control.handle {
+  /* Above the room to press round the drill-down mark, so that corner of a selected block
      resizes however far out the canvas is zoomed. */
   z-index: 10;
 }

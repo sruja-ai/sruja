@@ -141,7 +141,25 @@ try {
       corner.some((className) => String(className).includes('block__resize-handle')),
       `the corner of a selected block is the resize handle, not ${corner[0]}`,
     )
-    said.push(`${LABEL}: the corner of a selected block resizes at every zoom.`)
+    // Only that handle is raised: the count of questions, still selected, answers to itself in
+    // its own middle — its handle was not put above it.
+    const countPress = await page.evaluate(() => {
+      const selected = [...document.querySelectorAll('.react-flow__node.selected')].find((one) => one.textContent?.includes('Orders API'))
+      const count = selected?.querySelector('.block__badge')
+      if (!count) return null
+      const r = count.getBoundingClientRect()
+      const el = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+      if (!el) return null
+      const chain = []
+      for (let one = el; one; one = one.parentElement) chain.push(one.className?.toString?.() ?? one.tagName)
+      return chain
+    })
+    assert(countPress, 'something answers at the middle of the count of a selected block')
+    assert(
+      countPress.some((className) => String(className).includes('block__badge')),
+      `the middle of the count of a selected block is the count, not ${countPress[0]}`,
+    )
+    said.push(`${LABEL}: the corner of a selected block resizes at every zoom, and the count keeps its own middle to press.`)
 
     // The playback of a scenario draws the same blocks: the mark keeps its place there too.
     await page.getByRole('button', { name: /Place an order/ }).click()

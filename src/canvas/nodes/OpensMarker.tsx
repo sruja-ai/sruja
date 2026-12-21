@@ -21,8 +21,7 @@ import type { CSSProperties } from 'react'
  * meant to go. On a block it hangs on the bottom corner, so it takes no room from the words; the
  * canvas lets it grow past its drawn size where the zoom runs out, kept within the block it hangs
  * on — where the block is short, that gives up the legibility floor rather than swallow the words.
- * While
- * the talk is in another diagram, only one on the way back does anything: any other is drawn quiet.
+ * While the talk is in another diagram, only one on the way back does anything: any other is drawn quiet.
  * It also says how many levels lie beneath; and what is there shows in a card, whether the pointer
  * rests on the marker (a mouse or a pen hovers; a touch never does), Space is pressed with the block
  * selected, or a touch — or a pen — holds the marker still (N.2b). The marker is reached by the

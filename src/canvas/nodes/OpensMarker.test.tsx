@@ -189,10 +189,14 @@ describe('the mark as it is drawn', () => {
     // re-wrap its words and change its size.
     expect(tools).toMatch(/\.block--locked > \.opens-marker-wrap[^{]*\{[^}]*right: 40px/)
     expect(tools).not.toMatch(/padding-right: 62px/)
-    // The resize handle of a selected block sits above the mark's room: pressing the corner
-    // resizes instead of opening the diagram, however far out the canvas is zoomed.
+    // The bottom-right resize handle of a selected block sits above the mark's room: pressing that
+    // corner resizes instead of opening the diagram, however far out the canvas is zoomed. Only
+    // that handle is raised — the count keeps its top corner and the other handles stay under.
     expect(sheets['../nodes.css']).toMatch(
-      /\.block__resize-handle\.react-flow__resize-control\.handle[^{]*\{[^}]*z-index: 10/,
+      /\.block__resize-handle\.bottom\.right\.react-flow__resize-control\.handle[^{]*\{[^}]*z-index: 10/,
+    )
+    expect(sheets['../nodes.css']).not.toMatch(
+      /\.block__resize-handle\.(?!bottom\.right\.)[^{]*\{[^}]*z-index/,
     )
     // On a coarse pointer the room round the mark reads its own scale too, so the two never multiply.
     expect(sheets['../present.css']).toMatch(/\.opens-marker::before[^{]*\{[^}]*calc\(44px \/ \(var\(--zoom, 1\) \* var\(--mark-scale, 1\)\)\)/)
