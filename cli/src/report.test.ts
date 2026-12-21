@@ -65,13 +65,11 @@ describe('a rule that asks both ways', () => {
   })
 
   it('gives each its own kind and outcome as data, and counts the invariant alone as blocking', () => {
-    const asked = { advisory: ['advisory', undefined], invariant: ['invariant', 'violated'] } as const
+    // What is said of a block that came out `as`: its kind, and the outcome an invariant alone carries.
+    const saidOf = (as: 'advisory' | 'invariant') => [as, as === 'invariant' ? 'violated' : undefined]
     for (const [rule, ofA, ofB] of [[mixed, 'advisory', 'invariant'], [invariantFirst, 'invariant', 'advisory']] as const) {
       const data = reviewData(reviewed(rule)) as { questions: { kind: string; outcome?: string; targets: string[] }[]; blocking: { ruleId: string; targetId: string; kind: string; outcome: string }[] }
-      expect(data.questions.map((question) => [question.targets[0], ...asked[question.targets[0] === 'a' ? ofA : ofB]])).toEqual([
-        ['a', ...asked[ofA]],
-        ['b', ...asked[ofB]],
-      ])
+      expect(data.questions.map((question) => [question.targets[0], question.kind, question.outcome]), `${ofA} first`).toEqual([['a', ...saidOf(ofA)], ['b', ...saidOf(ofB)]])
       const invariant = ofA === 'invariant' ? 'a' : 'b'
       expect(data.blocking).toEqual([{ ruleId: 'mixed', targetId: invariant, severity: 'warn', kind: 'invariant', outcome: 'violated' }])
     }
