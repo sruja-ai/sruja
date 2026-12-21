@@ -22,6 +22,8 @@ export type MoreAction =
   | 'save-drive'
   | 'export'
   | 'help'
+  | 'share'
+  | 'publish'
   | 'edit-mode'
   | 'toggle-bands'
   | 'toggle-blocks-panel'
@@ -44,6 +46,8 @@ export type MoreItem = {
 
 /** A group of rows. One with a title stands apart from the actions above it. */
 export type MoreSection = {
+  /** The identity React tells the sheet's sections apart by: unique across them, since more than one can go untitled. */
+  key: string
   title?: string
   items: readonly MoreItem[]
   /** The rows are one choice among several, to be marked, and not things done one at a time. */
@@ -71,6 +75,10 @@ export type MoreView = {
   viewOnly?: boolean
   /** The overview is on show: the bar hides the drawing's controls there, and so does this sheet. */
   overviewOpen?: boolean
+  /** The page has a service to share through, whose button the bar carries on a wide window. */
+  sharing?: boolean
+  /** The open diagram's team link is this person's own, so the phone's row offers Publish rather than Share. */
+  publishOffer?: boolean
 }
 
 export const CMD = 'Ctrl/Cmd'
@@ -106,9 +114,17 @@ export function moreItems(view: MoreView): MoreSection[] {
   return [
     // On a phone the bar keeps the overview and the review, and leaves the switch between looking and drawing here,
     // at the top of the sheet, where the row says in words what the eye and the pencil could only hint at. The overview
-    // is not the drawing, so the row stands only while the drawing is on show, as the bar's own switch does.
-    ...(view.phone && !view.overviewOpen ? [{ items: [{ label: view.viewOnly ? 'Edit diagram' : 'View only', action: 'edit-mode' as const }] }] : []),
+    // is not the drawing, so the row stands only while the drawing is on show, as the bar's own switch does. The way
+    // to share stands beside it, for the bar has no room to name Share on a phone, and Publish has no other opener.
+    ...(view.phone && !view.overviewOpen ? [{
+      key: 'phone',
+      items: [
+        ...(view.sharing ? [{ label: view.publishOffer ? 'Publish' : 'Share', action: view.publishOffer ? ('publish' as const) : ('share' as const) }] : []),
+        { label: view.viewOnly ? 'Edit diagram' : 'View only', action: 'edit-mode' as const },
+      ],
+    }] : []),
     {
+      key: 'file',
       title: 'File',
       items: [
         saveItem,
@@ -118,6 +134,7 @@ export function moreItems(view: MoreView): MoreSection[] {
       ],
     },
     {
+      key: 'tools',
       title: 'Tools',
       items: [
         { label: 'Describe a system', action: 'describe', hint: 'A starter drawing from an outline or a Mermaid flowchart' },
@@ -131,6 +148,7 @@ export function moreItems(view: MoreView): MoreSection[] {
       ],
     },
     {
+      key: 'learn',
       title: 'Learn',
       items: [
         { label: 'Challenges', action: 'challenges', hint: 'Fix a small design until every goal is met' },
@@ -138,13 +156,14 @@ export function moreItems(view: MoreView): MoreSection[] {
       ],
     },
     {
+      key: 'view',
       title: 'View',
       // One row that opens its four choices where it stands, so the menu is short.
       fold: true,
       choices: true,
       items: THEMES.map((theme) => ({ label: theme.label, action: `theme:${theme.value}`, hint: theme.hint, chosen: theme.value === view.theme })),
     },
-    { items: showing },
+    { key: 'showing', items: showing },
   ]
 }
 
@@ -200,6 +219,18 @@ export function carryOut(action: MoreAction): void {
   }
   if (action === 'help') {
     ui.setMorePage('shortcuts')
+    return
+  }
+  // The sheet for sharing, or for publishing where the team link is this person's own, takes the whole
+  // page: the More sheet closes so the diagram is in view under it.
+  if (action === 'share') {
+    ui.setSharing(true)
+    ui.setMorePage(null)
+    return
+  }
+  if (action === 'publish') {
+    ui.setPublishing(true)
+    ui.setMorePage(null)
     return
   }
   if (action.startsWith('theme:')) {

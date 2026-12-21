@@ -198,6 +198,42 @@ it('recovers the watched-link count after missing credentials and a refused requ
   await vi.waitFor(() => expect(draw()).toContain('Library — Orders — 1 watched link with news'))
 })
 
+/** A named row of the More sheet: its label is words on the page, not an aria-label. */
+function rowLabel(text: string) {
+  return vi.mocked(jsxDEV).mock.calls.find(([tag, props]) =>
+    tag === 'span' && (props as { className?: string }).className === 'menu__label' && (props as { children?: unknown }).children === text)
+}
+
+it('keys the sections of the open More sheet on a phone so that no two of them share one', () => {
+  phone = true
+  useUi.setState({ morePage: 'main' })
+  draw()
+  const keys = vi.mocked(jsxDEV).mock.calls
+    .filter(([tag]) => tag === 'section')
+    .map((call) => (call[2] ?? (call[1] as { key?: string }).key) as string)
+  expect(keys.length).toBeGreaterThan(0)
+  // Two untitled sections used to share the key "actions", and React then kept a section the sheet no longer offered.
+  expect(new Set(keys).size).toBe(keys.length)
+})
+
+it('offers Share from the More sheet on a phone, and Publish to the owner of the team link', () => {
+  phone = true
+  shareServiceIs('https://example.com')
+  useUi.setState({ morePage: 'main' })
+  draw()
+  expect(rowLabel('Share')).toBeDefined()
+
+  const share = 'abcdefghijklmnop'
+  signedIn(() => owner)
+  setOrigin('orders', { share, version: 1 })
+  setTeamLinkRecord(share, {
+    version: 1, note: '', summary: '', diagramJson: '{}', title: 'Orders',
+    publishedAt: '2026-12-20T00:00:00Z', days: 90, publisherUid: owner.uid,
+  })
+  draw()
+  expect(rowLabel('Publish')).toBeDefined()
+})
+
 it('keeps the latest watched-link count when an older request finishes late', async () => {
   signedIn(() => owner, async () => 'token')
   shareServiceIs('https://example.com')
