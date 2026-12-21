@@ -157,8 +157,9 @@ or the broken latency chain rests on a value nobody confirmed, the finding they 
 a proposed call is `unverified` until a person confirms it, never a proven violation. Either
 way `check` exits 1, and a finding that carries the doubt keeps the plain words of its
 question as its saved key, so comments and notes written before a confirmation still find
-it after. `diff --gate` names an invariant without its outcome, so confirming a value is
-not reported as a new invariant.
+it after. `diff --gate` decides whether an invariant is new by its rule, its subject and its
+property, leaving out how it came out, so confirming a value is not reported as a new
+invariant. The name it reports still says how the invariant came out, as it always has.
 
 A legacy diagram with no evidence is read exactly as before.
 

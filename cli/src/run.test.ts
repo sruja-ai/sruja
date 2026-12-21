@@ -255,7 +255,7 @@ describe('sruja on the command line', () => {
     // A guess on a connection whose id carries a colon, and a guess on the property that text names:
     // different findings on different subjects, so the second is a new invariant to the gate.
     expect(await runCli(['diff', '--gate', join(dir, 'colon-target.json'), join(dir, 'colon-property.json')], io)).toBe(1)
-    expect(out.join('\n')).toContain('new invariant: core-unconfirmed-evidence@e:timeoutMs')
+    expect(out.join('\n')).toContain('new invariant: core-unconfirmed-evidence@e:unverified:timeoutMs')
   })
 
   it('does not let missing author details turn an unverified result into a pass', async () => {
@@ -344,7 +344,8 @@ describe('sruja on the command line', () => {
   it('gates a change that adds an invariant, and only then', async () => {
     const worse = recorder()
     expect(await runCli(['diff', '--gate', join(dir, 'advisory.json'), join(dir, 'blocking.json')], worse.io)).toBe(1)
-    expect(worse.out.join('\n')).toContain('new invariant: core-timeout-budget@e2')
+    // Named as every release since v0.2.0 has named it, with how it came out: a CI that reads the text keeps reading it.
+    expect(worse.out.join('\n')).toContain('new invariant: core-timeout-budget@e2:violated')
 
     // The same change without the gate is only read.
     expect(await runCli(['diff', join(dir, 'advisory.json'), join(dir, 'blocking.json')], recorder().io)).toBe(0)
@@ -362,7 +363,7 @@ describe('sruja on the command line', () => {
     const two = join(dir, 'two-guesses.json')
     const worse = recorder()
     expect(await runCli(['diff', '--gate', '--json', one, two], worse.io)).toBe(1)
-    expect((JSON.parse(worse.out.join('\n')) as { addedInvariants: string[] }).addedInvariants).toEqual(['core-unconfirmed-evidence@e1:retries'])
+    expect((JSON.parse(worse.out.join('\n')) as { addedInvariants: string[] }).addedInvariants).toEqual(['core-unconfirmed-evidence@e1:unverified:retries'])
 
     const better = recorder()
     expect(await runCli(['diff', '--gate', '--json', two, one], better.io)).toBe(0)

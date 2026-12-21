@@ -122,9 +122,14 @@ async function questions(args: readonly string[], io: Io): Promise<number> {
  */
 const identityOf = (finding: Finding): string => JSON.stringify([finding.ruleId, finding.targetId, finding.propertyKey ?? null])
 
-/** The same invariant as the text of a diff names it. */
+/**
+ * The same invariant as the gate names it, in the text of a diff and in `addedInvariants`: the rule, what
+ * it is about, how it came out, and which property it is about when it is about one — as every release
+ * since v0.2.0 has named it. The name is for reading, and for a CI that matches it; which invariants are
+ * new is decided by `identityOf`, which leaves the outcome out.
+ */
 const saidInvariant = (finding: Finding): string =>
-  `${finding.ruleId}@${finding.targetId}${finding.propertyKey === undefined ? '' : `:${finding.propertyKey}`}`
+  `${finding.ruleId}@${finding.targetId}:${finding.outcome ?? 'violated'}${finding.propertyKey === undefined ? '' : `:${finding.propertyKey}`}`
 
 async function diff(args: readonly string[], io: Io): Promise<number> {
   const { json, gate, files } = parseArgs(args, 'diff', { gate: true })
