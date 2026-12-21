@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.4.0](https://github.com/sruja-ai/sruja/compare/sruja-v0.3.3...sruja-v0.4.0) (2026-12-21)
+
+
+### Features
+
+* **rules:** declare the kind of every core rule explicitly ([#419](https://github.com/sruja-ai/sruja/issues/419)) ([61c67bc](https://github.com/sruja-ai/sruja/commit/61c67bc9b410e524f730abb553fe2b45f64ac889))
+* **standalone:** package the editor as a versioned offline bundle ([#424](https://github.com/sruja-ai/sruja/issues/424)) ([2dfba1c](https://github.com/sruja-ai/sruja/commit/2dfba1cae655496508da8bc0e600187b7affe4b8))
+* **tooling:** explain reservations and flag potential stale claims ([#439](https://github.com/sruja-ai/sruja/issues/439)) ([ce3c720](https://github.com/sruja-ai/sruja/commit/ce3c7207e7d216305a6ef53ad8f86f4531410bf0))
+* **tooling:** shortlist ready tasks and read one issue at a time ([#414](https://github.com/sruja-ai/sruja/issues/414)) ([afb94ea](https://github.com/sruja-ai/sruja/commit/afb94ea6d27c80c1afac98207792657100c07af3))
+
+
+### Bug Fixes
+
+* **ci:** make the coverage gate fail without shell errexit ([#426](https://github.com/sruja-ai/sruja/issues/426)) ([aa6c697](https://github.com/sruja-ai/sruja/commit/aa6c697cc6df648095057a8bb7bd8fb63e7f7f98))
+* **legend:** anchor the key to its trigger, keep the view still, and put it away with Escape or a reload ([#413](https://github.com/sruja-ai/sruja/issues/413)) ([16722d1](https://github.com/sruja-ai/sruja/commit/16722d12eda7dd136b7ef9611efd215b908e7c98))
+* **present:** keep the marks on one row and follow a step on a phone ([#425](https://github.com/sruja-ai/sruja/issues/425)) ([8502212](https://github.com/sruja-ai/sruja/commit/850221283344d5c06fa6116455ef43fff605ac01))
+* **sharing:** provision Firebase session access for the runtime ([#434](https://github.com/sruja-ai/sruja/issues/434)) ([#435](https://github.com/sruja-ai/sruja/issues/435)) ([180e8bf](https://github.com/sruja-ai/sruja/commit/180e8bf94935c68f3c3d5796f1fe1cb57d899a38))
+* **smoke:** seed the 300-block perf run with a current saved system ([499760c](https://github.com/sruja-ai/sruja/commit/499760cb63bd911b90e5067db802c11618ba990d))
+
 ## [0.3.3](https://github.com/sruja-ai/sruja/compare/sruja-v0.3.2...sruja-v0.3.3) (2026-12-21)
 
 
