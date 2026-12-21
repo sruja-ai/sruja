@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import type { EvidenceRecord } from '../../../model/types.ts'
 import { askedBy, edge, model, node } from '../../../testing/fixtures.ts'
+import { mergeFindings, questionKey } from '../../../rules/engine.ts'
 import { latencyBudgetChain } from './latencyBudgetChain.ts'
 
 const rule = 'core-latency-budget-chain'
@@ -53,6 +55,40 @@ describe(rule, () => {
 
     expect(findings.map((f) => [f.targetId, f.outcome])).toEqual([['a->b', 'violated']])
     expect(findings[0]?.why).not.toContain('rests on')
+  })
+
+  it('returns unverified when the target on the line it asks about is the guess', () => {
+    const findings = askedBy(rule, model(
+      [node('a', 'service'), node('b', 'service'), node('c', 'service')],
+      [{ ...edge('a', 'b', target(300)), evidence: { latencyTargetMs: { origin: 'generated' } } }, edge('b', 'c', target(500))],
+    ))
+
+    expect(findings.map((f) => [f.targetId, f.outcome])).toEqual([['a->b', 'unverified']])
+    expect(findings[0]?.why).toContain('This rests on the promise on a to b, which nobody has confirmed.')
+  })
+
+  it('reads a guess about the connection as a whole, as an agent proposal is marked', () => {
+    const findings = askedBy(rule, model(
+      [node('a', 'service'), node('b', 'service'), node('c', 'service')],
+      [edge('a', 'b', target(300)), { ...edge('b', 'c', target(500)), evidence: { '': { origin: 'generated', tool: 'agent proposal' } } }],
+    ))
+
+    expect(findings.map((f) => [f.targetId, f.outcome])).toEqual([['a->b', 'unverified']])
+    expect(findings[0]?.why).toContain('This rests on the promise on b to c, which nobody has confirmed.')
+  })
+
+  it('keeps the saved question key across confirmation', () => {
+    const keyOf = (evidence: EvidenceRecord) => {
+      const [finding] = askedBy(rule, model(
+        [node('a', 'service'), node('b', 'service'), node('c', 'service')],
+        [edge('a', 'b', target(300)), { ...edge('b', 'c', target(500)), evidence }],
+      ))
+      return questionKey(mergeFindings([finding!])[0]!)
+    }
+
+    expect(keyOf({ latencyTargetMs: { origin: 'generated', tool: 'agent proposal' } })).toBe(
+      keyOf({ latencyTargetMs: { origin: 'generated', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } }),
+    )
   })
 })
 

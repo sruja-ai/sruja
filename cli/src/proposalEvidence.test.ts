@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { edge, model, node } from '../../src/testing/fixtures.ts'
+import { nodeRegistry } from './packs.ts'
 import { markProposalEvidence } from './proposalEvidence.ts'
+import { revisionOf } from './readInput.ts'
+import { reviewDiagram } from './review.ts'
 
 /*
  * An agent's proposal is a guess until a person confirms it. At the boundary where it enters the
@@ -91,5 +94,37 @@ describe('a proposal that does not hold together', () => {
 
     expect('nodes' in one).toBe(false)
     expect('edges' in one).toBe(false)
+  })
+})
+
+describe('a marked proposal at the gate', () => {
+  it('blocks a call an agent proposed as unverified, not as proven', async () => {
+    const marked = markProposalEvidence(
+      model([{ ...node('api', 'service', { instances: 2 }), name: 'API' }]),
+      {
+        version: 1,
+        nodes: [
+          { id: 'api', type: 'service', name: 'API', props: { instances: 2 } },
+          { id: 'worker', type: 'service', name: 'Worker', props: { instances: 2 } },
+          { id: 'db', type: 'database', name: 'DB', props: { replicas: 2, backups: true } },
+        ],
+        edges: [
+          { id: 'ab', from: 'api', to: 'worker', props: { call: 'sync', timeoutMs: 100 } },
+          { id: 'bc', from: 'worker', to: 'db', props: { call: 'sync', timeoutMs: 60000, retries: 3 } },
+        ],
+      },
+    )
+    const bytes = new TextEncoder().encode(JSON.stringify(marked))
+    const review = await reviewDiagram(marked, nodeRegistry(), { path: 'proposal.json', bytes, revision: revisionOf(bytes) })
+
+    // The file's own API block stays clean; everything the agent added is a guess, and the overrun
+    // the guesses compute is unverified, never a proven violation.
+    expect(review.blocking.map((finding) => `${finding.ruleId}@${finding.targetId}:${finding.outcome}`).sort()).toEqual([
+      'core-timeout-budget@bc:unverified',
+      'core-unconfirmed-evidence@ab:unverified',
+      'core-unconfirmed-evidence@bc:unverified',
+      'core-unconfirmed-evidence@db:unverified',
+      'core-unconfirmed-evidence@worker:unverified',
+    ])
   })
 })

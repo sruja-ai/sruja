@@ -1,6 +1,6 @@
 import { callOf } from '../../../model/connections.ts'
 import type { ModelEdge } from '../../../model/types.ts'
-import type { Rule, Target } from '../../../rules/types.ts'
+import { originalReason, type Rule, type Target } from '../../../rules/types.ts'
 import { restingOn, unconfirmedInputsOf } from './unconfirmedInputs.ts'
 
 /** A whole number of milliseconds, said with its thousands: 1,250. */
@@ -42,7 +42,7 @@ export const latencyBudgetChain: Rule = {
     }
 
     const asked = new Set<string>()
-    const broken: { target: Target; why: string; outcome?: 'unverified' }[] = []
+    const broken: { target: Target; why: string; outcome?: 'unverified'; original?: string }[] = []
     for (const edge of edges) {
       if (asked.has(edge.id) || callOf(edge) !== 'sync') continue
       const target = targetOf(edge)
@@ -50,18 +50,23 @@ export const latencyBudgetChain: Rule = {
       const behind = longestBehind(edge.to, new Set([edge.from, edge.to]))
       if (behind.sum <= target) continue
       asked.add(edge.id)
+      const plain = `${nameOf(edge.from)} is meant to answer in ${said(target)} ms, and the calls behind it, one after the other, promise ${behind.path.map((hop) => said(targetOf(hop)!)).join(', then ')}: ${said(behind.sum)} ms.`
       // The broken budget is proven only when the target here and every promise behind it was chosen: one
       // unconfirmed guess among them leaves the result unverified, naming the connection to confirm.
       const guesses = [edge, ...behind.path]
         .filter((hop) => unconfirmedInputsOf(hop, ['latencyTargetMs']).length > 0)
         .map((hop) => `${nameOf(hop.from)} to ${nameOf(hop.to)}`)
       const rests = guesses.length > 0 ? ` ${restingOn(guesses.map((path) => `the promise on ${path}`))}` : ''
+      // The reason carries the doubt, but the saved question key stays on the plain words, so a comment
+      // or note written before the promise is confirmed still finds the question after.
       broken.push({
         target: edge,
-        why: `${nameOf(edge.from)} is meant to answer in ${said(target)} ms, and the calls behind it, one after the other, promise ${behind.path.map((hop) => said(targetOf(hop)!)).join(', then ')}: ${said(behind.sum)} ms.${rests}`,
-        ...(guesses.length > 0 ? { outcome: 'unverified' as const } : {}),
+        why: `${plain}${rests}`,
+        ...(guesses.length > 0 ? { outcome: 'unverified' as const, original: plain } : {}),
       })
     }
-    return broken.flatMap(({ target, why, outcome }) => raise([target], { why, ...(outcome === undefined ? {} : { outcome }) }))
+    return broken.flatMap(({ target, why, outcome, original }) =>
+      raise([target], { why, ...(outcome === undefined ? {} : { outcome }) }).map((finding) => (original === undefined ? finding : { ...finding, [originalReason]: original })),
+    )
   },
 }

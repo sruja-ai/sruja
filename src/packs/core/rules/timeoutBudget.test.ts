@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import type { EvidenceRecord } from '../../../model/types.ts'
 import { askedBy, edge, model, node, openedTrap } from '../../../testing/fixtures.ts'
+import { mergeFindings, questionKey } from '../../../rules/engine.ts'
 
 const rule = 'core-timeout-budget'
 const targets = (m: ReturnType<typeof model>) => askedBy(rule, m).map((f) => f.targetId)
@@ -151,6 +153,73 @@ describe(rule, () => {
 
     expect(findings.map((f) => [f.targetId, f.outcome])).toEqual([['b->c', 'violated']])
     expect(findings[0]?.why).not.toContain('rests on')
+  })
+
+  it('returns unverified when any caller it names waits on a guess, not only the most patient one', () => {
+    const findings = askedBy(rule, model(
+      [node('hasty', 'service'), node('steady', 'service'), node('b', 'service'), node('c', 'service')],
+      [
+        { ...edge('hasty', 'b', { timeoutMs: 100 }), evidence: { timeoutMs: { origin: 'generated' } } },
+        edge('steady', 'b', { timeoutMs: 5000 }),
+        edge('b', 'c', { timeoutMs: 60000, retries: 3 }),
+      ],
+    ))
+
+    // The call outlasts the patient caller, so it is asked plainly; the guess beside it keeps it unverified.
+    expect(findings.map((f) => [f.targetId, f.outcome])).toEqual([['b->c', 'unverified']])
+    expect(findings[0]?.why).toContain('This rests on the time that hasty waits for b, which nobody has confirmed.')
+  })
+
+  it('decides the same whichever of two equal waits sorts last', () => {
+    // The same drawing with the guess on the other one of two equal callers: the outcome must not
+    // depend on which connection happens to be read as the most patient.
+    const diagram = (guessed: 'a' | 'b') =>
+      model([node('a', 'service'), node('b', 'service'), node('m', 'service'), node('c', 'service')], [
+        guessed === 'a'
+          ? { ...edge('a', 'm', { timeoutMs: 1000 }), evidence: { timeoutMs: { origin: 'generated' } } }
+          : edge('a', 'm', { timeoutMs: 1000 }),
+        guessed === 'b'
+          ? { ...edge('b', 'm', { timeoutMs: 1000 }), evidence: { timeoutMs: { origin: 'generated' } } }
+          : edge('b', 'm', { timeoutMs: 1000 }),
+        edge('m', 'c', { timeoutMs: 60000, retries: 3 }),
+      ])
+
+    expect(askedBy(rule, diagram('a')).map((f) => f.outcome)).toEqual(['unverified'])
+    expect(askedBy(rule, diagram('b')).map((f) => f.outcome)).toEqual(['unverified'])
+  })
+
+  it('names every input it rests on when two of them are guesses', () => {
+    const findings = askedBy(rule, model(
+      [node('a', 'service'), node('b', 'service'), node('c', 'service')],
+      [edge('a', 'b', { timeoutMs: 100 }), { ...edge('b', 'c', { timeoutMs: 60000, retries: 3 }), evidence: { timeoutMs: { origin: 'inferred' }, retries: { origin: 'generated' } } }],
+    ))
+
+    expect(findings[0]?.outcome).toBe('unverified')
+    expect(findings[0]?.why).toContain('This rests on the time this connection waits, the retries on this connection, which nobody has confirmed.')
+  })
+
+  it('reads a guess about the connection as a whole, as an agent proposal is marked', () => {
+    const findings = askedBy(rule, model(
+      [node('a', 'service'), node('b', 'service'), node('c', 'service')],
+      [edge('a', 'b', { timeoutMs: 100 }), { ...edge('b', 'c', { timeoutMs: 60000, retries: 3 }), evidence: { '': { origin: 'generated', tool: 'agent proposal' } } }],
+    ))
+
+    expect(findings[0]?.outcome).toBe('unverified')
+    expect(findings[0]?.why).toContain('This rests on the time this connection waits, the retries on this connection, which nobody has confirmed.')
+  })
+
+  it('keeps the saved question key across confirmation', () => {
+    const keyOf = (evidence: EvidenceRecord) => {
+      const [finding] = askedBy(rule, model(
+        [node('a', 'service'), node('b', 'service'), node('c', 'service')],
+        [edge('a', 'b', { timeoutMs: 100 }), { ...edge('b', 'c', { timeoutMs: 60000, retries: 3 }), evidence }],
+      ))
+      return questionKey(mergeFindings([finding!])[0]!)
+    }
+
+    expect(keyOf({ retries: { origin: 'inferred', tool: 'outline import' } })).toBe(
+      keyOf({ retries: { origin: 'inferred', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } }),
+    )
   })
 
   it('asks nothing of a block that nothing calls within a chosen time', () => {

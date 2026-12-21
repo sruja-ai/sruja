@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { core } from '../../../packs/core/manifest.ts'
 import { unansweredFindings } from '../../../rules/answered.ts'
 import { mergeFindings, questionKey, runRules } from '../../../rules/engine.ts'
+import { originalReason } from '../../../rules/types.ts'
+import type { EvidenceRecord } from '../../../model/types.ts'
 import { askedBy, edge, model, node, openedTrap } from '../../../testing/fixtures.ts'
 
 const rule = 'core-retry-amplification'
@@ -80,6 +82,49 @@ describe(rule, () => {
 
     expect(findings.map((f) => [f.targetId, f.outcome])).toEqual([['b->c', 'violated']])
     expect(findings[0]?.why).not.toContain('rests on')
+  })
+
+  it('reads a guess about the connection as a whole, as an agent proposal is marked', () => {
+    const findings = askedBy(rule, model(
+      [node('a', 'service'), node('b', 'service'), node('c', 'service')],
+      [edge('a', 'b', retried(3)), { ...edge('b', 'c', retried(3)), evidence: { '': { origin: 'generated', tool: 'agent proposal' } } }],
+    ))
+
+    expect(findings.map((f) => [f.targetId, f.outcome])).toEqual([['b->c', 'unverified']])
+    expect(findings[0]?.why).toContain('This rests on the retries on b to c, which nobody has confirmed.')
+  })
+
+  it('returns unverified on a long path too, and keeps its plain words as the key there', () => {
+    const findings = askedBy(rule, model(
+      [node('a', 'service'), node('b', 'service'), node('c', 'service'), node('d', 'service'), node('e', 'service')],
+      [edge('a', 'b', retried(3)), edge('b', 'c', retried(3)), edge('c', 'd', retried(3)), { ...edge('d', 'e', retried(3)), evidence: { retries: { origin: 'generated' } } }],
+    ))
+
+    // Four retried connections: the lines before the last are asked in the short form and stay
+    // violated, the last is past the short form and is unverified by the guess on it.
+    expect(findings.map((f) => [f.targetId, f.outcome])).toEqual([
+      ['b->c', 'violated'],
+      ['c->d', 'violated'],
+      ['d->e', 'unverified'],
+    ])
+    const last = findings.find((f) => f.targetId === 'd->e')
+    expect(last?.outcome).toBe('unverified')
+    expect(last?.why).toContain('This rests on the retries on d to e, which nobody has confirmed.')
+    expect(last?.[originalReason]).toBeDefined()
+  })
+
+  it('keeps the saved question key across confirmation', () => {
+    const keyOf = (evidence: EvidenceRecord) => {
+      const [finding] = askedBy(rule, model(
+        [node('a', 'service'), node('b', 'service'), node('c', 'service')],
+        [edge('a', 'b', retried(3)), { ...edge('b', 'c', retried(3)), evidence }],
+      ))
+      return questionKey(mergeFindings([finding!])[0]!)
+    }
+
+    expect(keyOf({ retries: { origin: 'generated', tool: 'agent proposal' } })).toBe(
+      keyOf({ retries: { origin: 'generated', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } }),
+    )
   })
 
   // The plan asks for this: a circuit breaker and a line safe to repeat each stop a different question, not this one.

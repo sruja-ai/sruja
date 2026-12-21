@@ -1,9 +1,11 @@
 import { callOf } from '../../../model/connections.ts'
 import type { ModelEdge } from '../../../model/types.ts'
-import { unconfirmedInputsOf, restingOn } from './unconfirmedInputs.ts'
-import type { Rule, RuleContext } from '../../../rules/types.ts'
+import { originalReason, type Rule, type RuleContext } from '../../../rules/types.ts'
+import { restingOn, unconfirmedInputsOf } from './unconfirmedInputs.ts'
 
 type Asked = NonNullable<Parameters<RuleContext['raise']>[1]>
+/** A call that outlasts a caller, what to raise for it, and the plain words its saved key keeps when the result is unverified. */
+type Outlast = [edge: ModelEdge, asked: Asked, original?: string]
 
 const GIVES_UP = 'gives up first, and every attempt after that is work nobody is waiting for.'
 
@@ -33,7 +35,7 @@ export const timeoutBudget: Rule = {
       return typeof ms === 'number' && ms > 0 ? ms : null
     }
 
-    const outlasts: [edge: ModelEdge, asked: Asked][] = []
+    const outlasts: Outlast[] = []
     for (const block of nodes) {
       if (!isA(block, 'service') && !isA(block, 'job')) continue
       // What each caller waits for this block, least patient first, with the connection the wait was read from.
@@ -61,15 +63,18 @@ export const timeoutBudget: Rule = {
             callers.length === 1
               ? `${nameOf(hasty.from)} waits only ${inTime(hasty.ms)} for ${nameOf(block.id)}`
               : `no caller of ${nameOf(block.id)} waits more than ${inTime(patient.ms)} for it`
-          // The overrun is proven only when every number it compares was chosen: a wait or a retry
-          // count that was inferred or generated leaves the result unverified, naming what to confirm.
+          const plain = `${takes}, and ${who}. The caller ${GIVES_UP}`
+          // The overrun is proven only when every number the finding speaks with was chosen: a wait or
+          // a retry count that was inferred or generated — on this call, or on any caller it names —
+          // leaves the result unverified, naming what to confirm.
           const guesses = [
             ...unconfirmedInputsOf(edge, ['timeoutMs', 'retries']).map((key) => (key === 'retries' ? 'the retries on this connection' : 'the time this connection waits')),
-            ...unconfirmedInputsOf(patient.waitsOn, ['timeoutMs']).map(() => `the time that ${nameOf(patient.from)} waits for ${nameOf(block.id)}`),
+            ...callers.flatMap((caller) => unconfirmedInputsOf(caller.waitsOn, ['timeoutMs']).map(() => `the time that ${nameOf(caller.from)} waits for ${nameOf(block.id)}`)),
           ]
-          const asked: Asked = { severity: 'warn', why: `${takes}, and ${who}. The caller ${GIVES_UP}${guesses.length > 0 ? ` ${restingOn(guesses)}` : ''}` }
-          if (guesses.length > 0) asked.outcome = 'unverified'
-          outlasts.push([edge, asked])
+          if (guesses.length === 0) outlasts.push([edge, { severity: 'warn', why: plain }])
+          // The reason carries the doubt, but the saved question key stays on the plain words, so a
+          // comment or note written before the number is confirmed still finds the question after.
+          else outlasts.push([edge, { severity: 'warn', why: `${plain} ${restingOn(guesses)}`, outcome: 'unverified' }, plain])
         } else {
           const impatient = nameOf(hasty.from)
           outlasts.push([
@@ -85,7 +90,10 @@ export const timeoutBudget: Rule = {
       }
     }
 
-    return outlasts.flatMap(([edge, asked]) => raise([edge], asked))
+    return outlasts.flatMap(([edge, asked, original]) => {
+      const findings = raise([edge], asked)
+      return original === undefined ? findings : findings.map((finding) => ({ ...finding, [originalReason]: original }))
+    })
   },
 }
 

@@ -82,7 +82,12 @@ export const retryAmplification: Rule = {
       const guesses = [...before.guesses, ...unconfirmedInputsOf(edge, ['retries']).map(() => `${nameOf(edge.from)} to ${nameOf(edge.to)}`)]
       const rests = guesses.length > 0 ? ` ${restingOn(guesses.map((path) => `the retries on ${path}`))}` : ''
       const asked = guesses.length > 0 ? { outcome: 'unverified' as const } : {}
-      if (count <= DETAIL_LIMIT && total <= Number.MAX_SAFE_INTEGER) return raise([edge], { why: `${original}${rests}`, ...asked })
+      if (count <= DETAIL_LIMIT && total <= Number.MAX_SAFE_INTEGER) {
+        const findings = raise([edge], { why: `${original}${rests}`, ...asked })
+        // The saved question key stays on the plain words, so a comment or note written before the
+        // count is confirmed still finds the question after.
+        return rests === '' ? findings : findings.map(finding => ({ ...finding, [originalReason]: original }))
+      }
 
       // Keep distinct paths separate even if their summaries happen to read the same.
       const amount = total > Number.MAX_SAFE_INTEGER ? 'over 9 quadrillion' : String(total)
