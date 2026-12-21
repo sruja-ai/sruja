@@ -1,5 +1,7 @@
 # Sruja editor, standalone bundle {{VERSION}}
 
+Built from commit {{COMMIT}}.
+
 This archive holds the Sruja editor as plain static files. It draws systems, runs the
 design-review questions, and saves each person's work in their own browser. It has no share
 service, no sign-in and no other server of its own: the only address it asks for is the one
@@ -29,6 +31,15 @@ server {
     root /var/www/sruja-{{VERSION}};
     index index.html;
 
+    # The certificate and key your own trust gave out.
+    ssl_certificate     /etc/ssl/certs/sruja.crt;
+    ssl_certificate_key /etc/ssl/private/sruja.key;
+
+    # The app's root is a file, not a folder to test.
+    location = / {
+        try_files /index.html =404;
+    }
+
     # Unknown paths go back to the app's own path. A rewrite to index.html would not do:
     # the files find each other by a path relative to the page, so a rewrite under another
     # path serves 404 assets.
@@ -48,7 +59,7 @@ sruja.internal.example {
     root * /var/www/sruja-{{VERSION}}
     # Unknown paths go back to the app's own path, for the same reason as above.
     @notfound {
-        not path /assets/* /index.html /STANDALONE.md
+        not path / /assets/* /index.html /STANDALONE.md
         not file
     }
     redir @notfound /
@@ -64,7 +75,9 @@ for a quick look on the host itself.
 Unpack the new version beside the old one (`/var/www/sruja-<new>`), check its checksum, and
 point the server's root at the new folder — a symlink switch keeps the rollback to the old
 folder instant. Work each person keeps is stored in their browser against the site's origin,
-so it is still there after an upgrade that keeps the same host and scheme.
+so it is still there after an upgrade that keeps the same host and scheme. Before rolling
+back, download the diagram: an older build that cannot read a newer save sets it aside and
+starts fresh.
 
 ## Where the work is kept, and where it can be lost
 
@@ -72,7 +85,7 @@ Everything a person keeps — the systems, diagrams and review progress — live
 browser's storage for this site's origin, and nowhere else. It is lost when the browser
 storage is cleared, and it does not follow a change of origin: another host, another port,
 or HTTP instead of HTTPS starts empty. Before moving to a new origin or clearing a browser,
-use the editor's own export (More → Export) to save a file, and open it again with
+download the diagram (More → Download, or Ctrl/Cmd+S) to save a file, and open it again with
 Library → Open a file… on the new origin.
 
 ## What this build does not have

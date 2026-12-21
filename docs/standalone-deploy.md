@@ -14,8 +14,8 @@ this repository.
 
 ## Make the bundle
 
-From a checkout of the repository, on any machine with Node 24 and the
-dependencies installed:
+From a checkout of the repository, on a machine with Node 24 and the
+dependencies installed. The packaging is tried on macOS; Windows is untested:
 
 ```sh
 node scripts/package-standalone.mjs
@@ -26,18 +26,21 @@ Two files land in `release-standalone/`:
 | File | What it is |
 | --- | --- |
 | `sruja-standalone-<version>.tar.gz` | The editor's static files plus the short `STANDALONE.md` |
-| `SHA256SUMS.txt` | The archive's SHA-256 digest, in `sha256sum -c` shape |
+| `SHA256SUMS.txt` | A SHA-256 digest per archive, in `sha256sum -c` shape |
 
 `<version>` is the checkout's package version. Packaging refuses to replace an
 existing archive of the same version unless `--force` is passed, so a rebuilt
-archive is never mistaken for the one that was already checked.
+archive is never mistaken for the one that was already checked. Package from a
+release tag (`sruja-v<version>`) when you can: `main` keeps the same version
+between releases, so two checkouts of different commits package to the same
+archive name, and only the notice inside records the commit.
 
-The build inside is the ordinary Vite build with every cloud setting taken out:
-the packager clears the share-service and Firebase variables from the
-environment and builds against an empty settings directory, so neither a
-developer's `.env.local` nor an exported variable can turn a cloud path on in
-the bundle. What follows is a bundle that asks for nothing beyond the host that
-serves it.
+The build inside is the ordinary Vite build with every Vite setting taken out:
+the packager clears all `VITE_*` variables (the share service, Firebase, Google
+Drive and the smoke-test hooks) and builds against an empty settings directory,
+so neither a developer's `.env.local` nor an exported variable can turn a cloud
+path on in the bundle. What follows is a bundle that asks for nothing beyond the
+host that serves it.
 
 `release-standalone/` is gitignored: the artifacts are made for copying out,
 not for committing.
@@ -69,6 +72,15 @@ server {
     root /var/www/sruja-<version>;
     index index.html;
 
+    # The certificate and key your own trust gave out.
+    ssl_certificate     /etc/ssl/certs/sruja.crt;
+    ssl_certificate_key /etc/ssl/private/sruja.key;
+
+    # The app's root is a file, not a folder to test.
+    location = / {
+        try_files /index.html =404;
+    }
+
     # Unknown paths go back to the app's own path. A rewrite to index.html
     # would not do: the files find each other by a path relative to the page,
     # so a rewrite under another path serves 404 assets.
@@ -88,7 +100,7 @@ sruja.internal.example {
     root * /var/www/sruja-<version>
     # Unknown paths go back to the app's own path, for the same reason as above.
     @notfound {
-        not path /assets/* /index.html /STANDALONE.md
+        not path / /assets/* /index.html /STANDALONE.md
         not file
     }
     redir @notfound /
@@ -112,6 +124,10 @@ ln -sfn /var/www/sruja-<new> /var/www/sruja && rm /var/www/sruja-<old>
 Work each person keeps is stored in their browser against the site's origin, so
 it is still there after an upgrade that keeps the same host and scheme. Nothing
 in the bundle is per-version state.
+
+Before rolling back to an older build, download the diagram: a save that the
+older build cannot read is set aside (a copy is kept) and the app starts fresh
+instead of opening it.
 
 ## Where the work is kept, and where it can be lost
 
@@ -155,7 +171,7 @@ node scripts/smoke-standalone.mjs
 ```
 
 It creates a block, names it, reloads and finds the work back, follows the deep
-link the app offers, downloads the diagram file and opens it again, opens an
-unknown path and lands back at the app, follows a share link and reads the
-refusal — and passes only when no request left the serving origin and no page
-went wrong.
+link the app offers, downloads the diagram file and opens it again into an empty
+diagram, opens an unknown path and lands back at the app, follows a share link
+and reads the refusal — and passes only when no request left the serving origin,
+no cloud row was offered and no page went wrong.
