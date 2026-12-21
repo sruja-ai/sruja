@@ -17,9 +17,9 @@ const GIVES_UP = 'gives up first, and every attempt after that is work nobody is
  * A block often has several callers that wait different lengths. A call that outlasts every one of them is asked plainly.
  * One that outlasts only the least patient is asked gently and names both, since nothing in a drawing says whose requests
  * reach it. The plain one is `unverified` rather than proven when the comparison rests on a number, or on
- * whether a line waits, that was inferred or generated and nobody confirmed, or on what the block in the
- * middle is when a proposal made it and nobody confirmed the block: the reason names it, so the review
- * knows what to check.
+ * whether a line waits, that was inferred or generated and nobody confirmed; on what the block in the middle
+ * is when a proposal made it and nobody confirmed the block; or on a caller being left out of the comparison
+ * on such a guess, when the proof needs it left out. The reason names it, so the review knows what to check.
  */
 export const timeoutBudget: Rule = {
   id: 'core-timeout-budget',
@@ -47,8 +47,9 @@ export const timeoutBudget: Rule = {
       const kind = service ? 'service' : 'job'
       const blockDoubted = elementUnconfirmed(block) ? [`${nameOf(block.id)} being a ${kind}`] : []
       // What each caller waits for this block, least patient first, with the connection the wait was read from.
-      const callers = edges
-        .filter((edge) => edge.to === block.id && waits(edge))
+      const incoming = edges.filter((edge) => edge.to === block.id)
+      const callers = incoming
+        .filter((edge) => waits(edge))
         .map((edge) => ({ from: edge.from, ms: chosen(edge), waitsOn: edge }))
         .filter((caller): caller is { from: string; ms: number; waitsOn: ModelEdge } => caller.ms !== null)
         .toSorted((a, b) => a.ms - b.ms)
@@ -56,6 +57,8 @@ export const timeoutBudget: Rule = {
       if (!hasty) continue
       // The caller that waits longest: the same one, where there is only one.
       const patient = callers.at(-1)!
+      // The lines into this block that are left out of the comparison: said not to wait, or to wait no chosen time.
+      const leftOut = incoming.filter((line) => !callers.some((caller) => caller.waitsOn === line))
 
       for (const edge of edges) {
         const ms = edge.from === block.id && waits(edge) ? chosen(edge) : null
@@ -72,12 +75,30 @@ export const timeoutBudget: Rule = {
               ? `${nameOf(hasty.from)} waits only ${inTime(hasty.ms)} for ${nameOf(block.id)}`
               : `no caller of ${nameOf(block.id)} waits more than ${inTime(patient.ms)} for it`
           const plain = `${takes}, and ${who}. The caller ${GIVES_UP}`
+          // A caller is left out on a guess when the waiting or the time it is left out for was inferred or
+          // generated and nobody confirmed it. It is named when the proof needs it left out: were that line
+          // to wait, or to wait a time of its own, it would wait this call out, and the question would be
+          // the gentle one. A line that could not wait this call out, or one left out by what was chosen,
+          // changes nothing. A proposal marks a connection as a whole, and there the connection is named.
+          const needed = leftOut.flatMap((line) => {
+            const whole = elementUnconfirmed(line)
+            const time = chosen(line)
+            const mayWait = waits(line) || whole || waitingGuessedOn(line, nameOf).length > 0
+            const mayWaitLong = time !== null ? time >= longest : whole || unconfirmedInputsOf(line, ['timeoutMs']).length > 0
+            if (!mayWait || !mayWaitLong) return []
+            if (whole) return [`the connection from ${nameOf(line.from)} to ${nameOf(block.id)}`]
+            return [
+              ...(waits(line) ? [] : waitingGuessedOn(line, nameOf)),
+              ...(time === null ? [`the time that ${nameOf(line.from)} waits for ${nameOf(block.id)}`] : []),
+            ]
+          })
           // The overrun is proven only when every number the finding speaks with was chosen, and the
           // lines it reads are known to wait: a wait or a retry count that was inferred or generated
-          // — on this call, or on any caller it names — leaves the result unverified, naming what to
-          // confirm, and so does a guess of what one of those connections does. A proposal marks a
-          // connection as a whole, so there the doubt is named as the connection, not as numbers it
-          // may not have; and a block it made is named as what the block is said to be.
+          // — on this call, on any caller it names, or on one it needs left out — leaves the result
+          // unverified, naming what to confirm, and so does a guess of what one of those connections
+          // does. A proposal marks a connection as a whole, so there the doubt is named as the
+          // connection, not as numbers it may not have; and a block it made is named as what the block
+          // is said to be.
           const guesses = [
             ...blockDoubted,
             ...(elementUnconfirmed(edge)
@@ -94,6 +115,7 @@ export const timeoutBudget: Rule = {
                     ...waitingGuessedOn(caller.waitsOn, nameOf),
                   ],
             ),
+            ...needed,
           ]
           if (guesses.length === 0) outlasts.push([edge, { severity: 'warn', why: plain }])
           // The reason carries the doubt, but the saved question key stays on the plain words, so a

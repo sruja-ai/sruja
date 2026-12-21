@@ -141,4 +141,37 @@ describe('a marked proposal at the gate', () => {
     ])
     expect(review.findings.find((finding) => finding.ruleId === 'core-timeout-budget')?.why).toContain('This rests on m being a service, which nobody has confirmed.')
   })
+
+  it('does not prove an overrun by leaving a caller out on the agent’s word', async () => {
+    // The call takes 600 ms. The hasty caller waits 100 ms and the steady one 1,000 ms, so the question is the gentle one.
+    const file = model(
+      [node('hasty', 'service'), node('steady', 'service'), node('b', 'service'), node('c', 'service')],
+      [edge('hasty', 'b', { timeoutMs: 100 }), edge('steady', 'b', { timeoutMs: 1000 }), edge('b', 'c', { timeoutMs: 600 })],
+    )
+    const gate = async (proposal: Record<string, unknown>) => {
+      const bytes = new TextEncoder().encode(JSON.stringify(proposal))
+      const review = await reviewDiagram(proposal, nodeRegistry(), { path: 'proposal.json', bytes, revision: revisionOf(bytes) })
+      return {
+        blocking: review.blocking.map((finding) => `${finding.ruleId}@${finding.targetId}:${finding.outcome}`).sort(),
+        why: review.findings.find((finding) => finding.ruleId === 'core-timeout-budget')?.why ?? '',
+      }
+    }
+    // Each proposal changes the steady caller's line alone: the agent says it sends instead of calling, or,
+    // in an older file's words, that the caller does not wait, or that it waits no time at all.
+    const changed = (change: Record<string, unknown>) => ({
+      version: 1,
+      nodes: file.nodes,
+      edges: [file.edges[0]!, { ...file.edges[1]!, props: { ...file.edges[1]!.props, ...change } }, file.edges[2]!],
+    })
+    const leftOut = [changed({ interaction: 'sends' }), changed({ call: 'async' }), changed({ timeoutMs: 0 })]
+
+    for (const proposal of leftOut) {
+      expect(await gate(markProposalEvidence(file, proposal)), JSON.stringify(proposal.edges[1])).toEqual({
+        blocking: ['core-timeout-budget@b->c:unverified', 'core-unconfirmed-evidence@steady->b:unverified'],
+        why: expect.stringContaining('This rests on '),
+      })
+    }
+    expect((await gate(markProposalEvidence(file, leftOut[0]!))).why).toContain('This rests on whether steady waits for b, which nobody has confirmed.')
+    expect((await gate(markProposalEvidence(file, leftOut[2]!))).why).toContain('This rests on the time that steady waits for b, which nobody has confirmed.')
+  })
 })
