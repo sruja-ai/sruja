@@ -567,6 +567,10 @@ The brief asked for the simplest option, recorded here.
   with the small map drawn. The key above the small map keeps within what a fit can hold for it: it
   reaches no further up than three quarters of the canvas less the fit's own room, and on a canvas
   too short for that to hold a head and two lines of the key (491px tall), it goes back to the foot.
+  The fit that puts the view back when a talk ends is made once the page's own changes are done: the
+  talk's leaving moves the key and the small map, and under reduced motion even that instant change
+  is a transition of its own, whose first reading is the talk's box — a fit that read it laid the
+  Orders example's right-hand blocks under the key at the same two sizes.
 - **The small map is off until it is switched on**, under More, and that is kept with the other
   preferences. It was drawn from three blocks on, in the corner a diagram often reaches. Once it is
   on it is drawn whenever the diagram has a block, since someone who asked for it should not have to

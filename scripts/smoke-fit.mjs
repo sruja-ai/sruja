@@ -91,7 +91,7 @@ export async function checkFit(browser, url) {
   // issue walked it (1200 by 650 and 1200 by 900, reduced motion, no press outside the key on the way):
   // the room the fit leaves is measured from the key as it stands mounted, the key's height above the map
   // stays within what the fit can keep for it, and every block of the diagram clears the key after the fit.
-  for (const [width, height] of [[1200, 650], [1200, 900]]) {
+  for (const [width, height] of [[1200, 650], [1200, 900], [1200, 540]]) {
     const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
     page.setDefaultTimeout(4000)
     try {
@@ -144,9 +144,42 @@ export async function checkFit(browser, url) {
       )
       assert.equal(under.length, 0, `${under.length} of ${at.nodes.length} blocks stand under the key after the first Fit`)
       assert(at.legend.y >= at.canvas.y - 0.5 && at.legend.y + at.legend.height <= at.canvas.bottom + 0.5, `the key stands off the canvas: ${JSON.stringify({ legend: at.legend, canvas: at.canvas })}`)
-      assert(at.map.y - (at.legend.y + at.legend.height) >= 8, `the key stands ${at.map.y - (at.legend.y + at.legend.height)}px over the small map, and not above it`)
+      if (at.canvas.height >= 491) {
+        assert(at.map.y - (at.legend.y + at.legend.height) >= 8, `the key stands ${at.map.y - (at.legend.y + at.legend.height)}px over the small map, and not above it`)
+      } else {
+        assert(at.canvas.bottom - (at.legend.y + at.legend.height) <= 32, `the key did not go back to the foot of a canvas too short for the room above the map: ${JSON.stringify({ legend: at.legend, canvas: at.canvas })}`)
+      }
       assert(wrong.length === 0, `the page went wrong: ${wrong.join(' | ')}`)
       console.log(`${width} by ${height} with the small map and the key open: the first Fit left every block clear of the key, and the key above the map.`)
+
+      // The talk, begun with the keys and left by its own stop control: the view is put back once the page
+      // is the editing page again, where the key stands raised above the map and the map is drawn, and no
+      // block of the diagram stands under the key. At 540 the key is at the foot of the canvas, for the
+      // budget holds no room above the map there, and the hold is the same.
+      await page.getByRole('button', { name: 'Present a scenario', exact: true }).focus()
+      await page.keyboard.press('Enter')
+      await page.locator('.present').waitFor()
+      assert.equal(await page.locator('.legend:not([hidden])').count(), 1, 'the talk put the key away')
+      await settled(page)
+      await page.getByRole('button', { name: 'Stop presenting' }).click()
+      await page.locator('.present').waitFor({ state: 'detached' })
+      await settled(page)
+      assert.equal(await page.locator('.legend:not([hidden])').count(), 1, 'leaving the talk put the key away')
+      const afterTalk = await page.evaluate(() => {
+        const legend = document.querySelector('.legend:not([hidden])').getBoundingClientRect()
+        const map = document.querySelector('.react-flow__minimap').getBoundingClientRect()
+        const canvas = document.querySelector('.react-flow').getBoundingClientRect()
+        const nodes = [...document.querySelectorAll('.react-flow__node')].map(node => node.getBoundingClientRect())
+        return { legend, map, canvas, nodes }
+      })
+      const underThen = afterTalk.nodes.filter(node =>
+        Math.max(0, Math.min(node.right, afterTalk.legend.right) - Math.max(node.left, afterTalk.legend.left)) *
+          Math.max(0, Math.min(node.bottom, afterTalk.legend.bottom) - Math.max(node.top, afterTalk.legend.top)) > 0.5,
+      )
+      assert.equal(underThen.length, 0, `${underThen.length} of ${afterTalk.nodes.length} blocks stand under the key after the talk`)
+      assert(afterTalk.map.y - (afterTalk.legend.y + afterTalk.legend.height) >= 8 || afterTalk.canvas.bottom - (afterTalk.legend.y + afterTalk.legend.height) <= 32, `the key stands neither above the small map nor at the foot after the talk: ${JSON.stringify({ legend: afterTalk.legend, map: afterTalk.map })}`)
+      assert(wrong.length === 0, `the page went wrong after the talk: ${wrong.join(' | ')}`)
+      console.log(`${width} by ${height}: the talk was left by its own control, and the view came back to a page where every block clears the key.`)
     } finally {
       await page.close()
     }
