@@ -63,9 +63,12 @@ export const retryAmplification: Rule = {
         const reaching = before.tries * attempts
         if (reaching > at(edge.to).tries) {
           // A retry count nobody confirmed takes its doubt with it down the path — and so does a
-          // connection a proposal marked as a whole, even one that retries nothing itself: its true
-          // count is still open, so every count below rests on it. The doubt rides in the guesses
-          // alone, so the words the saved key keeps do not move when the mark is added or confirmed.
+          // connection a proposal marked as a whole. From the first retrying line on, the doubt
+          // rides: a marked line that retries nothing itself still leaves every count below resting
+          // on what it says. One ahead of the first retrying line carries none — no count passes
+          // through it — and keeps the checked-by-a-person question of its own. The doubt rides in
+          // the guesses alone, so the words the saved key keeps do not move when the mark is added
+          // or confirmed.
           const guess = guessedOn(edge)
           const arrival: Arrival =
             attempts === 1
