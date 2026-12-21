@@ -239,6 +239,18 @@ describe('runRules', () => {
     expect(seen).toEqual(['sync'])
   })
 
+  // An advisory has no outcome: only an invariant is proven or unverified. Whatever the rule passes
+  // beside an advisory kind — its own, or one asked for in the raise — none may stay on the finding.
+  it('leaves an advisory no outcome, whatever the rule passes with it', () => {
+    const rules: Rule[] = [
+      { id: 'advisory-own-outcome', severity: 'warn', kind: 'advisory', question: 'Why?', why: 'Because.', evaluate: ({ raise, nodes }) => raise(nodes, { outcome: 'violated' }) },
+      { id: 'advisory-asked-outcome', severity: 'warn', kind: 'advisory', question: 'Why?', why: 'Because.', evaluate: ({ raise, nodes }) => raise(nodes, { kind: 'advisory', outcome: 'violated' }) },
+    ]
+    const findings = runRules(model([node('a', 'thing')], []), [pack('one', rules)])
+
+    expect(findings.map((finding) => finding.outcome)).toEqual([undefined, undefined])
+  })
+
   it('lets a rule ask whether a block carries a tag, its own or the one of a block it extends', () => {
     const seen: string[] = []
     const readsTags: Rule = {

@@ -125,12 +125,10 @@ export function runRules(
           if (as.severity !== undefined) finding.severity = as.severity
           if (as.why !== undefined) finding.why = as.why
           if (as.suggestion !== undefined) finding.suggestion = as.suggestion
-          if (as.kind !== undefined) {
-            finding.kind = as.kind
-            // An advisory has no outcome; only an invariant is proven or unverified.
-            if (as.kind === 'advisory') delete finding.outcome
-          }
+          if (as.kind !== undefined) finding.kind = as.kind
           if (as.outcome !== undefined) finding.outcome = as.outcome
+          // An advisory has no outcome, wherever its kind came from; only an invariant is proven or unverified.
+          if (finding.kind === 'advisory') delete finding.outcome
           if (as.propertyKey !== undefined) finding.propertyKey = as.propertyKey
           return finding
         })
