@@ -55,7 +55,9 @@ export function LegendPanel() {
   }, [])
 
   const lines = legendLines(legend)
-  if (legend.blocks.length === 0 && lines.length === 0 && legend.groups.length === 0 && !legend.opens) return null
+  // The key stands mounted while it is asked for, even when the diagram gives it nothing to explain: the
+  // Legend button names it in aria-controls, so the thing it names is always on the page while it is open.
+  const explains = legend.blocks.length > 0 || lines.length > 0 || legend.groups.length > 0 || legend.opens
 
   // From its own close button, too, the focus goes back to the button that asked for it, as it does on Escape.
   const putAway = () => {
@@ -64,7 +66,7 @@ export function LegendPanel() {
   }
 
   return (
-    <aside className="legend" id="legend" ref={root} tabIndex={-1} aria-label="Legend" data-handles-escape>
+    <aside className="legend" id="legend" ref={root} tabIndex={-1} aria-label="Legend" data-handles-escape hidden={!explains}>
       <header className="legend__header">
         <h2 className="legend__caption">Legend</h2>
         <IconButton label="Close the legend" onClick={putAway}>

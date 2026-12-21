@@ -15,14 +15,21 @@ export async function checkLegend(browser, url) {
     desktop.on('pageerror', (error) => wrong.push(error.message))
     await desktop.goto(`${url}?example=orders`, { waitUntil: 'load' })
     await desktop.locator('.react-flow__node').nth(6).waitFor()
-    // The example settles into its first view as it loads: the fonts come in and the first fit is drawn to
-    // them. The key is asked for only once the view stands still, so what moves next is the key's doing alone.
-    await desktop.evaluate(() => document.fonts.ready)
-    await desktop.waitForTimeout(600)
-    await desktop.locator('#legend-trigger').waitFor()
-
     const zoomOf = () => desktop.evaluate(() => document.querySelector('.react-flow__viewport').style.transform)
     const firstNode = () => desktop.locator('.react-flow__node').first().boundingBox()
+    // The example settles into its first view as it loads: the fonts come in and the first fit is drawn to them.
+    // The key is asked for only once the view stands still — the zoom read twice, a quarter second apart, and
+    // the same both times — so what moves next is the key's doing alone.
+    await desktop.evaluate(() => document.fonts.ready)
+    await desktop.locator('#legend-trigger').waitFor()
+    let settled = null
+    for (let at = 0; at < 8; at++) {
+      const zoom = await zoomOf()
+      if (zoom === settled) break
+      settled = zoom
+      await desktop.waitForTimeout(250)
+    }
+
     const zoomBefore = await zoomOf()
     const nodeBefore = await firstNode()
 
@@ -52,10 +59,11 @@ export async function checkLegend(browser, url) {
     await desktop.locator('.legend').waitFor({ state: 'detached' })
     assert.equal(await desktop.evaluate(() => document.activeElement?.id), 'legend-trigger', 'Escape did not give the focus back to the Legend button')
 
-    // A press outside it puts it away too: open it, and press on the canvas.
+    // A press outside it puts it away too: open it, and press on the line under the canvas — not on the
+    // button that owns it, and not on the canvas, where a block of a future example might sit.
     await desktop.locator('#legend-trigger').click()
     await desktop.locator('.legend').waitFor()
-    await desktop.locator('.react-flow__pane').click({ position: { x: 200, y: 200 } })
+    await desktop.locator('.statusbar__hint').click()
     await desktop.locator('.legend').waitFor({ state: 'detached' })
 
     // The button that owns it puts it away as well: open, and press it again.
@@ -82,6 +90,8 @@ export async function checkLegend(browser, url) {
     const phone = await browser.newPage({ viewport: { width, height }, hasTouch: true, reducedMotion: 'reduce' })
     phone.setDefaultTimeout(4000)
     try {
+      const wrong = []
+      phone.on('pageerror', (error) => wrong.push(error.message))
       await phone.goto(`${url}?example=orders`, { waitUntil: 'load' })
       await phone.locator('.react-flow__node').nth(6).waitFor()
       await phone.locator('#legend-trigger').click()
@@ -108,6 +118,7 @@ export async function checkLegend(browser, url) {
 
       await phone.locator('.legend__header .icon-button').click()
       await phone.locator('.legend').waitFor({ state: 'detached' })
+      assert(wrong.length === 0, `the page went wrong: ${wrong.join(' | ')}`)
       console.log(`${width} by ${height} with touch: the key is a sheet along the foot, its last line reached scrolled, and a close control a finger can hit put it away.`)
     } finally {
       await phone.close()

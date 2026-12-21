@@ -142,6 +142,11 @@
   gap: var(--space-8);
 }
 
+/* A key the diagram gives nothing to explain stands, but shows nothing: it is mounted for the button that names it. */
+.legend[hidden] {
+  display: none;
+}
+
 /* The name of the key itself, over the names of its parts. */
 .legend__caption {
   margin: 0;
@@ -160,6 +165,15 @@
   bottom: var(--space-20);
   max-width: min(300px, 40vw);
   max-height: 224px;
+}
+
+/* With the small map at the foot of the canvas, the key stands above it, and not over it. The map is drawn only
+   while it is asked for and the canvas is wide enough for it, so the raise asks for the same room and no more. */
+@container (width >= 560px) {
+  .canvas:has(.react-flow__minimap) .legend {
+    /* The map is 104px tall, a margin of its own below, and a gap again above. */
+    bottom: calc(104px + var(--space-24) + var(--space-16));
+  }
 }
 
 /* On a canvas too narrow for the key beside the diagram, as where the small map is hidden, the key is a sheet along the

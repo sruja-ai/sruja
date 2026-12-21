@@ -131,6 +131,12 @@ describe('the key to the diagram, put away again', () => {
     expect(markup).toContain('aria-label="Close the legend"')
   })
 
+  it('stands mounted but hidden while the diagram gives it nothing to explain, so the button names something on the page', async () => {
+    await useDiagram.getState().open(model([], [], [], [{ id: core.id, version: core.version }]))
+    const { markup } = fixture().draw()
+    expect(markup).toMatch(/<aside[^>]*class="legend"[^>]*hidden/)
+  })
+
   it('arrives with the focus on it, and is put away with Escape, which gives the focus back to the button that asked for it', () => {
     const legend = fixture()
     const { root } = legend.draw()
@@ -186,7 +192,11 @@ describe('the key to the diagram, put away again', () => {
     legend.key('Escape')
     expect(legend.shown()).toBe(true)
 
-    useUi.setState({ morePage: null })
+    useUi.setState({ morePage: null, quickAdd: { x: 10, y: 10, query: '' } })
+    legend.key('Escape')
+    expect(legend.shown()).toBe(true)
+
+    useUi.setState({ quickAdd: null })
     legend.key('Escape')
     expect(legend.shown()).toBe(false)
   })

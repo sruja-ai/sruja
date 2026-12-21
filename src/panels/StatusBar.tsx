@@ -145,7 +145,7 @@ export function StatusBar() {
         <button
           type="button"
           id="legend-trigger"
-          aria-controls="legend"
+          aria-controls={legendShown ? 'legend' : undefined}
           className={legendShown ? 'statusbar__toggle is-on' : 'statusbar__toggle'}
           aria-pressed={legendShown}
           title="What each colour stands for, and what the two kinds of line mean"
