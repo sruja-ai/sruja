@@ -1,7 +1,7 @@
 import { Info, TriangleAlert } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { overlappingIds, separateOverlaps } from '../model/overlaps.ts'
-import { questionKey, groupFindings, mergeFindings, runRules } from '../rules/engine.ts'
+import { presentationKey, questionKey, groupFindings, mergeFindings, runRules } from '../rules/engine.ts'
 import type { Question } from '../rules/engine.ts'
 import { findingKey } from '../rules/types.ts'
 import type { Comment } from '../model/types.ts'
@@ -47,23 +47,26 @@ export function Findings() {
 
   // The store keeps the open questions. The ones put aside are worked out here, only to offer them back, and the ones
   // answered with a comment (spec 15) are gathered to show what was answered. Each finding is known by the card the
-  // review groups it into, which is the key an answer is kept under.
+  // review groups it into, and by how that card came out: an answer given to one certainty of a question is not taken
+  // for an answer to another, while an answer kept under the question's own key by an older version answers the family.
   const { putAside, answered } = useMemo(() => {
     const dismissed = new Set(model.dismissed)
     const answeredKeys = new Set((model.comments ?? []).map((comment) => comment.target))
     const included = runRules(model, packs, { includeDismissed: true })
-    const cardOf = new Map<string, string>()
+    const cardOf = new Map<string, string[]>()
     for (const question of mergeFindings(included)) {
-      const key = questionKey(question)
-      for (const finding of question.findings) cardOf.set(findingKey(finding), key)
+      const keys = [questionKey(question), presentationKey(question)]
+      for (const finding of question.findings) cardOf.set(findingKey(finding), keys)
     }
     return {
       putAside: included.filter((finding) => dismissed.has(findingKey(finding))),
-      answered: included.filter((finding) => !dismissed.has(findingKey(finding)) && answeredKeys.has(cardOf.get(findingKey(finding)) ?? '')),
+      answered: included.filter((finding) => !dismissed.has(findingKey(finding)) && (cardOf.get(findingKey(finding)) ?? []).some((key) => answeredKeys.has(key))),
     }
   }, [model, packs])
-  // The answer of a question, when there is one.
-  const answerOf = (question: Question): Comment | undefined => (model.comments ?? []).find((comment) => comment.target === questionKey(question))
+  // The answer of a card, when there is one: the one given to how it came out, or, from an older
+  // version, the one given to the question as a whole.
+  const answerOf = (question: Question): Comment | undefined =>
+    (model.comments ?? []).find((comment) => comment.target === presentationKey(question)) ?? (model.comments ?? []).find((comment) => comment.target === questionKey(question))
   const groups = useMemo(() => groupFindings(open, packs), [open, packs])
   // Blocks on top of each other are not a question about the design, but they hide it. Those that stay put cannot be moved.
   const overlapped = useMemo(() => [...overlappingIds(overlaps)], [overlaps])
@@ -182,14 +185,14 @@ export function Findings() {
           <ul className="review__list">
             {own.map((question) => (
               <FindingCard
-                key={questionKey(question)}
-                open={reviewOpen.includes(questionKey(question))}
-                onToggle={() => useUi.getState().setReviewOpen(toggled(reviewOpen, questionKey(question)))}
+                key={presentationKey(question)}
+                open={reviewOpen.includes(presentationKey(question))}
+                onToggle={() => useUi.getState().setReviewOpen(toggled(reviewOpen, presentationKey(question)))}
                 question={question}
                 about={aboutOf(question)}
                 pack={severalPacks ? pack.name : undefined}
                 nameOf={nameOf}
-                marked={focus?.keys.includes(questionKey(question)) === true}
+                marked={focus?.keys.includes(presentationKey(question)) === true}
                 // In a card about several things, the row of what a badge on the canvas was pressed on.
                 markedRow={focus?.target}
               />
@@ -232,9 +235,9 @@ export function Findings() {
           <ul className="review__list">
             {mergeFindings(answered).map((question) => (
               <FindingCard
-                key={questionKey(question)}
-                open={reviewOpen.includes(questionKey(question))}
-                onToggle={() => useUi.getState().setReviewOpen(toggled(reviewOpen, questionKey(question)))}
+                key={presentationKey(question)}
+                open={reviewOpen.includes(presentationKey(question))}
+                onToggle={() => useUi.getState().setReviewOpen(toggled(reviewOpen, presentationKey(question)))}
                 question={question}
                 about={aboutOf(question)}
                 pack={packs.length > 1 ? packOf(question.findings[0]!) : undefined}
@@ -255,9 +258,9 @@ export function Findings() {
             <ul className="review__list">
               {mergeFindings(putAside).map((question) => (
                 <FindingCard
-                  key={questionKey(question)}
-                  open={reviewOpen.includes(questionKey(question))}
-                  onToggle={() => useUi.getState().setReviewOpen(toggled(reviewOpen, questionKey(question)))}
+                  key={presentationKey(question)}
+                  open={reviewOpen.includes(presentationKey(question))}
+                  onToggle={() => useUi.getState().setReviewOpen(toggled(reviewOpen, presentationKey(question)))}
                   question={question}
                   about={aboutOf(question)}
                   pack={packs.length > 1 ? packOf(question.findings[0]!) : undefined}

@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
 import { manifest as healthcare } from '../packs/healthcareIndia/manifest.ts'
-import { questionKey, groupFindings, mergeFindings, runRules } from '../rules/engine.ts'
+import { presentationKey, questionKey, groupFindings, mergeFindings, runRules } from '../rules/engine.ts'
 import { findingKey } from '../rules/types.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
@@ -89,7 +89,7 @@ describe('the review', () => {
 
   it("keeps a card's list open while one of its blocks is looked at, so the review can be come back to", () => {
     const closed = renderToStaticMarkup(<Findings />)
-    useUi.getState().setReviewOpen([questionKey(retentionAsked())])
+    useUi.getState().setReviewOpen([presentationKey(retentionAsked())])
     const opened = renderToStaticMarkup(<Findings />)
 
     expect(closed).not.toContain('What the question is about')
@@ -104,7 +104,7 @@ describe('the review', () => {
     useUi.setState({ selected: { nodes: [], edges: [] }, reviewOpen: [], reviewFocus: null })
     expect(renderToStaticMarkup(<Findings />)).not.toContain('is-marked')
 
-    useUi.getState().showQuestions({ node: 'curated' }, [questionKey(question)])
+    useUi.getState().showQuestions({ node: 'curated' }, [presentationKey(question)])
     const html = renderToStaticMarkup(<Findings />)
     const cards = (of: string) => (of.match(/<li class="finding [^"]*"/g) ?? []).filter((card) => card.includes('is-marked'))
 
@@ -146,7 +146,7 @@ describe('the review', () => {
 
   it("stays open, and goes on listing what is left, when one of its blocks is put aside from the list", () => {
     const question = retentionAsked()
-    useUi.getState().setReviewOpen([questionKey(question)])
+    useUi.getState().setReviewOpen([presentationKey(question)])
 
     useDiagram.getState().setDismissed([findingKey(question.findings[0]!)], true)
     const html = renderToStaticMarkup(<Findings />)

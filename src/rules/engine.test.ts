@@ -3,8 +3,9 @@ import type { Model, Props } from '../model/types.ts'
 import { core } from '../packs/core/manifest.ts'
 import { manifest as healthcare } from '../packs/healthcareIndia/manifest.ts'
 import type { PackManifest } from '../packs/types.ts'
-import { questionsAbout, questionKey, groupFindings, runRules, mergeFindings } from './engine.ts'
-import { findingKey } from './types.ts'
+import { questionsAbout, questionKey, presentationKey, groupFindings, runRules, mergeFindings } from './engine.ts'
+import { unansweredFindings } from './answered.ts'
+import { findingKey, originalReason } from './types.ts'
 import type { Rule } from './types.ts'
 import { edge, model, node } from '../testing/fixtures.ts'
 
@@ -483,5 +484,52 @@ describe('mergeFindings', () => {
     ])
     // The saved key never carried the outcome, so a comment or note still finds both cards.
     expect(questionKey(questions[0]!)).toBe(questionKey(questions[1]!))
+  })
+
+  it('keeps two unverified findings apart when the doubts they name differ', () => {
+    const cards = mergeFindings([
+      { ...findingOf('t1', 'unverified'), why: 'Because. This rests on the promise on a to b, which nobody has confirmed.', [originalReason]: 'Because.' },
+      { ...findingOf('t2', 'unverified'), why: 'Because. This rests on the promise on b to c, which nobody has confirmed.', [originalReason]: 'Because.' },
+    ])
+
+    expect(cards.map((question) => question.why)).toEqual([
+      'Because. This rests on the promise on a to b, which nobody has confirmed.',
+      'Because. This rests on the promise on b to c, which nobody has confirmed.',
+    ])
+    // The saved key keeps the plain words, so a comment or note still finds both cards.
+    expect(questionKey(cards[0]!)).toBe(questionKey(cards[1]!))
+  })
+})
+
+describe('what an answer answers', () => {
+  // One rule asks the same words of two calls; one came out unverified. The two cards share the
+  // question's saved key and differ in how they came out.
+  const drawing = (targets: readonly string[]) => ({
+    ...model(
+      [node('a', 'service'), node('b', 'service'), node('c1', 'service'), node('c2', 'service')],
+      [
+        edge('a', 'b', { timeoutMs: 100 }),
+        { ...edge('b', 'c1', { timeoutMs: 60000, retries: 3 }), evidence: { retries: { origin: 'inferred', tool: 'outline import' } } },
+        edge('b', 'c2', { timeoutMs: 60000, retries: 3 }),
+      ],
+    ),
+    comments: targets.map((target, at) => ({ id: `c${at}`, target, author: 'Ada', at: '2026-12-21T00:00:00Z', text: 'Checked against the source.' })),
+  })
+  const openOf = (m: Model) =>
+    unansweredFindings(m, runRules(m, [core]).filter((finding) => finding.ruleId === 'core-timeout-budget')).map((finding) => finding.targetId).sort()
+  const keys = () => mergeFindings(runRules(drawing([]), [core]).filter((finding) => finding.ruleId === 'core-timeout-budget')).map((question) => [question.outcome ?? '', questionKey(question), presentationKey(question)] as const)
+
+  it('asks both cards while nothing is answered', () => {
+    expect(openOf(drawing([]))).toEqual(['b->c1', 'b->c2'])
+  })
+
+  it('takes an answer kept under the question key by an older version as answering the family', () => {
+    const [, family] = keys()[0]!
+    expect(openOf(drawing([family]))).toEqual([])
+  })
+
+  it('takes an answer given to a card as answering that card alone', () => {
+    const unverified = keys().find(([outcome]) => outcome === 'unverified')!
+    expect(openOf(drawing([unverified[2]]))).toEqual(['b->c2'])
   })
 })

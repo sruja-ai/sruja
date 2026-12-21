@@ -5,7 +5,7 @@ import { rectOf } from '../model/groups.ts'
 import type { Rect } from '../model/groups.ts'
 import type { Point } from '../model/ops.ts'
 import type { Model } from '../model/types.ts'
-import { questionKey, questionsAbout } from '../rules/engine.ts'
+import { presentationKey, questionsAbout } from '../rules/engine.ts'
 import { openExample } from '../state/examples.ts'
 import type { Sample } from '../state/examples.ts'
 import { phoneWindow } from '../state/layout.ts'
@@ -156,7 +156,7 @@ export function revealTarget(targetId: string, flow: ReactFlowInstance, model: M
  */
 export function pressBadge(target: BadgeTarget, byKeys = false): void {
   const { findings } = useDiagram.getState()
-  useUi.getState().showQuestions(target, questionsAbout(findings, 'node' in target ? target.node : target.edge).map(questionKey), byKeys)
+  useUi.getState().showQuestions(target, questionsAbout(findings, 'node' in target ? target.node : target.edge).map(presentationKey), byKeys)
 }
 
 /**

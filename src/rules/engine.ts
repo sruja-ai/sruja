@@ -37,10 +37,20 @@ export function questionKey(question: Question): string {
 }
 
 /**
+ * The key a card is known by while it is on screen: the saved key, and how the question came out. Two
+ * cards of one question that differ in certainty keep their own place in the review, their own focus
+ * and their own answer, so an answer given to one is not taken for an answer to the other. Nothing
+ * saved carries it; comments and notes find their question by `questionKey`.
+ */
+export function presentationKey(question: Question): string {
+  return `${questionKey(question)}:${question.outcome ?? ''}`
+}
+
+/**
  * Findings of one rule that read the same, kept together as one question: the same words at the same strength,
- * with the same advice, and the same outcome, so a card says one thing about how it came out. A rule may ask at
- * two strengths, as the one about a timeout does, gently while the answer is open and firmly once it is "none":
- * those stay two questions. The order of the findings is kept.
+ * with the same advice, the same outcome, and a doubt that names the same things, so a card says one thing about
+ * how it came out and what to confirm. A rule may ask at two strengths, as the one about a timeout does, gently
+ * while the answer is open and firmly once it is "none": those stay two questions. The order of the findings is kept.
  */
 export function mergeFindings(findings: readonly Finding[]): Question[] {
   const questions: Question[] = []
@@ -51,6 +61,7 @@ export function mergeFindings(findings: readonly Finding[]): Question[] {
         question.packId === finding.packId &&
         question.severity === finding.severity &&
         question.outcome === finding.outcome &&
+        question.why === finding.why &&
         (question[originalReason] ?? question.why) === (finding[originalReason] ?? finding.why) &&
         question.suggestion === finding.suggestion,
     )
