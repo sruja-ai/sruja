@@ -179,11 +179,23 @@
 }
 
 /* With the small map at the foot of the canvas, the key stands above it, and not over it: the map is as tall
-   as --map-h, with a margin of its own below and a gap again above. The map is drawn only while it is asked
-   for and never in a talk, so this reads nothing then; on a canvas too narrow for the map, the sheet rule
-   below hands the foot of the canvas back to the key. */
+   as --map-h, with a margin of its own below and a gap again above, and the key keeps to the room above the
+   map, its head and close control with it. The map is drawn only while it is asked for and never in a talk,
+   so this reads nothing then; on a canvas too narrow for the map, the sheet rule below hands the foot of the
+   canvas back to the key. */
 .canvas:has(.react-flow__minimap) .legend {
   bottom: calc(var(--map-h) + var(--space-24) + var(--space-16));
+  /* The room above the map, and never less than a head and two lines of it, whatever the canvas's height. */
+  max-height: max(calc(100% - var(--map-h) - var(--space-24) - var(--space-16) - var(--space-16)), calc(var(--space-44) * 3));
+}
+
+/* On a canvas too short for the room above the map, the key goes back to the foot and stands over the map:
+   the map is there to be seen, and so is the key, and between the two the key is the one that was asked for. */
+@container (height < 300px) {
+  .canvas:has(.react-flow__minimap) .legend {
+    bottom: var(--space-16);
+    max-height: 45%;
+  }
 }
 
 /* On a canvas too narrow for the key beside the diagram, as where the small map is hidden, the key is a sheet along the
@@ -201,6 +213,7 @@
   /* The map is drawn but hidden here, and the raise above would stand the sheet off the foot for it: the foot is the sheet's. */
   .canvas:has(.react-flow__minimap) .legend {
     bottom: var(--space-8);
+    max-height: 60%;
   }
 
   .legend__header .icon-button {

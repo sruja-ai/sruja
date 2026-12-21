@@ -35,6 +35,9 @@ class Piece extends EventTarget {
   focus = vi.fn()
   isTrigger = false
   isField = false
+  /** A piece that manages its own Escape, as a change of type does, and the surface it sits in, as closest would name it. */
+  ownsEscape = false
+  owner: Piece | null = null
   private within = new Set<Piece>()
 
   holds(piece: Piece) {
@@ -49,6 +52,7 @@ class Piece extends EventTarget {
   closest(selector: string) {
     if (selector === '#legend-trigger' && this.isTrigger) return this
     if (selector === 'input, textarea, select, [contenteditable]:not([contenteditable="false"])' && this.isField) return this
+    if (selector === '[data-handles-escape]') return this.ownsEscape ? this : this.owner
     return null
   }
 }
@@ -244,6 +248,22 @@ describe('the key to the diagram, put away again', () => {
 
     useUi.setState({ renaming: null })
     legend.key('Escape')
+    expect(legend.shown()).toBe(false)
+  })
+
+  it('yields the Escape of another surface that manages its own, and keeps its own sheet out of that', () => {
+    const legend = fixture()
+    const { root } = legend.draw()
+    const changeOfType = new Piece()
+    changeOfType.ownsEscape = true
+
+    legend.keyOn('Escape', changeOfType)
+    expect(legend.shown()).toBe(true)
+
+    // The key's own sheet carries the attribute for the canvas's table; an Escape pressed in the key is the key's.
+    const inside = root.holds(new Piece())
+    inside.owner = root
+    legend.keyOn('Escape', inside)
     expect(legend.shown()).toBe(false)
   })
 

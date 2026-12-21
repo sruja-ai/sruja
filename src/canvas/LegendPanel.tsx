@@ -44,6 +44,10 @@ export function LegendPanel() {
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || holdsTheKeys(event.target)) return
+      // Another surface that manages its own Escape — a rename, a change of type — takes the key first. The key's
+      // own sheet carries the same attribute, so the canvas's table stands aside for it; it is not one of the others.
+      const owner = event.target instanceof Element ? event.target.closest('[data-handles-escape]') : null
+      if (owner !== null && owner !== root.current) return
       const ui = useUi.getState()
       // The flags are the page's own ledger of what holds the keys, and the page's sheets, menus and dialogs are
       // read from the document, as the canvas's own keys read them: a name shown over the page that carries no
