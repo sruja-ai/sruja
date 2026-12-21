@@ -17,7 +17,7 @@ this repository.
 
 ## Make the bundle
 
-From a checkout of the repository, on a machine with Node 24 and the
+From a checkout of the repository, on a machine with Node 26 and the
 dependencies installed. The packaging is tested on macOS; Windows is untested:
 
 ```sh

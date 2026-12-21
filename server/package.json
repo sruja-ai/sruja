@@ -6,7 +6,7 @@
   "description": "The share service of Sruja: one Cloud Run service in front of one Cloud Storage bucket.",
   "license": "MIT OR Apache-2.0",
   "engines": {
-    "node": ">=24"
+    "node": ">=26"
   },
   "scripts": {
     "dev": "node --watch src/main.ts",

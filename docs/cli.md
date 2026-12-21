@@ -2,7 +2,7 @@
 
 The same review the browser runs, without a browser. The CLI and the MCP server import
 `src/`'s model, packs, rules and comparison directly, so a drawing is read and asked about
-the same way everywhere. Use Node 24 or later. The checkout runs TypeScript directly. The local npm package
+the same way everywhere. Use Node 26 or later. The checkout runs TypeScript directly. The local npm package
 contains a compiled JavaScript entry point for use outside the repository.
 
 This is the first slice of #198. What it does not do yet is listed at the end.

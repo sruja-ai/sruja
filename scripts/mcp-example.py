@@ -1,6 +1,6 @@
 """A stdio MCP client for the Sruja review server, using only the Python standard library.
 
-Run it from a trusted Sruja checkout with Node 24+ and its dependencies installed:
+Run it from a trusted Sruja checkout with Node 26+ and its dependencies installed:
 
     python3 scripts/mcp-example.py
     python3 scripts/mcp-example.py /path/to/node_modules/.bin/sruja
