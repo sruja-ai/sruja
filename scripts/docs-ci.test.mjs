@@ -10,7 +10,7 @@ const before = 'a'.repeat(40)
 const after = 'b'.repeat(40)
 const ancestor = 'c'.repeat(40)
 const push = { ref: 'refs/heads/task/399-docs-ci', before, after }
-const docs = 'M\0docs/team-workflow.md\0A\0docs/reviewer-rules.md\0M\0CLAUDE.md\0M\0CONTRIBUTING.md\0'
+const docs = 'M\0docs/agent-start.md\0M\0docs/team-workflow.md\0A\0docs/reviewer-rules.md\0M\0CLAUDE.md\0M\0CONTRIBUTING.md\0'
 
 test('task pushes compare both endpoints and retain unusual file names', () => {
   assert.equal(guidanceRange('push', push, (...args) => {
@@ -19,9 +19,26 @@ test('task pushes compare both endpoints and retain unusual file names', () => {
   }), before + '..' + after)
   for (const path of [
     'README.md', 'src/main.ts', '.github/workflows/ci.yml', '.release-please-manifest.json',
-    'package.json', 'scripts/write-schema.ts', 'docs/fixture.md', 'docs/team-workflow.md\n',
+    'package.json', 'scripts/write-schema.ts', 'docs/fixture.md', 'docs/team-workflow.md\n', 'docs/agent-start.md\n',
   ]) {
     assert.equal(guidanceRange('push', push, () => docs + 'M\0' + path + '\0'), '', path)
+  }
+})
+
+test('the agent starting guide alone or with other guidance uses lighter checks', () => {
+  for (const diff of [
+    'M\0docs/agent-start.md\0',
+    'A\0docs/agent-start.md\0M\0docs/team-workflow.md\0',
+    docs,
+  ]) {
+    assert.equal(guidanceRange('push', push, () => diff), before + '..' + after)
+  }
+  for (const diff of [
+    'M\0docs/agent-start.md\0M\0src/main.ts\0',
+    'D\0docs/agent-start.md\0',
+    'R100\0docs/agent-start.md\0docs/fixture.md\0',
+  ]) {
+    assert.equal(guidanceRange('push', push, () => diff), '')
   }
 })
 
