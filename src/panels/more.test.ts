@@ -104,10 +104,14 @@ describe('what the More sheet offers', () => {
   it('offers Share on a phone, where the bar cannot name it, and Publish to the owner of the team link', () => {
     expect(items({ ...everything, phone: true, viewOnly: true, sharing: true })).toContainEqual(expect.objectContaining({ label: 'Share', action: 'share' }))
     expect(items({ ...everything, phone: true, viewOnly: false, sharing: true, publishOffer: true })).toContainEqual(expect.objectContaining({ label: 'Publish', action: 'publish' }))
+    // The offer decides the row: Publish stands alone, so the sheet does not offer Share beside it.
+    expect(items({ ...everything, phone: true, viewOnly: false, sharing: true, publishOffer: true })).not.toContainEqual(expect.objectContaining({ action: 'share' }))
     // Where the page has no service to share through, or the bar has the button itself, the sheet does not say it twice.
     expect(items({ ...everything, phone: true, viewOnly: true })).not.toContainEqual(expect.objectContaining({ action: 'share' }))
     expect(items({ ...everything, phone: true, viewOnly: true })).not.toContainEqual(expect.objectContaining({ action: 'publish' }))
     expect(items({ ...everything, sharing: true })).not.toContainEqual(expect.objectContaining({ action: 'share' }))
+    // The overview is not the drawing: the bar hides Share there, and so does the sheet.
+    expect(items({ ...everything, phone: true, viewOnly: true, overviewOpen: true, sharing: true })).not.toContainEqual(expect.objectContaining({ action: 'share' }))
   })
 
   it('keys each section of the sheet on its own, untitled ones included', () => {
@@ -151,7 +155,7 @@ describe('the count of the watched links with something unseen', () => {
     expect(unseenCount([watched(9, 7)])).toBe(1)
   })
 
-  it('does not sit on a row of the More sheet at all: Share is the top bar\u2019s, and the count is the name button\u2019s', () => {
+  it('does not sit on a row of the More sheet on a wide window: Share is the top bar\u2019s there, and the count is the name button\u2019s', () => {
     expect(items(everything).find((item) => (item.action as string) === 'share')).toBeUndefined()
   })
 })

@@ -68,8 +68,8 @@ export function Toolbar() {
           </>
         )}
         {/* Share, or Publish where the diagram's team link is this person's own: a labelled button, not an icon alone,
-            on the bar where the page has a service to share through. On a phone the Library offers the same, and the
-            bar keeps to the few things a small screen can name. */}
+            on the bar where the page has a service to share through. On a phone the More sheet offers the same, and
+            the bar keeps to the few things a small screen can name. */}
         {!overviewOpen && sharingOn() && !phone && (
           <IconButton label={publishOffer ? 'Publish' : 'Share'} onClick={() => (publishOffer ? useUi.getState().setPublishing(true) : useUi.getState().setSharing(true))}>
             {publishOffer ? <Upload size={16} /> : <Share2 size={16} />}

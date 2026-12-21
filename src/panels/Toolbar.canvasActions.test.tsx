@@ -212,6 +212,8 @@ it('keys the sections of the open More sheet on a phone so that no two of them s
     .filter(([tag]) => tag === 'section')
     .map((call) => (call[2] ?? (call[1] as { key?: string }).key) as string)
   expect(keys.length).toBeGreaterThan(0)
+  // The phone's own section must be among them: were it dropped the sheet would lose the mode row with it.
+  expect(keys).toContain('phone')
   // Two untitled sections used to share the key "actions", and React then kept a section the sheet no longer offered.
   expect(new Set(keys).size).toBe(keys.length)
 })
@@ -232,6 +234,8 @@ it('offers Share from the More sheet on a phone, and Publish to the owner of the
   })
   draw()
   expect(rowLabel('Publish')).toBeDefined()
+  // The offer decides the row: Publish stands alone, where Share was.
+  expect(rowLabel('Share')).toBeUndefined()
 })
 
 it('keeps the latest watched-link count when an older request finishes late', async () => {

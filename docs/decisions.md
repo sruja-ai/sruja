@@ -167,11 +167,11 @@ The brief asked for the simplest option, recorded here.
   A finger on a canvas is nearly always meant to move the view, and every drag on a block moved the
   block. So the canvas starts in a view-friendly mode: the view pans and zooms, a block can still be
   picked to read its properties, the review and the scenarios are where they always were, and nothing
-  can be dragged, resized, joined, renamed, pasted or deleted. The bar keeps to the few things a small screen can
-  name, and the More sheet says the rest in words: **Edit diagram** brings the drawing's tools back, **View only**
-  goes back, and **Share** — or **Publish**, where the diagram's team link is this person's own — stands beside
-  them. The mode follows the width of
-  the window until it is switched by hand, and is kept for the visit alone. A window of a laptop is
+  can be dragged, resized, joined, renamed, pasted or deleted. The bar keeps to the few things a small screen
+  can name, and the More sheet says the rest in words: **Edit diagram** brings the drawing's tools back,
+  **View only** goes back, and **Share** — or **Publish**, where the diagram's team link is this person's
+  own — stands beside them. The mode follows the width of the window until it is switched by hand, and is
+  kept for the visit alone. A window of a laptop is
   never phone-sized, so nothing changes there. The width is 600 rather than "about 600": a step of the
   widths the sheets already ask about, and a test holds it to that.
 - **Where a finger is the pointer, every control is 44 on a side.** The three heights of a control

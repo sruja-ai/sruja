@@ -12,7 +12,7 @@ import { useUi } from './ui.ts'
 export function usePublishOffer(openId: string): boolean {
   const sharing = useUi((state) => state.sharing)
   const publishing = useUi((state) => state.publishing)
-  // Who is in now, and again whenever the sign-in changes under the bar.
+  // Who is in now, and again whenever the sign-in changes.
   const [who, setWho] = useState(() => firebaseAuth().current())
   useEffect(() => firebaseAuth().whenChanged(setWho), [])
 

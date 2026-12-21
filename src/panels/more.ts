@@ -109,8 +109,9 @@ export function moreItems(view: MoreView): MoreSection[] {
     : { label: 'Download', action: 'download', shortcut: `${CMD}+S`, hint: 'The diagram as a file' }
 
   // Four short headings, easier to scan than a fold to open. Starting and opening are the Library's,
-  // documentation is the status line's, Share is the top bar's, and what is chosen everything on the
-  // canvas is the canvas menu's and Ctrl/Cmd+A's: none of them are said twice here.
+  // documentation is the status line's, Share is the top bar's on a wide window — the phone's row above
+  // has to say it here — and what is chosen everything on the canvas is the canvas menu's and Ctrl/Cmd+A's:
+  // none of them are said twice here.
   return [
     // On a phone the bar keeps the overview and the review, and leaves the switch between looking and drawing here,
     // at the top of the sheet, where the row says in words what the eye and the pencil could only hint at. The overview
@@ -119,7 +120,9 @@ export function moreItems(view: MoreView): MoreSection[] {
     ...(view.phone && !view.overviewOpen ? [{
       key: 'phone',
       items: [
-        ...(view.sharing ? [{ label: view.publishOffer ? 'Publish' : 'Share', action: view.publishOffer ? ('publish' as const) : ('share' as const) }] : []),
+        ...(view.sharing ? [view.publishOffer
+          ? { label: 'Publish', action: 'publish' as const }
+          : { label: 'Share', action: 'share' as const }] : []),
         { label: view.viewOnly ? 'Edit diagram' : 'View only', action: 'edit-mode' as const },
       ],
     }] : []),
