@@ -385,6 +385,31 @@ describe(rule, () => {
     expect(runRules(long, [onlyThisRule])).toEqual([])
   })
 
+  // A doubt is carried, not copied. Each arrival keeps the doubts of the one before it and adds its own
+  // in front, so a long line of marked bridges costs the walk little more than an unmarked line: copying
+  // the list at every line made it grow with the square of the length, for a path that asks nothing.
+  it('walks a long line of marked bridges in little more time than an unmarked one', () => {
+    const size = 16000
+    const walk = (marked: boolean) => {
+      const line = Array.from({ length: size + 2 }, (_, i) => `s${i}`)
+      const proposed = { origin: 'generated', tool: 'agent proposal' } as const
+      const chain = model(
+        line.map((id) => node(id, 'service')),
+        line.slice(0, -1).map((id, i) => (i === 0 ? edge(id, line[i + 1]!, retried(3)) : marked ? { ...edge(id, line[i + 1]!), evidence: { '': proposed } } : edge(id, line[i + 1]!))),
+      )
+      const start = performance.now()
+      expect(runRules(chain, [onlyThisRule])).toEqual([])
+      return performance.now() - start
+    }
+    // Each is walked once before it is measured, so the first walk's warm-up is not counted against it.
+    walk(true)
+    walk(false)
+
+    // Copying took about thirty times the unmarked walk at this length; carrying takes about the same.
+    // The bound sits well above that and well below the copies, so a busy machine moves both together.
+    expect(walk(true)).toBeLessThan(walk(false) * 8 + 25)
+  })
+
   it('goes on asking of the same line, so that one put aside stays put aside', () => {
     const path = model([node('a', 'service'), node('b', 'service'), node('c', 'service')], [edge('a', 'b', retried(3)), edge('b', 'c', retried(3))])
 

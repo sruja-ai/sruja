@@ -11,9 +11,24 @@ const WHY =
 
 const DETAIL_LIMIT = 3
 
-/** What one path brings to a block. `guesses` names every line on the path that its count is doubted by. */
-type Arrival = { tries: number; retryCount: number; caller: string | null; details: string; guesses: string[] }
-const INITIAL: Arrival = { tries: 1, retryCount: 0, caller: null, details: '', guesses: [] }
+/**
+ * The doubts a path carries, from the first retrying line on. Each arrival keeps the list of the arrival
+ * before it and adds its own names in front, so a long line of marked bridges costs the walk no more than
+ * a short one; where copying the list at every line made it grow with the square of the length, for a
+ * path that asks nothing. The names are read out only where a finding says them.
+ */
+type Doubts = { names: string[]; before: Doubts } | null
+
+/** The names a path is doubted by, from the first line on it to the last. */
+const doubtedBy = (doubts: Doubts): string[] => {
+  const lines: string[][] = []
+  for (let at = doubts; at !== null; at = at.before) lines.push(at.names)
+  return lines.reverse().flat()
+}
+
+/** What one path brings to a block. `doubts` names every line on the path that its count is doubted by; a proven count carries none. */
+type Arrival = { tries: number; retryCount: number; caller: string | null; details: string; doubts: Doubts }
+const INITIAL: Arrival = { tries: 1, retryCount: 0, caller: null, details: '', doubts: null }
 /** What has arrived at a block: the most of every path there, and the most of the paths that rest on no guess, so a proof is kept beside a larger doubt. */
 type Reached = { any: Arrival; proven: Arrival }
 const START: Reached = { any: INITIAL, proven: INITIAL }
@@ -71,26 +86,26 @@ export const retryAmplification: Rule = {
         // first retrying line on, the doubt rides: a marked line that retries nothing itself still
         // leaves every count below resting on what it says. One ahead of the first retrying line
         // carries none — no count passes through it — and keeps the checked-by-a-person question of
-        // its own. The doubt rides in the guesses alone, so the words the saved key keeps do not
+        // its own. The doubt rides in the doubts alone, so the words the saved key keeps do not
         // move when the mark is added or confirmed.
-        const carry = (arrival: Arrival, doubt: string[]): Arrival => {
-          const guesses = doubt.length === 0 ? arrival.guesses : [...arrival.guesses, ...doubt]
+        const carry = (arrival: Arrival): Arrival => {
+          const doubts = own.length === 0 ? arrival.doubts : { names: own, before: arrival.doubts }
           // A line that retries nothing of its own does not add to what arrives.
-          if (attempts === 1) return doubt.length === 0 ? arrival : { ...arrival, guesses }
+          if (attempts === 1) return own.length === 0 ? arrival : { ...arrival, doubts }
           return {
             tries: arrival.tries * attempts,
             retryCount: arrival.retryCount + 1,
             caller: arrival.caller ?? nameOf(id),
             details: arrival.details ? `${arrival.details}, ${describe(edge)}` : describe(edge),
-            guesses,
+            doubts,
           }
         }
-        // The most of every path is kept whatever it rests on; the most that rests on no guess is kept
+        // The most of every path is kept whatever it rests on; the most that rests on no doubt is kept
         // beside it. Of two that try the same number of times, one proven and one doubted, the doubted
         // one does not displace the other from either place.
         const reached = at(edge.to)
-        const most = carry(before.any, own)
-        const sure = own.length === 0 ? carry(before.proven, []) : null
+        const most = carry(before.any)
+        const sure = own.length === 0 ? carry(before.proven) : null
         const more = (arrival: Arrival, than: Arrival) => arrival.tries > than.tries
         const mostIsMore = more(most, reached.any)
         const sureIsMore = sure !== null && more(sure, reached.proven)
@@ -113,7 +128,7 @@ export const retryAmplification: Rule = {
       // anywhere above leaves the whole result unverified, naming where the doubt comes from.
       const proven = own.length === 0 && reached.proven.tries * attempts > MOST_TRIES
       const before = proven ? reached.proven : reached.any
-      const guesses = proven ? [] : own.length === 0 ? before.guesses : [...before.guesses, ...own]
+      const guesses = proven ? [] : [...own, ...doubtedBy(before.doubts)]
       const total = before.tries * attempts
       const caller = before.caller ?? nameOf(edge.from)
       const target = nameOf(edge.to)
