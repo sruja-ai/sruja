@@ -1,4 +1,4 @@
-import { ArrowUp, ChevronDown, Eye, Link2, PanelRightClose, PanelRightOpen, Pencil, Play, Redo2, Share2, Telescope, Undo2, Upload } from 'lucide-react'
+import { ArrowUp, ChevronDown, Link2, PanelRightClose, PanelRightOpen, Pencil, Play, Redo2, Share2, Telescope, Undo2, Upload } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useDiagram } from '../state/store.ts'
 import { stepBackAny, stepForwardAny } from '../state/structural.ts'
@@ -68,25 +68,29 @@ export function Toolbar() {
           </>
         )}
         {/* Share, or Publish where the diagram's team link is this person's own: a labelled button, not an icon alone,
-            on the bar where the page has a service to share through. */}
-        {!overviewOpen && sharingOn() && (
+            on the bar where the page has a service to share through. On a phone the Library offers the same, and the
+            bar keeps to the few things a small screen can name. */}
+        {!overviewOpen && sharingOn() && !phone && (
           <IconButton label={publishOffer ? 'Publish' : 'Share'} onClick={() => (publishOffer ? useUi.getState().setPublishing(true) : useUi.getState().setSharing(true))}>
             {publishOffer ? <Upload size={16} /> : <Share2 size={16} />}
           </IconButton>
         )}
-        {/* With no scenario recorded there is nothing to play. The Flows tab is where one is recorded. */}
-        {!overviewOpen && playable > 0 && (
+        {/* With no scenario recorded there is nothing to play. The Flows tab is where one is recorded. On a phone the
+            canvas keeps the way into a talk, so the bar need not. */}
+        {!overviewOpen && playable > 0 && !phone && (
           <IconButton label="Present a scenario" shortcut="Ctrl/Cmd+Enter" onClick={() => present()}>
             <Play size={16} />
           </IconButton>
         )}
         {/* The switch between the drawing and the overview, named on both sides where there is room
             to name them — the overview is not a side a reader should have to discover by an icon
-            alone. On a phone the bar keeps its width, and the icon carries the same switch. */}
+            alone. On a phone the bar keeps its width, so the switch is one button, named in words,
+            and it says where it goes: to the overview, or back to the drawing. */}
         {phone ? (
-          <IconButton id="topbar-overview" label={overviewOpen ? 'Back to the diagram' : 'System overview'} pressed={overviewOpen} onClick={() => overviewOpen ? resumeDiagram() : visitOverview()}>
-            <Telescope size={16} />
-          </IconButton>
+          <button type="button" id="topbar-overview" className="topbar__overview" aria-pressed={overviewOpen} onClick={() => (overviewOpen ? resumeDiagram() : visitOverview())}>
+            <Telescope size={16} aria-hidden="true" />
+            <span>{overviewOpen ? 'Diagram' : 'Overview'}</span>
+          </button>
         ) : (
           <div className="topbar__switch" role="group" aria-label="The drawing, or the overview">
             <button type="button" id="topbar-diagram" className="topbar__switch-side" aria-pressed={!overviewOpen} onClick={resumeDiagram}>
@@ -104,10 +108,11 @@ export function Toolbar() {
             {panelOpen ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}
           </IconButton>
         )}
-        {/* On a phone, switch freely between view-friendly mode and editing. */}
-        {!overviewOpen && (viewOnly || phone) && (
-          <IconButton label={viewOnly ? 'Edit diagram' : 'View only'} onClick={() => useUi.getState().toggleViewOnly()}>
-            {viewOnly ? <Pencil size={16} /> : <Eye size={16} />}
+        {/* On a phone the switch between looking and drawing is a named row of the More sheet, where the bar has no room
+            to name it. On a wider window it stands on the bar while the diagram is only looked at. */}
+        {!overviewOpen && viewOnly && !phone && (
+          <IconButton label="Edit diagram" onClick={() => useUi.getState().toggleViewOnly()}>
+            <Pencil size={16} />
           </IconButton>
         )}
         <MoreMenu />

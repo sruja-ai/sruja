@@ -22,6 +22,7 @@ export type MoreAction =
   | 'save-drive'
   | 'export'
   | 'help'
+  | 'edit-mode'
   | 'toggle-bands'
   | 'toggle-blocks-panel'
   | 'toggle-review-panel'
@@ -64,6 +65,10 @@ export type MoreView = {
   file: { name: string; label: string } | null
   /** Whether Google Drive (or another place to keep files) is set up on this page. */
   hasDriveProvider?: boolean
+  /** The window is phone-sized, where the bar leaves out what it cannot name and this sheet holds it. */
+  phone?: boolean
+  /** The diagram is only being looked at, so the phone's switch offers editing. */
+  viewOnly?: boolean
 }
 
 export const CMD = 'Ctrl/Cmd'
@@ -97,6 +102,9 @@ export function moreItems(view: MoreView): MoreSection[] {
   // documentation is the status line's, Share is the top bar's, and what is chosen everything on the
   // canvas is the canvas menu's and Ctrl/Cmd+A's: none of them are said twice here.
   return [
+    // On a phone the bar keeps the overview and the review, and leaves the switch between looking and drawing here,
+    // at the top of the sheet, where the row says in words what the eye and the pencil could only hint at.
+    ...(view.phone ? [{ items: [{ label: view.viewOnly ? 'Edit diagram' : 'View only', action: 'edit-mode' as const }] }] : []),
     {
       title: 'File',
       items: [
@@ -193,6 +201,11 @@ export function carryOut(action: MoreAction): void {
   }
   if (action.startsWith('theme:')) {
     ui.setTheme(action.slice('theme:'.length) as Theme)
+    return
+  }
+  if (action === 'edit-mode') {
+    ui.toggleViewOnly()
+    ui.setMorePage(null)
     return
   }
   if (action === 'toggle-bands') {

@@ -203,14 +203,26 @@ describe('the top bar', () => {
     expect(html).toMatch(/<header class="topbar topbar--viewing">/)
   })
 
-  it('offers a switch back to view-friendly mode while editing on a phone-sized window', () => {
+  it('keeps a phone bar to the overview, the review and More, and leaves the looking-or-drawing switch to the sheet', () => {
     vi.stubGlobal('window', { matchMedia: (query: string) => ({ matches: query === '(max-width: 599px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }) })
     try {
-      useUi.setState({ viewOnly: false })
-      const bar = barButtons(renderToStaticMarkup(<Toolbar />))
+      useUi.setState({ viewOnly: true })
+      const html = renderToStaticMarkup(<Toolbar />)
+      // The overview is a button named in words now, not a telescope to decode; Review and More stay icons.
+      expect(barButtons(html)).toEqual(['Library — Orders system example', 'Review panel', 'More'])
+      expect(html).toContain('class="topbar__overview"')
+      expect(html).toContain('<span>Overview</span>')
+      // Share and Present are elsewhere on a phone: the Library, and the canvas itself.
+      expect(barButtons(html)).not.toContain('Share')
+      expect(barButtons(html)).not.toContain('Present a scenario')
 
-      expect(bar).toContain('Undo')
-      expect(bar).toContain('View only')
+      // Drawing in, the bar adds Undo and Redo, and the switch back to looking is a named row of More.
+      useUi.setState({ viewOnly: false })
+      const editing = barButtons(renderToStaticMarkup(<Toolbar />))
+      expect(editing).toContain('Undo')
+      expect(editing).not.toContain('View only')
+      useUi.getState().setMorePage('main')
+      expect(rowLabels(renderToStaticMarkup(<Toolbar />))).toContain('View only')
     } finally {
       vi.unstubAllGlobals()
     }
