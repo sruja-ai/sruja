@@ -13,6 +13,7 @@
 | [Diagramming UX review](diagramming-ux-review.md) | Coding agent handoff with prioritized fixes, reproduction steps and acceptance checks |
 | [accessibility-audit.md](accessibility-audit.md) | The interactive components checked against WCAG 2.2 AA, with what is fixed and what follows |
 | [sharing-deploy.md](sharing-deploy.md) | The owner-only steps that put the share service out on Google Cloud |
+| [standalone-deploy.md](standalone-deploy.md) | Serving the editor inside a private network from the standalone bundle |
 | [evaluation/](evaluation/SUMMARY.md) | What came of drawing real systems with the app: a report for each, and a summary across them. [Outside testing](evaluation/outside-testing.md) is the task, the form and the notes for trying it on engineers who did not build it |
 | [../server/README.md](../server/README.md) | The share service: what it refuses, how it is run from here, and how it is put out |
 | [security/share-links.md](security/share-links.md) | A review of the security of share links: what holds, five faults found and fixed, and six decisions for the owner |
