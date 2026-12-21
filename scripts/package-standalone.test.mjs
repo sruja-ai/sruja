@@ -109,13 +109,19 @@ it('clears every Vite setting from the build environment, and nothing else', () 
   expect(env).toEqual({ HOME: '/home/someone' })
 })
 
-it('keeps a checksum line for every archive in the release folder', async () => {
+it('describes the archive just packaged, so moving the pair always verifies', async () => {
   const [bundle, where] = [await builtBundle(), await checkout()]
   try {
     const options = { build: false, bundleSource: bundle, root: where.root, noticePath: where.notice, commit: 'abc1234' }
-    const older = await packageStandalone({ ...options, version: '0.0.1' })
+    await packageStandalone({ ...options, version: '0.0.1' })
     const newer = await packageStandalone({ ...options, version: '0.0.2' })
-    expect(await readFile(newer.sums, 'utf8')).toBe(`${older.digest}  sruja-standalone-0.0.1.tar.gz\n${newer.digest}  sruja-standalone-0.0.2.tar.gz\n`)
+    // The archive and the checksum file travel together: the file names the archive beside it,
+    // with its real digest, and no older line that a two-file move would leave unverifiable.
+    const lines = (await readFile(newer.sums, 'utf8')).trim().split('\n')
+    expect(lines).toHaveLength(1)
+    const [digest, file] = lines[0].split(/\s+/)
+    expect(file).toBe('sruja-standalone-0.0.2.tar.gz')
+    expect(await sha256(join(where.release, file))).toBe(digest)
   } finally {
     await rm(bundle, { recursive: true, force: true })
     await rm(where.root, { recursive: true, force: true })

@@ -78,8 +78,10 @@ export async function packageStandalone(options = {}) {
   }
 
   const digest = await sha256(tarball)
+  // The archive and this file travel as a pair, so it names only the archive just made: a line
+  // left for another version fails `sha256sum -c` wherever that archive is not moved along.
   const sums = join(releaseDir, SUMS_NAME)
-  await writeSums(sums, releaseDir, digest, bundleName(version))
+  await writeFile(sums, `${digest}  ${bundleName(version)}\n`)
   return { version, commit, tarball, sums, digest }
 }
 
@@ -110,23 +112,6 @@ async function headCommit(root) {
 async function writeNotice(stage, notice, version, commit) {
   const text = await readFile(notice, 'utf8')
   await writeFile(join(stage, NOTICE_NAME), text.replaceAll('{{VERSION}}', version).replaceAll('{{COMMIT}}', commit))
-}
-
-/**
- * Records this archive's digest in the checksum file, keeping the lines of the other archives
- * still in the release folder: the file describes everything packaged there, not only the newest
- * run, and a line whose archive is gone is dropped.
- */
-async function writeSums(sums, releaseDir, digest, name) {
-  const lines = new Map()
-  const existing = await readFile(sums, 'utf8').catch(() => '')
-  for (const line of existing.split('\n').filter(Boolean)) {
-    const file = line.trim().split(/\s+/).pop()
-    if (file && file !== name && (await exists(join(releaseDir, file)))) lines.set(file, line)
-  }
-  lines.set(name, `${digest}  ${name}`)
-  const ordered = [...lines.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, line]) => line)
-  await writeFile(sums, `${ordered.join('\n')}\n`)
 }
 
 /** Archives the staged bundle; fails with guidance where `tar` is not installed. */
