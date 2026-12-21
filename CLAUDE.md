@@ -4,7 +4,7 @@ These rules apply to every session that works in this repo. Where older document
 `docs/` are written in a narrative voice, that voice is for the product's own words;
 code, comments, commit messages and PRs follow the rules below, not the docs' style.
 
-Use the [team workflow](docs/team-workflow.md) to claim scoped work and hand it off for review and integration.
+Use the [task workflow](docs/team-workflow.md) to claim scoped work and hand it off for review and integration.
 
 ## Code style
 

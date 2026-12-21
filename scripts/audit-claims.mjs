@@ -85,6 +85,20 @@ function activeClaims(history) {
 }
 
 export function auditIssues(issues) {
+  return inspectIssues(issues).errors
+}
+
+export function readyIssues(issues) {
+  const { candidates, reservations } = inspectIssues(issues)
+  return candidates.filter(({ files, surfaces }) => !reservations.some(other =>
+    other.surfaces.some(surface => surfaces.includes(surface)) ||
+    other.files.some(file => files.some(path => overlaps(path, file))),
+  )).map(candidate => candidate.issue)
+}
+
+function inspectIssues(issues) {
+  const candidates = []
+  const unavailable = []
   const errors = []
   const reservations = []
   for (const issue of issues) {
@@ -97,15 +111,14 @@ export function auditIssues(issues) {
       ['status: ready', 'status: in progress', 'status: in review'].includes(status))
     if (!statuses.length || (!eligible && !claims.length)) continue
 
+    const previousErrors = errors.length
     const report = message => errors.push(id + ' ' + message)
     if (!eligible || statuses.length !== 1) report('blocked, queued or conflicting status')
     if (!['Task', 'Bug'].includes(issue.type?.name) || !issue.parent_issue_url ||
         issue.sub_issues_summary?.total !== 0) report('expected a Task or Bug leaf with a parent')
     if (issue.issue_dependencies_summary?.blocked_by !== 0) report('blocked or missing dependency summary')
 
-    const teams = labels.filter(label => /^team: \S/.test(label))
     const surfaces = labels.filter(label => /^surface:\s*\S/.test(label))
-    if (teams.length !== 1) report('expected one team label')
     if (!surfaces.length) report('missing surface label')
     const scope = paths(issue.body || '')
     if (scope.invalid) report('missing or invalid Touches')
@@ -113,11 +126,18 @@ export function auditIssues(issues) {
     if (statuses.includes('status: in progress') && !claims.length) report('missing active claim')
     if (claims.length > 1) report('duplicate active claims')
 
+    if (!claims.length && statuses.includes('status: ready') && errors.length === previousErrors) {
+      candidates.push({ issue, files: scope.files, surfaces })
+    }
+    // A missing claim on active work is an error, never an invitation to edit those files.
+    if (!claims.length && statuses.some(status => ['status: in progress', 'status: in review'].includes(status))) {
+      unavailable.push({ surfaces, files: scope.files })
+    }
+
     for (const claim of claims) {
       const { body, branch } = claim
       const handle = body.match(/^Claimed by @([\w-]+)\r?\n/)?.[1]
       if (handle?.toLowerCase() !== claim.author) report('missing or mismatched claimant')
-      if ('team: ' + field(body, 'Team') !== teams[0]) report('claim Team mismatch')
       if (!/^\S+$/.test(branch)) report('missing or invalid Branch')
       if (!/^[a-f\d]{40}$/i.test(field(body, 'Base SHA'))) report('invalid Base SHA')
       if (!field(body, 'Acceptance')) report('missing claim Acceptance')
@@ -138,13 +158,22 @@ export function auditIssues(issues) {
       reservations.push({ id, branch, surfaces, files })
     }
   }
-  return errors
+  return { errors, candidates, reservations: [...reservations, ...unavailable] }
+}
+
+export function runAudit(issues, args, output = process) {
+  if (args.includes('--ready')) {
+    const ready = readyIssues(issues)
+    for (const issue of ready) output.stdout.write(`#${issue.number} ${issue.title}  ${issue.html_url}\n`)
+    if (!ready.length) output.stdout.write('No available tasks.\n')
+    return 0
+  }
+  const errors = auditIssues(issues)
+  for (const error of errors) output.stderr.write(error + '\n')
+  output.stdout.write(`Checked ${issues.length} open issues with status labels, ${errors.length} findings.\n`)
+  return errors.length ? 1 : 0
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const issues = readIssues()
-  const errors = auditIssues(issues)
-  for (const error of errors) console.error(error)
-  process.stdout.write(`Checked ${issues.length} open issues with status labels, ${errors.length} findings.\n`)
-  if (errors.length) process.exitCode = 1
+  process.exitCode = runAudit(readIssues(), process.argv.slice(2))
 }

@@ -15,7 +15,7 @@ You need Node 24 or newer. You can run the editor in your browser without signin
 
 ## Where to start
 
-- Use the [team workflow](docs/team-workflow.md) to claim work and coordinate team milestones.
+- Pick a [ready task](docs/team-workflow.md), claim it and open one pull request against `main`.
 - Open the app and choose **Try a review** on the empty canvas. [docs/concepts.md](docs/concepts.md) has the words the app, the CLI and these docs use.
 - Read [the code map](README.md#how-the-code-is-arranged), then [what is built and what is not](docs/build-status.md).
 - Browse [the open issues](https://github.com/sruja-ai/sruja/issues). Work ready for someone new is labelled `good first issue`; if none is open, a small documentation or test gap is a good start, and it is worth saying on an issue what you plan before a large change.
