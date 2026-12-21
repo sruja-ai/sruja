@@ -113,6 +113,22 @@ describe(rule, () => {
     expect(last?.[originalReason]).toBeDefined()
   })
 
+  it('carries a proposed bridge forward without counting it as a retry', () => {
+    const findings = askedBy(rule, model(
+      [node('a', 'service'), node('b', 'service'), node('c', 'service'), node('d', 'service')],
+      [
+        edge('a', 'b', retried(3)),
+        { ...edge('b', 'c', retried(0)), evidence: { '': { origin: 'generated', tool: 'agent proposal' } } },
+        edge('c', 'd', retried(1)),
+      ],
+    ))
+
+    // Four tries arrive at c through the proposed bridge and the line below doubles them: the count
+    // rests on the bridge, whose true retries are still open, so it is unverified and names it.
+    expect(findings.map((f) => [f.targetId, f.outcome])).toEqual([['c->d', 'unverified']])
+    expect(findings[0]?.why).toContain('This rests on the connection from b to c, which nobody has confirmed.')
+  })
+
   it('keeps the saved question key across confirmation', () => {
     const keyOf = (evidence: EvidenceRecord) => {
       const [finding] = askedBy(rule, model(

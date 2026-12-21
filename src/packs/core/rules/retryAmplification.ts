@@ -62,15 +62,22 @@ export const retryAmplification: Rule = {
         const attempts = tries(edge)
         const reaching = before.tries * attempts
         if (reaching > at(edge.to).tries) {
-          // A retry count nobody confirmed takes its doubt with it down the path.
-          const guess = attempts === 1 ? undefined : guessedOn(edge)
-          arrived.set(edge.to, attempts === 1 ? before : {
-            tries: reaching,
-            retryCount: before.retryCount + 1,
-            caller: before.caller ?? nameOf(id),
-            details: before.details ? `${before.details}, ${describe(edge)}` : describe(edge),
-            guesses: guess === undefined ? before.guesses : [...before.guesses, guess],
-          })
+          // A retry count nobody confirmed takes its doubt with it down the path — and so does a
+          // connection a proposal marked as a whole, even one that retries nothing itself: its true
+          // count is still open, so every count below rests on it.
+          const guess = guessedOn(edge)
+          arrived.set(
+            edge.to,
+            attempts === 1 && guess === undefined
+              ? before
+              : {
+                  tries: reaching,
+                  retryCount: before.retryCount + (attempts === 1 ? 0 : 1),
+                  caller: before.caller ?? nameOf(id),
+                  details: before.details ? `${before.details}, ${describe(edge)}` : describe(edge),
+                  guesses: guess === undefined ? before.guesses : [...before.guesses, guess],
+                },
+          )
         }
       }
     }
