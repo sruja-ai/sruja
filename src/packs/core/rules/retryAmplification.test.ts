@@ -3,7 +3,7 @@ import { core } from '../../../packs/core/manifest.ts'
 import { unansweredFindings } from '../../../rules/answered.ts'
 import { mergeFindings, questionKey, runRules } from '../../../rules/engine.ts'
 import { originalReason } from '../../../rules/types.ts'
-import type { EvidenceRecord } from '../../../model/types.ts'
+import type { EvidenceRecord, ModelEdge } from '../../../model/types.ts'
 import { askedBy, edge, model, node, openedTrap } from '../../../testing/fixtures.ts'
 
 const rule = 'core-retry-amplification'
@@ -156,6 +156,48 @@ describe(rule, () => {
 
     expect(targets(sent())).toEqual([])
     expect(targets(sent({ interaction: { origin: 'inferred' } }))).toEqual([])
+  })
+
+  // Where two retrying paths arrive at one block, the count that is proven is kept beside a larger one
+  // that rests on a guess: a doubt must not hide a proof, whichever caller is walked first.
+  describe('a proof beside a doubt at a join', () => {
+    /** Two callers that retry reach `b`, and `b` retries `d` once; the guessed caller is walked first or second. */
+    const join = (walkedFirst: 'guessed' | 'chosen', guessed: number, chosen: number) => {
+      const guess: ModelEdge = { ...edge('g', 'b', retried(guessed)), evidence: { retries: { origin: 'inferred', tool: 'outline import' } } }
+      const sure: ModelEdge = edge('c', 'b', retried(chosen))
+      const [first, second] = walkedFirst === 'guessed' ? [guess, sure] : [sure, guess]
+      return model([node(first.from, 'service'), node(second.from, 'service'), node('b', 'service'), node('d', 'service')], [first, second, edge('b', 'd', retried(1))])
+    }
+    const bothOrders = (guessed: number, chosen: number) => (['guessed', 'chosen'] as const).map((first) => askedBy(rule, join(first, guessed, chosen)))
+
+    it('asks about the proven count where a larger one rests on a guess, in both orders', () => {
+      // Six is proven: three tries from c and two from the line to d. Eight rests on the guessed retries.
+      for (const findings of bothOrders(3, 2)) {
+        expect(findings.map((f) => [f.targetId, f.outcome, f.why])).toEqual([['b->d', 'violated', `c retries b up to 2 times, and b retries d up to 1 time, so one call from c can reach d 6 times. ${WHY}`]])
+      }
+    })
+
+    it('returns unverified where only the larger, guessed count is past four', () => {
+      // Four is proven, which is not past four; eight rests on the guess.
+      for (const findings of bothOrders(3, 1)) {
+        expect(findings.map((f) => [f.targetId, f.outcome])).toEqual([['b->d', 'unverified']])
+        expect(findings[0]?.why).toContain('This rests on the retries on g to b, which nobody has confirmed.')
+        expect(findings[0]?.why).toContain('can reach d 8 times')
+      }
+    })
+
+    it('takes the larger count when both paths are proven, and when both rest on a guess', () => {
+      const proven = model([node('g', 'service'), node('c', 'service'), node('b', 'service'), node('d', 'service')], [edge('g', 'b', retried(3)), edge('c', 'b', retried(2)), edge('b', 'd', retried(1))])
+      expect(asked(proven)).toEqual([['b->d', `g retries b up to 3 times, and b retries d up to 1 time, so one call from g can reach d 8 times. ${WHY}`]])
+
+      const guessed = model([node('g', 'service'), node('c', 'service'), node('b', 'service'), node('d', 'service')], [
+        { ...edge('g', 'b', retried(3)), evidence: { retries: { origin: 'inferred' } } },
+        { ...edge('c', 'b', retried(2)), evidence: { retries: { origin: 'generated' } } },
+        edge('b', 'd', retried(1)),
+      ])
+      expect(asked(guessed).map(([targetId, why]) => [targetId, why])).toEqual([['b->d', `g retries b up to 3 times, and b retries d up to 1 time, so one call from g can reach d 8 times. ${WHY} This rests on the retries on g to b, which nobody has confirmed.`]])
+      expect(askedBy(rule, guessed).map((f) => f.outcome)).toEqual(['unverified'])
+    })
   })
 
   it('reads a guess about the connection as a whole, as an agent proposal is marked', () => {

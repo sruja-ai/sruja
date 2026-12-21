@@ -10,10 +10,12 @@ const said = (ms: number) => ms.toLocaleString('en')
  * A chain of latency targets (spec 14): a connection that promises a time, where a path of calls behind it — each waiting
  * for the next — already promises more in sum than it does. Only calls that wait are followed, and only the targets that
  * are given are added, so a path is asked about only when the numbers known already exceed: it cannot be asked by mistake.
- * Asked once for each connection with a target, naming the path that is longest. A block with several calls out of it
- * gives several paths, each followed on its own. Where the target here, a promise behind it, or whether a
- * line on the path waits, was inferred or generated and nobody confirmed it, the result is `unverified`
- * rather than proven, and names the connection to confirm.
+ * Asked once for each connection with a target, naming the path that breaks its budget that is longest among
+ * those that are proven — so that a guess beside it cannot hide the proof — and the longest of all only when
+ * every path that breaks it rests on a guess. A block with several calls out of it gives several paths, each
+ * followed on its own. Where the target here, a promise behind it, or whether a line on the path waits, was
+ * inferred or generated and nobody confirmed it, the result is `unverified` rather than proven, and names the
+ * connection to confirm.
  */
 export const latencyBudgetChain: Rule = {
   id: 'core-latency-budget-chain',
@@ -28,18 +30,39 @@ export const latencyBudgetChain: Rule = {
       const said = propsOf(edge).latencyTargetMs
       return typeof said === 'number' ? said : null
     }
-    // The longest sum of given targets behind a call, and the promises along it. A call without a target ends a path.
-    const longestBehind = (id: string, seen: ReadonlySet<string>): { sum: number; path: ModelEdge[] } => {
-      let best = { sum: 0, path: [] as ModelEdge[] }
+    // What doubts the promise a line makes: the line itself when a proposal marked it as a whole, or
+    // else its target, or its waiting, when either was a guess. Nothing when the promise was chosen.
+    const doubtsOf = (hop: ModelEdge): string[] =>
+      elementUnconfirmed(hop)
+        ? [`the connection from ${nameOf(hop.from)} to ${nameOf(hop.to)}`]
+        : [
+            ...unconfirmedInputsOf(hop, ['latencyTargetMs']).map(() => `the promise on ${nameOf(hop.from)} to ${nameOf(hop.to)}`),
+            ...waitingGuessedOn(hop, nameOf),
+          ]
+    /** A path of calls: the targets given on it, added, and the lines that carry them. */
+    type Path = { sum: number; path: ModelEdge[] }
+    /**
+     * The paths of given targets behind a call, the longest of each: of every path, and of those that rest
+     * on no guess, so that a proof is kept beside a longer doubt. A call without a target ends a path.
+     * A path is proven only when each promise on it was chosen and each line on it is known to wait.
+     */
+    const longestBehind = (id: string, seen: ReadonlySet<string>): { any: Path | null; proven: Path | null } => {
+      let any: Path | null = null
+      let proven: Path | null = null
       for (const edge of edges) {
         if (edge.from !== id || callOf(edge) !== 'sync' || seen.has(edge.to)) continue
         const target = targetOf(edge)
         if (target == null) continue
         const behind = longestBehind(edge.to, new Set([...seen, edge.to]))
-        const candidate = { sum: behind.sum + target, path: [edge, ...behind.path] }
-        if (candidate.sum > best.sum) best = candidate
+        const through = (path: Path | null): Path => ({ sum: target + (path?.sum ?? 0), path: path === null ? [edge] : [edge, ...path.path] })
+        const most = through(behind.any)
+        if (any === null || most.sum > any.sum) any = most
+        if (doubtsOf(edge).length === 0) {
+          const sure = through(behind.proven)
+          if (proven === null || sure.sum > proven.sum) proven = sure
+        }
       }
-      return best
+      return { any, proven }
     }
 
     const asked = new Set<string>()
@@ -49,21 +72,18 @@ export const latencyBudgetChain: Rule = {
       const target = targetOf(edge)
       if (target == null) continue
       const behind = longestBehind(edge.to, new Set([edge.from, edge.to]))
-      if (behind.sum <= target) continue
+      // Of the paths behind that break the budget, the longest proven one is the one asked about, so a
+      // guess on a longer one cannot hide the proof. The longest of all stands only when every path that
+      // breaks the budget rests on a guess.
+      const over = behind.proven !== null && behind.proven.sum > target ? behind.proven : behind.any
+      if (over === null || over.sum <= target) continue
       asked.add(edge.id)
-      const plain = `${nameOf(edge.from)} is meant to answer in ${said(target)} ms, and the calls behind it, one after the other, promise ${behind.path.map((hop) => said(targetOf(hop)!)).join(', then ')}: ${said(behind.sum)} ms.`
+      const plain = `${nameOf(edge.from)} is meant to answer in ${said(target)} ms, and the calls behind it, one after the other, promise ${over.path.map((hop) => said(targetOf(hop)!)).join(', then ')}: ${said(over.sum)} ms.`
       // The broken budget is proven only when the target here and every promise behind it was chosen,
       // and every line on the path is known to wait: one unconfirmed guess among them leaves the result
       // unverified, naming the connection to confirm. A proposal marks a connection as a whole, so
       // there the doubt is named as the connection itself.
-      const guesses = [edge, ...behind.path].flatMap((hop) =>
-        elementUnconfirmed(hop)
-          ? [`the connection from ${nameOf(hop.from)} to ${nameOf(hop.to)}`]
-          : [
-              ...unconfirmedInputsOf(hop, ['latencyTargetMs']).map(() => `the promise on ${nameOf(hop.from)} to ${nameOf(hop.to)}`),
-              ...waitingGuessedOn(hop, nameOf),
-            ],
-      )
+      const guesses = [edge, ...over.path].flatMap(doubtsOf)
       const rests = guesses.length > 0 ? ` ${restingOn(guesses)}` : ''
       // The reason carries the doubt, but the saved question key stays on the plain words, so a comment
       // or note written before the promise is confirmed still finds the question after.

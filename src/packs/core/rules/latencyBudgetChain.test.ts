@@ -104,6 +104,66 @@ describe(rule, () => {
     expect(askedBy(rule, sent({ interaction: { origin: 'inferred', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } }))).toEqual([])
   })
 
+  // A proof is not lost beside a doubt. Of the paths behind a call that break its budget, the longest
+  // one that is proven is the one asked about, whichever order the drawing lists them in; the longest
+  // of all stands only when every path that breaks it rests on a guess.
+  describe('a proof beside a doubt', () => {
+    const generated = { origin: 'generated', tool: 'agent proposal' } as const
+    /** `a` answers in `budget` ms; two calls leave `b`, the first-read one of `behind` first. */
+    const branches = (budget: number, behind: [{ ms: number; guessed: boolean }, { ms: number; guessed: boolean }]) =>
+      model(
+        [node('a', 'service'), node('b', 'service'), node('first', 'service'), node('second', 'service')],
+        [
+          edge('a', 'b', target(budget)),
+          { ...edge('b', 'first', target(behind[0]!.ms)), ...(behind[0]!.guessed ? { evidence: { latencyTargetMs: generated } } : {}) },
+          { ...edge('b', 'second', target(behind[1]!.ms)), ...(behind[1]!.guessed ? { evidence: { latencyTargetMs: generated } } : {}) },
+        ],
+      )
+    const outcomes = (m: ReturnType<typeof model>) => askedBy(rule, m).map((f) => [f.targetId, f.outcome])
+
+    it('asks about the confirmed one of two equal branches that break the budget, whichever is read first', () => {
+      for (const behind of [[{ ms: 500, guessed: true }, { ms: 500, guessed: false }], [{ ms: 500, guessed: false }, { ms: 500, guessed: true }]] as const) {
+        const findings = askedBy(rule, branches(300, [...behind]))
+        expect(findings.map((f) => [f.targetId, f.outcome]), JSON.stringify(behind)).toEqual([['a->b', 'violated']])
+        expect(findings[0]?.why).not.toContain('rests on')
+      }
+      // The words name the branch that proves it: the second-read one when the first is the guess.
+      expect(askedBy(rule, branches(300, [{ ms: 500, guessed: true }, { ms: 500, guessed: false }]))[0]?.why).toBe(
+        'a is meant to answer in 300 ms, and the calls behind it, one after the other, promise 500: 500 ms.',
+      )
+    })
+
+    it('asks about a proven overrun that a longer guess would have hidden, whichever is read first', () => {
+      for (const behind of [[{ ms: 150, guessed: true }, { ms: 120, guessed: false }], [{ ms: 120, guessed: false }, { ms: 150, guessed: true }]] as const) {
+        expect(outcomes(branches(100, [...behind])), JSON.stringify(behind)).toEqual([['a->b', 'violated']])
+      }
+    })
+
+    it('follows a proven path past a branch that rests on a guess, to its own end', () => {
+      // The guessed branch promises most on its own; the proven one is longer once its own call is added.
+      const findings = askedBy(rule, model(
+        [node('a', 'service'), node('b', 'service'), node('c', 'service'), node('d', 'service'), node('e', 'externalSystem')],
+        [edge('a', 'b', target(100)), { ...edge('b', 'c', target(500)), evidence: { latencyTargetMs: generated } }, edge('b', 'd', target(120)), edge('d', 'e', target(50))],
+      ))
+
+      expect(findings.map((f) => [f.targetId, f.outcome])).toEqual([['a->b', 'violated']])
+      expect(findings[0]?.why).toBe('a is meant to answer in 100 ms, and the calls behind it, one after the other, promise 120, then 50: 170 ms.')
+    })
+
+    it('returns unverified when only a path that rests on a guess breaks the budget', () => {
+      const findings = askedBy(rule, branches(300, [{ ms: 120, guessed: false }, { ms: 500, guessed: true }]))
+
+      expect(findings.map((f) => [f.targetId, f.outcome])).toEqual([['a->b', 'unverified']])
+      expect(findings[0]?.why).toContain('This rests on the promise on b to second, which nobody has confirmed.')
+    })
+
+    it('keeps to the longest path when every path that breaks the budget rests on a guess, as when none does', () => {
+      const guessed = askedBy(rule, branches(300, [{ ms: 400, guessed: true }, { ms: 500, guessed: true }]))
+      expect(guessed.map((f) => [f.outcome, f.why])).toEqual([['unverified', 'a is meant to answer in 300 ms, and the calls behind it, one after the other, promise 500: 500 ms. This rests on the promise on b to second, which nobody has confirmed.']])
+      expect(outcomes(branches(300, [{ ms: 400, guessed: false }, { ms: 500, guessed: false }]))).toEqual([['a->b', 'violated']])
+    })
+  })
+
   it('returns unverified when the target on the line it asks about is the guess', () => {
     const findings = askedBy(rule, model(
       [node('a', 'service'), node('b', 'service'), node('c', 'service')],

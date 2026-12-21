@@ -11,9 +11,12 @@ const WHY =
 
 const DETAIL_LIMIT = 3
 
-/** Share the prefix of the saved question key across downstream calls. */
+/** What one path brings to a block. `guesses` names every line on the path that its count is doubted by. */
 type Arrival = { tries: number; retryCount: number; caller: string | null; details: string; guesses: string[] }
 const INITIAL: Arrival = { tries: 1, retryCount: 0, caller: null, details: '', guesses: [] }
+/** What has arrived at a block: the most of every path there, and the most of the paths that rest on no guess, so a proof is kept beside a larger doubt. */
+type Reached = { any: Arrival; proven: Arrival }
+const START: Reached = { any: INITIAL, proven: INITIAL }
 
 /**
  * Retries stacked on retries along a path of calls that wait. Each line multiplies what arrives at it by the number of times
@@ -56,56 +59,68 @@ export const retryAmplification: Rule = {
             ...unconfirmedInputsOf(edge, ['retries']).map(() => `the retries on ${nameOf(edge.from)} to ${nameOf(edge.to)}`),
             ...waitingGuessedOn(edge, nameOf),
           ]
-    const arrived = new Map<string, Arrival>()
-    const at = (id: string) => arrived.get(id) ?? INITIAL
+    const arrived = new Map<string, Reached>()
+    const at = (id: string): Reached => arrived.get(id) ?? START
     for (const id of order) {
       for (const edge of leaving.get(id) ?? []) {
         const before = at(id)
         const attempts = tries(edge)
-        const reaching = before.tries * attempts
-        if (reaching > at(edge.to).tries) {
-          // A retry count nobody confirmed takes its doubt with it down the path — and so does a
-          // connection a proposal marked as a whole. From the first retrying line on, the doubt
-          // rides: a marked line that retries nothing itself still leaves every count below resting
-          // on what it says. One ahead of the first retrying line carries none — no count passes
-          // through it — and keeps the checked-by-a-person question of its own. The doubt rides in
-          // the guesses alone, so the words the saved key keeps do not move when the mark is added
-          // or confirmed.
-          const own = guessedOn(edge)
-          const guesses = own.length === 0 ? before.guesses : [...before.guesses, ...own]
-          const arrival: Arrival =
-            attempts === 1
-              ? own.length === 0
-                ? before
-                : { ...before, guesses }
-              : {
-                  tries: reaching,
-                  retryCount: before.retryCount + 1,
-                  caller: before.caller ?? nameOf(id),
-                  details: before.details ? `${before.details}, ${describe(edge)}` : describe(edge),
-                  guesses,
-                }
-          arrived.set(edge.to, arrival)
+        const own = guessedOn(edge)
+        // A doubt nobody confirmed takes its doubt with it down the path — a retry count that was a
+        // guess, a line whose waiting was, or a connection a proposal marked as a whole. From the
+        // first retrying line on, the doubt rides: a marked line that retries nothing itself still
+        // leaves every count below resting on what it says. One ahead of the first retrying line
+        // carries none — no count passes through it — and keeps the checked-by-a-person question of
+        // its own. The doubt rides in the guesses alone, so the words the saved key keeps do not
+        // move when the mark is added or confirmed.
+        const carry = (arrival: Arrival, doubt: string[]): Arrival => {
+          const guesses = doubt.length === 0 ? arrival.guesses : [...arrival.guesses, ...doubt]
+          // A line that retries nothing of its own does not add to what arrives.
+          if (attempts === 1) return doubt.length === 0 ? arrival : { ...arrival, guesses }
+          return {
+            tries: arrival.tries * attempts,
+            retryCount: arrival.retryCount + 1,
+            caller: arrival.caller ?? nameOf(id),
+            details: arrival.details ? `${arrival.details}, ${describe(edge)}` : describe(edge),
+            guesses,
+          }
+        }
+        // The most of every path is kept whatever it rests on; the most that rests on no guess is kept
+        // beside it. Of two that try the same number of times, one proven and one doubted, the doubted
+        // one does not displace the other from either place.
+        const reached = at(edge.to)
+        const most = carry(before.any, own)
+        const sure = own.length === 0 ? carry(before.proven, []) : null
+        const more = (arrival: Arrival, than: Arrival) => arrival.tries > than.tries
+        const mostIsMore = more(most, reached.any)
+        const sureIsMore = sure !== null && more(sure, reached.proven)
+        if (mostIsMore || sureIsMore) {
+          arrived.set(edge.to, { any: mostIsMore ? most : reached.any, proven: sureIsMore && sure !== null ? sure : reached.proven })
         }
       }
     }
 
     // A line that retries nothing of its own does not add to what arrives, so it is not asked about however much does.
-    const stacked = forwards.filter((edge) => tries(edge) > 1 && at(edge.from).tries * tries(edge) > MOST_TRIES)
+    const stacked = forwards.filter((edge) => tries(edge) > 1 && at(edge.from).any.tries * tries(edge) > MOST_TRIES)
     return stacked.flatMap((edge) => {
-      const before = at(edge.from)
-      const total = before.tries * tries(edge)
+      const reached = at(edge.from)
+      const attempts = tries(edge)
+      const own = guessedOn(edge)
+      // Of the counts that go past four along this line, one that is proven is the one asked about, so a
+      // guess on a path that multiplies more cannot hide the proof; the most of all is asked about, as
+      // unverified, only when no proven count is past four. A count is proven only when every retry
+      // count on its path was chosen and every line on it is known to wait: one unconfirmed guess
+      // anywhere above leaves the whole result unverified, naming where the doubt comes from.
+      const proven = own.length === 0 && reached.proven.tries * attempts > MOST_TRIES
+      const before = proven ? reached.proven : reached.any
+      const guesses = proven ? [] : own.length === 0 ? before.guesses : [...before.guesses, ...own]
+      const total = before.tries * attempts
       const caller = before.caller ?? nameOf(edge.from)
       const target = nameOf(edge.to)
       const last = describe(edge)
       const details = before.details ? `${before.details}, and ${last}` : last
       const original = `${details}, so one call from ${caller} can reach ${target} ${total} times. ${WHY}`
       const count = before.retryCount + 1
-      // The count is proven only when every retry count on its path was chosen and every line on it is
-      // known to wait; one unconfirmed guess anywhere above leaves the whole result unverified, naming
-      // where the doubt comes from.
-      const own = guessedOn(edge)
-      const guesses = own.length === 0 ? before.guesses : [...before.guesses, ...own]
       const rests = guesses.length > 0 ? ` ${restingOn(guesses)}` : ''
       const asked = guesses.length > 0 ? { outcome: 'unverified' as const } : {}
       if (count <= DETAIL_LIMIT && total <= Number.MAX_SAFE_INTEGER) {
