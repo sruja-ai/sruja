@@ -150,6 +150,16 @@ chose. Confirming the value keeps its origin and ends the question. Changing the
 its confirmation, since it was given for the old one. A confirmed contradiction still blocks,
 as `violated`.
 
+The numeric invariants read the same evidence. When the timeout overrun, the stacked retries
+or the broken latency chain rests on a value nobody confirmed, the finding they raise is
+`unverified` too, naming what to check; with every number supplied or confirmed it is
+`violated`. What an agent proposes through the MCP tools is marked generated as a whole, so
+a proposed call is `unverified` until a person confirms it, never a proven violation. Either
+way `check` exits 1, and a finding that carries the doubt keeps the plain words of its
+question as its saved key, so comments and notes written before a confirmation still find
+it after. `diff --gate` names an invariant without its outcome, so confirming a value is
+not reported as a new invariant.
+
 A legacy diagram with no evidence is read exactly as before.
 
 ## Revisions
