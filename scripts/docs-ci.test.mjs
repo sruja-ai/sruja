@@ -127,6 +127,12 @@ test('retargeting a guidance edit to a base that renamed the guide changes the m
 
 const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')
 const job = name => workflow.split('\n  ' + name + ':\n')[1].split(/\n  [\w-]+:\n/)[0]
+const checkSteps = () => job('check').split(/\n      - /).slice(1)
+function checkStep(fragment) {
+  const step = checkSteps().find(part => part.includes(fragment))
+  assert.ok(step, `missing step containing ${fragment}`)
+  return step
+}
 
 test('a later guidance push cannot cancel a product push on the same task branch', () => {
   const group = workflow.match(/^  group: (.+)$/m)[1]
@@ -221,5 +227,33 @@ test('full verification preserves smoke tests, emulator tests and main dependenc
   assert.match(job('server'), /emulators:exec/)
   for (const name of ['publish', 'release']) {
     assert.ok(job(name).startsWith("    needs: [check, server, chromium]\n    if: github.event_name == 'push' && github.ref == 'refs/heads/main'"))
+  }
+})
+
+test('both coverage measurements stay non-blocking behind a required gate', () => {
+  for (const id of ['coverage', 'coverageServer']) {
+    const coverage = checkStep('id: ' + id + '\n')
+    assert.match(coverage, /continue-on-error: true\n/)
+  }
+  const gate = checkStep('name: Require both coverage gates')
+  assert.ok(gate.includes('${{ steps.coverage.outcome }}'))
+  assert.ok(gate.includes('${{ steps.coverageServer.outcome }}'))
+  assert.ok(gate.includes("if: env.DOCS_ONLY != 'true'"))
+})
+
+shellTest('coverage gate fails for every outcome combination except success/success', () => {
+  const gate = checkStep('name: Require both coverage gates')
+  const script = gate.split(/run: \|\s*\n/)[1]
+    .split('\n').map(line => line.replace(/^ {10}/, '')).join('\n')
+  for (const root of ['success', 'failure', 'cancelled', 'skipped']) {
+    for (const server of ['success', 'failure', 'cancelled', 'skipped']) {
+      const expanded = script
+        .replaceAll('${{ steps.coverage.outcome }}', root)
+        .replaceAll('${{ steps.coverageServer.outcome }}', server)
+      const result = spawnSync('bash', ['-c', expanded], { encoding: 'utf8' })
+      if (result.error) throw result.error
+      assert.equal(result.status, root === 'success' && server === 'success' ? 0 : 1,
+        `${root}/${server}: ${result.stdout}${result.stderr}`)
+    }
   }
 })
