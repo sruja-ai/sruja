@@ -1,0 +1,101 @@
+import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { expect, it } from 'vitest'
+import { RELEASE_DIR, bundleName, packageStandalone, sha256 } from './package-standalone.mjs'
+
+const run = promisify(execFile)
+
+const NOTICE_SAMPLE = '# Sruja editor, standalone bundle {{VERSION}}\n\nServe the files; check the checksum first.\n'
+
+/** A built bundle as a build would leave it: the page and its assets. */
+async function builtBundle() {
+  const bundle = await mkdtemp(join(tmpdir(), 'sruja-standalone-built-'))
+  await writeFile(join(bundle, 'index.html'), '<!doctype html><title>sruja-app</title>')
+  await mkdir(join(bundle, 'assets'), { recursive: true })
+  await writeFile(join(bundle, 'assets', 'app.js'), 'console.log("built")\n')
+  return bundle
+}
+
+/** A checkout-shaped folder: only what packaging reads or writes. */
+async function checkout() {
+  const root = await mkdtemp(join(tmpdir(), 'sruja-standalone-test-'))
+  const notice = join(root, 'notice.md')
+  await writeFile(notice, NOTICE_SAMPLE)
+  return { root, notice, release: join(root, RELEASE_DIR) }
+}
+
+const unpack = async (tarball, into) => {
+  await mkdir(into, { recursive: true })
+  await run('tar', ['-xzf', tarball, '-C', into])
+  return into
+}
+
+it('names the archive after the version it packages', () => {
+  expect(bundleName('3.4.5')).toBe('sruja-standalone-3.4.5.tar.gz')
+})
+
+it('packages the bundle with its notice and a checksum that matches the archive', async () => {
+  const [bundle, where] = [await builtBundle(), await checkout()]
+  try {
+    const made = await packageStandalone({ build: false, bundleSource: bundle, root: where.root, noticePath: where.notice, version: '3.4.5' })
+    expect(made.version).toBe('3.4.5')
+    expect(made.tarball).toBe(join(where.release, 'sruja-standalone-3.4.5.tar.gz'))
+    expect(made.digest).toBe(await sha256(made.tarball))
+    expect(await readFile(made.sums, 'utf8')).toBe(`${made.digest}  sruja-standalone-3.4.5.tar.gz\n`)
+
+    const unpacked = await unpack(made.tarball, join(where.root, 'unpacked'))
+    expect(await readFile(join(unpacked, 'index.html'), 'utf8')).toContain('sruja-app')
+    expect(await readFile(join(unpacked, 'assets', 'app.js'), 'utf8')).toContain('console.log(')
+    expect(await readFile(join(unpacked, 'STANDALONE.md'), 'utf8')).toContain('standalone bundle 3.4.5')
+  } finally {
+    await rm(bundle, { recursive: true, force: true })
+    await rm(where.root, { recursive: true, force: true })
+  }
+})
+
+it('refuses to replace an existing archive of the same version without --force', async () => {
+  const [bundle, where] = [await builtBundle(), await checkout()]
+  try {
+    const options = { build: false, bundleSource: bundle, root: where.root, noticePath: where.notice, version: '0.0.1' }
+    const first = await packageStandalone(options)
+    await expect(packageStandalone(options)).rejects.toThrow(/already exists; pass --force/)
+    const again = await packageStandalone({ ...options, force: true })
+    expect(again.tarball).toBe(first.tarball)
+    // An archive is not byte-for-byte the same twice over (tar keeps timestamps), so what
+    // matters is that the checksum file names the archive that now stands beside it.
+    expect(again.digest).toBe(await sha256(again.tarball))
+    expect(await readFile(again.sums, 'utf8')).toBe(`${again.digest}  sruja-standalone-0.0.1.tar.gz\n`)
+  } finally {
+    await rm(bundle, { recursive: true, force: true })
+    await rm(where.root, { recursive: true, force: true })
+  }
+})
+
+it('digests a file the way sha256 prints it', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'sruja-standalone-test-'))
+  try {
+    const file = join(dir, 'one.txt')
+    await writeFile(file, 'known bytes')
+    expect(await sha256(file)).toBe(createHash('sha256').update('known bytes').digest('hex'))
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+/** The packaging left no staging folder behind: the release holds only its own artifacts. */
+it('leaves the release folder with the archive and its checksum only', async () => {
+  const [bundle, where] = [await builtBundle(), await checkout()]
+  try {
+    const made = await packageStandalone({ build: false, bundleSource: bundle, root: where.root, noticePath: where.notice, version: '0.0.2' })
+    const kept = (await readdir(where.release)).sort()
+    expect(kept).toEqual(['SHA256SUMS.txt', 'sruja-standalone-0.0.2.tar.gz'])
+    expect(made.sums).toBe(join(where.release, 'SHA256SUMS.txt'))
+  } finally {
+    await rm(bundle, { recursive: true, force: true })
+    await rm(where.root, { recursive: true, force: true })
+  }
+})
