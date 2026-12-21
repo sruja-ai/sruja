@@ -38,8 +38,9 @@ export function questionKey(question: Question): string {
 
 /**
  * Findings of one rule that read the same, kept together as one question: the same words at the same strength,
- * with the same advice. A rule may ask at two strengths, as the one about a timeout does, gently while the
- * answer is open and firmly once it is "none": those stay two questions. The order of the findings is kept.
+ * with the same advice, and the same outcome, so a card says one thing about how it came out. A rule may ask at
+ * two strengths, as the one about a timeout does, gently while the answer is open and firmly once it is "none":
+ * those stay two questions. The order of the findings is kept.
  */
 export function mergeFindings(findings: readonly Finding[]): Question[] {
   const questions: Question[] = []
@@ -49,6 +50,7 @@ export function mergeFindings(findings: readonly Finding[]): Question[] {
         question.ruleId === finding.ruleId &&
         question.packId === finding.packId &&
         question.severity === finding.severity &&
+        question.outcome === finding.outcome &&
         (question[originalReason] ?? question.why) === (finding[originalReason] ?? finding.why) &&
         question.suggestion === finding.suggestion,
     )

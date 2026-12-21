@@ -238,6 +238,14 @@ describe('sruja on the command line', () => {
     expect(review?.blocking).toEqual([expect.objectContaining({ ruleId: 'core-unconfirmed-evidence', outcome: 'unverified' })])
   })
 
+  it('does not fail a change that only confirms a value', async () => {
+    const { io, out } = recorder()
+    // The invariant was already there as unverified; the confirmation proves it, and the gate diff
+    // reads the invariant, not the outcome, so this is not a new one.
+    expect(await runCli(['diff', '--gate', join(dir, 'guessed-contradiction.json'), join(dir, 'confirmed-contradiction.json')], io)).toBe(0)
+    expect(out.join('\n')).toContain('no invariant was added')
+  })
+
   it('does not let missing author details turn an unverified result into a pass', async () => {
     const { io, out } = recorder()
     expect(await runCli(['check', join(dir, 'inferred-nobody.json')], io)).toBe(1)
@@ -324,7 +332,7 @@ describe('sruja on the command line', () => {
   it('gates a change that adds an invariant, and only then', async () => {
     const worse = recorder()
     expect(await runCli(['diff', '--gate', join(dir, 'advisory.json'), join(dir, 'blocking.json')], worse.io)).toBe(1)
-    expect(worse.out.join('\n')).toContain('new invariant: core-timeout-budget@e2:violated')
+    expect(worse.out.join('\n')).toContain('new invariant: core-timeout-budget@e2')
 
     // The same change without the gate is only read.
     expect(await runCli(['diff', join(dir, 'advisory.json'), join(dir, 'blocking.json')], recorder().io)).toBe(0)
@@ -342,7 +350,7 @@ describe('sruja on the command line', () => {
     const two = join(dir, 'two-guesses.json')
     const worse = recorder()
     expect(await runCli(['diff', '--gate', '--json', one, two], worse.io)).toBe(1)
-    expect((JSON.parse(worse.out.join('\n')) as { addedInvariants: string[] }).addedInvariants).toEqual(['core-unconfirmed-evidence@e1:unverified:retries'])
+    expect((JSON.parse(worse.out.join('\n')) as { addedInvariants: string[] }).addedInvariants).toEqual(['core-unconfirmed-evidence@e1:retries'])
 
     const better = recorder()
     expect(await runCli(['diff', '--gate', '--json', two, one], better.io)).toBe(0)

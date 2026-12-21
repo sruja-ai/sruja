@@ -454,3 +454,34 @@ describe('questionKey', () => {
     expect(keyOf('advisory')).toBe(keyOf())
   })
 })
+
+describe('mergeFindings', () => {
+  const findingOf = (targetId: string, outcome?: 'violated' | 'unverified') => ({
+    ruleId: 'asks',
+    packId: 'p',
+    severity: 'warn' as const,
+    targetId,
+    question: 'Why?',
+    why: 'Because.',
+    kind: 'invariant' as const,
+    ...(outcome === undefined ? {} : { outcome }),
+  })
+
+  it('keeps findings of one rule together while they read the same, whatever their outcome', () => {
+    const questions = mergeFindings([findingOf('t1', 'violated'), findingOf('t2', 'violated')])
+
+    expect(questions).toHaveLength(1)
+    expect(questions[0]?.findings.map((finding) => finding.targetId)).toEqual(['t1', 't2'])
+  })
+
+  it('keeps a proven result and an unverified one on two cards, so each says one thing about how it came out', () => {
+    const questions = mergeFindings([findingOf('t1', 'violated'), findingOf('t2', 'unverified')])
+
+    expect(questions.map((question) => [question.outcome, ...question.findings.map((finding) => finding.targetId)])).toEqual([
+      ['violated', 't1'],
+      ['unverified', 't2'],
+    ])
+    // The saved key never carried the outcome, so a comment or note still finds both cards.
+    expect(questionKey(questions[0]!)).toBe(questionKey(questions[1]!))
+  })
+})
