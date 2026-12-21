@@ -15,7 +15,7 @@ this repository.
 ## Make the bundle
 
 From a checkout of the repository, on a machine with Node 24 and the
-dependencies installed. The packaging is tried on macOS; Windows is untested:
+dependencies installed. The packaging is tested on macOS; Windows is untested:
 
 ```sh
 node scripts/package-standalone.mjs
@@ -55,13 +55,20 @@ shasum -a 256 -c SHA256SUMS.txt   # macOS
 sha256sum -c SHA256SUMS.txt       # Linux
 ```
 
-Unpack the archive into the folder the server will serve, for example
+Unpack the archive into a versioned folder, for example
 `/var/www/sruja-<version>`.
 
 ## Serve it over internal HTTPS
 
-Point a static file server at the unpacked folder. Two worked examples; any
-server that follows the same rule will do.
+Point a `sruja` symlink at the unpacked folder and serve the symlink, so an
+upgrade is one switch of the link:
+
+```sh
+ln -sfn /var/www/sruja-<version> /var/www/sruja
+```
+
+Then point a static file server at it. Two worked examples; any server that
+follows the same rule will do.
 
 Nginx:
 
@@ -69,7 +76,7 @@ Nginx:
 server {
     listen 443 ssl;
     server_name sruja.internal.example;
-    root /var/www/sruja-<version>;
+    root /var/www/sruja;
     index index.html;
 
     # The certificate and key your own trust gave out.
@@ -97,7 +104,7 @@ Caddy:
 
 ```caddy
 sruja.internal.example {
-    root * /var/www/sruja-<version>
+    root * /var/www/sruja
     # Unknown paths go back to the app's own path, for the same reason as above.
     @notfound {
         not path / /assets/* /index.html /STANDALONE.md
@@ -113,13 +120,16 @@ is fine for a quick look on the host itself.
 
 ## Upgrade
 
-Unpack the new version beside the old one, check its checksum, and point the
-server at the new folder — a symlink switch keeps the rollback to the old
-folder instant:
+Unpack the new version beside the old one, check its checksum, and move the
+symlink to it — the switch is the upgrade, and the old folder stays where it is
+for a rollback:
 
 ```sh
-ln -sfn /var/www/sruja-<new> /var/www/sruja && rm /var/www/sruja-<old>
+ln -sfn /var/www/sruja-<new> /var/www/sruja
 ```
+
+A rollback is the same command with the old folder. Remove an old folder once
+the new one has proven itself.
 
 Work each person keeps is stored in their browser against the site's origin, so
 it is still there after an upgrade that keeps the same host and scheme. Nothing
@@ -132,12 +142,12 @@ instead of opening it.
 ## Where the work is kept, and where it can be lost
 
 Everything a person keeps — the systems, diagrams and review progress — lives
-in their browser's storage for this site's origin, under one key, and nowhere
-else. It is lost when the browser storage is cleared, and it does not follow a
-change of origin: another host, another port, or HTTP instead of HTTPS starts
-empty. The app keeps a copy of the previous save for a month in case a
-migration goes wrong, but that copy is in the same storage and follows the same
-fate.
+in their browser's storage for this site's origin, and nowhere else. It is lost
+when the browser storage is cleared, and it does not follow a change of origin:
+another host, another port, or HTTP instead of HTTPS starts empty. The app
+keeps a copy of the previous save, and a migrated save's backup for a month, in
+case something goes wrong, but those copies are in the same storage and follow
+the same fate.
 
 The file is the backup. Before moving to a new origin or clearing a browser,
 download the diagram (More → Download, or Ctrl/Cmd+S) and keep the file

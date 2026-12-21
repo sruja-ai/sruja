@@ -19,8 +19,14 @@ sha256sum -c SHA256SUMS.txt       # Linux
 
 ## Serve it over HTTPS
 
-Unpack the archive and point a static file server at the unpacked folder. Two worked
-examples; any server that follows the same rule will do.
+Unpack the archive into a versioned folder (`/var/www/sruja-{{VERSION}}`), point a `sruja`
+symlink at it, and serve the symlink:
+
+```sh
+ln -sfn /var/www/sruja-{{VERSION}} /var/www/sruja
+```
+
+Two worked examples; any server that follows the same rule will do.
 
 Nginx:
 
@@ -28,7 +34,7 @@ Nginx:
 server {
     listen 443 ssl;
     server_name sruja.internal.example;
-    root /var/www/sruja-{{VERSION}};
+    root /var/www/sruja;
     index index.html;
 
     # The certificate and key your own trust gave out.
@@ -56,7 +62,7 @@ Caddy:
 
 ```caddy
 sruja.internal.example {
-    root * /var/www/sruja-{{VERSION}}
+    root * /var/www/sruja
     # Unknown paths go back to the app's own path, for the same reason as above.
     @notfound {
         not path / /assets/* /index.html /STANDALONE.md
@@ -73,11 +79,11 @@ for a quick look on the host itself.
 ## Upgrade
 
 Unpack the new version beside the old one (`/var/www/sruja-<new>`), check its checksum, and
-point the server's root at the new folder — a symlink switch keeps the rollback to the old
-folder instant. Work each person keeps is stored in their browser against the site's origin,
-so it is still there after an upgrade that keeps the same host and scheme. Before rolling
-back, download the diagram: an older build that cannot read a newer save sets it aside and
-starts fresh.
+move the `sruja` symlink to it: the switch is the upgrade, and the old folder stays for a
+rollback. Work each person keeps is stored in their browser against the site's origin, so it
+is still there after an upgrade that keeps the same host and scheme. Before rolling back,
+download the diagram: an older build that cannot read a newer save sets it aside and starts
+fresh.
 
 ## Where the work is kept, and where it can be lost
 

@@ -12,7 +12,7 @@ import { execFile } from 'node:child_process'
 import { access, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
-import { extname, join, resolve } from 'node:path'
+import { extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { chromium } from 'playwright'
@@ -42,7 +42,8 @@ function serve(dir) {
     try {
       const pathname = decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname)
       const file = resolve(dir, pathname === '/' ? 'index.html' : `.${pathname}`)
-      if (!file.startsWith(dir)) return void response.writeHead(403).end()
+      const inside = relative(dir, file)
+      if (inside.startsWith('..') || isAbsolute(inside)) return void response.writeHead(403).end()
       const body = await readFile(file)
       response.writeHead(200, { 'Content-Type': TYPES.get(extname(file)) ?? 'application/octet-stream' })
       response.end(body)

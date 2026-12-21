@@ -31,9 +31,10 @@ const NOTICE_TEMPLATE = new URL('standalone-notice.md', import.meta.url)
 const run = promisify(execFile)
 
 /**
- * Removes every Vite setting from `env`. Each `VITE_*` value is compiled into the app: the share
- * service, Firebase and Google Drive turn a cloud path on, and the smoke-test hooks change how it
- * starts. A standalone bundle carries none of them. Returns the removed names.
+ * Removes every Vite setting from `env`, in place - the build environment is the process's own.
+ * Each `VITE_*` value is compiled into the app: the share service, Firebase and Google Drive turn
+ * a cloud path on, and the smoke-test hooks change how it starts. A standalone bundle carries
+ * none of them. Returns the removed names.
  */
 export function clearViteEnv(env = process.env) {
   const removed = Object.keys(env).filter((name) => name.startsWith('VITE_'))
