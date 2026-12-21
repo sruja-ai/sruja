@@ -5,8 +5,9 @@ Built from commit {{COMMIT}}.
 This archive holds the Sruja editor as plain static files. It draws systems, runs the
 design-review questions, and saves each person's work in their own browser. It has no share
 service, no sign-in and no other server of its own: the only address it asks for is the one
-serving these files. This notice is the short guide for a host with no outside access; the
-full guide lives in the repository at `docs/standalone-deploy.md`.
+serving these files, except an address you paste in yourself (a policy fetched from a URL is
+requested only when you ask for it). This notice is the short guide for a host with no outside
+access; the full guide lives in the repository at `docs/standalone-deploy.md`.
 
 ## Check the archive
 
@@ -91,7 +92,8 @@ Everything a person keeps — the systems, diagrams and review progress — live
 browser's storage for this site's origin, and nowhere else. It is lost when the browser
 storage is cleared, and it does not follow a change of origin: another host, another port,
 or HTTP instead of HTTPS starts empty. Before moving to a new origin or clearing a browser,
-download the diagram (More → Download, or Ctrl/Cmd+S) to save a file, and open it again with
+open each diagram you need and download it (More → Download, or Ctrl/Cmd+S): a file carries the
+diagram on screen and the diagrams it opens, not the rest. Open the files again with
 Library → Open a file… on the new origin.
 
 ## What this build does not have

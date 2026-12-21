@@ -2,8 +2,11 @@
 
 The standalone bundle is the editor as plain static files: drawing, the review
 questions, export and reimport, deep links between diagrams. It has no share
-service, no identity and no other address to ask — the only requests it makes
-are for its own files, from the server that holds it. It is the first piece of
+service, no identity and no other address to ask on its own — the only requests
+it makes are for its own files, from the server that holds it. An address you
+paste in yourself is the exception: Policies → Or fetch one from an address
+fetches that URL only when you press Fetch, and the file import beside it asks
+nothing. It is the first piece of
 [running Sruja on company
 infrastructure](https://github.com/sruja-ai/sruja/issues/286): the share service
 and identity for private team deployments come later.
@@ -26,7 +29,7 @@ Two files land in `release-standalone/`:
 | File | What it is |
 | --- | --- |
 | `sruja-standalone-<version>.tar.gz` | The editor's static files plus the short `STANDALONE.md` |
-| `SHA256SUMS.txt` | A SHA-256 digest per archive, in `sha256sum -c` shape |
+| `SHA256SUMS.txt` | The archive's SHA-256 digest, in `sha256sum -c` shape |
 
 `<version>` is the checkout's package version. Packaging refuses to replace an
 existing archive of the same version unless `--force` is passed, so a rebuilt
@@ -149,11 +152,13 @@ keeps a copy of the previous save, and a migrated save's backup for a month, in
 case something goes wrong, but those copies are in the same storage and follow
 the same fate.
 
-The file is the backup. Before moving to a new origin or clearing a browser,
-download the diagram (More → Download, or Ctrl/Cmd+S) and keep the file
-somewhere durable; on the new origin, open it again with Library → Open a
-file…. Opening the file in a browser window also works: a diagram file dropped
-anywhere on the page opens as a new diagram.
+The file is the backup. A download carries the diagram on screen and the
+diagrams it opens, not everything the browser keeps: before moving to a new
+origin or clearing a browser, open each diagram you need and download it
+(More → Download, or Ctrl/Cmd+S), and keep the files somewhere durable. On the
+new origin, open each file again with Library → Open a file…. Opening the file
+in a browser window also works: a diagram file dropped anywhere on the page
+opens as a new diagram.
 
 ## What this build does not have
 
@@ -182,6 +187,8 @@ node scripts/smoke-standalone.mjs
 
 It creates a block, names it, reloads and finds the work back, follows the deep
 link the app offers, downloads the diagram file and opens it again into an empty
-diagram, opens an unknown path and lands back at the app, follows a share link
-and reads the refusal — and passes only when no request left the serving origin,
-no cloud row was offered and no page went wrong.
+diagram, restores two unrelated diagrams after clearing the browser, opens an
+unknown path and lands back at the app, follows a share link and reads the
+refusal, and fetches a policy address it types while importing a local policy
+file instead — and passes only when the sole request outside the serving origin
+is that policy address, no cloud row was offered and no page went wrong.

@@ -3,9 +3,11 @@
  * unpacked and served from a folder of its own, the browser arrives fresh, and every request that
  * would leave the serving origin is blocked and counted. The walk creates, edits, saves, reloads,
  * downloads and reimports a diagram, follows a deep link, opens an unknown path and a share link,
- * and passes only when nothing was asked of the outside, no cloud row was offered and no page went
- * wrong. Run `node scripts/package-standalone.mjs` first, then `node scripts/smoke-standalone.mjs`;
- * a bundle made by hand is packaged with SMOKE_STANDALONE=<path to .tar.gz>.
+ * restores two unrelated diagrams after clearing the browser, asks for a policy URL and imports a
+ * local policy instead, and passes only when nothing but the policy address it typed was asked of
+ * the outside, no cloud row was offered and no page went wrong. Run
+ * `node scripts/package-standalone.mjs` first, then `node scripts/smoke-standalone.mjs`; a bundle
+ * made by hand is packaged with SMOKE_STANDALONE=<path to .tar.gz>.
  */
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
@@ -117,22 +119,25 @@ async function walk(browser, url) {
   await linked.locator('.react-flow__node', { hasText: page_ }).waitFor()
   await linked.close()
 
-  // Download the diagram as a file, and open that file again.
-  await button('More').click()
-  // A cloud build adds a Drive row here; an offline one must not.
-  assert.equal(await page.getByRole('button', { name: /^Save to Google Drive/ }).count(), 0, 'a Google Drive row is on a build with no Drive settings')
-  const download = page.waitForEvent('download')
-  // The row's name carries its hint and shortcut after the label, so the match is by how the name starts.
-  await page.getByRole('button', { name: /^Download/ }).click()
-  const downloadDir = await mkdtemp(join(tmpdir(), 'smoke-standalone-'))
-  const file = join(downloadDir, 'diagram.json')
-  let kept
-  try {
-    await (await download).saveAs(file)
-    kept = await readFile(file, 'utf8')
-  } finally {
-    await rm(downloadDir, { recursive: true, force: true })
+  // Download the diagram as a file, and open that file again. A download carries the open
+  // diagram and the diagrams it opens, never an unrelated one.
+  const downloadDiagram = async () => {
+    await button('More').click()
+    // A cloud build adds a Drive row here; an offline one must not.
+    assert.equal(await page.getByRole('button', { name: /^Save to Google Drive/ }).count(), 0, 'a Google Drive row is on a build with no Drive settings')
+    const download = page.waitForEvent('download')
+    // The row's name carries its hint and shortcut after the label, so the match is by how the name starts.
+    await page.getByRole('button', { name: /^Download/ }).click()
+    const dir = await mkdtemp(join(tmpdir(), 'smoke-standalone-'))
+    try {
+      const file = join(dir, 'diagram.json')
+      await (await download).saveAs(file)
+      return await readFile(file, 'utf8')
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   }
+  const kept = await downloadDiagram()
   assert(kept.includes(page_), 'the downloaded file does not carry the diagram drawn here')
   JSON.parse(kept)
 
@@ -147,6 +152,40 @@ async function walk(browser, url) {
   await page.locator('.react-flow__node', { hasText: page_ }).waitFor()
   await page.keyboard.press('Escape')
 
+  // A second, unrelated diagram has its own file, and both come back into a browser whose storage
+  // was cleared: the backup advice is one download per diagram.
+  const secondPage = 'Payments service'
+  await page.getByRole('button', { name: /^Library/ }).click()
+  await button('New').click()
+  await button('Add a block').press('Enter')
+  await page.getByRole('textbox', { name: 'Search for a block to add' }).fill('Database')
+  await page.keyboard.press('Enter')
+  const second = page.locator('.react-flow__node').first()
+  await second.waitFor()
+  await second.click()
+  const secondName = page.locator('.form').getByLabel('Name', { exact: true })
+  await secondName.waitFor()
+  await secondName.fill(secondPage)
+  await secondName.press('Enter')
+  const keptSecond = await downloadDiagram()
+  assert(keptSecond.includes(secondPage), 'the second diagram was not in its own file')
+  assert(!keptSecond.includes(page_), 'a download carried an unrelated diagram')
+
+  // What a person does before leaving an origin: clear the browser, then open both files again.
+  await page.evaluate(() => {
+    localStorage.clear()
+    sessionStorage.clear()
+  })
+  await page.goto(url)
+  for (const [text, name] of [[kept, page_], [keptSecond, secondPage]]) {
+    await page.getByRole('button', { name: /^Library/ }).click()
+    await page.locator('#diagram-file').setInputFiles({ name: 'diagram.json', mimeType: 'application/json', buffer: Buffer.from(text) })
+    await page.locator('.react-flow__node', { hasText: name }).waitFor()
+  }
+  await page.getByRole('button', { name: /^Library/ }).click()
+  assert((await page.locator('.library__diagrams .library__row').count()) >= 2, 'the two imported diagrams are not both kept')
+  await page.keyboard.press('Escape')
+
   // A path the bundle does not hold lands back at the app, not on a broken page.
   await page.goto(new URL('no/such/path', url).href)
   await page.locator('.topbar').waitFor()
@@ -157,9 +196,23 @@ async function walk(browser, url) {
   await page.goto(`${origin}/?arriving=share#s=${'a'.repeat(16)}&k=${'k'.repeat(43)}`)
   await page.locator('.toast').filter({ hasText: 'did not answer' }).waitFor()
 
+  // The one outside request the bundle can make is one a person asks for: a policy fetched from
+  // an address. It is asked for here, refused by the blocked network, and a local policy file is
+  // imported instead.
+  await button('More').click()
+  await page.getByRole('button', { name: /^Check against a policy/ }).click()
+  await page.locator('#policy-url').fill('https://example.invalid/policy.json')
+  await page.getByRole('button', { name: 'Fetch', exact: true }).click()
+  await page.locator('.policy__said--wrong').filter({ hasText: 'could not be fetched' }).waitFor()
+  const policy = JSON.parse(await readFile(join(ROOT, 'src/packs/policies/dpdp-basics.json'), 'utf8'))
+  policy.id = `${policy.id}-smoke`
+  await page.locator('#policy-file').setInputFiles({ name: 'policy.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(policy)) })
+  await page.locator('.policy__said').filter({ hasText: 'Import complete.' }).waitFor()
+  await page.keyboard.press('Escape')
+
   await page.close()
   await context.close()
-  assert.deepEqual(outside, [], 'requests were made outside the serving origin')
+  assert.deepEqual(outside, ['https://example.invalid/policy.json'], 'the only request outside the serving origin was the policy address the walk asked for')
   assert.deepEqual(wrong, [], 'the page went wrong during the walk')
 }
 
@@ -172,7 +225,7 @@ try {
   try {
     await walk(browser, url)
     console.log(`smoke-standalone: the bundle at ${tarball} walked clean at ${url}`)
-    console.log('smoke-standalone: no request left the serving origin; create, edit, save, reload, deep link, download, reimport, unknown path and share link all held')
+    console.log('smoke-standalone: the only request outside the serving origin was the policy address the walk typed; create, edit, save, reload, deep link, download, reimport, two-diagram backup, unknown path and share link all held')
   } finally {
     await browser.close()
     server.close()
