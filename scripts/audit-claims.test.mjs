@@ -225,3 +225,49 @@ test('ready output lists available tasks while the audit reports unrelated error
   assert.equal(runAudit([available], [], output), 0)
   assert.match(stdout.at(-1), /0 findings/)
 })
+
+test('explains overlapping reservations without making tasks available', () => {
+  const active = issue()
+  const waiting = issue(2, 'src/editor/card.ts', 'files')
+  waiting.history = []
+  waiting.labels[0].name = 'status: ready'
+  const review = issue(3, 'other', 'files')
+  review.history = []
+  review.labels[0].name = 'status: in review'
+  const all = [waiting, active, review]
+  const lines = []
+  const output = { stdout: { write: line => lines.push(line) } }
+  assert.equal(runAudit(all, ['--explain'], output, () => []), 0)
+  assert.match(lines.join(''), /#2 held by #1 .*src\/editor/)
+  assert.match(lines.join(''), /#2 held by #3 .*surface: files/)
+  assert.deepEqual(readyIssues(all), [])
+})
+
+test('merged claims are hints only and ignore forks, other branches and newer claims', () => {
+  const active = issue()
+  active.history[0].created_at = '2026-12-20T12:00:00Z'
+  const merged = { number: 42, headRefName: 'task/1-change', mergedAt: '2026-12-21T12:00:00Z', isCrossRepository: false }
+  const lines = []
+  const output = { stdout: { write: line => lines.push(line) } }
+  const load = () => [merged, { ...merged, number: 43, isCrossRepository: true },
+    { ...merged, number: 44, headRefName: 'task/1-other' }, { ...merged, number: 45, mergedAt: '2026-12-19T12:00:00Z' }]
+  assert.equal(runAudit([active], ['--explain'], output, load), 0)
+  assert.match(lines.join(''), /#1 .*#42/)
+  assert.doesNotMatch(lines.join(''), /#4[345]/)
+  assert.deepEqual(auditIssues([active]), [])
+  assert.throws(() => runAudit([active], ['--explain'], output, () => { throw Error('unavailable') }), /unavailable/)
+})
+
+test('review hints require the complete task number and do not hide invalid work', () => {
+  const review = issue(7)
+  review.history = []
+  review.labels[0].name = 'status: in review'
+  const invalid = { ...issue(8), history: [] }
+  const lines = []
+  const stream = { write: line => lines.push(line) }
+  const load = () => [{ number: 91, headRefName: 'task/70-other' }, { number: 92, headRefName: 'task/7-review' }]
+  assert.equal(runAudit([review, invalid], ['--explain'], { stdout: stream, stderr: stream }, load), 1)
+  assert.match(lines.join(''), /#7 .*#92/)
+  assert.doesNotMatch(lines.join(''), /#91/)
+  assert.match(lines.join(''), /#8 missing active claim/)
+})

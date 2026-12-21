@@ -78,7 +78,7 @@ export function activeClaims(history) {
         (commentId ? claim.commentId === commentId : claim.branch === branch))
       if (index >= 0) claims.splice(index, 1)
     } else if (/^Claimed by\b/i.test(body)) {
-      claims.push({ author, body, commentId: String(comment.id), branch: field(body, 'Branch'), paths: paths(body) })
+      claims.push({ author, body, claimedAt: comment.created_at, commentId: String(comment.id), branch: field(body, 'Branch'), paths: paths(body) })
     }
   }
   return claims
@@ -88,12 +88,44 @@ export function auditIssues(issues) {
   return inspectIssues(issues).errors
 }
 
+function conflict(candidate, reservation) {
+  const surface = reservation.surfaces.find(label => candidate.surfaces.includes(label))
+  if (surface) return surface
+  return reservation.files.find(file => candidate.files.some(path => overlaps(path, file)))
+}
+
 export function readyIssues(issues) {
   const { candidates, reservations } = inspectIssues(issues)
-  return candidates.filter(({ files, surfaces }) => !reservations.some(other =>
-    other.surfaces.some(surface => surfaces.includes(surface)) ||
-    other.files.some(file => files.some(path => overlaps(path, file))),
-  )).map(candidate => candidate.issue)
+  return candidates.filter(candidate => !reservations.some(other => conflict(candidate, other) !== undefined))
+    .map(candidate => candidate.issue)
+}
+
+function recentMerges() {
+  return JSON.parse(execFileSync('gh', [
+    'pr', 'list', '--base', 'main', '--state', 'merged', '--limit', '100',
+    '--json', 'number,headRefName,mergedAt,isCrossRepository',
+  ], { encoding: 'utf8' }))
+}
+
+function explain(issues, output, merges) {
+  const { candidates, reservations, errors } = inspectIssues(issues)
+  const line = text => output.stdout.write(text + '\n')
+  for (const candidate of candidates) {
+    for (const other of reservations) {
+      const reason = conflict(candidate, other)
+      if (reason !== undefined) line(`#${candidate.issue.number} held by ${other.id} (${reason})`)
+    }
+  }
+  // Only flag leads. A branch can be reused, and a merge may leave acceptance checks open.
+  for (const { id, branch, claimedAt } of reservations) {
+    const match = merges.find(pr => !pr.isCrossRepository && (branch
+      ? pr.headRefName === branch && Date.parse(pr.mergedAt) >= Date.parse(claimedAt)
+      : pr.headRefName.startsWith('task/' + id.slice(1) + '-')))
+    if (match) line(`${id} check reservation after merged PR #${match.number}`)
+  }
+  for (const error of errors) output.stderr.write(error + '\n')
+  line(`${candidates.length} ready candidates, ${reservations.length} reservations, ${errors.length} findings.`)
+  return errors.length ? 1 : 0
 }
 
 function inspectIssues(issues) {
@@ -131,7 +163,7 @@ function inspectIssues(issues) {
     }
     // A missing claim on active work is an error, never an invitation to edit those files.
     if (!claims.length && statuses.some(status => ['status: in progress', 'status: in review'].includes(status))) {
-      unavailable.push({ surfaces, files: scope.files })
+      unavailable.push({ id, surfaces, files: scope.files })
     }
 
     for (const claim of claims) {
@@ -155,13 +187,14 @@ function inspectIssues(issues) {
           if (match) report('Touches overlaps ' + other.id)
         }
       }
-      reservations.push({ id, branch, surfaces, files })
+      reservations.push({ id, branch, claimedAt: claim.claimedAt, surfaces, files })
     }
   }
   return { errors, candidates, reservations: [...reservations, ...unavailable] }
 }
 
-export function runAudit(issues, args, output = process) {
+export function runAudit(issues, args, output = process, loadMerges = recentMerges) {
+  if (args.includes('--explain')) return explain(issues, output, loadMerges())
   if (args.includes('--ready')) {
     const ready = readyIssues(issues)
     for (const issue of ready) output.stdout.write(`#${issue.number} ${issue.title}  ${issue.html_url}\n`)
