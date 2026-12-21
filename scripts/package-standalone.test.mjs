@@ -5,11 +5,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { expect, it } from 'vitest'
-import { RELEASE_DIR, bundleName, packageStandalone, sha256 } from './package-standalone.mjs'
+import { RELEASE_DIR, bundleName, clearViteEnv, packageStandalone, sha256 } from './package-standalone.mjs'
 
 const run = promisify(execFile)
 
-const NOTICE_SAMPLE = '# Sruja editor, standalone bundle {{VERSION}}\n\nServe the files; check the checksum first.\n'
+const NOTICE_SAMPLE = '# Sruja editor, standalone bundle {{VERSION}}\n\nBuilt from commit {{COMMIT}}. Serve the files; check the checksum first.\n'
 
 /** A built bundle as a build would leave it: the page and its assets. */
 async function builtBundle() {
@@ -41,8 +41,9 @@ it('names the archive after the version it packages', () => {
 it('packages the bundle with its notice and a checksum that matches the archive', async () => {
   const [bundle, where] = [await builtBundle(), await checkout()]
   try {
-    const made = await packageStandalone({ build: false, bundleSource: bundle, root: where.root, noticePath: where.notice, version: '3.4.5' })
+    const made = await packageStandalone({ build: false, bundleSource: bundle, root: where.root, noticePath: where.notice, version: '3.4.5', commit: 'abc1234' })
     expect(made.version).toBe('3.4.5')
+    expect(made.commit).toBe('abc1234')
     expect(made.tarball).toBe(join(where.release, 'sruja-standalone-3.4.5.tar.gz'))
     expect(made.digest).toBe(await sha256(made.tarball))
     expect(await readFile(made.sums, 'utf8')).toBe(`${made.digest}  sruja-standalone-3.4.5.tar.gz\n`)
@@ -50,7 +51,9 @@ it('packages the bundle with its notice and a checksum that matches the archive'
     const unpacked = await unpack(made.tarball, join(where.root, 'unpacked'))
     expect(await readFile(join(unpacked, 'index.html'), 'utf8')).toContain('sruja-app')
     expect(await readFile(join(unpacked, 'assets', 'app.js'), 'utf8')).toContain('console.log(')
-    expect(await readFile(join(unpacked, 'STANDALONE.md'), 'utf8')).toContain('standalone bundle 3.4.5')
+    const notice = await readFile(join(unpacked, 'STANDALONE.md'), 'utf8')
+    expect(notice).toContain('standalone bundle 3.4.5')
+    expect(notice).toContain('Built from commit abc1234')
   } finally {
     await rm(bundle, { recursive: true, force: true })
     await rm(where.root, { recursive: true, force: true })
@@ -94,6 +97,25 @@ it('leaves the release folder with the archive and its checksum only', async () 
     const kept = (await readdir(where.release)).sort()
     expect(kept).toEqual(['SHA256SUMS.txt', 'sruja-standalone-0.0.2.tar.gz'])
     expect(made.sums).toBe(join(where.release, 'SHA256SUMS.txt'))
+  } finally {
+    await rm(bundle, { recursive: true, force: true })
+    await rm(where.root, { recursive: true, force: true })
+  }
+})
+
+it('clears every Vite setting from the build environment, and nothing else', () => {
+  const env = { VITE_SHARE_SERVICE: 'https://share', VITE_GOOGLE_CLIENT_ID: 'id', VITE_SMOKE_CRASH: '1', HOME: '/home/someone' }
+  expect(clearViteEnv(env)).toEqual(['VITE_SHARE_SERVICE', 'VITE_GOOGLE_CLIENT_ID', 'VITE_SMOKE_CRASH'])
+  expect(env).toEqual({ HOME: '/home/someone' })
+})
+
+it('keeps a checksum line for every archive in the release folder', async () => {
+  const [bundle, where] = [await builtBundle(), await checkout()]
+  try {
+    const options = { build: false, bundleSource: bundle, root: where.root, noticePath: where.notice, commit: 'abc1234' }
+    const older = await packageStandalone({ ...options, version: '0.0.1' })
+    const newer = await packageStandalone({ ...options, version: '0.0.2' })
+    expect(await readFile(newer.sums, 'utf8')).toBe(`${older.digest}  sruja-standalone-0.0.1.tar.gz\n${newer.digest}  sruja-standalone-0.0.2.tar.gz\n`)
   } finally {
     await rm(bundle, { recursive: true, force: true })
     await rm(where.root, { recursive: true, force: true })
