@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useUi } from '../state/ui.ts'
 import { shiftToShow, standAtTheSide, standOf, withFootRoom } from './focus.ts'
 import { roomAtTheFoot, roomAtTheSide, roomForWindow, roomTrimmedTo } from './fitPadding.ts'
 
 describe('room at the foot of the canvas', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    useUi.setState({ presenting: null })
+  })
 
   it('is as high as the tallest thing standing there, with a gap above it', () => {
     // A canvas 822 tall, with the small map's top 696 down it, and the legend's 760.
@@ -35,6 +39,15 @@ describe('room at the foot of the canvas', () => {
     expect(roomAtTheFoot(roomForWindow(80, true), 74)).toEqual({ top: 56, right: 16, bottom: 74, left: 16 })
   })
 
+  it('trims each side of a room given side by side, as a presentation asks for', () => {
+    // The view of one step leaves 160 at each side and 260 under it for the caption bar: most of a phone's width.
+    expect(roomForWindow({ top: 80, right: 160, bottom: 260, left: 160 }, true)).toEqual({ top: 56, right: 16, bottom: 24, left: 16 })
+    // A window with room for the desk's margins keeps them.
+    expect(roomForWindow({ top: 80, right: 160, bottom: 260, left: 160 }, false)).toEqual({ top: 80, right: 160, bottom: 260, left: 160 })
+    // A side already inside the phone's margin is left at the size it was given.
+    expect(roomForWindow({ top: 8, right: 8, bottom: 8, left: 8 }, true)).toEqual({ top: 8, right: 8, bottom: 8, left: 8 })
+  })
+
   it('takes in the buttons for the zoom, which stand at the foot of the canvas whenever it is drawn on', () => {
     // A phone-sized canvas 320 by 625, with the buttons 140 tall from 473 down it. The phone's trimmed margin of 24
     // along the bottom left the drawing behind them; the room now reaches as far up as they do, gap above and all.
@@ -51,6 +64,33 @@ describe('room at the foot of the canvas', () => {
           : null,
     })
     expect(withFootRoom(80)).toEqual({ top: 56, right: 16, bottom: 164, left: 16 })
+  })
+
+  it('takes in the bar of a presentation, which stands at the foot of the window over the canvas', () => {
+    // The same phone-sized canvas, with the caption bar from 350 down it: 287 up from the foot, above the buttons.
+    vi.stubGlobal('window', { matchMedia: (query: string) => ({ matches: query === '(max-width: 599px)' }) })
+    vi.stubGlobal('document', {
+      querySelector: (selector: string) => {
+        if (selector === '.canvas') {
+          return {
+            clientWidth: 320,
+            clientHeight: 625,
+            getBoundingClientRect: () => ({ left: 0, top: 0, width: 320, height: 625 }),
+            querySelector: () => null,
+          }
+        }
+        if (selector === '.present') return { getBoundingClientRect: () => ({ left: 24, top: 350, width: 342, height: 275 }) }
+        return null
+      },
+    })
+    // The bar stands only while a talk is on.
+    expect(withFootRoom(80)).toEqual({ top: 56, right: 16, bottom: 24, left: 16 })
+    useUi.setState({ presenting: { flowId: 'demo', index: 0, away: null } })
+    try {
+      expect(withFootRoom(80)).toEqual({ top: 56, right: 16, bottom: 287, left: 16 })
+    } finally {
+      useUi.setState({ presenting: null })
+    }
   })
 })
 

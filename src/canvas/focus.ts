@@ -62,11 +62,11 @@ function legendBox(): Rect | null {
   return canvas ? boxOnCanvas(canvas, canvas.querySelector(':scope > .legend')) : null
 }
 
-/** Floating controls along the bottom of the canvas. */
+/** Floating controls along the bottom of the canvas, the bar of a talk among them while one is on. */
 function feet(): Rect[] {
   const canvas = canvasElement()
   if (!canvas) return []
-  return [legendBox(), boxOnCanvas(canvas, canvas.querySelector('.react-flow__minimap')), boxOnCanvas(canvas, canvas.querySelector('.react-flow__controls'))].filter((box): box is Rect => box !== null)
+  return [legendBox(), boxOnCanvas(canvas, useUi.getState().presenting === null ? null : document.querySelector('.present')), boxOnCanvas(canvas, canvas.querySelector('.react-flow__minimap')), boxOnCanvas(canvas, canvas.querySelector('.react-flow__controls'))].filter((box): box is Rect => box !== null)
 }
 
 /**

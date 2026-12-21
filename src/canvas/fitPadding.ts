@@ -18,11 +18,14 @@ export const roomAtTheSide = (padding: Padding, pixels: number) => reserve(paddi
 
 /**
  * Trims the large desktop margins on a phone-sized window so a fitted diagram fills the width instead of shrinking behind
- * 160px of side padding. Keeps room at the top for the play button and at the bottom for the controls.
+ * 160px of side padding. Keeps room at the top for the play button and at the bottom for the controls. A room given side by
+ * side is trimmed the same way, which is what a presentation asks for: its view of a step leaves 160 at each side.
  */
 export function roomForWindow(padding: FitViewOptions['padding'], phone: boolean): FitViewOptions['padding'] {
-  if (!phone || typeof padding !== 'number') return padding
-  return { top: Math.min(padding, 56), right: Math.min(padding, 16), bottom: Math.min(padding, 24), left: Math.min(padding, 16) }
+  if (!phone || padding === undefined) return padding
+  const box = typeof padding === 'object' ? padding : sides(padding)
+  const cap = (side: typeof box.top, most: number) => (typeof side === 'number' ? Math.min(side, most) : side)
+  return { ...box, top: cap(box.top, 56), right: cap(box.right, 16), bottom: cap(box.bottom, 24), left: cap(box.left, 16) }
 }
 
 // Reserve at least a quarter of each axis for the diagram on short canvases.
