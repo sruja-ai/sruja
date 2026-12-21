@@ -179,31 +179,41 @@ export async function checkLegend(browser, url) {
     }
   }
 
-  // With the small map drawn, the key stands above it, and not over it, at the same right edge.
-  const mapped = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
-  mapped.setDefaultTimeout(4000)
-  try {
-    const wrong = []
-    mapped.on('pageerror', (error) => wrong.push(error.message))
-    await mapped.goto(`${url}?example=orders`, { waitUntil: 'load' })
-    await mapped.locator('.react-flow__node').nth(6).waitFor()
-    await mapped.getByRole('button', { name: 'More', exact: true }).click()
-    await mapped.locator('.popover').waitFor()
-    await mapped.getByRole('button', { name: /mini-map/i }).first().click()
-    await mapped.keyboard.press('Escape')
-    await mapped.locator('.react-flow__minimap').waitFor()
-    await mapped.locator('#legend-trigger').click()
-    await mapped.locator('.legend:not([hidden])').waitFor()
-    const at = await mapped.evaluate(() => ({
-      legend: document.querySelector('.legend').getBoundingClientRect(),
-      map: document.querySelector('.react-flow__minimap').getBoundingClientRect(),
-    }))
-    const clearance = at.map.y - (at.legend.y + at.legend.height)
-    assert(clearance >= 8, `the key stands ${clearance.toFixed(1)}px over the small map, and not above it: ${JSON.stringify(at)}`)
-    assert(Math.abs(at.legend.x + at.legend.width - (at.map.x + at.map.width)) <= 2, 'the key and the small map do not share the same right edge')
-    assert(wrong.length === 0, `the page went wrong: ${wrong.join(' | ')}`)
-    console.log('1440 by 900 with the small map drawn: the key stands above it and not over it, at the same right edge.')
-  } finally {
-    await mapped.close()
+  // With the small map drawn, the key stands above it, and not over it, at the same right edge — and on a
+  // canvas too short for the room above the map, the key goes back to the foot, whole within the canvas.
+  for (const [width, height] of [[1440, 900], [681, 320]]) {
+    const mapped = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' })
+    mapped.setDefaultTimeout(4000)
+    try {
+      const wrong = []
+      mapped.on('pageerror', (error) => wrong.push(error.message))
+      await mapped.goto(`${url}?example=orders`, { waitUntil: 'load' })
+      await mapped.locator('.react-flow__node').nth(6).waitFor()
+      await mapped.getByRole('button', { name: 'More', exact: true }).click()
+      await mapped.locator('.popover').waitFor()
+      await mapped.getByRole('button', { name: /mini-map/i }).first().click()
+      await mapped.keyboard.press('Escape')
+      await mapped.locator('.react-flow__minimap').waitFor()
+      await mapped.locator('#legend-trigger').click()
+      await mapped.locator('.legend:not([hidden])').waitFor()
+      const at = await mapped.evaluate(() => ({
+        legend: document.querySelector('.legend').getBoundingClientRect(),
+        map: document.querySelector('.react-flow__minimap').getBoundingClientRect(),
+        canvas: document.querySelector('.canvas').getBoundingClientRect(),
+      }))
+      const clearance = at.map.y - (at.legend.y + at.legend.height)
+      assert(at.legend.y >= at.canvas.y - 0.5 && at.legend.y + at.legend.height <= at.canvas.bottom + 0.5, `the key stands off the canvas over the small map: ${JSON.stringify({ legend: at.legend, canvas: at.canvas })}`)
+      if (height >= 800) {
+        assert(clearance >= 8, `the key stands ${clearance.toFixed(1)}px over the small map, and not above it: ${JSON.stringify(at)}`)
+        assert(Math.abs(at.legend.x + at.legend.width - (at.map.x + at.map.width)) <= 2, 'the key and the small map do not share the same right edge')
+        console.log(`${width} by ${height} with the small map drawn: the key stands above it and not over it, at the same right edge.`)
+      } else {
+        assert(at.canvas.bottom - (at.legend.y + at.legend.height) <= 32, `the key did not go back to the foot on a short canvas: ${JSON.stringify({ legend: at.legend, canvas: at.canvas })}`)
+        console.log(`${width} by ${height} with the small map drawn on a short canvas: the key stands whole at the foot.`)
+      }
+      assert(wrong.length === 0, `the page went wrong: ${wrong.join(' | ')}`)
+    } finally {
+      await mapped.close()
+    }
   }
 }
