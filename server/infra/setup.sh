@@ -143,7 +143,10 @@ else
     --project="${PROJECT_ID}"
 fi
 
-say "Least power for the runtime account: one bucket, Firestore counts, two secrets"
+say "Firebase session access for the runtime account"
+PROJECT_ID="$PROJECT_ID" ACCOUNT="$ACCOUNT" DEPLOYER="$DEPLOYER" "$SERVER_DIR/infra/session-iam.sh"
+
+say "Storage, Firestore and secret access for the runtime account"
 gcloud storage buckets add-iam-policy-binding "gs://${BUCKET}" \
   --project="${PROJECT_ID}" \
   --member="serviceAccount:${SA}" \
