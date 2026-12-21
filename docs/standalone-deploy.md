@@ -185,6 +185,7 @@ its own with the redirect above, and walks it in a fresh browser with every
 request that would leave the serving origin blocked and counted:
 
 ```sh
+npx playwright install chromium   # once, where the browser is not installed yet
 node scripts/package-standalone.mjs
 node scripts/smoke-standalone.mjs
 ```

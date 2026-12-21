@@ -81,7 +81,13 @@ export async function packageStandalone(options = {}) {
   // The archive and this file travel as a pair, so it names only the archive just made: a line
   // left for another version fails `sha256sum -c` wherever that archive is not moved along.
   const sums = join(releaseDir, SUMS_NAME)
-  await writeFile(sums, `${digest}  ${bundleName(version)}\n`)
+  try {
+    await writeFile(sums, `${digest}  ${bundleName(version)}\n`)
+  } catch (error) {
+    // An archive without its checksum would need --force on the retry: leave no half pair.
+    await rm(tarball, { force: true })
+    throw error
+  }
   return { version, commit, tarball, sums, digest }
 }
 

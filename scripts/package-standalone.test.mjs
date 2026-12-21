@@ -147,3 +147,15 @@ it('names the release tag, and marks a changed checkout', async () => {
     await rm(root, { recursive: true, force: true })
   }
 })
+
+it('leaves no archive behind when the checksum cannot be written', async () => {
+  const [bundle, where] = [await builtBundle(), await checkout()]
+  try {
+    await mkdir(join(where.release, 'SHA256SUMS.txt'), { recursive: true })
+    await expect(packageStandalone({ build: false, bundleSource: bundle, root: where.root, noticePath: where.notice, version: '0.0.3' })).rejects.toThrow()
+    expect(await readdir(where.release)).toEqual(['SHA256SUMS.txt'])
+  } finally {
+    await rm(bundle, { recursive: true, force: true })
+    await rm(where.root, { recursive: true, force: true })
+  }
+})
