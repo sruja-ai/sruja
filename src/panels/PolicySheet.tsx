@@ -34,7 +34,8 @@ function PolicyForm() {
   const available = new Map([...standard.offered, ...imported].map((entry) => [entry.policy.id, entry]))
   const read = async (input: File | string) => {
     const result = await importPolicy(input)
-    const source = typeof input === 'string' ? `url:${input}` : `file:${input.name}`
+    // Browsers omit local paths. Distinguish same-named files without retaining their contents.
+    const source = typeof input === 'string' ? `url:${input}` : `file:${input.size}:${input.lastModified}:${input.name}`
     setImportResults((seen) => [{ ...result, source }, ...seen])
   }
 
