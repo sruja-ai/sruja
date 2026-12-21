@@ -121,6 +121,10 @@ describe('sruja on the command line', () => {
     await file('confirmed.json', guessed({ timeoutMs: { origin: 'generated', tool: 'outline import', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } }))
     await file('confirmed-contradiction.json', contradiction({ retries: { origin: 'generated', confirmedBy: 'Ada', confirmedAt: '2026-12-18T00:00:00Z' } }))
     await file('guessed-contradiction.json', contradiction({ retries: { origin: 'generated', tool: 'outline import' } }))
+    // Two subjects a joined text would read as one: a connection whose id carries a colon, and a
+    // connection whose guessed property is that text after the colon.
+    await file('colon-target.json', { ...ADVISORY, edges: [{ id: 'e:timeoutMs', from: 'svc', to: 'db', props: { call: 'sync', timeoutMs: 500 }, evidence: { '': { origin: 'generated' } } }] })
+    await file('colon-property.json', { ...ADVISORY, edges: [{ id: 'e', from: 'svc', to: 'db', props: { call: 'sync', timeoutMs: 500 }, evidence: { timeoutMs: { origin: 'generated' } } }] })
     await file('inferred-nobody.json', guessed({ timeoutMs: { origin: 'inferred' } }))
     await file('changed.json', { ...ADVISORY, nodes: [...ADVISORY.nodes, { id: 'api', type: 'service', name: 'API', props: { instances: 2 } }] })
     // A drawing marked as checked, with the baseline of what it meant then: the same meaning, and one edited after.
@@ -244,6 +248,14 @@ describe('sruja on the command line', () => {
     // reads the invariant, not the outcome, so this is not a new one.
     expect(await runCli(['diff', '--gate', join(dir, 'guessed-contradiction.json'), join(dir, 'confirmed-contradiction.json')], io)).toBe(0)
     expect(out.join('\n')).toContain('no invariant was added')
+  })
+
+  it('tells two findings apart however their names read', async () => {
+    const { io, out } = recorder()
+    // A guess on a connection whose id carries a colon, and a guess on the property that text names:
+    // different findings on different subjects, so the second is a new invariant to the gate.
+    expect(await runCli(['diff', '--gate', join(dir, 'colon-target.json'), join(dir, 'colon-property.json')], io)).toBe(1)
+    expect(out.join('\n')).toContain('new invariant: core-unconfirmed-evidence@e:timeoutMs')
   })
 
   it('does not let missing author details turn an unverified result into a pass', async () => {

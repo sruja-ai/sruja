@@ -115,11 +115,15 @@ async function questions(args: readonly string[], io: Io): Promise<number> {
 }
 
 /**
- * An invariant as the gate names it: the rule, what it is about, and which property it is about when it
- * is about one. Its outcome is left out, so a change that only confirms a number is not read as a new
- * invariant: the invariant was already there, waiting to be proven.
+ * What one blocking finding is known by to the gate diff: its rule, its subject and its property,
+ * kept apart however their names read — an id may carry a colon, so a joined text would call two
+ * different findings the same. Its outcome is left out, so a change that only confirms a number is
+ * not read as a new invariant: the invariant was already there, waiting to be proven.
  */
-const invariantKey = (finding: Finding): string =>
+const identityOf = (finding: Finding): string => JSON.stringify([finding.ruleId, finding.targetId, finding.propertyKey ?? null])
+
+/** The same invariant as the text of a diff names it. */
+const saidInvariant = (finding: Finding): string =>
   `${finding.ruleId}@${finding.targetId}${finding.propertyKey === undefined ? '' : `:${finding.propertyKey}`}`
 
 async function diff(args: readonly string[], io: Io): Promise<number> {
@@ -131,8 +135,10 @@ async function diff(args: readonly string[], io: Io): Promise<number> {
   const diff = diffData(before, after)
   // The gate reads only what the change made worse: an invariant the later drawing has and the
   // earlier one did not. One that was already there, or one the change settles, does not fail it.
-  const had = new Set(before.blocking.map(invariantKey))
-  const added = [...new Set(after.blocking.map(invariantKey))].filter((key) => !had.has(key)).sort()
+  const had = new Set(before.blocking.map(identityOf))
+  const added = [...new Map(after.blocking.filter((finding) => !had.has(identityOf(finding))).map((finding) => [identityOf(finding), finding] as const)).values()].sort(
+    (one, other) => saidInvariant(one).localeCompare(saidInvariant(other)),
+  )
 
   if (json) {
     io.out(
@@ -141,7 +147,7 @@ async function diff(args: readonly string[], io: Io): Promise<number> {
           before: { file: before.file.path, revision: before.file.revision },
           after: { file: after.file.path, revision: after.file.revision },
           ...diff,
-          ...(gate ? { addedInvariants: added } : {}),
+          ...(gate ? { addedInvariants: added.map(saidInvariant) } : {}),
         },
         null,
         2,
@@ -153,7 +159,7 @@ async function diff(args: readonly string[], io: Io): Promise<number> {
     for (const line of diff.lines) io.out(`  ${line}`)
     if (gate) {
       if (added.length === 0) io.out('  no invariant was added')
-      for (const key of added) io.out(`  new invariant: ${key}`)
+      for (const finding of added) io.out(`  new invariant: ${saidInvariant(finding)}`)
     }
   }
   return gate && added.length > 0 ? 1 : 0
