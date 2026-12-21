@@ -2,8 +2,11 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { core } from '../packs/core/manifest.ts'
 import { manifest as healthcare } from '../packs/healthcareIndia/manifest.ts'
+import { createRegistry } from '../packs/registry.ts'
+import type { PackManifest } from '../packs/types.ts'
 import { presentationKey, questionKey, groupFindings, mergeFindings, runRules } from '../rules/engine.ts'
 import { findingKey } from '../rules/types.ts'
+import type { Rule } from '../rules/types.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
 import { edge, model, node, openedTrap } from '../testing/fixtures.ts'
@@ -87,6 +90,38 @@ describe('the review', () => {
     // Asked once, about both.
     expect(html.split('What happens when the downstream hangs?').length - 1).toBe(1)
     expect(words(html)).toContain('2 connections')
+  })
+
+  // A rule whose questions are advisory by default can prove something about one of its targets. The
+  // review draws the question a person answers and the fact the gate blocks on as two cards, whichever
+  // was raised first, each known on screen by its own name.
+  it('draws an advisory card and an invariant card of one rule apart, whichever is raised first', async () => {
+    const mixed: Rule = {
+      id: 'mixed',
+      severity: 'warn',
+      kind: 'advisory',
+      question: 'Why?',
+      why: 'Because.',
+      evaluate: ({ raise, nodes }) => [...raise([nodes[0]!]), ...raise([nodes[1]!], { kind: 'invariant' })],
+    }
+    const invariantFirst: Rule = { ...mixed, evaluate: ({ raise, nodes }) => [...raise([nodes[0]!], { kind: 'invariant' }), ...raise([nodes[1]!])] }
+    const packOf = (rule: Rule): PackManifest => ({ id: 'one', name: 'One', version: '1.0.0', description: '', palette: [], edges: { defaults: {}, props: [] }, rules: [rule] })
+
+    for (const rule of [mixed, invariantFirst]) {
+      useDiagram.setState(createInitialState(createRegistry([{ folder: 'one', load: () => Promise.resolve(packOf(rule)) }])), true)
+      await useDiagram.getState().open(model([node('alpha', 'service'), node('beta', 'service')], [], [], [{ id: 'one', version: '1.0.0' }]))
+      useUi.setState({ toasts: [], reviewOpen: [], reviewFocus: null, questionTip: null })
+      const html = renderToStaticMarkup(<Findings />)
+      const cards = html.match(/<li class="finding [^"]*" data-question="one:[^"]*"/g) ?? []
+
+      // Two cards of this rule, each about one block: not one card that says it is about two.
+      expect(cards, rule === mixed ? 'advisory raised first' : 'invariant raised first').toHaveLength(2)
+      expect(new Set(cards).size).toBe(2)
+      const said = words(html)
+      expect(said).toContain('alpha')
+      expect(said).toContain('beta')
+      expect(said).not.toContain('2 blocks')
+    }
   })
 
   it("keeps a card's list open while one of its blocks is looked at, so the review can be come back to", () => {
