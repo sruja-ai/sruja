@@ -26,7 +26,7 @@ You need Node 24 or newer. You can run the editor in your browser without signin
 
 For major new functionality, add automated tests of the new behavior to the test suite. Cover relevant normal and edge cases, and run the whole check below before submitting.
 
-Run the whole check. It is what CI runs on every push and pull request:
+You must run `npm run check` locally before submitting. CI uses lighter checks for eligible `task/*` pushes or pull requests that only add or edit `docs/team-workflow.md`, `docs/reviewer-rules.md`, `CLAUDE.md`, or `CONTRIBUTING.md`. CI runs all checks on pushes to `main` or when it cannot verify eligibility.
 
 ```sh
 npm run check      # lint, type-check, tests, the share service type-check, and build
