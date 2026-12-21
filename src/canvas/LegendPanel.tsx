@@ -69,9 +69,11 @@ export function LegendPanel() {
   // Legend button names it in aria-controls, so the thing it names is always on the page while it is open.
   const explains = legend.blocks.length > 0 || lines.length > 0 || legend.groups.length > 0 || legend.opens
 
-  // From its own close button, too, the focus goes back to the button that asked for it, as it does on Escape.
+  // From its own close button, too, the focus goes back to the button that asked for it, as it does on Escape —
+  // unless a talk is on, whose keys the button under the canvas does not hold: the talk keeps the keys it has.
   const closeLegend = () => {
     useUi.getState().setLegendShown(false)
+    if (useUi.getState().presenting !== null) return
     document.getElementById('legend-trigger')?.focus()
   }
 

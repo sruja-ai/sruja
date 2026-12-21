@@ -6,6 +6,7 @@ import { hookSlots } from '../testing/hookSlots.ts'
 import { core } from '../packs/core/manifest.ts'
 import { createInitialState, useDiagram } from '../state/store.ts'
 import { useUi } from '../state/ui.ts'
+import type { UiState } from '../state/ui.ts'
 import { model, node } from '../testing/fixtures.ts'
 
 vi.mock('react/jsx-dev-runtime', { spy: true })
@@ -244,5 +245,33 @@ describe('the key to the diagram, put away again', () => {
     useUi.setState({ renaming: null })
     legend.key('Escape')
     expect(legend.shown()).toBe(false)
+  })
+
+  it.each([
+    ['exporting', true],
+    ['removing', { nodes: ['svc'], edges: [] }],
+    ['deleting', { kind: 'diagram', diagramId: 'x', name: 'X', diagrams: 1 }],
+    ['detail', { kind: 'move', blocks: ['svc'] }],
+  ] as const)('stays while the keys are held by the %s surface, and closes once it is away', (flag, held) => {
+    const legend = fixture()
+    legend.draw()
+    useUi.setState({ [flag]: held } as unknown as Partial<UiState>)
+
+    legend.key('Escape')
+    expect(legend.shown()).toBe(true)
+
+    useUi.setState({ [flag]: flag === 'exporting' ? false : null } as unknown as Partial<UiState>)
+    legend.key('Escape')
+    expect(legend.shown()).toBe(false)
+  })
+
+  it('is closed from its own close button without taking the keys from a talk', () => {
+    const legend = fixture()
+    legend.draw()
+    useUi.setState({ presenting: { flowId: 'flow', index: 0, away: null } })
+
+    legend.close()
+    expect(legend.shown()).toBe(false)
+    expect(legend.page.trigger.focus).not.toHaveBeenCalled()
   })
 })

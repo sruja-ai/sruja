@@ -30,6 +30,7 @@ export async function checkLegend(browser, url) {
       settled = zoom
       await desktop.waitForTimeout(250)
     }
+    assert.equal(await zoomOf(), settled, 'the view did not stand still before the key was asked for')
 
     const zoomBefore = await zoomOf()
     const nodeBefore = await firstNode()
@@ -113,6 +114,20 @@ export async function checkLegend(browser, url) {
     assert.equal(await desktop.locator('.legend').count(), 0, 'the key was still open after a reload')
     assert.equal(await desktop.locator('#legend-trigger').getAttribute('aria-pressed'), 'false', 'the Legend button does not say the key is closed after a reload')
 
+    // The key's own close control puts it away in a talk as well, and the talk keeps the keys it has: the
+    // button under the canvas is not where the focus goes, for the talk holds the keys.
+    await desktop.locator('#legend-trigger').click()
+    await desktop.locator('.legend').waitFor()
+    await desktop.getByRole('button', { name: 'Present a scenario', exact: true }).focus()
+    await desktop.keyboard.press('Enter')
+    await desktop.locator('.present').waitFor()
+    await desktop.locator('.legend__header .icon-button').click()
+    await desktop.locator('.legend').waitFor({ state: 'detached' })
+    assert.notEqual(await desktop.locator('.present').count(), 0, 'the talk ended with the key')
+    assert.notEqual(await desktop.evaluate(() => document.activeElement?.id ?? ''), 'legend-trigger', 'the key handed the keys of a talk to the button under the canvas')
+    await desktop.getByRole('button', { name: 'Stop presenting' }).click()
+    await desktop.locator('.present').waitFor({ state: 'detached' })
+
     assert(wrong.length === 0, `the page went wrong: ${wrong.join(' | ')}`)
     console.log('1440 by 900: the key opened above the Legend button without moving the view, Escape gave the focus back to the button, and a reload started with it closed.')
   } finally {
@@ -152,7 +167,8 @@ export async function checkLegend(browser, url) {
       assert.equal(rolled.overflowed, overflows, `the sheet ${overflows ? 'was to hold more than it showed' : 'was not to overflow'} at ${width} wide`)
       if (rolled.overflowed) assert(rolled.scroll > 0, `the sheet held more than it showed, and the scroll did not reach the end at ${width} wide`)
       assert(rolled.close.width >= 43.5 && rolled.close.height >= 43.5, `the key's close control is ${rolled.close.width} by ${rolled.close.height}: too small for a finger`)
-      assert(rolled.close.top >= rolled.box.top - 0.5 && rolled.close.bottom <= rolled.box.bottom + 0.5, `the key's close control left the top of the sheet on the scroll: ${JSON.stringify({ close: rolled.close, box: rolled.box })}`)
+      assert(rolled.close.top >= rolled.box.top - 0.5 && rolled.close.top - rolled.box.top <= 20, `the key's close control did not stand at the top of the sheet: ${rolled.close.top - rolled.box.top}px from it`)
+      assert(rolled.close.bottom <= rolled.box.bottom + 0.5, `the key's close control left the sheet on the scroll: ${JSON.stringify({ close: rolled.close, box: rolled.box })}`)
 
       await phone.locator('.legend__header .icon-button').click()
       await phone.locator('.legend').waitFor({ state: 'detached' })
