@@ -83,8 +83,8 @@ Unpack the new version beside the old one (`/var/www/sruja-<new>`), check its ch
 move the `sruja` symlink to it: the switch is the upgrade, and the old folder stays for a
 rollback. Work each person keeps is stored in their browser against the site's origin, so it
 is still there after an upgrade that keeps the same host and scheme. Before rolling back,
-download the diagram you were working on: an older build that cannot read a newer save sets
-it aside and starts fresh.
+download the diagrams you need: an older build that cannot read a newer save sets it aside
+and starts fresh.
 
 ## Where the work is kept, and where it can be lost
 

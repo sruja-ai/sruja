@@ -3,8 +3,8 @@
  * unpacked and served from a folder of its own, the browser arrives fresh, and every request that
  * would leave the serving origin is blocked and counted. The walk creates, edits, saves, reloads,
  * downloads and reimports a diagram, follows a deep link, opens an unknown path and a share link,
- * restores two unrelated diagrams after clearing the browser, asks for a policy URL and imports a
- * local policy instead, and passes only when nothing but the policy address it typed was asked of
+ * asks for a policy URL and imports a local policy instead, and restores two unrelated diagrams
+ * in a fresh browser. It passes only when nothing but the policy address it typed was asked of
  * the outside, no cloud row was offered and no page went wrong. Run
  * `node scripts/package-standalone.mjs` first, then `node scripts/smoke-standalone.mjs`; a bundle
  * made by hand is packaged with SMOKE_STANDALONE=<path to .tar.gz>.
@@ -209,18 +209,18 @@ async function walk(browser, url) {
   const restore = await visit()
   await restore.page.goto(url)
   await restore.page.locator('.topbar').waitFor()
-  let firstLink = ''
+  const links = new Map()
   for (const [text, name] of [[kept, page_], [keptSecond, secondPage]]) {
     await restore.page.getByRole('button', { name: /^Library/ }).click()
     await restore.page.locator('#diagram-file').setInputFiles({ name: 'diagram.json', mimeType: 'application/json', buffer: Buffer.from(text) })
     await restore.page.locator('.react-flow__node', { hasText: name }).waitFor()
-    if (name === page_) firstLink = restore.page.url()
+    links.set(name, restore.page.url())
   }
-  await restore.page.goto(firstLink)
-  await restore.page.locator('.react-flow__node', { hasText: page_ }).waitFor()
-  await restore.page.getByRole('button', { name: /^Library/ }).click()
-  assert((await restore.page.locator('.library__diagrams .library__row').count()) >= 2, 'the two imported diagrams are not both kept')
-  await restore.page.keyboard.press('Escape')
+  // Each diagram opens again from its own link, after the other was imported beside it.
+  for (const [name, link] of links) {
+    await restore.page.goto(link)
+    await restore.page.locator('.react-flow__node', { hasText: name }).waitFor()
+  }
   await restore.page.close()
   await restore.context.close()
 

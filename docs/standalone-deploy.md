@@ -138,9 +138,9 @@ Work each person keeps is stored in their browser against the site's origin, so
 it is still there after an upgrade that keeps the same host and scheme. Nothing
 in the bundle is per-version state.
 
-Before rolling back to an older build, download the diagram you were working
-on: a save that the older build cannot read is set aside (a copy is kept) and
-the app starts fresh instead of opening it.
+Before rolling back to an older build, download the diagrams you need: a save
+that the older build cannot read is set aside (a copy is kept) and the app
+starts fresh instead of opening it.
 
 ## Where the work is kept, and where it can be lost
 
@@ -187,8 +187,8 @@ node scripts/smoke-standalone.mjs
 
 It creates a block, names it, reloads and finds the work back, follows the deep
 link the app offers, downloads the diagram file and opens it again into an empty
-diagram, restores two unrelated diagrams after clearing the browser, opens an
-unknown path and lands back at the app, follows a share link and reads the
-refusal, and fetches a policy address it types while importing a local policy
-file instead — and passes only when the sole request outside the serving origin
-is that policy address, no cloud row was offered and no page went wrong.
+diagram, opens an unknown path and lands back at the app, follows a share link
+and reads the refusal, fetches a policy address it types while importing a local
+policy file instead, and restores two unrelated diagrams in a fresh browser —
+and passes only when the sole request outside the serving origin is that policy
+address, no cloud row was offered and no page went wrong.
