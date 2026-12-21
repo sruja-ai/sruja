@@ -58,9 +58,11 @@ export async function checkMobileDialogs(browser, url) {
       await button(/^Library/).tap()
       await dismiss('Library after reload')
       if (width < 600) {
+        await button('More').tap()
         await button('Edit diagram').tap()
         await button('More').tap()
         await dismiss('More in edit mode')
+        await button('More').tap()
         await button('View only').tap()
       }
     } finally {

@@ -38,7 +38,10 @@ export async function checkFit(browser, url) {
       await page.goto(url)
       await page.locator('.react-flow__node').nth(3).waitFor()
       const fit = page.locator('.react-flow__controls-fitview')
-      if (!await fit.isVisible()) await page.getByRole('button', { name: 'Edit diagram' }).click()
+      if (!await fit.isVisible()) {
+        await page.getByRole('button', { name: 'More', exact: true }).click()
+        await page.getByRole('button', { name: 'Edit diagram', exact: true }).click()
+      }
       // The key to the diagram is asked for after the bar is in its editing state, for a press anywhere outside
       // the key puts it away, a press on the bar among them. A press anywhere outside it also puts it away when
       // the Fit button is pressed, so the fit is asked for with the keys instead, which leave the key standing.
@@ -103,7 +106,10 @@ export async function checkFit(browser, url) {
       await settled(page)
 
       const fit = page.locator('.react-flow__controls-fitview')
-      if (!await fit.isVisible()) await page.getByRole('button', { name: 'Edit diagram' }).click()
+      if (!await fit.isVisible()) {
+        await page.getByRole('button', { name: 'More', exact: true }).click()
+        await page.getByRole('button', { name: 'Edit diagram', exact: true }).click()
+      }
       await fit.waitFor()
       await page.getByRole('button', { name: 'More', exact: true }).click()
       await page.locator('.popover').waitFor()
