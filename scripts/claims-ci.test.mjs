@@ -66,6 +66,22 @@ test('the skip condition stays exactly the audited expression', () => {
   assert.equal(jobIfValue(), skipCondition)
 })
 
+// The skip is only sound while it covers every marker the audit itself acts on,
+// so pin how activeClaims() reads a body: two release shapes and one claim shape.
+const audit = readFileSync(new URL('./audit-claims.mjs', import.meta.url), 'utf8')
+const recognition = audit.split('\nexport function activeClaims')[1].split(/\nexport function /)[0]
+
+test('the skip covers every marker the audit acts on', () => {
+  assert.equal([...recognition.matchAll(/body\.match\(|\.test\(body\)/g)].length, 3,
+    'activeClaims() reads comment bodies differently: change the skip in claims.yml and auditShouldRun with it')
+  for (const shape of ['/^Release: (\\S+)$/', '/^Release comment: (\\d+)$/', '/^Claimed by\\b/i.test(body)']) {
+    assert.ok(recognition.includes(shape), `activeClaims() no longer recognises ${shape}: narrow the skip with it`)
+  }
+  for (const marker of ['claimed', 'release']) {
+    assert.ok(skipCondition.includes(`'${marker}'`), `the skip must keep auditing comments with '${marker}'`)
+  }
+})
+
 // Mirrors the pinned expression above for the runners GitHub actually uses:
 // contains is case-insensitive and `!= ''` treats a missing body as present
 // for the audit (null and '' both coerce to 0 under loose equality). Keep
