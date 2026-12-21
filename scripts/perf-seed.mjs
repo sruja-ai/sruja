@@ -2,10 +2,11 @@
  * The system the timed checks are run against (spec 19, N.2b): two diagrams holding 300 blocks
  * between them, one block of the first carrying a marker that opens the second. It is written into
  * the browser's storage under the key the app keeps its saved diagrams under (STORAGE_KEY,
- * src/io/storage.ts), in exactly the shape the app saves (`Saved`: version, open, prefs, diagrams;
- * each diagram with its id, name, model, viewport and savedAt), before the page loads — so the app
- * starts on it the way a returning visit does, with the second diagram already in this browser,
- * which is what a marker and a peek card need.
+ * src/io/storage.ts), in exactly the shape the app saves now (version 3: open, prefs, systems, and
+ * the diagrams; each diagram with its id, name, model, viewport, savedAt, systemId and parent),
+ * before the page loads — so the app starts on it the way a returning visit does, with no migration
+ * report standing over the canvas, and the second diagram already in this browser, which is what a
+ * marker and a peek card need.
  *
  * It is a fixture of the perf run alone: it is never an example the app lists, and it is not
  * committed as a file of examples/. The models carry a layout entry for every block, as a save
@@ -69,12 +70,14 @@ function systemModel(level, ...nodes) {
 }
 
 /**
- * The saved state the perf run starts from: the parent (100 blocks, the first of which opens the
- * child) is the diagram the page opens on; the child (200 blocks) is what the marker opens and the
- * peek card pictures. 300 blocks in all, as the done-when names.
+ * The saved state the perf run starts from: one system, holding the parent (100 blocks, the first
+ * of which opens the child) as its root — the diagram the page opens on — and the child (200
+ * blocks) as the inside of that block, which the marker opens and the peek card pictures. 300
+ * blocks in all, as the done-when names.
  */
 export function perfSaved() {
   const savedAt = Date.now()
+  const kept = new Date(savedAt).toISOString()
   const parent = systemModel('containers', { ...service(HUB_ID, 'Into the detail'), opens: CHILD_ID }, ...plainServices('p', PARENT_BLOCKS - 1))
   const child = systemModel('components', ...plainServices('c', CHILD_BLOCKS))
   // Not the default view: one that is exactly the default is read as "never set" (viewToShow,
@@ -82,13 +85,17 @@ export function perfSaved() {
   // returning visit left behind — the blocks and the marker would come out a fraction of their size.
   const at = { x: -10, y: -10, zoom: 1 }
   return {
-    version: 2,
+    version: 3,
     open: PARENT_ID,
     prefs: {},
     diagrams: [
-      { id: PARENT_ID, name: PARENT_NAME, model: parent, viewport: at, savedAt },
-      { id: CHILD_ID, name: CHILD_NAME, model: child, viewport: at, savedAt },
+      { id: PARENT_ID, name: PARENT_NAME, model: parent, viewport: at, savedAt, systemId: PARENT_ID, parent: null },
+      { id: CHILD_ID, name: CHILD_NAME, model: child, viewport: at, savedAt, systemId: PARENT_ID, parent: { diagramId: PARENT_ID, blockId: HUB_ID } },
     ],
+    systems: {
+      [PARENT_ID]: { id: PARENT_ID, name: PARENT_NAME, rootDiagramId: PARENT_ID, createdAt: kept, updatedAt: kept },
+    },
+    lastOpenedSystemId: PARENT_ID,
   }
 }
 
